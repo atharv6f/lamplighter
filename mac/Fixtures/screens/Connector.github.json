@@ -21,8 +21,7 @@
       "models",
       "connectors",
       "sites",
-      "coding",
-      "repos"
+      "coding"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -333,7 +332,7 @@
   },
   "app": {
     "width": 1440,
-    "height": 1360
+    "height": 1660
   },
   "reads": [
     {
@@ -777,6 +776,37 @@
                 "cut": false,
                 "unseen": []
               }
+            }
+          ],
+          "at_pos": 3
+        }
+      }
+    },
+    {
+      "method": "repo.list",
+      "answer": {
+        "result": {
+          "connected": true,
+          "repos": [
+            {
+              "name": "sam-example/site-tools",
+              "default_branch": "main",
+              "private": false
+            },
+            {
+              "name": "sam-example/larkspur",
+              "default_branch": "main",
+              "private": true
+            },
+            {
+              "name": "sam-example/notes-scripts",
+              "default_branch": "main",
+              "private": true
+            },
+            {
+              "name": "fern-press/catalogue",
+              "default_branch": "trunk",
+              "private": false
             }
           ],
           "at_pos": 3

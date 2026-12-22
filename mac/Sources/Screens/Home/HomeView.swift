@@ -38,8 +38,13 @@ struct HomeView: View {
         // Made here rather than when the page appears, so the first frame
         // already has its composer. SwiftUI keeps the first one; a later one
         // made by a redraw is dropped, and its control with it.
-        _start = State(
-            initialValue: HomeStart(acts: context.acts, navigation: context.navigation))
+        let start = HomeStart(acts: context.acts, navigation: context.navigation)
+        // A picture can show repositories picked; the app's own `local`
+        // holds none.
+        if case .array(let picked) = context.local[QuestionsLocalNames.reposPicked] {
+            for case .string(let repo) in picked { start.pickOrLetGo(repo: repo) }
+        }
+        _start = State(initialValue: start)
     }
 
     var body: some View {
@@ -61,7 +66,7 @@ struct HomeView: View {
         }
         .environment(\.homeStartState, start)
         // Nothing is confirmed, or sent again, on a page the owner left.
-        .onDisappear { start.control?.leave() }
+        .onDisappear { start.leave() }
     }
 
     /// The page's own centre: the greeting and its lines, the composer that
@@ -93,6 +98,11 @@ struct HomeView: View {
             .overlay(alignment: .topLeading) {
                 PartsHost(kind: .homeComposerList, plugged: parts, context: context)
             }
+            // The list a chip opens hangs over what is under the composer.
+            .zIndex(1)
+            if start.isPrivate, !start.repos.isEmpty {
+                Phrase(GitHubReposWords.privateCannotPush, .note)
+            }
             // The starts of a chat of another kind, side by side under
             // the composer. With none plugged in there is no row: an
             // empty one would still take the page's space between parts.
@@ -103,7 +113,11 @@ struct HomeView: View {
             }
             PartsHost(kind: .homeFolders, plugged: parts, context: context)
         }
-        if let control = start.control {
+        if start.pressedForCode {
+            if let control = start.codeControl {
+                StartAfter(start: start, control: control, zone: context.zone)
+            }
+        } else if let control = start.control {
             StartAfter(start: start, control: control, zone: context.zone)
         }
     }
@@ -142,7 +156,6 @@ private struct HomeComposer<Plugged: View>: View {
 
     var body: some View {
         let sends = home.composer.sends
-        let sending = start.control?.state == .sending
         Composer(
             HomeWords.message, prompt: home.prompt, text: $start.draft, onReturn: send,
             controls: {
@@ -159,7 +172,7 @@ private struct HomeComposer<Plugged: View>: View {
             },
             send: {
                 SendButton(.send, HomeWords.send, tip: ActWords.sendTip, action: send)
-                    .disabled(!start.hasMessage || sending)
+                    .disabled(!start.hasMessage || start.isSending)
             }
         )
         .disabled(!sends)
@@ -174,9 +187,9 @@ private struct HomeComposer<Plugged: View>: View {
 /// service's challenge, and the lines after the act with the presses they
 /// offer. The working chat's press is not drawn: the home page knows no chat
 /// at work. A start of another kind draws it under its own composer.
-struct StartAfter: View {
+struct StartAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View {
     let start: HomeStart
-    let control: ActControl<SessionStartParams, SessionStartReturns>
+    let control: ActControl<Params, Returns>
     let zone: DrawingZone
 
     var body: some View {

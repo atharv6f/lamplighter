@@ -1,99 +1,55 @@
-// The working copies page and the page of one copy's change. A copy is
-// carried on in a new coding chat, whose first message the owner types in
-// place, or discarded from its change's page: the discard carries the
-// commit the page showed and the copy's name as the owner typed it, and the
-// service compares both.
+// What chats changed in a repository. Each coding chat works in a copy of its
+// own, never in the owner's folder, and the copy stays until it is deleted.
+// The owner knows a copy by the chat that made it, so that is its name here.
+// Its page shows the change, carries it on in a new chat, or deletes it: the
+// delete carries the commit the page showed and the copy's name as the owner
+// typed it, and the service compares both.
 
 import Foundation
 import LinkRecords
 import Observation
 import Words
 
-/// What the working copies page shows.
-public struct CopiesState: Sendable, Equatable {
-    /// The copies, or why they are not shown.
-    public let list: CopiesList
-    /// Whether the service knows which chat holds each copy. Until it does,
-    /// no copy can be discarded, and the page says so.
-    public let holdersKnown: Bool
+/// The chat that worked in a copy last, of those the app knows.
+public func copyChat(_ copy: Copy, _ sessions: [SessionId: Session]) -> Session? {
+    copy.sessions.compactMap { sessions[$0] }.max { $0.lastAt.date < $1.lastAt.date }
 }
 
-/// The copies, as the page shows them.
-public enum CopiesList: Sendable, Equatable {
-    /// The list has not come.
+/// A copy's name for the owner: its chat's, or what made it when that chat
+/// is gone.
+public func copyTitle(_ copy: Copy, _ sessions: [SessionId: Session]) -> MemoryPiece {
+    if let chat = copyChat(copy, sessions) { return .chat(chatName(chat)) }
+    if copy.job != nil { return .words(ConnectionsWords.aJob) }
+    return .words(copy.forReview ? ConnectionsWords.aReview : ConnectionsWords.aDeletedChat)
+}
+
+/// What the owner may do with a copy.
+public enum CopyUse: Sendable, Equatable {
+    /// The list of copies has not come.
     case loading
     /// It could not be read.
     case failed(ReadFailure)
-    /// The copies, newest first.
-    case rows([CopyRow])
+    /// A new chat may carry on in it, only a private one when a private chat
+    /// has written in it, and it may be deleted.
+    case free(onlyPrivate: Bool)
+    /// A review's copy, which may only be deleted.
+    case review
+    /// Neither, and why.
+    case held(AppWords)
 }
 
-/// One copy's row.
-public struct CopyRow: Sendable, Equatable, Identifiable {
-    /// The copy.
-    public let id: WorkspaceId
-    /// The repository it copies.
-    public let repo: RecordText
-    /// Who holds it, when it was made, and how it is marked.
-    public let line: [MemoryPiece]
-    /// Whether a new chat may carry on in it: not a review's copy, and not
-    /// while a chat's run works in it.
-    public let carriesOn: Bool
-    /// Whether only a private chat may carry on in it.
-    public let onlyPrivate: Bool
-    /// Whether a chat's run works in it, which shows "See the change" in
-    /// place of "Carry on" and "Discard".
-    public let held: Bool
-}
-
-/// Builds the working copies page.
-public func copiesState(
-    _ read: ReadState<CopyListReturns>, sessions: [SessionId: Session], now: Date,
-    zone: DrawingZone
-) -> CopiesState {
+/// What the owner may do with one copy, from the list of them.
+public func copyUse(_ id: WorkspaceId, _ read: ReadState<CopyListReturns>) -> CopyUse {
     switch read {
-    case .notAsked, .loading: return CopiesState(list: .loading, holdersKnown: true)
-    case .failed(let failure): return CopiesState(list: .failed(failure), holdersKnown: true)
+    case .notAsked, .loading: return .loading
+    case .failed(let failure): return .failed(failure)
     case .loaded(let answer):
-        let rows = answer.copies.filter { $0.state != .discarded }.map {
-            copyRow($0, holdersKnown: answer.holdersKnown, sessions, now: now, zone: zone)
-        }
-        return CopiesState(list: .rows(rows), holdersKnown: answer.holdersKnown)
+        guard let copy = answer.copies.first(where: { $0.id == id }), copy.state != .discarded
+        else { return .held(ConnectionsWords.copyGone) }
+        guard answer.holdersKnown else { return .held(ConnectionsWords.holdersNotKnown) }
+        guard copy.heldBy == nil else { return .held(ConnectionsWords.copyInUse) }
+        return copy.forReview ? .review : .free(onlyPrivate: copy.private)
     }
-}
-
-private func copyRow(
-    _ copy: Copy, holdersKnown: Bool, _ sessions: [SessionId: Session], now: Date,
-    zone: DrawingZone
-) -> CopyRow {
-    var line = holderLine(copy, holdersKnown: holdersKnown, sessions)
-    if let made = copy.createdAt?.date {
-        line.append(.words(" " + madeWords(made, now: now, zone: zone)))
-    }
-    if copy.readOutside { line.append(.words(" Has read outside text.")) }
-    if copy.private { line.append(.words(" Only a private chat may carry on in it.")) }
-    return CopyRow(
-        id: copy.id, repo: RecordText(copy.repo), line: line,
-        carriesOn: !copy.forReview && copy.heldBy == nil && holdersKnown,
-        onlyPrivate: copy.private, held: copy.heldBy != nil)
-}
-
-/// Who holds the copy, as the first words of its line.
-private func holderLine(_ copy: Copy, holdersKnown: Bool, _ sessions: [SessionId: Session])
-    -> [MemoryPiece]
-{
-    if copy.forReview { return [.words("A review's copy. Read only.")] }
-    guard holdersKnown else { return [.words("Whether a chat holds it is not known yet.")] }
-    guard let holder = copy.heldBy else { return [.words("No chat is working in it.")] }
-    guard let session = sessions[holder] else { return [.words("In use by a chat.")] }
-    return [.words("In use by the chat "), .chat(chatName(session)), .words(".")]
-}
-
-private func madeWords(_ made: Date, now: Date, zone: DrawingZone) -> AppWords {
-    let near = MemoryDays.near(made, now: now, in: zone)
-    let time = clockTime(made, in: zone)
-    if near == "today" || near == "yesterday" { return "Made \(near) at \(time)." }
-    return "Made \(MemoryDays.onNear(made, now: now, in: zone))."
 }
 
 /// A copy's change, as its page shows it.
@@ -110,7 +66,7 @@ public enum CopyChangesState: Sendable, Equatable {
 public struct CopyChange: Sendable, Equatable {
     /// The copy.
     public let copy: Copy
-    /// The commit the change was read at, which a discard passes back.
+    /// The commit the change was read at, which a delete passes back.
     public let commit: String?
     /// Each changed path.
     public let files: [ChangedFileRow]
@@ -161,71 +117,84 @@ private func fileRow(_ file: ChangedFile) -> ChangedFileRow {
         id: file.path, path: RecordText(file.path, look: .mono), counts: counts, marks: marks)
 }
 
-/// The working copies page's presses: carrying on in a copy, with the first
-/// message typed in place.
-@MainActor @Observable public final class CopiesActs {
-    /// The copy whose field is open, if one is.
-    public private(set) var carrying: WorkspaceId?
+/// "Continue in a new chat", with the chat's first message typed in place.
+@MainActor @Observable public final class CopyContinue {
+    /// The copy.
+    public let copy: WorkspaceId
+    /// Whether the message box is open.
+    public private(set) var isOpen = false
     /// The first message, as typed.
     public var text = ""
     /// Whether the new chat is private.
     public var isPrivate = false
-    /// "Carry on".
+    /// The act that starts the chat.
     public let carryOn: ActControl<CodeCarryOnParams, CodeCarryOnReturns>?
 
-    /// The presses, through the act runner of the source that drew the
-    /// page.
-    public init(acts: ActRunner?) {
+    /// The presses for one copy, through the act runner of the source that
+    /// drew the page.
+    public init(copy: WorkspaceId, acts: ActRunner?) {
+        self.copy = copy
         carryOn = acts?.control(for: Calls.codeCarryOn)
     }
 
-    /// The owner pressed "Carry on" on a copy's row: its field opens. A
-    /// private copy can be carried on only in a private chat.
-    public func open(_ row: CopyRow) {
-        carrying = row.id
+    /// The owner pressed "Continue in a new chat". A copy a private chat
+    /// has written in can be carried on only in a private chat.
+    public func open(onlyPrivate: Bool) {
+        isOpen = true
         text = ""
-        isPrivate = row.onlyPrivate
+        isPrivate = onlyPrivate
     }
 
     /// The owner sent the first message. The new chat's session, once
     /// saved, is in the act's result.
     public func send() async {
-        guard let carryOn, let carrying, text.contains(where: { !$0.isWhitespace }) else {
-            return
-        }
-        await carryOn.press(CodeCarryOnParams(workspace: carrying, private: isPrivate, text: text))
+        guard let carryOn, text.contains(where: { !$0.isWhitespace }) else { return }
+        await carryOn.press(CodeCarryOnParams(workspace: copy, private: isPrivate, text: text))
     }
 
-    /// The owner closed the field.
+    /// The owner closed the message box.
     public func cancel() {
-        carrying = nil
+        isOpen = false
         text = ""
     }
 }
 
-/// A copy's change's presses: discarding it.
+/// "Delete these changes".
 @MainActor @Observable public final class CopyDiscard {
     /// The copy.
     public let copy: WorkspaceId
+    /// Whether the page asks for the copy's name.
+    public private(set) var isAsking = false
     /// The copy's name, as the owner typed it.
     public var typed = ""
-    /// "Discard this copy".
+    /// The act that deletes the copy.
     public let discard: ActControl<CopyDiscardParams, CopyDiscardReturns>?
 
-    /// The discard of one copy, through the act runner of the source that
+    /// The delete of one copy, through the act runner of the source that
     /// drew the page.
     public init(copy: WorkspaceId, acts: ActRunner?) {
         self.copy = copy
         discard = acts?.control(for: Calls.copyDiscard)
     }
 
+    /// The owner pressed "Delete these changes".
+    public func ask() {
+        isAsking = true
+        typed = ""
+    }
+
+    /// The owner pressed "Cancel".
+    public func cancel() {
+        isAsking = false
+        typed = ""
+    }
+
     /// Whether the typed name is the copy's, which turns the control on.
     /// The service compares it again.
     public var nameMatches: Bool { typed == copy.rawValue }
 
-    /// The owner pressed "Discard this copy": the commit the page showed
-    /// and the name as typed go with it, so a copy that moved on is not
-    /// discarded.
+    /// The owner pressed "Delete": the commit the page showed and the name
+    /// as typed go with it, so a copy that moved on is not deleted.
     public func discardIt(_ change: CopyChange) async {
         guard let discard, nameMatches else { return }
         await discard.press(

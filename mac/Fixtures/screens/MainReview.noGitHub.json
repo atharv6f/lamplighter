@@ -1,6 +1,6 @@
 {
-  "screen": "Copies",
-  "route": "copies",
+  "screen": "MainReview",
+  "route": "home",
   "now": "2026-12-09T14:15:04Z",
   "source": "main",
   "watcher": "serving",
@@ -15,10 +15,10 @@
       "folders",
       "jobs",
       "models",
-      "connectors",
-      "sites",
+      "audit",
+      "modes",
       "coding",
-      "repos"
+      "settings"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -327,78 +327,21 @@
       }
     ]
   },
-  "app": {
-    "width": 1440,
-    "height": 900
-  },
   "reads": [
     {
-      "method": "connector.list",
+      "method": "settings.get",
       "answer": {
         "result": {
-          "connectors": [
-            {
-              "server": "Gmail",
-              "state": "ready",
-              "tools": 3,
-              "tools_hash": "hash-gmail-1",
-              "approved_at": "2026-11-02T10:00:00Z",
-              "signed_in_since": "2026-11-02T09:40:00Z",
-              "sign_in_ends": "2026-12-14T09:40:00Z"
-            },
-            {
-              "server": "Calendar",
-              "state": "ready",
-              "tools": 2,
-              "tools_hash": "hash-calendar-1",
-              "approved_at": "2026-11-02T10:05:00Z",
-              "signed_in_since": "2026-11-02T09:45:00Z"
-            },
-            {
-              "server": "Notion",
-              "state": "held_back",
-              "tools": 4,
-              "tools_hash": "hash-notion-1",
-              "approved_at": "2026-11-12T10:00:00Z",
-              "signed_in_since": "2026-11-12T09:50:00Z"
-            },
-            {
-              "server": "Slack",
-              "state": "ready",
-              "tools": 3,
-              "tools_hash": "hash-slack-1",
-              "approved_at": "2026-11-20T16:00:00Z",
-              "signed_in_since": "2026-11-20T15:55:00Z"
-            },
-            {
-              "server": "GitHub",
-              "state": "sign_in_needed",
-              "tools": 0,
-              "tools_hash": "hash-github-1"
-            }
-          ],
-          "rev": "connectors-1",
-          "at_pos": 3
-        }
-      }
-    },
-    {
-      "method": "site.list",
-      "answer": {
-        "result": {
-          "sites": [
-            {
-              "host": "github.com",
-              "signed_in": true,
-              "signed_in_since": "2026-11-25T10:00:00Z"
-            },
-            {
-              "host": "larkspur.example.org",
-              "signed_in": false
-            }
-          ],
-          "rev": "sites-1",
-          "at_pos": 3
+          "settings": {
+            "zone": "Europe/London",
+            "default_mode": "auto",
+            "notices_to_phone": false,
+            "trace_port": null,
+            "trace_viewer_up": false,
+            "day_follows_zone": false
+          },
+          "rev": "made-up-settings-1",
+          "at_pos": 120
         }
       }
     },
@@ -406,89 +349,18 @@
       "method": "repo.list",
       "answer": {
         "result": {
-          "repos": [
-            {
-              "name": "site-tools",
-              "path": "~/code/site-tools",
-              "default_branch": "main",
-              "remote": "https://github.com/example/site-tools.git",
-              "github": "example/site-tools",
-              "test_command": [
-                "uv",
-                "run",
-                "--frozen",
-                "pytest",
-                "-q"
-              ],
-              "test_seconds": 900
-            },
-            {
-              "name": "notes-scripts",
-              "path": "~/code/notes-scripts",
-              "default_branch": "main",
-              "test_command": [],
-              "test_seconds": 900
-            }
-          ],
-          "rev": "repos-1",
-          "at_pos": 3
-        }
-      }
-    },
-    {
-      "method": "copy.list",
-      "answer": {
-        "result": {
-          "copies": [
-            {
-              "id": "site-tools-date-fix",
-              "repo": "site-tools",
-              "state": "ready",
-              "for_review": false,
-              "base": "9a41c07",
-              "tip": "4f1c2ab",
-              "created_at": "2026-12-09T13:02:00Z",
-              "read_outside": false,
-              "private": false,
-              "sessions": [
-                "ses_made_up_3"
-              ],
-              "held_by": "ses_made_up_3"
-            },
-            {
-              "id": "site-tools-review-42",
-              "repo": "site-tools",
-              "state": "ready",
-              "for_review": true,
-              "base": "9a41c07",
-              "tip": "4f1c2ab",
-              "created_at": "2026-12-09T10:40:00Z",
-              "read_outside": false,
-              "private": false,
-              "sessions": [
-                "ses_made_up_7"
-              ]
-            },
-            {
-              "id": "notes-scripts-tidy",
-              "repo": "notes-scripts",
-              "state": "ready",
-              "for_review": false,
-              "base": "9a41c07",
-              "tip": "4f1c2ab",
-              "created_at": "2026-12-03T16:20:00Z",
-              "read_outside": true,
-              "private": false,
-              "sessions": [
-                "ses_made_up_6"
-              ]
-            }
-          ],
-          "holders_known": true,
-          "rev": "copies-1",
+          "connected": false,
+          "repos": [],
           "at_pos": 3
         }
       }
     }
-  ]
+  ],
+  "local": {
+    "home.start": "questions.review"
+  },
+  "app": {
+    "width": 1440,
+    "height": 900
+  }
 }

@@ -6,7 +6,7 @@ import LinkRecords
 import Testing
 
 @Test func theTableHoldsEachOfTheScreensOnce() {
-    #expect(screenRows.count == 132)
+    #expect(screenRows.count == 127)
     #expect(Set(screenRows.map(\.name)).count == screenRows.count)
 }
 

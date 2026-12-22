@@ -1,8 +1,7 @@
 // The connections page: the owner's accounts, the ones waiting for the owner
 // first and each with a line only when it can't be used, then the accounts
-// that can be added, and the rows for web sites, repositories and working
-// copies, each drawn only when the service offers it. Built from `connector.list`, `site.list`, `repo.list` and
-// `copy.list`.
+// that can be added, then the web sites the browser can be signed in to.
+// Built from `connector.list` and `site.list`.
 
 import Foundation
 import LinkRecords
@@ -12,9 +11,8 @@ import Words
 public struct ConnectionsState: Sendable, Equatable {
     /// The accounts, or why they are not shown.
     public let accounts: AccountsList
-    /// The rows for web sites, repositories and working copies, in the canvas's order. Each is
-    /// there only when the service offers what it opens.
-    public let reach: [ReachRow]
+    /// The web sites, when it offers them.
+    public let sites: SitesState?
 }
 
 /// The accounts, as the page shows them.
@@ -73,20 +71,6 @@ public enum AccountControl: Sendable, Equatable {
     }
 }
 
-/// A row for web sites, repositories and working copies.
-public struct ReachRow: Sendable, Equatable, Identifiable {
-    /// The route it opens.
-    public let route: Route
-    /// Its title.
-    public let title: AppWords
-    /// How many there are, or that they could not be read. Nil until the
-    /// read comes.
-    public let count: AppWords?
-
-    /// The route names the row.
-    public var id: RouteName { route.name }
-}
-
 /// The reads the connections page draws from. A read the service does not
 /// offer is nil.
 public struct ConnectionsReads: Sendable {
@@ -94,40 +78,21 @@ public struct ConnectionsReads: Sendable {
     public let connectors: ReadState<ConnectorListReturns>
     /// `site.list`, when the service offers sites.
     public let sites: ReadState<SiteListReturns>?
-    /// `repo.list`, when it offers coding.
-    public let repos: ReadState<RepoListReturns>?
-    /// `copy.list`, when it offers coding.
-    public let copies: ReadState<CopyListReturns>?
 
     /// Gathers the reads.
     public init(
-        connectors: ReadState<ConnectorListReturns>, sites: ReadState<SiteListReturns>?,
-        repos: ReadState<RepoListReturns>?, copies: ReadState<CopyListReturns>?
+        connectors: ReadState<ConnectorListReturns>, sites: ReadState<SiteListReturns>?
     ) {
         self.connectors = connectors
         self.sites = sites
-        self.repos = repos
-        self.copies = copies
     }
 }
 
 /// Builds the connections page.
 public func connectionsState(_ reads: ConnectionsReads, zone: DrawingZone) -> ConnectionsState {
-    var reach: [ReachRow] = []
-    if let sites = reads.sites {
-        reach.append(
-            ReachRow(route: .sites, title: "Web sites", count: count(of: sites, \.sites.count)))
-    }
-    if let repos = reads.repos {
-        reach.append(
-            ReachRow(route: .repos, title: "Repositories", count: count(of: repos, \.repos.count)))
-    }
-    if let copies = reads.copies {
-        reach.append(
-            ReachRow(
-                route: .copies, title: "Working copies", count: count(of: copies, \.copies.count)))
-    }
-    return ConnectionsState(accounts: accountsList(reads.connectors, zone: zone), reach: reach)
+    ConnectionsState(
+        accounts: accountsList(reads.connectors, zone: zone),
+        sites: reads.sites.map(sitesState))
 }
 
 private func accountsList(_ read: ReadState<ConnectorListReturns>, zone: DrawingZone)
@@ -184,14 +149,6 @@ private func accountRow(_ connector: Connector, _ offered: OfferedConnector?, zo
 
 private func expired(_ connector: Connector, zone: DrawingZone) -> AppWords? {
     connector.signInEnds.map { "Sign-in expired on \(MemoryDays.day($0.date, in: zone))" }
-}
-
-private func count<Answer>(of read: ReadState<Answer>, _ count: (Answer) -> Int) -> AppWords? {
-    switch read {
-    case .notAsked, .loading: nil
-    case .failed: ReadWords.couldNotRead
-    case .loaded(let answer): AppWords("\(count(answer))")
-    }
 }
 
 /// The names a sign-in may pass to its command: the ones `connector.list`

@@ -17,8 +17,7 @@
       "models",
       "connectors",
       "sites",
-      "coding",
-      "repos"
+      "coding"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -433,27 +432,6 @@
         "result": {
           "sites": [],
           "rev": "sites-none",
-          "at_pos": 3
-        }
-      }
-    },
-    {
-      "method": "repo.list",
-      "answer": {
-        "result": {
-          "repos": [],
-          "rev": "repos-none",
-          "at_pos": 3
-        }
-      }
-    },
-    {
-      "method": "copy.list",
-      "answer": {
-        "result": {
-          "copies": [],
-          "holders_known": true,
-          "rev": "copies-none",
           "at_pos": 3
         }
       }

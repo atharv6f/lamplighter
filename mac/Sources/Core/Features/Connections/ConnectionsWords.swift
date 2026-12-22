@@ -15,8 +15,12 @@ public enum ConnectionsWords {
     public static let noAccounts: AppWords = "No accounts yet"
     /// Over the ones that can be.
     public static let addAccount: AppWords = "Add an account"
-    /// Over the rows for web sites, repositories and working copies.
-    public static let withinReach: AppWords = "Web and code"
+    /// Over the web sites the browser can be signed in to.
+    public static let websiteSignIns: AppWords = "Website sign-ins"
+    /// Ends a site's sign-in.
+    public static let signOut: AppWords = "Sign out"
+    /// Starts one.
+    public static let signIn: AppWords = "Sign in"
 
     // The review.
     /// Why the review is there.
@@ -34,9 +38,9 @@ public enum ConnectionsWords {
     public static let wordingNow: AppWords = "The description now"
 
     // A sign-in.
-    /// While the sign-in's window is open.
-    public static let windowOpen: AppWords =
-        "A window is open for you to sign in. Lamplighter never sees or types a password."
+    /// While a web site's sign-in window is open. Closing it is what saves
+    /// the sign-in.
+    public static let windowOpen: AppWords = "Sign in there, then close the window"
     /// Ends the window's command.
     public static let stopWaiting: AppWords = "Stop waiting"
     /// A sign-in the service has not heard of, with the link down.
@@ -44,140 +48,54 @@ public enum ConnectionsWords {
     /// Tells it.
     public static let tellItNow: AppWords = "Tell it now"
 
-    // The web sites page.
-    /// Ends a site's sign-in.
-    public static let signOut: AppWords = "Sign out"
-    /// Starts one.
-    public static let signIn: AppWords = "Sign in"
-    /// The page's title.
-    public static let sitesTitle: AppWords = "Web sites"
-    /// The line under the title.
-    public static let sitesLead: AppWords =
-        "The web sites the browser may read. On a site that keeps a sign-in, Lamplighter reads as you."
-    /// Under the list: where a site is added, since the app cannot add one.
-    public static let addingASite: AppWords =
-        "A web site is added in Lamplighter's settings file, not here. Once it is there, it shows in this list."
-    /// An empty list.
-    public static let noSites: AppWords = "The browser may read no web site yet."
-
-    // The repositories page and its form.
-    /// The page's title.
-    public static let reposTitle: AppWords = "Repositories"
-    /// The line under the title.
-    public static let reposLead: AppWords =
-        "The repositories Lamplighter may code in and review. It works in a copy of one, and never in your own folder."
-    /// Opens the form for a new repository, and is its title.
-    public static let addRepo: AppWords = "Add a repository"
-    /// The form's title for a repository the owner has.
-    public static let changeRepo: AppWords = "Change a repository"
-    /// The form's save for a new repository.
-    public static let addRepoShort: AppWords = "Add repository"
-    /// Opens the form for a repository the owner has.
-    public static let change: AppWords = "Change"
-    /// Removes a repository.
-    public static let remove: AppWords = "Remove"
-    /// An empty list.
-    public static let noRepos: AppWords = "No repository yet, so no chat can code."
-    /// The push token's row.
-    public static let pushToken: AppWords = "Token for pushing to GitHub"
-    /// Its line when the Keychain has it.
-    public static let pushTokenKept: AppWords =
-        "In your Keychain. A push signs in with it, and only after your yes."
-    /// Its line when the Keychain does not have it.
-    public static let pushTokenNotKept: AppWords =
-        "Not in your Keychain. A push fails until you add it in Settings, Secrets."
-    /// Its line when the service does not list its secrets.
-    public static let pushTokenNotKnown: AppWords =
-        "Not known: this Lamplighter does not list its secrets."
-    /// The push token's row in the form.
-    public static let pushTokenShort: AppWords = "Push token"
-    /// The folder's row.
-    public static let yourFolder: AppWords = "Your folder"
-    /// Its line.
-    public static let yourFolderLine: AppWords =
-        "Lamplighter reads it to make copies, and never writes in it."
-    /// Opens the file panel.
-    public static let chooseFolder: AppWords = "Choose a folder"
-    /// A folder the service could not read.
-    public static let folderNotRead: AppWords = "Lamplighter could not read this folder."
-    /// Over what the service said of a folder or a change.
+    /// Over what the service said of a list or a change.
     public static let serviceSays: AppWords = "What Lamplighter found"
-    /// The name's row.
-    public static let nameLabel: AppWords = "Name"
-    /// Its line.
-    public static let nameLine: AppWords = "What you pick when you start a coding chat"
-    /// In the empty name field: an example of one.
-    public static let nameExample: AppWords = "site-tools"
-    /// The branch's row.
-    public static let defaultBranch: AppWords = "Default branch"
-    /// Over the remote.
-    public static let onGitHub: AppWords = "On GitHub, if it is there"
-    /// The remote's row.
-    public static let remoteLabel: AppWords = "Remote"
-    /// Its line.
-    public static let remoteLine: AppWords = "For a push, and to review a pull request"
-    /// In the empty remote field: an example of one.
-    public static let remoteExample: AppWords = "git@github.com:you/site-tools.git"
-    /// Over the tests.
-    public static let tests: AppWords = "Tests"
-    /// The command's row.
-    public static let commandLabel: AppWords = "Command"
-    /// Its line.
-    public static let commandLine: AppWords = "Run in the copy, to judge a change"
-    /// In the empty command field: an example of one.
-    public static let commandExample: AppWords = "make test"
-    /// Under the tests: how the command is read.
-    public static let commandSplitAtSpaces: AppWords =
-        "The command is split at each space, so no part of it can hold a space."
-    /// The time limit's row.
-    public static let stopThemAfter: AppWords = "Stop them after"
-    /// Beside the greyed save while no folder is chosen.
-    public static let chooseTheFolderFirst: AppWords = "Choose the repository's folder first."
-    /// Beside the greyed save while the name is empty.
-    public static let giveItAName: AppWords = "Give it a name to add it."
 
-    /// A time limit, in minutes.
-    public static func minutes(_ count: Int) -> AppWords {
-        count == 1 ? "1 minute" : "\(count) minutes"
-    }
-
-    // The working copies page.
-    /// The page's title.
-    public static let copiesTitle: AppWords = "Working copies"
-    /// The line under the title.
-    public static let copiesLead: AppWords =
-        "Lamplighter never works in your own checkout of a repository. Each coding task gets a copy, which waits here until you carry on in it or discard it."
-    /// Until the service knows which chat holds each copy.
-    public static let holdersNotKnown: AppWords =
-        "Lamplighter does not know yet which chat holds each copy, so none can be carried on or discarded."
-    /// An empty list.
-    public static let noCopies: AppWords = "No working copy."
-    /// Opens a held copy's change.
-    public static let seeTheChange: AppWords = "See the change"
-    /// Opens the field for a new chat in a copy.
-    public static let carryOn: AppWords = "Carry on"
-    /// Opens a copy's change, where it is discarded.
-    public static let discard: AppWords = "Discard"
+    // What chats changed in a repository.
+    /// A copy whose chat was deleted.
+    public static let aDeletedChat: AppWords = "Deleted chat"
+    /// A review's copy whose chat is gone.
+    public static let aReview: AppWords = "Review"
+    /// A job's copy.
+    public static let aJob: AppWords = "Job"
+    // One copy's change.
+    /// The page's title until the copy is read.
+    public static let changes: AppWords = "Changes"
+    /// Goes to the page before, a repository or a chat.
+    public static let back: AppWords = "Back"
+    /// Opens the chat that made the change.
+    public static let openChat: AppWords = "Open the chat"
+    /// Opens the box for a new chat's first message.
+    public static let continueInNewChat: AppWords = "Continue in a new chat"
     /// The new chat's first message.
-    public static let firstMessage: AppWords = "What should Lamplighter do next in it?"
+    public static let firstMessage: AppWords = "What should Lamplighter do next?"
     /// Makes the new chat private.
     public static let privateChat: AppWords = "Private chat"
+    /// Beside that switch when it can't be turned off.
+    public static let privateOnly: AppWords =
+        "Private, because a private chat made some of these changes"
     /// Sends the first message.
     public static let send: AppWords = "Send"
-
-    // A copy's change.
-    /// After the copy's name in the title.
-    public static let theChange: AppWords = ", the change"
-    /// The line under the title.
-    public static let changeLead: AppWords =
-        "The copy's newest save against where it started. Every character you could not see is spelled out."
+    /// Why a copy can be neither continued nor deleted: a chat works in it.
+    public static let copyInUse: AppWords = "A chat is working on these changes"
+    /// The same, while the service still reads which chat works in which.
+    public static let holdersNotKnown: AppWords =
+        "These can't be continued or deleted until Lamplighter has finished starting"
+    /// The same, for a copy that is not there any more.
+    public static let copyGone: AppWords = "These changes were deleted"
     /// Where the change's text came from.
-    public static let theChangeLabel: AppWords = "The change, as the copy holds it"
-    /// Above the discard.
-    public static let discardLine: AppWords =
-        "Discarding removes the copy, every save of it and its branches. To confirm, you type the copy's name again."
-    /// The field the name is typed in.
-    public static let copysName: AppWords = "The copy's name"
-    /// Discards the copy.
-    public static let discardThisCopy: AppWords = "Discard this copy"
+    public static let theChangeLabel: AppWords = "The change"
+    /// Asks to delete the copy.
+    public static let deleteChanges: AppWords = "Delete these changes"
+    /// Before the copy's name, over the field it is typed in.
+    public static let toDeleteType: AppWords = "This can't be undone. To delete them, type "
+    /// The field.
+    public static let copysName: AppWords = "Name of the copy"
+    /// Deletes the copy.
+    public static let delete: AppWords = "Delete"
+
+    /// How many files a change holds.
+    public static func filesChanged(_ count: Int) -> AppWords {
+        count == 1 ? "1 file changed" : "\(count) files changed"
+    }
 }

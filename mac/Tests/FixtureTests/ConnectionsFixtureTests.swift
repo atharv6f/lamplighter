@@ -24,9 +24,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     return connectionsState(
         ConnectionsReads(
             connectors: loader.state(Calls.connectorList, ConnectorListParams()),
-            sites: loader.state(Calls.siteList, SiteListParams()),
-            repos: loader.state(Calls.repoList, RepoListParams()),
-            copies: loader.state(Calls.copyList, CopyListParams())),
+            sites: loader.state(Calls.siteList, SiteListParams())),
         zone: frame.zone)
 }
 
@@ -39,7 +37,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         got: loader.state(Calls.connectorGet, ConnectorGetParams(server: server)), zone: frame.zone)
 }
 
-@MainActor @Test func connectionsPutsTheOnesWaitingFirstAndCountsWhatIsWithinReach() throws {
+@MainActor @Test func connectionsPutsTheOnesWaitingFirstThenTheWebsites() throws {
     let state = try connections("Connections")
     guard case .accounts(let yours, let add) = state.accounts else {
         Issue.record("the accounts are not read")
@@ -48,8 +46,12 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     #expect(yours.map(\.head.server) == ["slack", "notion", "gmail", "calendar"])
     #expect(yours.map(\.control) == [.finish, .review, .open, .open])
     #expect(add.map(\.head.title) == [RecordText("GitHub")])
-    #expect(
-        state.reach.map(\.count) == ["2", "2", "3"])
+    guard case .rows(let sites) = state.sites else {
+        Issue.record("the web sites are not read")
+        return
+    }
+    #expect(sites.map(\.host) == ["library.example.org", "larkspur.example.org"])
+    #expect(sites.map(\.signedIn) == [true, false])
 }
 
 @MainActor @Test func withNothingConnectedAllFiveAccountsCanBeAdded() throws {
@@ -187,17 +189,4 @@ private func eachServicesToolsAreAllDrawnInItsOwnWords(_ expected: Choices) thro
     #expect(review.changed.map(\.label) == ["New:", "Changed:"])
     #expect(review.unchanged.lines.map(\.title) == [.words("Read your pages")])
     #expect(review.off == ["notion__share_page"])
-}
-
-@MainActor @Test func theSitesPageReadsItsList() throws {
-    let sites = try frame("ConnSites")
-    guard
-        case .rows(let rows) = sitesState(
-            sites.source.loader.state(Calls.siteList, SiteListParams()), zone: sites.zone)
-    else {
-        Issue.record("the sites are not read")
-        return
-    }
-    #expect(rows.map(\.host) == ["github.com", "larkspur.example.org"])
-    #expect(rows.map(\.signedIn) == [true, false])
 }

@@ -230,9 +230,10 @@ private struct NamedField<Field: View>: View {
 }
 
 /// The button that opens a company's own page in the browser.
-private struct OpenPageButton: View {
+struct OpenPageButton: View {
     let address: String
     let words: AppWords
+    var height = ButtonHeight.regular
     @Environment(\.webPageOpener) private var opener
     @State private var notOpened = false
 
@@ -244,7 +245,7 @@ private struct OpenPageButton: View {
                 Text(verbatim: words.text)
                 IconView(.openOutside, size: .size14)
             }
-            .buttonStyle(.canvas(.line))
+            .buttonStyle(.canvas(.line, height: height))
             if notOpened { Phrase(AccountWords.pageNotOpened, .note) }
         }
     }
