@@ -161,7 +161,7 @@ def test_a_second_process_uses_the_first_s_saved_token(tmp_path: Path) -> None:
         one, two = world.broker(), world.broker()
         return list(await asyncio.gather(one.token("notes"), two.token("notes")))
 
-    got = asyncio.run(scenario())
+    got = world.run(scenario())
     assert [value(each) for each in got] == ["made-up-access-1"] * 2
     assert len(world.endpoint.forms) == 1
 
