@@ -33,7 +33,7 @@ from collections.abc import (
     Sequence,
 )
 from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import partial
@@ -1267,7 +1267,10 @@ def _parts(
         counted = CountedExecutor(executor, counter)
         if world.folder is None:
             return Tooling(tools, counted, check=check)
-        on_folder = CountedTools(world.folder.tools(blobs, _nobody_arrives), counter)
+        # Its clock jumps past threads and commands alike, so nothing holds it.
+        on_folder = CountedTools(
+            world.folder.tools(blobs, _nobody_arrives, nullcontext), counter
+        )
         folder = open_work_folder(config.tools.work_dir)
         undoer = BuiltinUndoer(folder, blobs)
         return Tooling(
