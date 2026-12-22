@@ -1,7 +1,7 @@
 // The steps of a run's work in a chat: one short line for each step, or for
 // several of one kind, with an icon for the kind of work. The lines of work
 // that is over fold to one line, which opens them. A line of several steps
-// opens to them, and a step opens beside the chat.
+// opens to them, and a step opens under its line.
 
 import Core
 import Design
@@ -32,7 +32,9 @@ struct WorkRowView: View {
                 FoldLine(open: $opened) { Phrase(work.summary, .chatStepAside) }
             }
             ForEach(shown) { group in
-                StepGroupView(group: group, last: group.id == shown.last?.id) { open($0) }
+                StepGroupView(
+                    group: group, last: group.id == shown.last?.id,
+                    place: StepPlace(session: session, run: work.run, context: context))
             }
             ForEach(work.notes.indices, id: \.self) { index in
                 noteView(work.notes[index]).padding(.top, Space.related)
@@ -44,18 +46,31 @@ struct WorkRowView: View {
         switch note {
         case .flagged(let step):
             WorkNoteLine(icon: .warning, words: WorkWords.flagged) {
-                if let open = open(step) { TextLink(WorkWords.seeIt, action: open) }
+                let place = StepPlace(session: session, run: work.run, context: context)
+                if place.opens(step) {
+                    TextLink(WorkWords.seeIt) { place.openRecord(of: step) }
+                }
             }
         case .readOnly:
             WorkNoteLine(icon: .lock, words: WorkWords.readOnly) {}
         }
     }
+}
 
-    /// Opens a step beside the chat, or nil where its page cannot be opened.
-    private func open(_ step: ItemId) -> (() -> Void)? {
-        let route = Route.runStep(session, work.run, step)
-        guard context.opens(route) else { return nil }
-        return { context.navigation.openChatPanel(route) }
+/// Where a row's steps are saved, for the reads and the panel that open one.
+struct StepPlace {
+    let session: SessionId
+    let run: RunId
+    let context: ScreenContext
+
+    /// Whether the service this app talks to can give a step in full.
+    @MainActor func opens(_ step: ItemId) -> Bool {
+        context.opens(.runStep(session, run, step))
+    }
+
+    /// Opens the step's record beside the chat, exactly as it was saved.
+    @MainActor func openRecord(of step: ItemId) {
+        context.navigation.openChatPanel(.runStep(session, run, step))
     }
 }
 
@@ -65,7 +80,7 @@ private struct StepGroupView: View {
     let group: StepGroup
     /// Whether it is the row's last line, which joins to nothing.
     let last: Bool
-    let open: (ItemId) -> (() -> Void)?
+    let place: StepPlace
     @State private var opened = false
 
     var body: some View {
@@ -83,12 +98,12 @@ private struct StepGroupView: View {
             .padding(.bottom, -Space.inControl)
             VStack(alignment: .leading, spacing: 0) {
                 if group.steps.count == 1 {
-                    StepButton(line: group.line, action: open(group.id))
+                    StepView(line: group.line, step: group.id, place: place)
                 } else {
                     FoldLine(open: $opened) { StepLineView(line: group.line) }
                     if opened {
                         ForEach(group.steps) { step in
-                            StepButton(line: step.line, action: open(step.id))
+                            StepView(line: step.line, step: step.id, place: place)
                         }
                     }
                 }
@@ -122,23 +137,20 @@ private struct FoldLine<Label: View>: View {
     }
 }
 
-/// One step's line, which opens the step when it can be opened.
-private struct StepButton: View {
+/// One step's line, which opens the step under it when the step can be read.
+private struct StepView: View {
     let line: StepLine
-    let action: (() -> Void)?
+    let step: ItemId
+    let place: StepPlace
+    @State private var opened = false
 
     var body: some View {
-        if let action {
-            Button(action: action) { content }.buttonStyle(.press(.row))
+        if place.opens(step) {
+            FoldLine(open: $opened) { StepLineView(line: line) }
+            if opened { OpenedStepView(step: step, place: place) }
         } else {
-            content
+            StepLineView(line: line).frame(minHeight: StepLayout.lineHeight)
         }
-    }
-
-    private var content: some View {
-        StepLineView(line: line)
-            .frame(minHeight: StepLayout.lineHeight)
-            .contentShape(Rectangle())
     }
 }
 

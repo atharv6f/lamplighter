@@ -207,6 +207,28 @@ public enum ChatWords {
         guard let seconds else { return "At " + time + "." }
         return "At " + time + ". It took " + duration(seconds: seconds) + "."
     }
+    /// How long a step took, under it once it is opened.
+    static func itTook(seconds: Double) -> AppWords {
+        "It took " + duration(seconds: seconds) + "."
+    }
+    /// The control that shows the rest of a text, with its count of lines
+    /// when that is known.
+    static func showAll(lines: Int?) -> AppWords {
+        guard let lines, lines > 1 else { return "Show all" }
+        return "Show all \(countWords(lines)) lines"
+    }
+    /// Under a text whose hidden characters are left out.
+    public static func hiddenLeftOut(_ count: Int) -> AppWords {
+        count == 1
+            ? "1 hidden character was left out."
+            : "\(countWords(count)) hidden characters were left out."
+    }
+    /// Shows the hidden characters, each by its name.
+    public static let showHidden: AppWords = "Show them"
+    /// Leaves them out again.
+    public static let leaveHiddenOut: AppWords = "Leave them out"
+    /// Opens the step's panel, with the record exactly as it was saved.
+    public static let fullRecord: AppWords = "Full record"
     /// The step panel's part with the saved call.
     public static let callAsSaved: AppWords = "The call, as saved"
     /// Its part on whether the owner was asked.
