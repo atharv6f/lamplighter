@@ -2,13 +2,14 @@
 
 import asyncio
 import dataclasses
+from collections.abc import AsyncGenerator
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from lamplighter.app.owner import Owner, told_zone
 from lamplighter.core import run_turn
 from lamplighter.core.user_message import shown_text, user_message_payload
-from lamplighter.ports import TextPart
+from lamplighter.ports import Inbox, ModelEvent, ModelRequest, TextPart
 from tests.loop_kit import in_memory
 from tests.model_by_request import ModelByRequest
 from tests.run_history import SESSION, SPEC, inbound
@@ -73,14 +74,25 @@ def test_a_run_tells_its_model_the_time_and_a_later_move_does_not_change_it() ->
     asyncio.run(check())
 
 
+class SaidMeanwhile(ModelByRequest):
+    """A model that is sent a second message of yours while it answers the first."""
+
+    inbox: Inbox
+
+    async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
+        await self.inbox.accept(dataclasses.replace(LATE, native_id="n2"))
+        async for event in super().stream(request):
+            yield event
+
+
 def test_a_message_that_joins_an_open_run_is_told_with_its_time_too() -> None:
     async def check() -> None:
-        model = ModelByRequest(three_steps)
+        model = SaidMeanwhile(three_steps)
         loop = in_memory(model)
+        model.inbox = loop.inbox
         zones = iter((LISBON, AUCKLAND))
         deps = dataclasses.replace(loop.deps, zone=lambda: next(zones))
-        for message in (LATE, dataclasses.replace(LATE, native_id="n2")):
-            await loop.inbox.accept(message)
+        await loop.inbox.accept(LATE)
         await run_turn(SESSION, SPEC, deps)
         assert _said(model) == TOLD_AS_YOU_TRAVEL
 
