@@ -15,12 +15,12 @@ private func words(_ text: String, _ source: TextSource = .harness) -> MarkedTex
 }
 
 @MainActor private func opened(
-    given: [OpenedArgument] = [], edit: [DiffLine] = [], result: MarkedText? = nil, rule: String
+    given: [OpenedArgument] = [], edit: [DiffLine] = [], result: MarkedText? = nil
 ) -> some View {
     OpenedStepContent(
         opened: OpenedStep(
             given: given, edit: edit, result: result, failed: false,
-            took: "Took 0.4 s", rule: words(rule))
+            took: "Took 0.4 s")
     ) { _ in
         nil
     } openRecord: {
@@ -31,8 +31,7 @@ private func words(_ text: String, _ source: TextSource = .harness) -> MarkedTex
     let commits = (1...20).map { "4f1c2a\($0)  Made-up commit \($0)" }
     let view = whitePage {
         opened(
-            result: words(commits.joined(separator: "\n")),
-            rule: "Reading the work folder is allowed by its rule.")
+            result: words(commits.joined(separator: "\n")))
     }
     expectPicture(of: view, named: "StepCommand", in: "blocks")
 }
@@ -46,7 +45,7 @@ private func words(_ text: String, _ source: TextSource = .harness) -> MarkedTex
         opened(
             given: given.map {
                 OpenedArgument(name: RecordText($0.0), value: words($0.1, .model))
-            }, rule: "You allowed drafts in this chat.")
+            })
     }
     expectPicture(of: view, named: "StepDraft", in: "blocks")
 }
@@ -58,8 +57,7 @@ private func words(_ text: String, _ source: TextSource = .harness) -> MarkedTex
     ]
     let view = whitePage {
         opened(
-            edit: lines.map { DiffLine(kind: $0.0, pieces: [.shown($0.1)]) },
-            rule: "Changes in the work folder are allowed by its rule.")
+            edit: lines.map { DiffLine(kind: $0.0, pieces: [.shown($0.1)]) })
     }
     expectPicture(of: view, named: "StepEdit", in: "blocks")
 }
@@ -70,7 +68,7 @@ private func words(_ text: String, _ source: TextSource = .harness) -> MarkedTex
         source: .outside, unseen: [Unseen(start: 10, end: 12, name: "ZERO WIDTH SPACE")],
         cut: false)
     let view = whitePage {
-        opened(result: page, rule: "Reading the web is allowed by its rule.")
+        opened(result: page)
     }
     expectPicture(of: view, named: "StepPage", in: "blocks")
 }

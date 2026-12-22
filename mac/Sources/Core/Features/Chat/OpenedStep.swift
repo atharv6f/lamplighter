@@ -1,5 +1,5 @@
 // What a step shows when it opens under its line in a chat: what it wrote or
-// was given, what came back, how long it took and the rule that let it. The
+// was given, what came back, how long it took and why it was blocked. The
 // record in full, exactly as it was saved, stays in the step's own panel.
 
 import Foundation
@@ -21,20 +21,21 @@ public struct OpenedStep: Sendable, Equatable {
     public let failed: Bool
     /// How long it took, once it is over.
     public let took: AppWords?
-    /// Why the rules let it run, or refused it.
-    public let rule: MarkedText
+    /// Why the rules kept it from running, when they did. Why they let one
+    /// run is in its full record.
+    public let blocked: MarkedText?
 
     /// Makes the step from its parts.
     public init(
         given: [OpenedArgument], edit: [DiffLine], result: MarkedText?, failed: Bool,
-        took: AppWords?, rule: MarkedText
+        took: AppWords?, blocked: MarkedText? = nil
     ) {
         self.given = given
         self.edit = edit
         self.result = result
         self.failed = failed
         self.took = took
-        self.rule = rule
+        self.blocked = blocked
     }
 }
 
@@ -75,7 +76,7 @@ public func openedStep(_ answer: RunStepReturns) -> OpenedStep {
         took: step.endedAt.map {
             ChatWords.took(seconds: $0.date.timeIntervalSince(step.at.date))
         },
-        rule: step.ruleReason)
+        blocked: step.decision == .deny || step.decision == .skipped ? step.ruleReason : nil)
 }
 
 /// An edit's lines: those it took out, then those it put in, with the lines

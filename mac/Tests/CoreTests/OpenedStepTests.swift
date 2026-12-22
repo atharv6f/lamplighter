@@ -14,7 +14,8 @@ private func words(_ text: String, _ source: TextSource = .model) -> MarkedText 
 private func answer(
     _ label: String, _ arguments: [(String, String)], actionClass: ActionClass = .irreversible,
     target: String? = nil, asked: String? = nil, result: String? = "made-up result",
-    failed: Bool = false, ended: Bool = true
+    failed: Bool = false, ended: Bool = true,
+    decision: Decision = .allow
 ) -> RunStepReturns {
     RunStepReturns(
         step: StepItem(
@@ -23,7 +24,7 @@ private func answer(
             endedAt: ended ? Time(text: "2026-12-09T14:15:07Z")! : nil, step: 1,
             tool: "made_up_tool", label: label,
             target: target.map { words($0) }, askedFor: asked.map { words($0) },
-            actionClass: actionClass, outward: false, decision: .allow, rule: "made-up",
+            actionClass: actionClass, outward: false, decision: decision, rule: "made-up",
             ruleReason: words("Made-up reason.", .harness), state: .done, readOutside: false,
             flagged: false),
         arguments: arguments.map { Argument(name: $0.0, value: words($0.1)) },
@@ -41,7 +42,14 @@ private func answer(
     #expect(opened.given.map(\.value.text) == ["sam@example.invalid", "At 7?"])
     #expect(opened.result?.text == "made-up result")
     #expect(opened.took == "Took 3 s")
-    #expect(opened.rule.text == "Made-up reason.")
+}
+
+@Test(arguments: [
+    (Decision.allow, nil), (.ask, nil), (.deny, "Made-up reason."), (.skipped, "Made-up reason."),
+])
+func onlyAStepTheRulesStoppedSaysWhy(decision: Decision, why: String?) {
+    let opened = openedStep(answer("ran_command", [], decision: decision))
+    #expect(opened.blocked?.text == why)
 }
 
 @Test func aStepThatOnlyReadsShowsItsResultAndNotItsSettings() {

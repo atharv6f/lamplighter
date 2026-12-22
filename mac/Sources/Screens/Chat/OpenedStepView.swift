@@ -1,5 +1,5 @@
 // A step opened under its line in a chat: what it was given or changed, what
-// came back, how long it took and the rule that let it. A long text shows
+// came back, how long it took and why it was blocked. A long text shows
 // its first lines, and hidden characters are left out and counted, with a
 // press that shows each.
 
@@ -62,7 +62,9 @@ struct OpenedStepContent: View {
             if opened.failed { Phrase(ChatWords.toolFailed, .chatQuiet) }
             VStack(alignment: .leading, spacing: Space.inControl) {
                 if let took = opened.took { Phrase(took, .chatQuiet) }
-                MarkedTextView(opened.rule, role: .chatQuiet, outsideLabel: ShellWords.fromOutside)
+                if let blocked = opened.blocked {
+                    MarkedTextView(blocked, role: .chatQuiet, outsideLabel: ShellWords.fromOutside)
+                }
                 TextLink(ChatWords.fullRecord, action: openRecord)
             }
         }
