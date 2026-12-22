@@ -107,7 +107,7 @@ private struct CopyDiscardForm: View {
                 ) { Task { await discard.discardIt(change) } }
                 .disabled(!discard.nameMatches)
             }
-            MemoryAfter(control: discard.discard)
+            MemoryAfter(control: discard.discard, zone: context.zone)
         }
     }
 }
