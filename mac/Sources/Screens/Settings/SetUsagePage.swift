@@ -2,7 +2,8 @@
 // two cards, the last days' bars, where today's money went by model, and
 // the limits, each changed in place. With only the model on this Mac the
 // spend card is "No price" and the money is taken out. A change that raises
-// a cap comes back with the service's card under the limits.
+// a cap comes back with the service's card, and a refusal with its line,
+// under the limit that was changed.
 
 import Core
 import Design
@@ -210,6 +211,7 @@ private struct UsageLimits: View {
             if let cost = limits.dayCost {
                 SettingsRow(
                     title: { Phrase(SetUsageWords.spendInADay, .itemTitle) },
+                    detail: { cameBack(for: .dayCost) },
                     control: {
                         field(SetUsageWords.spendInADay, text: $dayCost, shown: cost) { typed in
                             guard let cap = SetUsageTyped.dollars(typed) else { return nil }
@@ -219,6 +221,7 @@ private struct UsageLimits: View {
             }
             SettingsRow(
                 title: { Phrase(SetUsageWords.runsInADay, .itemTitle) },
+                detail: { cameBack(for: .dayRuns) },
                 control: {
                     field(SetUsageWords.runsInADay, text: $dayRuns, shown: limits.dayRuns) {
                         typed in
@@ -237,6 +240,7 @@ private struct UsageLimits: View {
                     } else {
                         Phrase(limits.oneRun, .itemDetail)
                     }
+                    cameBack(for: .oneRun)
                 },
                 control: {
                     if limits.change.drawn, !editingRun {
@@ -251,7 +255,12 @@ private struct UsageLimits: View {
         if case .disabled(let state) = limits.change {
             Phrase(state.controlsOffWords, .note)
         }
-        if let control = presses.caps {
+    }
+
+    /// What came back from the last change, under the limit it changed: the
+    /// card of a raise to confirm, or why the change was refused.
+    @ViewBuilder private func cameBack(for limit: SetUsageLimit) -> some View {
+        if presses.pressedLast == limit, let control = presses.caps {
             SettingsActAfter(
                 control: control, zone: zone, confirm: { await presses.confirm() })
         }

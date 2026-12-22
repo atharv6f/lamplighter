@@ -142,8 +142,12 @@ private struct RuleTryControls: View {
                 .buttonStyle(.canvas(.line))
         }
         .onChange(of: state.act) {
-            // Added: back to the permissions, where the rule now stands.
-            if state.act == .done { goBack() }
+            // Added: back to the permissions, where the rule now stands, and
+            // the form it was typed in starts empty.
+            if state.act == .done {
+                SettingsWindow.of(context.navigation).ruleAdded()
+                goBack()
+            }
         }
         if case .disabled(let off) = state.add {
             Phrase(off.controlsOffWords, .note)
@@ -176,7 +180,7 @@ private struct RuleTryControls: View {
 }
 
 /// A rule in one line: what it decides, then what it is for, with a
-/// command's words and a tool's name drawn as code.
+/// command's words drawn as code and a tool by its plain name.
 struct SettingsRuleLine: View {
     let shown: SettingsRuleShown
     let decision: ShownValue
@@ -194,7 +198,7 @@ struct SettingsRuleLine: View {
                 RecordTextView(words, role: .pairValue)
             case .tool(let name):
                 Phrase(SettingsRuleWords.useTool, .pairValue)
-                RecordTextView(name, role: .pairValue)
+                PlainNameView(name, role: .pairValue)
             case .kind(let kind):
                 SettingsShown(kind, role: .pairValue)
             }
