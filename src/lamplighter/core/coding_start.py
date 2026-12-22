@@ -58,7 +58,8 @@ from lamplighter.ports import (
 RETRY_AFTER = (timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=30))
 _log = logging.getLogger(__name__)
 # A create that fails so will fail the same way however often it is tried.
-_FINAL_KINDS = ("invalid_input", "conflict")
+# A sign-in is yours to give, and no wait gives it.
+_FINAL_KINDS = ("invalid_input", "conflict", "needs_user")
 NO_CODE_SETTINGS = "The settings have no [code] table, so no copy can be made."
 REVIEW_STOPPED = "You stopped the review before it began."
 
@@ -172,7 +173,8 @@ class CodingStarts:
     - Two open runs never hold one copy. A session whose copy another
       session's open run holds is held back, with its rows pending, until
       that run ends.
-    - A create that fails with `invalid_input` or `conflict` closes the
+    - A create that fails with `invalid_input`, `conflict` or `needs_user`,
+      as when GitHub is not connected, closes the
       session, and you are told once. With no run open, its pending rows
       are used up. An open run is ended as `failed`, `workspace`, with
       that notice, and its pending stops with it; its other rows are used
@@ -395,9 +397,6 @@ class CodingStarts:
             # A start that worked ends the failures in a row, as a create does.
             self._failures.pop(asked.session_id, None)
             return HeldBack()
-        # A fetch that needs your sign-in is not mended by waiting.
-        if prepared.kind == "needs_user":
-            return await self._refuse(asked, prepared.message)
         held = await self._failed(asked, prepared)
         retrying = self._failures.get(asked.session_id)
         if retrying is not None:

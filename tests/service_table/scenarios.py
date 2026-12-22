@@ -508,7 +508,7 @@ def _with_code(config: Config) -> Config:
         dir=f"{store}/../copies",
         git="/usr/bin/git",
         uv="/usr/bin/true",
-        author=None,
+        author="Lamplighter <lamplighter@localhost.invalid>",
         max_lines=400,
         max_files=20,
         max_steps=30,

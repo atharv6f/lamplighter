@@ -28,6 +28,10 @@ def copy_line(
         return f"[Workspace {saved.workspace_id}: {said}.]"
     files = "1 file" if saved.file_count == 1 else f"{saved.file_count} files"
     counts = f"{files}, +{saved.added} -{saved.removed}"
+    # With no command of the harness's, the agent ran the tests itself and its
+    # reply says what came of them.
+    if rules is not None and not rules.command:
+        return f"[Workspace {saved.workspace_id}: {counts}.]"
     words = _tests_words(saved, tests, rules)
     return f"[Workspace {saved.workspace_id}: {counts}. {words}]"
 

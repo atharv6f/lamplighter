@@ -85,13 +85,12 @@ def test_a_put_takes_the_place_of_the_value_there() -> None:
 
 def test_each_of_the_names_is_taken() -> None:
     providers = ("anthropic", "openai", "google", "openrouter")
-    names = (*providers, "telegram", "heartbeat", "github_git")
+    names = (*providers, "telegram", "heartbeat")
     assert names == PUT_NAMES
-    values = {"anthropic": KEY, "telegram": TOKEN, "heartbeat": PING}
+    values = dict.fromkeys(providers, KEY) | {"telegram": TOKEN, "heartbeat": PING}
     store = FakeSecrets({})
     for name in PUT_NAMES:
-        given = values.get(name, "made-up-git-token-9f8e7d6c")
-        assert run("put", name, given.encode(), store)[0] == 0
+        assert run("put", name, values[name].encode(), store)[0] == 0
     assert sorted(store.saved) == sorted(PUT_NAMES)
 
 
@@ -109,7 +108,7 @@ def test_a_name_that_is_not_a_secret_is_refused_and_nothing_saved() -> None:
     assert (code, line["ok"], line["reason"]) == (1, False, "bad_name")
     assert line["message"] == (
         "That name is not one of the secrets: "
-        "anthropic, openai, google, openrouter, telegram, heartbeat, github_git,"
+        "anthropic, openai, google, openrouter, telegram, heartbeat,"
         " or a provider's."
     )
     assert words == f"{line['message']}\n"

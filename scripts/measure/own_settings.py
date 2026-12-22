@@ -5,6 +5,7 @@ your store, your work folder or your own folder. The models, routes and
 limits are those of the repo's `lamplighter.toml`.
 """
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -53,10 +54,23 @@ def replaced_once(text: str, line: str, new: str) -> str:
     return text.replace(line, new)
 
 
+def without_coding(text: str) -> str:
+    """Give the repo's settings `text` with no `[code]` table, which is its last.
+
+    That table names the copies' folder in your home folder, which no
+    measurement may reach.
+    """
+    kept, table = text.split("\n[code]\n")
+    if re.search(r"^\[", table, flags=re.MULTILINE) is not None:
+        raise SystemExit("lamplighter.toml holds a table after [code].")
+    return kept
+
+
 def own_settings(root: Path) -> Own:
     """Write the settings in `root/settings`, make the folders, and give them.
 
-    The rule that allows every command is added at the end. The settings
+    The rule that allows every command is added at the end, and coding is
+    off: a measurement that codes adds a `[code]` of its own. The settings
     sit in a folder of their own, since the policy refuses every change to
     the settings' folder and the work folder must not lie in it.
     """
@@ -69,7 +83,7 @@ def own_settings(root: Path) -> Own:
         folder.mkdir(mode=0o700)
         key = line.split(" = ")[0]
         text = replaced_once(text, line, f'{key} = "{folder}"')
-    text = replaced_once(text, *_PROJECT_LINE)
+    text = without_coding(replaced_once(text, *_PROJECT_LINE))
     (root / "settings").mkdir(mode=0o700)
     settings = root / "settings" / "lamplighter.toml"
     settings.write_text(text + ALLOW_COMMANDS)

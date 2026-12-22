@@ -5,37 +5,34 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.config import Place
-from lamplighter.app.repo_entries import with_repo
 from lamplighter.app.settings_write import NotTaken, write_settings
 from lamplighter.ports import Failure
-from tests.repos_kit import Home, repo
+from tests.config_kit import settings_file
+from tests.settings_text import GOOD
 
 
 @pytest.fixture
-def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Home:
-    return Home(tmp_path, monkeypatch)
+def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    return settings_file(tmp_path, GOOD)
 
 
-def test_a_text_the_settings_take_replaces_the_file(home: Home) -> None:
-    changed = with_repo(home.settings.read_text(), repo("shop"))
-    assert isinstance(changed, str)
-    place = write_settings(home.settings, changed)
+def test_a_text_the_settings_take_replaces_the_file(settings: Path) -> None:
+    changed = settings.read_text() + "\n[code]\nmax_steps = 7\n"
+    place = write_settings(settings, changed)
     assert isinstance(place, Place) and place.code is not None
-    assert [each.name for each in place.code.repos] == ["notes-app", "shop"]
-    assert place.code.repos[1].path == str(home.shop)
-    assert home.settings.read_text() == changed
-    assert list(home.settings.parent.iterdir()) == [home.settings]
+    assert place.code.max_steps == 7
+    assert settings.read_text() == changed
+    assert list(settings.parent.iterdir()) == [settings]
 
 
-def test_a_text_the_settings_refuse_leaves_the_file_as_it_was(home: Home) -> None:
-    before = home.settings.read_text()
-    changed = with_repo(before, repo("shop", path="~/code/nowhere"))
-    assert isinstance(changed, str)
-    answer = write_settings(home.settings, changed)
+def test_a_text_the_settings_refuse_leaves_the_file_as_it_was(settings: Path) -> None:
+    before = settings.read_text()
+    answer = write_settings(settings, before + "\n[code]\nmax_steps = 0\n")
     assert isinstance(answer, NotTaken)
-    assert "code.repos 'shop'" in answer.line
-    assert home.settings.read_text() == before
-    assert list(home.settings.parent.iterdir()) == [home.settings]
+    assert "code.max_steps" in answer.line
+    assert settings.read_text() == before
+    assert list(settings.parent.iterdir()) == [settings]
 
 
 def test_a_drive_that_refuses_is_unavailable(tmp_path: Path) -> None:

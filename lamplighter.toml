@@ -323,30 +323,29 @@ held_out_uses_per_month = 4
 # nothing. While it is off, a candidate goes in use only with your yes.
 wait = false
 
-# Coding: copies of your repositories, one per task, where the agent may
-# change files and run the tests. With no [code] table, no session can
-# code. Take away the # signs to turn it on, and name your own repositories.
-# [code]
-# # The copies, their stages and their caches live here. It must be under
-# # your home folder, and not under ~/Documents, ~/Desktop, ~/Downloads,
-# # ~/Library/Mobile Documents or ~/Library/CloudStorage, which a sync tool
-# # may copy.
-# dir = "~/lamplighter-code"
-# # The git and the uv the harness runs.
-# git = "/opt/homebrew/bin/git"
-# uv = "/opt/homebrew/bin/uv"
-# # The name and address on a pushed commit. Needed for a repository with
-# # a remote.
-# author = "Sam Example <sam@example.invalid>"
-# # The most lines and files one change may touch.
-# max_lines = 1000
-# max_files = 50
-# # A coding run's limits, in place of [run]'s.
-# max_steps = 80
-# max_seconds = 3600
-# max_tokens = 10_000_000
-# max_dollars = 3.0
-#
+# Coding: a chat works in a copy of a repository, never in yours. The
+# repositories are the ones your GitHub connection reaches, picked in a new
+# chat, so none is named here.
+[code]
+# The copies, their stages and their caches live here. It must be under
+# your home folder, and not under ~/Documents, ~/Desktop, ~/Downloads,
+# ~/Library/Mobile Documents or ~/Library/CloudStorage, which a sync tool
+# may copy.
+dir = "~/lamplighter-code"
+# The git and the uv the harness runs.
+git = "/opt/homebrew/bin/git"
+uv = "/opt/homebrew/bin/uv"
+# The name and address on a pushed commit.
+author = "Lamplighter <lamplighter@localhost.invalid>"
+# A coding run's limits, in place of [run]'s.
+max_steps = 80
+max_seconds = 3600
+max_tokens = 10_000_000
+max_dollars = 3.0
+
+# A folder on this Mac may be named too, with the command the harness runs
+# its tests by. A coding job, which works while you are away, needs one of
+# these: its tests judge its change. Take away the # signs to add one.
 # [[code.repos]]
 # name = "notes-app"
 # path = "~/code/notes-app"

@@ -22,6 +22,7 @@ from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace
 from lamplighter.ports import CopyWall, Executor, Failure, Snapshot
 from tests.contract.workspaces import GIT, UV
 from tests.direct_executor import DirectExecutor
+from tests.github_sign_in import no_fetch
 from tests.workspace_kit import CODE_RULES, NOW, code_request
 
 
@@ -30,7 +31,7 @@ def workspace(root: str, source: str) -> GitWorkspace:
     repo = GitRepo("shop", source, "main", CODE_RULES)
     path = os.environ.get("PATH", "/usr/bin:/bin")
     return GitWorkspace(
-        root, {"shop": repo}, GIT, UV, path, _walls, FakeWallProcesses()
+        root, {"shop": repo}, GIT, UV, path, _walls, FakeWallProcesses(), no_fetch
     )
 
 
