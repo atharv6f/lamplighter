@@ -31,6 +31,10 @@ struct TrialApp: App {
     @State private var shell = Self.makeShell()
     /// The text size from the View menu, kept between runs.
     @KeptTextScale private var textScale
+    /// The Mac's events, made before the window opens so its first showing
+    /// is told: a reply on the trial copy counts as seen only in a window
+    /// that can be seen.
+    private let macEvents = WorkspaceEvents.fromThisMac()
 
     init() {
         // As the owner's app does, before its window first opens.
@@ -40,8 +44,8 @@ struct TrialApp: App {
     var body: some Scene {
         Window("Lamplighter Trial", id: "main") {
             ShellWindow(
-                frame: shell.frame, showsDeveloper: true, startService: {}, backToMine: {},
-                tryAgain: {}
+                frame: shell.frame, showsDeveloper: shell.switches.value(of: .showDeveloper),
+                startService: {}, backToMine: nil, tryAgain: {}
             )
             // A new fixture is a new shell, so the window draws it afresh
             // and keeps nothing the last one's pages held.
@@ -56,6 +60,9 @@ struct TrialApp: App {
                 }
             }
             .task(id: ObjectIdentifier(shell)) {
+                await shell.followMacEvents(macEvents)
+            }
+            .task(id: ObjectIdentifier(shell)) {
                 await shell.open(socket: trialCopySocket(files: DiskFacts()))
                 if case .walk(let path) = Self.launch {
                     await Walker(file: URL(fileURLWithPath: path), shell: shell).run()
@@ -67,6 +74,10 @@ struct TrialApp: App {
             ShellCommands(
                 navigation: { shell.frame.navigation }, bringForward: {}, textScale: $textScale)
         }
+        // At first, the owner's app's size, which the screen makes smaller if
+        // need be. Left to itself the window took its content's ideal size,
+        // which is narrower than the least size the Window Size menu tests.
+        .defaultSize(width: 1440, height: 900)
         .restorationBehavior(.disabled)
         // Each start opens the window, whatever an earlier run left.
         .defaultLaunchBehavior(.presented)
@@ -152,7 +163,8 @@ struct TrialApp: App {
                 transport: trialCopyTransport(CommandLine.arguments, socket: SocketTransport()),
                 clock: SystemClock(), ids: SystemIds(),
                 log: SystemLog(subsystem: "io.github.atharv6f.lamplighter.trial"),
-                presence: TouchPresence(), signer: EnclaveKey())
+                presence: TouchPresence(), signer: EnclaveKey(),
+                homeFolder: DiskFacts().homeFolder())
         }
     }
 

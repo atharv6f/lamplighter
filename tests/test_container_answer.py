@@ -10,6 +10,7 @@ from lamplighter.adapters import CountingIds
 from lamplighter.adapters.container import ContainerExecutor
 from lamplighter.adapters.container.supervisor import read_answer, script_line
 from lamplighter.ports import Command, ExecResult, Failure
+from tests.fake_clock import FakeClock
 
 TOKEN = "id-0001"
 PATH = {"PATH": "/usr/bin:/bin"}
@@ -121,7 +122,7 @@ class FakeRoot:
 
 
 def contained(root: FakeRoot, work: Path, user: int = 1001) -> ContainerExecutor:
-    return ContainerExecutor(root, user, user, work, CountingIds())
+    return ContainerExecutor(root, user, user, work, CountingIds(), FakeClock())
 
 
 def command(work: Path, *argv: str, env: dict[str, str] = PATH) -> Command:
@@ -204,10 +205,32 @@ def test_the_sweep_is_true_on_the_first_pass_that_counts_nothing(
     assert len(root.lines) == 4
 
 
+def test_the_sweep_waits_a_moment_between_passes_for_a_killed_process_to_end(
+    tmp_path: Path,
+) -> None:
+    # A process killed inside a write to a slow disk is gone only once the
+    # write returns, which can take seconds.
+    clock = FakeClock()
+    passes: list[tuple[int, str] | None] = [(0, "swept 1\n")] * 30
+    root = FakeRoot([(0, ""), *passes, (0, "swept 0\n")])
+    executor = ContainerExecutor(root, 1001, 1001, tmp_path, CountingIds(), clock)
+    assert asyncio.run(executor.sweep())
+    assert clock.slept == [0.1] * 30
+
+
+def test_the_sweep_is_false_when_something_is_left_after_ten_seconds(
+    tmp_path: Path,
+) -> None:
+    clock = FakeClock()
+    root = FakeRoot([(0, ""), *[(0, "swept 1\n")] * 200])
+    executor = ContainerExecutor(root, 1001, 1001, tmp_path, CountingIds(), clock)
+    assert not asyncio.run(executor.sweep())
+    assert 10.0 <= clock.seconds < 10.2
+
+
 @pytest.mark.parametrize(
     "passes",
     [
-        [(0, "swept 1\n")] * 5,
         [None],
         [(0, "")],
         [(0, "swept\n")],
@@ -215,7 +238,7 @@ def test_the_sweep_is_true_on_the_first_pass_that_counts_nothing(
         [(0, "swept x\n")],
     ],
 )
-def test_the_sweep_is_false_when_something_is_left_or_the_answer_is_not_whole(
+def test_the_sweep_is_false_when_a_pass_gets_no_answer_or_the_answer_is_not_whole(
     tmp_path: Path, passes: list[tuple[int, str] | None]
 ) -> None:
     assert not asyncio.run(contained(FakeRoot([(0, ""), *passes]), tmp_path).sweep())
