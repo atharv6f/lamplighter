@@ -39,7 +39,10 @@ from lamplighter.app.config import (
 )
 from lamplighter.app.hidden_text import hidden_in
 from lamplighter.app.model_settings import (
+    API,
     APP,
+    CHAT_COMPLETIONS,
+    PROVIDERS,
     ModelEntry,
     YourServer,
     check_table,
@@ -107,7 +110,7 @@ TOOL_PLACE = ("work_dir", "scratch_dir", "shell_path")
 CONTEXT_PLACE = ("own_dir",)
 SCREEN_PLACE = ("server_dir",)
 # A hosted model's name that moves to a newer model when one comes out.
-_MOVING_ALIAS = "-latest"
+MOVING_ALIAS = "-latest"
 _REFERENCE_ENDINGS = (".md", ".txt")
 
 
@@ -354,6 +357,8 @@ def _model_table(entry: ModelEntry) -> JsonObject:
         "count_error_permille": profile.count_error_permille,
         "concurrent_requests": profile.concurrent_requests,
     }
+    if not profile.stays_on_mac and profile.adapter not in PROVIDERS:
+        table[API] = CHAT_COMPLETIONS
     if entry.prices is not None:
         table["prices"] = _plain(entry.prices)
     if entry.yours is not None and profile.adapter == "openai_chat":
@@ -573,7 +578,8 @@ def _with_place[T](record_type: type[T], table: JsonValue, place: tuple[str, ...
 
 def _check_hosted_names(models: tuple[ModelEntry, ...]) -> None:
     for entry in models:
-        if entry.prices is not None and entry.profile.model.endswith(_MOVING_ALIAS):
+        hosted = not entry.profile.stays_on_mac
+        if hosted and entry.profile.model.endswith(MOVING_ALIAS):
             raise _Refused(
                 f"model {entry.name} is named {entry.profile.model}, an alias that"
                 " moves to a newer model: name the model's own id"

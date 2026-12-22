@@ -4,7 +4,9 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
+from lamplighter.app.account_models import AccountModels, HostedClients
 from lamplighter.app.link.own_parts import WireSources
+from lamplighter.app.model_keys import KeyChecks
 from lamplighter.ports import HealthCheck
 
 
@@ -17,13 +19,15 @@ class ModelsParts:
     has not answered for a while, with since when. `has_key` says whether
     the service holds a provider's key now, by the provider's name. It
     gives None where no key was looked for. `not_fetched` names the models
-    whose weights are not on this Mac.
+    whose weights are not on this Mac. `accounts` gives the accounts you
+    added and their models, or is None where no key was looked for.
     """
 
     health: Callable[[], Mapping[str, HealthCheck]]
     down: Callable[[], Mapping[str, datetime]]
     has_key: Callable[[str], bool | None]
     not_fetched: Callable[[], frozenset[str]] = frozenset
+    accounts: AccountModels | None = None
 
 
 def wire_models(sources: WireSources) -> ModelsParts:
@@ -42,4 +46,7 @@ def wire_models(sources: WireSources) -> ModelsParts:
         down=service.models_down,
         has_key=lambda provider: keys[provider].get() is not None,
         not_fetched=service.parts.not_fetched,
+        accounts=AccountModels(
+            keys, sources.built.get(KeyChecks), sources.built.get(HostedClients)
+        ),
     )

@@ -26,6 +26,7 @@ from lamplighter.adapters.file_ledger import FileLedger
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.app import main as main_module
+from lamplighter.app.account_models import HostedClients
 from lamplighter.app.app_models import AppModelsParts
 from lamplighter.app.built_configs import no_servers_read
 from lamplighter.app.chat import ChatParts, listed, run_spec
@@ -455,6 +456,7 @@ class _MadeUpParts:
     memory_probe: ProbeParts | None = None
     servers_now: Callable[[], Mapping[str, ServerPlace]] = no_servers_read
     coming: Callable[[], frozenset[str]] = none_coming
+    not_fetched: Callable[[], frozenset[str]] = frozenset
 
 
 @pytest.mark.parametrize(
@@ -535,6 +537,7 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     # And what checks a key at each provider when you add one.
     checks = given.wiring.built.get(KeyChecks)
     assert list(checks.by_provider) == list(PROVIDERS)
+    assert given.wiring.built.find(HostedClients) is not None
     # The rollout's wait is read from the same file at each use: switching
     # it on needs no restart.
     assert not given.loop_waits()

@@ -64,6 +64,7 @@ from lamplighter.ports import (
     config_record_id,
 )
 from lamplighter.ports.owner_link import NewConnection
+from tests.account_kit import no_providers
 from tests.fake_bot_api import OWNER_ID, FakeBotApi, MadeUpToken
 from tests.fake_clock import FakeClock
 from tests.model_by_request import Choose, ModelByRequest, assistant_turns, model_set
@@ -353,7 +354,7 @@ def wired_as_main(made: Served) -> Served:
 
     The settings file is not there, as with no settings file written.
     """
-    wiring = LinkWiring(made.folder / "made-up-settings.toml", WIRES)
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", WIRES, no_providers())
     return dataclasses.replace(
         made, parts=dataclasses.replace(made.parts, wiring=wiring)
     )
@@ -369,7 +370,7 @@ def wired_to_watch(made: Served) -> Served:
     empty.
     """
     wires = tuple(wire for wire in WIRES if wire is not wire_version)
-    wiring = LinkWiring(made.folder / "made-up-settings.toml", wires)
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", wires, no_providers())
     return dataclasses.replace(
         made, parts=dataclasses.replace(made.parts, wiring=wiring)
     )

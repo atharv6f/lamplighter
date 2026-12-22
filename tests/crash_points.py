@@ -187,6 +187,7 @@ READS: Mapping[str, frozenset[str]] = {
     "IdSource": frozenset({"new_id"}),
     "SecretStore": frozenset({"get"}),
     "HealthCheck": frozenset({"health"}),
+    "ModelList": frozenset({"offered"}),
     "ModelServers": frozenset({"look"}),
     "MemoryStore": frozenset({"get", "items", "recall"}),
     "ConfigStore": frozenset({"get", "ids"}),

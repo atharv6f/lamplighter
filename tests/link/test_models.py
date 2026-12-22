@@ -9,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
+from lamplighter.app.account_models import HostedClients
 from lamplighter.app.link import LinkContext, OwnParts, WireSources
 from lamplighter.app.link.act_runner import Plan, Unchanged, Written
 from lamplighter.app.link.models import (
@@ -25,6 +26,7 @@ from lamplighter.ports.owner_records import (
     ModelListParams,
     ModelListReturns,
 )
+from tests.account_kit import no_checks, no_client
 from tests.fake_clock import START
 from tests.link.test_moved_up import moved
 from tests.link.version_kit import (
@@ -136,9 +138,12 @@ def test_the_service_says_which_providers_it_holds_a_key_for(tmp_path: Path) -> 
         held=SimpleNamespace(keys=keys), not_fetched=lambda: frozenset({"local"})
     )
     running = SimpleNamespace(parts=held, model_health=dict, models_down=dict)
-    sources = cast(WireSources, SimpleNamespace(service=running))
+    built = OwnParts([no_checks(), HostedClients(no_client)])
+    sources = cast(WireSources, SimpleNamespace(service=running, built=built))
     parts = wire_models(sources)
-    assert [parts.has_key(name) for name in keys] == [False, True, False]
+    names = [name for name, _ in keys.items()]
+    assert [name for name in names if parts.has_key(name)] == ["openai"]
+    assert parts.accounts is not None and parts.accounts.accounts() == []
     assert parts.not_fetched() == {"local"}
 
 

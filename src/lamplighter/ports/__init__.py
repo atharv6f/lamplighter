@@ -419,7 +419,13 @@ from lamplighter.ports.screen_rows import (
     ScreenTestBody,
     ScreenTestRow,
 )
-from lamplighter.ports.secret_store import NAME_PATTERN, Secret, SecretStore
+from lamplighter.ports.secret_store import (
+    MISSING,
+    NAME_PATTERN,
+    Secret,
+    SecretStore,
+    is_missing,
+)
 from lamplighter.ports.session_search import (
     FoundName,
     FoundSource,
@@ -871,7 +877,9 @@ __all__ = [
     "Begun",
     "BlobHandle",
     "BlobStore",
+    "MISSING",
     "NAME_PATTERN",
+    "is_missing",
     "Secret",
     "SecretStore",
     "CacheHint",

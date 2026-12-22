@@ -13,10 +13,10 @@ from lamplighter.app.weights_source import (
     read_weights_source,
 )
 from lamplighter.core import NamedModel, Prices, Route, RouteWhen
-from lamplighter.ports import ModelProfile, from_plain
+from lamplighter.ports import NAME_PATTERN, ModelProfile, from_plain
 from lamplighter.ports import ServerKind as YourServerKind
 
-type Hosted = Literal["anthropic", "openai", "openrouter"]
+type Hosted = Literal["anthropic", "openai", "google", "openrouter"]
 type Adapter = Hosted | Literal["ollama", "openai_chat"]
 type CountKind = Literal["llama_cpp", "vllm", "none"]
 type ServerKind = Literal["llama.cpp", "vllm-metal", "mlx-lm"]
@@ -52,10 +52,15 @@ _COMMON = frozenset(
     }
 )
 # The adapters that call a provider off this Mac, each named after it.
-PROVIDERS: tuple[Hosted, ...] = ("anthropic", "openai", "openrouter")
+PROVIDERS: tuple[Hosted, ...] = ("anthropic", "openai", "google", "openrouter")
+# The field of a model at any other provider, which you added an account at.
+# Its `adapter` is that account's name, and `api` says how it is called.
+API = "api"
+CHAT_COMPLETIONS = "chat_completions"
 _ONLY_FOR: dict[Adapter, frozenset[str]] = {
     "anthropic": frozenset({"prices"}),
     "openai": frozenset({"prices"}),
+    "google": frozenset({"prices"}),
     "openrouter": frozenset({"prices"}),
     "ollama": frozenset(),
     "openai_chat": frozenset({"weights_sha256", "server", "count", "call_markers"}),
@@ -74,6 +79,7 @@ KNOWN_CALL_MARKERS = ("<tool_call>", "<function=", "<|tool_call", "[TOOL_CALLS]"
 _OPTIONAL: dict[Adapter, frozenset[str]] = {
     "anthropic": frozenset(),
     "openai": frozenset(),
+    "google": frozenset(),
     "openrouter": frozenset(),
     "ollama": frozenset(),
     "openai_chat": frozenset({"thinking_cap"}),
@@ -90,6 +96,7 @@ LABEL = "label"
 _MOST_HINTS: dict[Adapter, int] = {
     "anthropic": 4,
     "openai": 0,
+    "google": 0,
     "openrouter": 0,
     "ollama": 0,
     "openai_chat": 0,
@@ -150,8 +157,9 @@ class YourServer:
 class ModelEntry:
     """One `[[models]]` table of the settings.
 
-    `prices` is set for a hosted model and None for a local one, which
-    has no prices in the file; `named` gives the core prices of 0 for it.
+    `prices` is set for a hosted model whose prices are known. It is None
+    for a local one, which has no prices in the file; `named` gives the core
+    prices of 0 for it.
     `local` is set for one on a server that this repo's scripts start, and
     `yours` for one you put on this Mac yourself. `label` is the plain name
     the app shows for it, when the settings file gives one; an entry read
@@ -411,7 +419,7 @@ def _label(where: str, value: object) -> str:
 def _server_place(where: str, fields: Mapping[str, Any]) -> ServerPlace | None:
     # None for a hosted model, which has no server on this Mac.
     adapter = _adapter(where, fields)
-    if adapter in PROVIDERS:
+    if not adapter_stays_on_mac(adapter):
         placed = sorted((PLACE | WEIGHTS_PLACE) & fields.keys())
         if placed:
             raise ValueError(
@@ -432,7 +440,7 @@ def _server_place(where: str, fields: Mapping[str, Any]) -> ServerPlace | None:
     )
 
 
-def _is_yours(adapter: Adapter, fields: Mapping[str, Any]) -> bool:
+def _is_yours(adapter: str, fields: Mapping[str, Any]) -> bool:
     return adapter == "ollama" or (adapter == "openai_chat" and APP in fields)
 
 
@@ -464,7 +472,7 @@ def _model_file(where: str, value: object) -> str:
     return text
 
 
-def _your_server(where: str, adapter: Adapter, fields: Mapping[str, Any]) -> YourServer:
+def _your_server(where: str, adapter: str, fields: Mapping[str, Any]) -> YourServer:
     if adapter == "ollama":
         return YourServer("ollama", "")
     for kind in _APPS:
@@ -486,8 +494,11 @@ def _behaviour_entry(where: str, fields: Mapping[str, Any]) -> ModelEntry:
             raise ValueError(f"{where}.{name} is missing")
     name = _name(f"{where}.name", fields["name"])
     profile = _profile(where, adapter, fields)
-    if adapter in PROVIDERS:
-        return ModelEntry(name, profile, _prices(where, fields["prices"]), None)
+    if not adapter_stays_on_mac(adapter):
+        # A provider you added may not say what its models cost.
+        priced = "prices" in fields
+        prices = _prices(where, fields["prices"]) if priced else None
+        return ModelEntry(name, profile, prices, None)
     if _is_yours(adapter, fields):
         yours = _your_server(where, adapter, fields)
         return ModelEntry(name, profile, None, None, yours=yours)
@@ -498,12 +509,15 @@ def _behaviour_entry(where: str, fields: Mapping[str, Any]) -> ModelEntry:
 
 
 def _fields_of(
-    adapter: Adapter, fields: Mapping[str, Any]
+    adapter: str, fields: Mapping[str, Any]
 ) -> tuple[frozenset[str], frozenset[str]]:
     """Give the fields the entry needs, and those it may have."""
     if adapter == "openai_chat" and APP in fields:
         return _COMMON | {APP}, frozenset()
-    return _COMMON | _ONLY_FOR[adapter], _OPTIONAL[adapter]
+    for known, only in _ONLY_FOR.items():
+        if adapter == known:
+            return _COMMON | only, _OPTIONAL[known]
+    return _COMMON | {API}, frozenset({"prices"})
 
 
 def _table(where: str, table: object) -> dict[str, Any]:
@@ -512,15 +526,25 @@ def _table(where: str, table: object) -> dict[str, Any]:
     return cast(dict[str, Any], table)
 
 
-def _adapter(where: str, fields: Mapping[str, Any]) -> Adapter:
+def _adapter(where: str, fields: Mapping[str, Any]) -> str:
     adapter = fields.get("adapter")
     for known in _ONLY_FOR:
         if adapter == known:
             return known
-    raise ValueError(f"{where}.adapter must be one of {', '.join(_ONLY_FOR)}")
+    if API not in fields:
+        raise ValueError(
+            f"{where}.adapter must be one of {', '.join(_ONLY_FOR)}, or an account"
+            f" you added, with {API} = {CHAT_COMPLETIONS!r}"
+        )
+    if fields[API] != CHAT_COMPLETIONS:
+        raise ValueError(f"{where}.{API} must be {CHAT_COMPLETIONS!r}")
+    name = _text(f"{where}.adapter", adapter)
+    if NAME_PATTERN.fullmatch(name) is None:
+        raise ValueError(f"{where}.adapter must be the name of an account")
+    return name
 
 
-def _profile(where: str, adapter: Adapter, fields: Mapping[str, Any]) -> ModelProfile:
+def _profile(where: str, adapter: str, fields: Mapping[str, Any]) -> ModelProfile:
     model = _text(f"{where}.model", fields["model"])
     if not 1 <= len(model) <= _LONGEST_MODEL or not model.isprintable():
         raise ValueError(f"{where}.model must be 1 to 200 printable characters")
@@ -529,7 +553,7 @@ def _profile(where: str, adapter: Adapter, fields: Mapping[str, Any]) -> ModelPr
     if max_output >= window:
         raise ValueError(f"{where}.max_output must be below {where}.window")
     hints = _whole(
-        f"{where}.cache_hints", fields["cache_hints"], 0, _MOST_HINTS[adapter]
+        f"{where}.cache_hints", fields["cache_hints"], 0, most_cache_hints(adapter)
     )
     return ModelProfile(
         adapter=adapter,

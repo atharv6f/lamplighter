@@ -15,9 +15,9 @@ part that differs, and this one row classes them all.
 - When the draft held other changes before the act, every part asks at
   least for a press, so you still read what goes in use with it.
 - A model added to the settings is done at once when it runs on this Mac,
-  and when it is exactly as the product's own list has it: that a run may
-  then leave this Mac is a change of the routes, classed there. Any other
-  change of the models is strong.
+  and when it is exactly as the product's own list has it, or an account
+  you added: that a run may then leave this Mac is a change of the routes,
+  classed there. Any other change of the models is strong.
 - Any other part has no rule here and is strong.
 """
 
@@ -42,7 +42,8 @@ TOOL_DESCRIPTION = "tool_description"
 # The facts a handler gives the row. `held_changes` says the draft differed
 # from the version in use before the act. `on_this_mac` names the models
 # that run on this Mac in each version that has them, and `as_listed` those
-# that are in the new version just as the list of providers' models has them.
+# that are in the new version just as the list of providers' models has them,
+# or an account you added.
 # `not_fetched` names the models whose weights are not on this Mac.
 HELD_CHANGES = "held_changes"
 ON_THIS_MAC = "on_this_mac"

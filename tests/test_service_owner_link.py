@@ -18,6 +18,7 @@ from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.adapters.sqlite import SqliteActStore, open_database
 from lamplighter.app import service
+from lamplighter.app.account_models import HostedClients
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.link import (
@@ -75,6 +76,7 @@ from lamplighter.ports.owner_records import (
     WatchSignalParams,
     WritingSignal,
 )
+from tests.account_kit import no_checks, no_client, no_providers
 from tests.fake_bot_api import OWNER_ID
 from tests.fake_clock import FakeClock
 from tests.link.signal_samples import hearing
@@ -858,7 +860,11 @@ def test_the_improvement_calls_get_the_loop_main_built(short_tmp: Path) -> None:
         CountingIds("loop"),
         no_try,
     )
-    wiring = LinkWiring(made.folder / "settings.toml", WIRES, OwnParts([built]))
+    wiring = LinkWiring(
+        made.folder / "settings.toml",
+        WIRES,
+        OwnParts([built, no_checks(), HostedClients(no_client)]),
+    )
     parts = dataclasses.replace(made.parts, wiring=wiring)
 
     def linked(context: LinkContext, *rest: Any) -> LinkService:
@@ -908,7 +914,7 @@ def test_the_folders_and_search_wires_read_the_service_s_database(
 ) -> None:
     made = served(short_tmp)
     contexts: list[LinkContext] = []
-    wiring = LinkWiring(made.folder / "made-up-settings.toml", WIRES)
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", WIRES, no_providers())
     parts = dataclasses.replace(made.parts, wiring=wiring)
 
     def linked(context: LinkContext, *rest: Any) -> LinkService:
@@ -947,7 +953,7 @@ def test_the_move_s_wire_reads_the_paired_phone_at_each_move(
 
     # Every wire the service runs, so a move's left out of them is caught.
     wires = (running_of, *WIRES)
-    wiring = LinkWiring(made.folder / "made-up-settings.toml", wires)
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", wires, no_providers())
     parts = dataclasses.replace(made.parts, wiring=wiring)
 
     def linked(context: LinkContext, *rest: Any) -> LinkService:

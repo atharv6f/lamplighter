@@ -11,7 +11,12 @@ from dataclasses import dataclass
 from importlib import resources
 from typing import cast
 
-from lamplighter.app.model_settings import most_cache_hints
+from lamplighter.app.model_settings import (
+    API,
+    CHAT_COMPLETIONS,
+    PROVIDERS,
+    most_cache_hints,
+)
 from lamplighter.core import Prices
 from lamplighter.ports import JsonObject, JsonValue, from_plain, to_plain
 
@@ -26,13 +31,16 @@ _COUNT_ERROR = 50
 
 @dataclass(frozen=True, slots=True)
 class CatalogModel:
-    """One model of a provider. `id` is what the provider calls it."""
+    """One model of a provider. `id` is what the provider calls it.
+
+    `prices` is None where the list has none.
+    """
 
     id: str
     label: str
     window: int
     max_output: int
-    prices: Prices
+    prices: Prices | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,13 +49,13 @@ class CatalogProvider:
 
     `name` is its name in the settings and in the Keychain, `key_page`
     the page where you make a key, and `credit_page` the one where you add
-    credit.
+    credit. Each is None where nobody has said.
     """
 
     name: str
     label: str
-    key_page: str
-    credit_page: str
+    key_page: str | None
+    credit_page: str | None
     models: tuple[CatalogModel, ...]
 
     def model(self, model_id: str) -> CatalogModel | None:
@@ -65,7 +73,7 @@ def model_catalog() -> tuple[CatalogProvider, ...]:
 
 def hosted_entry(provider: str, model: CatalogModel, name: str) -> dict[str, JsonValue]:
     """Give the settings of a provider's model, under `name`, without its label."""
-    return {
+    entry: dict[str, JsonValue] = {
         "name": name,
         "adapter": provider,
         "model": model.id,
@@ -75,8 +83,12 @@ def hosted_entry(provider: str, model: CatalogModel, name: str) -> dict[str, Jso
         "cache_hints": most_cache_hints(provider),
         "count_error_permille": _COUNT_ERROR,
         "concurrent_requests": _AT_ONCE,
-        "prices": to_plain(model.prices),
     }
+    if provider not in PROVIDERS:
+        entry[API] = CHAT_COMPLETIONS
+    if model.prices is not None:
+        entry["prices"] = to_plain(model.prices)
+    return entry
 
 
 def models_as_listed(record: JsonObject) -> list[JsonValue]:

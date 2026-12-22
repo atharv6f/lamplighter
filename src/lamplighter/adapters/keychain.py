@@ -4,9 +4,10 @@ import hmac
 import os
 import re
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from lamplighter.ports import (
+    MISSING,
     NAME_PATTERN,
     Failure,
     FailureEffect,
@@ -69,11 +70,12 @@ class KeychainSecrets:
         if isinstance(ran, Failure):
             return ran
         if ran.code == _NOT_FOUND:
-            return _failed(
+            missing = _failed(
                 "needs_user",
                 f"There is no Keychain item {item}. Add it with the command in the"
                 " README.",
             )
+            return replace(missing, detail=MISSING)
         if ran.code in _LOCKED_OR_REFUSED:
             return _failed(
                 "needs_user",

@@ -5028,7 +5028,8 @@ public struct ModelAssignFromAppReturns: Codable, Sendable, Equatable {
 }
 
 /// The providers of models that an API key can be added for, and the models of each one that has a
-/// key. The list comes with the service, and nothing is asked of a provider.
+/// key. The accounts the owner added at other providers come last. Only an account added by its
+/// address is asked for its models.
 public struct ModelProvidersParams: Codable, Sendable, Equatable {
     /// Makes the record from its fields.
     public init() {
@@ -5036,7 +5037,8 @@ public struct ModelProvidersParams: Codable, Sendable, Equatable {
 }
 
 /// The providers of models that an API key can be added for, and the models of each one that has a
-/// key. The list comes with the service, and nothing is asked of a provider.
+/// key. The accounts the owner added at other providers come last. Only an account added by its
+/// address is asked for its models.
 public struct ModelProvidersReturns: Codable, Sendable, Equatable {
     /// The providers, in a fixed order.
     public let providers: [ModelProvider]
@@ -5061,8 +5063,38 @@ public struct ModelProvidersReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The other providers the owner can add an account at, by name. The list comes with the service,
+/// and nothing is asked of a provider.
+public struct ModelOtherProvidersParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// The other providers the owner can add an account at, by name. The list comes with the service,
+/// and nothing is asked of a provider.
+public struct ModelOtherProvidersReturns: Codable, Sendable, Equatable {
+    /// The providers, by the name to show.
+    public let providers: [OtherProvider]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(providers: [OtherProvider], atPos: Pos) {
+        self.providers = providers
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case providers
+        case atPos = "at_pos"
+    }
+}
+
 /// Set the main model or the backup to a model of a provider. The model is written into the
-/// settings first, if they do not name it. It is a change to the config in use.
+/// settings first, if they do not name it. It is a change to the config in use. A model of an
+/// account added by its address is given one small job first, which its account may bill.
 public struct ModelAssignFromProviderParams: Codable, Sendable, Equatable {
     /// The use to set.
     public let use: ModelUse
@@ -5093,7 +5125,8 @@ public struct ModelAssignFromProviderParams: Codable, Sendable, Equatable {
 }
 
 /// Set the main model or the backup to a model of a provider. The model is written into the
-/// settings first, if they do not name it. It is a change to the config in use.
+/// settings first, if they do not name it. It is a change to the config in use. A model of an
+/// account added by its address is given one small job first, which its account may bill.
 public struct ModelAssignFromProviderReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.

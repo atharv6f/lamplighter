@@ -4,38 +4,83 @@ A provider has one name for all of these: the `adapter` of its models in
 the settings, its key's item in the Keychain, and its place here.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from typing import Protocol
 
+from lamplighter.app.accounts import Account, account_of
 from lamplighter.app.config import Config
 from lamplighter.app.model_settings import PROVIDERS
 from lamplighter.core import Held
-from lamplighter.ports import KeyCheck, Secret
+from lamplighter.ports import KeyCheck, ModelList, Secret
 
-# The key held for each provider now, or None where there is none.
-type ModelKeys = Mapping[str, Held[Secret | None]]
+
+class ModelKeys:
+    """The key held for each provider now, or None where there is none.
+
+    `addresses` says where each account you added is, by its name. It is
+    the one place a key of such an account is sent to, and it changes when
+    you add one or take one out.
+    """
+
+    def __init__(
+        self, given: Mapping[str, Secret], addresses: Mapping[str, str]
+    ) -> None:
+        """Hold the keys `given`, each by its provider's name."""
+        names = (*PROVIDERS, *addresses)
+        self._held = {name: Held(given.get(name)) for name in names}
+        self.addresses = dict(addresses)
+
+    def __getitem__(self, name: str) -> Held[Secret | None]:
+        """Give the holder of a provider's key.
+
+        A provider that has none yet gets one, so a model the settings name
+        works as soon as its account is added.
+        """
+        return self._held.setdefault(name, Held(None))
+
+    def items(self) -> list[tuple[str, Held[Secret | None]]]:
+        """Give each provider's name with the holder of its key."""
+        return list(self._held.items())
+
+    def account(self, name: str) -> Account | None:
+        """Give the account you added under this name, or None."""
+        address = self.addresses.get(name)
+        return None if address is None else account_of(name, address)
+
+
+class AccountCheck(KeyCheck, ModelList, Protocol):
+    """What can be asked of an account you added: its key, and its models."""
 
 
 @dataclass(frozen=True)
 class KeyChecks:
-    """What asks each provider whether it takes a key, by the provider's name."""
+    """What asks each provider whether it takes a key.
+
+    `by_provider` has the providers with a place of their own, and
+    `at_account` gives what asks one of the accounts you added.
+    """
 
     by_provider: Mapping[str, KeyCheck]
+    at_account: Callable[[Account], AccountCheck]
 
 
-def held_keys(*keys: Secret | None) -> ModelKeys:
+def held_keys(
+    *keys: Secret | None, addresses: Mapping[str, str] | None = None
+) -> ModelKeys:
     """Hold the keys given, each under its own name, and none for the other providers.
 
     A None among them is a key that was looked for and is not there.
     """
     given = {key.name: key for key in keys if key is not None}
-    return {name: Held(given.get(name)) for name in PROVIDERS}
+    return ModelKeys(given, addresses or {})
 
 
 def providers_of(config: Config) -> list[str]:
-    """Give the providers the settings' models are at, each once."""
-    named = {entry.profile.adapter for entry in config.models}
-    return [name for name in PROVIDERS if name in named]
+    """Give the providers the settings' models are at, each once, yours last."""
+    hosted = [e.profile.adapter for e in config.models if not e.profile.stays_on_mac]
+    own = [name for name in PROVIDERS if name in hosted]
+    return [*own, *dict.fromkeys(name for name in hosted if name not in PROVIDERS)]
 
 
 def provider_needed(config: Config) -> str | None:

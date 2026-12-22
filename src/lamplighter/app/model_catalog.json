@@ -37,6 +37,22 @@
   {"id": "gpt-5.2", "label": "GPT-5.2", "window": 400000, "max_output": 128000, "prices": {"input_uncached": 1750000, "cache_read": 175000, "cache_write": 1750000, "output": 14000000}},
   {"id": "gpt-5.2-pro", "label": "GPT-5.2 Pro", "window": 400000, "max_output": 128000, "prices": {"input_uncached": 21000000, "cache_read": 21000000, "cache_write": 21000000, "output": 168000000}}
  ]},
+ {"name": "google", "label": "Google", "key_page": "https://aistudio.google.com/api-keys", "credit_page": "https://aistudio.google.com/billing", "models": [
+  {"id": "gemini-helium", "label": "Gemini Helium", "window": 1048576, "max_output": 65536, "prices": {"input_uncached": 1500000, "cache_read": 75000, "cache_write": 1500000, "output": 7500000}},
+  {"id": "gemini-4-neon", "label": "Gemini 4 Neon", "window": 1048576, "max_output": 65536, "prices": {"input_uncached": 3000000, "cache_read": 150000, "cache_write": 3000000, "output": 15000000}},
+  {"id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen", "window": 1048576, "max_output": 65536, "prices": {"input_uncached": 1500000, "cache_read": 75000, "cache_write": 1500000, "output": 7500000}},
+  {"id": "gemini-4-carbon", "label": "Gemini 4 Carbon", "window": 1048576, "max_output": 32768, "prices": {"input_uncached": 4000000, "cache_read": 200000, "cache_write": 4000000, "output": 20000000}},
+  {"id": "gemini-3.8-flash", "label": "Gemini 3.8 Flash", "window": 1048576, "max_output": 65536, "prices": {"input_uncached": 1500000, "cache_read": 150000, "cache_write": 1500000, "output": 7500000}},
+  {"id": "gemini-3.5-flash-lite", "label": "Gemini 3.5 Flash Lite", "window": 1048576, "max_output": 65536, "prices": {"input_uncached": 300000, "cache_read": 30000, "cache_write": 300000, "output": 2500000}},
+  {"id": "gemini-3.6-flash", "label": "Gemini 3.6 Flash", "window": 1048576, "max_output": 65536, "prices": {"input_uncached": 1500000, "cache_read": 150000, "cache_write": 1500000, "output": 7500000}},
+  {"id": "gemini-3.1-flash-lite", "label": "Gemini 3.1 Flash Lite", "window": 1048576, "max_output": 65536, "prices": {"input_uncached": 250000, "cache_read": 25000, "cache_write": 250000, "output": 1500000}},
+  {"id": "gemma-4-26b-a4b-it", "label": "Gemma 4 26B A4B IT", "window": 262144, "max_output": 32768, "prices": {"input_uncached": 0, "cache_read": 0, "cache_write": 0, "output": 0}},
+  {"id": "gemma-4-31b-it", "label": "Gemma 4 31B IT", "window": 262144, "max_output": 32768, "prices": {"input_uncached": 0, "cache_read": 0, "cache_write": 0, "output": 0}},
+  {"id": "gemini-3.1-pro-preview", "label": "Gemini 3.1 Pro Preview", "window": 1048576, "max_output": 65536, "prices": {"input_uncached": 2000000, "cache_read": 200000, "cache_write": 2000000, "output": 12000000}},
+  {"id": "gemini-3.1-pro-preview-customtools", "label": "Gemini 3.1 Pro Preview Custom Tools", "window": 1048576, "max_output": 65536, "prices": {"input_uncached": 2000000, "cache_read": 200000, "cache_write": 2000000, "output": 12000000}},
+  {"id": "gemini-3-flash-preview", "label": "Gemini 3 Flash Preview", "window": 1048576, "max_output": 65536, "prices": {"input_uncached": 500000, "cache_read": 50000, "cache_write": 500000, "output": 3000000}},
+  {"id": "gemini-2.5-flash-lite", "label": "Gemini 2.5 Flash-Lite", "window": 1048576, "max_output": 65536, "prices": {"input_uncached": 100000, "cache_read": 10000, "cache_write": 100000, "output": 400000}}
+ ]},
  {"name": "openrouter", "label": "OpenRouter", "key_page": "https://openrouter.ai/settings/keys", "credit_page": "https://openrouter.ai/settings/credits", "models": [
   {"id": "anthropic/claude-opus-5.6", "label": "Claude Opus 5.6", "window": 1000000, "max_output": 128000, "prices": {"input_uncached": 4000000, "cache_read": 200000, "cache_write": 5000000, "output": 20000000}},
   {"id": "anthropic/claude-sonnet-5.6", "label": "Claude Sonnet 5.6", "window": 1000000, "max_output": 128000, "prices": {"input_uncached": 2000000, "cache_read": 100000, "cache_write": 2500000, "output": 10000000}},

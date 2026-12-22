@@ -119,9 +119,14 @@ from lamplighter.adapters.model_servers import (
 )
 from lamplighter.adapters.ollama import OllamaModel
 from lamplighter.adapters.openai_chat import (
+    GOOGLE,
+    GOOGLE_ADDRESS,
+    ChatAccount,
     FileModel,
+    HostedChatModel,
     LmStudioModel,
     OpenAIChatModel,
+    chat_provider,
     held_from,
     port_listener,
     port_owner,
@@ -174,6 +179,8 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.adapters.telegram import PairingBot, TelegramChannel
 from lamplighter.adapters.test_runner import TestsWalls, WallTestRunner
+from lamplighter.app.account_models import HostedClients
+from lamplighter.app.accounts import read_accounts
 from lamplighter.app.active_config import active_config
 from lamplighter.app.app_models import (
     AppModelsParts,
@@ -555,7 +562,7 @@ def models_with_keys(config: Config, keys: ModelKeys, clock: Clock) -> ModelSet:
             local[entry.name] = _your_server_model(entry.profile, entry.yours, clock)
         else:
             key = keys[entry.profile.adapter].get
-            hosted[entry.name] = _hosted_model(entry.profile, key, http, clock)
+            hosted[entry.name] = _hosted_model(entry.profile, keys, http, clock)
             key_of[entry.name] = key
     clients = KeyedClients({**local, **hosted}, key_of)
     screen = build_screen(config.screen, clock)
@@ -648,24 +655,50 @@ def file_server() -> FileServer:
 
 def _hosted_model(
     profile: ModelProfile,
-    key: Callable[[], Secret | None],
+    keys: ModelKeys,
     http: httpx.AsyncClient,
     clock: Clock,
 ) -> ModelClient:
+    name = profile.adapter
+    key = keys[name].get
     for provider in (OPENAI, OPENROUTER):
-        if profile.adapter == provider.name:
+        if name == provider.name:
             return ResponsesModel(provider, profile, key, http, clock)
-    return AnthropicModel(profile, key, http, clock)
+    if name == ANTHROPIC:
+        return AnthropicModel(profile, key, http, clock)
+    if name == GOOGLE.name:
+        return HostedChatModel(
+            GOOGLE, lambda: GOOGLE_ADDRESS, profile, key, http, clock
+        )
+    # An account you may add, move or take out while the service runs, so
+    # where it is is asked for at each call.
+    account = keys.account(name)
+    provider = chat_provider(name, name if account is None else account.label)
+    return HostedChatModel(
+        provider, lambda: keys.addresses.get(name), profile, key, http, clock
+    )
+
+
+def hosted_clients(clock: Clock) -> HostedClients:
+    """Build what makes the client of one hosted model, to try it with."""
+    http = httpx.AsyncClient(trust_env=False)
+    return HostedClients(
+        lambda profile, keys: _hosted_model(profile, keys, http, clock)
+    )
 
 
 def key_checks() -> KeyChecks:
     """Build what asks each model provider whether it takes a key."""
     http = httpx.AsyncClient(trust_env=False)
-    responses = {
-        provider.name: ResponsesKeyCheck(provider, http)
-        for provider in (OPENAI, OPENROUTER)
-    }
-    return KeyChecks({ANTHROPIC: AnthropicKeyCheck(http), **responses})
+    return KeyChecks(
+        {
+            ANTHROPIC: AnthropicKeyCheck(http),
+            OPENAI.name: ResponsesKeyCheck(OPENAI, http),
+            GOOGLE.name: ChatAccount(GOOGLE.label, GOOGLE_ADDRESS, http),
+            OPENROUTER.name: ResponsesKeyCheck(OPENROUTER, http),
+        },
+        lambda account: ChatAccount(account.label, account.address, http),
+    )
 
 
 def _download_client() -> httpx.AsyncClient:
@@ -921,9 +954,14 @@ def _parser() -> argparse.ArgumentParser:
     putting = reads.add_parser(
         "put", help="save one secret from standard input, for the app"
     )
-    putting.add_argument("name", help=f"one of {', '.join(SECRET_NAMES)}")
+    known = f"one of {', '.join(SECRET_NAMES)}, or a provider's name"
+    putting.add_argument("name", help=known)
+    placing = reads.add_parser(
+        "put-at", help="save the key of the account at an address, for the app"
+    )
+    placing.add_argument("name", metavar="address", help="such as https://…/v1")
     removing = reads.add_parser("remove", help="delete one secret, for the app")
-    removing.add_argument("name", help=f"one of {', '.join(SECRET_NAMES)}")
+    removing.add_argument("name", help=known)
     add_memory_parts(
         commands.add_parser("memory", help="look at and look after what is kept")
     )
@@ -1628,7 +1666,7 @@ def _service(
 ) -> int:
     # Each of them may be missing: the service starts, so the app can tell
     # you which one it needs, and takes it up once you add it.
-    keys = held_keys(*[_read(secrets, name) for name in PROVIDERS])
+    keys = _every_key(secrets)
     token = _read(secrets, TOKEN_NAME)
     ping_url = _read(secrets, PING_NAME)
     # Before any file is made, the log's among them.
@@ -1691,6 +1729,7 @@ def link_wired(
             book,
             check_running(config, clock, SystemIds()),
             key_checks(),
+            hosted_clients(clock),
             _app_models(hub),
             *(() if hub is None else (hub,)),
         ]
@@ -2088,7 +2127,7 @@ def _keyed(
     if args.command == "service":
         # Only the running service reads the Keychain.
         return _service_command(args, config)
-    if args.action in ("put", "remove"):
+    if args.action in ("put", "put-at", "remove"):
         # No key is read: the key itself may be the secret being put.
         streams = (sys.stdin.buffer, sys.stdout, sys.stderr)
         return change_secret(args.action, args.name, store, *streams)
@@ -2271,16 +2310,24 @@ def _keys(config: Config, secrets: SecretStore) -> ModelKeys | Failure:
         if isinstance(found, Failure):
             return dataclasses.replace(found, message=key_refusal(found, name))
         keys.append(found)
-    return held_keys(*keys)
+    return held_keys(*keys, addresses=read_accounts(secrets))
+
+
+def _every_key(secrets: SecretStore) -> ModelKeys:
+    """Read the key of every provider and of every account you added."""
+    accounts = read_accounts(secrets)
+    names = (*PROVIDERS, *accounts)
+    return held_keys(*[_read(secrets, name) for name in names], addresses=accounts)
 
 
 def _values(keys: ModelKeys) -> list[Secret | None]:
-    return [held.get() for held in keys.values()]
+    return [held.get() for _, held in keys.items()]
 
 
 def _guarded_all(secrets: SecretStore) -> Redaction:
     # The scrub of every secret the Keychain has, used by this command or not.
-    return guarded(*[_read(secrets, name) for name in SECRET_NAMES])
+    names = (*SECRET_NAMES, *read_accounts(secrets))
+    return guarded(*[_read(secrets, name) for name in names])
 
 
 def _notices(config: Config, key_in_shell: bool) -> None:

@@ -67,4 +67,5 @@ public let reasonRows: [ReasonRow] = [
     ReasonRow(name: "not_anchored", kind: FailureKind.denied, anyCall: false),
     ReasonRow(name: "no_trial_copy", kind: FailureKind.unavailable, anyCall: false),
     ReasonRow(name: "hugging_face_down", kind: FailureKind.unavailable, anyCall: false),
+    ReasonRow(name: "failed_try", kind: FailureKind.invalidInput, anyCall: false),
 ]

@@ -3483,11 +3483,12 @@ class ModelProvider:
     # The name to show.
     label: str
 
-    # The page where the owner makes a key.
-    key_page: str
+    # The page where the owner makes a key, or the provider's own page about its models.
+    # Null for an account added by its address.
+    key_page: str | None = None
 
-    # The page where the owner adds credit.
-    credit_page: str
+    # The page where the owner adds credit. Null where it is not known.
+    credit_page: str | None = None
 
     # Whether the service holds a key for it that it did not refuse. Null where no key
     # was looked for.
@@ -3495,6 +3496,24 @@ class ModelProvider:
 
     # Its models, newest first. Empty while there is no key for it.
     models: tuple[ProviderModel, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OtherProvider:
+    """A provider the owner can add an account at, beside those `model.providers`
+    always lists."""
+
+    # Its name in the settings and in the Keychain.
+    name: str
+
+    # The name to show.
+    label: str
+
+    # Where its models are called, and its key is sent.
+    address: str
+
+    # Its own page about its models.
+    page: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -7620,8 +7639,8 @@ class ModelAssignFromAppReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ModelProvidersParams:
     """The providers of models that an API key can be added for, and the models of
-    each one that has a key. The list comes with the service, and nothing is asked of
-    a provider."""
+    each one that has a key. The accounts the owner added at other providers come
+    last. Only an account added by its address is asked for its models."""
 
     # The call takes nothing, or gives nothing, but its common fields.
 
@@ -7629,8 +7648,8 @@ class ModelProvidersParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ModelProvidersReturns:
     """The providers of models that an API key can be added for, and the models of
-    each one that has a key. The list comes with the service, and nothing is asked of
-    a provider."""
+    each one that has a key. The accounts the owner added at other providers come
+    last. Only an account added by its address is asked for its models."""
 
     # The providers, in a fixed order.
     providers: tuple[ModelProvider, ...]
@@ -7643,10 +7662,31 @@ class ModelProvidersReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ModelOtherProvidersParams:
+    """The other providers the owner can add an account at, by name. The list comes
+    with the service, and nothing is asked of a provider."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelOtherProvidersReturns:
+    """The other providers the owner can add an account at, by name. The list comes
+    with the service, and nothing is asked of a provider."""
+
+    # The providers, by the name to show.
+    providers: tuple[OtherProvider, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ModelAssignFromProviderParams:
     """Set the main model or the backup to a model of a provider. The model is
     written into the settings first, if they do not name it. It is a change to the
-    config in use."""
+    config in use. A model of an account added by its address is given one small job
+    first, which its account may bill."""
 
     # The use to set.
     use: ModelUse
@@ -7672,7 +7712,8 @@ class ModelAssignFromProviderParams:
 class ModelAssignFromProviderReturns:
     """Set the main model or the backup to a model of a provider. The model is
     written into the settings first, if they do not name it. It is a change to the
-    config in use."""
+    config in use. A model of an account added by its address is given one small job
+    first, which its account may bill."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -10157,6 +10198,16 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
+    "model.other_providers": CallRow(
+        name="model.other_providers",
+        kind="read",
+        capability="models",
+        params=ModelOtherProvidersParams,
+        returns=ModelOtherProvidersReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
     "model.assign_from_provider": CallRow(
         name="model.assign_from_provider",
         kind="act",
@@ -10169,6 +10220,7 @@ CALLS = {
             "confirmation_needed",
             "changed_since_shown",
             "no_key",
+            "failed_try",
         ),
     ),
     "model.search": CallRow(
@@ -10891,6 +10943,7 @@ CAPABILITIES = {
             "model.on_apps",
             "model.assign_from_app",
             "model.providers",
+            "model.other_providers",
             "model.assign_from_provider",
             "model.search",
             "model.downloads",
@@ -11057,4 +11110,5 @@ REASONS = {
     "not_anchored": ReasonRow("not_anchored", "denied", False),
     "no_trial_copy": ReasonRow("no_trial_copy", "unavailable", False),
     "hugging_face_down": ReasonRow("hugging_face_down", "unavailable", False),
+    "failed_try": ReasonRow("failed_try", "invalid_input", False),
 }

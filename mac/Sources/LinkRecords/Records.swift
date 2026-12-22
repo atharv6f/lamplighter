@@ -4879,11 +4879,12 @@ public struct ModelProvider: Codable, Sendable, Equatable {
     /// The name to show.
     public let label: String
 
-    /// The page where the owner makes a key.
-    public let keyPage: String
+    /// The page where the owner makes a key, or the provider's own page about its models. Null for
+    /// an account added by its address.
+    public let keyPage: String?
 
-    /// The page where the owner adds credit.
-    public let creditPage: String
+    /// The page where the owner adds credit. Null where it is not known.
+    public let creditPage: String?
 
     /// Whether the service holds a key for it that it did not refuse. Null where no key was looked
     /// for.
@@ -4893,7 +4894,7 @@ public struct ModelProvider: Codable, Sendable, Equatable {
     public let models: [ProviderModel]
 
     /// Makes the record from its fields.
-    public init(name: String, label: String, keyPage: String, creditPage: String, keySet: Bool? = nil, models: [ProviderModel]) {
+    public init(name: String, label: String, keyPage: String? = nil, creditPage: String? = nil, keySet: Bool? = nil, models: [ProviderModel]) {
         self.name = name
         self.label = label
         self.keyPage = keyPage
@@ -4909,6 +4910,36 @@ public struct ModelProvider: Codable, Sendable, Equatable {
         case creditPage = "credit_page"
         case keySet = "key_set"
         case models
+    }
+}
+
+/// A provider the owner can add an account at, beside those `model.providers` always lists.
+public struct OtherProvider: Codable, Sendable, Equatable {
+    /// Its name in the settings and in the Keychain.
+    public let name: String
+
+    /// The name to show.
+    public let label: String
+
+    /// Where its models are called, and its key is sent.
+    public let address: String
+
+    /// Its own page about its models.
+    public let page: String
+
+    /// Makes the record from its fields.
+    public init(name: String, label: String, address: String, page: String) {
+        self.name = name
+        self.label = label
+        self.address = address
+        self.page = page
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case label
+        case address
+        case page
     }
 }
 

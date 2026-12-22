@@ -35,6 +35,7 @@ def test_every_provider_has_a_place_and_only_the_given_ones_a_key() -> None:
     assert {name: held.get() is not None for name, held in keys.items()} == {
         "anthropic": False,
         "openai": True,
+        "google": False,
         "openrouter": False,
     }
 

@@ -71,7 +71,8 @@ class DraftChange:
     would not take the change, or the drive's failure. `result` is the
     act's result record, built with `at_pos` 0. `lines` are the act's own
     lines for a challenge, said before the parts that go in use.
-    `not_fetched` names the models whose weights are not on this Mac.
+    `not_fetched` names the models whose weights are not on this Mac, and
+    `as_offered` those the act writes just as an account you added has them.
     """
 
     after: JsonObject
@@ -79,6 +80,7 @@ class DraftChange:
     result: object
     lines: tuple[MarkedText, ...] = ()
     not_fetched: frozenset[str] = frozenset()
+    as_offered: tuple[str, ...] = ()
 
 
 def draft_plan(
@@ -104,7 +106,7 @@ def draft_plan(
     facts: JsonObject = {
         HELD_CHANGES: held,
         ON_THIS_MAC: models_on_this_mac(now.active, change.after),
-        AS_LISTED: models_as_listed(change.after),
+        AS_LISTED: [*models_as_listed(change.after), *change.as_offered],
         NOT_FETCHED: sorted(change.not_fetched),
     }
 

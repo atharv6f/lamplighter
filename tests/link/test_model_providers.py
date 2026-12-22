@@ -2,22 +2,33 @@
 
 import asyncio
 import dataclasses
+import random
 import tomllib
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from lamplighter.adapters import ScriptedModel
+from lamplighter.adapters.scripted_model import ScriptedReply
+from lamplighter.app.account_models import AccountModels, HostedClients
+from lamplighter.app.accounts import Account
 from lamplighter.app.app_models import free_name
-from lamplighter.app.link.model_providers import model_providers
+from lamplighter.app.link.model_providers import model_other_providers, model_providers
 from lamplighter.app.link.wire_models import ModelsParts
 from lamplighter.app.model_catalog import CatalogModel, model_catalog
+from lamplighter.app.model_keys import KeyChecks, ModelKeys, held_keys
+from lamplighter.app.other_providers import other_providers
+from lamplighter.ports import ModelProfile, OfferedModel, Secret, ToolCallPart
 from lamplighter.ports.owner_records import (
+    ModelOtherProvidersParams,
+    ModelOtherProvidersReturns,
     ModelProvider,
     ModelProvidersParams,
     ModelProvidersReturns,
     ProviderModel,
 )
+from tests.account_kit import MadeUpAccount
 from tests.link.test_models import file_routes, listed
 from tests.link.version_kit import (
     VersionLink,
@@ -34,10 +45,15 @@ SHIPPED = model_catalog()[0].models[1].id
 NAMED = GOOD.replace('model = "made-up-1"', f'model = "{SHIPPED}"')
 
 
-def link_on(folder: Path, text: str = GOOD, *keys: str) -> VersionLink:
+def link_on(
+    folder: Path, text: str = GOOD, *keys: str, accounts: AccountModels | None = None
+) -> VersionLink:
     held = keys or ("anthropic", "openai")
     parts = ModelsParts(
-        health=dict, down=lambda: {}, has_key=lambda provider: provider in held
+        health=dict,
+        down=lambda: {},
+        has_key=lambda provider: provider in held,
+        accounts=accounts,
     )
     link = version_link(folder, stores=version_stores(folder, text), models=parts)
     link.draft_put_in_use()
@@ -75,6 +91,7 @@ def test_the_models_are_those_of_the_providers_with_a_key(tmp_path: Path) -> Non
     openai, openrouter = found["openai"], found["openrouter"]
     assert (openai.label, openai.key_set) == ("OpenAI", True)
     model = newest("openai")
+    assert model.prices is not None
     assert openai.models[0] == ProviderModel(
         name=model.id,
         label=model.label,
@@ -129,6 +146,7 @@ def test_a_new_main_model_is_written_into_the_settings_and_the_routes(
 ) -> None:
     link = link_on(tmp_path)
     model = newest("openai")
+    assert model.prices is not None
     assert assign(link) == DONE
     _, added = file_models(link)
     assert added == {
@@ -242,3 +260,93 @@ def test_a_paid_model_never_answers_private_chats(tmp_path: Path) -> None:
     before = link.stores.settings.read_text()
     refused(assign(link, use="private"), "bad_request")
     assert link.stores.settings.read_text() == before
+
+
+# The accounts you added.
+
+
+def account_link(folder: Path, at: Account, *turns: ScriptedReply) -> VersionLink:
+    """Give a link with one account added, which offers one model."""
+    keys = held_keys(Secret(at.name, "made-up-key"), addresses={at.name: at.address})
+    offers = MadeUpAccount("made-up-key", [OfferedModel("made-up-9", 100_000)])
+    left = list(turns)
+
+    def client(profile: ModelProfile, keys: ModelKeys) -> ScriptedModel:
+        return ScriptedModel(profile, [left.pop(0)], random.Random(7))
+
+    checks = KeyChecks({}, lambda _: offers)
+    accounts = AccountModels(keys, checks, HostedClients(client))
+    return link_on(folder, GOOD, at.name, accounts=accounts)
+
+
+OWN = Account(
+    "at_models_example_com", "models.example.com", "https://models.example.com/v1"
+)
+DEEPSEEK = Account("deepseek", "DeepSeek", "https://api.deepseek.com")
+CALLS = ScriptedReply(
+    (ToolCallPart("call-1", "look_up_time", {"city": "x"}),), "tool_calls"
+)
+
+
+def test_every_other_provider_is_listed_with_where_it_is(tmp_path: Path) -> None:
+    link = link_on(tmp_path)
+    found = asyncio.run(
+        model_other_providers(link.context, ModelOtherProvidersParams())
+    )
+    assert isinstance(found, ModelOtherProvidersReturns)
+    assert len(found.providers) == len(other_providers())
+    [deepseek] = [one for one in found.providers if one.name == "deepseek"]
+    assert (deepseek.label, deepseek.address) == (DEEPSEEK.label, DEEPSEEK.address)
+
+
+def test_an_account_you_added_is_listed_last_with_its_models(tmp_path: Path) -> None:
+    found = shown(account_link(tmp_path, DEEPSEEK))
+    assert list(found)[-1] == "deepseek"
+    deepseek = found["deepseek"]
+    assert (deepseek.label, deepseek.key_set) == ("DeepSeek", True)
+    # Nobody has said where its keys are made, so its own page is given.
+    assert deepseek.key_page == other_providers()["deepseek"].page
+    assert deepseek.credit_page is None
+    assert len(deepseek.models) == len(other_providers()["deepseek"].models())
+    own = shown(account_link(tmp_path / "own", OWN))[OWN.name]
+    assert (own.label, own.key_page) == ("models.example.com", None)
+    assert own.models == (ProviderModel(name="made-up-9", label="made-up-9"),)
+
+
+def test_a_model_of_a_provider_on_the_list_is_used_without_a_try(
+    tmp_path: Path,
+) -> None:
+    link = account_link(tmp_path, DEEPSEEK)
+    model = other_providers()["deepseek"].models()[0]
+    assert assign(link, "deepseek", name=model.id) == DONE
+    added = file_models(link)[1]
+    assert (added["adapter"], added["api"]) == ("deepseek", "chat_completions")
+    assert (added["model"], added["label"]) == (model.id, model.label)
+    assert listed(link).main == added["name"]
+
+
+def test_a_model_nobody_has_listed_is_tried_once_and_used(tmp_path: Path) -> None:
+    link = account_link(tmp_path, OWN, CALLS)
+    assert assign(link, OWN.name, name="made-up-9") == DONE
+    added = file_models(link)[1]
+    assert (added["adapter"], added["window"]) == (OWN.name, 100_000)
+    assert "prices" not in added
+    # The settings have it now, so it is not tried again.
+    assert assign(link, OWN.name, name="made-up-9") == DONE
+    [used] = shown(link)[OWN.name].models
+    assert used.model == added["name"]
+
+
+def test_a_model_that_fails_its_try_is_refused_and_nothing_changes(
+    tmp_path: Path,
+) -> None:
+    link = account_link(tmp_path, OWN, ScriptedReply((), "end"))
+    before = link.stores.settings.read_text()
+    said = refused(assign(link, OWN.name, name="made-up-9"), "failed_try")
+    assert link.stores.settings.read_text() == before
+    assert said.message.text == "made-up-9 can't use tools."
+
+
+def test_a_model_an_account_does_not_offer_is_not_tried(tmp_path: Path) -> None:
+    link = account_link(tmp_path, OWN)
+    refused(assign(link, OWN.name, name="made-up-7"), "changed_since_shown")

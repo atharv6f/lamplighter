@@ -15,6 +15,7 @@ from lamplighter.app.link import LinkContext, LinkService, LinkWiring
 from lamplighter.app.link.wire_repos import RepoParts
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.ports.owner_records import LinkHelloReturns
+from tests.account_kit import no_providers
 from tests.owner_link.greeted import HELLO
 from tests.service_kit import Served, ended, served, stop_politely, until
 from tests.test_coding_jobs import with_code
@@ -24,7 +25,9 @@ from tests.test_coding_parts import coding_on
 def _parts_given(made: Served) -> RepoParts:
     # The repositories' parts the service's link was built with.
     settings_file = made.folder / "made-up-settings.toml"
-    parts = dataclasses.replace(made.parts, wiring=LinkWiring(settings_file, WIRES))
+    parts = dataclasses.replace(
+        made.parts, wiring=LinkWiring(settings_file, WIRES, no_providers())
+    )
     contexts: list[LinkContext] = []
 
     def linked(context: LinkContext, *rest: Any) -> LinkService:

@@ -491,9 +491,12 @@ def test_the_trial_reads_your_key_and_its_own_bot_and_ping() -> None:
 
 
 def test_the_trial_reads_every_model_key_from_yours() -> None:
-    yours = _Store({"openai": Secret("openai", "made-up")})
+    # The last is where the accounts you added are.
+    names = ("openai", "deepseek", "at_models_example_com", "model_accounts")
+    yours = _Store({name: Secret(name, "made-up") for name in names})
     secrets = TrialSecrets(yours, _Store({}))
-    assert secrets.get("openai") is yours.held["openai"]
+    for name in names:
+        assert secrets.get(name) is yours.held[name]
 
 
 def test_the_trial_saves_and_removes_a_secret_where_it_reads_it() -> None:

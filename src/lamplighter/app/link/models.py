@@ -177,7 +177,8 @@ class Asked:
     """What an act on the models was asked with.
 
     `rev` is the mark you saw, `line` the act's line on a challenge, and
-    `result` what it gives.
+    `result` what it gives. `as_offered` names the models the act adds just
+    as an account you added has them.
     """
 
     rev: str
@@ -188,6 +189,7 @@ class Asked:
         | ModelAssignFromAppReturns
         | ModelAssignFromProviderReturns
     )
+    as_offered: tuple[str, ...] = ()
 
 
 def named_plan(
@@ -261,6 +263,7 @@ def models_plan(
         result=asked.result,
         lines=(marked(asked.line, "harness"),),
         not_fetched=context.own.get(ModelsParts).not_fetched(),
+        as_offered=asked.as_offered,
     )
     return draft_plan(context, now, draft, None, change)
 

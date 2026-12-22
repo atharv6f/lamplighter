@@ -29,12 +29,14 @@ CATALOG = Path("src/lamplighter/app/model_catalog.json")
 KEY_PAGES = {
     "anthropic": "https://platform.claude.com/settings/keys",
     "openai": "https://platform.openai.com/api-keys",
+    "google": "https://aistudio.google.com/api-keys",
     "openrouter": "https://openrouter.ai/settings/keys",
 }
 # The page where you add credit.
 CREDIT_PAGES = {
     "anthropic": "https://platform.claude.com/settings/billing",
     "openai": "https://platform.openai.com/settings/organization/billing",
+    "google": "https://aistudio.google.com/billing",
     "openrouter": "https://openrouter.ai/settings/credits",
 }
 _DATED = re.compile(r"-(\d{8}|\d{4}-\d\d-\d\d)$")
@@ -61,7 +63,7 @@ def main() -> int:
 def provider_row(name: str, provider: Table) -> Table:
     """Give a provider's row, with its newest models first."""
     models = cast(Mapping[str, Table], provider["models"])
-    kept = [m for m in models.values() if usable(m) and not _twin(m["id"], models)]
+    kept = [m for m in models.values() if usable(m) and not twin(m["id"], models)]
     kept.sort(key=lambda model: model["name"])
     kept.sort(key=lambda model: model["release_date"], reverse=True)
     return {
@@ -75,21 +77,29 @@ def provider_row(name: str, provider: Table) -> Table:
 
 def usable(model: Table) -> bool:
     """Say whether a chat could use the model and count what it costs."""
+    return (
+        takes_a_chat(model)
+        and {"input", "output"} <= model.get("cost", {}).keys()
+        and 0 < model["limit"]["output"] < model["limit"]["context"]
+    )
+
+
+def takes_a_chat(model: Table) -> bool:
+    """Say whether a chat could use the model."""
     kinds = model.get("modalities", {})
-    cost = model.get("cost", {})
     return (
         model.get("tool_call") is True
         and "text" in kinds.get("input", ())
         and kinds.get("output") == ["text"]
         and model.get("status") != "deprecated"
-        and {"input", "output"} <= cost.keys()
-        and 0 < model["limit"]["output"] < model["limit"]["context"]
+        and model["limit"]["context"] > 0
         and not model["id"].startswith("~")
         and not model["id"].endswith(("-latest", ":free", "-healthcare"))
     )
 
 
-def _twin(name: str, models: Mapping[str, Table]) -> bool:
+def twin(name: str, models: Mapping[str, Table]) -> bool:
+    """Say whether a name is another model's with a date at its end."""
     return _DATED.sub("", name) != name and _DATED.sub("", name) in models
 
 

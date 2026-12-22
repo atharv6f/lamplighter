@@ -4526,13 +4526,13 @@
     ],
     [
      "key_page",
-     "string",
-     "The page where the owner makes a key."
+     "string?",
+     "The page where the owner makes a key, or the provider's own page about its models. Null for an account added by its address."
     ],
     [
      "credit_page",
-     "string",
-     "The page where the owner adds credit."
+     "string?",
+     "The page where the owner adds credit. Null where it is not known."
     ],
     [
      "key_set",
@@ -4543,6 +4543,31 @@
      "models",
      "[ProviderModel]",
      "Its models, newest first. Empty while there is no key for it."
+    ]
+   ]
+  },
+  "OtherProvider": {
+   "doc": "A provider the owner can add an account at, beside those `model.providers` always lists.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "Its name in the settings and in the Keychain."
+    ],
+    [
+     "label",
+     "string",
+     "The name to show."
+    ],
+    [
+     "address",
+     "string",
+     "Where its models are called, and its key is sent."
+    ],
+    [
+     "page",
+     "string",
+     "Its own page about its models."
     ]
    ]
   },
@@ -5914,6 +5939,10 @@
   "hugging_face_down": {
    "kind": "unavailable",
    "doc": "Hugging Face did not answer, or answered in a way the service does not know. Try again later."
+  },
+  "failed_try": {
+   "kind": "invalid_input",
+   "doc": "The model could not do a small job with a tool, so no chat could use it. `message` says why."
   }
  },
  "method": {
@@ -9184,7 +9213,7 @@
   "model.providers": {
    "kind": "read",
    "needs": "models",
-   "doc": "The providers of models that an API key can be added for, and the models of each one that has a key. The list comes with the service, and nothing is asked of a provider.",
+   "doc": "The providers of models that an API key can be added for, and the models of each one that has a key. The accounts the owner added at other providers come last. Only an account added by its address is asked for its models.",
    "result": [
     [
      "providers",
@@ -9198,10 +9227,22 @@
     ]
    ]
   },
+  "model.other_providers": {
+   "kind": "read",
+   "needs": "models",
+   "doc": "The other providers the owner can add an account at, by name. The list comes with the service, and nothing is asked of a provider.",
+   "result": [
+    [
+     "providers",
+     "[OtherProvider]",
+     "The providers, by the name to show."
+    ]
+   ]
+  },
   "model.assign_from_provider": {
    "kind": "act",
    "needs": "models",
-   "doc": "Set the main model or the backup to a model of a provider. The model is written into the settings first, if they do not name it. It is a change to the config in use.",
+   "doc": "Set the main model or the backup to a model of a provider. The model is written into the settings first, if they do not name it. It is a change to the config in use. A model of an account added by its address is given one small job first, which its account may bill.",
    "params": [
     [
      "use",
@@ -9230,7 +9271,8 @@
    "reasons": [
     "confirmation_needed",
     "changed_since_shown",
-    "no_key"
+    "no_key",
+    "failed_try"
    ]
   },
   "model.search": {

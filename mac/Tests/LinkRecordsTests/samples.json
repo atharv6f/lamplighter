@@ -4268,6 +4268,18 @@
   "at_pos": 7,
   "rev": "made-up Rev"
  },
+ "ModelOtherProvidersParams": {},
+ "ModelOtherProvidersReturns": {
+  "at_pos": 7,
+  "providers": [
+   {
+    "address": "made-up text",
+    "label": "made-up text",
+    "name": "made-up text",
+    "page": "made-up text"
+   }
+  ]
+ },
  "ModelProvider": {
   "credit_page": "made-up text",
   "key_page": "made-up text",
@@ -4637,6 +4649,12 @@
    "started_by": "made-up text",
    "state": "cancelled"
   }
+ },
+ "OtherProvider": {
+  "address": "made-up text",
+  "label": "made-up text",
+  "name": "made-up text",
+  "page": "made-up text"
  },
  "OutwardEntry": {
   "at": "2026-12-09T22:15:04Z",
