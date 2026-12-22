@@ -28,6 +28,7 @@ type HarnessKind = Literal[
     "shadow_skipped",
     "server_asks",
     "lapsed",
+    "must_report",
 ]
 
 # Why a change's outcome was not known when its result was written.
@@ -138,6 +139,15 @@ def unsettled(
 def not_run(name: str) -> str:
     """Tell the model a call was never started because the run ended."""
     return f"{name} was not run, because the run ended first."
+
+
+def must_report(name: str) -> str:
+    """Tell a sub-run its tools are over, while it can still report."""
+    return (
+        f"{name} was not run: this run is near its limit, so it can use no more"
+        " tools. Write your report now from what you have, and say what you did"
+        " not get to check."
+    )
 
 
 def server_asks(name: str, server: str) -> str:

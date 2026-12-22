@@ -42,6 +42,7 @@ from lamplighter.core.ladder_share import share_used
 from lamplighter.core.limits import (
     LimitHit,
     first_limit_reached,
+    must_report,
     seconds_hit,
     time_is_up,
 )
@@ -769,6 +770,8 @@ def _for_open_call(
         return AnswerCall(first, "arguments_invalid")
     if first.request is not None:
         return _for_asked_call(view, first, first.request, rows, read)
+    if must_report(view, spec):
+        return AnswerCall(first, "must_report")
     return RunCall(first, None, messages_waiting=bool(rows))
 
 

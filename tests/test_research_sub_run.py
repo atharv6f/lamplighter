@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import FakeWebSearch, ScriptedReply
+from lamplighter.adapters import FakeWebSearch, ScriptedBreak, ScriptedReply
 from lamplighter.app.child_tools import ChildToolsMap
 from lamplighter.app.read_child import read_only_child
 from lamplighter.core import TurnEnd, run_turn
@@ -16,6 +16,8 @@ from lamplighter.core.harness_texts import (
     RESEARCH_BRIEF_LINE,
     RESEARCH_SYSTEM,
 )
+from lamplighter.core.limits import must_report
+from lamplighter.core.run_view import RunView, view_of
 from lamplighter.ports import (
     Event,
     Failure,
@@ -26,7 +28,12 @@ from lamplighter.ports import (
 )
 from tests.builtin_kit import tools_on
 from tests.loop_kit import Loop, in_memory
-from tests.model_by_request import ModelByRequest, assistant_turns, check_request
+from tests.model_by_request import (
+    Choose,
+    ModelByRequest,
+    assistant_turns,
+    check_request,
+)
 from tests.run_history import SESSION, SPEC, inbound
 from tests.sub_run_kit import of_type, reads, says
 from tests.test_web_fetch import Net, page
@@ -47,15 +54,19 @@ SPEC_WITH_RESEARCH = dataclasses.replace(
 )
 
 
-def _run(
-    tmp_path: Path, child: tuple[ScriptedReply, ...] = CHILD
-) -> tuple[Loop, list[Event]]:
-    parent = (reads("research_web", {"task": TASK}), says(ANSWER))
+def _in_order(turns: tuple[ScriptedReply, ...]) -> Choose:
+    return lambda request: turns[min(assistant_turns(request), len(turns) - 1)]
 
-    def choose(request: ModelRequest) -> ScriptedReply:
+
+_READS_ONE_PAGE = _in_order(CHILD)
+
+
+def _run(tmp_path: Path, child: Choose = _READS_ONE_PAGE) -> tuple[Loop, list[Event]]:
+    parent = _in_order((reads("research_web", {"task": TASK}), says(ANSWER)))
+
+    def choose(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
         check_request(request)
-        turns = child if RESEARCH_SYSTEM in request.system else parent
-        return turns[min(assistant_turns(request), len(turns) - 1)]
+        return (child if RESEARCH_SYSTEM in request.system else parent)(request)
 
     net = Net(pages={SITE: page("<h1>Lamp Tower</h1><p>It is 90 m tall.</p>")})
     found = {QUERY: [WebHit(SITE, "Towers", "A list of made-up towers.")]}
@@ -128,7 +139,55 @@ def _notes(text: str) -> ScriptedReply:
 def test_a_report_leaves_out_the_notes_on_the_way_and_never_the_findings(
     tmp_path: Path, beside_the_call: str, last: str, reported: str
 ) -> None:
-    _, events = _run(tmp_path, (_notes(beside_the_call), says(last)))
+    _, events = _run(tmp_path, _in_order((_notes(beside_the_call), says(last))))
     (result,) = [e for e in of_type(events, "tool_result") if "sub_run" in e.payload]
     given = json.loads(str(result.payload["text"]))
     assert given["outside_text"] == reported
+
+
+def test_a_researcher_near_its_limit_loses_its_tools_and_still_reports(
+    tmp_path: Path,
+) -> None:
+    def never_done(request: ModelRequest) -> ScriptedReply:
+        if "this run is near its limit" in str(request.messages[-1]):
+            return says(REPORT)
+        turn = assistant_turns(request)
+        return reads("web_search", {"query": f"towers {turn}"}, f"call_{turn}")
+
+    loop, events = _run(tmp_path, never_done)
+    (result,) = [e for e in of_type(events, "tool_result") if "sub_run" in e.payload]
+    assert json.loads(str(result.payload["text"]))["outside_text"] == REPORT
+    child = result.payload["sub_run"]
+    assert isinstance(child, dict)
+    # Of its 30 model calls, the 28th asked for a search and got the word.
+    assert (child["reason"], child["steps"]) == ("done", 29)
+    assert len(_child_requests(loop)) == 29
+
+
+def _view(**used: int) -> RunView:
+    view = view_of(())
+    assert isinstance(view, RunView)
+    return dataclasses.replace(view, **used)
+
+
+@pytest.mark.parametrize(
+    ("limit", "used", "enough"),
+    [
+        ("max_steps", "step", 18),
+        ("max_seconds", "used_ms", 15_000),
+        ("max_tokens", "used_tokens", 15),
+        ("max_micro_dollars", "used_micro_dollars", 15),
+    ],
+)
+def test_each_limit_brings_a_sub_run_to_its_report(
+    limit: str, used: str, enough: int
+) -> None:
+    large = dict.fromkeys(
+        ("max_steps", "max_seconds", "max_tokens", "max_micro_dollars"), 1_000_000
+    )
+    child = dataclasses.replace(SPEC, sub_run_kind="made_up", **{**large, limit: 20})
+    assert must_report(_view(**{used: enough}), child)
+    assert not must_report(_view(**{used: enough - 1}), child)
+    # A chat you can go on with is never held to it.
+    chat = dataclasses.replace(child, sub_run_kind=None)
+    assert not must_report(_view(**{used: enough}), chat)
