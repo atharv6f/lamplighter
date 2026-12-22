@@ -16,12 +16,16 @@ final class ChatRenameUITests: XCTestCase {
     @MainActor func testTheRenameFieldTakesTheKeysAsItOpens() throws {
         let app = XCUIApplication()
         app.launchArguments = [
-            // The chat with its menu open.
             "--fixture", screens.appendingPathComponent("ChatMenu.json").path,
             // macOS keeps no window state from an earlier run of the test.
             "-ApplePersistenceIgnoreState", "YES",
         ]
         app.launch()
+        // The trial app opens the chat with its menu shut, so the menu is
+        // opened as the owner opens it.
+        let menu = app.buttons["More about this chat"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: drawn))
+        menu.click()
         let rename = app.buttons["Rename"].firstMatch
         XCTAssertTrue(rename.waitForExistence(timeout: drawn))
         rename.click()
