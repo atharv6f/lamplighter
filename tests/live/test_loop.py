@@ -261,7 +261,7 @@ def chat(
     work = work_folder(config.tools.work_dir)
     copies = FolderCopies(work, blobs)
     built = BuiltinTools(
-        config.tools, blobs, executor, clock, web, work=work, copies=copies
+        config.tools, blobs, executor, clock, web, work=work, copies=copies, images=None
     )
     tools = wrap(built)
 

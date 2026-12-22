@@ -403,7 +403,14 @@ def builtin_tooling(
         folder = open_work_folder(tools.work_dir)
         copies = FolderCopies(folder, blobs)
         made = BuiltinTools(
-            tools, blobs, executor, clock, NO_WEB, work=folder, copies=copies
+            tools,
+            blobs,
+            executor,
+            clock,
+            NO_WEB,
+            work=folder,
+            copies=copies,
+            images=None,
         )
         return Tooling(RecordedTools(made, record), executor, close=folder.close)
 

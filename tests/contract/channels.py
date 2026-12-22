@@ -13,8 +13,9 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters import CountingIds, ScriptedChannel, TerminalChannel
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.ports import Channel
-from tests.fake_bot_api import KEEP, OWNER_ID, FakeBotApi, MadeUpToken
+from tests.fake_bot_api import OWNER_ID, FakeBotApi, MadeUpToken
 from tests.fake_clock import FakeClock
+from tests.kept_images import KEEP
 from tests.run_history import inbound
 from tests.terminal_kit import Screen, typed
 

@@ -6,7 +6,11 @@ import dataclasses
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
 from lamplighter.adapters.owner_rpc import line_of
 from lamplighter.app.link import LinkContext, OwnParts
-from lamplighter.app.link.record_blob import MOST_PIECE_BYTES, record_blob
+from lamplighter.app.link.record_blob import (
+    MOST_BINARY_PIECE_BYTES,
+    MOST_PIECE_BYTES,
+    record_blob,
+)
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.ports import BlobHandle, Failure
 from lamplighter.ports import owner_records as records
@@ -25,7 +29,7 @@ _FOUR_BYTES = "\U0001f56f"  # A candle, four bytes in UTF-8.
 def _held(*bodies: bytes) -> tuple[LinkContext, list[records.BlobRef]]:
     log = InMemoryEventLog({}, 200_000)
     run(save_made(log, Log().started()))
-    blobs = InMemoryBlobStore(1_000_000)
+    blobs = InMemoryBlobStore(5_000_000)
     refs: list[records.BlobRef] = []
     for body in bodies:
         handle = run(blobs.put(body, "text/plain"))
@@ -116,6 +120,25 @@ def test_a_piece_is_never_longer_than_the_most_a_piece_holds() -> None:
     assert found.text is not None and len(found.text.text) == MOST_PIECE_BYTES
     assert found.next_offset == MOST_PIECE_BYTES
     assert _piece(context, blob, 0).next_offset == MOST_PIECE_BYTES
+
+
+def test_an_image_comes_in_large_pieces_that_each_fit_in_one_line() -> None:
+    body = b"\xff" * (MOST_BINARY_PIECE_BYTES + 10)
+    context, (blob,) = _held(body)
+    found = _piece(context, blob, 0)
+    assert found.next_offset == MOST_BINARY_PIECE_BYTES
+    reply: JsonObject = {"jsonrpc": "2.0", "id": 1, "result": to_wire(found)}
+    assert len(line_of(reply)) < FRAME_BYTES
+    assert _piece(context, blob, 0, len(body)).next_offset == MOST_BINARY_PIECE_BYTES
+
+
+def test_an_image_of_four_megabytes_takes_a_handful_of_pieces() -> None:
+    context, (blob,) = _held(b"\xff" * 4_000_000)
+    pieces, offset = 0, 0
+    while offset is not None:
+        offset = _piece(context, blob, offset).next_offset
+        pieces += 1
+    assert pieces <= 8
 
 
 def test_a_piece_of_control_characters_fits_in_one_line() -> None:

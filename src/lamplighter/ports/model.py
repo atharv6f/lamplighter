@@ -34,12 +34,35 @@ class ToolCallPart:
 
 
 @dataclass(frozen=True, slots=True)
+class ImagePart:
+    """An image a person or a tool gave the model, as the image preparer wrote it.
+
+    `handle` points at the prepared image's bytes in the blob store, so no log
+    and no request in memory holds them. The size is in pixels. A text part
+    follows it in its message or its tool result, never nothing. `original` is
+    the file it was made from, kept only when that has more detail. No model
+    is sent it.
+    """
+
+    handle: BlobHandle
+    width: int
+    height: int
+    original: BlobHandle | None = None
+    kind: Literal["image"] = "image"
+
+
+@dataclass(frozen=True, slots=True)
 class ToolResultPart:
-    """What a tool gave back for the call with the id `call_id`."""
+    """What a tool gave back for the call with the id `call_id`.
+
+    `images` are the images it gave, which the model reads after `text`. In
+    a request each comes after a text that names it, and a text comes last.
+    """
 
     call_id: str
     text: str
     is_error: bool
+    images: tuple[TextPart | ImagePart, ...] = ()
     kind: Literal["tool_result"] = "tool_result"
 
 
@@ -55,21 +78,6 @@ class ReasoningPart:
     made_by: str
     opaque: JsonObject
     kind: Literal["reasoning"] = "reasoning"
-
-
-@dataclass(frozen=True, slots=True)
-class ImagePart:
-    """An image a person or a tool gave the model, as the image preparer wrote it.
-
-    `handle` points at the prepared image's bytes in the blob store, so no log
-    and no request in memory holds them. The size is in pixels. A text part
-    follows it in its message, never nothing.
-    """
-
-    handle: BlobHandle
-    width: int
-    height: int
-    kind: Literal["image"] = "image"
 
 
 type Part = TextPart | ImagePart | ToolCallPart | ToolResultPart | ReasoningPart

@@ -19,7 +19,7 @@ import pytest
 from PIL import Image, ImageCms, PngImagePlugin
 
 from lamplighter.adapters.pillow_images import PillowImagePreparer, preparer
-from lamplighter.ports import MOST_PREPARED_BYTES, Failure, PreparedImage
+from lamplighter.ports import MOST_PREPARED_BYTES, Failure, ImageRegion, PreparedImage
 from tests.made_up_images import noise, png, two_halves, written
 
 RED, BLUE, WHITE = (255, 0, 0), (0, 0, 255), (255, 255, 255)
@@ -71,6 +71,23 @@ def test_a_photo_taken_sideways_is_turned_upright(size: tuple[int, int]) -> None
     _, image = ready(written(two_halves(*size), "JPEG", exif=note))
     assert image.height > image.width
     assert near(image, (5, 5), RED) and near(image, (5, image.height - 5), BLUE)
+
+
+def test_a_part_is_of_the_photo_as_it_is_seen() -> None:
+    # Upright, the red half is the upper one.
+    note = Image.Exif()
+    note[0x0112] = 6
+    data = written(two_halves(4000, 3000), "JPEG", exif=note)
+    preparer = PillowImagePreparer(())
+    colours = {(0, 400): RED, (600, 1000): BLUE}
+    for (top, bottom), colour in colours.items():
+        region = ImageRegion(0, top, 1000, bottom)
+        found = asyncio.run(preparer.prepare_part(data, region))
+        assert isinstance(found, PreparedImage), found
+        assert found.media_type == "image/jpeg"
+        image = Image.open(io.BytesIO(found.data))
+        corners = [(5, 5), (image.width - 5, image.height - 5)]
+        assert all(near(image, corner, colour) for corner in corners)
 
 
 def test_a_broken_camera_note_does_not_lose_the_image() -> None:

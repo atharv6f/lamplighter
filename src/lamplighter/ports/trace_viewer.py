@@ -16,8 +16,9 @@ class TraceViewer(Protocol):
       deleted there.
     - A Failure means the viewer could not say. Its kind is `fatal` for a
       viewer off this Mac, which is never asked, and for an answer that
-      cannot be read. It is `unavailable` for every other: refused, still
-      starting, too slow, or any status but the one expected.
+      cannot be read. It is `unavailable` when nothing listens at the
+      viewer's address, so it is not running. It is `timeout` when the two
+      seconds ran out, and `transient` for every other.
     - An expected failure is never raised.
     """
 

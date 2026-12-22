@@ -31,17 +31,23 @@ def asked(
     [
         httpx.Response(503),
         httpx.Response(302, headers={"Location": "http://example.com"}),
-        httpx.ConnectError("made up refusal"),
+        httpx.ReadError("made up break"),
     ],
 )
-def test_a_phoenix_that_does_not_answer_200_is_unavailable(
+def test_a_phoenix_that_does_not_answer_200_may_answer_later(
     answer: httpx.Response | Exception,
 ) -> None:
     failed, seen = asked(answer)
-    assert isinstance(failed, Failure) and failed.kind == "unavailable"
+    assert isinstance(failed, Failure) and failed.kind == "transient"
     assert "made up" not in failed.message
     # A redirect is not followed.
     assert [request.url.host for request in seen] == ["127.0.0.1"]
+
+
+def test_a_phoenix_that_is_not_running_is_unavailable() -> None:
+    failed, _ = asked(httpx.ConnectError("made up refusal"))
+    assert isinstance(failed, Failure) and failed.kind == "unavailable"
+    assert failed.message == "Nothing listens at Phoenix's address."
 
 
 @pytest.mark.parametrize(
@@ -55,18 +61,18 @@ def test_an_answer_that_cannot_be_read_is_never_taken_for_a_no(body: bytes) -> N
 def test_a_look_that_failed_inside_phoenix_is_never_taken_for_a_no() -> None:
     body = b'{"data": {"s0": null}, "errors": [{"message": "database is locked"}]}'
     failed, _ = asked(httpx.Response(200, content=body))
-    assert isinstance(failed, Failure) and failed.kind == "unavailable"
+    assert isinstance(failed, Failure) and failed.kind == "transient"
     assert failed.message == "Phoenix could not look for it."
 
 
-def test_a_phoenix_too_slow_is_unavailable() -> None:
+def test_a_phoenix_too_slow_is_a_timeout() -> None:
     async def slow(request: httpx.Request) -> httpx.Response:
         await asyncio.sleep(5)
         return httpx.Response(200)
 
     http = httpx.AsyncClient(transport=httpx.MockTransport(slow))
     failed = asyncio.run(PhoenixViewer("http://127.0.0.1:6006", http).holds(SPAN))
-    assert isinstance(failed, Failure)
+    assert isinstance(failed, Failure) and failed.kind == "timeout"
     assert failed.message == "Phoenix did not answer within 2 seconds."
 
 

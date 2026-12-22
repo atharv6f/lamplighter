@@ -103,7 +103,8 @@ def part_bytes(part: Part) -> int:
         case ImagePart():
             return image_squares(part.width, part.height) * _BYTES_FOR_IMAGE_TOKEN
         case ToolResultPart():
-            return _utf8(part.text) + _utf8(part.call_id)
+            images = sum(part_bytes(shown) for shown in part.images)
+            return _utf8(part.text) + _utf8(part.call_id) + images
         case ToolCallPart():
             arguments = (
                 part.raw_arguments or ""
