@@ -33,6 +33,9 @@ extension TextRole {
     static let chatLine = TextRole(.small, Palette.ink3)
     /// What a run changed, under its reply.
     static let chatChanged = TextRole(.small, Palette.ink2)
+    /// What can be done with a run, in the line under its reply, the same
+    /// size as the words beside it.
+    static let chatRunLink = TextRole(.small, Palette.ink2, oneLine: true)
     /// The step a run is at now, in those lines; how many were completed.
     static let chatStepNow = TextRole(.body.semibold, Palette.ink)
     /// A figure at the top of a run's details: its duration, its cost.

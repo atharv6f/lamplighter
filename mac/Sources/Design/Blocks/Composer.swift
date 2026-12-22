@@ -75,6 +75,8 @@ public struct Composer<Added: View, Controls: View, Send: View>: View {
             if text.isEmpty {
                 Text(verbatim: prompt.text)
                     .textStyle(ComposerField.style)
+                    // Where the first word typed will stand.
+                    .level(ComposerField.style, with: ComposerField.style)
                     .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
                     .lineLimit(1)
                     .accessibilityHidden(true)

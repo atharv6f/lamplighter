@@ -25,8 +25,13 @@ public struct Notice<Content: View, Actions: View>: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
             words
-            if Actions.self != EmptyView.self {
-                HStack(spacing: Space.related) { actions }
+            // Asked of the views made, not of their type: a screen whose
+            // choices come and go may make none, and an empty row would
+            // still take its space under the words.
+            Group(subviews: actions) { made in
+                if !made.isEmpty {
+                    HStack(spacing: Space.related) { made }
+                }
             }
         }
         .padding(.vertical, Space.inControl)

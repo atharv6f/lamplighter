@@ -157,10 +157,12 @@ private struct ChatStepPanelView: View {
             LabelledPart(ChatWords.input) {
                 CodeBox {
                     RecordTextView(step.tool, role: .chatCodeTool)
+                        .level(.code.inMono, with: .code)
                     Spacer().frame(height: 4)
                     ForEach(Array(step.arguments.enumerated()), id: \.offset) { _, argument in
                         HStack(alignment: .top, spacing: Space.blocks) {
                             RecordTextView(argument.name, role: .chatCodeName)
+                                .level(.code.inMono, with: .code)
                                 .frame(width: 64, alignment: .leading)
                             MarkedTextView(
                                 argument.value, role: .chatCode,

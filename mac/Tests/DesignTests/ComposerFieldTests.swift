@@ -9,7 +9,8 @@ import Testing
 @testable import Design
 
 @MainActor private func composerField() -> PlainTextView {
-    let view = PlainTextView(frame: .zero)
+    // TextKit 1, as the app makes it.
+    let view = PlainTextView(usingTextLayoutManager: false)
     view.setUpAsComposerField(style: ComposerField.style)
     return view
 }
