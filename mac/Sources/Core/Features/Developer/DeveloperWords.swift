@@ -9,4 +9,6 @@ public enum DeveloperWords {
     public static let title: AppWords = "Developer"
     /// Said in place of a read's answer while it is on its way.
     public static let loading: AppWords = "Loading"
+    /// Put before the job or chat a rehearsal ran again.
+    public static let rehearsalOf: AppWords = "Rehearsal of "
 }

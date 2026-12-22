@@ -27,8 +27,12 @@ struct SetMachineryPage: View {
                 .zIndex(1)
             }
         ) {
-            Held({ loader.state(Calls.machineryGet, params).developerMapped(setMachineryState) }) {
-                state in
+            Held({
+                let listed = loader.state(Calls.modelList, ModelListParams())
+                return loader.state(Calls.machineryGet, params).developerMapped {
+                    setMachineryState($0, listed: listed)
+                }
+            }) { state in
                 DeveloperReadView(state) {
                     Task { await loader.tryAgain(Calls.machineryGet, params) }
                 } content: { machinery in
@@ -37,6 +41,7 @@ struct SetMachineryPage: View {
             }
         }
         .holdingRead(Calls.machineryGet, params, in: loader)
+        .holdingRead(Calls.modelList, ModelListParams(), in: loader)
     }
 
     private var periodPicker: some View {

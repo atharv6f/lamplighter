@@ -10,7 +10,11 @@ import Words
 /// The words of a challenge's card.
 public enum ChallengeWords {
     /// The confirming control. The statement above it says what will happen.
-    public static let confirm: AppWords = "Confirm"
+    /// A strong one says it takes Touch ID, as the control that raised the
+    /// challenge does, such as "Go back, with Touch ID".
+    public static func confirm(_ challenge: Challenge) -> AppWords {
+        challenge.level == .strong ? "Confirm, with Touch ID" : "Confirm"
+    }
     /// The control that ends the act with nothing sent.
     public static let cancel: AppWords = "Cancel"
 
@@ -23,10 +27,16 @@ public enum ChallengeWords {
         case .cannotUndo?: return "This cannot be undone, " + needs
         case .outsideText?: return "Lamplighter read text from outside before this, " + needs
         case .standingChange?: return "This stays in place after it is done, " + needs
-        case .addsPower?: return "This lets Lamplighter do more than it could, " + needs
+        case .addsPower?: return addsPower + needs
         default: return "This needs the stronger confirmation."
         }
     }
+
+    /// The start of why a change to what Lamplighter may do, from now on,
+    /// needs the stronger confirmation. The service gives one reason for a
+    /// looser rule, a connector's tool allowed and any version put in use,
+    /// which may also take a skill or a power away, so it says "changes".
+    static let addsPower: AppWords = "This changes what Lamplighter may do from now on, "
 
     /// When the challenge runs out, in the zone given.
     public static func runsOut(_ challenge: Challenge, in zone: DrawingZone) -> AppWords {

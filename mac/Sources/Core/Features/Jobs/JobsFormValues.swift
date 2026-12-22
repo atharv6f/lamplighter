@@ -3,6 +3,8 @@
 // so the service's own default stands, except how late a missed time may
 // run, which the form shows as its hours. A change starts from the job, every
 // field filled in, so a field the page does not show goes back as it was.
+// A new job is sent with its name, from which the service makes its id; a
+// change is sent by its id alone.
 
 import LinkRecords
 
@@ -10,6 +12,9 @@ import LinkRecords
 public struct JobsFormValues: Sendable, Equatable {
     /// The job it changes. None for a new job.
     public var job: JobId?
+    /// The name of a new job, such as "inbox digest", from which the
+    /// service makes its id, "inbox-digest". A change keeps its id.
+    public var name = ""
     /// What to do, in the owner's words.
     public var brief = ""
     /// When it runs.
@@ -46,7 +51,8 @@ public struct JobsFormValues: Sendable, Equatable {
     /// The form as the service takes it.
     public var form: JobForm {
         JobForm(
-            id: job, brief: brief, times: schedule.times, days: schedule.days,
+            id: job, name: job == nil ? name : nil, brief: brief, times: schedule.times,
+            days: schedule.days,
             everyMinutes: schedule.everyMinutes, once: schedule.once, replyPlace: replyPlace,
             private: isPrivate, catchUpHours: catchUpHours, waitHours: waitHours, limits: limits,
             mode: mode, telling: telling, connectorTools: connectorTools, repo: repo, base: base,
@@ -54,9 +60,11 @@ public struct JobsFormValues: Sendable, Equatable {
     }
 
     /// Whether there is something to draft: a brief with more than spaces,
-    /// and times of day that a clock shows.
+    /// times of day that a clock shows, and for a new job a name an id can
+    /// be made from.
     public var canDraft: Bool {
         brief.contains { !$0.isWhitespace } && timesExist
+            && (job != nil || jobsNameMakesAnId(name))
     }
 
     /// Whether every time of day on the form is one a clock shows. A time
@@ -64,6 +72,15 @@ public struct JobsFormValues: Sendable, Equatable {
     /// service after a wait.
     public var timesExist: Bool {
         (schedule.times ?? []).allSatisfy(jobsTimeExists)
+    }
+}
+
+/// Whether a new job's name has what the service makes an id from: a
+/// letter a to z, in either case, or a digit. Any other character becomes
+/// a dash, so "!!!" or "é" alone would make no id.
+public func jobsNameMakesAnId(_ name: String) -> Bool {
+    name.lowercased().unicodeScalars.contains {
+        ("a"..."z").contains($0) || ("0"..."9").contains($0)
     }
 }
 
@@ -115,6 +132,9 @@ extension JobsFormValues {
     /// start would save a job that does less than the owner asked.
     public init?(_ job: Job) {
         guard !job.brief.cut else { return nil }
+        // A draft of a new job opened again keeps the name its id was made
+        // from, so drafting it again makes the same id.
+        name = job.id.rawValue
         brief = job.brief.text
         if let minutes = job.everyMinutes {
             schedule = .every(minutes: minutes)

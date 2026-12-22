@@ -23,16 +23,26 @@ public struct RerunState: Sendable, Equatable {
     public let fromStep: DeveloperWork<RerunRehearsed>
 }
 
-/// What the model answered when the saved call was sent again.
+/// What the model answered when the saved call was sent again, beside what
+/// it answered the first time.
 public struct RerunAskedAgain: Sendable, Equatable {
-    /// What it wrote this time.
-    public let reply: MarkedText
-    /// The tools it asked for this time, as the code names them. None ran.
-    public let calls: [RecordText]
+    /// What it answered the first time. Nil when no reply was saved for the
+    /// call, as for a call stopped part way.
+    public let first: RerunAnswer?
+    /// What it answered this time. None of its calls ran.
+    public let now: RerunAnswer
     /// Whether it asked for the same calls as the first time.
     public let same: AppWords
     /// What asking cost.
     public let cost: AppWords
+}
+
+/// One answer of the model at the step.
+public struct RerunAnswer: Sendable, Equatable {
+    /// What it wrote. Nil when it wrote no words, only calls.
+    public let words: MarkedText?
+    /// The tools it asked for, as the code names them.
+    public let calls: [RecordText]
 }
 
 /// What the rehearsal did.
@@ -55,7 +65,7 @@ public struct RerunRehearsed: Sendable, Equatable {
     var steps: [Int] = []
     if case .loaded(let answer) = run {
         name = developerRunName(
-            answer.run, session: store.sessions[answer.run.session], now: now, zone: zone)
+            answer.run, sessions: store.sessions, now: now, zone: zone)
         steps = Array(1...max(1, answer.run.totals?.steps ?? 1))
     }
     let asked: DeveloperWork<AskedAgain> = developerWork(started: askAgain, store: store)
@@ -67,11 +77,17 @@ public struct RerunRehearsed: Sendable, Equatable {
 
 private func rerunAskedAgain(_ asked: AskedAgain) -> RerunAskedAgain {
     RerunAskedAgain(
-        reply: asked.reply, calls: asked.calls.map { RecordText($0, look: .mono) },
+        first: asked.firstReply.map { rerunAnswer(words: $0, calls: asked.firstCalls ?? []) },
+        now: rerunAnswer(words: asked.reply, calls: asked.calls),
         same: asked.same
             ? "It asked for the same calls as the first time"
             : "It asked for other calls than the first time",
         cost: moneyWords(asked.cost))
+}
+
+private func rerunAnswer(words: MarkedText, calls: [String]) -> RerunAnswer {
+    RerunAnswer(
+        words: words.text.isEmpty ? nil : words, calls: calls.map { RecordText($0, look: .mono) })
 }
 
 private func rerunRehearsed(_ rehearsal: Rehearsal) -> RerunRehearsed {

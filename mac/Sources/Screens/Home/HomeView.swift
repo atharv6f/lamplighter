@@ -90,6 +90,9 @@ struct HomeView: View {
             HomeComposer(start: start, home: home) {
                 PartsHost(kind: .homeComposer, plugged: parts, context: context)
             }
+            .overlay(alignment: .topLeading) {
+                PartsHost(kind: .homeComposerList, plugged: parts, context: context)
+            }
             // The starts of a chat of another kind, side by side under
             // the composer. With none plugged in there is no row: an
             // empty one would still take the page's space between parts.
