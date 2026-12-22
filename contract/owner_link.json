@@ -238,6 +238,7 @@
     "repos": "The repositories a coding session may copy.",
     "copies": "Working copies.",
     "models": "The models, the routes and whether each local server is up.",
+    "downloads": "The models on their way to this Mac.",
     "settings": "The owner's settings, rules and instructions.",
     "secrets": "Which secrets are set. Never their values.",
     "phone": "The phone's pairing.",
@@ -598,12 +599,32 @@
    }
   },
   "UnfitReason": {
-   "doc": "Why an app's model cannot be used.",
+   "doc": "Why a model cannot be used.",
    "values": {
     "not_on_this_mac": "The app has it from another computer, or does not say where it runs.",
     "no_tools": "It cannot call tools, or the app does not say that it can.",
     "small_window": "It takes in too little text at once, or the app does not say how much.",
-    "too_big": "It needs more memory than this Mac can give it."
+    "too_big": "It needs more memory than this Mac can give it.",
+    "needs_account": "Its owner gives it on Hugging Face only to accounts they let in."
+   }
+  },
+  "DownloadState": {
+   "doc": "Where the download of a model stands.",
+   "values": {
+    "downloading": "It is on its way.",
+    "waiting": "The network or Hugging Face does not answer now. It goes on by itself once they do.",
+    "failed": "It stopped, and `problem` says why. Asking for it again starts it again from what is here."
+   }
+  },
+  "DownloadProblem": {
+   "doc": "Why a download failed.",
+   "values": {
+    "no_space": "The disk has no room for it.",
+    "gone": "Hugging Face has no such model file, or no longer.",
+    "needs_account": "Its owner gives it only to accounts they let in.",
+    "damaged": "The file that came is not the one Hugging Face names. It was removed.",
+    "disk": "The disk could not be written or read.",
+    "fault": "Something failed inside the service."
    }
   },
   "OutwardKind": {
@@ -4478,6 +4499,81 @@
     ]
    ]
   },
+  "ModelOffer": {
+   "doc": "One model that can be downloaded from Hugging Face, in the size the service chose, or the one the owner's link names.",
+   "fields": [
+    [
+     "repo",
+     "string",
+     "Its repository, as owner and name."
+    ],
+    [
+     "file",
+     "string",
+     "The path of its first file there."
+    ],
+    [
+     "name",
+     "string",
+     "The path its file has on this Mac once it is here."
+    ],
+    [
+     "label",
+     "string",
+     "The name to show."
+    ],
+    [
+     "size_bytes",
+     "int",
+     "What it takes on the disk."
+    ],
+    [
+     "unfit",
+     "UnfitReason?",
+     "Why it cannot be used, when it cannot."
+    ],
+    [
+     "here",
+     "bool",
+     "Whether it is on this Mac already, from an earlier download."
+    ]
+   ]
+  },
+  "ModelDownload": {
+   "doc": "One model on its way to this Mac.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "The path its file has once it is here."
+    ],
+    [
+     "label",
+     "string",
+     "The name to show."
+    ],
+    [
+     "size_bytes",
+     "int?",
+     "What it takes on the disk. Null until Hugging Face has said it."
+    ],
+    [
+     "done_bytes",
+     "int",
+     "How much of it is here."
+    ],
+    [
+     "state",
+     "DownloadState",
+     "Where it stands."
+    ],
+    [
+     "problem",
+     "DownloadProblem?",
+     "Why it failed, when it did."
+    ]
+   ]
+  },
   "ModelComparison": {
    "doc": "What comparing a model on this Mac with the one in use showed. The rule that decides is fixed before the comparison runs.",
    "fields": [
@@ -5702,6 +5798,10 @@
   "no_trial_copy": {
    "kind": "unavailable",
    "doc": "The trial copy is not set up."
+  },
+  "hugging_face_down": {
+   "kind": "unavailable",
+   "doc": "Hugging Face did not answer, or answered in a way the service does not know. Try again later."
   }
  },
  "method": {
@@ -8964,6 +9064,99 @@
     "changed_since_shown"
    ]
   },
+  "model.search": {
+   "kind": "read",
+   "needs": "models",
+   "doc": "Look for models to download on Hugging Face. The words are sent there. Nothing is downloaded.",
+   "params": [
+    [
+     "words",
+     "string",
+     "What to look for, or a link to a model there. Empty gives a short list of popular models that fit this Mac."
+    ]
+   ],
+   "result": [
+    [
+     "offers",
+     "[ModelOffer]",
+     "The models found, best match first."
+    ]
+   ],
+   "reasons": [
+    "hugging_face_down"
+   ]
+  },
+  "model.downloads": {
+   "kind": "read",
+   "needs": "models",
+   "doc": "The models on their way to this Mac. One that has arrived is a model of `model.on_apps`, under the app `lamplighter`.",
+   "result": [
+    [
+     "downloads",
+     "[ModelDownload]",
+     "In the order they were asked for."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `downloads` collection."
+    ]
+   ]
+  },
+  "model.download": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Download a model. It goes on by itself after a lost network and after a restart. One that is on its way, or here, is left as it is.",
+   "params": [
+    [
+     "repo",
+     "string",
+     "Its repository, as the offer gives it."
+    ],
+    [
+     "file",
+     "string",
+     "The path of its first file there."
+    ]
+   ],
+   "result": [
+    [
+     "name",
+     "string",
+     "The path its file has once it is here."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "model.cancel_download": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Stop a download and remove what is here of it.",
+   "params": [
+    [
+     "name",
+     "string",
+     "The path of its file."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "model.delete_file": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Delete a downloaded model from this Mac. The main model and the backup are refused with `bad_request`, and so is a file that another app keeps.",
+   "params": [
+    [
+     "name",
+     "string",
+     "The path of its file."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
+  },
   "model.compare": {
    "kind": "act",
    "needs": "models",
@@ -10251,6 +10444,10 @@
   "models": {
    "doc": "Models, routes and whether each local server is up.",
    "read": "model.list"
+  },
+  "downloads": {
+   "doc": "The models on their way to this Mac.",
+   "read": "model.downloads"
   },
   "settings": {
    "doc": "The owner's settings, rules and instructions.",

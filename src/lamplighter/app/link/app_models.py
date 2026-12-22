@@ -65,6 +65,7 @@ _WHY: Mapping[UnfitReason, str] = {
     "no_tools": "That model can't use tools.",
     "small_window": "That model takes in too little text at once.",
     "too_big": "That model is too big for this Mac.",
+    "needs_account": "That model needs a Hugging Face account.",
 }
 _MODELS = ("models",)
 
@@ -83,7 +84,7 @@ async def model_on_apps(
     parts = context.own.find(AppModelsParts)
     entries = entries_of(now.active)
     memory = 0 if parts is None else parts.memory_bytes
-    found = () if parts is None else await found_here(parts, _files_in(entries))
+    found = () if parts is None else await found_here(parts, files_named(entries))
     rev = await models_rev(context)
     if isinstance(rev, Failure):
         return rev
@@ -109,7 +110,7 @@ async def model_assign_from_app(
         return refusal("not_ready", "This link cannot ask the apps on this Mac.")
     draft = now.draft
     entries = entries_of(draft.record)
-    here = await found_here(parts, _files_in(entries))
+    here = await found_here(parts, files_named(entries))
     found = _find(here, params.app, params.name)
     if found is None:
         return changed("That app no longer offers that model.")
@@ -151,7 +152,7 @@ def _place_fields(place: YourServer) -> dict[str, str]:
     return {"base_url": place.base_url}
 
 
-def _files_in(entries: Sequence[ModelEntry]) -> set[str]:
+def files_named(entries: Sequence[ModelEntry]) -> set[str]:
     """Give what requests call the models that the settings run from a file."""
     return {
         entry.profile.model

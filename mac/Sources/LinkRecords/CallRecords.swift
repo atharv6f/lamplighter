@@ -5022,6 +5022,183 @@ public struct ModelAssignFromAppReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Look for models to download on Hugging Face. The words are sent there. Nothing is downloaded.
+public struct ModelSearchParams: Codable, Sendable, Equatable {
+    /// What to look for, or a link to a model there. Empty gives a short list of popular models
+    /// that fit this Mac.
+    public let words: String
+
+    /// Makes the record from its fields.
+    public init(words: String) {
+        self.words = words
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case words
+    }
+}
+
+/// Look for models to download on Hugging Face. The words are sent there. Nothing is downloaded.
+public struct ModelSearchReturns: Codable, Sendable, Equatable {
+    /// The models found, best match first.
+    public let offers: [ModelOffer]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(offers: [ModelOffer], atPos: Pos) {
+        self.offers = offers
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case offers
+        case atPos = "at_pos"
+    }
+}
+
+/// The models on their way to this Mac. One that has arrived is a model of `model.on_apps`, under
+/// the app `lamplighter`.
+public struct ModelDownloadsParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// The models on their way to this Mac. One that has arrived is a model of `model.on_apps`, under
+/// the app `lamplighter`.
+public struct ModelDownloadsReturns: Codable, Sendable, Equatable {
+    /// In the order they were asked for.
+    public let downloads: [ModelDownload]
+
+    /// The mark of the `downloads` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(downloads: [ModelDownload], rev: Rev, atPos: Pos) {
+        self.downloads = downloads
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case downloads
+        case rev
+        case atPos = "at_pos"
+    }
+}
+
+/// Download a model. It goes on by itself after a lost network and after a restart. One that is on
+/// its way, or here, is left as it is.
+public struct ModelDownloadParams: Codable, Sendable, Equatable {
+    /// Its repository, as the offer gives it.
+    public let repo: String
+
+    /// The path of its first file there.
+    public let file: String
+
+    /// Makes the record from its fields.
+    public init(repo: String, file: String) {
+        self.repo = repo
+        self.file = file
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case repo
+        case file
+    }
+}
+
+/// Download a model. It goes on by itself after a lost network and after a restart. One that is on
+/// its way, or here, is left as it is.
+public struct ModelDownloadReturns: Codable, Sendable, Equatable {
+    /// The path its file has once it is here.
+    public let name: String
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(name: String, atPos: Pos) {
+        self.name = name
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case atPos = "at_pos"
+    }
+}
+
+/// Stop a download and remove what is here of it.
+public struct ModelCancelDownloadParams: Codable, Sendable, Equatable {
+    /// The path of its file.
+    public let name: String
+
+    /// Makes the record from its fields.
+    public init(name: String) {
+        self.name = name
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+    }
+}
+
+/// Stop a download and remove what is here of it.
+public struct ModelCancelDownloadReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Delete a downloaded model from this Mac. The main model and the backup are refused with
+/// `bad_request`, and so is a file that another app keeps.
+public struct ModelDeleteFileParams: Codable, Sendable, Equatable {
+    /// The path of its file.
+    public let name: String
+
+    /// Makes the record from its fields.
+    public init(name: String) {
+        self.name = name
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+    }
+}
+
+/// Delete a downloaded model from this Mac. The main model and the backup are refused with
+/// `bad_request`, and so is a file that another app keeps.
+public struct ModelDeleteFileReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// Compare another model on this Mac with the one in use. It takes a long while and uses the Mac's
 /// memory.
 public struct ModelCompareParams: Codable, Sendable, Equatable {

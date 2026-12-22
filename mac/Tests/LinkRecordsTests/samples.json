@@ -198,7 +198,7 @@
   "model": "made-up text",
   "name": "made-up text",
   "size_bytes": 7,
-  "unfit": "too_big"
+  "unfit": "needs_account"
  },
  "AppOnThisMac": {
   "app": "lamplighter",
@@ -208,7 +208,7 @@
     "model": "made-up text",
     "name": "made-up text",
     "size_bytes": 7,
-    "unfit": "too_big"
+    "unfit": "needs_account"
    }
   ],
   "state": "unreadable"
@@ -4023,6 +4023,12 @@
  "ModelAssignReturns": {
   "at_pos": 7
  },
+ "ModelCancelDownloadParams": {
+  "name": "made-up text"
+ },
+ "ModelCancelDownloadReturns": {
+  "at_pos": 7
+ },
  "ModelChooseParams": {
   "choice": "paid_only",
   "rev": "made-up Rev"
@@ -4145,6 +4151,43 @@
   "tokens_in": 7,
   "tokens_out": 7
  },
+ "ModelDeleteFileParams": {
+  "name": "made-up text"
+ },
+ "ModelDeleteFileReturns": {
+  "at_pos": 7
+ },
+ "ModelDownload": {
+  "done_bytes": 7,
+  "label": "made-up text",
+  "name": "made-up text",
+  "problem": "fault",
+  "size_bytes": 7,
+  "state": "failed"
+ },
+ "ModelDownloadParams": {
+  "file": "made-up text",
+  "repo": "made-up text"
+ },
+ "ModelDownloadReturns": {
+  "at_pos": 7,
+  "name": "made-up text"
+ },
+ "ModelDownloadsParams": {},
+ "ModelDownloadsReturns": {
+  "at_pos": 7,
+  "downloads": [
+   {
+    "done_bytes": 7,
+    "label": "made-up text",
+    "name": "made-up text",
+    "problem": "fault",
+    "size_bytes": 7,
+    "state": "failed"
+   }
+  ],
+  "rev": "made-up Rev"
+ },
  "ModelListParams": {},
  "ModelListReturns": {
   "at_pos": 7,
@@ -4171,6 +4214,15 @@
    ]
   }
  },
+ "ModelOffer": {
+  "file": "made-up text",
+  "here": true,
+  "label": "made-up text",
+  "name": "made-up text",
+  "repo": "made-up text",
+  "size_bytes": 7,
+  "unfit": "needs_account"
+ },
  "ModelOnAppsParams": {},
  "ModelOnAppsReturns": {
   "apps": [
@@ -4187,6 +4239,23 @@
   ],
   "at_pos": 7,
   "rev": "made-up Rev"
+ },
+ "ModelSearchParams": {
+  "words": "made-up text"
+ },
+ "ModelSearchReturns": {
+  "at_pos": 7,
+  "offers": [
+   {
+    "file": "made-up text",
+    "here": true,
+    "label": "made-up text",
+    "name": "made-up text",
+    "repo": "made-up text",
+    "size_bytes": 7,
+    "unfit": "needs_account"
+   }
+  ]
  },
  "Move": {
   "approved": {

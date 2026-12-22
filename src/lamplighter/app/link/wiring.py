@@ -24,6 +24,7 @@ from lamplighter.app.link.wire_jobs import wire_jobs
 from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
 from lamplighter.app.link.wire_memory import wire_memory
 from lamplighter.app.link.wire_memory_test import wire_memory_test
+from lamplighter.app.link.wire_model_hub import wire_model_hub
 from lamplighter.app.link.wire_models import wire_models
 from lamplighter.app.link.wire_phone import wire_phone
 from lamplighter.app.link.wire_privacy import wire_privacy
@@ -68,6 +69,7 @@ WIRES: tuple[Wire, ...] = (
     wire_version,
     wire_models,
     wire_app_models,
+    wire_model_hub,
     wire_usage,
     wire_privacy,
     wire_bench,

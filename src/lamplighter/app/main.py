@@ -264,7 +264,6 @@ from lamplighter.app.file_server import (
     FileServer,
     FileServerParts,
     ServedFile,
-    installed_llama_server,
 )
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_back import HeldBackNotices
@@ -301,6 +300,7 @@ from lamplighter.app.link.wire_self_tests import SelfTestPlace
 from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.link_status import ask_status
+from lamplighter.app.llama_cpp import llama_server
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_report import LoopReportParts, loop_not_read, loop_section
@@ -310,6 +310,11 @@ from lamplighter.app.memory_parts import MemoryParts
 from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
 from lamplighter.app.memory_watch import pressure_level, server_footprint
 from lamplighter.app.model_compare import CompareParts
+from lamplighter.app.model_downloads import (
+    DownloadParts,
+    ModelDownloads,
+    ModelHub,
+)
 from lamplighter.app.model_keys import (
     KeyChecks,
     ModelKeys,
@@ -619,14 +624,14 @@ def file_server() -> FileServer:
     A service holds the clients of more than one config at a time, and two
     servers would each hold a model in memory.
     """
-    home = Path.home()
+    models = Path(os.path.expanduser(MODELS_FOLDER))
     server = FileServer(
         FileServerParts(
-            program=functools.partial(installed_llama_server, home),
+            program=functools.partial(llama_server, _download_client, models),
             # Its path is short enough for a socket's, also on a Mac.
             folder=lambda: Path(tempfile.mkdtemp(prefix="lamplighter-")),
-            log=home / "lamplighter-models" / "logs" / "model-file.log",
-            home=home,
+            log=models / "logs" / "model-file.log",
+            home=Path.home(),
             clock=SystemClock(),
         )
     )
@@ -656,6 +661,31 @@ def key_checks() -> KeyChecks:
         for provider in (OPENAI, OPENROUTER)
     }
     return KeyChecks({ANTHROPIC: AnthropicKeyCheck(http), **responses})
+
+
+def _download_client() -> httpx.AsyncClient:
+    # Hugging Face and GitHub answer a file's address with a redirect to
+    # their own download hosts. A read may wait long on a busy host, never
+    # forever.
+    return httpx.AsyncClient(
+        follow_redirects=True, timeout=httpx.Timeout(60.0, connect=30.0)
+    )
+
+
+def _model_hub(instance: str) -> list[ModelHub]:
+    # The folder is one for all instances, and two that went on with one
+    # download would write into the same file.
+    if instance != "main":
+        return []
+    downloads = ModelDownloads(
+        DownloadParts(
+            http=_download_client,
+            clock=SystemClock(),
+            folder=Path(os.path.expanduser(MODELS_FOLDER)) / "downloads",
+            free_bytes=lambda folder: shutil.disk_usage(folder).free,
+        )
+    )
+    return [ModelHub(_download_client, downloads, physical_memory())]
 
 
 def _app_models() -> AppModelsParts:
@@ -1650,6 +1680,7 @@ def link_wired(
             check_running(config, clock, SystemIds()),
             key_checks(),
             _app_models(),
+            *_model_hub(config.service.instance),
         ]
     )
     wiring = LinkWiring(
@@ -3293,11 +3324,7 @@ def _models(args: argparse.Namespace) -> int:
 def _fetch(args: argparse.Namespace) -> int:
     entries = load_config(args.settings or args.config).models
     parts = FetchParts(
-        # Hugging Face answers a file's address with a redirect to its own
-        # download host. A read may wait long on a busy host, never forever.
-        http=lambda: httpx.AsyncClient(
-            follow_redirects=True, timeout=httpx.Timeout(60.0, connect=30.0)
-        ),
+        http=_download_client,
         clock=SystemClock(),
         home=Path.home(),
         free_bytes=lambda folder: shutil.disk_usage(folder).free,

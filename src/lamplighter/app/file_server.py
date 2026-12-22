@@ -13,7 +13,7 @@ import asyncio
 import contextlib
 import dataclasses
 import subprocess
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -58,13 +58,13 @@ class ServedFile:
 class FileServerParts:
     """What the servers are started with.
 
-    `program` finds llama.cpp's `llama-server`, or gives None when it is not
-    on this Mac. `folder` makes a new folder only you can open, for the
+    `program` finds llama.cpp's `llama-server`, and may download it first, or
+    gives why there is none. `folder` makes a new folder only you can open, for the
     socket. `log` is the file the server's own output goes to, written anew
     at each start.
     """
 
-    program: Callable[[], Path | None]
+    program: Callable[[], Awaitable[Path | Failure]]
     folder: Callable[[], Path]
     log: Path
     home: Path
@@ -107,8 +107,6 @@ class FileServer:
 
     def ready(self, file: ServedFile) -> Failure | None:
         """Say why the file could not be run now, or None. It starts nothing."""
-        if self._parts.program() is None:
-            return _failed("needs_user", "llama.cpp is not installed on this Mac.")
         if not file.path.is_file():
             return _failed("fatal", f"The model's file {file.path} is not there.")
         return None
@@ -149,7 +147,12 @@ class FileServer:
         await self._idle.wait()
         await self._stopped()
         why = self.ready(file)
-        return await self._started(file) if why is None else why
+        if why is not None:
+            return why
+        program = await self._parts.program()
+        if isinstance(program, Failure):
+            return program
+        return await self._started(program, file)
 
     async def _stopped(self) -> None:
         running, self._running = self._running, None
@@ -157,9 +160,9 @@ class FileServer:
             await stop_tried(running.child, self._parts.clock)
             _remove_folder(running.socket)
 
-    async def _started(self, file: ServedFile) -> Path | Failure:
+    async def _started(self, program: Path, file: ServedFile) -> Path | Failure:
         socket = self._parts.folder() / _SOCKET
-        running = _Running(file, self._child(file, socket), socket)
+        running = _Running(file, self._child(program, file, socket), socket)
         self._running = running
         try:
             failed = await self._answered(running)
@@ -170,9 +173,9 @@ class FileServer:
         # One that ended by itself is cleared away by the next call.
         return socket if failed is None else failed
 
-    def _child(self, file: ServedFile, socket: Path) -> subprocess.Popen[bytes]:
-        program = self._parts.program()
-        assert program is not None, "ready() found the program"
+    def _child(
+        self, program: Path, file: ServedFile, socket: Path
+    ) -> subprocess.Popen[bytes]:
         self._parts.log.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with self._parts.log.open("wb") as log:
             return subprocess.Popen(
@@ -216,19 +219,6 @@ class FileServer:
         said = self._parts.log.read_bytes()[-_LAST_WORDS:].decode("utf-8", "replace")
         why = _failed("fatal", f"llama.cpp could not run {running.file.path.name}.")
         return dataclasses.replace(why, detail={"output": said})
-
-
-def installed_llama_server(home: Path) -> Path | None:
-    """Find llama.cpp's server: the newest this product has, or Homebrew's."""
-    own = sorted((home / "lamplighter-models").glob("llama.cpp-b*"), key=_build)
-    folders = [*reversed(own), Path("/opt/homebrew"), Path("/usr/local")]
-    programs = (folder / "bin" / "llama-server" for folder in folders)
-    return next((program for program in programs if program.is_file()), None)
-
-
-def _build(folder: Path) -> int:
-    number = folder.name.removeprefix("llama.cpp-b")
-    return int(number) if number.isdecimal() else 0
 
 
 def _remove_folder(socket: Path) -> None:

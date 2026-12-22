@@ -1403,6 +1403,65 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown"]))
 
+    /// Look for models to download on Hugging Face. The words are sent there. Nothing is
+    /// downloaded.
+    public static let modelSearch =
+        Call<ModelSearchParams, ModelSearchReturns>(
+        row: CallRow(
+            name: "model.search",
+            kind: CallKind.read,
+            capability: "models",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["hugging_face_down"]))
+
+    /// The models on their way to this Mac. One that has arrived is a model of `model.on_apps`,
+    /// under the app `lamplighter`.
+    public static let modelDownloads =
+        Call<ModelDownloadsParams, ModelDownloadsReturns>(
+        row: CallRow(
+            name: "model.downloads",
+            kind: CallKind.read,
+            capability: "models",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Download a model. It goes on by itself after a lost network and after a restart. One that is
+    /// on its way, or here, is left as it is.
+    public static let modelDownload =
+        Call<ModelDownloadParams, ModelDownloadReturns>(
+        row: CallRow(
+            name: "model.download",
+            kind: CallKind.act,
+            capability: "models",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Stop a download and remove what is here of it.
+    public static let modelCancelDownload =
+        Call<ModelCancelDownloadParams, ModelCancelDownloadReturns>(
+        row: CallRow(
+            name: "model.cancel_download",
+            kind: CallKind.act,
+            capability: "models",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Delete a downloaded model from this Mac. The main model and the backup are refused with
+    /// `bad_request`, and so is a file that another app keeps.
+    public static let modelDeleteFile =
+        Call<ModelDeleteFileParams, ModelDeleteFileReturns>(
+        row: CallRow(
+            name: "model.delete_file",
+            kind: CallKind.act,
+            capability: "models",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
     /// Compare another model on this Mac with the one in use. It takes a long while and uses the
     /// Mac's memory.
     public static let modelCompare =
@@ -1924,6 +1983,11 @@ public enum Calls {
         modelAssign.row,
         modelOnApps.row,
         modelAssignFromApp.row,
+        modelSearch.row,
+        modelDownloads.row,
+        modelDownload.row,
+        modelCancelDownload.row,
+        modelDeleteFile.row,
         modelCompare.row,
         modelCompared.row,
         usageGet.row,

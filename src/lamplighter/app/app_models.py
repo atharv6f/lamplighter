@@ -6,6 +6,7 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from pathlib import Path
 
+from lamplighter.app.hub_models import HubModel
 from lamplighter.app.model_settings import APP
 from lamplighter.ports import FoundModel, FoundServer, ModelServers, ServerKind
 from lamplighter.ports.owner_records import UnfitReason
@@ -80,6 +81,20 @@ def unfit(kind: ServerKind, model: FoundModel, memory_bytes: int) -> UnfitReason
     return None
 
 
+def offer_unfit(model: HubModel, memory_bytes: int) -> UnfitReason | None:
+    """Give why a model on Hugging Face could not be used here, or None.
+
+    One whose window is not said there may still turn out too small.
+    """
+    if model.needs_account:
+        return "needs_account"
+    if not model.tools:
+        return "no_tools"
+    if model.window is not None and model.window < _LEAST_WINDOW:
+        return "small_window"
+    return "too_big" if _too_big(model.size_bytes, memory_bytes) else None
+
+
 def _too_big(size_bytes: int | None, memory_bytes: int) -> bool:
     if size_bytes is None:
         return False
@@ -121,13 +136,16 @@ def entry_fields(
 
 
 def called(kind: ServerKind, model: FoundModel) -> str:
-    """Give what a request calls the model: for a file, its name without the folder.
+    """Give what a request calls the model."""
+    return file_called(model.name) if kind == "lamplighter" else model.name
+
+
+def file_called(path: str) -> str:
+    """Give what a request calls the model of a file: its name without the folder.
 
     llama.cpp reads a comma in the name it is given as the start of another.
     """
-    if kind != "lamplighter":
-        return model.name
-    return re.sub(r"[^\w.-]+", "-", Path(model.name).stem)[:_LONGEST_CALLED]
+    return re.sub(r"[^\w.-]+", "-", Path(path).stem)[:_LONGEST_CALLED]
 
 
 def label_of(model: FoundModel) -> str:

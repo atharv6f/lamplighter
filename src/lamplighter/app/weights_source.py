@@ -59,7 +59,7 @@ def read_weights_source(where: str, fields: Mapping[str, Any]) -> WeightsSource 
         raise ValueError(f"{where}.{missing[0]} is missing beside {where}.{present[0]}")
     source = _table(f"{where}.weights_from", fields["weights_from"])
     repo = _text(f"{where}.weights_from.repo", source["repo"])
-    if _REPO.fullmatch(repo) is None:
+    if not is_repo(repo):
         raise ValueError(f"{where}.weights_from.repo must be an owner, a /, and a name")
     revision = _text(f"{where}.weights_from.revision", source["revision"])
     if _REVISION.fullmatch(revision) is None:
@@ -80,6 +80,19 @@ def kept_name(path: str) -> str:
     return path.rsplit("/", 1)[-1]
 
 
+def is_repo(text: str) -> bool:
+    """Say whether this is an owner and a name, as Hugging Face allows them."""
+    return _REPO.fullmatch(text) is not None
+
+
+def is_plain_path(path: str) -> bool:
+    """Say whether a path cannot climb out of the folder it is joined to."""
+    # Parts of plain characters, none of them "." or "..".
+    return all(
+        _PART.fullmatch(part) and part not in (".", "..") for part in path.split("/")
+    )
+
+
 def _table(where: str, value: object) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ValueError(f"{where} must be a table")
@@ -98,7 +111,7 @@ def _files(where: str, value: object) -> tuple[str, ...]:
         raise ValueError(f"{where} must be a list of at least one path")
     files = tuple(_text(where, one) for one in cast(list[object], value))
     for path in files:
-        if not _plain_path(path):
+        if not is_plain_path(path):
             raise ValueError(f"{where} holds {path!r}, which is not a plain path")
     # Each file is kept by its last part, so two with one name would
     # write over each other.
@@ -112,17 +125,9 @@ def _files(where: str, value: object) -> tuple[str, ...]:
 def _folder(where: str, value: object) -> str:
     text = _text(where, value)
     rest = text.removeprefix(WEIGHTS_FOLDER)
-    if rest == text or not _plain_path(rest):
+    if rest == text or not is_plain_path(rest):
         raise ValueError(f"{where} must be a folder inside {WEIGHTS_FOLDER}")
     return text
-
-
-def _plain_path(path: str) -> bool:
-    # Parts of plain characters, none of them "." or "..", so the path
-    # cannot climb out of the folder it is joined to.
-    return all(
-        _PART.fullmatch(part) and part not in (".", "..") for part in path.split("/")
-    )
 
 
 def _text(where: str, value: object) -> str:

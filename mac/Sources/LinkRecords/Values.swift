@@ -355,6 +355,9 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     /// The models, the routes and whether each local server is up.
     public static let models = CollectionName(rawValue: "models")
 
+    /// The models on their way to this Mac.
+    public static let downloads = CollectionName(rawValue: "downloads")
+
     /// The owner's settings, rules and instructions.
     public static let settings = CollectionName(rawValue: "settings")
 
@@ -371,7 +374,7 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     public static let operations = CollectionName(rawValue: "operations")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.repos, CollectionName.copies, CollectionName.models, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations]
+    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.repos, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations]
 }
 
 /// Why something needs the owner.
@@ -1408,7 +1411,7 @@ public struct ModelAppState: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [ModelAppState] = [ModelAppState.ready, ModelAppState.loading, ModelAppState.needsToken, ModelAppState.closed, ModelAppState.unreadable]
 }
 
-/// Why an app's model cannot be used.
+/// Why a model cannot be used.
 public struct UnfitReason: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
     public let rawValue: String
@@ -1430,8 +1433,66 @@ public struct UnfitReason: RawRepresentable, Codable, Sendable, Hashable {
     /// It needs more memory than this Mac can give it.
     public static let tooBig = UnfitReason(rawValue: "too_big")
 
+    /// Its owner gives it on Hugging Face only to accounts they let in.
+    public static let needsAccount = UnfitReason(rawValue: "needs_account")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [UnfitReason] = [UnfitReason.notOnThisMac, UnfitReason.noTools, UnfitReason.smallWindow, UnfitReason.tooBig]
+    public static let known: [UnfitReason] = [UnfitReason.notOnThisMac, UnfitReason.noTools, UnfitReason.smallWindow, UnfitReason.tooBig, UnfitReason.needsAccount]
+}
+
+/// Where the download of a model stands.
+public struct DownloadState: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// It is on its way.
+    public static let downloading = DownloadState(rawValue: "downloading")
+
+    /// The network or Hugging Face does not answer now. It goes on by itself once they do.
+    public static let waiting = DownloadState(rawValue: "waiting")
+
+    /// It stopped, and `problem` says why. Asking for it again starts it again from what is here.
+    public static let failed = DownloadState(rawValue: "failed")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [DownloadState] = [DownloadState.downloading, DownloadState.waiting, DownloadState.failed]
+}
+
+/// Why a download failed.
+public struct DownloadProblem: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The disk has no room for it.
+    public static let noSpace = DownloadProblem(rawValue: "no_space")
+
+    /// Hugging Face has no such model file, or no longer.
+    public static let gone = DownloadProblem(rawValue: "gone")
+
+    /// Its owner gives it only to accounts they let in.
+    public static let needsAccount = DownloadProblem(rawValue: "needs_account")
+
+    /// The file that came is not the one Hugging Face names. It was removed.
+    public static let damaged = DownloadProblem(rawValue: "damaged")
+
+    /// The disk could not be written or read.
+    public static let disk = DownloadProblem(rawValue: "disk")
+
+    /// Something failed inside the service.
+    public static let fault = DownloadProblem(rawValue: "fault")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [DownloadProblem] = [DownloadProblem.noSpace, DownloadProblem.gone, DownloadProblem.needsAccount, DownloadProblem.damaged, DownloadProblem.disk, DownloadProblem.fault]
 }
 
 /// A way something leaves this Mac.

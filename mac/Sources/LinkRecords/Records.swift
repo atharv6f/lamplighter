@@ -4874,6 +4874,92 @@ public struct AppOnThisMac: Codable, Sendable, Equatable {
     }
 }
 
+/// One model that can be downloaded from Hugging Face, in the size the service chose, or the one
+/// the owner's link names.
+public struct ModelOffer: Codable, Sendable, Equatable {
+    /// Its repository, as owner and name.
+    public let repo: String
+
+    /// The path of its first file there.
+    public let file: String
+
+    /// The path its file has on this Mac once it is here.
+    public let name: String
+
+    /// The name to show.
+    public let label: String
+
+    /// What it takes on the disk.
+    public let sizeBytes: Int
+
+    /// Why it cannot be used, when it cannot.
+    public let unfit: UnfitReason?
+
+    /// Whether it is on this Mac already, from an earlier download.
+    public let here: Bool
+
+    /// Makes the record from its fields.
+    public init(repo: String, file: String, name: String, label: String, sizeBytes: Int, unfit: UnfitReason? = nil, here: Bool) {
+        self.repo = repo
+        self.file = file
+        self.name = name
+        self.label = label
+        self.sizeBytes = sizeBytes
+        self.unfit = unfit
+        self.here = here
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case repo
+        case file
+        case name
+        case label
+        case sizeBytes = "size_bytes"
+        case unfit
+        case here
+    }
+}
+
+/// One model on its way to this Mac.
+public struct ModelDownload: Codable, Sendable, Equatable {
+    /// The path its file has once it is here.
+    public let name: String
+
+    /// The name to show.
+    public let label: String
+
+    /// What it takes on the disk. Null until Hugging Face has said it.
+    public let sizeBytes: Int?
+
+    /// How much of it is here.
+    public let doneBytes: Int
+
+    /// Where it stands.
+    public let state: DownloadState
+
+    /// Why it failed, when it did.
+    public let problem: DownloadProblem?
+
+    /// Makes the record from its fields.
+    public init(name: String, label: String, sizeBytes: Int? = nil, doneBytes: Int, state: DownloadState, problem: DownloadProblem? = nil) {
+        self.name = name
+        self.label = label
+        self.sizeBytes = sizeBytes
+        self.doneBytes = doneBytes
+        self.state = state
+        self.problem = problem
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case label
+        case sizeBytes = "size_bytes"
+        case doneBytes = "done_bytes"
+        case state
+        case problem
+    }
+}
+
 /// What comparing a model on this Mac with the one in use showed. The rule that decides is fixed
 /// before the comparison runs.
 public struct ModelComparison: Codable, Sendable, Equatable {

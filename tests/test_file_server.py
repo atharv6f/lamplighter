@@ -13,7 +13,6 @@ from lamplighter.app.file_server import (
     FileServer,
     FileServerParts,
     ServedFile,
-    installed_llama_server,
 )
 from lamplighter.ports import Failure
 from tests.made_up_llama_server import starts, write_server
@@ -26,7 +25,7 @@ class Place:
     """A made-up program, a folder of models, and the server under test."""
 
     def __init__(self, tmp_path: Path, *models: str) -> None:
-        self.program: Path | None = write_server(tmp_path / "bin" / "llama-server")
+        self.program: Path | Failure = write_server(tmp_path / "bin" / "llama-server")
         self.models = tmp_path / "models"
         self.models.mkdir()
         self.sockets: list[Path] = []
@@ -35,13 +34,16 @@ class Place:
             (self.models / f"{model}.gguf").write_bytes(b"made up")
         self.server = FileServer(
             FileServerParts(
-                program=lambda: self.program,
+                program=self._program,
                 folder=self._folder,
                 log=self.log,
                 home=tmp_path,
                 clock=PacedClock(),
             )
         )
+
+    async def _program(self) -> Path | Failure:
+        return self.program
 
     def _folder(self) -> Path:
         # A test's own folder may have a path too long for a socket.
@@ -261,20 +263,8 @@ def test_a_file_that_is_gone_and_a_missing_program_start_nothing(
         gone = await place.call("gone")
         assert isinstance(gone, Failure) and gone.kind == "fatal"
         assert gone == place.server.ready(place.file("gone"))
-        place.program = None
-        missing = await place.call("a")
-        assert isinstance(missing, Failure) and missing.kind == "needs_user"
-        assert missing == place.server.ready(place.file("a"))
+        place.program = Failure("unavailable", "none", "made-up lost network", "t")
+        assert await place.call("a") == place.program
         assert place.pids() == []
 
     scene(place, test)
-
-
-def test_the_newest_llama_cpp_of_this_product_is_the_one_used(tmp_path: Path) -> None:
-    own = tmp_path / "lamplighter-models"
-    for build in ("b9999", "b12977", "b13209"):
-        write_server(own / f"llama.cpp-{build}" / "bin" / "llama-server")
-    # A folder with no program in it, as a download cut short leaves.
-    (own / "llama.cpp-b14000").mkdir()
-    found = installed_llama_server(tmp_path)
-    assert found == own / "llama.cpp-b13209" / "bin" / "llama-server"

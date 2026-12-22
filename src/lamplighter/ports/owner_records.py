@@ -278,6 +278,7 @@ type CollectionName = Literal[
     "repos",
     "copies",
     "models",
+    "downloads",
     "settings",
     "secrets",
     "phone",
@@ -297,6 +298,7 @@ COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
     "repos",
     "copies",
     "models",
+    "downloads",
     "settings",
     "secrets",
     "phone",
@@ -722,13 +724,37 @@ MODEL_APP_STATE_VALUES: tuple[ModelAppState, ...] = (
     "unreadable",
 )
 
-# Why an app's model cannot be used.
-type UnfitReason = Literal["not_on_this_mac", "no_tools", "small_window", "too_big"]
+# Why a model cannot be used.
+type UnfitReason = Literal[
+    "not_on_this_mac", "no_tools", "small_window", "too_big", "needs_account"
+]
 UNFIT_REASON_VALUES: tuple[UnfitReason, ...] = (
     "not_on_this_mac",
     "no_tools",
     "small_window",
     "too_big",
+    "needs_account",
+)
+
+# Where the download of a model stands.
+type DownloadState = Literal["downloading", "waiting", "failed"]
+DOWNLOAD_STATE_VALUES: tuple[DownloadState, ...] = (
+    "downloading",
+    "waiting",
+    "failed",
+)
+
+# Why a download failed.
+type DownloadProblem = Literal[
+    "no_space", "gone", "needs_account", "damaged", "disk", "fault"
+]
+DOWNLOAD_PROBLEM_VALUES: tuple[DownloadProblem, ...] = (
+    "no_space",
+    "gone",
+    "needs_account",
+    "damaged",
+    "disk",
+    "fault",
 )
 
 # A way something leaves this Mac.
@@ -3428,6 +3454,56 @@ class AppOnThisMac:
 
     # Its models. Empty in every state but `ready`.
     models: tuple[AppModel, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelOffer:
+    """One model that can be downloaded from Hugging Face, in the size the service
+    chose, or the one the owner's link names."""
+
+    # Its repository, as owner and name.
+    repo: str
+
+    # The path of its first file there.
+    file: str
+
+    # The path its file has on this Mac once it is here.
+    name: str
+
+    # The name to show.
+    label: str
+
+    # What it takes on the disk.
+    size_bytes: int
+
+    # Why it cannot be used, when it cannot.
+    unfit: UnfitReason | None = None
+
+    # Whether it is on this Mac already, from an earlier download.
+    here: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelDownload:
+    """One model on its way to this Mac."""
+
+    # The path its file has once it is here.
+    name: str
+
+    # The name to show.
+    label: str
+
+    # What it takes on the disk. Null until Hugging Face has said it.
+    size_bytes: int | None = None
+
+    # How much of it is here.
+    done_bytes: int
+
+    # Where it stands.
+    state: DownloadState
+
+    # Why it failed, when it did.
+    problem: DownloadProblem | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -7455,6 +7531,133 @@ class ModelAssignFromAppReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ModelSearchParams:
+    """Look for models to download on Hugging Face. The words are sent there. Nothing
+    is downloaded."""
+
+    # What to look for, or a link to a model there. Empty gives a short list of popular
+    # models that fit this Mac.
+    words: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelSearchReturns:
+    """Look for models to download on Hugging Face. The words are sent there. Nothing
+    is downloaded."""
+
+    # The models found, best match first.
+    offers: tuple[ModelOffer, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelDownloadsParams:
+    """The models on their way to this Mac. One that has arrived is a model of
+    `model.on_apps`, under the app `lamplighter`."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelDownloadsReturns:
+    """The models on their way to this Mac. One that has arrived is a model of
+    `model.on_apps`, under the app `lamplighter`."""
+
+    # In the order they were asked for.
+    downloads: tuple[ModelDownload, ...]
+
+    # The mark of the `downloads` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelDownloadParams:
+    """Download a model. It goes on by itself after a lost network and after a
+    restart. One that is on its way, or here, is left as it is."""
+
+    # Its repository, as the offer gives it.
+    repo: str
+
+    # The path of its first file there.
+    file: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelDownloadReturns:
+    """Download a model. It goes on by itself after a lost network and after a
+    restart. One that is on its way, or here, is left as it is."""
+
+    # The path its file has once it is here.
+    name: str
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelCancelDownloadParams:
+    """Stop a download and remove what is here of it."""
+
+    # The path of its file.
+    name: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelCancelDownloadReturns:
+    """Stop a download and remove what is here of it."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelDeleteFileParams:
+    """Delete a downloaded model from this Mac. The main model and the backup are
+    refused with `bad_request`, and so is a file that another app keeps."""
+
+    # The path of its file.
+    name: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelDeleteFileReturns:
+    """Delete a downloaded model from this Mac. The main model and the backup are
+    refused with `bad_request`, and so is a file that another app keeps."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ModelCompareParams:
     """Compare another model on this Mac with the one in use. It takes a long while
     and uses the Mac's memory."""
@@ -9795,6 +9998,56 @@ CALLS = {
             "changed_since_shown",
         ),
     ),
+    "model.search": CallRow(
+        name="model.search",
+        kind="read",
+        capability="models",
+        params=ModelSearchParams,
+        returns=ModelSearchReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=("hugging_face_down",),
+    ),
+    "model.downloads": CallRow(
+        name="model.downloads",
+        kind="read",
+        capability="models",
+        params=ModelDownloadsParams,
+        returns=ModelDownloadsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "model.download": CallRow(
+        name="model.download",
+        kind="act",
+        capability="models",
+        params=ModelDownloadParams,
+        returns=ModelDownloadReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "model.cancel_download": CallRow(
+        name="model.cancel_download",
+        kind="act",
+        capability="models",
+        params=ModelCancelDownloadParams,
+        returns=ModelCancelDownloadReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "model.delete_file": CallRow(
+        name="model.delete_file",
+        kind="act",
+        capability="models",
+        params=ModelDeleteFileParams,
+        returns=ModelDeleteFileReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(),
+    ),
     "model.compare": CallRow(
         name="model.compare",
         kind="act",
@@ -10464,6 +10717,11 @@ CAPABILITIES = {
             "model.assign",
             "model.on_apps",
             "model.assign_from_app",
+            "model.search",
+            "model.downloads",
+            "model.download",
+            "model.cancel_download",
+            "model.delete_file",
             "model.compare",
             "model.compared",
         ),
@@ -10623,4 +10881,5 @@ REASONS = {
     "not_in_safe_mode": ReasonRow("not_in_safe_mode", "conflict", False),
     "not_anchored": ReasonRow("not_anchored", "denied", False),
     "no_trial_copy": ReasonRow("no_trial_copy", "unavailable", False),
+    "hugging_face_down": ReasonRow("hugging_face_down", "unavailable", False),
 }
