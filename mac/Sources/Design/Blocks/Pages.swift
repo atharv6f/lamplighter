@@ -288,10 +288,10 @@ public struct ChatPage<
 /// Names the whole talk, so the page can scroll to its foot.
 private struct WholeTalk: Hashable {}
 
-/// Keeps the talk's end in view when it should be. The scroll view does so
-/// by itself only while rows come in at the end: a line that comes under the
-/// composer makes the talk's window shorter, which leaves the end below it,
-/// and from then on each new row is out of sight too.
+/// Keeps the talk's end in view until the owner scrolls away from it. The
+/// scroll view's own anchor holds the end while rows come in, but not when a
+/// line comes under the composer and makes the talk's window shorter: the
+/// end is then below it.
 private struct HeldAtItsEnd: ViewModifier {
     let scroll: ScrollViewProxy?
     let sent: Int
@@ -301,7 +301,9 @@ private struct HeldAtItsEnd: ViewModifier {
             .onScrollGeometryChange(for: TalkWindow.self) {
                 TalkWindow($0)
             } action: { before, now in
-                if before.showsTheEnd, before.height != now.height { goToEnd() }
+                // A window that stayed where it was did not leave the end:
+                // the end left it.
+                if before.showsTheEnd, !now.showsTheEnd, before.top == now.top { goToEnd() }
             }
             .onChange(of: sent) {
                 // The message is new in this same update: the page is laid
@@ -317,11 +319,11 @@ private struct HeldAtItsEnd: ViewModifier {
 
 /// The part of the page the talk is seen through.
 private struct TalkWindow: Equatable {
-    let height: CGFloat
+    let top: CGFloat
     let showsTheEnd: Bool
 
     init(_ place: ScrollGeometry) {
-        height = place.containerSize.height
+        top = place.visibleRect.minY
         // Within a point, since a window's sizes are rounded to pixels.
         showsTheEnd = place.visibleRect.maxY >= place.contentSize.height - 1
     }

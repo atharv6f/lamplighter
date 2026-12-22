@@ -101,6 +101,12 @@ private struct MadeUpPage: View {
     page.chat.sent += 1
     try await page.settle()
     #expect(try abs(page.below()) <= 1)
+    // Its answer is followed as it comes in.
+    for _ in 0..<3 {
+        page.chat.rows += 1
+        try await page.settle()
+        #expect(try abs(page.below()) <= 1)
+    }
 }
 
 @MainActor @Test func aRowThatComesInLeavesAPageScrolledUpWhereItIs() async throws {
