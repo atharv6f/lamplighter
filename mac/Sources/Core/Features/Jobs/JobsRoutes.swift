@@ -51,9 +51,9 @@ public enum JobsRoutes {
     public static let cardBodyPart = PartLine(
         into: .chat, kind: .cardBody, screens: [], needs: "jobs")
 
-    /// "Read the check it drafted" and "Change the details first" by the
-    /// card of a question that proposes a job. Each opens the draft's page
-    /// where the gate would open it.
+    /// "Change the details first" by the card of a question that proposes a
+    /// job. It opens the form filled in from the proposal where the gate
+    /// would open it.
     public static let draftLinksPart = PartLine(
         into: .chat, kind: .chatItem, screens: [], needs: "jobs")
 

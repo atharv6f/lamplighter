@@ -45,6 +45,18 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     #expect(form.repo?.defaultBranch == "main")
 }
 
+@MainActor @Test func eachPagesPushTokenRowSaysWhatItsSecretListSays() throws {
+    let repos = try frame("Repos")
+    #expect(repos.source.store.facts?.hello.capabilities.contains("secrets") == true)
+    #expect(
+        pushTokenLine(repos.source.loader.state(Calls.secretList, SecretListParams()))
+            == ConnectionsWords.pushTokenKept)
+    let adding = try frame("RepoAdd")
+    #expect(
+        pushTokenLine(adding.source.loader.state(Calls.secretList, SecretListParams()))
+            == ConnectionsWords.pushTokenNotKept)
+}
+
 @MainActor @Test func theCopiesAndTheChangeReadTheirLists() throws {
     let copies = try frame("Copies.carrying")
     let state = copiesState(

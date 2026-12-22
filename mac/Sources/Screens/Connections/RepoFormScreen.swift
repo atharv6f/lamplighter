@@ -32,12 +32,13 @@ struct RepoFormScreen: View {
         PlacePage(form.editing == nil ? ConnectionsWords.addRepo : ConnectionsWords.changeRepo) {
             BackLink(ConnectionsWords.reposTitle) { context.navigation.back() }
         } content: {
-            RepoFormFields(form: form) {
+            RepoFormFields(form: form, pushToken: pushTokenLine(pushTokenRead(context))) {
                 chooseFolder { path in Task { await form.picked(path) } }
             }
             RepoFormFoot(form: form, list: list, context: context)
         }
         .holdingRead(Calls.repoList, RepoListParams(), in: loader)
+        .modifier(PushTokenRead(context: context))
         .onChange(of: list, initial: true) { _, list in
             guard let name = form.editing, case .loaded(let answer) = list,
                 let repo = answer.repos.first(where: { $0.name == name })
@@ -63,6 +64,7 @@ struct RepoFormScreen: View {
 /// The form's rows, in the canvas's order.
 private struct RepoFormFields: View {
     @Bindable var form: RepoForm
+    let pushToken: AppWords
     let choose: () -> Void
 
     var body: some View {
@@ -127,8 +129,8 @@ private struct RepoFormFields: View {
             }
             SettingsRow {
                 Phrase(ConnectionsWords.pushTokenShort, .itemTitle)
-            } control: {
-                Phrase(ConnectionsWords.inYourKeychain, .itemDetail)
+            } detail: {
+                Phrase(pushToken, .itemDetail)
             }
         }
         SettingsGroup(ConnectionsWords.tests, note: ConnectionsWords.commandSplitAtSpaces) {
