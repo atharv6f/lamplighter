@@ -160,6 +160,7 @@ READS: Mapping[str, frozenset[str]] = {
     "Executor": frozenset({"wall"}),
     "TraceSink": frozenset({"leaves_this_mac"}),
     "TraceCursor": frozenset({"read"}),
+    "TraceViewer": frozenset({"holds"}),
     "JobLedger": frozenset(
         {
             "horizons",
