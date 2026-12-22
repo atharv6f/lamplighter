@@ -437,7 +437,7 @@ def test_a_stop_signal_ends_the_reader_and_takes_its_socket_away(
 
 
 class _StoppedAsItOpens(OwnerSocketServer):
-    """The reader's socket, which sends a stop between making its file and opening."""
+    """The reader's socket, which sends a stop as it opens, before the line says so."""
 
     async def open(self) -> Failure | None:
         opened = await super().open()
