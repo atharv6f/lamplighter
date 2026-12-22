@@ -990,6 +990,10 @@ class Status:
     # Whether "Keep all work on this Mac" is on. New to build.
     keep_here: bool
 
+    # Where the service writes its log, with `~` for your home folder. Null from a
+    # service older than this field.
+    log: str | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SafeModeFacts:
@@ -1568,6 +1572,10 @@ class RunTotals:
     # does not say.
     tokens_cached: int | None = None
 
+    # Of the tokens sent, stored in the model's cache for a later call. Null from a
+    # service that does not say.
+    tokens_cache_written: int | None = None
+
     # Tokens received.
     tokens_out: int
 
@@ -1576,6 +1584,10 @@ class RunTotals:
 
     # The sum of the priced calls.
     cost_at_least: Money
+
+    # What it would have cost with no cache, less what it cost. Below zero when it
+    # stored more than it reused. Null with no price, or when the run cost nothing.
+    cache_saved: Money | None = None
 
     # The models it called, in order of first use.
     models: tuple[str, ...]
@@ -1805,8 +1817,8 @@ class MessageItem:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MessageImage:
-    """An image of a message, as the model is shown it: shrunk only when it was too
-    large, and with nothing in the file but the picture."""
+    """An image of a message or of a tool's result, as the model is shown it: shrunk
+    only when it was too large, and with nothing in the file but the picture."""
 
     # The image's file. `record.blob` reads it.
     blob: BlobRef
@@ -4789,6 +4801,9 @@ class RunStepReturns:
     # Whether the tool reported a failure.
     result_failed: bool
 
+    # The images it gave, in order. Left out when it gave none.
+    images: tuple[MessageImage, ...] | None = None
+
     # What the model wrote beside this call, in its own words. Not checked. The app
     # shows it closed and labelled.
     model_words: MarkedText | None = None
@@ -6526,6 +6541,10 @@ class CodeStartParams:
 
     # Its permission mode.
     mode: PermissionMode | None = None
+
+    # The ids of the images to send with it, in order, each as `image.add` gave it in
+    # `image.blob.id`.
+    images: tuple[str, ...] | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.

@@ -1,29 +1,34 @@
 """The text the model reads from a connector tool's result."""
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any, cast
 
 from lamplighter.ports import saved_json
 
 NO_TEXT = "[No text.]"
+SHOWN_BELOW = "[An image, shown below.]"
 # The most bytes of text one call gives, the same as a built-in tool's. The
 # store's smallest blob is sized to hold that much once saved, in
 # `app/config.py`, and the port's own cap is larger.
 MOST_TEXT_BYTES = 8_388_608
 
 
-def result_text(result: Mapping[str, Any]) -> str:
+def result_text(result: Mapping[str, Any], shown: Collection[int] = ()) -> str:
     """Give the text of a result whose shape `call_answer` has checked.
 
     Each text block gives its text, and each other block one line that
     names its type and size, in the result's order, with a blank line
     between. A result with no text block shows its `structuredContent`
     first, as saved JSON, so a server that answers only in structure is
-    still read. An empty result gives `[No text.]`. A text longer than
+    still read. `shown` holds the places of the blocks whose image the model
+    is shown after the text. An empty result gives `[No text.]`. A text longer than
     `MOST_TEXT_BYTES` is cut, at a whole character, with a line that says so.
     """
     blocks = cast(list[dict[str, Any]], result.get("content", []))
-    parts = [_block_text(block) for block in blocks]
+    parts = [
+        SHOWN_BELOW if place in shown else _block_text(block)
+        for place, block in enumerate(blocks)
+    ]
     has_text = any(block["type"] == "text" for block in blocks)
     if not has_text and "structuredContent" in result:
         parts.insert(0, saved_json(result["structuredContent"]))

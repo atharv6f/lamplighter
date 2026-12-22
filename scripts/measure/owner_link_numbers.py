@@ -54,6 +54,7 @@ from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.main import config_store, rollout_ledger
 from lamplighter.app.owner import Owner, read_owner
 from lamplighter.app.reader import ReaderFacts, reader_link
+from lamplighter.app.service_log import log_shown
 from lamplighter.core import UPCASTERS
 from lamplighter.ports import Failure, owner_records
 from lamplighter.ports.json_value import JsonObject
@@ -286,6 +287,7 @@ async def mark_times(settings: Path, store: Path) -> list[float]:
         code_revision="measure",
         other_version="measure",
         trace_setting=config.traces.phoenix_url,
+        log=log_shown(config.service.instance),
         versions=functools.partial(versions_shown, settings, rollout),
     )
     try:

@@ -65,6 +65,7 @@ from lamplighter.app.reader import (
     serve_reader,
     service_holds,
 )
+from lamplighter.app.service_log import log_shown
 from lamplighter.app.single_instance import lock_store
 from lamplighter.ports import CursorMark, Failure, owner_records
 from lamplighter.ports.json_value import JsonObject
@@ -292,7 +293,7 @@ def test_the_reads_of_saved_versions_and_the_day_s_use_answer_in_the_reader(
     assert _read_while(path, socket, _version_reads, monkeypatch) == 0
 
 
-async def _status(socket: Path, cap_runs: int) -> None:
+async def _status(socket: Path, cap_runs: int, log: str) -> None:
     link = OwnerSocketClient(socket)
     try:
         hello = await link.hello(HELLO)
@@ -311,6 +312,8 @@ async def _status(socket: Path, cap_runs: int) -> None:
         today = status["today"]
         assert isinstance(today, dict)
         assert (today["cap_runs"], today["runs"]) == (cap_runs, 0)
+        # The service's log, which a fault's line sends you to.
+        assert status["log"] == log
     finally:
         await link.close()
 
@@ -322,10 +325,11 @@ def test_the_status_says_the_service_is_not_running_and_what_the_day_used(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     path = _settings_with(tmp_path, left_store)
-    cap_runs = load_config(Path(path)).service.daily_runs
+    config = load_config(Path(path))
+    log = log_shown(config.service.instance)
 
     async def status(socket: Path, store: Path) -> None:
-        await _status(socket, cap_runs)
+        await _status(socket, config.service.daily_runs, log)
 
     assert _read_while(path, short_tmp / "reader.sock", status, monkeypatch) == 0
 

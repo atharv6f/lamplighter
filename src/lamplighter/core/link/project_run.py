@@ -352,9 +352,12 @@ def _totals(fold: SessionFold) -> records.RunTotals | None:
         tool_calls=summary.tool_calls,
         tokens_in=tokens.uncached + tokens.read + tokens.written,
         tokens_cached=tokens.read,
+        tokens_cache_written=tokens.written,
         tokens_out=tokens.output,
         cost=summary.micro_dollars,
         cost_at_least=summary.least_micro_dollars,
+        # A run that cost nothing, as on the model on this Mac, saved nothing.
+        cache_saved=summary.cache_saved if summary.micro_dollars else None,
         models=summary.models_called,
         moved_up=summary.escalated,
         skills=summary.skills_loaded,

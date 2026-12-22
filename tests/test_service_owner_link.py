@@ -51,6 +51,7 @@ from lamplighter.app.service import (
     RunningService,
     run_service,
 )
+from lamplighter.app.service_log import log_shown
 from lamplighter.app.ticker import TICK_S
 from lamplighter.app.worker_lanes import WorkerLanes
 from lamplighter.core import MAC_CHANNEL, DayCaps
@@ -458,6 +459,22 @@ def test_a_mark_moved_by_no_call_is_heard_within_a_tick(
     assert code == 0
     assert shown == "first"
     assert heard == CollectionSignal(name="jobs", rev="second")
+
+
+def test_the_status_names_where_the_service_writes_its_log(short_tmp: Path) -> None:
+    made = served(short_tmp, paired=False)
+
+    async def scene() -> StatusGetReturns:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        client, _ = await _hello(made)
+        status = await _status(client)
+        await client.close()
+        stop_politely()
+        assert await ended(running) == 0
+        return status
+
+    status = asyncio.run(scene())
+    assert status.status.log == log_shown(made.config.service.instance)
 
 
 def test_in_safe_mode_the_status_says_so(short_tmp: Path) -> None:

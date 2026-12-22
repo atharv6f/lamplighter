@@ -10,6 +10,9 @@ public enum StatusWords {
     public static let needs: AppWords = "What it needs to work"
     /// The label over the latest notices.
     public static let latestNotices: AppWords = "Latest notices"
+    /// The row that says where the service writes its log, which a fault's
+    /// line sends the owner to.
+    public static let log: AppWords = "Lamplighter's log"
     /// The link to every notice.
     public static let allNotices: AppWords = "All notices"
     /// The notices page's title.

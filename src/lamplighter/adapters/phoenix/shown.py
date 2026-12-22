@@ -7,6 +7,7 @@ of names with its place in them, so a list is written flat.
 
 import json
 from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import replace
 
 from lamplighter.ports import (
     ImagePart,
@@ -108,18 +109,31 @@ def _rows(message: Message) -> Iterator[_Row]:
 def _in_words(message: Message) -> list[_Words]:
     """Give the message's parts, with a line in the place of each image.
 
+    The images a tool gave stand in its result, and their lines after its text.
+
     A later request holds the same image again, so a copy in every span would
     make one trace many megabytes. The hash names the file in the blob store.
     """
-    return [
-        TextPart(
-            f"[image, {part.width} by {part.height} pixels,"
-            f" sha256 {part.handle.sha256}]"
-        )
-        if isinstance(part, ImagePart)
-        else part
-        for part in message.parts
-    ]
+    words: list[_Words] = []
+    for part in message.parts:
+        if isinstance(part, ImagePart):
+            words.append(_image_line(part))
+        elif isinstance(part, ToolResultPart) and part.images:
+            shown = [
+                _image_line(given) if isinstance(given, ImagePart) else given
+                for given in part.images
+            ]
+            text = "\n".join([part.text, *(line.text for line in shown)])
+            words.append(replace(part, text=text, images=()))
+        else:
+            words.append(part)
+    return words
+
+
+def _image_line(image: ImagePart) -> TextPart:
+    return TextPart(
+        f"[image, {image.width} by {image.height} pixels, sha256 {image.handle.sha256}]"
+    )
 
 
 def _written(role: str, parts: Sequence[_Words]) -> _Row:

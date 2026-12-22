@@ -213,7 +213,10 @@ CONNECTOR_SERVER = "\n".join(
 # nothing, and a decoder that is taken over can only give back a wrong image.
 # `sandbox-exec` turns into the program without a fork, and Python itself is
 # the one program that may start, since a framework's Python starts twice.
+# A folder's own details are opened again, since Python looks at every folder
+# above its own files, and a protected one may be among them.
 _IMAGE_PROGRAM = """
+(allow file-read-metadata (vnode-type DIRECTORY))
 (allow file-read*
   (subpath (param "PACKAGES"))
   (subpath (param "PYTHON"))
@@ -222,10 +225,6 @@ _IMAGE_PROGRAM = """
 (deny process-exec)
 (allow process-exec (subpath (param "PYTHON")))
 """
-
-IMAGE_PROGRAM = "\n".join(
-    rules.strip() for rules in (_BASE_RULES, _READ_CLOSED, _IMAGE_PROGRAM, _STATE)
-)
 
 
 def protected_param(place: int) -> str:
@@ -248,8 +247,15 @@ def connector_server_text(protected: int) -> str:
 
 
 def image_program_text(protected: int) -> str:
-    """Give the text of the image program's profile for this many protected paths."""
-    return _closed(IMAGE_PROGRAM, protected)
+    """Give the text of the image program's profile for this many protected paths.
+
+    The protected paths are closed before the program and its packages are
+    opened, and not last as in the other profiles: the checkout is one of
+    them, and it holds the program and often the packages too. Nothing else
+    in the checkout opens again.
+    """
+    closed = _closed(f"{_BASE_RULES.strip()}\n{_READ_CLOSED.strip()}", protected)
+    return "\n".join((closed, _IMAGE_PROGRAM.strip(), _STATE.strip()))
 
 
 def coding_profile_text(profile: Profile, protected: int, added: str) -> str:

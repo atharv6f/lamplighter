@@ -105,6 +105,13 @@ def test_a_read_starts_its_step_with_its_fixed_name_and_what_allowed_it() -> Non
     assert [run.changes for run in _runs(folded)] == [0]
 
 
+def test_a_closer_look_at_an_image_has_a_fixed_name() -> None:
+    log = Log()
+    call = ToolCallPart(id="call-1", name="zoom_image", arguments={"image": 1})
+    state, _ = _replied(log, call)
+    assert _step(fold(state, _intent(log, call))).label == "zoomed_image"
+
+
 def test_a_tool_with_no_fixed_name_is_named_as_used() -> None:
     log = Log()
     call = ToolCallPart(id="call-1", name="made_up_server__lookup", arguments={})

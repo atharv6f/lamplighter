@@ -259,6 +259,22 @@ def image_label(number: int, width: int, height: int) -> str:
     return f"[Image {number}, {width} by {height} pixels]"
 
 
+def image_taken_out(number: int, width: int, height: int) -> str:
+    """Give the line that stands for an image a trim took out with its result."""
+    return (
+        f"[Image {number}, {width} by {height} pixels, was taken out of the prompt"
+        " to save room.]"
+    )
+
+
+def image_not_shown(number: int, width: int, height: int) -> str:
+    """Give the line for an image there was no room for beside its reply's others."""
+    return (
+        f"[Image {number}, {width} by {height} pixels, isn't shown. There was no room"
+        " for all the images at once. Ask for fewer in one reply.]"
+    )
+
+
 CUT_REPLY_NOTE = (
     "Note from the harness, not from the user: your last reply was cut off at the"
     " most output one reply may hold, before you finished, and nobody has seen it."

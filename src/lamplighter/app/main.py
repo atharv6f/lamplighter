@@ -79,8 +79,7 @@ from lamplighter.adapters.builtin_tools import (
     BuiltinTools,
     BuiltinUndoer,
     FolderCopies,
-    LoadableSkill,
-    ToolSettings,
+    ImageUse,
     WebAccess,
     WorkFolder,
     builtin_entries,
@@ -320,7 +319,7 @@ from lamplighter.app.reader import (
 )
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
 from lamplighter.app.repos_now import ReposNow
-from lamplighter.app.run_offers import offers_of
+from lamplighter.app.run_offers import any_sees, offers_of
 from lamplighter.app.screen_adapters import KeptAdapter, kept_adapters
 from lamplighter.app.screen_agents import ScreenAgents
 from lamplighter.app.screen_commands import (
@@ -367,7 +366,7 @@ from lamplighter.app.service_commands import (
     uninstall,
     update,
 )
-from lamplighter.app.service_log import log_folder, log_to_file
+from lamplighter.app.service_log import log_folder, log_shown, log_to_file
 from lamplighter.app.setup_write import SetupParts, write_setup
 from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.shut_ports import listening_now, shut_ports
@@ -414,7 +413,7 @@ from lamplighter.core import (
     secret_shape,
     service_session_started,
 )
-from lamplighter.core.kept_image import keep_image
+from lamplighter.core.kept_image import keep_image, keep_image_part
 from lamplighter.ports import (
     AUDIT_FOLDER,
     ActStore,
@@ -433,6 +432,8 @@ from lamplighter.ports import (
     Failure,
     HttpServer,
     IdSource,
+    ImagePart,
+    KeepImage,
     ModelClient,
     ModelProfile,
     OperationStore,
@@ -1184,7 +1185,7 @@ def _chat(
         place,
         lambda each: models_with_keys(each, keys, clock),
         lambda each, blobs: connectors.joined(
-            each, builtin_tooling(each, clock, open_web(), work)(blobs)
+            each, blobs, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
         trace_sink(config, clock, redaction),
         trace_cursor(config),
@@ -1534,6 +1535,22 @@ def _service(
     return serve(config, with_screen_jobs(wired, place, settings, clock))
 
 
+def image_keeper(config: Config, blobs: BlobStore) -> KeepImage:
+    """Give what prepares an image from outside and keeps it in `blobs`."""
+    return functools.partial(keep_image, image_preparer(config), blobs)
+
+
+def image_use(config: Config, blobs: BlobStore) -> ImageUse | None:
+    """Give what the built-in tools do with an image, or None when no model sees."""
+    if not any_sees(config.models):
+        return None
+    preparer = image_preparer(config)
+    return ImageUse(
+        functools.partial(keep_image, preparer, blobs),
+        functools.partial(keep_image_part, preparer, blobs),
+    )
+
+
 def image_preparer(config: Config) -> PillowImagePreparer:
     """Give what opens every image, each in a walled program of its own."""
     return PillowImagePreparer(
@@ -1843,7 +1860,7 @@ def service_parts(
     def telegram(
         token: Secret, user_id: int, zone: Callable[[], ZoneInfo], blobs: BlobStore
     ) -> TelegramChannel:
-        keep = functools.partial(keep_image, image_preparer(config), blobs)
+        keep = image_keeper(config, blobs)
         return TelegramChannel(token, user_id, zone, clock, keep)
 
     ids = SystemIds()
@@ -1863,7 +1880,7 @@ def service_parts(
         # Each request reads the key as it is then: a new one is used at once.
         models=lambda each: models_with_keys(each, keys, clock),
         tooling=lambda each, blobs: connectors.joined(
-            each, builtin_tooling(each, clock, open_web(), work)(blobs)
+            each, blobs, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
         job_tools=lambda ledger, zone: JobProposals(
             Path(config.store.dir), zone, run_limits(config), ledger
@@ -2229,7 +2246,15 @@ def builtin_tooling(
         folder = work.opened()
         copies = FolderCopies(folder, blobs)
         built = BuiltinTools(
-            tools, blobs, executor, clock, web, skills, work=folder, copies=copies
+            tools,
+            blobs,
+            executor,
+            clock,
+            web,
+            skills,
+            work=folder,
+            copies=copies,
+            images=image_use(config, blobs),
         )
         undoer = BuiltinUndoer(folder, blobs)
         scratch = config.checks.scratch_dir
@@ -2274,7 +2299,9 @@ def coding_build(
         copy = shown(each, blobs, handle)
         if isinstance(copy, Failure):
             return copy
-        return dataclasses.replace(copy, tooling=connectors.joined(each, copy.tooling))
+        return dataclasses.replace(
+            copy, tooling=connectors.joined(each, blobs, copy.tooling)
+        )
 
     return CodingBuild(
         workspace,
@@ -2443,7 +2470,15 @@ def copy_tooling(
             )
         copies = FolderCopies(folder, blobs)
         built = BuiltinTools(
-            tools, blobs, executor, clock, web, skills, work=folder, copies=copies
+            tools,
+            blobs,
+            executor,
+            clock,
+            web,
+            skills,
+            work=folder,
+            copies=copies,
+            images=image_use(config, blobs),
         )
         undoer = BuiltinUndoer(folder, blobs)
         close = folder.close
@@ -2496,17 +2531,21 @@ class ProcessConnectors:
         self._on_new_secret = on_new_secret
         # The config the first tools were built on, whose limits a swap
         # reads your files under too.
-        self._config: Config | None = None
+        self._built_on: tuple[Config, BlobStore] | None = None
         self._now: _Generation | None = None
         self._before: list[_Generation] = []
         self._first_given = False
         self._compensator = CurrentCompensator(self._compensator_now)
 
-    def joined(self, config: Config, tooling: Tooling) -> Tooling:
-        """Give `tooling` with the rows of every server that passed its checks."""
+    def joined(self, config: Config, blobs: BlobStore, tooling: Tooling) -> Tooling:
+        """Give `tooling` with the rows of every server that passed its checks.
+
+        The images a server gives are kept in `blobs`, which is the one store
+        of the process.
+        """
         if self._now is None:
-            self._config = config
-            self._now = self._built(config)
+            self._built_on = (config, blobs)
+            self._now = self._built(config, blobs)
         connectors = self._given()
         provider = self._now.provider
         if provider is None:
@@ -2522,10 +2561,10 @@ class ProcessConnectors:
         when no tools were built yet: the first build reads the
         folder as it is then.
         """
-        if self._now is None or self._config is None:
+        if self._now is None or self._built_on is None:
             return None
         old = self._now
-        self._now = self._built(self._config)
+        self._now = self._built(*self._built_on)
         self._before.append(old)
         await old.close_links()
         return self._given()
@@ -2560,13 +2599,14 @@ class ProcessConnectors:
         for generation in (*self._before, *(() if self._now is None else (self._now,))):
             generation.connectors.kill()
 
-    def _built(self, config: Config) -> "_Generation":
+    def _built(self, config: Config, blobs: BlobStore) -> "_Generation":
         ready = ready_servers(
             config.context.own_dir, config.store.dir, connector_limits(config)
         )
         if not ready.servers:
             return _Generation(None, Connectors(left_out=ready.left_out), _no_links)
-        return _connectors_of(config, self._secrets, self._on_new_secret, ready)
+        keep = image_keeper(config, blobs)
+        return _connectors_of(config, self._secrets, self._on_new_secret, ready, keep)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -2592,6 +2632,7 @@ def _connectors_of(
     secrets: SecretStore,
     on_new_secret: Callable[[Secret], None],
     ready: ReadyServers,
+    keep: KeepImage,
 ) -> _Generation:
     """Build the links of the ready servers, and the provider and compensator on them.
 
@@ -2642,7 +2683,7 @@ def _connectors_of(
         signed_in=frozenset(s.name for s in ready.servers if s.sign_in.kind != "none"),
         compensator=McpCompensator(ready.servers, links, broker, clock),
     )
-    provider = McpToolProvider(ready.servers, links, broker, clock)
+    provider = McpToolProvider(ready.servers, links, broker, keep, clock)
     return _Generation(provider, connectors, close_links)
 
 
@@ -2677,7 +2718,9 @@ def undo_parts(config: Config, secrets: SecretStore, redaction: Redaction) -> Un
         if not ready.servers:
             return Connectors(left_out=ready.left_out)
         # The undo makes no tool call, so the provider is left unused.
-        return _connectors_of(config, secrets, redaction.add, ready).connectors
+        return _connectors_of(
+            config, secrets, redaction.add, ready, _keep_none
+        ).connectors
 
     def undoer(blobs: BlobStore) -> contextlib.AbstractContextManager[Undoer] | Failure:
         try:
@@ -2710,7 +2753,7 @@ def tool_entries(config: Config) -> tuple[ToolEntry, ...]:
     It is the list the tools give, without a wall or a store: the list
     does not depend on either.
     """
-    return builtin_entries(config.tools, config.own.loadable())
+    return builtin_entries(config.tools, config.own.loadable(), any_sees(config.models))
 
 
 def chat_parts(
@@ -3086,17 +3129,20 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
     ) -> ContainerExecutor:
         return ContainerExecutor(as_root, user[0], user[1], work, SystemIds(), clock)
 
-    def tools(
-        settings: ToolSettings,
-        blobs: BlobStore,
-        wall: Executor,
-        skills: tuple[LoadableSkill, ...],
-    ) -> Tooling:
+    def tools(config: Config, blobs: BlobStore, wall: Executor) -> Tooling:
         # No copy: a command's writes outside the work folder land in its
         # container, so a copy of the folder would not be whole.
-        folder = open_work_folder(settings.work_dir)
+        folder = open_work_folder(config.tools.work_dir)
         built = BuiltinTools(
-            settings, blobs, wall, clock, closed_web(), skills, work=folder, copies=None
+            config.tools,
+            blobs,
+            wall,
+            clock,
+            closed_web(),
+            config.own.loadable(),
+            work=folder,
+            copies=None,
+            images=image_use(config, blobs),
         )
         return Tooling(built, wall, close=folder.close)
 
@@ -3142,6 +3188,13 @@ def bench_fakes() -> BenchFakes:
     )
 
 
+async def _keep_none(data: bytes) -> ImagePart | Failure:
+    # For a provider that is never called, or whose made-up servers give no
+    # image.
+    del data
+    return Failure("unavailable", "none", "No image is kept here.", "app")
+
+
 def bench_links(servers: tuple[ConnectorServer, ...], homes: Path) -> TrialLinks:
     """Reach a trial's made-up servers, each run unwalled from its folder in `homes`.
 
@@ -3176,7 +3229,7 @@ def bench_links(servers: tuple[ConnectorServer, ...], homes: Path) -> TrialLinks
         for link in links.values():
             await link.close()
 
-    provider = McpToolProvider(servers, links, FakeBroker({}), clock)
+    provider = McpToolProvider(servers, links, FakeBroker({}), _keep_none, clock)
     return TrialLinks(provider, ready, close)
 
 
@@ -3629,7 +3682,7 @@ def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
 def rebuild_of(config: Config) -> Rebuild:
     """Give what a request takes from the settings beside its messages."""
     run = config.run
-    offers = offers_of(config.sub_runs, config.browser)
+    offers = offers_of(config.sub_runs, config.browser, config.models)
     return Rebuild(
         system_texts=front_texts(
             run.system, config.own.instructions, config.own.index()
@@ -3792,6 +3845,7 @@ async def _read_until_closed(
         code_revision=revision,
         other_version=other_version(config.service.instance),
         trace_setting=config.traces.phoenix_url,
+        log=log_shown(config.service.instance),
         versions=functools.partial(versions_shown, settings, rollout),
     )
     book = _bench_book()

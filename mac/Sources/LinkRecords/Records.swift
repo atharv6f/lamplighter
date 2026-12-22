@@ -420,8 +420,12 @@ public struct Status: Codable, Sendable, Equatable {
     /// Whether "Keep all work on this Mac" is on. New to build.
     public let keepHere: Bool
 
+    /// Where the service writes its log, with `~` for your home folder. Null from a service older
+    /// than this field.
+    public let log: String?
+
     /// Makes the record from its fields.
-    public init(state: ServiceState, now: Time, upSince: Time, safeMode: SafeModeFacts? = nil, working: [Working], asking: [Asking], today: DayUse, phone: PhoneFacts, heartbeat: HeartbeatFacts, programs: [Program], nextJobs: [NextJob], jobsProblem: MarkedText? = nil, unusedCopies: Int? = nil, resultsWaiting: Int, keepHere: Bool) {
+    public init(state: ServiceState, now: Time, upSince: Time, safeMode: SafeModeFacts? = nil, working: [Working], asking: [Asking], today: DayUse, phone: PhoneFacts, heartbeat: HeartbeatFacts, programs: [Program], nextJobs: [NextJob], jobsProblem: MarkedText? = nil, unusedCopies: Int? = nil, resultsWaiting: Int, keepHere: Bool, log: String? = nil) {
         self.state = state
         self.now = now
         self.upSince = upSince
@@ -437,6 +441,7 @@ public struct Status: Codable, Sendable, Equatable {
         self.unusedCopies = unusedCopies
         self.resultsWaiting = resultsWaiting
         self.keepHere = keepHere
+        self.log = log
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -455,6 +460,7 @@ public struct Status: Codable, Sendable, Equatable {
         case unusedCopies = "unused_copies"
         case resultsWaiting = "results_waiting"
         case keepHere = "keep_here"
+        case log
     }
 }
 
@@ -1544,6 +1550,10 @@ public struct RunTotals: Codable, Sendable, Equatable {
     /// say.
     public let tokensCached: Int?
 
+    /// Of the tokens sent, stored in the model's cache for a later call. Null from a service that
+    /// does not say.
+    public let tokensCacheWritten: Int?
+
     /// Tokens received.
     public let tokensOut: Int
 
@@ -1552,6 +1562,10 @@ public struct RunTotals: Codable, Sendable, Equatable {
 
     /// The sum of the priced calls.
     public let costAtLeast: Money
+
+    /// What it would have cost with no cache, less what it cost. Below zero when it stored more
+    /// than it reused. Null with no price, or when the run cost nothing.
+    public let cacheSaved: Money?
 
     /// The models it called, in order of first use.
     public let models: [String]
@@ -1563,14 +1577,16 @@ public struct RunTotals: Codable, Sendable, Equatable {
     public let skills: [SkillName]
 
     /// Makes the record from its fields.
-    public init(steps: Int, toolCalls: Int, tokensIn: Int, tokensCached: Int? = nil, tokensOut: Int, cost: Money? = nil, costAtLeast: Money, models: [String], movedUp: Bool, skills: [SkillName]) {
+    public init(steps: Int, toolCalls: Int, tokensIn: Int, tokensCached: Int? = nil, tokensCacheWritten: Int? = nil, tokensOut: Int, cost: Money? = nil, costAtLeast: Money, cacheSaved: Money? = nil, models: [String], movedUp: Bool, skills: [SkillName]) {
         self.steps = steps
         self.toolCalls = toolCalls
         self.tokensIn = tokensIn
         self.tokensCached = tokensCached
+        self.tokensCacheWritten = tokensCacheWritten
         self.tokensOut = tokensOut
         self.cost = cost
         self.costAtLeast = costAtLeast
+        self.cacheSaved = cacheSaved
         self.models = models
         self.movedUp = movedUp
         self.skills = skills
@@ -1581,9 +1597,11 @@ public struct RunTotals: Codable, Sendable, Equatable {
         case toolCalls = "tool_calls"
         case tokensIn = "tokens_in"
         case tokensCached = "tokens_cached"
+        case tokensCacheWritten = "tokens_cache_written"
         case tokensOut = "tokens_out"
         case cost
         case costAtLeast = "cost_at_least"
+        case cacheSaved = "cache_saved"
         case models
         case movedUp = "moved_up"
         case skills
@@ -1981,8 +1999,8 @@ public struct MessageItem: Codable, Sendable, Equatable {
     }
 }
 
-/// An image of a message, as the model is shown it: shrunk only when it was too large, and with
-/// nothing in the file but the picture.
+/// An image of a message or of a tool's result, as the model is shown it: shrunk only when it was
+/// too large, and with nothing in the file but the picture.
 public struct MessageImage: Codable, Sendable, Equatable {
     /// The image's file. `record.blob` reads it.
     public let blob: BlobRef

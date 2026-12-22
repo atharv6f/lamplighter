@@ -66,7 +66,8 @@
       ],
       "next_jobs": [],
       "results_waiting": 0,
-      "keep_here": false
+      "keep_here": false,
+      "log": "~/Library/Logs/Lamplighter/service.log"
     },
     "sessions": [
       {

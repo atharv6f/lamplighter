@@ -1,9 +1,11 @@
 """The port for the image preparer: it makes any image safe and right to send."""
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from lamplighter.ports.failure import Failure
+from lamplighter.ports.model import ImagePart
 
 type ImageMediaType = Literal["image/png", "image/jpeg"]
 
@@ -21,16 +23,37 @@ MOST_IMAGE_BYTES = 50_000_000
 MOST_IMAGE_PIXELS = 100_000_000
 # Claude takes 10 MB for one image as base64, which adds a third.
 MOST_PREPARED_BYTES = 7_400_000
+# A part of an image is made at most this many times larger. More adds tokens
+# and no detail.
+MOST_ENLARGED = 2
 
 
 @dataclass(frozen=True, slots=True)
 class PreparedImage:
-    """An image written new, ready for any model: its bytes, format and size."""
+    """An image written new, ready for any model: its bytes, format and size.
+
+    `shrunk` says that the image it was made from has more detail.
+    """
 
     data: bytes
     media_type: ImageMediaType
     width: int
     height: int
+    shrunk: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ImageRegion:
+    """A part of an upright image, in thousandths of its width and its height.
+
+    `left` is less than `right` and `top` less than `bottom`, each from 0 to
+    1,000.
+    """
+
+    left: int
+    top: int
+    right: int
+    bottom: int
 
 
 class ImagePreparer(Protocol):
@@ -50,6 +73,8 @@ class ImagePreparer(Protocol):
     - It is shrunk only when it does not fit those sizes, with its shape kept,
       and never enlarged. A side under 28 pixels gets white added at the right
       or the bottom, so a pixel keeps its place.
+    - A part of an image is cut from it at its full size, then made up to twice
+      as large where that fits, and is within the same sizes as a whole one.
     - The same bytes give the same image each time, so a call may be made again
       after a kill. It changes nothing.
     - A Failure is `too_large` for more than 50,000,000 bytes or 100,000,000
@@ -63,6 +88,19 @@ class ImagePreparer(Protocol):
     async def prepare(self, data: bytes) -> PreparedImage | Failure:
         """Prepare one image."""
         ...
+
+    async def prepare_part(
+        self, data: bytes, region: ImageRegion
+    ) -> PreparedImage | Failure:
+        """Prepare one part of an image, to be seen from closer."""
+        ...
+
+
+# Prepares an image that came in and keeps its file, for a message or a
+# tool's result to name.
+type KeepImage = Callable[[bytes], Awaitable[ImagePart | Failure]]
+# Does the same for a part of an image that was kept before.
+type KeepImagePart = Callable[[ImagePart, ImageRegion], Awaitable[ImagePart | Failure]]
 
 
 def image_squares(width: int, height: int) -> int:

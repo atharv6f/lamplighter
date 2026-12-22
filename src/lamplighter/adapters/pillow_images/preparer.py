@@ -1,6 +1,7 @@
 """Runs the image program for each image, and checks what it gives back."""
 
 import asyncio
+import dataclasses
 import json
 import signal
 import sys
@@ -12,6 +13,7 @@ from lamplighter.adapters.own_process import ProcessEnd, run_own
 from lamplighter.adapters.wire_json import Unreadable, parse_object, text_in, whole_in
 from lamplighter.ports import (
     IMAGE_SQUARE,
+    MOST_ENLARGED,
     MOST_IMAGE_BYTES,
     MOST_IMAGE_PIXELS,
     MOST_IMAGE_SIDE,
@@ -19,6 +21,7 @@ from lamplighter.ports import (
     MOST_PREPARED_BYTES,
     Failure,
     FailureKind,
+    ImageRegion,
     PreparedImage,
     image_squares,
 )
@@ -35,7 +38,7 @@ _AT_A_TIME = 2
 # How a decoder ends the program when an image breaks it, as it will each time.
 # Any other signal came from outside, such as a Mac short of memory.
 _CRASHES = {signal.SIGSEGV, signal.SIGBUS, signal.SIGABRT, signal.SIGILL, signal.SIGFPE}
-# The first line holds two numbers or one word. A longer one is not read as
+# The first line holds the size or one word. A longer one is not read as
 # JSON at all, since text made to nest deep enough ends the reader.
 _HEADER_BYTES = 200
 _REASON_CHARACTERS = 200
@@ -74,11 +77,21 @@ class PillowImagePreparer:
 
     async def prepare(self, data: bytes) -> PreparedImage | Failure:
         """Run the program on the image, and give the image it wrote."""
+        return await self._run(data, ())
+
+    async def prepare_part(
+        self, data: bytes, region: ImageRegion
+    ) -> PreparedImage | Failure:
+        """Run the program on the image, and give the part it wrote."""
+        part = {**dataclasses.asdict(region), "most_enlarged": MOST_ENLARGED}
+        return await self._run(data, (json.dumps(part),))
+
+    async def _run(self, data: bytes, part: Sequence[str]) -> PreparedImage | Failure:
         if len(data) > MOST_IMAGE_BYTES:
             return _refused("too_many_bytes")
         async with self._turns:
             ended = await run_own(
-                self._argv,
+                [*self._argv, *part],
                 {},
                 _PROGRAM_SECONDS,
                 "The image program",
@@ -123,12 +136,15 @@ def _checked(header: dict[str, Any], image: bytes) -> PreparedImage:
     sides_fit = all(IMAGE_SQUARE <= side <= MOST_IMAGE_SIDE for side in (width, height))
     if not sides_fit or image_squares(width, height) > MOST_IMAGE_SQUARES:
         raise Unreadable(f"an image of {width} by {height} pixels")
+    shrunk = header["shrunk"]
+    if not isinstance(shrunk, bool):
+        raise Unreadable("no word on whether the image was shrunk")
     if len(image) > MOST_PREPARED_BYTES:
         raise Unreadable(f"an image of {len(image)} bytes")
     if image.startswith(b"\x89PNG\r\n\x1a\n"):
-        return PreparedImage(image, "image/png", width, height)
+        return PreparedImage(image, "image/png", width, height, shrunk)
     if image.startswith(b"\xff\xd8\xff"):
-        return PreparedImage(image, "image/jpeg", width, height)
+        return PreparedImage(image, "image/jpeg", width, height, shrunk)
     raise Unreadable("bytes that are neither a PNG nor a JPEG")
 
 
