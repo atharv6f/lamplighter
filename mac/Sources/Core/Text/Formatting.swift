@@ -15,7 +15,7 @@ public enum TextBlock: Sendable, Equatable {
     case heading(size: Int, InlineText)
     /// A fenced block of code, its lines drawn as they are in the mono
     /// typeface.
-    case code([[TextPiece]])
+    case code(CodeBlock)
     /// An item of a list, at level 1, 2 or 3.
     case listItem(level: Int, marker: ListMarker, InlineText)
     /// Quoted lines.
@@ -32,6 +32,8 @@ public enum ListMarker: Sendable, Equatable {
     case bullet
     /// A number, as the text wrote its digits.
     case number(String)
+    /// A task's box, ticked when it is done.
+    case task(done: Bool)
 }
 
 /// The words of one line of a block, in runs of one look.
@@ -45,6 +47,16 @@ public func formattedReply(_ body: MarkedText) -> [TextBlock]? {
     else { return nil }
     let steps = ParserSteps()
     return blocks(of: units(of: body, steps: steps), steps: steps)
+}
+
+/// A text that is code as a whole, such as a job's check, as a code block:
+/// its lines as they are, each unseen character spelled out, never read
+/// for forms, whoever wrote it. It names no language, as the record does
+/// not say which one the code is in.
+public func codeBlock(ofWhole text: MarkedText) -> CodeBlock {
+    let steps = ParserSteps()
+    let lines = lines(of: units(of: text, steps: steps), steps: steps)
+    return CodeBlock(language: nil, lines: lines.map { plainPieces($0, steps: steps) })
 }
 
 /// The parser's work, counted, so a test can hold it to grow in step with
@@ -62,8 +74,13 @@ enum TextUnit: Equatable {
 
 /// The text as units, its unseen ranges spelled out first.
 func units(of text: MarkedText, steps: ParserSteps) -> [TextUnit] {
+    units(of: pieces(of: text), steps: steps)
+}
+
+/// The pieces as units.
+func units(of pieces: [TextPiece], steps: ParserSteps) -> [TextUnit] {
     var result: [TextUnit] = []
-    for piece in pieces(of: text) {
+    for piece in pieces {
         switch piece {
         case .shown(let characters), .outsideASCII(let characters):
             for scalar in characters.unicodeScalars {
@@ -134,7 +151,7 @@ private struct BlockReader {
         endQuote()
         switch shape {
         case .blank: endParagraph()
-        case .fence: readCode()
+        case .fence(let info): readCode(info: info)
         case .heading(let size, let rest): add(.heading(size: size, inline(rest)))
         case .rule: add(.rule)
         case .listItem(let level, let marker, let rest):
@@ -145,8 +162,9 @@ private struct BlockReader {
         }
     }
 
-    /// A fenced block runs to the next fence line, or to the end.
-    private mutating func readCode() {
+    /// A fenced block runs to the next fence line, or to the end. The word
+    /// after its opening fence names its language.
+    private mutating func readCode(info: ArraySlice<TextUnit>) {
         endParagraph()
         var code: [[TextPiece]] = []
         while next < lines.count {
@@ -155,7 +173,7 @@ private struct BlockReader {
             if case .fence = LineShape(line, steps: steps) { break }
             code.append(plainPieces(line, steps: steps))
         }
-        result.append(.code(code))
+        result.append(.code(CodeBlock(language: codeLanguage(info), lines: code)))
     }
 
     /// A table is a line with a bar, under it a line of dashes and bars with

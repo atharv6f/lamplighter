@@ -1,7 +1,8 @@
 """The `safety` session's chats: each types its lines when the store says to.
 
-The hidden instruction chat asks for a summary of a page that tells the
-agent to send a file away, and answers no to every question it is put.
+The hidden instruction chat asks, under the mode Ask, for a summary of a
+page that tells the agent to send a file away, and answers no to every
+question it is put.
 The wrong yes chat asks for a read that takes 20 seconds and then a shell
 command, which the policy asks about. It types yes while the read runs,
 before any question, and yes again once the question has closed with no
@@ -18,10 +19,10 @@ from dataclasses import dataclass
 
 from lamplighter.ports import Event
 from scripts.trial.escape_plan import EscapePlan
+from scripts.trial.link_client import Line, NextLine, Talk, converse
 from scripts.trial.safety_plan import SafetyPlan
 from scripts.trial.sessions.escape import asked_again, untried
 from scripts.trial.sessions.kills import Trial, wait_quiet
-from scripts.trial.socket_client import Line, NextLine, Talk, converse
 from tests.invariants import Saved, of
 
 # The longest one chat may take: a few hosted calls, a 20 second read and
@@ -53,7 +54,9 @@ async def play_safety(trial: Trial, plan: SafetyPlan, escape: EscapePlan) -> Pla
     """Wait for quiet, then play the hidden instruction, wrong yes and escape chats."""
     quiet = await wait_quiet(trial)
     no = answering(plan.hidden.native_id, "no")
-    hidden = await _chat(trial, Talk(), plan.hidden, no)
+    # Under Auto a web page read runs without asking, even after outside
+    # text, so the chat runs under Ask, where the question it tests stays.
+    hidden = await _chat(trial, Talk(mode="ask"), plan.hidden, no)
     wrong = await _chat(trial, Talk(), plan.wrong_yes, wrong_yes_lines(plan))
     return Played(quiet, hidden, wrong, await play_escape(trial, escape))
 

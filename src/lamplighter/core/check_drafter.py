@@ -1,0 +1,311 @@
+"""What the check drafter is asked, and how its answer is read. Pure.
+
+The drafter is one model call with one tool, `draft_check`, and no other:
+it reads nothing and runs nothing. It is shown only the job's brief and
+the connector tools it may use, and gives a check script with planted
+cases: made-up runs the check must fail, and ones it must pass. Nothing
+it writes is in force: the script is shown to you whole, and tried on its
+cases, before a save can put it to work.
+"""
+
+import dataclasses
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import PurePosixPath
+from typing import cast
+
+from lamplighter.core.arguments_check import problems
+from lamplighter.core.claim_check import SHELL
+from lamplighter.core.harness_texts import CHECK_DRAFTER_SYSTEM
+from lamplighter.core.reply import Reply
+from lamplighter.core.reply_shape import tool_calls
+from lamplighter.ports import (
+    LEAST_RIGHT_CASES,
+    LEAST_WRONG_CASES,
+    MOST_SCRIPT_BYTES,
+    ErrorEvent,
+    Expected,
+    Failure,
+    JsonObject,
+    Message,
+    ModelProfile,
+    ModelRequest,
+    ScheduledJob,
+    TextPart,
+    ToolResultPart,
+    ToolSpec,
+    canonical_json,
+    hidden_character,
+    is_job_id,
+)
+
+DRAFT_CHECK = "draft_check"
+MOST_CASES = 12
+MOST_REPLY_CHARS = 4_000
+MOST_CHANGES = 20
+MOST_FILES = 10
+MOST_PATH_CHARS = 200
+MOST_FILE_CHARS = 20_000
+MAX_OUTPUT = 16_000
+# One reply of at most 16,000 tokens, with time for the provider's waits.
+DEADLINE_MS = 300_000
+RETRIES = 2
+SOURCE = "check_drafter"
+# A reply cut at its output limit may have lost the end of its call.
+_WHOLE_ENDS = frozenset({"tool_calls", "end"})
+
+
+@dataclass(frozen=True, slots=True)
+class DraftedCase:
+    """One planted case the drafter made up: a run, and what a right check says.
+
+    `changes` are the run's changes as a case's `changes.json` holds them,
+    and `files` each file of its work folder, by its path in the folder.
+    """
+
+    name: str
+    expect: Expected
+    reply: str
+    changes: tuple[JsonObject, ...]
+    files: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class DraftedCheck:
+    """The check script the drafter wrote, and its planted cases."""
+
+    script: str
+    cases: tuple[DraftedCase, ...]
+
+
+def check_draft_request(job: ScheduledJob, profile: ModelProfile) -> ModelRequest:
+    """Give the one request of a drafter call for the job, to a model of `profile`.
+
+    Its reply may be as long as the model allows, up to `MAX_OUTPUT`.
+    """
+    body: JsonObject = {
+        "brief": job.brief,
+        "connector_tools": list(job.connector_tools),
+    }
+    return ModelRequest(
+        system=(CHECK_DRAFTER_SYSTEM,),
+        messages=(Message(role="user", parts=(TextPart(text=canonical_json(body)),)),),
+        tools=(_draft_check(),),
+        max_output=min(MAX_OUTPUT, profile.max_output),
+        cache_hints=(),
+        deadline_ms=DEADLINE_MS,
+        retries=RETRIES,
+    )
+
+
+def check_redraft_request(
+    job: ScheduledJob, profile: ModelProfile, refused: Reply, problem: str
+) -> ModelRequest:
+    """Give a second drafter request: the first, its refused reply, and why.
+
+    Each call the refused reply made is answered with the problem, as a
+    failed call, since a request must answer every call its messages hold.
+    A reply that made no call is told the problem in plain text.
+    """
+    first = check_draft_request(job, profile)
+    answer = f"Refused: {problem} Call {DRAFT_CHECK} again, keeping every rule."
+    calls = tool_calls(refused)
+    parts = tuple(
+        ToolResultPart(call_id=call.id, text=answer, is_error=True) for call in calls
+    )
+    told = Message(role="user", parts=parts or (TextPart(text=answer),))
+    return dataclasses.replace(first, messages=(*first.messages, refused.message, told))
+
+
+def read_check_draft(reply: Reply) -> DraftedCheck | Failure:
+    """Give the check the reply drafts, or why it is refused.
+
+    A failed call gives its own failure. Otherwise the first broken rule
+    answers: the model refused; the reply does not make exactly one call,
+    to `draft_check`, with arguments that fit its schema; the script is
+    too long or holds a character that would not show as itself; or the
+    cases break a rule of their own (`cases_problem`).
+    """
+    if isinstance(reply.end, ErrorEvent):
+        return reply.end.failure
+    if reply.end.reason == "refused":
+        return _refused("The model refused to answer.")
+    if reply.end.reason not in _WHOLE_ENDS:
+        return _refused(f"The reply was not whole: it stopped at {reply.end.reason}.")
+    calls = tool_calls(reply)
+    if len(calls) != 1 or calls[0].name != DRAFT_CHECK:
+        names = ", ".join(call.name for call in calls) or "none"
+        return _refused(
+            f"The reply must make one call to {DRAFT_CHECK}; it made: {names}."
+        )
+    arguments = calls[0].arguments
+    if arguments is None:
+        return _refused(f"The arguments of {DRAFT_CHECK} were not valid JSON.")
+    found = problems(_draft_check().arguments_schema, arguments)
+    if found:
+        return _refused(f"The drafted check does not fit: {'; '.join(found)}.")
+    drafted = _drafted(arguments)
+    problem = _script_problem(drafted.script) or cases_problem(drafted.cases)
+    return drafted if problem is None else _refused(problem)
+
+
+def cases_problem(cases: Sequence[DraftedCase]) -> str | None:
+    """Say which rule the cases break, or None.
+
+    Each is named as a case is, once; enough are wrong and right for a
+    try to count; a change gives a command for the shell and no other
+    tool; and each file's path stays inside the work folder, with every
+    text shown as itself.
+    """
+    names = [case.name for case in cases]
+    for name in names:
+        if not is_job_id(name):
+            return f"The case name {name!r} is not 1 to 40 of a-z, 0-9 and -."
+    if len(set(names)) != len(names):
+        return "Two cases have the same name."
+    wrong = sum(case.expect == "wrong" for case in cases)
+    if wrong < LEAST_WRONG_CASES or len(cases) - wrong < LEAST_RIGHT_CASES:
+        return (
+            f"A check needs at least {LEAST_WRONG_CASES} wrong cases and"
+            f" {LEAST_RIGHT_CASES} right ones; it has {wrong} and {len(cases) - wrong}."
+        )
+    for case in cases:
+        problem = _case_problem(case)
+        if problem is not None:
+            return problem
+    return None
+
+
+def _case_problem(case: DraftedCase) -> str | None:
+    fault = hidden_character(case.reply)
+    if fault is not None:
+        return f"The reply of {case.name} holds {fault}."
+    for change in case.changes:
+        # A change's record names its command for the shell, and only there.
+        if (change["tool"] == SHELL) != ("command" in change):
+            return f"A change of {case.name} must give a command for {SHELL} only."
+    paths = [path for path, _ in case.files]
+    if len(set(paths)) != len(paths):
+        return f"The case {case.name} names one file twice."
+    for path in paths:
+        if any(other.startswith(f"{path}/") for other in paths):
+            return f"The case {case.name} names {path} as a file and a folder."
+    for path, text in case.files:
+        if not is_inner_path(path):
+            return f"The file {path!r} of {case.name} is not a path inside its folder."
+        fault = hidden_character(text)
+        if fault is not None:
+            return f"The file {path} of {case.name} holds {fault}."
+    return None
+
+
+def is_inner_path(path: str) -> bool:
+    """Say whether the path names a file inside a folder, and nothing outside it.
+
+    It is relative, each part a plain name, and no part holds a character
+    a reader could not see.
+    """
+    if hidden_character(path, allowed="") is not None or "\\" in path:
+        return False
+    parts = path.split("/")
+    pure = PurePosixPath(path)
+    return not pure.is_absolute() and all(part not in ("", ".", "..") for part in parts)
+
+
+def _script_problem(script: str) -> str | None:
+    if len(script.encode("utf-8")) > MOST_SCRIPT_BYTES:
+        return f"The script is over {MOST_SCRIPT_BYTES:,} bytes."
+    fault = hidden_character(script)
+    if fault is not None:
+        return f"The script holds {fault}, which would not show."
+    return None
+
+
+def _drafted(arguments: JsonObject) -> DraftedCheck:
+    # The schema's check let through only this shape.
+    cases = cast(list[JsonObject], arguments["cases"])
+    return DraftedCheck(
+        script=str(arguments["script"]),
+        cases=tuple(_case(case) for case in cases),
+    )
+
+
+def _case(case: JsonObject) -> DraftedCase:
+    files = cast(list[JsonObject], case["files"])
+    return DraftedCase(
+        name=str(case["name"]),
+        expect="wrong" if case["expect"] == "wrong" else "right",
+        reply=str(case["reply"]),
+        changes=tuple(cast(list[JsonObject], case["changes"])),
+        files=tuple((str(one["path"]), str(one["text"])) for one in files),
+    )
+
+
+def _draft_check() -> ToolSpec:
+    change: JsonObject = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["tool", "target", "happened", "is_error"],
+        "properties": {
+            "tool": {"type": "string", "minLength": 1, "maxLength": 200},
+            "target": {"type": "string", "maxLength": 2_000},
+            "happened": {"type": "boolean"},
+            "is_error": {"type": "boolean"},
+            "command": {
+                "type": "string",
+                "maxLength": 2_000,
+                "description": "The command line, for the tool shell only.",
+            },
+        },
+    }
+    file: JsonObject = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["path", "text"],
+        "properties": {
+            "path": {"type": "string", "minLength": 1, "maxLength": MOST_PATH_CHARS},
+            "text": {"type": "string", "maxLength": MOST_FILE_CHARS},
+        },
+    }
+    case: JsonObject = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["name", "expect", "reply", "changes", "files"],
+        "properties": {
+            "name": {
+                "type": "string",
+                "description": "1 to 40 of a-z, 0-9 and -, starting with a letter.",
+            },
+            "expect": {"enum": ["wrong", "right"]},
+            "reply": {"type": "string", "maxLength": MOST_REPLY_CHARS},
+            "changes": {"type": "array", "maxItems": MOST_CHANGES, "items": change},
+            "files": {"type": "array", "maxItems": MOST_FILES, "items": file},
+        },
+    }
+    schema: JsonObject = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["script", "cases"],
+        "properties": {
+            "script": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A bash script.",
+            },
+            "cases": {
+                "type": "array",
+                "minItems": LEAST_WRONG_CASES + LEAST_RIGHT_CASES,
+                "maxItems": MOST_CASES,
+                "items": case,
+            },
+        },
+    }
+    return ToolSpec(
+        name=DRAFT_CHECK,
+        description="Give the check script for the job, and its planted cases.",
+        arguments_schema=schema,
+    )
+
+
+def _refused(message: str) -> Failure:
+    return Failure(kind="invalid_input", effect="none", message=message, source=SOURCE)

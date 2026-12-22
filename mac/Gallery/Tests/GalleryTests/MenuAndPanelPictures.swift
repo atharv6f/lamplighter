@@ -31,7 +31,7 @@ import Testing
 }
 
 @Test @MainActor func theSidePanel() {
-    let view = SidePanel("Details", closeWords: "Close", close: {}) {
+    let view = SidePanel("Details", closeWords: "Close", closeTip: "Close this panel", close: {}) {
         DetailPair("Mode") { Phrase("Auto", .detailValue) }
         DetailPair("Replies") { Phrase("On this Mac", .detailValue) }
     }
@@ -42,7 +42,7 @@ import Testing
 @Test @MainActor func theDrawer() {
     let view = HStack(spacing: 0) {
         Rectangle().fill(Palette.side).frame(width: 240)
-        Drawer(closeWords: "Close", close: {}) {
+        Drawer(closeWords: "Close", closeTip: "Close this card", close: {}) {
             Text(verbatim: "release-watch")
         } content: {
             Outcome(.idle, "Up next, at 15:00")

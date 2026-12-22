@@ -64,7 +64,9 @@ async def _status() -> Status | Failure:
     return STATUS
 
 
-def _service(status: StatusSource = _status) -> tuple[LinkService, InMemoryEventLog]:
+def _service(
+    status: StatusSource = _status, left_out: tuple[str, ...] = ()
+) -> tuple[LinkService, InMemoryEventLog]:
     log = InMemoryEventLog({}, 200_000)
     hub = SignalHub()
     context = LinkContext(
@@ -79,7 +81,8 @@ def _service(status: StatusSource = _status) -> tuple[LinkService, InMemoryEvent
         operations=no_long_work(hub),
     )
     runner = runner_without_acts(context)
-    return LinkService(context, FACTS_AT_START, listed_capabilities(), runner), log
+    listed = tuple(name for name in listed_capabilities() if name not in left_out)
+    return LinkService(context, FACTS_AT_START, listed, runner), log
 
 
 async def _greeted(service: LinkService) -> tuple[OwnerLink, LinkHelloReturns]:
@@ -102,7 +105,48 @@ def test_hello_says_what_this_service_is_and_lists_what_it_offers() -> None:
         protocol=1,
         minor=owner_records.MINOR,
         role="trial",
-        capabilities=("link", "watch", "notices", "operations"),
+        capabilities=(
+            "link",
+            "watch",
+            "notices",
+            "operations",
+            "sessions",
+            "images",
+            "run_record",
+            "undo",
+            "reply_place",
+            "manage_sessions",
+            "modes",
+            "safe_mode_messages",
+            "folders",
+            "jobs",
+            "job_edit",
+            "checks",
+            "audit",
+            "rehearsal",
+            "memory",
+            "memory_test",
+            "skills",
+            "improvement",
+            "configs",
+            "experiments",
+            "coding",
+            "repos",
+            "connectors",
+            "sites",
+            "settings",
+            "rules",
+            "models",
+            "usage",
+            "privacy",
+            "protections",
+            "signed_confirmation",
+            "secrets",
+            "phone",
+            "developer",
+            "reruns",
+            "self_tests",
+        ),
         limits=owner_records.LinkLimits(
             frame_bytes=1_048_576, page=200, text_chars=16_000
         ),
@@ -122,17 +166,55 @@ def test_hello_gives_your_facts_as_they_are_at_each_hello() -> None:
     assert (before.owner.zone, after.owner.zone) == (None, "Asia/Tokyo")
 
 
-def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
-    # The modes and the settings need the sessions, which are not built.
-    assert built_capabilities() == (
+def test_each_built_capability_whose_needs_are_built_is_listed() -> None:
+    # Every capability built so far has its needs built: the sessions,
+    # the coding the repositories need, the settings the rules, the models
+    # and usage need, and the page of protections your keys need, which
+    # says whether the signed confirmation is on.
+    listed = (
         "link",
         "watch",
         "notices",
         "operations",
+        "sessions",
+        "images",
+        "run_record",
+        "undo",
+        "reply_place",
+        "manage_sessions",
         "modes",
+        "safe_mode_messages",
+        "folders",
+        "jobs",
+        "job_edit",
+        "checks",
+        "audit",
+        "rehearsal",
+        "memory",
+        "memory_test",
+        "skills",
+        "improvement",
+        "configs",
+        "experiments",
+        "coding",
+        "repos",
+        "connectors",
+        "sites",
         "settings",
+        "rules",
+        "models",
+        "usage",
+        "privacy",
+        "protections",
+        "signed_confirmation",
+        "secrets",
+        "phone",
+        "developer",
+        "reruns",
+        "self_tests",
     )
-    assert listed_capabilities() == ("link", "watch", "notices", "operations")
+    assert built_capabilities() == listed
+    assert listed_capabilities() == listed
 
 
 def test_a_version_the_service_does_not_speak_is_refused_with_what_to_run() -> None:
@@ -183,9 +265,10 @@ def test_the_status_carries_the_log_s_place_from_before_it_was_read() -> None:
         # A read sent as an act, and an act sent as a read.
         ("act", "status.get", {"request_id": "q1"}, "not_offered"),
         ("read", "session.send", {}, "not_offered"),
-        # Known, but its capability is not listed.
-        ("read", "session.list", {}, "not_offered"),
-        ("act", "session.rename", {"request_id": "q1"}, "not_offered"),
+        # Known, but its capability is not listed: this service leaves the
+        # reruns out.
+        ("read", "record.compare", {}, "not_offered"),
+        ("act", "rerun.ask_again", {"request_id": "q1"}, "not_offered"),
         # Listed, with params that do not fit.
         ("read", "status.get", {"made_up": 1}, "bad_request"),
     ],
@@ -193,7 +276,7 @@ def test_the_status_carries_the_log_s_place_from_before_it_was_read() -> None:
 def test_each_gate_refuses_and_the_connection_goes_on(
     kind: str, call: str, params: JsonObject, reason: str
 ) -> None:
-    service, _ = _service()
+    service, _ = _service(left_out=("reruns",))
 
     async def scene() -> tuple[object, object, bool]:
         connection, _ = await _greeted(service)
@@ -302,6 +385,58 @@ def test_the_link_ends_on_a_failed_gathering_of_a_signal() -> None:
         return await asyncio.wait_for(running, _BOUND_S)
 
     assert asyncio.run(scene()) == MADE_UP_FAILURE
+
+
+def test_a_link_run_again_after_a_fault_waits_for_a_fault_of_its_own() -> None:
+    answers: list[Status | Failure] = [MADE_UP_FAILURE, STATUS]
+
+    async def failing_once() -> Status | Failure:
+        return answers.pop(0) if answers else STATUS
+
+    service, _ = _service(failing_once)
+
+    async def scene() -> tuple[Failure, object, bool]:
+        connection, _ = await _greeted(service)
+        _refused(await connection.read("status.get", {}), "service_fault")
+        first = await asyncio.wait_for(service.until_failed(), _BOUND_S)
+        # Safe mode runs the link again once its rest is over.
+        again = asyncio.ensure_future(service.until_failed())
+        answered = await connection.read("status.get", {})
+        for _ in range(5):
+            await asyncio.sleep(0)
+        waiting = not again.done()
+        again.cancel()
+        await asyncio.gather(again, return_exceptions=True)
+        return first, answered, waiting
+
+    first, answered, waiting = asyncio.run(scene())
+    assert first == MADE_UP_FAILURE
+    assert not isinstance(answered, Refusal), answered
+    assert waiting
+
+
+def test_a_link_run_again_tells_what_a_failed_gathering_left_untold() -> None:
+    later = dataclasses.replace(STATUS, state="reading")
+    answers: list[Status | Failure] = [MADE_UP_FAILURE, later]
+
+    async def failing_once() -> Status | Failure:
+        return answers.pop(0) if answers else later
+
+    service, _ = _service(failing_once)
+    heard: list[owner_records.Signal] = []
+
+    async def scene() -> Failure:
+        service.context.signals.join(hearing(heard), STATUS, (), {})
+        first = await asyncio.wait_for(service.until_failed(), _BOUND_S)
+        again = asyncio.ensure_future(service.until_failed())
+        while not heard:
+            await asyncio.sleep(0)
+        again.cancel()
+        await asyncio.gather(again, return_exceptions=True)
+        return first
+
+    assert asyncio.run(asyncio.wait_for(scene(), _BOUND_S)) == MADE_UP_FAILURE
+    assert heard == [owner_records.StatusSignal(status=later)]
 
 
 def test_the_link_ends_on_a_failed_read_of_the_feed_and_stops_the_feed() -> None:

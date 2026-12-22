@@ -6,16 +6,26 @@ import Ports
 /// an address as the browser would get it, the settings file by its path.
 public actor OpenList: Opener {
     private let settingsFile: String
+    /// What macOS says of each address, as when no browser is set.
+    private let opening: Opening
     /// What it would have opened, in order.
     public private(set) var opened: [String] = []
 
-    /// Makes an opener for the one settings file.
-    public init(settingsFile: String) {
+    /// Makes an opener for the one settings file, whose addresses macOS
+    /// opens, or refuses.
+    public init(settingsFile: String, opening: Opening = .opened) {
         self.settingsFile = settingsFile
+        self.opening = opening
     }
 
     /// Puts the address on the list.
     public func open(_ address: TraceAddress) -> Opening {
+        opened.append(address.text)
+        return opening
+    }
+
+    /// Puts the web address on the list.
+    public func openWebPage(_ address: WebAddress) -> Opening {
         opened.append(address.text)
         return .opened
     }

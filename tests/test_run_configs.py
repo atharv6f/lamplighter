@@ -14,6 +14,7 @@ from lamplighter.core import (
     TurnParts,
 )
 from lamplighter.core.observers import ModelCallStarted, Observers
+from lamplighter.core.occurrence_facts import REHEARSAL_KEY_END
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
@@ -63,9 +64,9 @@ class Built:
                 spec(private), portable_config_id=f"{config_id} for {row.key}"
             )
 
-        def shadow_spec(row: OccurrenceRow) -> RunSpec:
+        def shadow_spec(row: OccurrenceRow, private: bool) -> RunSpec:
             return dataclasses.replace(
-                spec(False), portable_config_id=f"{config_id} rehearsing {row.key}"
+                spec(private), portable_config_id=f"{config_id} rehearsing {row.key}"
             )
 
         copies = self.copies.setdefault(config_id, CopyParts(no_copy, no_copy))
@@ -213,10 +214,18 @@ WATCHED = dataclasses.replace(DEPS, observers=Observers(before_model=(shown,)))
 
 
 def rehearsal(
-    rollout: InMemoryRolloutLedger, events: Sequence[Event] = ()
+    rollout: InMemoryRolloutLedger,
+    events: Sequence[Event] = (),
+    row: OccurrenceRow | None = None,
 ) -> TurnParts | None | Failure:
     chooser = RunConfigs(rollout, Built(deps=WATCHED))
-    return asyncio.run(chooser.rehearsal(events, row_of()))
+    return asyncio.run(chooser.rehearsal(events, row or row_of()))
+
+
+def yours(*fields: str) -> OccurrenceRow:
+    """Give the row of a rehearsal you asked for, of the made-up job."""
+    row = row_of(*fields)
+    return dataclasses.replace(row, key=row.key + REHEARSAL_KEY_END)
 
 
 def test_a_rehearsal_takes_the_candidate_in_shadow_with_nobody_watching() -> None:
@@ -244,3 +253,27 @@ def test_a_rehearsal_already_open_carries_on_on_its_config() -> None:
 def test_a_failure_of_the_ledger_ends_a_rehearsal_s_turn() -> None:
     chooser = RunConfigs(Unreadable(), Built())
     assert asyncio.run(chooser.rehearsal((), row_of())) == GONE
+
+
+def test_a_rehearsal_you_asked_for_takes_the_active_config() -> None:
+    # The candidate in shadow is left to the rehearsals beside the jobs.
+    found = rehearsal(ledger(*in_shadow()), row=yours())
+    assert isinstance(found, TurnParts), found
+    assert found.spec.portable_config_id == f"{FIRST} rehearsing {yours().key}"
+    assert found.deps == dataclasses.replace(WATCHED, observers=Observers())
+    assert not found.spec.private
+
+
+def test_a_rehearsal_you_asked_for_needs_no_candidate() -> None:
+    found = rehearsal(ledger(override(FIRST, None)), row=yours())
+    assert isinstance(found, TurnParts), found
+    assert found.spec.portable_config_id == f"{FIRST} rehearsing {yours().key}"
+
+
+def test_a_rehearsal_of_a_private_job_is_private() -> None:
+    found = rehearsal(
+        ledger(override(FIRST, None)), row=yours("private = true", 'channel = "mac"')
+    )
+    assert isinstance(found, TurnParts), found
+    assert found.spec.private
+    assert found.deps == dataclasses.replace(PRIVATE_DEPS, observers=Observers())

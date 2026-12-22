@@ -1,7 +1,7 @@
 """The fold's record: what it holds for one session between two events."""
 
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 
 from lamplighter.core.mode_in_force import in_force
 from lamplighter.ports import Event, ToolCallPart, side_log_id
@@ -47,10 +47,28 @@ class SessionFold:
     session's first event: `started_mode` is the one `session_started`
     names, and `changed_mode` the newest `mode_changed`'s.
 
+    The side log's newest name, folder and move are kept the same way,
+    in `named`, `filed` and `moved_to`, so a session whose first event
+    comes after them, as one filed when it was started does, begins with
+    them.
+
     `run` is the session's newest run, open or ended, and `run_events` the
     events of it that its totals are summed from. `question` is the open
     question, and `reply` the model's newest reply, whose calls a question
     names.
+
+    `steps` holds each step of the newest reply by its call's place in the
+    reply, and `changed` each step of the session that made a change, by
+    its row in the action ledger, so an undo can mark it put back.
+
+    `undo` is the undo item of a saved plan whose undo has not ended.
+
+    `older_undoable` holds each run before the newest that can still be
+    undone, by its id, so an undo that puts its changes back can send it
+    again as one that cannot.
+
+    `waiting_press` is the event id the lane gives the press of an answer
+    that is saved and waits, while the open question waits on it.
     """
 
     session_id: records.SessionId
@@ -59,10 +77,24 @@ class SessionFold:
     session: records.Session | None = None
     started_mode: records.PermissionMode | None = None
     changed_mode: records.PermissionMode | None = None
+    named: str | None = None
+    filed: records.FolderId | None = None
+    moved_to: records.Place | None = None
     run: records.Run | None = None
     run_events: tuple[Event, ...] = ()
     question: records.Question | None = None
     reply: NewestReply | None = None
+    steps: Mapping[int, records.StepItem] = field(
+        default_factory=dict[int, records.StepItem]
+    )
+    changed: Mapping[int, records.StepItem] = field(
+        default_factory=dict[int, records.StepItem]
+    )
+    undo: records.UndoItem | None = None
+    older_undoable: Mapping[records.RunId, records.Run] = field(
+        default_factory=dict[records.RunId, records.Run]
+    )
+    waiting_press: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

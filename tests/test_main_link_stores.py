@@ -1,11 +1,13 @@
 """The stores main opens for the service tell the owner link of what they save."""
 
 import asyncio
+from collections.abc import Collection
 from pathlib import Path
 
 from lamplighter.adapters import FakeSecrets
 from lamplighter.app.link.signals import SignalParts
 from lamplighter.app.main import service_parts
+from lamplighter.app.model_keys import held_keys
 from lamplighter.app.service import ServiceStores
 from lamplighter.core.link import status_record
 from lamplighter.ports import Failure, NewEvent
@@ -34,7 +36,7 @@ def opened(folder: Path) -> ServiceStores:
     built = service_parts(
         config,
         place_of(config),
-        None,
+        held_keys(),
         FakeSecrets({}),
         None,
         None,
@@ -98,3 +100,50 @@ def test_a_message_the_inbox_takes_is_told_to_the_signal_hub(short_tmp: Path) ->
 
     asyncio.run(scene())
     assert heard == [records.WaitingSignal(messages=(message,))]
+
+
+def test_a_message_the_inbox_takes_moves_the_attention_list(short_tmp: Path) -> None:
+    # In safe mode each message kept is on the attention list.
+    stores = opened(short_tmp)
+    inbox = stores.stores.inbox
+    heard: list[records.Signal] = []
+
+    async def no_waiting() -> tuple[records.WaitingMessage, ...] | Failure:
+        return ()
+
+    async def status() -> records.Status | Failure:
+        return STATUS
+
+    async def marks(names: Collection[records.CollectionName]) -> dict[str, str]:
+        assert set(names) <= {"attention"}, names
+        pending = await inbox.pending()
+        assert not isinstance(pending, Failure), pending
+        return {"attention": f"a{len(pending)}"}
+
+    async def scene() -> None:
+        hub = stores.signals
+        parts = SignalParts(
+            status=status,
+            waiting=no_waiting,
+            ahead=dict,
+            collections=("attention",),
+            marks=marks,
+            running=no_running_work,
+            operation=no_operation,
+        )
+        running = asyncio.ensure_future(hub.run(parts))
+        try:
+            hub.join(hearing(heard), STATUS, (), {"attention": "a0"})
+            for _ in range(20):
+                await asyncio.sleep(0)
+            assert heard == []
+            await inbox.accept(inbound())
+            async with asyncio.timeout(WAIT_S):
+                while not heard:
+                    await asyncio.sleep(0)
+        finally:
+            running.cancel()
+            await asyncio.gather(running, return_exceptions=True)
+
+    asyncio.run(scene())
+    assert heard == [records.CollectionSignal(name="attention", rev="a1")]

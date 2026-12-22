@@ -4,11 +4,14 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from lamplighter.app.config_record import DraftReader, draft_now
 from lamplighter.app.link.feed import Feed
+from lamplighter.app.link.live_replies import LiveReply
 from lamplighter.app.link.long_work import LongWork
+from lamplighter.app.link.own_parts import OwnParts
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.signals import SignalHub
-from lamplighter.core import ReplyPlaces, auto_mode
+from lamplighter.core import ProofsNow, ReplyPlaces, auto_mode, no_key
 from lamplighter.ports import Clock, EventLog, Failure, Inbox, Outbox
 from lamplighter.ports.owner_records import (
     AttentionEntry,
@@ -17,6 +20,12 @@ from lamplighter.ports.owner_records import (
     Rev,
     Status,
 )
+
+
+async def _nothing_counted(key_id: str, at: str) -> Failure | None:
+    # Where no key can be anchored, no signature is ever taken to count.
+    del key_id, at
+    return None
 
 
 @dataclass(frozen=True)
@@ -40,6 +49,16 @@ class LinkContext:
     that registered one: a collection with none is named nowhere.
     `attention` holds the source of each kind of attention entry built so
     far. `operations` runs the long work acts start, and holds its rows.
+    `own` holds each capability's own parts, which its wire gave: a
+    handler finds its own with `own.get(<its parts' type>)`. `proofs`
+    gives what a strong yes is taken with now, and checks a signature.
+    `key_used(key_id, at)` counts one confirmation a key signed, under the
+    act lock; a link where no key can be anchored leaves both out.
+    `writing` gives, for each session whose model is writing a reply now,
+    what it has written so far; a link where no run is made, such as the
+    reader's, leaves it out. `draft` reads your draft from a settings
+    file: from its files at each call, except in one pass of the marks,
+    which reads each file once.
     """
 
     log: EventLog
@@ -58,6 +77,11 @@ class LinkContext:
         default_factory=dict[CollectionName, "MarkOf"]
     )
     attention: Sequence["AttentionSource"] = ()
+    own: OwnParts = field(default_factory=OwnParts)
+    proofs: Callable[[], ProofsNow] = no_key
+    key_used: Callable[[str, str], Awaitable[Failure | None]] = _nothing_counted
+    writing: Callable[[], Mapping[str, LiveReply]] = dict[str, LiveReply]
+    draft: DraftReader = draft_now
 
 
 # A collection's mark: a hash of what its reads show, worked out as it is

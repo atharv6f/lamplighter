@@ -4,7 +4,8 @@ Every function here is pure: the service reads the ledger, the inbox and
 the logs, and writes what these give.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 from typing import cast
 
 from lamplighter.core.event_types import (
@@ -14,16 +15,21 @@ from lamplighter.core.event_types import (
 )
 from lamplighter.core.job_runs import job_inbound
 from lamplighter.core.memory_tools import FORGET, REMEMBER
+from lamplighter.core.occurrence_facts import REHEARSAL_KEY_END, facts_of
+from lamplighter.core.policy import SHADOW_READ
 from lamplighter.core.progress_text import open_run_id
 from lamplighter.core.rollout_reads import met_a_wall, session_cost
 from lamplighter.core.run_view import RunReason
 from lamplighter.core.saved_facts import reply_failure
+from lamplighter.core.schedule import KEY_TIME
+from lamplighter.core.shadow_actions import wanted_actions
 from lamplighter.core.shadow_report import Rehearsal, RunEnd
 from lamplighter.ports import (
     RUN_END,
     SHADOW_CHANNEL,
     Event,
     Inbound,
+    JobsFile,
     OccurrenceRow,
     ToolEntry,
     shadow_session_id,
@@ -38,12 +44,46 @@ def shadow_inbound(row: OccurrenceRow, candidate: str) -> Inbound:
     so a second put after a kill is the same row, which the inbox keeps
     once.
     """
+    return _on_shadow_channel(row, shadow_session_id(candidate, row.key))
+
+
+def owner_rehearsal_inbound(row: OccurrenceRow) -> Inbound:
+    """Give the inbox row that starts a rehearsal you asked for, from its row.
+
+    It is the job's brief on the shadow channel, as a candidate's rehearsal
+    gets, for the session the row names. A second put after a kill is the
+    same row, which the inbox keeps once.
+    """
+    session_id = row.session_id
+    if session_id is None:
+        raise ValueError(f"the rehearsal {row.key} names no session")
+    return _on_shadow_channel(row, session_id)
+
+
+def rehearsal_row(
+    key: str, jobs: JobsFile | None, check_hashes: Mapping[str, str | None]
+) -> OccurrenceRow | None:
+    """Give the row a rehearsal you asked for is built from, from its key.
+
+    The row is never saved, so the worker builds it again from the jobs in
+    force and the hashes of their checks, at the instant the key names.
+    None when its job is no longer in force.
+    """
+    job_id, at = key.removesuffix(REHEARSAL_KEY_END).rsplit("@", 1)
+    job = next((one for one in jobs.jobs if one.id == job_id), None) if jobs else None
+    if jobs is None or job is None:
+        return None
+    instant = datetime.strptime(at, KEY_TIME).replace(tzinfo=UTC)
+    return facts_of(job, jobs, check_hashes, instant).rehearsed(instant)
+
+
+def _on_shadow_channel(row: OccurrenceRow, session_id: str) -> Inbound:
     # A rehearsal is never carried on in a copy, so its brief asks for none.
     brief = job_inbound(row, None)
     return Inbound(
         channel=SHADOW_CHANNEL,
         native_id=brief.native_id,
-        conversation=shadow_session_id(candidate, row.key),
+        conversation=session_id,
         sender=brief.sender,
         kind=brief.kind,
         text=brief.text,
@@ -127,3 +167,29 @@ def _end_of(events: Sequence[Event]) -> RunEnd | None:
         micro_dollars=session_cost(events),
         denied=met_a_wall(events),
     )
+
+
+def rehearsal_refused(events: Sequence[Event]) -> tuple[int, bool]:
+    """Give how many calls a rehearsal did not do, and if it read off this Mac.
+
+    The count is of every change and outward action the rehearsal skipped
+    or answered no to, and of every outward call held because all work is
+    kept on this Mac, which a rehearsal gives up at once. The second says a
+    call to read something off this Mac, such as a page or an account, was
+    skipped, so the rehearsal saw nothing of what the job reads there.
+    """
+    read_off = any(
+        event.type == TOOL_RESULT and event.payload.get("rule_id") == SHADOW_READ
+        for event in events
+    )
+    given_up = sum(
+        1
+        for event in events
+        if event.type == TOOL_RESULT and event.payload.get("harness") == "lapsed"
+    )
+    return len(wanted_actions(events)) + given_up, read_off
+
+
+def rehearsal_ended(events: Sequence[Event]) -> bool:
+    """Say whether a rehearsal's session has ended its run, from its log."""
+    return open_run_id(events) is None and any(e.type == RUN_END for e in events)

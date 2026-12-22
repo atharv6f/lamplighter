@@ -15,7 +15,8 @@
       "folders",
       "jobs",
       "models",
-      "audit"
+      "audit",
+      "safe_mode_messages"
     ],
     "limits": {
       "frame_bytes": 1048576,

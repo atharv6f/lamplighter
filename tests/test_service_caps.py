@@ -6,7 +6,7 @@ from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import ScriptedReply
-from lamplighter.core import TurnEnd, run_turn
+from lamplighter.core import Held, TurnEnd, day_caps, run_turn
 from lamplighter.core.day_tally import DailyCaps
 from lamplighter.ports import (
     Failure,
@@ -30,18 +30,18 @@ CURRENT_TIME = ToolCallPart(id="call_1", name="current_time", arguments={})
 WAIT = ToolCallPart(id="call_2", name="wait", arguments={"seconds": 1})
 ANSWER = "It is 07:35 UTC."
 SPEND_NOTICE = (
-    "Today's spend has reached the cap of $0.02 set in lamplighter.toml, so the run"
+    "Today's spend has reached the cap of $0.02 set in your settings, so the run"
     " stopped before its next model call. It resets at 00:00 UTC."
 )
 RUNS_NOTICE = (
-    "Today's runs have reached the cap of 1 set in lamplighter.toml, so this run"
+    "Today's runs have reached the cap of 1 set in your settings, so this run"
     " did not start. It resets at 00:00 UTC."
 )
 
 
 def capped_notice(text: str) -> str:
     """A cap's notice as it is sent: under it, the verdict of a check not run."""
-    return not_run_footed(text, "limit, daily_cap")
+    return not_run_footed(text, "the day's cap on use was reached")
 
 
 def two_tools_then_answer(request: ModelRequest) -> ScriptedReply:
@@ -67,7 +67,10 @@ class Capped:
         self.model = model
         self.loop: Loop = in_memory(model, self.clock)
         caps = DailyCaps(
-            self.loop.log, self.clock, dollars, runs, lambda: ZoneInfo("UTC")
+            self.loop.log,
+            self.clock,
+            Held(day_caps(dollars, runs)),
+            lambda: ZoneInfo("UTC"),
         )
         self.deps = replace(self.loop.deps, daily_cap=caps)
 

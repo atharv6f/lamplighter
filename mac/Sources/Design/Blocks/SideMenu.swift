@@ -7,8 +7,15 @@
 import SwiftUI
 import Words
 
+/// The least height of the side menu's chats: their heading and three rows.
+let sideMenuChatsLeastHeight: CGFloat = 148
+
+/// How tall the fade at the foot of the side menu's chats is.
+let sideMenuChatsFade: CGFloat = 18
+
 /// The side menu's frame: its five parts, top to bottom.
 public struct SideMenu<Brand: View, Top: View, Places: View, Chats: View, Foot: View>: View {
+    let shown: AnyHashable?
     let brand: Brand
     let top: Top
     let places: Places
@@ -16,14 +23,17 @@ public struct SideMenu<Brand: View, Top: View, Places: View, Chats: View, Foot: 
     let foot: Foot
 
     /// The menu, each part handed in. `chats` is the chats' heading and
-    /// their rows.
+    /// their rows. `shown` is the id of the row among the chats that is
+    /// kept on screen, the page the window has open, if it is one of them.
     public init(
+        shown: AnyHashable? = nil,
         @ViewBuilder brand: () -> Brand,
         @ViewBuilder top: () -> Top,
         @ViewBuilder places: () -> Places,
         @ViewBuilder chats: () -> Chats,
         @ViewBuilder foot: () -> Foot
     ) {
+        self.shown = shown
         self.brand = brand()
         self.top = top()
         self.places = places()
@@ -36,14 +46,42 @@ public struct SideMenu<Brand: View, Top: View, Places: View, Chats: View, Foot: 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             brand
-            VStack(alignment: .leading, spacing: 2) { top }.padding(.top, 14)
-            VStack(alignment: .leading, spacing: 2) { places }.padding(.top, 20)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 1) { chats }
+            VStack(alignment: .leading, spacing: Space.inControl) { top }.padding(
+                .top, Space.inCard)
+            VStack(alignment: .leading, spacing: Space.inControl) { places }.padding(
+                .top, Space.inCard)
+            ScrollViewReader { scroller in
+                ScrollView {
+                    // Room under the last row, so it can scroll clear of the fade.
+                    VStack(alignment: .leading, spacing: Space.inControl) { chats }
+                        .padding(.bottom, sideMenuChatsFade)
+                }
+                // The open chat's row is scrolled to, as little as it takes,
+                // so the owner sees where they are: an older chat's row is
+                // below the first rows a short window shows.
+                .task(id: shown) {
+                    guard let shown else { return }
+                    scroller.scrollTo(shown)
+                }
             }
             .scrollIndicators(.never)
-            .padding(.top, 28)
-            VStack(alignment: .leading, spacing: 2) { foot }.padding(.top, 20)
+            // A list cut by the foot fades out, so the cut reads as the
+            // list's edge rather than a row drawn wrong.
+            .mask {
+                VStack(spacing: 0) {
+                    Rectangle()
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: sideMenuChatsFade)
+                }
+            }
+            // A scroll view gives up all its height first, so in a short
+            // window the chats were squeezed to nothing, heading and all.
+            // This floor keeps them on screen, and the window, which takes
+            // its least size from its content, can be made no shorter.
+            .frame(minHeight: sideMenuChatsLeastHeight)
+            .padding(.top, Space.parts)
+            VStack(alignment: .leading, spacing: Space.inControl) { foot }.padding(
+                .top, Space.inCard)
         }
         .sideMenuFrame(top: 14)
     }
@@ -69,11 +107,12 @@ public struct SettingsMenu<Back: View, Pages: View>: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             back
-            VStack(alignment: .leading, spacing: 1) {
-                Phrase(heading, .sideHeading).padding(.horizontal, 12).padding(.bottom, 8)
+            VStack(alignment: .leading, spacing: Space.inControl) {
+                Phrase(heading, .sideHeading).padding(.horizontal, Space.blocks).padding(
+                    .bottom, Space.related)
                 pages
             }
-            .padding(.top, 28)
+            .padding(.top, Space.parts)
             Spacer(minLength: 0)
         }
         .sideMenuFrame(top: 18)
@@ -85,8 +124,8 @@ extension View {
     /// share.
     fileprivate func sideMenuFrame(top: CGFloat) -> some View {
         padding(.top, top)
-            .padding(.horizontal, 12)
-            .padding(.bottom, 14)
+            .padding(.horizontal, Space.blocks)
+            .padding(.bottom, Space.inCard)
             .frame(minWidth: 240, maxWidth: 280, maxHeight: .infinity, alignment: .top)
             .background(Palette.side)
             .overlay(alignment: .trailing) {
@@ -135,28 +174,28 @@ public struct SideBrand: View {
     /// the line as one, as the canvas labels the control.
     public var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
+            HStack(spacing: Space.blocks) {
                 Dot(lamp, size: .size10).frame(width: 16)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: Space.inControl) {
                     Text(verbatim: name.text).textStyle(.brand).foregroundStyle(Palette.ink)
                     Text(verbatim: line.text)
-                        .textStyle(.ui(.size12Half, line: .line18))
+                        .textStyle(.small)
                         .foregroundStyle(toneColour)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.top, 8)
-            .padding(.horizontal, 12)
-            .padding(.bottom, 10)
+            .padding(.top, Space.related)
+            .padding(.horizontal, Space.blocks)
+            .padding(.bottom, Space.blocks)
             .background(
-                RoundedRectangle(cornerRadius: Radius.r10).fill(isHere ? Palette.hover : .clear)
+                RoundedRectangle(cornerRadius: Radius.control).fill(isHere ? Palette.hover : .clear)
             )
-            .contentShape(RoundedRectangle(cornerRadius: Radius.r10))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.control))
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
+        .buttonStyle(.press(.card(radius: Radius.control)))
+        // The button's own label for VoiceOver: made a new element instead,
+        // the control lost its press for VoiceOver and Voice Control.
         .accessibilityLabel(Text(verbatim: "\(name.text). \(line.text)"))
-        .accessibilityAddTraits(.isButton)
     }
 
     private var toneColour: Color {
@@ -228,7 +267,7 @@ public struct SideItem<Label: View>: View {
     /// The row, as a plain button.
     public var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
+            HStack(spacing: Space.blocks) {
                 if let icon {
                     IconView(icon, size: .size16).foregroundStyle(
                         isHere ? Palette.ink : Palette.ink3)
@@ -240,21 +279,21 @@ public struct SideItem<Label: View>: View {
                 if let privateMark {
                     IconView(.lock, size: .size13)
                         .foregroundStyle(Palette.ink3)
-                        .padding(.trailing, 4)
+                        .padding(.trailing, Space.inControl)
                         .accessibilityElement()
                         .accessibilityLabel(Text(verbatim: privateMark.text))
                 }
                 SideMarkView(mark: mark)
             }
-            .padding(.vertical, level == .chatInFolder ? 6 : 8)
-            .padding(.leading, level == .chatInFolder ? 40 : 12)
-            .padding(.trailing, 12)
+            .padding(.vertical, level == .chatInFolder ? Space.inControl : Space.related)
+            .padding(.leading, level == .chatInFolder ? Space.parts : Space.blocks)
+            .padding(.trailing, Space.blocks)
             .background(
-                RoundedRectangle(cornerRadius: Radius.r10).fill(isHere ? Palette.hover : .clear)
+                RoundedRectangle(cornerRadius: Radius.control).fill(isHere ? Palette.hover : .clear)
             )
-            .contentShape(RoundedRectangle(cornerRadius: Radius.r10))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.control))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.card(radius: Radius.control)))
     }
 }
 
@@ -272,11 +311,11 @@ extension SideItem where Label == Phrase {
 }
 
 extension TextRole {
-    /// The words of a side row: medium while its page is open, and a step
+    /// The words of a side row: semibold while its page is open, and a step
     /// quieter for a chat or a folder than for a place.
     public static func sideItem(level: SideItemLevel, isHere: Bool) -> TextRole {
         TextRole(
-            .ui(.size14, isHere ? .medium : .regular, line: .line20),
+            isHere ? .body.semibold : .body,
             isHere || level == .place ? Palette.ink : Palette.ink2)
     }
 }
@@ -284,6 +323,7 @@ extension TextRole {
 /// The mark at a side row's right.
 private struct SideMarkView: View {
     let mark: SideMark
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColour
 
     var body: some View {
         switch mark {
@@ -297,20 +337,29 @@ private struct SideMarkView: View {
 
     private func countPill(_ count: AppWords, ground: Color, words: Color) -> some View {
         Text(verbatim: count.text)
-            .textStyle(.ui(.size12, .semibold, line: .line20))
+            .textStyle(.small.semibold)
             .foregroundStyle(words)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, Space.related)
             .frame(minWidth: 20)
-            .background(RoundedRectangle(cornerRadius: Radius.r10).fill(ground))
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(ground))
     }
 
+    /// The dot of a place where something asks. With the Mac's
+    /// Differentiate Without Color on, it is a diamond, so it is not told
+    /// apart by its colour alone.
     private func askingDot(_ said: AppWords, colour: Color) -> some View {
-        Circle()
-            .fill(colour)
-            .frame(width: 6, height: 6)
-            .padding(.trailing, 7)
-            .accessibilityElement()
-            .accessibilityLabel(Text(verbatim: said.text))
+        Group {
+            if withoutColour {
+                RoundedRectangle(cornerRadius: Radius.mark).fill(colour)
+                    .rotationEffect(.degrees(45)).scaleEffect(0.85)
+            } else {
+                Circle().fill(colour)
+            }
+        }
+        .frame(width: 6, height: 6)
+        .padding(.trailing, Space.related)
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: said.text))
     }
 }
 
@@ -333,9 +382,9 @@ public struct SideHeading<Trailing: View>: View {
             trailing
         }
         .frame(minHeight: 23)
-        .padding(.leading, 12)
-        .padding(.trailing, 8)
-        .padding(.bottom, 6)
+        .padding(.leading, Space.blocks)
+        .padding(.trailing, Space.related)
+        .padding(.bottom, Space.related)
     }
 }
 
@@ -350,6 +399,7 @@ public struct SideNote: View {
 
     /// The line, set in as far as the rows' words.
     public var body: some View {
-        Phrase(words, .sideNote).padding(.vertical, 2).padding(.horizontal, 12)
+        Phrase(words, .sideNote).padding(.vertical, Space.inControl).padding(
+            .horizontal, Space.blocks)
     }
 }

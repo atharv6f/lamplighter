@@ -315,6 +315,22 @@ def test_an_owner_written_is_read_back(tmp_path: Path) -> None:
     assert read_owner(tmp_path) == Owner(telegram_user_id=2**52, zone="America/Havana")
 
 
+def test_when_the_phone_was_paired_is_written_and_read_back(tmp_path: Path) -> None:
+    paired = Owner(telegram_user_id=5, phone_paired_at="2026-12-17T09:30:00.000Z")
+    write_owner(tmp_path, paired)
+    assert (
+        'paired_at = "2026-12-17T09:30:00.000Z"' in (tmp_path / OWNER_FILE).read_text()
+    )
+    assert read_owner(tmp_path) == paired
+
+
+def test_a_pairing_time_with_no_account_is_no_pairing(tmp_path: Path) -> None:
+    (tmp_path / OWNER_FILE).write_text(
+        'v = 2\n[phone]\npaired_at = "2026-12-17T09:30:00.000Z"\n'
+    )
+    assert read_owner(tmp_path) == Owner()
+
+
 def test_a_copy_left_by_a_kill_is_made_yours_alone_before_it_is_written(
     tmp_path: Path,
 ) -> None:
@@ -366,6 +382,8 @@ def test_a_file_of_the_first_version_is_read_with_the_defaults(tmp_path: Path) -
         Owner(default_mode="read_only"),
         Owner(zone="Asia/Kolkata", day_follows_zone=True),
         Owner(trace_port=7007),
+        Owner(keep_here=True, keep_here_since="2026-11-25T18:00:00.000Z"),
+        Owner(keep_here=True),
     ],
 )
 def test_settings_with_no_phone_or_no_zone_are_read_back(
@@ -401,9 +419,15 @@ def test_a_first_version_file_is_written_again_as_the_second(tmp_path: Path) -> 
         "v = 2\ntrace_port = 65536\n",
         "v = 2\ntrace_port = true\n",
         "v = 2\ntrace_port = '7007'\n",
+        "v = 2\nkeep_here = 'yes'\n",
+        "v = 2\nkeep_here_since = '2026-11-25T18:00:00.000Z'\n",
+        "v = 2\nkeep_here = true\nkeep_here_since = 'last night'\n",
+        "v = 2\nkeep_here = true\nkeep_here_since = 5\n",
         "v = 2\nphone = 5\n",
         "v = 2\n[phone]\ntelegram_user_id = 5\nzone = 'UTC'\n",
         "v = 2\n[phone]\ntelegram_user_id = 0\n",
+        "v = 2\n[phone]\ntelegram_user_id = 5\npaired_at = 'yesterday'\n",
+        "v = 2\n[phone]\ntelegram_user_id = 5\npaired_at = 2026-12-17T09:30:00Z\n",
         "v = 2\nzone = 'Mars/Olympus'\n",
         "v = 2\ndefault_mode = 'everything'\n",
         "v = 2\ndefault_mode = 1\n",

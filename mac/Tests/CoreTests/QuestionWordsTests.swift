@@ -8,7 +8,7 @@ import LinkRecords
 import Testing
 import TestKit
 
-private let london = DrawingZone(ownerZone: "Europe/London")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 private let madeUpText: Json = .object([
     "source": .string("harness"), "text": .string("made-up text"), "cut": .bool(false),
     "unseen": .array([]),
@@ -28,7 +28,7 @@ private func asked(_ fields: [String: Json]) -> Question {
         with: fields.merging(["expires_at": .string("2026-12-09T14:41:00Z")]) { given, _ in given })
 }
 
-@Test func anOutwardReadAsksForOnePressWithTheYesFirst() {
+@Test func anOutwardReadAsksForOnePress() {
     let words = askWords(
         for: asked(["action_class": .string("read"), "outward": .bool(true)]), in: london)
     #expect(
@@ -37,10 +37,9 @@ private func asked(_ fields: [String: Json]) -> Question {
             + " Nothing on your Mac changes, so one press is enough. No answer by 14:41 means no.")
     #expect(words.yes.text == "Allow once")
     #expect(words.no.text == "Don't allow")
-    #expect(words.yesFirst)
 }
 
-@Test func aPushThatCannotBeUndoneNeedsTheStrongerConfirmationWithTheNoFirst() {
+@Test func aPushThatCannotBeUndoneNeedsTheStrongerConfirmation() {
     let words = askWords(
         for: asked([
             "action_class": .string("irreversible"), "outward": .bool(true),
@@ -53,7 +52,6 @@ private func asked(_ fields: [String: Json]) -> Question {
             + " by 14:41 means no.")
     #expect(words.yes.text == "Push, with Touch ID")
     #expect(words.no.text == "Don't push")
-    #expect(!words.yesFirst)
 }
 
 @Test func eachKindOfQuestionHasTheCanvasAnswers() {
@@ -89,7 +87,7 @@ private func asked(_ fields: [String: Json]) -> Question {
     #expect(words.yes.text == "Allow, with Touch ID")
     #expect(
         words.sentence.text
-            == "This lets Lamplighter do more than it could, so this yes needs the stronger"
+            == "This changes what Lamplighter may do from now on, so this yes needs the stronger"
             + " confirmation. No answer by 14:41 means no.")
 }
 

@@ -1,11 +1,11 @@
-"""The fold's cases for a session: its start, its mode, outside text, and waiting."""
+"""The fold's cases for a session: start, mode, outside text, a hold, waiting."""
 
 from dataclasses import replace
 
 import pytest
 
 from lamplighter.core import harness_texts
-from lamplighter.core.event_types import TOOL_RESULT
+from lamplighter.core.event_types import OUTWARD_HELD, TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.link import (
     Folded,
     Outside,
@@ -22,15 +22,17 @@ from lamplighter.core.link.project_session import (
 )
 from lamplighter.core.link.session_fold import session_mode
 from lamplighter.ports import (
+    RUN_END,
     USER_MESSAGE,
     Inbound,
     PullAsk,
     Sender,
     SubRunOrigin,
+    ToolCallPart,
     WorkspaceAsk,
     owner_records,
 )
-from lamplighter.ports.json_value import JsonValue
+from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import (
     ItemChange,
     JobName,
@@ -38,6 +40,7 @@ from lamplighter.ports.owner_records import (
     SessionChange,
 )
 from tests.link.made_events import SESSION, Log, at
+from tests.store_samples import PHOTO
 
 PARENT = "p" * 64
 NOTHING_OUTSIDE = Outside()
@@ -259,6 +262,58 @@ def test_outside_text_in_a_change_of_the_session_sends_one_session() -> None:
     assert sessions[0].session.read_outside
 
 
+def _held_run(log: Log) -> Folded:
+    # A run whose one call, a page read, waits while work is kept here.
+    state = _start(log, channel="mac").fold
+    for event in (log.run(), log.message("Read the page."), log.asked_model()):
+        state = fold(state, event).fold
+    state = fold(state, log.replied(_PAGE_READ)).fold
+    hold: JsonObject = {
+        "reply_seq": 5,
+        "call_index": 0,
+        "call_id": "call-1",
+        "tool": "web_fetch",
+        "target": "https://example.org",
+    }
+    return fold(state, log.in_run(OUTWARD_HELD, hold))
+
+
+_PAGE_READ = ToolCallPart(
+    id="call-1", name="web_fetch", arguments={"url": "https://example.org"}
+)
+
+
+def test_a_held_call_is_said_on_its_session_with_what_it_wants() -> None:
+    log = Log()
+    held = _held_run(log)
+    session = _session(held)
+    assert session.held is not None
+    assert (session.held.session, session.held.since) == (SESSION, at(6))
+    assert (session.held.wants.text, session.held.wants.source) == (
+        "web_fetch https://example.org",
+        "model",
+    )
+    assert (session.held.job, session.held.lapses_at) == (None, None)
+    assert SessionChange(session=session) in held.changes
+
+
+@pytest.mark.parametrize("next_type", [TOOL_INTENT, TOOL_RESULT, RUN_END])
+def test_the_run_s_next_event_takes_the_hold_off(next_type: str) -> None:
+    log = Log()
+    held = _held_run(log)
+    moved = fold(held.fold, log.in_run(next_type, {}))
+    session = _session(moved)
+    assert session.held is None
+    assert moved.changes.count(SessionChange(session=session)) == 1
+
+
+def test_a_session_with_no_hold_is_not_sent_again_for_each_event() -> None:
+    log = Log()
+    state = _start(log, channel="mac").fold
+    folded = fold(fold(state, log.run()).fold, log.asked_model())
+    assert not any(isinstance(change, SessionChange) for change in folded.changes)
+
+
 def _row(**more: object) -> Inbound:
     row = Inbound(
         channel="telegram",
@@ -291,7 +346,7 @@ def test_a_waiting_session_is_built_from_its_row() -> None:
     )
     assert (session.private, session.mode) == (True, "ask")
     assert (session.started_at, session.last_at) == (at(6), at(6))
-    assert session.first_words == first_words("Find the made-up invoice", False)
+    assert session.first_words == first_words("Find the made-up invoice", False, ())
     assert (session.run, session.question, session.parent) == (None, None, None)
 
 
@@ -333,13 +388,19 @@ def test_a_waiting_helper_row_names_its_parent_and_takes_the_place_given() -> No
 
 
 def test_the_first_words_are_marked_and_cut() -> None:
-    short = first_words("hello\tthere", False)
+    short = first_words("hello\tthere", False, ())
     assert (short.text, short.source, short.cut) == ("hello\tthere", "you", False)
     assert [u.start for u in short.unseen] == [5]
-    long = first_words("x" * (FIRST_WORDS + 1), True)
+    long = first_words("x" * (FIRST_WORDS + 1), True, (PHOTO,))
     assert (len(long.text), long.source, long.cut) == (FIRST_WORDS, "outside", True)
-    exact = first_words("x" * FIRST_WORDS, False)
+    exact = first_words("x" * FIRST_WORDS, False, ())
     assert not exact.cut
+
+
+def test_a_chat_that_starts_with_images_alone_is_named_by_their_count() -> None:
+    one, two = (first_words(" ", False, (PHOTO,) * count) for count in (1, 2))
+    assert (one.text, one.source) == ("Image", "harness")
+    assert two.text == "2 images"
 
 
 def test_a_tainted_tool_result_is_outside_text_by_the_workers_rule() -> None:

@@ -18,7 +18,7 @@ public struct ProgressBar<Trailing: View>: View {
 
     /// The track and its fill, then the control.
     public var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Space.inCard) {
             Capsule()
                 .fill(Palette.line2)
                 .frame(height: 6)

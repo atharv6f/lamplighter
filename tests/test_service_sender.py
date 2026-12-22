@@ -40,7 +40,9 @@ from tests.loop_kit import MAX_RECORD_BYTES
 PHONE = Capabilities(buttons=True, edits=True, leaves_mac=True)
 SCREEN = Capabilities(buttons=False, edits=False, leaves_mac=False)
 TG = "sess-telegram"
-TERM = "sess-terminal"
+# A made-up channel the service pushes to, besides the phone.
+SCREEN_CHANNEL = "screen"
+SCREEN_CHAT = "sess-screen"
 
 
 @dataclass
@@ -153,7 +155,7 @@ async def _nothing() -> AsyncGenerator[Inbound]:
 def world() -> World:
     made = World()
     made.started(TG, "telegram")
-    made.started(TERM, "terminal")
+    made.started(SCREEN_CHAT, SCREEN_CHANNEL)
     return made
 
 
@@ -161,7 +163,7 @@ def test_each_sessions_messages_go_to_its_own_channel_oldest_first(
     world: World,
 ) -> None:
     world.enqueue(TG, "one")
-    world.enqueue(TERM, "two")
+    world.enqueue(SCREEN_CHAT, "two")
     world.enqueue(TG, "three")
     world.round()
     assert world.phone.texts() == ["one", "three"]
@@ -171,10 +173,10 @@ def test_each_sessions_messages_go_to_its_own_channel_oldest_first(
     assert world.sender.sent_here(oid(TG, "one"))
 
 
-def test_a_terminal_session_with_nothing_attached_waits_in_the_outbox() -> None:
+def test_a_session_whose_channel_has_nothing_attached_waits_in_the_outbox() -> None:
     world = World(screen=None)
-    world.started(TERM, "terminal")
-    world.enqueue(TERM, "two")
+    world.started(SCREEN_CHAT, SCREEN_CHANNEL)
+    world.enqueue(SCREEN_CHAT, "two")
     world.round()
     assert world.due() == ["two"]
     world.screen = Shown(SCREEN)
@@ -192,7 +194,7 @@ def test_a_failed_send_holds_the_rest_of_its_session_and_no_other(world: World) 
     world.phone.answers.append(failed("unavailable"))
     world.enqueue(TG, "one")
     world.enqueue(TG, "two")
-    world.enqueue(TERM, "three")
+    world.enqueue(SCREEN_CHAT, "three")
     world.round()
     assert world.phone.texts() == []
     assert world.screen is not None and world.screen.texts() == ["three"]
@@ -245,7 +247,7 @@ def test_a_channel_that_refuses_the_bot_is_stopped_until_the_service_starts_agai
 ) -> None:
     world.phone.answers.append(failed(kind))
     world.enqueue(TG, "one")
-    world.enqueue(TERM, "two")
+    world.enqueue(SCREEN_CHAT, "two")
     world.round()
     world.clock.seconds += 3_600
     world.round()
@@ -273,7 +275,7 @@ def test_a_private_sessions_message_never_leaves_the_mac(
 
 
 def test_a_private_sessions_message_reaches_a_channel_on_the_mac(world: World) -> None:
-    world.started("sess-private", "terminal", private=True)
+    world.started("sess-private", SCREEN_CHANNEL, private=True)
     world.enqueue("sess-private", "mine")
     world.round()
     assert world.screen is not None and world.screen.texts() == ["mine"]
@@ -312,6 +314,17 @@ def test_a_question_this_process_sent_is_not_shown_again(world: World) -> None:
     assert run(world.outbox.enqueue(out)) is None
     world.round()
     assert run(world.sender.show_again(out)) is None
+    assert [shown.maybe_duplicate for shown in world.phone.sent] == [False]
+
+
+def test_a_question_not_yet_sent_is_left_to_the_round_and_shown_once(
+    world: World,
+) -> None:
+    out = question(TG)
+    assert run(world.outbox.enqueue(out)) is None
+    assert run(world.sender.show_again(out)) is None
+    assert world.phone.sent == []
+    world.round()
     assert [shown.maybe_duplicate for shown in world.phone.sent] == [False]
 
 
@@ -428,8 +441,12 @@ async def a_client_shows(world: World, out_id: str) -> None:
     assert await world.outbox.mark_sent(out_id, receipt) is None
 
 
-def test_a_reply_on_the_mac_waits_for_a_client_s_receipt(world: World) -> None:
-    world.started(APP, "mac")
+# A terminal chat's session is shown on the Mac by the owner link too.
+@pytest.mark.parametrize("channel", ["mac", "terminal"])
+def test_a_reply_on_the_mac_waits_for_a_client_s_receipt(
+    world: World, channel: str
+) -> None:
+    world.started(APP, channel)
     reply = world.enqueue(APP, "one")
     world.round()
     assert row_of(world, reply).state == "pending"

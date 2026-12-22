@@ -217,6 +217,25 @@
    "made-up text"
   ],
   "cost": 7,
+  "first_calls": [
+   "made-up text"
+  ],
+  "first_reply": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "reply": {
    "cut": true,
    "source": "outside",
@@ -1046,6 +1065,26 @@
     }
    },
    "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "id": "made-up SessionId",
    "job": {
     "job": "made-up JobId",
@@ -1055,6 +1094,7 @@
    "last_at": "2026-12-09T22:15:04Z",
    "mode": "auto",
    "name": "made-up text",
+   "newest_pos": 7,
    "parent": "made-up SessionId",
    "private": true,
    "question": "made-up QuestionId",
@@ -1097,6 +1137,26 @@
     }
    },
    "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "id": "made-up SessionId",
    "job": {
     "job": "made-up JobId",
@@ -1106,6 +1166,7 @@
    "last_at": "2026-12-09T22:15:04Z",
    "mode": "auto",
    "name": "made-up text",
+   "newest_pos": 7,
    "parent": "made-up SessionId",
    "private": true,
    "question": "made-up QuestionId",
@@ -1147,6 +1208,26 @@
     }
    },
    "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "id": "made-up SessionId",
    "job": {
     "job": "made-up JobId",
@@ -1156,6 +1237,7 @@
    "last_at": "2026-12-09T22:15:04Z",
    "mode": "auto",
    "name": "made-up text",
+   "newest_pos": 7,
    "parent": "made-up SessionId",
    "private": true,
    "question": "made-up QuestionId",
@@ -2108,6 +2190,25 @@
    }
   }
  },
+ "ImageAddParams": {
+  "base64": "made-up text",
+  "offset": 7,
+  "size": 7,
+  "upload": "made-up text"
+ },
+ "ImageAddReturns": {
+  "at_pos": 7,
+  "image": {
+   "blob": {
+    "bytes": 7,
+    "id": "made-up text"
+   },
+   "height": 7,
+   "media_type": "made-up text",
+   "width": 7
+  },
+  "received": 7
+ },
  "ImprovementGetParams": {},
  "ImprovementGetReturns": {
   "active": "made-up ConfigId",
@@ -2227,6 +2328,17 @@
   "item": {
    "at": "2026-12-09T22:15:04Z",
    "id": "made-up ItemId",
+   "images": [
+    {
+     "blob": {
+      "bytes": 7,
+      "id": "made-up text"
+     },
+     "height": 7,
+     "media_type": "made-up text",
+     "width": 7
+    }
+   ],
    "kept": true,
    "kind": "message",
    "run": "made-up RunId",
@@ -3868,9 +3980,29 @@
    "state": "cancelled"
   }
  },
+ "MessageImage": {
+  "blob": {
+   "bytes": 7,
+   "id": "made-up text"
+  },
+  "height": 7,
+  "media_type": "made-up text",
+  "width": 7
+ },
  "MessageItem": {
   "at": "2026-12-09T22:15:04Z",
   "id": "made-up ItemId",
+  "images": [
+   {
+    "blob": {
+     "bytes": 7,
+     "id": "made-up text"
+    },
+    "height": 7,
+    "media_type": "made-up text",
+    "width": 7
+   }
+  ],
   "kept": true,
   "kind": "message",
   "run": "made-up RunId",
@@ -3896,7 +4028,9 @@
  },
  "Model": {
   "down_since": "2026-12-09T22:15:04Z",
+  "images": true,
   "key_set": true,
+  "label": "made-up text",
   "name": "made-up text",
   "on_this_mac": true,
   "priced": true,
@@ -4032,7 +4166,9 @@
   "models": [
    {
     "down_since": "2026-12-09T22:15:04Z",
+    "images": true,
     "key_set": true,
+    "label": "made-up text",
     "name": "made-up text",
     "on_this_mac": true,
     "priced": true,
@@ -4750,6 +4886,7 @@
    "rehearsal": true
   },
   "kind": "question",
+  "label": "made-up text",
   "level": "strong",
   "outward": true,
   "parent": "made-up SessionId",
@@ -4910,6 +5047,22 @@
     "id": "made-up text"
    }
   },
+  "target": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "tool": "made-up text",
   "why_strong": "adds_power"
  },
@@ -4988,6 +5141,7 @@
     "rehearsal": true
    },
    "kind": "question",
+   "label": "made-up text",
    "level": "strong",
    "outward": true,
    "parent": "made-up SessionId",
@@ -5120,6 +5274,22 @@
      "id": "made-up text"
     }
    },
+   "target": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
    "tool": "made-up text",
    "why_strong": "adds_power"
   }
@@ -5189,6 +5359,7 @@
      "rehearsal": true
     },
     "kind": "question",
+    "label": "made-up text",
     "level": "strong",
     "outward": true,
     "parent": "made-up SessionId",
@@ -5268,6 +5439,16 @@
     "sign": "made-up text",
     "step": "made-up ItemId",
     "summary": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "target": {
      "cut": true,
      "source": "outside",
      "text": "made-up text",
@@ -5717,6 +5898,22 @@
  },
  "ReplyItem": {
   "at": "2026-12-09T22:15:04Z",
+  "footer": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "held": true,
   "id": "made-up ItemId",
   "kind": "reply",
@@ -7137,6 +7334,32 @@
    }
   },
   "folder": "made-up FolderId",
+  "held": {
+   "job": {
+    "job": "made-up JobId",
+    "private": true,
+    "rehearsal": true
+   },
+   "lapses_at": "2026-12-09T22:15:04Z",
+   "session": "made-up SessionId",
+   "since": "2026-12-09T22:15:04Z",
+   "wants": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   }
+  },
   "id": "made-up SessionId",
   "job": {
    "job": "made-up JobId",
@@ -7146,6 +7369,7 @@
   "last_at": "2026-12-09T22:15:04Z",
   "mode": "auto",
   "name": "made-up text",
+  "newest_pos": 7,
   "parent": "made-up SessionId",
   "private": true,
   "question": "made-up QuestionId",
@@ -7178,6 +7402,26 @@
     }
    },
    "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "id": "made-up SessionId",
    "job": {
     "job": "made-up JobId",
@@ -7187,6 +7431,7 @@
    "last_at": "2026-12-09T22:15:04Z",
    "mode": "auto",
    "name": "made-up text",
+   "newest_pos": 7,
    "parent": "made-up SessionId",
    "private": true,
    "question": "made-up QuestionId",
@@ -7255,6 +7500,26 @@
     }
    },
    "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "id": "made-up SessionId",
    "job": {
     "job": "made-up JobId",
@@ -7264,6 +7529,7 @@
    "last_at": "2026-12-09T22:15:04Z",
    "mode": "auto",
    "name": "made-up text",
+   "newest_pos": 7,
    "parent": "made-up SessionId",
    "private": true,
    "question": "made-up QuestionId",
@@ -7301,6 +7567,22 @@
      }
     },
     "folder": "made-up FolderId",
+    "held": {
+     "job": {
+      "job": "made-up JobId",
+      "private": true,
+      "rehearsal": true
+     },
+     "lapses_at": "2026-12-09T22:15:04Z",
+     "session": "made-up SessionId",
+     "since": "2026-12-09T22:15:04Z",
+     "wants": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
     "id": "made-up SessionId",
     "job": {
      "job": "made-up JobId",
@@ -7310,6 +7592,7 @@
     "last_at": "2026-12-09T22:15:04Z",
     "mode": "auto",
     "name": "made-up text",
+    "newest_pos": 7,
     "parent": "made-up SessionId",
     "private": true,
     "question": "made-up QuestionId",
@@ -7348,6 +7631,26 @@
     }
    },
    "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "id": "made-up SessionId",
    "job": {
     "job": "made-up JobId",
@@ -7357,6 +7660,7 @@
    "last_at": "2026-12-09T22:15:04Z",
    "mode": "auto",
    "name": "made-up text",
+   "newest_pos": 7,
    "parent": "made-up SessionId",
    "private": true,
    "question": "made-up QuestionId",
@@ -7377,6 +7681,9 @@
   "at_pos": 7
  },
  "SessionSendParams": {
+  "images": [
+   "made-up text"
+  ],
   "session": "made-up SessionId",
   "skill": "made-up SkillName",
   "text": "made-up text"
@@ -7411,6 +7718,26 @@
     }
    },
    "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "id": "made-up SessionId",
    "job": {
     "job": "made-up JobId",
@@ -7420,6 +7747,7 @@
    "last_at": "2026-12-09T22:15:04Z",
    "mode": "auto",
    "name": "made-up text",
+   "newest_pos": 7,
    "parent": "made-up SessionId",
    "private": true,
    "question": "made-up QuestionId",
@@ -7434,6 +7762,9 @@
  },
  "SessionStartParams": {
   "folder": "made-up FolderId",
+  "images": [
+   "made-up text"
+  ],
   "mode": "auto",
   "private": true,
   "skill": "made-up SkillName",
@@ -7462,6 +7793,26 @@
     }
    },
    "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "id": "made-up SessionId",
    "job": {
     "job": "made-up JobId",
@@ -7471,6 +7822,7 @@
    "last_at": "2026-12-09T22:15:04Z",
    "mode": "auto",
    "name": "made-up text",
+   "newest_pos": 7,
    "parent": "made-up SessionId",
    "private": true,
    "question": "made-up QuestionId",
@@ -7511,6 +7863,17 @@
    {
     "at": "2026-12-09T22:15:04Z",
     "id": "made-up ItemId",
+    "images": [
+     {
+      "blob": {
+       "bytes": 7,
+       "id": "made-up text"
+      },
+      "height": 7,
+      "media_type": "made-up text",
+      "width": 7
+     }
+    ],
     "kept": true,
     "kind": "message",
     "run": "made-up RunId",
@@ -7613,6 +7976,7 @@
     "message": {
      "at": "2026-12-09T22:15:04Z",
      "id": "made-up ItemId",
+     "images": [],
      "kept": true,
      "kind": "message",
      "run": "made-up RunId",
@@ -7635,6 +7999,15 @@
       "unseen": []
      },
      "folder": "made-up FolderId",
+     "held": {
+      "since": "2026-12-09T22:15:04Z",
+      "wants": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     },
      "id": "made-up SessionId",
      "job": {
       "job": "made-up JobId",
@@ -7644,6 +8017,7 @@
      "last_at": "2026-12-09T22:15:04Z",
      "mode": "auto",
      "name": "made-up text",
+     "newest_pos": 7,
      "parent": "made-up SessionId",
      "private": true,
      "question": "made-up QuestionId",
@@ -8461,6 +8835,26 @@
     "effect": 7,
     "heading": "cannot_undo",
     "makes_up": true,
+    "makes_up_by": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "makes_up_note": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "paths": [
      {
       "path": "made-up text"
@@ -8524,6 +8918,38 @@
   "effect": 7,
   "heading": "cannot_undo",
   "makes_up": true,
+  "makes_up_by": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "makes_up_note": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "paths": [
    {
     "after": {
@@ -8598,6 +9024,26 @@
     "effect": 7,
     "heading": "cannot_undo",
     "makes_up": true,
+    "makes_up_by": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "makes_up_note": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "paths": [
      {
       "path": "made-up text"
@@ -8635,6 +9081,7 @@
   "and_later": true,
   "effect": 7,
   "run": "made-up RunId",
+  "run_number": 7,
   "session": "made-up SessionId"
  },
  "UndoPlanReturns": {
@@ -8651,6 +9098,18 @@
      "effect": 7,
      "heading": "cannot_undo",
      "makes_up": true,
+     "makes_up_by": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "makes_up_note": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
      "paths": [],
      "reason": {
       "cut": true,
@@ -8769,6 +9228,17 @@
   "message": {
    "at": "2026-12-09T22:15:04Z",
    "id": "made-up ItemId",
+   "images": [
+    {
+     "blob": {
+      "bytes": 7,
+      "id": "made-up text"
+     },
+     "height": 7,
+     "media_type": "made-up text",
+     "width": 7
+    }
+   ],
    "kept": true,
    "kind": "message",
    "run": "made-up RunId",
@@ -8811,6 +9281,26 @@
     }
    },
    "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "id": "made-up SessionId",
    "job": {
     "job": "made-up JobId",
@@ -8820,6 +9310,7 @@
    "last_at": "2026-12-09T22:15:04Z",
    "mode": "auto",
    "name": "made-up text",
+   "newest_pos": 7,
    "parent": "made-up SessionId",
    "private": true,
    "question": "made-up QuestionId",
@@ -8839,6 +9330,7 @@
     "message": {
      "at": "2026-12-09T22:15:04Z",
      "id": "made-up ItemId",
+     "images": [],
      "kept": true,
      "kind": "message",
      "run": "made-up RunId",
@@ -8861,6 +9353,15 @@
       "unseen": []
      },
      "folder": "made-up FolderId",
+     "held": {
+      "since": "2026-12-09T22:15:04Z",
+      "wants": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     },
      "id": "made-up SessionId",
      "job": {
       "job": "made-up JobId",
@@ -8870,6 +9371,7 @@
      "last_at": "2026-12-09T22:15:04Z",
      "mode": "auto",
      "name": "made-up text",
+     "newest_pos": 7,
      "parent": "made-up SessionId",
      "private": true,
      "question": "made-up QuestionId",
@@ -8901,6 +9403,15 @@
       "unseen": []
      },
      "folder": "made-up FolderId",
+     "held": {
+      "since": "2026-12-09T22:15:04Z",
+      "wants": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     },
      "id": "made-up SessionId",
      "job": {
       "job": "made-up JobId",
@@ -8910,6 +9421,7 @@
      "last_at": "2026-12-09T22:15:04Z",
      "mode": "auto",
      "name": "made-up text",
+     "newest_pos": 7,
      "parent": "made-up SessionId",
      "private": true,
      "question": "made-up QuestionId",
@@ -9013,6 +9525,7 @@
      "rehearsal": true
     },
     "kind": "question",
+    "label": "made-up text",
     "level": "strong",
     "outward": true,
     "parent": "made-up SessionId",
@@ -9092,6 +9605,16 @@
     "sign": "made-up text",
     "step": "made-up ItemId",
     "summary": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "target": {
      "cut": true,
      "source": "outside",
      "text": "made-up text",
@@ -9211,6 +9734,7 @@
     "message": {
      "at": "2026-12-09T22:15:04Z",
      "id": "made-up ItemId",
+     "images": [],
      "kept": true,
      "kind": "message",
      "run": "made-up RunId",
@@ -9233,6 +9757,15 @@
       "unseen": []
      },
      "folder": "made-up FolderId",
+     "held": {
+      "since": "2026-12-09T22:15:04Z",
+      "wants": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     },
      "id": "made-up SessionId",
      "job": {
       "job": "made-up JobId",
@@ -9242,6 +9775,7 @@
      "last_at": "2026-12-09T22:15:04Z",
      "mode": "auto",
      "name": "made-up text",
+     "newest_pos": 7,
      "parent": "made-up SessionId",
      "private": true,
      "question": "made-up QuestionId",
@@ -9350,5 +9884,27 @@
   "session": "made-up SessionId",
   "since": "2026-12-09T22:15:04Z",
   "step": 7
+ },
+ "WritingSignal": {
+  "kind": "writing",
+  "run": "made-up RunId",
+  "session": "made-up SessionId",
+  "step": 7,
+  "text": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
  }
 }

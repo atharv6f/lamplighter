@@ -87,14 +87,17 @@ NEXT_XCODE = (
 )
 
 # What the test of the two sides of the owner link runs: the service's
-# socket server and the fake it serves, the app's link client and socket,
-# the contract and both sides' records, and how CI and make set it up.
-# A change to the Python pins alone waits for the push to `main`, which
-# runs every job: GitHub's Macs are few.
+# socket server and the fake it serves, the kit that builds the whole
+# service for it, the app's link client and socket, the contract and both
+# sides' records, and how CI and make set it up. A change to the Python
+# pins, or to the service behind its link, waits for the push to `main`,
+# which runs every job: GitHub's Macs are few.
 LINK = (
     "tests/owner_link/",
     "tests/fake_clock.py",
-    "src/lamplighter/adapters/socket_terminal.py",
+    "tests/service_kit.py",
+    "tests/waiting_clock.py",
+    "src/lamplighter/adapters/owner_socket_server.py",
     "src/lamplighter/core/link/",
     "src/lamplighter/ports/owner_",
     "contract/",

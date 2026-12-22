@@ -14,6 +14,10 @@ public enum Route: Sendable, Hashable {
     // Chats.
     case search
     case chat(SessionId)
+    /// A stretch of a chat read around one of its items, as a search hit
+    /// opens it, with the word the search found in that item, which the
+    /// page marks and brings into view.
+    case chatAround(SessionId, ItemId, word: String? = nil)
     case runStep(SessionId, RunId, ItemId)
     case runChanges(SessionId, RunId)
     case runDetails(SessionId, RunId)
@@ -33,6 +37,8 @@ public enum Route: Sendable, Hashable {
     case jobCheck(JobId)
     case jobRehearse(JobId)
     /// The form for a new job, or for the draft named, to review it again.
+    /// A draft a chat proposes is a question, not kept as a draft, so its
+    /// name opens the form filled in from it.
     case jobForm(draft: String?)
     // Memory and connections.
     case memory
@@ -62,6 +68,9 @@ public enum Route: Sendable, Hashable {
     case settings(SettingsPage)
     // Developer.
     case developer
+    /// The developer's place, brought to its trial copy's row, as the
+    /// settings' trial copy row opens it. Its page is the developer's.
+    case developerTrial
     case recordSent(RunId)
     /// Two runs side by side; with none named, the page lets the owner pick.
     case recordCompare(first: RunId?, second: RunId?)
@@ -81,16 +90,21 @@ public enum SetUpPage: String, Sendable, Hashable, CaseIterable {
 
 /// A page of the settings.
 public enum SettingsPage: Sendable, Hashable, CaseIterable {
-    case general, models, modelTest, permissions, ruleTry, usage, limits, privacy
+    case general, models, modelTest, permissions
+    /// The page that tries a rule before it is added: with the rule, or with
+    /// none when it was opened some other way.
+    case ruleTry(SettingsRuleTried?)
+    case usage, limits, privacy
     case privacyLeft, protections, signedConfirmation, secrets
     /// The form that saves a secret: for the one named, whose saved value it
     /// replaces, or with none picked yet.
     case secretAdd(name: String?)
     case phone, developer
 
-    /// Every page, the secret's form with none picked.
+    /// Every page, the secret's form with none picked and the rule's trial
+    /// with no rule.
     public static let allCases: [SettingsPage] = [
-        .general, .models, .modelTest, .permissions, .ruleTry, .usage, .limits, .privacy,
+        .general, .models, .modelTest, .permissions, .ruleTry(nil), .usage, .limits, .privacy,
         .privacyLeft, .protections, .signedConfirmation, .secrets, .secretAdd(name: nil), .phone,
         .developer,
     ]
@@ -99,7 +113,7 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
 /// A route without what it shows, as the lines and the gate name it.
 public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case home, menuBar, setUp
-    case search, chat, runStep, runChanges, runDetails, undoPlan, folder, leaveSafeMode
+    case search, chat, chatAround, runStep, runChanges, runDetails, undoPlan, folder, leaveSafeMode
     case activity, activityMissed, questionHistory, audit
     case jobs, jobsDay, job, jobEdit, jobCheck, jobRehearse, jobForm
     case memory, memoryFact, memoryTest, connections, connector, sites, repos, repoForm, copies
@@ -150,6 +164,7 @@ extension Route {
         case .setUp: .setUp
         case .search: .search
         case .chat: .chat
+        case .chatAround: .chatAround
         case .runStep: .runStep
         case .runChanges: .runChanges
         case .runDetails: .runDetails
@@ -188,7 +203,7 @@ extension Route {
         case .notices: .notices
         case .keepHere: .keepHere
         case .settings(let page): page.routeName
-        case .developer: .developer
+        case .developer, .developerTrial: .developer
         case .recordSent: .recordSent
         case .recordCompare: .recordCompare
         case .rerun: .rerun

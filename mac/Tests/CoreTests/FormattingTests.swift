@@ -40,10 +40,15 @@ private func blocks(_ text: String) -> [TextBlock]? {
     #expect(
         blocks("Run:\n```swift\n# not a heading\n  - not a list\n```\nAfter") == [
             .paragraph([plain("Run:")]),
-            .code([[.shown("# not a heading")], [.shown("  - not a list")]]),
+            .code(
+                CodeBlock(
+                    language: "Swift",
+                    lines: [[.shown("# not a heading")], [.shown("  - not a list")]])),
             .paragraph([plain("After")]),
         ])
-    #expect(blocks("~~~\nopen to the end") == [.code([[.shown("open to the end")]])])
+    #expect(
+        blocks("~~~\nopen to the end")
+            == [.code(CodeBlock(language: nil, lines: [[.shown("open to the end")]]))])
 }
 
 @Test func listsAreReadToThreeLevels() {
@@ -122,4 +127,18 @@ private func blocks(_ text: String) -> [TextBlock]? {
     let longest = String(repeating: "a", count: Limits.formattedCharacters)
     #expect(blocks(longest) != nil)
     #expect(blocks(longest + "b") == nil)
+}
+
+@Test func aReplyMarkedAsTheServiceMarksItKeepsItsParagraphs() {
+    // The service marks every line feed as unseen. Read as names, the reply
+    // would be one paragraph.
+    let text = "Made-up output:\nhello\n\nmade-up end"
+    let lineFeeds = text.unicodeScalars.enumerated().compactMap { place, scalar in
+        scalar == "\n" ? Unseen(start: place, end: place + 1, name: "U+000A") : nil
+    }
+    #expect(
+        formattedReply(reply(text, unseen: lineFeeds)) == [
+            .paragraph([plain("Made-up output:"), plain("hello")]),
+            .paragraph([plain("made-up end")]),
+        ])
 }

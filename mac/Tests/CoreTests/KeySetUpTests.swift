@@ -98,7 +98,7 @@ private func refuse(_ reason: String, at farEnd: PipeFarEnd) async -> [String: J
     // The keys in memory sign as the key's id, a colon, and the bytes.
     #expect(signature.map(Array.init) == Array("\(firstKey):".utf8) + Array(madeUpText.utf8))
     #expect(string(params(enroll)["enrolment"]) == "made-up-try")
-    #expect(await rig.keys.reasons == ["Try this Mac's new key"])
+    #expect(await rig.keys.reasons == ["try this Mac's new key"])
     #expect(setUp.step == .enrolled)
     #expect(rig.link.store.enrolledKeys?.map(\.id) == [firstKey])
 }
@@ -350,7 +350,7 @@ private func refuse(_ reason: String, at farEnd: PipeFarEnd) async -> [String: J
     await again
     #expect(requestId(second) == requestId(first))
     #expect(setUp.step == .offered)
-    #expect(setUp.facts.newKey == firstKey)
+    #expect(setUp.facts.newKey?.id == firstKey)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aRemovalWithNoAnswerGoesAgainOnTryAgain() async {
@@ -491,4 +491,27 @@ func aReadOfTheKeysSentBeforeAnEnrolmentNeverMakesTheAppForgetTheNewKey() async 
     }
     await opened
     #expect(await keys.heldKeys() == [firstKey])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func emptyingAStrandedAnchorGoesBackToTouchIdAlone()
+    async
+{
+    let rig = ActRig(capabilities: ["link", "signed_confirmation"])
+    let farEnd = await rig.link.connect()
+    // The anchor holds a key that was never tried: no key is enrolled, yet
+    // the service takes only a signature.
+    rig.link.store.applyRead(
+        KeyListReturns(keys: [], anchors: [.adminFile], proofs: [.signature], atPos: 2))
+    let setUp = KeySetUp(acts: rig.runner, loader: rig.link.loader)
+    async let took: Void = setUp.ranRemoval()
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("key.took"))
+    // While "I ran it" is on its way, the page says so, though "Remove" was
+    // never pressed.
+    #expect(setUp.facts.removal == KeyRemoval(sending: true))
+    await farEnd.write(
+        resultLine(callNumber(line), KeyTookReturns(keys: [], proofs: [.presence], atPos: 3)))
+    await took
+    #expect(setUp.facts.removal == nil)
+    #expect(rig.link.store.keyProofs == [.presence])
 }

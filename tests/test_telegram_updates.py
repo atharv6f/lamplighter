@@ -4,8 +4,16 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters.telegram.updates import Arrived, Skipped, read_update
+from lamplighter.adapters.telegram.api import MOST_FILE_BYTES
+from lamplighter.adapters.telegram.updates import (
+    FILE_TOO_LARGE,
+    ONLY_TEXT_AND_IMAGES,
+    Arrived,
+    Skipped,
+    read_update,
+)
 from lamplighter.adapters.wire_json import Unreadable
+from lamplighter.ports import Sender
 from tests.fake_bot_api import GROUP_ID, OWNER_ID, STRANGER_ID, FakeBotApi
 from tests.fake_clock import FakeClock
 
@@ -90,7 +98,7 @@ def test_a_message_from_you_with_no_text_is_answered_by_the_adapter(
     api: FakeBotApi,
 ) -> None:
     update = api.message(None, sticker={"file_id": "made-up"})
-    assert read(update) == Skipped(update["update_id"], tell_chat=OWNER_ID)
+    assert read(update) == Skipped(update["update_id"], tell=ONLY_TEXT_AND_IMAGES)
 
 
 @pytest.mark.parametrize(
@@ -212,3 +220,96 @@ def test_an_update_not_as_documented_is_moved_past(update: dict[str, Any]) -> No
 def test_an_update_with_no_id_cannot_be_read(update: Any) -> None:
     with pytest.raises(Unreadable):
         read_update(update, OWNER_ID, RECEIVED)
+
+
+CODE = "482913"
+
+
+def test_a_strangers_private_message_that_is_the_open_code_keeps_it(
+    api: FakeBotApi,
+) -> None:
+    update = api.message(f" {CODE} ", sender=STRANGER_ID, chat=STRANGER_ID)
+    found = read_update(update, OWNER_ID, RECEIVED, CODE)
+    assert isinstance(found, Arrived)
+    assert found.inbound.text == CODE
+    assert found.inbound.sender == Sender(id=str(STRANGER_ID), verified=False)
+    assert found.inbound.conversation == f"chat:{STRANGER_ID}"
+
+
+@pytest.mark.parametrize(
+    ("text", "chat", "chat_type", "code"),
+    [
+        ("482914", STRANGER_ID, "private", CODE),
+        (CODE, GROUP_ID, "group", CODE),
+        (CODE, STRANGER_ID, "group", CODE),
+        (CODE, STRANGER_ID, "private", None),
+    ],
+)
+def test_a_strangers_other_text_is_never_kept(
+    api: FakeBotApi, text: str, chat: int, chat_type: str, code: str | None
+) -> None:
+    update = api.message(text, sender=STRANGER_ID, chat=chat, chat_type=chat_type)
+    found = read_update(update, OWNER_ID, RECEIVED, code)
+    assert isinstance(found, Arrived)
+    assert found.inbound.text == "" and not found.inbound.sender.verified
+
+
+def test_your_own_message_reads_the_same_while_a_pairing_is_open(
+    api: FakeBotApi,
+) -> None:
+    update = api.message(CODE)
+    assert read_update(update, OWNER_ID, RECEIVED, CODE) == read(update)
+
+
+def test_a_photo_is_a_message_with_its_caption_and_its_largest_size(
+    api: FakeBotApi,
+) -> None:
+    found = arrived(api.photo("What is this?"))
+    assert found.inbound.kind == "message"
+    assert (found.inbound.text, found.file_id) == ("What is this?", "file-1")
+    assert arrived(api.photo()).inbound.text == ""
+
+
+def test_the_words_under_a_photo_are_never_a_command(api: FakeBotApi) -> None:
+    inbound = arrived(api.photo("stop")).inbound
+    assert (inbound.kind, inbound.command, inbound.text) == ("message", None, "stop")
+
+
+def test_a_photo_too_large_for_a_bot_is_taken_in_its_next_size(api: FakeBotApi) -> None:
+    update = api.photo()
+    update["message"]["photo"][1]["file_size"] = MOST_FILE_BYTES + 1
+    assert arrived(update).file_id == "small"
+
+
+def test_an_image_sent_as_a_file_is_read_and_another_file_is_not(
+    api: FakeBotApi,
+) -> None:
+    file = {"file_id": "made-up", "file_size": 7_000}
+    image = {**file, "mime_type": "image/png"}
+    assert arrived(api.message(None, document=image)).file_id == "made-up"
+    for other in ({**file, "mime_type": "application/pdf"}, file):
+        update = api.message(None, document=other)
+        assert read(update) == Skipped(update["update_id"], tell=ONLY_TEXT_AND_IMAGES)
+
+
+def test_an_image_file_too_large_for_a_bot_is_answered_so(api: FakeBotApi) -> None:
+    file = {
+        "file_id": "made-up",
+        "mime_type": "image/png",
+        "file_size": MOST_FILE_BYTES + 1,
+    }
+    update = api.message("", document=file)
+    assert read(update) == Skipped(update["update_id"], tell=FILE_TOO_LARGE)
+
+
+def test_a_photo_from_anyone_else_is_never_fetched(api: FakeBotApi) -> None:
+    update = api.photo("Look.")
+    update["message"]["from"]["id"] = STRANGER_ID
+    found = arrived(update)
+    assert not found.inbound.sender.verified
+    assert (found.file_id, found.inbound.text) == (None, "")
+
+
+def test_a_forwarded_photo_s_caption_is_outside_text(api: FakeBotApi) -> None:
+    found = arrived(api.photo("Look.", forward_origin={"type": "user"}))
+    assert found.inbound.outside and found.file_id is not None

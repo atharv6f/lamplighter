@@ -62,9 +62,15 @@ var targets: [Target] = [
             resources: [.copy("Resources/Fonts")],
             swiftSettings: strict
         ),
+        // highlight.js 11.11.1, its common languages, from its own release
+        // (`@highlightjs/cdn-assets`), with its licence beside it. It colours
+        // a reply's code in the Mac's own JavaScript engine, offline. Mermaid
+        // 12.4.1 (`mermaid` on npm, `dist/mermaid.min.js`), with its licence
+        // beside it, draws a reply's diagrams in a hidden page, offline.
         .target(
             name: "Screens",
             dependencies: ["Core", "Design", "LinkRecords", "Words"],
+            resources: [.copy("Resources/Highlight"), .copy("Resources/Mermaid")],
             swiftSettings: strict
         ),
         .testTarget(name: "DesignTests", dependencies: ["Design"], swiftSettings: strict),
@@ -78,9 +84,9 @@ var targets: [Target] = [
             dependencies: ["MacAdapters", "PortChecks", "Ports"],
             swiftSettings: strict
         ),
-        // The app's link against the service's Python fake on a real socket.
-        // It needs the Python project set up, so `make mac-check` leaves it
-        // out and the `mac-link` job runs it alone.
+        // The app's link against the service's Python fake, and the whole
+        // service, on a real socket. It needs the Python project set up, so
+        // `make mac-check` leaves it out and the `mac-link` job runs it alone.
         .testTarget(
             name: "TwoSidedTests",
             dependencies: ["Core", "LinkRecords", "MacAdapters", "Ports", "TestKit"],

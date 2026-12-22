@@ -21,8 +21,12 @@ private let allowedImports: [String: Set<String>] = [
     // CoreText registers the typefaces the app carries: AppKit has no call
     // that loads a typeface from a file.
     "Design": ["Words", "SwiftUI", "AppKit", "CoreText", "Foundation"],
+    // JavaScriptCore runs the code highlighter the app carries, on the code
+    // of a reply only, with nothing to reach. WebKit draws a reply's
+    // diagrams in a hidden page that may load nothing.
     "Screens": [
         "Core", "Design", "LinkRecords", "Words", "SwiftUI", "AppKit", "Observation", "Foundation",
+        "JavaScriptCore", "WebKit",
     ],
 ]
 
@@ -30,7 +34,9 @@ private let allowedImports: [String: Set<String>] = [
 /// that adapter may import beyond `Ports` and Foundation. A file with no row
 /// fails, so a new adapter is added here with its frameworks.
 private let adapters: [String: (name: String, frameworks: Set<String>)] = [
-    "DefaultsSettings.swift": ("DefaultsSettings", []),
+    // The owner's text size is kept through SwiftUI's own reader of the
+    // defaults, so a change from the View menu redraws the window at once.
+    "DefaultsSettings.swift": ("DefaultsSettings", ["SwiftUI"]),
     // The system's own calls read a path without following a link, and its
     // access list; Foundation has no call for either.
     "DiskFacts.swift": ("DiskFacts", ["Darwin"]),
@@ -52,7 +58,8 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     // LocalAuthentication shows the Mac's own prompt, and Security makes the
     // access control that says which proof may answer it.
     "TouchPresence.swift": ("TouchPresence", ["LocalAuthentication", "Security"]),
-    "UserNotifier.swift": ("UserNotifier", []),
+    // The Mac's notification centre is the UserNotifications framework's.
+    "UserNotifier.swift": ("UserNotifier", ["UserNotifications"]),
     // The workspace, which opens an address in the browser and shows a file
     // in Finder, is AppKit's.
     "WorkspaceOpener.swift": ("WorkspaceOpener", ["AppKit"]),

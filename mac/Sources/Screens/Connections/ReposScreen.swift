@@ -21,6 +21,7 @@ struct ReposScreen: View {
     var body: some View {
         let loader = context.source.loader
         let mayChange = context.memoryMaySend(Calls.repoSave) != .leftOut
+        let secrets = pushTokenRead(context)
         PlacePage(ConnectionsWords.reposTitle) {
             BackLink(ConnectionsWords.title) { context.navigation.back() }
         } action: {
@@ -55,14 +56,37 @@ struct ReposScreen: View {
                 SettingsLinkRow {
                     Phrase(ConnectionsWords.pushToken, .itemTitle)
                 } detail: {
-                    Phrase(ConnectionsWords.pushTokenLine, .itemDetail)
+                    Phrase(pushTokenLine(secrets), .itemDetail)
                 } action: {
                     context.navigation.open(.settings(.secrets))
                 }
             }
         }
         .holdingRead(Calls.repoList, RepoListParams(), in: loader)
+        .modifier(PushTokenRead(context: context))
         .onDisappear { acts.closed() }
+    }
+}
+
+/// What the service says of the push token, when it lists its secrets:
+/// nil when it offers no secret list, so the row says it is not known.
+@MainActor func pushTokenRead(_ context: ScreenContext) -> ReadState<SecretListReturns>? {
+    guard context.memoryOffered.contains("secrets") else { return nil }
+    return context.source.loader.state(Calls.secretList, SecretListParams())
+}
+
+/// Holds the secret list while a page shows the push token's row, when the
+/// service offers it.
+struct PushTokenRead: ViewModifier {
+    let context: ScreenContext
+
+    func body(content: Content) -> some View {
+        content.background {
+            if context.memoryOffered.contains("secrets") {
+                Color.clear.holdingRead(
+                    Calls.secretList, SecretListParams(), in: context.source.loader)
+            }
+        }
     }
 }
 
@@ -75,13 +99,13 @@ private struct RepoRowView: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             SettingsRow {
                 RecordTextView(RecordText(row.name, look: .mono), role: .itemTitle)
             } detail: {
                 MemoryLineText(row.line, role: .itemDetail)
             } control: {
-                HStack(spacing: 10) {
+                HStack(spacing: Space.blocks) {
                     MemoryActButton(
                         ConnectionsWords.remove, height: .small,
                         maySend: context.memoryMaySend(Calls.repoRemove),
@@ -97,7 +121,7 @@ private struct RepoRowView: View {
                     }
                 }
             }
-            MemoryAfter(control: acts.removals[row.name])
+            MemoryAfter(control: acts.removals[row.name], zone: context.zone)
         }
     }
 }

@@ -151,6 +151,15 @@ class Feed:
                 self._folds[session_id] = built
         return kept
 
+    def held(self, session_id: str) -> SessionFold | None:
+        """Give the session's fold the feed holds, or None, building none.
+
+        The feed holds each session it has met, and keeps it up to date
+        event by event, so a caller that reads many sessions folds again
+        only those the feed does not hold.
+        """
+        return self._folds.get(session_id)
+
     async def wait_for(
         self, session_id: str, done: Callable[[SessionFold], bool], at_most: float
     ) -> bool:
@@ -186,6 +195,11 @@ class Feed:
         folds = batch.folds
         now = now_of(service, folds.values())
         self._folds.update(folds)
+        # A deleted session's rows are gone from the log, so its fold is
+        # dropped too: it holds the session's words, and a later read of
+        # that id finds nothing.
+        for session_id in batch.deleted:
+            self._folds.pop(session_id, None)
         if events:
             self._place, self._place_at = events[-1].pos, events[-1].at
         for message in batch.messages:

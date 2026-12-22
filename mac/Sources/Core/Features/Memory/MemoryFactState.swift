@@ -25,10 +25,21 @@ public struct MemoryHeldPage: Sendable, Equatable {
     public let id: MemoryId
     /// The fact's words, as the page's title.
     public let text: MarkedText
+    /// Why it is held: outside text came before it, or no quote of the
+    /// owner's words was found for it.
+    public let lead: AppWords
+    /// The chat it came from, which the page opens, when the service names
+    /// one.
+    public let chat: MemoryChat?
+    /// Whether outside text came before it. Only then does the page show
+    /// the text it came from, and warn that such text can mislead.
+    public let cameAfterOutside: Bool
     /// The outside text it came from, when the service kept it.
     public let source: MarkedText?
     /// Where that text came from, as its box names it.
     public let sourceLabel: AppWords
+    /// Under "Keep" and "Discard".
+    public let foot: AppWords
     /// The fact as the page drew it, which "Keep" and "Discard" pass back.
     public let shown: Rev
 }
@@ -68,6 +79,15 @@ public struct MemoryQuote: Sendable, Equatable {
     public let words: MarkedText
 }
 
+/// The chat a held fact came from.
+public struct MemoryChat: Sendable, Equatable {
+    /// The chat, which "Open" opens.
+    public let session: SessionId
+    /// Its name, or its id when this app has not read it, and when the fact
+    /// was made.
+    public let title: [MemoryPiece]
+}
+
 /// One run that had the fact.
 public struct MemoryUse: Sendable, Equatable {
     /// The chat the run was in.
@@ -87,6 +107,9 @@ public enum MemoryInUse: Sendable, Equatable {
     case no(AppWords, reason: MarkedText?)
 }
 
+/// How long a held fact waits for the owner before it is discarded.
+let memoryHeldDays = 30
+
 /// How long a fact goes unconfirmed before it is offered for another look.
 let memoryLookAgainDays = 90
 
@@ -101,19 +124,29 @@ public func memoryFactState(
     case .failed(let failure):
         return .failed(failure)
     case .loaded(let answer) where answer.fact.status == .quarantined:
-        return .held(heldPage(answer, now: now, zone: zone))
+        return .held(heldPage(answer, sessions: sessions, now: now, zone: zone))
     case .loaded(let answer):
         return .fact(factPage(answer, sessions: sessions, now: now, zone: zone))
     }
 }
 
-private func heldPage(_ answer: MemoryGetReturns, now: Date, zone: DrawingZone) -> MemoryHeldPage {
-    let made = answer.fact.createdAt.date
+private func heldPage(
+    _ answer: MemoryGetReturns, sessions: [SessionId: Session], now: Date, zone: DrawingZone
+) -> MemoryHeldPage {
+    let fact = answer.fact
+    let made = fact.createdAt.date
     let when = MemoryDays.near(made, now: now, in: zone) + " " + clockTime(made, in: zone)
+    let outside = fact.readOutside
     return MemoryHeldPage(
-        id: answer.fact.id, text: answer.fact.text, source: answer.source,
+        id: fact.id, text: fact.text,
+        lead: outside ? MemoryWords.heldLead : MemoryWords.heldWithoutQuoteLead,
+        chat: fact.session.map {
+            MemoryChat(session: $0, title: [chatPiece($0, sessions), .words(", \(when)")])
+        },
+        cameAfterOutside: outside, source: outside ? answer.source : nil,
         sourceLabel: "From outside: read before this fact was made, \(when)",
-        shown: answer.fact.factRev)
+        foot: outside ? MemoryWords.heldFoot : MemoryWords.heldWithoutQuoteFoot,
+        shown: fact.factRev)
 }
 
 private func factPage(
@@ -152,22 +185,56 @@ private func quoteLabel(_ fact: Fact, _ sessions: [SessionId: Session], _ zone: 
 private func use(of use: FactUse, _ sessions: [SessionId: Session], _ zone: DrawingZone)
     -> MemoryUse
 {
-    let name: MemoryPiece =
-        sessions[use.session].map { .chat(chatName($0)) }
-        ?? .record(RecordText(use.session.rawValue, look: .mono))
     let day = MemoryDays.day(use.at.date, in: zone)
     return MemoryUse(
-        session: use.session, title: [name, .words(", \(day)")],
+        session: use.session, title: [chatPiece(use.session, sessions), .words(", \(day)")],
         detail: use.lookedUp ? "The run looked it up." : "The run was given it at its start.")
 }
 
+/// A chat's name, or its id when this app has not read the chat.
+private func chatPiece(_ session: SessionId, _ sessions: [SessionId: Session]) -> MemoryPiece {
+    sessions[session].map { .chat(chatName($0)) }
+        ?? .record(RecordText(session.rawValue, look: .mono))
+}
+
 private func inUse(_ fact: Fact) -> MemoryInUse {
+    // A reason in Lamplighter's own words, such as "expired", is a field's
+    // value: it picks the line and is never drawn. Other words, a chat's or
+    // the ones typed with a forget in Terminal, are drawn as they came.
+    let given = fact.reason.flatMap { $0.source == .harness ? nil : forgetWords($0) }
+    let own = fact.reason.flatMap { $0.source == .harness ? $0.text : nil }
     switch fact.status {
-    case .active: .yes
-    case .forgotten: .no("You forgot this fact. No chat sees it.", reason: fact.reason)
-    case .rejected: .no("You discarded this fact. No chat sees it.", reason: fact.reason)
-    case .replaced: .no("A newer fact replaced this one. No chat sees it.", reason: fact.reason)
+    case .active:
+        return .yes
+    case .forgotten where given != nil:
+        return .no("This fact was forgotten. No chat sees it.", reason: given)
+    case .forgotten where own?.hasPrefix("forgotten: session ") == true:
+        return .no(
+            "You forgot the chat it came from, and this fact with it. No chat sees it.", reason: nil
+        )
+    case .forgotten:
+        return .no("You forgot this fact. No chat sees it.", reason: nil)
+    case .rejected where own == "expired":
+        return .no(
+            "It waited \(memoryHeldDays) days for your OK, so it was discarded. No chat sees it.",
+            reason: nil)
+    case .rejected:
+        return .no("You discarded this fact. No chat sees it.", reason: given)
+    case .replaced:
+        return .no("A newer fact replaced this one. No chat sees it.", reason: given)
     // A status this app does not know is not taken for one in use.
-    default: .no("This fact is not in use.", reason: fact.reason)
+    default:
+        return .no("This fact is not in use.", reason: given)
     }
+}
+
+/// The words given with a forget, without the "forgotten: " the service
+/// puts before them. A text with characters a reader cannot see, or one cut
+/// short, is kept whole, since those are counted from its start.
+private func forgetWords(_ reason: MarkedText) -> MarkedText {
+    let lead = "forgotten: "
+    guard reason.text.hasPrefix(lead), reason.unseen.isEmpty, !reason.cut else { return reason }
+    return MarkedText(
+        text: String(reason.text.dropFirst(lead.count)), source: reason.source, unseen: [],
+        cut: false)
 }

@@ -19,7 +19,7 @@ from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.run_view import RunView, view_of
-from lamplighter.core.save_step import MOST_SAVED_FILES, saved_payload
+from lamplighter.core.save_step import DIFF_TYPE, MOST_SAVED_FILES, saved_payload
 from lamplighter.ports import (
     BlobHandle,
     ChangedFile,
@@ -320,14 +320,16 @@ def test_a_run_with_no_model_above_up_saves_its_copy_before_its_end(
 
 
 class FailingBlobs(InMemoryBlobStore):
-    """A blob store whose first put fails."""
+    """A blob store whose first put of a diff fails."""
 
     def __init__(self) -> None:
         super().__init__(64 * 1024 * 1024)
         self.failed = False
 
     async def put(self, data: bytes, media_type: str) -> BlobHandle | Failure:
-        if not self.failed:
+        # Each request saves its shown text first, and a failed save of that
+        # text does not stop the turn: only the diff's put is failed here.
+        if media_type == DIFF_TYPE and not self.failed:
             self.failed = True
             return UNAVAILABLE
         return await super().put(data, media_type)

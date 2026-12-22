@@ -1,10 +1,10 @@
 // A question from the agent, drawn as the canvas's ask card from the core's
-// card: the summary, the tool and every argument whole, the app's sentence,
+// card: its heading, the tool and every argument whole, the app's sentence,
 // the two answers in the order of the level, and the rule with "I did not
 // expect this". The answers take a press only as the core's card allows, and
-// the card tells it when it appears, moves or comes to the front.
+// the card tells it when it appears, moves or comes to the front or goes
+// behind.
 
-import AppKit
 import Core
 import Design
 import Foundation
@@ -34,13 +34,13 @@ struct AskCardView: View {
     /// Which answer was pressed last, so only its button shows the act on
     /// its way.
     @State private var pressedYes: Bool?
+    /// Whether the card's own window is in front.
+    @Environment(\.appearsActive) private var appearsActive
 
     var body: some View {
         if let ending = card.question.ending {
             AskedLine {
-                MarkedTextView(
-                    inRow: card.question.summary, role: .askedTitle,
-                    outsideLabel: ShellWords.fromOutside)
+                QuestionHeadingView(heading: card.question.heading, role: .askedTitle, inRow: true)
             } how: {
                 ShownValueView(QuestionWords.ending.shown(ending), role: .askedHow)
             }
@@ -53,10 +53,10 @@ struct AskCardView: View {
                 } action: { _ in
                     card.armed.moved()
                 }
-                .onReceive(
-                    NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)
-                ) {
-                    _ in card.armed.windowCameToFront()
+                // The card's own window: one behind another draws the card
+                // off, and coming to the front arms it a second later.
+                .onChange(of: appearsActive, initial: true) { _, inFront in
+                    inFront ? card.armed.windowCameToFront() : card.armed.windowWentBehind()
                 }
                 .task(id: card.question.id) { await card.waitForItsTime() }
         }
@@ -69,7 +69,7 @@ struct AskCardView: View {
         let words = askWords(for: question, in: facts.zone)
         let offersAnswers = card.question.answerWaiting == nil && drawsAnswers(controls.no)
         return AskCard {
-            MarkedTextView(question.summary, role: .askTitle, outsideLabel: ShellWords.fromOutside)
+            QuestionHeadingView(heading: question.heading, role: .askTitle)
         } exact: {
             exactBox
         } why: {
@@ -91,16 +91,20 @@ struct AskCardView: View {
         }
     }
 
-    /// The tool, then each argument's name and its value whole or to its cut,
-    /// then the body of each field the question carries.
+    /// The tool by its plain name, then each argument's name and its value
+    /// whole or to its cut, then the body of each field the question carries.
+    /// The tool's name from the code is for Developer pages only.
     private var exactBox: some View {
         ExactBox {
-            RecordTextView(RecordText(question.tool, look: .mono), role: .exactName)
+            switch ToolNames.name(question.tool) {
+            case .words(let words): Phrase(words, .exactName)
+            case .named(let name): RecordTextView(name, role: .exactName)
+            }
             ForEach(Array(card.arguments.enumerated()), id: \.offset) { index, argument in
                 RecordTextView(RecordText(argument.name, look: .mono), role: .exactName)
                 MarkedTextView(argument.value, role: .exact, outsideLabel: ShellWords.fromOutside)
                 if argument.value.cut {
-                    FlowRow(spacing: 16) {
+                    FlowRow(spacing: Space.inCard) {
                         Phrase(QuestionWords.restNotShown, .note)
                         TextLink(QuestionWords.showAll) {
                             Task { await card.showWhole(argument: index) }
@@ -120,9 +124,9 @@ struct AskCardView: View {
 
     @ViewBuilder
     private func actions(_ controls: AnswerControls, words: AskWords) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             if let waiting = question.answerWaiting {
-                FlowRow(spacing: 6) {
+                FlowRow(spacing: Space.related) {
                     Phrase(QuestionWords.answerWaits, .note)
                     ShownValueView(QuestionWords.answer.shown(waiting.answer), role: .note)
                     Phrase(clockTime(waiting.at.date, in: facts.zone), .note)
@@ -131,31 +135,31 @@ struct AskCardView: View {
                 if card.answerNotTaken {
                     Phrase(QuestionWords.answerNotTaken, .note)
                 }
-                FlowRow(spacing: 10) {
-                    if words.yesFirst {
-                        yesButton(words.yes, control: controls.yes)
-                        noButton(words.no, control: controls.no)
-                    } else {
-                        noButton(words.no, control: controls.no)
-                        yesButton(words.yes, control: controls.yes)
-                    }
-                }
+                // Why an answer cannot be pressed is read before the
+                // answers, not found under them after a press did nothing.
                 if let why = QuestionWords.why(
                     controls.yes == controls.no ? controls.no : controls.yes)
                 {
                     Phrase(why, .note)
                 }
+                // At the card's bottom right with the yes last, on every
+                // card, so the main act always stands in the same place.
+                FlowRow(spacing: Space.blocks, packedTo: .trailing) {
+                    noButton(words.no, control: controls.no)
+                    yesButton(words.yes, control: controls.yes)
+                }
             }
-            if let after = actAfter(
-                card.answer.state, canTryAgain: card.answer.canTryAgain,
-                proofNotPossible: card.answer.proofNotPossible)
+            if let answer = card.answer,
+                let after = actAfter(
+                    answer.state, canTryAgain: answer.canTryAgain,
+                    proofNotPossible: answer.proofNotPossible)
             {
                 // A refusal's "Try again" is a new press of an answer, and the
                 // answers stand above it. The chat at work is the question's own.
                 ActAfterLines(after, drawing: [.tryAgain, .seeWhatWasSaved]) { offer in
                     switch offer {
-                    case .tryAgain: Task { await card.answer.tryAgain() }
-                    case .seeWhatWasSaved: card.answer.seeWhatWasSaved()
+                    case .tryAgain: Task { await answer.tryAgain() }
+                    case .seeWhatWasSaved: answer.seeWhatWasSaved()
                     case .pressAgain, .openWorkingChat: break
                     }
                 }
@@ -171,14 +175,14 @@ struct AskCardView: View {
                 let ask = ProofAsk(
                     pick: pick, signing: question.sign,
                     reason: reasonLine(
-                        question.summary, otherwise: QuestionWords.promptReason,
+                        question.title, otherwise: QuestionWords.promptReason,
                         source: facts.source))
                 Task { await card.pressYes(proving: ask) }
             } else {
                 Task { await card.pressYes() }
             }
         }
-        .disabled(control != .enabled || !card.answer.state.isAtAnEnd)
+        .disabled(control != .enabled || !answerIsAtAnEnd)
     }
 
     private func noButton(_ words: AppWords, control: AnswerControl) -> some View {
@@ -187,11 +191,16 @@ struct AskCardView: View {
             pressedYes = false
             Task { await card.pressNo() }
         }
-        .disabled(control != .enabled || !card.answer.state.isAtAnEnd)
+        .disabled(control != .enabled || !answerIsAtAnEnd)
     }
 
     private func buttonState(yes: Bool) -> ActButtonState {
-        card.answer.state.isAtAnEnd || pressedYes != yes ? .ready : .sending
+        answerIsAtAnEnd || pressedYes != yes ? .ready : .sending
+    }
+
+    /// Whether no answer is on its way. The reader's card has none to send.
+    private var answerIsAtAnEnd: Bool {
+        card.answer?.state.isAtAnEnd ?? true
     }
 }
 

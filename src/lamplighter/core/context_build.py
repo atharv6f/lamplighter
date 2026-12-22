@@ -11,12 +11,12 @@ signs reasoning with what came before it.
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import cast
 
 from lamplighter.core import harness_texts
-from lamplighter.core.cache_hints import hints_for
+from lamplighter.core.cache_hints import hints_for, worth_keeping
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.event_types import (
     EFFECTS_UNDONE,
@@ -25,7 +25,7 @@ from lamplighter.core.event_types import (
     READ_VERSION,
     TOOL_RESULT,
 )
-from lamplighter.core.pinned import pinned_text
+from lamplighter.core.pinned import pinned_images, pinned_text
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.reductions import Reductions, reductions_in_force
 from lamplighter.core.repair_context import RepairShown
@@ -41,6 +41,7 @@ from lamplighter.core.result_fit import fit
 from lamplighter.core.result_share import result_levels
 from lamplighter.core.route_table import NamedModel
 from lamplighter.core.screen_note import hit_results, with_screen_note
+from lamplighter.core.session_front import shared_texts
 from lamplighter.core.token_estimate import (
     estimate,
     find_anchor,
@@ -52,7 +53,12 @@ from lamplighter.core.token_estimate import (
 )
 from lamplighter.core.tool_step import SAVED_TEXT
 from lamplighter.core.undo_note import undone_note
-from lamplighter.core.user_message import is_outside, shown_text
+from lamplighter.core.user_message import (
+    image_numbers,
+    is_outside,
+    shown_message,
+    shown_text,
+)
 from lamplighter.core.work_log import work_log
 from lamplighter.ports import (
     RUN_END,
@@ -79,6 +85,8 @@ STUB_OVER_CHARS = 500
 # The characters kept from a cut's cap for the note and the cut mark.
 _NOTE_CHARS = 300
 _LOAD_SKILL = "load_skill"
+# The media type of the text a request's history is shown under.
+SHOWN_UNDER = "application/json"
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,18 +98,37 @@ class NamedText:
 
 
 @dataclass(frozen=True, slots=True)
+class History:
+    """The messages a request shows of the log, before its front and its model's marks.
+
+    `named` are the texts its stubs and cuts name, each to be saved as a
+    blob before it is sent. `places` are the seqs of the places for a cut
+    in the events it was built from, and `sizes` the bytes each event added
+    to it, by seq. `extends_after` is the seq after which a request it
+    extends was saved, as `_extends_after` gives it, or None for a summary
+    request, which extends none.
+    """
+
+    messages: tuple[Message, ...]
+    named: tuple[NamedText, ...]
+    places: tuple[int, ...]
+    sizes: tuple[tuple[int, int], ...]
+    extends_after: int | None
+
+
+@dataclass(frozen=True, slots=True)
 class Built:
     """A request as the builder gives it, before the step adds its own settings.
 
-    `size_bytes` is its size by `token_estimate`'s rules, and `estimate`
-    its tokens by the session's own counts. `named` are the texts its stubs
-    and cuts name, each to be saved as a blob before it is sent. `places`
-    are the seqs of the places for a cut in the events it was built from,
-    and `sizes` the bytes each event added to it, by seq.
+    `shown` is the text its history is shown under, named by its hash,
+    which is saved as a blob before the request, so the request can be
+    built again from the log as it was sent. `size_bytes` is its size by
+    `token_estimate`'s rules, and `estimate` its tokens by the session's
+    own counts. `named`, `places` and `sizes` are the history's.
     """
 
     front: Front
-    built_under: str
+    shown: NamedText
     messages: tuple[Message, ...]
     cache_hints: tuple[CacheHint, ...]
     size_bytes: int
@@ -109,6 +136,11 @@ class Built:
     named: tuple[NamedText, ...]
     places: tuple[int, ...]
     sizes: tuple[tuple[int, int], ...]
+
+    @property
+    def built_under(self) -> str:
+        """Give the hash of what the history is shown under, saved on the request."""
+        return self.shown.handle.sha256
 
     def request(self, max_output: int, deadline_ms: int, retries: int) -> ModelRequest:
         """Give the model request, with the step's output, deadline and retries."""
@@ -163,9 +195,21 @@ def built_under(front: Front, context: ContextSettings, limit: int) -> str:
     with all that came before it, so the builder sends that reasoning back
     only under the same hash.
     """
+    return shown_under(front, context, limit).handle.sha256
+
+
+def shown_under(front: Front, context: ContextSettings, limit: int) -> NamedText:
+    """Give the text the history is shown under, as one JSON object, named by its hash.
+
+    It holds the front, the settings and the limit, written one way only:
+    keys sorted and no spaces. Its hash is `built_under`, so a request
+    saved with that hash names the blob that holds this text.
+    """
     shown = {"front": to_plain(front), "context": to_plain(context), "limit": limit}
     plain = json.dumps(shown, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    return hashlib.sha256(plain.encode("utf-8")).hexdigest()
+    data = plain.encode("utf-8")
+    handle = BlobHandle(hashlib.sha256(data).hexdigest(), len(data), SHOWN_UNDER)
+    return NamedText(handle, plain)
 
 
 def summary_share(front: Front, context: ContextSettings, limit: int) -> int:
@@ -212,14 +256,31 @@ def build_with(
     rules: HistoryRules,
 ) -> Built | Failure:
     """Give the request with the history shown by `rules`, as `build_request` does."""
-    under = built_under(front, context, limit)
-    extends_after = _extends_after(events, under, rules)
+    history = history_of(events, front, context, limit, rules)
+    if isinstance(history, Failure):
+        return history
+    shown = shown_under(front, context, limit)
+    return _built(events, front, shown, context, model, history)
+
+
+def history_of(
+    events: Sequence[Event],
+    front: Front,
+    context: ContextSettings,
+    limit: int,
+    rules: HistoryRules,
+) -> History | Failure:
+    """Give the history a step's request shows by `rules`, as `build_with` builds it.
+
+    The model is not needed: it changes the request's cache marks and
+    estimate, never its messages.
+    """
+    extends_after = _extends_after(events, built_under(front, context, limit), rules)
     walk = _Walk(events, events, front, context, limit, rules, extends_after)
     failed = walk.run()
     if failed is not None:
         return failed
-    messages = tuple(walk.messages)
-    return _built(events, front, under, context, model, walk, messages, extends_after)
+    return walk.history(tuple(walk.messages), extends_after)
 
 
 def summary_request(
@@ -240,8 +301,36 @@ def summary_request(
     `summary_words` words, then `SUMMARY_INSTRUCTION`, follow the log in
     that message. Its size is counted as it is sent.
     """
+    history = summary_history(events, front, context, limit, rules, cut)
+    if isinstance(history, Failure):
+        return history
+    shown = shown_under(front, context, limit)
+    # The anchor is read from the whole log, as for the step's request. A
+    # summary request extends no request, so only the session's rate is read.
+    built = _built(events, SUMMARIZER_FRONT, shown, context, model, history)
+    # No later request starts as this one does, so marking it for the cache
+    # would only pay the higher price of a cache write.
+    return replace(built, cache_hints=())
+
+
+# What a summary request is sent under: the summarizer's own system text, and
+# no tools.
+SUMMARIZER_FRONT = Front(tools=(), system=(harness_texts.SUMMARIZER_SYSTEM,))
+
+
+def summary_history(
+    events: Sequence[Event],
+    front: Front,
+    context: ContextSettings,
+    limit: int,
+    rules: HistoryRules,
+    cut: int,
+) -> History | Failure:
+    """Give the one message a summary request for the history below `cut` sends.
+
+    It is built as `summary_request` builds it, and extends no request.
+    """
     below = [event for event in events if event.seq < cut]
-    under = built_under(front, context, limit)
     # The log leaves reasoning out, so the walk keeps none either, and what
     # it measures as it shortens the history is what the log will hold.
     walk = _Walk(below, events, front, context, limit, rules, extends_after=cut)
@@ -258,27 +347,18 @@ def summary_request(
             TextPart(harness_texts.SUMMARY_INSTRUCTION),
         ),
     )
-    summarizer = Front(tools=(), system=(harness_texts.SUMMARIZER_SYSTEM,))
-    # The anchor is read from the whole log, as for the step's request. A
-    # summary request extends no request, so only the session's rate is read.
-    built = _built(events, summarizer, under, context, model, walk, (asked,), None)
-    # No later request starts as this one does, so marking it for the cache
-    # would only pay the higher price of a cache write.
-    return replace(built, cache_hints=())
+    return walk.history((asked,), None)
 
 
 def _extends_after(events: Sequence[Event], under: str, rules: HistoryRules) -> int:
     # A step's request extends every step's request since the newest
-    # reduction it is built with. With a summary in force, the pinned part
-    # keeps every message of yours in the open run and may leave out
-    # those of the runs before it, so a new run changes what the older replies
-    # answered: then it extends only the requests of its own run. And it
-    # extends no request built under another hash, or saved before the
-    # hash was.
+    # reduction it is built with, across runs too. A repair's requests
+    # start at the repair and hold what it was told of the attempt, so no
+    # request of a later run extends them. And it extends no request built
+    # under another hash, or saved before the hash was.
     after = rules.reductions.newest
-    if rules.reductions.summary is not None:
-        starts = (e.seq for e in reversed(events) if e.type == RUN_STARTED)
-        after = max(after, next(starts, 0))
+    if rules.repair is None:
+        after = max(after, _last_repair_request(events))
     other = (
         event.seq
         for event in reversed(events)
@@ -287,31 +367,56 @@ def _extends_after(events: Sequence[Event], under: str, rules: HistoryRules) -> 
     return max(after, next(other, 0))
 
 
+def _last_repair_request(events: Sequence[Event]) -> int:
+    # The seq of the newest request a repair run made, or 0 with none.
+    repairs = {
+        event.run_id
+        for event in events
+        if event.type == RUN_STARTED and event.payload.get("trigger") == "repair"
+    }
+    asked = (
+        event.seq
+        for event in reversed(events)
+        if event.type == MODEL_REQUEST and event.run_id in repairs
+    )
+    return next(asked, 0)
+
+
 def _built(
     events: Sequence[Event],
     front: Front,
-    under: str,
+    shown: NamedText,
     context: ContextSettings,
     model: NamedModel,
-    walk: "_Walk",
-    messages: tuple[Message, ...],
-    extends_after: int | None,
+    history: History,
 ) -> Built:
-    hints = hints_for(model.profile.cache_hints, len(front.system), len(messages))
+    messages = history.messages
+    hints = _hints(events, front, model, len(messages))
     size = front_bytes(front.tools, front.system) + messages_bytes(messages)
-    anchor = find_anchor(events, model.name, extends_after)
+    anchor = find_anchor(events, model.name, history.extends_after)
     fixed = fixed_rate(context.estimate_bytes_per_token)
     return Built(
         front=front,
-        built_under=under,
+        shown=shown,
         messages=messages,
         cache_hints=hints,
         size_bytes=size,
         estimate=estimate(size, anchor, fixed),
-        named=tuple(walk.named.values()),
-        places=tuple(walk.places),
-        sizes=tuple(walk.sizes),
+        named=history.named,
+        places=history.places,
+        sizes=history.sizes,
     )
+
+
+def _hints(
+    events: Sequence[Event], front: Front, model: NamedModel, message_count: int
+) -> tuple[CacheHint, ...]:
+    # A model with no price for the hour is not asked for it: its cost could
+    # not be told.
+    priced = model.prices is not None and model.prices.cache_write_hour is not None
+    kept_for = worth_keeping(events) if priced else ("five_minutes", "five_minutes")
+    system = (shared_texts(front, events), len(front.system))
+    return hints_for(model.profile.cache_hints, system, message_count, kept_for)
 
 
 class _Walk:
@@ -363,6 +468,9 @@ class _Walk:
         # is added here and never saved, so the log's text, and the repeat
         # rule that compares it, stay as the tool gave them.
         self.hits = hit_results(whole)
+        # The number of the first image of each message, by seq. Counted
+        # over the whole log, so no reduction gives an image a new number.
+        self.numbers: Mapping[int, int] = {}
 
     def run(self) -> Failure | None:
         # Every event is checked first, since the pinned part reads events
@@ -376,9 +484,13 @@ class _Walk:
                     f" {event.v}, at seq {event.seq}.",
                     source=_SOURCE,
                 )
+        try:
+            self.numbers = image_numbers(self.whole)
+        except ValueError:
+            return _does_not_fit("An image of a message")
         if self.rules.reductions.summary is not None:
             try:
-                self.texts.append(TextPart(self._summary_message()))
+                self.texts.extend(self._summary_message())
             except ValueError:
                 return _does_not_fit("An event below the summary's cut")
         for event in self.events:
@@ -393,7 +505,19 @@ class _Walk:
         self._close_user_side()
         return None
 
-    def _summary_message(self) -> str:
+    def history(
+        self, messages: tuple[Message, ...], extends_after: int | None
+    ) -> History:
+        """Give what the walk found, with `messages` as the history's."""
+        return History(
+            messages=messages,
+            named=tuple(self.named.values()),
+            places=tuple(self.places),
+            sizes=tuple(self.sizes),
+            extends_after=extends_after,
+        )
+
+    def _summary_message(self) -> tuple[Part, ...]:
         found = self.rules.reductions
         summary = found.summary or ""
         if found.tainted:
@@ -401,14 +525,22 @@ class _Walk:
                 {"from": "summary", "outside_text": summary}, ensure_ascii=False
             )
         most = self.room * self.context.pinned_user_permille // 1_000
-        pinned = pinned_text(self.whole, found.cut, most, self.fixed)
+        # Chosen from the log as it was at the compaction, so the message is
+        # the same in every request until the next one. Chosen again at each
+        # new run, it could differ, and everything after it would then be
+        # sent at the full price and without its reasoning.
+        then = [event for event in self.whole if event.seq < found.compacted]
+        pinned = pinned_text(then, found.cut, most, self.fixed)
+        images = pinned_images(then, found.cut, most, self.fixed)
+        if images:
+            images = (*images, TextPart(harness_texts.IMAGE_WORDS_NOTE))
         repair = self.rules.repair
         if repair is not None:
             # The evidence stays in every request of the repair, after any
             # compaction, so the model never loses what it must fix.
             pinned = f"{pinned}\n{repair.evidence}" if pinned else repair.evidence
         text = f"{harness_texts.SUMMARY_NOTE}\n<summary>\n{summary}\n</summary>"
-        return f"{text}\n{pinned}" if pinned else text
+        return (*images, TextPart(f"{text}\n{pinned}" if pinned else text))
 
     def _add(self, event: Event) -> None:
         # A place for a cut is a whole reply, or the first message of a run,
@@ -508,7 +640,9 @@ class _Walk:
     def _message(self, event: Event) -> list[Part]:
         # A repair's first message is followed by what it is told of the
         # attempt it repairs, on the same side, before the model's turn.
-        parts: list[Part] = [TextPart(self._yours(event))]
+        yours = self._yours(event)
+        first_number = self.numbers[event.seq]
+        parts: list[Part] = [*shown_message(event.payload, yours, first_number)]
         repair = self.rules.repair
         if repair is not None and event.seq == repair.first_message:
             parts.append(TextPart(repair.check_message))

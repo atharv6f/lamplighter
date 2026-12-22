@@ -37,9 +37,17 @@ import Observation
     public internal(set) var notices: [ItemId: Notice] = [:]
     /// The operations read or told so far.
     public internal(set) var operations: [OperationId: LinkOperation] = [:]
+    /// The replies the model is writing now. It tracks its own reads, so a
+    /// page that reads only which call is writing is not made again for
+    /// every piece of text.
+    public let writing = LiveWriting()
     /// The keys the service takes a signature from. Nil until read. Only the
     /// main source reads them.
     public internal(set) var enrolledKeys: [SigningKey]?
+    /// The proofs the service takes now, as the keys' last read said. Nil
+    /// until read. Unlike the hello's, this follows a key enrolled or taken
+    /// out of the anchor.
+    public internal(set) var keyProofs: [ProofKind]?
     /// The mark the service last told for each collection, by its name.
     public internal(set) var toldMarks: [String: Rev] = [:]
     /// The newest place of the event log this store has applied.
@@ -71,6 +79,12 @@ import Observation
         return place >= newest
     }
 
+    /// The newest place the store was told of, by the stream or by any
+    /// read's answer.
+    var newestPlaceTold: Pos {
+        max(appliedPlace ?? Pos.min, writtenAt.values.max() ?? Pos.min)
+    }
+
     /// Notes that a row was written from this place.
     func noteWritten(_ row: StoreRow, at place: Pos) {
         writtenAt[row] = max(place, writtenAt[row] ?? place)
@@ -90,7 +104,9 @@ import Observation
         placesInLine = [:]
         notices = [:]
         operations = [:]
+        writing.dropEverything()
         enrolledKeys = nil
+        keyProofs = nil
         toldMarks = [:]
         appliedPlace = nil
         caughtUp = false

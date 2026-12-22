@@ -40,6 +40,24 @@ import Words
     #expect(rows[2].line[3] == .words(" Not on GitHub, so it cannot be reviewed."))
 }
 
+@Test func thePushTokensRowSaysWhatTheServiceKnowsOfIt() {
+    func listed(_ secrets: [Secret]) -> ReadState<SecretListReturns> {
+        .loaded(SecretListReturns(secrets: secrets, rev: Rev(rawValue: "s-1"), atPos: 2))
+    }
+    #expect(
+        pushTokenLine(listed([Secret(name: "github_git", set: true)]))
+            == ConnectionsWords.pushTokenKept)
+    // Another secret being set says nothing of the push token.
+    #expect(
+        pushTokenLine(
+            listed([Secret(name: "anthropic", set: true), Secret(name: "github_git", set: false)]))
+            == ConnectionsWords.pushTokenNotKept)
+    #expect(pushTokenLine(listed([])) == ConnectionsWords.pushTokenNotKept)
+    #expect(pushTokenLine(nil) == ConnectionsWords.pushTokenNotKnown)
+    #expect(pushTokenLine(.loading) == "Loading")
+    #expect(pushTokenLine(.failed(.noAnswer)) == ReadWords.couldNotRead)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aPickedFolderIsReadAndFillsWhatWasNotTyped()
     async
 {
@@ -82,6 +100,32 @@ import Words
     #expect(form.looked == nil)
     #expect(form.repo == nil, "a folder not read is no repository")
     #expect(form.folder == "/Users/made-up/elsewhere")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aFormThatCannotBeSavedSaysWhatItLacks() async {
+    let rig = ActRig(capabilities: ["link", "repos", "coding"])
+    let farEnd = await rig.link.connect()
+    let form = RepoForm(editing: nil, loader: rig.link.loader, acts: rig.runner)
+    #expect(form.notReadyBecause == "Choose the repository's folder first.")
+    async let picked: Void = form.picked("/Users/made-up/code/garden")
+    let line = await sentCall(farEnd)
+    // A folder whose repository the service gives no name.
+    let unnamed = Repo(
+        name: "", path: "/Users/made-up/code/garden", defaultBranch: "main", testCommand: [],
+        testSeconds: 900)
+    await farEnd.write(resultLine(callNumber(line), RepoLookReturns(repo: unnamed, atPos: 3)))
+    await picked
+    #expect(form.notReadyBecause == "Give it a name to add it.")
+    form.name = "garden"
+    #expect(form.notReadyBecause == nil, "a form that can be saved needs no reason")
+    // A folder that could not be read says so under it, so the save says
+    // nothing more.
+    async let again: Void = form.picked("/Users/made-up/elsewhere")
+    let second = await sentCall(farEnd)
+    await farEnd.write(refusalLine(callNumber(second), kind: "invalid_input", reason: "no_such"))
+    await again
+    #expect(form.couldNotLook)
+    #expect(form.notReadyBecause == nil)
 }
 
 @MainActor @Test func theFormsRepositoryKeepsGitHubOnlyWithTheRemoteItCameFrom() {

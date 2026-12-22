@@ -158,7 +158,7 @@ def test_your_last_word_comes_after_every_fault(root: Path) -> None:
     assert last.available_at == at
     assert last.body["message"]["date"] == int(at.timestamp())
     assert last.update_id == max(u.update_id for u in outside.api.updates)
-    typed = [t for t in outside.you.to_type if "[last-" in str(t.frame)]
+    typed = [t for t in outside.you.to_type if "[last-" in str(t.act)]
     assert [t.at for t in typed] == [at]
     # Every other message keeps its time.
     assert [u.available_at for u in outside.api.updates][:-1] == [
@@ -170,7 +170,7 @@ def test_your_last_word_comes_after_every_fault(root: Path) -> None:
     barrier_from(outside, end)
     assert [m.at_s for m in outside.stretch.barrier] == [later, later]
     assert outside.api.updates[-1].available_at == at
-    typed = [t for t in outside.you.to_type if "[last-" in str(t.frame)]
+    typed = [t for t in outside.you.to_type if "[last-" in str(t.act)]
     assert [t.at for t in typed] == [at]
 
 
@@ -261,12 +261,12 @@ def test_a_private_job_is_not_run_while_the_local_model_is_down(root: Path) -> N
     # the hosted model: you are told, and the next hour's run goes ahead.
     assert sorted(started) == [1, 3, 4, 5, 6]
     assert all(stays for r, stays in outside.stays if turn_step(r) == ("job-1", 0))
-    told = [
-        row
-        for row in outside.shown
-        if row.text.endswith(f"not run, because {LOCAL_MODEL_DOWN}.")
-    ]
-    assert len(told) == 1
+    # It is told once, on the Mac, whose clients show it with no receipt,
+    # so its row is sent there, and never shown on Telegram.
+    why = f"not run, because {LOCAL_MODEL_DOWN}."
+    told = [row for row in outside.saved().outbox if row.out.text.endswith(why)]
+    assert [row.state for row in told] == ["sent"]
+    assert not [out for out in outside.shown if out.text.endswith(why)]
 
 
 def test_a_long_outage_loses_what_telegram_drops(root: Path) -> None:

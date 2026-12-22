@@ -41,9 +41,9 @@ make check
 
 `lamplighter.toml` holds the settings: the models, their limits and their prices, the routes that pick a run's model, where the saved state lives, how one run behaves, and where the tools work. No secret goes in it.
 
-## The key
+## The keys
 
-The Anthropic API key lives in the macOS Keychain, as the generic password of the service `lamplighter` and the account `anthropic`. Add it, or replace it, with:
+Each model provider's API key lives in the macOS Keychain, as a generic password of the service `lamplighter`. Its account is the provider's name: `anthropic`, `openai` or `openrouter`. You need only the keys of the providers your settings name. Add one, or replace it, with:
 
 ```
 security add-generic-password -U -s lamplighter -a anthropic -w
@@ -52,11 +52,11 @@ security add-generic-password -U -s lamplighter -a anthropic -w
 `-w` comes last, so `security` asks for the key at a prompt: it is typed there and never sits in your shell's history or in a process list. Then check it:
 
 ```
-uv run lamplighter secrets check   # says the key was found, and how long the read took
-uv run lamplighter secrets scan    # looks for the key in the event log, inbox, ledger and blobs, and names each place
+uv run lamplighter secrets check   # says each key was found, and how long the read took
+uv run lamplighter secrets scan    # looks for every key in the event log, inbox, ledger and blobs, and names each place
 ```
 
-The key goes only to the model adapter, which puts it on each request's header. `ANTHROPIC_API_KEY` in your shell is taken out at start and not used, and the chat says so. Once a chat works, delete `.env` from the checkout and take the key out of your shell: until then, each start says that a `.env` is there. Every value the stores save, and every log line, is scrubbed of the key's forms, and the scan finds any that got past. The threat model is in [docs/threat_model.md](docs/threat_model.md).
+A key goes only to its provider's adapter, which puts it on each request's header. `ANTHROPIC_API_KEY` in your shell is taken out at start and not used, and the chat says so. Once a chat works, delete `.env` from the checkout and take the key out of your shell: until then, each start says that a `.env` is there. Every value the stores save, and every log line, is scrubbed of the keys' forms, and the scan finds any that got past. The threat model is in [docs/threat_model.md](docs/threat_model.md).
 
 ## Chat
 
@@ -73,6 +73,14 @@ Each line you type is one message. One line is printed before each model call an
 One process at a time can use a store. At start, any other session with work waiting is listed with the command that carries it on, and so is the count of actions whose outcome is not known.
 
 The tools work in `~/lamplighter-work`, and commands get a home folder and a temp folder in `~/Library/Caches/Lamplighter`. Both are made at start if they are missing. A folder reached through a symbolic link is refused: write its real path in the settings. If the sandbox cannot be put up, the chat says so and starts anyway: commands and searches then fail, and the file tools and `web_fetch` still work.
+
+### Images in a message
+
+A message can hold up to 10 images, of up to 50 MB each. The Mac app sends one in pieces with `image.add`, and names it when it sends the message. On Telegram, send a photo, an album, or an image as a file, of up to 20 MB each. PNG, JPEG, WebP and GIF can be opened, and the first frame of a moving one is used.
+
+Each image is prepared once, before the message is saved. A small program behind the sandbox's wall opens it, turns it upright, leaves out everything but the pixels, makes it at most 2,576 pixels on its long side, and writes a new file. The history keeps that file's name, and the model gets the same bytes at every later step, so what a provider cached stays good.
+
+Whether a model sees images is `images` in its `[[models]]` entry. Left out, it is true for `anthropic` and `openai` and false for the others. A chat with an image starts each run on the first model of its route that sees images and has the room. When none does, the model is told that an image was there and that it could not see it. A private chat never moves to a model outside this Mac for an image.
 
 ## What the model is told
 
@@ -185,13 +193,16 @@ Each job has an `id` that is never used again, a `brief`, and exactly one of `ti
 
 | Key | Default | What it does |
 |---|---|---|
-| `channel` | `telegram` | Where the reply goes: `telegram` or `terminal` |
-| `private` | false | Runs only on the model on this Mac. Needs `channel = "terminal"` |
+| `channel` | `telegram` | Where the reply goes: `phone` or `telegram` for Telegram, `mac` or `terminal` for this Mac |
+| `private` | false | Runs only on the model on this Mac. Needs `channel = "mac"` or `"terminal"` |
+| `permission_mode` | `auto` | The mode each of its runs starts in: `auto`, `ask` (asks before each change) or `read_only` (refuses every change) |
+| `telling` | `always` | Whether a run is pushed to your phone: `always`, or `news_or_problem` (a run that passed with nothing to look at again, of a job with no first look, stays on the Mac) |
 | `outside` | false | The brief holds text from outside, so the run starts as having read it |
 | `catch_up_hours` | 12 | How late a missed occurrence may still run |
 | `wait_hours` | 12 | How long a question of the run waits for your yes |
 | `max_steps`, `max_seconds`, `max_dollars` | The run's | Lower budgets for this job |
 | `enabled` | true | false keeps the job in the file but never runs it |
+| `paused_at` | none | When the app paused the job, as `2026-12-17T07:30:00.000Z`. Only with `enabled = false`; the app writes it and takes it away again |
 | `connector_tools` | none | The connector tools its runs may call, such as `["notes__list_notes"]`. A private job may name none |
 
 A key that is not in this list is refused, so a mistyped key is never ignored. A change is picked up within 15 seconds. A file that fails its checks leaves the last good version in force, and you are told once.
@@ -294,7 +305,7 @@ Beside the gate's tasks are four tiers of tasks, `easy`, `moderate`, `hard` and 
 
 The harness's trials read the key from the Keychain. Harbor's own agents, `--harness terminus-2` and `--harness claude-code` on a loose run set, read `ANTHROPIC_API_KEY` from the environment, so run those with `uv run --env-file .env.bench`, the file of a capped key. The bench leaves that variable in place for Harbor.
 
-A plan is made on the held-out tasks unless it says `--split dev`, and only a planned experiment runs them. `plan` and `run --experiment` need a checkout with every change committed, so the code an experiment names can be found again. A run that was cut off is carried on by the same command, and a run set stops starting model calls at 30 dollars.
+A plan is made on the held-out tasks unless it says `--split dev`, and only a planned experiment runs them. `plan` and `run --experiment` need a checkout with every change committed, so the code an experiment names can be found again. A run that was cut off is carried on by the same command, and a run set starts no trial that could take it past 30 dollars, counting each trial still running at its run's limit. A run can end one reply past its own limit, and so can the run set.
 
 The tests that use Docker are marked `container`, and CI runs them on Linux:
 
@@ -334,7 +345,21 @@ scripts/local_model.sh SETTINGS NAME WEIGHTS   # for example: lamplighter.toml l
 
 `lamplighter.toml` has Qwen4-35B-A3B as `local`, with its weights in the folder `~/lamplighter-models/weights/Qwen4-35B-A3B-UD-Q4_K_M`, which holds the two files of unsloth's UD-Q4_K_M GGUF and nothing else: the hash covers every file in the folder, so a file Finder or a download tool leaves there makes the start script refuse the weights. Its `private` route sends a private session's calls only to that entry, so a private chat needs the server up.
 
-It refuses weights whose hash is not the entry's, starts the server with none of your shell's variables, downloads and usage reports off, and only on 127.0.0.1. Each server's program is installed under the entry's `server_dir`, in `~/lamplighter-models/`.
+It refuses weights whose hash is not the entry's, starts the server with none of your shell's variables, downloads and usage reports off, and only on 127.0.0.1.
+
+An entry may also say where its weights come from, and `lamplighter models fetch` downloads them:
+
+```
+weights_dir = "~/lamplighter-models/weights/FOLDER"
+weights_from = { repo = "OWNER/NAME", revision = "FULL-COMMIT-ID", files = ["PATH", ...] }
+```
+
+```
+uv run lamplighter models fetch NAME --plan   # the files, their sizes, the free disk, and whether they fit
+uv run lamplighter models fetch NAME          # download, check every hash, then put the folder in place
+```
+
+The files are taken from that Hugging Face repository at that exact commit, each kept in the folder under its last part. A fetch cut short carries on where it stopped. The entry's `weights_sha256` must be the folder's hash, as `lamplighter models weights-hash FOLDER` prints it; weights that hash to anything else are removed. A folder already at `weights_dir` is never written over. Every line the command prints is JSON. Each server's program is installed under the entry's `server_dir`, in `~/lamplighter-models/`.
 
 The bake-off picks the server and model. Its rows go in the bench's ledger, and the requests it measures with, the capture set, are your own messages: they stay in `~/lamplighter-bench/captures/`, go only to servers on this Mac, and never into the repo.
 

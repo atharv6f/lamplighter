@@ -4,21 +4,27 @@ from dataclasses import replace
 
 import pytest
 
+from lamplighter.core import harness_texts
 from lamplighter.core.check_step import verdict_payload
 from lamplighter.core.event_types import (
     CANCELLED,
     CHECK_VERDICT,
     COMPACTION,
+    CONTEXT_TRIMMED,
     LIMIT_HIT,
     ROUTE_DECIDED,
+    RUN_SEEN,
     TOOL_RESULT,
 )
 from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
+from lamplighter.core.link.marked_text import marked
 from lamplighter.core.run_summary import run_summary
 from lamplighter.ports import RUN_END, Event, Evidence, ToolCallPart
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_records import (
+    ItemChange,
     JobName,
+    MarkerItem,
     Run,
     RunChange,
     Session,
@@ -276,15 +282,24 @@ def test_a_verdict_that_does_not_fit_is_not_placed() -> None:
     assert fold(state, broken) == Folded(state, (), False)
 
 
+def test_an_end_saved_as_a_code_is_shown_in_words() -> None:
+    log = Log()
+    events = [log.started(), log.run(), log.asked_model()]
+    folded = _fold_all([*events, _end(log, "limit", "daily_cap")])
+    detail = _run(folded).detail
+    assert detail is not None
+    assert detail.text == "The run ended because the day's cap on use was reached."
+
+
 def test_the_end_ends_the_run_and_sends_the_session() -> None:
     log = Log()
     events = [log.started(), log.run(), log.asked_model(), log.replied()]
-    folded = _fold_all([*events, _end(log, "limit", "It reached its step limit.")])
+    folded = _fold_all([*events, _end(log, "limit", "made_up_detail")])
     run, session = _run(folded), _session(folded)
     assert (run.state, run.ended_at, run.reason) == ("ended", at(5), "limit")
     assert run.detail is not None
     assert (run.detail.text, run.detail.source) == (
-        "It reached its step limit.",
+        "The run ended because it reached a limit.",
         "harness",
     )
     assert run.totals is not None and run.totals.steps == 1
@@ -292,9 +307,57 @@ def test_the_end_ends_the_run_and_sends_the_session() -> None:
     assert folded.changes == (RunChange(run=run), SessionChange(session=session))
 
 
+def test_the_end_gives_each_reason_for_a_second_look_its_line() -> None:
+    log = Log()
+    looks: list[JsonValue] = [
+        {"reason": "after_repair"},
+        {"reason": "step_refused", "step": f"{SESSION}/4/0"},
+        {"reason": "first_after_change"},
+        # A reason this code has no line for, and entries it cannot read.
+        {"reason": "unlike_usual"},
+        {"reason": "made_up"},
+        "after_repair",
+    ]
+    end = log.in_run(RUN_END, {"reason": "done", "detail": "", "second_look": looks})
+    run = _run(_fold_all([log.started(), log.run(attempt=2, trigger="repair"), end]))
+    assert [
+        (look.reason, look.line.text, look.line.source, look.step)
+        for look in run.second_look
+    ] == [
+        ("after_repair", "Passed after 2 repairs.", "harness", None),
+        (
+            "step_refused",
+            "A step was refused or not approved, and the run went on.",
+            "harness",
+            f"{SESSION}/4/0",
+        ),
+        (
+            "first_after_change",
+            "First run since the job, its check or the version in use changed.",
+            "harness",
+            None,
+        ),
+    ]
+
+
+def test_one_repair_is_counted_in_the_singular() -> None:
+    log = Log()
+    looks: list[JsonValue] = [{"reason": "after_repair"}]
+    end = log.in_run(RUN_END, {"reason": "done", "detail": "", "second_look": looks})
+    run = _run(_fold_all([log.started(), log.run(attempt=1, trigger="repair"), end]))
+    assert [look.line.text for look in run.second_look] == ["Passed after 1 repair."]
+
+
 def test_an_end_with_no_detail_has_none() -> None:
     log = Log()
     assert _run(_fold_all([log.started(), log.run(), _end(log)])).detail is None
+
+
+def test_a_done_run_has_no_end_words_whatever_detail_was_saved() -> None:
+    # Its reply says how it ended; there is no reason to put in words.
+    log = Log()
+    end = _end(log, "done", "made_up_detail")
+    assert _run(_fold_all([log.started(), log.run(), end])).detail is None
 
 
 @pytest.mark.parametrize(
@@ -327,15 +390,50 @@ def test_a_choice_that_does_not_fit_is_not_placed_nor_summed(
     assert _run(_fold_all([log.asked_model(), log.replied()], state)).totals
 
 
-def test_a_summary_sends_the_runs_totals() -> None:
+def test_a_summary_sends_the_runs_totals_and_marks_where_it_was_made() -> None:
     log = Log()
     state = _fold_all([log.started(), log.run()]).fold
     summary = replace(log.replied(), type=COMPACTION)
     summary = replace(summary, payload={**summary.payload, "cut": 3})
     folded = fold(state, summary)
-    assert folded.changes == (RunChange(run=_run(folded)),)
+    marker = MarkerItem(
+        id=summary.event_id,
+        run="run-1",
+        at=summary.at,
+        marker="context_shortened",
+        line=marked(harness_texts.CONTEXT_SUMMED_UP, "harness"),
+    )
+    assert folded.changes == (
+        RunChange(run=_run(folded)),
+        ItemChange(session=SESSION, item=marker),
+    )
     totals = _run(folded).totals
     assert totals is not None and totals.tokens_out == 5
+
+
+def test_a_summary_that_failed_shortened_nothing_and_puts_no_mark() -> None:
+    log = Log()
+    state = _fold_all([log.started(), log.run()]).fold
+    # A summary call that stopped to call a tool gave no summary.
+    failed = log.replied(ToolCallPart(id="c1", name="wait", arguments={}))
+    folded = fold(state, replace(failed, type=COMPACTION))
+    assert folded.changes == (RunChange(run=_run(folded)),)
+
+
+def test_a_trim_marks_the_place_where_older_results_were_cut_short() -> None:
+    log = Log()
+    state = _fold_all([log.started(), log.run()]).fold
+    trim = log.in_run(CONTEXT_TRIMMED, {"upto": 3, "blobs": []})
+    folded = fold(state, trim)
+    assert folded.placed
+    (change,) = folded.changes
+    assert isinstance(change, ItemChange) and isinstance(change.item, MarkerItem)
+    assert (change.item.id, change.item.run, change.item.marker) == (
+        trim.event_id,
+        "run-1",
+        "context_shortened",
+    )
+    assert change.item.line.text == harness_texts.CONTEXT_TRIMMED
 
 
 def test_the_end_counts_what_came_after_the_last_reply_and_the_skills() -> None:
@@ -364,3 +462,46 @@ def test_a_jobs_run_names_its_job_and_an_attempt_is_no_bool() -> None:
     flag = log.run()
     flag = replace(flag, payload={**flag.payload, "attempt": True})
     assert fold(state, flag) == Folded(state, (), False)
+
+
+def _seen(log: Log, *runs: JsonValue) -> Event:
+    return log.side(RUN_SEEN, {"session": SESSION, "runs": list(runs)})
+
+
+def test_a_seen_mark_that_names_the_run_marks_it() -> None:
+    log = Log()
+    folded = _fold_all([log.started(), log.run(), _end(log), _seen(log, "run-1")])
+    run = _run(folded)
+    assert run.seen
+    assert folded.changes == (RunChange(run=run),)
+
+
+@pytest.mark.parametrize("runs", [("run-other",), (), (7,)])
+def test_a_seen_mark_that_does_not_name_the_run_changes_nothing(
+    runs: tuple[JsonValue, ...],
+) -> None:
+    log = Log()
+    folded = _fold_all([log.started(), log.run(), _end(log)])
+    marked = fold(folded.fold, _seen(log, *runs))
+    assert not marked.placed
+    assert not _run(folded).seen
+
+
+def test_a_run_seen_already_is_not_marked_again() -> None:
+    log = Log()
+    folded = _fold_all([log.started(), log.run(), _seen(log, "run-1")])
+    assert not fold(folded.fold, _seen(log, "run-1")).placed
+
+
+@pytest.mark.parametrize(
+    ("run_id", "runs"),
+    [("7", [7]), ("run-7", {"run-7": True})],
+)
+def test_a_seen_mark_whose_runs_are_not_a_list_of_ids_marks_nothing(
+    run_id: str, runs: JsonValue
+) -> None:
+    # A number is not the id written as text, and a map is not a list.
+    log = Log()
+    folded = _fold_all([log.started(), log.run(run_id)])
+    mark = log.side(RUN_SEEN, {"session": SESSION, "runs": runs})
+    assert not fold(folded.fold, mark).placed

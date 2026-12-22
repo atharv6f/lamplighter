@@ -11,13 +11,16 @@ import pytest
 from lamplighter.adapters import NotifyingLog
 from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.app.link.feed import BATCH, KEEP_UP_S, Feed, FeedParts
+from lamplighter.app.link.tell import Told, notice_change
 from lamplighter.core.chat_session import Wake
+from lamplighter.core.event_types import NOTICE_SAVED, SESSION_DELETED, SESSION_STARTED
 from lamplighter.core.link import Outside, ServiceNow, SessionFold
 from lamplighter.ports import (
     Event,
     EventLog,
     Failure,
     ToolCallPart,
+    service_session_id,
 )
 from lamplighter.ports import owner_records as records
 from tests.fake_clock import FakeClock
@@ -479,3 +482,153 @@ def test_a_fold_built_while_a_step_moves_the_place_is_built_again() -> None:
     # The fold read before the step is behind the place, so it is read again.
     assert isinstance(found, SessionFold) and isinstance(kept, SessionFold)
     assert (found.changed_mode, kept.changed_mode) == ("read_only", "read_only")
+
+
+def test_a_deleted_session_s_fold_is_dropped_and_built_again_if_asked_for() -> None:
+    # The fold holds the session's words, which the delete removed. Asked
+    # for again, it is built from the log, as for a session never met.
+    world, log = World(), Log()
+    service = Log(session=service_session_id(), pos=10)
+
+    async def steps() -> None:
+        feed = world.feed()
+        await world.save(log.started())
+        await feed.step()
+        assert not isinstance(await feed.fold_of(SESSION), Failure)
+        deleted = {
+            "session": SESSION,
+            "events": 1,
+            "exported_to": "/made/up/export",
+            "out_id": "o" * 64,
+        }
+        await world.save(
+            service.started(channel="service"), service.own(SESSION_DELETED, deleted)
+        )
+        await feed.step()
+        assert not isinstance(await feed.fold_of(SESSION), Failure)
+
+    run(steps())
+    # Looked up at the session's start, at the service's session, whose two
+    # events were read in one batch, and once more for the deleted
+    # session's fold.
+    assert world.looked_up == [1, 2, 1]
+    assert kinds(world.heard[-1]) == ["session_deleted", "notice"]
+
+
+def _asking(log: Log, session: str, approval_id: str, **more: Any) -> list[Event]:
+    # A session whose run asks one question, of the kind `more` gives.
+    log.session = session
+    events = [log.started(), log.run(), log.asked_model()]
+    reply = log.replied(ToolCallPart(id="call-1", name="put", arguments={}))
+    events += [reply, log.question(reply.seq, approval_id=approval_id, **more)]
+    return events
+
+
+def _key_notice(log: Log, kind: records.NoticeKind) -> list[Event]:
+    # The service's own session, started, and one notice of `kind`.
+    told = Told(kind=kind, text="Made up.", needs_you=False, about={"key": "k1"})
+    change = notice_change(told, "n-1", "2026-12-01T09:00:00.000Z", False)
+    assert change.service is not None
+    log.session = service_session_id()
+    started = log.own(SESSION_STARTED, change.service.started.payload)
+    return [started, log.own(NOTICE_SAVED, change.service.events[0].payload)]
+
+
+@pytest.mark.parametrize("kind", ["key_enrolled", "key_removed"])
+def test_a_key_notice_sends_every_open_strong_question_again_with_the_proofs_now(
+    kind: records.NoticeKind,
+) -> None:
+    world, log = World(), Log()
+    strong = _asking(
+        log, SESSION, "q-strong", code_reason="cannot_undo", action_class="irreversible"
+    )
+    press = _asking(log, OTHER, "q-press")
+    notice = _key_notice(log, kind)
+    world.service = replace(CALM, proofs=("signature",))
+
+    async def steps() -> None:
+        feed = world.feed()
+        await world.save(*strong, *press)
+        await feed.step()
+        world.heard.clear()
+        await world.save(*notice)
+        await feed.step()
+
+    run(steps())
+    (message,) = [m for m in world.heard if m.pos == notice[-1].pos]
+    items = [c for c in message.changes if isinstance(c, records.ItemChange)]
+    questions = [c.item for c in items if isinstance(c.item, records.Question)]
+    # Only the strong one, as it is sent now: a yes takes a signature alone.
+    assert [(q.id, q.accepts) for q in questions] == [("q-strong", ("signature",))]
+    assert [c.session for c in items if isinstance(c.item, records.Question)] == [
+        SESSION
+    ]
+
+
+def test_a_watch_catching_up_past_a_key_notice_hears_the_questions_too() -> None:
+    # A feed that starts behind the notice reads it as a watch that
+    # catches up does, with folds of its own, built from the log.
+    world, log = World(), Log()
+    strong = _asking(
+        log, SESSION, "q-strong", code_reason="cannot_undo", action_class="irreversible"
+    )
+    notice = _key_notice(log, "key_enrolled")
+
+    async def steps() -> None:
+        await world.save(*strong, *notice)
+        await world.feed().step()
+
+    run(steps())
+    (message,) = [m for m in world.heard if m.pos == notice[-1].pos]
+    sessions = [
+        c.session
+        for c in message.changes
+        if isinstance(c, records.ItemChange) and isinstance(c.item, records.Question)
+    ]
+    assert sessions == [SESSION]
+
+
+def test_another_notice_sends_no_question_again() -> None:
+    world, log = World(), Log()
+    strong = _asking(
+        log, SESSION, "q-strong", code_reason="cannot_undo", action_class="irreversible"
+    )
+    notice = _key_notice(log, "phone")
+
+    async def steps() -> None:
+        await world.save(*strong, *notice)
+        await world.feed().step()
+
+    run(steps())
+    (message,) = [m for m in world.heard if m.pos == notice[-1].pos]
+    assert not any(
+        isinstance(c, records.ItemChange) and isinstance(c.item, records.Question)
+        for c in message.changes
+    )
+
+
+def test_a_feed_started_past_a_strong_question_builds_its_fold_for_a_key_notice() -> (
+    None
+):
+    # The feed holds no fold of a session whose events came before its
+    # place, so the question is found by folding that session's log.
+    world, log = World(), Log()
+    strong = _asking(
+        log, SESSION, "q-strong", code_reason="cannot_undo", action_class="irreversible"
+    )
+    notice = _key_notice(log, "key_removed")
+
+    async def steps() -> None:
+        await world.save(*strong)
+        feed = world.feed(place=strong[-1].pos)
+        await world.save(*notice)
+        await feed.step()
+
+    run(steps())
+    (message,) = [m for m in world.heard if m.pos == notice[-1].pos]
+    sessions = [
+        c.session
+        for c in message.changes
+        if isinstance(c, records.ItemChange) and isinstance(c.item, records.Question)
+    ]
+    assert sessions == [SESSION]

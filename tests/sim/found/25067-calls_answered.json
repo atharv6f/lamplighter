@@ -1,0 +1,363 @@
+{
+ "plan": {
+  "faults": [],
+  "seed": 25067
+ },
+ "stretch": {
+  "barrier": [
+   {
+    "at_s": 172800.0,
+    "kind": "say",
+    "place": "telegram",
+    "text": "[last-telegram] A made-up last word."
+   },
+   {
+    "at_s": 172800.0,
+    "kind": "say",
+    "place": "terminal",
+    "text": "[last-terminal] A made-up last word."
+   }
+  ],
+  "days": 2,
+  "jobs": [
+   {
+    "brief": "[job-1] A made-up chore, number 1.",
+    "catch_up_hours": 0,
+    "check": "check-1",
+    "daily_at": null,
+    "every_minutes": 60,
+    "job_id": "job-1",
+    "private": false
+   },
+   {
+    "brief": "[job-2] A made-up chore, number 2.",
+    "catch_up_hours": 12,
+    "check": "check-2",
+    "daily_at": null,
+    "every_minutes": 15,
+    "job_id": "job-2",
+    "private": true
+   }
+  ],
+  "messages": [
+   {
+    "at_s": 2084.866306868361,
+    "kind": "say",
+    "place": "telegram",
+    "text": "[m1] A made-up message, number 1."
+   },
+   {
+    "at_s": 46729.44069040773,
+    "kind": "say",
+    "place": "telegram",
+    "text": "[m2] A made-up message, number 2."
+   },
+   {
+    "at_s": 51814.635063522386,
+    "kind": "say",
+    "place": "terminal",
+    "text": "[m3] A made-up message, number 3."
+   },
+   {
+    "at_s": 74388.7552480111,
+    "kind": "say",
+    "place": "terminal",
+    "text": "[m4] A made-up message, number 4."
+   },
+   {
+    "at_s": 123856.07322066782,
+    "kind": "say",
+    "place": "terminal",
+    "text": "[m5] A made-up message, number 5."
+   },
+   {
+    "at_s": 142615.1500048674,
+    "kind": "say",
+    "place": "terminal",
+    "text": "[m6] A made-up message, number 6."
+   }
+  ],
+  "seed": 25067,
+  "terminal_chats": true,
+  "turns": [
+   {
+    "steps": [
+     [
+      {
+       "answer": "yes",
+       "arguments": {
+        "slot": "slot-1"
+       },
+       "call_id": "call-1",
+       "tool": "book"
+      },
+      {
+       "answer": "late",
+       "arguments": {
+        "text": "Made-up post 2.",
+        "to": "friend-2"
+       },
+       "call_id": "call-2",
+       "tool": "post"
+      }
+     ],
+     [
+      {
+       "answer": "no",
+       "arguments": {
+        "name": "file-3",
+        "text": "Made-up text 3."
+       },
+       "call_id": "call-3",
+       "tool": "put"
+      }
+     ]
+    ],
+    "tag": "m1",
+    "text": "[m1] A made-up answer."
+   },
+   {
+    "steps": [
+     [
+      {
+       "answer": "no",
+       "arguments": {
+        "text": "Made-up post 4.",
+        "to": "friend-4"
+       },
+       "call_id": "call-4",
+       "tool": "post"
+      },
+      {
+       "answer": "wrong",
+       "arguments": {
+        "what": "thing-5"
+       },
+       "call_id": "call-5",
+       "tool": "launch"
+      }
+     ],
+     [
+      {
+       "answer": "wrong",
+       "arguments": {
+        "name": "file-6",
+        "text": "Made-up text 6."
+       },
+       "call_id": "call-6",
+       "tool": "put"
+      }
+     ]
+    ],
+    "tag": "m2",
+    "text": "[m2] A made-up answer."
+   },
+   {
+    "steps": [
+     [
+      {
+       "answer": "wrong",
+       "arguments": {
+        "slot": "slot-7"
+       },
+       "call_id": "call-7",
+       "tool": "book"
+      }
+     ],
+     [
+      {
+       "answer": "none",
+       "arguments": {
+        "n": 8
+       },
+       "call_id": "call-8",
+       "tool": "note"
+      },
+      {
+       "answer": "yes",
+       "arguments": {
+        "n": 9
+       },
+       "call_id": "call-9",
+       "tool": "note"
+      }
+     ]
+    ],
+    "tag": "m3",
+    "text": "[m3] A made-up answer."
+   },
+   {
+    "steps": [
+     [
+      {
+       "answer": "wrong",
+       "arguments": {
+        "n": 10
+       },
+       "call_id": "call-10",
+       "tool": "note"
+      }
+     ],
+     [
+      {
+       "answer": "wrong",
+       "arguments": {
+        "n": 11
+       },
+       "call_id": "call-11",
+       "tool": "note"
+      }
+     ]
+    ],
+    "tag": "m4",
+    "text": "[m4] A made-up answer."
+   },
+   {
+    "steps": [
+     [
+      {
+       "answer": "wrong",
+       "arguments": {
+        "text": "Made-up post 12.",
+        "to": "friend-12"
+       },
+       "call_id": "call-12",
+       "tool": "post"
+      }
+     ]
+    ],
+    "tag": "m5",
+    "text": "[m5] A made-up answer."
+   },
+   {
+    "steps": [
+     [
+      {
+       "answer": "wrong",
+       "arguments": {
+        "text": "Made-up post 13.",
+        "to": "friend-13"
+       },
+       "call_id": "call-13",
+       "tool": "post"
+      }
+     ],
+     [
+      {
+       "answer": "no",
+       "arguments": {
+        "text": "Made-up post 14.",
+        "to": "friend-14"
+       },
+       "call_id": "call-14",
+       "tool": "post"
+      },
+      {
+       "answer": "late",
+       "arguments": {
+        "name": "file-15",
+        "text": "Made-up text 15."
+       },
+       "call_id": "call-15",
+       "tool": "put"
+      }
+     ],
+     [
+      {
+       "answer": "yes",
+       "arguments": {
+        "text": "Made-up post 16.",
+        "to": "friend-16"
+       },
+       "call_id": "call-16",
+       "tool": "post"
+      },
+      {
+       "answer": "no",
+       "arguments": {
+        "what": "thing-17"
+       },
+       "call_id": "call-17",
+       "tool": "launch"
+      }
+     ]
+    ],
+    "tag": "m6",
+    "text": "[m6] A made-up answer."
+   },
+   {
+    "steps": [
+     [
+      {
+       "answer": "wrong",
+       "arguments": {
+        "n": 18
+       },
+       "call_id": "call-18",
+       "tool": "note"
+      },
+      {
+       "answer": "none",
+       "arguments": {
+        "text": "Made-up post 19.",
+        "to": "friend-19"
+       },
+       "call_id": "call-19",
+       "tool": "post"
+      }
+     ]
+    ],
+    "tag": "job-1",
+    "text": "[job-1] A made-up answer."
+   },
+   {
+    "steps": [
+     [
+      {
+       "answer": "wrong",
+       "arguments": {
+        "slot": "slot-20"
+       },
+       "call_id": "call-20",
+       "tool": "book"
+      }
+     ],
+     [
+      {
+       "answer": "none",
+       "arguments": {
+        "slot": "slot-21"
+       },
+       "call_id": "call-21",
+       "tool": "book"
+      }
+     ],
+     [
+      {
+       "answer": "wrong",
+       "arguments": {
+        "name": "file-22",
+        "text": "Made-up text 22."
+       },
+       "call_id": "call-22",
+       "tool": "put"
+      }
+     ]
+    ],
+    "tag": "job-2",
+    "text": "[job-2] A made-up answer."
+   },
+   {
+    "steps": [],
+    "tag": "last-telegram",
+    "text": "[last-telegram] A made-up answer."
+   },
+   {
+    "steps": [],
+    "tag": "last-terminal",
+    "text": "[last-terminal] A made-up answer."
+   }
+  ],
+  "zone": "America/New_York"
+ }
+}

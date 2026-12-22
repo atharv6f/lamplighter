@@ -11,7 +11,7 @@ KEY_NAME = "anthropic"
 ENV_KEY = "ANTHROPIC_API_KEY"
 # `-w` comes last, so the key is typed at its prompt and is in no shell
 # history or process list.
-ADD_KEY = "security add-generic-password -U -s lamplighter -a anthropic -w"
+_ADD_KEY = "security add-generic-password -U -s lamplighter -a {} -w"
 KEY_IN_SHELL = (
     "ANTHROPIC_API_KEY is set in this shell and is not used. The key is read from"
     " the Keychain. Take it out of .env and of your shell."
@@ -27,9 +27,14 @@ _MEMORY_ITEMS = Path("memory") / "items"
 type HasHit = Callable[[bytes], bool]
 
 
-def key_refusal(failure: Failure) -> str:
-    """Give the lines to print when the key cannot be read: why, and what to type."""
-    return f"{failure.message}\n{ADD_KEY}"
+def add_key(name: str) -> str:
+    """Give what to type to save the key `name` in the Keychain."""
+    return _ADD_KEY.format(name)
+
+
+def key_refusal(failure: Failure, name: str) -> str:
+    """Give the lines to print when the key `name` cannot be read, with what to type."""
+    return f"{failure.message}\n{add_key(name)}"
 
 
 def hit_line(store: str, name: str) -> str:
@@ -40,35 +45,50 @@ def hit_line(store: str, name: str) -> str:
     )
 
 
-def check_key(secrets: SecretStore, clock: Clock, out: TextIO, errors: TextIO) -> int:
-    """Read the key and say how long that took. Nothing of the key is shown."""
+def check_key(
+    secrets: SecretStore, name: str, clock: Clock, out: TextIO, errors: TextIO
+) -> int:
+    """Read the key `name` and say how long that took. Nothing of the key is shown."""
     start = clock.monotonic()
-    found = secrets.get(KEY_NAME)
+    found = secrets.get(name)
     took_ms = round((clock.monotonic() - start) * 1000)
     if isinstance(found, Failure):
-        print(key_refusal(found), file=errors)
+        print(key_refusal(found, name), file=errors)
         return 1
-    print(f"{KEY_NAME}: found, read in {took_ms} ms", file=out)
+    print(f"{name}: found, read in {took_ms} ms", file=out)
     return 0
 
 
 def scan_store(has_hit: HasHit, folder: Path, out: TextIO, errors: TextIO) -> int:
-    """Scan the event log, inbox, ledger, blobs and memory in `folder` for a secret.
+    """Print what `scan_places` found in `folder`, and give 0 only when it found none.
 
-    Every row of the three tables, every blob and every memory item's
-    file is read. A memory is listed by its id: the store refuses to save
-    a secret in use, so a hit there is a secret added after the fact was
-    saved, and `lamplighter memory forget` is the fix. The outbox is
-    not: each of its texts is a copy of one the event log holds. It opens
-    the file read only and changes nothing. It prints the count of
-    items with a hit in each store, and their places, never a value, and
-    gives 0 only when every count is 0. It reads the tables directly
-    because no port lists every inbox row or ledger row.
+    It prints the count of items with a hit in each store, and their
+    places, never a value.
+    """
+    found = scan_places(has_hit, folder)
+    if isinstance(found, str):
+        print(found, file=errors)
+        return 1
+    for store, places in found.items():
+        listed = f" ({', '.join(places)})" if places else ""
+        print(f"{store}: {len(places)}{listed}", file=out)
+    return 1 if any(found.values()) else 0
+
+
+def scan_places(has_hit: HasHit, folder: Path) -> dict[str, list[str]] | str:
+    """Give the places in each store of `folder` holding a secret, or why it cannot.
+
+    Every row of the event log, inbox and ledger, every blob and every
+    memory item's file is read. A memory is listed by its id: the store
+    refuses to save a secret in use, so a hit there is a secret added
+    after the fact was saved, and `lamplighter memory forget` is the fix.
+    The outbox is not: each of its texts is a copy of one the event log
+    holds. It opens the file read only and changes nothing. It reads the
+    tables directly because no port lists every inbox row or ledger row.
     """
     state = folder / "state.db"
     if not state.is_file():
-        print(f"There is no store at {state}.", file=errors)
-        return 1
+        return f"There is no store at {state}."
     connection = sqlite3.connect(f"{state.as_uri()}?mode=ro", uri=True)
     try:
         found = {
@@ -80,10 +100,7 @@ def scan_store(has_hit: HasHit, folder: Path, out: TextIO, errors: TextIO) -> in
         connection.close()
     found["blobs"] = _blobs(folder / _BLOBS, has_hit)
     found["memory"] = _memories(folder / _MEMORY_ITEMS, has_hit)
-    for store, places in found.items():
-        listed = f" ({', '.join(places)})" if places else ""
-        print(f"{store}: {len(places)}{listed}", file=out)
-    return 1 if any(found.values()) else 0
+    return found
 
 
 def _rows(

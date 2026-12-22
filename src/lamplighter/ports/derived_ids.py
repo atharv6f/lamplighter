@@ -88,6 +88,15 @@ def shadow_session_id(candidate: str, key: str) -> str:
     return _hash(["shadow_session", candidate, key])
 
 
+def rehearsal_session_id(key: str) -> str:
+    """Give the session of a rehearsal you asked for, from its key.
+
+    The act that asks for it and the worker that carries it on both work
+    it out from the key, so a repeat after a kill names the same session.
+    """
+    return _hash(["rehearsal_session", key])
+
+
 def job_notice_out_id(session_id: str, key: str, reason: str) -> str:
     """Give the id of the notice that a job's occurrence was not run.
 
@@ -199,6 +208,15 @@ def turned_away_out_id(session_id: str, channel: str, native_id: str) -> str:
     kill puts the same row, which the outbox keeps once.
     """
     return _hash(["turned_away", session_id, channel, native_id])
+
+
+def not_run_out_id(session_id: str, channel: str, native_id: str) -> str:
+    """Give the id of the notice that a message started no run, and why.
+
+    It is worked out from the message, so a turn that runs again after a
+    kill puts the same row, which the outbox keeps once.
+    """
+    return _hash(["not_run", session_id, channel, native_id])
 
 
 def sub_session_id(parent_session_id: str, intent_seq: int) -> str:

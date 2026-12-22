@@ -1,6 +1,6 @@
 // The home route's line: what it cannot be drawn without, and what its
 // screens call that only the parts plugged into it read. A route no area
-// has a line for needs a newer Lamplighter.
+// has a line for is shut.
 
 import Core
 import LinkRecords

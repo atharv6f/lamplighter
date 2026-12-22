@@ -19,6 +19,8 @@ public enum VerdictLook: Sendable, Equatable {
     case unknown
     /// Nothing to judge: a read-only run that changed nothing.
     case idle
+    /// Not judged yet: the run has not ended.
+    case atWork
 }
 
 /// One fact on a run's line, perhaps set apart from the rest.
@@ -48,6 +50,9 @@ public struct RunLine: Sendable, Equatable {
     /// Whether "Undo" is offered: the ledger holds a change that can be put
     /// back. The gate still decides whether the undo's page can open.
     public let canUndo: Bool
+    /// The run's last reply, which "Copy" on the line copies, or nil when
+    /// the run gave none.
+    public let reply: ReplyRow?
 }
 
 /// What follows the last item of a run.
@@ -58,7 +63,14 @@ func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
         return step
     }
     guard run.state == .ended else {
-        return rows + [.stepsAtWork(run.id, stepsAtWork(steps))]
+        var atWork = stepsAtWork(steps)
+        let replied = input.items.contains { item in
+            guard case .reply(let reply) = item else { return false }
+            return reply.run == run.id
+        }
+        atWork.working = workingNow(
+            run, session: input.session, steps: steps, replied: replied, writing: input.writing)
+        return rows + [.stepsAtWork(run.id, atWork)]
     }
     let ending = endingChoices(run, session: input.session, leftAlone: input.leftAlone)
     if let at = rows.lastIndex(where: { $0.isNotice(of: run.id, in: input.items) }) {
@@ -70,7 +82,14 @@ func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
         rows.append(
             .notice(NoticeRow(id: "ended:" + run.id.rawValue, text: detail, ending: ending)))
     }
-    rows.append(.runLine(runLine(run, steps: steps, session: input.session)))
+    // A stopped run's choices offer its undo already, and one undo is
+    // enough under one run.
+    let undoInEnding = if case .stopped(_, undo: .some) = ending { true } else { false }
+    rows.append(
+        .runLine(
+            runLine(
+                run, steps: steps, session: input.session, undoInEnding: undoInEnding,
+                reply: lastReply(of: run.id, in: rows))))
     if run.verdict?.outcome == .fail, let evidence = run.verdict?.evidence.first {
         rows.append(
             .notice(NoticeRow(id: "evidence:" + run.id.rawValue, text: evidence.text, ending: nil)))
@@ -99,14 +118,30 @@ private func endingChoices(_ run: Run, session: Session, leftAlone: Set<RunId>) 
     }
 }
 
-/// The run's line: its verdict and what it changed.
-func runLine(_ run: Run, steps: [StepItem], session: Session) -> RunLine {
+/// The run's last reply among the rows: the reply row nearest above the
+/// run's line, of this run. A notice is not a reply.
+private func lastReply(of run: RunId, in rows: [ChatRow]) -> ReplyRow? {
+    for row in rows.reversed() {
+        if case .reply(let reply) = row, reply.run == run { return reply }
+    }
+    return nil
+}
+
+/// The run's line: its verdict and what it changed, "Undo" unless the run's
+/// ending choices above it offer the undo, and the reply its "Copy" copies.
+func runLine(
+    _ run: Run, steps: [StepItem], session: Session, undoInEnding: Bool, reply: ReplyRow?
+) -> RunLine {
     let (look, verdict) = verdictWords(run, kind: session.sessionKind)
     let changing = steps.filter { $0.actionClass != .read }
     let labels = Set(changing.map(\.label))
     var facts: [RunFact] = []
     let failed = changing.filter { $0.state == .failed }.count
     let refused = changing.filter { $0.state == .refused }.count
+    // A read-only run's verdict, and a review's, already say that nothing
+    // changed, so the line does not say it twice.
+    let verdictSaysNothingChanged =
+        look == .idle || (session.sessionKind == .review && run.changes == 0)
     if failed > 0 {
         facts.append(
             RunFact(
@@ -116,21 +151,39 @@ func runLine(_ run: Run, steps: [StepItem], session: Session) -> RunLine {
         facts.append(RunFact(words: StepWords.refused(refused, labels: labels), standsOut: false))
     } else if run.differs {
         facts.append(RunFact(words: ChatWords.recordDiffers, standsOut: true))
-    } else if !(look == .idle) {
+    } else if !verdictSaysNothingChanged {
         facts.append(
             RunFact(words: StepWords.changed(run.changes, labels: labels), standsOut: false))
+    }
+    // Put back by an undo: the steps of its changes say so one by one.
+    let undone = changing.filter { $0.state == .undone }.count
+    if undone > 0 {
+        facts.append(
+            RunFact(words: ChatWords.undone(undone, of: run.changes), standsOut: false))
     }
     if run.private {
         facts.append(RunFact(words: ChatWords.nothingLeftThisMac, standsOut: false))
     }
     return RunLine(
         run: run.id, look: look, verdict: verdict, facts: facts, differs: run.differs,
-        skills: run.totals?.skills ?? [], canUndo: run.canUndo && run.changes > 0)
+        skills: run.totals?.skills ?? [], canUndo: runOffersUndo(run) && !undoInEnding,
+        reply: reply)
+}
+
+/// Whether an undo of the run is offered: the ledger holds a change of it
+/// that can still be put back, as the service says. Once an undo put every
+/// change back, nothing is left to offer.
+public func runOffersUndo(_ run: Run) -> Bool {
+    run.canUndo && run.changes > 0
 }
 
 /// The verdict in a dot and words, from how the run ended and what its
 /// check said.
 func verdictWords(_ run: Run, kind: SessionKind) -> (VerdictLook, AppWords) {
+    // A run still at work has no verdict yet. Its details open from the
+    // board while it works, where "Not checked" would read as a result.
+    if run.state == .working { return (.atWork, "Working, not checked yet") }
+    if run.state == .asking { return (.atWork, "Waiting for an answer, not checked yet") }
     let outcome = run.verdict?.outcome ?? .unknown
     if outcome == .fail { return (.fail, "Failed") }
     switch run.reason {

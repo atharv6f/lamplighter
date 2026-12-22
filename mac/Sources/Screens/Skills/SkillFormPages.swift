@@ -84,42 +84,39 @@ private struct SkillFormView: View {
     let removed: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: Space.cards) {
             nameField
             LabelledPart(SkillsWords.description) {
                 TextField(text: $form.description, prompt: Text(verbatim: "")) {
                     Text(verbatim: SkillsWords.description.text)
                 }
                 .fieldLook()
-                .modifier(
-                    SkillsEmptyWords(
-                        words: SkillsWords.descriptionPrompt, isEmpty: form.description.isEmpty))
-                // The rule until something is typed, then what breaks it.
-                Phrase(
-                    form.description.isEmpty
-                        ? SkillsWords.descriptionRule
-                        : form.descriptionProblem ?? SkillsWords.descriptionRule, .note)
+                .emptyWords(SkillsWords.descriptionPrompt, isEmpty: form.description.isEmpty)
+                .skillsMarked(form.descriptionNote)
             }
             LabelledPart(SkillsWords.instructions) {
                 TextEditor(text: $form.instructions)
                     .textAreaLook(lines: 9)
+                    .skillsEmptyAreaWords(
+                        SkillsWords.instructionsPrompt, isEmpty: form.instructions.isEmpty
+                    )
                     .accessibilityLabel(Text(verbatim: SkillsWords.instructions.text))
             }
             if form.unseenCount > 0 {
-                HStack(spacing: 12) {
+                HStack(spacing: Space.blocks) {
                     Phrase(SkillsWords.unseen(form.unseenCount), .note)
                     TextLink(SkillsWords.removeThem) { form.removeUnseen() }
                 }
             }
         }
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
+            HStack(spacing: Space.blocks) {
                 // Drawn for the reader too, off, so the form keeps its shape.
                 ActButton(
                     SkillsWords.save, kind: .ink, state: skillsButtonState(form.save),
                     action: pressSave
                 )
-                .disabled(form.save == nil || !form.maySave)
+                .off(form.whySaveIsOff)
                 Button(action: cancel) { Text(verbatim: SkillsWords.cancel.text) }
                     .buttonStyle(.canvas(.line))
                 Spacer(minLength: 0)
@@ -129,8 +126,12 @@ private struct SkillFormView: View {
                         SkillsWords.removeSkill, kind: .line,
                         state: skillsButtonState(form.remove), action: pressRemove
                     )
-                    .disabled(form.remove == nil)
+                    .off(form.whyRemoveIsOff)
                 }
+            }
+            // Why Save takes no press, so a grey button is not a riddle.
+            if form.save != nil, let why = form.saveIsOffBecause {
+                Phrase(why, .note)
             }
             Phrase(foot, .note)
             if let save = form.save {
@@ -160,12 +161,8 @@ private struct SkillFormView: View {
                     Text(verbatim: SkillsWords.name.text)
                 }
                 .fieldLook()
-                .modifier(
-                    SkillsEmptyWords(words: SkillsWords.namePrompt, isEmpty: form.name.isEmpty))
-                Phrase(
-                    form.name.isEmpty
-                        ? SkillsWords.nameRule : form.nameProblem ?? SkillsWords.nameRule,
-                    .note)
+                .emptyWords(SkillsWords.namePrompt, isEmpty: form.name.isEmpty)
+                .skillsMarked(form.nameNote)
             }
         }
     }
@@ -179,23 +176,44 @@ private struct SkillFormView: View {
     }
 }
 
-/// The words in an empty field, quieter than what the owner types, so an
-/// empty field does not look filled in. Drawn over the field, since the
-/// field's own prompt takes the ink of typed text.
-private struct SkillsEmptyWords: ViewModifier {
-    let words: AppWords
-    let isEmpty: Bool
+extension View {
+    /// The field with its note under it: the rule in the quiet ink, or what
+    /// is wrong in the ink of a failure, with the field's border in it too,
+    /// so a wrong field is seen without reading every note.
+    fileprivate func skillsMarked(_ note: SkillFieldNote) -> some View {
+        VStack(alignment: .leading, spacing: Space.related) {
+            overlay {
+                if note.isWrong {
+                    RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Palette.fail)
+                }
+            }
+            Phrase(note.words, note.isWrong ? skillsWrongNote : .note)
+        }
+        .accessibilityElement(children: .contain)
+    }
 
-    func body(content: Content) -> some View {
-        content.overlay(alignment: .leading) {
+    /// The words in the empty instructions box, at its first line, in the
+    /// quiet ink of an empty field's words.
+    fileprivate func skillsEmptyAreaWords(_ words: AppWords, isEmpty: Bool) -> some View {
+        overlay(alignment: .topLeading) {
             if isEmpty {
                 Text(verbatim: words.text)
-                    .textStyle(.ui(.size14Half, line: .line22))
+                    .textStyle(.body)
                     .foregroundStyle(Palette.ink3)
-                    .padding(.horizontal, 14)
+                    // The text view sets its first character in from the box's
+                    // own padding by its line's margin.
+                    .padding(.vertical, Space.blocks)
+                    .padding(.horizontal, Space.inCard + skillsTextViewMargin)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
         }
     }
 }
+
+/// A note that says what is wrong with a field.
+private let skillsWrongNote = TextRole(.body, Palette.failInk)
+
+/// How far a text view sets its first character in from its own edge, as
+/// AppKit's line margin does by default.
+private let skillsTextViewMargin: CGFloat = 5

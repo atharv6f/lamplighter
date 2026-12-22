@@ -4,7 +4,8 @@ from dataclasses import dataclass
 
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
-from lamplighter.core import saves_no_mode
+from lamplighter.app.link.jobs_parts import JobsParts
+from lamplighter.core import job_mode, saves_no_mode
 from lamplighter.core.link import (
     SessionFold,
     is_waiting,
@@ -13,7 +14,7 @@ from lamplighter.core.link import (
     session_mode,
     waiting_session,
 )
-from lamplighter.ports import Failure, InboxEntry
+from lamplighter.ports import JOBS_CHANNEL, Failure, InboxEntry
 from lamplighter.ports import owner_records as records
 
 
@@ -22,11 +23,13 @@ class SessionNow:
     """A session's record as sent now, as of a place in the log.
 
     `mode` is the mode in force: for a session whose message still waits,
-    the one the lane will save when it routes the message.
+    the one the lane will save when it routes the message. `begun` says
+    the session has events of its own: false while its first message waits.
     """
 
     session: records.Session
     mode: records.PermissionMode
+    begun: bool
 
 
 async def session_now(
@@ -64,6 +67,9 @@ async def starting_mode_shown(
     inbound = entry.inbound
     if saves_no_mode(inbound):
         return "auto"
+    if inbound.channel == JOBS_CHANNEL:
+        ledger = context.own.get(JobsParts).ledger
+        return await job_mode(ledger, inbound.conversation)
     if inbound.sub_run is None:
         return context.default_mode()
     parts = context.feed.parts
@@ -83,4 +89,4 @@ async def _as_sent(
     if isinstance(service, Failure):
         return service
     shown = session_as_sent(session, now_of(service, (fold,)))
-    return SessionNow(shown, mode)
+    return SessionNow(shown, mode, begun=fold.session is not None)

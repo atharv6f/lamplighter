@@ -75,7 +75,10 @@ private func entry(_ path: String, _ kind: PathKind = .folder, mode: Int = 0o755
     #expect(rig.keeper.state == .linked)
     #expect(rig.keeper.source?.role == .trial)
     let start = await rig.commands.starts.first
-    #expect(start?.command.arguments == ["--config", checkout + "/trial.toml", "service", "start"])
+    #expect(
+        start?.command.arguments == [
+            "--config", checkout + "/trial.toml", "service", "start", "--json",
+        ])
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func backToMineClosesTheLinkStopsTheCopyAndDropsItsStore()
@@ -91,7 +94,10 @@ private func entry(_ path: String, _ kind: PathKind = .folder, mode: Int = 0o755
     #expect(rig.keeper.source == nil)
     #expect(client?.isConnected == false)
     let stop = await rig.commands.starts.last
-    #expect(stop?.command.arguments == ["--config", checkout + "/trial.toml", "service", "stop"])
+    #expect(
+        stop?.command.arguments == [
+            "--config", checkout + "/trial.toml", "service", "stop", "--json",
+        ])
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func eachWayTheStepCanFailOpensNothing() async {
@@ -145,4 +151,23 @@ private func entry(_ path: String, _ kind: PathKind = .folder, mode: Int = 0o755
     }
     await opened
     #expect(rig.keeper.state == .couldNotOpen(.notLinked))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aPressWhileTheCopyOpensOrRunsStartsNoSecondCopy()
+    async
+{
+    let rig = TrialRig()
+    async let opened: Void = rig.keeper.open()
+    // The first press is waiting for the copy's hello; a second press now
+    // runs nothing.
+    let farEnd = await rig.transport.nextFarEnd()
+    await rig.keeper.open()
+    #expect(rig.keeper.state == .opening)
+    let call = await sentCall(farEnd)
+    await farEnd.write(
+        resultLine(callNumber(call), MadeUp.hello(["link"], role: "trial")))
+    await opened
+    await rig.keeper.open()
+    #expect(rig.keeper.state == .linked)
+    #expect(await rig.commands.starts.count == 1)
 }

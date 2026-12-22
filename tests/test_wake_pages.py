@@ -9,7 +9,7 @@ import pytest
 
 from lamplighter.adapters import ScriptedTool, ScriptedTools
 from lamplighter.adapters.in_memory import InMemoryJobLedger
-from lamplighter.core import TurnEnd, Waiting, WakePages, run_turn
+from lamplighter.core import Holding, TurnEnd, Waiting, WakePages, run_turn
 from lamplighter.core.wake_pages import PageCheck, check_pages
 from lamplighter.ports import (
     MOST_WAKE_EVIDENCE_CHARS,
@@ -87,8 +87,20 @@ def scene_of(
 
     tools = ScriptedTools([ScriptedTool(FETCH, fetch)])
     loop = in_memory(ModelByRequest(in_order(DONE), clock), clock, tools)
-    asyncio.run(loop.inbox.accept(job_brief()))
-    return Scene(loop, InMemoryJobLedger(), fetched)
+    brief = job_brief()
+    asyncio.run(loop.inbox.accept(brief))
+    # The occurrence's row is claimed before its brief is put, as the tick
+    # claims it: the session starts in the mode of the job it names.
+    jobs = InMemoryJobLedger()
+    claimed = dataclasses.replace(
+        row_of(),
+        key=brief.native_id,
+        job_id="notes",
+        due_at="2026-11-30T07:40:00.000Z",
+        session_id=SESSION,
+    )
+    assert asyncio.run(jobs.record_tick([claimed], {}, [])) is None
+    return Scene(loop, jobs, fetched)
 
 
 def last_good(
@@ -117,7 +129,7 @@ def last_good(
     assert asyncio.run(scene.loop.log.append(OLD_SESSION, (checked,), 0)) == 1
 
 
-def turn(scene: Scene) -> TurnEnd | Waiting | Failure | None:
+def turn(scene: Scene) -> TurnEnd | Waiting | Holding | Failure | None:
     deps = dataclasses.replace(scene.loop.deps, jobs=scene.jobs)
     return asyncio.run(run_turn(SESSION, WAKING, deps))
 
@@ -155,6 +167,21 @@ def test_the_first_time_has_nothing_to_compare_with_and_runs() -> None:
     }
     # In the order of the job's file.
     assert scene.fetched == [FEED, NEWS]
+
+
+def test_a_job_s_first_run_that_passed_is_worth_a_second_look() -> None:
+    scene = scene_of(SAME)
+    assert isinstance(turn(scene), TurnEnd)
+    events = asyncio.run(scene.loop.log.read(SESSION, 0))
+    assert not isinstance(events, Failure)
+    (verdict,) = [event for event in events if event.type == "check_verdict"]
+    (end,) = [event for event in events if event.type == "run_end"]
+    assert verdict.payload["outcome"] == "pass"
+    # The scene's row was claimed as a catch-up.
+    assert end.payload["second_look"] == [
+        {"reason": "ran_late"},
+        {"reason": "first_after_change"},
+    ]
 
 
 def test_the_same_pages_as_the_last_good_run_are_nothing_new() -> None:

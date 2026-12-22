@@ -1,0 +1,51 @@
+{
+  "rules": [
+    {
+      "name": "id",
+      "pattern": "[A-Za-z0-9][A-Za-z0-9_-]{0,63}",
+      "doc": "A session's or run's id: 1 to 64 of letters, digits, _ and -, a letter or digit first.",
+      "types": [
+        "SessionId",
+        "RunId",
+        "WorkspaceId"
+      ],
+      "real_date": false
+    },
+    {
+      "name": "job_id",
+      "pattern": "[a-z][a-z0-9-]{0,39}",
+      "doc": "A job's id: 1 to 40 of small letters, digits and -, a letter first. The jobs file refuses a job whose id does not fit.",
+      "types": [
+        "JobId"
+      ],
+      "real_date": false
+    },
+    {
+      "name": "hash",
+      "pattern": "[0-9a-f]{64}",
+      "doc": "A SHA-256, as 64 small hex digits.",
+      "types": [
+        "Hash"
+      ],
+      "real_date": false
+    },
+    {
+      "name": "time",
+      "pattern": "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z",
+      "doc": "A moment in UTC with milliseconds and a Z, on a day that exists: 2026-12-09T22:15:04.000Z.",
+      "types": [
+        "Time"
+      ],
+      "real_date": true
+    },
+    {
+      "name": "day",
+      "pattern": "[0-9]{4}-[0-9]{2}-[0-9]{2}",
+      "doc": "A day that exists, written 2026-12-09.",
+      "types": [
+        "Day"
+      ],
+      "real_date": true
+    }
+  ]
+}

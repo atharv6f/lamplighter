@@ -18,7 +18,8 @@ from lamplighter.app.config import (
     load_config,
     store_folder,
 )
-from lamplighter.app.main import build_models, needs_key
+from lamplighter.app.main import build_models
+from lamplighter.app.model_keys import provider_needed
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ModelEntry
 from lamplighter.core import (
@@ -56,6 +57,7 @@ def test_a_settings_file_is_read_into_records(tmp_path: Path) -> None:
         window=200_000,
         concurrent_requests=4,
         stays_on_mac=False,
+        images=True,
     )
     prices = Prices(
         input_uncached=4_000_000,
@@ -381,6 +383,7 @@ def test_the_settings_file_in_the_repo_names_the_model_and_its_prices() -> None:
         cache_read=200_000,
         cache_write=5_000_000,
         output=20_000_000,
+        cache_write_hour=8_000_000,
     )
     assert config.routes == (
         Route("private", "private", ("local",)),
@@ -503,14 +506,14 @@ def test_a_model_on_this_mac_gets_its_own_client_and_a_health_check(
         asyncio.run(closed(models))
 
 
-def test_only_settings_with_a_model_on_anthropic_need_the_key(tmp_path: Path) -> None:
+def test_the_key_is_needed_when_an_ordinary_run_starts_on_anthropic(
+    tmp_path: Path,
+) -> None:
     both = load_config(write(tmp_path, with_local()))
-    assert needs_key(both)
-    local_only = dataclasses.replace(
-        both,
-        models=tuple(entry for entry in both.models if entry.local is not None),
-    )
-    assert not needs_key(local_only)
+    assert provider_needed(both) == "anthropic"
+    # The paid model stays in the settings, above the one on this Mac.
+    here_first = (*both.routes[:-1], Route("default", "always", ("local", "frontier")))
+    assert provider_needed(dataclasses.replace(both, routes=here_first)) is None
 
 
 def test_the_context_settings_are_read_with_the_home_folder_filled_in(

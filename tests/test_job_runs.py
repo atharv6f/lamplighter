@@ -11,6 +11,7 @@ from lamplighter.core.job_runs import (
     job_ask,
     job_inbound,
     job_of,
+    refusal_notice,
     repair_inbound,
     run_is_open,
     settle,
@@ -33,7 +34,7 @@ from lamplighter.ports import (
     read_jobs_file,
     workspace_notice_out_id,
 )
-from tests.run_history import History
+from tests.run_history import History, call
 from tests.test_request_moves import closed, waiting
 
 LIMITS = JobLimits(
@@ -112,6 +113,13 @@ def test_the_brief_goes_in_with_a_first_line_saying_nobody_is_watching() -> None
 def test_a_private_job_s_brief_is_private() -> None:
     row = row_of("private = true", 'channel = "terminal"')
     assert job_inbound(row, None).private
+
+
+def test_a_run_by_hand_kept_on_this_mac_asks_for_it_and_so_does_its_repair() -> None:
+    row = dataclasses.replace(row_of(), mode="by_hand", on_this_mac=True)
+    assert job_inbound(row, None).on_this_mac
+    assert repair_inbound(row, Repair(1, 7)).on_this_mac
+    assert not job_inbound(row_of(), None).on_this_mac
 
 
 def test_a_row_written_skipped_starts_no_run() -> None:
@@ -223,6 +231,36 @@ def test_a_run_whose_question_closed_unanswered_is_expired() -> None:
     assert settle(row_of(), history.events, ()) == Settled("expired", None)
 
 
+def held_job() -> History:
+    """A job's run whose one call is held while all work is kept on this Mac."""
+    history = History(SESSION).start(trigger="job")
+    reply = history.step_with(call("call_a"))
+    history.add(
+        "outward_held",
+        {
+            "reply_seq": reply.seq,
+            "call_index": 0,
+            "call_id": "call_a",
+            "tool": "wait",
+            "target": "1 seconds",
+        },
+    )
+    return history
+
+
+def test_a_run_holding_a_call_waits_as_one_with_a_question_does() -> None:
+    assert settle(row_of(), held_job().events, ()) == Settled("waiting", None)
+
+
+def test_a_run_whose_held_call_lapsed_is_expired() -> None:
+    history = held_job()
+    history.result(call("call_a"), "Held, then given up.", harness="lapsed")
+    history.request()
+    history.ready("I could not look it up.", "done", "")
+    history.end("done", "")
+    assert settle(row_of(), history.events, ()) == Settled("expired", None)
+
+
 def test_a_run_past_the_day_s_cap_is_refused() -> None:
     found = settle(row_of(), ended("limit", "daily_cap").events, ())
     assert found == Settled("refused", "daily_cap")
@@ -255,6 +293,22 @@ def test_a_done_run_is_ok_once_sent_and_failed_delivery_when_given_up() -> None:
     assert settle(row_of(), events, outbox(history, "given_up")) == Settled(
         "delivery_failed", "Made-up refusal."
     )
+
+
+def test_a_done_run_whose_reply_is_kept_on_the_mac_is_ok_before_it_is_shown() -> None:
+    history = ended()
+    events = history.events
+    on_the_mac = dataclasses.replace(row_of(), deliver_to="terminal")
+    assert settle(on_the_mac, events, outbox(history, "pending")) == Settled("ok", None)
+    quiet = [
+        dataclasses.replace(out, place="mac") for out in outbox(history, "pending")
+    ]
+    assert settle(row_of(), events, quiet) == Settled("ok", None)
+    # A job of the phone still waits for its reply to be sent.
+    to_the_phone = [
+        dataclasses.replace(out, place="phone") for out in outbox(history, "pending")
+    ]
+    assert settle(on_the_mac, events, to_the_phone) is None
 
 
 def test_a_row_of_another_session_or_a_later_run_does_not_count() -> None:
@@ -383,3 +437,19 @@ def test_a_coding_job_whose_copy_could_not_be_made_is_refused() -> None:
     )
     # Before the notice, nothing has happened yet.
     assert settle(row_of(CODES), history.events, ()) is None
+
+
+def test_a_job_whose_run_could_not_start_with_no_config_in_use_is_refused() -> None:
+    notice = refusal_notice(row_of(), "no_config", "no config is in use")
+    told = OutboxRow(
+        out_id=notice.out_id,
+        session_id=SESSION,
+        state="pending",
+        reason=None,
+        enqueued_at="2026-11-26T09:06:00.000Z",
+        sent_at=None,
+    )
+    history = History(SESSION)
+    history.add("session_started", {"channel": "jobs", "conversation": SESSION})
+    assert settle(row_of(), history.events, (told,)) == Settled("refused", "no_config")
+    assert settle(row_of(), history.events, ()) is None

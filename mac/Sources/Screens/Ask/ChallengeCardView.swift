@@ -2,9 +2,9 @@
 // where the owner pressed: every line of its statement whole, why a strong
 // one needs more, when it runs out, and "Confirm" and "Cancel". The
 // confirming control takes a press only as the core's card allows, and the
-// card tells it when it appears, moves or comes to the front.
+// card tells it when it appears, moves or comes to the front or goes
+// behind.
 
-import AppKit
 import Core
 import Design
 import LinkRecords
@@ -19,6 +19,11 @@ struct ChallengeCardView: View {
     let zone: DrawingZone
     let confirm: @MainActor () -> Void
     let cancel: @MainActor () -> Void
+    /// The words of the cancelling control: the canvas's own where it draws
+    /// one, such as "Back to the form".
+    var cancelWords = ChallengeWords.cancel
+    /// Whether the card's own window is in front.
+    @Environment(\.appearsActive) private var appearsActive
 
     var body: some View {
         let control = card.confirming(state)
@@ -37,20 +42,21 @@ struct ChallengeCardView: View {
             }
             Phrase(ChallengeWords.runsOut(card.challenge, in: zone), .askWhy)
         } actions: {
-            VStack(alignment: .leading, spacing: 10) {
-                FlowRow(spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.blocks) {
+                // At the card's bottom right, the confirmation last.
+                FlowRow(spacing: Space.blocks, packedTo: .trailing) {
+                    ActButton(cancelWords, kind: .line, height: .small, state: .ready) {
+                        cancel()
+                    }
+                    .disabled(!isConfirming)
                     ActButton(
-                        ChallengeWords.confirm, kind: .ink, height: .small,
+                        ChallengeWords.confirm(card.challenge), kind: .ink, height: .small,
                         state: isConfirming ? .ready : .sending
                     ) {
                         guard control == .enabled else { return }
                         confirm()
                     }
                     .disabled(control != .enabled)
-                    ActButton(ChallengeWords.cancel, kind: .line, height: .small, state: .ready) {
-                        cancel()
-                    }
-                    .disabled(!isConfirming)
                 }
                 if let why = ChallengeWords.why(control) {
                     Phrase(why, .note)
@@ -64,8 +70,10 @@ struct ChallengeCardView: View {
         } action: { _ in
             card.armed.moved()
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) {
-            _ in card.armed.windowCameToFront()
+        // The card's own window: one behind another draws the card off, and
+        // coming to the front arms it a second later.
+        .onChange(of: appearsActive, initial: true) { _, inFront in
+            inFront ? card.armed.windowCameToFront() : card.armed.windowWentBehind()
         }
     }
 
@@ -80,7 +88,7 @@ struct ChallengeCardView: View {
     private func line(_ text: MarkedText, at index: Int, role: TextRole) -> some View {
         MarkedTextView(text, role: role, outsideLabel: ShellWords.fromOutside)
         if text.cut {
-            FlowRow(spacing: 16) {
+            FlowRow(spacing: Space.inCard) {
                 Phrase(QuestionWords.restNotShown, .note)
                 TextLink(QuestionWords.showAll) {
                     Task { await card.showWhole(line: index) }

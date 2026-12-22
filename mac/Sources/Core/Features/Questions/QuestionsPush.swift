@@ -60,66 +60,6 @@ import Words
     }
 }
 
-/// One line of a change as drawn: what kind of line it is, and its pieces
-/// with the sign at its start taken off.
-public struct QuestionsChangeLine: Sendable, Equatable {
-    /// The kind, which gives its sign and its colour.
-    public let kind: QuestionsChangeLineKind
-    /// The line, each unseen character spelled out by name.
-    public let pieces: [TextPiece]
-}
-
-/// The kinds of a change's lines.
-public enum QuestionsChangeLineKind: Sendable, Equatable {
-    /// A line the change adds.
-    case added
-    /// A line the change removes.
-    case removed
-    /// A line around them that stays.
-    case kept
-    /// A line that heads a file or a part of one, drawn as it is.
-    case head
-}
-
-/// The lines of a change in the unified form `git diff` writes. A file's
-/// head, from its `diff` line to its first `@@`, is drawn as it is, so its
-/// `+++` and `---` lines are not read as lines added or removed.
-public func questionsChangeLines(_ change: MarkedText) -> [QuestionsChangeLine] {
-    var inFileHead = false
-    return linesOfPieces(of: change).map { line in
-        let first = firstCharacters(line)
-        if first.hasPrefix("diff ") { inFileHead = true }
-        if first.hasPrefix("@@") { inFileHead = false }
-        let sign = inFileHead || first.hasPrefix("@@") ? nil : first.first
-        let kind: QuestionsChangeLineKind
-        switch sign {
-        case "+"?: kind = .added
-        case "-"?: kind = .removed
-        case " "?: kind = .kept
-        default: kind = .head
-        }
-        return QuestionsChangeLine(kind: kind, pieces: kind == .head ? line : signTakenOff(line))
-    }
-}
-
-/// How many lines the change's start or whole has.
-public func questionsChangeLineCount(_ change: MarkedText) -> Int {
-    linesOfPieces(of: change).count
-}
-
-/// The characters a line starts with, before any unseen piece.
-private func firstCharacters(_ line: [TextPiece]) -> String {
-    guard case .shown(let characters) = line.first else { return "" }
-    return characters
-}
-
-/// The line without its first character, the sign.
-private func signTakenOff(_ line: [TextPiece]) -> [TextPiece] {
-    guard case .shown(let characters) = line.first else { return line }
-    let rest = String(characters.dropFirst())
-    return (rest.isEmpty ? [] : [.shown(rest)]) + line.dropFirst()
-}
-
 /// The words of a push's body.
 public enum QuestionsPushWords {
     /// Beside the start of a change that is cut.

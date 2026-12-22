@@ -404,3 +404,86 @@ def test_main_signs_in_with_the_checkouts_playwright_and_the_settings_node(
         main(["--config", str(settings), "browser", "sign-out", "mail"], keychain) == 0
     )
     assert keychain.items == {}
+
+
+def test_a_site_is_named_by_its_first_origin_s_host_too(tmp_path: Path) -> None:
+    keychain = MadeUpKeychain()
+    parts = parts_for(tmp_path, keychain, write=json.dumps(MAIL_STATE))
+    assert browser_sign_in("mail.example.com", parts) == 0
+    assert "Saved your sign-in to mail:" in out(parts)
+    assert parts.refusals == []
+
+
+def test_each_failed_sign_in_says_its_reason_for_the_app(tmp_path: Path) -> None:
+    empty = json.dumps({"cookies": [], "origins": []})
+    parts = parts_for(tmp_path, MadeUpKeychain(), write=empty)
+    assert browser_sign_in("bank", parts) == 1
+    assert browser_sign_in("docs", parts) == 1
+    assert browser_sign_in("mail", parts) == 1
+    missing = dataclasses.replace(parts.window, node=str(tmp_path / "no-node"))
+    assert browser_sign_in("mail", dataclasses.replace(parts, window=missing)) == 1
+    assert [reason for reason, _ in parts.refusals] == [
+        "no_such",
+        "bad_request",
+        "not_signed_in",
+        "program_missing",
+    ]
+    assert [line + "\n" for _, line in parts.refusals[:3]] == errors(parts).splitlines(
+        keepends=True
+    )[:3]
+
+
+def test_the_app_s_sign_in_prints_one_json_line(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    node = fake_node(tmp_path / "node", json.dumps(MAIL_STATE))
+    browser = BROWSER.replace('node = "/opt/made-up/bin/node"', f'node = "{node}"')
+    settings = settings_in(tmp_path, browser)
+    checkout = tmp_path / "checkout"
+    cli = checkout / "browser" / "sign_in" / "node_modules" / "playwright" / "cli.js"
+    cli.parent.mkdir(parents=True)
+    cli.write_text("")
+    monkeypatch.setattr(main_module, "REPO_ROOT", checkout)
+    command = ["--config", str(settings), "browser", "sign-in"]
+    assert main([*command, "mail.example.com", "--json"], MadeUpKeychain()) == 0
+    said = capsys.readouterr()
+    assert said.out == '{"ok":true}\n'
+    assert "Saved your sign-in to mail" in said.err
+    assert main([*command, "bank", "--json"], MadeUpKeychain()) == 1
+    said = capsys.readouterr()
+    assert json.loads(said.out) == {
+        "ok": False,
+        "reason": "no_such",
+        "message": "The settings have no site named bank.",
+    }
+    assert said.out.count("\n") == 1
+
+
+def test_the_app_s_sign_in_with_no_browser_section_says_why(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings = settings_in(tmp_path, "")
+    command = ["--config", str(settings), "browser", "sign-in", "mail", "--json"]
+    assert main(command, MadeUpKeychain()) == 1
+    assert json.loads(capsys.readouterr().out) == {
+        "ok": False,
+        "reason": "bad_request",
+        "message": "The settings have no [browser] section.",
+    }
+
+
+def test_a_sign_in_the_keychain_did_not_keep_is_not_saved(tmp_path: Path) -> None:
+    site = site_named(browser_of(tmp_path), "mail")
+    keychain = MadeUpKeychain(refuse=frozenset({head_name(site)}))
+    parts = parts_for(tmp_path, keychain, write=json.dumps(MAIL_STATE))
+    assert browser_sign_in("mail", parts) == 1
+    assert [reason for reason, _ in parts.refusals] == ["not_saved"]
+
+
+def test_a_window_that_failed_is_not_signed_in(tmp_path: Path) -> None:
+    parts = parts_for(tmp_path, MadeUpKeychain(), write="{}")
+    failed = dataclasses.replace(parts, window=window_of(tmp_path, None, code=1))
+    assert browser_sign_in("mail", failed) == 1
+    assert [reason for reason, _ in failed.refusals] == ["not_signed_in"]

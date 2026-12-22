@@ -15,7 +15,7 @@ private let limits = LoopLimits(
 private let promotedAt = skillsAt("2026-11-23T09:00:00Z")
 
 private func loop(
-    moves: [Move] = [],
+    moves: [Move] = [], limits: LoopLimits = limits,
     wait: WaitRule = WaitRule(on: false, afterPromotions: 10, hours: 48, streak: 3)
 )
     -> ImprovementGetReturns
@@ -86,14 +86,52 @@ private func page(
     #expect(shown.limitsNote == nil)
 }
 
+@Test func heldBackTasksUsedUpSayNoTrialStartsAndNeverOneCountPastTheOther() throws {
+    func heldBack(used: Int) throws -> ImprovementLimit {
+        let limits = LoopLimits(
+            monthCost: 20_000_000, monthSpent: 0, heldOutUses: 4, heldOutUsed: used,
+            machineHours: nil, machineHoursUsed: nil, onlyIdleOnPower: false)
+        return try page([], loop: loop(limits: limits)).limits[1]
+    }
+    let three = try heldBack(used: 3)
+    #expect(three.control == .said("3 of 4"))
+    let four = try heldBack(used: 4)
+    #expect(four.control == .said("Used up"))
+    #expect(
+        four.detail
+            == "Used 4 times this month, and 4 are allowed, so no trial starts until next month. Kept few, so they stay a fair test."
+    )
+    let six = try heldBack(used: 6)
+    #expect(six.control == .said("Used up"))
+    #expect(
+        six.detail
+            == "Used 6 times this month, and 4 are allowed, so no trial starts until next month. Bench runs started outside the loop count too, so this month's count is past the limit. Kept few, so they stay a fair test."
+    )
+    #expect(!six.detail.text.contains("6 of 4"))
+}
+
 @Test func withOnlyTheModelOnThisMacTimeTakesTheirPlaceOfMoney() throws {
-    let shown = try page([], onlyThisMac: true)
+    let unspent = LoopLimits(
+        monthCost: 20_000_000, monthSpent: 0, heldOutUses: 4, heldOutUsed: 1, machineHours: 12,
+        machineHoursUsed: 3, onlyIdleOnPower: true)
+    let shown = try page([], loop: loop(limits: unspent), onlyThisMac: true)
     #expect(
         shown.limits.map(\.title) == ["Held-back tasks", "Time on this Mac", "When trials run"])
     #expect(shown.limits[1].detail == "3 hours of the 12 you allow")
     #expect(shown.limits[1].control == .changeHours)
     #expect(shown.limits[2].control == .said("On power, idle"))
     #expect(shown.limitsNote != nil)
+}
+
+@Test func moneySpentThisMonthStaysShownWithOnlyTheModelOnThisMac() throws {
+    // Trials earlier in the month ran on a paid model; the month's limit on
+    // money still holds the next one back.
+    let shown = try page([], onlyThisMac: true)
+    #expect(
+        shown.limits.map(\.title)
+            == ["Money", "Held-back tasks", "Time on this Mac", "When trials run"])
+    #expect(shown.limits[0].detail == "Trials for changes have cost $3.10 of the $20.00 you allow.")
+    #expect(shown.limitsNote?.text.hasPrefix("No money is spent") == false)
 }
 
 @Test func theWaitSaysItsRulesOwnNumbers() throws {
@@ -108,4 +146,19 @@ private func page(
         on.detail.description.hasPrefix(
             "After you have promoted 10 changes in a row, the next one goes in use by itself 48 hours after its trial"
         ))
+}
+
+@Test func aToolIsNamedInPlainWordsASettingReadAsWordsAndASkillByItsName() throws {
+    let shown = try page([
+        madeUpCandidate("cfg-skill"),
+        madeUpCandidate("cfg-own-tool", surface: .toolDescription, target: "search_files"),
+        madeUpCandidate("cfg-mail", surface: .toolDescription, target: "gmail__search_mail"),
+        madeUpCandidate("cfg-setting", surface: .settings, target: "loop.max_steps"),
+    ])
+    let named = Dictionary(
+        uniqueKeysWithValues: shown.beingTried.map { ($0.id.rawValue, $0.target) })
+    #expect(named["cfg-skill"] == .named(RecordText("release-notes")))
+    #expect(named["cfg-own-tool"] == .words("Search files"))
+    #expect(named["cfg-mail"] == .named(RecordText("Search mail")))
+    #expect(named["cfg-setting"] == .named(RecordText("Loop max steps")))
 }

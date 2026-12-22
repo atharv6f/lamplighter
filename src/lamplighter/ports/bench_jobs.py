@@ -55,8 +55,9 @@ class HarnessAgentSpec:
     `settings` is the run set's settings copy. `config` is the run set's
     copy of a stored config, or None when the settings copy is the config
     too; with one, the settings copy says only where the trials run. The
-    run set stops starting model calls once its trial records add up to
-    `budget_micro_dollars`.
+    run set starts no trial that could take its cost past
+    `budget_micro_dollars`, with each trial still running counted at its
+    run's limit. A run can end one reply past that limit.
     A trial on another portable config id or code revision than the two
     planned ones does not count. Commands run as `run_as`, a user id and a
     group id.

@@ -1,7 +1,7 @@
 // The window's shell: the side menu at the left, and at the right the bands
-// over the page the router draws, all from one frame of facts. A set-up page
-// is drawn over the whole window, with no side menu or bands. Every address
-// a view inside it asks to open is thrown away.
+// over the page the router draws, all from one frame of facts. A set-up page,
+// and the menu bar's panel, is drawn over the whole window, with no side menu
+// or bands. Every address a view inside it asks to open is thrown away.
 
 import Core
 import Design
@@ -28,7 +28,8 @@ enum ShellLines {
         + DeveloperViews.parts + SignedConfirmationViews.parts
     /// The body of each field of a question this build draws on its card.
     /// An area that draws one adds its lines here.
-    @MainActor static let cardBodies: [CardBodyLine] = QuestionsViews.cardBodies
+    @MainActor static let cardBodies: [CardBodyLine] =
+        QuestionsViews.cardBodies + JobsViews.cardBodies + SkillsViews.cardBodies
 }
 
 /// The main window's shell.
@@ -46,12 +47,13 @@ public struct ShellWindow: View {
 
     /// The shell, drawn from the frame. `showsDeveloper` is the app's own
     /// switch for the developer's place. `startService` runs `service_start`
-    /// from the reader's band, `backToMine` leaves the trial copy, and
-    /// `tryAgain` tries the owner's service again at once.
+    /// from the reader's band, `backToMine` leaves the trial copy (nil where
+    /// there is no shell of the owner's to go back to), and `tryAgain` tries
+    /// the owner's service again at once.
     public init(
         frame: ShellFrame, showsDeveloper: Bool,
         startService: @escaping @MainActor () -> Void,
-        backToMine: @escaping @MainActor () -> Void,
+        backToMine: (@MainActor () -> Void)?,
         tryAgain: @escaping @MainActor () -> Void
     ) {
         self.frame = frame
@@ -88,17 +90,28 @@ public struct ShellWindow: View {
             partViews: ShellLines.partViews)
     }
 
-    /// The side menu, then the bands over the routed page; or a set-up page
+    /// The side menu, then the bands over the routed page; or a page drawn
     /// alone.
     public var body: some View {
         Group {
-            if frame.navigation.current.isSetUpPage {
+            if drawsPageAlone {
                 page.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 shell
             }
         }
         .deadLinks()
+        .environment(\.webPageOpener, frame.services.opener.map(WebPageOpener.init))
+    }
+
+    /// Whether the page fills the window with no side menu or bands: a
+    /// set-up page, or the menu bar's panel, which has no side menu where
+    /// the owner sees it. A window shows the panel's route only from a
+    /// fixture, for a picture or the trial copy, so it is drawn there as the
+    /// panel draws it.
+    private var drawsPageAlone: Bool {
+        let route = frame.navigation.current
+        return route.isSetUpPage || route == .menuBar
     }
 
     /// The side menu, then the bands over the routed page.
@@ -119,10 +132,10 @@ public struct ShellWindow: View {
         }
     }
 
-    /// The settings' own side menu while a settings page is shown, and the
-    /// main one otherwise.
+    /// The settings' own side menu while a settings page is shown, or a
+    /// page opened from one, and the main one otherwise.
     @ViewBuilder private func sideMenu(offered: Set<String>) -> some View {
-        if case .settings(let page) = frame.navigation.current {
+        if let page = settingsPage {
             SettingsSideMenu(
                 state: settingsMenuState(page: page, opens: opens),
                 navigation: frame.navigation)
@@ -134,7 +147,7 @@ public struct ShellWindow: View {
                         chatsRead: frame.source.loader.list(
                             Calls.sessionList, SessionListParams())),
                     lamp: frame.lamp, live: frame.live,
-                    route: frame.navigation.current, showsDeveloper: showsDeveloper,
+                    route: frame.navigation.lightsAs, showsDeveloper: showsDeveloper,
                     opens: opens),
                 navigation: frame.navigation, parts: lines.sideMenuParts(offered: offered),
                 context: context,
@@ -142,6 +155,13 @@ public struct ShellWindow: View {
                     Task { await source.loader.tryAgain(Calls.sessionList, SessionListParams()) }
                 })
         }
+    }
+
+    /// The settings page the side menu stands for: the one shown, or the
+    /// one the page shown was opened from.
+    private var settingsPage: SettingsPage? {
+        if case .settings(let page) = frame.navigation.current { return page }
+        return frame.navigation.settingsOpenedFrom
     }
 
     /// The routed page, or, while the app cannot talk to the owner's

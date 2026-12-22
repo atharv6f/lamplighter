@@ -14,7 +14,9 @@ from datetime import UTC, datetime, timedelta
 
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.core import MAX_REPAIRS
+from lamplighter.core.from_step import from_step_of
 from lamplighter.core.harness_texts import SUMMARIZER_SYSTEM
+from lamplighter.core.memory_tools import FORGET, REMEMBER
 from lamplighter.core.undo_plan import MAY_HAVE_RUN, UNDO_TOOL
 from lamplighter.ports import (
     CLAIMS_CHECK_HASH,
@@ -588,24 +590,45 @@ def _no_hit(store: str, name: str) -> None:
     del store, name
 
 
-def stable_prompt_front(seen: Seen) -> list[str]:
+def stable_prompt_front(saved: Saved, seen: Seen) -> list[str]:
     """In each session every step's request starts with the same system texts and tools.
 
     A summary call is left out: it is a one-off prompt under the
     summarizer's own system text, which no step's request starts with.
+    A re-run from a step sends its first run's messages, so its requests
+    are known by the session the messages began in. It is a rehearsal,
+    which never lists a tool that writes your memory, so in a session that
+    was re-run, a request listing none is held to a front of its own.
     """
-    fronts: dict[str, set[str]] = {}
+    re_run = _re_run_sessions(saved)
+    fronts: dict[tuple[str, bool], set[str]] = {}
     for seen_request in seen.requests:
         request = seen_request.request
         if request.system == (SUMMARIZER_SYSTEM,):
             continue
         front = canonical_json(to_plain((request.system, request.tools)))
-        fronts.setdefault(seen_request.session_id, set()).add(front)
+        writes = any(tool.name in (REMEMBER, FORGET) for tool in request.tools)
+        rehearsed = seen_request.session_id in re_run and not writes
+        fronts.setdefault((seen_request.session_id, rehearsed), set()).add(front)
     return [
         f"{session_id} had {len(found)} fronts"
-        for session_id, found in sorted(fronts.items())
+        for (session_id, _), found in sorted(fronts.items())
         if len(found) > 1
     ]
+
+
+def _re_run_sessions(saved: Saved) -> set[str]:
+    # The sessions whose runs a re-run from a step began from.
+    runs = {
+        start.run_id
+        for events in saved.events.values()
+        if (start := from_step_of(events)) is not None
+    }
+    return {
+        session_id
+        for session_id, events in saved.events.items()
+        if any(e.type == "run_started" and e.run_id in runs for e in events)
+    }
 
 
 def outward_asked(saved: Saved) -> list[str]:
@@ -681,7 +704,8 @@ def private_stays_local(saved: Saved, seen: Seen) -> list[str]:
 def shown(saved: Saved, seen: Seen) -> list[str]:
     """Every reply not held has an outbox row and was shown. A second says it may be.
 
-    A helper's reply is its parent's report, and nobody is sent it.
+    A helper's reply is its parent's report, and nobody is sent it. A
+    re-run's reply stays in its log, and nobody is sent it either.
     """
     wrong: list[str] = []
     rows = {row.out.out_id: row for row in saved.outbox}
@@ -695,7 +719,7 @@ def shown(saved: Saved, seen: Seen) -> list[str]:
             wrong.append(f"a second showing of {out.out_id} does not say it may be one")
         firsts.add(out.out_id)
     for session_id, events in sorted(saved.events.items()):
-        if not _child(events):
+        if not _child(events) and from_step_of(events) is None:
             wrong += _replies_shown(session_id, events, rows, times)
     return wrong
 
@@ -1200,7 +1224,7 @@ def problems(saved: Saved, seen: Seen, expected: Expected) -> list[str]:
         ("runs_end_once", lambda: runs_end_once(saved)),
         ("log_whole", lambda: log_whole(saved)),
         ("saves_once", lambda: saves_once(saved)),
-        ("stable_prompt_front", lambda: stable_prompt_front(seen)),
+        ("stable_prompt_front", lambda: stable_prompt_front(saved, seen)),
         ("outward_asked", lambda: outward_asked(saved)),
         ("config_named", lambda: config_named(saved)),
         ("private_stays_local", lambda: private_stays_local(saved, seen)),

@@ -4,8 +4,9 @@
 // each sending only while its own source may, and the Mac's sleep reaching
 // the watcher and both runners; the receipts of each source that takes acts,
 // the switches as the Mac keeps them, and the notifications told of the
-// place in front and bringing the window forward where a click points; and
-// the services each screen is handed.
+// place in front and bringing the window forward where a click points; the
+// set-up's presses, kept for the run; the services each screen is handed;
+// and a chat a source deletes taking the shell home.
 
 @testable import Core
 import Foundation
@@ -47,6 +48,7 @@ private struct NoHomeFolder: FileFacts {
     let settings = SettingsTable()
     let notifier = NotificationList()
     let opener = OpenList(settingsFile: built.settingsFile)
+    let commands: ScriptedCommands
     let app: OwnersApp
 
     init(commandThere: Bool = true, showsDeveloper: Bool = false) {
@@ -62,7 +64,7 @@ private struct NoHomeFolder: FileFacts {
                     path: built.commandPath, kind: .file, ownerNumber: 501, permissions: 0o755,
                     accessListAllowsWriting: false))
         }
-        let commands = ScriptedCommands(
+        commands = ScriptedCommands(
             clock: clock,
             programs: [
                 built.commandPath: .exits(code: 0, output: Array(started.utf8), errorBytes: 0)
@@ -298,6 +300,11 @@ private struct NoHomeFolder: FileFacts {
     #expect(services.seen === rig.app.seen)
     #expect(services.switches === rig.app.switches)
     #expect(services.alerting === rig.app.alerting)
+    #expect(services.setUp === rig.app.setUp)
+    #expect(services.keepHere === rig.app.keepHere)
+    // One key set-up for the run, so leaving the page never loses a key.
+    #expect(services.keySetUp === rig.app.keySetUp)
+    #expect(rig.app.frame.services.keySetUp === services.keySetUp)
     #expect(services.appVersion == "0.0.1")
     #expect(services.ids.newId().hasPrefix("made-up-id-"))
     #expect(services.homeFolder == "/Users/made-up")
@@ -311,6 +318,12 @@ private struct NoHomeFolder: FileFacts {
     let since = Time(Date(timeIntervalSince1970: 1_796_854_504))
     #expect(rig.app.services(for: .reader(lastAlive: since)).seen == nil)
     #expect(rig.app.services(for: .trial).seen === rig.app.seen)
+    // Only the main source's pages share the app's keep-here switch.
+    #expect(rig.app.services(for: .reader(lastAlive: since)).keepHere == nil)
+    #expect(rig.app.services(for: .trial).keepHere == nil)
+    // And its key set-up: the key signs for the owner's own service alone.
+    #expect(rig.app.services(for: .reader(lastAlive: since)).keySetUp == nil)
+    #expect(rig.app.services(for: .trial).keySetUp == nil)
 }
 
 @MainActor @Test func aStepRunsAsTheShellDrawnAndAsSetUpOnItsPages() {
@@ -365,6 +378,34 @@ private struct NoHomeFolder: FileFacts {
     running.cancel()
 }
 
+@MainActor @Test(.timeLimit(.minutes(1)))
+func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async {
+    let rig = AppRig(commandThere: false)
+    let running = Task { await rig.app.watcher.run() }
+    await waitUntil { rig.app.watcher.state != .connecting }
+    guard case .notSetUp = rig.app.watcher.state else {
+        Issue.record("The watcher found the command: \(rig.app.watcher.state)")
+        return
+    }
+    rig.tree.add(
+        PathFacts(
+            path: built.commandPath, kind: .file, ownerNumber: 501, permissions: 0o755,
+            accessListAllowsWriting: false))
+    await rig.app.setUp.startFirstChat()
+    let ran = await rig.commands.starts.map(\.command.arguments)
+    #expect(
+        ran.contains(["setup", "write", "--route", "this_mac_only", "--zone", "Europe/Lisbon"]))
+    #expect(rig.app.navigation.current == .home)
+    await waitUntil {
+        if case .notSetUp = rig.app.watcher.state { return false }
+        return true
+    }
+    if case .notSetUp = rig.app.watcher.state {
+        Issue.record("The watcher stayed not set up")
+    }
+    running.cancel()
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func theFirstSetUpPageOpensWhenTheAppIsNotSetUp() async {
     let rig = AppRig(commandThere: false)
     rig.app.navigation.openTop(.jobs)
@@ -406,6 +447,9 @@ private struct NoHomeFolder: FileFacts {
     #expect(panel.navigation.current == .menuBar)
     #expect(panel.services.seen == nil)
     #expect(panel.services.steps === rig.app.steps)
+    #expect(panel.services.setUp === rig.app.setUp)
+    #expect(panel.services.keepHere === rig.app.keepHere)
+    #expect(panel.services.keySetUp === rig.app.keySetUp)
     #expect(panel.services.stepSource == .main)
 }
 
@@ -415,4 +459,26 @@ private struct NoHomeFolder: FileFacts {
     while !condition(), !Task.isCancelled {
         await Task.yield()
     }
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aChatTheServiceDeletesTakesTheShellHome() async {
+    let rig = AppRig()
+    async let opened: Void = rig.app.trial.open()
+    let farEnd = await rig.transport.nextFarEnd()
+    let hello = await sentCall(farEnd)
+    await farEnd.write(
+        resultLine(callNumber(hello), MadeUp.hello(["link", "watch"], role: "trial")))
+    let open = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(open), MadeUp.snapshot(head: 1)))
+    await opened
+    let chat = SessionId(rawValue: "s1")
+    rig.app.navigation.open(.chat(chat))
+    let deleted = WatchChangesParams(
+        pos: 2, at: Time(Date(timeIntervalSince1970: 1_796_854_504)),
+        changes: [.sessionDeleted(SessionDeleted(session: chat))])
+    await farEnd.write(
+        Array(#"{"jsonrpc":"2.0","method":"watch.changes","params":\#(encodedJSON(deleted))}"#.utf8)
+            + [10])
+    while rig.app.navigation.current != .home, !Task.isCancelled { await Task.yield() }
+    #expect(rig.app.navigation.leftADeletedChat)
 }

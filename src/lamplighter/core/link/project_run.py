@@ -1,9 +1,11 @@
-"""The fold's cases for a run: its start, what it used, its limit, verdict and end."""
+"""The fold's cases for a run: start, use, limit, verdict, end and seen mark."""
 
+from collections.abc import Mapping
 from dataclasses import replace
 
 from lamplighter.core.link.marked_text import marked
-from lamplighter.core.link.project_question import end_question
+from lamplighter.core.link.project_undo import can_undo
+from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import (
     Folded,
     NewestReply,
@@ -12,6 +14,7 @@ from lamplighter.core.link.session_fold import (
 )
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import tool_calls
+from lamplighter.core.run_end_words import why_it_ended
 from lamplighter.core.run_summary import run_summary
 from lamplighter.ports import CheckVerdict, Event, from_stored
 from lamplighter.ports import owner_records as records
@@ -19,6 +22,19 @@ from lamplighter.ports.json_value import JsonValue
 
 # The workspace mode of a review's copy, which makes its session a review.
 _REVIEW = "review"
+
+# The harness's line for each reason, but a pass after repairs, which
+# counts them.
+_LINES: dict[records.SecondLookReason | None, str] = {
+    "ran_late": "Ran late, as a catch-up.",
+    "moved_up": "Moved up to a larger model part way.",
+    "near_limit": "Ended close to one of its limits.",
+    "step_refused": "A step was refused or not approved, and the run went on.",
+    "flagged_text": "Read text the screen flagged, and went on.",
+    "first_after_change": (
+        "First run since the job, its check or the version in use changed."
+    ),
+}
 
 
 def run_started(fold: SessionFold, event: Event) -> Folded | None:
@@ -65,7 +81,15 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
     session = replace(session, run=run.id, private=session.private or private)
     if first_run:
         session = _with_copy(session, payload.get("workspace"))
-    started = replace(fold, session=session, run=run, run_events=(event,), reply=None)
+    started = replace(
+        fold,
+        session=session,
+        run=run,
+        run_events=(event,),
+        reply=None,
+        steps={},
+        older_undoable=_with_older(fold),
+    )
     changes = (records.RunChange(run=run), records.SessionChange(session=session))
     return Folded(started, changes, True)
 
@@ -79,7 +103,7 @@ def model_response(fold: SessionFold, event: Event) -> Folded | None:
     except ValueError:
         return None
     newest = NewestReply(seq=event.seq, calls=tool_calls(reply))
-    return totals_moved(replace(fold, reply=newest), event)
+    return totals_moved(replace(fold, reply=newest, steps={}), event)
 
 
 def route_decided(fold: SessionFold, event: Event) -> Folded | None:
@@ -171,8 +195,10 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
         state="ended",
         ended_at=event.at,
         reason=reason,
-        detail=marked(detail, "harness") if detail else None,
+        detail=_end_words(reason, detail),
         totals=_totals(fold),
+        second_look=_second_looks(event.payload.get("second_look"), run.attempt),
+        can_undo=can_undo(fold, run.id),
     )
     ended = replace(fold, run=run)
     changes: list[records.Change] = [records.RunChange(run=run)]
@@ -183,6 +209,82 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
     else:
         changes.append(records.SessionChange(session=session))
     return Folded(ended, tuple(changes), True)
+
+
+def _end_words(reason: records.RunReason, detail: str) -> records.MarkedText | None:
+    # The harness saves why a run ended as a code, such as `daily_cap`,
+    # which the owner reads as a sentence. A run that ends done saves no
+    # detail: its reply says how it ended.
+    if reason == "done" or not detail:
+        return None
+    return marked(f"The run ended because {why_it_ended(reason, detail)}.", "harness")
+
+
+def _second_looks(saved: JsonValue, attempt: int) -> tuple[records.SecondLook, ...]:
+    # The saved reasons a run is worth a second look, each with its line.
+    # An entry this code cannot read, or a reason it has no line for, is
+    # left out rather than shown wrong.
+    if not isinstance(saved, list):
+        return ()
+    looks: list[records.SecondLook] = []
+    for entry in saved:
+        reason = entry.get("reason") if isinstance(entry, dict) else None
+        step = entry.get("step") if isinstance(entry, dict) else None
+        known: records.SecondLookReason | None = next(
+            (one for one in records.SECOND_LOOK_REASON_VALUES if one == reason), None
+        )
+        line = _repairs(attempt) if known == "after_repair" else _LINES.get(known)
+        if known is None or line is None:
+            continue
+        looks.append(
+            records.SecondLook(
+                reason=known,
+                line=marked(line, "harness"),
+                step=step if isinstance(step, str) else None,
+            )
+        )
+    return tuple(looks)
+
+
+def _repairs(attempt: int) -> str:
+    return f"Passed after {attempt} repair{'' if attempt == 1 else 's'}."
+
+
+def run_seen(fold: SessionFold, event: Event) -> Folded | None:
+    """Mark the session's run seen, when the owner's mark names it.
+
+    The fold sends only the session's newest run. An older run the mark
+    names is marked by the timeline, which holds every run of the session.
+    An older run the fold keeps to send again is marked here too, so it is
+    sent as it now is.
+    """
+    named = seen_runs(event)
+    older = {
+        run_id: replace(run, seen=True) if run_id in named else run
+        for run_id, run in fold.older_undoable.items()
+    }
+    marked_older = replace(fold, older_undoable=older)
+    run = fold.run
+    if run is None or run.seen or run.id not in named:
+        return None if older == fold.older_undoable else Folded(marked_older, (), True)
+    return _with_run(marked_older, replace(run, seen=True))
+
+
+def seen_runs(event: Event) -> frozenset[str]:
+    """Give the runs a `run_seen` names, leaving out any that is not a run's id."""
+    runs = event.payload.get("runs")
+    if not isinstance(runs, list):
+        return frozenset()
+    return frozenset(run for run in runs if isinstance(run, str))
+
+
+def _with_older(fold: SessionFold) -> Mapping[records.RunId, records.Run]:
+    # The run a new one follows becomes an older run: it is kept while an
+    # undo could still put its changes back.
+    run = fold.run
+    if run is None or not run.can_undo:
+        return fold.older_undoable
+    return {**fold.older_undoable, run.id: run}
 
 
 def _own_run(fold: SessionFold, event: Event) -> records.Run | None:

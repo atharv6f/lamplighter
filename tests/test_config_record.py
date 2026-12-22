@@ -22,7 +22,7 @@ from tests.config_kit import (
     settings_file,
     with_skill,
 )
-from tests.settings_text import GOOD, with_browser, with_local
+from tests.settings_text import GOOD, labelled, with_browser, with_local
 from tests.test_own_files import write_skill, write_tool_description
 
 
@@ -107,6 +107,15 @@ def test_where_a_run_happens_is_not_in_the_id(tmp_path: Path) -> None:
     assert local["weights_sha256"] == "0" * 64
 
 
+def test_how_the_app_shows_a_model_is_not_in_the_id(tmp_path: Path) -> None:
+    plain = made_up_record(tmp_path / "plain", with_local())
+    text = labelled(labelled(with_local(), "local", "Made-up Local"), "frontier", "P")
+    shown = made_up_record(tmp_path / "shown", text)
+    assert config_record_id(shown) == config_record_id(plain)
+    models = cast(dict[str, Any], shown["settings"])["models"]
+    assert all("label" not in model for model in models)
+
+
 def test_a_thinking_cap_is_in_the_record_only_when_it_is_set(tmp_path: Path) -> None:
     markers = 'call_markers = ["<tool_call>", "<function="]'
     capped = with_local().replace(markers, f"{markers}\nthinking_cap = 8_192", 1)
@@ -118,6 +127,41 @@ def test_a_thinking_cap_is_in_the_record_only_when_it_is_set(tmp_path: Path) -> 
     assert local["thinking_cap"] == 8192
     assert refused_config(with_cap) is None
     assert config_record_id(with_cap) != config_record_id(without)
+
+
+def test_the_price_of_the_hour_is_in_the_record_only_when_it_is_set(
+    tmp_path: Path,
+) -> None:
+    five_minutes = "cache_write = 5_000_000"
+    hour = f"{five_minutes}\ncache_write_hour = 8_000_000"
+    without = made_up_record(tmp_path / "without", GOOD)
+    priced = made_up_record(tmp_path / "with", GOOD.replace(five_minutes, hour, 1))
+    prices = cast(dict[str, Any], without["settings"])["models"][0]["prices"]
+    assert "cache_write_hour" not in prices
+    prices = cast(dict[str, Any], priced["settings"])["models"][0]["prices"]
+    assert prices["cache_write_hour"] == 8_000_000
+    # Both are read back, so a config stored before there was one still loads.
+    assert refused_config(without) is None and refused_config(priced) is None
+    assert config_record_id(priced) != config_record_id(without)
+
+
+def test_seeing_images_is_in_the_record_only_when_it_is_not_the_usual(
+    tmp_path: Path,
+) -> None:
+    plain = made_up_record(tmp_path / "plain", with_local())
+    # Claude sees unless its entry says not, and a model on this Mac the
+    # other way round.
+    said = with_local().replace("cache_hints = 4\n", "cache_hints = 4\nimages = true\n")
+    said = said.replace("cache_hints = 0\n", "cache_hints = 0\nimages = false\n")
+    usual = made_up_record(tmp_path / "usual", said)
+    assert config_record_id(usual) == config_record_id(plain)
+
+    turned = said.replace("images = true", "images = made").replace("= false", "= true")
+    other = made_up_record(tmp_path / "other", turned.replace("= made", "= false"))
+    hosted, local = cast(dict[str, Any], other["settings"])["models"][:2]
+    assert (hosted["images"], local["images"]) == (False, True)
+    assert refused_config(other) is None
+    assert config_record_id(other) != config_record_id(plain)
 
 
 def test_a_rule_written_another_way_gives_the_same_id(tmp_path: Path) -> None:
@@ -202,6 +246,13 @@ def test_a_local_entry_that_says_where_its_server_is_is_refused(
     models = [frontier, {**local, "base_url": "http://127.0.0.1:9931"}]
     record = changed(record, "settings", "models", to=models)
     assert "models[1].base_url says where a server is" in refusal(record)
+
+
+def test_an_entry_with_a_label_is_refused(tmp_path: Path) -> None:
+    record = made_up_record(tmp_path)
+    (frontier,) = cast(dict[str, Any], record["settings"])["models"]
+    record = changed(record, "settings", "models", to=[{**frontier, "label": "P"}])
+    assert "models[0].label says how the app shows a model" in refusal(record)
 
 
 def test_a_hosted_model_named_by_a_moving_alias_is_refused(tmp_path: Path) -> None:
@@ -502,3 +553,20 @@ def test_sub_runs_its_reader_refuses_are_refused(
 ) -> None:
     record = changed(made_up_record(tmp_path), "settings", "sub_runs", to=table)
     assert reason in refusal(record)
+
+
+def test_where_the_weights_come_from_is_not_in_the_id(tmp_path: Path) -> None:
+    here = made_up_record(tmp_path / "here", with_local())
+    folder = 'server_dir = "~/lamplighter-models/llama"\n'
+    weights = (
+        'weights_dir = "~/lamplighter-models/weights/made-up"\n'
+        'weights_from = { repo = "made-up/made-up-GGUF", revision = "'
+        + "c" * 40
+        + '", files = ["m.gguf"] }\n'
+    )
+    there = made_up_record(
+        tmp_path / "there", with_local().replace(folder, folder + weights, 1)
+    )
+    assert config_record_id(there) == config_record_id(here)
+    local = cast(dict[str, Any], there["settings"])["models"][1]
+    assert "weights_dir" not in local and "weights_from" not in local

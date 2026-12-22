@@ -7,8 +7,10 @@ was let in can make the book unreadable.
 import re
 from collections.abc import Sequence
 from datetime import date
+from typing import cast
 
 from lamplighter.ports.experiment_ledger import (
+    AUDIT_ROW_VERSION,
     AuditBody,
     AuditRow,
     BakeoffBody,
@@ -37,6 +39,9 @@ from lamplighter.ports.screen_rows import (
 )
 from lamplighter.ports.value_rules import is_hash, is_id, is_job_id
 from lamplighter.ports.verdict import CLAIMS, CLAIMS_CHECK_HASH, is_check_name
+
+# The answers a comparison row may give, as the bake-off's rule words them.
+_VERDICTS = ("better", "worse", "no_clear_difference")
 
 SOURCE = "experiment_ledger"
 _NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -77,16 +82,36 @@ LEAST_RIGHT_CASES = 2
 
 
 def read_row(text: str) -> LedgerRow:
-    """Give the row a line holds. Raises ValueError unless it is a row of version 1."""
+    """Give the row a line holds. Raises ValueError unless it is a row of its version.
+
+    Every kind is at version 1 but the audit's, at `AUDIT_ROW_VERSION`. An
+    audit row of version 1 is read as of the new version, with its new
+    fields at their defaults.
+    """
     plain = read_saved_json(text)
     kind = plain.get("kind") if isinstance(plain, dict) else None
     if not isinstance(kind, str) or kind not in _ROWS:
         raise ValueError(f"{kind!r} is not a kind of row")
+    if kind == "audit" and isinstance(plain, dict):
+        plain = _audit_upcast(plain)
     row = from_plain(_ROWS[kind], plain)
     fault = _shape_fault(row)
     if fault is not None:
         raise ValueError(fault)
     return row
+
+
+def _audit_upcast(plain: JsonObject) -> JsonObject:
+    # A label from before the sample was marked and before runs had
+    # reasons for a second look: it was of the sample, and its run had none.
+    body = plain.get("body")
+    if plain.get("v") != 1 or not isinstance(body, dict):
+        return plain
+    return {
+        **plain,
+        "v": AUDIT_ROW_VERSION,
+        "body": {**body, "sampled": True, "second_look": []},
+    }
 
 
 def row_text(row: LedgerRow) -> str:
@@ -167,7 +192,7 @@ def held_out_uses(rows: Sequence[LedgerRow]) -> int:
 
 
 def _shape_fault(row: LedgerRow) -> str | None:
-    if row.v != 1:
+    if row.v != (AUDIT_ROW_VERSION if isinstance(row, AuditRow) else 1):
         return f"version {row.v}"
     if len(row.config_ids) not in _CONFIG_IDS[row.kind]:
         return f"a {row.kind} row with {len(row.config_ids)} config ids"
@@ -231,6 +256,8 @@ def _bakeoff_fault(row: BakeoffRow) -> str | None:
     unnamed = not any((body.server, body.model, body.weights_sha256))
     if body.stage == "choice" and not (named if body.chosen else unnamed):
         return "a choice row whose winner does not fit whether one is chosen"
+    if body.stage == "comparison" and not (named and _compared(body) is not None):
+        return "a comparison row without its two models and its verdict"
     return None
 
 
@@ -292,9 +319,14 @@ def _audit_check_fault(body: AuditBody) -> str | None:
     return None
 
 
+# The folder, below the store, of the audit's packets: one folder for each
+# session, so a session's delete removes its packets whole.
+AUDIT_FOLDER = "audit"
+
+
 def audit_packet(session_id: str, run_id: str) -> str:
     """Give the path, below the store, of the text shown for a run's label."""
-    return f"audit/{session_id}/{run_id}.txt"
+    return f"{AUDIT_FOLDER}/{session_id}/{run_id}.txt"
 
 
 def _planted_counts(body: PlantedBody) -> tuple[int, int, int, int]:
@@ -306,6 +338,18 @@ def _planted_counts(body: PlantedBody) -> tuple[int, int, int, int]:
         len(right),
         sum(case.outcome == "pass" for case in right),
     )
+
+
+def _compared(body: BakeoffBody) -> tuple[str, str, str] | None:
+    # The model in use a comparison row names, when it names one whole
+    # and gives one of the three verdicts.
+    against = body.criteria.get("against")
+    if body.criteria.get("verdict") not in _VERDICTS or not isinstance(against, dict):
+        return None
+    named = tuple(against.get(key) for key in ("server", "model", "weights_sha256"))
+    if not all(isinstance(part, str) and part for part in named):
+        return None
+    return cast(tuple[str, str, str], named)
 
 
 def _soak_passed(body: BakeoffBody) -> bool | None:
@@ -405,7 +449,36 @@ def _bakeoff_disagrees(rows: Sequence[LedgerRow], body: BakeoffBody) -> str | No
         return f"The {body.stage} row is not under the latest rule."
     if body.chosen and not any(_passing_soak(r, body) for r in rows):
         return f"The winner {body.server} {body.model} has no passing soak row."
+    if body.stage == "comparison":
+        return _unmeasured(rows, body)
     return None
+
+
+def _unmeasured(rows: Sequence[LedgerRow], comparison: BakeoffBody) -> str | None:
+    # Both models of a comparison were measured under its rule row.
+    against = _compared(comparison)
+    if against is None:
+        return "The comparison row names no model in use."
+    tried = (comparison.server, comparison.model, comparison.weights_sha256)
+    for named in (tried, against):
+        if not any(_measured_as(r, comparison, named) for r in rows):
+            return (
+                f"The comparison names {named[0]} {named[1]}, which has no"
+                " candidate row under its rule."
+            )
+    return None
+
+
+def _measured_as(
+    row: LedgerRow, under: BakeoffBody, named: tuple[str, str, str]
+) -> bool:
+    if not isinstance(row, BakeoffRow) or row.body.stage != "candidate":
+        return False
+    body = row.body
+    return (body.rule_hash, body.capture_set_hash) == (
+        under.rule_hash,
+        under.capture_set_hash,
+    ) and (body.server, body.model, body.weights_sha256) == named
 
 
 def _rule_disagrees(latest: BakeoffBody | None, body: BakeoffBody) -> str | None:

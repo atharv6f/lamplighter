@@ -49,13 +49,14 @@ def test_the_texts_of_harness_results_are_pinned() -> None:
     )
     assert texts.DID_NOT_STOP == "It did not stop when asked and may still be running."
     assert texts.mode_changed("auto", "read_only") == (
-        "The mode changed from auto to read only."
+        "The mode changed from Auto to Read only."
     )
     assert texts.mode_follows_parent("ask", "auto") == (
-        "The mode changed from ask to auto, with the session that started this one."
+        "The mode changed from Ask to Auto, with the session that started this one."
     )
     assert texts.READ_OUTSIDE == (
-        "This session read outside text. From now on every outward action asks."
+        "This session read outside text. From now on every outward action asks,"
+        " but for a web page read in Auto."
     )
     assert texts.tool_failed("wait", "timeout", "Too slow.") == (
         "wait failed (timeout): Too slow."
@@ -191,6 +192,10 @@ def test_the_notices_for_no_model_are_pinned() -> None:
         " are running and send your message again."
     )
     assert "answering: none." in texts.private_no_model_notice(())
+    assert texts.no_key_notice(("frontier",)) == (
+        "There is no API key for frontier. Add the key in Settings, under Models,"
+        " and send your message again."
+    )
 
 
 def _part_lines() -> list[str]:

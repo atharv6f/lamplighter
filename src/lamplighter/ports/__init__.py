@@ -12,6 +12,7 @@ from lamplighter.ports.act_store import (
     NoEventWithId,
     NoMessageWaiting,
     OutboxRowOpen,
+    RunOpen,
     SavedAct,
     SentMark,
     ServiceEvents,
@@ -88,10 +89,12 @@ from lamplighter.ports.derived_ids import (
     job_notice_out_id,
     job_session_id,
     job_workspace_id,
+    not_run_out_id,
     not_taken_out_id,
     notice_out_id,
     out_id_for,
     phone_copy_out_id,
+    rehearsal_session_id,
     service_session_id,
     session_id_for,
     session_workspace_id,
@@ -179,8 +182,21 @@ from lamplighter.ports.folder_store import FolderRow, FolderStore
 from lamplighter.ports.health import HealthCheck
 from lamplighter.ports.hidden_text import hidden_character
 from lamplighter.ports.id_source import IdSource
+from lamplighter.ports.image_preparer import (
+    IMAGE_SQUARE,
+    MOST_IMAGE_BYTES,
+    MOST_IMAGE_PIXELS,
+    MOST_IMAGE_SIDE,
+    MOST_IMAGE_SQUARES,
+    MOST_PREPARED_BYTES,
+    ImageMediaType,
+    ImagePreparer,
+    PreparedImage,
+    image_squares,
+)
 from lamplighter.ports.inbound import (
     JOBS_CHANNEL,
+    MOST_MESSAGE_IMAGES,
     SHADOW_CHANNEL,
     SUB_RUN_CHANNEL,
     Inbound,
@@ -207,6 +223,7 @@ from lamplighter.ports.job_ledger import (
     OccurrenceMode,
     OccurrenceRow,
     OccurrenceState,
+    RowsQuery,
     check_move,
     check_tick_rows,
 )
@@ -234,7 +251,11 @@ from lamplighter.ports.json_text import (
     saved_size,
 )
 from lamplighter.ports.json_value import JsonObject, JsonValue
+from lamplighter.ports.key_anchor import Anchor, AnchoredKeys, key_id_of
+from lamplighter.ports.key_check import KeyCheck
+from lamplighter.ports.key_file import EnrolledKey, KeyFile
 from lamplighter.ports.ledger_check import (
+    AUDIT_FOLDER,
     LEAST_RIGHT_CASES,
     LEAST_WRONG_CASES,
     audit_packet,
@@ -263,9 +284,12 @@ from lamplighter.ports.memory_store import (
     item_problem,
     visible,
 )
+from lamplighter.ports.missed_run_search import FoundMissed, MissedRunSearch
 from lamplighter.ports.model import (
     CacheHint,
     ErrorEvent,
+    ImagePart,
+    KeptFor,
     Message,
     ModelClient,
     ModelEvent,
@@ -301,7 +325,7 @@ from lamplighter.ports.outbound import (
     Outbound,
     Stamp,
 )
-from lamplighter.ports.outbox import Outbox, OutboxRow, OutboxState
+from lamplighter.ports.outbox import Outbox, OutboxRow, OutboxState, SentRow
 from lamplighter.ports.outbox_check import (
     check_enqueue,
     check_give_up,
@@ -403,6 +427,12 @@ from lamplighter.ports.screen_rows import (
     ScreenTestRow,
 )
 from lamplighter.ports.secret_store import NAME_PATTERN, Secret, SecretStore
+from lamplighter.ports.session_search import (
+    FoundName,
+    FoundSource,
+    FoundText,
+    SessionSearch,
+)
 from lamplighter.ports.test_rules import RepoEnv, TestRules, review_rules
 from lamplighter.ports.test_runner import (
     LinesSeen,
@@ -423,6 +453,7 @@ from lamplighter.ports.tests_verdict import (
     verdict_before_tests,
     verdict_on_tests,
 )
+from lamplighter.ports.toml_text import toml_string, toml_value
 from lamplighter.ports.tool_provider import (
     Plan,
     ServerQuestion,
@@ -487,6 +518,7 @@ from lamplighter.ports.workspace import (
 from lamplighter.ports.workspace_rules import (
     LINK_MODE,
     MOST_FROZEN,
+    MOST_LOCKED,
     NESTED_MODE,
     NOTES_FOLDER,
     SAVE_GIT,
@@ -496,6 +528,7 @@ from lamplighter.ports.workspace_rules import (
     FrozenPath,
     TreeEntry,
     frozen_set,
+    frozen_size_problem,
     is_above,
     is_plain_python,
     is_python_path,
@@ -526,10 +559,17 @@ __all__ = [
     "LogUnchanged",
     "NoMessageWaiting",
     "OutboxRowOpen",
+    "RunOpen",
     "SavedAct",
     "SentMark",
     "ServiceEvents",
     "SessionDelete",
+    "SessionSearch",
+    "MissedRunSearch",
+    "FoundMissed",
+    "FoundName",
+    "FoundSource",
+    "FoundText",
     "SideLogEvents",
     "check_act",
     "check_change",
@@ -547,6 +587,8 @@ __all__ = [
     "screen_test_fault",
     "screen_decision_fault",
     "TESTS_PREFIX",
+    "toml_string",
+    "toml_value",
     "verdict_before_tests",
     "verdict_on_tests",
     "check_id_of_tests",
@@ -584,10 +626,12 @@ __all__ = [
     "WorkspaceState",
     "LINK_MODE",
     "MOST_FROZEN",
+    "MOST_LOCKED",
     "SAVE_GIT",
     "SNAPSHOT",
     "VENV",
     "frozen_set",
+    "frozen_size_problem",
     "NESTED_MODE",
     "NOTES_FOLDER",
     "FrozenPath",
@@ -699,6 +743,7 @@ __all__ = [
     "JobsFile",
     "OccurrenceMode",
     "JobSkip",
+    "RowsQuery",
     "OccurrenceRow",
     "OccurrenceState",
     "ScheduledJob",
@@ -715,7 +760,9 @@ __all__ = [
     "job_session_id",
     "job_workspace_id",
     "last_made_active",
+    "rehearsal_session_id",
     "shadow_session_id",
+    "not_run_out_id",
     "not_taken_out_id",
     "session_id_for",
     "session_workspace_id",
@@ -778,6 +825,7 @@ __all__ = [
     "SplitName",
     "StartBody",
     "StartRow",
+    "AUDIT_FOLDER",
     "audit_packet",
     "held_out_uses",
     "read_row",
@@ -801,6 +849,7 @@ __all__ = [
     "check_give_up",
     "Outbox",
     "OutboxRow",
+    "SentRow",
     "OutboxState",
     "out_id_for",
     "output_id",
@@ -833,6 +882,7 @@ __all__ = [
     "Secret",
     "SecretStore",
     "CacheHint",
+    "KeptFor",
     "ChildStart",
     "ChildTools",
     "Clock",
@@ -844,6 +894,12 @@ __all__ = [
     "Executor",
     "Profile",
     "ProofCheck",
+    "Anchor",
+    "AnchoredKeys",
+    "key_id_of",
+    "EnrolledKey",
+    "KeyCheck",
+    "KeyFile",
     "EffectState",
     "ErrorEvent",
     "Event",
@@ -854,6 +910,7 @@ __all__ = [
     "Inbound",
     "SavedProof",
     "JOBS_CHANNEL",
+    "MOST_MESSAGE_IMAGES",
     "SHADOW_CHANNEL",
     "SUB_RUN_CHANNEL",
     "Inbox",
@@ -891,6 +948,7 @@ __all__ = [
     "ToolCallEvent",
     "ToolCallPart",
     "ToolResultPart",
+    "ImagePart",
     "ToolSpec",
     "USER_MESSAGE",
     "WAKE_CHECKED",
@@ -970,4 +1028,14 @@ __all__ = [
     "MOST_SCORE_PPM",
     "Screen",
     "WindowScore",
+    "IMAGE_SQUARE",
+    "MOST_IMAGE_BYTES",
+    "MOST_IMAGE_PIXELS",
+    "MOST_IMAGE_SIDE",
+    "MOST_IMAGE_SQUARES",
+    "MOST_PREPARED_BYTES",
+    "ImageMediaType",
+    "ImagePreparer",
+    "PreparedImage",
+    "image_squares",
 ]

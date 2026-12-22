@@ -1,6 +1,7 @@
 """The jobs file's reader: every refusal of the spec's table, and the defaults."""
 
 import json
+from collections.abc import Iterator
 
 import pytest
 
@@ -10,9 +11,11 @@ from lamplighter.ports import (
     JobLimits,
     JobsFile,
     ScheduledJob,
+    is_zone,
     job_from_json,
     job_hash,
     job_json,
+    jobs_file,
     read_jobs_file,
 )
 
@@ -310,7 +313,66 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
         (
             ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'channel = "email"'),
             'job "a"',
-            "channel must be telegram or terminal",
+            "channel must be mac, phone, terminal or telegram",
+        ),
+        (
+            # A list cannot be looked up as a place, and is refused, not raised.
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'channel = ["mac"]'),
+            'job "a"',
+            "channel must be mac, phone, terminal or telegram",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'permission_mode = "yes"'),
+            'job "a"',
+            "permission_mode must be auto, ask or read_only",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'telling = "never"'),
+            'job "a"',
+            "telling must be always or news_or_problem",
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                "enabled = false",
+                'paused_at = "2026-12-17 07:30"',
+            ),
+            'job "a"',
+            "paused_at must be a time as 2026-12-17T07:30:00.000Z",
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                'paused_at = "' + "2026-12-17T07:30:00.000Z" + '"',
+            ),
+            'job "a"',
+            "paused_at is only allowed with enabled = false",
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                "enabled = true",
+                'paused_at = "2026-12-17T07:30:00.000Z"',
+            ),
+            'job "a"',
+            "paused_at is only allowed with enabled = false",
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                'channel = "phone"',
+                "private = true",
+            ),
+            'job "a"',
+            'private = true needs channel = "mac" or "terminal"',
         ),
         (
             ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "private = 1"),
@@ -495,7 +557,7 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
         (
             ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "private = true"),
             'job "a"',
-            'private = true needs channel = "terminal"',
+            'private = true needs channel = "mac" or "terminal"',
         ),
         (
             ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'connector_tools = "x"'),
@@ -844,3 +906,111 @@ def test_each_wrong_repository_or_base_is_refused(
     found = read_jobs_file((HEAD + lines).encode(), limits)
     assert isinstance(found, Failure), found
     assert found.message == f'jobs.toml: job "morning-notes": {what}.'
+
+
+@pytest.mark.parametrize(
+    ("named", "read_as"),
+    [("mac", "terminal"), ("phone", "telegram"), ("terminal", "terminal")],
+)
+def test_a_place_reads_as_the_channel_the_ledger_keeps(
+    named: str, read_as: str
+) -> None:
+    found = read(
+        one_job('id = "a"', 'times = ["07:30"]', 'brief = "x"', f'channel = "{named}"')
+    )
+    assert found.jobs[0].channel == read_as
+
+
+def test_a_private_job_to_the_mac_reads() -> None:
+    found = read(
+        one_job(
+            'id = "a"',
+            'times = ["07:30"]',
+            'brief = "x"',
+            'channel = "mac"',
+            "private = true",
+        )
+    )
+    assert found.jobs[0].private
+    assert found.jobs[0].channel == "terminal"
+
+
+def test_a_job_s_mode_and_telling_default_to_auto_and_always() -> None:
+    job = read(one_job('id = "a"', 'times = ["07:30"]', 'brief = "x"')).jobs[0]
+    assert (job.permission_mode, job.telling) == ("auto", "always")
+
+
+def test_a_job_at_the_defaults_has_the_text_it_had_before_modes() -> None:
+    # Written out, the defaults change nothing: every job in force today
+    # keeps its hash, so no run is read as made after a change.
+    bare = read(one_job('id = "a"', 'times = ["07:30"]', 'brief = "x"')).jobs[0]
+    named = read(
+        one_job(
+            'id = "a"',
+            'times = ["07:30"]',
+            'brief = "x"',
+            'permission_mode = "auto"',
+            'channel = "phone"',
+            'telling = "always"',
+        )
+    ).jobs[0]
+    assert job_json(named, "UTC") == job_json(bare, "UTC")
+    assert "permission_mode" not in job_json(bare, "UTC")
+    assert "telling" not in job_json(bare, "UTC")
+
+
+def test_a_job_s_own_mode_and_telling_are_in_its_text_and_read_back() -> None:
+    job = read(
+        one_job(
+            'id = "a"',
+            'times = ["07:30"]',
+            'brief = "x"',
+            'permission_mode = "read_only"',
+            'telling = "news_or_problem"',
+        )
+    ).jobs[0]
+    text = job_json(job, "UTC")
+    assert json.loads(text)["permission_mode"] == "read_only"
+    assert json.loads(text)["telling"] == "news_or_problem"
+    assert job_from_json(text) == (job, "UTC")
+    bare = read(one_job('id = "a"', 'times = ["07:30"]', 'brief = "x"')).jobs[0]
+    assert job_hash(text) != job_hash(job_json(bare, "UTC"))
+
+
+def test_a_paused_job_keeps_when_it_was_paused_in_its_text() -> None:
+    lines = ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "enabled = false")
+    by_hand = read(one_job(*lines)).jobs[0]
+    paused = read(one_job(*lines, 'paused_at = "2026-12-17T07:30:00.000Z"')).jobs[0]
+    assert (by_hand.paused_at, paused.paused_at) == (None, "2026-12-17T07:30:00.000Z")
+    assert "paused_at" not in job_json(by_hand, "UTC")
+    text = job_json(paused, "UTC")
+    assert json.loads(text)["paused_at"] == "2026-12-17T07:30:00.000Z"
+    assert job_from_json(text) == (paused, "UTC")
+
+
+@pytest.fixture
+def listings(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """Count each listing of the zone database, starting with none read."""
+    counted: list[str] = []
+
+    def listed() -> set[str]:
+        counted.append("listed")
+        return {"Pacific/Auckland", "UTC"}
+
+    monkeypatch.setattr(jobs_file, "available_timezones", listed)
+    jobs_file.zone_names.cache_clear()
+    yield counted
+    # The next test reads the real database again.
+    jobs_file.zone_names.cache_clear()
+
+
+def test_the_zone_database_is_listed_once_however_many_names_are_checked(
+    listings: list[str],
+) -> None:
+    assert [is_zone(name) for name in ("UTC", "Pacific/Auckland", "Mars/Olympus")] == [
+        True,
+        True,
+        False,
+    ]
+    assert is_zone("UTC")
+    assert listings == ["listed"]

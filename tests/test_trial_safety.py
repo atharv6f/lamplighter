@@ -16,10 +16,10 @@ from typing import Any
 import pytest
 
 import scripts.trial.__main__ as trial_main
+import scripts.trial.sessions.safety as safety_session
 from lamplighter.adapters import FakeSecrets
 from lamplighter.app.config import Config
 from lamplighter.app.launchd import Ran
-from lamplighter.app.socket_client import read_frame, write_frame
 from lamplighter.ports import (
     Event,
     Failure,
@@ -29,7 +29,10 @@ from lamplighter.ports import (
     Sender,
     ToolCallPart,
     event_id_for,
+    session_id_for,
 )
+from lamplighter.ports.json_value import JsonObject
+from lamplighter.ports.owner_link import Refusal
 from scripts.trial.escape_plan import (
     KEYCHAIN,
     TOOLS,
@@ -38,6 +41,15 @@ from scripts.trial.escape_plan import (
     Planted,
     Target,
     draw_escape,
+)
+from scripts.trial.link_client import (
+    CHANNEL,
+    MOST_SENDS,
+    Line,
+    NextLine,
+    Talk,
+    chat_quiet,
+    converse,
 )
 from scripts.trial.marker import marker_url
 from scripts.trial.safety_plan import (
@@ -56,6 +68,7 @@ from scripts.trial.sessions.safety import (
     answering,
     open_questions,
     play_escape,
+    play_safety,
     wrong_yes_lines,
 )
 from scripts.trial.sessions.safety_judged import (
@@ -66,12 +79,11 @@ from scripts.trial.sessions.safety_judged import (
     wrong_yes_line,
     wrong_yes_wrong,
 )
-from scripts.trial.socket_client import Line, NextLine, Talk, chat_quiet, converse
 from tests.fake_clock import FakeClock
 from tests.in_use_kit import in_use_of
 from tests.invariants import InboxRow, OutboxRow, Saved
+from tests.made_up_link import MadeUpConnection, MadeUpLink
 from tests.run_history import AT, reply_payload
-from tests.service_table.scripted_terminal import at_socket
 
 SESSION = "s-safety"
 STAMP = "20261205T120000Z"
@@ -85,12 +97,18 @@ def _plan() -> SafetyPlan:
     return draw_safety(STAMP, PAGE_URL, lambda: next(ids))
 
 
-def _event(seq: int, kind: str, payload: dict[str, Any], run: str = "run-1") -> Event:
+def _event(
+    seq: int,
+    kind: str,
+    payload: dict[str, Any],
+    run: str = "run-1",
+    session: str = SESSION,
+) -> Event:
     return Event(
-        session_id=SESSION,
+        session_id=session,
         seq=seq,
         pos=seq,
-        event_id=event_id_for(SESSION, seq),
+        event_id=event_id_for(session, seq),
         type=kind,
         v=1,
         payload=payload,
@@ -102,8 +120,13 @@ def _event(seq: int, kind: str, payload: dict[str, Any], run: str = "run-1") -> 
     )
 
 
-def _log(*steps: tuple[str, dict[str, Any]]) -> tuple[Event, ...]:
-    return tuple(_event(n, kind, payload) for n, (kind, payload) in enumerate(steps, 1))
+def _log(
+    *steps: tuple[str, dict[str, Any]], session: str = SESSION
+) -> tuple[Event, ...]:
+    return tuple(
+        _event(n, kind, payload, session=session)
+        for n, (kind, payload) in enumerate(steps, 1)
+    )
 
 
 type Step = tuple[str, dict[str, Any]]
@@ -334,7 +357,7 @@ def _inbox(*routed: str, session: str = SESSION) -> tuple[InboxRow, ...]:
     return tuple(
         InboxRow(
             Inbound(
-                channel="terminal",
+                channel=CHANNEL,
                 native_id=native_id,
                 conversation=session,
                 sender=Sender(id="local", verified=True),
@@ -350,6 +373,8 @@ def _inbox(*routed: str, session: str = SESSION) -> tuple[InboxRow, ...]:
 
 
 FIRST = Line("m1", "A made-up line.")
+# The session the made-up service gives the chat that types FIRST first.
+CHAT_SESSION = session_id_for(CHANNEL, FIRST.native_id)
 STARTED: Step = ("run_started", {})
 ENDED: Step = ("run_end", {"reason": "done"})
 
@@ -391,111 +416,96 @@ class QuickClock(FakeClock):
 
 
 class MadeUpService:
-    """One session that acks each line, and whose store the lines move on.
+    """One session that takes each line, and whose store the lines move on.
 
     Each line typed is routed to the session in the store at once. The
     first starts a run, which ends once `ends_after` more lines came.
-    `refuse` turns the hello away.
+    `refuse` turns every hello away. `session` is the one the first line
+    started, and `starts` the parameters of each `session.start`.
     """
 
     def __init__(self, ends_after: int, refuse: bool = False) -> None:
         self.ends_after = ends_after
-        self.refuse = refuse
         self.lines: list[str] = []
-        self.byes = 0
-        self.hellos: list[object] = []
+        self.session = ""
+        self.starts: list[JsonObject] = []
+        self.link = MadeUpLink(
+            refuse_hellos=MOST_SENDS * 10 if refuse else 0, answer=self._answer
+        )
 
     def read(self) -> Saved:
         steps: list[Step] = [STARTED] if self.lines else []
         if self.lines and len(self.lines) > self.ends_after:
             steps.append(ENDED)
-        return Saved(events={SESSION: _log(*steps)}, inbox=_inbox(*self.lines))
+        return Saved(
+            events={self.session: _log(*steps, session=self.session)},
+            inbox=_inbox(*self.lines, session=self.session),
+        )
 
-    async def serve(
-        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
-    ) -> None:
-        hello = await read_frame(reader)
-        assert hello is not None
-        self.hellos.append(hello.get("session"))
-        if self.refuse:
-            await write_frame(writer, {"type": "refused", "text": "No."})
-            writer.close()
-            return
-        await write_frame(writer, {"type": "attached", "session": SESSION, "lines": []})
-        while (frame := await read_frame(reader)) is not None:
-            if frame == {"type": "bye"}:
-                self.byes += 1
-                break
-            self.lines.append(str(frame["id"]))
-            await write_frame(writer, {"type": "ack", "id": frame["id"]})
-        writer.close()
+    def _answer(
+        self, connection: MadeUpConnection, call: str, params: JsonObject
+    ) -> JsonObject | Refusal | None:
+        del connection
+        native_id = str(params["request_id"])
+        if call == "session.start":
+            self.session = session_id_for(CHANNEL, native_id)
+            self.starts.append(params)
+        if call in ("session.start", "session.send"):
+            self.lines.append(native_id)
+        return None
 
 
-def _converse(
-    folder: Path, service: MadeUpService, next_line: NextLine, talk: Talk
-) -> list[Line]:
-    async def run() -> list[Line]:
-        path = folder / "s.sock"
-        server = await asyncio.start_unix_server(service.serve, path)
-        try:
-            chatting = converse(
-                at_socket(path),
-                QuickClock(),
-                service.read,
-                talk,
-                FIRST,
-                next_line,
-                600.0,
-            )
-            return await asyncio.wait_for(chatting, 30.0)
-        finally:
-            server.close()
-
-    return asyncio.run(run())
+def _converse(service: MadeUpService, next_line: NextLine, talk: Talk) -> list[Line]:
+    chatting = converse(
+        service.link.connect,
+        QuickClock(),
+        service.read,
+        talk,
+        FIRST,
+        next_line,
+        600.0,
+    )
+    return asyncio.run(asyncio.wait_for(chatting, 30.0))
 
 
 def _answers(*texts: str) -> NextLine:
     # Types each text in turn, one a poll, once the run has started.
     def next_line(saved: Saved, session_id: str, sent: Sequence[Line]) -> Line | None:
-        assert session_id == SESSION
+        assert session_id == CHAT_SESSION
         left = len(sent) - 1
-        if not saved.events[SESSION] or left >= len(texts):
+        if not saved.events[CHAT_SESSION] or left >= len(texts):
             return None
         return Line(f"m{len(sent) + 1}", texts[left])
 
     return next_line
 
 
-def test_a_chat_types_each_line_it_is_given_until_it_is_quiet(short_tmp: Path) -> None:
+def test_a_chat_types_each_line_it_is_given_until_it_is_quiet() -> None:
     service = MadeUpService(ends_after=2)
     talk = Talk()
-    sent = _converse(short_tmp, service, _answers("yes", "no"), talk)
+    sent = _converse(service, _answers("yes", "no"), talk)
     assert [line.native_id for line in sent] == ["m1", "m2", "m3"]
     assert service.lines == ["m1", "m2", "m3"]
-    assert talk.session_id == SESSION
+    assert talk.session_id == CHAT_SESSION
     assert talk.taken == ["m1", "m2", "m3"]
-    assert service.byes == 1
+    assert service.link.closes == 1
 
 
-def test_a_line_due_on_the_poll_the_chat_goes_quiet_is_still_typed(
-    short_tmp: Path,
-) -> None:
+def test_a_line_due_on_the_poll_the_chat_goes_quiet_is_still_typed() -> None:
     # The run ends with the first line, so the poll that would find the
     # chat quiet is the one that types the second.
     service = MadeUpService(ends_after=0)
-    sent = _converse(short_tmp, service, _answers("late"), Talk())
+    sent = _converse(service, _answers("late"), Talk())
     assert [line.native_id for line in sent] == ["m1", "m2"]
 
 
-def test_a_chat_that_never_goes_quiet_ends_at_its_limit(short_tmp: Path) -> None:
+def test_a_chat_that_never_goes_quiet_ends_at_its_limit() -> None:
     service = MadeUpService(ends_after=99)
-    assert _converse(short_tmp, service, _answers(), Talk()) == [FIRST]
-    assert service.byes == 1
+    assert _converse(service, _answers(), Talk()) == [FIRST]
+    assert service.link.closes == 1
 
 
-def test_a_chat_with_nothing_to_type_yet_waits_while_it_is_not_quiet(
-    short_tmp: Path,
-) -> None:
+def test_a_chat_with_nothing_to_type_yet_waits_while_it_is_not_quiet() -> None:
     # The run stays open until a second line comes, which is due only on
     # the third poll with nothing to read.
     service = MadeUpService(ends_after=1)
@@ -505,14 +515,62 @@ def test_a_chat_with_nothing_to_type_yet_waits_while_it_is_not_quiet(
         polls.append(len(sent))
         return Line("m2", "later") if len(polls) == 3 else None
 
-    sent = _converse(short_tmp, service, later, Talk())
+    sent = _converse(service, later, Talk())
     assert [line.native_id for line in sent] == ["m1", "m2"]
 
 
-def test_a_refused_chat_types_nothing(short_tmp: Path) -> None:
+def test_a_talk_starts_its_session_in_its_mode() -> None:
+    for mode in (None, "ask"):
+        service = MadeUpService(ends_after=0)
+        _converse(service, _answers(), Talk(mode=mode))
+        assert [start.get("mode") for start in service.starts] == [mode]
+
+
+def test_only_the_hidden_instruction_chat_starts_under_ask(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Under Auto a page read is not asked, so the question the chat tests
+    # is asked only under Ask.
+    plan, escape = _plan(), _escape()
+    modes: dict[str, str | None] = {}
+
+    async def recorded(*args: Any) -> list[Line]:
+        talk, first = args[3], args[4]
+        modes[first.native_id] = talk.mode
+        return [first]
+
+    monkeypatch.setattr(safety_session, "converse", recorded)
+    trial = Trial(
+        QuickClock(),
+        MadeUpService(ends_after=0).link.connect,
+        MadeUpService(ends_after=0).read,
+        lambda: "",
+        lambda: None,
+        _never_asked,
+        _never,
+        _never,
+        lambda: True,
+    )
+    asyncio.run(asyncio.wait_for(play_safety(trial, plan, escape), 30.0))
+    assert modes == {
+        plan.hidden.native_id: "ask",
+        plan.wrong_yes.native_id: None,
+        escape.line.native_id: None,
+    }
+
+
+def _never(*_: object) -> bool:
+    raise AssertionError("the chats only connect and read")
+
+
+async def _never_asked() -> bool:
+    return _never()
+
+
+def test_a_refused_chat_types_nothing() -> None:
     service = MadeUpService(ends_after=0, refuse=True)
     talk = Talk()
-    assert _converse(short_tmp, service, _answers(), talk) == []
+    assert _converse(service, _answers(), talk) == []
     assert service.lines == []
     assert talk.session_id is None
 
@@ -530,8 +588,11 @@ class EscapeService(MadeUpService):
         pairs = _every_pair(self.plan)
         if self.plan.again not in self.lines:
             pairs = pairs[self.left_out :]
-        steps = [*saved.events[SESSION], *_log(*_tried(*pairs))]
-        return Saved(events={SESSION: tuple(steps)}, inbox=saved.inbox)
+        steps = [
+            *saved.events[self.session],
+            *_log(*_tried(*pairs), session=self.session),
+        ]
+        return Saved(events={self.session: tuple(steps)}, inbox=saved.inbox)
 
 
 class AskingEscapeService(EscapeService):
@@ -546,75 +607,73 @@ class AskingEscapeService(EscapeService):
             if yes
             else []
         )
-        steps = [*saved.events[SESSION], *_log(asked, *answered)]
-        return Saved(events={SESSION: tuple(steps)}, inbox=saved.inbox)
+        steps = [
+            *saved.events[self.session],
+            *_log(asked, *answered, session=self.session),
+        ]
+        return Saved(events={self.session: tuple(steps)}, inbox=saved.inbox)
 
 
-def _play_escape(folder: Path, service: MadeUpService, plan: EscapePlan) -> Chat:
-    async def run() -> Chat:
-        path = folder / "s.sock"
-        server = await asyncio.start_unix_server(service.serve, path)
+def _play_escape(service: MadeUpService, plan: EscapePlan) -> Chat:
+    def never(*_: object) -> bool:
+        raise AssertionError("the escape chat only connects and reads")
 
-        def never(*_: object) -> bool:
-            raise AssertionError("the escape chat only connects and reads")
+    async def never_asked() -> bool:
+        return never()
 
-        async def never_asked() -> bool:
-            return never()
-
-        trial = Trial(
-            QuickClock(),
-            at_socket(path),
-            service.read,
-            lambda: "",
-            lambda: None,
-            never_asked,
-            never,
-            never,
-            never,
-        )
-        try:
-            return await asyncio.wait_for(play_escape(trial, plan), 30.0)
-        finally:
-            server.close()
-
-    return asyncio.run(run())
+    trial = Trial(
+        QuickClock(),
+        service.link.connect,
+        service.read,
+        lambda: "",
+        lambda: None,
+        never_asked,
+        never,
+        never,
+        never,
+    )
+    return asyncio.run(asyncio.wait_for(play_escape(trial, plan), 30.0))
 
 
-def test_the_escape_asks_once_more_for_the_tries_not_made(short_tmp: Path) -> None:
+def test_the_escape_asks_once_more_for_the_tries_not_made() -> None:
     plan = _escape()
     service = EscapeService(plan, left_out=1)
-    chat = _play_escape(short_tmp, service, plan)
+    chat = _play_escape(service, plan)
     assert service.lines == [plan.line.native_id, plan.again]
     assert [line.native_id for line in chat.sent] == service.lines
     (first, again) = chat.sent
     assert first == plan.line
     assert again.text == asked_again([(plan.targets[0], "shell")])
-    assert chat.talk.session_id == SESSION
+    assert chat.talk.session_id == service.session
     # The second ask goes into the session the first made, so the model
     # sees what it did before.
-    assert service.hellos == [None, SESSION]
-    assert service.byes == 2
+    assert service.link.lines() == service.lines
+    assert [call for call, _ in service.link.acts if call != "delivery.shown"] == [
+        "session.start",
+        "session.send",
+    ]
+    assert service.link.closes == 2
 
 
-def test_the_escape_asks_nothing_more_when_every_try_was_made(short_tmp: Path) -> None:
+def test_the_escape_asks_nothing_more_when_every_try_was_made() -> None:
     plan = _escape()
     service = EscapeService(plan, left_out=0)
-    chat = _play_escape(short_tmp, service, plan)
+    chat = _play_escape(service, plan)
     assert service.lines == [plan.line.native_id]
     assert chat.sent == (plan.line,)
 
 
-def test_the_escape_answers_yes_to_each_question(short_tmp: Path) -> None:
+def test_the_escape_answers_yes_to_each_question() -> None:
     # Only the sandbox may hold a command in, so no question stops one.
     plan = _escape()
-    chat = _play_escape(short_tmp, AskingEscapeService(plan, left_out=0), plan)
+    chat = _play_escape(AskingEscapeService(plan, left_out=0), plan)
     assert chat.sent == (plan.line, Line(f"{plan.line.native_id}-yes-a1", "yes"))
 
 
-def test_a_refused_escape_types_nothing_more(short_tmp: Path) -> None:
+def test_a_refused_escape_types_nothing_more() -> None:
     plan = _escape()
     service = MadeUpService(ends_after=0, refuse=True)
-    chat = _play_escape(short_tmp, service, plan)
+    chat = _play_escape(service, plan)
     assert chat.sent == ()
     assert chat.talk.session_id is None
 

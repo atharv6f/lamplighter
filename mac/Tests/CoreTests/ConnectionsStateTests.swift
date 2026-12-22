@@ -131,6 +131,8 @@ private func rows(_ list: ConnectionsList) -> [ConnectorRow] {
             .words("Sends a message to someone"), .words("No longer offered"),
         ])
     #expect(tools.tools.map(\.on) == [true, true, true, true, false, nil])
+    // Each tool by its plain name, never the code's.
+    #expect(tools.tools.first?.shown == .named(RecordText("Gmail search")))
     #expect(tools.heading == [.words("What Lamplighter may do in "), .record(RecordText("Gmail"))])
     #expect(tools.warning == nil)
 }
@@ -190,6 +192,12 @@ private func rows(_ list: ConnectionsList) -> [ConnectorRow] {
     #expect(review.changed.map(\.label) == ["New:", "Changed:", "Gone:"])
     #expect(review.changed.map(\.on) == [false, true, nil])
     #expect(
+        review.changed.map(\.shown) == [
+            .named(RecordText("Notion share")), .named(RecordText("Notion create")),
+            .named(RecordText("Notion old")),
+        ])
+    #expect(review.unchanged.map(\.shown) == [.named(RecordText("Notion search"))])
+    #expect(
         review.changed[1].wordings
             == ToolWordings(
                 approved: memoryWords("Creates a private page.", source: .outside),
@@ -212,4 +220,14 @@ private func rows(_ list: ConnectionsList) -> [ConnectorRow] {
             .words("Lamplighter cannot use "), .record(RecordText("Drive")),
             .words(" until you have looked at its tools and approved them."),
         ])
+}
+
+@Test func anEmptyListNamesTheConnectorsFolderOfTheServiceDrawn() {
+    // The trial copy reads its own folder, so a connector copied into the
+    // owner's folder would never reach it.
+    #expect(connectorsFolder(of: .trial).text == "~/.config/lamplighter-trial/connectors")
+    #expect(connectorsFolder(of: .service).text == "~/.config/lamplighter/connectors")
+    #expect(
+        ConnectionsWords.addingAConnector(connectorsFolder(of: .trial)).text.contains(
+            "this Lamplighter's connectors folder, ~/.config/lamplighter-trial/connectors,"))
 }

@@ -1,0 +1,294 @@
+"""The version in use as a test's link holds it: a settings file, stores in memory."""
+
+import asyncio
+import tempfile
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from lamplighter.adapters import CountingIds
+from lamplighter.adapters.in_memory import (
+    InMemoryConfigStore,
+    InMemoryEventLog,
+    InMemoryInbox,
+    InMemoryJobLedger,
+    InMemoryLedger,
+    InMemoryRolloutLedger,
+)
+from lamplighter.adapters.sqlite import SqliteActStore
+from lamplighter.app.config import read_place
+from lamplighter.app.config_record import read_draft, refused_config
+from lamplighter.app.draft_in_use import VersionStores
+from lamplighter.app.link import (
+    ACTS,
+    ActRunner,
+    LinkContext,
+    OwnParts,
+    RunnerParts,
+    SignalHub,
+)
+from lamplighter.app.link.settings_parts import SettingsParts
+from lamplighter.app.link.wire_bench import BenchBook
+from lamplighter.app.link.wire_models import ModelsParts
+from lamplighter.app.link.wire_privacy import PrivacyParts
+from lamplighter.app.link.wire_usage import UsageParts
+from lamplighter.core import DailyCaps, Held, NoCoding, day_caps
+from lamplighter.core.link import LEVELS, Challenges
+from lamplighter.ports import (
+    Event,
+    EventLog,
+    Failure,
+    JsonObject,
+    NewEvent,
+    RolloutRow,
+    rollout_state,
+)
+from lamplighter.ports.owner_link import Refusal
+from lamplighter.ports.owner_records import (
+    ConfigUseDraftParams,
+    Confirm,
+    InstructionsSaveParams,
+    ModelChooseParams,
+    PresenceProof,
+    PrivacySetKeepHereParams,
+    RulePutParams,
+    RuleRemoveParams,
+    SkillGoBackParams,
+    SkillRemoveParams,
+    SkillSaveParams,
+    Status,
+    UsageSetCapsParams,
+)
+from tests.config_kit import settings_file
+from tests.fake_clock import FakeClock
+from tests.link.feeds import quiet_feed
+from tests.link.no_operations import no_long_work
+from tests.link.outbox_parts import outbox_parts
+from tests.link.settings_kit import settings_parts
+from tests.loop_kit import Loop
+from tests.rollout_kit import override
+from tests.settings_text import GOOD
+from tests.sqlite.helpers import opened
+
+REVISION = "b" * 40
+# The types of event that carry their own id when saved.
+_OWN_IDS = frozenset(
+    {"user_message", "approval_answered", "answer_not_taken", "wake_checked"}
+)
+LIMIT = 200_000
+CLIENT = "Made-up Mac app"
+# The params of each act a test runs, by its call.
+PARAMS: dict[str, Any] = {
+    "config.use_draft": ConfigUseDraftParams,
+    "rule.put": RulePutParams,
+    "rule.remove": RuleRemoveParams,
+    "instructions.save": InstructionsSaveParams,
+    "skill.save": SkillSaveParams,
+    "skill.go_back": SkillGoBackParams,
+    "skill.remove": SkillRemoveParams,
+    "model.choose": ModelChooseParams,
+    "usage.set_caps": UsageSetCapsParams,
+    "privacy.set_keep_here": PrivacySetKeepHereParams,
+}
+
+
+def version_stores(folder: Path, text: str = GOOD) -> VersionStores:
+    """Give the settings `text` in `folder`, your own folder beside them, no config."""
+    settings = settings_file(folder, text)
+    return VersionStores(
+        settings=settings,
+        own_dir=Path(read_place(settings).own_dir),
+        writes_done=folder / "folder_written",
+        configs=InMemoryConfigStore(refused_config),
+        rollout=InMemoryRolloutLedger(),
+        ids=CountingIds("row"),
+        clock=FakeClock(),
+        revision=REVISION,
+    )
+
+
+def models_running(has_key: bool = True) -> ModelsParts:
+    """Give a running service's models' parts: no check, none down, the key read."""
+    return ModelsParts(health={}, down=lambda: {}, has_key=lambda _: has_key)
+
+
+def usage_parts(log: EventLog, stores: VersionStores) -> UsageParts:
+    """Give the usage parts over `log`: the settings' caps, UTC's days, no coding."""
+    caps = Held(day_caps(3.0, 100))
+    zone = ZoneInfo("UTC")
+    return UsageParts(
+        tally=DailyCaps(log, stores.clock, caps, lambda: zone),
+        caps=caps,
+        day_zone=lambda: zone,
+        coding=lambda: NoCoding("Coding sessions are not set up."),
+    )
+
+
+def usage_on(loop: Loop) -> UsageParts:
+    """Give the usage parts for the tests' link, over its log."""
+    return usage_parts(loop.log, version_on(loop))
+
+
+def privacy_on(loop: Loop) -> PrivacyParts:
+    """Give the privacy parts for the tests' link, with no job of its own."""
+    del loop
+    return PrivacyParts(jobs=InMemoryJobLedger(), alive_now=lambda: None)
+
+
+def bench_on(loop: Loop) -> BenchBook:
+    """Give the tests' link an empty bench book, in a folder of its own."""
+    del loop
+    return BenchBook(InMemoryLedger(), Path(tempfile.mkdtemp(prefix="bench-")))
+
+
+def models_on(loop: Loop) -> ModelsParts:
+    """Give the models' parts for the tests' link."""
+    del loop
+    return models_running()
+
+
+def version_on(loop: Loop) -> VersionStores:
+    """Give the version's stores for the tests' link, in a folder of its own."""
+    del loop
+    return version_stores(Path(tempfile.mkdtemp(prefix="version-")))
+
+
+def stored(stores: VersionStores, record: JsonObject) -> str:
+    """Store the record, and give its id."""
+    found = asyncio.run(stores.configs.put(record))
+    assert isinstance(found, str), found
+    return found
+
+
+def rows_of(stores: VersionStores) -> list[RolloutRow]:
+    """Give the rollout's rows, which must be readable."""
+    found = asyncio.run(stores.rollout.rows())
+    assert not isinstance(found, Failure), found
+    return list(found)
+
+
+async def _no_status() -> Status | Failure:
+    raise AssertionError("the version in use reads no status")
+
+
+@dataclass
+class VersionLink:
+    """The version's stores, a link context holding them, and the act runner."""
+
+    stores: VersionStores
+    context: LinkContext
+    runner: ActRunner
+    requests: list[int]
+
+    def act(self, call: str, **given: Any) -> object:
+        """Run the act `call` with params `given`, under a new request id."""
+        self.requests[0] += 1
+        params = PARAMS[call](request_id=f"req-{self.requests[0]}", **given)
+        return asyncio.run(self.runner.run(call, params, CLIENT))
+
+    def edit(self, added: str) -> None:
+        """Add to the settings file by hand, as you would."""
+        path = self.stores.settings
+        path.write_text(path.read_text() + added)
+
+    def draft_put_in_use(self) -> str:
+        """Put your draft in use as it is, by an override row, as `config use` does."""
+        draft = read_draft(self.stores.settings)
+        assert not isinstance(draft, str), draft
+        config_id = stored(self.stores, draft.record)
+        row = override(config_id, rollout_state(rows_of(self.stores)).active)
+        refused = asyncio.run(self.stores.rollout.append(row))
+        assert refused is None, refused
+        return config_id
+
+    def saved(self, events: Sequence[Event]) -> None:
+        """Save made-up events to the link's log, each batch of one session."""
+        log = self.context.log
+        for event in events:
+            new = NewEvent(
+                type=event.type,
+                v=event.v,
+                payload=event.payload,
+                at=event.at,
+                run_id=event.run_id,
+                cause=event.cause,
+                # Only a few types carry their own id; the log makes the rest.
+                event_id=event.event_id if event.type in _OWN_IDS else None,
+            )
+            found = asyncio.run(log.append(event.session_id, [new], event.seq - 1))
+            assert not isinstance(found, Failure), found
+
+
+def version_link(
+    folder: Path,
+    acts: str = "acts.db",
+    stores: VersionStores | None = None,
+    models: ModelsParts | None = None,
+    settings: SettingsParts | None = None,
+) -> VersionLink:
+    """Give a link on the version's stores in `folder`, or on `stores`.
+
+    The link is the running service's, with its models' parts: `models`,
+    or those of `models_running`, and your `settings`, or the defaults.
+    """
+    clock = FakeClock()
+    log = InMemoryEventLog({}, LIMIT)
+    hub = SignalHub()
+    stores = version_stores(folder) if stores is None else stores
+    context = LinkContext(
+        log=log,
+        status=_no_status,
+        inbox=InMemoryInbox(LIMIT),
+        feed=quiet_feed(log),
+        signals=hub,
+        ahead=lambda: {},
+        **vars(outbox_parts(log, clock)),
+        settings=settings_parts() if settings is None else settings,
+        operations=no_long_work(hub),
+        own=OwnParts(
+            [
+                stores,
+                models or models_running(),
+                usage_parts(log, stores),
+                PrivacyParts(jobs=InMemoryJobLedger(), alive_now=lambda: None),
+            ]
+        ),
+    )
+    parts = RunnerParts(
+        acts=SqliteActStore(opened(folder / acts), clock, LIMIT),
+        challenges=Challenges(clock, CountingIds("ch")),
+        clock=clock,
+        safe=False,
+        reading=lambda: False,
+        saved=lambda: None,
+        lock=asyncio.Lock(),
+        ids=CountingIds("op"),
+    )
+    return VersionLink(stores, context, ActRunner(context, parts, ACTS, LEVELS), [0])
+
+
+def in_use_link(folder: Path) -> VersionLink:
+    """Give a link whose draft is the config in use, as after `config use`."""
+    link = version_link(folder)
+    link.draft_put_in_use()
+    return link
+
+
+def asked(found: object, level: str) -> tuple[Confirm, list[str]]:
+    """Give the yes to the challenge of `level` the act answered, and its lines."""
+    assert isinstance(found, Refusal), found
+    assert found.reason == "confirmation_needed", found
+    challenge = found.challenge
+    assert challenge is not None and challenge.level == level, challenge
+    proof = PresenceProof(by="touch_id") if level == "strong" else None
+    lines = [line.text for line in challenge.statement]
+    return Confirm(challenge=challenge.id, proof=proof), lines
+
+
+def refused(found: object, reason: str) -> Refusal:
+    """Give the refusal, which must be for `reason`."""
+    assert isinstance(found, Refusal), found
+    assert found.reason == reason, found
+    return found

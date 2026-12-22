@@ -4,9 +4,12 @@ import asyncio
 import dataclasses
 from collections.abc import AsyncGenerator, Mapping
 
+import pytest
+
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
 from lamplighter.core import (
     ROUTE_DECIDED,
+    Holding,
     NamedModel,
     Route,
     TurnEnd,
@@ -14,6 +17,7 @@ from lamplighter.core import (
     run_turn,
 )
 from lamplighter.core.harness_texts import (
+    no_key_notice,
     no_model_notice,
     private_no_model_notice,
     with_repeat_warning,
@@ -117,7 +121,9 @@ class Ladder:
         self.loop = in_memory(self.local)
         self.health = dict(health or {})
 
-    async def run(self, spec: RunSpec = LADDER) -> TurnEnd | Waiting | Failure | None:
+    async def run(
+        self, spec: RunSpec = LADDER
+    ) -> TurnEnd | Waiting | Holding | Failure | None:
         deps = dataclasses.replace(
             self.loop.deps,
             models=self.clients,
@@ -125,7 +131,9 @@ class Ladder:
         )
         return await run_turn(SESSION, spec, deps)
 
-    async def ask(self, spec: RunSpec = LADDER) -> TurnEnd | Waiting | Failure | None:
+    async def ask(
+        self, spec: RunSpec = LADDER
+    ) -> TurnEnd | Waiting | Holding | Failure | None:
         accepted = await self.loop.inbox.accept(inbound("n1", "Hello."))
         assert not isinstance(accepted, Failure), accepted
         return await self.run(spec)
@@ -378,6 +386,31 @@ def test_an_ordinary_run_with_no_model_up_says_so_and_calls_nothing() -> None:
         assert await ladder.end() == ("failed", "no_model")
         assert ladder.local.requests == []
         assert await ladder.said() == [no_model_notice((LOCAL,))]
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("ladder_names", "notice"),
+    [
+        ((FRONTIER,), no_key_notice((FRONTIER,))),
+        ((LOCAL, FRONTIER), no_model_notice((LOCAL, FRONTIER))),
+    ],
+)
+def test_a_run_whose_only_model_has_no_key_asks_for_the_key(
+    ladder_names: tuple[str, ...], notice: str
+) -> None:
+    async def scenario() -> None:
+        spec = dataclasses.replace(
+            LADDER, routes=(Route("default", "always", ladder_names),)
+        )
+        down = {LOCAL: SteeredHealth(DOWN)}
+        ladder = Ladder(in_order(DONE), in_order(DONE), down)
+        del ladder.clients[FRONTIER]
+        ended = await ladder.ask(spec)
+        assert isinstance(ended, TurnEnd) and ended.reason == "failed"
+        assert ladder.frontier.requests == []
+        assert await ladder.said() == [notice]
 
     asyncio.run(scenario())
 

@@ -10,7 +10,7 @@ import pytest
 from lamplighter.adapters import MadeUpWorld, ScriptedReply, WorldTools
 from lamplighter.adapters.in_memory import InMemoryEffectLedger
 from lamplighter.adapters.made_up_world import text_hash
-from lamplighter.core import TurnEnd, Waiting, harness_texts, run_turn
+from lamplighter.core import Holding, TurnEnd, Waiting, harness_texts, run_turn
 from lamplighter.core.action import action_hash
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
@@ -100,7 +100,9 @@ class Scene:
     tools: Hooked
     rows: dict[int, Effect]
 
-    async def turn(self, spec: RunSpec = SPEC) -> TurnEnd | Waiting | Failure | None:
+    async def turn(
+        self, spec: RunSpec = SPEC
+    ) -> TurnEnd | Waiting | Holding | Failure | None:
         return await run_turn(SESSION, spec, self.loop.deps)
 
     async def events(self) -> tuple[Event, ...]:
@@ -450,6 +452,9 @@ class KillAfterBegin:
     async def effects_of(self, session_id: str) -> Any:
         return await self.inner.effects_of(session_id)
 
+    async def effect(self, effect_id: int) -> Any:
+        return await self.inner.effect(effect_id)
+
 
 def test_the_end_of_a_run_closes_a_row_left_open_with_the_not_run_payload() -> None:
     scene = scene_of(asks(put("tea", "mint")))
@@ -519,6 +524,9 @@ class FinishFailsOnce:
 
     async def effects_of(self, session_id: str) -> Any:
         return await self.inner.effects_of(session_id)
+
+    async def effect(self, effect_id: int) -> Any:
+        return await self.inner.effect(effect_id)
 
 
 def test_a_lost_finish_is_settled_by_the_check_on_the_next_call() -> None:

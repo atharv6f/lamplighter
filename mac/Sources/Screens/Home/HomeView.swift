@@ -72,6 +72,10 @@ struct HomeView: View {
                 NeedsYouLine(pieces.map(linePart))
             }
             PartsHost(kind: .homeAttention, plugged: parts, context: context)
+            // The shell came home because the chat it showed was deleted.
+            if context.navigation.leftADeletedChat {
+                Phrase(ChatWords.deleted, .note)
+            }
             // What a message sent now meets takes the place of the quiet
             // line: in safe mode, or with the only model down, it is what
             // the owner needs before sending.
@@ -86,11 +90,14 @@ struct HomeView: View {
             HomeComposer(start: start, home: home) {
                 PartsHost(kind: .homeComposer, plugged: parts, context: context)
             }
+            .overlay(alignment: .topLeading) {
+                PartsHost(kind: .homeComposerList, plugged: parts, context: context)
+            }
             // The starts of a chat of another kind, side by side under
             // the composer. With none plugged in there is no row: an
             // empty one would still take the page's space between parts.
             if !PartsHost.drawn(.homeStart, plugged: parts, views: context.partViews).isEmpty {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.related) {
                     PartsHost(kind: .homeStart, plugged: parts, context: context)
                 }
             }
@@ -140,7 +147,7 @@ private struct HomeComposer<Plugged: View>: View {
             HomeWords.message, prompt: home.prompt, text: $start.draft, onReturn: send,
             controls: {
                 plugged
-                HStack(spacing: 8) {
+                HStack(spacing: Space.related) {
                     Toggle(isOn: $start.isPrivate) {
                         Text(verbatim: HomeWords.privateChat.text)
                     }
@@ -151,7 +158,7 @@ private struct HomeComposer<Plugged: View>: View {
                 }
             },
             send: {
-                SendButton(.send, HomeWords.send, action: send)
+                SendButton(.send, HomeWords.send, tip: ActWords.sendTip, action: send)
                     .disabled(!start.hasMessage || sending)
             }
         )
@@ -166,8 +173,8 @@ private struct HomeComposer<Plugged: View>: View {
 /// Under the composer, once the start is past its press: the card of the
 /// service's challenge, and the lines after the act with the presses they
 /// offer. The working chat's press is not drawn: the home page knows no chat
-/// at work.
-private struct StartAfter: View {
+/// at work. A start of another kind draws it under its own composer.
+struct StartAfter: View {
     let start: HomeStart
     let control: ActControl<SessionStartParams, SessionStartReturns>
     let zone: DrawingZone
@@ -178,7 +185,7 @@ private struct StartAfter: View {
                 card: card, state: control.state, zone: zone,
                 confirm: { Task { await start.confirm() } }, cancel: { control.cancel() })
         }
-        if let after = actAfter(
+        if let after = startAfter(
             control.state, canTryAgain: control.canTryAgain,
             proofNotPossible: control.proofNotPossible)
         {

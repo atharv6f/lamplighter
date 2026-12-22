@@ -48,6 +48,30 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .privateWrote(let run, _): "private:" + run.rawValue
         }
     }
+
+    /// Whether this is the row of the item.
+    func shows(_ item: ItemId) -> Bool {
+        switch self {
+        case .message(let row): row.id == item.rawValue
+        case .reply(let row): row.id == item
+        case .notice(let row): row.id == item.rawValue
+        case .divider(let id, _), .undone(let id, _): id == item
+        case .asked(let row): row.id == item
+        case .question(let question): question.id.rawValue == item.rawValue
+        case .handedOn(let shown): shown.idText == item.rawValue
+        case .runLine, .stepsAtWork, .privateWrote: false
+        }
+    }
+
+    /// The outbox row of a reply or notice the service sent, whose receipt
+    /// goes once the owner has seen it.
+    public var outId: OutId? {
+        switch self {
+        case .reply(let row): row.outId
+        case .notice(let row): row.outId
+        default: nil
+        }
+    }
 }
 
 /// A reply, with what the service said of how it was sent.
@@ -62,6 +86,8 @@ public struct ReplyRow: Sendable, Equatable {
     public let held: Bool
     /// Its outbox row, for the receipt once it is seen.
     public let outId: OutId?
+    /// The run that gave it.
+    public let run: RunId?
 }
 
 /// The service's words about a run, perhaps with what the owner can do
@@ -73,6 +99,9 @@ public struct NoticeRow: Sendable, Equatable {
     public let text: MarkedText
     /// What the owner can do, under the notice of how the newest run ended.
     public var ending: EndingChoices?
+    /// Its outbox row, for the receipt once it is seen; nil for the lines
+    /// the app draws from a run's record, which were never sent.
+    public var outId: OutId? = nil
 }
 
 /// What the owner can do about how the chat's newest run ended.
@@ -100,8 +129,8 @@ public struct AskedRow: Sendable, Equatable {
 public enum AskedTitle: Sendable, Equatable {
     /// A step, in the app's words for its label, and what it touched.
     case step(StepLine)
-    /// A question's summary.
-    case question(MarkedText)
+    /// A question's heading.
+    case question(QuestionHeading)
 }
 
 /// How an asked row went.
@@ -129,6 +158,10 @@ struct ChatRowsInput: Sendable {
     let ahead: WorkAhead?
     /// The runs whose ending the owner chose to leave as it is.
     let leftAlone: Set<RunId>
+    /// Whether the oldest item held is the session's first.
+    let holdsStart: Bool
+    /// The call the session's model is writing in, as last told.
+    var writing: WritingCall? = nil
 }
 
 /// The chat's rows, oldest first: its timeline, then its messages in the
@@ -139,9 +172,10 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     for (index, item) in input.items.enumerated() {
         if let run = item.run { lastOfRun[run] = index }
     }
+    let opensReview = opensWithReview(input)
     var rows: [ChatRow] = []
     for (index, item) in input.items.enumerated() {
-        rows += itemRows(item, ahead: input.ahead)
+        rows += index == 0 && opensReview ? [.handedOn(item)] : itemRows(item, ahead: input.ahead)
         if let id = item.run, lastOfRun[id] == index, let run = input.runs[id] {
             rows = afterRun(run, rows: rows, input: input)
         }
@@ -153,19 +187,32 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     return rows + input.sends.map { .message($0) }
 }
 
+/// Whether the first item held is a review's first message. The service
+/// writes it so that a review starts with no words of the owner's, so
+/// another area draws it as the review's start, not as the owner's message.
+private func opensWithReview(_ input: ChatRowsInput) -> Bool {
+    guard input.session.sessionKind == .review, input.holdsStart,
+        case .message = input.items.first
+    else { return false }
+    return true
+}
+
 /// The rows an item gives by itself.
 private func itemRows(_ item: Item, ahead: WorkAhead?) -> [ChatRow] {
     switch item {
     case .message(let message):
         return [.message(MessageRow(saved: message, ahead: ahead))]
     case .reply(let reply) where reply.replyKind == .notice:
-        return [.notice(NoticeRow(id: reply.id.rawValue, text: reply.text, ending: nil))]
+        return [
+            .notice(
+                NoticeRow(id: reply.id.rawValue, text: reply.text, ending: nil, outId: reply.outId))
+        ]
     case .reply(let reply):
         return [
             .reply(
                 ReplyRow(
                     id: reply.id, text: reply.text, maybeRepeat: reply.maybeRepeat,
-                    held: reply.held, outId: reply.outId))
+                    held: reply.held, outId: reply.outId, run: reply.run))
         ]
     case .step(let step):
         return stepRows(step, item: item)
@@ -174,7 +221,7 @@ private func itemRows(_ item: Item, ahead: WorkAhead?) -> [ChatRow] {
         return [
             .asked(
                 AskedRow(
-                    id: ItemId(rawValue: question.id.rawValue), title: .question(question.summary),
+                    id: ItemId(rawValue: question.id.rawValue), title: .question(question.heading),
                     how: .ended(endingWords(ending))))
         ]
     case .undo(let undo):
@@ -218,7 +265,7 @@ private func endingWords(_ ending: QuestionEnding) -> AppWords {
 
 extension Item {
     /// The run an item belongs to, when it belongs to one.
-    var run: RunId? {
+    public var run: RunId? {
         switch self {
         case .message(let item): item.run
         case .step(let item): item.run

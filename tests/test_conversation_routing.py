@@ -41,6 +41,7 @@ from lamplighter.ports import (
 )
 from tests.contract.stores import KINDS, Stores
 from tests.fake_clock import FakeClock
+from tests.no_pairing import no_pairing
 
 type Kind = Literal["message", "command", "approval_answer"]
 
@@ -464,6 +465,7 @@ def intake_of(setting: Setting, told: Told, woken: list[int]) -> ChatIntake:
         workspaces=workspaces,
         roots=SessionRoots(log),
         default_branches={"shop": "main"},
+        pairing=no_pairing,
     )
 
 
@@ -728,3 +730,51 @@ def test_in_safe_mode_each_message_is_saved_then_told_why_nothing_answers(
         "ack m:5550999:1",
     ]
     assert [native_id for native_id, _ in pending_sessions(setting)] == ["m:5550123:5"]
+
+
+# A pairing open.
+
+
+def test_a_message_the_pairing_takes_is_confirmed_and_goes_no_further(
+    setting: Setting,
+) -> None:
+    run(current_is(setting, "sess-current"))
+    shown: list[str] = []
+
+    async def pairing(inbound: Inbound) -> bool:
+        shown.append(inbound.native_id)
+        return inbound.text == "482913"
+
+    told = Told()
+    woken: list[int] = []
+    intake = dataclasses.replace(intake_of(setting, told, woken), pairing=pairing)
+    code = dataclasses.replace(chat("m:5550123:8"), text="482913")
+    other = chat("m:5550123:9")
+
+    async def scenario() -> None:
+        assert await take_from_chat(code, intake) is None
+        assert await take_from_chat(other, intake) is None
+
+    asyncio.run(scenario())
+    assert shown == ["m:5550123:8", "m:5550123:9"]
+    assert told.events == ["ack m:5550123:8", "ack m:5550123:9"]
+    # Only the message that is not the code is saved.
+    assert [native for native, _ in pending_sessions(setting)] == ["m:5550123:9"]
+
+
+def test_a_pairing_that_cannot_save_is_the_intakes_failure_and_confirms_nothing(
+    setting: Setting,
+) -> None:
+    broken = Failure("unavailable", "unknown", "made up: the drive", "test")
+
+    async def pairing(inbound: Inbound) -> Failure:
+        del inbound
+        return broken
+
+    told = Told()
+    intake = dataclasses.replace(intake_of(setting, told, []), pairing=pairing)
+    code = dataclasses.replace(chat("m:5550123:8"), text="482913")
+    assert asyncio.run(take_from_chat(code, intake)) is broken
+    # Not confirmed, so Telegram gives the code again after a restart.
+    assert told.events == []
+    assert pending_sessions(setting) == []

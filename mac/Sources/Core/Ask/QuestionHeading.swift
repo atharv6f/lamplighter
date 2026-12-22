@@ -1,0 +1,54 @@
+// What a question's card and its ended line say it asks: the app's own
+// question for the call's label, "Save this file?", then what the call would
+// touch, "app-test-note.txt", as the design's past questions draw it. The
+// words are the app's, picked by the fixed label the service built from the
+// saved call; the target is the model's text, drawn as it is with its unseen
+// characters marked. A press on a page is named by the part it presses,
+// "Submit order", which the service checked against the page before it
+// asked; its target would name only the page, which the box shows. A label
+// this app has no question for keeps the title the harness wrote.
+
+import LinkRecords
+import Words
+
+/// A question's heading.
+public enum QuestionHeading: Sendable, Equatable {
+    /// The app's question for the label, then what the call would touch, if
+    /// it names anything.
+    case asks(AppWords, target: MarkedText?)
+    /// The harness's title, for a label this app has no question for.
+    case harness(MarkedText)
+}
+
+extension Question {
+    /// The heading: the app's question for the label, else the harness's
+    /// title. The line the Mac's prompt shows never uses it, since its target
+    /// is the model's text.
+    public var heading: QuestionHeading {
+        guard let asks = QuestionWords.asks(label: label) else { return .harness(title) }
+        guard label == questionsPressLabel else { return .asks(asks, target: target) }
+        return .asks(asks, target: arguments.first { $0.name == "element" }?.value)
+    }
+}
+
+/// The label of a press on a page.
+let questionsPressLabel = "pressed_on_page"
+
+extension QuestionWords {
+    /// The question for a call of this label, the target left to follow it:
+    /// "Read this web page?". Nil for a label this app has no question for,
+    /// and for no label: a service older than the label sends none.
+    static func asks(label: String?) -> AppWords? {
+        guard let label else { return nil }
+        return switch label {
+        case "wrote_file": "Save this file?"
+        case "edited_file": "Change this file?"
+        case "read_file": "Read this file?"
+        case "searched_files": "Search these files?"
+        case "read_web_page": "Read this web page?"
+        case "ran_command": "Run this command?"
+        case questionsPressLabel: "Press this on the page?"
+        default: nil
+        }
+    }
+}

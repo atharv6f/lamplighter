@@ -6,35 +6,41 @@ keeps once, and settling reads only what is saved.
 """
 
 import dataclasses
-import hashlib
 import logging
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.drive import replace_flushed
 from lamplighter.app.chat import Connectors, Tooling, run_spec
-from lamplighter.app.check_parts import CHECKS_FOLDER
+from lamplighter.app.check_hashes import check_hashes, file_bytes
+from lamplighter.app.code_settings import CodeSettings
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
+from lamplighter.app.jobs_file_lock import JOBS_FILE, LAST_GOOD_FILE
 from lamplighter.app.link.tell import BEGAN, Telling, Told
 from lamplighter.core import (
     CLAIMS_REF,
     MAX_REPAIRS,
+    NO_CONFIG_REASON,
+    NO_CONFIG_WHY,
     NO_JOBS,
+    Held,
     JobsReading,
     ReadOutcome,
     Repair,
     RunSpec,
     WakePages,
+    catch_up_ends,
     first_reading,
     job_ask,
     job_inbound,
     job_of,
     narrowed_sets,
     next_reading,
+    refusal_notice,
+    rehearsal_row,
     repair_inbound,
     run_is_open,
     server_of,
@@ -56,7 +62,6 @@ from lamplighter.ports import (
     JobLedger,
     JobLimits,
     OccurrenceRow,
-    Outbound,
     Outbox,
     ScheduledJob,
     WorkspaceInfo,
@@ -65,8 +70,6 @@ from lamplighter.ports import (
     utc_text,
 )
 
-JOBS_FILE = "jobs.toml"
-LAST_GOOD_FILE = "jobs.last_good.toml"
 PROBLEM_NOTICE = (
     "jobs.toml has a problem, so the last good version stays in force."
     " lamplighter jobs check on the Mac shows it."
@@ -81,6 +84,7 @@ CHECK_MISSING = "its check {check} is not in the checks folder, or cannot be rea
 # Every reason a job is refused before it starts, each told by its own notice.
 REFUSAL_REASONS = (
     "check_missing",
+    NO_CONFIG_REASON,
     "local_model_down",
     "connector_missing",
     "connector_held_back",
@@ -100,13 +104,16 @@ class JobParts:
 
     `folder` is the store's, which holds the jobs file. `local_models()`
     gives the health checks of the models that stay on this Mac in the
-    config a private job would run on now, one of which it needs. `tell`
+    config a private job would run on now, one of which it needs, or None
+    when no config is in use. `tell`
     sends a service notice to Telegram, and `wake` wakes the workers and
     the sender once a tick has put work in. `rehearse(row)` puts the rehearsal
     of an occurrence whose run starts, when one is wanted. `connectors`
     gives the connectors the service's chats hold now, none until its
     tools are built. `workspaces()` lists every copy, discarded ones too,
     none while coding is off, for the copy a coding job asks for.
+    `limits()` gives the limits a job's own budgets may not pass, and the
+    repositories a job may code in, as the settings are now.
     """
 
     folder: Path
@@ -115,8 +122,8 @@ class JobParts:
     outbox: Outbox
     log: EventLog
     clock: Clock
-    limits: JobLimits
-    local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | Failure]]
+    limits: Callable[[], JobLimits]
+    local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | None | Failure]]
     tell: Telling
     wake: Callable[[], None]
     rehearse: Callable[[OccurrenceRow], Awaitable[Failure | None]]
@@ -134,8 +141,10 @@ class JobTicker:
     - `begin` reads the file once at start, falling back to its last good
       copy when it fails, before the first `tick`.
     - Each failing version of the file is told once, in the log and as a
-      notice, and leaves the jobs in force as they were. Once a version
-      loads again, that is told once too.
+      notice, and leaves the jobs in force as they were. Once the limits
+      it was checked against change, as when you save the repository it
+      names, it is read again, and told again if it still fails. Once a
+      version loads again, that is told once too.
     - A `Failure` from a store is returned, and nothing after it in the
       tick is done.
     """
@@ -144,6 +153,8 @@ class JobTicker:
         """Start with no jobs in force, until `begin`."""
         self._parts = parts
         self.reading: JobsReading = NO_JOBS
+        # The limits the file was last checked against.
+        self._checked_on: JobLimits | None = None
         # Whether the file's own bytes were in force after the last read. The
         # end of a failing stretch is told when they come back into force.
         self._file_in_force = False
@@ -153,25 +164,25 @@ class JobTicker:
     async def begin(self) -> Failure | None:
         """Read the jobs in force at start: the file, or else its last good copy."""
         folder = self._parts.folder
-        limits = self._parts.limits
+        limits = self._parts.limits()
+        self._checked_on = limits
         data = self._read(folder / JOBS_FILE)
         last_good = self._read(folder / LAST_GOOD_FILE)
-        kept = None if isinstance(last_good, OSError) else last_good
-        if isinstance(data, OSError):
-            # A file that cannot be read is not a file with no jobs: the
-            # last good copy is in force until it can be, and is not saved
-            # again from itself.
-            outcome = first_reading(kept, None, limits)
-            return await self._took(outcome, from_file=False)
-        outcome = first_reading(data, kept, limits)
-        return await self._took(outcome, from_file=True)
+        outcome = start_outcome(data, last_good, limits)
+        return await self._took(outcome, from_file=not isinstance(data, OSError))
 
     async def tick(self) -> Failure | None:
         """Read the file, write the tick's rows, then start and settle each open row."""
         parts = self._parts
         data = self._read(parts.folder / JOBS_FILE)
         if not isinstance(data, OSError):
-            outcome = next_reading(self.reading, data, parts.limits)
+            limits = parts.limits()
+            reading = self.reading
+            if limits != self._checked_on:
+                # A version that failed on the limits of before may pass now.
+                reading = dataclasses.replace(reading, failing_hash=None)
+            self._checked_on = limits
+            outcome = next_reading(reading, data, limits)
             failed = await self._took(outcome, from_file=True)
             if failed is not None:
                 return failed
@@ -239,6 +250,9 @@ class JobTicker:
         open_jobs = await self._open_jobs()
         if isinstance(open_jobs, Failure):
             return open_jobs
+        skips = await ledger.skips()
+        if isinstance(skips, Failure):
+            return skips
         plan = tick(
             self.reading.in_force,
             horizons,
@@ -246,28 +260,28 @@ class JobTicker:
             self._parts.clock.now(),
             open_jobs,
             self._check_hashes(),
+            {(skip.job_id, skip.due_at) for skip in skips},
         )
         return await ledger.record_tick(plan.rows, plan.horizons, plan.removed)
 
-    def _check_hashes(self) -> dict[str, str | None]:
-        """Give the hash of the file of each check and wake test the jobs in force name.
+    def rehearsal_row(self, key: str) -> OccurrenceRow | None:
+        """Give the row of a rehearsal you asked for, from the jobs in force now.
 
-        None is for a file that is not there. One that cannot be read is
-        logged and counted as not there, since no run could use it.
+        None once its job is gone. The jobs are those the next tick would
+        put in force, as the link shows them, so a job saved since the last
+        tick can be rehearsed at once. Nothing is told or saved here.
         """
-        in_force = self.reading.in_force
-        jobs = in_force.jobs if in_force is not None else ()
-        # The same names `tick` asks for: the claims check has no file.
-        names = {job.check for job in jobs if job.check != CLAIMS} | {
-            job.wake_test for job in jobs if job.wake_test is not None
-        }
-        found: dict[str, str | None] = {}
-        for name in sorted(names):
-            data = self._read(self._parts.folder / CHECKS_FOLDER / f"{name}.sh")
-            found[name] = (
-                hashlib.sha256(data).hexdigest() if isinstance(data, bytes) else None
-            )
-        return found
+        folder = self._parts.folder
+        reading = self.reading
+        data = file_bytes(folder / JOBS_FILE)
+        if not isinstance(data, OSError):
+            reading = next_reading(reading, data, self._parts.limits()).reading
+        hashes = check_hashes(folder, reading.in_force, file_bytes)
+        return rehearsal_row(key, reading.in_force, hashes)
+
+    def _check_hashes(self) -> dict[str, str | None]:
+        # A file that cannot be read is logged once while it lasts.
+        return check_hashes(self._parts.folder, self.reading.in_force, self._read)
 
     async def _open_jobs(self) -> set[str] | Failure:
         unsettled = await self._parts.ledger.unsettled()
@@ -350,6 +364,8 @@ class JobTicker:
         # The reason a job may not start now, and the words that say why.
         if job.private:
             answers = await self._local_model_answers()
+            if answers is None:
+                return NO_CONFIG_REASON, NO_CONFIG_WHY
             if isinstance(answers, Failure):
                 return answers
             if not answers:
@@ -383,7 +399,7 @@ class JobTicker:
         broker = connectors.broker
         if broker is None:
             return None
-        limits = self._parts.limits
+        limits = self._parts.limits()
         coding = None if job.code is None else limits.coding
         bound = limits.max_seconds if coding is None else coding.max_seconds
         seconds = min(job.max_seconds, bound)
@@ -398,9 +414,10 @@ class JobTicker:
                 )
         return None
 
-    async def _local_model_answers(self) -> bool | Failure:
+    async def _local_model_answers(self) -> bool | None | Failure:
+        # None when no config is in use, so no model of this Mac is either.
         checks = await self._parts.local_models()
-        if isinstance(checks, Failure):
+        if checks is None or isinstance(checks, Failure):
             return checks
         for check in checks.values():
             if await check.health() is None:
@@ -430,14 +447,7 @@ class JobTicker:
         # The notice goes in before the move, so a kill between them sends
         # it once, and the next tick finds it and only moves the row.
         parts = self._parts
-        job, zone = job_of(row)
-        due = _local_minute(row.due_at, zone.key)
-        notice = Outbound(
-            out_id=job_notice_out_id(row.session_id or "", row.key, reason),
-            session_id=row.session_id or "",
-            kind="notice",
-            text=f"Job {job.id}, due {due}: not run, because {why}.",
-        )
+        notice = refusal_notice(row, reason, why)
         queued = await parts.outbox.enqueue(notice)
         if isinstance(queued, Failure):
             return queued
@@ -484,6 +494,21 @@ class JobTicker:
         return data
 
 
+def start_outcome(
+    data: bytes | None | OSError, last_good: bytes | None | OSError, limits: JobLimits
+) -> ReadOutcome:
+    """Give the jobs a start puts in force: the file's, or else its last good copy's.
+
+    Each is None when missing, or why it could not be read. A file that
+    cannot be read is not a file with no jobs: the last good copy is in
+    force until it can be, and is not saved again from itself.
+    """
+    kept = None if isinstance(last_good, OSError) else last_good
+    if isinstance(data, OSError):
+        return first_reading(kept, None, limits)
+    return first_reading(data, kept, limits)
+
+
 def _loaded(reading: JobsReading) -> bool:
     # A version of the file is in force, and no newer version fails.
     return reading.in_force is not None and reading.problem is None
@@ -497,10 +522,6 @@ def _missing_check(row: OccurrenceRow, job: ScheduledJob) -> str | None:
     if row.wake_hash == MISSING_CHECK:
         return job.wake_test
     return None
-
-
-def _local_minute(at: str, zone: str) -> str:
-    return datetime.fromisoformat(at).astimezone(ZoneInfo(zone)).strftime("%H:%M")
 
 
 def run_limits(config: Config) -> JobLimits:
@@ -518,6 +539,15 @@ def run_limits(config: Config) -> JobLimits:
             repos, code.max_steps, code.max_seconds, code.max_micro_dollars
         )
     return JobLimits(run.max_steps, run.max_seconds, run.max_micro_dollars, coding)
+
+
+def limits_now(config: Config, held: Held[CodeSettings] | None) -> JobLimits:
+    """Give `run_limits` with the `[code]` held now, where coding sessions read it.
+
+    `held` is None when coding is off, and then `config`'s `[code]` is used.
+    """
+    code = config.code if held is None else held.get()
+    return run_limits(dataclasses.replace(config, code=code))
 
 
 def job_settings(config: Config, row: OccurrenceRow) -> Config:
@@ -568,7 +598,9 @@ def job_spec(
     It is private when the job is, or when the session has become private,
     as when you attach to it with --private. The hashes of the check and
     the wake test are the ones its row kept at the claim, never the files'
-    now, so every run of the occurrence is judged by the same scripts.
+    now, so every run of the occurrence is judged by the same scripts. A
+    call it holds while you keep all work on this Mac is given up once
+    the occurrence's time to catch up ends.
     """
     job = job_of(row)[0]
     private = job.private or session_private
@@ -582,7 +614,8 @@ def job_spec(
     settings = job_settings(config, row)
     check = _check_of(row, job)
     spec = run_spec(settings, each, code_revision, private, check, MAX_REPAIRS)
-    return dataclasses.replace(spec, wake=_wake_of(row, job))
+    lapses_at = catch_up_ends(row.due_at, job.catch_up_hours)
+    return dataclasses.replace(spec, wake=_wake_of(row, job), hold_lapses_at=lapses_at)
 
 
 def _wake_of(row: OccurrenceRow, job: ScheduledJob) -> CheckRef | WakePages | None:

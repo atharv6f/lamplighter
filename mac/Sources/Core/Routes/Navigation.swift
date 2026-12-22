@@ -21,6 +21,10 @@ import Observation
     /// The start of another kind the home page opens with, by its area's
     /// name, until the home page takes it.
     @ObservationIgnored private var homeStart: String?
+    /// The top route a start of another kind was opened from, such as
+    /// "Skills" for "New skill", while that start stays chosen. Nil once the
+    /// owner moves, or goes back to a plain chat.
+    private var startedFrom: Route?
 
     /// A shell at its top route.
     public init(top: Route = .home) {
@@ -32,9 +36,28 @@ import Observation
         trail[trail.count - 1]
     }
 
+    /// The route whose row the side menu lights: the page the owner came
+    /// from while the home page holds a start of that page's kind, since
+    /// "New chat" is not what they pressed; else the route shown.
+    public var lightsAs: Route {
+        startedFrom ?? current
+    }
+
     /// Whether a "Back" link has somewhere to go.
     public var canGoBack: Bool {
         trail.count > 1
+    }
+
+    /// The settings page the page shown was opened from, when the page
+    /// shown is not one of the settings, as "Keep all work on this Mac" is
+    /// opened from Privacy. The settings' own side menu stays, and "Back"
+    /// names that page. Nil otherwise.
+    public var settingsOpenedFrom: SettingsPage? {
+        guard trail.count > 1, case .settings(let page) = trail[trail.count - 2] else {
+            return nil
+        }
+        if case .settings = current { return nil }
+        return page
     }
 
     /// Shows a top route, as the side menu picks one, and forgets the pages
@@ -47,8 +70,10 @@ import Observation
     /// Shows the home page as a top route with a start of another kind
     /// already chosen in its composer, as "New skill" on Skills does.
     public func openHome(choosing start: String) {
+        let from = trail[0]
         openTop(.home)
         homeStart = start
+        startedFrom = from
     }
 
     /// Opens a page from the one shown, so "Back" comes back to it.
@@ -71,9 +96,15 @@ import Observation
         return homeStart
     }
 
+    /// The home page went back to a plain chat, so "New chat" lights.
+    func startedPlain() {
+        startedFrom = nil
+    }
+
     private func moved() {
         leftADeletedChat = false
         homeStart = nil
+        startedFrom = nil
         moves += 1
     }
 
@@ -92,7 +123,8 @@ extension Route {
     /// The session a route shows, if it shows one.
     var session: SessionId? {
         switch self {
-        case .chat(let session), .runStep(let session, _, _), .runChanges(let session, _),
+        case .chat(let session), .chatAround(let session, _, _), .runStep(let session, _, _),
+            .runChanges(let session, _),
             .runDetails(let session, _), .undoPlan(let session, _):
             session
         default: nil

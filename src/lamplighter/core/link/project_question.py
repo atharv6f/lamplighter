@@ -9,6 +9,9 @@ from dataclasses import replace
 from lamplighter.core.button_answers import CANNOT_UNDO
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_session import place_of_channel
+from lamplighter.core.link.project_step import step_asked, step_label, step_target
+from lamplighter.core.link.proposed_job import proposed_job
+from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import Folded, SessionFold
 from lamplighter.ports import Event, ToolCallPart, saved_json
 from lamplighter.ports import owner_records as records
@@ -62,9 +65,12 @@ def approval_asked(fold: SessionFold, event: Event) -> Folded | None:
         return None
     session = replace(session, question=question.id)
     run = replace(run, state="asking")
-    asked = replace(fold, session=session, run=run, question=question)
+    asked, step = step_asked(
+        replace(fold, session=session, run=run, question=question), question
+    )
     changes = (
         records.ItemChange(session=session.id, item=question),
+        records.ItemChange(session=session.id, item=step),
         records.RunChange(run=run),
         records.SessionChange(session=session),
     )
@@ -109,46 +115,6 @@ def approval_superseded(fold: SessionFold, event: Event) -> Folded | None:
     if not _is_open(fold, event.payload):
         return Folded(fold, (), True)
     return end_question(fold, _CLOSED_BY[by], event.at)
-
-
-def end_question(
-    fold: SessionFold,
-    ending: records.QuestionEnding,
-    at: records.Time,
-    *,
-    on: records.Place | None = None,
-    answered_with: records.ProofKind | None = None,
-    answered_key: str | None = None,
-) -> Folded:
-    """End the open question, clear any answer waiting, and free the session.
-
-    A run that was asking goes back to work. A run that has ended stays
-    ended. `on` is where the answer came from, None for an ending with no
-    answer from the owner.
-    """
-    question, session = fold.question, fold.session
-    if question is None or session is None:
-        raise ValueError("only an open question of a session can end")
-    question = replace(
-        question,
-        ending=ending,
-        ended_at=at,
-        ended_on=on,
-        answered_with=answered_with,
-        answered_key=answered_key,
-        answer_waiting=None,
-    )
-    session = replace(session, question=None)
-    changes: list[records.Change] = [
-        records.ItemChange(session=session.id, item=question)
-    ]
-    run = fold.run
-    if run is not None and run.state == "asking":
-        run = replace(run, state="working")
-        changes.append(records.RunChange(run=run))
-    changes.append(records.SessionChange(session=session))
-    ended = replace(fold, session=session, run=run, question=None)
-    return Folded(ended, tuple(changes), True)
 
 
 def _is_open(fold: SessionFold, payload: JsonObject) -> bool:
@@ -200,6 +166,7 @@ def _question(
     approval_id, shown, summary, expires_at, rule, rule_reason = texts
     action_class, outward, reason = kind
     seq, place, call = found
+    level: records.ConfirmLevel = "press" if reason is None else "strong"
     return records.Question(
         id=approval_id,
         session=session.id,
@@ -207,11 +174,15 @@ def _question(
         step=f"{session.id}/{seq}/{place}",
         at=event.at,
         expires_at=expires_at,
-        level="press" if reason is None else "strong",
+        level=level,
         why_strong=reason,
         accepts=(),
         summary=marked(summary, "harness"),
         tool=call.name,
+        label=step_label(call.name),
+        # Saved with the question since it was first shown by its parts: a
+        # question saved before has none, and its client shows its summary.
+        target=step_target(payload.get("target")),
         action_class=action_class,
         arguments=_arguments(call),
         can_undo=action_class not in CANNOT_UNDO,
@@ -222,6 +193,9 @@ def _question(
         asked_on=session.reply_place,
         job=session.job,
         parent=session.parent,
+        proposes_job=proposed_job(
+            payload.get("whole"), (approval_id, shown, level), session.id, event.at
+        ),
     )
 
 
@@ -281,3 +255,44 @@ def _proof_of(proof: JsonValue) -> tuple[records.ProofKind | None, str | None]:
     if kind not in records.PROOF_KIND_VALUES:
         return None, None
     return kind, key if isinstance(key, str) else None
+
+
+def answer_saved(fold: SessionFold, event: Event) -> Folded | None:
+    """Mark the open question's answer as saved, waiting for a worker to take it.
+
+    It changes nothing when the question it names is not the open one: the
+    question closed before the worker reached the press.
+    """
+    payload = event.payload
+    answer, press = payload.get("answer"), payload.get("press")
+    if answer not in records.ANSWER_VALUES or not isinstance(press, str):
+        return None
+    if payload.get("session") != fold.session_id:
+        return None
+    question = fold.question
+    if question is None or not _is_open(fold, payload):
+        return Folded(fold, (), True)
+    question = replace(
+        question, answer_waiting=records.WaitingAnswer(answer=answer, at=event.at)
+    )
+    waits = replace(fold, question=question, waiting_press=press)
+    return Folded(
+        waits, (records.ItemChange(session=fold.session_id, item=question),), True
+    )
+
+
+def answer_not_taken(fold: SessionFold, event: Event) -> Folded | None:
+    """Clear the saved answer the worker used up without taking it.
+
+    The worker gives the event the press's own id. The question stays open
+    for another answer. A message used up this way that was no saved
+    answer changes nothing here.
+    """
+    question = fold.question
+    if question is None or event.event_id != fold.waiting_press:
+        return Folded(fold, (), True)
+    question = replace(question, answer_waiting=None)
+    cleared = replace(fold, question=question, waiting_press=None)
+    return Folded(
+        cleared, (records.ItemChange(session=fold.session_id, item=question),), True
+    )

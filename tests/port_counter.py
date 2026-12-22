@@ -7,6 +7,7 @@ the arrival sweeps make a message or a stop arrive there.
 
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Literal, cast
 
 from lamplighter.ports import (
@@ -14,6 +15,8 @@ from lamplighter.ports import (
     ActChange,
     Action,
     ActStore,
+    Anchor,
+    AnchoredKeys,
     Begun,
     BlobHandle,
     BlobStore,
@@ -26,12 +29,14 @@ from lamplighter.ports import (
     Command,
     Compensated,
     Compensator,
+    ConfigStore,
     Conversations,
     CursorMark,
     DeliveryReceipt,
     Effect,
     EffectLedger,
     EffectResult,
+    EnrolledKey,
     Entry,
     Event,
     EventLog,
@@ -40,6 +45,9 @@ from lamplighter.ports import (
     Failure,
     FolderRow,
     FolderStore,
+    FoundMissed,
+    FoundName,
+    FoundText,
     Inbound,
     Inbox,
     InboxEntry,
@@ -47,6 +55,8 @@ from lamplighter.ports import (
     JobResult,
     JobSkip,
     JsonObject,
+    KeyFile,
+    MissedRunSearch,
     ModelClient,
     ModelEvent,
     ModelProfile,
@@ -64,9 +74,14 @@ from lamplighter.ports import (
     Plan,
     ProofCheck,
     PutBack,
+    RolloutLedger,
+    RolloutRow,
+    RowsQuery,
     SavedAct,
+    SentRow,
     ServerQuestion,
     SessionInfo,
+    SessionSearch,
     SessionState,
     Snapshot,
     Span,
@@ -87,6 +102,7 @@ from lamplighter.ports import (
     WorkspaceInfo,
     WorkspaceRequest,
 )
+from lamplighter.ports.owner_records import KeyAnchor
 
 type When = Literal["before", "after"]
 type Hook = Callable[[int, When, str], Awaitable[None]]
@@ -285,6 +301,11 @@ class CountedOutbox:
     async def row(self, out_id: str) -> OutboxRow | None | Failure:
         return await self.counter.around("outbox.row", lambda: self.inner.row(out_id))
 
+    async def sent_between(self, start: str, end: str) -> tuple[SentRow, ...] | Failure:
+        return await self.counter.around(
+            "outbox.sent_between", lambda: self.inner.sent_between(start, end)
+        )
+
 
 class CountedModel:
     """Counts one call per stream: before its first event, after its last."""
@@ -403,6 +424,11 @@ class CountedLedger:
     async def effects_of(self, session_id: str) -> tuple[Effect, ...] | Failure:
         return await self.counter.around(
             "effects.effects_of", lambda: self.inner.effects_of(session_id)
+        )
+
+    async def effect(self, effect_id: int) -> Effect | None | Failure:
+        return await self.counter.around(
+            "effects.effect", lambda: self.inner.effect(effect_id)
         )
 
 
@@ -550,6 +576,12 @@ class CountedJobs:
         return await self.counter.around(
             "jobs.rows", lambda: self.inner.rows(since, limit)
         )
+
+    async def page(self, query: RowsQuery) -> tuple[OccurrenceRow, ...] | Failure:
+        return await self.counter.around("jobs.page", lambda: self.inner.page(query))
+
+    async def count(self) -> int | Failure:
+        return await self.counter.around("jobs.count", self.inner.count)
 
     async def due_between(
         self, start: str, end: str
@@ -731,6 +763,42 @@ class CountedFolders:
     async def all(self) -> tuple[FolderRow, ...] | Failure:
         return await self.counter.around("folders.all", self.inner.all)
 
+    async def filed(self) -> Mapping[str, str] | Failure:
+        return await self.counter.around("folders.filed", self.inner.filed)
+
+
+class CountedSessionSearch:
+    # A read, counted so a process that has died dies at it too.
+    def __init__(self, inner: SessionSearch, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def names(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundName, ...] | Failure:
+        return await self.counter.around(
+            "search.names", lambda: self.inner.names(words, limit)
+        )
+
+    async def texts(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
+        return await self.counter.around(
+            "search.texts", lambda: self.inner.texts(words, limit)
+        )
+
+
+class CountedMissedRunSearch:
+    # A read, counted so a process that has died dies at it too.
+    def __init__(self, inner: MissedRunSearch, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def missed(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundMissed, ...] | Failure:
+        return await self.counter.around(
+            "missed.missed", lambda: self.inner.missed(words, limit)
+        )
+
 
 class CountedProofs:
     # The check does not wait, so it is counted as a call that does not.
@@ -741,3 +809,57 @@ class CountedProofs:
         return self.counter.around_at_once(
             "proofs.signed", lambda: self.inner.signed(public_key, signature, text)
         )
+
+
+class CountedAnchor:
+    def __init__(self, inner: Anchor, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+        self.kind: KeyAnchor = inner.kind
+
+    async def read(self) -> AnchoredKeys:
+        return await self.counter.around("anchor.read", self.inner.read)
+
+
+class CountedKeyFile:
+    def __init__(self, inner: KeyFile, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def read(self) -> tuple[EnrolledKey, ...] | Failure:
+        return await self.counter.around("keys.read", self.inner.read)
+
+    async def write(self, keys: tuple[EnrolledKey, ...]) -> Failure | None:
+        return await self.counter.around("keys.write", lambda: self.inner.write(keys))
+
+
+class CountedConfigs:
+    def __init__(self, inner: ConfigStore, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def put(self, record: JsonObject) -> str | Failure:
+        return await self.counter.around("config.put", lambda: self.inner.put(record))
+
+    async def get(self, config_id: str) -> JsonObject | Failure:
+        return await self.counter.around(
+            "config.get", lambda: self.inner.get(config_id)
+        )
+
+    async def ids(self) -> Sequence[str] | Failure:
+        return await self.counter.around("config.ids", self.inner.ids)
+
+    async def remove_cut_writes(self, before: datetime) -> int | Failure:
+        return await self.counter.around(
+            "config.remove_cut_writes", lambda: self.inner.remove_cut_writes(before)
+        )
+
+
+class CountedRollout:
+    def __init__(self, inner: RolloutLedger, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def append(self, row: RolloutRow) -> Failure | None:
+        return await self.counter.around(
+            "rollout.append", lambda: self.inner.append(row)
+        )
+
+    async def rows(self) -> Sequence[RolloutRow] | Failure:
+        return await self.counter.around("rollout.rows", self.inner.rows)

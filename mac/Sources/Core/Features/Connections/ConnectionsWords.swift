@@ -14,6 +14,12 @@ public enum ConnectionsWords {
         "The accounts Lamplighter can reach, and what it may do in each."
     /// An empty list.
     public static let noConnectors: AppWords = "Lamplighter has no connector yet."
+    /// Under an empty list: how a connector is added, in the folder the
+    /// drawn service reads. The app cannot add one, since a connector is a
+    /// file in the owner's own folder, which only the owner changes.
+    public static func addingAConnector(_ folder: AppWords) -> AppWords {
+        "A connector is a file in this Lamplighter's connectors folder, \(folder), unless own_dir in its settings names another folder. Lamplighter's code has one for each of Gmail, Calendar, Notion, Slack and GitHub in examples/connectors. Copy one there, and it shows here for you to review."
+    }
     /// The control of a connector whose tools wait for the owner's look.
     public static let review: AppWords = "Review"
     /// The control of a connector that is not signed in.
@@ -75,10 +81,9 @@ public enum ConnectionsWords {
     /// The line under the title.
     public static let sitesLead: AppWords =
         "The web sites the browser may read. On a site that keeps a sign-in, Lamplighter reads as you."
-    /// The control drawn off.
-    public static let addSite: AppWords = "Add a web site"
-    /// Why it is off.
-    public static let notFromTheAppYet: AppWords = "This cannot be done from the app yet"
+    /// Under the list: where a site is added, since the app cannot add one.
+    public static let addingASite: AppWords =
+        "A web site is added in Lamplighter's settings file, not here. Once it is there, it shows in this list."
     /// An empty list.
     public static let noSites: AppWords = "The browser may read no web site yet."
 
@@ -102,13 +107,17 @@ public enum ConnectionsWords {
     public static let noRepos: AppWords = "No repository yet, so no chat can code."
     /// The push token's row.
     public static let pushToken: AppWords = "Token for pushing to GitHub"
-    /// Its line.
-    public static let pushTokenLine: AppWords =
+    /// Its line when the Keychain has it.
+    public static let pushTokenKept: AppWords =
         "In your Keychain. A push signs in with it, and only after your yes."
+    /// Its line when the Keychain does not have it.
+    public static let pushTokenNotKept: AppWords =
+        "Not in your Keychain. A push fails until you add it in Settings, Secrets."
+    /// Its line when the service does not list its secrets.
+    public static let pushTokenNotKnown: AppWords =
+        "Not known: this Lamplighter does not list its secrets."
     /// The push token's row in the form.
     public static let pushTokenShort: AppWords = "Push token"
-    /// Where it is.
-    public static let inYourKeychain: AppWords = "In your Keychain"
     /// The folder's row.
     public static let yourFolder: AppWords = "Your folder"
     /// Its line.
@@ -124,6 +133,8 @@ public enum ConnectionsWords {
     public static let nameLabel: AppWords = "Name"
     /// Its line.
     public static let nameLine: AppWords = "What you pick when you start a coding chat"
+    /// In the empty name field: an example of one.
+    public static let nameExample: AppWords = "site-tools"
     /// The branch's row.
     public static let defaultBranch: AppWords = "Default branch"
     /// Over the remote.
@@ -132,17 +143,25 @@ public enum ConnectionsWords {
     public static let remoteLabel: AppWords = "Remote"
     /// Its line.
     public static let remoteLine: AppWords = "For a push, and to review a pull request"
+    /// In the empty remote field: an example of one.
+    public static let remoteExample: AppWords = "git@github.com:you/site-tools.git"
     /// Over the tests.
     public static let tests: AppWords = "Tests"
     /// The command's row.
     public static let commandLabel: AppWords = "Command"
     /// Its line.
     public static let commandLine: AppWords = "Run in the copy, to judge a change"
+    /// In the empty command field: an example of one.
+    public static let commandExample: AppWords = "make test"
     /// Under the tests: how the command is read.
     public static let commandSplitAtSpaces: AppWords =
         "The command is split at each space, so no part of it can hold a space."
     /// The time limit's row.
     public static let stopThemAfter: AppWords = "Stop them after"
+    /// Beside the greyed save while no folder is chosen.
+    public static let chooseTheFolderFirst: AppWords = "Choose the repository's folder first."
+    /// Beside the greyed save while the name is empty.
+    public static let giveItAName: AppWords = "Give it a name to add it."
 
     /// A time limit, in minutes.
     public static func minutes(_ count: Int) -> AppWords {

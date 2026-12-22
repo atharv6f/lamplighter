@@ -4,7 +4,7 @@ import dataclasses
 from collections.abc import Mapping
 from datetime import datetime
 
-from lamplighter.core.tick import TickPlan, tick
+from lamplighter.core.tick import ON_TIME, TickPlan, catch_up_ends, tick
 from lamplighter.ports import JobsFile, job_session_id, utc_text
 from tests.schedule_kit import disabled, job, jobs_file, utc
 
@@ -16,8 +16,9 @@ def plan(
     open_jobs: frozenset[str] = frozenset(),
     newest: Mapping[str, str] | None = None,
     check_hashes: Mapping[str, str | None] | None = None,
+    skips: frozenset[tuple[str, str]] = frozenset(),
 ) -> TickPlan:
-    return tick(jobs, horizon, newest or {}, now, open_jobs, check_hashes or {})
+    return tick(jobs, horizon, newest or {}, now, open_jobs, check_hashes or {}, skips)
 
 
 def at(text: str) -> str:
@@ -241,3 +242,59 @@ def test_the_claim_check_has_no_hash() -> None:
     found = plan(DAILY, {"daily": at("2026-11-30 07:00")}, utc("2026-11-30 07:30"))
     (claimed,) = found.rows
     assert (claimed.check_hash, claimed.wake_hash) == (None, None)
+
+
+def test_a_due_time_you_skipped_is_written_skipped_by_you_and_not_run() -> None:
+    found = plan(
+        HOURLY,
+        {"hourly": at("2026-11-30 06:59:50")},
+        utc("2026-11-30 07:00:05"),
+        skips=frozenset({("hourly", at("2026-11-30 07:00"))}),
+    )
+    assert summary(found) == [("hourly@2026-11-30T07:00:00Z", "skipped", "you")]
+    (row,) = found.rows
+    assert (row.mode, row.session_id, row.ended_at) == (None, None, row.claimed_at)
+    assert found.horizons == {"hourly": at("2026-11-30 07:00:05")}
+
+
+def test_your_skip_wins_over_collapsed_overlap_and_too_late() -> None:
+    skips = frozenset(
+        {("hourly", at("2026-11-30 03:00")), ("hourly", at("2026-11-30 07:00"))}
+    )
+    found = plan(
+        HOURLY,
+        {"hourly": at("2026-11-30 01:10")},
+        utc("2026-11-30 07:30"),
+        frozenset({"hourly"}),
+        skips=skips,
+    )
+    reasons = {row.due_at: row.reason for row in found.rows}
+    assert reasons[at("2026-11-30 03:00")] == "you"
+    assert reasons[at("2026-11-30 04:00")] == "collapsed"
+    assert reasons[at("2026-11-30 07:00")] == "you"
+    late = plan(
+        DAILY,
+        {"daily": at("2026-11-29 07:00")},
+        utc("2026-12-01 06:00"),
+        skips=frozenset({("daily", at("2026-11-30 07:30"))}),
+    )
+    assert summary(late)[-1] == ("daily@2026-11-30T07:30:00Z", "skipped", "you")
+
+
+def test_a_skip_of_another_job_or_time_changes_nothing() -> None:
+    skips = frozenset(
+        {("daily", at("2026-11-30 07:00")), ("hourly", at("2026-11-30 08:00"))}
+    )
+    found = plan(
+        HOURLY,
+        {"hourly": at("2026-11-30 06:59:50")},
+        utc("2026-11-30 07:00:05"),
+        skips=skips,
+    )
+    assert summary(found) == [("hourly@2026-11-30T07:00:00Z", "running", "on_time")]
+
+
+def test_an_occurrence_may_catch_up_for_its_hours_and_at_least_its_minutes() -> None:
+    due = "2026-11-26T07:00:00.000Z"
+    assert catch_up_ends(due, 12) == "2026-11-26T19:00:00.000Z"
+    assert catch_up_ends(due, 0) == utc_text(datetime.fromisoformat(due) + ON_TIME)

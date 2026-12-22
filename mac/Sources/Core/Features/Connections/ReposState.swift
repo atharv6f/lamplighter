@@ -31,6 +31,22 @@ public struct RepoRow: Sendable, Equatable, Identifiable {
     public var id: String { name }
 }
 
+/// What the app knows of the token a push signs in with, from
+/// `secret.list`: kept in the Keychain, not kept, or not known. Nil is a
+/// service that does not list its secrets.
+public func pushTokenLine(_ secrets: ReadState<SecretListReturns>?) -> AppWords {
+    guard let secrets else { return ConnectionsWords.pushTokenNotKnown }
+    switch secrets {
+    case .notAsked, .loading: return "Loading"
+    case .failed: return ReadWords.couldNotRead
+    case .loaded(let answer):
+        let kept = answer.secrets.contains {
+            $0.name == SettingsSecret.githubGit.rawValue && $0.set
+        }
+        return kept ? ConnectionsWords.pushTokenKept : ConnectionsWords.pushTokenNotKept
+    }
+}
+
 /// Builds the repositories page.
 public func reposState(_ read: ReadState<RepoListReturns>) -> ReposState {
     switch read {
@@ -155,6 +171,16 @@ private func repoRow(_ repo: Repo) -> RepoRow {
             defaultBranch: looked.defaultBranch, remote: remote.isEmpty ? nil : remote,
             github: remote == (looked.remote ?? "") ? looked.github : nil,
             testCommand: command, testSeconds: testMinutes * 60)
+    }
+
+    /// Why the form cannot be saved yet, said beside its greyed save. Nil
+    /// when it can be, and when the folder's own line under it already says
+    /// what is wrong.
+    public var notReadyBecause: AppWords? {
+        guard repo == nil else { return nil }
+        if folder == nil { return ConnectionsWords.chooseTheFolderFirst }
+        guard looked != nil else { return nil }
+        return ConnectionsWords.giveItAName
     }
 
     /// The owner pressed "Add repository": the repository goes with the

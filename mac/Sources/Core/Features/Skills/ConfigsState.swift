@@ -26,6 +26,9 @@ public struct ConfigsShown: Sendable, Equatable {
 public struct ConfigsRow: Sendable, Equatable {
     /// Its id, which its contents give.
     public let id: ConfigId
+    /// Its id as the row names it: its first twelve characters, which tell
+    /// versions apart as a short commit hash does, where the whole is 64.
+    public var shortId: String { String(id.rawValue.prefix(12)) }
     /// Where it stands, and since when.
     public let detail: AppWords
     /// What stands at its right.
@@ -69,8 +72,8 @@ public struct ConfigsCompare: Sendable, Equatable {
 public struct ConfigsPart: Sendable, Equatable {
     /// What kind of thing it is.
     public let surface: ShownValue
-    /// Which: a skill's name, a setting's key.
-    public let target: RecordText
+    /// Which: a skill's name, a tool's plain name, a settings file's path.
+    public let target: PlainName
     /// Its lines that differ: taken out of the first, put in by the second.
     public let lines: [SkillsLine]
     /// Whether the second allows something the first did not.
@@ -121,7 +124,10 @@ private func configsFirstPair(_ configs: [StoredConfig], goBack: ConfigId?)
 private func configsRow(_ config: StoredConfig, goBack: ConfigId?, zone: DrawingZone)
     -> ConfigsRow
 {
-    let date = config.since.map { skillsDate($0.date, in: zone) }
+    // With the time, so versions put in use on one evening differ.
+    let date = config.since.map {
+        skillsDate($0.date, in: zone) + " at " + clockTime($0.date, in: zone)
+    }
     let detail: AppWords
     let control: ConfigsRowControl
     if config.inUse {
@@ -159,6 +165,7 @@ private func configsPart(_ part: ConfigPart) -> ConfigsPart {
         case (nil, nil): []
         }
     return ConfigsPart(
-        surface: SkillsWords.surface.shown(part.surface), target: RecordText(part.target),
+        surface: SkillsWords.surface.shown(part.surface),
+        target: skillsPartTarget(part.target, surface: part.surface),
         lines: lines, loosens: part.loosens)
 }

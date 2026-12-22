@@ -13,8 +13,9 @@ import Words
 struct BandActions {
     /// Runs `service_start`, from the reader's band.
     let startService: @MainActor () -> Void
-    /// Leaves the trial copy for the owner's own shell.
-    let backToMine: @MainActor () -> Void
+    /// Leaves the trial copy for the owner's own shell. Nil in the trial
+    /// app, which has no shell of the owner's to go back to.
+    let backToMine: (@MainActor () -> Void)?
     /// Tries the owner's service again at once.
     let tryAgain: @MainActor () -> Void
 }
@@ -74,13 +75,11 @@ struct ShellBands: View {
             }
         case .trial:
             Band(.calm, band.words(in: zone)) {
-                TextLink(BandWords.backToMine, action: actions.backToMine)
+                if let backToMine = actions.backToMine {
+                    TextLink(BandWords.backToMine, action: backToMine)
+                }
             }
-        case .notKnown(let value):
-            Band(.calm, band.words(in: zone)) {
-                RecordTextView(RecordText(value.rawValue), role: .exact)
-            }
-        case .starting, .reconnecting, .catchingUp, .readAgain:
+        case .starting, .reconnecting, .catchingUp, .readAgain, .notKnown:
             Band(.calm, band.words(in: zone))
         }
     }

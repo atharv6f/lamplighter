@@ -20,7 +20,7 @@ from lamplighter.adapters.job_proposal import (
     added_as_written,
 )
 from lamplighter.app.joined_tools import JoinedTools
-from lamplighter.core import TurnEnd, Waiting, run_turn
+from lamplighter.core import Holding, TurnEnd, Waiting, run_turn
 from lamplighter.core.question import value_text
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
@@ -33,6 +33,7 @@ from lamplighter.ports import (
     Plan,
     ToolCallPart,
     ToolResult,
+    job_from_json,
     read_jobs_file,
 )
 from tests.loop_kit import in_memory, in_order
@@ -312,13 +313,15 @@ def job_call(arguments: JsonObject) -> ScriptedReply:
 
 def run_with_job_tool(
     store: Path, spec: RunSpec, arguments: JsonObject
-) -> tuple[TurnEnd | Waiting | Failure | None, tuple[Event, ...]]:
+) -> tuple[TurnEnd | Waiting | Holding | Failure | None, tuple[Event, ...]]:
     clock = JumpingClock()
     tools = JoinedTools(StubTools(clock), tool(store))
     played = in_order(job_call(arguments), DONE, DONE)
     loop = in_memory(ModelByRequest(played), clock, tools)
 
-    async def body() -> tuple[TurnEnd | Waiting | Failure | None, tuple[Event, ...]]:
+    async def body() -> tuple[
+        TurnEnd | Waiting | Holding | Failure | None, tuple[Event, ...]
+    ]:
         accepted = await loop.inbox.accept(inbound("m1", "Remind me at six."))
         assert not isinstance(accepted, Failure), accepted
         ended = await run_turn(SESSION, spec, loop.deps)
@@ -555,3 +558,46 @@ def test_the_question_shows_a_job_s_script_whole_and_one_too_long_is_not_asked(
     assert of_type(events, "approval_asked") == []
     assert results(events)[-1]["rule_id"] == "too_long_to_show"
     assert not (tmp_path / "checks").exists()
+
+
+def test_the_plan_shows_the_job_as_the_file_would_hold_it(tmp_path: Path) -> None:
+    (tmp_path / "jobs.toml").write_text(OLD)
+    wake: JsonObject = {"name": "notes-new", "script": "test -s notes.txt\n"}
+    arguments = proposed(check=TIDY, wake_test=wake)
+    plan = asyncio.run(tool(tmp_path).plan(PROPOSE_JOB, arguments))
+    assert isinstance(plan, Plan) and plan.whole is not None
+    job, zone = job_from_json(str(plan.whole["job"]))
+    # Every default filled in, and the file's zone, not only the arguments.
+    assert (job.id, job.times, zone) == ("evening-walk", ("18:00",), ZONE)
+    assert (job.check, job.wake_test, job.wait_hours) == ("notes-tidy", "notes-new", 12)
+    assert plan.whole["check"] == TIDY["script"]
+    assert plan.whole["first_look"] == wake["script"]
+    bare = asyncio.run(tool(tmp_path).plan(PROPOSE_JOB, proposed()))
+    assert isinstance(bare, Plan) and bare.whole is not None
+    assert (bare.whole["check"], bare.whole["first_look"]) == (None, None)
+
+
+def test_a_job_the_file_would_not_hold_shows_only_its_arguments(
+    tmp_path: Path,
+) -> None:
+    # No zone is known for a first job, a file that does not read, and a
+    # job the reader refuses: the apply says why, so the plan shows none.
+    plan = asyncio.run(tool(tmp_path, zone=None).plan(PROPOSE_JOB, proposed()))
+    assert isinstance(plan, Plan) and plan.whole is None
+    (tmp_path / "jobs.toml").write_text("v = ")
+    plan = asyncio.run(tool(tmp_path).plan(PROPOSE_JOB, proposed()))
+    assert isinstance(plan, Plan) and plan.whole is None
+    (tmp_path / "jobs.toml").write_text(OLD)
+    unread = proposed(times=["25:00"])
+    plan = asyncio.run(tool(tmp_path).plan(PROPOSE_JOB, unread))
+    assert isinstance(plan, Plan) and plan.whole is None
+
+
+def test_the_question_saves_the_job_its_plan_showed(tmp_path: Path) -> None:
+    ended, events = run_with_job_tool(tmp_path, SPEC, proposed(check=TIDY))
+    assert isinstance(ended, Waiting)
+    (asked,) = of_type(events, "approval_asked")
+    whole = asked.payload["whole"]
+    assert isinstance(whole, dict) and whole["check"] == TIDY["script"]
+    job, _ = job_from_json(str(whole["job"]))
+    assert (job.id, job.check) == ("evening-walk", "notes-tidy")

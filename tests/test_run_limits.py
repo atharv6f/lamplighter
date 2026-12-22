@@ -208,7 +208,8 @@ def test_a_final_reply_over_a_limit_ends_done() -> None:
     usage = Usage(input_uncached=5_000, cache_read=0, cache_write=0, output=5_000)
     final = ScriptedReply((TextPart(text="All done."),), "end", usage)
     ran = run(final, spec=replace(SPEC, max_tokens=1_000, max_steps=1))
-    ends(ran, "done", "", "All done.")
+    # It passed on the last step it had, so it is worth a second look.
+    ends(ran, "done", "", "All done.", [{"reason": "near_limit"}])
     assert ran.of_type("limit_hit") == []
 
 
@@ -367,7 +368,8 @@ def test_a_run_open_under_other_settings_ends_after_its_started_call_is_answered
         assert results[0].payload["text"] == harness_texts.interrupted("note")
         assert events[-2].payload == {
             "text": not_run_footed(
-                harness_texts.CONFIG_CHANGED_NOTICE, "failed, config_changed"
+                harness_texts.CONFIG_CHANGED_NOTICE,
+                "the settings in use changed while it ran",
             ),
             "kind": "notice",
             "run_reason": "failed",

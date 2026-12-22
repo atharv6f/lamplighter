@@ -253,6 +253,8 @@ def audited(
     session_id: str = "made-up-session",
     check_id: str = "made-up-check",
     at: str = "2026-11-28T15:00:00.000Z",
+    sampled: bool = True,
+    second_look: tuple[str, ...] = (),
 ) -> AuditRow:
     """A label of one run given at `at`, in its week unless `week` says otherwise.
 
@@ -278,6 +280,8 @@ def audited(
             answer=answer,
             packet=f"audit/{session_id}/{run_id}.txt",
             packet_hash="b" * 64,
+            sampled=sampled,
+            second_look=second_look,
         ),
     )
 
@@ -364,6 +368,32 @@ def bakeoff_choice(
             "capture_set_hash": capture,
             "chosen": bool(server),
             "why": "Step 5.",
+        },
+    )
+
+
+def bakeoff_comparison(
+    model: str = "made-up-tried",
+    against: str = "made-up-27b",
+    verdict: str = "better",
+    rule_hash: str = BAKEOFF_RULE,
+    capture: str = CAPTURE_SET,
+) -> BakeoffRow:
+    """A model tried against the one in use, both on llama.cpp."""
+    return _bakeoff(
+        "comparison",
+        {
+            **_candidate_fields("llama.cpp", model),
+            "rule_hash": rule_hash,
+            "capture_set_hash": capture,
+            "criteria": {
+                "against": {
+                    "server": "llama.cpp",
+                    "model": against,
+                    "weights_sha256": WEIGHTS,
+                },
+                "verdict": verdict,
+            },
         },
     )
 

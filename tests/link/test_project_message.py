@@ -23,16 +23,21 @@ from lamplighter.ports import (
     Sender,
     inbound_event_id,
     out_id_for,
+    to_plain,
 )
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_records import (
+    BlobRef,
     ItemChange,
+    MessageImage,
     MessageItem,
     ReplyItem,
     Session,
     SessionChange,
 )
+from tests.footer_kit import PASSED_NOTHING, passed
 from tests.link.made_events import SESSION, Log, at
+from tests.store_samples import PHOTO
 
 
 def _started(log: Log, channel: str = "telegram") -> SessionFold:
@@ -77,6 +82,16 @@ def test_a_message_makes_its_item_with_its_events_id() -> None:
     assert (message.kept, message.taken_back) == (False, False)
 
 
+def test_a_message_shows_its_images_by_the_files_they_are_kept_in() -> None:
+    log = Log()
+    folded = fold(_started(log), _said(log, images=[to_plain(PHOTO)]))
+    kept = BlobRef(id=PHOTO.handle.sha256, bytes=PHOTO.handle.size)
+    assert _item(folded, MessageItem).images == (
+        MessageImage(blob=kept, media_type="image/jpeg", width=1_120, height=840),
+    )
+    assert _item(fold(_started(Log()), _said(log)), MessageItem).images is None
+
+
 def test_a_forwarded_message_is_marked_outside() -> None:
     log = Log()
     folded = fold(_started(log), log.message("Forwarded words", outside=True))
@@ -105,7 +120,7 @@ def test_the_first_message_gives_the_session_its_first_words_and_start() -> None
     first = _said(log, received_at=at(0))
     folded = fold(_started(log), first)
     session = _session(folded)
-    assert session.first_words == first_words("Find the made-up invoice", False)
+    assert session.first_words == first_words("Find the made-up invoice", False, ())
     assert session.started_at == at(0)
     assert SessionChange(session=session) in folded.changes
     later = fold(folded.fold, log.message("Another made-up ask"))
@@ -121,6 +136,15 @@ def test_a_message_that_does_not_fit_is_not_placed(more: dict[str, JsonValue]) -
     log = Log()
     state = _started(log)
     assert fold(state, _said(log, **more)) == Folded(state, (), False)
+
+
+def test_a_message_whose_images_do_not_fit_is_not_shown() -> None:
+    log = Log()
+    folded = fold(_started(log), _said(log, images="no"))
+    assert not any(
+        isinstance(change, ItemChange) and isinstance(change.item, MessageItem)
+        for change in folded.changes
+    )
 
 
 def _ready(log: Log, kind: str = "reply", held: bool = False) -> Event:
@@ -159,6 +183,27 @@ def test_a_notice_is_the_harnesss_words() -> None:
     folded = fold(_started(log), _ready(log, kind="notice"))
     reply = _item(folded, ReplyItem)
     assert (reply.reply_kind, reply.text.source) == ("notice", "harness")
+
+
+def test_a_replys_footer_is_its_own_field_and_the_harnesss_words() -> None:
+    log = Log()
+    event = _ready(log)
+    footed = replace(
+        event, payload={**event.payload, "text": passed("Made-up answer.")}
+    )
+    reply = _item(fold(_started(log), footed), ReplyItem)
+    assert (reply.text.text, reply.text.source) == ("Made-up answer.", "model")
+    assert reply.footer is not None
+    assert (reply.footer.text, reply.footer.source) == (
+        PASSED_NOTHING.removeprefix("\n\n"),
+        "harness",
+    )
+
+
+def test_a_reply_with_no_footer_has_none() -> None:
+    log = Log()
+    reply = _item(fold(_started(log), _ready(log)), ReplyItem)
+    assert reply.footer is None
 
 
 @pytest.mark.parametrize("more", [{"kind": "made_up"}, {"held": None}, {"text": 3}])
@@ -214,7 +259,11 @@ def test_a_routed_row_keeps_its_session_and_its_message_as_they_waited() -> None
     state = fold(state, log.run(private=True)).fold
     folded = fold(state, said)
     session = _session(folded)
-    assert replace(session, run=None, last_at=at(0)) == waiting.session
+    # A waiting session has no event, so no newest place, until it begins.
+    assert session.newest_pos == said.pos
+    assert waiting.session.newest_pos is None
+    begun = replace(session, run=None, last_at=at(0), newest_pos=None)
+    assert begun == waiting.session
     message = _item(folded, MessageItem)
     assert replace(message, run=None, at=at(0)) == waiting.message
 

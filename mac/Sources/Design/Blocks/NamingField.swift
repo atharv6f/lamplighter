@@ -34,17 +34,17 @@ public struct NamingField: View {
     /// The icon and the field, then the hint.
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
+            HStack(spacing: Space.blocks) {
                 IconView(icon, size: .size16).foregroundStyle(Palette.ink)
                 field
             }
-            .padding(.vertical, 4)
-            .padding(.leading, 12)
-            .padding(.trailing, 8)
+            .padding(.vertical, Space.inControl)
+            .padding(.leading, Space.blocks)
+            .padding(.trailing, Space.related)
             Phrase(hint, .namingHint)
-                .padding(.leading, 40)
-                .padding(.trailing, 12)
-                .padding(.bottom, 6)
+                .padding(.leading, Space.parts)
+                .padding(.trailing, Space.blocks)
+                .padding(.bottom, Space.related)
         }
         .onAppear { typing = true }
     }
@@ -53,13 +53,19 @@ public struct NamingField: View {
         TextField(text: $name) { Text(verbatim: label.text) }
             .textFieldStyle(.plain)
             .labelsHidden()
-            .textStyle(.ui(.size14, line: .line20))
+            .textStyle(.body)
+            // One line of its text tall, with the text at the top. Left to
+            // itself the field is sometimes two points taller, grown at its
+            // foot, as the focus it takes on appearing lands before or after
+            // a picture is drawn; at the top, the words sit still either way.
+            .frame(height: 20, alignment: .top)
             .foregroundStyle(Palette.ink)
-            .padding(.vertical, 4)
-            .padding(.horizontal, 8)
-            .background(RoundedRectangle(cornerRadius: Radius.r8).fill(Palette.bg))
+            .padding(.vertical, Space.inControl)
+            .padding(.horizontal, Space.related)
+            .background(RoundedRectangle(cornerRadius: Radius.small).fill(Palette.bg))
             .overlay(
-                RoundedRectangle(cornerRadius: Radius.r8).strokeBorder(Palette.ink, lineWidth: 1.5)
+                RoundedRectangle(cornerRadius: Radius.small).strokeBorder(
+                    Palette.ink, lineWidth: 1.5)
             )
             .focused($typing)
             .accessibilityLabel(Text(verbatim: label.text))
@@ -70,5 +76,5 @@ public struct NamingField: View {
 
 extension TextRole {
     /// The quiet line under a naming field that says how to save or cancel.
-    static let namingHint = TextRole(.ui(.size12, line: .line18), Palette.ink3)
+    static let namingHint = TextRole(.small, Palette.ink3)
 }

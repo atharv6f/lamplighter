@@ -32,7 +32,8 @@ class Reductions:
     """The reductions in force.
 
     `cut` is the cut of the newest compaction in force, or 0 with none, and
-    `summary` its summary. `tainted` says some event below the cut holds
+    `summary` its summary. `compacted` is that compaction's own seq, or 0.
+    `tainted` says some event below the cut holds
     text you did not type, so the summary does too. `trim_upto` is the highest reach
     of every trim, and `newest` the seq of the newest trim or compaction in
     force, or 0: a reply saved before it is sent without its reasoning.
@@ -43,6 +44,7 @@ class Reductions:
     tainted: bool = False
     trim_upto: int = 0
     newest: int = 0
+    compacted: int = 0
 
 
 def reductions_in_force(events: Sequence[Event]) -> Reductions:
@@ -60,7 +62,8 @@ def reductions_in_force(events: Sequence[Event]) -> Reductions:
         elif event.type == CONTEXT_TRIMMED:
             trim_upto, trimmed = max(trim_upto, _whole(event, "upto")), event.seq
     tainted = any(event.seq < cut and holds_outside_text(event) for event in events)
-    return Reductions(cut, summary, tainted, trim_upto, max(compacted, trimmed))
+    newest = max(compacted, trimmed)
+    return Reductions(cut, summary, tainted, trim_upto, newest, compacted)
 
 
 def summary_of(reply: Reply) -> str | None:

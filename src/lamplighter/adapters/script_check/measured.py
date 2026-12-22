@@ -44,6 +44,24 @@ def measured_counts(path: Path, check_hash: str) -> Counts | None:
     shape, counts fewer than 5 wrong or 2 right cases, or is for another
     hash: those counts say nothing about the bytes of this hash.
     """
+    return _counts(_saved(path), check_hash)
+
+
+def measured_row_id(path: Path, check_hash: str) -> str | None:
+    """Give the ledger row the measured file's counts came from, or None.
+
+    None wherever `measured_counts` gives None: no counts of this hash.
+    """
+    found = _saved(path)
+    if _counts(found, check_hash) is None or not isinstance(found, dict):
+        return None
+    row_id = found["row_id"]
+    return row_id if isinstance(row_id, str) else None
+
+
+def _saved(path: Path) -> JsonValue:
+    # The file's JSON, or None for a file that is missing, cannot be read,
+    # is too large to be one, or is not JSON.
     try:
         with path.open("rb") as file:
             data = file.read(MOST_MEASURED_BYTES + 1)
@@ -52,11 +70,10 @@ def measured_counts(path: Path, check_hash: str) -> Counts | None:
     if len(data) > MOST_MEASURED_BYTES:
         return None
     try:
-        found = read_saved_json(data.decode("utf-8"))
+        return read_saved_json(data.decode("utf-8"))
     except ValueError:
         # Bytes that are not UTF-8 are a ValueError too.
         return None
-    return _counts(found, check_hash)
 
 
 def measured_of(path: Path, check_hash: str) -> Measured:

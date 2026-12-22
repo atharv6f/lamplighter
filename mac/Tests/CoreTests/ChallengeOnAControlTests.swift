@@ -111,5 +111,5 @@ extension ActRig {
     await farEnd.write(resultLine(callNumber(second), renamed))
     await confirmed
     #expect(control.state == .done)
-    #expect(await rig.presence.reasons == ["Rename the chat", "Rename the chat"])
+    #expect(await rig.presence.reasons == ["rename the chat", "rename the chat"])
 }

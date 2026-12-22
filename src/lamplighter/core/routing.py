@@ -155,6 +155,10 @@ async def start_run(
         # Their servers' own descriptions are in the run's first request,
         # so the start itself brings outside text in, as a load would.
         started["preloaded_sets"] = [name for name in spec.preloaded_sets]
+    if any(row.inbound.on_this_mac for row in messages):
+        # Saved only when asked, so a run saved before the key existed, or
+        # by code that does not know it, reads as an ordinary one.
+        started["on_this_mac"] = True
     batch.append(
         NewEvent(
             type=RUN_STARTED,
@@ -169,7 +173,7 @@ async def start_run(
         NewEvent(
             type=USER_MESSAGE,
             v=READ_VERSION[USER_MESSAGE],
-            payload=user_message_payload(row.inbound),
+            payload=user_message_payload(row.inbound, deps.zone()),
             at=at,
             run_id=run_id,
             event_id=_event_id(row.inbound),
@@ -226,7 +230,7 @@ async def take_messages(
             view,
             at,
             USER_MESSAGE,
-            user_message_payload(row.inbound),
+            user_message_payload(row.inbound, deps.zone()),
             event_id=_event_id(row.inbound),
         )
         for row in messages

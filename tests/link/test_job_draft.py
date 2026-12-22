@@ -1,0 +1,634 @@
+"""Drafting a job from the form over the link: the job, and its check drafted, tried."""
+
+import asyncio
+import dataclasses
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+
+from lamplighter.adapters import CountingIds, FileLedger, ScriptedBreak, ScriptedReply
+from lamplighter.adapters.in_memory import InMemoryJobLedger, InMemoryRolloutLedger
+from lamplighter.adapters.script_check import measured_path
+from lamplighter.app.check_drafting import drafted_check_name
+from lamplighter.app.config import Config
+from lamplighter.app.job_drafts import DRAFTS_FOLDER, draft_checks, making_folder
+from lamplighter.app.jobs_file_lock import JOBS_FILE
+from lamplighter.app.link import JobsParts
+from lamplighter.app.link.checks_parts import CheckRunning, ChecksParts
+from lamplighter.app.link.job_draft import (
+    CAP_REACHED,
+    FILE_PROBLEM,
+    NO_JOB,
+    NO_MODEL,
+    NO_NAME,
+    NO_ZONE,
+    NOT_ANSWERED,
+    NOT_TRIED,
+    PHONE_PRIVATE,
+    WAITING,
+)
+from lamplighter.app.link.job_drafting import JobDrafting
+from lamplighter.app.link.jobs import job_list
+from lamplighter.app.model_set import ModelSet
+from lamplighter.core import CapsReached, JobsReading, cost_micro_dollars
+from lamplighter.core.day_tally import NONE_REACHED
+from lamplighter.core.event_types import SPEND_NOTED
+from lamplighter.ports import (
+    ActChange,
+    CodingJobLimits,
+    Failure,
+    JobLimits,
+    JobsFile,
+    ModelRequest,
+    OperationRow,
+    ToolResultPart,
+    read_jobs_file,
+)
+from lamplighter.ports.owner_records import (
+    JobDraft,
+    JobDraftParams,
+    JobForm,
+    JobListParams,
+    JobSaveParams,
+    OperationCancelParams,
+)
+from tests.check_draft_kit import (
+    USAGE,
+    draft_reply,
+    drafted_arguments,
+    drafted_cases,
+)
+from tests.config_kit import loaded
+from tests.fake_clock import FakeClock
+from tests.link.act_kit import Linked, asked, linked, present, refused
+from tests.model_by_request import ModelByRequest, model_set
+from tests.planted_kit import TOTAL, planting
+from tests.schedule_kit import RUN_LIMITS
+from tests.settings_text import with_local
+
+TEXT = """v = 1
+zone = "UTC"
+
+[[jobs]]
+id = "notes"
+times = ["07:30"]
+brief = "Read my made-up notes."
+"""
+# Real scripts run for each planted case, so a draft's end is waited for.
+WAIT_S = 30.0
+TIDY = JobForm(
+    name="Tidy desk",
+    brief="Tidy the made-up desk.",
+    every_minutes=30,
+    reply_place="mac",
+    private=False,
+    mode="auto",
+)
+CHECK = drafted_check_name("tidy-desk", TOTAL.decode())
+CODING_LIMITS = dataclasses.replace(
+    RUN_LIMITS, coding=CodingJobLimits(("made-up/repo",), 80, 3_600, 1_000_000)
+)
+
+
+class FakeHealth:
+    """A health check that says the model is down, or up once the test says so."""
+
+    def __init__(self, up: bool) -> None:
+        self.up = up
+
+    async def health(self) -> Failure | None:
+        if self.up:
+            return None
+        return Failure(
+            kind="unavailable", effect="none", message="down", source="made-up"
+        )
+
+
+@dataclass
+class Drafting:
+    """A store with a jobs file, the bench's book, a made-up drafter, and the link."""
+
+    store: Path
+    model: ModelByRequest
+    config: Config
+    link: Linked
+    reached: list[CapsReached]
+    saved: list[ActChange]
+    local_up: FakeHealth
+    built: list[ModelSet] = field(default_factory=list[ModelSet])
+
+    async def start(self, form: JobForm = TIDY, request: str = "r-1") -> Any:
+        params = JobDraftParams(form=form, request_id=request)
+        return await self.link.runner.run("job.draft", params, "Made-up Mac app")
+
+    async def started(self, form: JobForm = TIDY, request: str = "r-1") -> str:
+        found = await self.start(form, request)
+        assert isinstance(found, dict), found
+        return cast(dict[str, Any], found["operation"])["id"]
+
+    async def ended(self, operation_id: str) -> OperationRow:
+        store = self.link.context.operations
+        for _ in range(int(WAIT_S / 0.01)):
+            if operation_id not in store.running():
+                row = await store.store.get(operation_id)
+                assert isinstance(row, OperationRow), row
+                return row
+            await asyncio.sleep(0.01)
+        raise AssertionError(f"{operation_id} never ended")
+
+    async def drafted(
+        self, form: JobForm = TIDY, request: str = "r-1"
+    ) -> dict[str, Any]:
+        row = await self.ended(await self.started(form, request))
+        assert row.state == "done", row
+        return cast(dict[str, Any], row.result)
+
+    async def listed(self) -> tuple[JobDraft, ...]:
+        found = await job_list(self.link.context, JobListParams())
+        assert not isinstance(found, Failure), found
+        return found.drafts
+
+    def noted(self) -> list[dict[str, Any]]:
+        return [
+            cast(dict[str, Any], event.payload)
+            for change in self.saved
+            if change.service is not None
+            for event in change.service.events
+            if event.type == SPEND_NOTED
+        ]
+
+
+def drafting(
+    tmp_path: Path,
+    reply: Callable[[ModelRequest], ScriptedReply | ScriptedBreak] = (
+        lambda request: draft_reply()
+    ),
+    zone: str | None = None,
+    limits: JobLimits = RUN_LIMITS,
+) -> Drafting:
+    plant = planting(tmp_path)
+    store = plant.parts.store_dir
+    store.mkdir(parents=True, exist_ok=True)
+    (store / JOBS_FILE).write_text(TEXT)
+    book = cast(FileLedger, plant.parts.ledger)
+    config = loaded(tmp_path, with_local())
+    model = ModelByRequest(reply)
+    reached = [NONE_REACHED]
+    saved: list[ActChange] = []
+    local_up = FakeHealth(True)
+    built: list[ModelSet] = []
+
+    def reading() -> JobsReading:
+        path = store / JOBS_FILE
+        if not path.exists():
+            return JobsReading(None, None, None)
+        found = read_jobs_file(path.read_bytes(), limits)
+        assert isinstance(found, JobsFile), found
+        return JobsReading(found, None, None)
+
+    async def config_now() -> Config | Failure:
+        return config
+
+    def models(config: Config) -> ModelSet:
+        made = model_set(config, model)
+        made = ModelSet(made.clients, {"local": local_up}, made.close)
+        built.append(made)
+        return made
+
+    async def caps() -> CapsReached | Failure:
+        return reached[0]
+
+    async def save(change: ActChange) -> int | Failure:
+        saved.append(change)
+        return len(saved)
+
+    parts = JobDrafting(
+        config=config_now,
+        models=models,
+        caps=caps,
+        save=save,
+        running=CheckRunning(plant.check_of, plant.parts.scratch_dir),
+        ids=CountingIds("draft"),
+        code_revision="made-up-revision",
+        zone=lambda: zone,
+    )
+    jobs = JobsParts(
+        InMemoryJobLedger(), reading, store, limits, InMemoryRolloutLedger()
+    )
+    checks = ChecksParts(plant.parts.checks_dir, book)
+    link = linked(tmp_path / "link", FakeClock(), jobs, checks, parts)
+    return Drafting(store, model, config, link, reached, saved, local_up, built)
+
+
+def scene(test: Callable[[], Awaitable[None]]) -> None:
+    asyncio.run(asyncio.wait_for(test(), WAIT_S * 2))
+
+
+def test_a_drafted_check_is_tried_on_its_cases_and_the_draft_waits_whole(
+    tmp_path: Path,
+) -> None:
+    made = drafting(tmp_path)
+
+    async def test() -> None:
+        result = await made.drafted()
+        assert result["job"]["id"] == "tidy-desk"
+        assert (result["strength"], result["level"], len(result["planted"])) == (
+            "verifies",
+            "strong",
+            7,
+        )
+        assert result["check_text"]["text"] == TOTAL.decode()
+        (shown,) = await made.listed()
+        assert (shown.draft, shown.draft_hash) == (
+            result["draft"],
+            result["draft_hash"],
+        )
+        checks = draft_checks(made.store, shown.draft)
+        assert (checks / f"{CHECK}.sh").read_bytes() == TOTAL
+        assert measured_path(checks, CHECK).is_file()
+        # The brief went to the drafter, and nothing of the jobs file did.
+        (request,) = made.model.requests
+        assert "Tidy the made-up desk." in str(request.messages)
+        assert "Read my made-up notes." not in str(request.messages)
+        # Nothing is in force until the save.
+        assert (made.store / JOBS_FILE).read_text() == TEXT
+
+    scene(test)
+
+
+def test_the_drafter_s_spend_is_noted_where_the_day_s_caps_count_it(
+    tmp_path: Path,
+) -> None:
+    made = drafting(tmp_path)
+
+    async def test() -> None:
+        await made.drafted()
+        prices = made.config.models[0].named().prices
+        assert prices is not None
+        cost = cost_micro_dollars(USAGE, prices)
+        assert cost is not None and cost > 0
+        assert made.noted() == [{"micro_dollars": cost, "runs": 0, "by": "job.draft"}]
+        assert sum(1 for _ in made.built) == 1
+
+    scene(test)
+
+
+def test_a_saved_draft_puts_the_job_and_its_tried_check_in_force(
+    tmp_path: Path,
+) -> None:
+    made = drafting(tmp_path)
+
+    async def test() -> None:
+        result = await made.drafted()
+        params = JobSaveParams(
+            draft=result["draft"], draft_hash=result["draft_hash"], request_id="r-2"
+        )
+        confirm, _ = asked(
+            await made.link.runner.run("job.save", params, "Made-up Mac app"),
+            "strong",
+        )
+        params = JobSaveParams(
+            draft=result["draft"],
+            draft_hash=result["draft_hash"],
+            request_id="r-2",
+            confirm=present(confirm),
+        )
+        found = await made.link.runner.run("job.save", params, "Made-up Mac app")
+        assert isinstance(found, dict), found
+        in_force = read_jobs_file((made.store / JOBS_FILE).read_bytes(), RUN_LIMITS)
+        assert isinstance(in_force, JobsFile), in_force
+        assert [(job.id, job.check) for job in in_force.jobs] == [
+            ("notes", "claims"),
+            ("tidy-desk", CHECK),
+        ]
+        assert await made.listed() == ()
+
+    scene(test)
+
+
+def test_a_change_of_a_job_in_force_keeps_its_id_and_names_what_it_replaces(
+    tmp_path: Path,
+) -> None:
+    made = drafting(tmp_path)
+    form = JobForm(
+        id="notes",
+        brief="Read my made-up notes twice.",
+        times=("07:30",),
+        reply_place="phone",
+        private=False,
+        mode="auto",
+    )
+
+    async def test() -> None:
+        result = await made.drafted(form)
+        assert result["job"]["id"] == "notes"
+        assert result["replaces"] is not None
+        assert result["changed"] == ["brief", "check"]
+
+    scene(test)
+
+
+def test_a_new_job_never_takes_an_id_in_force(tmp_path: Path) -> None:
+    made = drafting(tmp_path)
+
+    async def test() -> None:
+        form = JobForm(
+            name="Notes",
+            brief="Other made-up notes.",
+            every_minutes=60,
+            reply_place="mac",
+            private=False,
+            mode="auto",
+        )
+        result = await made.drafted(form)
+        assert result["job"]["id"] == "notes-2"
+
+    scene(test)
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason", "message"),
+    [
+        ({"name": "!!"}, "bad_job", NO_NAME),
+        ({"id": "gone"}, "no_such", NO_JOB),
+        ({"reply_place": "phone", "private": True}, "private_stays", PHONE_PRIVATE),
+    ],
+)
+def test_a_form_that_makes_no_job_to_draft_is_refused(
+    tmp_path: Path, changes: dict[str, Any], reason: str, message: str
+) -> None:
+    made = drafting(tmp_path)
+    form = dataclasses.replace(TIDY, **changes)
+
+    async def test() -> None:
+        assert refused(await made.start(form), reason).message.text == message
+        assert made.model.requests == []
+
+    scene(test)
+
+
+def test_a_form_the_jobs_file_would_not_take_says_why(tmp_path: Path) -> None:
+    made = drafting(tmp_path)
+    form = JobForm(
+        name="Both",
+        brief="b",
+        times=("25:00",),
+        reply_place="mac",
+        private=False,
+        mode="auto",
+    )
+
+    async def test() -> None:
+        found = refused(await made.start(form), "bad_job")
+        assert found.message.text.startswith('jobs.toml: job "both": times')
+
+    scene(test)
+
+
+def test_with_no_jobs_file_a_draft_needs_your_zone(tmp_path: Path) -> None:
+    made = drafting(tmp_path)
+    (made.store / JOBS_FILE).unlink()
+
+    async def test() -> None:
+        assert refused(await made.start(), "bad_job").message.text == NO_ZONE
+
+    scene(test)
+
+
+def test_with_no_jobs_file_a_draft_is_made_in_your_zone(tmp_path: Path) -> None:
+    made = drafting(tmp_path, zone="Asia/Tokyo")
+    (made.store / JOBS_FILE).unlink()
+
+    async def test() -> None:
+        result = await made.drafted()
+        assert result["job"]["zone"] == "Asia/Tokyo"
+
+    scene(test)
+
+
+def test_a_jobs_file_with_a_problem_drafts_nothing(tmp_path: Path) -> None:
+    made = drafting(tmp_path)
+    (made.store / JOBS_FILE).write_text("v = 1\nzone = 3\n")
+
+    async def test() -> None:
+        assert refused(await made.start(), "bad_job").message.text == FILE_PROBLEM
+
+    scene(test)
+
+
+def test_a_day_at_its_cap_drafts_no_check(tmp_path: Path) -> None:
+    made = drafting(tmp_path)
+    made.reached[0] = CapsReached(micro_dollars=5_000_000, runs=None, half_spent=True)
+
+    async def test() -> None:
+        assert refused(await made.start(), "cap_reached").message.text == CAP_REACHED
+        assert made.model.requests == []
+
+    scene(test)
+
+
+def test_a_private_job_s_check_is_drafted_only_on_this_mac(tmp_path: Path) -> None:
+    made = drafting(tmp_path)
+    made.local_up.up = False
+    form = JobForm(
+        name="Diary", brief="Read my made-up diary.", every_minutes=60,
+        reply_place="mac", private=True, mode="auto",
+    )  # fmt: skip
+
+    async def test() -> None:
+        row = await made.ended(await made.started(form))
+        assert row.failure is not None
+        assert (row.failure.detail, row.failure.message) == (
+            {"reason": "local_model_down"},
+            NO_MODEL,
+        )
+        assert made.model.requests == []
+        made.local_up.up = True
+        result = await made.drafted(form, "r-2")
+        assert result["job"]["private"] is True
+        assert len(made.model.requests) == 1
+
+    scene(test)
+
+
+def test_a_reply_that_drafts_no_usable_check_keeps_nothing(tmp_path: Path) -> None:
+    arguments = drafted_arguments(cases=drafted_cases()[:3])
+    made = drafting(tmp_path, lambda request: draft_reply(arguments))
+
+    async def test() -> None:
+        row = await made.ended(await made.started())
+        assert row.state == "failed" and row.failure is not None
+        assert row.failure.detail == {"reason": "bad_request"}
+        assert "cases" in row.failure.message
+        assert await made.listed() == ()
+        # It was asked twice, the second time with why, and both calls
+        # were paid for all the same.
+        assert len(made.model.requests) == 2
+        assert len(made.noted()) == 2
+
+    scene(test)
+
+
+def test_a_check_refused_once_is_drafted_again_with_why(tmp_path: Path) -> None:
+    too_few = drafted_arguments(cases=drafted_cases()[:3])
+
+    def reply(request: ModelRequest) -> ScriptedReply:
+        # The first draft has too few cases; the second, told so, is whole.
+        return draft_reply(too_few if len(request.messages) == 1 else None)
+
+    made = drafting(tmp_path, reply)
+
+    async def test() -> None:
+        await made.drafted()
+        assert len(await made.listed()) == 1
+        first, second = made.model.requests
+        # The second request holds the first, the refused reply, and the
+        # refusal as the answer to its call.
+        assert second.messages[0] == first.messages[0]
+        (told,) = second.messages[2].parts
+        assert isinstance(told, ToolResultPart)
+        assert (told.call_id, told.is_error) == ("call-1", True)
+        assert told.text.startswith("Refused: The drafted check does not fit")
+        assert len(made.noted()) == 2
+
+    scene(test)
+
+
+def test_a_drafted_check_whose_cases_cannot_be_judged_keeps_nothing(
+    tmp_path: Path,
+) -> None:
+    made = drafting(tmp_path)
+    # A file where each case's copy goes, so no case can be copied there.
+    (tmp_path / "check-scratch").write_text("not a folder")
+
+    async def test() -> None:
+        row = await made.ended(await made.started())
+        assert row.state == "failed" and row.failure is not None
+        assert row.failure.detail == {"reason": "bad_request"}
+        assert row.failure.message.startswith(NOT_TRIED)
+        assert await made.listed() == ()
+
+    scene(test)
+
+
+def test_a_draft_cancelled_while_it_waits_keeps_nothing(tmp_path: Path) -> None:
+    made = drafting(tmp_path)
+
+    async def test() -> None:
+        async with made.link.context.own.get(JobDrafting).one_at_a_time:
+            operation_id = await made.started()
+            cancel = OperationCancelParams(operation=operation_id, request_id="r-2")
+            found = await made.link.runner.run("operation.cancel", cancel, "app")
+            assert not isinstance(found, Failure), found
+        row = await made.ended(operation_id)
+        assert row.state == "cancelled", row
+        assert await made.listed() == ()
+        assert not (made.store / DRAFTS_FOLDER).exists() or not any(
+            (made.store / DRAFTS_FOLDER).iterdir()
+        )
+
+    scene(test)
+
+
+def test_a_second_draft_waits_for_the_first_and_says_so(tmp_path: Path) -> None:
+    made = drafting(tmp_path)
+
+    async def test() -> None:
+        async with made.link.context.own.get(JobDrafting).one_at_a_time:
+            operation_id = await made.started()
+            lines: list[str | None] = []
+            for _ in range(100):
+                row = await made.link.context.operations.store.get(operation_id)
+                assert isinstance(row, OperationRow), row
+                lines.append(row.line)
+                if row.line is not None:
+                    break
+                await asyncio.sleep(0.01)
+            assert lines[-1] == WAITING
+            await asyncio.sleep(0.05)
+            assert made.model.requests == []
+        row = await made.ended(operation_id)
+        assert row.state == "done"
+        assert len(made.model.requests) == 1
+
+    scene(test)
+
+
+def test_a_half_made_draft_a_kill_left_is_tidied_and_never_shown(
+    tmp_path: Path,
+) -> None:
+    made = drafting(tmp_path)
+    half = making_folder(made.store, "killed")
+    half.mkdir(parents=True)
+    (half / "draft.json").write_text("{}")
+
+    async def test() -> None:
+        assert await made.listed() == ()
+        await made.drafted()
+        assert not half.exists()
+        assert [one.name for one in (made.store / DRAFTS_FOLDER).iterdir()] == [
+            "draft-0001"
+        ]
+
+    scene(test)
+
+
+def test_a_coding_job_s_draft_has_no_check_and_asks_no_model(tmp_path: Path) -> None:
+    made = drafting(tmp_path, limits=CODING_LIMITS)
+    form = JobForm(
+        name="Fix tests", brief="Fix the made-up tests.", every_minutes=60,
+        reply_place="mac", private=False, mode="auto",
+        repo="made-up/repo",
+    )  # fmt: skip
+
+    async def test() -> None:
+        made.reached[0] = CapsReached(micro_dollars=1, runs=None, half_spent=True)
+        result = await made.drafted(form)
+        assert (result["check_text"], result["strength"]) == (None, None)
+        assert made.model.requests == []
+
+    scene(test)
+
+
+def test_a_failed_drafter_call_says_the_model_did_not_answer(tmp_path: Path) -> None:
+    failure = Failure(kind="unavailable", effect="none", message="busy", source="m")
+    made = drafting(tmp_path, lambda request: ScriptedBreak((), failure))
+
+    async def test() -> None:
+        row = await made.ended(await made.started())
+        assert row.failure is not None
+        assert (row.failure.detail, row.failure.message) == (
+            {"reason": "local_model_down"},
+            NOT_ANSWERED.format("frontier"),
+        )
+        assert await made.listed() == ()
+
+    scene(test)
+
+
+def test_a_draft_a_kill_left_after_its_save_is_tidied_by_the_next(
+    tmp_path: Path,
+) -> None:
+    made = drafting(tmp_path)
+
+    async def test() -> None:
+        first = await made.drafted()
+        # The save wrote the file, and was killed before it took the draft away.
+        assert len(await made.listed()) == 1
+        in_force = (made.store / JOBS_FILE).read_text()
+        table = (
+            f'\n[[jobs]]\nid = "tidy-desk"\nevery_minutes = 30\n'
+            f'brief = "Tidy the made-up desk."\nchannel = "mac"\ncheck = "{CHECK}"\n'
+        )
+        (made.store / JOBS_FILE).write_text(in_force + table)
+        assert await made.listed() == ()
+        assert (made.store / DRAFTS_FOLDER / first["draft"]).is_dir()
+        second = await made.drafted(dataclasses.replace(TIDY, name="Other"), "r-2")
+        assert [one.name for one in (made.store / DRAFTS_FOLDER).iterdir()] == [
+            second["draft"]
+        ]
+
+    scene(test)

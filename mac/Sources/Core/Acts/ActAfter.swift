@@ -42,8 +42,18 @@ public enum ActOffer: Sendable, Hashable {
 
 /// The app's words for an act past its press.
 public enum ActWords {
-    /// No answer came, after the one repeat.
-    public static let notConfirmed: AppWords = "Not confirmed"
+    /// No answer came, after the one repeat, so the owner cannot tell
+    /// whether the service saved it.
+    public static let notConfirmed: AppWords =
+        "No answer came, so it is not known whether this was saved"
+    /// Why a control is off while the window reads saved history, as it
+    /// does while Lamplighter is not running.
+    public static let notRunning: AppWords =
+        "Lamplighter is not running, so this cannot be done from here."
+    /// The tooltip of a composer's round send button.
+    public static let sendTip: AppWords = "Send the message. Return does the same."
+    /// The tooltip of a composer's round stop button.
+    public static let stopTip: AppWords = "Stop the work going on now."
     /// A refusal the runner logged as a fault of the app's own.
     public static let didNotWork: AppWords = "This did not work"
     /// The effect of a refusal is not known.
@@ -78,7 +88,7 @@ public func actAfter(_ state: ActState, canTryAgain: Bool, proofNotPossible: Boo
             lead: ActWords.notConfirmed,
             offers: canTryAgain ? [.tryAgain, .seeWhatWasSaved] : [.seeWhatWasSaved])
     case .refused(let refusal):
-        return refused(refusal)
+        return refusedAfter(refusal)
     case .ended(let end):
         return ended(end)
     case .ready:
@@ -89,7 +99,9 @@ public func actAfter(_ state: ActState, canTryAgain: Bool, proofNotPossible: Boo
     }
 }
 
-private func refused(_ refusal: ActRefusal) -> ActAfter {
+/// The lines under a control whose act was refused. A refusal always has
+/// some: at least its message.
+func refusedAfter(_ refusal: ActRefusal) -> ActAfter {
     let message = refusal.refusal?.message
     let fault = refusal.isFault
     switch refusal.shows {

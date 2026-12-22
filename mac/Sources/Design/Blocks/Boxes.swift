@@ -7,27 +7,40 @@ import Words
 
 /// The service's own words about a run, never the model's: set apart by a
 /// rule at the left, with the controls the screen hands in under them.
-public struct Notice<Actions: View>: View {
-    let words: AppWords
+public struct Notice<Content: View, Actions: View>: View {
+    let words: Content
     let actions: Actions
+    @Environment(\.ground) private var ground
 
-    /// The notice and its controls.
-    public init(_ words: AppWords, @ViewBuilder actions: () -> Actions = { EmptyView() }) {
-        self.words = words
+    /// The notice of a view the screen hands in, such as the service's own
+    /// words, set in the notice's role, and its controls.
+    public init(
+        @ViewBuilder words: () -> Content, @ViewBuilder actions: () -> Actions = { EmptyView() }
+    ) {
+        self.words = words()
         self.actions = actions()
     }
 
     /// The notice.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Phrase(words, .notice)
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            words
             if Actions.self != EmptyView.self {
-                HStack(spacing: 8) { actions }
+                HStack(spacing: Space.related) { actions }
             }
         }
-        .padding(.vertical, 2)
-        .padding(.leading, 16)
-        .overlay(alignment: .leading) { Rectangle().fill(Palette.soft).frame(width: 2) }
+        .padding(.vertical, Space.inControl)
+        .padding(.leading, Space.inCard)
+        .overlay(alignment: .leading) {
+            Rectangle().fill(ground == .night ? Palette.nline : Palette.soft).frame(width: 2)
+        }
+    }
+}
+
+extension Notice where Content == Phrase {
+    /// The notice of words the app wrote, and its controls.
+    public init(_ words: AppWords, @ViewBuilder actions: () -> Actions = { EmptyView() }) {
+        self.init(words: { Phrase(words, .notice) }, actions: actions)
     }
 }
 
@@ -46,16 +59,16 @@ public struct OutsideBox<Header: View, Content: View>: View {
 
     /// The box.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.related) {
             header
             content
         }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 14)
+        .padding(.vertical, Space.blocks)
+        .padding(.horizontal, Space.inCard)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Radius.r10).fill(Palette.bg))
+        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.bg))
         .overlay(
-            RoundedRectangle(cornerRadius: Radius.r10)
+            RoundedRectangle(cornerRadius: Radius.control)
                 .strokeBorder(Palette.soft, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
     }
 }
@@ -78,11 +91,11 @@ public struct ExactBox<Content: View>: View {
 
     /// The box.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 4) { content }
-            .padding(.vertical, 12)
-            .padding(.horizontal, 14)
+        VStack(alignment: .leading, spacing: Space.inControl) { content }
+            .padding(.vertical, Space.blocks)
+            .padding(.horizontal, Space.inCard)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Radius.r10).fill(Palette.fill))
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.fill))
     }
 }
 
@@ -97,11 +110,11 @@ public struct CodeBox<Content: View>: View {
 
     /// The box.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 2) { content }
-            .padding(.vertical, 14)
-            .padding(.horizontal, 16)
+        VStack(alignment: .leading, spacing: Space.inControl) { content }
+            .padding(.vertical, Space.inCard)
+            .padding(.horizontal, Space.inCard)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Radius.r10).fill(Palette.fill))
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.fill))
     }
 }
 
@@ -111,7 +124,11 @@ public enum ChangeKind: Sendable, CaseIterable {
 }
 
 /// One line of a change: its sign, then the line, both in the mono
-/// typeface. The line is a view, so it can be a record's text.
+/// typeface. The line is a view, so it can be a record's text. A line the
+/// change adds stands on a green tint and one it removes on a red one, so
+/// lines one under another read as one band, and each keeps its sign, so
+/// the change reads without the colours too. Every page that shows a
+/// change draws it in this one look.
 public struct ChangeLine<Line: View>: View {
     let kind: ChangeKind
     let line: Line
@@ -131,6 +148,14 @@ public struct ChangeLine<Line: View>: View {
         }
     }
 
+    private var tint: Color {
+        switch kind {
+        case .added: Palette.addedBg
+        case .removed: Palette.failBg
+        case .kept, .hunk: .clear
+        }
+    }
+
     private var sign: String {
         switch kind {
         case .added: "+"
@@ -141,12 +166,14 @@ public struct ChangeLine<Line: View>: View {
 
     /// The sign in a narrow column, then the line.
     public var body: some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .top, spacing: Space.related) {
             Text(verbatim: sign).frame(width: 12, alignment: .leading)
             line.frame(maxWidth: .infinity, alignment: .leading)
         }
-        .textStyle(.mono(.size13, line: .line20))
+        .textStyle(.code)
         .foregroundStyle(colour)
+        .padding(.horizontal, Space.inControl)
+        .background(tint)
     }
 }
 
@@ -162,13 +189,13 @@ public struct UnseenMark: View {
     /// The mark.
     public var body: some View {
         Text(verbatim: name.text)
-            .textStyle(.mono(.size12, line: .line18))
+            .textStyle(.small.inMono)
             .foregroundStyle(Palette.amberInk)
             .fixedSize()
-            .padding(.horizontal, 6)
-            .background(RoundedRectangle(cornerRadius: Radius.r4).fill(Palette.amberBg))
-            .overlay(RoundedRectangle(cornerRadius: Radius.r4).strokeBorder(Palette.amber))
-            .padding(.horizontal, 4)
+            .padding(.horizontal, Space.related)
+            .background(RoundedRectangle(cornerRadius: Radius.small).fill(Palette.amberBg))
+            .overlay(RoundedRectangle(cornerRadius: Radius.small).strokeBorder(Palette.amber))
+            .padding(.horizontal, Space.inControl)
     }
 }
 
@@ -184,11 +211,11 @@ public struct SideBox<Content: View>: View {
 
     /// The box.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) { content }
-            .padding(.top, 20)
-            .padding(.horizontal, 22)
-            .padding(.bottom, 22)
+        VStack(alignment: .leading, spacing: Space.blocks) { content }
+            .padding(.top, Space.inCard)
+            .padding(.horizontal, Space.cards)
+            .padding(.bottom, Space.cards)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Radius.r16).fill(Palette.side))
+            .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.side))
     }
 }

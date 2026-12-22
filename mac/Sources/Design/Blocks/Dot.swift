@@ -3,6 +3,7 @@
 // reads the word, so the mark is left out of the accessibility tree.
 
 import SwiftUI
+import Words
 
 /// What a dot says.
 public enum DotKind: Sendable, CaseIterable {
@@ -43,23 +44,34 @@ public enum DotSize: CGFloat, Sendable, CaseIterable {
     case size12 = 12
 }
 
-/// One of the canvas's marks.
+/// One of the canvas's marks. Beside words that say the same, it is hidden
+/// from VoiceOver; a dot that stands alone is handed the words VoiceOver
+/// says for it, so its state is never colour alone.
 public struct Dot: View {
     let kind: DotKind
     let size: DotSize
+    let said: AppWords?
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColour
 
-    /// A mark of a kind, 8 points unless told.
-    public init(_ kind: DotKind, size: DotSize = .size8) {
+    /// A mark of a kind, 8 points unless told, and what VoiceOver says for
+    /// it when no words beside it say the same.
+    public init(_ kind: DotKind, size: DotSize = .size8, said: AppWords? = nil) {
         self.kind = kind
         self.size = size
+        self.said = said
     }
 
     /// The mark, with its halo drawn round it without taking room.
     public var body: some View {
-        mark
+        let drawn =
+            mark
             .frame(width: size.rawValue, height: size.rawValue)
             .background { halo }
-            .accessibilityHidden(true)
+        if let said {
+            drawn.accessibilityElement().accessibilityLabel(Text(verbatim: said.text))
+        } else {
+            drawn.accessibilityHidden(true)
+        }
     }
 
     /// A ring's line is 2 points, inside the mark's size, as the canvas
@@ -68,9 +80,17 @@ public struct Dot: View {
         switch kind {
         case .pass, .lamp, .lampHold: Circle().fill(Palette.teal)
         case .light: Circle().strokeBorder(Palette.teal, lineWidth: 2)
-        case .fail: RoundedRectangle(cornerRadius: Radius.r2).fill(Palette.fail)
+        case .fail: RoundedRectangle(cornerRadius: Radius.mark).fill(Palette.fail)
         case .unknown: Circle().strokeBorder(Palette.ink3, lineWidth: 2)
-        case .needs, .lampNeeds: Circle().fill(Palette.amber)
+        // With the Mac's Differentiate Without Color on, what needs the owner
+        // is a diamond, so it differs from a pass by shape as well.
+        case .needs, .lampNeeds:
+            if withoutColour {
+                RoundedRectangle(cornerRadius: Radius.mark).fill(Palette.amber)
+                    .rotationEffect(.degrees(45)).scaleEffect(0.8)
+            } else {
+                Circle().fill(Palette.amber)
+            }
         case .idle: Circle().fill(Palette.soft)
         case .work, .now: Circle().fill(Palette.ink)
         case .nightLight: Circle().strokeBorder(Palette.ntext2, lineWidth: 2)

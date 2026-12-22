@@ -11,7 +11,10 @@
 // goes back on skills (`skills`) and starts a chat (`sessions`); writing a
 // new one only saves a skill. A suggestion's page reads, tries, promotes and
 // withdraws it, all calls of `improvement`. The start "New skill" draws the
-// home page's centre and starts a chat, so it needs `sessions`.
+// home page's centre and starts a chat, so it needs `sessions`. In a chat,
+// the list over the composer reads the skills, the body on a question's
+// card shows a skill to save, and the links and the control by that card
+// open skills' pages and put a suggestion in use: each needs `skills`.
 
 /// The skills and improvement area's lines.
 public enum SkillsRoutes {
@@ -36,7 +39,38 @@ public enum SkillsRoutes {
             route: .experiments, screens: ["Experiments"], needs: ["link", "watch", "experiments"]),
     ]
     /// Its part lines.
-    public static let parts: [PartLine] = [newSkillStart]
+    public static let parts: [PartLine] = [
+        newSkillStart, pickList, picked, homePickList, homePicked, cardBodyPart, byTheCard,
+    ]
+
+    /// The list of skills over a chat's composer, opened by "/".
+    public static let pickList = PartLine(
+        into: .chat, kind: .chatComposerList, screens: ["ChatSkillPick"], needs: "skills")
+
+    /// The same list over the home page's composer, so a chat's first
+    /// message can go with a skill too.
+    public static let homePickList = PartLine(
+        into: .home, kind: .homeComposerList, screens: [], needs: "skills")
+
+    /// In the home page's composer, the skill picked for the first message.
+    public static let homePicked = PartLine(
+        into: .home, kind: .homeComposer, screens: [], needs: "skills")
+
+    /// In the composer, the skill picked for the next message.
+    public static let picked = PartLine(
+        into: .chat, kind: .chatComposer, screens: [], needs: "skills")
+
+    /// A skill's text on the card of the question that saves it. A screen is
+    /// named by one line, so this line names the chat that makes a skill,
+    /// "SkillNew", for the body and the links by the card.
+    public static let cardBodyPart = PartLine(
+        into: .chat, kind: .cardBody, screens: ["SkillNew"], needs: "skills")
+
+    /// By that card: "Write it yourself", "All skills" and "Put it in use
+    /// now, without a trial", which the scripted link's "SkillUnmeasured"
+    /// presses.
+    public static let byTheCard = PartLine(
+        into: .chat, kind: .chatItem, screens: ["SkillUnmeasured"], needs: "skills")
 
     /// The start "New skill", drawn in the home page's centre while chosen.
     /// The canvas draws the chat after its first message, not the start, so

@@ -49,6 +49,8 @@ public enum PartKind: String, Sendable, Hashable, CaseIterable {
     /// of what needs the owner, the quiet line of what did not go to plan,
     /// the local model's line, and a start of a chat of its own kind.
     case homeComposer, homeFolders, homeAttention, homeQuiet, homeLocalModel, homeStart
+    /// On the home screen, the list that opens over its composer.
+    case homeComposerList
     /// On the home screen, in place of its centre while a start of another
     /// kind is chosen: the start's own title, composer or form, and links.
     /// Each such part draws itself only while its own start is chosen.
@@ -61,6 +63,13 @@ public enum PartKind: String, Sendable, Hashable, CaseIterable {
     case sideChats, sideFolders, sideChatsHeading
     /// The body of an ask card for a field a question carries.
     case cardBody
+    /// In a chat: its header's menu, its side panel, the line above its
+    /// composer, the list that opens over its composer, a control in its
+    /// composer, a control under a message of the owner's, an item of its
+    /// timeline another area draws, a band over its rows, the note beside
+    /// its title, and a part of a run's details panel.
+    case chatMenu, chatPanel, chatAboveComposer, chatComposerList, chatComposer
+    case chatRowControl, chatItem, chatBand, chatHeadNote, chatDetails
 }
 
 extension PartKind {

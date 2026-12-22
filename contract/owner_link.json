@@ -1282,6 +1282,36 @@
     ]
    ]
   },
+  "WritingSignal": {
+   "doc": "The model is writing a reply in a session's run, as it writes it. Nothing of it is saved: once the run's steps or its reply item are saved, they take its place. A client that does not know it shows the reply when it is saved.",
+   "fields": [
+    [
+     "kind",
+     "string",
+     "`writing`."
+    ],
+    [
+     "session",
+     "SessionId",
+     "The session."
+    ],
+    [
+     "run",
+     "RunId",
+     "The run."
+    ],
+    [
+     "step",
+     "int",
+     "The model call, counted as a step item's `step` is. A client shows the text only while the run has no step item of this call or a later one, and no reply item."
+    ],
+    [
+     "text",
+     "MarkedText",
+     "All the model has written in this call so far, cut like any long text. Empty while it has written nothing, as while it thinks. Each signal carries the whole text, so a client replaces what it holds."
+    ]
+   ]
+  },
   "OperationSignal": {
    "doc": "A long piece of work moved on or ended.",
    "fields": [
@@ -1503,7 +1533,7 @@
     [
      "read_outside",
      "bool",
-     "Whether it has read outside text. From then on every outward action asks."
+     "Whether it has read outside text. From then on every outward action asks, but for a web page read in Auto."
     ],
     [
      "mode",
@@ -1541,6 +1571,11 @@
      "When its newest event was saved."
     ],
     [
+     "newest_pos",
+     "Pos?",
+     "The place in the event log of its newest event. The owner's own acts on it, such as a name, do not move it. Null while its first message waits. `session.delete` takes it as `expect`."
+    ],
+    [
      "state",
      "SessionState",
      "What it is doing now."
@@ -1554,6 +1589,11 @@
      "question",
      "QuestionId?",
      "Its open question, when it has one."
+    ],
+    [
+     "held",
+     "HeldWork?",
+     "When its run waits because all work is kept on this Mac: what the run wants that would leave this Mac, and since when. Null otherwise. Its state stays `working`."
     ]
    ]
   },
@@ -2019,6 +2059,36 @@
      "skill",
      "SkillName?",
      "The skill the owner picked for it."
+    ],
+    [
+     "images",
+     "[MessageImage]?",
+     "Its images, in order. Left out when it has none."
+    ]
+   ]
+  },
+  "MessageImage": {
+   "doc": "An image of a message, as the model is shown it: shrunk only when it was too large, and with nothing in the file but the picture.",
+   "fields": [
+    [
+     "blob",
+     "BlobRef",
+     "The image's file. `record.blob` reads it."
+    ],
+    [
+     "media_type",
+     "string",
+     "`image/png` or `image/jpeg`."
+    ],
+    [
+     "width",
+     "int",
+     "In pixels."
+    ],
+    [
+     "height",
+     "int",
+     "In pixels."
     ]
    ]
   },
@@ -2153,7 +2223,12 @@
     [
      "text",
      "MarkedText",
-     "The text. A reply has the source `model`; a notice has `harness`."
+     "The text. A reply has the source `model`; a notice has `harness`. It never holds the footer."
+    ],
+    [
+     "footer",
+     "MarkedText?",
+     "The harness's lines under a reply, as the terminal and the phone show them: its check, what it changed, and how to undo it. Its source is `harness`. A client that draws these from the run record leaves it out."
     ],
     [
      "held",
@@ -2228,12 +2303,22 @@
     [
      "summary",
      "MarkedText",
-     "The question as the harness wrote it."
+     "The question as the harness wrote it, for a chat that has only text: its first line, then each argument on a line of its own. A client that draws the arguments itself titles the question from `label` and `target`."
     ],
     [
      "tool",
      "string",
      "The tool."
+    ],
+    [
+     "label",
+     "string?",
+     "A fixed name for what the call would do, the same names a step has. Example: `wrote_file`, `ran_command`. A client that does not know it, or gets null from a service older than this field, shows `tool`."
+    ],
+    [
+     "target",
+     "MarkedText?",
+     "What the call would touch, as the rules read it: a path, a command, an address. Its source is `model`. Null when the call names nothing in particular, and for a question asked before the service saved it."
     ],
     [
      "action_class",
@@ -2566,6 +2651,16 @@
      "True when it is put right by a second action, not by restoring files."
     ],
     [
+     "makes_up_by",
+     "MarkedText?",
+     "When `makes_up` and it will be undone: the call the owner's yes allows, as its server, its tool and its arguments. The arguments hold values read from the server, so it is outside text."
+    ],
+    [
+     "makes_up_note",
+     "MarkedText?",
+     "The owner's note on that call, from the connector's undo rule, when it has one."
+    ],
+    [
      "unsure",
      "bool",
      "True when the state before it is not known for sure."
@@ -2618,12 +2713,12 @@
     [
      "what",
      "string",
-     "`session`, `job`, `fact` or `skill`."
+     "`session`, `job`, `occurrence`, `fact` or `skill`. An `occurrence` is a time a job was due and did not run: its state is `skipped` or `refused`, and the words are in its job's name."
     ],
     [
      "id",
      "string",
-     "The id of the thing found."
+     "The id of the thing found. For an `occurrence`, its `OccurrenceKey`."
     ],
     [
      "item",
@@ -2633,12 +2728,12 @@
     [
      "line",
      "MarkedText",
-     "The words in their surroundings."
+     "The words in their surroundings. For an `occurrence`, its job's name and why it did not run, in the harness's words."
     ],
     [
      "at",
      "Time?",
-     "When it was saved."
+     "When it was saved. For an `occurrence`, when it was due."
     ],
     [
      "private",
@@ -2848,7 +2943,7 @@
     [
      "reason",
      "string?",
-     "Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`, `nothing_new`, `check_missing`, `local_model_down`, `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped."
+     "Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`, `nothing_new`, `check_missing`, `no_config`, `local_model_down`, `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped."
     ],
     [
      "late",
@@ -4291,6 +4386,11 @@
      "Its name in the settings."
     ],
     [
+     "label",
+     "string?",
+     "The plain name the settings file gives it to show, such as Qwen4 35B, if any."
+    ],
+    [
      "on_this_mac",
      "bool",
      "Whether it runs on this Mac."
@@ -4319,6 +4419,11 @@
      "key_set",
      "bool?",
      "For a paid model, whether its key is in the Keychain."
+    ],
+    [
+     "images",
+     "bool?",
+     "Whether it sees images."
     ]
    ]
   },
@@ -4578,7 +4683,7 @@
     [
      "name",
      "string",
-     "Its name in the Keychain: `anthropic`, `telegram`, `heartbeat` or `github_git`."
+     "Its name in the Keychain, such as `telegram`. The key of a model provider is under its name: `anthropic`, `openai` or `openrouter`."
     ],
     [
      "set",
@@ -4969,6 +5074,16 @@
      "cost",
      "Money?",
      "What asking cost. Null with no price."
+    ],
+    [
+     "first_reply",
+     "MarkedText?",
+     "What it wrote the first time. Null when no reply was saved for the call, as for a call stopped part way."
+    ],
+    [
+     "first_calls",
+     "[string]?",
+     "The tools it asked for the first time. Null when no reply was saved."
     ]
    ]
   },
@@ -5052,6 +5167,7 @@
     "collection": "CollectionSignal",
     "queue": "QueueSignal",
     "waiting": "WaitingSignal",
+    "writing": "WritingSignal",
     "operation": "OperationSignal",
     "dropped": "DroppedSignal"
    }
@@ -5097,6 +5213,13 @@
    "doc": "Every session as records, whichever channel began it. Send a message, stop a run, answer a question by naming it.",
    "after": [
     "watch"
+   ]
+  },
+  "images": {
+   "doc": "Images in messages. Add one, then name it as you send.",
+   "after": [
+    "sessions",
+    "run_record"
    ]
   },
   "run_record": {
@@ -5379,6 +5502,10 @@
    "kind": "too_large",
    "doc": "The request or its answer passes a limit given in `link.hello`. Ask for a smaller page.",
    "any_call": true
+  },
+  "bad_image": {
+   "kind": "invalid_input",
+   "doc": "The image cannot be opened: it is damaged, of a kind that is not taken, or too large. `message` says which."
   },
   "private_stays": {
    "kind": "denied",
@@ -5909,6 +6036,11 @@
      "skill",
      "SkillName?",
      "A skill the owner picked for this message."
+    ],
+    [
+     "images",
+     "[string]?",
+     "The ids of the images to send with it, in order, each as `image.add` gave it in `image.blob.id`."
     ]
    ],
    "result": [
@@ -5954,6 +6086,11 @@
      "skill",
      "SkillName?",
      "A skill the owner picked for this message."
+    ],
+    [
+     "images",
+     "[string]?",
+     "The ids of the images to send with it, in order, each as `image.add` gave it in `image.blob.id`."
     ]
    ],
    "result": [
@@ -5974,6 +6111,48 @@
     "local_model_down",
     "cap_reached",
     "session_gone"
+   ]
+  },
+  "image.add": {
+   "kind": "read",
+   "needs": "images",
+   "doc": "Add an image, in pieces small enough for one line each. The last piece opens it and makes the picture the model will see. Nothing else is changed: the image is part of a chat only once a message names it. An image not sent within an hour may have to be added again.",
+   "params": [
+    [
+     "upload",
+     "string",
+     "An id the client makes for this image, the same for each of its pieces."
+    ],
+    [
+     "size",
+     "int",
+     "The size of the whole file, in bytes."
+    ],
+    [
+     "offset",
+     "int",
+     "Where this piece starts, in bytes. The pieces are sent in order, and one at 0 starts the image over."
+    ],
+    [
+     "base64",
+     "string",
+     "The piece."
+    ]
+   ],
+   "result": [
+    [
+     "received",
+     "int",
+     "How many bytes of it are here now."
+    ],
+    [
+     "image",
+     "MessageImage?",
+     "The image, once every piece is here."
+    ]
+   ],
+   "reasons": [
+    "bad_image"
    ]
   },
   "session.stop": {
@@ -6188,7 +6367,7 @@
     [
      "expect",
      "Pos",
-     "The session's newest place as the owner saw it. A session that has moved on since is not deleted."
+     "The session's `newest_pos` as the owner saw it. A session that has moved on since is not deleted."
     ]
    ],
    "result": [
@@ -6473,6 +6652,11 @@
      "Undo this run. Left out with the rest: the newest run."
     ],
     [
+     "run_number",
+     "int?",
+     "Or: undo the run at this place among the session's runs, counted from 1, as a reply's footer names it. Given with `run`, the call is refused with `bad_request`."
+    ],
+    [
      "and_later",
      "bool?",
      "Also every run after it."
@@ -6608,7 +6792,7 @@
   "search.find": {
    "kind": "read",
    "needs": "manage_sessions",
-   "doc": "Search the saved record on this Mac: chats, jobs, facts and skills. Nothing about a search leaves the Mac or is saved.",
+   "doc": "Search the saved record on this Mac: chats, jobs, the times a job did not run, facts and skills. Nothing about a search leaves the Mac or is saved.",
    "params": [
     [
      "words",

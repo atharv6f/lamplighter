@@ -16,7 +16,7 @@ type SplitName = Literal["dev", "held_out", "guard"]
 type Side = Literal["baseline", "candidate"]
 # A loose run set has no side.
 type RunSetSide = Literal["baseline", "candidate", ""]
-type BakeoffStage = Literal["rule", "candidate", "soak", "choice"]
+type BakeoffStage = Literal["rule", "candidate", "soak", "choice", "comparison"]
 type Expected = Literal["wrong", "right"]
 type Answer = Literal["right", "wrong"]
 
@@ -120,7 +120,11 @@ class BakeoffBody:
     measures in `criteria`. A `soak` row holds `stays_up` in `criteria`,
     as an object with at least `passed`, true or false. A `choice` row is
     `chosen` with the winner's server, model and weights, or not chosen
-    with those empty, and says `why`.
+    with those empty, and says `why`. A `comparison` row names a model
+    tried against the model in use, both measured under its rule row: it
+    names the tried model as a candidate row does, and holds in `criteria`
+    the model in use's `against` (its `server`, `model` and
+    `weights_sha256`) and the rule's `verdict`.
     """
 
     stage: BakeoffStage
@@ -169,6 +173,11 @@ class PlantedBody:
     passed: int
 
 
+# The version of an audit row: 2 added whether the run was of the sample,
+# and its reasons for a second look.
+AUDIT_ROW_VERSION = 2
+
+
 @dataclass(frozen=True, slots=True)
 class AuditBody:
     """Your label of one run that its check passed: was the run right or wrong?
@@ -176,7 +185,14 @@ class AuditBody:
     `week` is the ISO week the label was given in, such as `2026-W48`. The
     check is the one whose verdict passed the run. `packet` is the path,
     below the store, of the text you were shown, and `packet_hash` its
-    SHA-256, so the ledger holds no text of a message.
+    SHA-256, so the ledger holds no text of a message. `sampled` says the
+    run was in the week's sample when you labelled it: only those labels
+    count in a rate, as the sample is what makes a rate fair. A label you
+    gave a run from its own page is kept and shown, and counts in none.
+    `second_look` holds the reasons the run was saved as worth a second
+    look, which the audit measures. A row written before either field has
+    them at their defaults: every label was of the sample, and no run had
+    a reason.
     """
 
     week: str
@@ -188,6 +204,8 @@ class AuditBody:
     answer: Answer
     packet: str
     packet_hash: str
+    sampled: bool = True
+    second_look: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -302,7 +320,7 @@ class AuditRow:
     config_ids: tuple[str, ...]
     code_revision: str
     body: AuditBody
-    v: int = 1
+    v: int = AUDIT_ROW_VERSION
 
 
 type LedgerRow = (

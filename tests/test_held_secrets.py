@@ -1,6 +1,7 @@
 """The service's secrets are held, so a new one is taken up where it is read."""
 
 import asyncio
+import dataclasses
 from collections.abc import Callable
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from lamplighter.adapters.heartbeat_ping import PING_NAME
 from lamplighter.app import main as main_module
 from lamplighter.app.config import load_config
 from lamplighter.app.main import service_parts
+from lamplighter.app.model_keys import held_keys
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.service import ServiceParts
 from lamplighter.ports import Secret
@@ -32,7 +34,7 @@ def _built(folder: Path, key: Secret | None) -> tuple[ServiceParts, list[str]]:
     parts = service_parts(
         config,
         place_of(config),
-        key,
+        held_keys(key),
         secrets,
         None,
         None,
@@ -47,28 +49,50 @@ def _built(folder: Path, key: Secret | None) -> tuple[ServiceParts, list[str]]:
     return parts, hosted
 
 
-def _hosted_built(parts: ServiceParts, hosted: list[str]) -> bool:
-    # The settings as written, whose hosted models call the Anthropic API.
-    models = parts.models(load_config(SETTINGS))
-    found = all(name in models.clients for name in hosted)
-
-    async def close() -> None:
-        await models.close()
-
-    asyncio.run(close())
-    return found
-
-
-def test_a_key_put_in_its_holder_is_used_at_the_next_build(tmp_path: Path) -> None:
+def test_models_built_with_no_key_are_there_once_it_is_put(tmp_path: Path) -> None:
     parts, hosted = _built(tmp_path, None)
-    assert not _hosted_built(parts, hosted)
-    parts.held.key.put(MADE_UP_KEY)
-    assert _hosted_built(parts, hosted)
+    models = parts.models(load_config(SETTINGS))
+    assert not set(hosted) & set(models.clients)
+    assert len(models.clients) == len(list(models.clients)) == len(models.health)
+    parts.held.keys["anthropic"].put(MADE_UP_KEY)
+    assert set(hosted) <= set(models.clients)
+    asyncio.run(_closed(models))
+
+
+def test_a_key_taken_out_strikes_its_models_and_breaks_no_run(tmp_path: Path) -> None:
+    parts, hosted = _built(tmp_path, MADE_UP_KEY)
+    models = parts.models(load_config(SETTINGS))
+    assert set(hosted) <= set(models.clients)
+    parts.held.keys["anthropic"].put(None)
+    assert not set(hosted) & set(models.clients)
+    # A run that chose one just before still finds its client.
+    assert models.clients[hosted[0]].profile.adapter == "anthropic"
+    assert "a model of no settings" not in models.clients
+    asyncio.run(_closed(models))
+
+
+def test_each_provider_has_a_key_of_its_own(tmp_path: Path) -> None:
+    parts, _ = _built(tmp_path, MADE_UP_KEY)
+    settings = load_config(SETTINGS)
+    here = [entry for entry in settings.models if entry.local is not None]
+    [paid] = [entry for entry in settings.models if entry.local is None]
+    profile = dataclasses.replace(paid.profile, adapter="openai", cache_hints=0)
+    other = dataclasses.replace(paid, name="other", profile=profile)
+    models = parts.models(dataclasses.replace(settings, models=(*here, paid, other)))
+    assert paid.name in models.clients
+    assert "other" not in models.clients
+    parts.held.keys["openai"].put(Secret("openai", "made-up-key-0003"))
+    assert models.clients["other"].profile.adapter == "openai"
+    assert "other" in models.clients
+    parts.held.keys["anthropic"].put(None)
+    assert paid.name not in models.clients
+    assert "other" in models.clients
+    asyncio.run(_closed(models))
 
 
 def test_the_service_holds_what_it_was_built_with(tmp_path: Path) -> None:
     parts, _ = _built(tmp_path, MADE_UP_KEY)
-    assert parts.held.key.get() == MADE_UP_KEY
+    assert parts.held.keys["anthropic"].get() == MADE_UP_KEY
     assert parts.held.bot_token.get() is None
     assert parts.held.ping_url.get() is None
     assert parts.redaction is NO_SECRETS
@@ -96,7 +120,7 @@ def test_the_models_and_the_ping_read_the_held_secrets_at_each_use(
     parts = service_parts(
         config,
         place_of(config),
-        MADE_UP_KEY,
+        held_keys(MADE_UP_KEY),
         FakeSecrets({}),
         None,
         MADE_UP_PING,
@@ -108,7 +132,7 @@ def test_the_models_and_the_ping_read_the_held_secrets_at_each_use(
     assert keys and urls
     new_key = Secret("anthropic", "made-up-new-key-0001")
     new_url = Secret(PING_NAME, "https://hc-ping.com/made-up-new-ping-url-0002")
-    parts.held.key.put(new_key)
+    parts.held.keys["anthropic"].put(new_key)
     parts.held.ping_url.put(new_url)
     assert all(key() is new_key for key in keys)
     assert [url() for url in urls] == [new_url]

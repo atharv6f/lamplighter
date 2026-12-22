@@ -7,7 +7,7 @@ import Foundation
 import LinkRecords
 import Words
 
-/// The words of one question's card, and the order of its answers.
+/// The words of one question's card.
 public struct AskWords: Sendable, Equatable {
     /// The sentence under the box: what kind of act it is, why one press is
     /// enough or why the stronger confirmation is needed, and when it closes.
@@ -16,9 +16,6 @@ public struct AskWords: Sendable, Equatable {
     public let yes: AppWords
     /// The no.
     public let no: AppWords
-    /// Whether the yes is drawn before the no: on a `press` card it is, on a
-    /// `strong` card the no comes first.
-    public let yesFirst: Bool
 }
 
 /// The words for the question's card, with its closing time in the zone given.
@@ -35,7 +32,7 @@ public func askWords(for question: Question, in zone: DrawingZone) -> AskWords {
             [whatItIs(question, kind: kind), middle, closes].filter { !$0.text.isEmpty },
             separator: " "),
         yes: strong ? answers.yes + ", with Touch ID" : answers.yes,
-        no: answers.no, yesFirst: !strong)
+        no: answers.no)
 }
 
 /// What a question asks to do, as far as its words go. A field a part is
@@ -119,7 +116,7 @@ private func strongWords(_ question: Question, kind: AskKind) -> AppWords {
         default: return "This outlasts this chat, " + needs
         }
     case .addsPower?:
-        return "This lets Lamplighter do more than it could, " + needs
+        return ChallengeWords.addsPower + needs
     default:
         return "This yes needs the stronger confirmation."
     }
@@ -163,8 +160,8 @@ public enum QuestionWords {
     /// Beside an argument that is cut.
     public static let restNotShown: AppWords = "The rest is not shown yet"
     /// The line the Mac's prompt shows for a strong yes when the summary is
-    /// not Lamplighter's own words.
-    public static let promptReason: AppWords = "Lamplighter asks you to confirm an action."
+    /// not Lamplighter's own words. macOS puts it after "<app> is trying to".
+    public static let promptReason: AppWords = "Confirm an action"
     /// The control for the answer `unexpected`.
     public static let notExpected: AppWords = "I did not expect this"
 

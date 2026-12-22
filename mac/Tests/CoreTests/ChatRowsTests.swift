@@ -30,12 +30,15 @@ func messageJSON(
         """#
 }
 
-func replyJSON(_ id: String, run: String = "r1", kind: String = "reply") -> String {
-    #"""
-    {"kind": "reply", "id": "\#(id)", "run": "\#(run)", "at": "2026-12-09T22:16:04Z",
-     "reply_kind": "\#(kind)", "text": \#(madeUpWords("made-up reply", source: "model")),
-     "held": false, "maybe_repeat": false}
-    """#
+func replyJSON(_ id: String, run: String = "r1", kind: String = "reply", outId: String? = nil)
+    -> String
+{
+    let outField = outId.map { #""\#($0)""# } ?? "null"
+    return #"""
+        {"kind": "reply", "id": "\#(id)", "run": "\#(run)", "at": "2026-12-09T22:16:04Z",
+         "reply_kind": "\#(kind)", "text": \#(madeUpWords("made-up reply", source: "model")),
+         "held": false, "out_id": \#(outField), "maybe_repeat": false}
+        """#
 }
 
 func stepJSON(
@@ -133,6 +136,53 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     #expect(line.canUndo)
 }
 
+@MainActor @Test func aRunWhoseChangesWereUndoneSaysSoAndOffersNoUndo() throws {
+    let undone = #"""
+        "state": "ended", "reason": "done", "differs": false, "changes": 2, "can_undo": false,
+        "verdict": null
+        """#
+    let store = try chatStore(
+        session: sessionJSON(),
+        items: [
+            messageJSON("m1", "Write two made-up notes"),
+            stepJSON(
+                "t1", step: 1, label: "wrote_file", state: "undone",
+                actionClass: "reversible_write"),
+            stepJSON("t2", step: 1, label: "wrote_file", actionClass: "reversible_write"),
+            replyJSON("y1"),
+        ],
+        runs: [runJSON(fields: undone)])
+    let line = try #require(runLineOf(shownRows(store)))
+    // The ledger's count still says what the run did; the steps an undo
+    // put back say how much of it is gone.
+    #expect(line.facts.map(\.words) == ["2 files written", "1 of 2 undone"])
+    #expect(!line.canUndo)
+}
+
+@MainActor @Test func theRunsLineCopiesTheRunsLastReplyAndNeverANotice() throws {
+    let store = try chatStore(
+        session: sessionJSON(run: "r3"),
+        items: [
+            messageJSON("m1", "First made-up ask", run: "r1"),
+            replyJSON("y1", run: "r1"),
+            messageJSON("m2", "Second made-up ask", run: "r2"),
+            replyJSON("y2", run: "r2"),
+            replyJSON("y3", run: "r2"),
+            replyJSON("n1", run: "r2", kind: "notice"),
+            messageJSON("m3", "Third made-up ask, with no reply", run: "r3"),
+        ],
+        runs: [
+            runJSON("r1", fields: endedDone), runJSON("r2", fields: endedDone),
+            runJSON("r3", fields: endedDone),
+        ])
+    let lines = shownRows(store).compactMap { row -> RunLine? in
+        if case .runLine(let line) = row { return line }
+        return nil
+    }
+    // The third run gave no reply, so its line copies none of the second's.
+    #expect(lines.map { $0.reply?.id.rawValue } == ["y1", "y3", nil])
+}
+
 @MainActor @Test func aRunAtWorkListsItsModelCallsAndTheOneAtWork() throws {
     let store = try chatStore(
         session: sessionJSON(state: "working"),
@@ -190,9 +240,13 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     guard case .notice(let notice) = rows[2] else { return }
     #expect(notice.ending == .stopped(RunId(rawValue: "r1"), undo: 14))
     #expect(runLineOf(rows)?.verdict == "Stopped, not checked")
+    // Its choices offer the undo, so the run's line does not offer it again.
+    #expect(runLineOf(rows)?.canUndo == false)
     let left = shownRows(store, leftAlone: [RunId(rawValue: "r1")])
     guard case .notice(let leftNotice) = left[2] else { return }
     #expect(leftNotice.ending == nil)
+    // Once the choices are gone, the line offers it.
+    #expect(runLineOf(left)?.canUndo == true)
     let working = try chatStore(
         session: sessionJSON(state: "working"), items: items, runs: [stopped])
     guard case .notice(let workingNotice) = shownRows(working)[2] else { return }
@@ -296,4 +350,95 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
         ], runs: [runJSON(fields: endedDone)])
     let rows = shownRows(store)
     #expect(rows.map(\.id) == ["message:m1", "asked:t1", "reply:y1", "run:r1"])
+}
+
+@MainActor @Test func aReviewsFirstMessageIsHandedOnAndTheOwnersLaterOnesAreNot() throws {
+    let review = sessionJSON().replacingOccurrences(
+        of: #""session_kind": "chat""#, with: #""session_kind": "review""#)
+    let items = [
+        messageJSON("m1", "[Review pull request #42 of made-up-repo.]"),
+        replyJSON("y1"),
+        messageJSON("m2", "Draft the comments"),
+    ]
+    let rows = shownRows(
+        try chatStore(session: review, items: items, runs: [runJSON(fields: endedDone)]))
+    #expect(rows.map(\.id).prefix(2) == ["item:m1", "reply:y1"])
+    #expect(rows.map(\.id).contains("message:m2"))
+    // In a chat that is not a review, the first message is the owner's.
+    let chat = shownRows(
+        try chatStore(session: sessionJSON(), items: items, runs: [runJSON(fields: endedDone)]))
+    #expect(chat.map(\.id).first == "message:m1")
+}
+
+@MainActor @Test func onlyWhatTheServiceSentCarriesItsOutboxRow() throws {
+    let stopped = #"""
+        "state": "ended", "reason": "cancelled", "differs": false, "changes": 0,
+        "can_undo": false, "detail": \#(madeUpWords("Stopped at your ask.", source: "harness"))
+        """#
+    let store = try chatStore(
+        session: sessionJSON(),
+        items: [
+            messageJSON("i1", "made-up ask"), replyJSON("i2", outId: "out-made-up-1"),
+            replyJSON("i3", kind: "notice", outId: "out-made-up-2"), replyJSON("i4", run: "r2"),
+        ],
+        runs: [runJSON(fields: endedDone), runJSON("r2", fields: stopped)])
+    let rows = shownRows(store)
+    let sent = rows.compactMap { row in row.outId.map { (row.id, $0.rawValue) } }
+    #expect(sent.map(\.0) == ["reply:i2", "notice:i3"])
+    #expect(sent.map(\.1) == ["out-made-up-1", "out-made-up-2"])
+    #expect(rows.contains { if case .notice = $0 { $0.id == "notice:ended:r2" } else { false } })
+}
+
+@MainActor @Test func anEndedQuestionsLineHasItsTitleWithoutItsArgumentLines() throws {
+    let question = #"""
+        {"kind": "question", "id": "q1", "session": "s1", "run": "r1", "step": "t1",
+         "at": "2026-12-09T22:15:10Z", "expires_at": "2026-12-09T22:45:10Z", "level": "press",
+         "accepts": [], "summary": {"text": "made_up_tool asks for your yes.\n  path: a.txt",
+         "source": "harness", "unseen": [{"start": 31, "end": 32, "name": "LINE FEED"}],
+         "cut": false}, "tool": "made_up_tool", "label": "used_tool", "action_class": "read",
+         "arguments": [{"name": "path", "value": \#(madeUpWords("a.txt", source: "model"))}],
+         "can_undo": false, "outward": false, "rule": "made-up",
+         "rule_reason": \#(madeUpWords("made-up rule")), "shown": "made-up", "asked_on": "mac",
+         "ending": "yes"}
+        """#
+    let store = try chatStore(
+        session: sessionJSON(), items: [messageJSON("m1", "Read a made-up file"), question],
+        runs: [runJSON(fields: endedDone)])
+    let asked = shownRows(store).compactMap { if case .asked(let row) = $0 { row } else { nil } }
+    #expect(
+        asked.map(\.title) == [.question(.harness(madeUpTitle("made_up_tool asks for your yes.")))])
+}
+
+private func madeUpTitle(_ text: String) -> MarkedText {
+    MarkedText(text: text, source: .harness, unseen: [], cut: false)
+}
+
+@MainActor @Test func anEndedQuestionsLineAsksInTheAppsWordsWithItsTarget() throws {
+    let question = #"""
+        {"kind": "question", "id": "q1", "session": "s1", "run": "r1", "step": "t1",
+         "at": "2026-12-09T22:15:10Z", "expires_at": "2026-12-09T22:45:10Z", "level": "press",
+         "accepts": [], "summary": \#(madeUpWords("write_file asks for your yes.")),
+         "tool": "write_file", "label": "wrote_file",
+         "target": \#(madeUpWords("made-up-note.txt", source: "model")),
+         "action_class": "reversible_write", "arguments": [], "can_undo": true,
+         "outward": false, "rule": "made-up", "rule_reason": \#(madeUpWords("made-up rule")),
+         "shown": "made-up", "asked_on": "mac", "ending": "yes"}
+        """#
+    let store = try chatStore(
+        session: sessionJSON(), items: [messageJSON("m1", "Write a made-up note"), question],
+        runs: [runJSON(fields: endedDone)])
+    let asked = shownRows(store).compactMap { if case .asked(let row) = $0 { row } else { nil } }
+    let target = MarkedText(text: "made-up-note.txt", source: .model, unseen: [], cut: false)
+    #expect(asked.map(\.title) == [.question(.asks("Save this file?", target: target))])
+}
+
+@MainActor @Test func aReviewThatChangedNothingSaysItOnce() throws {
+    let review = sessionJSON().replacingOccurrences(
+        of: #""session_kind": "chat""#, with: #""session_kind": "review""#)
+    let unchanged = endedDone.replacingOccurrences(of: #""changes": 9"#, with: #""changes": 0"#)
+    let items = [messageJSON("m1", "[Review pull request #42 of made-up-repo.]"), replyJSON("y1")]
+    let line = runLineOf(
+        shownRows(try chatStore(session: review, items: items, runs: [runJSON(fields: unchanged)])))
+    #expect(line?.verdict == "A review changes nothing")
+    #expect(line?.facts.isEmpty == true)
 }

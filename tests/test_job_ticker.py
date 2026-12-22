@@ -15,10 +15,10 @@ from lamplighter.adapters.in_memory import (
     InMemoryBlobStore,
     InMemoryEventLog,
     InMemoryInbox,
-    InMemoryJobLedger,
     InMemoryOutbox,
 )
 from lamplighter.app.chat import Connectors, run_spec
+from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.config_record import config_record
 from lamplighter.app.job_ticker import (
     JOBS_FILE,
@@ -30,7 +30,14 @@ from lamplighter.app.job_ticker import (
     job_settings,
     job_spec,
 )
-from lamplighter.core import CLAIMS_REF, MAX_REPAIRS, UPCASTERS, GrantedSet, WakePages
+from lamplighter.core import (
+    CLAIMS_REF,
+    MAX_REPAIRS,
+    UPCASTERS,
+    GrantedSet,
+    WakePages,
+    by_hand_row,
+)
 from lamplighter.ports import (
     JOBS_CHANNEL,
     USER_MESSAGE,
@@ -43,6 +50,7 @@ from lamplighter.ports import (
     HealthCheck,
     Inbound,
     JobLimits,
+    JobSkip,
     NewEvent,
     OccurrenceRow,
     Outbound,
@@ -53,12 +61,14 @@ from lamplighter.ports import (
     job_notice_out_id,
     job_workspace_id,
     out_id_for,
+    rehearsal_session_id,
 )
 from tests.fake_clock import FakeClock
 from tests.fake_telling import FakeTelling
 from tests.kill_kit import Killed
 from tests.run_history import History
 from tests.service_kit import service_config
+from tests.skipping_ledger import SkippingLedger
 from tests.stub_tools import StubTools
 from tests.test_coding_build import coded
 from tests.test_job_runs import row_of as job_row
@@ -129,13 +139,13 @@ class Jobs:
         self.folder = folder
         self.connectors = connectors or Connectors()
         self.clock = FakeClock()
-        self.ledger = InMemoryJobLedger()
+        self.ledger = SkippingLedger()
         self.inbox = InMemoryInbox(MOST)
         self.outbox = InMemoryOutbox(self.clock, MOST)
         self.log = InMemoryEventLog(UPCASTERS, MOST)
         self.health = Health(up)
         # What the config a private job would run on gives, by test.
-        self.local: dict[str, HealthCheck] | Failure = {"local": self.health}
+        self.local: dict[str, HealthCheck] | None | Failure = {"local": self.health}
         self.telling = FakeTelling()
         self.woken = 0
         # Each row a start asked to rehearse, and what the asking gives.
@@ -143,6 +153,8 @@ class Jobs:
         self.rehearsal: Failure | None = None
         # Every copy, as the workspace lists them, or its failure.
         self.copies: tuple[WorkspaceInfo, ...] | Failure = ()
+        # The limits the settings give now, which a test may change.
+        self.limits = LIMITS
         self.ticker = JobTicker(
             JobParts(
                 folder=folder,
@@ -151,7 +163,7 @@ class Jobs:
                 outbox=self.outbox,
                 log=self.log,
                 clock=self.clock,
-                limits=LIMITS,
+                limits=lambda: self.limits,
                 local_models=self.local_models,
                 tell=self.telling,
                 wake=self.wake,
@@ -168,7 +180,7 @@ class Jobs:
         self.rehearsed.append(row)
         return self.rehearsal
 
-    async def local_models(self) -> Mapping[str, HealthCheck] | Failure:
+    async def local_models(self) -> Mapping[str, HealthCheck] | None | Failure:
         return self.local
 
     @property
@@ -223,6 +235,34 @@ def test_a_due_job_is_claimed_and_its_brief_put_in_the_inbox(tmp_path: Path) -> 
     assert jobs.woken >= 2
     # The last good copy is the file that passed.
     assert (tmp_path / LAST_GOOD_FILE).read_text() == HEAD + EVERY
+
+
+def test_a_due_time_you_skipped_is_written_as_yours_and_puts_no_brief(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    # The clock starts at 07:35:12, so five minutes on, 07:40 is due.
+    jobs.ledger.skipped = (JobSkip("notes", "2026-11-26T07:40:00.000Z"),)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason, row.mode) == ("skipped", "you", None)
+    assert run(jobs.inbox.pending()) == ()
+
+
+def test_a_failure_reading_the_skips_ends_the_tick_and_writes_nothing(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    jobs.at(5)
+    failed = Failure(kind="fatal", effect="none", message="made up", source="test")
+    jobs.ledger.skipped = failed
+    assert run(jobs.ticker.tick()) == failed
+    assert jobs.rows() == ()
 
 
 def test_a_coding_job_s_brief_asks_for_the_job_s_copy(tmp_path: Path) -> None:
@@ -350,6 +390,57 @@ def test_a_private_job_with_the_local_model_down_is_refused_and_says_so(
     assert notice.text == (
         "Job diary, due 07:40: not run, because the local model is not answering."
     )
+
+
+def test_a_private_job_with_no_config_in_use_is_refused_and_says_so(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.local = None
+    jobs.write(HEAD + PRIVATE)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "no_config")
+    assert run(jobs.inbox.pending()) == ()
+    due = run(jobs.outbox.due())
+    assert not isinstance(due, Failure)
+    (notice,) = due
+    assert notice.out_id == job_notice_out_id(
+        row.session_id or "", row.key, "no_config"
+    )
+    assert notice.text == (
+        "Job diary, due 07:40: not run, because no config is in use:"
+        " type lamplighter config use at the Mac."
+    )
+
+
+def test_a_kill_after_the_no_config_notice_still_refuses_once_a_config_is_in_use(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.local = None
+    jobs.write(HEAD + PRIVATE)
+    started(jobs)
+    move = jobs.ledger.move
+
+    async def killed(*args: Any) -> None | Failure:
+        jobs.ledger.move = move  # type: ignore[method-assign]  # one kill only
+        raise Killed
+
+    jobs.ledger.move = killed  # type: ignore[method-assign]  # a kill
+    jobs.at(5)
+    with pytest.raises(Killed):
+        run(jobs.ticker.tick())
+    # A config was put in use while the service was down.
+    jobs.local = {"local": jobs.health}
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "no_config")
+    assert run(jobs.inbox.pending()) == ()
+    due = run(jobs.outbox.due())
+    assert not isinstance(due, Failure) and len(due) == 1
 
 
 def test_a_kill_after_the_not_run_notice_still_refuses_once_the_model_is_up(
@@ -546,6 +637,46 @@ def test_a_claim_keeps_the_hash_of_the_job_s_check_and_runs(tmp_path: Path) -> N
     assert not isinstance(pending, Failure) and len(pending) == 1
 
 
+def by_hand(jobs: Jobs) -> OccurrenceRow:
+    """Write the row of a run by hand of the notes now, as the press saves it."""
+    in_force = jobs.ticker.reading.in_force
+    assert in_force is not None
+    (job,) = in_force.jobs
+    hashes = check_hashes(jobs.folder, in_force, file_bytes)
+    row = by_hand_row(job, in_force, hashes, jobs.clock.now(), set())
+    assert run(jobs.ledger.record_tick((row,), {}, ())) is None
+    return row
+
+
+def test_a_run_by_hand_is_started_by_the_next_tick_as_a_scheduled_one(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    with_check(tmp_path, "notes-tidy")
+    jobs.write(HEAD + CHECKED)
+    started(jobs)
+    row = by_hand(jobs)
+    assert row.check_hash == hashlib.sha256(SCRIPT).hexdigest()
+    jobs.tick()
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure)
+    (entry,) = pending
+    assert (entry.inbound.native_id, entry.inbound.sent_at) == (row.key, row.due_at)
+
+
+def test_a_run_by_hand_whose_check_is_not_there_is_refused_as_a_scheduled_one(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + CHECKED)
+    started(jobs)
+    row = by_hand(jobs)
+    jobs.tick()
+    (found,) = (one for one in jobs.rows() if one.key == row.key)
+    assert (found.state, found.reason) == ("refused", "check_missing")
+    assert run(jobs.inbox.pending()) == ()
+
+
 @pytest.mark.parametrize(("text", "name"), [(CHECKED, "notes-tidy"), (WOKEN, "is-new")])
 def test_a_job_whose_check_is_not_there_is_refused_and_says_so(
     tmp_path: Path, text: str, name: str
@@ -683,6 +814,30 @@ def test_a_failing_file_is_told_once_and_the_last_good_stays_in_force(
     assert problems == ['jobs.toml: job "notes": every_minutes must divide 1440.']
     assert [row.job_id for row in jobs.rows()] == ["notes"]
     assert (tmp_path / LAST_GOOD_FILE).read_text() == HEAD + EVERY
+
+
+def test_a_file_naming_a_repository_not_yet_saved_loads_once_it_is_saved(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    garden = HEAD + EVERY + 'code = "garden"\n'
+    jobs.write(garden)
+    started(jobs)
+    assert jobs.told == [PROBLEM_NOTICE]
+    jobs.at(1)
+    jobs.tick()
+    assert jobs.told == [PROBLEM_NOTICE]
+    failing = jobs.ticker.reading
+    assert failing.in_force is None
+    coding = LIMITS.coding
+    assert coding is not None
+    saved = dataclasses.replace(coding, repos=(*coding.repos, "garden"))
+    jobs.limits = dataclasses.replace(LIMITS, coding=saved)
+    jobs.at(1)
+    jobs.tick()
+    in_force = jobs.ticker.reading.in_force
+    assert in_force is not None and [job.code for job in in_force.jobs] == ["garden"]
+    assert (tmp_path / LAST_GOOD_FILE).read_text() == garden
 
 
 def test_at_start_a_failing_file_gives_way_to_its_last_good_copy(
@@ -948,6 +1103,18 @@ def test_a_job_s_run_is_offered_no_sub_run(tmp_path: Path) -> None:
     assert (spec.sub_runs, spec.max_sub_runs, spec.site_names) == ((), 0, ())
 
 
+def test_a_job_s_held_call_lapses_when_its_time_to_catch_up_ends(
+    tmp_path: Path,
+) -> None:
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    # Due at 07:30, it may catch up for three hours.
+    row = job_row("catch_up_hours = 3")
+    spec = job_spec(config, row, tooling, tooling, "rev", False)
+    assert spec.hold_lapses_at == "2026-11-26T10:30:00.000Z"
+    assert run_spec(config, tooling, "rev", False).hold_lapses_at is None
+
+
 class OneTool(StubTools):
     """The stub tools with only their first entry listed, so a spec tells them apart."""
 
@@ -1100,3 +1267,23 @@ def test_a_job_that_wakes_on_page_changes_names_its_pages_in_order(
     # With the job's hash at the claim, so an edit is compared with no older run.
     assert spec.wake == WakePages(urls, row.job_hash)
     assert spec.config_id == plain.config_id
+
+
+def test_a_rehearsal_s_row_is_built_from_the_jobs_the_next_tick_takes(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD)
+    started(jobs)
+    key = f"notes@{jobs.clock.wall.strftime('%Y-%m-%dT%H:%M:%SZ')}#rehearsal"
+    assert jobs.ticker.rehearsal_row(key) is None
+    # A job saved since the last tick is rehearsed at once.
+    jobs.write(HEAD + EVERY)
+    row = jobs.ticker.rehearsal_row(key)
+    assert row is not None
+    assert (row.key, row.job_id) == (key, "notes")
+    assert row.session_id == rehearsal_session_id(key)
+    # Reading it told nothing and saved nothing: the ticker keeps its jobs.
+    assert jobs.ticker.reading.in_force is not None
+    assert jobs.ticker.reading.in_force.jobs == ()
+    assert jobs.rows() == ()

@@ -39,9 +39,22 @@ private func foot(_ list: MemoryList) -> MemoryListFoot? {
     #expect(page.held.first?.shown == Rev(rawValue: "rev-held"))
     #expect(
         page.held.first?.line
-            == "You did not say this. It came after outside text Lamplighter read on Tuesday. It is not used until you decide."
+            == "It came after outside text Lamplighter read on Tuesday, so it may come from that text and not from you. Keep it only if you know it is true. It is not used until you decide."
     )
     #expect(rows(page.list).map(\.id) == [MemoryId(rawValue: "m-flights")])
+}
+
+@Test func aFactHeldForWantOfAQuoteDoesNotSayTheOwnerDidNotSayIt() {
+    // The owner may well have said it: the service only found no quote of
+    // their words.
+    let held = memoryFact(
+        "m-cat", "My made-up cat is called Biscuit.", status: .quarantined, saidBy: "agent",
+        session: "ses-porto", made: memoryDaysAgo(4), rev: "rev-cat")
+    let page = state(memoryReads(memoryListRead([memoryPage([held])])))
+    #expect(
+        page.held.first?.line
+            == "Lamplighter put it forward on Tuesday without quoting your words, so it cannot tell whether you said it. Keep it if it is true. It is not used until you decide."
+    )
 }
 
 @Test func aRowSaysWhoSaidItWhenAndWhetherOnlyPrivateChatsSeeIt() {
@@ -190,6 +203,18 @@ private func foot(_ list: MemoryList) -> MemoryListFoot? {
 @Test func theDaysAreTheOwnersNotUTC() {
     // 23:30 UTC on the 11th is already the 12th in Tokyo.
     let lateUTC = Date(timeIntervalSince1970: 1_797_031_800)
-    #expect(MemoryDays.day(lateUTC, in: DrawingZone(ownerZone: "Asia/Tokyo")) == "12 December")
-    #expect(MemoryDays.day(lateUTC, in: DrawingZone(ownerZone: nil)) == "11 December")
+    #expect(
+        MemoryDays.day(lateUTC, in: DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC"))
+            == "12 December")
+    #expect(
+        MemoryDays.day(lateUTC, in: DrawingZone(ownerZone: nil, orThisMacs: "UTC")) == "11 December"
+    )
+}
+
+@Test func aMemoryControlShowsItsWorkingDotOnlyWhileItsActIsOnItsWay() {
+    #expect(memoryActIsOnItsWay(.sending))
+    // No answer came: the lines under the control say so, and it rests.
+    #expect(!memoryActIsOnItsWay(.notConfirmed))
+    #expect(!memoryActIsOnItsWay(.ready))
+    #expect(!memoryActIsOnItsWay(nil))
 }

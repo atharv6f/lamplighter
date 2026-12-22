@@ -92,7 +92,7 @@ from tests.sub_run_kit import (
     by_run,
 )
 from tests.test_run_turn import FailingLog, FailingOutbox
-from tests.test_service_worker import ASKING, AT_1, AT_2, AT_3, chat
+from tests.test_service_worker import ASKING, AT_1, AT_2, AT_3, SCREEN_CHANNEL, chat
 from tests.test_service_worker import Service as ChatService
 from tests.waiting_clock import JumpingClock
 from tests.workspace_kit import CODE_RULES, REPOS, code_request, ends_with_a_save
@@ -270,9 +270,9 @@ def test_a_private_copy_runs_on_the_private_ports(tmp_path: Path) -> None:
     )
 
     async def scenario() -> tuple[Event, ...]:
-        # A private session's messages stay on this Mac, so it is a terminal's.
+        # A private session's messages stay on this Mac, so its screen shows them.
         row = dataclasses.replace(
-            chat("n1", "sess-a", "terminal", AT_1), workspace=secret
+            chat("n1", "sess-a", SCREEN_CHANNEL, AT_1), workspace=secret
         )
         await made.say(row)
         await made.work_until(lambda: bool(made.screen.sent))
@@ -309,7 +309,7 @@ def test_a_private_chat_runs_its_copy_on_the_private_ports(tmp_path: Path) -> No
     async def scenario() -> None:
         # The copy is not private, but the chat is.
         row = dataclasses.replace(
-            chat("n1", "sess-a", "terminal", AT_1), workspace=ASK, private=True
+            chat("n1", "sess-a", SCREEN_CHANNEL, AT_1), workspace=ASK, private=True
         )
         await made.say(row)
         await made.work_until(lambda: bool(made.screen.sent))

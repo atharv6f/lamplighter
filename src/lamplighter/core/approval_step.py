@@ -1,9 +1,10 @@
 """Decides each tool call before it runs, and carries out the moves of a question.
 
 The decision comes before a change is planned, so a change that asks
-saves no undo copy and no ledger row until you say yes. A standing call
-is planned before it is asked about too, and once more after your yes:
-its tool may refuse it at once, and then no question is put. The notice that
+saves no undo copy and no ledger row until you say yes. A standing call,
+and one its tool checks first, is planned before it is asked about too,
+and once more after your yes: its tool may refuse it at once, and then
+no question is put. The notice that
 closes a question goes into the outbox before the event that closes it,
 under the question's one closing id, so a kill between the two makes the
 same closing on the next pass and the outbox keeps one copy.
@@ -57,7 +58,6 @@ from lamplighter.core.run_view import OpenCall, Request, RunView, SavedCopy
 from lamplighter.core.saved_change_text import saved_change_text
 from lamplighter.core.sub_run_kinds import (
     KINDS,
-    READ_PAGES,
     kind_of_tool,
     sub_run_target,
 )
@@ -77,6 +77,7 @@ from lamplighter.ports import (
     event_id_for,
     inbound_event_id,
     out_id_for,
+    to_plain,
     utc_text,
 )
 from lamplighter.ports.owner_records import PermissionMode
@@ -132,7 +133,7 @@ async def decide_and_run(
     if request is not None:
         refused = _refused_after_yes(action, (entry, view, spec), request, mode)
         if refused is not None:
-            return await deny(session_id, view, call, refused, deps)
+            return await deny(session_id, view, (call, action.target), refused, deps)
         fields: JsonObject = {
             "decision": "allow",
             "rule_id": request.rule_id,
@@ -157,7 +158,7 @@ async def decide_and_run(
             fields = {"decision": "allow", "rule_id": decision.rule_id}
             return await _run(session_id, view, call, entry, spec, deps, fields)
         case "deny":
-            return await deny(session_id, view, call, decision, deps)
+            return await deny(session_id, view, (call, action.target), decision, deps)
         case "skipped":
             return await skip(session_id, view, call, decision, deps)
         case "ask":
@@ -201,11 +202,13 @@ async def _asked(
         # You wrote first: the reply's calls make way for the message, and
         # no question was put, so none is closed.
         return await make_way(session_id, view, deps)
-    if entry.standing:
+    if entry.standing or entry.checked_first:
         return await _planned_then_asked(
             session_id, view, call, action, entry, decision, spec, deps
         )
-    return await ask(session_id, view, call, (action, entry), decision, spec, deps)
+    return await ask(
+        session_id, view, call, (action, entry), (decision, None), spec, deps
+    )
 
 
 def _shown(policy: Decision, action: Action, view: RunView) -> Decision:
@@ -225,36 +228,45 @@ async def _planned_then_asked(
     spec: RunSpec,
     deps: Deps,
 ) -> Failure | None:
-    # A call its tool would refuse, such as a fourth skill in a day, is
-    # answered with no question put. Planning changes nothing, so the plan
-    # is made again after your yes.
+    # A call its tool would refuse, such as a fourth skill in a day or a
+    # press on a part the page does not hold, is answered with no question
+    # put. Planning changes nothing, so the plan is made again after your
+    # yes.
     planned = await deps.tools.plan(call.call.name, action.args)
     if not isinstance(planned, Plan):
         return await nothing_to_change(session_id, view, call, entry, planned, deps)
-    return await ask(session_id, view, call, (action, entry), decision, spec, deps)
+    return await ask(
+        session_id, view, call, (action, entry), (decision, planned.whole), spec, deps
+    )
 
 
 def _action(
     session_id: str, call: OpenCall, entry: ToolEntry, spec: RunSpec, deps: Deps
 ) -> Action:
-    arguments = call.call.arguments
-    if arguments is None:
-        raise ValueError("a call whose arguments did not parse is never decided")
-    kind = kind_of_tool(call.call.name, spec.sub_runs)
-    if _is_memory(call, spec):
-        target = MEMORY_TARGET
-    elif kind is not None:
-        target = sub_run_target(kind)
-    else:
-        target = deps.tools.target(call.call.name, arguments)
     return action_for(
         session_id,
         call,
         entry.action_class,
-        target,
+        target_of(call, spec, deps),
         entry.outward,
         entry.seen_by_others,
     )
+
+
+def target_of(call: OpenCall, spec: RunSpec, deps: Deps) -> str:
+    """Give the one short text that names what the call touches, as the policy reads it.
+
+    Only a call whose arguments parsed is ever decided or held.
+    """
+    arguments = call.call.arguments
+    if arguments is None:
+        raise ValueError("a call whose arguments did not parse is never decided")
+    if _is_memory(call, spec):
+        return MEMORY_TARGET
+    kind = kind_of_tool(call.call.name, spec.sub_runs)
+    if kind is not None:
+        return sub_run_target(kind)
+    return deps.tools.target(call.call.name, arguments)
 
 
 def _asked_hash(action: Action, entry: ToolEntry, view: RunView, spec: RunSpec) -> str:
@@ -345,15 +357,27 @@ def _is_memory(call: OpenCall, spec: RunSpec) -> bool:
 
 
 async def deny(
-    session_id: str, view: RunView, call: OpenCall, decision: Decision, deps: Deps
+    session_id: str,
+    view: RunView,
+    refused: tuple[OpenCall, str],
+    decision: Decision,
+    deps: Deps,
 ) -> Failure | None:
-    """Save the `denied` result of a call, with its rule and reason. Nothing runs."""
+    """Save the `denied` result of a call, with its rule and reason. Nothing runs.
+
+    `refused` is the call and what it would have touched, as the rules read
+    it, which the result keeps so a client can name what was refused: no
+    intent is saved for a refused call, and the target is not in its
+    arguments' words.
+    """
+    call, target = refused
     text = harness_texts.denied(call.call.name, decision.reason)
     payload = {
         **harness_result(call, "denied", warned_if_repeated(view, call, text)),
         "decision": "deny",
         "rule_id": decision.rule_id,
         "reason": decision.reason,
+        "target": target,
     }
     return await _append(session_id, view, (_result(view, call, payload, deps),), deps)
 
@@ -408,7 +432,7 @@ async def ask(
     view: RunView,
     call: OpenCall,
     called: tuple[Action, ToolEntry],
-    decision: Decision,
+    decided: tuple[Decision, JsonObject | None],
     spec: RunSpec,
     deps: Deps,
 ) -> Failure | None:
@@ -421,9 +445,11 @@ async def ask(
 
     A question too long to read is not asked: the call is refused. A
     question nobody has answered goes into the outbox on the next pass,
-    which waits for it.
+    which waits for it. `decided` is the policy's decision and what the
+    tool's plan showed whole, which is saved with the question.
     """
     action, entry = called
+    decision, whole = decided
     # `decision` is the policy's own, which says what code may answer;
     # `shown` is what you are shown, the server's question when it asked.
     shown = _shown(decision, action, view)
@@ -442,7 +468,7 @@ async def ask(
         summary = f"{summary}\n{server_lines(server_asked.question)}"
     if len(summary) > MOST_SUMMARY_CHARS:
         too_long = Decision("deny", TOO_LONG_TO_SHOW, harness_texts.TOO_LONG_TO_READ)
-        return await deny(session_id, view, call, too_long, deps)
+        return await deny(session_id, view, (call, action.target), too_long, deps)
     now = deps.clock.now()
     at = utc_text(now)
     approval_id = deps.ids.new_id()
@@ -464,12 +490,17 @@ async def ask(
         # asked, before any intent of the call is saved.
         "action_class": action.action_class,
         "outward": action.outward,
+        # What the call would touch, as the rules read it, so a client can
+        # title the question without the summary's argument lines.
+        "target": action.target,
     }
     if server_asked is not None:
         asked = {**asked, "question_hash": server_asked.hash}
+    if whole is not None:
+        asked = {**asked, "whole": whole}
     batch = [in_run(view, at, APPROVAL_ASKED, asked, cause=call.reply_id)]
     refused = steered or server_asked is not None
-    answered = _answered_at_once(approval_id, action, decision, refused, spec)
+    answered = _answered_at_once(approval_id, decision, refused, spec)
     if answered is not None:
         batch.append(
             in_run(
@@ -499,23 +530,11 @@ async def _saved_shown(
     return saved_change_text(saved, target, diff, runner_files, room)
 
 
-def _starts_reader_on_fixtures(action: Action, spec: RunSpec) -> bool:
-    # A session that listed its files is tainted, so a no here would fail
-    # every reading task. The trial's child tools are wired to reach only
-    # the fixture pages, so its brief goes nowhere off this Mac. A steered
-    # start is always asked as tainted_outward, the one rule that asks
-    # first for a call others see in a tainted session. Inside the reader,
-    # once it is tainted, a press others see is still asked, and the bench
-    # still says no to it.
-    kind = kind_of_tool(action.tool, spec.sub_runs)
-    return kind is not None and kind.name == READ_PAGES
-
-
 def answered_payload(approval_id: str, answer: str, by: str) -> JsonObject:
-    """Give the payload of the event that answers a question.
+    """Give the payload of an answer that came from no channel of yours.
 
-    No answer yet comes from a channel that saves its own name, says it was
-    unexpected, or brings a proof, so those are written empty.
+    It came from no place, was not marked unexpected and brought no proof,
+    so those are written empty.
     """
     return {
         "approval_id": approval_id,
@@ -529,7 +548,6 @@ def answered_payload(approval_id: str, answer: str, by: str) -> JsonObject:
 
 def _answered_at_once(
     approval_id: str,
-    action: Action,
     decision: Decision,
     code_refuses: bool,
     spec: RunSpec,
@@ -546,11 +564,10 @@ def _answered_at_once(
             # whatever rule asked, and one to a job or a skill would leave the
             # trial's choice standing. Such a call is asked by a standing
             # rule, or as steered. A server's question is put to a person
-            # only, since the server takes the yes as yours. The one
-            # exception is the start of a reader, below.
+            # only, since the server takes the yes as yours. A trial runs
+            # under Auto, so with a table that allows reads, a page read, a
+            # reader's start included, is not asked at all.
             refused = code_refuses or decision.rule_id in STANDING_RULES
-            if _starts_reader_on_fixtures(action, spec):
-                refused = False
             answer, by = ("no" if refused else "yes"), "bench"
     return answered_payload(approval_id, answer, by)
 
@@ -593,12 +610,21 @@ async def save_answer(
 ) -> Failure | None:
     """Save your answer, with the event id of the message it came from.
 
+    It names the channel it came from, whether you said you did not expect
+    the question, and the proof a yes came with.
+
     So the message's inbox row is marked as used on the next pass, as a
     message already in the log is, and it never reaches the model.
     """
     request = _request_of(move.call)
     inbound = move.row.inbound
-    answered = answered_payload(request.approval_id, move.answer, "you")
+    answered: JsonObject = {
+        **answered_payload(request.approval_id, move.answer, "you"),
+        "channel": inbound.channel,
+        # Only a no can say the question was not expected.
+        "unexpected": move.answer == "no" and inbound.unexpected,
+        "proof": None if move.proof is None else to_plain(move.proof),
+    }
     event = in_run(
         view,
         utc_text(deps.clock.now()),
@@ -698,7 +724,8 @@ def _expired_batch(
 async def make_way(session_id: str, view: RunView, deps: Deps) -> Failure | None:
     """Answer each open call of the reply `superseded`, for a message that came first.
 
-    It is the move of a call that would ask while a message waits. No
+    It is the move of a call that would ask while a message waits, and of
+    one held while you keep all work on this Mac when a row comes. No
     question was put, so there is none to close and no notice.
     """
     at = utc_text(deps.clock.now())

@@ -1,0 +1,146 @@
+"""`session.start`: a new chat, saved with its first message so it is never empty."""
+
+from collections.abc import Callable
+from dataclasses import replace
+
+from lamplighter.app.link.act_runner import Plan, Saved, SavedRefusal
+from lamplighter.app.link.chat_parts import ChatParts
+from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.folders import folder_row
+from lamplighter.app.link.images import images_named
+from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message, unfit, why_it_ends
+from lamplighter.core.event_types import MODE_CHANGED, READ_VERSION, SESSION_NAMED
+from lamplighter.core.link import (
+    Outside,
+    StateFacts,
+    new_fold,
+    session_state,
+    waiting_session,
+)
+from lamplighter.ports import (
+    ActChange,
+    Failure,
+    Inbound,
+    NewEvent,
+    SideLogEvents,
+    inbound_event_id,
+    session_id_for,
+    utc_text,
+)
+from lamplighter.ports import owner_records as records
+from lamplighter.ports.json_value import JsonObject
+from lamplighter.ports.owner_link import Refusal
+
+
+async def session_start(
+    context: LinkContext, params: records.SessionStartParams, client: str
+) -> Plan | Refusal | Failure:
+    """Plan a new chat: its first message's inbox row, its mode and folder beside it.
+
+    The session's id is made from the request's, as a phone's session is
+    made from its message, so a repeat names the same session. Its mode,
+    yours or else your default now, is saved beside the row, and the lane
+    starts the session in it. Refused as `session.send` is for a message
+    the inbox would not take. At the cap, or private with the model on
+    this Mac down, the chat is saved and the answer says so. A chat filed
+    in a folder that is not there is `no_such`.
+    """
+    if params.folder is not None:
+        # Looked up under the act lock, which keeps the folder there until
+        # the save.
+        folder = await folder_row(context, params.folder)
+        if isinstance(folder, Refusal | Failure):
+            return folder
+    session_id = session_id_for(MAC_CHANNEL, params.request_id)
+    images = await images_named(context, params.images)
+    if isinstance(images, Refusal | Failure):
+        return images
+    now = utc_text(context.clock.now())
+    row = mac_message(
+        params.request_id,
+        session_id,
+        params.private,
+        params.text,
+        params.skill,
+        now,
+        images,
+    )
+
+    def answer(session: records.Session, kept: bool) -> records.SessionStartReturns:
+        message = inbound_event_id(MAC_CHANNEL, params.request_id)
+        return records.SessionStartReturns(
+            session=session, message=message, kept=kept, at_pos=0
+        )
+
+    mode = params.mode or context.default_mode()
+    return await new_session_plan(context, row, mode, params.folder, client, answer)
+
+
+async def new_session_plan(
+    context: LinkContext,
+    row: Inbound,
+    mode: records.PermissionMode,
+    folder: str | None,
+    client: str,
+    answer: Callable[[records.Session, bool], object],
+) -> Plan | Refusal | Failure:
+    """Plan a new session's first row, its mode and its folder, saved as one.
+
+    `row` is the first message's inbox row, which names the session.
+    `answer(session, kept)` gives the act's result from the new session as
+    the list shows it, and whether its message is only kept, as in safe
+    mode. Refused as `session.send` is for a message the inbox would not
+    take. At the cap, or private with the model on this Mac down, the
+    session is saved and the answer says why its run ends.
+    """
+    session_id = row.conversation
+    problem = unfit(row, context.own.get(ChatParts).max_record_bytes)
+    if problem is not None:
+        return problem
+    service = await context.feed.parts.service_now()
+    if isinstance(service, Failure):
+        return service
+    side = replace(new_fold(session_id, Outside()), changed_mode=mode, filed=folder)
+    facts = StateFacts(
+        safe=service.safe, waiting=True, carried=False, asking=False, working=False
+    )
+    session = replace(waiting_session(row, side, mode), state=session_state(facts))
+    first = _mode_set(session_id, mode, client, row.received_at)
+    side_events = (
+        (first,)
+        if folder is None
+        else (first, _filed(session_id, folder, row.received_at))
+    )
+    change = ActChange(
+        side_logs=(SideLogEvents(session_id, side_events),), accept=(row,)
+    )
+
+    async def starts_run() -> bool:
+        return True
+
+    why = None if service.safe else await why_it_ends(context, row.private, starts_run)
+    if isinstance(why, Failure):
+        return why
+    result = answer(session, service.safe)
+    way = Saved(change, result) if why is None else SavedRefusal(change, why)
+    return Plan(way, state="", session_id=session_id)
+
+
+def _mode_set(
+    session_id: str, mode: records.PermissionMode, client: str, at: str
+) -> NewEvent:
+    # The new session's first mode: it was in none before.
+    payload: JsonObject = {
+        "session": session_id,
+        "to": mode,
+        "was": None,
+        "by": "you",
+        "client": client,
+    }
+    return NewEvent(MODE_CHANGED, READ_VERSION[MODE_CHANGED], payload, at)
+
+
+def _filed(session_id: str, folder: str, at: str) -> NewEvent:
+    # The new session's folder. Its name is left out, as it was not touched.
+    payload: JsonObject = {"session": session_id, "folder": folder}
+    return NewEvent(SESSION_NAMED, READ_VERSION[SESSION_NAMED], payload, at)

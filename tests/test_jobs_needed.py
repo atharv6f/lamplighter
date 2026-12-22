@@ -184,9 +184,12 @@ def test_what_the_app_is_built_and_tested_from_needs_its_check(name: str) -> Non
     "name",
     [
         "tests/owner_link/serve_fake.py",
+        "tests/owner_link/serve_real.py",
         "tests/owner_link/fake.py",
         "tests/fake_clock.py",
-        "src/lamplighter/adapters/socket_terminal.py",
+        "tests/service_kit.py",
+        "tests/waiting_clock.py",
+        "src/lamplighter/adapters/owner_socket_server.py",
         "src/lamplighter/core/link/listing.py",
         "src/lamplighter/ports/owner_records.py",
         "contract/owner_link.json",

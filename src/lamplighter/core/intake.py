@@ -51,7 +51,9 @@ class ChatIntake:
     `status` gives the status text and `workspaces` the list of
     workspaces. `roots` reads from `log`. `default_branches` gives the
     default branch of each repository of your code settings, by its name,
-    which a review is made against.
+    which a review is made against. `pairing` is shown every message
+    first, and gives True for one that is the code of the pairing open
+    now, which it has taken: that message goes no further.
     """
 
     channel: Channel
@@ -65,6 +67,7 @@ class ChatIntake:
     workspaces: Callable[[], Awaitable[str]]
     roots: SessionRoots
     default_branches: Mapping[str, str]
+    pairing: Callable[[Inbound], Awaitable[bool | Failure]]
 
 
 async def take(
@@ -151,23 +154,18 @@ async def take_from_chat(inbound: Inbound, intake: ChatIntake) -> Failure | None
     their text, then confirm it.
     Anything else is routed to its session, then saved as `take` saves
     it. A press of a question that is not open is confirmed, dropped and
-    answered.
+    answered. First of all, a message that is the code of the pairing
+    open now is the pairing's, from you too, and is confirmed only once
+    it is taken.
     """
     channel = intake.channel
-    if not inbound.sender.verified:
-        _log.warning("A message from a sender who is not verified was dropped.")
-        await channel.ack(inbound.native_id)
+    held_back = await _held_back(inbound, intake)
+    if isinstance(held_back, Failure):
+        return held_back
+    if held_back:
         return None
     if inbound.kind == "command" and inbound.command == "new":
-        fresh = session_id_for(inbound.channel, inbound.native_id)
-        saved = await intake.routes.conversations.set_current(
-            inbound.channel, inbound.conversation, fresh
-        )
-        if isinstance(saved, Failure):
-            return saved
-        await channel.ack(inbound.native_id)
-        await intake.tell(NEW_SESSION)
-        return None
+        return await _start_new(inbound, intake)
     if inbound.kind == "command" and inbound.command == "code":
         return await _start_coding(inbound, intake)
     if inbound.kind == "command" and inbound.command == "review":
@@ -188,6 +186,33 @@ async def take_from_chat(inbound: Inbound, intake: ChatIntake) -> Failure | None
     if isinstance(steered, Failure):
         return steered
     return await take(steered, intake.inbox, channel, intake.running, intake.wake)
+
+
+async def _start_new(inbound: Inbound, intake: ChatIntake) -> Failure | None:
+    # `/new`: a new current session for the chat, confirmed, then said.
+    fresh = session_id_for(inbound.channel, inbound.native_id)
+    saved = await intake.routes.conversations.set_current(
+        inbound.channel, inbound.conversation, fresh
+    )
+    if isinstance(saved, Failure):
+        return saved
+    await intake.channel.ack(inbound.native_id)
+    await intake.tell(NEW_SESSION)
+    return None
+
+
+async def _held_back(inbound: Inbound, intake: ChatIntake) -> bool | Failure:
+    # True for a pairing's code, or a stranger's message, which goes no
+    # further once it is confirmed. False lets the message on.
+    taken = await intake.pairing(inbound)
+    if isinstance(taken, Failure):
+        return taken
+    if not taken and not inbound.sender.verified:
+        _log.warning("A message from a sender who is not verified was dropped.")
+    elif not taken:
+        return False
+    await intake.channel.ack(inbound.native_id)
+    return True
 
 
 def _answer_of(

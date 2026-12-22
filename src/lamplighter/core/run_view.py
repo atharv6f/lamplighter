@@ -20,6 +20,7 @@ from lamplighter.core.event_types import (
     MEMORY_SNAPSHOT,
     MODEL_REQUEST,
     MODEL_RESPONSE,
+    OUTWARD_HELD,
     READ_VERSION,
     REPLY_READY,
     ROUTE_DECIDED,
@@ -34,7 +35,7 @@ from lamplighter.core.harness_texts import without_repeat_warning
 from lamplighter.core.model_choice import LastChoice, Signal
 from lamplighter.core.reductions import forced_compaction, summary_of
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import is_cut, is_whole, tool_calls
+from lamplighter.core.reply_shape import final_text, is_cut, is_whole, tool_calls
 from lamplighter.core.route_signals import standing_signal
 from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.screen_pending import UnscreenedResult, unscreened_results
@@ -43,7 +44,7 @@ from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.core.tick import ON_TIME
 from lamplighter.core.undo_pending import PendingUndo, pending_undo
-from lamplighter.core.user_message import is_outside
+from lamplighter.core.user_message import has_images, is_outside
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -179,7 +180,9 @@ class OpenCall:
     says it is the last part of a reply that stopped at the output limit, so
     its arguments may be cut too. `request` is the question put for it, if
     one was: bound by the reply's seq and the call's place, never by the
-    call id alone, since a later reply may use the same id.
+    call id alone, since a later reply may use the same id. `held_at` is
+    when it was held because you keep all work on this Mac, bound the
+    same way, or None when it never was.
     """
 
     call: ToolCallPart
@@ -191,6 +194,7 @@ class OpenCall:
     intents: tuple[SavedIntent, ...]
     cut: bool
     request: Request | None = None
+    held_at: str | None = None
 
     @property
     def intent_id(self) -> str | None:
@@ -291,6 +295,7 @@ class RunView:
     counting from where it was.
 
     `session_private` says whether any run of the session was private.
+    `session_images` says whether a message of the session holds an image.
     `session_size` is the estimate saved on the session's newest model
     request that has one, in this run or an earlier one, or on a newer
     `context_too_large` of the open run, which says what did not fit. A
@@ -340,6 +345,9 @@ class RunView:
     `run_number` is the open run's place among the session's runs, counted
     from 1, as the footer and `undo` name it. `portable_config_id` is the
     stored config the open run started on, as its `run_started` saved it.
+    `on_this_mac` says the open run was asked to use only the model on
+    this Mac, so it is routed as a private run is, though its session is
+    not private.
 
     `wake_checks` are the ids of the job's messages whose wake test has
     been run, so a test whose answer is saved is never run again.
@@ -367,6 +375,9 @@ class RunView:
     over its children too. `copy_saved` says the open run has a
     `workspace_saved` after its last result of a call that may have run,
     and `saved_copy` is the open run's newest save, or None.
+    `said_before` is the visible text of each whole reply of the open run
+    that also made calls, oldest first: what the model told you on its way,
+    which its last reply alone would leave out.
     """
 
     last_seq: int
@@ -378,6 +389,7 @@ class RunView:
         default_factory=dict[str, AskedQuestion]
     )
     session_private: bool = False
+    session_images: bool = False
     tainted: bool = False
     tainted_from: int | None = None
     workspace_marks: frozenset[WorkspaceMark] = frozenset()
@@ -393,6 +405,7 @@ class RunView:
     run_number: int = 0
     config_id: str | None = None
     portable_config_id: str | None = None
+    on_this_mac: bool = False
     check: CheckRef = CLAIMS_REF
     trigger: str = "message"
     attempt: int = 0
@@ -421,6 +434,7 @@ class RunView:
     sub_runs_started: int = 0
     copy_saved: bool = False
     saved_copy: SavedCopy | None = None
+    said_before: tuple[str, ...] = ()
 
 
 @dataclass
@@ -448,6 +462,7 @@ class _Tally:
     sub_runs_started: int = 0
     copy_saved: bool = False
     saved_copy: SavedCopy | None = None
+    said_before: list[str] = dataclasses.field(default_factory=list[str])
 
 
 def view_of(events: Sequence[Event]) -> RunView | Failure:
@@ -479,6 +494,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             wake_checks=_wake_checks(events),
             server_questions=server_questions(events),
             session_private=session_is_private(events),
+            session_images=has_images(events),
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
             workspace_marks=_workspace_marks(events),
@@ -598,6 +614,7 @@ def _run_view(
         wake_checks=base.wake_checks,
         server_questions=base.server_questions,
         session_private=base.session_private,
+        session_images=base.session_images,
         tainted=base.tainted,
         tainted_from=base.tainted_from,
         workspace_marks=base.workspace_marks,
@@ -611,6 +628,7 @@ def _run_view(
         run_id=tally.run_id,
         config_id=tally.config_id,
         portable_config_id=portable if isinstance(portable, str) else None,
+        on_this_mac=first.payload.get("on_this_mac") is True,
         check=_check_of(first),
         trigger=_text(first, "trigger"),
         attempt=attempt_of(first),
@@ -619,7 +637,7 @@ def _run_view(
         used_ms=tally.used_ms,
         used_tokens=tally.used_tokens,
         used_micro_dollars=tally.used_micro_dollars,
-        open_calls=_open_calls(tally, calls, intents, requests),
+        open_calls=_open_calls(tally, calls, intents, (requests, _holds(run))),
         last_reply=tally.last_reply,
         bad_streak=tally.bad_streak,
         cut_streak=tally.cut_streak,
@@ -636,6 +654,7 @@ def _run_view(
         sub_runs_started=tally.sub_runs_started,
         copy_saved=tally.copy_saved,
         saved_copy=tally.saved_copy,
+        said_before=tuple(tally.said_before),
     )
 
 
@@ -833,6 +852,9 @@ def _count_reply(
         CallRecord(key=call_key(call), reply_seq=event.seq, result=None)
         for call in tool_calls(reply)
     )
+    said = final_text(reply)
+    if said and tool_calls(reply):
+        tally.said_before.append(said)
 
 
 def _count_use(tally: _Tally, event: Event, reply: Reply) -> None:
@@ -866,8 +888,10 @@ def _open_calls(
     tally: _Tally,
     calls: list[CallRecord],
     intents: dict[int, list[SavedIntent]],
-    requests: Mapping[tuple[int, int], Request],
+    asked: tuple[Mapping[tuple[int, int], Request], Mapping[tuple[int, int], str]],
 ) -> tuple[OpenCall, ...]:
+    # `asked` holds the questions and the holds, each by its call's place.
+    requests, holds = asked
     if tally.whole is None:
         return ()
     parts = tally.whole.message.parts
@@ -894,6 +918,7 @@ def _open_calls(
                 intents=tuple(intents.get(place, ())),
                 cut=cut_reply and parts[-1] == call,
                 request=request,
+                held_at=holds.get((tally.whole_seq, offset)),
             )
         )
     return tuple(found)
@@ -959,6 +984,25 @@ def _requests(events: Sequence[Event]) -> dict[tuple[int, int], Request]:
                 by_place[place], answer=answer, closed=True
             )
     return by_place
+
+
+def _holds(run: Sequence[Event]) -> dict[tuple[int, int], str]:
+    """Give when each call of the run was held, by the reply's seq and the call's place.
+
+    A call is held once at most, so a second hold for one place can only
+    come from a bug, and is a broken log.
+    """
+    held: dict[tuple[int, int], str] = {}
+    for event in run:
+        if event.type != OUTWARD_HELD:
+            continue
+        place = (_whole(event, "reply_seq"), _whole(event, "call_index"))
+        if place in held:
+            raise ValueError("outward_held for a call that is held")
+        for name in ("call_id", "tool", "target"):
+            _text(event, name)
+        held[place] = event.at
+    return held
 
 
 def _field(payload: JsonObject, name: str) -> str:

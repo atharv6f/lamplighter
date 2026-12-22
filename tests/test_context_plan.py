@@ -397,6 +397,16 @@ def test_no_summary_is_asked_for_when_what_stays_cannot_fit_beside_it() -> None:
     assert isinstance(plan, TooLarge), plan
 
 
+def test_no_summary_is_asked_for_when_your_own_message_cannot_fit_beside_it() -> None:
+    # A message of the open run is kept word for word beside the summary, so
+    # the estimate after one must count it.
+    history = History().start("Look. " + "m" * 9_000)
+    for _ in range(30):
+        step(history, "r" * 500)
+    plan = plan_context(history.events, given())
+    assert isinstance(plan, TooLarge), plan
+
+
 def test_small_results_of_a_reply_leave_their_room_to_a_large_one() -> None:
     history = History().start("Look.")
     room = room_of(FRONT, CONTEXT, LIMIT)

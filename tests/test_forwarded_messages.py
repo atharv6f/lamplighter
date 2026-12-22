@@ -53,9 +53,22 @@ def test_a_message_is_saved_with_its_marks_and_both_times() -> None:
         "received_at": "2026-11-26T07:30:02.000Z",
         "job_id": None,
         "repair": None,
-        "channel": None,
+        "channel": "terminal",
         "skill": None,
     }
+
+
+def test_a_typed_message_names_its_channel_and_the_skill_you_picked() -> None:
+    arrived = dataclasses.replace(inbound("n1"), channel="mac", skill="weekly-notes")
+    payload = user_message_payload(arrived)
+    assert (payload["channel"], payload["skill"]) == ("mac", "weekly-notes")
+
+
+def test_a_brief_nobody_typed_names_no_channel() -> None:
+    # A job's brief is shown as sent from its session's own place, which
+    # the fold reads from a channel left out.
+    brief = dataclasses.replace(inbound("weekly@2026-11-26T07:00:00Z"), channel="jobs")
+    assert user_message_payload(brief)["channel"] is None
 
 
 def test_the_run_saves_each_message_with_the_fields_of_its_row() -> None:

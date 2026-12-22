@@ -1,7 +1,7 @@
 import asyncio
 
 from tests.fake_clock import START
-from tests.waiting_clock import WaitingClock, settle
+from tests.waiting_clock import JumpingPastThreadsClock, WaitingClock, settle
 
 
 def test_sleepers_wake_in_time_order_and_only_when_time_is_moved() -> None:
@@ -42,3 +42,20 @@ def test_a_cancelled_sleeper_is_skipped_and_a_zero_sleep_returns() -> None:
         assert clock.now() == START.replace(second=START.second + 5)
 
     asyncio.run(scene())
+
+
+def test_the_clock_past_threads_does_not_jump_while_work_is_held() -> None:
+    clock = JumpingPastThreadsClock()
+    seen: list[float] = []
+
+    async def scene() -> None:
+        with clock.holding():
+            sleeper = asyncio.ensure_future(clock.sleep(5))
+            # Real time, in which a clock that jumps would have jumped often.
+            await asyncio.sleep(0.05)
+            seen.append(clock.seconds)
+        await sleeper
+        seen.append(clock.seconds)
+
+    asyncio.run(scene())
+    assert seen == [0.0, 5.0]

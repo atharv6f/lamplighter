@@ -32,12 +32,13 @@ struct RepoFormScreen: View {
         PlacePage(form.editing == nil ? ConnectionsWords.addRepo : ConnectionsWords.changeRepo) {
             BackLink(ConnectionsWords.reposTitle) { context.navigation.back() }
         } content: {
-            RepoFormFields(form: form) {
+            RepoFormFields(form: form, pushToken: pushTokenLine(pushTokenRead(context))) {
                 chooseFolder { path in Task { await form.picked(path) } }
             }
             RepoFormFoot(form: form, list: list, context: context)
         }
         .holdingRead(Calls.repoList, RepoListParams(), in: loader)
+        .modifier(PushTokenRead(context: context))
         .onChange(of: list, initial: true) { _, list in
             guard let name = form.editing, case .loaded(let answer) = list,
                 let repo = answer.repos.first(where: { $0.name == name })
@@ -63,6 +64,7 @@ struct RepoFormScreen: View {
 /// The form's rows, in the canvas's order.
 private struct RepoFormFields: View {
     @Bindable var form: RepoForm
+    let pushToken: AppWords
     let choose: () -> Void
 
     var body: some View {
@@ -96,10 +98,11 @@ private struct RepoFormFields: View {
                 if let editing = form.editing {
                     RecordTextView(RecordText(editing, look: .mono), role: .itemDetail)
                 } else {
-                    TextField(text: $form.name) {
+                    TextField(text: $form.name, prompt: Text(verbatim: "")) {
                         Text(verbatim: ConnectionsWords.nameLabel.text)
                     }
                     .monoFieldLook()
+                    .emptyWords(ConnectionsWords.nameExample, isEmpty: form.name.isEmpty)
                     .frame(width: 320)
                 }
             }
@@ -117,14 +120,17 @@ private struct RepoFormFields: View {
             } detail: {
                 Phrase(ConnectionsWords.remoteLine, .itemDetail)
             } control: {
-                TextField(text: $form.remote) { Text(verbatim: ConnectionsWords.remoteLabel.text) }
-                    .monoFieldLook()
-                    .frame(width: 320)
+                TextField(text: $form.remote, prompt: Text(verbatim: "")) {
+                    Text(verbatim: ConnectionsWords.remoteLabel.text)
+                }
+                .monoFieldLook()
+                .emptyWords(ConnectionsWords.remoteExample, isEmpty: form.remote.isEmpty)
+                .frame(width: 320)
             }
             SettingsRow {
                 Phrase(ConnectionsWords.pushTokenShort, .itemTitle)
-            } control: {
-                Phrase(ConnectionsWords.inYourKeychain, .itemDetail)
+            } detail: {
+                Phrase(pushToken, .itemDetail)
             }
         }
         SettingsGroup(ConnectionsWords.tests, note: ConnectionsWords.commandSplitAtSpaces) {
@@ -133,10 +139,11 @@ private struct RepoFormFields: View {
             } detail: {
                 Phrase(ConnectionsWords.commandLine, .itemDetail)
             } control: {
-                TextField(text: $form.testCommand) {
+                TextField(text: $form.testCommand, prompt: Text(verbatim: "")) {
                     Text(verbatim: ConnectionsWords.commandLabel.text)
                 }
                 .monoFieldLook()
+                .emptyWords(ConnectionsWords.commandExample, isEmpty: form.testCommand.isEmpty)
                 .frame(width: 320)
             }
             SettingsRow {
@@ -154,7 +161,7 @@ private struct MinutesChoice: View {
     @Binding var minutes: Int
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Space.related) {
             ForEach(Array(Set(RepoForm.minuteChoices + [minutes])).sorted(), id: \.self) { choice in
                 Button {
                     minutes = choice
@@ -176,8 +183,8 @@ private struct RepoFormFoot: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            HStack(spacing: Space.blocks) {
                 if case .failed = list {
                     MemoryReadFailed {
                         Task {
@@ -198,8 +205,11 @@ private struct RepoFormFoot: View {
                     Text(verbatim: MemoryWords.cancel.text)
                 }
                 .buttonStyle(.canvas(.line))
+                if case .loaded = list, let why = form.notReadyBecause {
+                    Phrase(why, .note)
+                }
             }
-            MemoryAfter(control: form.save)
+            MemoryAfter(control: form.save, zone: context.zone)
         }
         .onChange(of: form.save?.state) { _, state in
             if state == .done { context.navigation.back() }

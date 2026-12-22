@@ -4,8 +4,9 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 
 from lamplighter.app.chat import Tooling
+from lamplighter.app.code_settings import CodeSettings
 from lamplighter.app.config import Config
-from lamplighter.core import CodingLimits, ReviewStartParts
+from lamplighter.core import CodingLimits, Held, NoCoding, ReviewStartParts
 from lamplighter.ports import (
     BlobStore,
     Failure,
@@ -44,7 +45,10 @@ class CodingBuild:
     review's start fetches and tests with. `default_branches` gives each
     repository's default branch by its name, which a review asked for on
     Telegram is made against. `tests` runs a repository's tests, which
-    judge a coding job's run.
+    judge a coding job's run. `code` holds the `[code]` settings as they
+    are now: the maps above read their repositories from it at each use,
+    so a repository saved through the owner link puts its new settings
+    there and is taken up with no restart.
     """
 
     workspace: Workspace
@@ -59,6 +63,12 @@ class CodingBuild:
     review: ReviewStartParts
     default_branches: Mapping[str, str]
     tests: TestRunner
+    code: Held[CodeSettings]
+
+
+def held_code(coding: CodingBuild | NoCoding) -> Held[CodeSettings] | None:
+    """Give the `[code]` coding sessions read, or None when coding is off."""
+    return coding.code if isinstance(coding, CodingBuild) else None
 
 
 class CopyToolings:
@@ -76,11 +86,19 @@ class CopyToolings:
     """
 
     def __init__(
-        self, build: Callable[[Config, WorkspaceHandle], CopyTooling | Failure]
+        self,
+        build: Callable[[Config, WorkspaceHandle], CopyTooling | Failure],
+        swaps: Callable[[], int],
     ) -> None:
-        """Make each copy's tools on a config with `build`."""
+        """Make each copy's tools on a config with `build`.
+
+        `swaps` counts how many times your connectors were built again,
+        which the tools hold: tools kept from before a swap are not given
+        again, and are closed once idle as another copy's are.
+        """
         self._build = build
-        self._kept: dict[tuple[str, str], CopyTooling] = {}
+        self._swaps = swaps
+        self._kept: dict[tuple[str, str, int], CopyTooling] = {}
 
     def of(
         self, config_id: str, config: Config, handle: WorkspaceHandle
@@ -90,7 +108,7 @@ class CopyToolings:
         Every other kept set that is idle is closed first. Tools that could
         not be built are not kept, so the next turn tries again.
         """
-        key = (config_id, handle.workspace_id)
+        key = (config_id, handle.workspace_id, self._swaps())
         for other, kept in list(self._kept.items()):
             if other != key and not kept.busy():
                 del self._kept[other]

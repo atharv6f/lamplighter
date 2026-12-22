@@ -12,7 +12,7 @@ from typing import NoReturn, TextIO, cast
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import TerminalChannel
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app.built_configs import BuiltConfigs
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild
 from lamplighter.app.children import session_children
@@ -20,14 +20,20 @@ from lamplighter.app.config import Config, Place
 from lamplighter.app.config_record import config_record
 from lamplighter.app.ctrl_c import CtrlC
 from lamplighter.app.held_back import HeldBackNotices
+from lamplighter.app.link_chat import (
+    NOT_A_ROOT,
+    PRIVATE_LINE,
+    ChatTalk,
+    chat_over_link,
+)
 from lamplighter.app.model_set import ModelSet
-from lamplighter.app.owner import Owner, day_zone, read_owner
+from lamplighter.app.model_settings import ModelEntry
+from lamplighter.app.owner import Owner, day_zone, read_owner, told_zone
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
 from lamplighter.app.run_offers import offers_of
 from lamplighter.app.session_kind import SessionKind, session_kind
 from lamplighter.app.single_instance import lock_store
-from lamplighter.app.socket_client import attach
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
     CLAIMS_REF,
@@ -35,6 +41,7 @@ from lamplighter.core import (
     DailyCaps,
     Deps,
     GrantedSet,
+    Held,
     Observers,
     OutOfUse,
     RunningSessions,
@@ -44,6 +51,7 @@ from lamplighter.core import (
     TurnParts,
     Wake,
     config_id,
+    day_caps,
     described,
     drive,
     front_texts,
@@ -114,13 +122,6 @@ CODING_NEEDS_SERVICE = (
     " one on, in its copy. Start it with lamplighter service start, then"
     " carry the session on with: lamplighter chat --session {id}"
 )
-NOT_A_ROOT = (
-    "Session {id} is a sub-run of session {root}, which carries it on."
-    " Carry that one on with: lamplighter chat --session {root}"
-)
-PRIVATE_LINE = (
-    "This session is private: only models on this Mac are used, and web access is off."
-)
 LEAVING = "Exiting now. The next start carries on from what is saved."
 LEAVE_CODE = 130
 # The setting is not shown: it failed the rule, so it may hold anything.
@@ -144,14 +145,6 @@ _ENDINGS = (signal.SIGHUP, signal.SIGTERM)
 # The command that brings on the wall's self-test before the first message.
 _FIRST_COMMAND = ("/usr/bin/true",)
 _FIRST_COMMAND_MS = 5_000
-# A frame from the service holds a saved record, and a byte of it takes at
-# most six in JSON, as a control character's escape.
-_ESCAPED_BYTES = 8
-
-
-def service_frame_bytes(config: Config) -> int:
-    """Give the longest frame the service may send a chat attached to it."""
-    return _ESCAPED_BYTES * config.store.max_record_bytes
 
 
 @dataclass(frozen=True)
@@ -283,8 +276,8 @@ def chat(
     """Talk to one session until the input ends, and give the exit code.
 
     With no session id a new session is started. When the service runs,
-    the chat attaches to it through the socket in the store, and the
-    service carries the session on. Otherwise a trace store that is not
+    the chat talks to it over the owner link at the socket in the store,
+    and the service carries the session on. Otherwise a trace store that is not
     on this Mac is refused before anything is made. The store folder is
     made and locked before the store is opened, so a second process is
     refused before it touches anything. `private` keeps every call of the
@@ -294,16 +287,12 @@ def chat(
     if session_id is not None and not is_id(session_id):
         return _refused(f"The session id {session_id!r} breaks the id rule.", parts)
     folder = Path(config.store.dir)
+    # Only the text of your lines goes to the service, so the terminal of
+    # a session not yet started needs no id of its own.
+    terminal = parts.terminal(session_id or "")
+    talk = ChatTalk(lambda: terminal, parts.writer, parts.errors, parts.ids.new_id)
     attached = asyncio.run(
-        attach(
-            folder / SOCKET_FILE,
-            session_id,
-            private,
-            parts.terminal,
-            parts.writer,
-            parts.errors,
-            service_frame_bytes(config),
-        )
+        chat_over_link(folder / SOCKET_FILE, session_id, private, talk)
     )
     if attached is not None:
         return attached
@@ -485,11 +474,11 @@ class ChatConfigs:
         self._observers = observers
         self._say = say
         self._running = RunningSessions()
+        service = parts.place.service
         self._caps = DailyCaps(
             stores.log,
             parts.clock,
-            parts.place.service.daily_dollars,
-            parts.place.service.daily_runs,
+            Held(day_caps(service.daily_dollars, service.daily_runs)),
             self._day_zone,
         )
         self._toolings: list[Tooling] = []
@@ -503,6 +492,18 @@ class ChatConfigs:
         # what is wrong with it when its session starts.
         owner = read_owner(Path(self._parts.place.store.dir))
         return day_zone(Owner() if isinstance(owner, Failure) else owner)
+
+    def _told_zone(self) -> ZoneInfo:
+        owner = read_owner(Path(self._parts.place.store.dir))
+        return told_zone(Owner() if isinstance(owner, Failure) else owner)
+
+    def _keep_here(self) -> bool:
+        # Read at each pass, from the file, which the service writes when
+        # you switch it through the app. A file that does not read keeps
+        # all work here: it may be one that had it on, and the chat says
+        # what is wrong with the file when its session starts.
+        owner = read_owner(Path(self._parts.place.store.dir))
+        return isinstance(owner, Failure) or owner.keep_here
 
     def _default_mode(self) -> PermissionMode:
         # Read once for each session the chat starts, before its first
@@ -575,6 +576,7 @@ class ChatConfigs:
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
             default_mode=self._default_mode,
+            keep_here=self._keep_here,
             undoer=tooling.undoer,
             compensator=tooling.connectors.compensator,
             out_of_use=OutOfUse(parts.rollout),
@@ -585,6 +587,7 @@ class ChatConfigs:
             # judged by the job's own check.
             check=tooling.check,
             screen=models.screen,
+            zone=self._told_zone,
         )
         spec, too_large = fitted_spec(
             run_spec(config, tooling, parts.code_revision, self._private),
@@ -860,7 +863,7 @@ def run_spec(
     )
     return RunSpec(
         config_id=config_id(
-            config.models,
+            tuple(_as_run_uses(entry) for entry in config.models),
             config.routes,
             run,
             tools,
@@ -921,6 +924,17 @@ def run_spec(
         max_repairs=max_repairs,
         wake=None,
     )
+
+
+def _as_run_uses(entry: ModelEntry) -> ModelEntry:
+    # A model's label is only how the app shows it, and where its weights
+    # were fetched from and are kept changes nothing a run does: the
+    # weights' hash already names them. So both are left out of a run's
+    # config id, and adding them to the settings ends no open run and
+    # keeps the bench's capture finding the chats saved before.
+    local = entry.local
+    kept = None if local is None else dataclasses.replace(local, weights=None)
+    return dataclasses.replace(entry, label=None, local=kept)
 
 
 def fitted_spec(spec: RunSpec, tools: ToolProvider) -> tuple[RunSpec, tuple[str, ...]]:

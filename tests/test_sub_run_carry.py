@@ -236,10 +236,8 @@ async def _a_run_counts_the_sub_runs_it_has_started_against_its_cap() -> None:
     spec = dataclasses.replace(PARENT_SPEC, max_sub_runs=1)
     children = Children()
     deps = deps_with(loop, children)
-    # The first report taints the parent, so its second call is asked
-    # first: the decision comes before the start.
-    assert isinstance(await turn(deps, spec), Waiting)
-    await _say_yes(loop, SESSION, "y1")
+    # The first report taints the parent, but under Auto a reader's start
+    # is a page read and is not asked, so the cap alone stops the second.
     ended = await turn(deps, spec)
     assert isinstance(ended, TurnEnd) and ended.reason == "done"
     events = await loop.events(SESSION)

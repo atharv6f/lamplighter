@@ -1,10 +1,11 @@
 // The router: draws the route the shell shows now, through the gate. A route
-// the gate refuses is drawn as the page that says it needs a newer
-// Lamplighter, with the side menu as usual around it.
+// the gate refuses is drawn as the page that says why it cannot be shown,
+// with the side menu as usual around it.
 
 import Core
 import Design
 import SwiftUI
+import Words
 
 /// The page of the route shown now.
 struct Router: View {
@@ -24,7 +25,9 @@ struct Router: View {
         {
             line.draw(route, parts, context)
         } else {
-            NeedsNewerPage()
+            NeedsNewerPage(
+                why: Self.why(route.name, lines: lines, views: views, built: built),
+                context: context)
         }
     }
 
@@ -39,13 +42,101 @@ struct Router: View {
         else { return nil }
         return (line, parts)
     }
+
+    /// Why the route is not drawn. A route counted as built that no view
+    /// line draws, as in a picture, is one this build has no page for.
+    static func why(
+        _ route: RouteName, lines: RouteLines, views: [ViewLine], built: Set<RouteName>
+    ) -> RouteShut {
+        let drawn = built.filter { name in views.contains { $0.route == name } }
+        return whyShut(route, lines: lines, built: drawn)
+    }
 }
 
-/// In place of a route this service or this build cannot draw.
+/// In place of a route this service or this build cannot draw: which of
+/// the two is older, what that means, and the way on. A service older than
+/// the app is updated from here when the page's source may run the update;
+/// otherwise the page names the command. A view line handed a route it does
+/// not draw, which the gate never does, says this build has no page for it.
 struct NeedsNewerPage: View {
+    let why: RouteShut
+    /// What the update is run with. None where a view line was handed a
+    /// route it does not draw.
+    let context: ScreenContext?
+    @State private var update: SettingsStepPress?
+
+    /// The page for a route the gate shut, drawn from this context.
+    init(why: RouteShut, context: ScreenContext) {
+        self.why = why
+        self.context = context
+        _update = State(
+            initialValue: SettingsStepPress(
+                .serviceUpdate, steps: context.steps, from: context.stepSource))
+    }
+
+    /// The page for a route this build has no page for.
+    init() {
+        why = .notInThisApp
+        context = nil
+    }
+
     var body: some View {
-        PlainPage {
-            Phrase(ShellWords.needsNewer, .lead)
+        PlacePage(NeedsNewerWords.title(why)) {
+            Phrase(NeedsNewerWords.reason(why), .lead)
+            if why == .notOfferedHere {
+                serviceWayOn
+            } else {
+                Phrase(NeedsNewerWords.buildTheApp, .note)
+            }
         }
     }
+
+    /// The update and its card where this source may run it, else the
+    /// command to type.
+    @ViewBuilder private var serviceWayOn: some View {
+        if let update, let context, case .drawn(let stage) = update.control(context.state) {
+            SettingsStepButton(
+                words: NeedsNewerWords.update, kind: .line, stage: stage, ask: { update.ask() })
+            SettingsStepAfter(
+                stage: stage,
+                words: SettingsStepWords(
+                    card: SetGeneralWords.updateCard, confirm: SetGeneralWords.updateConfirm,
+                    running: SetGeneralWords.updating, done: SetGeneralWords.updated),
+                confirm: { await update.confirm() }, cancel: { update.cancel() })
+        } else {
+            Phrase(NeedsNewerWords.typeTheUpdate, .note)
+        }
+    }
+}
+
+/// The words of the page in place of a route that cannot be drawn.
+enum NeedsNewerWords {
+    /// The page's title.
+    static func title(_ why: RouteShut) -> AppWords {
+        switch why {
+        case .notInThisApp: "This needs a newer Lamplighter app"
+        case .notOfferedHere: "Lamplighter on this Mac is older than this app"
+        }
+    }
+
+    /// What that means for the page.
+    static func reason(_ why: RouteShut) -> AppWords {
+        switch why {
+        case .notInThisApp:
+            "This app has no page for this yet. The rest of the app works as before."
+        case .notOfferedHere:
+            "The Lamplighter service running on this Mac does not have this part yet."
+                + " Updating it fetches the newest code and starts it again. Your chats,"
+                + " jobs and settings stay as they are."
+        }
+    }
+
+    /// The control that updates the service.
+    static let update: AppWords = "Update Lamplighter"
+    /// Where the page's source may not run the update.
+    static let typeTheUpdate: AppWords =
+        "To update it, run lamplighter service update in Terminal, in your Lamplighter folder."
+    /// The way on for an app older than its service.
+    static let buildTheApp: AppWords =
+        "Build the app again from your Lamplighter folder to get the newest pages."
 }

@@ -94,7 +94,7 @@ public struct BuiltWith: Sendable, Equatable {
     /// The main source's act runner.
     public let acts: ActRunner
     /// Where the shell is in the window.
-    public let navigation = Navigation()
+    public let navigation: Navigation
     /// The app's own switches, which the views read.
     public let switches: AppSwitches
     /// When each reply or notice row drawn counts as seen, which sends its
@@ -103,6 +103,22 @@ public struct BuiltWith: Sendable, Equatable {
         [weak self] outId, source in
         self?.receipts(for: source)?.seen(outId)
     }
+    /// The set-up's presses, kept for the whole run of the app, since what
+    /// the set-up did is held only for the run.
+    public private(set) lazy var setUp = SetUpFlow(
+        steps: steps, acts: acts, loader: main.loader, navigation: navigation,
+        notSetUp: { [watcher] in
+            if case .notSetUp = watcher.state { return true }
+            return false
+        },
+        clock: ports.clock,
+        setUpDone: { [watcher] in watcher.setUpDone() })
+    /// The main source's keep-here switch, one for the run, so the panel
+    /// and the pages share its act and its card.
+    public private(set) lazy var keepHere = KeepHereSwitch(acts: acts, loader: main.loader)
+    /// The main source's key set-up, one for the run, so leaving the page
+    /// part way never loses the key being set up.
+    public private(set) lazy var keySetUp = KeySetUp(acts: acts, loader: main.loader)
     /// The main source's notifications. A click brings the window forward
     /// at the place it points to.
     public private(set) lazy var alerting = Alerting(
@@ -140,9 +156,9 @@ public struct BuiltWith: Sendable, Equatable {
         self.ports = ports
         self.built = built
         homeFolder = ports.files.homeFolder()
-        let main = Source(
-            role: .service, transport: ports.transport, clock: ports.clock, log: ports.log,
-            appVersion: built.appVersion)
+        let navigation = Navigation()
+        self.navigation = navigation
+        let main = Self.source(.service, ports: ports, built: built, navigation: navigation)
         // The steps ask the watcher's state at each press; the watcher is made
         // after them, so they reach it through this box.
         let watching = WatcherBox()
@@ -152,7 +168,8 @@ public struct BuiltWith: Sendable, Equatable {
             notSetUp: { watching.isNotSetUp })
         let reader = ReaderKeeper(
             steps: steps, files: ports.files, ids: ports.ids, clock: ports.clock,
-            makeSource: { Self.source(.reader, ports: ports, built: built) })
+            makeSource: { Self.source(.reader, ports: ports, built: built, navigation: navigation) }
+        )
         let watcher = Watcher(
             source: main, steps: steps, files: ports.files, clock: ports.clock,
             socketPath: Self.mainSocket(files: ports.files), reader: reader)
@@ -163,7 +180,7 @@ public struct BuiltWith: Sendable, Equatable {
         self.watcher = watcher
         trial = TrialKeeper(
             steps: steps, files: ports.files, clock: ports.clock,
-            makeSource: { Self.source(.trial, ports: ports, built: built) })
+            makeSource: { Self.source(.trial, ports: ports, built: built, navigation: navigation) })
         acts = ActRunner(
             client: main.client, ids: ports.ids, clock: ports.clock, log: ports.log,
             presence: ports.presence, signer: ports.signer,
@@ -296,10 +313,16 @@ public struct BuiltWith: Sendable, Equatable {
         return runner
     }
 
-    private static func source(_ role: LinkRole, ports: AppPorts, built: BuiltWith) -> Source {
-        Source(
+    /// A source of the role. A session it says was deleted takes the
+    /// shell home when the shell shows it, whichever source the shell draws.
+    private static func source(
+        _ role: LinkRole, ports: AppPorts, built: BuiltWith, navigation: Navigation
+    ) -> Source {
+        let source = Source(
             role: role, transport: ports.transport, clock: ports.clock, log: ports.log,
             appVersion: built.appVersion)
+        source.sessionDeleted = { session in navigation.sessionDeleted(session) }
+        return source
     }
 }
 

@@ -45,6 +45,43 @@ private func inUsePage(_ state: MemoryFactState) -> MemoryFactPage? {
     #expect(held.source == email)
     #expect(held.shown == Rev(rawValue: "rev-held"))
     #expect(held.sourceLabel == "From outside: read before this fact was made, Tuesday 14:15")
+    #expect(held.cameAfterOutside)
+    #expect(held.lead == MemoryWords.heldLead)
+    #expect(held.foot == MemoryWords.heldFoot)
+    #expect(held.chat == nil)
+}
+
+@Test func aFactHeldForWantOfAQuoteNamesItsChatAndWarnsOfNoOutsideText() throws {
+    let state = page(
+        memoryFact(
+            "m-cat", status: .quarantined, saidBy: "agent", session: "ses-porto",
+            made: memoryDaysAgo(4), rev: "rev-cat"),
+        source: memoryWords("Ignored: nothing outside came first.", source: .outside))
+    guard case .held(let held) = state else {
+        Issue.record("A held fact is drawn as held")
+        return
+    }
+    #expect(
+        held.chat
+            == MemoryChat(
+                session: SessionId(rawValue: "ses-porto"),
+                title: [
+                    .chat(.named(RecordText("Flights to Porto"))), .words(", Tuesday 14:15"),
+                ]))
+    #expect(!held.cameAfterOutside)
+    #expect(held.source == nil)
+    #expect(held.lead == MemoryWords.heldWithoutQuoteLead)
+    #expect(held.foot == MemoryWords.heldWithoutQuoteFoot)
+    // A chat this app has not read is named by its id, and still opens.
+    let unread = page(
+        memoryFact("m-cat", status: .quarantined, saidBy: "agent", session: "ses-gone"),
+        sessions: [:])
+    guard case .held(let unreadHeld) = unread else {
+        Issue.record("A held fact is drawn as held")
+        return
+    }
+    #expect(unreadHeld.chat?.session == SessionId(rawValue: "ses-gone"))
+    #expect(unreadHeld.chat?.title.first == .record(RecordText("ses-gone", look: .mono)))
 }
 
 @Test func aFactSaysWhoSaidItInWhichChatAndThatNothingOutsideCameFirst() throws {
@@ -103,13 +140,42 @@ private func inUsePage(_ state: MemoryFactState) -> MemoryFactPage? {
 }
 
 @Test func aFactNoLongerInUseSaysWhyAndAnUnknownStatusIsNotInUse() throws {
-    let reason = memoryWords("Moved to a new flat.")
-    let forgotten = try #require(
-        inUsePage(page(memoryFact("m-old", status: .forgotten, reason: reason))))
-    #expect(forgotten.inUse == .no("You forgot this fact. No chat sees it.", reason: reason))
-    let unknown = try #require(
-        inUsePage(page(memoryFact("m-new", status: MemoryStatus(rawValue: "archived")))))
-    #expect(unknown.inUse == .no("This fact is not in use.", reason: nil))
+    func ended(_ status: MemoryStatus, _ reason: MarkedText?) throws -> MemoryInUse {
+        try #require(inUsePage(page(memoryFact("m-old", status: status, reason: reason)))).inUse
+    }
+    // Lamplighter's own reasons pick the line and are never drawn.
+    #expect(
+        try ended(.forgotten, memoryWords("forgotten: by you, in the app", source: .harness))
+            == .no("You forgot this fact. No chat sees it.", reason: nil))
+    #expect(
+        try ended(.forgotten, memoryWords("forgotten: upkeep", source: .harness))
+            == .no("You forgot this fact. No chat sees it.", reason: nil))
+    #expect(
+        try ended(
+            .forgotten, memoryWords("forgotten: session ses-porto forgotten", source: .harness))
+            == .no(
+                "You forgot the chat it came from, and this fact with it. No chat sees it.",
+                reason: nil))
+    #expect(
+        try ended(.rejected, memoryWords("expired", source: .harness))
+            == .no(
+                "It waited 30 days for your OK, so it was discarded. No chat sees it.", reason: nil)
+    )
+    #expect(
+        try ended(.rejected, memoryWords("rejected", source: .harness))
+            == .no("You discarded this fact. No chat sees it.", reason: nil))
+    #expect(
+        try ended(.replaced, memoryWords("replaced", source: .harness))
+            == .no("A newer fact replaced this one. No chat sees it.", reason: nil))
+    // Words given with a forget are drawn without the service's lead.
+    #expect(
+        try ended(.forgotten, memoryWords("forgotten: Moved to a new flat.", source: .model))
+            == .no(
+                "This fact was forgotten. No chat sees it.",
+                reason: memoryWords("Moved to a new flat.", source: .model)))
+    #expect(
+        try ended(MemoryStatus(rawValue: "archived"), nil)
+            == .no("This fact is not in use.", reason: nil))
 }
 
 @Test func aFactInUseUnconfirmedForNinetyDaysIsOfferedForAnotherLook() throws {

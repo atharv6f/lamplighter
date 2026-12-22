@@ -17,6 +17,7 @@ from lamplighter.ports import (
     RolloutRow,
     refused_rollout_row,
 )
+from tests.contract.owner_part import parts_for
 from tests.rollout_kit import (
     FIRST,
     LATER,
@@ -42,10 +43,13 @@ from tests.rollout_kit import (
     withdrawn,
 )
 
-LEDGERS: dict[str, Callable[[Path], RolloutLedger]] = {
-    "in_memory": lambda _: InMemoryRolloutLedger(),
-    "file": lambda folder: FileRolloutLedger(folder / "loop" / "rollout.jsonl"),
-}
+LEDGERS: dict[str, Callable[[Path], RolloutLedger]] = parts_for(
+    "RolloutLedger",
+    {
+        "in_memory": lambda _: InMemoryRolloutLedger(),
+        "file": lambda folder: FileRolloutLedger(folder / "loop" / "rollout.jsonl"),
+    },
+)
 
 
 def run[T](call: Coroutine[Any, Any, T]) -> T:

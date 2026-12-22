@@ -989,6 +989,61 @@ public struct WaitingSignal: Codable, Sendable, Equatable {
     }
 }
 
+/// The model is writing a reply in a session's run, as it writes it. Nothing of it is saved: once
+/// the run's steps or its reply item are saved, they take its place. A client that does not know it
+/// shows the reply when it is saved.
+public struct WritingSignal: Codable, Sendable, Equatable {
+    /// The session.
+    public let session: SessionId
+
+    /// The run.
+    public let run: RunId
+
+    /// The model call, counted as a step item's `step` is. A client shows the text only while the
+    /// run has no step item of this call or a later one, and no reply item.
+    public let step: Int
+
+    /// All the model has written in this call so far, cut like any long text. Empty while it has
+    /// written nothing, as while it thinks. Each signal carries the whole text, so a client
+    /// replaces what it holds.
+    public let text: MarkedText
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, run: RunId, step: Int, text: MarkedText) {
+        self.session = session
+        self.run = run
+        self.step = step
+        self.text = text
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case session
+        case run
+        case step
+        case text
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.session = try container.decode(SessionId.self, forKey: .session)
+        self.run = try container.decode(RunId.self, forKey: .run)
+        self.step = try container.decode(Int.self, forKey: .step)
+        self.text = try container.decode(MarkedText.self, forKey: .text)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("writing", forKey: .kind)
+        try container.encode(session, forKey: .session)
+        try container.encode(run, forKey: .run)
+        try container.encode(step, forKey: .step)
+        try container.encode(text, forKey: .text)
+    }
+}
+
 /// A long piece of work moved on or ended.
 public struct OperationSignal: Codable, Sendable, Equatable {
     /// The operation as it now is.
@@ -1239,7 +1294,8 @@ public struct Session: Codable, Sendable, Equatable {
     /// phone as its reply place.
     public let `private`: Bool
 
-    /// Whether it has read outside text. From then on every outward action asks.
+    /// Whether it has read outside text. From then on every outward action asks, but for a web page
+    /// read in Auto.
     public let readOutside: Bool
 
     /// Its permission mode.
@@ -1263,6 +1319,10 @@ public struct Session: Codable, Sendable, Equatable {
     /// When its newest event was saved.
     public let lastAt: Time
 
+    /// The place in the event log of its newest event. The owner's own acts on it, such as a name,
+    /// do not move it. Null while its first message waits. `session.delete` takes it as `expect`.
+    public let newestPos: Pos?
+
     /// What it is doing now.
     public let state: SessionState
 
@@ -1272,8 +1332,12 @@ public struct Session: Codable, Sendable, Equatable {
     /// Its open question, when it has one.
     public let question: QuestionId?
 
+    /// When its run waits because all work is kept on this Mac: what the run wants that would leave
+    /// this Mac, and since when. Null otherwise. Its state stays `working`.
+    public let held: HeldWork?
+
     /// Makes the record from its fields.
-    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, state: SessionState, run: RunId? = nil, question: QuestionId? = nil) {
+    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, held: HeldWork? = nil) {
         self.id = id
         self.sessionKind = sessionKind
         self.name = name
@@ -1289,9 +1353,11 @@ public struct Session: Codable, Sendable, Equatable {
         self.parent = parent
         self.startedAt = startedAt
         self.lastAt = lastAt
+        self.newestPos = newestPos
         self.state = state
         self.run = run
         self.question = question
+        self.held = held
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1310,9 +1376,11 @@ public struct Session: Codable, Sendable, Equatable {
         case parent
         case startedAt = "started_at"
         case lastAt = "last_at"
+        case newestPos = "newest_pos"
         case state
         case run
         case question
+        case held
     }
 }
 
@@ -1820,8 +1888,11 @@ public struct MessageItem: Codable, Sendable, Equatable {
     /// The skill the owner picked for it.
     public let skill: SkillName?
 
+    /// Its images, in order. Left out when it has none.
+    public let images: [MessageImage]?
+
     /// Makes the record from its fields.
-    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil) {
+    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil, images: [MessageImage]? = nil) {
         self.id = id
         self.at = at
         self.text = text
@@ -1830,6 +1901,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.kept = kept
         self.takenBack = takenBack
         self.skill = skill
+        self.images = images
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1842,6 +1914,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         case kept
         case takenBack = "taken_back"
         case skill
+        case images
     }
 
     /// Reads the record. The tagged record that holds it read its tag.
@@ -1855,6 +1928,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.kept = try container.decode(Bool.self, forKey: .kept)
         self.takenBack = try container.decode(Bool.self, forKey: .takenBack)
         self.skill = try container.decodeIfPresent(SkillName.self, forKey: .skill)
+        self.images = try container.decodeIfPresent([MessageImage].self, forKey: .images)
     }
 
     /// Writes the record with its fixed tag.
@@ -1869,6 +1943,38 @@ public struct MessageItem: Codable, Sendable, Equatable {
         try container.encode(kept, forKey: .kept)
         try container.encode(takenBack, forKey: .takenBack)
         try container.encodeIfPresent(skill, forKey: .skill)
+        try container.encodeIfPresent(images, forKey: .images)
+    }
+}
+
+/// An image of a message, as the model is shown it: shrunk only when it was too large, and with
+/// nothing in the file but the picture.
+public struct MessageImage: Codable, Sendable, Equatable {
+    /// The image's file. `record.blob` reads it.
+    public let blob: BlobRef
+
+    /// `image/png` or `image/jpeg`.
+    public let mediaType: String
+
+    /// In pixels.
+    public let width: Int
+
+    /// In pixels.
+    public let height: Int
+
+    /// Makes the record from its fields.
+    public init(blob: BlobRef, mediaType: String, width: Int, height: Int) {
+        self.blob = blob
+        self.mediaType = mediaType
+        self.width = width
+        self.height = height
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case blob
+        case mediaType = "media_type"
+        case width
+        case height
     }
 }
 
@@ -2036,8 +2142,13 @@ public struct ReplyItem: Codable, Sendable, Equatable {
     /// The agent's reply, or the harness's notice.
     public let replyKind: ReplyKind
 
-    /// The text. A reply has the source `model`; a notice has `harness`.
+    /// The text. A reply has the source `model`; a notice has `harness`. It never holds the footer.
     public let text: MarkedText
+
+    /// The harness's lines under a reply, as the terminal and the phone show them: its check, what
+    /// it changed, and how to undo it. Its source is `harness`. A client that draws these from the
+    /// run record leaves it out.
+    public let footer: MarkedText?
 
     /// True when the reply was held back and not sent on, for example because it is private and its
     /// place leaves the Mac.
@@ -2050,12 +2161,13 @@ public struct ReplyItem: Codable, Sendable, Equatable {
     public let maybeRepeat: Bool
 
     /// Makes the record from its fields.
-    public init(id: ItemId, run: RunId? = nil, at: Time, replyKind: ReplyKind, text: MarkedText, held: Bool, outId: OutId? = nil, maybeRepeat: Bool) {
+    public init(id: ItemId, run: RunId? = nil, at: Time, replyKind: ReplyKind, text: MarkedText, footer: MarkedText? = nil, held: Bool, outId: OutId? = nil, maybeRepeat: Bool) {
         self.id = id
         self.run = run
         self.at = at
         self.replyKind = replyKind
         self.text = text
+        self.footer = footer
         self.held = held
         self.outId = outId
         self.maybeRepeat = maybeRepeat
@@ -2068,6 +2180,7 @@ public struct ReplyItem: Codable, Sendable, Equatable {
         case at
         case replyKind = "reply_kind"
         case text
+        case footer
         case held
         case outId = "out_id"
         case maybeRepeat = "maybe_repeat"
@@ -2081,6 +2194,7 @@ public struct ReplyItem: Codable, Sendable, Equatable {
         self.at = try container.decode(Time.self, forKey: .at)
         self.replyKind = try container.decode(ReplyKind.self, forKey: .replyKind)
         self.text = try container.decode(MarkedText.self, forKey: .text)
+        self.footer = try container.decodeIfPresent(MarkedText.self, forKey: .footer)
         self.held = try container.decode(Bool.self, forKey: .held)
         self.outId = try container.decodeIfPresent(OutId.self, forKey: .outId)
         self.maybeRepeat = try container.decode(Bool.self, forKey: .maybeRepeat)
@@ -2095,6 +2209,7 @@ public struct ReplyItem: Codable, Sendable, Equatable {
         try container.encode(at, forKey: .at)
         try container.encode(replyKind, forKey: .replyKind)
         try container.encode(text, forKey: .text)
+        try container.encodeIfPresent(footer, forKey: .footer)
         try container.encode(held, forKey: .held)
         try container.encodeIfPresent(outId, forKey: .outId)
         try container.encode(maybeRepeat, forKey: .maybeRepeat)
@@ -2131,11 +2246,23 @@ public struct Question: Codable, Sendable, Equatable {
     /// The proofs the service takes for a yes, when it is strong.
     public let accepts: [ProofKind]
 
-    /// The question as the harness wrote it.
+    /// The question as the harness wrote it, for a chat that has only text: its first line, then
+    /// each argument on a line of its own. A client that draws the arguments itself titles the
+    /// question from `label` and `target`.
     public let summary: MarkedText
 
     /// The tool.
     public let tool: String
+
+    /// A fixed name for what the call would do, the same names a step has. Example: `wrote_file`,
+    /// `ran_command`. A client that does not know it, or gets null from a service older than this
+    /// field, shows `tool`.
+    public let label: String?
+
+    /// What the call would touch, as the rules read it: a path, a command, an address. Its source
+    /// is `model`. Null when the call names nothing in particular, and for a question asked before
+    /// the service saved it.
+    public let target: MarkedText?
 
     /// What kind of change it is.
     public let actionClass: ActionClass
@@ -2212,7 +2339,7 @@ public struct Question: Codable, Sendable, Equatable {
     public let endedOn: Place?
 
     /// Makes the record from its fields.
-    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
+    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
         self.id = id
         self.session = session
         self.run = run
@@ -2224,6 +2351,8 @@ public struct Question: Codable, Sendable, Equatable {
         self.accepts = accepts
         self.summary = summary
         self.tool = tool
+        self.label = label
+        self.target = target
         self.actionClass = actionClass
         self.arguments = arguments
         self.canUndo = canUndo
@@ -2261,6 +2390,8 @@ public struct Question: Codable, Sendable, Equatable {
         case accepts
         case summary
         case tool
+        case label
+        case target
         case actionClass = "action_class"
         case arguments
         case canUndo = "can_undo"
@@ -2299,6 +2430,8 @@ public struct Question: Codable, Sendable, Equatable {
         self.accepts = try container.decode([ProofKind].self, forKey: .accepts)
         self.summary = try container.decode(MarkedText.self, forKey: .summary)
         self.tool = try container.decode(String.self, forKey: .tool)
+        self.label = try container.decodeIfPresent(String.self, forKey: .label)
+        self.target = try container.decodeIfPresent(MarkedText.self, forKey: .target)
         self.actionClass = try container.decode(ActionClass.self, forKey: .actionClass)
         self.arguments = try container.decode([Argument].self, forKey: .arguments)
         self.canUndo = try container.decode(Bool.self, forKey: .canUndo)
@@ -2338,6 +2471,8 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encode(accepts, forKey: .accepts)
         try container.encode(summary, forKey: .summary)
         try container.encode(tool, forKey: .tool)
+        try container.encodeIfPresent(label, forKey: .label)
+        try container.encodeIfPresent(target, forKey: .target)
         try container.encode(actionClass, forKey: .actionClass)
         try container.encode(arguments, forKey: .arguments)
         try container.encode(canUndo, forKey: .canUndo)
@@ -2667,11 +2802,19 @@ public struct UndoLine: Codable, Sendable, Equatable {
     /// True when it is put right by a second action, not by restoring files.
     public let makesUp: Bool
 
+    /// When `makes_up` and it will be undone: the call the owner's yes allows, as its server, its
+    /// tool and its arguments. The arguments hold values read from the server, so it is outside
+    /// text.
+    public let makesUpBy: MarkedText?
+
+    /// The owner's note on that call, from the connector's undo rule, when it has one.
+    public let makesUpNote: MarkedText?
+
     /// True when the state before it is not known for sure.
     public let unsure: Bool
 
     /// Makes the record from its fields.
-    public init(effect: EffectId, tool: String, target: MarkedText, command: MarkedText? = nil, heading: UndoHeading, reason: MarkedText? = nil, paths: [PathChange], makesUp: Bool, unsure: Bool) {
+    public init(effect: EffectId, tool: String, target: MarkedText, command: MarkedText? = nil, heading: UndoHeading, reason: MarkedText? = nil, paths: [PathChange], makesUp: Bool, makesUpBy: MarkedText? = nil, makesUpNote: MarkedText? = nil, unsure: Bool) {
         self.effect = effect
         self.tool = tool
         self.target = target
@@ -2680,6 +2823,8 @@ public struct UndoLine: Codable, Sendable, Equatable {
         self.reason = reason
         self.paths = paths
         self.makesUp = makesUp
+        self.makesUpBy = makesUpBy
+        self.makesUpNote = makesUpNote
         self.unsure = unsure
     }
 
@@ -2692,6 +2837,8 @@ public struct UndoLine: Codable, Sendable, Equatable {
         case reason
         case paths
         case makesUp = "makes_up"
+        case makesUpBy = "makes_up_by"
+        case makesUpNote = "makes_up_note"
         case unsure
     }
 }
@@ -2748,19 +2895,21 @@ public struct Folder: Codable, Sendable, Equatable {
 
 /// One place the words were found.
 public struct SearchHit: Codable, Sendable, Equatable {
-    /// `session`, `job`, `fact` or `skill`.
+    /// `session`, `job`, `occurrence`, `fact` or `skill`. An `occurrence` is a time a job was due
+    /// and did not run: its state is `skipped` or `refused`, and the words are in its job's name.
     public let what: String
 
-    /// The id of the thing found.
+    /// The id of the thing found. For an `occurrence`, its `OccurrenceKey`.
     public let id: String
 
     /// For a session, the item the words are in.
     public let item: ItemId?
 
-    /// The words in their surroundings.
+    /// The words in their surroundings. For an `occurrence`, its job's name and why it did not run,
+    /// in the harness's words.
     public let line: MarkedText
 
-    /// When it was saved.
+    /// When it was saved. For an `occurrence`, when it was due.
     public let at: Time?
 
     /// Whether it is from a private session or job.
@@ -2998,7 +3147,7 @@ public struct Occurrence: Codable, Sendable, Equatable {
     public let state: OccurrenceState
 
     /// Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`,
-    /// `nothing_new`, `check_missing`, `local_model_down`, `connector_missing`,
+    /// `nothing_new`, `check_missing`, `no_config`, `local_model_down`, `connector_missing`,
     /// `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped.
     public let reason: String?
 
@@ -4658,6 +4807,9 @@ public struct Model: Codable, Sendable, Equatable {
     /// Its name in the settings.
     public let name: String
 
+    /// The plain name the settings file gives it to show, such as Qwen4 35B, if any.
+    public let label: String?
+
     /// Whether it runs on this Mac.
     public let onThisMac: Bool
 
@@ -4676,25 +4828,32 @@ public struct Model: Codable, Sendable, Equatable {
     /// For a paid model, whether its key is in the Keychain.
     public let keySet: Bool?
 
+    /// Whether it sees images.
+    public let images: Bool?
+
     /// Makes the record from its fields.
-    public init(name: String, onThisMac: Bool, priced: Bool, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil) {
+    public init(name: String, label: String? = nil, onThisMac: Bool, priced: Bool, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil, images: Bool? = nil) {
         self.name = name
+        self.label = label
         self.onThisMac = onThisMac
         self.priced = priced
         self.up = up
         self.downSince = downSince
         self.weightsHash = weightsHash
         self.keySet = keySet
+        self.images = images
     }
 
     private enum CodingKeys: String, CodingKey {
         case name
+        case label
         case onThisMac = "on_this_mac"
         case priced
         case up
         case downSince = "down_since"
         case weightsHash = "weights_hash"
         case keySet = "key_set"
+        case images
     }
 }
 
@@ -4994,7 +5153,8 @@ public struct DrillResult: Codable, Sendable, Equatable {
 
 /// One secret the product uses, by name. Never its value.
 public struct Secret: Codable, Sendable, Equatable {
-    /// Its name in the Keychain: `anthropic`, `telegram`, `heartbeat` or `github_git`.
+    /// Its name in the Keychain, such as `telegram`. The key of a model provider is under its name:
+    /// `anthropic`, `openai` or `openrouter`.
     public let name: String
 
     /// Whether the Keychain has it.
@@ -5444,12 +5604,21 @@ public struct AskedAgain: Codable, Sendable, Equatable {
     /// What asking cost. Null with no price.
     public let cost: Money?
 
+    /// What it wrote the first time. Null when no reply was saved for the call, as for a call
+    /// stopped part way.
+    public let firstReply: MarkedText?
+
+    /// The tools it asked for the first time. Null when no reply was saved.
+    public let firstCalls: [String]?
+
     /// Makes the record from its fields.
-    public init(reply: MarkedText, calls: [String], same: Bool, cost: Money? = nil) {
+    public init(reply: MarkedText, calls: [String], same: Bool, cost: Money? = nil, firstReply: MarkedText? = nil, firstCalls: [String]? = nil) {
         self.reply = reply
         self.calls = calls
         self.same = same
         self.cost = cost
+        self.firstReply = firstReply
+        self.firstCalls = firstCalls
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -5457,6 +5626,8 @@ public struct AskedAgain: Codable, Sendable, Equatable {
         case calls
         case same
         case cost
+        case firstReply = "first_reply"
+        case firstCalls = "first_calls"
     }
 }
 

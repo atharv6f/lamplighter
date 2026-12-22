@@ -24,7 +24,8 @@ that left out. The nineteenth was made after all of them, at layout
 version 6, and reads up as this code would write it. The twentieth was made
 at layout version 7, once sessions, messages, answers and run ends saved
 what the owner link needs, and is compared with what this code writes
-today.
+today. No store saved a request's output allowance or cache marks, so
+those are left out of what this code writes before comparing.
 """
 
 import dataclasses
@@ -49,7 +50,8 @@ from lamplighter.adapters.sqlite import (
     SqliteInbox,
     SqliteOutbox,
 )
-from lamplighter.core import MODEL_REQUEST, ROUTE_DECIDED, UPCASTERS
+from lamplighter.core import MODEL_REQUEST, MODEL_RESPONSE, ROUTE_DECIDED, UPCASTERS
+from lamplighter.core.context_build import SHOWN_UNDER
 from lamplighter.core.event_types import (
     CHECK_VERDICT,
     READ_VERSION,
@@ -70,6 +72,7 @@ from lamplighter.ports import (
     EventLog,
     Failure,
     Inbox,
+    Outbound,
     Outbox,
 )
 from tests.fake_clock import FakeClock
@@ -263,31 +266,32 @@ def test_the_frozen_tool_store_with_routes_reads_back_what_its_rows_hold(
     ("text", "raised"),
     [
         # Every store's three session_started are raised, since none holds
-        # a mode, and its four run_end, since none names a second look.
-        (FIRST, 5 + 8 + 5 + 4 + 3 + 4),
-        (WITH_MODEL, 5 + 8 + 5 + 4 + 3 + 4),
-        (WITH_REVISION, 5 + 8 + 5 + 4 + 3 + 4),
+        # a mode, its four run_end, since none names a second look, and its
+        # eight model_response, since none counts what was kept an hour.
+        (FIRST, 5 + 8 + 5 + 4 + 3 + 4 + 8),
+        (WITH_MODEL, 5 + 8 + 5 + 4 + 3 + 4 + 8),
+        (WITH_REVISION, 5 + 8 + 5 + 4 + 3 + 4 + 8),
         # Every store's five run_started are raised, since none holds its
         # check, and its four reply_ready, since none says it was held.
-        (WITH_ROUTES, 5 + 8 + 5 + 4 + 3 + 4),
+        (WITH_ROUTES, 5 + 8 + 5 + 4 + 3 + 4 + 8),
         # Every store before the hash has its eight model_request raised.
-        (WITH_CONTEXT, 5 + 8 + 5 + 4 + 3 + 4),
-        (WITH_FLAGS, 5 + 8 + 5 + 4 + 3 + 4),
-        (WITH_DECISIONS, 5 + 8 + 5 + 4 + 3 + 4),
-        (WITH_HASH, 5 + 5 + 4 + 3 + 4),
-        (WITH_DECISIONS_AND_HASH, 5 + 5 + 4 + 3 + 4),
+        (WITH_CONTEXT, 5 + 8 + 5 + 4 + 3 + 4 + 8),
+        (WITH_FLAGS, 5 + 8 + 5 + 4 + 3 + 4 + 8),
+        (WITH_DECISIONS, 5 + 8 + 5 + 4 + 3 + 4 + 8),
+        (WITH_HASH, 5 + 5 + 4 + 3 + 4 + 8),
+        (WITH_DECISIONS_AND_HASH, 5 + 5 + 4 + 3 + 4 + 8),
         # A store with verdicts has its four check_verdict raised too.
-        (WITH_VERDICTS, 5 + 8 + 5 + 4 + 4 + 3 + 4),
-        (WITH_STAMPS, 5 + 8 + 5 + 4 + 3 + 4),
-        (WITH_STAMPS_AND_HASH, 5 + 5 + 4 + 3 + 4),
-        (WITH_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4 + 4 + 3 + 4),
-        (WITH_FIRST_TEXT, 5 + 8 + 5 + 4 + 3 + 4),
-        (WITH_FIRST_TEXT_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4 + 4 + 3 + 4),
-        (WITH_SEEN, 5 + 8 + 5 + 4 + 4 + 3 + 4),
+        (WITH_VERDICTS, 5 + 8 + 5 + 4 + 4 + 3 + 4 + 8),
+        (WITH_STAMPS, 5 + 8 + 5 + 4 + 3 + 4 + 8),
+        (WITH_STAMPS_AND_HASH, 5 + 5 + 4 + 3 + 4 + 8),
+        (WITH_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4 + 4 + 3 + 4 + 8),
+        (WITH_FIRST_TEXT, 5 + 8 + 5 + 4 + 3 + 4 + 8),
+        (WITH_FIRST_TEXT_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4 + 4 + 3 + 4 + 8),
+        (WITH_SEEN, 5 + 8 + 5 + 4 + 4 + 3 + 4 + 8),
         # Its four verdicts were saved before a verdict said what a
         # repository's tests found, and its five messages before a message
         # saved its channel and skill.
-        (WITH_VERDICTS_STAMPS_AND_HASH, 4 + 3 + 4 + 5),
+        (WITH_VERDICTS_STAMPS_AND_HASH, 4 + 3 + 4 + 5 + 8),
     ],
     ids=[
         "first",
@@ -319,7 +323,8 @@ def test_an_older_store_reads_up_with_only_the_fields_each_upcaster_adds(
     # were kept, each of its five messages was your own words, sent and seen
     # when saved. Before repairs, each run was a first attempt, no message
     # started a repair, and every reply was sent. Before a job's check ran
-    # its repository's tests, no verdict said what they found. Nothing else
+    # its repository's tests, no verdict said what they found. Before the
+    # cache was kept for an hour, no reply's usage counted it. Nothing else
     # of an event changes.
     connection = frozen(tmp_path, text)
     found = 0
@@ -334,10 +339,13 @@ def test_an_older_store_reads_up_with_only_the_fields_each_upcaster_adds(
             assert event.v == READ_VERSION[row.type]
             extra: dict[str, object] = {}
             for version in range(row.v, event.v):
-                extra.update(ADDED[(row.type, version)])
+                extra.update(ADDED.get((row.type, version), {}))
                 extra.update(
                     dict.fromkeys(FROM_AT.get((row.type, version), ()), row.at)
                 )
+            if row.type == MODEL_RESPONSE:
+                usage = cast(dict[str, object], row.payload["usage"])
+                extra = {"usage": {**usage, "cache_write_hour": 0}}
             assert event.payload == {**row.payload, **extra}
             assert dataclasses.replace(event, v=row.v, payload=row.payload) == row
     assert found == raised
@@ -422,12 +430,135 @@ def before_modes_saved(expected: Sequence[object]) -> list[object]:
 
     The first four parts are the sessions' events and the tail. A first
     event of that time names no mode, which reads as `auto`, the mode
-    these chats start in today.
+    these chats start in today. A message of that time names no channel,
+    which the fold reads as the channel its session began on.
+    """
+    events = [
+        tuple(_before_the_link(event) for event in cast(tuple[Event, ...], part))
+        for part in expected[:4]
+    ]
+    return [*events, *expected[4:]]
+
+
+def _before_the_link(event: Event) -> Event:
+    # The fields a session's first event and a message gained with the
+    # owner link, as code before it wrote them.
+    if event.type == "session_started":
+        return dataclasses.replace(event, payload={**event.payload, "mode": None})
+    if event.type == "user_message":
+        return dataclasses.replace(event, payload={**event.payload, "channel": None})
+    return event
+
+
+def before_shown_saved(expected: Sequence[object]) -> list[object]:
+    """Give what this code writes, as it was before a request saved its shown text.
+
+    The first four parts are the sessions' events and the tail. A request
+    of that time listed only its named texts, and not the text it is shown
+    under, which this code saves as a blob of its own media type.
+    """
+    events = [
+        tuple(_before_shown(event) for event in cast(tuple[Event, ...], part))
+        for part in expected[:4]
+    ]
+    return [*events, *expected[4:]]
+
+
+def _before_shown(event: Event) -> Event:
+    blobs = event.payload.get("blobs")
+    if event.type not in ("model_request", "compaction_request") or not isinstance(
+        blobs, list
+    ):
+        return event
+    named = [
+        blob
+        for blob in blobs
+        if not (isinstance(blob, dict) and blob.get("media_type") == SHOWN_UNDER)
+    ]
+    return dataclasses.replace(event, payload={**event.payload, "blobs": named})
+
+
+# The sample runs' ends a check never judged, in today's words and in the
+# saved codes the stores were written with.
+_END_WORDS = {
+    "the run ended because you stopped it.": "the run ended cancelled.",
+    "the run ended because it took as many steps as one run may.": (
+        "the run ended limit, steps."
+    ),
+}
+
+
+def before_end_words(expected: Sequence[object]) -> list[object]:
+    """Give what this code writes, as it was before a run's end was said in words.
+
+    The first four parts are the sessions' events and the tail, and the last
+    is the outbox. The verdict of a check that never ran, and the reply that
+    carries it, said the end's saved codes then.
+    """
+    events = [
+        tuple(_before_words(event) for event in cast(tuple[Event, ...], part))
+        for part in expected[:4]
+    ]
+    *middle, due = expected[4:]
+    sent = tuple(
+        dataclasses.replace(row, text=_old_words(row.text))
+        for row in cast(tuple[Outbound, ...], due)
+    )
+    return [*events, *middle, sent]
+
+
+def _before_words(event: Event) -> Event:
+    if event.type not in ("check_verdict", "reply_ready"):
+        return event
+    payload = json.loads(_old_words(json.dumps(event.payload)))
+    return dataclasses.replace(event, payload=payload)
+
+
+def _old_words(text: str) -> str:
+    for new, old in _END_WORDS.items():
+        text = text.replace(new, old)
+    return text
+
+
+def before_whole_requests(expected: Sequence[object]) -> list[object]:
+    """Give what this code writes, as it was before a request saved all of itself.
+
+    The first four parts are the sessions' events and the tail. No frozen
+    store's request saved its output allowance or its cache marks, which
+    this code saves so the request can be sent again exactly.
+    """
+    events = [
+        tuple(_before_whole(event) for event in cast(tuple[Event, ...], part))
+        for part in expected[:4]
+    ]
+    return [*events, *expected[4:]]
+
+
+def _before_whole(event: Event) -> Event:
+    if event.type not in ("model_request", "compaction_request"):
+        return event
+    kept = {
+        key: value
+        for key, value in event.payload.items()
+        if key not in ("max_output", "cache_hints")
+    }
+    return dataclasses.replace(event, payload=kept)
+
+
+def before_read_targets(expected: Sequence[object]) -> list[object]:
+    """Give what this code writes, as it was before a read's intent named its target.
+
+    The first four parts are the sessions' events and the tail. A read's
+    intent is the one with no `effect_id`; one of that time has no
+    `target`, and the account of what left the Mac names its tool instead.
     """
     events = [
         tuple(
-            dataclasses.replace(event, payload={**event.payload, "mode": None})
-            if event.type == "session_started"
+            dataclasses.replace(
+                event,
+                payload={k: v for k, v in event.payload.items() if k != "target"},
+            )
+            if event.type == "tool_intent" and "effect_id" not in event.payload
             else event
             for event in cast(tuple[Event, ...], part)
         )
@@ -571,7 +702,13 @@ def test_the_frozen_tool_store_with_all_reads_as_this_code_would_write_it(
     connection = frozen(tmp_path, WITH_ALL)
     written, actions = fakes()
     # Its intents were saved before they said who sees a call.
-    expected = before_seen_by_others(before_modes_saved(written))
+    expected = before_end_words(
+        before_whole_requests(
+            before_shown_saved(
+                before_read_targets(before_seen_by_others(before_modes_saved(written)))
+            )
+        )
+    )
     assert list(read_through_this_code(connection, actions)) == expected
     saved = [
         json.loads(action)
@@ -585,7 +722,11 @@ def test_the_frozen_tool_store_with_seen_by_others_reads_as_this_code_would_writ
 ) -> None:
     connection = frozen(tmp_path, WITH_ALL_AND_SEEN)
     written, actions = fakes()
-    expected = before_modes_saved(written)
+    expected = before_end_words(
+        before_whole_requests(
+            before_shown_saved(before_read_targets(before_modes_saved(written)))
+        )
+    )
     assert list(read_through_this_code(connection, actions)) == expected
 
 
@@ -594,12 +735,18 @@ def test_the_frozen_tool_store_of_layout_7_reads_as_this_code_writes_it(
 ) -> None:
     connection = frozen(tmp_path, WITH_OWNER_LINK)
     written, actions = fakes()
-    expected = before_modes_saved(written)
+    expected = before_end_words(
+        before_whole_requests(
+            before_shown_saved(before_read_targets(before_modes_saved(written)))
+        )
+    )
     assert list(read_through_this_code(connection, actions)) == expected
-    # Every event was saved at the version read today, so no upcaster runs.
+    # Every event but a reply was saved at the version read today, so only
+    # the replies' upcaster runs.
     for session in SESSIONS:
         for event in rows_as_events(connection, session):
-            assert event.v == READ_VERSION[event.type], (event.type, event.v)
+            older = 1 if event.type == MODEL_RESPONSE else 0
+            assert event.v == READ_VERSION[event.type] - older, event.type
 
 
 @pytest.mark.parametrize(

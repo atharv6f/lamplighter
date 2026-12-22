@@ -15,16 +15,27 @@ from lamplighter.core.coding_start import (
     HeldBack,
     NoCoding,
 )
+from lamplighter.core.from_step import is_from_step_key
+from lamplighter.core.from_step_turn import NotStarted, from_step_parts
+from lamplighter.core.hold_step import Holding
+from lamplighter.core.job_runs import (
+    NO_CONFIG_REASON,
+    NO_CONFIG_WHY,
+    refusal_notice,
+    repair_refusal_notice,
+)
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.next_move import is_stop
+from lamplighter.core.not_run import tell_not_run
 from lamplighter.core.not_taken import late_notice
+from lamplighter.core.occurrence_facts import is_rehearsal_key
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.progress_text import finished_line, open_run_id, working_line
 from lamplighter.core.recovery import unfinished_work
 from lamplighter.core.rehearsals import rehearsed_key
 from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.routing import use_up_unstarted
-from lamplighter.core.run_configs import TurnParts
+from lamplighter.core.run_configs import TurnParts, is_no_config
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spec import RunSpec
@@ -73,8 +84,9 @@ class WorkerParts:
     occurrence a job's session runs or None, and whether it is private.
     `rehearsal_parts(events, row)` gives those of a shadow session's turn,
     which rehearses the occurrence of `row`, or None when it is not to
-    start. A job's session has `settled(row)` called after each of its
-    turns.
+    start. `rehearsal_row(key)` gives the row of a rehearsal you asked
+    for, which the ledger does not hold, or None once its job is gone.
+    A job's session has `settled(row)` called after each of its turns.
     `pick` gives the channel to show a session's progress through, as the
     sender's does. `zone` gives the one your times are shown in now. `coding` is
     what a coding session's runs are built with, or why no copy can be
@@ -89,6 +101,7 @@ class WorkerParts:
     rehearsal_parts: Callable[
         [Sequence[Event], OccurrenceRow], Awaitable[TurnParts | None | Failure]
     ]
+    rehearsal_row: Callable[[str], OccurrenceRow | None]
     jobs: JobSessions
     settled: Callable[[OccurrenceRow], Awaitable[Failure | None]]
     ready: ReadySessions
@@ -135,11 +148,18 @@ class Worker:
       its job's session has started. It shows no progress
       and settles nothing, and your /stop on its job's channel reaches it.
       One whose rollout left the shadow stage before it started has its
-      brief used up, with no run.
+      brief used up, with no run. A rehearsal you asked for has no job's
+      session: it waits for none, and its brief is used up, with no run,
+      once its job is gone from the jobs in force.
     - `between_turns` runs its work while no session of its lane is carried on.
     - The sender is woken after every turn.
-    - A `Failure` from a store, or from choosing a turn's config, ends `run`
-      and is returned.
+    - A `needs_user` from choosing the config of a chat with no run open,
+      as with no config in use, is told under each of its messages, whose
+      rows are used up with no run. A job's session with no config in use
+      and no run open is told the same, each brief of the job by the job's
+      own notice, and its occurrence settles as refused with `no_config`.
+      Any other `Failure` from a store, or from choosing a turn's config,
+      ends `run` and is returned.
     """
 
     def __init__(self, parts: WorkerParts) -> None:
@@ -154,8 +174,11 @@ class Worker:
         self._due: dict[str, str] = {}
         # The sessions found at the start with an undo not finished.
         self._undoing: set[str] = set()
-        # The child whose question each parked root waits on.
+        # The child whose question, or held call, each parked root waits on.
         self._child_asking: dict[str, str] = {}
+        # The parked sessions that hold a call while you keep all work on
+        # this Mac, woken when you switch it off.
+        self._parked_held: set[str] = set()
         self._roots = SessionRoots(parts.deps.log)
         # The occurrence each shadow session seen rehearses, by session.
         self._rehearsing: dict[str, str] = {}
@@ -274,6 +297,7 @@ class Worker:
         failed = await self._wake_out_of_use(now)
         if failed is not None:
             return failed
+        self._wake_held(now)
         pending = await self._parts.deps.inbox.pending()
         if isinstance(pending, Failure):
             return pending
@@ -373,7 +397,7 @@ class Worker:
         # rehearses. Its pending row makes it ready again at the next pick.
         for session_id in rows:
             key = self._rehearsing.get(session_id)
-            if key is None:
+            if key is None or is_rehearsal_key(key) or is_from_step_key(key):
                 continue
             events = await self._parts.deps.log.read(job_session_id(key), 0)
             if isinstance(events, Failure):
@@ -395,6 +419,15 @@ class Worker:
             if config_id in out_of_use:
                 self._parts.ready.mark_ready(session_id, now)
         return None
+
+    def _wake_held(self, now: str) -> None:
+        # The hold is switched off by an act of the owner link, which may be
+        # in another process, so it is read at each pick while a run holds.
+        if not self._parked_held or self._parts.deps.keep_here():
+            return
+        for session_id in sorted(self._parked_held):
+            self._parts.ready.mark_ready(session_id, now)
+        self._parked_held.clear()
 
     def _place(self, session_id: str, rows: Sequence[Inbound], ready_at: str) -> Place:
         if session_id in self._undoing:
@@ -419,11 +452,16 @@ class Worker:
         job = await parts.jobs.row_of(session_id)
         if isinstance(job, Failure):
             return job
+        # A message you took back is used up by the turn before anything
+        # else, so it never makes the session private, asks for a copy, or
+        # names the channel the turn is shown on.
+        waiting = entries
+        entries = [entry for entry in entries if not entry.taken_back]
         rows = [entry.inbound for entry in entries]
         private = session_is_private(events) or any(row.private for row in rows)
         turn = await parts.run_parts(events, job, private)
         if isinstance(turn, Failure):
-            return turn
+            return await self._not_started(session_id, events, waiting, job, turn)
         coding = await self._coding.turn_of(
             session_id,
             events,
@@ -452,6 +490,62 @@ class Worker:
         if failed is not None or job is None:
             return failed
         return await parts.settled(job)
+
+    async def _not_started(
+        self,
+        session_id: str,
+        events: Sequence[Event],
+        entries: Sequence[InboxEntry],
+        job: OccurrenceRow | None,
+        failed: Failure,
+    ) -> Failure | None:
+        # A run that cannot start until you do something, as with no config
+        # in use, is told why under each message, a job's brief by its
+        # job's notice, and its rows are used up, and the service goes on.
+        # Any other failure, a job's other `needs_user`, and one for a run
+        # already open, whose stops must reach it, end `run`.
+        if failed.kind != "needs_user" or open_run_id(events) is not None:
+            return failed
+        # A job is refused for a reason its notice and its row can name.
+        if job is not None and not is_no_config(failed):
+            return failed
+        own = _own(session_id, entries)
+        if job is not None:
+            refused = await self._refuse_briefs(job, own)
+            if refused is not None:
+                return refused
+        told = await tell_not_run(
+            session_id, events, own, failed.message, self._parts.deps
+        )
+        # Ended as any turn is, so the session is not picked again with
+        # nothing left to carry on.
+        ended = await self._after(session_id, told)
+        if ended is not None or job is None:
+            return ended
+        return await self._parts.settled(job)
+
+    async def _refuse_briefs(
+        self, job: OccurrenceRow, entries: Sequence[InboxEntry]
+    ) -> Failure | None:
+        # Each brief of the job, its first or a repair's, gets the job's own
+        # notice, whose id the occurrence settles as refused by.
+        outbox = self._parts.deps.outbox
+        for entry in entries:
+            inbound = entry.inbound
+            if inbound.channel != JOBS_CHANNEL:
+                continue
+            repair = inbound.repair
+            notice = (
+                refusal_notice(job, NO_CONFIG_REASON, NO_CONFIG_WHY)
+                if repair is None
+                else repair_refusal_notice(
+                    job, repair.attempt, NO_CONFIG_REASON, NO_CONFIG_WHY
+                )
+            )
+            queued = await outbox.enqueue(notice)
+            if queued is not None:
+                return queued
+        return None
 
     async def _take_turn(
         self,
@@ -486,13 +580,16 @@ class Worker:
     ) -> Failure | None:
         # A shadow session's turn: its job is the real session's, read from
         # its row, which the tick wrote before it put the rehearsal's brief.
+        # A rehearsal you asked for has no real session, and its row is
+        # built again from the jobs in force.
+        if is_from_step_key(key):
+            return await self._rerun(session_id, events, key)
         parts = self._parts
-        job = await parts.jobs.row_of(job_session_id(key))
+        yours = is_rehearsal_key(key)
+        job = parts.rehearsal_row(key) if yours else await self._real_row(key)
         if isinstance(job, Failure):
             return job
-        if job is None:
-            raise ValueError(f"a rehearsal of {key} has no job's row")
-        turn = await parts.rehearsal_parts(events, job)
+        turn = None if job is None else await parts.rehearsal_parts(events, job)
         if isinstance(turn, Failure):
             return turn
         if turn is None:
@@ -500,11 +597,34 @@ class Worker:
             return await self._after(session_id, used)
         # Your /stop on the job's channel reaches the rehearsal as it would
         # the job, but no progress is shown there.
-        name = await parts.channels.channel_of(job_session_id(key))
+        name = None if yours else await parts.channels.channel_of(job_session_id(key))
         if isinstance(name, Failure):
             return name
         turned = await self._turn_shown(session_id, turn.spec, turn.deps, name, None)
         return await self._after(session_id, turned)
+
+    async def _rerun(
+        self, session_id: str, events: Sequence[Event], key: str
+    ) -> Failure | None:
+        # A re-run from a step: a rehearsal that carries a stored run on
+        # from one of its model calls. Its brief came from the app.
+        parts = self._parts
+        turn = await from_step_parts(
+            session_id, events, key, parts.deps, parts.run_parts
+        )
+        if isinstance(turn, Failure):
+            return turn
+        if isinstance(turn, NotStarted):
+            used = await use_up_unstarted(session_id, parts.deps)
+            return await self._after(session_id, used)
+        turned = await self._turn_shown(session_id, turn.spec, turn.deps, None, None)
+        return await self._after(session_id, turned)
+
+    async def _real_row(self, key: str) -> OccurrenceRow | Failure:
+        job = await self._parts.jobs.row_of(job_session_id(key))
+        if job is None:
+            raise ValueError(f"a rehearsal of {key} has no job's row")
+        return job
 
     async def _turn_shown(
         self,
@@ -513,7 +633,7 @@ class Worker:
         deps: Deps,
         name: str | None,
         progress: Channel | None,
-    ) -> TurnEnd | Waiting | Failure | None:
+    ) -> TurnEnd | Waiting | Holding | Failure | None:
         # One turn of the session, its progress shown on `progress` if any.
         parts = self._parts
         parts.ready.begin(session_id)
@@ -572,21 +692,24 @@ class Worker:
         return through
 
     async def _after(
-        self, session_id: str, turned: TurnEnd | Waiting | Failure | None
+        self, session_id: str, turned: TurnEnd | Waiting | Holding | Failure | None
     ) -> Failure | None:
         parts = self._parts
         if isinstance(turned, Failure):
             _log.error("Session %s failed: %s", session_id[:8], turned.kind)
             return turned
         parts.sender.wake.wake()
-        asking = None if not isinstance(turned, Waiting) else turned.question.session_id
         self._child_asking.pop(session_id, None)
-        used = await self._use_up_children_rows(session_id, asking)
+        self._parked_held.discard(session_id)
+        used = await self._use_up_children_rows(session_id, _waiting_on(turned))
         if used is not None:
             return used
         if isinstance(turned, Waiting):
             return await self._park(session_id, turned)
         parts.questions.remove(session_id)
+        if isinstance(turned, Holding):
+            self._park_held(session_id, turned)
+            return None
         self._parked_configs.pop(session_id, None)
         # A message still waiting makes it ready again at the next pick.
         parts.ready.drop(session_id)
@@ -650,6 +773,28 @@ class Worker:
             # has not got to yet would still be due.
             return await parts.sender.show_again(waiting.question)
         return None
+
+    def _park_held(self, session_id: str, held: Holding) -> None:
+        # No question was put, so none is shown. Only a row of the child
+        # that holds, or a stop, wakes a root whose child holds, as for a
+        # child's question, since the root's turn would carry the child on.
+        self._parts.ready.park(session_id, held.until)
+        self._parked_held.add(session_id)
+        if held.session_id != session_id:
+            self._child_asking[session_id] = held.session_id
+        if held.portable_config_id is None:
+            self._parked_configs.pop(session_id, None)
+        else:
+            self._parked_configs[session_id] = held.portable_config_id
+
+
+def _waiting_on(turned: TurnEnd | Waiting | Holding | None) -> str | None:
+    # The session whose question is open, or whose call is held.
+    if isinstance(turned, Waiting):
+        return turned.question.session_id
+    if isinstance(turned, Holding):
+        return turned.session_id
+    return None
 
 
 def _own(session_id: str, rows: Sequence[InboxEntry]) -> list[InboxEntry]:

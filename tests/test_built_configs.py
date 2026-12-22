@@ -49,3 +49,30 @@ def test_a_config_the_store_lacks_is_its_failure_and_nothing_is_built(
         lambda made: "parts", InMemoryConfigStore(refused_config), place_of(config)
     )
     assert isinstance(asyncio.run(configs("e" * 64)), Failure)
+
+
+def test_forgotten_parts_are_built_again_at_the_next_ask(tmp_path: Path) -> None:
+    # As after your connectors were built again: the next run builds anew.
+    config = service_config(tmp_path)
+    store = InMemoryConfigStore(refused_config)
+    built: list[str | None] = []
+
+    def build(made: Config) -> str:
+        built.append(made.stored_as)
+        return f"parts {len(built)}"
+
+    configs = BuiltConfigs(build, store, place_of(config))
+
+    async def scene() -> list[str | Failure]:
+        stored = await store.put(config_record(variant_of(config)))
+        assert isinstance(stored, str), stored
+        configs.keep("f" * 64, "parts put in")
+        first = await configs(stored)
+        kept = await configs(stored)
+        configs.forget()
+        return [first, kept, await configs(stored), await configs("f" * 64)]
+
+    first, kept, again, put_in = asyncio.run(scene())
+    assert (first, kept, again) == ("parts 1", "parts 1", "parts 2")
+    # Parts put in are dropped too: the store is asked for that config.
+    assert isinstance(put_in, Failure)

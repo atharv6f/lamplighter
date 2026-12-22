@@ -6,6 +6,7 @@
 
 import LinkRecords
 import Observation
+import Words
 
 /// The home page's composer: its draft, its private switch, and the act that
 /// starts the chat.
@@ -17,6 +18,10 @@ import Observation
     /// The permission mode the chat starts in, as the mode control in the
     /// composer set it. Nil: the owner's default, which the service picks.
     public var mode: PermissionMode?
+    /// A skill the owner picked from the list a "/" opens, which goes with
+    /// the first message. Nil: Lamplighter picks one by itself when a task
+    /// fits.
+    public var pickedSkill: SkillName?
     /// The start of another kind that a part of another area chose, by the
     /// name that area gives it, such as a chat on a repository. While one is
     /// chosen, the home page draws that area's parts in place of its own
@@ -51,6 +56,7 @@ import Observation
     ) {
         chosen = start
         afterStart = start == nil ? nil : whenStarted
+        if start == nil { navigation.startedPlain() }
     }
 
     /// Gives a plain chat work to do once the service saved it and before it
@@ -64,8 +70,16 @@ import Observation
     /// the service saved it. Returns once the act has its answer, or none.
     public func send() async {
         guard let control, hasMessage else { return }
-        await control.press(SessionStartParams(text: draft, private: isPrivate, mode: mode))
+        await control.press(
+            SessionStartParams(text: draft, private: isPrivate, mode: mode, skill: pickedSkill))
         await openIfStarted()
+    }
+
+    /// The owner picked a skill from the list over the composer. The "/" and
+    /// what was typed after it leave the draft. Nothing is sent.
+    public func pick(_ skill: SkillName) {
+        pickedSkill = skill
+        draft = ""
     }
 
     /// The owner pressed the confirming control of the challenge's card.
@@ -81,16 +95,57 @@ import Observation
     }
 
     /// Once the service saved the new chat: empties the box, lets an area do
-    /// its work with the chat, then opens it.
+    /// its work with the chat, then opens it. A refusal that says it saved
+    /// the chat anyway, at the day's cap or with the model on this Mac down,
+    /// names no chat to open, so it only empties the box: a second press
+    /// would start a second chat.
     private func openIfStarted() async {
+        if case .refused(let refused) = control?.state, refused.refusal?.effect == .done {
+            emptyTheBox()
+            return
+        }
         guard let started = control?.result else { return }
-        draft = ""
-        isPrivate = false
-        mode = nil
+        emptyTheBox()
         let session = started.session.id
         let work = afterStart
         afterStart = nil
         await work?(session)
         navigation.open(.chat(session))
     }
+
+    private func emptyTheBox() {
+        draft = ""
+        isPrivate = false
+        mode = nil
+        pickedSkill = nil
+    }
 }
+
+/// The words under a composer that starts a chat, while its first message
+/// is on its way and when no answer came.
+public enum StartWords {
+    /// At once after the press, so the owner sees the message is going.
+    public static let sending: AppWords = "Sending your message…"
+    /// No answer came, after the one repeat. It may still have been saved,
+    /// so the words say so, and "See what was saved" finds out.
+    public static let notConfirmed: AppWords =
+        "Lamplighter did not answer, so your message may not have been sent."
+}
+
+/// What a composer that starts a chat shows under itself for its act's
+/// state: words while the message is on its way, and words that name the
+/// message when no answer came. Every other state is as any act shows it.
+public func startAfter(_ state: ActState, canTryAgain: Bool, proofNotPossible: Bool) -> ActAfter? {
+    switch state {
+    case .sending:
+        return ActAfter(lead: StartWords.sending)
+    case .notConfirmed:
+        return ActAfter(
+            lead: StartWords.notConfirmed,
+            offers: canTryAgain ? [.tryAgain, .seeWhatWasSaved] : [.seeWhatWasSaved])
+    default:
+        return actAfter(state, canTryAgain: canTryAgain, proofNotPossible: proofNotPossible)
+    }
+}
+
+extension HomeStart: SkillPicking {}

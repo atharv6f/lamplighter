@@ -50,9 +50,9 @@ struct MemoryReadFailed: View {
     let tryAgain: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             Phrase(ReadWords.couldNotRead, .note)
-            TextLink(ReadWords.tryAgain, action: tryAgain)
+            TextLink(ReadWords.tryAgain, icon: .tryAgain, action: tryAgain)
         }
     }
 }
@@ -84,9 +84,11 @@ struct MemoryActButton: View {
         if maySend != .leftOut {
             ActButton(
                 words, kind: kind, height: height,
-                state: (state?.isAtAnEnd ?? true) ? .ready : .sending, action: action
+                state: memoryActIsOnItsWay(state) ? .sending : .ready, action: action
             )
-            .disabled(!maySend.sends)
+            // Not at an end without being on its way: no answer came, and
+            // the lines under the control offer to try again.
+            .disabled(!maySend.sends || !(state?.isAtAnEnd ?? true))
             .help(Text(verbatim: offWords?.text ?? ""))
         }
     }

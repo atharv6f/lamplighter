@@ -4,6 +4,7 @@ import asyncio
 import dataclasses
 from collections.abc import AsyncGenerator, Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import ScriptedReply
@@ -16,10 +17,12 @@ from lamplighter.core.coding_start import (
     NoCoding,
 )
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED, USER_MESSAGE
+from lamplighter.core.from_step import FromStep, from_step_inbound, from_step_key
 from lamplighter.core.job_runs import job_inbound
 from lamplighter.core.job_sessions import JobSessions
+from lamplighter.core.occurrence_facts import REHEARSAL_KEY_END
 from lamplighter.core.open_questions import OpenQuestions
-from lamplighter.core.rehearsals import shadow_inbound
+from lamplighter.core.rehearsals import owner_rehearsal_inbound, shadow_inbound
 from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_spec import RunSpec
@@ -46,6 +49,7 @@ from lamplighter.ports import (
     TextPart,
     ToolCallPart,
     inbound_event_id,
+    rehearsal_session_id,
     shadow_session_id,
     utc_text,
 )
@@ -71,6 +75,8 @@ from tests.waiting_clock import JumpingClock, settle
 
 PHONE = Capabilities(buttons=True, edits=True, leaves_mac=True)
 SCREEN = Capabilities(buttons=False, edits=False, leaves_mac=False)
+# A made-up channel the service pushes to, besides the phone.
+SCREEN_CHANNEL = "screen"
 UTC = ZoneInfo("UTC")
 PRIVATE_DONE = ScriptedReply((TextPart(text="Done, privately."),), "end", USAGE)
 MOST_TURNS = 200_000
@@ -132,6 +138,8 @@ class Service:
         self.settled: list[OccurrenceRow] = []
         self.job_specs: list[tuple[OccurrenceRow, bool]] = []
         self.rehearsed: list[OccurrenceRow] = []
+        # The rows of the rehearsals you asked for, while their jobs are in force.
+        self.yours: dict[str, OccurrenceRow] = {}
         # Whether a rehearsal still has a candidate in shadow to run on.
         self.in_shadow = True
         channels = ReplyPlaces(self.loop.log, JobSessions(self.ledger))
@@ -155,6 +163,7 @@ class Service:
                     deps=self.deps,
                     run_parts=self.run_parts,
                     rehearsal_parts=self.rehearsal_parts,
+                    rehearsal_row=self.yours.get,
                     jobs=JobSessions(self.ledger),
                     settled=self.settle,
                     ready=ready,
@@ -174,7 +183,7 @@ class Service:
 
     async def run_parts(
         self, events: Sequence[Event], job: OccurrenceRow | None, private: bool
-    ) -> TurnParts:
+    ) -> TurnParts | Failure:
         # One config only: the spec and parts the worker's own tests need.
         del events
         spec = self.spec_for(private) if job is None else self.job_spec(job, private)
@@ -290,8 +299,9 @@ def test_chats_are_carried_on_before_other_sessions_each_oldest_first() -> None:
             chat("n2", "sess-late-chat", "telegram", AT_3),
             chat("n3", "sess-early-chat", "terminal", AT_2),
         )
+        # The terminal's reply is shown on the Mac, so only the others are sent.
         await made.work_until(
-            lambda: len(made.phone.sent) == 1 and len(made.screen.sent) == 2
+            lambda: len(made.phone.sent) == 1 and len(made.screen.sent) == 1
         )
         return run_order(
             {
@@ -337,9 +347,9 @@ def test_a_private_message_runs_its_session_with_the_private_parts() -> None:
 
     async def scenario() -> None:
         private = dataclasses.replace(
-            chat("n1", "sess-a", "terminal", AT_1), private=True
+            chat("n1", "sess-a", SCREEN_CHANNEL, AT_1), private=True
         )
-        await made.say(private, chat("n2", "sess-b", "terminal", AT_2))
+        await made.say(private, chat("n2", "sess-b", SCREEN_CHANNEL, AT_2))
         await made.work_until(lambda: len(made.screen.sent) == 2)
 
     asyncio.run(scenario())
@@ -429,6 +439,7 @@ def test_a_run_that_asks_parks_its_session_and_opens_its_question() -> None:
 
     asyncio.run(scenario())
     (until,) = made.ready.parked.values()
+    assert until is not None
     question = made.questions.of("sess-a")
     assert question is not None
     assert [out.text for out in made.phone.sent] == [question.text]
@@ -489,6 +500,7 @@ def test_a_parked_session_is_taken_up_when_its_question_closes() -> None:
         await made.say(chat("n1", "sess-a", "telegram", AT_1))
         await made.work_until(lambda: bool(made.ready.parked) and bool(made.phone.sent))
         (until,) = made.ready.parked.values()
+        assert until is not None
         await made.work_until(
             lambda: made.questions.of("sess-a") is None and len(made.phone.sent) >= 2,
             most_s=24 * 3600,
@@ -572,7 +584,7 @@ def test_a_short_run_and_a_channel_without_edits_show_no_progress() -> None:
     async def scenario() -> None:
         await made.say(
             chat("n1", "sess-a", "telegram", AT_1),
-            chat("n2", "sess-b", "terminal", AT_2),
+            chat("n2", "sess-b", SCREEN_CHANNEL, AT_2),
         )
         await made.work_until(lambda: bool(made.phone.sent) and bool(made.screen.sent))
 
@@ -847,3 +859,65 @@ def test_a_rehearsal_left_open_by_a_kill_is_known_at_the_start_and_goes_last() -
 
     assert asyncio.run(scenario()) == [JOB_SESSION, SHADOW_SESSION]
     assert made.rehearsed == [row]
+
+
+def your_rehearsal() -> OccurrenceRow:
+    """Give the row of a rehearsal you asked for, of the made-up job."""
+    key = job_row().key + REHEARSAL_KEY_END
+    return dataclasses.replace(job_row(), key=key, session_id=rehearsal_session_id(key))
+
+
+def test_a_rehearsal_you_asked_for_runs_with_no_job_s_session() -> None:
+    made = service()
+    row = your_rehearsal()
+    made.yours[row.key] = row
+    session_id = rehearsal_session_id(row.key)
+
+    async def scenario() -> tuple[Event, ...]:
+        # No ledger row and no job's brief: the rehearsal waits for neither.
+        await made.say(owner_rehearsal_inbound(row))
+        await made.work_until(lambda: False, most_s=60)
+        return await made.events(session_id)
+
+    events = asyncio.run(scenario())
+    assert [e.payload["trigger"] for e in events if e.type == RUN_STARTED] == ["shadow"]
+    assert [e.type for e in events if e.type == RUN_END] == [RUN_END]
+    assert made.rehearsed == [row]
+    # Nothing is settled and nothing is sent.
+    assert made.settled == []
+    assert made.phone.sent == []
+
+
+def test_a_rehearsal_you_asked_for_whose_job_is_gone_uses_up_its_brief() -> None:
+    made = service()
+    row = your_rehearsal()
+
+    async def scenario() -> tuple[tuple[Event, ...], tuple[InboxEntry, ...]]:
+        await made.say(owner_rehearsal_inbound(row))
+        await made.work_until(lambda: False, most_s=60)
+        pending = await made.loop.inbox.pending()
+        assert not isinstance(pending, Failure)
+        return await made.events(rehearsal_session_id(row.key)), pending
+
+    events, pending = asyncio.run(scenario())
+    assert [event.type for event in events] == [SESSION_STARTED]
+    assert pending == ()
+    assert made.rehearsed == []
+
+
+def test_a_re_run_whose_first_run_is_gone_uses_up_its_brief() -> None:
+    made = service()
+    asked_at = datetime(2026, 11, 26, 7, 35, 12, tzinfo=UTC)
+    key = from_step_key("chat", asked_at, FromStep("run-gone", 2))
+    session_id = rehearsal_session_id(key)
+
+    async def scenario() -> tuple[tuple[Event, ...], tuple[InboxEntry, ...]]:
+        await made.say(from_step_inbound(key, "2026-11-26T07:35:12.000Z", False))
+        await made.work_until(lambda: False, most_s=60)
+        pending = await made.loop.inbox.pending()
+        assert not isinstance(pending, Failure)
+        return await made.events(session_id), pending
+
+    events, pending = asyncio.run(scenario())
+    assert [event.type for event in events] == [SESSION_STARTED]
+    assert pending == ()

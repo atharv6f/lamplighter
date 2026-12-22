@@ -47,7 +47,7 @@ from lamplighter.ports import (
 )
 from tests.fake_clock import FakeClock
 from tests.sqlite.helpers import AT, failure_of, note, opened, run
-from tests.store_samples import DONE, TIMED_OUT, action, inbound
+from tests.store_samples import DONE, PHOTO, TIMED_OUT, action, inbound, with_photo
 from tests.test_job_runs import row_of as job_row
 
 LIMIT = 100_000
@@ -112,8 +112,8 @@ def store(tmp_path: Path) -> Store:
     own = made.put(b"only in sess-a")
     made.append("sess-a", note("one"), holding(shared), holding(own))
     made.append("sess-b", holding(shared))
-    accepted = run(made.inbox.accept(dataclasses.replace(inbound("1"), attachments=())))
-    run(made.inbox.accept(dataclasses.replace(inbound("2"), attachments=())))
+    accepted = run(made.inbox.accept(inbound("1")))
+    run(made.inbox.accept(inbound("2")))
     assert not isinstance(accepted, Failure)
     run(made.inbox.mark_routed(accepted.inbox_id, "sess-a", 1))
     begun = run(made.ledger.begin(action("sess-a"), None, None))
@@ -444,13 +444,12 @@ def test_a_delete_leaves_no_copy_of_the_rows_in_the_file(
 
 
 def test_the_hashes_in_use_include_every_hex_run_in_saved_json(store: Store) -> None:
-    with_photo = inbound("3")
-    run(store.inbox.accept(with_photo))
+    run(store.inbox.accept(with_photo("3")))
     in_use = hashes_in_use(store.connection)
     assert not isinstance(in_use, Failure)
     assert hashlib.sha256(b"only in sess-a").hexdigest() in in_use
     assert action("sess-a").effect_key in in_use
-    assert with_photo.attachments[0].sha256 in in_use
+    assert PHOTO.handle.sha256 in in_use
 
 
 def test_a_delete_while_another_process_reads_leaves_the_log_for_the_next_open(
@@ -748,7 +747,7 @@ def test_each_refusal_names_its_check(store: Store, tmp_path: Path) -> None:
 def for_session(native_id: str, session_id: str) -> Inbound:
     # A message of the terminal names its session as its conversation.
     made = inbound(native_id, "terminal")
-    return dataclasses.replace(made, conversation=session_id, attachments=())
+    return dataclasses.replace(made, conversation=session_id)
 
 
 def accept_for(store: Store, native_id: str, session_id: str) -> int:
@@ -886,7 +885,23 @@ def export_by_request(store: Store, folder: Path) -> ExportReport | Failure:
 
 
 def test_an_export_folder_is_named_from_the_session_and_the_request() -> None:
-    assert export_folder_name("a" * 64, "0123456789abcdef") == "aaaaaaaa-01234567"
+    named = export_folder_name("a" * 64, "0123456789abcdef")
+    assert named == export_folder_name("a" * 64, "0123456789abcdef")
+    assert named.startswith("aaaaaaaa-")
+    assert len(named) == len("aaaaaaaa-") + 16
+
+
+def test_two_requests_that_begin_alike_name_two_export_folders() -> None:
+    assert export_folder_name("sess-a", "delete-chat-1") != export_folder_name(
+        "sess-a", "delete-chat-2"
+    )
+
+
+def test_a_request_id_with_a_path_in_it_names_one_folder_in_place(
+    tmp_path: Path,
+) -> None:
+    named = export_folder_name("sess-a", "../../..")
+    assert (tmp_path / named).resolve().parent == tmp_path.resolve()
 
 
 def test_an_export_asked_again_finds_the_first_whole_and_uses_it(

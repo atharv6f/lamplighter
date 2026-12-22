@@ -6,6 +6,7 @@ from lamplighter.ports import (
     Action,
     BlobHandle,
     EffectResult,
+    ImagePart,
     Inbound,
     Outcome,
     Sender,
@@ -55,7 +56,14 @@ HAPPENED = Outcome(happened=True, settled_by="probe", evidence={"sha256": "e" * 
 DID_NOT_HAPPEN = Outcome(happened=False, settled_by="user", evidence={"answer": "no"})
 
 
-PHOTO = BlobHandle(sha256="9" * 64, size=1_204, media_type="image/jpeg")
+PHOTO = ImagePart(BlobHandle("9" * 64, 1_204, "image/jpeg"), 1_120, 840)
+
+
+def with_photo(native_id: str = "8812") -> Inbound:
+    """A made-up message with a photo, asking about it."""
+    return dataclasses.replace(
+        inbound(native_id), text="What does this say?", images=(PHOTO,)
+    )
 
 
 def inbound(native_id: str = "8812", channel: str = "telegram") -> Inbound:
@@ -69,5 +77,4 @@ def inbound(native_id: str = "8812", channel: str = "telegram") -> Inbound:
         text="What is on my shopping list?",
         sent_at="2026-11-26T07:35:10.000Z",
         received_at="2026-11-26T07:35:12.345Z",
-        attachments=(PHOTO,),
     )

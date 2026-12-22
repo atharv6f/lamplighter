@@ -7,8 +7,9 @@ import pytest
 
 from lamplighter.app.config import load_config
 from lamplighter.app.model_settings import PLACE, LocalServer, read_model_behaviour
+from lamplighter.app.weights_source import WeightsSource
 from lamplighter.core import Prices, Route
-from tests.settings_text import GOOD, LOCAL, PRIVATE_ROUTE, with_local
+from tests.settings_text import GOOD, LOCAL, PRIVATE_ROUTE, labelled, with_local
 
 BOTH = with_local()
 ZEROS = "0" * 64
@@ -100,7 +101,7 @@ def test_settings_with_no_routes_are_refused(tmp_path: Path) -> None:
         ('name = "frontier"\n', 'name = "front--ier"\n', r"models\[0\]\.name"),
         ('name = "frontier"\n', f'name = "{"a" * 41}"\n', r"models\[0\]\.name"),
         ('name = "frontier"\n', "name = 1\n", r"models\[0\]\.name"),
-        ('adapter = "anthropic"\n', 'adapter = "openai"\n', r"models\[0\]\.adapter"),
+        ('adapter = "anthropic"\n', 'adapter = "made-up"\n', r"models\[0\]\.adapter"),
         ('model = "made-up-1"\n', 'model = ""\n', r"models\[0\]\.model"),
         ('model = "made-up-1"\n', f'model = "{"m" * 201}"\n', r"models\[0\]\.model"),
         ('model = "made-up-1"\n', 'model = "made\\tup"\n', r"models\[0\]\.model"),
@@ -109,6 +110,7 @@ def test_settings_with_no_routes_are_refused(tmp_path: Path) -> None:
         ("window = 200_000\n", "window = 2_000\n", r"max_output must be below"),
         ("max_output = 2_000\n", "max_output = 0\n", r"models\[0\]\.max_output"),
         ("tool_calls = true\n", 'tool_calls = "yes"\n', r"models\[0\]\.tool_calls"),
+        ("cache_hints = 4\n", 'cache_hints = 4\nimages = "yes"\n', r"\.images"),
         ("cache_hints = 4\n", "cache_hints = 5\n", r"models\[0\]\.cache_hints"),
         ("cache_hints = 4\n", "cache_hints = -1\n", r"models\[0\]\.cache_hints"),
         (
@@ -137,6 +139,46 @@ def test_a_field_of_an_anthropic_model_that_breaks_its_rule_is_refused(
 ) -> None:
     assert good in BOTH
     refused(tmp_path, BOTH.replace(good, wrong, 1), message)
+
+
+def test_a_label_says_how_the_app_shows_a_model(tmp_path: Path) -> None:
+    text = labelled(BOTH, "frontier", "Made-up Paid Model")
+    frontier, local = load_config(write(tmp_path, text)).models
+    assert frontier.label == "Made-up Paid Model"
+    assert local.label is None
+
+
+@pytest.mark.parametrize(
+    ("label", "message"),
+    [
+        ('""', "1 to 60 printable"),
+        ('"   "', "not only spaces"),
+        (f'"{"x" * 61}"', "1 to 60 printable"),
+        ('"two\\nlines"', "1 to 60 printable"),
+        ("7", "must be a text"),
+    ],
+)
+def test_a_label_that_breaks_its_rule_is_refused(
+    tmp_path: Path, label: str, message: str
+) -> None:
+    text = BOTH.replace('name = "local"\n', f'name = "local"\nlabel = {label}\n', 1)
+    refused(tmp_path, text, rf"models\[1\]\.label .*{message}")
+
+
+@pytest.mark.parametrize("provider", ["openai", "openrouter"])
+def test_a_model_of_each_other_provider_is_read(tmp_path: Path, provider: str) -> None:
+    text = GOOD.replace('adapter = "anthropic"', f'adapter = "{provider}"')
+    [entry] = load_config(
+        write(tmp_path, text.replace("cache_hints = 4", "cache_hints = 0"))
+    ).models
+    assert entry.profile.adapter == provider
+    assert not entry.profile.stays_on_mac
+    assert entry.local is None and entry.prices is not None
+    # These providers find what to cache by themselves, so they take no hint.
+    refused(tmp_path, text, r"models\[0\]\.cache_hints")
+    prices = text.index("[models.prices]")
+    placed = text[:prices] + 'base_url = "http://127.0.0.1:9931"\n' + text[prices:]
+    refused(tmp_path, placed, f"base_url is not a field of an {provider} model")
 
 
 def test_a_field_of_one_adapter_is_refused_on_the_other(tmp_path: Path) -> None:
@@ -452,10 +494,12 @@ def test_an_output_limit_above_every_models_own_is_refused(tmp_path: Path) -> No
     )
 
 
-def test_a_model_no_route_names_is_refused(tmp_path: Path) -> None:
+def test_a_model_no_route_names_is_kept_and_no_route_asks_it(tmp_path: Path) -> None:
     at = GOOD.index("[[routes]]")
     text = GOOD[:at] + LOCAL.lstrip() + "\n" + GOOD[at:]
-    refused(tmp_path, text, r"no route names the model 'local'")
+    config = load_config(write(tmp_path, text))
+    assert [entry.name for entry in config.models] == ["frontier", "local"]
+    assert [route.models for route in config.routes] == [("frontier",)]
 
 
 @pytest.mark.parametrize("field", ["base_url", "server_dir"])
@@ -481,3 +525,44 @@ def test_a_stored_configs_models_are_read_without_where_a_server_is(
     assert read.local == dataclasses.replace(local.local, base_url="", server_dir="")
     with pytest.raises(ValueError, match=r"models\[0\]\.base_url says where a server"):
         read_model_behaviour([table])
+
+
+WEIGHTS = """weights_dir = "~/lamplighter-models/weights/made-up"
+weights_from = { repo = "made-up/made-up-GGUF", revision = "%s", files = ["m.gguf"] }
+""" % ("b" * 40)
+
+
+def with_weights(text: str) -> str:
+    return text.replace(
+        'server_dir = "~/lamplighter-models/llama"\n',
+        'server_dir = "~/lamplighter-models/llama"\n' + WEIGHTS,
+        1,
+    )
+
+
+def test_a_local_entry_may_say_where_its_weights_come_from(tmp_path: Path) -> None:
+    local = load_config(write(tmp_path, with_weights(BOTH))).models[1].local
+    assert local is not None
+    assert local.weights == WeightsSource(
+        "made-up/made-up-GGUF",
+        "b" * 40,
+        ("m.gguf",),
+        "~/lamplighter-models/weights/made-up",
+    )
+    without = load_config(write(tmp_path, BOTH)).models[1].local
+    assert without is not None and without.weights is None
+
+
+def test_the_weights_fields_are_refused_on_a_hosted_model(tmp_path: Path) -> None:
+    at = BOTH.index('name = "frontier"\n')
+    text = BOTH[:at] + WEIGHTS + BOTH[at:]
+    refused(tmp_path, text, r"models\[0\]\.weights_dir is not a field of an anthropic")
+
+
+def test_a_stored_configs_models_are_read_without_where_the_weights_are() -> None:
+    table = tomllib.loads(with_weights(LOCAL))["models"][0]
+    behaviour = {k: v for k, v in table.items() if k not in PLACE}
+    with pytest.raises(
+        ValueError, match=r"models\[0\]\.weights_dir says where a server is"
+    ):
+        read_model_behaviour([behaviour])

@@ -115,7 +115,7 @@ private struct ConfigsParts: View {
     let pick: (String, String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
             RowList {
                 ForEach(Array(page.rows.enumerated()), id: \.offset) { _, row in
                     ConfigsRowView(row: row, goBack: acts.goBack, context: context)
@@ -146,7 +146,7 @@ private struct ConfigsRowView: View {
 
     var body: some View {
         ListRow(
-            title: { RecordTextView(RecordText(row.id.rawValue, look: .mono), role: .itemTitle) },
+            title: { RecordTextView(RecordText(row.shortId, look: .mono), role: .itemTitle) },
             detail: { Phrase(row.detail, .itemDetail) },
             trailing: { control })
     }
@@ -166,7 +166,7 @@ private struct ConfigsRowView: View {
             ) {
                 Task { await goBack?.press(ImprovementGoBackParams(to: row.id)) }
             }
-            .disabled(goBack == nil)
+            .off(goBack == nil ? ActWords.notRunning : nil)
         case .none: EmptyView()
         }
     }
@@ -180,7 +180,7 @@ private struct ConfigsDraftGroup: View {
     let zone: DrawingZone
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
             SettingsGroup {
                 SettingsRow(
                     title: { Phrase(SkillsWords.yourDraft, .itemTitle) },
@@ -201,7 +201,7 @@ private struct ConfigsDraftGroup: View {
                                     await useDraft?.press(ConfigUseDraftParams(draftHash: hash))
                                 }
                             }
-                            .disabled(useDraft == nil)
+                            .off(useDraft == nil ? ActWords.notRunning : nil)
                         }
                     })
             }
@@ -222,15 +222,21 @@ private struct ConfigsCompareView: View {
     let pick: (String, String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
+            // The words stand on a line of their own and each menu names its
+            // version by the id's start: a whole id is 64 characters, and two
+            // of them held at full width beside the words left the words no
+            // room, so they drew one letter to a line, as a tall empty gap.
+            VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(SkillsWords.whatDiffers, .label)
-                ConfigsChoice(picked: compare.from, choices: compare.choices) {
-                    pick($0, compare.to)
-                }
-                Phrase(SkillsWords.and, .label)
-                ConfigsChoice(picked: compare.to, choices: compare.choices) {
-                    pick(compare.from, $0)
+                HStack(spacing: Space.blocks) {
+                    ConfigsChoice(picked: compare.from, choices: compare.choices) {
+                        pick($0, compare.to)
+                    }
+                    Phrase(SkillsWords.and, .label)
+                    ConfigsChoice(picked: compare.to, choices: compare.choices) {
+                        pick(compare.from, $0)
+                    }
                 }
             }
             SkillsShown(read: compare.parts, tryAgain: tryAgain) { parts in
@@ -238,7 +244,7 @@ private struct ConfigsCompareView: View {
                     Phrase(SkillsWords.nothingDiffers, .note)
                 } else {
                     ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: Space.blocks) {
                             SkillsTargetTitle(kind: part.surface, target: part.target, role: .label)
                             CodeBox {
                                 ForEach(Array(part.lines.enumerated()), id: \.offset) { _, line in
@@ -264,20 +270,24 @@ private struct ConfigsChoice: View {
     var body: some View {
         Menu {
             ForEach(choices, id: \.self) { choice in
-                Button(action: { pick(choice) }) { name(choice) }
+                Button(action: { pick(choice) }) { name(choice, showing: choice) }
             }
         } label: {
-            name(picked)
+            // The closed menu shows the id's first 12 characters, as a run's
+            // version is shown, so two fit beside each other.
+            name(picked, showing: String(picked.prefix(12)))
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
     }
 
-    @ViewBuilder private func name(_ choice: String) -> some View {
+    /// The choice's name: the draft in words, a version by `id`, its id or
+    /// the id's start.
+    @ViewBuilder private func name(_ choice: String, showing id: String) -> some View {
         if choice == configsDraftName {
             Phrase(SkillsWords.draft, .itemTitle)
         } else {
-            RecordTextView(RecordText(choice, look: .mono), role: .itemTitle)
+            RecordTextView(RecordText(id, look: .mono), role: .itemTitle)
         }
     }
 }

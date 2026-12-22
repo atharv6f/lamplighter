@@ -275,7 +275,7 @@ jobs:
         working-directory: mac
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: swift format lint --strict --recursive Package.swift Sources Tests App TrialApp UITests
+      - run: swift format lint --strict --recursive Package.swift Sources Tests App TrialApp UITests SweepTests
       - run: swift build --explicit-target-dependency-import-check error
       - run: swift test --explicit-target-dependency-import-check error
 
@@ -360,11 +360,16 @@ jobs:
     if: needs.changes.outputs.mac-link != 'no'
     runs-on: macos-26
     timeout-minutes: 30
+    # The whole service is served here too, and its store needs an SQLite
+    # newer than the one in the Python uv downloads, as for the wall.
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      UV_PYTHON: /opt/homebrew/opt/python@3.13/bin/python3.13
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: brew install python@3.13 sqlite
+      - run: $UV_PYTHON -c "import sqlite3; print(sqlite3.sqlite_version)"
       - run: make mac-link-check
 
   # The same on the newest Xcode 27, so the next macOS breaks a build here

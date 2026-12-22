@@ -9,6 +9,7 @@ restart would be.
 
 import asyncio
 import contextlib
+import re
 from collections import Counter as Tally
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -34,6 +35,7 @@ from lamplighter.core import (
     secret_shape,
     take,
 )
+from lamplighter.core.from_step import from_step_of
 from lamplighter.core.harness_texts import NO_EFFECT, TOOK_EFFECT
 from lamplighter.core.undo_plan import UNDO_TOOL
 from lamplighter.ports import (
@@ -191,6 +193,10 @@ def answers(script: Mapping[str, Sequence[Turn]]) -> Choose:
     return choose
 
 
+# The line a service or a chat puts before the text, with the time it was sent.
+TOLD_TIME = re.compile(r"\A\[[A-Z][a-z]+day \d+ [^\]]+\]\n")
+
+
 def last_said(request: ModelRequest) -> tuple[str, int]:
     """Give the person's latest text, and the count of replies made since."""
     messages = request.messages
@@ -213,7 +219,7 @@ def last_said(request: ModelRequest) -> tuple[str, int]:
                 for part in m.parts
                 if isinstance(part, TextPart) and EMPTY_NOTE in part.text
             )
-            return texts[-1], replies + empties
+            return TOLD_TIME.sub("", texts[-1]), replies + empties
     raise AssertionError("a request holds a text the person wrote")
 
 
@@ -352,7 +358,7 @@ def _no_line(line: str) -> None:
 def _changing(world: World, made: WorldTools, arrival: Arrival) -> ToolProvider:
     if world.folder is None:
         return made
-    return world.folder.tools(world.stores.blobs, arrival.now)
+    return world.folder.tools(world.stores.blobs, arrival.now, world.clock.holding)
 
 
 def run_process(
@@ -491,11 +497,52 @@ def calls_wrong(
 ) -> list[str]:
     """Give each call without exactly one result, or started more often than intended.
 
-    `events` may be every session's at once: call ids are unique across
-    sessions, and `started`, each tool start as its name and canonical
-    arguments, is the world's, so it must be checked against all of them in
-    one call.
+    `events` may be every session's at once. A re-run from a step asks
+    again for calls its first run made, by the same ids, so each re-run's
+    calls are counted apart from the rest. `started`, each tool start as
+    its name and canonical arguments, is the world's, so it is checked
+    against the intents of every session in one call.
     """
+    wrong: list[str] = []
+    may_start: Tally[tuple[str, str]] = Tally()
+    for group in _apart_from_re_runs(events):
+        wrong += _group_calls_wrong(group, may_start)
+    for key, count in Tally(started).items():
+        if count > may_start[key]:
+            wrong.append(f"{key} started {count} times for {may_start[key]} intents")
+    return wrong
+
+
+def _apart_from_re_runs(events: Sequence[Event]) -> list[list[Event]]:
+    # Each re-run's session alone, then every other session's events together.
+    re_runs = _re_runs(events)
+    return [*(re_runs[sid] for sid in sorted(re_runs)), _not_re_runs(events)]
+
+
+def _re_runs(events: Sequence[Event]) -> dict[str, list[Event]]:
+    # The events of each re-run from a step, by its session.
+    by_session: dict[str, list[Event]] = {}
+    for event in events:
+        by_session.setdefault(event.session_id, []).append(event)
+    return {
+        session_id: own
+        for session_id, own in by_session.items()
+        if from_step_of(own) is not None
+    }
+
+
+def _not_re_runs(events: Sequence[Event]) -> list[Event]:
+    # A re-run from a step answers its first run's call ids again, skipped,
+    # and saves no ledger row, so the ledger is matched without it.
+    re_runs = _re_runs(events)
+    return [event for event in events if event.session_id not in re_runs]
+
+
+def _group_calls_wrong(
+    events: Sequence[Event], may_start: Tally[tuple[str, str]]
+) -> list[str]:
+    # The calls of a group, each with one result; and what each of its
+    # intents lets the world start, added to `may_start`.
     wrong: list[str] = []
     calls = whole_calls(events)
     intents = Tally(
@@ -517,7 +564,6 @@ def calls_wrong(
     for call_id in calls:
         if results[call_id] != 1:
             wrong.append(f"call {call_id} has {results[call_id]} results")
-    may_start: Tally[tuple[str, str]] = Tally()
     for call_id, count in intents.items():
         # A read may be run once more after a kill, behind a second intent.
         if count > (2 if classes[call_id] == "read" else 1):
@@ -527,9 +573,6 @@ def calls_wrong(
             wrong.append(f"call {call_id} had an intent and was answered {harness}")
         # A call answered not_run was not started after its newest intent.
         may_start[calls[call_id]] += count - (1 if harness == "not_run" else 0)
-    for key, count in Tally(started).items():
-        if count > may_start[key]:
-            wrong.append(f"{key} started {count} times for {may_start[key]} intents")
     return wrong
 
 
@@ -688,6 +731,9 @@ class MirroredLedger:
     async def effects_of(self, session_id: str) -> tuple[Effect, ...] | Failure:
         return await self._inner.effects_of(session_id)
 
+    async def effect(self, effect_id: int) -> Effect | None | Failure:
+        return await self._inner.effect(effect_id)
+
 
 def changes_wrong(
     events: Sequence[Event],
@@ -697,7 +743,10 @@ def changes_wrong(
     """Give each rule about changes that the log, the ledger and the world break.
 
     `changed` holds each change the world saw, as its tool and arguments.
+    A re-run from a step is left out: it changes nothing, and a change
+    the world saw from one is matched to no call.
     """
+    events = _not_re_runs(events)
     rows = _model_rows(rows)
     calls = whole_calls(events)
     intents = _intents_of(events)

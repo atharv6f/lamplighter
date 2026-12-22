@@ -10,6 +10,7 @@ import dataclasses
 import hashlib
 from collections.abc import Mapping
 
+from lamplighter.app.config_record import DraftReader
 from lamplighter.app.link.act_runner import ActRow, Plan, Written
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.settings_parts import SettingsParts
@@ -18,7 +19,7 @@ from lamplighter.app.trace_address import viewer_port
 from lamplighter.core import harness_texts
 from lamplighter.core.link import Difference, marked
 from lamplighter.ports import Failure, canonical_json, owner_wire
-from lamplighter.ports.json_value import JsonObject
+from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
     CollectionName,
@@ -31,16 +32,30 @@ from lamplighter.ports.owner_records import (
 )
 
 
-def settings_mark(owner: Owner) -> str:
-    """Give the mark of your settings: it changes whenever any of them does."""
+def settings_mark(owner: Owner, versions: JsonValue) -> str:
+    """Give the mark of the settings page: it changes whenever anything on it does.
+
+    That is each of your settings, and `versions`, what the page shows of
+    your draft and of the version in use.
+    """
     kept = [
         owner.zone,
         owner.default_mode,
         owner.notices_to_phone,
         owner.trace_port,
         owner.day_follows_zone,
+        versions,
     ]
     return hashlib.sha256(canonical_json(kept).encode("utf-8")).hexdigest()
+
+
+async def _mark_of(
+    parts: SettingsParts, owner: Owner, read: DraftReader
+) -> str | Failure:
+    versions = await parts.versions(read)
+    if isinstance(versions, Failure):
+        return versions
+    return settings_mark(owner, versions)
 
 
 async def settings_get(
@@ -52,13 +67,16 @@ async def settings_get(
     if isinstance(at_pos, Failure):
         return at_pos
     owner = context.settings.held.get()
+    rev = await _mark_of(context.settings, owner, context.draft)
+    if isinstance(rev, Failure):
+        return rev
     record = _record(context.settings, owner, await context.settings.viewer_up())
-    return SettingsGetReturns(settings=record, rev=settings_mark(owner), at_pos=at_pos)
+    return SettingsGetReturns(settings=record, rev=rev, at_pos=at_pos)
 
 
 async def settings_set(
     context: LinkContext, params: SettingsSetParams, client: str
-) -> Plan | Refusal:
+) -> Plan | Refusal | Failure:
     """Plan the change of the settings given, each checked first.
 
     Settings already as asked are no change: a repeat after a kill finds
@@ -70,6 +88,9 @@ async def settings_set(
     if refused is not None:
         return refused
     was = parts.held.get()
+    state = await _mark_of(parts, was, context.draft)
+    if isinstance(state, Failure):
+        return state
     now = _changed(parts.trace_setting, was, params)
     differences = _differences(parts.trace_setting, was, now)
 
@@ -84,7 +105,7 @@ async def settings_set(
 
     return Plan(
         way=Written(write),
-        state=settings_mark(was),
+        state=state,
         # With nothing to change, a mark from before cannot be stale.
         shown=params.rev if differences else None,
         differences=differences,
@@ -234,9 +255,9 @@ ACTS: Mapping[str, ActRow] = {
 }
 
 
-async def _settings_rev(context: LinkContext) -> str:
-    # The settings live in memory once read, so the mark never fails.
-    return settings_mark(context.settings.held.get())
+async def _settings_rev(context: LinkContext) -> str | Failure:
+    settings = context.settings
+    return await _mark_of(settings, settings.held.get(), context.draft)
 
 
 MARKS: Mapping[CollectionName, MarkOf] = {"settings": _settings_rev}

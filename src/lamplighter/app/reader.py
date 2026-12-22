@@ -29,35 +29,39 @@ import dataclasses
 import fcntl
 import os
 import signal
-from collections.abc import Awaitable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import TextIO
 
-from lamplighter.adapters.socket_terminal import SocketTerminals, TerminalConnection
+from lamplighter.adapters.owner_socket_server import OwnerSocketServer
+from lamplighter.app.config_record import DraftReader
 from lamplighter.app.json_line import failed, worked
 from lamplighter.app.link import (
     ATTENTION,
     MARKS,
-    PROOFS,
     Feed,
     FeedParts,
     HelloFacts,
     LinkContext,
     LinkService,
+    LinkStores,
     LongWork,
+    OwnParts,
     SignalHub,
     listed_capabilities,
 )
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.owner import Owner, day_zone, zone_in_use
 from lamplighter.core import (
+    PROOFS_WITHOUT_A_KEY,
     DailyCaps,
     JobSessions,
     ReplyPlaces,
     StatusFacts,
     Wake,
+    day_caps,
     results_waiting,
 )
 from lamplighter.core.held import Held
@@ -71,13 +75,11 @@ from lamplighter.core.link import (
 from lamplighter.ports import (
     Clock,
     Event,
-    EventLog,
     Failure,
     Inbox,
-    JobLedger,
-    OperationStore,
     Outbox,
 )
+from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_records import OwnerFacts, Status
 
 # Why the reader did not start, as its line of JSON names it.
@@ -92,17 +94,6 @@ _STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
 
 
 @dataclass(frozen=True)
-class ReaderStores:
-    """The stores the reader reads, all on one connection opened to read only."""
-
-    log: EventLog
-    inbox: Inbox
-    outbox: Outbox
-    jobs: JobLedger
-    operations: OperationStore
-
-
-@dataclass(frozen=True)
 class ReaderFacts:
     """What the reader says of itself and of you, beside the stores.
 
@@ -110,7 +101,8 @@ class ReaderFacts:
     `daily_dollars` and `daily_runs` are the day's caps the settings give,
     which the status shows beside the day's use. `code_revision` is the
     code the reader runs, and `other_version` the sentence a client of
-    another version is refused with.
+    another version is refused with. `versions` gives what the settings
+    page shows of your draft and of the version in use.
     """
 
     owner: Owner
@@ -119,6 +111,7 @@ class ReaderFacts:
     code_revision: str
     other_version: str
     trace_setting: str
+    versions: Callable[[DraftReader], Awaitable[JsonValue | Failure]]
 
 
 def service_holds(store: Path) -> bool:
@@ -141,12 +134,13 @@ def service_holds(store: Path) -> bool:
 
 
 async def reader_link(
-    stores: ReaderStores, facts: ReaderFacts, clock: Clock
+    stores: LinkStores, facts: ReaderFacts, clock: Clock, own: OwnParts
 ) -> LinkService | Failure:
     """Build the link the reader serves, on the store as it is now.
 
     It offers what the service lists, so every read answers as the
     service's would, and it has no act runner, so every act is refused.
+    `own` holds the parts the capabilities' wires gave for the reader.
     """
     place = await stores.log.head()
     if isinstance(place, Failure):
@@ -157,8 +151,7 @@ async def reader_link(
     caps = DailyCaps(
         stores.log,
         clock,
-        facts.daily_dollars,
-        facts.daily_runs,
+        Held(day_caps(facts.daily_dollars, facts.daily_runs)),
         lambda: day_zone(owner),
     )
     feed = Feed(
@@ -191,11 +184,13 @@ async def reader_link(
             trace_setting=facts.trace_setting,
             viewer_up=_viewer_down,
             restart_viewer=None,
+            versions=facts.versions,
         ),
         operations=LongWork(stores.operations, clock, signals),
         default_mode=lambda: owner.default_mode,
         marks=MARKS,
         attention=ATTENTION,
+        own=own,
     )
     hello = HelloFacts(
         role="reader",
@@ -256,7 +251,8 @@ async def reader_status(parts: _StatusParts) -> Status | Failure:
         health=(),
         unused_copies=None,
     )
-    record = status_record(facts, False, results_waiting=waiting, keep_here=False)
+    keep_here = parts.owner.keep_here
+    record = status_record(facts, False, results_waiting=waiting, keep_here=keep_here)
     return dataclasses.replace(record, state="not_running")
 
 
@@ -278,7 +274,9 @@ async def _service_now(inbox: Inbox) -> ServiceNow | Failure:
     waiting = frozenset(
         entry.inbound.conversation for entry in pending if is_waiting(entry)
     )
-    return ServiceNow(safe=False, waiting=waiting, carried=frozenset(), proofs=PROOFS)
+    return ServiceNow(
+        safe=False, waiting=waiting, carried=frozenset(), proofs=PROOFS_WITHOUT_A_KEY
+    )
 
 
 def _never_written(owner: Owner) -> Failure | None:
@@ -292,13 +290,13 @@ async def _viewer_down() -> bool:
 
 
 async def serve_reader(
-    socket: SocketTerminals, path: Path, out: TextIO, ended: Awaitable[None]
+    socket: OwnerSocketServer, path: Path, out: TextIO, ended: Awaitable[None]
 ) -> int:
     """Take connections at `path` until `ended` or a stop signal; give the exit code.
 
     The line of JSON on `out` says the socket is open, or why it is not.
     """
-    opened = await socket.open(_no_chat)
+    opened = await socket.open()
     if opened is not None:
         out.write(failed(SOCKET_FAILED, opened.message))
         return 1
@@ -338,8 +336,3 @@ async def input_closed(fd: int) -> None:
         await closed
     finally:
         loop.remove_reader(fd)
-
-
-async def _no_chat(connection: TerminalConnection) -> None:
-    # A chat needs the running service.
-    await connection.refuse("The service is not running, so no chat can start.")

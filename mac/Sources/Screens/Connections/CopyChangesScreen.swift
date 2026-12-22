@@ -75,9 +75,7 @@ private struct CopyChangeView: View {
                 }
             }
         }
-        CodeBox {
-            MarkedTextView(change.text, role: .exact, outsideLabel: ConnectionsWords.theChangeLabel)
-        }
+        CopyChangeText(text: change.text)
         CopyDiscardForm(change: change, discard: discard, context: context)
     }
 }
@@ -90,16 +88,17 @@ private struct CopyDiscardForm: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             Phrase(ConnectionsWords.discardLine, .note)
-            HStack(spacing: 10) {
+            HStack(spacing: Space.blocks) {
                 TextField(
                     text: $discard.typed,
-                    prompt: Text(verbatim: ConnectionsWords.copysName.text)
+                    prompt: Text(verbatim: "")
                 ) {
                     Text(verbatim: ConnectionsWords.copysName.text)
                 }
                 .monoFieldLook()
+                .emptyWords(ConnectionsWords.copysName, isEmpty: discard.typed.isEmpty)
                 .frame(width: 320)
                 MemoryActButton(
                     ConnectionsWords.discardThisCopy,
@@ -108,7 +107,25 @@ private struct CopyDiscardForm: View {
                 ) { Task { await discard.discardIt(change) } }
                 .disabled(!discard.nameMatches)
             }
-            MemoryAfter(control: discard.discard)
+            MemoryAfter(control: discard.discard, zone: context.zone)
         }
+    }
+}
+
+/// The change line by line in the one diff look, in a code box; inside the
+/// box for outside text when it came from outside, as every marked text is.
+private struct CopyChangeText: View {
+    let text: MarkedText
+
+    var body: some View {
+        if MarkedTextView.isOwnersOrAgents(text.source) {
+            lines
+        } else {
+            OutsideBox(from: ConnectionsWords.theChangeLabel) { lines }
+        }
+    }
+
+    private var lines: some View {
+        CodeBox { DiffLinesView(change: text) }
     }
 }

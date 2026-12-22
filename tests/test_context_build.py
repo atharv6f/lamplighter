@@ -21,6 +21,7 @@ from lamplighter.core.context_build import (
 )
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.reductions import reductions_in_force
+from lamplighter.core.session_front import session_front
 from lamplighter.core.token_estimate import (
     Anchor,
     estimate,
@@ -45,7 +46,7 @@ from lamplighter.ports import (
     Usage,
     output_id,
 )
-from tests.run_history import CONTEXT, SPEC, History, call
+from tests.run_history import CONTEXT, PRICES, SPEC, History, call
 from tests.summary_log import log_lines
 
 MODEL = SPEC.models[0]
@@ -172,6 +173,37 @@ def test_the_hints_are_as_many_as_the_models_profile_allows() -> None:
         CacheHint("system", 1),
         CacheHint("message", 2),
         CacheHint("message", 4),
+    )
+
+
+def test_the_hour_is_asked_for_only_of_a_model_with_a_price_for_it() -> None:
+    history = History().start("What time is it?")
+    said = history.events[-1]
+    payload = {**said.payload, "channel": "mac"}
+    history.events[-1] = dataclasses.replace(said, payload=payload)
+    profile = dataclasses.replace(MODEL.profile, cache_hints=4)
+    priced = dataclasses.replace(PRICES, cache_write_hour=8_000_000)
+    kept: list[str] = []
+    for prices in (None, PRICES, priced):
+        model = dataclasses.replace(MODEL, profile=profile, prices=prices)
+        built = build_request(history.events, FRONT, CONTEXT, model, LIMIT)
+        assert not isinstance(built, Failure)
+        kept.append(built.cache_hints[0].kept_for)
+    assert kept == ["five_minutes", "five_minutes", "an_hour"]
+
+
+def test_the_memory_index_has_its_own_hint_after_the_shared_texts() -> None:
+    history = History().start("What time is it?")
+    history.add("memory_snapshot", {"text": "One made-up line."})
+    front = session_front(FRONT, history.events)
+    profile = dataclasses.replace(MODEL.profile, cache_hints=4)
+    model = dataclasses.replace(MODEL, profile=profile)
+    built = build_request(history.events, front, CONTEXT, model, LIMIT)
+    assert not isinstance(built, Failure)
+    shared = len(FRONT.system) - 1
+    assert built.cache_hints[:2] == (
+        CacheHint("system", shared),
+        CacheHint("system", shared + 1),
     )
 
 
@@ -453,7 +485,7 @@ def test_a_reply_whose_request_is_not_in_the_log_goes_back_without_reasoning() -
     assert thoughts_of(built_of(history)) == ["Second."]
 
 
-def test_under_a_summary_only_the_open_runs_replies_keep_their_reasoning() -> None:
+def test_under_a_summary_a_new_run_keeps_the_last_runs_reasoning() -> None:
     history = History().start("Look.")
     signed_step(history, TextPart("Looked."))
     history.summarized(history.events[-1].seq, TextPart("Looked once."))
@@ -461,9 +493,38 @@ def test_under_a_summary_only_the_open_runs_replies_keep_their_reasoning() -> No
     history.end()
     history.start("Look again.", "m2", "run-2")
     signed_step(history, THOUGHT, TextPart("Second run."))
-    # The first run is no longer the open one, so the pinned part may leave
-    # out its messages, which the first run's reply answered.
-    assert thoughts_of(built_of(history)) == ["Second run."]
+    # The new run changes nothing of what the first run's reply answered.
+    assert thoughts_of(built_of(history)) == ["First run.", "Second run."]
+
+
+def test_a_reply_of_a_repair_run_goes_back_without_its_reasoning_later() -> None:
+    history = History().start("Look.")
+    signed_step(history, THOUGHT, TextPart("First run."))
+    history.end()
+    history.start("Repair it.", "m2", "run-2", trigger="repair")
+    signed_step(history, THOUGHT, TextPart("Repaired."))
+    history.end()
+    history.start("Thanks. And now?", "m3", "run-3")
+    signed_step(history, THOUGHT, TextPart("Third run."))
+    # The repair's request started at the repair, and this one does not.
+    assert thoughts_of(built_of(history)) == ["Third run."]
+
+
+def test_a_new_run_leaves_the_message_of_a_summary_as_it_was() -> None:
+    history = History()
+    # The older message fits the share by itself, and not beside the open
+    # run's, so at the compaction it is left out.
+    history.start("a" * 8_000, "m1", "run-1")
+    history.step_with(TextPart("One."), reason="end")
+    history.end()
+    history.start("b" * 24_000, "m2", "run-2")
+    cut = history.step_with(TextPart("Two."), reason="end").seq + 1
+    history.summarized(cut, TextPart("Both were answered."))
+    before = built_of(history).messages[0]
+    history.step_with(TextPart("Three."), reason="end")
+    history.end()
+    history.start("c" * 100, "m3", "run-3")
+    assert built_of(history).messages[0] == before
 
 
 def test_no_summary_form_sends_reasoning() -> None:

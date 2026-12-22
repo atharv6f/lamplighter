@@ -5,6 +5,7 @@ import dataclasses
 import io
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
@@ -21,6 +22,7 @@ from lamplighter.adapters.browser import (
     browser_opener,
 )
 from lamplighter.adapters.fake_secrets import FakeSecrets
+from lamplighter.adapters.file_ledger import FileLedger
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.app import main as main_module
@@ -28,8 +30,14 @@ from lamplighter.app.chat import ChatParts, listed, run_spec
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild, OpenedChild, by_kind
 from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, load_config
+from lamplighter.app.held_secrets import HeldSecrets
+from lamplighter.app.link import LinkWiring
+from lamplighter.app.link.wire_connectors import ConnectorSources
+from lamplighter.app.link.wire_improvement import LoopBuilt
+from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.main import (
     config_readers,
+    connector_limits,
     main,
     reader_place,
     reader_tools,
@@ -37,8 +45,11 @@ from lamplighter.app.main import (
     sweep_leftovers,
     trial_parts,
 )
+from lamplighter.app.memory_probe import ProbeParts
+from lamplighter.app.model_keys import KeyChecks, held_keys
+from lamplighter.app.model_settings import PROVIDERS
 from lamplighter.app.run_offers import Offers, offers_of
-from lamplighter.core import SubRunSettings
+from lamplighter.core import Held, SubRunSettings
 from lamplighter.ports import ChildStart, Failure, Secret, ToolResult
 from tests.config_kit import put_in_use
 from tests.fake_docker import calls, fake_docker
@@ -427,29 +438,52 @@ def test_a_chat_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     assert (parts.reader(config) is not None) == bool(browser)
 
 
+@dataclass(frozen=True)
+class _MadeUpParts:
+    """Stands in for the service's parts, with only the fields the start sets."""
+
+    wiring: LinkWiring | None
+    loop_waits: Callable[[], bool]
+    held: HeldSecrets = field(
+        default_factory=lambda: HeldSecrets(held_keys(), Held(None), Held(None))
+    )
+    memory_probe: ProbeParts | None = None
+
+
 @pytest.mark.parametrize(
-    ("browser", "moves"),
-    [("", ["parts", "serve"]), (BROWSER, ["sweep", "parts", "serve"])],
+    ("browser", "moves", "keychain"),
+    [
+        ("", ["parts", "serve"], keychain_with_key()),
+        (BROWSER, ["sweep", "parts", "serve"], keychain_with_key()),
+        # With no key at all it starts too, and waits for you to add one.
+        ("", ["parts", "serve"], FakeSecrets({})),
+    ],
 )
 def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, browser: str, moves: list[str]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    browser: str,
+    moves: list[str],
+    keychain: FakeSecrets,
 ) -> None:
     made: list[str] = []
     readers: list[tuple[Config, Callable[[Config], object]]] = []
+    served: list[_MadeUpParts] = []
 
     async def sweep(*args: object) -> Swept:
         made.append("sweep")
         return Swept((), ())
 
-    def no_parts(*args: object) -> object:
+    def no_parts(*args: object) -> _MadeUpParts:
         made.append("parts")
         readers.append(
             cast(tuple[Config, Callable[[Config], object]], (args[0], args[-1]))
         )
-        return None
+        return _MadeUpParts(wiring=None, loop_waits=lambda: False)
 
-    def no_serve(*args: object) -> int:
+    def no_serve(config: Config, parts: _MadeUpParts) -> int:
         made.append("serve")
+        served.append(parts)
         return 0
 
     def no_log(*args: object) -> None:
@@ -472,7 +506,44 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     monkeypatch.setattr(main_module.os, "umask", same_mode)
     settings = settings_in(tmp_path, browser)
     command = ["--config", str(settings), "service", "run"]
-    assert main(command, keychain_with_key()) == 0
+    assert main(command, keychain) == 0
     assert made == moves
     [(config, reader)] = readers
     assert (reader(config) is not None) == bool(browser)
+    # The service runs every capability's wire, with the settings it read
+    # and the bench's book, and is given what the memory test runs its
+    # probes with.
+    [given] = served
+    assert given.wiring is not None
+    assert (given.wiring.settings_file, given.wiring.wires) == (settings, WIRES)
+    assert isinstance(given.wiring.bench_ledger, FileLedger)
+    assert isinstance(given.memory_probe, ProbeParts)
+    # And the parts it builds for the improvement calls.
+    assert given.wiring.built.find(LoopBuilt) is not None
+    # And the connectors', read through the Keychain the service holds.
+    connectors = given.wiring.built.get(ConnectorSources)
+    assert connectors.limits == connector_limits(load_config(settings))
+    # And what checks a key at each provider when you add one.
+    checks = given.wiring.built.get(KeyChecks)
+    assert list(checks.by_provider) == list(PROVIDERS)
+    # The rollout's wait is read from the same file at each use: switching
+    # it on needs no restart.
+    assert not given.loop_waits()
+    text = settings.read_text()
+    settings.write_text(text.replace("wait = false", "wait = true"))
+    assert given.loop_waits()
+    # Its models ask with the key held now, not the one read at the start.
+    asyncio.run(_paid_models_with(given.memory_probe, config, given.held))
+
+
+async def _paid_models_with(
+    probe: ProbeParts, config: Config, held: HeldSecrets
+) -> None:
+    paid = {entry.name for entry in config.models if entry.local is None}
+    assert paid
+    models = probe.models(config)
+    held.keys["anthropic"].put(None)
+    assert not paid & set(models.clients)
+    held.keys["anthropic"].put(Secret("anthropic", "made-up-held-key"))
+    assert paid <= set(models.clients)
+    await models.close()

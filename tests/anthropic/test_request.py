@@ -43,7 +43,7 @@ OWN_REASONING = own_reasoning(front_of("made-up-1", SMALL))
 
 
 def body(request: ModelRequest) -> Any:
-    return json.loads(render_request("made-up-1", request))
+    return json.loads(render_request("made-up-1", request, {}))
 
 
 def with_parts(*parts: Any) -> ModelRequest:
@@ -60,7 +60,7 @@ def test_a_small_request_becomes_exactly_these_bytes() -> None:
         '"stream":true,'
         '"system":[{"text":"Be brief.","type":"text"}]}'
     )
-    assert render_request("made-up-1", SMALL) == expected.encode("utf-8")
+    assert render_request("made-up-1", SMALL, {}) == expected.encode("utf-8")
 
 
 def test_the_bytes_do_not_depend_on_the_order_keys_were_built_in() -> None:
@@ -74,10 +74,16 @@ def test_the_bytes_do_not_depend_on_the_order_keys_were_built_in() -> None:
         description="Read a file.",
         arguments_schema={"properties": {"b": {}, "a": {}}, "type": "object"},
     )
-    one = render_request("made-up-1", dataclasses.replace(REQUEST, tools=(forward,)))
-    two = render_request("made-up-1", dataclasses.replace(REQUEST, tools=(backward,)))
+    one = render_request(
+        "made-up-1", dataclasses.replace(REQUEST, tools=(forward,)), {}
+    )
+    two = render_request(
+        "made-up-1", dataclasses.replace(REQUEST, tools=(backward,)), {}
+    )
     assert one == two
-    assert render_request("made-up-1", REQUEST) == render_request("made-up-1", REQUEST)
+    assert render_request("made-up-1", REQUEST, {}) == render_request(
+        "made-up-1", REQUEST, {}
+    )
 
 
 def test_tools_stay_in_the_order_the_request_gives_them() -> None:
@@ -171,7 +177,7 @@ def test_reasoning_made_by_another_adapter_is_left_out() -> None:
 
 def test_nothing_is_marked_for_the_cache_without_a_hint() -> None:
     plain = dataclasses.replace(REQUEST, cache_hints=())
-    assert b"cache_control" not in render_request("made-up-1", plain)
+    assert b"cache_control" not in render_request("made-up-1", plain, {})
 
 
 def test_a_system_hint_marks_that_system_text_only() -> None:
@@ -180,6 +186,13 @@ def test_a_system_hint_marks_that_system_text_only() -> None:
     assert "cache_control" not in system[0]
     assert system[1]["cache_control"] == {"type": "ephemeral"}
     assert b'"cache_control"' not in json.dumps(body(hinted)["messages"]).encode()
+
+
+def test_a_hint_kept_an_hour_is_marked_with_its_lifetime() -> None:
+    hints = (CacheHint("system", 1, "an_hour"), CacheHint("message", 1))
+    sent = body(dataclasses.replace(REQUEST, cache_hints=hints))
+    assert sent["system"][1]["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
+    assert sent["messages"][1]["content"][-1]["cache_control"] == {"type": "ephemeral"}
 
 
 def test_a_message_hint_marks_the_last_block_of_that_message_only() -> None:
@@ -206,7 +219,7 @@ def test_a_mark_moves_back_past_reasoning_which_cannot_carry_one() -> None:
 
 def test_a_counting_body_is_the_prompt_and_nothing_about_the_reply() -> None:
     whole = body(REQUEST)
-    counting = json.loads(render_count_request("made-up-1", REQUEST))
+    counting = json.loads(render_count_request("made-up-1", REQUEST, {}))
     assert set(whole) - set(counting) == {"max_tokens", "stream"}
     assert counting == {key: whole[key] for key in counting}
 
@@ -218,7 +231,7 @@ def test_a_small_counting_request_becomes_exactly_these_bytes() -> None:
         '"model":"made-up-1",'
         '"system":[{"text":"Be brief.","type":"text"}]}'
     )
-    assert render_count_request("made-up-1", SMALL) == expected.encode("utf-8")
+    assert render_count_request("made-up-1", SMALL, {}) == expected.encode("utf-8")
 
 
 def test_a_message_left_with_no_content_is_not_sent() -> None:
@@ -275,7 +288,7 @@ def test_reasoning_made_under_other_tools_is_left_out() -> None:
 
 def test_reasoning_made_for_another_model_is_left_out() -> None:
     request = with_parts(OWN_REASONING, TextPart(text="Yes."))
-    sent = json.loads(render_request("made-up-2", request))
+    sent = json.loads(render_request("made-up-2", request, {}))
     assert sent["messages"][1]["content"] == [{"type": "text", "text": "Yes."}]
 
 
@@ -317,9 +330,9 @@ def test_a_counting_request_leaves_out_the_same_reasoning() -> None:
     request = dataclasses.replace(
         with_parts(OWN_REASONING, TextPart(text="Yes.")), tools=(TOOL,)
     )
-    counting = json.loads(render_count_request("made-up-1", request))
+    counting = json.loads(render_count_request("made-up-1", request, {}))
     assert counting["messages"] == body(request)["messages"]
-    assert b"signature" not in render_count_request("made-up-1", request)
+    assert b"signature" not in render_count_request("made-up-1", request, {})
 
 
 def test_a_message_that_held_only_stale_reasoning_is_not_sent() -> None:

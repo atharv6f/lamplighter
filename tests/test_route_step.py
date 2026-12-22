@@ -14,6 +14,7 @@ from lamplighter.core.model_choice import Choice, Keep, NoModel, Signal
 from lamplighter.core.route_step import route_step
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView, view_of
+from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import Event, Failure, HealthCheck, NewEvent, TextPart, Usage
 from tests.ladder_kit import (
     DEFAULT_ROUTE,
@@ -27,8 +28,20 @@ from tests.ladder_kit import (
 )
 from tests.loop_kit import MAX_RECORD_BYTES, in_memory
 from tests.model_by_request import ModelByRequest
-from tests.run_history import SESSION, History, call
+from tests.run_history import SESSION, History, call, inbound
+from tests.store_samples import PHOTO
 
+# The ladder, where only the model on the API sees images.
+SEEING = dataclasses.replace(
+    LADDER,
+    models=tuple(
+        dataclasses.replace(
+            entry,
+            profile=dataclasses.replace(entry.profile, images=entry.name == FRONTIER),
+        )
+        for entry in LADDER.models
+    ),
+)
 NOW = "2026-11-26T07:35:12.345Z"
 
 
@@ -66,11 +79,18 @@ class Saved:
         self,
         health: Mapping[str, HealthCheck],
         clients: tuple[str, ...] = (LOCAL, FRONTIER),
+        kept_here: bool = False,
     ) -> Deps:
         model = ModelByRequest(lambda request: pytest.fail("no model is called"))
         made = in_memory(model).deps
         models = {name: model for name in clients}
-        return dataclasses.replace(made, log=self.log, models=models, health=health)
+        return dataclasses.replace(
+            made,
+            log=self.log,
+            models=models,
+            health=health,
+            keep_here=lambda: kept_here,
+        )
 
     def step(
         self,
@@ -78,8 +98,9 @@ class Saved:
         health: Mapping[str, HealthCheck] | None = None,
         given: Signal | None = None,
         clients: tuple[str, ...] = (LOCAL, FRONTIER),
+        kept_here: bool = False,
     ) -> Choice | Keep | NoModel | Failure:
-        deps = self.deps(health or {}, clients)
+        deps = self.deps(health or {}, clients, kept_here)
         return asyncio.run(route_step(SESSION, self.view(), spec, deps, given))
 
     def choices(self) -> list[dict[str, Any]]:
@@ -150,6 +171,17 @@ def test_a_session_too_large_for_the_local_window_starts_above_it() -> None:
     saved = Saved(history)
     assert saved.step() == Choice("default", FRONTIER, 1, "skipped")
     assert saved.choices()[-1]["size"] == 65_000
+
+
+def test_a_session_with_an_image_starts_on_a_model_that_sees_it() -> None:
+    history = started()
+    photo = dataclasses.replace(inbound("m9", "What is this?"), images=(PHOTO,))
+    history.add("user_message", user_message_payload(photo))
+    history.end()
+    # The run after it too: its message may ask about the image again.
+    history.start(native_id="m2", run_id="run-2")
+    assert Saved(history).step(SEEING) == Choice("default", FRONTIER, 1, "skipped")
+    assert Saved(started()).step(SEEING) == Choice("default", LOCAL, 0, "start")
 
 
 def test_with_a_choice_made_and_no_signal_nothing_is_asked_or_saved() -> None:
@@ -254,6 +286,24 @@ def test_a_session_that_was_private_keeps_a_later_run_private() -> None:
     assert answer == NoModel("private", (LOCAL,))
 
 
+def test_a_run_kept_on_this_mac_never_asks_or_picks_a_model_that_leaves_it() -> None:
+    saved = Saved(History().start(on_this_mac=True))
+    frontier = SteeredHealth()
+    answer = saved.step(health={LOCAL: SteeredHealth(), FRONTIER: frontier})
+    assert answer == Choice("private", LOCAL, 0, "start")
+    assert frontier.asked == 0
+    assert saved.choices()[-1]["private"] is True
+
+
+def test_the_run_after_one_kept_on_this_mac_may_leave_it_again() -> None:
+    history = History().start(on_this_mac=True)
+    history.answered()
+    history.start(native_id="m2", run_id="run-2")
+    saved = Saved(history)
+    answer = saved.step(health={LOCAL: SteeredHealth(DOWN)})
+    assert answer == Choice("default", FRONTIER, 1, "skipped")
+
+
 def test_a_check_that_does_not_answer_counts_as_unavailable_and_is_stopped() -> None:
     saved = Saved(started())
     hung = SteeredHealth(hang=True)
@@ -313,3 +363,50 @@ def test_a_choice_in_a_session_private_from_an_earlier_run_is_saved_as_private()
         "private", LOCAL, 0, "start"
     )
     assert saved.choices()[-1]["private"] is True
+
+
+def test_while_all_work_is_kept_here_a_new_run_is_routed_as_a_private_one() -> None:
+    saved = Saved(started())
+    assert saved.step(kept_here=True) == Choice("private", LOCAL, 0, "start")
+    assert saved.choices()[-1]["private"] is True
+
+
+def test_a_run_on_a_paid_model_moves_to_this_mac_when_the_hold_goes_on() -> None:
+    history = started()
+    history.chose(FRONTIER, 1)
+    saved = Saved(history)
+    assert saved.step() == Keep()
+    assert saved.step(kept_here=True) == Choice("private", LOCAL, 0, "start")
+
+
+def test_a_run_on_this_mac_s_model_keeps_it_when_the_hold_goes_on() -> None:
+    history = started()
+    history.chose(LOCAL, 0, route_id="private")
+    saved = Saved(history)
+    before = saved.events()
+    assert saved.step(kept_here=True) == Keep()
+    assert saved.events() == before
+
+
+def test_a_run_moved_here_by_the_hold_goes_back_to_its_route_once_it_is_off() -> None:
+    history = started()
+    history.chose(LOCAL, 0, route_id="private")
+    saved = Saved(history)
+    assert saved.step() == Choice("default", LOCAL, 0, "start")
+    assert saved.choices()[-1]["private"] is False
+
+
+def test_with_one_route_the_hold_still_strikes_the_paid_model() -> None:
+    # Settings with no private route: the veto alone keeps the run here.
+    one_route = dataclasses.replace(LADDER, routes=(DEFAULT_ROUTE,))
+    history = started()
+    history.chose(FRONTIER, 1)
+    saved = Saved(history)
+    answer = saved.step(one_route, kept_here=True)
+    assert answer == Choice("default", LOCAL, 0, "start")
+
+
+def test_with_the_hold_on_and_this_mac_s_model_down_no_model_is_given() -> None:
+    saved = Saved(started())
+    down = {LOCAL: SteeredHealth(DOWN)}
+    assert saved.step(health=down, kept_here=True) == NoModel("private", (LOCAL,))

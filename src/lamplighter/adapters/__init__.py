@@ -1,11 +1,15 @@
 """Code that talks to the outside world. Each adapter implements one port."""
 
+from lamplighter.adapters.admin_key_folder import ADMIN_KEY_FOLDER, AdminKeyFolder
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.drive import flush_folder, replace_flushed, write_flushed
+from lamplighter.adapters.ecdsa_proofs import EcdsaProofs
 from lamplighter.adapters.fake_broker import FakeBroker
 from lamplighter.adapters.fake_check import FakeCheck, HeldCheck
 from lamplighter.adapters.fake_compensator import FakeCompensator
 from lamplighter.adapters.fake_executor import FakeExecutor
+from lamplighter.adapters.fake_images import FakeImagePreparer
+from lamplighter.adapters.fake_key_check import FakeKeyCheck
 from lamplighter.adapters.fake_proofs import FakeProofs, made_up_signature
 from lamplighter.adapters.fake_screen import AIMED_MARKER, FakeScreen
 from lamplighter.adapters.fake_secrets import FakeSecrets
@@ -16,12 +20,13 @@ from lamplighter.adapters.file_ledger import FileLedger
 from lamplighter.adapters.file_rollout_ledger import FileRolloutLedger
 from lamplighter.adapters.file_trace_cursor import FileTraceCursor
 from lamplighter.adapters.job_proposal import JobProposals
+from lamplighter.adapters.json_key_file import KEY_FILE, JsonKeyFile
 from lamplighter.adapters.keychain import KeychainSecrets
 from lamplighter.adapters.loopback_address import local_address
 from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
-from lamplighter.adapters.no_signatures import NoSignatures
 from lamplighter.adapters.notifying_inbox import NotifyingInbox
 from lamplighter.adapters.notifying_log import NotifyingLog
+from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.recorded_model import RecordingModel, ReplayedModel
 from lamplighter.adapters.scripted_channel import ScriptedChannel
 from lamplighter.adapters.scripted_model import (
@@ -34,6 +39,7 @@ from lamplighter.adapters.scripted_tools import (
     ScriptedTools,
     ToolCallNote,
 )
+from lamplighter.adapters.store_key_folder import STORE_KEY_FOLDER, StoreKeyFolder
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.adapters.system_ids import SystemIds
 from lamplighter.adapters.terminal import TerminalChannel, shown
@@ -55,8 +61,16 @@ __all__ = [
     "shown",
     "JobProposals",
     "CountingIds",
+    "ADMIN_KEY_FOLDER",
+    "AdminKeyFolder",
+    "EcdsaProofs",
+    "KEY_FILE",
+    "JsonKeyFile",
+    "STORE_KEY_FOLDER",
+    "StoreKeyFolder",
     "FakeCheck",
     "FakeExecutor",
+    "FakeImagePreparer",
     "FileConfigStore",
     "HeldCheck",
     "FileLedger",
@@ -71,9 +85,10 @@ __all__ = [
     "FakeCompensator",
     "FakeProofs",
     "made_up_signature",
-    "NoSignatures",
     "NotifyingInbox",
     "NotifyingLog",
+    "OwnerSocketClient",
+    "FakeKeyCheck",
     "FakeSecrets",
     "FakeWallProcesses",
     "KeychainSecrets",

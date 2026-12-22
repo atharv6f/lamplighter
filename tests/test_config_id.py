@@ -140,7 +140,7 @@ FIXED = ("Made-up order of authority.", "Made-up facts.")
 # and no connector sets, checked by running sha256sum on that text, and
 # pinned here, so a change to how the id is made shows up as a change to
 # this value.
-PINNED = "2a41b40caba0b77f7ee85effccfb9a04cca4984a29c8ffe43f3954a78ae1c5f8"
+PINNED = "3cb947028663df74f1fc973e1f3d44ce47507802c6ba3cf586624bc235b0f881"
 
 
 def made(
@@ -324,6 +324,7 @@ def test_a_change_to_any_part_gives_another_id() -> None:
         made(tools=(dataclasses.replace(ENTRY, standing=True),)),
         made(tools=(dataclasses.replace(ENTRY, seen_by_others=True),)),
         made(tools=(dataclasses.replace(ENTRY, saves_first=True),)),
+        made(tools=(dataclasses.replace(ENTRY, checked_first=True),)),
         made(tool_settings={**TOOL_SETTINGS, "work_dir": "/made-up/moved"}),
         made(wall={**WALL, "os_version": "26.5.1"}),
         made(wall={**WALL, "profile_sha256": "b" * 64}),

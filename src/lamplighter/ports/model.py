@@ -4,6 +4,7 @@ from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from lamplighter.ports.blob_store import BlobHandle
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_value import JsonObject
 
@@ -56,7 +57,22 @@ class ReasoningPart:
     kind: Literal["reasoning"] = "reasoning"
 
 
-type Part = TextPart | ToolCallPart | ToolResultPart | ReasoningPart
+@dataclass(frozen=True, slots=True)
+class ImagePart:
+    """An image a person or a tool gave the model, as the image preparer wrote it.
+
+    `handle` points at the prepared image's bytes in the blob store, so no log
+    and no request in memory holds them. The size is in pixels. A text part
+    follows it in its message, never nothing.
+    """
+
+    handle: BlobHandle
+    width: int
+    height: int
+    kind: Literal["image"] = "image"
+
+
+type Part = TextPart | ImagePart | ToolCallPart | ToolResultPart | ReasoningPart
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,12 +92,22 @@ class ToolSpec:
     arguments_schema: JsonObject
 
 
+type KeptFor = Literal["five_minutes", "an_hour"]
+
+
 @dataclass(frozen=True, slots=True)
 class CacheHint:
-    """Marks a point in a request. What comes before it is likely to be sent again."""
+    """Marks a point in a request. What comes before it is likely to be sent again.
+
+    `kept_for` is how long after its last use the provider is asked to keep
+    it. An hour costs more to write than five minutes, and the same to read.
+    In one request, a hint kept for an hour comes before every hint kept for
+    five minutes.
+    """
 
     after: Literal["system", "message"]
     index: int
+    kept_for: KeptFor = "five_minutes"
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,14 +138,18 @@ class ModelRequest:
 class Usage:
     """Token counts for one call.
 
-    The four counts never overlap, so the prompt size is the sum of the first
-    three. None means the server did not say. It never means zero.
+    The first four counts never overlap, so the prompt size is the sum of the
+    first three. None means the server did not say. It never means zero.
+    `cache_write_hour` is how many of the `cache_write` tokens were stored for
+    an hour, which cost more. A reply saved before it was counted has 0, since
+    none was asked for then.
     """
 
     input_uncached: int | None
     cache_read: int | None
     cache_write: int | None
     output: int | None
+    cache_write_hour: int = 0
 
 
 type StopReason = Literal["end", "tool_calls", "max_output", "refused", "other"]
@@ -203,6 +233,7 @@ class ModelProfile:
     how many requests the server runs at once. `stays_on_mac` says every
     byte of a call goes only to this Mac. The settings loader works it out
     from the adapter and its address, and never reads it from a setting.
+    `images` says the model sees images.
     """
 
     adapter: str
@@ -214,6 +245,7 @@ class ModelProfile:
     window: int
     concurrent_requests: int
     stays_on_mac: bool
+    images: bool = False
 
 
 class ModelClient(Protocol):
@@ -232,7 +264,10 @@ class ModelClient(Protocol):
       "none", because a model call changes nothing in the world.
     - A request that asks for something the profile lacks fails with kind
       "invalid_input" before any network call, from both methods.
-    - The same request always becomes the same bytes on the wire.
+    - The same request always becomes the same bytes on the wire, while the
+      blobs its images point at are there. In place of an image whose blob is
+      gone, or that the model can't see, it is told so in words, and the
+      call goes on.
     - A retry happens only before the first event has been yielded.
     - Parts taken from a reply are accepted unchanged in the next request.
     - Closing the stream ends the call. Nothing more is yielded.

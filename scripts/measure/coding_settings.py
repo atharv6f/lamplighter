@@ -8,12 +8,13 @@ needs its marker under a folder every wall closes to reads.
 """
 
 import os
-import shutil
 import subprocess
+import sys
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
+from lamplighter.adapters.remove_tree import remove_tree
 from lamplighter.app.config import Config, load_config
 from scripts.measure.own_settings import REPO_ROOT, Own, own_settings
 
@@ -91,7 +92,9 @@ def measure_folder(name: str) -> Generator[Own]:
         (root / "copies").mkdir(mode=0o700)
         yield own
     finally:
-        shutil.rmtree(root)
+        # A copy left behind holds locked files, which a plain removal stops at.
+        if not remove_tree(str(root)):
+            print(f"The folder {root} could not be removed.", file=sys.stderr)
 
 
 @contextmanager

@@ -6,10 +6,6 @@ import Words
 
 /// The shell's words.
 enum ShellWords {
-    /// In place of a route this service or this build cannot draw: the
-    /// interface's own phrase for this state.
-    static let needsNewer: AppWords = "This needs a newer Lamplighter"
-
     /// The app's name, at the top of the side menu.
     static let appName: AppWords = "Lamplighter"
     static let newChat: AppWords = "New chat"
@@ -19,6 +15,8 @@ enum ShellWords {
     static let chats: AppWords = "Chats"
     /// In place of the chats when there are none yet.
     static let noChatsYet: AppWords = "No chats yet"
+    /// In place of the chats while the first of them are read.
+    static let loadingChats: AppWords = "Loading chats"
     /// What VoiceOver says for a private chat's lock.
     static let privateChat: AppWords = "Private"
     /// What VoiceOver says for the dot of a chat or a place asking the owner.

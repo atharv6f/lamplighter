@@ -1,4 +1,4 @@
-"""The fold's cases for a session itself: its start, its mode and outside text.
+"""The fold's cases for a session itself: its start, its mode, outside text, a hold.
 
 A session waiting for its first event, which has only an inbox row and a
 side log, is built here too, so the two kinds of `Session` agree.
@@ -9,6 +9,8 @@ from dataclasses import replace
 
 from lamplighter.core import harness_texts
 from lamplighter.core.deleted_session import SERVICE_CHANNEL
+from lamplighter.core.event_types import OUTWARD_HELD
+from lamplighter.core.hold_step import wants_text
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.session_fold import (
     UNSENT_STATE,
@@ -20,7 +22,7 @@ from lamplighter.core.link.session_fold import (
 from lamplighter.core.mode_in_force import mode_change
 from lamplighter.core.status_text import job_name_of
 from lamplighter.core.taint import holds_outside_text
-from lamplighter.ports import JOBS_CHANNEL, Event, Inbound
+from lamplighter.ports import JOBS_CHANNEL, Event, ImagePart, Inbound
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject
 
@@ -36,7 +38,9 @@ def session_started(fold: SessionFold, event: Event) -> Folded | None:
     """Make the session from its first event.
 
     Its mode is the side log's newest change when one came first, as when
-    `session.start` saved a mode with the message, else the event's.
+    `session.start` saved a mode with the message, else the event's. Its
+    name, folder and reply place are the side log's too, when you set
+    them before it began.
     """
     channel = event.payload.get("channel")
     mode = event.payload.get("mode")
@@ -46,19 +50,23 @@ def session_started(fold: SessionFold, event: Event) -> Folded | None:
     if mode is not None and mode not in records.PERMISSION_MODE_VALUES:
         return None
     started = replace(fold, started_mode=mode)
-    place = fold.outside.place or place_of_channel(channel)
+    kind = _kind(channel, parent, fold.outside.job)
+    began = _began_on(kind, channel, fold.outside)
     session = records.Session(
         id=fold.session_id,
-        session_kind=_kind(channel, parent, fold.outside.job),
-        began_on=place,
-        reply_place=place,
+        session_kind=kind,
+        name=fold.named,
+        began_on=began,
+        reply_place=fold.moved_to or fold.outside.place or began,
         private=False,
         read_outside=False,
         mode=session_mode(started),
+        folder=fold.filed,
         job=fold.outside.job,
         parent=parent,
         started_at=event.at,
         last_at=event.at,
+        newest_pos=event.pos,
         state=UNSENT_STATE,
     )
     started = replace(started, session=session)
@@ -106,7 +114,6 @@ def read_outside(folded: Folded, event: Event) -> Folded:
     session = folded.fold.session
     if session is None or session.read_outside or not holds_outside_text(event):
         return folded
-    session = replace(session, read_outside=True)
     marker = records.MarkerItem(
         id=f"{event.event_id}/read_outside",
         run=event.run_id,
@@ -114,6 +121,45 @@ def read_outside(folded: Folded, event: Event) -> Folded:
         marker="read_outside",
         line=marked(harness_texts.READ_OUTSIDE, "harness"),
     )
+    marked_item = records.ItemChange(session=session.id, item=marker)
+    return _with_session(folded, replace(session, read_outside=True), marked_item)
+
+
+def held(folded: Folded, event: Event) -> Folded:
+    """Say on the session whether its run waits on a call held on this Mac.
+
+    `outward_held` puts what the call wants and since when. Its run then
+    writes nothing more until the call is let go, set aside or given up,
+    so any later event of the session's own log takes the hold off.
+    """
+    session = folded.fold.session
+    if session is None:
+        return folded
+    if event.type == OUTWARD_HELD:
+        work = _held_work(session, event)
+        return (
+            folded
+            if work is None
+            else _with_session(folded, replace(session, held=work))
+        )
+    if session.held is None:
+        return folded
+    return _with_session(folded, replace(session, held=None))
+
+
+def _held_work(session: records.Session, event: Event) -> records.HeldWork | None:
+    tool, target = event.payload.get("tool"), event.payload.get("target")
+    if not isinstance(tool, str) or not isinstance(target, str):
+        return None
+    # The model chose the call's target, so it is shown as the model's words.
+    wants = marked(wants_text(tool, target), "model")
+    return records.HeldWork(session=session.id, wants=wants, since=event.at)
+
+
+def _with_session(
+    folded: Folded, session: records.Session, *added: records.Change
+) -> Folded:
+    # One event sends its session once, as the last case left it.
     changes = (
         *(
             change
@@ -121,7 +167,7 @@ def read_outside(folded: Folded, event: Event) -> Folded:
             if not isinstance(change, records.SessionChange)
         ),
         records.SessionChange(session=session),
-        records.ItemChange(session=session.id, item=marker),
+        *added,
     )
     return Folded(replace(folded.fold, session=session), changes, folded.placed)
 
@@ -137,20 +183,22 @@ def waiting_session(
     as for a phone's message, the session has the owner's default now: the
     lane saves that same mode when it routes the row.
     """
-    place = side.outside.place or place_of_channel(row.channel)
     parent = row.sub_run.session_id if row.sub_run is not None else None
     kind = _kind(row.channel, parent, side.outside.job)
+    began = _began_on(kind, row.channel, side.outside)
     if kind == "chat" and row.workspace is not None:
         kind = "review" if row.workspace.review is not None else "coding"
     return records.Session(
         id=side.session_id,
         session_kind=kind,
-        first_words=first_words(row.text, row.outside),
-        began_on=place,
-        reply_place=place,
+        name=side.named,
+        first_words=first_words(row.text, row.outside, row.images),
+        began_on=began,
+        reply_place=side.moved_to or side.outside.place or began,
         private=row.private,
         read_outside=False,
         mode=side.changed_mode or default_mode,
+        folder=side.filed,
         job=side.outside.job,
         workspace=row.workspace.workspace_id if row.workspace is not None else None,
         parent=parent,
@@ -160,12 +208,18 @@ def waiting_session(
     )
 
 
-def first_words(text: str, outside: bool) -> records.MarkedText:
+def first_words(
+    text: str, outside: bool, images: Sequence[ImagePart]
+) -> records.MarkedText:
     """Give the start of a session's first message, as a list shows it.
 
     A longer message is marked cut. Its whole text is the session's first
-    message item, so no blob is named for it.
+    message item, so no blob is named for it. A message of images alone is
+    named by their count.
     """
+    if images and not text.strip():
+        words = "Image" if len(images) == 1 else f"{len(images)} images"
+        return marked(words, "harness")
     source: records.TextSource = "outside" if outside else "you"
     return replace(marked(text[:FIRST_WORDS], source), cut=len(text) > FIRST_WORDS)
 
@@ -193,6 +247,18 @@ def outside_of(own: Sequence[Event], channel: str | None) -> Outside:
 def place_of_channel(channel: str) -> records.Place:
     """Give the place a session's messages come from, by its channel's name."""
     return "phone" if channel in _PHONE_CHANNELS else "mac"
+
+
+def _began_on(
+    kind: records.SessionKind, channel: str, outside: Outside
+) -> records.Place:
+    # A chat began where its first message came in. The place looked up
+    # outside is where it sends now, which a move changes, so it is read
+    # only for a job's session and a helper, whose own channel names no
+    # place: theirs is their job's, or their parent's.
+    if kind == "chat" or outside.place is None:
+        return place_of_channel(channel)
+    return outside.place
 
 
 def _kind(
