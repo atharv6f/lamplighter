@@ -92,6 +92,7 @@ from lamplighter.core.harness_texts import EXPLORE_SYSTEM, READER_SYSTEM
 from lamplighter.ports import (
     JOBS_CHANNEL,
     SUB_RUN_CHANNEL,
+    USER_MESSAGE,
     CheckRef,
     ChildStart,
     Command,
@@ -1177,10 +1178,12 @@ def test_a_chat_sends_the_spans_of_its_runs_and_its_cursor_ends_at_the_log_end(
     assert len(truth) == promised_spans(events) == 8
     calls = [span.content for span in sink.held if span.kind == "model"]
     assert len(calls) == 2
+    # The model is told when the message was sent, so its span shows that too.
+    told_time = next(e for e in events if e.type == USER_MESSAGE).payload["told_time"]
     for call in calls:
         assert isinstance(call, ModelContent)
         assert call.not_shown is None
-        assert call.messages[0].parts[0] == TextPart("Hello.")
+        assert call.messages[0].parts[0] == TextPart(f"[{told_time}]\nHello.")
     assert cursor_at(cursor) == events[-1].pos
 
 

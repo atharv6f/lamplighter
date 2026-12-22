@@ -26,6 +26,7 @@ from lamplighter.app.chat import OFF_THIS_MAC
 from lamplighter.app.main import main
 from lamplighter.app.owner import OWNER_FILE
 from lamplighter.app.report import day_lines
+from lamplighter.app.secret_change import SECRET_NAMES
 from lamplighter.app.traces import (
     AT,
     NOT_SENT,
@@ -299,8 +300,9 @@ def test_an_export_from_the_entry_point_reaches_the_trace_store(
     )
 
 
-def test_an_export_scrubs_a_key_the_store_was_saved_with(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("name", SECRET_NAMES)
+def test_an_export_scrubs_every_secret_the_store_was_saved_with(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str
 ) -> None:
     log = MadeUpLog()
     run = log.run()
@@ -310,11 +312,13 @@ def test_an_export_scrubs_a_key_the_store_was_saved_with(
     saved(tmp_path, log.events)
     with stand_in() as server:
         path = settings(tmp_path, server.url)
-        code = main(["--config", path, "traces", "export"], keychain_with_key())
+        code = main(
+            ["--config", path, "traces", "export"], FakeSecrets({name: MADE_UP_KEY})
+        )
         sent = b"".join(server.bodies)
 
     assert code == 0, capsys.readouterr().err
-    assert b"The key is <secret anthropic>." in sent
+    assert f"The key is <secret {name}>.".encode() in sent
     assert MADE_UP_KEY.encode() not in sent
 
 

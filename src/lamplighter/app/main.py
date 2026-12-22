@@ -598,14 +598,6 @@ def trace_sinks(
     )
 
 
-def _known_secrets(config: Config, secrets: SecretStore | None) -> Redaction:
-    # The scrub for a command that has read no secret of its own. One that
-    # cannot be read is passed over: what holds it was scrubbed as it was
-    # saved.
-    store = keychain_of(config) if secrets is None else secrets
-    return guarded(*(_read(store, name) for name in (KEY_NAME, TOKEN_NAME, PING_NAME)))
-
-
 def trace_cursor(config: Config) -> FileTraceCursor:
     """Build the cursor of the trace store, project and span layout in the settings.
 
@@ -3976,7 +3968,8 @@ async def _store_command(
         Path(config.store.dir) / "blobs", clock, config.store.max_blob_bytes
     )
     if args.command == "traces":
-        redaction = _known_secrets(config, secrets)
+        # An event saved before a secret was known still holds it.
+        redaction = _guarded_all(keychain_of(config) if secrets is None else secrets)
         sink, cursor = trace_sink(config, clock, redaction), trace_cursor(config)
         return await export_spans(
             log, blobs, sink, cursor, clock, sys.stdout, sys.stderr
