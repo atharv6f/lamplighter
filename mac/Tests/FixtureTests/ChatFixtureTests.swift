@@ -38,7 +38,8 @@ private struct FixtureNotAChat: Error {}
     #expect(state.note == nil)
     #expect(
         state.rows.map(\.id) == [
-            "message:itm_made_up_1", "reply:itm_made_up_5", "run:run_made_up_1",
+            "message:itm_made_up_1", "work:itm_made_up_2", "reply:itm_made_up_5",
+            "run:run_made_up_1",
         ])
     guard case .runLine(let line) = state.rows.last else { return }
     #expect(line.result == nil)
@@ -50,13 +51,16 @@ private struct FixtureNotAChat: Error {}
 @MainActor @Test func chatWorkingListsItsStepsAndStopsItsRun() throws {
     let state = try chat("ChatWorking")
     #expect(state.note == "Working, step 3")
-    guard case .stepsAtWork(_, let steps) = state.rows.last else {
-        Issue.record("no steps at work")
+    guard case .working = state.rows.last, case .work(let work) = state.rows.dropLast().last else {
+        Issue.record("no steps above a line at work")
         return
     }
-    #expect(steps.done.map(\.lead) == [.words("Searched"), .words("Read 12 files")])
-    #expect(steps.done.first?.tail == ": 12 files")
-    #expect(steps.now?.lead == .words("Editing"))
+    #expect(
+        work.groups.map(\.line.lead) == [
+            .words("Searched"), .words("Read 12 files"), .words("Editing"),
+        ])
+    #expect(work.groups.map(\.line.atWork) == [false, false, true])
+    #expect(work.folded == 0)
     #expect(state.composer.prompt == "Add to this while it works")
     #expect(state.composer.stops == RunId(rawValue: "run_made_up_2"))
 }
@@ -210,13 +214,17 @@ private struct FixtureNotAChat: Error {}
     }
 }
 
-@MainActor @Test func chatSkillNamesTheSkillAndTheCommandAutoLetGo() throws {
+@MainActor @Test func chatSkillNamesTheSkillAndTheCommandItRan() throws {
     let state = try chat("ChatSkill")
-    let asked = state.rows.contains { row in
-        if case .asked = row { return true }
-        return false
+    let lines = state.rows.flatMap { row in
+        if case .work(let work) = row { return work.groups.map(\.line) }
+        return []
     }
-    #expect(asked)
+    #expect(lines.last?.lead == .words("Ran"))
+    #expect(lines.last?.target?.text == "python3 name_invoices.py work/invoices/2026")
+    // Nobody was asked, so the line claims no answer. The rule that let it
+    // go ahead is said in the step in full.
+    #expect(lines.last?.aside == nil)
     guard case .runLine(let line) = state.rows.last else { return }
     #expect(line.skills == [SkillName(rawValue: "invoice-names")])
 }
@@ -245,7 +253,8 @@ private struct FixtureNotAChat: Error {}
     #expect(
         state.rows.map(\.id) == [
             "message:itm_made_up_o0", "reply:itm_made_up_o0r", "run:run_made_up_00",
-            "message:itm_made_up_o1", "reply:itm_made_up_o3", "run:run_made_up_0",
+            "message:itm_made_up_o1", "work:itm_made_up_o2", "reply:itm_made_up_o3",
+            "run:run_made_up_0",
         ])
     #expect(state.stretch?.found == "message:itm_made_up_o1")
 }

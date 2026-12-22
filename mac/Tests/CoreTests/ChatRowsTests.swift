@@ -127,7 +127,7 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
         ],
         runs: [runJSON(fields: endedDone)])
     let rows = shownRows(store)
-    #expect(rows.map(\.id) == ["message:m1", "reply:y1", "run:r1"])
+    #expect(rows.map(\.id) == ["message:m1", "work:t1", "reply:y1", "run:r1"])
     let line = try #require(runLineOf(rows))
     // A pass of a check that only looked at whether each change happened
     // is said by the count of changes and by nothing else.

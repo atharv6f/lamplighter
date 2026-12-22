@@ -46,7 +46,7 @@ private func stretchAnswer(earlier: Cursor? = nil) throws -> SessionTimelineRetu
     }
     #expect(
         state.rows.map(\.id) == [
-            "message:i1", "reply:i2", "run:r1", "message:i3", "reply:i5", "run:r2",
+            "message:i1", "reply:i2", "run:r1", "message:i3", "work:st4", "reply:i5", "run:r2",
         ])
     #expect(state.stretch?.found == "message:i3")
     #expect(state.earlier == false)
@@ -58,7 +58,7 @@ private func stretchAnswer(earlier: Cursor? = nil) throws -> SessionTimelineRetu
     #expect(newest.stretch == nil)
 }
 
-@MainActor @Test func aStepFoundIsTheLineUnderItsRun() throws {
+@MainActor @Test func aStepFoundIsTheRowOfStepsThatHoldsIt() throws {
     let store = try chatStore(session: sessionJSON(), items: [], runs: [])
     let page = stretch(
         around: ItemId(rawValue: "st4"), read: .loaded(try stretchAnswer()), store: store)
@@ -66,7 +66,7 @@ private func stretchAnswer(earlier: Cursor? = nil) throws -> SessionTimelineRetu
         Issue.record("The stretch is not shown")
         return
     }
-    #expect(state.stretch?.found == "run:r2")
+    #expect(state.stretch?.found == "work:st4")
 }
 
 @MainActor @Test func aReviewsStretchHandsOnItsFirstMessageOnlyFromTheStart() throws {
