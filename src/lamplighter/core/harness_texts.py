@@ -844,7 +844,7 @@ MOVED_WHEN_UNPAIRED = (
 
 
 # How a session's timeline names each permission mode.
-_MODE_WORDS = {"read_only": "read only", "ask": "ask", "auto": "auto"}
+_MODE_WORDS = {"read_only": "Read only", "ask": "Ask", "auto": "Auto"}
 
 
 def mode_changed(was: str, to: str) -> str:
