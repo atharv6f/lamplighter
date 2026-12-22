@@ -51,9 +51,13 @@ final class ChatScrollUITests: XCTestCase {
         let frames = folder.appendingPathComponent("frames.txt")
 
         let app = XCUIApplication()
+        // The wheel's flag, which has no value, comes last: macOS reads the
+        // arguments as pairs of a name and a value, and a flag just before
+        // the persistence pair would take its name as a value, so a window
+        // state an earlier test left would be kept.
         app.launchArguments = [
-            "--fixture", fixture.path, "--frame-times", frames.path, "--turn-wheel",
-            "-ApplePersistenceIgnoreState", "YES",
+            "--fixture", fixture.path, "--frame-times", frames.path,
+            "-ApplePersistenceIgnoreState", "YES", "--turn-wheel",
         ]
         app.launch()
         let newest = app.showing("Made-up reply number \(items / 2).")
@@ -171,8 +175,9 @@ final class ChatScrollUITests: XCTestCase {
         let fixture = try longChat(of: fivePages, in: folder)
 
         let app = XCUIApplication()
+        // The wheel's flag comes last, as in the measurement.
         app.launchArguments = [
-            "--fixture", fixture.path, "--turn-wheel", "-ApplePersistenceIgnoreState", "YES",
+            "--fixture", fixture.path, "-ApplePersistenceIgnoreState", "YES", "--turn-wheel",
         ]
         app.launch()
         let newest = app.showing("Made-up reply number \(fivePages / 2).")

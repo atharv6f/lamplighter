@@ -24,6 +24,7 @@ final class WheelTurnerView: NSView {
     /// A chat this tall is the long one: the side menu's list never is.
     private let longChat: CGFloat = 2_000
     private var turner: Timer?
+    private var ticks = 0
     private weak var chat: NSScrollView?
 
     override func viewDidMoveToWindow() {
@@ -51,13 +52,18 @@ final class WheelTurnerView: NSView {
         scroller.scrollWheel(with: event)
     }
 
-    /// The long chat's scrolling view. It is looked for until it is found,
-    /// and then kept: a walk through every view on each turn would be
-    /// measured as the chat's own slowness.
+    /// The long chat's scrolling view, once the window shows it. Nothing
+    /// turns before then, so the window opens as it would for the owner. It
+    /// is looked for once a second until found, and then kept: a walk
+    /// through every view on each turn would be measured as the chat's own
+    /// slowness.
     private func longChatScroller() -> NSScrollView? {
-        if let chat, chat.window != nil, height(of: chat) >= longChat { return chat }
-        guard let content = window?.contentView else { return nil }
-        chat = tallestScroller(in: content)
+        if let chat, chat.window != nil { return chat }
+        ticks += 1
+        guard ticks % 60 == 0, let window, window.isVisible, let content = window.contentView,
+            let tallest = tallestScroller(in: content), height(of: tallest) >= longChat
+        else { return nil }
+        chat = tallest
         return chat
     }
 
