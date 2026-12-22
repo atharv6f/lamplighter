@@ -450,6 +450,14 @@ def servers_now(path: Path) -> Mapping[str, ServerPlace]:
         return {}
 
 
+def with_servers(place: Place, now: Mapping[str, ServerPlace]) -> Place:
+    """Give the place with where each local model is now.
+
+    A model that `now` does not name stays where `place` says.
+    """
+    return dataclasses.replace(place, servers={**place.servers, **now})
+
+
 def read_screen(table: object) -> ScreenSettings:
     """Read the `[screen]` table, whose missing fields take the defaults.
 

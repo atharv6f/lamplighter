@@ -18,8 +18,10 @@ SOURCE = Path(__file__).parents[1] / "src" / "lamplighter"
 # into the pipe its credential helper reads, and the list of your
 # repositories sets the header with it. The link compares a key it
 # just checked with the one in the Keychain by then. The accounts are read
-# from an item that says where each one is and holds no key. The made-up
-# check and list of the tests look a key up in the ones they take.
+# from an item that says where each one is and holds no key. An
+# account added without one is told by the fixed text saved in its place,
+# and only yes or no leaves that comparison. The made-up check and list of
+# the tests look a key up in the ones they take.
 REVEALS = {
     "adapters/anthropic/client.py",
     "adapters/anthropic/key_check.py",
@@ -44,6 +46,7 @@ REVEALS = {
     "adapters/telegram/api.py",
     "app/accounts.py",
     "app/link/secrets.py",
+    "app/secret_change.py",
 }
 
 

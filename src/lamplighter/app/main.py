@@ -278,6 +278,7 @@ from lamplighter.app.config import (
     load_config,
     read_place,
     servers_now,
+    with_servers,
 )
 from lamplighter.app.config_commands import (
     ConfigParts,
@@ -1974,7 +1975,7 @@ def with_screen_jobs(
         return parts
     return dataclasses.replace(
         parts,
-        screen_agents=screen_agents(place),
+        screen_agents=screen_agents(settings, place),
         screen_sweep=screen_sweep(settings, clock),
     )
 
@@ -3867,7 +3868,7 @@ def viewer_restart(config: Config) -> Callable[[], Awaitable[None]] | None:
     return restart
 
 
-def screen_agents(place: Place) -> ScreenAgents:
+def screen_agents(settings: Path, place: Place) -> ScreenAgents:
     """Build what keeps the screen's launchd agents serving the configs in use."""
     rollout = rollout_ledger(place.store.dir)
     configs = config_store(place.store.dir)
@@ -3879,7 +3880,13 @@ def screen_agents(place: Place) -> ScreenAgents:
         line = kickstart_line(uid, agent)
         return await asyncio.to_thread(run_program, line, None, BOOTOUT_S)
 
-    return ScreenAgents(lambda: served_screens(rollout, configs, place), kickstart)
+    # A model added while the service runs is in the settings and not in `place`.
+    return ScreenAgents(
+        lambda: served_screens(
+            rollout, configs, with_servers(place, servers_now(settings))
+        ),
+        kickstart,
+    )
 
 
 def screen_sweep(settings: Path, clock: Clock) -> DailySweep:

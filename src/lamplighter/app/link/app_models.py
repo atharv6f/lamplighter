@@ -39,6 +39,7 @@ from lamplighter.app.link.models import (
     changed,
     entries_of,
     holds_already,
+    labels_now,
     models_plan,
     models_rev,
     names_here,
@@ -89,7 +90,9 @@ async def model_on_apps(
     if isinstance(rev, Failure):
         return rev
     return ModelOnAppsReturns(
-        apps=tuple(_shown(server, entries, memory, hub) for server in found),
+        apps=tuple(
+            _shown(server, entries, labels_now(now), memory, hub) for server in found
+        ),
         rev=rev,
         at_pos=at_pos,
     )
@@ -206,6 +209,7 @@ def _name_of(entries: Sequence[ModelEntry], app: ServerKind, model: FoundModel) 
 def _shown(
     server: FoundServer,
     entries: Sequence[ModelEntry],
+    labels: Mapping[str, str],
     memory_bytes: int,
     hub: ModelHub | None,
 ) -> AppOnThisMac:
@@ -213,10 +217,12 @@ def _shown(
     models: list[AppModel] = []
     for model in server.models:
         entry = _entry_called(entries, server.kind, called(server.kind, model))
+        # One in your settings has the name they show it by everywhere else.
+        label = None if entry is None else labels.get(entry.name)
         models.append(
             AppModel(
                 name=model.name,
-                label=label_of(model),
+                label=label or label_of(model),
                 size_bytes=model.size_bytes,
                 unfit=unfit(server.kind, model, memory_bytes),
                 model=None if entry is None else entry.name,

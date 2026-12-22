@@ -291,7 +291,7 @@ private struct SetModelsAccounts: View {
             AccountTitleView(account.title, role: .itemTitle)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !account.isRejected {
-                Phrase(account.isPlan ? SetModelsWords.plan : SetModelsWords.apiKey, .said)
+                Phrase(account.use, .said)
             } else if account.isPlan {
                 Outcome(.fail, SetModelsWords.signedOut)
                 if listed.offersPlan { TextLink(SetModelsWords.signIn, action: add) }

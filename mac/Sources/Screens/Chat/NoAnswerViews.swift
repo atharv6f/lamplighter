@@ -29,8 +29,9 @@ struct NoAnswerCard: View {
         ComposerNote {
             HStack(alignment: .firstTextBaseline, spacing: Space.related) {
                 Dot(.needs)
+                // One plain text, so the dot stands on the line of its first words.
                 MarkedTextView(
-                    notice.text, role: .itemTitle, outsideLabel: ShellWords.fromOutside)
+                    inRow: notice.text, role: .itemTitle, outsideLabel: ShellWords.fromOutside)
             }
             if let paid = offers?.paid { sentOut(paid) }
             if notOpened { Phrase(NoAnswerWords.notOpened, .note) }

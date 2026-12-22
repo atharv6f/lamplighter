@@ -28,6 +28,8 @@ public enum SetModelsWords {
     public static let accounts: AppWords = "Accounts"
     /// How an account is used.
     public static let apiKey: AppWords = "API key"
+    /// The same, for a server that asks for none.
+    public static let noKey: AppWords = "No API key"
     /// How the owner's ChatGPT plan is used.
     public static let plan: AppWords = "ChatGPT plan"
     /// In its place, once that sign-in has ended.
@@ -78,6 +80,8 @@ public enum SetModelsWords {
     public static let deleteCard: AppWords = "Delete this model from your Mac?"
     /// A model whose app is not open.
     public static let notRunning: AppWords = "Not running"
+    /// A model its app no longer has.
+    public static let notFound: AppWords = "Not found"
     /// A download that waits for the network.
     public static let waiting: AppWords = "Waiting for the network"
     /// A download that failed with a reason this app does not know.

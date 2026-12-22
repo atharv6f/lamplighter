@@ -4142,6 +4142,7 @@
   }
  },
  "Model": {
+  "app": "lamplighter",
   "down_since": "2026-12-09T22:15:04Z",
   "here": true,
   "images": true,
@@ -4360,6 +4361,7 @@
   "main": "made-up text",
   "models": [
    {
+    "app": "lamplighter",
     "down_since": "2026-12-09T22:15:04Z",
     "here": true,
     "images": true,
@@ -4424,6 +4426,7 @@
   "credit_page": "made-up text",
   "key_page": "made-up text",
   "key_set": true,
+  "keyless": true,
   "label": "made-up text",
   "models": [
    {
@@ -4444,6 +4447,7 @@
     "credit_page": "made-up text",
     "key_page": "made-up text",
     "key_set": true,
+    "keyless": true,
     "label": "made-up text",
     "models": [
      {

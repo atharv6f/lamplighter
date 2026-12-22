@@ -17,6 +17,7 @@ Any other failure of a store is a fault.
 """
 
 import asyncio
+import dataclasses
 import functools
 from collections.abc import Mapping, Sequence
 
@@ -93,6 +94,11 @@ async def model_providers(
     entries = entries_of(now.active)
     labels = labels_now(now)
     added = await _added(parts.accounts)
+    keyless = {
+        provider.name
+        for provider in added
+        if parts.accounts is not None and parts.accounts.is_keyless(provider.name)
+    }
     return ModelProvidersReturns(
         providers=(
             *(
@@ -100,7 +106,10 @@ async def model_providers(
                 for provider in model_catalog()
             ),
             *(
-                _shown(provider, parts.has_key(provider.name), entries, labels)
+                dataclasses.replace(
+                    _shown(provider, parts.has_key(provider.name), entries, labels),
+                    keyless=provider.name in keyless or None,
+                )
                 for provider in added
             ),
         ),

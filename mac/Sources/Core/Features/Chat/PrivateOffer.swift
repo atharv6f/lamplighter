@@ -121,7 +121,7 @@ extension ReadLoader {
         return ModelSources(
             models: models,
             providers: state(Calls.modelProviders, ModelProvidersParams()).answer?.providers ?? [],
-            apps: state(Calls.modelOnApps, ModelOnAppsParams()).answer?.apps ?? [],
+            apps: state(Calls.modelOnApps, ModelOnAppsParams()).answer?.apps,
             downloads: state(Calls.modelDownloads, ModelDownloadsParams()).answer?.downloads ?? [])
     }
 

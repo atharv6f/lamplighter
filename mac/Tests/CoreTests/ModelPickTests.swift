@@ -94,6 +94,16 @@ import Testing
     #expect(names(modelPickList(for: .main, from: failed, typed: "")) == [["Made-Up Local 9B"]])
 }
 
+@Test func aModelWhoseAppIsClosedSaysSoInTheList() {
+    let kept = Model(name: "kept", onThisMac: true, priced: false, app: .ollama)
+    let sources = ModelsMadeUp.sources(
+        ModelsMadeUp.models([kept, ModelsMadeUp.local], main: "local"),
+        apps: [AppOnThisMac(app: .ollama, state: .closed, models: [])])
+    let rows = modelPickList(for: .main, from: sources, typed: "").groups[0].rows
+    #expect(rows.map(\.pick) == [.named("kept"), .named("local")])
+    #expect(rows.map(\.away) == ["Not running", nil])
+}
+
 @Test func twoModelsOfOneNameSayWhereEachIsFrom() throws {
     let twin = "Made-Up Local 9B"
     let sources = ModelsMadeUp.sources(

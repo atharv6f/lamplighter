@@ -30,6 +30,8 @@ public struct ModelPickRow: Sendable, Hashable {
     public let input: AppWords?
     /// What a million tokens it writes cost.
     public let output: AppWords?
+    /// Why it would not answer now, for a model on this Mac.
+    public let away: AppWords?
     /// Whether it is the one in use now.
     public let isChosen: Bool
     /// What picking it does.
@@ -58,8 +60,28 @@ public struct ModelPickList: Sendable, Equatable {
 struct ModelSources {
     let models: ModelListReturns
     let providers: [ModelProvider]
-    let apps: [AppOnThisMac]
+    /// The apps on this Mac that run models, or nil until they were asked.
+    let apps: [AppOnThisMac]?
     let downloads: [ModelDownload]
+
+    /// What the apps offer, by app.
+    var offered: [(app: ModelApp, model: AppModel)] {
+        (apps ?? []).flatMap { app in app.models.map { (app.app, $0) } }
+    }
+
+    /// Why a model that no app offers now would not answer, or nil when
+    /// nothing says so.
+    func whyAway(_ model: Model) -> AppWords? {
+        if let runs = model.app, runs != .lamplighter, let apps {
+            switch apps.first(where: { $0.app == runs })?.state {
+            case nil, .closed?: return SetModelsWords.notRunning
+            // It runs, and no longer has the model.
+            case .ready?: return SetModelsWords.notFound
+            default: break
+            }
+        }
+        return model.up == false ? SetModelsWords.notRunning : nil
+    }
 }
 
 /// The list for one use, looked through with what the owner typed.
@@ -77,7 +99,7 @@ func modelPickList(for use: ModelUse, from sources: ModelSources, typed: String)
     let words = typed.lowercased().split(separator: " ")
     let shown = groups.compactMap { $0.shown(words: words, chosen: chosen) }
     let none = ModelPickRow(
-        name: nil, input: nil, output: nil, isChosen: chosen == nil, pick: .none)
+        name: nil, input: nil, output: nil, away: nil, isChosen: chosen == nil, pick: .none)
     let first = use == .backup && words.isEmpty ? [ModelPickGroup(title: nil, rows: [none])] : []
     return ModelPickList(
         groups: first + shown,
@@ -112,12 +134,13 @@ private struct Offer {
     let inSettings: String?
     let input: Money?
     let output: Money?
+    var away: AppWords?
     let pick: ModelPick
 
     func row(chosen: String?) -> ModelPickRow {
         ModelPickRow(
             name: RecordText(label), input: input.map(priceWords), output: output.map(priceWords),
-            isChosen: inSettings != nil && inSettings == chosen, pick: pick)
+            away: away, isChosen: inSettings != nil && inSettings == chosen, pick: pick)
     }
 }
 
@@ -168,13 +191,10 @@ private func accountGroups(_ sources: ModelSources) -> [Offers] {
 
 private func onThisMacGroup(_ sources: ModelSources) -> Offers {
     let names = NamesOnThisMac(sources)
-    let found = sources.apps.flatMap { app in
-        app.models.filter { $0.unfit == nil }.map { model in
-            Offer(
-                label: names.of(model, in: app.app), inSettings: model.model, input: nil,
-                output: nil,
-                pick: model.pick(in: app.app))
-        }
+    let found = sources.offered.filter { $0.model.unfit == nil }.map { app, model in
+        Offer(
+            label: names.of(model, in: app), inSettings: model.model, input: nil, output: nil,
+            pick: model.pick(in: app))
     }
     // A model can be picked while it downloads: a chat waits for it.
     let coming = sources.downloads.filter { $0.state != .failed }.map { model in
@@ -185,7 +205,7 @@ private func onThisMacGroup(_ sources: ModelSources) -> Offers {
     let others = namedOnly(sources).map { model in
         Offer(
             label: names.ofSettings(model), inSettings: model.name, input: nil, output: nil,
-            pick: .named(model.name))
+            away: sources.whyAway(model), pick: .named(model.name))
     }
     return Offers(
         title: .words(ModelPickWords.onThisMac), text: ModelPickWords.onThisMac.text,
@@ -209,7 +229,7 @@ extension ModelDownload {
 /// not on this Mac.
 func namedOnly(_ sources: ModelSources) -> [Model] {
     let shown = Set(
-        sources.apps.flatMap(\.models).compactMap(\.model) + sources.downloads.compactMap(\.model))
+        sources.offered.compactMap(\.model.model) + sources.downloads.compactMap(\.model))
     return sources.models.models.filter {
         $0.onThisMac && $0.canAnswer && !shown.contains($0.name)
     }
@@ -222,7 +242,7 @@ struct NamesOnThisMac {
 
     init(_ sources: ModelSources) {
         let all =
-            sources.apps.flatMap(\.models).map(\.label)
+            sources.offered.map(\.model.label)
             + namedOnly(sources).map { $0.label ?? $0.name } + sources.downloads.map(\.label)
         shared = Set(Dictionary(grouping: all) { $0 }.filter { $0.value.count > 1 }.keys)
     }

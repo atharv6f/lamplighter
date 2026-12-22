@@ -1,10 +1,9 @@
 """The run parts of each stored config a process runs, each built the first time."""
 
 import asyncio
-import dataclasses
 from collections.abc import Callable, Mapping
 
-from lamplighter.app.config import Config, Place
+from lamplighter.app.config import Config, Place, with_servers
 from lamplighter.app.config_record import config_from_record
 from lamplighter.app.model_settings import ServerPlace
 from lamplighter.ports import ConfigStore, Failure
@@ -70,9 +69,9 @@ class BuiltConfigs[Parts]:
             return await self._kept_or_built(config_id)
 
     async def _kept_or_built(self, config_id: str) -> Parts | Failure:
-        servers = {**self._place.servers, **self._servers_now()}
-        if servers != self._place.servers:
-            self._place = dataclasses.replace(self._place, servers=servers)
+        place = with_servers(self._place, self._servers_now())
+        if place != self._place:
+            self._place = place
             self.forget()
         if config_id in self._kept:
             return self._kept[config_id]
