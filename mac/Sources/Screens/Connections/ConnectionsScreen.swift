@@ -92,7 +92,9 @@ private struct ConnectorListView: View {
         case .rows(let rows) where rows.isEmpty:
             VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(ConnectionsWords.noConnectors, .note)
-                Phrase(ConnectionsWords.addingAConnector, .note)
+                Phrase(
+                    ConnectionsWords.addingAConnector(connectorsFolder(of: context.source.role)),
+                    .note)
             }
         case .rows(let rows):
             RowList {

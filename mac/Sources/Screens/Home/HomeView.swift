@@ -72,6 +72,10 @@ struct HomeView: View {
                 NeedsYouLine(pieces.map(linePart))
             }
             PartsHost(kind: .homeAttention, plugged: parts, context: context)
+            // The shell came home because the chat it showed was deleted.
+            if context.navigation.leftADeletedChat {
+                Phrase(ChatWords.deleted, .note)
+            }
             // What a message sent now meets takes the place of the quiet
             // line: in safe mode, or with the only model down, it is what
             // the owner needs before sending.

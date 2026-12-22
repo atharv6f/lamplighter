@@ -11,6 +11,7 @@ from lamplighter.core.harness_texts import CHECK_NOT_RUN
 from lamplighter.core.next_move import RunCheck
 from lamplighter.core.run_changes import changes_of_run
 from lamplighter.core.run_deps import Deps
+from lamplighter.core.run_end_words import why_it_ended
 from lamplighter.core.run_events import in_run, open_run_id
 from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.run_view import RunReason, RunView
@@ -80,12 +81,12 @@ def not_run_verdict(check: CheckRef, reason: RunReason, detail: str) -> CheckVer
     run cut short by a limit or a stop is never counted as wrong, and
     never as right.
     """
-    why = f"{reason}, {detail}" if detail else reason
+    why = why_it_ended(reason, detail)
     return CheckVerdict(
         outcome="unknown",
         strength="necessary_only",
         measured="none",
-        evidence=(Evidence("note", f"{CHECK_NOT_RUN}: the run ended {why}."),),
+        evidence=(Evidence("note", f"{CHECK_NOT_RUN}: the run ended because {why}."),),
         check_id=check.name,
         check_hash=check.hash,
         tainted=False,

@@ -4,22 +4,27 @@ from dataclasses import replace
 
 import pytest
 
+from lamplighter.core import harness_texts
 from lamplighter.core.check_step import verdict_payload
 from lamplighter.core.event_types import (
     CANCELLED,
     CHECK_VERDICT,
     COMPACTION,
+    CONTEXT_TRIMMED,
     LIMIT_HIT,
     ROUTE_DECIDED,
     RUN_SEEN,
     TOOL_RESULT,
 )
 from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
+from lamplighter.core.link.marked_text import marked
 from lamplighter.core.run_summary import run_summary
 from lamplighter.ports import RUN_END, Event, Evidence, ToolCallPart
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_records import (
+    ItemChange,
     JobName,
+    MarkerItem,
     Run,
     RunChange,
     Session,
@@ -380,15 +385,50 @@ def test_a_choice_that_does_not_fit_is_not_placed_nor_summed(
     assert _run(_fold_all([log.asked_model(), log.replied()], state)).totals
 
 
-def test_a_summary_sends_the_runs_totals() -> None:
+def test_a_summary_sends_the_runs_totals_and_marks_where_it_was_made() -> None:
     log = Log()
     state = _fold_all([log.started(), log.run()]).fold
     summary = replace(log.replied(), type=COMPACTION)
     summary = replace(summary, payload={**summary.payload, "cut": 3})
     folded = fold(state, summary)
-    assert folded.changes == (RunChange(run=_run(folded)),)
+    marker = MarkerItem(
+        id=summary.event_id,
+        run="run-1",
+        at=summary.at,
+        marker="context_shortened",
+        line=marked(harness_texts.CONTEXT_SUMMED_UP, "harness"),
+    )
+    assert folded.changes == (
+        RunChange(run=_run(folded)),
+        ItemChange(session=SESSION, item=marker),
+    )
     totals = _run(folded).totals
     assert totals is not None and totals.tokens_out == 5
+
+
+def test_a_summary_that_failed_shortened_nothing_and_puts_no_mark() -> None:
+    log = Log()
+    state = _fold_all([log.started(), log.run()]).fold
+    # A summary call that stopped to call a tool gave no summary.
+    failed = log.replied(ToolCallPart(id="c1", name="wait", arguments={}))
+    folded = fold(state, replace(failed, type=COMPACTION))
+    assert folded.changes == (RunChange(run=_run(folded)),)
+
+
+def test_a_trim_marks_the_place_where_older_results_were_cut_short() -> None:
+    log = Log()
+    state = _fold_all([log.started(), log.run()]).fold
+    trim = log.in_run(CONTEXT_TRIMMED, {"upto": 3, "blobs": []})
+    folded = fold(state, trim)
+    assert folded.placed
+    (change,) = folded.changes
+    assert isinstance(change, ItemChange) and isinstance(change.item, MarkerItem)
+    assert (change.item.id, change.item.run, change.item.marker) == (
+        trim.event_id,
+        "run-1",
+        "context_shortened",
+    )
+    assert change.item.line.text == harness_texts.CONTEXT_TRIMMED
 
 
 def test_the_end_counts_what_came_after_the_last_reply_and_the_skills() -> None:

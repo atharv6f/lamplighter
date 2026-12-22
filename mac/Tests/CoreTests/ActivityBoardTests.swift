@@ -14,11 +14,11 @@ private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 private let now = Date(timeIntervalSince1970: 1_796_825_764)
 
 @MainActor private func columns(
-    _ board: ActivityBoardReturns, store: Store = Store()
+    _ board: ActivityBoardReturns, store: Store = Store(), jobsInForce: Set<JobId>? = nil
 ) -> [ActivityColumn] {
     guard
         case .columns(let columns) = activityBoardState(
-            .loaded(board), store: store, now: now, zone: london)
+            .loaded(board), store: store, now: now, zone: london, jobsInForce: jobsInForce)
     else {
         Issue.record("The board was not drawn")
         return []
@@ -127,6 +127,26 @@ private let now = Date(timeIntervalSince1970: 1_796_825_764)
     #expect(card.title == .record(RecordText("Fix the failing date test")))
     #expect(card.foot.kind == .words("Chat"))
     #expect(card.mark == .needs)
+}
+
+@MainActor @Test func anOpenQuestionsCardAsksAsItsCardInTheChatAsks() {
+    let entry = ActivityMadeUp.entry(
+        "att_save", kind: "question",
+        fields: #", "session": "ses_fix", "question": "q_save""#)
+    let target = #"{"source": "model", "text": "spoon-note.txt", "cut": false, "unseen": []}"#
+    let store = Store()
+    let question = ActivityMadeUp.question(
+        "q_save", session: "ses_fix", job: nil, label: "wrote_file", target: target)
+    store.openQuestions = [QuestionId(rawValue: "q_save"): question]
+    let board = ActivityMadeUp.board(needsYou: [entry])
+    let card = cards(.needsYou, columns(board, store: store))[0]
+    #expect(card.line == .question(.asks("Save this file?", target: question.target)))
+    // Once the question has closed, the store holds it no longer, and the
+    // card keeps the service's line.
+    let closed = cards(.needsYou, columns(board, store: Store()))[0]
+    #expect(
+        closed.line
+            == .marked(MarkedText(text: "made-up line", source: .harness, unseen: [], cut: false)))
 }
 
 @MainActor @Test func aRunThatCouldNotBeCheckedOpensItsDrawer() {
@@ -301,6 +321,24 @@ private let now = Date(timeIntervalSince1970: 1_796_825_764)
             .route(.chat(SessionId(rawValue: "ses_new"))),
             .nothing,
         ])
+}
+
+@MainActor @Test func aRemovedJobsFailedRunOpensInTheDrawer() {
+    let failed = ActivityMadeUp.board(needsYou: [
+        ActivityMadeUp.entry(
+            "att_bills", kind: "failed_run",
+            fields: #", "session": "ses_bills", "run": "run_bills", "job": "bills-reminder""#)
+    ])
+    func opens(_ jobsInForce: Set<JobId>?) -> ActivityOpening? {
+        cards(.needsYou, columns(failed, jobsInForce: jobsInForce)).first?.opens
+    }
+    let bills = JobId(rawValue: "bills-reminder")
+    // In force, or not known yet: the job's page, as before.
+    #expect(opens([bills]) == .route(.job(bills)))
+    #expect(opens(nil) == .route(.job(bills)))
+    // Removed: the run's drawer, as the job has no page.
+    #expect(opens([JobId(rawValue: "inbox-digest")]) == .unchecked(RunId(rawValue: "run_bills")))
+    #expect(opens([]) == .unchecked(RunId(rawValue: "run_bills")))
 }
 
 @Test func aRunsDrawerStaysWhileRunningListsItsSession() {

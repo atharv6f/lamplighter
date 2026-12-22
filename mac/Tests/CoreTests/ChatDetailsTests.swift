@@ -162,7 +162,8 @@ private let invoiceSteps = [
         return #"""
             {"effect": \#(number), "step": "st4", "tool": "edit_file",
              "action_class": "reversible_write", "target": \#(target),
-             "state": "done", "outward": false, "seen_by_others": false, "paths": 1}
+             "state": "\#(number % 3 == 2 ? "undone" : "done")", "outward": false,
+             "seen_by_others": false, "paths": 1}
             """#
     }
     let ledger = try held(
@@ -170,12 +171,15 @@ private let invoiceSteps = [
         #"{"changes": ["# + (1...9).map(row).joined(separator: ",") + #"], "at_pos": 1}"#)
     let runs = [endedRun(totals: totals())]
     let shown = details(try await panel(.details(run), items: [], runs: runs, answers: [ledger]))
-    guard case .shown(let first, let more) = shown?.changes else {
+    guard case .shown(let first, let more, let undone) = shown?.changes else {
         Issue.record("no changes shown: \(String(describing: shown?.changes))")
         return
     }
     #expect(first.map(\.text) == ["f1.txt", "f2.txt", "f3.txt"])
     #expect(more == 6)
+    // An undo put back three of the nine, the ledger's 2, 5 and 8.
+    #expect(undone == "3 of 9 undone")
+    #expect(shown?.canUndo == true)
     // While the ledger is read the part says so; a service that does not
     // offer the record names no change at all.
     let reading = details(try await panel(.details(run), items: [], runs: runs))
@@ -185,6 +189,16 @@ private let invoiceSteps = [
             .details(run), items: [], runs: runs, answers: [ledger],
             capabilities: ["link", "sessions"]))
     #expect(notOffered?.changes == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aRunWithNothingLeftToPutBackOffersNoUndo()
+    async throws
+{
+    let putBack = endedDone.replacingOccurrences(
+        of: #""can_undo": true"#, with: #""can_undo": false"#)
+    let runs = [runJSON(fields: putBack + #", "ended_at": "2026-12-09T22:15:45Z""#)]
+    let shown = details(try await panel(.details(run), items: [], runs: runs))
+    #expect(shown?.canUndo == false)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func theResultSaysWhatItsCheckIsWorth() async throws {
@@ -230,6 +244,39 @@ private let necessaryOnly: AppWords =
     let shown = details(
         try await panel(.details(run), items: [], runs: [endedRun(totals: totals(steps: 4))]))
     #expect(shown?.steps == .counted("4 steps, 3 tool calls"))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aRefusedOrFailedCallIsNeverNamedAsDone()
+    async throws
+{
+    let shown = details(
+        try await panel(
+            .details(run),
+            items: [
+                stepJSON("w1", step: 1, label: "wrote_file", state: "refused"),
+                stepJSON("e1", step: 2, label: "edited_file", state: "failed"),
+                stepJSON("e2", step: 2, label: "edited_file"),
+                replyJSON("rp1"),
+            ],
+            runs: [endedRun(totals: totals(steps: 3))]))
+    guard case .listed(let rows) = shown?.steps else {
+        Issue.record("the steps are not listed")
+        return
+    }
+    #expect(
+        rows.map(\.what) == [
+            .words("1 write refused"), .words("1 of 2 edits did not happen"),
+            .words("Wrote the reply"),
+        ])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aNoticeInTheReplysPlaceIsNoStep() async throws {
+    // No model answered: Lamplighter wrote the notice, and no step was made.
+    let shown = details(
+        try await panel(
+            .details(run), items: [replyJSON("n1", kind: "notice")],
+            runs: [endedRun(totals: totals(steps: 0))]))
+    #expect(shown?.steps == .counted("0 steps, 3 tool calls"))
 }
 
 /// `run.step`'s answer for a step of these items.

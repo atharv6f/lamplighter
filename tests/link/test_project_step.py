@@ -6,6 +6,7 @@ import pytest
 
 from lamplighter.core.event_types import SCREEN_RESULT, TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
+from lamplighter.core.link.project_step import REFUSED_BY_ITS_TOOL
 from lamplighter.ports import Event, ToolCallPart
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import (
@@ -121,6 +122,13 @@ def test_a_change_counts_once_and_names_its_target_as_the_models() -> None:
     assert folded.fold.changed[7] == step
 
 
+def test_a_press_on_a_page_is_named_as_pressed() -> None:
+    log = Log()
+    press = ToolCallPart(id="call-5", name="browser_press", arguments={})
+    state, _ = _replied(log, press)
+    assert _step(fold(state, _intent(log, press))).label == "pressed_on_page"
+
+
 def test_a_command_is_named_as_run_and_its_work_folder_is_no_target() -> None:
     # A command's target is `.`, its work folder, which names nothing.
     log = Log()
@@ -171,9 +179,13 @@ def test_a_refused_call_with_no_intent_is_a_refused_step_with_its_rule() -> None
         decision="deny",
         rule_id="deny_secrets",
         reason="It touches a made-up secret.",
+        target="made-up.txt",
     )
     step = _step(fold(state, denied))
     assert (step.state, step.decision, step.rule) == ("refused", "deny", "deny_secrets")
+    # What it would have changed is the model's choice, kept from the result.
+    assert step.target is not None
+    assert (step.target.text, step.target.source) == ("made-up.txt", "model")
     assert (step.rule_reason.text, step.rule_reason.source) == (
         "It touches a made-up secret.",
         "harness",
@@ -187,6 +199,18 @@ def test_a_call_the_run_never_reached_was_not_decided() -> None:
     state, _ = _replied(log, READ)
     step = _step(fold(state, _result(log, READ, is_error=True, harness="not_run")))
     assert (step.state, step.decision) == ("skipped", "skipped")
+
+
+def test_a_call_its_own_tool_refused_says_so_in_place_of_a_rule() -> None:
+    log = Log()
+    state, _ = _replied(log, EDIT)
+    refused = _result(log, EDIT, text="Made-up refusal from the tool.", is_error=True)
+    step = _step(fold(state, refused))
+    assert (step.state, step.decision, step.rule) == ("failed", "skipped", "")
+    assert (step.rule_reason.text, step.rule_reason.source) == (
+        REFUSED_BY_ITS_TOOL,
+        "harness",
+    )
 
 
 def test_a_question_makes_its_step_ask_and_its_yes_runs_it() -> None:

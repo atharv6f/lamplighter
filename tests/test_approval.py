@@ -26,6 +26,7 @@ from lamplighter.ports import (
     NewEvent,
     Outbound,
     SavedProof,
+    ToolResult,
     closed_out_id,
     event_id_for,
     inbound_event_id,
@@ -560,7 +561,39 @@ def test_a_change_in_a_read_only_session_is_refused_without_a_question() -> None
     events = acted(scene, body)
     (result,) = results(events)
     assert (result["harness"], result["rule_id"]) == ("denied", MODE_READ_ONLY)
+    # What it would have changed is kept, for a client to name.
+    assert result["target"] == "notes"
     assert of_type(events, "approval_asked") == []
+    assert scene.world.texts == {}
+
+
+def test_a_change_its_tool_checks_first_and_refuses_is_never_asked() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+    scene.tools.checked_first = {"put"}
+    scene.tools.plan_refused = ToolResult(
+        "Nothing was put: made-up reason.", is_error=True, effect="none"
+    )
+
+    async def body(scene: Scene) -> None:
+        await scene.say(inbound("m1", "Write it."))
+        assert isinstance(await scene.turn(ASKING), TurnEnd)
+
+    events = acted(scene, body)
+    assert of_type(events, "approval_asked") == []
+    (result,) = results(events)
+    assert result["is_error"] is True
+    assert scene.world.texts == {}
+
+
+def test_a_change_its_tool_checks_first_and_takes_is_asked() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+    scene.tools.checked_first = {"put"}
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+
+    events = acted(scene, body)
+    assert len(of_type(events, "approval_asked")) == 1
     assert scene.world.texts == {}
 
 

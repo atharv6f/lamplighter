@@ -21,6 +21,9 @@ public struct ChatDetails: Sendable, Equatable {
     public let worth: [AppWords]
     /// What it changed, when it changed anything.
     public let changes: ChatChangesPart?
+    /// Whether "Undo" is offered: the ledger holds a change that can still
+    /// be put back.
+    public let canUndo: Bool
     /// Its steps.
     public let steps: ChatStepsPart
     /// The run's facts, in the panel's order.
@@ -31,8 +34,9 @@ public struct ChatDetails: Sendable, Equatable {
 public enum ChatChangesPart: Sendable, Equatable {
     /// The ledger is being read.
     case reading
-    /// The first changes' targets, and how many more there are.
-    case shown(first: [MarkedText], more: Int)
+    /// The first changes' targets, how many more there are, and what an
+    /// undo put back: "Undone", "1 of 3 undone", or nil when nothing.
+    case shown(first: [MarkedText], more: Int, undone: AppWords?)
     /// The ledger could not be read.
     case failed(ReadFailure)
 }
@@ -100,6 +104,7 @@ func chatDetails(_ run: Run, kind: SessionKind, input: ChatDetailsInput) -> Chat
         run: run.id, look: look, verdict: verdict, evidence: run.verdict?.evidence.first?.text,
         worth: run.state == .ended ? verdictWorth(run.verdict) : [],
         changes: run.changes > 0 ? input.ledger.map(changesPart) : nil,
+        canUndo: runOffersUndo(run),
         steps: stepsPart(run, steps: steps, items: input.items),
         facts: runFacts(run, steps: steps, models: input.models))
 }
@@ -126,16 +131,21 @@ private func changesPart(_ ledger: ReadState<RunChangesReturns>) -> ChatChangesP
     case .failed(let failure): return .failed(failure)
     case .loaded(let answer):
         let first = answer.changes.prefix(chatChangesNamed).map(\.target)
-        return .shown(first: Array(first), more: answer.changes.count - first.count)
+        let undone = answer.changes.filter { $0.state == .undone }.count
+        return .shown(
+            first: Array(first), more: answer.changes.count - first.count,
+            undone: undone > 0 ? ChatWords.undone(undone, of: answer.changes.count) : nil)
     }
 }
 
 /// One row per model call, and the reply last. A run whose items the chat
 /// has not read is counted instead, from its totals.
 private func stepsPart(_ run: Run, steps: [StepItem], items: [Item]) -> ChatStepsPart {
+    // A notice in the reply's place, such as no model answering, was
+    // written by Lamplighter, not by a model call.
     let replied = items.contains { item in
         guard case .reply(let reply) = item else { return false }
-        return reply.run == run.id
+        return reply.run == run.id && reply.replyKind != .notice
     }
     guard !steps.isEmpty || replied else {
         let totals = run.totals
@@ -146,8 +156,7 @@ private func stepsPart(_ run: Run, steps: [StepItem], items: [Item]) -> ChatStep
         let first = call.calls[0]
         let one = call.calls.count == 1
         return ChatStepRow(
-            number: call.number,
-            what: StepWords.done(label: first.label, tool: first.tool, calls: call.calls.count),
+            number: call.number, what: stepName(call.calls),
             size: one ? StepWords.found(label: first.label, size: first.size) : nil,
             opens: first.id)
     }
@@ -160,6 +169,22 @@ private func stepsPart(_ run: Run, steps: [StepItem], items: [Item]) -> ChatStep
                 what: .words(ChatWords.wroteTheReply), size: nil, opens: nil))
     }
     return .listed(rows)
+}
+
+/// What one model call's tool calls did, by their record: a call that the
+/// mode refused, or that failed, is never named as done.
+private func stepName(_ calls: [StepItem]) -> StepName {
+    let first = calls[0]
+    let labels = Set(calls.map(\.label))
+    let refused = calls.filter { $0.state == .refused }.count
+    let failed = calls.filter { $0.state == .failed }.count
+    if refused == calls.count {
+        return .words(StepWords.refused(refused, labels: labels))
+    }
+    if failed > 0 {
+        return .words(StepWords.failed(failed, of: calls.count, labels: labels))
+    }
+    return StepWords.done(label: first.label, tool: first.tool, calls: calls.count)
 }
 
 /// The run's facts: model, mode, how long, cost, what left this Mac, and
