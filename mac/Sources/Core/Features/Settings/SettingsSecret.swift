@@ -62,7 +62,7 @@ extension SettingsSecret {
         case .openai: "OpenAI"
         case .google: "Google"
         case .openrouter: "OpenRouter"
-        case .telegram, .heartbeat, .githubGit: nil
+        case .telegram, .heartbeat: nil
         }
     }
 
