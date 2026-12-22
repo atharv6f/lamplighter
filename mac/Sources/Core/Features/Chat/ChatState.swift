@@ -54,6 +54,31 @@ public struct ChatStretch: Sendable, Equatable {
     public let found: String?
 }
 
+/// What a stretch's page brings into view as it opens.
+public enum ChatFoundPlace: Hashable, Sendable {
+    /// The part of the found reply that holds the word the search found.
+    case word(row: String)
+    /// The found row, from its top, so a long one shows where it starts.
+    case row(String)
+}
+
+/// What the page of a stretch brings into view: the part of the found reply
+/// that holds the word, once the reply is drawn in its forms and one of its
+/// blocks holds the word, or else the found row. Nil for the newest
+/// stretch, and for a stretch whose found item no row shows.
+@MainActor public func chatFoundPlace(_ state: ChatState, word: String?, forms: ReplyForms)
+    -> ChatFoundPlace?
+{
+    guard let found = state.stretch?.found else { return nil }
+    // Only the model's words are drawn in their forms, as the reply's row
+    // draws them.
+    guard let word, case .reply(let reply)? = state.rows.first(where: { $0.id == found }),
+        reply.text.source == .model, let blocks = forms.blocks(of: reply),
+        replyParts(blocks, settingApart: word).found != nil
+    else { return .row(found) }
+    return .word(row: found)
+}
+
 /// The chat's composer.
 public struct ChatComposer: Sendable, Equatable {
     /// The words in it while it is empty.

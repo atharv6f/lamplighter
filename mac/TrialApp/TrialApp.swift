@@ -67,6 +67,10 @@ struct TrialApp: App {
             ShellCommands(
                 navigation: { shell.frame.navigation }, bringForward: {}, textScale: $textScale)
         }
+        // At first, the owner's app's size, which the screen makes smaller if
+        // need be. Left to itself the window took its content's ideal size,
+        // which is narrower than the least size the Window Size menu tests.
+        .defaultSize(width: 1440, height: 900)
         .restorationBehavior(.disabled)
         // Each start opens the window, whatever an earlier run left.
         .defaultLaunchBehavior(.presented)

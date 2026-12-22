@@ -307,7 +307,7 @@ private struct FixtureNotAChat: Error {}
     let fixture = try Fixture(
         contentsOf: screensFolder.appendingPathComponent("Chat.around.json"))
     let frame = fixture.pictureFrame()
-    guard case .chatAround(let session, let item) = frame.navigation.current else {
+    guard case .chatAround(let session, let item, _) = frame.navigation.current else {
         Issue.record("Chat.around is not a stretch")
         return
     }

@@ -37,7 +37,7 @@ public enum ChatPanelPlace: Sendable, Equatable {
 /// panels.
 public func chatSession(of route: Route) -> SessionId? {
     switch route {
-    case .chat(let session), .chatAround(let session, _), .runDetails(let session, _),
+    case .chat(let session), .chatAround(let session, _, _), .runDetails(let session, _),
         .runStep(let session, _, _), .undoPlan(let session, _), .runChanges(let session, _):
         session
     default: nil

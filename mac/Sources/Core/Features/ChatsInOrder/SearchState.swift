@@ -83,16 +83,17 @@ public enum SearchTitle: Sendable, Equatable {
 /// Where a hit opens.
 public enum SearchOpening: Sendable, Equatable {
     /// The chat, at the stretch around the item the words are in. Nil opens
-    /// the chat at its newest, for a hit the service gave no item for.
-    case chat(SessionId, around: ItemId?)
+    /// the chat at its newest, for a hit the service gave no item for. The
+    /// word is the one the service looked for in the item: the first typed.
+    case chat(SessionId, around: ItemId?, word: String? = nil)
     /// A page of its own.
     case page(Route)
 
     /// The route this opens.
     public var route: Route {
         switch self {
-        case .chat(let session, let around?): .chatAround(session, around)
-        case .chat(let session, nil): .chat(session)
+        case .chat(let session, let around?, let word): .chatAround(session, around, word: word)
+        case .chat(let session, nil, _): .chat(session)
         case .page(let route): route
         }
     }
@@ -111,7 +112,7 @@ public enum SearchOpening: Sendable, Equatable {
     }
     return SearchState(
         goTo: pages,
-        found: found(answer, store: store, now: now, zone: zone, opens: opens))
+        found: found(answer, word: looked[0], store: store, now: now, zone: zone, opens: opens))
 }
 
 /// What `search.find` is asked for the typed text: its words with one
@@ -128,7 +129,8 @@ func searchWords(_ typed: String) -> [String] {
 }
 
 @MainActor private func found(
-    _ answer: ReadState<SearchFindReturns>, store: Store, now: Date, zone: DrawingZone,
+    _ answer: ReadState<SearchFindReturns>, word: String, store: Store, now: Date,
+    zone: DrawingZone,
     opens: (Route) -> Bool
 ) -> SearchFound {
     switch answer {
@@ -136,7 +138,7 @@ func searchWords(_ typed: String) -> [String] {
     case .failed: return .failed
     case .loaded(let found):
         let rows = found.hits.compactMap { hit in
-            row(of: hit, store: store, now: now, zone: zone)
+            row(of: hit, word: word, store: store, now: now, zone: zone)
         }.filter { opens($0.row.opens.route) }
         let groups = SearchKind.allCases.compactMap { kind -> SearchGroup? in
             let hits = rows.filter { $0.kind == kind }.map(\.row)
@@ -148,7 +150,9 @@ func searchWords(_ typed: String) -> [String] {
 
 /// The row of a hit, with its kind. A hit of a kind this app does not know
 /// is left out, as the contract's growth rules ask.
-@MainActor private func row(of hit: SearchHit, store: Store, now: Date, zone: DrawingZone)
+@MainActor private func row(
+    of hit: SearchHit, word: String, store: Store, now: Date, zone: DrawingZone
+)
     -> (kind: SearchKind, row: SearchHitRow)?
 {
     guard let kind = SearchKind.allCases.first(where: { $0.what == hit.what }) else {
@@ -163,7 +167,8 @@ func searchWords(_ typed: String) -> [String] {
             title: .chat(session.map(chatName) ?? .unnamed),
             before: session?.beganOn == .phone ? ChatsInOrderWords.startedOnPhone : nil,
             line: hit.line, day: day, isPrivate: hit.private,
-            opens: .chat(SessionId(rawValue: hit.id), around: hit.item))
+            opens: .chat(
+                SessionId(rawValue: hit.id), around: hit.item, word: hit.item.map { _ in word }))
     case .job:
         row = named(hit, day: day, opens: .job(JobId(rawValue: hit.id)))
     case .skill:

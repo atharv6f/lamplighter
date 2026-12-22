@@ -115,3 +115,27 @@ private func stretchAnswer(earlier: Cursor? = nil) throws -> SessionTimelineRetu
             timelineRead: .loaded(InTheStore()), sends: [], leftAlone: []),
         store: store)
 }
+
+@MainActor @Test func aStretchShowsThePartOfTheFoundReplyThatHoldsTheWord() throws {
+    let store = try chatStore(session: sessionJSON(run: "r9"), items: [], runs: [])
+    let read = ReadState<SessionTimelineReturns>.loaded(try stretchAnswer())
+    let forms = ReplyForms()
+    func place(around item: String, word: String?) -> ChatFoundPlace? {
+        guard
+            case .shown(let state) = stretch(
+                around: ItemId(rawValue: item), read: read, store: store)
+        else { return nil }
+        return chatFoundPlace(state, word: word, forms: forms)
+    }
+    #expect(place(around: "i5", word: "REPLY") == .word(row: "reply:i5"))
+    // A word no block holds, no word, and a message, never drawn in forms,
+    // show the found row from its top.
+    #expect(place(around: "i5", word: "absent") == .row("reply:i5"))
+    #expect(place(around: "i5", word: nil) == .row("reply:i5"))
+    #expect(place(around: "i3", word: "second") == .row("message:i3"))
+    guard case .shown(let newest) = chatPageOf(store) else {
+        Issue.record("The newest stretch is not shown")
+        return
+    }
+    #expect(chatFoundPlace(newest, word: "reply", forms: forms) == nil)
+}
