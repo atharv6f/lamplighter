@@ -322,26 +322,61 @@ def _first_lines(
 ) -> tuple[MarkedText, ...]:
     # Every tool is new, so they are named by what a run does with them, and
     # not in a line or two each, which nobody reads to the end.
-    offer = offer_named(server)
-    title = server if offer is None else offer.title
+    lines = [
+        f"Let your chats use {_title(server)}?",
+        "A job can only use the tools its brief names.",
+        *_given_lines(server, tools, off),
+    ]
+    return tuple(marked(line, "harness") for line in lines)
+
+
+def _approve_lines(
+    server: str,
+    tools: tuple[ConnectorTool, ...],
+    before: frozenset[str],
+    off: frozenset[str],
+) -> tuple[MarkedText, ...]:
+    # `before` is what would be off had you said nothing: the tools off now
+    # and the new ones.
+    now_on = before - off
+    news = [tool for tool in tools if tool.change != "same"]
+    kept = [tool for tool in tools if tool.change == "same" and tool.name in now_on]
+    lines = [f"Let your chats use {_title(server)} with these changes?"]
+    for label, named in (
+        ("New", [tool for tool in news if tool.change == "new"]),
+        ("Changed", [tool for tool in news if tool.change != "new"]),
+        ("Turned on", kept),
+    ):
+        if named:
+            lines.append(f"{label}: {_named(server, named)}.")
+    lines += _given_lines(server, (*news, *kept), off)
+    return tuple(marked(line, "harness") for line in lines)
+
+
+def _given_lines(
+    server: str, tools: tuple[ConnectorTool, ...], off: frozenset[str]
+) -> list[str]:
+    """Say what a run may do with the tools: by itself, after asking, or not at all."""
     given = [tool for tool in tools if tool.name not in off]
     reads = [tool for tool in given if tool.action_class == "read"]
     changes = [tool for tool in given if tool.action_class != "read"]
-    lines = [
-        f"Let your chats use {title}, with the tools you were shown?",
-        "A private chat never uses it, and a job only the tools its brief names.",
-    ]
+    left = [tool for tool in tools if tool.name in off]
+    lines: list[str] = []
     if reads:
-        lines.append(f"It looks things up by itself: {_named(server, reads)}.")
+        lines.append(f"Without asking you: {_named(server, reads)}.")
     if changes:
         lines.append(
-            "It asks you before each of these, unless a rule of yours allows it:"
+            "Asking you first, unless one of your rules allows it:"
             f" {', '.join(_with_who_sees(server, tool) for tool in changes)}."
         )
-    left = [tool for tool in tools if tool.name in off]
     if left:
-        lines.append(f"Off: {_named(server, left)}.")
-    return tuple(marked(line, "harness") for line in lines)
+        lines.append(f"Turned off: {_named(server, left)}.")
+    return lines
+
+
+def _title(server: str) -> str:
+    offer = offer_named(server)
+    return server if offer is None else offer.title
 
 
 def _named(server: str, tools: list[ConnectorTool]) -> str:
@@ -353,35 +388,8 @@ def _plain_name(server: str, tool: ConnectorTool) -> str:
 
 
 def _with_who_sees(server: str, tool: ConnectorTool) -> str:
-    seen = " (others see it)" if tool.seen_by_others else ""
+    seen = " (others can see it)" if tool.seen_by_others else ""
     return _plain_name(server, tool) + seen
-
-
-def _approve_lines(
-    server: str,
-    tools: tuple[ConnectorTool, ...],
-    before: frozenset[str],
-    off: frozenset[str],
-) -> tuple[MarkedText, ...]:
-    # `before` is what would be off had you said nothing: the tools off now
-    # and the new ones.
-    lines = [
-        marked(f"Approve the tools of {server} as you were shown them.", "harness")
-    ]
-    for tool in tools:
-        if tool.change == "same" and tool.name not in before - off:
-            continue
-        lines.append(marked(f"{tool.name} {_what_of(tool, off)}.", "harness"))
-        if tool.allows is not None:
-            lines.append(tool.allows)
-    return tuple(lines)
-
-
-def _what_of(tool: ConnectorTool, off: frozenset[str]) -> str:
-    if tool.change == "same":
-        return "is switched on"
-    said = "is new" if tool.change == "new" else "is changed"
-    return said + (", and stays off until you switch it on" if tool.name in off else "")
 
 
 def _switch_lines(server: str, row: MappedRow) -> tuple[MarkedText, ...]:

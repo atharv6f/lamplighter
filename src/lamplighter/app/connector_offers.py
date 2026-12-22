@@ -38,23 +38,23 @@ OFFERS = (
     Offer(
         "gmail",
         "Gmail",
-        "Search and read your mail, and write drafts that you send yourself.",
+        "Search and read email, and write drafts",
     ),
     Offer(
         "calendar",
         "Google Calendar",
-        "See your calendars, and add private events.",
+        "See your calendar and add private events",
     ),
-    Offer("notion", "Notion", "Search and read your pages, and add private ones."),
+    Offer("notion", "Notion", "Search and read pages, and add private ones"),
     Offer(
         "slack",
         "Slack",
-        "Search and read messages, save drafts, and send messages.",
+        "Search and read messages, save drafts and send messages",
     ),
     Offer(
         "github",
         "GitHub",
-        "Read code, issues and pull requests, push to a branch, and review.",
+        "Read code, issues and pull requests, push branches and write reviews",
     ),
 )
 
@@ -67,48 +67,45 @@ _GOOGLE_PERSONAL = (
 )
 _GOOGLE_CLIENT = (
     SetUpStep(
-        title="Make your own key at Google",
-        say="Use the Google account you want to connect. On the page, create a"
-        " project, give the key any name, tick the agreement and press Continue.",
+        title="Create a key at Google",
+        say="Sign in with the account you want to connect. Create a project, name"
+        " the key anything you like, tick the agreement and click Continue.",
         page=_GOOGLE_PERSONAL,
     ),
     SetUpStep(
-        title="Copy its two values here",
-        say="Google shows the secret only once. You do this one time: Gmail and"
-        " Google Calendar use the same key.",
+        title="Paste the key here",
+        say="Google shows the secret only once, so copy it before you close the"
+        " page. The same key works for Gmail and Google Calendar.",
     ),
     SetUpStep(
         title="Sign in",
-        say="Sign in with that same account, and tick every box Google shows.",
+        say="Use the same account, and tick every box Google shows.",
     ),
 )
 _GOOGLE_AGAIN = (
     SetUpStep(
         title="Sign in",
-        say="Lamplighter uses the key you already made. Sign in with the same"
-        " Google account, and tick every box Google shows.",
+        say="Use the Google account you created the key with, and tick every box"
+        " Google shows.",
     ),
 )
 _NOTION = (
     SetUpStep(
         title="Sign in",
-        say="Your browser opens. Pick the workspace Lamplighter may use, and allow"
-        " it. Notion does not let a guest of a workspace connect.",
+        say="Pick a workspace in your browser and allow access. Notion doesn't let"
+        " guests connect a workspace.",
     ),
 )
 _SLACK_AGAIN = (
     SetUpStep(
         title="Sign in",
-        say="Lamplighter uses the app you already made. Slack shows what it may"
-        " see, and you allow it.",
+        say="Slack shows what your app can see. Allow it to continue.",
     ),
 )
-_SIGN_IN = SetUpStep(
-    title="Sign in", say="Your browser opens at the service, and you allow it there."
-)
+_SIGN_IN = SetUpStep(title="Sign in", say="Allow access in your browser.")
 _AS_YOUR_FILE_SAYS = SetUpStep(
-    title="Give what your file asks for",
-    say="You changed this account's file, so Lamplighter has no page to open for it.",
+    title="Paste what your file asks for",
+    say="You've edited this account's file, so there's no page to open for it.",
 )
 # The sign-in of each account that needs nothing first. A Slack app and a
 # Google key are kept with the first sign-in that used them.
@@ -186,19 +183,18 @@ def _github_token() -> tuple[SetUpStep, ...]:
     page = "https://github.com/settings/personal-access-tokens/new?"
     return (
         SetUpStep(
-            title="Make a token at GitHub",
-            say="The page opens filled in, for 90 days. Pick the repositories"
-            " Lamplighter may use, then press Generate token.",
+            title="Create a token at GitHub",
+            say="The form is already filled in, for 90 days. Pick your repositories,"
+            " then click Generate token.",
             page=page + urlencode(_GITHUB_TOKEN, quote_via=quote),
         ),
         SetUpStep(
-            title="Copy it here",
-            say="GitHub shows it only once. Give the day it ends too.",
+            title="Paste the token here",
+            say="GitHub shows it only once, so copy it before you close the page.",
         ),
         SetUpStep(
             title="Connect",
-            say="Lamplighter tries the token at once, and tells you if GitHub"
-            " refuses it.",
+            say="The token is checked with GitHub before it's saved.",
         ),
     )
 
@@ -219,19 +215,18 @@ def _slack_app(sign_in: OAuthSignIn) -> tuple[SetUpStep, ...]:
     asked = {"new_app": "1", "manifest_json": json.dumps(manifest)}
     return (
         SetUpStep(
-            title="Make a Slack app of your own",
-            say="Slack lets only an app of your own workspace read its messages."
-            " The page opens filled in: pick the workspace, then press Next and"
-            " Create.",
+            title="Create a Slack app",
+            say="Slack only lets your own app read your messages. The form is already"
+            " filled in, so pick your workspace, then click Next and Create.",
             page="https://api.slack.com/apps?" + urlencode(asked, quote_via=quote),
         ),
         SetUpStep(
-            title="Copy its Client ID here",
-            say="It is on the app's Basic Information page, under App Credentials.",
+            title="Paste its Client ID here",
+            say="It's on the app's Basic Information page, under App Credentials.",
         ),
         SetUpStep(
             title="Sign in",
-            say="Slack shows what Lamplighter may see, and you allow it. Some"
-            " workspaces ask an admin first.",
+            say="Slack shows what your app can see. Allow it to continue. Some"
+            " workspaces need an admin to approve it first.",
         ),
     )

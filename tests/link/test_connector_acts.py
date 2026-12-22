@@ -112,15 +112,12 @@ def test_an_approval_asks_strongly_naming_each_new_tool(bench: Bench) -> None:
     challenge = refused(found, "confirmation_needed").challenge
     assert challenge is not None and challenge.why == "adds_power"
     assert lines == [
-        ("Let your chats use notes, with the tools you were shown?", "harness"),
+        ("Let your chats use notes?", "harness"),
+        ("A job can only use the tools its brief names.", "harness"),
+        ("Without asking you: list notes.", "harness"),
         (
-            "A private chat never uses it, and a job only the tools its brief names.",
-            "harness",
-        ),
-        ("It looks things up by itself: list notes.", "harness"),
-        (
-            "It asks you before each of these, unless a rule of yours allows it:"
-            " add note (others see it).",
+            "Asking you first, unless one of your rules allows it:"
+            " add note (others can see it).",
             "harness",
         ),
     ]
@@ -148,8 +145,8 @@ def test_a_first_approval_saves_off_what_you_left_off(bench: Bench) -> None:
     tools_hash = bench.got().connector.tools_hash
     _, lines = asked(acts.approve(tools_hash, off=("notes__add_note",)), "strong")
     assert lines[2:] == [
-        ("It looks things up by itself: list notes.", "harness"),
-        ("Off: add note.", "harness"),
+        ("Without asking you: list notes.", "harness"),
+        ("Turned off: add note.", "harness"),
     ]
     assert _done(acts.approved(off=("notes__add_note",)))
     assert read_switched_off(_store(bench), "notes") == {"notes__add_note"}
@@ -164,11 +161,13 @@ def test_an_approval_with_the_tools_left_off_switches_the_others_on(
     bench.review.write(HTTP_FILE + ADDED)
     tools_hash = bench.got().connector.tools_hash
     _, lines = asked(acts.approve(tools_hash, off=("notes__add_note",)), "strong")
-    said = [text for text, _ in lines if " is " in text.split(",")[0]]
-    assert "notes__list_notes is switched on." in said
-    assert "notes__list_again is new." in said
     # What stays off, as you left it, is not named.
-    assert not any("notes__add_note" in text for text, _ in lines)
+    assert [text for text, _ in lines] == [
+        "Let your chats use notes with these changes?",
+        "New: list again.",
+        "Turned on: list notes.",
+        "Without asking you: list again, list notes.",
+    ]
     acts.approved(off=("notes__add_note",))
     assert read_switched_off(_store(bench), "notes") == {"notes__add_note"}
 
@@ -187,12 +186,12 @@ def test_a_row_new_since_the_copy_is_saved_off(bench: Bench) -> None:
     bench.review.write(HTTP_FILE + ADDED)
     tools_hash = bench.got().connector.tools_hash
     _, lines = asked(acts.approve(tools_hash), "strong")
-    assert (
-        "notes__list_again is new, and stays off until you switch it on.",
-        "harness",
-    ) in lines
     # A tool as it was approved is not named.
-    assert not any(text.startswith("notes__list_notes is") for text, _ in lines)
+    assert [text for text, _ in lines] == [
+        "Let your chats use notes with these changes?",
+        "New: list again.",
+        "Turned off: list again.",
+    ]
     acts.approved()
     assert read_switched_off(_store(bench), "notes") == {
         "notes__add_note",

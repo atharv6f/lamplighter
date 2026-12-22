@@ -177,9 +177,8 @@ def _left_out(
         return None
     return _failed(
         "needs_user",
-        f"{server} was not given everything it needs: {len(missing)} of"
-        f" {len(sign_in.scopes)} permissions were left out. Sign in again, and"
-        " leave every box ticked.",
+        f"Some of the boxes weren't ticked, and {server} needs them all. Sign in"
+        " again and tick every box.",
     )
 
 
