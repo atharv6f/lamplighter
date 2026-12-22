@@ -41,9 +41,14 @@ struct FormattedReply: View {
     @Environment(\.ground) private var ground
     @Environment(\.foundWord) private var foundWord
 
+    /// The parts, with the place of the one that holds the found word.
+    private var cut: (parts: [ReplyPart], found: Int?) {
+        guard let foundWord else { return (replyParts(blocks), nil) }
+        return replyParts(blocks, settingApart: foundWord)
+    }
+
     var body: some View {
-        let cut =
-            foundWord.map { replyParts(blocks, settingApart: $0) } ?? (replyParts(blocks), nil)
+        let cut: (parts: [ReplyPart], found: Int?) = self.cut
         VStack(alignment: .leading, spacing: Space.blocks) {
             ForEach(Array(cut.parts.enumerated()), id: \.offset) { index, part in
                 if index == cut.found {
