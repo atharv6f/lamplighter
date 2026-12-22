@@ -220,8 +220,11 @@ final class ChatScrollUITests: XCTestCase {
         newest.hover()
         var turned = WheelTurned()
         var pixels = pixelsPerStep
+        var pages = pagesDrawn(in: app, messages: messages)
+        let window = app.windows.firstMatch.frame
         let stop = Date().addingTimeInterval(seconds)
         while !turned.reached, Date() < stop {
+            let newestWasAt = newest.frame.minY
             if frames != nil { Thread.sleep(forTimeInterval: recordWritten) }
             let before = frames.map { frameTimes(in: $0).count } ?? 0
             for _ in 0..<stepsBetweenLooks {
@@ -232,17 +235,21 @@ final class ChatScrollUITests: XCTestCase {
                 Thread.sleep(forTimeInterval: recordWritten)
                 turned.frames += frameTimes(in: frames).dropFirst(before)
             }
-            let newestInView = newest.isHittable
+            let pagesBefore = pages
+            pages = pagesDrawn(in: app, messages: messages)
+            let newestAt = newest.frame
             turned.log.append(
                 "batch \(turned.batches + 1): wheel \(pixels > 0 ? "up" : "down"),"
-                    + " \(pagesDrawn(in: app, messages: messages)) pages,"
-                    + " newest in view \(newestInView),"
+                    + " \(pages) pages,"
+                    + " newest at y \(Int(newestAt.minY)) in a window to y \(Int(window.maxY)),"
                     + " line \(line.exists ? (line.isHittable ? "in view" : "out of view") : "gone")"
             )
-            // A Mac set to natural scrolling turns a wheel the other way:
-            // when the first batch left the newest item where it was, the
-            // wheel went down, so it turns round.
-            if turned.batches == 0, newestInView { pixels = -pixels }
+            // A Mac set to natural scrolling turns a wheel the other way.
+            // The first batch went up when it brought a page in or moved the
+            // newest reply down; whether the newest is hittable does not
+            // tell, since a page coming in can leave it so.
+            let wentUp = pages > pagesBefore || newestAt.minY > newestWasAt
+            if turned.batches == 0, !wentUp { pixels = -pixels }
             turned.batches += 1
             turned.reached = oldest.exists && oldest.isHittable
         }
