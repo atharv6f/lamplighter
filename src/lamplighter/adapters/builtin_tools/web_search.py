@@ -25,10 +25,11 @@ SPEC = ToolSpec(
     description=(
         "Search the web. Gives the best pages, each with its title, its address,"
         " its date when known, and the passage that fits the query. Ask a full"
-        " question or describe the page you want, and name the year when the"
-        " answer changes with time. The passages often answer by themselves; read"
-        " a page whole with web_fetch when they do not. Name the addresses an"
-        " answer came from."
+        " question or describe the page you want. For recent things use the year"
+        " of today's date, and no year at all when you do not know it. The"
+        " passages often answer by themselves; read a page whole with web_fetch"
+        " when they do not. End your answer with the full address of each page"
+        " it came from."
     ),
     arguments_schema={
         "type": "object",
@@ -86,7 +87,7 @@ async def web_search(
 def _shown(query: str, found: WebHits, day: str) -> str:
     # Only this file writes a line that is not indented, so no page can fake
     # a result, or an address, that the search did not give.
-    head = f"Results for: {query}\nSearched with {found.service} on {day}."
+    head = f"Results for: {query}\nSearched with {found.service} on {day} (UTC)."
     hits = [_hit(number, hit) for number, hit in enumerate(found.hits, start=1)]
     return "\n\n".join([head, *(hits or ["No results."])])
 

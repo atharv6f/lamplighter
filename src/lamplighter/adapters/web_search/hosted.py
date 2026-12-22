@@ -91,9 +91,21 @@ def hits_from(
     """
     if not isinstance(listed, list):
         return _unusable(service, "gave no usable answer")
-    read = (hit_of(each) for each in cast(list[object], listed))
-    kept = tuple(hit for hit in read if hit is not None)
-    return WebHits(service.name, kept[:most])
+    kept: dict[tuple[str, str], WebHit] = {}
+    for each in cast(list[object], listed):
+        hit = hit_of(each)
+        if hit is not None:
+            kept.setdefault(_page_of(hit), hit)
+    return WebHits(service.name, tuple(kept.values())[:most])
+
+
+def _page_of(hit: WebHit) -> tuple[str, str]:
+    # A service may list one page twice, as http and https or with a mark of
+    # where its reader came from after the "?". Two pages that differ only
+    # there, as a shop's do, have titles of their own.
+    front = hit.url.partition("?")[0].partition("#")[0]
+    place = front.partition("://")[2].removeprefix("www.").rstrip("/")
+    return place, hit.title
 
 
 def _unusable(service: Service, what: str) -> Failure:

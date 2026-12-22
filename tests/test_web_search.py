@@ -36,7 +36,7 @@ def test_each_hit_is_numbered_with_its_address_its_date_and_its_passage() -> Non
     day = FakeClock().now().date().isoformat()
     assert got == ToolResult(
         f"Results for: {QUERY}\n"
-        f"Searched with Made-up Search on {day}.\n"
+        f"Searched with Made-up Search on {day} (UTC).\n"
         "\n"
         "1. Made-up tower\n"
         "   URL: https://tower.example/height\n"

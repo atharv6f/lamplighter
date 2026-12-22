@@ -95,6 +95,15 @@ def test_a_title_is_made_one_line_and_a_missing_one_is_the_address() -> None:
     assert titles == ["Made-up 2. tower", GUIDE.url, "t" * 200]
 
 
+def test_a_page_listed_twice_is_given_once_and_leaves_room_for_the_next() -> None:
+    again = WebHit("http://www.tower.example?from=mail#top", TOWER.title, "Again.")
+    other = WebHit("https://tower.example/?id=2", "Another tower", "It is 90 m.")
+    service = MadeUpService(parallel_result([TOWER, again, other, GUIDE]))
+    got = asyncio.run(ParallelSearch("0", service.network).search(QUERY, 3))
+    assert isinstance(got, WebHits)
+    assert got.hits == (TOWER, other, GUIDE)
+
+
 @pytest.mark.parametrize("date", ["last week", "2026", 2026, ""])
 def test_a_date_that_is_not_a_day_is_left_out(date: object) -> None:
     result = parallel_result([TOWER])
