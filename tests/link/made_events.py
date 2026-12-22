@@ -128,9 +128,15 @@ class Log:
         """Give a `model_request` of the run."""
         return self.in_run(MODEL_REQUEST, {"deadline_ms": 1_000, "model_name": model})
 
-    def replied(self, *calls: ToolCallPart, cost: int | None = 30) -> Event:
-        """Give a `model_response` with these calls, or a text with none."""
-        parts = calls or (TextPart(text="Made-up answer."),)
+    def replied(
+        self, *calls: ToolCallPart, said: str = "", cost: int | None = 30
+    ) -> Event:
+        """Give a `model_response` with these calls, or a text with none.
+
+        `said` is what the model wrote before the calls.
+        """
+        words = said or ("" if calls else "Made-up answer.")
+        parts = (*((TextPart(text=words),) if words else ()), *calls)
         usage = Usage(input_uncached=10, cache_read=2, cache_write=3, output=5)
         reason = "tool_calls" if calls else "end"
         payload = reply_payload(parts, reason, usage, cost, None)

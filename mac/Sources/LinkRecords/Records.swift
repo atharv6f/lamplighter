@@ -2108,8 +2108,13 @@ public struct StepItem: Codable, Sendable, Equatable {
     /// The helper session it started, when it started one.
     public let helper: SessionId?
 
+    /// What the model wrote before the calls of this step's model call. Only the first of those
+    /// calls to become a step has it, so a client draws it once, above that step. Null when the
+    /// model wrote nothing.
+    public let said: MarkedText?
+
     /// Makes the record from its fields.
-    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, askedFor: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil) {
+    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, askedFor: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil, said: MarkedText? = nil) {
         self.id = id
         self.run = run
         self.at = at
@@ -2129,6 +2134,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.readOutside = readOutside
         self.flagged = flagged
         self.helper = helper
+        self.said = said
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -2152,6 +2158,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         case readOutside = "read_outside"
         case flagged
         case helper
+        case said
     }
 
     /// Reads the record. The tagged record that holds it read its tag.
@@ -2176,6 +2183,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.readOutside = try container.decode(Bool.self, forKey: .readOutside)
         self.flagged = try container.decode(Bool.self, forKey: .flagged)
         self.helper = try container.decodeIfPresent(SessionId.self, forKey: .helper)
+        self.said = try container.decodeIfPresent(MarkedText.self, forKey: .said)
     }
 
     /// Writes the record with its fixed tag.
@@ -2201,6 +2209,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         try container.encode(readOutside, forKey: .readOutside)
         try container.encode(flagged, forKey: .flagged)
         try container.encodeIfPresent(helper, forKey: .helper)
+        try container.encodeIfPresent(said, forKey: .said)
     }
 }
 
@@ -2237,8 +2246,13 @@ public struct ReplyItem: Codable, Sendable, Equatable {
     /// True when the service cannot rule out that it was shown before a kill.
     public let maybeRepeat: Bool
 
+    /// What `text` holds after the words its run's steps have in `said`, for a client that draws
+    /// those with their steps. Empty when nothing follows them. Null when `text` begins with none
+    /// of them.
+    public let answer: MarkedText?
+
     /// Makes the record from its fields.
-    public init(id: ItemId, run: RunId? = nil, at: Time, replyKind: ReplyKind, text: MarkedText, footer: MarkedText? = nil, held: Bool, outId: OutId? = nil, maybeRepeat: Bool) {
+    public init(id: ItemId, run: RunId? = nil, at: Time, replyKind: ReplyKind, text: MarkedText, footer: MarkedText? = nil, held: Bool, outId: OutId? = nil, maybeRepeat: Bool, answer: MarkedText? = nil) {
         self.id = id
         self.run = run
         self.at = at
@@ -2248,6 +2262,7 @@ public struct ReplyItem: Codable, Sendable, Equatable {
         self.held = held
         self.outId = outId
         self.maybeRepeat = maybeRepeat
+        self.answer = answer
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -2261,6 +2276,7 @@ public struct ReplyItem: Codable, Sendable, Equatable {
         case held
         case outId = "out_id"
         case maybeRepeat = "maybe_repeat"
+        case answer
     }
 
     /// Reads the record. The tagged record that holds it read its tag.
@@ -2275,6 +2291,7 @@ public struct ReplyItem: Codable, Sendable, Equatable {
         self.held = try container.decode(Bool.self, forKey: .held)
         self.outId = try container.decodeIfPresent(OutId.self, forKey: .outId)
         self.maybeRepeat = try container.decode(Bool.self, forKey: .maybeRepeat)
+        self.answer = try container.decodeIfPresent(MarkedText.self, forKey: .answer)
     }
 
     /// Writes the record with its fixed tag.
@@ -2290,6 +2307,7 @@ public struct ReplyItem: Codable, Sendable, Equatable {
         try container.encode(held, forKey: .held)
         try container.encodeIfPresent(outId, forKey: .outId)
         try container.encode(maybeRepeat, forKey: .maybeRepeat)
+        try container.encodeIfPresent(answer, forKey: .answer)
     }
 }
 

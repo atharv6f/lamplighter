@@ -65,6 +65,27 @@ public enum ChatFoundPlace: Hashable, Sendable {
     case row(String)
 }
 
+extension ChatState {
+    /// The row of a stretch that shows what the search found: the found
+    /// item's own, or, when that is a reply whose words before a step hold
+    /// the word, the row of those. The search finds a reply by all of its
+    /// words, and the reply's row holds only the last of them.
+    public func foundRow(word: String?) -> String? {
+        guard let found = stretch?.found else { return nil }
+        func holds(_ row: ReplyRow, _ word: String) -> Bool {
+            !placesOfWord(word, in: row.text.text).isEmpty
+        }
+        guard let word, case .reply(let reply)? = rows.first(where: { $0.id == found }),
+            !holds(reply, word)
+        else { return found }
+        let words = rows.first { row in
+            guard case .reply(let words) = row else { return false }
+            return words.beforeStep && words.run == reply.run && holds(words, word)
+        }
+        return words?.id ?? found
+    }
+}
+
 /// What the page of a stretch brings into view: the part of the found reply
 /// that holds the word, once the reply is drawn in its forms and one of its
 /// blocks holds the word, or else the found row. Nil for the newest
@@ -72,7 +93,7 @@ public enum ChatFoundPlace: Hashable, Sendable {
 @MainActor public func chatFoundPlace(_ state: ChatState, word: String?, forms: ReplyForms)
     -> ChatFoundPlace?
 {
-    guard let found = state.stretch?.found else { return nil }
+    guard let found = state.foundRow(word: word) else { return nil }
     // Only the model's words are drawn in their forms, as the reply's row
     // draws them.
     guard let word, case .reply(let reply)? = state.rows.first(where: { $0.id == found }),

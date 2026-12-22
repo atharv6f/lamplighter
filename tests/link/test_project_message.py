@@ -13,6 +13,7 @@ from lamplighter.core.link import (
     new_fold,
     waiting_message,
 )
+from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_session import first_words
 from lamplighter.core.routing import session_started
 from lamplighter.core.user_message import user_message_payload
@@ -29,6 +30,7 @@ from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_records import (
     BlobRef,
     ItemChange,
+    MarkedText,
     MessageImage,
     MessageItem,
     ReplyItem,
@@ -311,3 +313,29 @@ def test_a_rehearsals_reply_names_no_outbox_row() -> None:
     log = Log()
     state = fold(_started(log, "shadow"), log.run(trigger="shadow")).fold
     assert _item(fold(state, _ready(log)), ReplyItem).out_id is None
+
+
+def test_a_reply_says_what_the_model_wrote_after_the_words_its_steps_hold() -> None:
+    log = Log()
+    state = replace(_started(log), said=("I'll read the notes.", "Now the rest."))
+    on_the_way = "I'll read the notes.\n\nNow the rest."
+
+    def answer(text: str, kind: str = "reply") -> MarkedText | None:
+        event = _ready(log, kind)
+        event = replace(event, payload={**event.payload, "text": text})
+        reply = _item(fold(state, event), ReplyItem)
+        # All of it stays in the text, for a client that draws no steps.
+        assert reply.text.text == text
+        return reply.answer
+
+    assert answer(f"{on_the_way}\n\nTwo are open.") == marked("Two are open.", "model")
+    # A run stopped while a tool ran wrote nothing after its steps.
+    assert answer(on_the_way) == marked("", "model")
+    assert answer("Made-up answer.") is None
+    assert answer(f"{on_the_way} And more.") is None
+    assert answer(on_the_way, "notice") is None
+
+
+def test_a_reply_of_a_run_whose_steps_hold_no_words_is_all_answer() -> None:
+    log = Log()
+    assert _item(fold(_started(log), _ready(log)), ReplyItem).answer is None

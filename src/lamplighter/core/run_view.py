@@ -35,7 +35,12 @@ from lamplighter.core.memory_snapshot import saved_indexes
 from lamplighter.core.model_choice import LastChoice, Signal
 from lamplighter.core.reductions import forced_compaction, summary_of
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import final_text, is_cut, is_whole, tool_calls
+from lamplighter.core.reply_shape import (
+    is_cut,
+    is_whole,
+    said_beside_calls,
+    tool_calls,
+)
 from lamplighter.core.route_signals import standing_signal
 from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.screen_pending import UnscreenedResult, unscreened_results
@@ -862,8 +867,7 @@ def _count_reply(
         CallRecord(key=call_key(call), reply_seq=event.seq, result=None)
         for call in tool_calls(reply)
     )
-    said = final_text(reply)
-    if said and tool_calls(reply):
+    if said := said_beside_calls(reply):
         tally.said_before.append(said)
 
 

@@ -16,7 +16,7 @@ from lamplighter.core.link.session_fold import (
 )
 from lamplighter.core.next_move import REPEATED_CALL
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import tool_calls
+from lamplighter.core.reply_shape import said_beside_calls, tool_calls
 from lamplighter.core.run_end_words import why_it_ended
 from lamplighter.core.run_summary import run_summary
 from lamplighter.ports import CheckVerdict, Event, TestsOnTree, from_stored
@@ -106,6 +106,7 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
         run_events=(event,),
         reply=None,
         steps={},
+        said=(),
         older_undoable=_with_older(fold),
     )
     changes = (records.RunChange(run=run), records.SessionChange(session=session))
@@ -113,14 +114,19 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
 
 
 def model_response(fold: SessionFold, event: Event) -> Folded | None:
-    """Keep the reply's calls, which a question names, and give the totals again."""
+    """Keep the reply's calls and the words beside them, for the steps they make.
+
+    The run's totals are given again.
+    """
     if _own_run(fold, event) is None:
         return None
     try:
         reply = from_stored(Reply, event.payload)
     except ValueError:
         return None
-    newest = NewestReply(seq=event.seq, calls=tool_calls(reply))
+    newest = NewestReply(
+        seq=event.seq, calls=tool_calls(reply), said=said_beside_calls(reply)
+    )
     return totals_moved(replace(fold, reply=newest, steps={}), event)
 
 

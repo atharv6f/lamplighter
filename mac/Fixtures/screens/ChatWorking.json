@@ -714,7 +714,13 @@
           },
           "state": "running",
           "read_outside": false,
-          "flagged": false
+          "flagged": false,
+          "said": {
+            "text": "Nine of these are invoices. I'll add the line to each of them, starting with April.",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          }
         }
       ]
     }

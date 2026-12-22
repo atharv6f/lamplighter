@@ -392,22 +392,6 @@
           "taken_back": false
         },
         {
-          "kind": "reply",
-          "id": "itm_made_up_59",
-          "run": "run_made_up_1",
-          "at": "2026-12-09T14:10:30Z",
-          "reply_kind": "reply",
-          "text": {
-            "text": "I will read them in the browser, signed in as you.",
-            "source": "model",
-            "unseen": [],
-            "cut": false
-          },
-          "held": false,
-          "maybe_repeat": false,
-          "out_id": "out_itm_made_up_59"
-        },
-        {
           "kind": "step",
           "id": "itm_made_up_60",
           "run": "run_made_up_1",
@@ -435,7 +419,13 @@
           "state": "running",
           "read_outside": false,
           "flagged": false,
-          "helper": "ses_made_up_12"
+          "helper": "ses_made_up_12",
+          "said": {
+            "text": "I will read them in the browser, signed in as you.",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          }
         }
       ]
     },
