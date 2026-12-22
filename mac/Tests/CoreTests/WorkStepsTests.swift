@@ -100,6 +100,11 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
     #expect(lines(row([step("a", "ran_command", .failed, asked: "ls")])) == ["Ran ls (failed)"])
 }
 
+@Test func theRestOfALongOutputIsNotNamedByItsCode() {
+    let read = step("a", "read_output", tool: "read_output", target: "12c0a245-1bc77e24-28955")
+    #expect(lines(row([read])) == ["Read more of an output"])
+}
+
 @Test func aCommandThatFailedIsSaidAsRunSinceItRan() {
     #expect(
         lines(row([step("a", "ran_command", .failed, target: "ls notes")]))

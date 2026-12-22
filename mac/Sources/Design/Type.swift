@@ -103,16 +103,6 @@ public struct TextStyle: Sendable, Equatable {
         .greeting, .pageTitle, .title, .heading, .reading, .body, .small, .code, .brand,
     ]
 
-    /// How far a title's letters are raised so that the tails of its g, p and
-    /// y are drawn whole. SwiftUI stands a line's letters at the typeface's
-    /// size below the line's top and cuts what reaches under the line, and
-    /// Newsreader's tails need more room than its big lines leave. The other
-    /// typefaces' fit.
-    var lift: CGFloat {
-        guard family == .titles else { return 0 }
-        return max(0, newsreaderTails * size - (lineHeight - size))
-    }
-
     /// The same style in semibold: a row's name, a group's label, the
     /// model's own bold in a reply.
     public var semibold: TextStyle {
@@ -270,11 +260,34 @@ private struct TextStyleLook: ViewModifier {
     @Environment(\.textScale) private var scale
 
     func body(content: Content) -> some View {
+        if style.family == .titles {
+            set(content).textRenderer(WholeTails(below: newsreaderTails * style.size * scale))
+        } else {
+            set(content)
+        }
+    }
+
+    private func set(_ content: Content) -> some View {
         content
             .font(style.font(scale: scale))
             .lineHeight(.exact(points: style.lineHeight * scale))
             .tracking(style.tracking * style.size * scale)
-            .baselineOffset(style.lift * scale)
+    }
+}
+
+/// Draws each line as it is, with room under it for the tails of its g, p and
+/// y. SwiftUI cuts what a text draws outside its lines, and Newsreader's tails
+/// reach under its two big styles' lines. No letter moves and no height
+/// changes.
+private struct WholeTails: TextRenderer {
+    let below: CGFloat
+
+    var displayPadding: EdgeInsets {
+        EdgeInsets(top: 0, leading: 0, bottom: below, trailing: 0)
+    }
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        for line in layout { context.draw(line) }
     }
 }
 
