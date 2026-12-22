@@ -11,7 +11,7 @@ from lamplighter.adapters.browser.entries import open_reader
 from lamplighter.adapters.builtin_tools.provider import builtin_entries
 from lamplighter.adapters.coding_tools import PUSH_BRANCH
 from lamplighter.app.link import privacy_left as privacy_left_file
-from lamplighter.app.link.outward_left import outward_left
+from lamplighter.app.link.outward_left import PROVIDER_NOT_RECORDED, outward_left
 from lamplighter.app.link.privacy_left import privacy_left
 from lamplighter.ports import (
     DeliveryReceipt,
@@ -87,6 +87,12 @@ def test_a_paid_model_call_left_with_its_size_and_a_local_one_did_not() -> None:
         count=1,
         bytes=4_200,
     )
+
+
+def test_a_model_call_saved_before_requests_named_their_provider_is_counted() -> None:
+    history = History().start()
+    history.add("model_request", {"model_name": "made-up"})
+    assert found(history) == [("model_call", PROVIDER_NOT_RECORDED)]
 
 
 def test_a_page_read_names_its_site_and_the_rule_that_allowed_it() -> None:
