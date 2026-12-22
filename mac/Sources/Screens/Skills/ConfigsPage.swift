@@ -146,7 +146,7 @@ private struct ConfigsRowView: View {
 
     var body: some View {
         ListRow(
-            title: { RecordTextView(RecordText(row.id.rawValue, look: .mono), role: .itemTitle) },
+            title: { RecordTextView(RecordText(row.shortId, look: .mono), role: .itemTitle) },
             detail: { Phrase(row.detail, .itemDetail) },
             trailing: { control })
     }

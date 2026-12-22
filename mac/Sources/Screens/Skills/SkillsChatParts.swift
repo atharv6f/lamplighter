@@ -1,5 +1,6 @@
 // The skills' parts in a chat. Over the composer, the list a "/" opens, and
 // in the composer the skill picked for the next message ("ChatSkillPick").
+// The home page's composer has the same two, for a chat's first message.
 // On the card of a question that saves a skill, the skill's text, and by
 // the card "Write it yourself", "All skills" and "Put it in use now, without
 // a trial" ("SkillNew", "SkillUnmeasured").
@@ -26,6 +27,17 @@ extension SkillsViews {
         AnyView(SkillsPicked())
     }
 
+    /// The list over the home page's composer.
+    @MainActor static let homePickList = PartViewLine(line: SkillsRoutes.homePickList) {
+        context in
+        AnyView(SkillsHomePickList(context: context))
+    }
+
+    /// The skill picked, in the home page's composer.
+    @MainActor static let homePicked = PartViewLine(line: SkillsRoutes.homePicked) { _ in
+        AnyView(SkillsHomePicked())
+    }
+
     /// The links and the control by the card.
     @MainActor static let byTheCard = PartViewLine(line: SkillsRoutes.byTheCard) { context in
         AnyView(SkillsByTheCard(context: context))
@@ -40,14 +52,39 @@ extension SkillsViews {
     }
 }
 
-/// The list of skills a "/" opens over the composer. A pick goes with the
-/// owner's next message; the list sends nothing.
+/// The list of skills a "/" opens over a chat's composer. A pick goes with
+/// the owner's next message; the list sends nothing.
 struct SkillsPickList: View {
     let context: ScreenContext
     @Environment(\.chatPart) private var chat
 
     var body: some View {
-        if let chat, let typed = skillPickQuery(chat.chat.draft) {
+        if let chat {
+            SkillsPickOver(picking: chat.chat, context: context)
+        }
+    }
+}
+
+/// The same list over the home page's composer: a pick goes with the
+/// chat's first message.
+struct SkillsHomePickList: View {
+    let context: ScreenContext
+    @Environment(\.homeStartState) private var start
+
+    var body: some View {
+        if let start {
+            SkillsPickOver(picking: start, context: context)
+        }
+    }
+}
+
+/// The list over a composer while its draft is a "/" and one word.
+private struct SkillsPickOver: View {
+    let picking: any SkillPicking
+    let context: ScreenContext
+
+    var body: some View {
+        if let typed = skillPickQuery(picking.draft) {
             // The host lays the list over the composer's top edge. A line of
             // no height there carries the card above it, foot down, so the
             // typed "/" stays in sight. An alignment guide on the card would
@@ -55,7 +92,7 @@ struct SkillsPickList: View {
             Color.clear
                 .frame(width: 420, height: 0)
                 .overlay(alignment: .bottomLeading) {
-                    SkillsPickCard(typed: typed, chat: chat.chat, context: context)
+                    SkillsPickCard(typed: typed, picking: picking, context: context)
                         .padding(.bottom, Space.blocks)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -66,7 +103,7 @@ struct SkillsPickList: View {
 /// The list's card, which holds the read of the skills while it is open.
 private struct SkillsPickCard: View {
     let typed: String
-    let chat: OpenChat
+    let picking: any SkillPicking
     let context: ScreenContext
 
     var body: some View {
@@ -85,7 +122,7 @@ private struct SkillsPickCard: View {
                     Phrase(SkillsWords.noSkillFits, .itemDetail).padding(Space.blocks)
                 }
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    SkillsPickRowView(row: row, isFirst: index == 0) { chat.pick(row.name) }
+                    SkillsPickRowView(row: row, isFirst: index == 0) { picking.pick(row.name) }
                 }
             }
             Rectangle().fill(Palette.line2).frame(height: 1).padding(.vertical, Space.related)
@@ -134,17 +171,41 @@ private struct SkillsPickRowView: View {
     }
 }
 
-/// In the composer, the skill picked for the next message, and the control
-/// that drops it.
+/// In a chat's composer, the skill picked for the next message, and the
+/// control that drops it.
 struct SkillsPicked: View {
     @Environment(\.chatPart) private var chat
 
     var body: some View {
-        if let open = chat?.chat, let skill = open.pickedSkill {
+        if let open = chat?.chat {
+            SkillsPickedLine(picking: open)
+        }
+    }
+}
+
+/// The same in the home page's composer, for the chat's first message.
+struct SkillsHomePicked: View {
+    @Environment(\.homeStartState) private var start
+
+    var body: some View {
+        if let start {
+            SkillsPickedLine(picking: start)
+        }
+    }
+}
+
+/// The skill picked, while there is one, and the control that drops it.
+private struct SkillsPickedLine: View {
+    let picking: any SkillPicking
+
+    var body: some View {
+        if let skill = picking.pickedSkill {
             HStack(spacing: Space.related) {
                 Phrase(SkillsWords.pickedFor, .said)
                 RecordTextView(RecordText(skill.rawValue), role: .said)
-                IconButton(.close, SkillsWords.dropPick, size: .small) { open.pickedSkill = nil }
+                IconButton(.close, SkillsWords.dropPick, size: .small) {
+                    picking.pickedSkill = nil
+                }
             }
         }
     }

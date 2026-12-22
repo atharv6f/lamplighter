@@ -47,23 +47,26 @@ def _built(folder: Path, key: Secret | None) -> tuple[ServiceParts, list[str]]:
     return parts, hosted
 
 
-def _hosted_built(parts: ServiceParts, hosted: list[str]) -> bool:
-    # The settings as written, whose hosted models call the Anthropic API.
-    models = parts.models(load_config(SETTINGS))
-    found = all(name in models.clients for name in hosted)
-
-    async def close() -> None:
-        await models.close()
-
-    asyncio.run(close())
-    return found
-
-
-def test_a_key_put_in_its_holder_is_used_at_the_next_build(tmp_path: Path) -> None:
+def test_models_built_with_no_key_are_there_once_it_is_put(tmp_path: Path) -> None:
     parts, hosted = _built(tmp_path, None)
-    assert not _hosted_built(parts, hosted)
+    models = parts.models(load_config(SETTINGS))
+    assert not set(hosted) & set(models.clients)
+    assert len(models.clients) == len(list(models.clients)) == len(models.health)
     parts.held.key.put(MADE_UP_KEY)
-    assert _hosted_built(parts, hosted)
+    assert set(hosted) <= set(models.clients)
+    asyncio.run(_closed(models))
+
+
+def test_a_key_taken_out_strikes_its_models_and_breaks_no_run(tmp_path: Path) -> None:
+    parts, hosted = _built(tmp_path, MADE_UP_KEY)
+    models = parts.models(load_config(SETTINGS))
+    assert set(hosted) <= set(models.clients)
+    parts.held.key.put(None)
+    assert not set(hosted) & set(models.clients)
+    # A run that chose one just before still finds its client.
+    assert models.clients[hosted[0]].profile.adapter == "anthropic"
+    assert "a model of no settings" not in models.clients
+    asyncio.run(_closed(models))
 
 
 def test_the_service_holds_what_it_was_built_with(tmp_path: Path) -> None:

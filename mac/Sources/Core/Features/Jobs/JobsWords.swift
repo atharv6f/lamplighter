@@ -53,6 +53,10 @@ public enum JobsWords {
     public static let readingTheRest: AppWords = "Reading the rest"
     /// By a job's card: opens a new job's form filled in from the proposal.
     public static let changeTheDetails: AppWords = "Change the details first"
+    /// Why a new job's form cannot be drafted yet: its name has no letter or
+    /// digit to make its id from.
+    public static let nameItFirst: AppWords =
+        "Give the job a name with a letter or a digit in it first."
     /// Why the form cannot be drafted yet: nothing says what to do.
     public static let writeWhatToDoFirst: AppWords = "Write what the job should do first."
     /// Why the form cannot be drafted yet: a time such as "25:99".
