@@ -200,12 +200,12 @@ def test_a_set_loaded_already_says_so_and_is_no_error() -> None:
 
 def test_a_set_too_large_for_a_model_s_limit_is_not_loaded() -> None:
     async def scenario() -> None:
-        # 60,000 bytes at 2 a token is 30,000 tokens: four times that is
-        # over the made-up model's limit of 100,000.
+        # 120,000 bytes at 2 a token is 60,000 tokens: twice that is over
+        # the made-up model's limit of 100,000.
         model = ModelByRequest(
             calls_then_ends((load("call_1", "notes.read"),), (find("call_2"),))
         )
-        loop = in_memory(model, tools=tools("x" * 60_000))
+        loop = in_memory(model, tools=tools("x" * 120_000))
         await one_run(loop, GRANTED)
         refused, unknown = results(await loop.events(SESSION))
         assert refused["is_error"] is True
@@ -214,7 +214,7 @@ def test_a_set_too_large_for_a_model_s_limit_is_not_loaded() -> None:
             " about "
         )
         assert str(refused["text"]).endswith(
-            "and made-up can hold 100000, which needs four times that. A smaller"
+            "and made-up can hold 100000, which needs twice that. A smaller"
             " set may still load here, and this one in a new chat."
         )
         assert unknown["harness"] == "unknown_tool"
@@ -323,7 +323,7 @@ def test_load_tools_is_a_read_naming_each_granted_set() -> None:
 
 def test_the_session_s_memory_index_counts_in_the_size() -> None:
     # The set alone fits, and with a large memory index the front does not.
-    snapshot = event(1, "memory_snapshot", {"text": "x" * 60_000})
+    snapshot = event(1, "memory_snapshot", {"text": "x" * 120_000})
     listed = tools().list_tools()
     with_memory = replace(GRANTED, memory=MEMORY)
     assert not load_answer("notes.read", with_memory, [], listed).is_error
@@ -514,7 +514,7 @@ def test_a_load_run_again_under_settings_that_no_longer_grant_its_set_is_an_erro
 
 def test_a_set_too_large_for_any_ladder_s_model_is_not_loaded() -> None:
     # The first ladder's model holds it, the second's does not.
-    small = NamedModel("made-up-small", replace(PROFILE, window=12_000), PRICES)
+    small = NamedModel("made-up-small", replace(PROFILE, window=8_000), PRICES)
     spec = replace(
         GRANTED,
         models=(*GRANTED.models, small),
@@ -584,12 +584,12 @@ def test_every_set_of_the_servers_is_granted_with_all_its_rows(
 
 
 def test_a_set_too_large_to_load_alone_is_named_at_start() -> None:
-    listed = tools("x" * 60_000).list_tools()
+    listed = tools("x" * 120_000).list_tools()
     assert sets_too_large(GRANTED, listed) == {
         "notes.read": (
             "The set notes.read is left out: with it the tools and the system"
             f" texts would take about {front_size('notes.read', listed)} tokens,"
-            " and made-up can hold 100000, which needs four times that."
+            " and made-up can hold 100000, which needs twice that."
         )
     }
     assert sets_too_large(GRANTED, tools().list_tools()) == {}
@@ -603,9 +603,9 @@ def front_size(set_name: str, listed: Sequence[ToolEntry]) -> int:
 
 
 def test_the_start_check_keeps_room_for_the_largest_memory_index() -> None:
-    # About 23,000 tokens of tools fit a quarter of 100,000 alone, and not
+    # About 48,000 tokens of tools fit a half of 100,000 alone, and not
     # with an index of 5,000 more.
-    listed = tools("x" * 46_000).list_tools()
+    listed = tools("x" * 96_000).list_tools()
     assert sets_too_large(GRANTED, listed) == {}
     memory = replace(MEMORY, max_index_tokens=5_000)
     too_large = sets_too_large(replace(GRANTED, memory=memory), listed)

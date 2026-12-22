@@ -35,7 +35,7 @@ def test_a_model_here_with_tools_and_a_window_is_fit() -> None:
     assert (
         unfit(
             "ollama",
-            dataclasses.replace(MODEL, window=16_384, size_bytes=None),
+            dataclasses.replace(MODEL, window=32_768, size_bytes=None),
             64 * GIB,
         )
         is None
@@ -49,7 +49,7 @@ def test_a_model_here_with_tools_and_a_window_is_fit() -> None:
         (dataclasses.replace(MODEL, tools=False), "no_tools"),
         # An app that does not say is not taken at its silence.
         (dataclasses.replace(MODEL, tools=None), "no_tools"),
-        (dataclasses.replace(MODEL, window=16_383), "small_window"),
+        (dataclasses.replace(MODEL, window=32_767), "small_window"),
         (dataclasses.replace(MODEL, window=None), "small_window"),
         (dataclasses.replace(MODEL, size_bytes=39 * GIB), "too_big"),
     ],
@@ -85,7 +85,7 @@ def test_the_window_fits_the_model_and_the_mac(
 
 
 @pytest.mark.parametrize("kind", ["ollama", "lm_studio", "llama_cpp"])
-@pytest.mark.parametrize("most", [16_384, 262_144])
+@pytest.mark.parametrize("most", [32_768, 262_144])
 def test_the_settings_take_the_entry_of_each_kind(kind: ServerKind, most: int) -> None:
     model = dataclasses.replace(MODEL, window=most)
     fields = entry_fields(kind, model, "made-up", 64 * GIB)

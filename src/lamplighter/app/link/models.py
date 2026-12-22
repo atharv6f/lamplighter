@@ -37,7 +37,7 @@ from lamplighter.app.chosen_routes import (
     private_model,
     routes_edit,
 )
-from lamplighter.app.config_record import Draft, refused_config
+from lamplighter.app.config_record import Draft, why_refused
 from lamplighter.app.draft_in_use import VersionNow, VersionStores, version_now
 from lamplighter.app.link.act_runner import ActRow, Plan, Unchanged
 from lamplighter.app.link.configs import version_stores
@@ -247,11 +247,9 @@ def models_plan(
     after = with_routes(record, chosen)
     if _mark(now) != asked.rev:
         return changed("Your models changed since you looked.")
-    refused_after = refused_config(after)
-    if refused_after is not None:
-        return changed(
-            f"Your draft with this choice is refused: {refused_after.message}"
-        )
+    refused = why_refused(after)
+    if refused is not None:
+        return refusal("bad_request", f"{refused}.")
     change_routes = routes_edit(routes, chosen)
 
     def edit(text: str) -> str | Failure:

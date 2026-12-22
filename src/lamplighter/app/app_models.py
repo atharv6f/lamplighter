@@ -8,6 +8,7 @@ from pathlib import Path
 
 from lamplighter.app.hub_models import HubModel
 from lamplighter.app.model_settings import APP
+from lamplighter.app.window_share import LEAST_WINDOW, reply_share
 from lamplighter.ports import FoundModel, FoundServer, ModelServers, ServerKind
 from lamplighter.ports.owner_records import UnfitReason
 
@@ -17,13 +18,14 @@ _GIB = 1024**3
 # local model was measured there, and a smaller Mac gets half.
 _MUCH_MEMORY = 48 * _GIB
 _WIDE, _NARROW = 65_536, 32_768
-# Below this the instructions and the tools leave too little for the work.
-_LEAST_WINDOW = 16_384
 # The most of the Mac's memory a model's weights may take, in percent. The
 # rest is for its window, for macOS and for what else is open: 41 GB of
 # weights on a Mac of 64 GB, where this repo's own limit for a whole model
 # server is 44.
 _MOST_PERCENT = 60
+# No app says how much a model can write at once, and this is the most that the
+# shipped settings let one call ask for.
+_MOST_OUTPUT = 16_000
 _LONGEST_NAME = 40
 _LONGEST_LABEL = 60
 _LONGEST_CALLED = 200
@@ -80,7 +82,7 @@ def unfit(kind: ServerKind, model: FoundModel, memory_bytes: int) -> UnfitReason
         return "not_on_this_mac"
     if model.tools is not True:
         return "no_tools"
-    if model.window is None or model.window < _LEAST_WINDOW:
+    if model.window is None or model.window < LEAST_WINDOW:
         return "small_window"
     # A llama.cpp server of yours has its model in memory already.
     if kind != "llama_cpp" and _too_big(model.size_bytes, memory_bytes):
@@ -97,7 +99,7 @@ def offer_unfit(model: HubModel, memory_bytes: int) -> UnfitReason | None:
         return "needs_account"
     if not model.tools:
         return "no_tools"
-    if model.window is not None and model.window < _LEAST_WINDOW:
+    if model.window is not None and model.window < LEAST_WINDOW:
         return "small_window"
     return "too_big" if _too_big(model.size_bytes, memory_bytes) else None
 
@@ -134,8 +136,7 @@ def entry_fields(
         **served,
         "model": called(kind, model),
         "window": window,
-        # The rest of the window is for what the model reads.
-        "max_output": min(16_000, window // 4),
+        "max_output": reply_share(window, _MOST_OUTPUT),
         "tool_calls": True,
         "cache_hints": 0,
         "count_error_permille": 0,

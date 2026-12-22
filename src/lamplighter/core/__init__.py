@@ -121,7 +121,7 @@ from lamplighter.core.jobs_reading import (
     next_reading,
 )
 from lamplighter.core.jobs_report import jobs_lines
-from lamplighter.core.load_tools import sets_too_large
+from lamplighter.core.load_tools import FRONTS_PER_LIMIT, sets_too_large
 from lamplighter.core.loop_limits import (
     LOOP_EXPERIMENT,
     HeldOutUses,
@@ -431,6 +431,7 @@ from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.core.workspace_list import HOLDERS_UNKNOWN, workspaces_text
 
 __all__ = [
+    "FRONTS_PER_LIMIT",
     "allowed",
     "with_job_added",
     "with_job_keys",

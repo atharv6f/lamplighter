@@ -360,8 +360,12 @@ def test_a_choice_the_settings_would_refuse_changes_nothing(tmp_path: Path) -> N
     no_tools = LOCAL.replace("tool_calls = true", "tool_calls = false")
     link = link_on(tmp_path, GOOD[:at] + no_tools.lstrip() + "\n" + GOOD[at:])
     before = link.stores.settings.read_text()
-    found = refused(choose(link, "this_mac_first"), "changed_since_shown")
-    assert "takes no tool calls" in found.message.text
+    found = refused(choose(link, "this_mac_first"), "bad_request")
+    # Only the reason: the app shows it to someone who has picked a model.
+    assert found.message.text == (
+        "routes 'default' names 'local', which takes no tool calls, and the"
+        " tools are always on."
+    )
     assert link.stores.settings.read_text() == before
 
 

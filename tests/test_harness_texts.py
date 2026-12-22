@@ -214,7 +214,7 @@ def _part_lines() -> list[str]:
 
 
 def test_the_facts_about_lamplighter_fit_their_budget() -> None:
-    # Every request carries them, and a front must fit four times in each
+    # Every request carries them, and a front must fit twice in each
     # model's limit. The tightest shipped settings, small_window.toml, have
     # about 250 tokens to spare with them, about 500 bytes.
     assert len(texts.ABOUT_LAMPLIGHTER.encode("utf-8")) <= 2_800
