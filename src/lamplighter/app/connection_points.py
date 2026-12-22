@@ -44,6 +44,7 @@ from lamplighter.ports import (
     TraceSink,
     Undoer,
     WallProcesses,
+    WebSearch,
     Workspace,
 )
 
@@ -118,6 +119,7 @@ POINTS: tuple[Point, ...] = (
     Point(TraceSink, ("PhoenixSink",), ("test_trace_sink.py",)),
     Point(Undoer, ("BuiltinUndoer",), ("test_undoer.py",)),
     Point(WallProcesses, ("SeatbeltWallProcesses",), ("test_wall_processes.py",)),
+    Point(WebSearch, ("ParallelSearch", "KeenableSearch"), ("test_web_search.py",)),
     Point(Workspace, ("GitWorkspace",), ("test_workspace.py",)),
 )
 
