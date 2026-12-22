@@ -1,6 +1,6 @@
 // The text views drawn with AppKit set each line's words in the middle of its
-// height, as SwiftUI sets the words beside them, whatever the space around
-// the paragraph, and a line of the composer stands where the next one does.
+// height, whatever the space around the paragraph, and SwiftUI's words beside
+// them stand level with them.
 
 import AppKit
 import SwiftUI
@@ -92,14 +92,30 @@ import Testing
     return CGFloat(try #require(inked, "nothing was drawn") + 1) / scale
 }
 
-/// The words beside a selectable text are SwiftUI's, so both kinds must
-/// centre alike or a row of the two is uneven.
-@MainActor @Test(arguments: TextStyle.all) func swiftUIsWordsStandInTheMiddleToo(
-    _ style: TextStyle
-) throws {
-    _ = Typefaces.load()
-    let font = style.appKitFont()
-    let middle = (style.lineHeight + font.ascender + font.descender) / 2
+/// SwiftUI's words beside a selectable text stand level with it, and keep the
+/// height of their line, one line or two.
+@MainActor
+@Test(arguments: [
+    (TextStyle.reading, TextStyle.reading), (.code.inMono, .code), (.body.inMono, .body.inMono),
+])
+func swiftUIsWordsAreMovedLevelWithTheOthers(_ own: TextStyle, _ beside: TextStyle) throws {
+    let drawn = try baseline(
+        of: Text(verbatim: "H").textStyle(own).level(own, with: beside))
+    #expect(abs(drawn - beside.middleBaseline) <= 1, "drawn at \(drawn)")
+    for lines in ["H", "H\nH"] {
+        let plain = Text(verbatim: lines).textStyle(own)
+        #expect(height(of: plain.level(own, with: beside)) == height(of: plain))
+    }
+}
+
+/// Every other style of the chat is within a point of the middle as SwiftUI
+/// draws it, so it needs no move.
+@MainActor @Test(arguments: [TextStyle.title, .heading, .body, .small])
+func swiftUIsOtherWordsStandInTheMiddle(_ style: TextStyle) throws {
     let drawn = try baseline(of: Text(verbatim: "H").textStyle(style))
-    #expect(abs(drawn - middle) <= 1, "drawn at \(drawn), the middle is \(middle)")
+    #expect(abs(drawn - style.middleBaseline) <= 1, "drawn at \(drawn)")
+}
+
+@MainActor private func height(of view: some View) -> CGFloat {
+    NSHostingView(rootView: view.fixedSize()).fittingSize.height
 }

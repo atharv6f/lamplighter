@@ -102,6 +102,7 @@ struct AskCardView: View {
             }
             ForEach(Array(card.arguments.enumerated()), id: \.offset) { index, argument in
                 RecordTextView(RecordText(argument.name, look: .mono), role: .exactName)
+                    .level(.body.inMono, with: .body.inMono)
                 MarkedTextView(argument.value, role: .exact, outsideLabel: ShellWords.fromOutside)
                 if argument.value.cut {
                     FlowRow(spacing: Space.inCard) {
