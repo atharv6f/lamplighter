@@ -108,6 +108,8 @@ private let working = runJSON(
 @Test func theThemeIsTheStepsWhenKnownElseTheSessions() {
     #expect(WorkingTheme(label: "searched_files") == .searching)
     #expect(WorkingTheme(label: "wrote_file") == .editing)
+    #expect(WorkingTheme(label: "searched_web") == .searching)
+    #expect(WorkingTheme(label: "researched_web") == .browsing)
     #expect(WorkingTheme(label: "made_up_label") == nil)
 }
 
