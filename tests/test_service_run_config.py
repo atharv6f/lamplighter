@@ -6,6 +6,8 @@ import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 
+import pytest
+
 from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.fake_executor import FakeExecutor
 from lamplighter.adapters.in_memory import InMemoryConfigStore, InMemoryRolloutLedger
@@ -193,6 +195,34 @@ def test_a_message_is_answered_once_the_model_s_download_ends(short_tmp: Path) -
         return await ended(running)
 
     assert asyncio.run(scene()) == 0
+
+
+@pytest.mark.parametrize("fetched", [True, False])
+def test_you_are_told_a_model_is_down_only_once_it_was_fetched(
+    short_tmp: Path, fetched: bool
+) -> None:
+    made = served(short_tmp)
+    names = [entry.name for entry in made.config.models]
+    health = SteeredHealth(DOWN)
+
+    def models(config: Config) -> ModelSet:
+        checks = dict.fromkeys(names, health)
+        return dataclasses.replace(made.parts.models(config), health=checks)
+
+    absent = frozenset[str]() if fetched else frozenset(names)
+    parts = dataclasses.replace(made.parts, models=models, not_fetched=lambda: absent)
+    held = dataclasses.replace(made, parts=parts)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(held.config, held.parts))
+        for _ in range(5):
+            await held.clock.advance(60.0)
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    told = [text for text in sent_starting(held.api, "") if "is not answering" in text]
+    assert bool(told) is fetched
 
 
 def test_after_a_revert_the_next_run_starts_on_the_config_reverted_to(

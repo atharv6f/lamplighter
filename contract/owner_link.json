@@ -4428,6 +4428,11 @@
      "Whether its calls have a price."
     ],
     [
+     "here",
+     "bool?",
+     "For a model on this Mac, false when the settings name it and it was never downloaded, so it cannot answer. Null for a paid model."
+    ],
+    [
      "up",
      "bool?",
      "For a model on this Mac, whether its server answers now."

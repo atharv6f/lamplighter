@@ -3409,6 +3409,10 @@ class Model:
     # Whether its calls have a price.
     priced: bool
 
+    # For a model on this Mac, false when the settings name it and it was never
+    # downloaded, so it cannot answer. Null for a paid model.
+    here: bool | None = None
+
     # For a model on this Mac, whether its server answers now.
     up: bool | None = None
 

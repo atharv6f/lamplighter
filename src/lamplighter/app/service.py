@@ -292,7 +292,8 @@ class ServiceParts:
     builds with no settings file has it off. `servers_now()` reads where
     the settings say each local model is, before each run, and gives none
     in such a service, whose models stay where `place` says. `coming()`
-    gives what a request calls each model being downloaded now.
+    gives what a request calls each model being downloaded now, and
+    `not_fetched()` names the models whose weights are not on this Mac.
     `swap_connectors()` builds
     your connectors again after you changed one, and gives them as the
     next tools built hold them, or None when no tools hold them yet;
@@ -340,6 +341,7 @@ class ServiceParts:
     memory_probe: ProbeParts | None = None
     signing: KeySources | None = None
     coming: Callable[[], frozenset[str]] = none_coming
+    not_fetched: Callable[[], frozenset[str]] = none_coming
 
 
 @dataclass(frozen=True)
@@ -1396,7 +1398,13 @@ class _Service:
         if self._models.screen_health is not None:
             checks["Screen"] = self._models.screen_health
         labels = told_names(self._local)
-        return checks | {labels[name]: check for name, check in self._local.items()}
+        # One you never downloaded has no server to be down.
+        absent = self._parts.not_fetched()
+        return checks | {
+            labels[name]: check
+            for name, check in self._local.items()
+            if name not in absent
+        }
 
     def _config_parts(self, config: Config, models: ModelSet) -> ConfigRunParts:
         # Raises ValueError for a tool schema or a policy rule that cannot

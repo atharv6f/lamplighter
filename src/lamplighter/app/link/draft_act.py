@@ -48,7 +48,12 @@ from lamplighter.app.link.configs import VERSION_COLLECTIONS, version_stores
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.model_catalog import models_as_listed
 from lamplighter.core.link import marked
-from lamplighter.core.link.levels_draft import AS_LISTED, HELD_CHANGES, ON_THIS_MAC
+from lamplighter.core.link.levels_draft import (
+    AS_LISTED,
+    HELD_CHANGES,
+    NOT_FETCHED,
+    ON_THIS_MAC,
+)
 from lamplighter.ports import Failure, JsonObject, canonical_json, config_record_id
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import MarkedText
@@ -66,12 +71,14 @@ class DraftChange:
     would not take the change, or the drive's failure. `result` is the
     act's result record, built with `at_pos` 0. `lines` are the act's own
     lines for a challenge, said before the parts that go in use.
+    `not_fetched` names the models whose weights are not on this Mac.
     """
 
     after: JsonObject
     write: Callable[[], Awaitable[Refusal | Failure | None]]
     result: object
     lines: tuple[MarkedText, ...] = ()
+    not_fetched: frozenset[str] = frozenset()
 
 
 def draft_plan(
@@ -98,6 +105,7 @@ def draft_plan(
         HELD_CHANGES: held,
         ON_THIS_MAC: models_on_this_mac(now.active, change.after),
         AS_LISTED: models_as_listed(change.after),
+        NOT_FETCHED: sorted(change.not_fetched),
     }
 
     async def write() -> object:

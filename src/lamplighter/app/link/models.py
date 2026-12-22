@@ -107,9 +107,13 @@ async def model_list(
     answers = await ask_health(health, watched)
     down = {name: utc_text(at) for name, at in parts.down().items()}
     labels = labels_now(now)
+    absent = parts.not_fetched()
     models = tuple(
         _live(
-            _model(entry, parts.has_key(entry.profile.adapter), labels), answers, down
+            _model(entry, parts.has_key(entry.profile.adapter), labels),
+            answers,
+            down,
+            absent,
         )
         for entry in entries
     )
@@ -253,6 +257,7 @@ def models_plan(
         write=settings_edit(version_stores(context).settings, ROUTES, routes, edit),
         result=asked.result,
         lines=(marked(asked.line, "harness"),),
+        not_fetched=context.own.get(ModelsParts).not_fetched(),
     )
     return draft_plan(context, now, draft, None, change)
 
@@ -272,10 +277,10 @@ def holds_already(
 def models_mark(models: Sequence[Model], routes: Sequence[JsonObject]) -> str:
     """Give the mark of the models page: its models and routes, as settings hold them.
 
-    Whether a model answers now, whether the service holds a key, and the
-    count of runs moved up are the running service's, read at each read,
-    and are left out: a choice is never refused only because a server
-    stopped or a run moved up while you looked.
+    Whether a model is here and answers now, whether the service holds a
+    key, and the count of runs moved up are the running service's, read at
+    each read, and are left out: a choice is never refused only because a
+    server stopped or a run moved up while you looked.
     """
     wire = [[owner_wire.to_wire(model) for model in models], list(routes)]
     return hashlib.sha256(canonical_json(wire).encode("utf-8")).hexdigest()
@@ -311,18 +316,21 @@ def _model(entry: ModelEntry, has_key: bool | None, labels: Mapping[str, str]) -
 
 
 def _live(
-    model: Model, answers: Mapping[str, Failure | None], down: Mapping[str, str]
+    model: Model,
+    answers: Mapping[str, Failure | None],
+    down: Mapping[str, str],
+    absent: frozenset[str],
 ) -> Model:
     # A model this service watches answers when its check gives no failure.
     # One that no run calls now has no check.
-    if model.name not in answers:
-        return model
+    watched = model.name in answers
     return Model(
         name=model.name,
         label=model.label,
         on_this_mac=model.on_this_mac,
         priced=model.priced,
-        up=answers[model.name] is None,
+        here=model.name not in absent if model.on_this_mac else None,
+        up=answers[model.name] is None if watched else None,
         down_since=down.get(model.name),
         weights_hash=model.weights_hash,
         key_set=model.key_set,

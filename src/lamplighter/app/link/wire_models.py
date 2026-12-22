@@ -16,12 +16,14 @@ class ModelsParts:
     call now. One being downloaded passes. `down` gives each of those that
     has not answered for a while, with since when. `has_key` says whether
     the service holds a provider's key now, by the provider's name. It
-    gives None where no key was looked for.
+    gives None where no key was looked for. `not_fetched` names the models
+    whose weights are not on this Mac.
     """
 
     health: Callable[[], Mapping[str, HealthCheck]]
     down: Callable[[], Mapping[str, datetime]]
     has_key: Callable[[str], bool | None]
+    not_fetched: Callable[[], frozenset[str]] = frozenset
 
 
 def wire_models(sources: WireSources) -> ModelsParts:
@@ -39,4 +41,5 @@ def wire_models(sources: WireSources) -> ModelsParts:
         health=service.model_health,
         down=service.models_down,
         has_key=lambda provider: keys[provider].get() is not None,
+        not_fetched=service.parts.not_fetched,
     )

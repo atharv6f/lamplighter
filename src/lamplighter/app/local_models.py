@@ -2,7 +2,9 @@
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
+from lamplighter.app.model_settings import ServerPlace
 from lamplighter.core import Route
 from lamplighter.ports import Failure, HealthCheck, ModelProfile
 
@@ -43,6 +45,19 @@ def local_in_use(
         for name, check in sorted(health.items())
         if name in named
     }
+
+
+def not_fetched(places: Mapping[str, ServerPlace], home: Path) -> frozenset[str]:
+    """Give the models whose settings say where their weights go, with none there.
+
+    The settings a new Mac starts with name such a model. It answers nothing
+    until you download it, so it is not down. `home` is the folder `~` names.
+    """
+    return frozenset(
+        name
+        for name, place in places.items()
+        if place.weights is not None and not place.weights.kept_in(home).is_dir()
+    )
 
 
 def told_names(models: Collection[str]) -> dict[str, str]:

@@ -43,9 +43,11 @@ TOOL_DESCRIPTION = "tool_description"
 # from the version in use before the act. `on_this_mac` names the models
 # that run on this Mac in each version that has them, and `as_listed` those
 # that are in the new version just as the list of providers' models has them.
+# `not_fetched` names the models whose weights are not on this Mac.
 HELD_CHANGES = "held_changes"
 ON_THIS_MAC = "on_this_mac"
 AS_LISTED = "as_listed"
+NOT_FETCHED = "not_fetched"
 
 # The limits of one run. Any other key of the run table that changes is a
 # change this row cannot class.
@@ -106,7 +108,9 @@ def routes_send_more(before: JsonValue, after: JsonValue, facts: JsonObject) -> 
     Each is a list of routes as a stored config holds them. A private route
     that is added, taken away or given a model that is not on this Mac,
     routes that are not one ladder for all other work, and models whose
-    place is not known, all count as sending more.
+    place is not known, all count as sending more. Routes whose models were
+    never downloaded kept no work here, so the first model you pick on a new
+    Mac sends no more than before.
     """
     here = facts.get(ON_THIS_MAC)
     if not isinstance(here, list):
@@ -120,7 +124,14 @@ def routes_send_more(before: JsonValue, after: JsonValue, facts: JsonObject) -> 
     old_shared, new_shared = _ladders(_shared(old)), _ladders(_shared(new))
     if len(old_shared) != 1 or len(new_shared) != 1:
         return old != new
+    if _none_answers(old_shared[0], facts):
+        return False
     return sends_more_off_this_mac(old_shared[0], new_shared[0], on_this_mac)
+
+
+def _none_answers(ladder: list[str], facts: JsonObject) -> bool:
+    absent = facts.get(NOT_FETCHED)
+    return isinstance(absent, list) and all(name in absent for name in ladder)
 
 
 def adds_only_known(before: JsonValue, after: JsonValue, facts: JsonObject) -> bool:

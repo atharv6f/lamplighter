@@ -15,6 +15,7 @@ from lamplighter.core.link.levels_draft import (
     HELD_CHANGES,
     INSTRUCTIONS,
     MODELS,
+    NOT_FETCHED,
     ON_THIS_MAC,
     POLICY,
     ROUTES,
@@ -143,6 +144,20 @@ def test_a_backup_on_this_mac_for_a_paid_model_is_done_at_once() -> None:
     assert (
         level(ROUTES, routes("frontier"), routes("frontier", "local"), CLEAN) == "none"
     )
+
+
+def test_the_first_model_on_a_new_mac_is_done_at_once() -> None:
+    # The settings start with a model nobody downloaded, so it did no work.
+    new_mac: JsonObject = {**CLEAN, NOT_FETCHED: ["local"]}
+    assert level(ROUTES, routes("local"), routes("frontier"), new_mac) == "none"
+    assert (
+        level(ROUTES, routes("local", "here"), routes("frontier"), new_mac) == "strong"
+    )
+    off_this_mac = [
+        {"id": "private", "when": "private", "models": ["frontier"]},
+        *routes("frontier")[1:],
+    ]
+    assert level(ROUTES, routes("local"), off_this_mac, new_mac) == "strong"
 
 
 @pytest.mark.parametrize("shared", [[], [["local"], ["local"]], [[]]])

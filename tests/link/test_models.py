@@ -132,11 +132,14 @@ def test_a_model_on_this_mac_shows_whether_it_answers(tmp_path: Path) -> None:
 
 def test_the_service_says_which_providers_it_holds_a_key_for(tmp_path: Path) -> None:
     keys = held_keys(Secret("openai", "made-up-key-0003"))
-    held = SimpleNamespace(held=SimpleNamespace(keys=keys))
+    held = SimpleNamespace(
+        held=SimpleNamespace(keys=keys), not_fetched=lambda: frozenset({"local"})
+    )
     running = SimpleNamespace(parts=held, model_health=dict, models_down=dict)
     sources = cast(WireSources, SimpleNamespace(service=running))
-    has_key = wire_models(sources).has_key
-    assert [has_key(name) for name in keys] == [False, True, False]
+    parts = wire_models(sources)
+    assert [parts.has_key(name) for name in keys] == [False, True, False]
+    assert parts.not_fetched() == {"local"}
 
 
 def test_a_model_on_this_mac_that_is_down_says_since_when(tmp_path: Path) -> None:
@@ -148,6 +151,40 @@ def test_a_model_on_this_mac_that_is_down_says_since_when(tmp_path: Path) -> Non
     (_, local) = listed(link_on(tmp_path, with_local(), parts)).models
     assert local.up is False
     assert local.down_since == "2026-11-26T07:32:12.345Z"
+
+
+def test_a_model_never_downloaded_is_not_here_and_a_paid_one_has_no_answer(
+    tmp_path: Path,
+) -> None:
+    absent = [frozenset({"local"})]
+    parts = ModelsParts(
+        health=dict,
+        down=lambda: {},
+        has_key=lambda _: True,
+        not_fetched=lambda: absent[0],
+    )
+    link = link_on(tmp_path, with_local(), parts)
+    before = listed(link)
+    assert [model.here for model in before.models] == [None, False]
+    assert before.models[1].up is None
+    absent[0] = frozenset()
+    after = listed(link)
+    assert [model.here for model in after.models] == [None, True]
+    # The page is read live, so its mark stays.
+    assert after.rev == before.rev
+
+
+def test_the_first_model_on_a_new_mac_takes_no_yes(tmp_path: Path) -> None:
+    parts = ModelsParts(
+        health=dict,
+        down=lambda: {},
+        has_key=lambda _: True,
+        not_fetched=lambda: frozenset({"local"}),
+    )
+    link = link_on(tmp_path, with_local(), parts)
+    choose(link, "this_mac_only")
+    assert choose(link, "paid_only") == {"at_pos": 0}
+    assert in_use_routes(link)["default"] == ("frontier",)
 
 
 def test_each_model_shows_the_label_your_settings_file_gives_it(

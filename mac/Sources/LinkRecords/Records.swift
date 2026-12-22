@@ -4778,6 +4778,10 @@ public struct Model: Codable, Sendable, Equatable {
     /// Whether its calls have a price.
     public let priced: Bool
 
+    /// For a model on this Mac, false when the settings name it and it was never downloaded, so it
+    /// cannot answer. Null for a paid model.
+    public let here: Bool?
+
     /// For a model on this Mac, whether its server answers now.
     public let up: Bool?
 
@@ -4791,11 +4795,12 @@ public struct Model: Codable, Sendable, Equatable {
     public let keySet: Bool?
 
     /// Makes the record from its fields.
-    public init(name: String, label: String? = nil, onThisMac: Bool, priced: Bool, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil) {
+    public init(name: String, label: String? = nil, onThisMac: Bool, priced: Bool, here: Bool? = nil, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil) {
         self.name = name
         self.label = label
         self.onThisMac = onThisMac
         self.priced = priced
+        self.here = here
         self.up = up
         self.downSince = downSince
         self.weightsHash = weightsHash
@@ -4807,6 +4812,7 @@ public struct Model: Codable, Sendable, Equatable {
         case label
         case onThisMac = "on_this_mac"
         case priced
+        case here
         case up
         case downSince = "down_since"
         case weightsHash = "weights_hash"

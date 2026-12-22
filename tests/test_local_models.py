@@ -1,8 +1,11 @@
 """The models on this Mac that runs may call, and whether each can be used."""
 
 import asyncio
+from pathlib import Path
 
-from lamplighter.app.local_models import local_in_use, told_names
+from lamplighter.app.local_models import local_in_use, not_fetched, told_names
+from lamplighter.app.model_settings import ServerPlace
+from lamplighter.app.weights_source import WeightsSource
 from lamplighter.core import Route
 from lamplighter.ports import HealthCheck, ModelProfile
 from tests.ladder_kit import DOWN, LOCAL_PROFILE, SteeredHealth
@@ -35,6 +38,23 @@ def test_a_model_on_its_way_is_not_down_and_one_that_is_gone_is() -> None:
     assert asyncio.run(check.health()) == DOWN
     health["here"].answer = None
     assert asyncio.run(check.health()) is None
+
+
+def test_a_model_is_not_fetched_until_its_weights_folder_is_there(
+    tmp_path: Path,
+) -> None:
+    folder = "~/lamplighter-models/weights/made-up"
+    source = WeightsSource("made-up/weights", "a" * 40, ("one.gguf",), folder)
+    url = "http://127.0.0.1:8080"
+    places = {
+        "fetched": ServerPlace(url, "~/server", source),
+        # These two say nothing of where their weights go.
+        "server": ServerPlace(url, ""),
+        "file": ServerPlace(url, "", file="~/made-up.gguf"),
+    }
+    assert not_fetched(places, tmp_path) == {"fetched"}
+    (tmp_path / "lamplighter-models/weights/made-up").mkdir(parents=True)
+    assert not_fetched(places, tmp_path) == frozenset()
 
 
 def test_two_models_are_told_apart_by_their_names() -> None:

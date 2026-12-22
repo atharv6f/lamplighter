@@ -305,6 +305,7 @@ from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.link_status import ask_status
 from lamplighter.app.llama_cpp import llama_server
+from lamplighter.app.local_models import not_fetched
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_report import LoopReportParts, loop_not_read, loop_section
@@ -1719,6 +1720,7 @@ def link_wired(
         servers_now=functools.partial(servers_now, settings),
         memory_probe=probe,
         coming=functools.partial(_names_coming, hub),
+        not_fetched=lambda: not_fetched(servers_now(settings), Path.home()),
     )
 
 

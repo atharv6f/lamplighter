@@ -4000,6 +4000,7 @@
  },
  "Model": {
   "down_since": "2026-12-09T22:15:04Z",
+  "here": true,
   "key_set": true,
   "label": "made-up text",
   "name": "made-up text",
@@ -4214,6 +4215,7 @@
   "models": [
    {
     "down_since": "2026-12-09T22:15:04Z",
+    "here": true,
     "key_set": true,
     "label": "made-up text",
     "name": "made-up text",
