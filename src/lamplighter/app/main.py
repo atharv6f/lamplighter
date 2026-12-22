@@ -35,6 +35,7 @@ import httpx
 
 from lamplighter.adapters import (
     AdminKeyFolder,
+    ChatSearch,
     EcdsaProofs,
     FakeBroker,
     FileBlobStore,
@@ -54,7 +55,9 @@ from lamplighter.adapters import (
     SystemClock,
     SystemIds,
     TerminalChannel,
+    any_chat,
     local_address,
+    not_private,
 )
 from lamplighter.adapters.anthropic import AnthropicModel
 from lamplighter.adapters.broker import OAuthBroker, ServerSignIn, SignInParts
@@ -140,6 +143,7 @@ from lamplighter.adapters.sqlite import (
     SqliteJobLedger,
     SqliteOperationStore,
     SqliteOutbox,
+    SqliteSessionSearch,
     delete_session,
     export_session,
     hashes_in_copies,
@@ -1758,6 +1762,8 @@ def service_parts(
             feed_flag,
             signals,
             connection,
+            ChatSearch(SqliteSessionSearch(connection), not_private),
+            ChatSearch(SqliteSessionSearch(connection), any_chat),
         )
 
     def telegram(

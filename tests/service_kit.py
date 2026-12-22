@@ -12,11 +12,14 @@ from typing import cast
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import (
+    ChatSearch,
     CountingIds,
     JobProposals,
     NotifyingInbox,
     NotifyingLog,
     ScriptedReply,
+    any_chat,
+    not_private,
 )
 from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.fake_secrets import FakeSecrets
@@ -31,6 +34,7 @@ from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteJobLedger,
+    SqliteSessionSearch,
     open_database,
 )
 from lamplighter.adapters.telegram import TelegramChannel
@@ -262,6 +266,8 @@ def served(
             flag,
             signals,
             connection,
+            ChatSearch(SqliteSessionSearch(connection), not_private),
+            ChatSearch(SqliteSessionSearch(connection), any_chat),
         )
 
     def telegram(

@@ -56,6 +56,7 @@ public enum ToolNames {
         "load_tools": "Load a connector's tools",
         "remember": "Remember a fact",
         "recall": "Look up a fact",
+        "search_chats": "Search past chats",
         "forget": "Forget a fact",
         "propose_change": "Suggest a change to how Lamplighter works",
         "propose_job": "Set up a job",

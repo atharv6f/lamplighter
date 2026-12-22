@@ -17,11 +17,14 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import (
+    ChatSearch,
     FakeExecutor,
     JobProposals,
     NotifyingInbox,
     NotifyingLog,
     WorldTools,
+    any_chat,
+    not_private,
 )
 from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.in_memory import InMemoryConfigStore
@@ -29,6 +32,7 @@ from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteJobLedger,
+    SqliteSessionSearch,
     open_database,
 )
 from lamplighter.adapters.telegram import TelegramChannel
@@ -163,7 +167,16 @@ def service_parts(
             operation_store_on(connection, config, NO_SECRETS), counter
         )
         built = ServiceStores(
-            told, conversations, jobs, acts, operations, flag, signals, connection
+            told,
+            conversations,
+            jobs,
+            acts,
+            operations,
+            flag,
+            signals,
+            connection,
+            ChatSearch(SqliteSessionSearch(connection), not_private),
+            ChatSearch(SqliteSessionSearch(connection), any_chat),
         )
         held.append(built)
         return built

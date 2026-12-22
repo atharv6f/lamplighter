@@ -34,6 +34,7 @@ LABELS = {
     "web_fetch": "read_web_page",
     "web_search": "searched_web",
     "research_web": "researched_web",
+    "search_chats": "searched_chats",
     "shell": "ran_command",
     "browser_press": "pressed_on_page",
 }
