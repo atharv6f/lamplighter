@@ -2,7 +2,8 @@
 // private or not, and the new chat opens once it is saved. A draft that did
 // not go stays, one saved though its run cannot start empties the box, an
 // empty one sends nothing, and the reader has no act. A start of another
-// kind gets the new chat once, before it opens.
+// kind gets the new chat once, before it opens. A skill picked from the list
+// a "/" opens goes with the first message.
 
 import Foundation
 import LinkRecords
@@ -37,6 +38,27 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(navigation.current == .chat(SessionId(rawValue: "made-up-new")))
     #expect(start.draft.isEmpty)
     #expect(!start.isPrivate)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aSkillPickedOnTheHomePageGoesWithTheFirstMessage()
+    async
+{
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let start = HomeStart(acts: rig.runner, navigation: Navigation())
+    start.draft = "/tea"
+    #expect(skillPickQuery(start.draft) == "tea")
+    start.pick(SkillName(rawValue: "tea-notes"))
+    // The "/" and the word leave the box; nothing is sent.
+    #expect(start.draft.isEmpty)
+    #expect(await rig.link.nextIsOnlyARead(farEnd))
+    start.draft = "Plan the made-up tasting"
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    #expect(params(line)["skill"] == .string("tea-notes"))
+    await farEnd.write(resultLine(callNumber(line), started))
+    await sent
+    #expect(start.pickedSkill == nil)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aRefusedStartKeepsTheDraftAndStaysHome() async {

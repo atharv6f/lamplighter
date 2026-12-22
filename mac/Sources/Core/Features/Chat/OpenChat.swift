@@ -146,3 +146,5 @@ import Observation
         sends.tookGivenBack()
     }
 }
+
+extension OpenChat: SkillPicking {}

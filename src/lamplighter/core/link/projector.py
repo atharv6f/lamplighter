@@ -152,7 +152,9 @@ def fold(state: SessionFold, event: Event) -> Folded:
         # The worker marks a session that holds outside text by any event
         # of it, so an event the fold cannot place still marks it.
         folded = unplaced
-    return folded if on_side else project_session.read_outside(folded, event)
+    if on_side:
+        return folded
+    return project_session.held(project_session.read_outside(folded, event), event)
 
 
 def _fits_its_stream(state: SessionFold, event: Event) -> bool:

@@ -30,18 +30,18 @@ CURRENT_TIME = ToolCallPart(id="call_1", name="current_time", arguments={})
 WAIT = ToolCallPart(id="call_2", name="wait", arguments={"seconds": 1})
 ANSWER = "It is 07:35 UTC."
 SPEND_NOTICE = (
-    "Today's spend has reached the cap of $0.02 set in lamplighter.toml, so the run"
+    "Today's spend has reached the cap of $0.02 set in your settings, so the run"
     " stopped before its next model call. It resets at 00:00 UTC."
 )
 RUNS_NOTICE = (
-    "Today's runs have reached the cap of 1 set in lamplighter.toml, so this run"
+    "Today's runs have reached the cap of 1 set in your settings, so this run"
     " did not start. It resets at 00:00 UTC."
 )
 
 
 def capped_notice(text: str) -> str:
     """A cap's notice as it is sent: under it, the verdict of a check not run."""
-    return not_run_footed(text, "limit, daily_cap")
+    return not_run_footed(text, "the day's cap on use was reached")
 
 
 def two_tools_then_answer(request: ModelRequest) -> ScriptedReply:

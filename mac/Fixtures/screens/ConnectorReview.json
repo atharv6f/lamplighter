@@ -593,5 +593,73 @@
         }
       }
     }
+  ],
+  "acts": [
+    {
+      "method": "connector.approve",
+      "answer": {
+        "error": {
+          "kind": "needs_user",
+          "effect": "none",
+          "reason": "confirmation_needed",
+          "message": {
+            "source": "harness",
+            "text": "Confirm this first.",
+            "cut": false,
+            "unseen": []
+          },
+          "challenge": {
+            "id": "chl_made_up_approve",
+            "level": "strong",
+            "why": "adds_power",
+            "statement": [
+              {
+                "source": "harness",
+                "text": "Approve Notion's tools as shown: Share page publicly is new and off, Create page changed.",
+                "cut": false,
+                "unseen": []
+              }
+            ],
+            "accepts": [
+              "presence"
+            ],
+            "expires_at": "2026-12-09T14:25:04Z"
+          }
+        }
+      }
+    },
+    {
+      "method": "connector.set_tool",
+      "answer": {
+        "error": {
+          "kind": "needs_user",
+          "effect": "none",
+          "reason": "confirmation_needed",
+          "message": {
+            "source": "harness",
+            "text": "Confirm this first.",
+            "cut": false,
+            "unseen": []
+          },
+          "challenge": {
+            "id": "chl_made_up_tool_on",
+            "level": "strong",
+            "why": "adds_power",
+            "statement": [
+              {
+                "source": "harness",
+                "text": "Turn on Share page publicly in Notion.",
+                "cut": false,
+                "unseen": []
+              }
+            ],
+            "accepts": [
+              "presence"
+            ],
+            "expires_at": "2026-12-09T14:25:04Z"
+          }
+        }
+      }
+    }
   ]
 }

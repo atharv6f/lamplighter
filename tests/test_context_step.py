@@ -516,7 +516,7 @@ def test_a_failed_summary_ends_the_run_with_its_notice_and_runs_no_tool(
         assert [r.text for r in await loop.due()] == [
             not_run_footed(
                 harness_texts.compaction_failed_notice(why),
-                "failed, compaction_failed",
+                "summing up its older parts failed",
             )
         ]
         # The pages read before it, each once, and not the summary's call.

@@ -41,6 +41,60 @@ private let capabilities = ["link", "sessions", "connectors", "sites"]
     #expect(acts.approve?.state == .done)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1)))
+func anApprovalTheServiceChallengesGoesOnceTheOwnerConfirms()
+    async throws
+{
+    // Approving adds standing power, so the service asks for the strong yes.
+    let strong = Challenge(
+        id: ChallengeId(rawValue: "made-up-approval"), level: .strong, why: .addsPower,
+        statement: [
+            MarkedText(text: "Approve Notion's tools", source: .harness, unseen: [], cut: false)
+        ],
+        accepts: [.presence], expiresAt: Time(Date(timeIntervalSince1970: 1_796_854_564)))
+    let rig = ActRig(
+        capabilities: capabilities, presence: ScriptedPresence(answers: [.confirmedByTouchID]))
+    let farEnd = await rig.link.connect()
+    let acts = connectorActs(rig)
+    guard
+        case .review(let review) = connectorPageState(
+            connectorRead(madeUpConnector("Notion", .heldBack, hash: "tools-shown"), []),
+            zone: memoryZone)
+    else {
+        Issue.record("A held back connector shows its review")
+        return
+    }
+    async let approved: Void = acts.approveTools(review)
+    let first = await sentCall(farEnd)
+    await farEnd.write(
+        refusalLine(
+            callNumber(first),
+            madeUpRefusal("confirmation_needed", kind: .needsUser, challenge: strong)))
+    await approved
+    let approve = try #require(acts.approve)
+    // The page draws the challenge's card under the button, waiting on it.
+    #expect(approve.state == .confirming(strong))
+    let card = try #require(approve.card)
+    while card.pick == nil, !Task.isCancelled {
+        await Task.yield()
+    }
+    await rig.arm(card)
+    async let confirmed: Void = acts.confirm(approve)
+    let second = await sentCall(farEnd)
+    guard case .object(let params) = second["params"],
+        case .object(let confirm)? = params["confirm"]
+    else {
+        Issue.record("no confirmation")
+        return
+    }
+    #expect(confirm["proof"] == .object(["kind": .string("presence"), "by": .string("touch_id")]))
+    #expect(params["tools_hash"] == .string("tools-shown"))
+    await farEnd.write(resultLine(callNumber(second), ConnectorApproveReturns(atPos: 4)))
+    await confirmed
+    #expect(approve.state == .done)
+    #expect(approve.card == nil)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aToolsSwitchNamesItsToolAndWhetherItIsOn()
     async
 {

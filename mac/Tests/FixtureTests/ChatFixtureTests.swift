@@ -92,12 +92,13 @@ private struct FixtureNotAChat: Error {}
     }
     #expect(details.verdict == "Done, not verified")
     #expect(details.evidence?.text == "All 9 edits went through.")
-    guard case .shown(let first, let more) = details.changes else {
+    guard case .shown(let first, let more, let undone) = details.changes else {
         Issue.record("no changes")
         return
     }
     #expect(first.count == 3)
     #expect(more == 6)
+    #expect(undone == nil)
     guard case .listed(let steps) = details.steps else {
         Issue.record("no steps")
         return
