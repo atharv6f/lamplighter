@@ -106,42 +106,24 @@ def test_this_mac_first_writes_the_ladder_puts_it_in_use_and_your_zone(
     assert (row.by, row.body.reason) == ("you", FIRST_SETTINGS)
 
 
-def test_this_mac_only_with_no_key_leaves_the_paid_model_out(tmp_path: Path) -> None:
+def test_this_mac_only_with_no_key_keeps_the_paid_model_for_later(
+    tmp_path: Path,
+) -> None:
     setup = _Setup(tmp_path, with_local(), has_key=False)
     assert setup.write("this_mac_only") == 0
     assert setup.routes() == {"private": ["local"], "default": ["local"]}
-    assert setup.model_names() == ["local"]
-    # So the service can start with no key.
-    assert not needs_key(load_config(setup.stores.settings))
-
-
-def test_this_mac_only_with_a_key_keeps_the_paid_model_for_later(
-    tmp_path: Path,
-) -> None:
-    setup = _Setup(tmp_path, with_local())
-    assert setup.write("this_mac_only") == 0
-    assert setup.routes() == {"private": ["local"], "default": ["local"]}
     assert setup.model_names() == ["frontier", "local"]
-
-
-def test_with_no_key_every_paid_model_goes(tmp_path: Path) -> None:
-    second = GOOD[GOOD.index("[[models]]") : GOOD.index("[[routes]]")].replace(
-        'name = "frontier"', 'name = "frontier-two"'
-    )
-    text = with_local()
-    at = text.index("[[routes]]")
-    setup = _Setup(tmp_path, text[:at] + second + text[at:], has_key=False)
-    assert setup.model_names() == ["frontier", "local", "frontier-two"]
-    assert setup.write("this_mac_only") == 0
-    assert setup.model_names() == ["local"]
+    # No run starts on it, so nothing asks for its key.
+    assert not needs_key(load_config(setup.stores.settings))
 
 
 def test_settings_that_would_be_refused_once_written_change_nothing(
     tmp_path: Path,
 ) -> None:
-    # The model on this Mac gives fewer tokens than a run asks for, which
-    # holds only while the paid model, which gives more, is named.
-    text = with_local().replace("max_output = 16_000", "max_output = 500")
+    # A model on this Mac that takes no tool calls, in no route yet.
+    at = GOOD.index("[[routes]]")
+    no_tools = LOCAL.replace("tool_calls = true", "tool_calls = false")
+    text = GOOD[:at] + no_tools.lstrip() + "\n" + GOOD[at:]
     setup = _Setup(tmp_path, text, has_key=False)
     before = setup.stores.settings.read_text()
     assert setup.write("this_mac_only") == 1
