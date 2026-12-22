@@ -16,6 +16,7 @@ from lamplighter.ports.owner_link import (
     StreamMessage,
     Watch,
     connection_ended,
+    refusal,
 )
 from lamplighter.ports.owner_records import LinkHelloParams, LinkHelloReturns
 from tests.owner_link.fake import FakeService
@@ -282,6 +283,31 @@ def test_a_receipt_cut_off_is_sent_again_at_the_next_start() -> None:
     assert you.owed == []
     # The place is kept back until the change was applied whole.
     assert service.watched_from == [0, 0]
+
+
+def test_a_receipt_for_a_reply_with_no_row_yet_is_sent_again_at_the_next_change() -> (
+    None
+):
+    seen: list[str | None] = []
+    reply = _changes(
+        2,
+        records.SessionChange(session=_session(SESSION, "mac")),
+        records.ItemChange(session=SESSION, item=_reply("out-1")),
+    )
+    ended = _changes(3, records.SessionChange(session=_session(SESSION, "mac")))
+    service = Service(
+        refused={"delivery.shown": refusal("no_such", "Made up.")},
+        streams=[[reply, ended]],
+    )
+    you = YouAtTerminal(
+        [], lambda session, reply: seen.append(reply.out_id), lambda q: []
+    )
+    _played(service, you, 1)
+    # A new request, since the service answers the first the same each time.
+    ids = [params["request_id"] for _, params in service.acts]
+    assert ids == ["shown-out-1", "shown-out-1-1"]
+    assert seen == ["out-1"]
+    assert you.owed == []
 
 
 def test_a_question_on_the_mac_is_handed_over_once_with_its_code() -> None:

@@ -19,14 +19,12 @@ class KeyedClients(Mapping[str, ModelClient]):
 
     def __init__(
         self,
-        local: Mapping[str, ModelClient],
-        hosted: Mapping[str, ModelClient],
-        key: Callable[[], Secret | None],
+        clients: Mapping[str, ModelClient],
+        key_of: Mapping[str, Callable[[], Secret | None]],
     ) -> None:
-        """Take the clients on this Mac, the hosted ones, and what gives their key."""
-        self._all = {**local, **hosted}
-        self._hosted = frozenset(hosted)
-        self._key = key
+        """Take every client, and what gives the key of each hosted one, by its name."""
+        self._all = clients
+        self._key_of = key_of
 
     @override
     def __getitem__(self, name: str) -> ModelClient:
@@ -34,9 +32,10 @@ class KeyedClients(Mapping[str, ModelClient]):
 
     @override
     def __contains__(self, name: object) -> bool:
-        if name not in self._all:
+        if not isinstance(name, str) or name not in self._all:
             return False
-        return name not in self._hosted or self._key() is not None
+        key = self._key_of.get(name)
+        return key is None or key() is not None
 
     @override
     def __iter__(self) -> Iterator[str]:

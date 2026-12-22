@@ -63,13 +63,14 @@ async def secret_list(
 async def _read_again(
     context: LinkContext, params: SecretTookParams, client: str
 ) -> ActHandler | Refusal:
-    # The Keychain is a program that may wait on you, so it is read before
-    # the lock, and what it gave is taken up under the lock.
+    # The Keychain is a program that may wait on you, and a provider may be
+    # slow, so both are asked before the lock, and what they gave is taken
+    # up under the lock.
     del client
     if params.name not in SECRET_NAMES:
         return refusal("bad_request", _NOT_A_NAME)
     parts = context.own.get(SecretsParts)
-    read = await asyncio.to_thread(parts.keychain.get, params.name)
+    read, works = await _read_and_checked(parts, params.name)
 
     async def take_up(
         context: LinkContext, params: SecretTookParams, client: str
@@ -78,7 +79,7 @@ async def _read_again(
 
         async def write() -> SecretTookReturns:
             at = utc_text(context.clock.now())
-            now = take_secret(parts, params.name, read, at)
+            now = take_secret(parts, params.name, read, works, at)
             return SecretTookReturns(secret=now, at_pos=0)
 
         # The end state is what the Keychain holds, so a repeat after a
@@ -88,8 +89,49 @@ async def _read_again(
     return take_up
 
 
+async def _read_and_checked(
+    parts: SecretsParts, name: str
+) -> tuple[Secret | Failure, bool | None]:
+    """Read the Keychain's value and say whether it is good.
+
+    A check may take seconds, and you may put another value meanwhile. So
+    the Keychain is read again after it, and a new value is checked too:
+    else a slow check of the old one would end with the old one in use.
+    """
+    read = await asyncio.to_thread(parts.keychain.get, name)
+    while not isinstance(read, Failure):
+        works = await _works(parts, read)
+        again = await asyncio.to_thread(parts.keychain.get, name)
+        if not isinstance(again, Failure) and again.reveal() == read.reveal():
+            return read, works
+        read = again
+    return read, None
+
+
+async def _works(parts: SecretsParts, secret: Secret) -> bool | None:
+    """Say whether a secret is good, or None when nothing here can tell.
+
+    A model provider is asked whether it takes its key. It is None too
+    when the provider could not be reached. Any other secret has its form
+    checked, where the product knows one.
+    """
+    check = parts.checks.get(secret.name)
+    if check is None:
+        form = SECRET_FORMS.get(secret.name)
+        return None if form is None else form(secret)
+    refused = await check.check(secret)
+    if refused is None:
+        return True
+    _log.info("The secret %s was checked: %s", secret.name, refused.message)
+    return False if refused.kind == "needs_user" else None
+
+
 def take_secret(
-    parts: SecretsParts, name: str, read: Secret | Failure, at: str
+    parts: SecretsParts,
+    name: str,
+    read: Secret | Failure,
+    works: bool | None,
+    at: str,
 ) -> SecretRecord:
     """Use what the Keychain gave for `name` from now on; give the secret as it stands.
 
@@ -98,6 +140,9 @@ def take_secret(
     missing secret above all, holds none: you said you took it out, and
     the Keychain does not tell a missing secret from a locked one. A
     value the scrubber knew stays known, so an old one is still scrubbed.
+
+    A key its provider refused is not held either: a run then goes to a
+    model that can answer, and not to one that refuses it.
     """
     holder = parts.held.get(name)
     if isinstance(read, Failure):
@@ -108,9 +153,7 @@ def take_secret(
     else:
         parts.redaction.add(read)
         if holder is not None:
-            holder.put(read)
-        form = SECRET_FORMS.get(name)
-        works = None if form is None else form(read)
+            holder.put(None if name in parts.checks and works is False else read)
         now = SecretRecord(name=name, set=True, works=works, checked_at=at)
     parts.found[name] = now
     return now

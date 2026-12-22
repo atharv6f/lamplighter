@@ -490,6 +490,12 @@ def test_the_trial_reads_your_key_and_its_own_bot_and_ping() -> None:
     assert isinstance(missing, Failure) and missing.kind == "needs_user"
 
 
+def test_the_trial_reads_every_model_key_from_yours() -> None:
+    yours = _Store({"openai": Secret("openai", "made-up")})
+    secrets = TrialSecrets(yours, _Store({}))
+    assert secrets.get("openai") is yours.held["openai"]
+
+
 def test_the_trial_saves_and_removes_a_secret_where_it_reads_it() -> None:
     key, token = Secret("anthropic", "made-up"), Secret("github", "made-up")
     yours, own = _Store({}), _Store({})

@@ -18,6 +18,7 @@ from lamplighter.adapters.json_key_file import KEY_FILE
 from lamplighter.adapters.store_key_folder import STORE_KEY_FOLDER
 from lamplighter.app.config import Config, Instance
 from lamplighter.app.main import service_parts
+from lamplighter.app.model_keys import held_keys
 from lamplighter.app.signing_keys import KeySources
 from lamplighter.ports import AnchoredKeys
 from tests.fake_clock import FakeClock
@@ -38,7 +39,7 @@ def _signing(folder: Path, instance: Instance) -> tuple[Config, KeySources]:
     parts = service_parts(
         config,
         place_of(config),
-        None,
+        held_keys(),
         FakeSecrets({}),
         None,
         None,

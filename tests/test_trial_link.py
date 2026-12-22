@@ -29,7 +29,6 @@ from scripts.trial.link_client import (
     say,
 )
 from tests.fake_clock import FakeClock
-from tests.footer_kit import passed
 from tests.invariants import OutboxRow, Saved
 from tests.made_up_link import MadeUpConnection, MadeUpLink
 
@@ -250,10 +249,10 @@ def test_a_reply_brought_twice_is_noted_and_marked_once() -> None:
 def test_a_reply_is_noted_with_its_footer_under_it() -> None:
     service, clock, talk = Service(), QuickClock(), Talk()
     service.tries = ["taken"]
-    service.link.show(SESSION, passed(REPLY), REPLY_OUT)
+    service.link.show(SESSION, REPLY, REPLY_OUT)
     talk.after_pos = 0
     assert _say(service, clock, talk)
-    assert talk.shown == [dataclasses.replace(_noted(), text=passed(REPLY))]
+    assert talk.shown == [dataclasses.replace(_noted(), text=REPLY)]
 
 
 def test_only_the_chat_s_replies_and_its_childs_are_noted() -> None:

@@ -146,12 +146,17 @@ READS: Mapping[str, frozenset[str]] = {
     ),
     "Conversations": frozenset({"current"}),
     "ProofCheck": frozenset({"signed"}),
+    # Opens an image in a program that ends with the call, and saves nothing.
+    "ImagePreparer": frozenset({"prepare"}),
     "Anchor": frozenset({"kind", "read"}),
     "KeyFile": frozenset({"read"}),
+    # Asks the provider for a page that costs nothing.
+    "KeyCheck": frozenset({"check"}),
     "ActStore": frozenset({"find"}),
     "FolderStore": frozenset({"all", "filed"}),
     "SessionSearch": frozenset({"names", "texts"}),
     "MissedRunSearch": frozenset({"missed"}),
+    "WebSearch": frozenset({"search"}),
     "OperationStore": frozenset({"get", "all"}),
     "Channel": frozenset({"capabilities"}),
     "ModelClient": frozenset({"profile", "count_tokens"}),
@@ -300,6 +305,7 @@ _SHORTS = {write.port: write.short for write in WRITES} | {
     "FolderStore": "folders",
     "SessionSearch": "search",
     "MissedRunSearch": "missed",
+    "WebSearch": "web_search",
     "ProofCheck": "proofs",
     "Anchor": "anchor",
 }

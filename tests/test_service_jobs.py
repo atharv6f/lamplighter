@@ -17,15 +17,22 @@ from lamplighter.adapters import (
     ScriptedTool,
     ScriptedTools,
 )
-from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryJobLedger
+from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteEventLog, SqliteJobLedger, open_database
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE, PROBLEM_NOTICE
 from lamplighter.app.main import service_parts
-from lamplighter.app.service import run_service, session_toolings
+from lamplighter.app.model_keys import held_keys
+from lamplighter.app.service import (
+    ServiceStores,
+    run_service,
+    session_toolings,
+    store_tools,
+)
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import UPCASTERS
+from lamplighter.core.event_types import READ_VERSION, REPLY_READY
 from lamplighter.ports import (
     NOTHING_NEW,
     RUN_STARTED,
@@ -38,6 +45,7 @@ from lamplighter.ports import (
     JobLedger,
     JsonObject,
     ModelRequest,
+    NewEvent,
     OccurrenceRow,
     Plan,
     TextPart,
@@ -46,7 +54,7 @@ from lamplighter.ports import (
     ToolSpec,
 )
 from tests.fake_clock import FakeClock
-from tests.footer_kit import passed
+from tests.kill_kit import TOLD_TIME
 from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import (
@@ -124,9 +132,10 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     # The service's runs may propose a job, and an ordinary one a skill.
     assert offered and all("propose_job" in names for names in offered)
     assert all("propose_skill" in names for names in offered)
+    assert all("search_chats" in names for names in offered)
     # Chatham, the owner's zone, is 13 hours and 45 minutes ahead in summer.
     (reply,) = sent_starting(made.api, "Answer 1.")
-    assert reply == passed("Answer 1.") + "\n\n(job notes, due 21:25)"
+    assert reply == "Answer 1.\n\n(job notes, due 21:25)"
     (row,) = ledger_rows(made.folder)
     assert (row.key, row.state, row.mode) == (
         "notes@2026-11-26T07:40:00Z",
@@ -140,6 +149,8 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     assert started.payload["trigger"] == "job"
     assert brief.payload["job_id"] == "notes"
     assert str(brief.payload["text"]).endswith("\nRead my made-up notes.")
+    # The model is told the time in the owner's zone.
+    assert str(brief.payload["told_time"]).endswith(", 21:25, Pacific/Chatham")
 
 
 SCRIPT = b"#!/bin/sh\nexit 1\n"
@@ -152,7 +163,7 @@ def by_attempt(request: ModelRequest) -> ScriptedReply:
     and the check's message follows it.
     """
     (first, *rest) = request.messages[0].parts
-    text = first.text if isinstance(first, TextPart) else ""
+    text = TOLD_TIME.sub("", first.text) if isinstance(first, TextPart) else ""
     found = re.match(r"\[Repair (\d) of 2", text)
     if found is not None:
         told = rest[0].text if rest and isinstance(rest[0], TextPart) else ""
@@ -196,8 +207,8 @@ def test_a_job_s_run_is_judged_by_the_check_it_names_as_claimed(
         "Answer 3.\n\n[Earlier attempts of this job:]"
         "\n[First attempt: fail. The reply was judged fail.]"
         "\n[Repair 1: fail. The reply was judged fail.]"
-        "\n\n[Check: fail, notes-tidy, necessary only, not measured,"
-        " read the reply.]\n[The reply was judged fail.]\n\n(job notes, due 21:25)"
+        "\n\n[Check failed, notes-tidy: The reply was judged fail.]"
+        "\n\n(job notes, due 21:25)"
     )
 
 
@@ -417,7 +428,7 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
     built = service_parts(
         config,
         place_of(config),
-        None,
+        held_keys(),
         FakeSecrets({}),
         None,
         None,
@@ -451,17 +462,57 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
     )
 
 
-def test_only_an_ordinary_session_may_propose_a_skill(short_tmp: Path) -> None:
-    made = served(short_tmp)
+def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
+    """Open the service's stores and give them, with both kinds of session's tools."""
     assert make_tool_folders(made.config.tools) is None
-    jobs = made.parts.job_tools(InMemoryJobLedger(), lambda: "UTC")
-    blobs = InMemoryBlobStore(made.config.store.max_blob_bytes)
-    ordinary, private = session_toolings(made.parts, made.config, blobs, jobs)
+    opened = made.parts.open_stores(made.folder)
+    assert not isinstance(opened, Failure), opened
+    on_store = store_tools(made.parts, opened, lambda: "UTC")
+    blobs = opened.stores.blobs
+    return opened, *session_toolings(made.parts, made.config, blobs, on_store)
+
+
+def test_only_an_ordinary_session_may_propose_a_skill(short_tmp: Path) -> None:
+    opened, ordinary, private = both_toolings(served(short_tmp))
+    opened.connection.close()
 
     def names(tooling: Tooling) -> set[str]:
         return {entry.spec.name for entry in tooling.tools.list_tools()}
 
     assert {"propose_job", "propose_skill"} <= names(ordinary)
     # A candidate's text would leave this Mac, for the bench and the proposer.
-    assert "propose_job" in names(private)
-    assert "propose_skill" not in names(private)
+    # Private takes nothing else away.
+    assert names(ordinary) - names(private) == {"propose_skill"}
+
+
+def test_only_a_private_session_finds_what_a_private_chat_holds(
+    short_tmp: Path,
+) -> None:
+    opened, ordinary, private = both_toolings(served(short_tmp))
+    at = "2026-11-26T07:35:12.000Z"
+
+    async def found(tooling: Tooling) -> str:
+        got = await tooling.tools.call("search_chats", {"words": "lamp"})
+        assert isinstance(got, ToolResult), got
+        return got.text
+
+    async def scene() -> tuple[str, str]:
+        for session, text, is_private in (
+            ("sess-a", "The lamp is in the hall.", False),
+            ("sess-b", "The lamp cost a made-up 40.", True),
+        ):
+            started = READ_VERSION[RUN_STARTED]
+            reply = {"text": text, "kind": "reply", "held": False}
+            batch = (
+                NewEvent(REPLY_READY, READ_VERSION[REPLY_READY], reply, at),
+                NewEvent(RUN_STARTED, started, {"private": is_private}, at),
+            )
+            saved = await opened.stores.log.append(session, batch, 0)
+            assert not isinstance(saved, Failure), saved
+        return await found(ordinary), await found(private)
+
+    seen_by_ordinary, seen_by_private = asyncio.run(scene())
+    opened.connection.close()
+    assert "in the hall" in seen_by_ordinary and "in the hall" in seen_by_private
+    assert "made-up 40" not in seen_by_ordinary
+    assert "made-up 40" in seen_by_private

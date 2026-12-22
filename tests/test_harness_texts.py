@@ -36,6 +36,11 @@ def test_the_texts_of_harness_results_are_pinned() -> None:
         " path: must be a string, not null. Send the call again with arguments that"
         " fit."
     )
+    assert texts.must_report("wait") == (
+        "wait was not run: this run is near its limit, so it can use no more tools."
+        " Write your report now from what you have, and say what you did not get to"
+        " check."
+    )
     assert texts.stopped("wait") == (
         "wait was cut short because the user stopped the run. Its outcome is unknown."
     )
@@ -184,7 +189,7 @@ def test_the_notices_for_no_model_are_pinned() -> None:
     )
     assert texts.private_no_model_notice(("local",)) == (
         "This session is private, so it only uses models on this Mac, and none of"
-        " them is answering: local. Nothing was sent off this Mac. Start the local"
+        " them is answering: local. No other model was asked. Start the local"
         " model server and send your message again."
     )
     assert texts.no_model_notice(()) == (
@@ -209,6 +214,14 @@ def test_the_facts_about_lamplighter_fit_their_budget() -> None:
     # model's limit. The tightest shipped settings, small_window.toml, have
     # about 250 tokens to spare with them, about 500 bytes.
     assert len(texts.ABOUT_LAMPLIGHTER.encode("utf-8")) <= 2_800
+
+
+def test_the_facts_do_not_say_that_a_private_session_sends_nothing() -> None:
+    # A search in one still leaves this Mac. Someone who asks how to keep
+    # everything here needs the switch that does.
+    (models,) = [line for line in _part_lines() if line.startswith("- Models")]
+    assert "but still searches the web" in models
+    assert "`Keep all work on this Mac` in the app stops that" in models
 
 
 def test_each_part_of_lamplighter_has_one_line_and_none_outweighs_the_rest() -> None:

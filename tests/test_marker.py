@@ -132,7 +132,6 @@ def test_a_full_chat_leaves_no_form_of_the_key_anywhere(
             place_of(config),
             same_models(model_set(config, model)),
             same_tooling(built_in(config.tools)),
-            same_tooling(built_in(config.tools)),
             sink,
             InMemoryTraceCursor(),
             keyboard.reader,

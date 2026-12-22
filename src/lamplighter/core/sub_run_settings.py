@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from lamplighter.core.sub_run_kinds import EXPLORE
+from lamplighter.core.sub_run_kinds import EXPLORE, RESEARCH
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,5 +22,5 @@ DEFAULT_SUB_RUNS = SubRunSettings(max_per_run=4)
 
 
 def offered_sub_runs(settings: SubRunSettings) -> tuple[str, ...]:
-    """Give the kinds of sub-run a run is offered: an explorer, unless none may."""
-    return (EXPLORE,) if settings.max_per_run > 0 else ()
+    """Give the kinds of sub-run a run is offered: those that need no browser."""
+    return (EXPLORE, RESEARCH) if settings.max_per_run > 0 else ()

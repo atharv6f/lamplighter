@@ -3,7 +3,9 @@
 from lamplighter.core.event_types import (
     APPROVAL_ASKED,
     CHECK_VERDICT,
+    COMPACTION,
     MODEL_REQUEST,
+    MODEL_RESPONSE,
     REPLY_READY,
     SESSION_STARTED,
 )
@@ -61,6 +63,16 @@ def _reply_ready_from_1(payload: JsonObject, at: str) -> JsonObject:
     # none kept its own text apart.
     del at
     return {**payload, "held": False, "repair": False, "own_text": None}
+
+
+def _reply_ready_from_2(payload: JsonObject, at: str) -> JsonObject:
+    # Every reply then ended with a footer whose first line was its check's,
+    # which no words of the model could follow, so the last blank line parts
+    # the two. No reply was compared with the record.
+    del at
+    _, gap, under = str(payload.get("text")).rpartition("\n\n")
+    footer = under if gap and under.startswith("[Check: ") else None
+    return {**payload, "footer": footer, "differs": False}
 
 
 def _model_request_from_1(payload: JsonObject, at: str) -> JsonObject:
@@ -134,6 +146,16 @@ def _run_end_from_1(payload: JsonObject, at: str) -> JsonObject:
     return {**payload, "second_look": []}
 
 
+def _reply_from_1(payload: JsonObject, at: str) -> JsonObject:
+    # Before the cache was kept for an hour, no reply stored a token for one.
+    # A reply whose server gave no counts has none to add to.
+    del at
+    usage = payload.get("usage")
+    if not isinstance(usage, dict):
+        return payload
+    return {**payload, "usage": {**usage, "cache_write_hour": 0}}
+
+
 UPCASTERS: Upcasters = {
     (SESSION_STARTED, 1): _session_started_from_1,
     (RUN_STARTED, 1): _run_started_from_1,
@@ -145,9 +167,12 @@ UPCASTERS: Upcasters = {
     (APPROVAL_ANSWERED, 1): _approval_answered_from_1,
     (RUN_END, 1): _run_end_from_1,
     (REPLY_READY, 1): _reply_ready_from_1,
+    (REPLY_READY, 2): _reply_ready_from_2,
     (MODEL_REQUEST, 1): _model_request_from_1,
     (MODEL_REQUEST, 2): _model_request_from_2,
     (MODEL_REQUEST, 3): _model_request_from_3,
+    (MODEL_RESPONSE, 1): _reply_from_1,
+    (COMPACTION, 1): _reply_from_1,
     (APPROVAL_ASKED, 1): _approval_asked_from_1,
     (APPROVAL_ASKED, 2): _approval_asked_from_2,
     (CHECK_VERDICT, 1): _check_verdict_from_1,

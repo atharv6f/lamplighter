@@ -182,8 +182,21 @@ from lamplighter.ports.folder_store import FolderRow, FolderStore
 from lamplighter.ports.health import HealthCheck
 from lamplighter.ports.hidden_text import hidden_character
 from lamplighter.ports.id_source import IdSource
+from lamplighter.ports.image_preparer import (
+    IMAGE_SQUARE,
+    MOST_IMAGE_BYTES,
+    MOST_IMAGE_PIXELS,
+    MOST_IMAGE_SIDE,
+    MOST_IMAGE_SQUARES,
+    MOST_PREPARED_BYTES,
+    ImageMediaType,
+    ImagePreparer,
+    PreparedImage,
+    image_squares,
+)
 from lamplighter.ports.inbound import (
     JOBS_CHANNEL,
+    MOST_MESSAGE_IMAGES,
     SHADOW_CHANNEL,
     SUB_RUN_CHANNEL,
     Inbound,
@@ -239,6 +252,7 @@ from lamplighter.ports.json_text import (
 )
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.key_anchor import Anchor, AnchoredKeys, key_id_of
+from lamplighter.ports.key_check import KeyCheck
 from lamplighter.ports.key_file import EnrolledKey, KeyFile
 from lamplighter.ports.ledger_check import (
     AUDIT_FOLDER,
@@ -274,6 +288,8 @@ from lamplighter.ports.missed_run_search import FoundMissed, MissedRunSearch
 from lamplighter.ports.model import (
     CacheHint,
     ErrorEvent,
+    ImagePart,
+    KeptFor,
     Message,
     ModelClient,
     ModelEvent,
@@ -488,6 +504,7 @@ from lamplighter.ports.verdict import (
 )
 from lamplighter.ports.visible_text import visible_text, visible_within
 from lamplighter.ports.wall_processes import END_WITHIN_S, WallProcesses
+from lamplighter.ports.web_search import WebHit, WebHits, WebSearch
 from lamplighter.ports.workspace import (
     ChangedFile,
     ChangeStatus,
@@ -866,6 +883,7 @@ __all__ = [
     "Secret",
     "SecretStore",
     "CacheHint",
+    "KeptFor",
     "ChildStart",
     "ChildTools",
     "Clock",
@@ -881,6 +899,7 @@ __all__ = [
     "AnchoredKeys",
     "key_id_of",
     "EnrolledKey",
+    "KeyCheck",
     "KeyFile",
     "EffectState",
     "ErrorEvent",
@@ -892,6 +911,7 @@ __all__ = [
     "Inbound",
     "SavedProof",
     "JOBS_CHANNEL",
+    "MOST_MESSAGE_IMAGES",
     "SHADOW_CHANNEL",
     "SUB_RUN_CHANNEL",
     "Inbox",
@@ -929,6 +949,7 @@ __all__ = [
     "ToolCallEvent",
     "ToolCallPart",
     "ToolResultPart",
+    "ImagePart",
     "ToolSpec",
     "USER_MESSAGE",
     "WAKE_CHECKED",
@@ -1008,4 +1029,17 @@ __all__ = [
     "MOST_SCORE_PPM",
     "Screen",
     "WindowScore",
+    "IMAGE_SQUARE",
+    "MOST_IMAGE_BYTES",
+    "MOST_IMAGE_PIXELS",
+    "MOST_IMAGE_SIDE",
+    "MOST_IMAGE_SQUARES",
+    "MOST_PREPARED_BYTES",
+    "ImageMediaType",
+    "ImagePreparer",
+    "PreparedImage",
+    "image_squares",
+    "WebHit",
+    "WebHits",
+    "WebSearch",
 ]

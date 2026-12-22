@@ -7,6 +7,7 @@ from pathlib import Path
 from lamplighter.adapters import FakeSecrets
 from lamplighter.app.link.signals import SignalParts
 from lamplighter.app.main import service_parts
+from lamplighter.app.model_keys import held_keys
 from lamplighter.app.service import ServiceStores
 from lamplighter.core.link import status_record
 from lamplighter.ports import Failure, NewEvent
@@ -35,7 +36,7 @@ def opened(folder: Path) -> ServiceStores:
     built = service_parts(
         config,
         place_of(config),
-        None,
+        held_keys(),
         FakeSecrets({}),
         None,
         None,

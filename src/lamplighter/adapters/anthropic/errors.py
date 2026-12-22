@@ -1,10 +1,10 @@
 """Maps what Anthropic's API reports as wrong to this repo's failure kinds."""
 
-import re
 from collections.abc import Mapping
 from typing import Any
 
 from lamplighter.adapters.anthropic.blocks import ADAPTER
+from lamplighter.adapters.retry_after import retry_after_ms
 from lamplighter.adapters.wire_json import Unreadable, as_object, parse_object
 from lamplighter.ports import Failure, FailureKind, JsonValue
 
@@ -47,8 +47,6 @@ _SPEND_CAP_CODE = "enforced_spend_limit_reached"
 # and a message that starts with these words. Like the cap above, only a
 # person can lift it, so the request itself is not what is wrong.
 _SPEND_LIMIT_WORDS = "You have reached your specified"
-
-_SECONDS = re.compile(r"\d+(\.\d+)?")
 
 # The adapter writes these itself. A provider's own message may quote part of
 # a request, so it goes into `detail` and never into `message`.
@@ -110,7 +108,7 @@ def failure_for_response(
         "request_id": headers.get("request-id"),
         "provider_message": error.get("message"),
     }
-    wait = _milliseconds(headers.get("retry-after")) if kind == "throttled" else None
+    wait = retry_after_ms(headers.get("retry-after")) if kind == "throttled" else None
     return failure(kind, detail, wait)
 
 
@@ -160,11 +158,3 @@ def _kind_for(
         return "transient"
     # Any other refusal of the request itself. Sending it again changes nothing.
     return "invalid_input" if status >= 400 else "fatal"
-
-
-def _milliseconds(seconds: str | None) -> int | None:
-    # The header may also hold a date, which the API does not send. A value
-    # that is not a plain number of seconds is treated as no value.
-    if seconds is None or not _SECONDS.fullmatch(seconds):
-        return None
-    return round(float(seconds) * 1000)

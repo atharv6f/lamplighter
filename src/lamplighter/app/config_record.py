@@ -11,9 +11,10 @@ the SHA-256 of its canonical JSON, so the same behaviour gives the same
 id on any machine.
 """
 
+import asyncio
 import dataclasses
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -43,6 +44,7 @@ from lamplighter.app.model_settings import (
     check_table,
     read_model_behaviour,
     read_routes,
+    sees_unless_said,
     with_server_place,
 )
 from lamplighter.app.own_context import OwnContext, checked_own
@@ -167,6 +169,31 @@ def read_draft(settings: Path) -> Draft | str:
         return str(error)
     labels = {e.name: e.label for e in config.models if e.label is not None}
     return Draft(config_record(config), tuple(config.own.refused), labels)
+
+
+# Gives your draft as `read_draft` reads it from the settings file given,
+# or why it does not load. The marks of one pass share one that reads
+# each file once: see `marks_of`.
+type DraftReader = Callable[[Path], Awaitable[Draft | str]]
+
+
+async def draft_now(settings: Path) -> Draft | str:
+    """Read your draft from its files now, or give why it does not load.
+
+    Reading parses the settings file and checks your own folder, which
+    takes milliseconds, so it runs beside the event loop and the loop
+    goes on serving. A settings file moved or taken away while the
+    service runs is a draft that does not load, as one that does not
+    parse is.
+    """
+    return await asyncio.to_thread(_draft_or_why, settings)
+
+
+def _draft_or_why(settings: Path) -> Draft | str:
+    try:
+        return read_draft(settings)
+    except OSError as error:
+        return f"The settings file does not read: {error.strerror}."
 
 
 def refused_config(record: JsonObject) -> Failure | None:
@@ -347,8 +374,17 @@ def _model_table(entry: ModelEntry) -> JsonObject:
         "count_error_permille": profile.count_error_permille,
         "concurrent_requests": profile.concurrent_requests,
     }
+    # Left out when the file could leave it out, so the config id of a model
+    # written before images stays as it was.
+    if profile.images != sees_unless_said(profile.adapter):
+        table["images"] = profile.images
     if entry.prices is not None:
-        table["prices"] = _plain(entry.prices)
+        prices = cast(dict[str, JsonValue], _plain(entry.prices))
+        # Left out when unset, as the file leaves it out, so the config id of
+        # a model with no price for the hour stays as before.
+        if prices["cache_write_hour"] is None:
+            del prices["cache_write_hour"]
+        table["prices"] = prices
     if entry.local is not None:
         local = entry.local
         table["weights_sha256"] = local.weights_sha256

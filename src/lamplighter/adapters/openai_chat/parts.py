@@ -1,11 +1,9 @@
 """Translates between message parts and the messages of the chat completions format."""
 
-import hashlib
-import json
-import re
-from typing import Any, cast
-
+from lamplighter.adapters.request_images import LoadedImages, words_and_images
+from lamplighter.adapters.wire_calls import arguments_text, to_bytes
 from lamplighter.ports import (
+    ImagePart,
     JsonValue,
     Message,
     ModelRequest,
@@ -16,34 +14,27 @@ from lamplighter.ports import (
 )
 
 ADAPTER = "openai_chat"
-# The ids Anthropic's API accepts. A local model's calls may later be sent to
-# Anthropic after an escalation, so every id this adapter gives must pass there.
-_SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
-def render_request(model: str, request: ModelRequest) -> bytes:
+def render_request(model: str, request: ModelRequest, images: LoadedImages) -> bytes:
     """Give the bytes of a streamed chat completions call. Same request, same bytes."""
-    body = prompt(model, request)
+    body = prompt(model, request, images)
     body["max_tokens"] = request.max_output
     body["stream"] = True
     body["stream_options"] = {"include_usage": True}
     return to_bytes(body)
 
 
-def to_bytes(body: dict[str, JsonValue]) -> bytes:
-    """Write a body with sorted keys and no spaces: the same body, the same bytes."""
-    text = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return text.encode("utf-8")
-
-
-def prompt(model: str, request: ModelRequest) -> dict[str, JsonValue]:
+def prompt(
+    model: str, request: ModelRequest, images: LoadedImages
+) -> dict[str, JsonValue]:
     """Give the model, the messages and the tools of a request, as the wire has them."""
     messages: list[JsonValue] = []
     if request.system:
         # Many chat templates take one system message, and only first.
         messages.append({"role": "system", "content": "\n\n".join(request.system)})
     for message in request.messages:
-        messages += _messages(message)
+        messages += _messages(message, images)
     body: dict[str, JsonValue] = {"model": model, "messages": messages}
     if request.tools:
         body["tools"] = [
@@ -65,16 +56,16 @@ def prompt(model: str, request: ModelRequest) -> dict[str, JsonValue]:
     return body
 
 
-def _messages(message: Message) -> list[JsonValue]:
+def _messages(message: Message, images: LoadedImages) -> list[JsonValue]:
     if message.role == "user":
-        return _user_messages(message)
+        return _user_messages(message, images)
     text = "".join(p.text for p in message.parts if isinstance(p, TextPart))
     out: dict[str, JsonValue] = {"role": "assistant", "content": text}
     calls: list[JsonValue] = [
         {
             "id": p.id,
             "type": "function",
-            "function": {"name": p.name, "arguments": _arguments_text(p)},
+            "function": {"name": p.name, "arguments": arguments_text(p)},
         }
         for p in message.parts
         if isinstance(p, ToolCallPart)
@@ -93,55 +84,28 @@ def _messages(message: Message) -> list[JsonValue]:
     return [out]
 
 
-def _arguments_text(call: ToolCallPart) -> str:
-    # Arguments that did not parse go back as an empty object. llama.cpp
-    # refuses every request whose history holds arguments that are not JSON,
-    # so sending the text back would break the session for good. The tool
-    # result that follows already says they did not parse.
-    if call.arguments is None:
-        return "{}"
-    return json.dumps(call.arguments, sort_keys=True, ensure_ascii=False)
-
-
-def _user_messages(message: Message) -> list[JsonValue]:
-    out: list[JsonValue] = []
-    texts: list[str] = []
-    for part in message.parts:
-        if isinstance(part, ToolResultPart):
-            out.append(
-                {"role": "tool", "tool_call_id": part.call_id, "content": part.text}
-            )
-        elif isinstance(part, TextPart):
-            texts.append(part.text)
-    if texts:
-        out.append({"role": "user", "content": "\n\n".join(texts)})
+def _user_messages(message: Message, images: LoadedImages) -> list[JsonValue]:
+    out: list[JsonValue] = [
+        {"role": "tool", "tool_call_id": part.call_id, "content": part.text}
+        for part in message.parts
+        if isinstance(part, ToolResultPart)
+    ]
+    match words_and_images(message):
+        case []:
+            pass
+        case [str() as text]:
+            out.append({"role": "user", "content": text})
+        case pieces:
+            shown = [_piece(piece, images) for piece in pieces]
+            out.append({"role": "user", "content": shown})
     return out
 
 
-def call_id(given: object, taken: set[str], body: bytes, place: int) -> str:
-    """Give the server's id if any API would take it and it is new, else a made one.
-
-    `taken` holds the ids of the reply's earlier calls. The made id is
-    `call_`, the first 24 hex characters of the SHA-256 of the request's
-    bytes, `_` and the call's place in the reply from 1, so the same request
-    and reply give the same id.
-    """
-    if isinstance(given, str) and _SAFE_ID.fullmatch(given) and given not in taken:
-        return given
-    digest = hashlib.sha256(body).hexdigest()[:24]
-    return f"call_{digest}_{place}"
-
-
-def tool_call_part(call: str, name: str, arguments_text: str) -> ToolCallPart:
-    """Build a tool call from the argument text, keeping text that is not an object."""
-    try:
-        arguments = json.loads(arguments_text or "{}")
-    except json.JSONDecodeError as problem:
-        why = f"not JSON: {problem.msg}"
-        return ToolCallPart(call, name, None, arguments_text, why)
-    if not isinstance(arguments, dict):
-        return ToolCallPart(call, name, None, arguments_text, "not a JSON object")
-    return ToolCallPart(call, name, cast(dict[str, Any], arguments))
+def _piece(piece: str | ImagePart, images: LoadedImages) -> JsonValue:
+    if isinstance(piece, str):
+        return {"type": "text", "text": piece}
+    kind, data = piece.handle.media_type, images[piece.handle.sha256]
+    return {"type": "image_url", "image_url": {"url": f"data:{kind};base64,{data}"}}
 
 
 def reasoning_part(text: str, field: str) -> ReasoningPart:

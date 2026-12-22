@@ -32,6 +32,7 @@ concurrent_requests = 4
 input_uncached = 4_000_000
 cache_read = 200_000
 cache_write = 5_000_000
+cache_write_hour = 8_000_000
 output = 20_000_000
 
 # The model on this Mac, served on 127.0.0.1 by scripts/local_model.sh.
@@ -156,11 +157,10 @@ fetch_seconds = 30
 scratch_dir = "~/Library/Caches/Lamplighter-checks"
 
 # The safety policy. It decides for every tool call whether it runs, waits
-# for your yes, or never runs. Three answers are fixed in code and no rule
-# here can loosen them: a change to the settings folder, the checkout or the
-# store is refused; a private session sends nothing off this Mac; and a
-# session that has read text you did not type sends nothing off this Mac
-# without your yes, but for a web page read under the mode auto.
+# for your yes, or never runs. Two answers are fixed in code and no rule here
+# can loosen them: a change to the settings folder, the checkout or the store
+# is refused; and a session that has read text you did not type sends nothing
+# off this Mac without your yes, but for a web page read under the mode auto.
 [policy]
 # How long a question for your yes stays open, in minutes, from 1 to 1440.
 approval_minutes = 30

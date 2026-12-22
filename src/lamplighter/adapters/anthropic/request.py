@@ -11,8 +11,10 @@ from lamplighter.adapters.anthropic.blocks import (
     made_under,
     to_block,
 )
+from lamplighter.adapters.request_images import LoadedImages
 from lamplighter.ports import (
     JsonValue,
+    KeptFor,
     Message,
     ModelRequest,
     Part,
@@ -22,7 +24,7 @@ from lamplighter.ports import (
 )
 
 
-def render_request(model: str, request: ModelRequest) -> bytes:
+def render_request(model: str, request: ModelRequest, images: LoadedImages) -> bytes:
     """Give the bytes of the body of a call for a streamed reply.
 
     The same request always gives the same bytes: keys are sorted, nothing is
@@ -30,19 +32,24 @@ def render_request(model: str, request: ModelRequest) -> bytes:
     The provider's cache matches on an exact prefix, so one moved key would
     make every later call pay full price.
     """
-    body = _prompt(model, request)
+    body = _prompt(model, request, images)
     body["max_tokens"] = request.max_output
     body["stream"] = True
     return _to_bytes(body)
 
 
-def render_count_request(model: str, request: ModelRequest) -> bytes:
+def render_count_request(
+    model: str, request: ModelRequest, images: LoadedImages
+) -> bytes:
     """Give the bytes of the body of a call that only counts the prompt's tokens."""
-    return _to_bytes(_prompt(model, request))
+    return _to_bytes(_prompt(model, request, images))
 
 
-def _prompt(model: str, request: ModelRequest) -> dict[str, JsonValue]:
-    body: dict[str, JsonValue] = {"model": model, "messages": _messages(model, request)}
+def _prompt(
+    model: str, request: ModelRequest, images: LoadedImages
+) -> dict[str, JsonValue]:
+    messages = _messages(model, request, images)
+    body: dict[str, JsonValue] = {"model": model, "messages": messages}
     if request.system:
         body["system"] = _system(request)
     if request.tools:
@@ -59,7 +66,7 @@ def _system(request: ModelRequest) -> list[Block]:
     blocks: list[Block] = [{"type": "text", "text": text} for text in request.system]
     for hint in request.cache_hints:
         if hint.after == "system":
-            _mark(blocks[hint.index])
+            _mark(blocks[hint.index], hint.kept_for)
     return blocks
 
 
@@ -79,7 +86,9 @@ def front_of(model: str, request: ModelRequest) -> str:
     return hashlib.sha256(_to_bytes(front)).hexdigest()
 
 
-def _messages(model: str, request: ModelRequest) -> list[JsonValue]:
+def _messages(
+    model: str, request: ModelRequest, images: LoadedImages
+) -> list[JsonValue]:
     # The front changes within a session: a `load_tools` call adds tools, a
     # run may use another config, and the router may move to another model.
     # Reasoning made before the change is left out, and so is all reasoning
@@ -90,10 +99,10 @@ def _messages(model: str, request: ModelRequest) -> list[JsonValue]:
         _without_reasoning(message) if at <= stale else message
         for at, message in enumerate(request.messages)
     ]
-    contents = [_content(message) for message in sent]
+    contents = [_content(message, images) for message in sent]
     for hint in request.cache_hints:
         if hint.after == "message":
-            _mark_last(contents[hint.index])
+            _mark_last(contents[hint.index], hint.kept_for)
     # A message can come out with no content, when all it held was reasoning
     # left out above or made by another adapter. The API refuses an empty
     # message, so it is left out.
@@ -122,9 +131,9 @@ def _without_reasoning(message: Message) -> Message:
     return Message(message.role, tuple(kept))
 
 
-def _content(message: Message) -> list[Block]:
+def _content(message: Message, images: LoadedImages) -> list[Block]:
     parts = _texts_joined(message.parts) if message.role == "user" else message.parts
-    blocks = [to_block(part) for part in parts]
+    blocks = [to_block(part, images) for part in parts]
     return [block for block in blocks if block is not None]
 
 
@@ -152,13 +161,16 @@ def _tool(tool: ToolSpec) -> Block:
     }
 
 
-def _mark_last(blocks: list[Block]) -> None:
+def _mark_last(blocks: list[Block], kept_for: KeptFor) -> None:
     for block in reversed(blocks):
         if can_carry_cache_mark(block):
-            _mark(block)
+            _mark(block, kept_for)
             return
 
 
-def _mark(block: Block) -> None:
+def _mark(block: Block, kept_for: KeptFor) -> None:
     # "ephemeral" with no lifetime is the 5-minute cache.
-    block["cache_control"] = {"type": "ephemeral"}
+    mark: dict[str, JsonValue] = {"type": "ephemeral"}
+    if kept_for == "an_hour":
+        mark["ttl"] = "1h"
+    block["cache_control"] = mark

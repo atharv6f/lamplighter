@@ -7,6 +7,7 @@ the same rules, and an adapter may not import the core.
 """
 
 import dataclasses
+import functools
 import hashlib
 import json
 import math
@@ -285,7 +286,19 @@ def is_zone(value: object) -> bool:
     # opening the zone's file: a Mac's disk ignores case, so the file of
     # "pacific/chatham" opens there, and a name saved so fails on a disk
     # that keeps case apart.
-    return value in available_timezones()
+    return value in zone_names()
+
+
+@functools.cache
+def zone_names() -> frozenset[str]:
+    """Give every zone's name in the zone database, read once for the process.
+
+    Listing the database opens each of its files, which takes tens of
+    milliseconds on a Mac, and the status reads your zone at every call.
+    The database changes only with a macOS or Python update, which needs
+    a restart anyway.
+    """
+    return frozenset(available_timezones())
 
 
 def _top_level(
@@ -352,14 +365,8 @@ def _between_fields(item: Mapping[str, object]) -> str | None:
         return "days is only allowed with times"
     if item.get("private") is True and item.get("channel") not in ("mac", "terminal"):
         return 'private = true needs channel = "mac" or "terminal"'
-    if item.get("private") is True and item.get("connector_tools"):
-        # What a private run reads must not leave this Mac.
-        return "a private job may not name connector_tools"
     if "wake_test" in item and "wake_on_change" in item:
         return "wake_test and wake_on_change cannot both be set"
-    if item.get("private") is True and "wake_on_change" in item:
-        # A private job sends nothing off this Mac, and a page is fetched.
-        return "wake_on_change is not allowed with private = true"
     if "base" in item and "code" not in item:
         return "base is only allowed with code"
     if "paused_at" in item and item.get("enabled") is not False:

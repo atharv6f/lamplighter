@@ -113,7 +113,9 @@ private func shown(_ rows: [JobRunRow]) -> [String] {
     #expect(jobRunOutcome(failed, run: nil) == JobsOutcome(.fail, "Failed, after 2 repairs"))
     let done = occurrence("2026-12-09T09:00:00Z", "ok", run: "r1")
     let light = JobsMadeUp.run("r1", outcome: "pass", strength: "necessary_only")
-    #expect(jobRunOutcome(done, run: light) == JobsOutcome(.light, "Done, not verified"))
+    #expect(jobRunOutcome(done, run: light) == JobsOutcome(.light, "Check passed"))
+    let builtIn = JobsMadeUp.run("r1", outcome: "pass", strength: "necessary_only", check: "claims")
+    #expect(jobRunOutcome(done, run: builtIn) == JobsOutcome(.light, "Done"))
     let expired = occurrence("2026-12-09T09:00:00Z", "expired")
     #expect(jobRunOutcome(expired, run: nil) == JobsOutcome(.unknown, "Closed unanswered"))
     #expect(

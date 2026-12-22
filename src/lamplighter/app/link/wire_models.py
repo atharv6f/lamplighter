@@ -15,12 +15,13 @@ class ModelsParts:
     `health` checks each model on this Mac, by its name, of the config the
     service started on. `down` gives each of those that has not answered
     for a while, with since when. `has_key` says whether the service holds
-    the paid models' key now. It gives None where no key was looked for.
+    a provider's key now, by the provider's name. It gives None where no
+    key was looked for.
     """
 
     health: Mapping[str, HealthCheck]
     down: Callable[[], Mapping[str, datetime]]
-    has_key: Callable[[], bool | None]
+    has_key: Callable[[str], bool | None]
 
 
 def wire_models(sources: WireSources) -> ModelsParts:
@@ -32,10 +33,10 @@ def wire_models(sources: WireSources) -> ModelsParts:
     """
     service = sources.service
     if service is None:
-        return ModelsParts(health={}, down=lambda: {}, has_key=lambda: None)
-    key = service.parts.held.key
+        return ModelsParts(health={}, down=lambda: {}, has_key=lambda _: None)
+    keys = service.parts.held.keys
     return ModelsParts(
         health=service.model_health,
         down=service.models_down,
-        has_key=lambda: key.get() is not None,
+        has_key=lambda provider: keys[provider].get() is not None,
     )

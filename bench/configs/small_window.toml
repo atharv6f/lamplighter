@@ -1,5 +1,5 @@
 # The settings of full_window.toml with a small limit: the prompt may hold
-# 18,000 tokens and one call may ask for 4,000 of output, as a 22,000 token
+# 24,000 tokens and one call may ask for 4,000 of output, as a 28,000 token
 # window would allow. A test fails if anything else differs.
 # Settings for Lamplighter. No secret goes in this file.
 
@@ -32,6 +32,7 @@ concurrent_requests = 4
 input_uncached = 4_000_000
 cache_read = 200_000
 cache_write = 5_000_000
+cache_write_hour = 8_000_000
 output = 20_000_000
 
 # The model on this Mac, served on 127.0.0.1 by scripts/local_model.sh.
@@ -156,11 +157,10 @@ fetch_seconds = 30
 scratch_dir = "~/Library/Caches/Lamplighter-checks"
 
 # The safety policy. It decides for every tool call whether it runs, waits
-# for your yes, or never runs. Three answers are fixed in code and no rule
-# here can loosen them: a change to the settings folder, the checkout or the
-# store is refused; a private session sends nothing off this Mac; and a
-# session that has read text you did not type sends nothing off this Mac
-# without your yes, but for a web page read under the mode auto.
+# for your yes, or never runs. Two answers are fixed in code and no rule here
+# can loosen them: a change to the settings folder, the checkout or the store
+# is refused; and a session that has read text you did not type sends nothing
+# off this Mac without your yes, but for a web page read under the mode auto.
 [policy]
 # How long a question for your yes stays open, in minutes, from 1 to 1440.
 approval_minutes = 30
@@ -196,7 +196,7 @@ action_class = "reversible_write"
 own_dir = "/var/empty"
 # The most the prompt may hold, for any model. A model's own limit is this
 # or its window less the output its calls ask for, whichever is smaller.
-max_prompt_tokens = 18_000
+max_prompt_tokens = 24_000
 # The share of the room, in thousandths, kept word for word after a
 # reduction: the recent part. The room is the limit less the front: the
 # tools and the system texts.
@@ -222,7 +222,7 @@ estimate_bytes_per_token = 2
 max_instructions_tokens = 4_000
 max_skills_index_tokens = 2_000
 
-# Memory is off: an 18,000 token limit cannot hold the memory index.
+# Memory is off: a 24,000 token limit cannot hold the memory index.
 # full_window.toml has it off too, so the two differ only in the limit.
 [memory]
 enabled = false
