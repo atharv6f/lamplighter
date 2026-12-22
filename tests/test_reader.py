@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import signal
+import socket
 import threading
 import time
 from collections.abc import Callable, Coroutine
@@ -167,11 +168,18 @@ def _read_while(
     return code
 
 
-def _wait_for(socket: Path) -> None:
+def _wait_for(path: Path) -> None:
     deadline = time.monotonic() + WAIT_S
-    while not socket.exists():
-        assert time.monotonic() < deadline, f"no socket at {socket}"
+    while not _listens(path):
+        assert time.monotonic() < deadline, f"nothing listens at {path}"
         time.sleep(0.01)
+
+
+def _listens(path: Path) -> bool:
+    # The file is there a moment before the reader listens on it, and a
+    # connection made in between is refused.
+    with socket.socket(socket.AF_UNIX) as probe:
+        return probe.connect_ex(str(path)) == 0
 
 
 async def _every_call(socket: Path, store: Path) -> None:
