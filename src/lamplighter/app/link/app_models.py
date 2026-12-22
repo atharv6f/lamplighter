@@ -45,6 +45,7 @@ from lamplighter.app.link.models import (
     routes_of,
     use_line,
 )
+from lamplighter.app.model_downloads import ModelHub
 from lamplighter.app.model_settings import LABEL, MODEL_FILE, ModelEntry, YourServer
 from lamplighter.ports import Failure, FoundModel, FoundServer, ServerKind
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -82,11 +83,12 @@ async def model_on_apps(
     entries = entries_of(now.active)
     memory = 0 if parts is None else parts.memory_bytes
     found = () if parts is None else await found_here(parts, files_named(entries))
+    hub = context.own.find(ModelHub)
     rev = await models_rev(context)
     if isinstance(rev, Failure):
         return rev
     return ModelOnAppsReturns(
-        apps=tuple(_shown(server, entries, memory) for server in found),
+        apps=tuple(_shown(server, entries, memory, hub) for server in found),
         rev=rev,
         at_pos=at_pos,
     )
@@ -198,8 +200,12 @@ def _name_of(entries: Sequence[ModelEntry], app: ServerKind, model: FoundModel) 
 
 
 def _shown(
-    server: FoundServer, entries: Sequence[ModelEntry], memory_bytes: int
+    server: FoundServer,
+    entries: Sequence[ModelEntry],
+    memory_bytes: int,
+    hub: ModelHub | None,
 ) -> AppOnThisMac:
+    files = hub.downloads if hub and server.kind == "lamplighter" else None
     models: list[AppModel] = []
     for model in server.models:
         entry = _entry_called(entries, server.kind, called(server.kind, model))
@@ -210,6 +216,7 @@ def _shown(
                 size_bytes=model.size_bytes,
                 unfit=unfit(server.kind, model, memory_bytes),
                 model=None if entry is None else entry.name,
+                can_delete=files is not None and files.holds(model.name),
             )
         )
     return AppOnThisMac(app=server.kind, state=server.state, models=tuple(models))

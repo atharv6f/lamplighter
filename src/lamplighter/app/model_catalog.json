@@ -17,14 +17,7 @@
   {"id": "claude-haiku-4-5", "label": "Claude Haiku 4.5 (latest)", "window": 200000, "max_output": 64000, "prices": {"input_uncached": 1000000, "cache_read": 100000, "cache_write": 1250000, "output": 5000000}}
  ]},
  {"name": "openai", "label": "OpenAI", "key_page": "https://platform.openai.com/api-keys", "models": [
-  {"id": "gpt-6-luna-healthcare", "label": "GPT-6 Luna Healthcare", "window": 1050000, "max_output": 128000, "prices": {"input_uncached": 100000, "cache_read": 10000, "cache_write": 125000, "output": 500000}},
-  {"id": "gpt-6.1-terra-healthcare", "label": "GPT-6.1 Terra Healthcare", "window": 1050000, "max_output": 128000, "prices": {"input_uncached": 1000000, "cache_read": 50000, "cache_write": 1250000, "output": 5000000}},
   {"id": "gpt-6.3-astra", "label": "GPT-6.3 Astra", "window": 1050000, "max_output": 128000, "prices": {"input_uncached": 8000000, "cache_read": 400000, "cache_write": 10000000, "output": 40000000}},
-  {"id": "gpt-6.3-astra-healthcare", "label": "GPT-6.3 Astra Healthcare", "window": 1050000, "max_output": 128000, "prices": {"input_uncached": 8000000, "cache_read": 400000, "cache_write": 10000000, "output": 40000000}},
-  {"id": "gpt-6-astra-healthcare", "label": "GPT-6 Astra Healthcare", "window": 1050000, "max_output": 128000, "prices": {"input_uncached": 10000000, "cache_read": 1000000, "cache_write": 10000000, "output": 50000000}},
-  {"id": "gpt-6.1-sol-healthcare", "label": "GPT-6.1 Sol Healthcare", "window": 1050000, "max_output": 128000, "prices": {"input_uncached": 2000000, "cache_read": 100000, "cache_write": 2000000, "output": 10000000}},
-  {"id": "gpt-6.2-astra-healthcare", "label": "GPT-6.2 Astra Healthcare", "window": 1050000, "max_output": 128000, "prices": {"input_uncached": 8000000, "cache_read": 400000, "cache_write": 10000000, "output": 40000000}},
-  {"id": "gpt-6.2-sol-healthcare", "label": "GPT-6.2 Sol Healthcare", "window": 1050000, "max_output": 128000, "prices": {"input_uncached": 2000000, "cache_read": 100000, "cache_write": 2500000, "output": 10000000}},
   {"id": "gpt-6.2-astra", "label": "GPT-6.2 Astra", "window": 1050000, "max_output": 128000, "prices": {"input_uncached": 8000000, "cache_read": 400000, "cache_write": 10000000, "output": 40000000}},
   {"id": "gpt-6.2-sol", "label": "GPT-6.2 Sol", "window": 1050000, "max_output": 128000, "prices": {"input_uncached": 2000000, "cache_read": 100000, "cache_write": 2500000, "output": 10000000}},
   {"id": "gpt-6.1-terra", "label": "GPT-6.1 Terra", "window": 1050000, "max_output": 128000, "prices": {"input_uncached": 1000000, "cache_read": 50000, "cache_write": 1250000, "output": 5000000}},

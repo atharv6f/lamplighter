@@ -87,8 +87,19 @@ def test_each_app_is_listed_with_its_state_and_what_cannot_be_used(
     ollama, lm_studio = found.apps
     assert (ollama.app, ollama.state) == ("ollama", "ready")
     assert ollama.models == (
-        AppModel(name="made-up:31b", label="Made Up 31B", size_bytes=20_000),
-        AppModel(name="talker", label="Talker", size_bytes=20_000, unfit="no_tools"),
+        AppModel(
+            name="made-up:31b",
+            label="Made Up 31B",
+            size_bytes=20_000,
+            can_delete=False,
+        ),
+        AppModel(
+            name="talker",
+            label="Talker",
+            size_bytes=20_000,
+            unfit="no_tools",
+            can_delete=False,
+        ),
     )
     assert (lm_studio.app, lm_studio.state, lm_studio.models) == (
         "lm_studio",

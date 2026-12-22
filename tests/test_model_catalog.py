@@ -99,6 +99,7 @@ def test_a_price_for_longer_prompts_counts_only_when_a_prompt_can_be_so_long(
         {"id": "made-up-9:free"},
         {"id": "~made-up"},
         {"id": "made-up-latest"},
+        {"id": "made-up-9-healthcare"},
     ],
 )
 def test_a_model_no_chat_could_use_is_left_out(more: dict[str, Any]) -> None:

@@ -3441,6 +3441,9 @@ class AppModel:
     # Its name in the settings, once it has been used.
     model: str | None = None
 
+    # Whether it is a file Lamplighter downloaded, which `model.delete_file` deletes.
+    can_delete: bool
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ModelProvider:

@@ -202,15 +202,20 @@ class ModelDownloads:
         self._tell()
         return True
 
+    def holds(self, name: str) -> bool:
+        """Say whether a model is here, in the folder of what was downloaded."""
+        path = Path(name)
+        inside = path.is_relative_to(self._parts.folder) and ".." not in path.parts
+        return inside and is_first(path) and path.is_file()
+
     def delete(self, name: str) -> bool:
         """Delete a model that is here, and say if there was one.
 
         Only a model in this folder is deleted, never one another app keeps.
         """
-        path = Path(name)
-        inside = path.is_relative_to(self._parts.folder) and ".." not in path.parts
-        if not inside or not is_first(path) or not path.is_file():
+        if not self.holds(name):
             return False
+        path = Path(name)
         for part in parts_of(path):
             part.unlink(missing_ok=True)
         self._tidy(path)

@@ -4476,6 +4476,11 @@
      "model",
      "string?",
      "Its name in the settings, once it has been used."
+    ],
+    [
+     "can_delete",
+     "bool",
+     "Whether it is a file Lamplighter downloaded, which `model.delete_file` deletes."
     ]
    ]
   },

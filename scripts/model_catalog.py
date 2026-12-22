@@ -11,6 +11,7 @@ A model is left out when no chat could use it, or not as well as its twin:
 - its provider has marked it as going away;
 - it has no price, since the service could not count what it costs;
 - its name is another model's with a date at its end;
+- it is for health care, which its provider opens to few accounts;
 - its name moves on to a newer model by itself, which the settings refuse;
 - it is one of OpenRouter's free ones, whose companies keep what they are
   sent, which this product refuses.
@@ -77,7 +78,7 @@ def usable(model: Table) -> bool:
         and {"input", "output"} <= cost.keys()
         and 0 < model["limit"]["output"] < model["limit"]["context"]
         and not model["id"].startswith("~")
-        and not model["id"].endswith(("-latest", ":free"))
+        and not model["id"].endswith(("-latest", ":free", "-healthcare"))
     )
 
 

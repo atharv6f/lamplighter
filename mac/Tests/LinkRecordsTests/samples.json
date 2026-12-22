@@ -194,6 +194,7 @@
   "what": "made-up text"
  },
  "AppModel": {
+  "can_delete": true,
   "label": "made-up text",
   "model": "made-up text",
   "name": "made-up text",
@@ -204,6 +205,7 @@
   "app": "lamplighter",
   "models": [
    {
+    "can_delete": true,
     "label": "made-up text",
     "model": "made-up text",
     "name": "made-up text",
@@ -4241,6 +4243,7 @@
     "app": "lamplighter",
     "models": [
      {
+      "can_delete": true,
       "label": "made-up text",
       "name": "made-up text"
      }

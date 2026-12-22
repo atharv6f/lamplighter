@@ -4831,13 +4831,17 @@ public struct AppModel: Codable, Sendable, Equatable {
     /// Its name in the settings, once it has been used.
     public let model: String?
 
+    /// Whether it is a file Lamplighter downloaded, which `model.delete_file` deletes.
+    public let canDelete: Bool
+
     /// Makes the record from its fields.
-    public init(name: String, label: String, sizeBytes: Int? = nil, unfit: UnfitReason? = nil, model: String? = nil) {
+    public init(name: String, label: String, sizeBytes: Int? = nil, unfit: UnfitReason? = nil, model: String? = nil, canDelete: Bool) {
         self.name = name
         self.label = label
         self.sizeBytes = sizeBytes
         self.unfit = unfit
         self.model = model
+        self.canDelete = canDelete
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -4846,6 +4850,7 @@ public struct AppModel: Codable, Sendable, Equatable {
         case sizeBytes = "size_bytes"
         case unfit
         case model
+        case canDelete = "can_delete"
     }
 }
 

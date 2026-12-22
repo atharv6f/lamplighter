@@ -91,6 +91,12 @@ def downloads(link: VersionLink) -> ModelDownloadsReturns:
     return found
 
 
+def on_apps(link: VersionLink) -> ModelOnAppsReturns:
+    found = asyncio.run(model_on_apps(link.context, ModelOnAppsParams()))
+    assert isinstance(found, ModelOnAppsReturns)
+    return found
+
+
 def test_a_search_offers_models_with_why_one_cannot_be_used(tmp_path: Path) -> None:
     more = {
         "a/31b-big": Repo({"big.gguf": weights(601)}),
@@ -179,8 +185,7 @@ def test_a_model_on_its_way_can_be_chosen_before_it_is_here(tmp_path: Path) -> N
     assert shown.model == "made-up-31b"
     assert downloads(link).rev != before
     # The list of what is here leaves it to the list of downloads.
-    apps = asyncio.run(model_on_apps(link.context, ModelOnAppsParams()))
-    assert isinstance(apps, ModelOnAppsReturns) and apps.apps == ()
+    assert on_apps(link).apps == ()
 
 
 @pytest.mark.parametrize(
@@ -261,6 +266,17 @@ def test_a_failed_download_says_why_in_the_contract_s_words(
     [shown] = downloads(link).downloads
     assert (shown.state, shown.problem) == ("failed", problem)
     assert (shown.size_bytes, shown.done_bytes) == (500, 20)
+
+
+def test_only_a_model_downloaded_here_is_listed_as_one_to_delete(
+    tmp_path: Path,
+) -> None:
+    link = link_on(tmp_path, site())
+    # The file is not there, as one another app keeps is not in the folder.
+    assert not on_apps(link).apps[0].models[0].can_delete
+    path(tmp_path).parent.mkdir(parents=True)
+    path(tmp_path).write_bytes(b"made up")
+    assert on_apps(link).apps[0].models[0].can_delete
 
 
 def test_a_downloaded_model_is_deleted_once(tmp_path: Path) -> None:
