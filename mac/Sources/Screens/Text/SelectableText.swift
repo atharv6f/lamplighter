@@ -121,7 +121,6 @@ struct SelectableText: NSViewRepresentable {
     func updateNSView(_ view: SelectableTextView, context: Context) {
         let ground = context.environment.ground
         view.webPageOpener = context.environment.webPageOpener
-        view.inPrivateChat = context.environment.inPrivateChat
         view.linkTextAttributes = LinkLook.appKitAttributes(on: ground)
         let drawn = shown.drawn.atTextScale(context.environment.textScale)
         // Setting the same text again would drop the owner's selection.
@@ -163,8 +162,6 @@ final class SelectableTextView: NSTextView {
 
     /// What opens a reply's link, or nil where nothing may.
     var webPageOpener: WebPageOpener?
-    /// Whether the text is in a private chat, whose links open nothing.
-    var inPrivateChat = false
 
     /// VoiceOver's list of the headings in the text.
     private lazy var headingRotor = HeadingRotor(view: self)
