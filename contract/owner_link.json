@@ -1732,6 +1732,11 @@
      "Tokens sent, cached or not."
     ],
     [
+     "tokens_cached",
+     "int?",
+     "Of those, read from the model's cache of an earlier call. Null from a service that does not say."
+    ],
+    [
      "tokens_out",
      "int",
      "Tokens received."
@@ -2160,6 +2165,11 @@
      "target",
      "MarkedText?",
      "What it touched."
+    ],
+    [
+     "asked_for",
+     "MarkedText?",
+     "What the call asked for, when `target` does not say it: a command, or the words searched for. Its first 200 characters, as the model wrote them. Null when nothing more can be said."
     ],
     [
      "size",

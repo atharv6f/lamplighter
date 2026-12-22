@@ -1,12 +1,14 @@
 """The fold's cases for a step: one tool call, from its question to its result."""
 
+import tomllib
 from collections.abc import Sequence
+from pathlib import Path
 
 import pytest
 
 from lamplighter.core.event_types import SCREEN_RESULT, TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
-from lamplighter.core.link.project_step import REFUSED_BY_ITS_TOOL
+from lamplighter.core.link.project_step import LABELS, REFUSED_BY_ITS_TOOL
 from lamplighter.ports import Event, ToolCallPart
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import (
@@ -110,6 +112,18 @@ def test_a_tool_with_no_fixed_name_is_named_as_used() -> None:
     assert _step(fold(state, _intent(log, call))).label == "used_tool"
 
 
+def test_each_named_tool_of_an_account_is_one_its_connector_file_offers() -> None:
+    # The names are joined from the files the owner sets an account up with,
+    # so a tool renamed there would lose its words without a sound.
+    offered = {
+        f"{path.stem}__{row['name']}"
+        for path in Path("examples/connectors").glob("*.toml")
+        for row in tomllib.loads(path.read_text())["tool"]
+    }
+    named = {tool for tool in LABELS if "__" in tool}
+    assert named and named <= offered
+
+
 def test_a_change_counts_once_and_names_its_target_as_the_models() -> None:
     log = Log()
     state, _ = _replied(log, EDIT)
@@ -136,6 +150,59 @@ def test_a_command_is_named_as_run_and_its_work_folder_is_no_target() -> None:
     state, _ = _replied(log, shell)
     step = _step(fold(state, _intent(log, shell, target=".")))
     assert (step.tool, step.label, step.target) == ("shell", "ran_command", None)
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "asked_for"),
+    [
+        ("shell", {"command": "ls notes"}, "ls notes"),
+        ("read_only_shell", {"command": "ls"}, "ls"),
+        ("search_files", {"pattern": "unpaid", "path": "work"}, "unpaid"),
+        ("recall", {"query": "coffee"}, "coffee"),
+        ("web_search", {"query": "ferry times"}, "ferry times"),
+        ("research_web", {"task": "Compare ferries"}, "Compare ferries"),
+        ("search_chats", {"words": "ferry"}, "ferry"),
+        # Its target says it already.
+        ("read_file", {"path": "notes.txt"}, None),
+        # A call the argument check refused may hold anything.
+        ("shell", {"command": 3}, None),
+        ("shell", {}, None),
+        ("browser_press", {"element": "Submit"}, "Submit"),
+        ("shell", None, None),
+        ("gmail__search_threads", {"query": "from:sam"}, "from:sam"),
+        ("gmail__create_draft", {"to": ["a@b.example"], "subject": "Hi"}, "Hi"),
+        ("calendar__add_event", {"summary": "Dinner"}, "Dinner"),
+        ("notion__search", {"query": "plans"}, "plans"),
+        ("slack__search", {"query": "lunch"}, "lunch"),
+    ],
+)
+def test_a_step_says_what_its_call_asked_for(
+    tool: str, arguments: JsonObject | None, asked_for: str | None
+) -> None:
+    log = Log()
+    # The second call of its reply, so its own arguments are read.
+    call = ToolCallPart(id="call-4", name=tool, arguments=arguments)
+    state, _ = _replied(log, READ, call)
+    found = _step(fold(state, _intent(log, call))).asked_for
+    assert (None if found is None else (found.text, found.source, found.cut)) == (
+        None if asked_for is None else (asked_for, "model", False)
+    )
+
+
+def test_a_long_command_is_cut_in_its_step() -> None:
+    log = Log()
+    call = ToolCallPart(id="call-4", name="shell", arguments={"command": "x" * 201})
+    state, _ = _replied(log, call)
+    found = _step(fold(state, _intent(log, call))).asked_for
+    assert found is not None and (found.text, found.cut) == ("x" * 200, True)
+
+
+def test_a_step_that_was_asked_about_says_what_its_call_asked_for() -> None:
+    log = Log()
+    call = ToolCallPart(id="call-4", name="shell", arguments={"command": "rm notes"})
+    state, seq = _replied(log, call)
+    step = _step(fold(state, log.question(seq, call_id=call.id)))
+    assert step.asked_for is not None and step.asked_for.text == "rm notes"
 
 
 def test_an_intent_saved_again_after_a_restart_counts_its_change_once() -> None:

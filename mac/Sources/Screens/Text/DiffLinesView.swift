@@ -10,11 +10,21 @@ import SwiftUI
 
 /// A change, line by line.
 struct DiffLinesView: View {
-    let change: MarkedText
+    private let lines: [DiffLine]
+
+    /// A change in the form `git diff` writes.
+    init(change: MarkedText) {
+        self.init(lines: diffLines(of: change))
+    }
+
+    /// Lines already told apart, such as an edit's.
+    init(lines: [DiffLine]) {
+        self.lines = lines
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(diffLines(of: change).enumerated()), id: \.offset) { _, line in
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                 ChangeLine(kind(line.kind)) {
                     Text(RecordTextView.drawn(line.pieces))
                         .fixedSize(horizontal: false, vertical: true)

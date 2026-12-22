@@ -38,11 +38,12 @@ private struct FixtureNotAChat: Error {}
     #expect(state.note == nil)
     #expect(
         state.rows.map(\.id) == [
-            "message:itm_made_up_1", "reply:itm_made_up_5", "run:run_made_up_1",
+            "message:itm_made_up_1", "work:itm_made_up_2", "reply:itm_made_up_5",
+            "run:run_made_up_1",
         ])
     guard case .runLine(let line) = state.rows.last else { return }
     #expect(line.result == nil)
-    #expect(line.changed == "9 files edited")
+    #expect(line.changed.map(\.words) == ["9 files edited"])
     #expect(state.composer.prompt == "Reply to Lamplighter")
     #expect(state.composer.stops == nil)
 }
@@ -50,22 +51,64 @@ private struct FixtureNotAChat: Error {}
 @MainActor @Test func chatWorkingListsItsStepsAndStopsItsRun() throws {
     let state = try chat("ChatWorking")
     #expect(state.note == "Working, step 3")
-    guard case .stepsAtWork(_, let steps) = state.rows.last else {
-        Issue.record("no steps at work")
+    guard case .working = state.rows.last, case .work(let work) = state.rows.dropLast().last else {
+        Issue.record("no steps above a line at work")
         return
     }
-    #expect(steps.done.map(\.lead) == [.words("Searched"), .words("Read 12 files")])
-    #expect(steps.done.first?.tail == ": 12 files")
-    #expect(steps.now?.lead == .words("Editing"))
+    #expect(
+        work.groups.map(\.line.lead) == [
+            .words("Searched"), .words("Read 12 files"), .words("Editing"),
+        ])
+    #expect(work.groups.map(\.line.atWork) == [false, false, true])
+    #expect(work.folded == 0)
     #expect(state.composer.prompt == "Add to this while it works")
     #expect(state.composer.stops == RunId(rawValue: "run_made_up_2"))
 }
 
+@MainActor @Test func aRunInTheOwnersAccountsReadsAsPlainSteps() throws {
+    let atWork = try chat("ChatWorking.accounts")
+    guard case .work(let work) = atWork.rows.dropLast().last else {
+        Issue.record("no steps above a line at work")
+        return
+    }
+    #expect(
+        work.groups.map(\.line.lead) == [
+            .words("Searched Gmail for"), .words("Read 2 emails"), .words("Checked Calendar"),
+            .words("Saving a draft:"),
+        ])
+    #expect(
+        work.groups.map(\.thought?.words) == [
+            "Thought for 4 s", "Thought for 2 s", "Thought for 3 s", "Thought for 5 s",
+        ])
+    let ended = try chat("Chat.accounts")
+    guard case .runLine(let line) = ended.rows.last, case .work(let done) = ended.rows[1] else {
+        Issue.record("no steps, or no line for the run")
+        return
+    }
+    #expect(done.summary.completed == "Completed 3 steps")
+    #expect(
+        done.groups.map(\.thought?.words)
+            == ["Thought for 4 s", "Thought for 5 s", "Thought for 5 s"])
+    #expect(
+        done.summary.parts.map(\.words) == ["Checked Calendar", "Added 1 event", "Saved 1 draft"])
+    #expect(line.changed.map(\.words) == ["1 event added", "1 draft saved"])
+}
+
+@MainActor @Test func aHeldRunSaysWhatItWaitsForAndNeverThatItWorks() throws {
+    let state = try chat("ChatWorking.held")
+    #expect(state.note == "On hold")
+    guard case .working(let working) = state.rows.last else {
+        Issue.record("no line for the run")
+        return
+    }
+    #expect(working.held?.lead == .words("Fetch a web page"))
+    #expect(working.held?.target?.text == "made-up.example/ferries")
+}
+
 @MainActor @Test func chatWaitingSaysTheJobItWaitsBehind() throws {
     let state = try chat("ChatWaiting")
-    #expect(state.note == "Waiting its turn")
-    // An ordinary chat, by day, as the canvas draws it.
-    #expect(!state.night)
+    #expect(state.note == "Waiting")
+    #expect(!state.isPrivate)
     guard case .message(let message) = state.rows.last else {
         Issue.record("no waiting message")
         return
@@ -99,17 +142,37 @@ private struct FixtureNotAChat: Error {}
     #expect(first.count == 3)
     #expect(more == 6)
     #expect(undone == nil)
-    guard case .listed(let steps) = details.steps else {
-        Issue.record("no steps")
+    #expect(first.map(\.kind) == [.edit, .edit, .edit])
+    #expect(details.figures.map(\.name) == ["Duration", "Cache hit rate"])
+    #expect(details.figures.map(\.value) == ["41 s", "71%"])
+    #expect(details.sources?.more == 9)
+    guard case .shown(let rows) = details.timeline else {
+        Issue.record("no timeline")
         return
     }
     #expect(
-        steps.map(\.what) == [
-            .words("Searched files"), .words("Read 12 files"), .words("Made 9 edits"),
-            .words("Wrote the reply"),
+        rows.map(\.name) == [
+            .words("Thinking"), .words("Searched files"), .words("Thinking"),
+            .words("Read 12 files"), .words("Thinking"), .words("Made 9 edits"),
+            .words("Response"),
         ])
+}
+
+@MainActor @Test func theDetailsOfAnEverydayRunNameItsEventAndItsDraft() throws {
+    guard case .details(let details) = try panel("ChatDetails.accounts") else {
+        Issue.record("no details")
+        return
+    }
     #expect(
-        details.facts.map(\.name) == ["Model", "Mode", "Took", "Cost", "Left this Mac", "Version"])
+        details.figures.map { $0.value.text + " " + $0.name.text }
+            == ["16 s Duration", "$0.02 Cost", "94% Cache hit rate"])
+    guard case .shown(let first, _, _) = details.changes else {
+        Issue.record("no changes")
+        return
+    }
+    #expect(first.map(\.line.lead) == [.words("Added to Calendar:"), .words("Saved a draft:")])
+    #expect(first.map(\.kind) == [.calendar, .mail])
+    #expect(details.tracePort == 6006)
 }
 
 @MainActor @Test func chatStepShowsTheCallAndItsResultAsSaved() throws {
@@ -164,20 +227,24 @@ private struct FixtureNotAChat: Error {}
     }
     #expect(notice.ending == .stopped(RunId(rawValue: "run_made_up_9"), undo: 14))
     guard case .runLine(let line) = state.rows.last else { return }
-    #expect(line.result?.words == "Stopped")
-    #expect(line.changed == "14 changes")
+    #expect(line.result == nil)
+    #expect(line.changed.map(\.words) == ["14 changes"])
 }
 
 @MainActor @Test func chatFailedSaysWhatDidNotHappenAndTheFirstEvidence() throws {
     let state = try chat("ChatFailed")
-    guard case .runLine(let line) = state.rows.dropLast().last else {
+    guard case .runLine(let line) = state.rows.last else {
         Issue.record("no run line")
         return
     }
     #expect(line.result?.words == "Change failed")
-    #expect(line.changed == "6 of 40 edits did not happen")
-    guard case .notice(let evidence) = state.rows.last else { return }
-    #expect(evidence.text.text.hasPrefix("The reply above is the model's own account."))
+    #expect(line.changed.map(\.words) == ["6 of 40 edits didn't happen"])
+    #expect(line.changed.map(\.mark) == [.notDone])
+    guard case .evidence(let evidence)? = line.note else {
+        Issue.record("no reason under the line")
+        return
+    }
+    #expect(evidence.text.hasPrefix("The reply above is the model's own account."))
 }
 
 @MainActor @Test func chatCapOffersToCarryOnAtTheCap() throws {
@@ -189,7 +256,7 @@ private struct FixtureNotAChat: Error {}
     #expect(notice.ending == .capReached(RunId(rawValue: "run_made_up_6")))
     guard case .runLine(let line) = state.rows.last else { return }
     #expect(line.result?.words == "Limit reached")
-    #expect(line.changed == nil)
+    #expect(line.changed == [])
 }
 
 @MainActor @Test func chatResumedSaysWhereItCarriedOnAndMarksTheRepeat() throws {
@@ -202,23 +269,28 @@ private struct FixtureNotAChat: Error {}
     #expect(repeated)
 }
 
-@MainActor @Test func chatPrivateIsDarkAndSaysWhatItLeftInTheWorkFolder() throws {
+@MainActor @Test func chatPrivateSaysItIsPrivateAndEndsWithTheRunsLine() throws {
     let state = try chat("ChatPrivate")
-    #expect(state.night)
-    #expect(state.note == "Private. Only the model on this Mac, and nothing leaves it.")
-    guard case .privateWrote = state.rows.last else {
-        Issue.record("no line on the file it wrote")
+    #expect(state.isPrivate)
+    #expect(state.note == "Private")
+    guard case .runLine(let line) = state.rows.last else {
+        Issue.record("a row stands under the run's line")
         return
     }
+    #expect(line.changed.map(\.words) == ["1 file written"])
 }
 
-@MainActor @Test func chatSkillNamesTheSkillAndTheCommandAutoLetGo() throws {
+@MainActor @Test func chatSkillNamesTheSkillAndTheCommandItRan() throws {
     let state = try chat("ChatSkill")
-    let asked = state.rows.contains { row in
-        if case .asked = row { return true }
-        return false
+    let lines = state.rows.flatMap { row in
+        if case .work(let work) = row { return work.groups.map(\.line) }
+        return []
     }
-    #expect(asked)
+    #expect(lines.last?.lead == .words("Ran"))
+    #expect(lines.last?.target?.text == "python3 name_invoices.py work/invoices/2026")
+    // Nobody was asked, so the line claims no answer. The rule that let it
+    // go ahead is said in the step in full.
+    #expect(lines.last?.aside == nil)
     guard case .runLine(let line) = state.rows.last else { return }
     #expect(line.skills == [SkillName(rawValue: "invoice-names")])
 }
@@ -228,7 +300,7 @@ private struct FixtureNotAChat: Error {}
     guard case .runLine(let line) = state.rows.last else { return }
     #expect(line.result?.look == .doubt)
     #expect(line.result?.words == "Nothing was changed")
-    #expect(line.changed == nil)
+    #expect(line.changed == [])
 }
 
 @MainActor @Test func aSearchHitOpensTheStretchAroundItWithTheNewestLeftOut() throws {
@@ -247,7 +319,8 @@ private struct FixtureNotAChat: Error {}
     #expect(
         state.rows.map(\.id) == [
             "message:itm_made_up_o0", "reply:itm_made_up_o0r", "run:run_made_up_00",
-            "message:itm_made_up_o1", "reply:itm_made_up_o3", "run:run_made_up_0",
+            "message:itm_made_up_o1", "work:itm_made_up_o2", "reply:itm_made_up_o3",
+            "run:run_made_up_0",
         ])
     #expect(state.stretch?.found == "message:itm_made_up_o1")
 }
