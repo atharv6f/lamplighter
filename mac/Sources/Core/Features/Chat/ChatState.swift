@@ -49,8 +49,8 @@ public struct ChatState: Sendable, Equatable {
 /// A stretch of a chat read around one of its items, as a search hit opens
 /// it. The stream adds nothing to it: live items go to the newest stretch.
 public struct ChatStretch: Sendable, Equatable {
-    /// The row that shows the item found, to bring into view; for a step,
-    /// the line under its run. Nil when no row shows it.
+    /// The row that shows the item found, to bring into view. Nil when no
+    /// row shows it.
     public let found: String?
 }
 
@@ -138,20 +138,8 @@ public struct ChatInputs: Sendable, Equatable {
         session: session.id, title: chatName(session),
         note: headNote(session, store: store, items: store.timelines[session.id]?.items ?? []),
         isPrivate: session.private, rows: rows, earlier: false, composer: composer(session))
-    state.stretch = ChatStretch(found: foundRow(item, items: page.items, rows: rows))
+    state.stretch = ChatStretch(found: rows.first { $0.shows(item) }?.id)
     return .shown(state)
-}
-
-/// The id of the row that shows the item: the item's own row, or for a
-/// step, which is never a row of its own, the line under its run.
-private func foundRow(_ item: ItemId, items: [Item], rows: [ChatRow]) -> String? {
-    if let row = rows.first(where: { $0.shows(item) }) { return row.id }
-    guard case .step(let step) = items.first(where: { $0.idText == item.rawValue }) else {
-        return nil
-    }
-    return rows.first { row in
-        if case .runLine(let line) = row { line.run == step.run } else { false }
-    }?.id
 }
 
 /// The one note beside the title, the first that holds: the run at work,

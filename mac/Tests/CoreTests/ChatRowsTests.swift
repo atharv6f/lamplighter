@@ -161,7 +161,7 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     #expect(lines.map { $0.reply?.id.rawValue } == ["y1", "y3", nil])
 }
 
-@MainActor @Test func aRunAtWorkListsItsModelCallsAndTheOneAtWork() throws {
+@MainActor @Test func aRunAtWorkListsItsStepsAndTheOneAtWork() throws {
     let store = try chatStore(
         session: sessionJSON(state: "working"),
         items: [
@@ -178,14 +178,13 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
                 fields: #""state": "working", "differs": false, "changes": 0, "can_undo": false"#)
         ])
     let rows = shownRows(store)
-    #expect(rows.map(\.id) == ["message:m1", "steps:r1"])
-    guard case .stepsAtWork(_, let steps) = rows.last else {
-        Issue.record("no steps at work")
-        return
-    }
-    #expect(steps.done.map(\.lead) == [.words("Searched"), .words("Read 2 files")])
-    #expect(steps.done.first?.tail == ": 12 files")
-    #expect(steps.now?.lead == .words("Editing"))
+    #expect(rows.map(\.id) == ["message:m1", "work:t1", "working:r1"])
+    guard case .work(let work) = rows[1] else { return }
+    #expect(work.folded == 0)
+    #expect(
+        work.groups.map(\.line.lead) == [
+            .words("Searched"), .words("Read 2 files"), .words("Editing"),
+        ])
 }
 
 @MainActor @Test func aMessageIsDrawnAtItsMomentFromItsRecord() throws {
@@ -314,21 +313,64 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
             replyJSON("y1"),
         ], runs: [wrote])
     let rows = shownRows(store)
-    #expect(rows.map(\.id) == ["message:m1", "reply:y1", "run:r1", "private:r1"])
+    #expect(rows.map(\.id) == ["message:m1", "work:t1", "reply:y1", "run:r1", "private:r1"])
     #expect(runLineOf(rows)?.changed == "1 file written")
 }
 
-@MainActor @Test func aCommandAutoLetGoAheadIsOneAskedRow() throws {
+@MainActor @Test func whatTheOwnerReadsStandsBetweenTheStepsAroundIt() throws {
+    let store = try chatStore(
+        session: sessionJSON(state: "working"),
+        items: [
+            messageJSON("m1", "Rename the made-up files"),
+            stepJSON("t1", step: 1, label: "read_file"),
+            stepJSON("t2", step: 1, label: "read_file"),
+            messageJSON("m2", "Only the ones for May"),
+            stepJSON("t3", step: 2, label: "read_file"),
+        ], runs: [runJSON(fields: atWork)])
+    let rows = shownRows(store)
+    #expect(
+        rows.map(\.id) == ["message:m1", "work:t1", "message:m2", "work:t3", "working:r1"])
+}
+
+@MainActor @Test func theStepsOfTwoRunsAreTwoRows() throws {
+    let store = try chatStore(
+        session: sessionJSON(run: "r2"),
+        items: [
+            stepJSON("t1", step: 1, label: "read_file"),
+            stepJSON("t2", step: 1, label: "read_file", run: "r2"),
+        ],
+        // The first run's record is not held, so no line stands between.
+        runs: [runJSON("r2", fields: endedDone)])
+    #expect(shownRows(store).map(\.id) == ["work:t1", "work:t2", "run:r2"])
+}
+
+@MainActor @Test func aQuestionThatEndedIsSaidOnItsStepsLine() throws {
     let store = try chatStore(
         session: sessionJSON(),
         items: [
-            messageJSON("m1", "Rename the made-up files"),
-            stepJSON("t1", step: 1, label: "ran_command", actionClass: "compensable"),
-            replyJSON("y1"),
+            messageJSON("m1", "Read a made-up file"),
+            stepJSON("t1", step: 1, label: "read_file"), endedQuestion, replyJSON("y1"),
         ], runs: [runJSON(fields: endedDone)])
     let rows = shownRows(store)
-    #expect(rows.map(\.id) == ["message:m1", "asked:t1", "reply:y1", "run:r1"])
+    #expect(rows.map(\.id) == ["message:m1", "work:t1", "reply:y1", "run:r1"])
+    guard case .work(let work) = rows[1] else { return }
+    #expect(work.groups.map(\.line.aside) == ["you said yes"])
 }
+
+/// A question put for the step `t1`, to which the owner said yes.
+private let endedQuestion = #"""
+    {"kind": "question", "id": "q1", "session": "s1", "run": "r1", "step": "t1",
+     "at": "2026-12-09T22:15:10Z", "expires_at": "2026-12-09T22:45:10Z", "level": "press",
+     "accepts": [], "summary": {"text": "made_up_tool asks for your yes.\n  path: a.txt",
+     "source": "harness", "unseen": [{"start": 31, "end": 32, "name": "LINE FEED"}],
+     "cut": false}, "tool": "made_up_tool", "label": "used_tool", "action_class": "read",
+     "arguments": [{"name": "path", "value": \#(madeUpWords("a.txt", source: "model"))}],
+     "can_undo": false, "outward": false, "rule": "made-up",
+     "rule_reason": \#(madeUpWords("made-up rule")), "shown": "made-up", "asked_on": "mac",
+     "ending": "yes"}
+    """#
+
+private let atWork = #""state": "working", "differs": false, "changes": 0, "can_undo": false"#
 
 @MainActor @Test func aReviewsFirstMessageIsHandedOnAndTheOwnersLaterOnesAreNot() throws {
     let review = sessionJSON().replacingOccurrences(
@@ -368,23 +410,12 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
 }
 
 @MainActor @Test func anEndedQuestionsLineHasItsTitleWithoutItsArgumentLines() throws {
-    let question = #"""
-        {"kind": "question", "id": "q1", "session": "s1", "run": "r1", "step": "t1",
-         "at": "2026-12-09T22:15:10Z", "expires_at": "2026-12-09T22:45:10Z", "level": "press",
-         "accepts": [], "summary": {"text": "made_up_tool asks for your yes.\n  path: a.txt",
-         "source": "harness", "unseen": [{"start": 31, "end": 32, "name": "LINE FEED"}],
-         "cut": false}, "tool": "made_up_tool", "label": "used_tool", "action_class": "read",
-         "arguments": [{"name": "path", "value": \#(madeUpWords("a.txt", source: "model"))}],
-         "can_undo": false, "outward": false, "rule": "made-up",
-         "rule_reason": \#(madeUpWords("made-up rule")), "shown": "made-up", "asked_on": "mac",
-         "ending": "yes"}
-        """#
     let store = try chatStore(
-        session: sessionJSON(), items: [messageJSON("m1", "Read a made-up file"), question],
+        session: sessionJSON(), items: [messageJSON("m1", "Read a made-up file"), endedQuestion],
         runs: [runJSON(fields: endedDone)])
     let asked = shownRows(store).compactMap { if case .asked(let row) = $0 { row } else { nil } }
-    #expect(
-        asked.map(\.title) == [.question(.harness(madeUpTitle("made_up_tool asks for your yes.")))])
+    #expect(asked.map(\.title) == [.harness(madeUpTitle("made_up_tool asks for your yes."))])
+    #expect(asked.map(\.how) == ["You said yes."])
 }
 
 private func madeUpTitle(_ text: String) -> MarkedText {
@@ -407,7 +438,7 @@ private func madeUpTitle(_ text: String) -> MarkedText {
         runs: [runJSON(fields: endedDone)])
     let asked = shownRows(store).compactMap { if case .asked(let row) = $0 { row } else { nil } }
     let target = MarkedText(text: "made-up-note.txt", source: .model, unseen: [], cut: false)
-    #expect(asked.map(\.title) == [.question(.asks("Save this file?", target: target))])
+    #expect(asked.map(\.title) == [.asks("Save this file?", target: target)])
 }
 
 @MainActor @Test func aPlainAnswerGetsNoWordOfItsCheck() throws {

@@ -1,8 +1,8 @@
 // One row of a chat: the owner's message with where it is, the reply, the
 // service's notice with what the owner can do about how a run ended, the
-// quiet line under a run, the steps of a run at work, a line across the
-// chat, and the one-line rows of what was allowed or asked. An item another
-// area draws goes to that area's part.
+// quiet line under a run, a run's steps, the line of a run at work, a line
+// across the chat, and a question that ended. An item another area draws
+// goes to that area's part.
 
 import AppKit
 import Core
@@ -31,8 +31,11 @@ struct ChatRowView: View {
             NoticeRowView(notice: notice, session: session, chat: chat, context: context)
         case .runLine(let line):
             RunLineView(line: line, session: session, forms: chat.replyForms, context: context)
-        case .stepsAtWork(_, let steps):
-            StepsAtWorkView(steps: steps, context: context)
+        case .work(let work):
+            WorkRowView(work: work, session: session, context: context)
+        case .working(let working):
+            // Close to the steps it goes on from.
+            WorkingView(working: working, context: context).padding(.top, -Space.inCard)
         case .divider(_, let words):
             ChatDivider {
                 MarkedTextView(
@@ -307,62 +310,6 @@ private struct ReplyCopy: View {
     }
 }
 
-/// The steps of a run at work: the model calls done, quiet, and the one at
-/// work with its halo.
-private struct StepsAtWorkView: View {
-    let steps: StepsAtWork
-    let context: ScreenContext
-    @Environment(\.ground) private var ground
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.related) {
-            ForEach(steps.done.indices, id: \.self) { index in
-                HStack(spacing: Space.blocks) {
-                    Dot(.idle, size: .size6)
-                    StepLineView(line: steps.done[index], role: TextRole.chatStepDone.on(ground))
-                }
-            }
-            if let now = steps.now {
-                HStack(spacing: Space.blocks) {
-                    Circle()
-                        .fill(ground == .night ? Palette.ntext : Palette.ink)
-                        .frame(width: 6, height: 6)
-                        .background { Circle().fill(Palette.nowHalo).frame(width: 14, height: 14) }
-                        .accessibilityHidden(true)
-                    StepLineView(line: now, role: TextRole.chatStepNow.on(ground))
-                }
-            }
-            if let working = steps.working {
-                WorkingView(working: working, context: context)
-            }
-        }
-    }
-}
-
-/// One line of a list of steps: its words, what it touched, and what came
-/// of it.
-struct StepLineView: View {
-    let line: StepLine
-    let role: TextRole
-
-    var body: some View {
-        HStack(spacing: 0) {
-            switch line.lead {
-            case .words(let words): Phrase(words, role)
-            case .tool(let tool): RecordTextView(tool, role: role)
-            }
-            if let target = line.target {
-                Phrase(" ", role)
-                MarkedTextView(inRow: target, role: role, outsideLabel: ShellWords.fromOutside)
-            }
-            if let tail = line.tail {
-                Phrase(tail, role)
-            }
-        }
-        .lineLimit(1)
-    }
-}
-
 /// A line across the chat, with the service's or the app's words in the
 /// middle.
 private struct ChatDivider<Content: View>: View {
@@ -385,27 +332,17 @@ private struct ChatDivider<Content: View>: View {
     }
 }
 
-/// One line for what was allowed or asked and is over.
+/// One line for a question that ended.
 private struct AskedRowView: View {
     let asked: AskedRow
     @Environment(\.ground) private var ground
 
     var body: some View {
         AskedLine {
-            switch asked.title {
-            case .step(let line): StepLineView(line: line, role: TextRole.askedTitle.on(ground))
-            case .question(let heading):
-                QuestionHeadingView(
-                    heading: heading, role: TextRole.askedTitle.on(ground), inRow: true)
-            }
+            QuestionHeadingView(
+                heading: asked.title, role: TextRole.askedTitle.on(ground), inRow: true)
         } how: {
-            switch asked.how {
-            case .rule(let reason):
-                MarkedTextView(
-                    inRow: reason, role: TextRole.askedHow.on(ground),
-                    outsideLabel: ShellWords.fromOutside)
-            case .ended(let words): Phrase(words, TextRole.askedHow.on(ground))
-            }
+            Phrase(asked.how, TextRole.askedHow.on(ground))
         }
     }
 }

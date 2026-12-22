@@ -23,10 +23,10 @@ struct MarkedTextView: View {
     /// A reply's body in its forms, once the parser has read them.
     private var formatted: FormattedForms?
 
-    /// How the text is set: as its source says, on a row's line, always
-    /// in the box for outside text, or bare inside a box the page drew.
+    /// How the text is set: as its source says, on a row's line, or
+    /// always in the box for outside text.
     private enum Look {
-        case bySource, inRow, boxed, inBox
+        case bySource, inRow, boxed
     }
 
     /// The text, selectable, in a role. `outsideLabel` names where it came
@@ -58,16 +58,6 @@ struct MarkedTextView: View {
         look = .inRow
     }
 
-    /// The text, selectable, inside the box for outside text that the page
-    /// drew itself around it and its notes, under its own line of where it
-    /// came from, so it is not boxed twice.
-    init(inBox text: MarkedText, role: TextRole) {
-        self.text = text
-        self.role = role
-        outsideLabel = ""
-        look = .inBox
-    }
-
     /// The body of a reply: in the forms the parser read, once they are
     /// in, and plain until then or when the parser left it plain.
     init(reply text: MarkedText, blocks: [TextBlock]?, roles: ReplyRoles, outsideLabel: AppWords) {
@@ -80,7 +70,7 @@ struct MarkedTextView: View {
             Text(Self.rowLine(text, outsideLabel: outsideLabel)).role(role)
         } else if let formatted, text.source == .model {
             FormattedReply(blocks: formatted.blocks, roles: formatted.roles)
-        } else if look == .inBox || (look == .bySource && Self.isOwnersOrAgents(text.source)) {
+        } else if look == .bySource && Self.isOwnersOrAgents(text.source) {
             selectable
         } else {
             OutsideBox(from: outsideLabel) { selectable }
@@ -119,14 +109,6 @@ struct MarkedTextView: View {
     {
         guard !isOwnersOrAgents(source) else { return drawn }
         return AttributedString(outsideLabel.text + ": ") + drawn
-    }
-
-    /// A line over a box of outside text: the label always, then the text
-    /// when there is one, whoever wrote it, since the box's own text says
-    /// nothing of where it came from.
-    static func ledLine(_ text: MarkedText?, label: AppWords) -> AttributedString {
-        guard let text, !text.text.isEmpty else { return AttributedString(label.text) }
-        return AttributedString(label.text + ": ") + RecordTextView.drawn(pieces(of: text))
     }
 }
 

@@ -63,7 +63,7 @@ private struct WorkingLineView: View {
                     WorkingWords.line(working.theme, run: working.run.rawValue, second: seconds)
                         + "…",
                     TextRole.chatStepNow.on(ground))
-                Phrase(WorkingWords.elapsed(seconds: seconds), TextRole.chatStepDone.on(ground))
+                Phrase(WorkingWords.elapsed(seconds: seconds), TextRole.chatStepAside.on(ground))
                     .monospacedDigit()
             }
             .accessibilityElement(children: .combine)

@@ -29,11 +29,12 @@ public enum WorkingTheme: String, Sendable, CaseIterable {
     /// The theme of a step's label, when the label is one the app knows.
     public init?(label: String) {
         switch label {
-        case "searched_files": self = .searching
-        case "read_file": self = .reading
+        case "searched_files", "looked_into": self = .searching
+        case "read_file", "read_output", "loaded_skill": self = .reading
         case "edited_file", "wrote_file": self = .editing
-        case "ran_command": self = .running
-        case "read_web_page": self = .browsing
+        case "ran_command", "ran_tests", "pushed_branch": self = .running
+        case "read_web_page", "read_web_pages": self = .browsing
+        case "reviewed_change": self = .reviewing
         default: return nil
         }
     }

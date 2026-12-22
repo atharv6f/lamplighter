@@ -19,14 +19,19 @@ extension TextRole {
     ]
     /// Lines a reply quotes.
     static let chatReplyQuote = TextRole(.reading, Palette.ink2)
-    /// A step a run at work has finished, in the chat's list as it works.
-    static let chatStepDone = TextRole(.body, Palette.ink3)
+    /// What a step did, in the chat's lines of a run's work.
+    static let chatStep = TextRole(.body, Palette.ink2)
+    /// What the step touched and how it went, after it; what folded steps
+    /// came to; and the time a run has worked.
+    static let chatStepAside = TextRole(.body, Palette.ink3)
+    /// What the owner should know of the steps without opening them.
+    static let chatStepNote = TextRole(.small, Palette.ink3)
     /// A quiet mark over a reply, such as that it may be a repeat.
     static let chatReplyMark = TextRole(.small, Palette.ink3)
     /// A line across a chat in the service's words, such as where a run
     /// carried on.
     static let chatLine = TextRole(.small, Palette.ink3)
-    /// The step a run is at now, in that list.
+    /// The step a run is at now, in those lines.
     static let chatStepNow = TextRole(.body.semibold, Palette.ink)
     /// The sentence that explains a part of a chat's details.
     static let chatDetailText = TextRole(.body, Palette.ink2)

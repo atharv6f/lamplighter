@@ -56,6 +56,11 @@ public struct AppWords: Sendable, Hashable, ExpressibleByStringInterpolation,
         AppWords(text: parts.map(\.text).joined(separator: separator.text))
     }
 
+    /// The words with a small first letter, to follow a comma.
+    public var withSmallStart: AppWords {
+        AppWords(text: text.prefix(1).lowercased() + text.dropFirst())
+    }
+
     /// The words, as `text` gives them.
     public var description: String { text }
 

@@ -46,21 +46,20 @@ extension Notice where Content == Phrase {
 
 /// Text that came from outside: always shown as data, in a dashed box, under
 /// a line that says where it came from.
-public struct OutsideBox<Header: View, Content: View>: View {
-    let header: Header
+public struct OutsideBox<Content: View>: View {
+    let source: AppWords
     let content: Content
 
-    /// The box, under a line the screen draws: where it came from, when that
-    /// is itself record text, set in the role `outsideSource`.
-    public init(@ViewBuilder header: () -> Header, @ViewBuilder content: () -> Content) {
-        self.header = header()
+    /// The box, under the app's words for where its text came from.
+    public init(from source: AppWords, @ViewBuilder content: () -> Content) {
+        self.source = source
         self.content = content()
     }
 
     /// The box.
     public var body: some View {
         VStack(alignment: .leading, spacing: Space.related) {
-            header
+            Phrase(source, .outsideSource)
             content
         }
         .padding(.vertical, Space.blocks)
@@ -70,13 +69,6 @@ public struct OutsideBox<Header: View, Content: View>: View {
         .overlay(
             RoundedRectangle(cornerRadius: Radius.control)
                 .strokeBorder(Palette.soft, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
-    }
-}
-
-extension OutsideBox where Header == Phrase {
-    /// The box, under the app's words for where its text came from.
-    public init(from source: AppWords, @ViewBuilder content: () -> Content) {
-        self.init(header: { Phrase(source, .outsideSource) }, content: content)
     }
 }
 

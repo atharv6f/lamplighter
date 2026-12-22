@@ -23,8 +23,8 @@ private let working = runJSON(
 
 /// The line under the run at work, as the chat's rows hold it.
 @MainActor private func workingLine(_ store: Store) -> WorkingNow? {
-    guard case .stepsAtWork(_, let steps) = shownRows(store).last else { return nil }
-    return steps.working
+    guard case .working(let working) = shownRows(store).last else { return nil }
+    return working
 }
 
 @MainActor @Test func eachWritingSignalReplacesTheSessionsTextAndCall() throws {
@@ -98,15 +98,11 @@ private let working = runJSON(
                 fields: #""state": "asking", "differs": false, "changes": 0, "can_undo": false"#)
         ])
     asking.applySignal(written("Made up"))
-    guard case .stepsAtWork(_, let steps) = shownRows(asking).last else {
-        Issue.record("no steps at work")
-        return
-    }
-    #expect(steps.working == nil)
+    #expect(shownRows(asking).map(\.id) == ["message:m1"])
     let ended = try chatStore(
         session: sessionJSON(), items: [message, replyJSON("a1")],
         runs: [runJSON(fields: endedDone)])
-    #expect(!shownRows(ended).contains { if case .stepsAtWork = $0 { true } else { false } })
+    #expect(shownRows(ended).map(\.id) == ["message:m1", "reply:a1", "run:r1"])
 }
 
 @Test func theThemeIsTheStepsWhenKnownElseTheSessions() {

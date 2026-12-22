@@ -35,14 +35,13 @@ func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
         return step
     }
     guard run.state == .ended else {
-        var atWork = stepsAtWork(steps)
         let replied = input.items.contains { item in
             guard case .reply(let reply) = item else { return false }
             return reply.run == run.id
         }
-        atWork.working = workingNow(
+        let working = workingNow(
             run, session: input.session, steps: steps, replied: replied, writing: input.writing)
-        return rows + [.stepsAtWork(run.id, atWork)]
+        return working.map { rows + [.working($0)] } ?? rows
     }
     let ending = endingChoices(run, session: input.session, leftAlone: input.leftAlone)
     if let at = rows.lastIndex(where: { $0.isNotice(of: run.id, in: input.items) }) {
