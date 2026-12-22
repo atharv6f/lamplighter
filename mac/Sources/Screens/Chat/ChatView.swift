@@ -125,10 +125,6 @@ struct ChatView: View {
                     keptInView = question
                     if let question { proxy.scrollTo(question, anchor: .bottom) }
                 }
-                // Once the owner scrolls, the page stays where they put it.
-                .onScrollPhaseChange { _, phase in
-                    if phase == .interacting { keptInView = nil }
-                }
                 // An older page goes in above the rows the owner was
                 // reading, so the page stays on them rather than jumping to
                 // the new top, which would ask for the next page at once.
@@ -140,8 +136,19 @@ struct ChatView: View {
         }
     }
 
+    /// Brings the foot of the waiting question's card back to the foot of
+    /// the chat each time the talk grows, as the card does while its parts
+    /// are drawn; once the owner scrolls, the page stays where they put it.
+    private func answersKept(_ proxy: ScrollViewProxy) -> TalkWatch {
+        TalkWatch(
+            grew: {
+                if let keptInView { proxy.scrollTo(keptInView, anchor: .bottom) }
+            },
+            scrolledByOwner: { keptInView = nil })
+    }
+
     private func page(_ state: ChatState, proxy: ScrollViewProxy) -> some View {
-        ChatPage {
+        ChatPage(watch: answersKept(proxy)) {
             ChatTitle(name: state.title)
         } note: {
             if let note = state.note {
@@ -173,9 +180,6 @@ struct ChatView: View {
             ForEach(state.rows) { row in
                 ChatRowView(row: row, session: state.session, chat: chat, context: context)
                     .onScreenWhenSent(row, in: sentOnScreen)
-                    .modifier(
-                        AnswersKeptInView(
-                            row: row.id, keptInView: keptInView, proxy: proxy))
             }
         } above: {
             if state.stretch != nil {
@@ -352,24 +356,5 @@ private struct ChatComposerView<Plugged: View>: View {
     private func send() {
         Task { await chat.send() }
         afterSend()
-    }
-}
-
-/// Brings the foot of the waiting question's card to the foot of the chat
-/// again each time the card's height changes, while the page keeps its
-/// answers in view. Every row carries it, so a row's views keep who they
-/// are, and with them the card's own state, when the page stops keeping
-/// it; only the kept row acts.
-private struct AnswersKeptInView: ViewModifier {
-    let row: String
-    let keptInView: String?
-    let proxy: ScrollViewProxy
-
-    func body(content: Content) -> some View {
-        content.onGeometryChange(for: CGFloat.self) {
-            $0.size.height
-        } action: { _ in
-            if row == keptInView { proxy.scrollTo(row, anchor: .bottom) }
-        }
     }
 }
