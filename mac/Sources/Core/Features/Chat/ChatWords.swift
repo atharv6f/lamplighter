@@ -12,6 +12,12 @@ public enum ChatWords {
 
     /// Beside the title while a run works, with its step.
     static func working(step: Int) -> AppWords { "Working, step \(step)" }
+    /// Beside the title while its run is held to keep all work on this Mac.
+    static let onHold: AppWords = "On hold"
+    /// Under the step a held run waits at: why it stands still.
+    public static let onHoldWhy: AppWords = "Can't do this while all work is kept on this Mac"
+    /// Under that, the way to the switch.
+    public static let changeKeepHere: AppWords = "Change"
     /// Beside the title while the chat waits for a worker.
     static let waiting: AppWords = "Waiting"
     /// Beside the title of a private chat.

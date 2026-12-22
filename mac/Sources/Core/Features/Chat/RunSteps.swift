@@ -18,6 +18,9 @@ public struct WorkingNow: Sendable, Equatable {
     /// Whether the session's live text is the reply of this run's newest
     /// call, so it is drawn above the line.
     public let showsText: Bool
+    /// The step it waits at, when it is held to keep all work on this Mac.
+    /// Then nothing works, and no line says that something does.
+    public let held: StepLine?
 }
 
 /// The step items of one model call, in the order they were saved.
@@ -53,7 +56,8 @@ func workingNow(
         } ?? false
     return WorkingNow(
         run: run.id, session: session.id, since: run.startedAt,
-        theme: workingTheme(steps, kind: session.sessionKind), showsText: showsText)
+        theme: workingTheme(steps, kind: session.sessionKind), showsText: showsText,
+        held: session.held.map(heldLine))
 }
 
 /// The kind of work: that of the step at work or the newest step, when the
