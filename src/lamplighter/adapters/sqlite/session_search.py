@@ -46,6 +46,13 @@ _PRIVATE = """(
   )
 )"""
 
+# Whether any run of the session was private.
+_ONCE = """EXISTS (
+  SELECT 1 FROM events AS r
+  WHERE r.session_id = e.session_id AND r.type = '{run}'
+    AND json_extract(r.payload, '$.private') = 1
+)"""
+
 # Each side log's newest `session_named` that has a `name` key, the side
 # log's own rows naming their session in the payload.
 _NAMES = (
@@ -70,7 +77,8 @@ _TEXTS = (
     _SET
     + """
 SELECT e.session_id, e.event_id, e.at, json_extract(e.payload, '$.text'), e.type,
-  json_extract(e.payload, '$.outside'), json_extract(e.payload, '$.kind'), {private}
+  json_extract(e.payload, '$.outside'), json_extract(e.payload, '$.kind'), {private},
+  {once}
 FROM events AS e
 WHERE e.type IN ('{message}', '{reply}') AND json_type(e.payload, '$.text') = 'text'
   {holds}
@@ -118,6 +126,7 @@ class SqliteSessionSearch:
         """Give the messages and replies that hold every word, newest first."""
         sql = _TEXTS.format(
             private=_PRIVATE.format(session="e.session_id", run=RUN_STARTED),
+            once=_ONCE.format(run=RUN_STARTED),
             changed=PRIVACY_CHANGED,
             message=USER_MESSAGE,
             reply=REPLY_READY,
@@ -138,8 +147,19 @@ class SqliteSessionSearch:
                 text=text,
                 source=_source_of(kind, outside, reply_kind),
                 private=bool(private),
+                once_private=bool(private or once),
             )
-            for session, event_id, at, text, kind, outside, reply_kind, private in rows
+            for (
+                session,
+                event_id,
+                at,
+                text,
+                kind,
+                outside,
+                reply_kind,
+                private,
+                once,
+            ) in rows
         )
 
 

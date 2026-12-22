@@ -43,9 +43,13 @@ def message(
     chat: str = "",
     source: FoundSource = "you",
     private: bool = False,
+    once_private: bool = False,
 ) -> FoundText:
     at = f"2026-11-{day:02}T07:35:12.000Z"
-    return FoundText(chat or f"chat-{day}", f"{day}-{text}", at, text, source, private)
+    once = private or once_private
+    return FoundText(
+        chat or f"chat-{day}", f"{day}-{text}", at, text, source, private, once
+    )
 
 
 def search(
@@ -134,6 +138,12 @@ def test_one_that_holds_all_the_words_does_not_hide_those_that_hold_most() -> No
     )
     assert "\n2. The person, 2026-11-01" in text and "Plum Dusk" in text
     assert "Rain" not in text and text.count("I found no") == 1
+
+
+def test_what_was_said_in_private_stays_so_once_private_is_off() -> None:
+    saved = Saved([message("tower", once_private=True)])
+    assert search(saved, "tower") == "No past chat holds: tower"
+    assert "tower" in search(saved, "tower", any_chat).partition("\n")[2]
 
 
 def test_a_private_chat_that_holds_most_words_stays_out_too() -> None:
