@@ -23,6 +23,7 @@ from lamplighter.core.decision_mode import decision_mode
 from lamplighter.core.effect_step import settle_effect
 from lamplighter.core.harness_texts import (
     kept_here_no_model_notice,
+    no_key_notice,
     no_model_notice,
     private_no_model_notice,
 )
@@ -406,6 +407,10 @@ def _no_model_notice(view: RunView, spec: RunSpec, deps: Deps, answer: NoModel) 
         return private_no_model_notice(answer.ladder)
     if deps.keep_here():
         return kept_here_no_model_notice(answer.ladder)
+    # Only a hosted model ever has no client, and only for want of its key.
+    keyless = [name for name in answer.ladder if name not in deps.models]
+    if keyless and len(keyless) == len(answer.ladder):
+        return no_key_notice(keyless)
     return no_model_notice(answer.ladder)
 
 
