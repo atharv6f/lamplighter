@@ -127,8 +127,8 @@ func theTailsOfATitleAreNotCut(_ style: TextStyle) throws {
     }
     let tail = try roomy("g") - roomy("H")
     for (letters, foot) in [("g", "H"), ("H\ng", "H\nH")] {
-        let drawn = try lowestInk(of: Text(verbatim: letters).textStyle(style))
-        let baseline = try lowestInk(of: Text(verbatim: foot).textStyle(style))
+        let drawn = try lowestInk(of: Text(verbatim: letters).textStyle(style).padding(20))
+        let baseline = try lowestInk(of: Text(verbatim: foot).textStyle(style).padding(20))
         #expect(abs(drawn - baseline - tail) <= 0.5, "\(drawn - baseline) of \(tail)")
     }
 }
