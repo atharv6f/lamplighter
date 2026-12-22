@@ -1,6 +1,10 @@
 {
-  "screen": "Copies",
-  "route": "copies",
+  "screen": "CopyChanges",
+  "route": {
+    "copyChanges": {
+      "workspace": "site-tools-date-fix"
+    }
+  },
   "now": "2026-12-09T14:15:04Z",
   "source": "main",
   "watcher": "serving",
@@ -17,8 +21,7 @@
       "models",
       "connectors",
       "sites",
-      "coding",
-      "repos"
+      "coding"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -329,7 +332,7 @@
   },
   "app": {
     "width": 1440,
-    "height": 900
+    "height": 1120
   },
   "reads": [
     {
@@ -388,9 +391,8 @@
         "result": {
           "sites": [
             {
-              "host": "github.com",
-              "signed_in": true,
-              "signed_in_since": "2026-11-25T10:00:00Z"
+              "host": "library.example.org",
+              "signed_in": true
             },
             {
               "host": "larkspur.example.org",
@@ -403,46 +405,15 @@
       }
     },
     {
-      "method": "repo.list",
-      "answer": {
-        "result": {
-          "repos": [
-            {
-              "name": "site-tools",
-              "path": "~/code/site-tools",
-              "default_branch": "main",
-              "remote": "https://github.com/example/site-tools.git",
-              "github": "example/site-tools",
-              "test_command": [
-                "uv",
-                "run",
-                "--frozen",
-                "pytest",
-                "-q"
-              ],
-              "test_seconds": 900
-            },
-            {
-              "name": "notes-scripts",
-              "path": "~/code/notes-scripts",
-              "default_branch": "main",
-              "test_command": [],
-              "test_seconds": 900
-            }
-          ],
-          "rev": "repos-1",
-          "at_pos": 3
-        }
-      }
-    },
-    {
       "method": "copy.list",
       "answer": {
         "result": {
           "copies": [
             {
               "id": "site-tools-date-fix",
-              "repo": "site-tools",
+              "repos": [
+                "sam-example/site-tools"
+              ],
               "state": "ready",
               "for_review": false,
               "base": "9a41c07",
@@ -457,7 +428,9 @@
             },
             {
               "id": "site-tools-review-42",
-              "repo": "site-tools",
+              "repos": [
+                "sam-example/site-tools"
+              ],
               "state": "ready",
               "for_review": true,
               "base": "9a41c07",
@@ -470,8 +443,26 @@
               ]
             },
             {
+              "id": "site-tools-export",
+              "repos": [
+                "sam-example/site-tools"
+              ],
+              "state": "ready",
+              "for_review": false,
+              "base": "9a41c07",
+              "tip": "77ab0e1",
+              "created_at": "2026-12-04T16:20:00Z",
+              "read_outside": false,
+              "private": false,
+              "sessions": [
+                "ses_made_up_2"
+              ]
+            },
+            {
               "id": "notes-scripts-tidy",
-              "repo": "notes-scripts",
+              "repos": [
+                "sam-example/notes-scripts"
+              ],
               "state": "ready",
               "for_review": false,
               "base": "9a41c07",
@@ -491,233 +482,70 @@
       }
     },
     {
-      "method": "model.list",
+      "method": "copy.changes",
+      "params": {
+        "workspace": "site-tools-date-fix"
+      },
       "answer": {
         "result": {
-          "models": [
-            {
-              "name": "claude-opus-5-6",
-              "label": "Claude Opus 5.6",
-              "on_this_mac": false,
-              "priced": true,
-              "key_set": true
-            },
-            {
-              "name": "local",
-              "label": "Qwen4 35B",
-              "on_this_mac": true,
-              "priced": false,
-              "up": true
-            }
-          ],
-          "choice": "paid_only",
-          "routes": {
-            "default": [
-              "claude-opus-5-6",
-              "local"
+          "copy": {
+            "id": "site-tools-date-fix",
+            "repos": [
+              "sam-example/site-tools"
             ],
-            "private": [
-              "local"
-            ]
+            "state": "ready",
+            "for_review": false,
+            "base": "9a41c07",
+            "tip": "4f1c2ab",
+            "created_at": "2026-12-09T13:02:00Z",
+            "read_outside": false,
+            "private": false,
+            "sessions": [
+              "ses_made_up_3"
+            ],
+            "held_by": "ses_made_up_3"
           },
-          "main": "claude-opus-5-6",
-          "backup": "local",
-          "moved_up": 9,
-          "rev": "made-up-models-rev",
-          "at_pos": 120,
-          "private": "local"
-        }
-      }
-    },
-    {
-      "method": "model.providers",
-      "answer": {
-        "result": {
-          "providers": [
+          "commit": "4f1c2ab",
+          "files": [
             {
-              "name": "anthropic",
-              "label": "Anthropic",
-              "key_page": "https://platform.claude.com/settings/keys",
-              "credit_page": "https://platform.claude.com/settings/billing",
-              "key_set": true,
-              "models": [
-                {
-                  "name": "claude-opus-5-6",
-                  "label": "Claude Opus 5.6",
-                  "input_price": 4000000,
-                  "output_price": 20000000,
-                  "model": "claude-opus-5-6"
-                },
-                {
-                  "name": "claude-sonnet-5-6",
-                  "label": "Claude Sonnet 5.6",
-                  "input_price": 2000000,
-                  "output_price": 10000000
-                },
-                {
-                  "name": "claude-fable-5-2",
-                  "label": "Claude Fable 5.2",
-                  "input_price": 8000000,
-                  "output_price": 40000000
-                },
-                {
-                  "name": "claude-haiku-5-5",
-                  "label": "Claude Haiku 5.5",
-                  "input_price": 100000,
-                  "output_price": 500000
-                },
-                {
-                  "name": "claude-sonnet-5-5",
-                  "label": "Claude Sonnet 5.5",
-                  "input_price": 2000000,
-                  "output_price": 10000000
-                },
-                {
-                  "name": "claude-opus-5-5",
-                  "label": "Claude Opus 5.5",
-                  "input_price": 4000000,
-                  "output_price": 20000000
-                }
-              ]
+              "path": "src/dates.py",
+              "status": "modified",
+              "added": 12,
+              "removed": 3,
+              "bytes": 2210,
+              "can_run_code": false,
+              "changes_how_shown": false
             },
             {
-              "name": "openai",
-              "label": "OpenAI",
-              "key_page": "https://platform.openai.com/api-keys",
-              "credit_page": "https://platform.openai.com/settings/organization/billing",
-              "key_set": true,
-              "models": [
-                {
-                  "name": "gpt-6.3-astra",
-                  "label": "GPT-6.3 Astra",
-                  "input_price": 8000000,
-                  "output_price": 40000000
-                },
-                {
-                  "name": "gpt-6.2-astra",
-                  "label": "GPT-6.2 Astra",
-                  "input_price": 8000000,
-                  "output_price": 40000000
-                },
-                {
-                  "name": "gpt-6.2-sol",
-                  "label": "GPT-6.2 Sol",
-                  "input_price": 2000000,
-                  "output_price": 10000000
-                },
-                {
-                  "name": "gpt-6.1-terra",
-                  "label": "GPT-6.1 Terra",
-                  "input_price": 1000000,
-                  "output_price": 5000000
-                },
-                {
-                  "name": "gpt-6.1-sol",
-                  "label": "GPT-6.1 Sol",
-                  "input_price": 2000000,
-                  "output_price": 10000000
-                },
-                {
-                  "name": "gpt-6-luna",
-                  "label": "GPT-6 Luna",
-                  "input_price": 100000,
-                  "output_price": 500000
-                }
-              ]
+              "path": "src/settings.py",
+              "status": "modified",
+              "added": 4,
+              "removed": 0,
+              "bytes": 640,
+              "can_run_code": false,
+              "changes_how_shown": false
             },
             {
-              "name": "google",
-              "label": "Google",
-              "key_page": "https://aistudio.google.com/api-keys",
-              "credit_page": "https://aistudio.google.com/billing",
-              "key_set": false,
-              "models": []
-            },
-            {
-              "name": "openrouter",
-              "label": "OpenRouter",
-              "key_page": "https://openrouter.ai/settings/keys",
-              "credit_page": "https://openrouter.ai/settings/credits",
-              "key_set": false,
-              "models": []
+              "path": ".github/workflows/tests.yml",
+              "status": "modified",
+              "added": 3,
+              "removed": 1,
+              "bytes": 410,
+              "can_run_code": true,
+              "changes_how_shown": false
             }
           ],
-          "rev": "made-up-models-rev",
-          "at_pos": 120
-        }
-      }
-    },
-    {
-      "method": "model.on_apps",
-      "answer": {
-        "result": {
-          "apps": [
-            {
-              "app": "ollama",
-              "state": "ready",
-              "models": [
-                {
-                  "name": "gemma4:31b",
-                  "label": "Gemma 4 31B",
-                  "size_bytes": 19900000000,
-                  "can_delete": false
-                },
-                {
-                  "name": "embedding-example",
-                  "label": "Example Embed 1B",
-                  "size_bytes": 600000000,
-                  "unfit": "no_tools",
-                  "can_delete": false
-                }
-              ]
-            },
-            {
-              "app": "lamplighter",
-              "state": "ready",
-              "models": [
-                {
-                  "name": "unsloth/Qwen4-35B-GGUF/Qwen4-35B-Q4_K_M.gguf",
-                  "label": "Qwen4 35B",
-                  "size_bytes": 20400000000,
-                  "model": "local",
-                  "can_delete": true
-                },
-                {
-                  "name": "example/Example-9B-GGUF/Example-9B-Q4_K_M.gguf",
-                  "label": "Example 9B",
-                  "size_bytes": 5800000000,
-                  "can_delete": true
-                }
-              ]
-            }
-          ],
-          "rev": "made-up-models-rev",
-          "at_pos": 120
-        }
-      }
-    },
-    {
-      "method": "model.downloads",
-      "answer": {
-        "result": {
-          "downloads": [
-            {
-              "name": "example/Example-24B-GGUF/Example-24B-Q4_K_M.gguf",
-              "repo": "example/Example-24B-GGUF",
-              "file": "Example-24B-Q4_K_M.gguf",
-              "label": "Example 24B",
-              "size_bytes": 14300000000,
-              "done_bytes": 6200000000,
-              "state": "downloading"
-            }
-          ],
-          "rev": "made-up-models-rev",
-          "at_pos": 120
+          "added": 19,
+          "removed": 4,
+          "text": {
+            "source": "model",
+            "text": "diff --git a/src/dates.py b/src/dates.py\nindex 3f1c2a4..8d0e9b1 100644\n--- a/src/dates.py\n+++ b/src/dates.py\n@@ -10,6 +10,10 @@\n def parse_date(text):\n-    day, month = text.split(\"/\")\n+    first, second = text.split(\"/\")\n+    if settings.DATE_ORDER == \"month_first\":\n+        month, day = first, second\n+    else:\n+        day, month = first, second\n     return date(THIS_YEAR, int(month), int(day))\n",
+            "cut": false,
+            "unseen": []
+          },
+          "at_pos": 3
         }
       }
     }
-  ],
-  "local": {
-    "copies.carrying": "notes-scripts-tidy"
-  }
+  ]
 }

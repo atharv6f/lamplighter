@@ -218,6 +218,28 @@ private func seeing(_ name: String, here: Bool, sees: Bool?) -> Model {
     #expect(images.images.isEmpty)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aChatInARepositoryStartsWithItsImages() async {
+    let rig = ActRig(capabilities: withImages)
+    let farEnd = await rig.link.connect()
+    let start = HomeStart(acts: rig.runner, navigation: Navigation())
+    start.pickOrLetGo(repo: "made-up/garden")
+    async let adding: Void? = start.images?.add([file("lamp.png")])
+    let piece = await sentCall(farEnd)
+    await farEnd.write(
+        resultLine(
+            callNumber(piece), ImageAddReturns(received: 3, image: madeUpImage("b1"), atPos: 1)))
+    _ = await adding
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("code.start"))
+    #expect(params(line)["repos"] == .array([.string("made-up/garden")]))
+    #expect(params(line)["images"] == .array([.string("b1")]))
+    await farEnd.write(
+        refusalLine(callNumber(line), madeUpRefusal("bad_request", kind: .invalidInput)))
+    await sent
+    #expect(start.images?.images.count == 1, "a refused message keeps its images")
+}
+
 @Test func theWordsOfAnOpenImageSayWhichItIs() {
     #expect(ImageWords.place(0, of: 1).text == "Image")
     #expect(ImageWords.place(1, of: 3).text == "2 of 3")

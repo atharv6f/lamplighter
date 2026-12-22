@@ -145,6 +145,9 @@ struct AccountConnectedPage: View {
         if let example = page.example {
             TryAsking(example: example) { context.navigation.openHome(writing: example) }
         }
+        if page.head.server == gitHubServer, context.memoryOffered.contains("coding") {
+            GitHubReposPart(context: context)
+        }
         AccountToolsView(tools: page.tools, limit: page.limit, isOn: \.on) { line, on in
             Task { await acts.setLine(line, on: on, page: page) }
         }

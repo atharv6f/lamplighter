@@ -23,7 +23,6 @@ public let collectionRows: [CollectionRow] = [
     CollectionRow(name: "experiments", read: "experiment.list"),
     CollectionRow(name: "connectors", read: "connector.list"),
     CollectionRow(name: "sites", read: "site.list"),
-    CollectionRow(name: "repos", read: "repo.list"),
     CollectionRow(name: "copies", read: "copy.list"),
     CollectionRow(name: "models", read: "model.list"),
     CollectionRow(name: "downloads", read: "model.downloads"),

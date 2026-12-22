@@ -1121,7 +1121,9 @@
         "result": {
           "copy": {
             "id": "wsp_made_up_code",
-            "repo": "site-tools",
+            "repos": [
+              "sam-example/site-tools"
+            ],
             "state": "ready",
             "for_review": false,
             "base": "4be1a07",

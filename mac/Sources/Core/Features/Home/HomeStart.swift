@@ -1,8 +1,9 @@
 // Starting a chat from the home page: the owner's first message, private or
-// not, goes as `session.start`, and the new chat opens once it is saved,
-// also when the service asked for a confirmation first or no answer came at
-// once. A start of another kind may first do its own work with the new chat,
-// such as moving it into a folder. A draft that did not go stays in the box.
+// not, goes as `session.start`, or as `code.start` with the repositories the
+// owner picked, and the new chat opens once it is saved, also when the
+// service asked for a confirmation first or no answer came at once. A start
+// of another kind may first do its own work with the new chat, such as
+// moving it into a folder. A draft that did not go stays in the box.
 
 import LinkRecords
 import Observation
@@ -30,13 +31,21 @@ import Words
     public var pickedSkill: SkillName?
     /// The images the owner added to the first message. None on the reader.
     public let images: AddedImages?
+    /// The repositories the chat works in, by their names on GitHub, in the
+    /// order they were picked. With none it is a chat like any other.
+    public private(set) var repos: [String] = []
     /// The start of another kind that a part of another area chose, by the
-    /// name that area gives it, such as a chat on a repository. While one is
+    /// name that area gives it, such as a review of a pull request. While one is
     /// chosen, the home page draws that area's parts in place of its own
     /// centre, and the area's own act starts the chat. Nil: a plain chat.
     public private(set) var chosen: String?
     /// The act. None on the reader, which takes no act.
     public let control: ActControl<SessionStartParams, SessionStartReturns>?
+    /// The act of a chat in the repositories picked. None on the reader.
+    public let codeControl: ActControl<CodeStartParams, CodeStartReturns>?
+    /// Whether the last press started a chat in repositories, so the page
+    /// says what came of that act and not of the other one.
+    public private(set) var pressedForCode = false
     @ObservationIgnored private let navigation: Navigation
     /// What an area does with the new chat once the service saved it,
     /// before the chat opens. Done once.
@@ -47,6 +56,7 @@ import Words
     public init(acts: ActRunner?, navigation: Navigation) {
         control = acts?.control(for: Calls.sessionStart)
         images = acts?.addedImages()
+        codeControl = acts?.control(for: Calls.codeStart)
         self.navigation = navigation
         chosen = navigation.takeHomeStart()
         draft = navigation.takeHomeDraft()
@@ -61,6 +71,27 @@ import Words
             && (!added.isEmpty || draft.contains { !$0.isWhitespace })
     }
 
+    /// Whether the first message is on its way.
+    public var isSending: Bool {
+        control?.state == .sending || codeControl?.state == .sending
+    }
+
+    /// Picks a repository, or lets it go again. One more than a chat can
+    /// work in is not picked.
+    public func pickOrLetGo(repo: String) {
+        if repos.contains(repo) {
+            repos.removeAll { $0 == repo }
+        } else if repos.count < mostRepos {
+            repos.append(repo)
+        }
+    }
+
+    /// Lets go of what is no longer among the repositories GitHub lists, so
+    /// a chat never starts in one the page does not show.
+    public func keepOnly(listed: [String]) {
+        repos.removeAll { !listed.contains($0) }
+    }
+
     /// Chooses a start of another kind by its name, or nil to go back to a
     /// plain chat. `whenStarted` is what the start's area does with the new
     /// chat once the service saved it and before it opens, such as moving it
@@ -69,6 +100,7 @@ import Words
         _ start: String?, whenStarted: (@MainActor (SessionId) async -> Void)? = nil
     ) {
         chosen = start
+        if start != nil { repos = [] }
         afterStart = start == nil ? nil : whenStarted
         if start == nil { navigation.startedPlain() }
     }
@@ -83,11 +115,20 @@ import Words
     /// Sends the draft as the chat's first message, and opens the chat once
     /// the service saved it. Returns once the act has its answer, or none.
     public func send() async {
-        guard let control, hasMessage else { return }
-        await control.press(
-            SessionStartParams(
-                text: draft, private: isPrivate, mode: mode, skill: pickedSkill,
-                images: imageIds(of: images?.images ?? []), model: model))
+        guard hasMessage, !isSending else { return }
+        pressedForCode = !repos.isEmpty
+        let sent = imageIds(of: images?.images ?? [])
+        if pressedForCode {
+            await codeControl?.press(
+                CodeStartParams(
+                    repos: repos, private: isPrivate, text: draft, mode: mode, skill: pickedSkill,
+                    images: sent))
+        } else {
+            await control?.press(
+                SessionStartParams(
+                    text: draft, private: isPrivate, mode: mode, skill: pickedSkill, images: sent,
+                    model: model))
+        }
         await openIfStarted()
     }
 
@@ -100,14 +141,28 @@ import Words
 
     /// The owner pressed the confirming control of the challenge's card.
     public func confirm() async {
-        await control?.pressConfirming()
+        if pressedForCode {
+            await codeControl?.pressConfirming()
+        } else {
+            await control?.pressConfirming()
+        }
         await openIfStarted()
     }
 
     /// The owner pressed "Try again" on a start that had no answer.
     public func tryAgain() async {
-        await control?.tryAgain()
+        if pressedForCode {
+            await codeControl?.tryAgain()
+        } else {
+            await control?.tryAgain()
+        }
         await openIfStarted()
+    }
+
+    /// The owner left the page: nothing is confirmed, or sent again, on it.
+    public func leave() {
+        control?.leave()
+        codeControl?.leave()
     }
 
     /// Once the service saved the new chat: empties the box, lets an area do
@@ -116,13 +171,14 @@ import Words
     /// names no chat to open, so it only empties the box: a second press
     /// would start a second chat.
     private func openIfStarted() async {
-        if case .refused(let refused) = control?.state, refused.refusal?.effect == .done {
+        let state = pressedForCode ? codeControl?.state : control?.state
+        if case .refused(let refused) = state, refused.refusal?.effect == .done {
             emptyTheBox()
             return
         }
-        guard let started = control?.result else { return }
+        let started = pressedForCode ? codeControl?.result?.session : control?.result?.session
+        guard let session = started?.id else { return }
         emptyTheBox()
-        let session = started.session.id
         let work = afterStart
         afterStart = nil
         await work?(session)
@@ -136,8 +192,12 @@ import Words
         model = nil
         mode = nil
         pickedSkill = nil
+        repos = []
     }
 }
+
+/// How many repositories one chat can work in. The service refuses more.
+public let mostRepos = 10
 
 /// The words under a composer that starts a chat, while its first message
 /// is on its way and when no answer came.

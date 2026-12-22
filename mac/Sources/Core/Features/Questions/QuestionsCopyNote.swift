@@ -1,17 +1,17 @@
-// The note beside a chat's name when its runs work in a copy of a
-// repository: "A copy of site-tools", or for a review's copy, which its runs
-// only read, "A read-only copy of site-tools". The copy's record, from
-// `copy.list`, gives the repository's name.
+// The note beside a chat's name when its runs work in a copy of one or more
+// repositories: "A copy of site-tools", or for a review's copy, which its
+// runs only read, "A read-only copy of site-tools". The copy's record, from
+// `copy.list`, gives the repositories' names.
 
 import LinkRecords
 import Words
 
 /// The note for a chat that works in a copy.
 public struct QuestionsCopyNote: Sendable, Equatable {
-    /// The words before the repository's name.
+    /// The words before the repositories' names.
     public let words: AppWords
-    /// The repository, as its record names it.
-    public let repo: String
+    /// The repositories, without their owners' names.
+    public let repos: String
 }
 
 /// The note for `session`, from the copies listed, or nil when the session
@@ -22,7 +22,7 @@ public func questionsCopyNote(_ session: Session, copies: [Copy]) -> QuestionsCo
     else { return nil }
     return QuestionsCopyNote(
         words: copy.forReview ? QuestionsCopyWords.readOnly : QuestionsCopyWords.copy,
-        repo: copy.repo)
+        repos: repoNames(copy.repos))
 }
 
 /// The words of the note.
