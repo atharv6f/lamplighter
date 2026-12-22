@@ -36,6 +36,8 @@ public enum Route: Sendable, Hashable {
     case jobCheck(JobId)
     case jobRehearse(JobId)
     /// The form for a new job, or for the draft named, to review it again.
+    /// A draft a chat proposes is a question, not kept as a draft, so its
+    /// name opens the form filled in from it.
     case jobForm(draft: String?)
     // Memory and connections.
     case memory

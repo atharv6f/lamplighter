@@ -66,6 +66,11 @@ public enum ActivityLine: Sendable, Equatable {
     case said([ActivityPiece])
     /// A line the service wrote.
     case marked(MarkedText)
+    /// An open question, as its card in the chat asks it: "Save this file?
+    /// spoon-note.txt". The service's own line for it is the harness's
+    /// summary, written for the terminal and the phone, which names the
+    /// tool and the rule and lists every argument.
+    case question(QuestionHeading)
 
     /// A line of the app's own words only.
     static func words(_ words: AppWords) -> ActivityLine {
@@ -132,9 +137,10 @@ public struct ActivityStop: Sendable, Hashable {
 }
 
 /// The board for the read's state, with the store naming what each card is
-/// about.
+/// about, and the jobs in force once `job.list` has said which they are.
 @MainActor public func activityBoardState(
-    _ read: ReadState<ActivityBoardReturns>, store: Store, now: Date, zone: DrawingZone
+    _ read: ReadState<ActivityBoardReturns>, store: Store, now: Date, zone: DrawingZone,
+    jobsInForce: Set<JobId>? = nil
 ) -> ActivityBoardState {
     switch read {
     case .notAsked, .loading: return .loading
@@ -147,7 +153,8 @@ public struct ActivityStop: Sendable, Hashable {
             ActivityColumn(
                 kind: .running, cards: board.running.map { runningCard($0, names, clock) }),
             ActivityColumn(
-                kind: .needsYou, cards: board.needsYou.map { needsYouCard($0, names, clock) }),
+                kind: .needsYou,
+                cards: board.needsYou.map { needsYouCard($0, names, clock, jobsInForce) }),
             ActivityColumn(kind: .done, cards: board.done.map { doneCard($0, names, clock) }),
             ActivityColumn(kind: .didNotRun, cards: didNotRunCards(board.didNotRun, clock)),
         ])
@@ -163,7 +170,9 @@ public struct ActivityStop: Sendable, Hashable {
 {
     let names = ActivityNames(store: store)
     let clock = ActivityClock(now: now, zone: zone)
-    let cards = activityNeedsYouWithoutJobs(store).needsYou.map { needsYouCard($0, names, clock) }
+    let cards = activityNeedsYouWithoutJobs(store).needsYou.map {
+        needsYouCard($0, names, clock, nil)
+    }
     return .columns([ActivityColumn(kind: .needsYou, cards: cards)])
 }
 
@@ -214,17 +223,20 @@ private func upNextCard(_ due: DueTime, _ clock: ActivityClock) -> ActivityBoard
 }
 
 @MainActor private func needsYouCard(
-    _ entry: AttentionEntry, _ names: ActivityNames, _ clock: ActivityClock
+    _ entry: AttentionEntry, _ names: ActivityNames, _ clock: ActivityClock,
+    _ jobsInForce: Set<JobId>?
 ) -> ActivityBoardCard {
     let question = entry.question.flatMap { names.store.openQuestions[$0] }
     return ActivityBoardCard(
         id: "needs \(entry.id)",
         title: names.title(of: entry, question: question),
-        line: .marked(entry.line), mark: needsYouMark(entry.kind), flag: nil,
+        line: question.map { .question($0.heading) } ?? .marked(entry.line),
+        mark: needsYouMark(entry.kind), flag: nil,
         foot: ActivityFoot(
             kind: names.kind(of: entry, question: question),
             when: needsYouWhen(entry, question: question, clock)),
-        opens: names.opening(of: entry, question: question), stops: nil)
+        opens: names.opening(of: entry, question: question, jobsInForce: jobsInForce),
+        stops: nil)
 }
 
 /// A job's run at work opens its details in a drawer beside the board. A

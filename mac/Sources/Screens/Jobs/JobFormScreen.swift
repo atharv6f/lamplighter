@@ -1,6 +1,7 @@
 // A new job from a form: every setting a job has on one page, then "Draft its
 // check", which is long work in the service. Once the draft is ready the page
-// turns into its review. A draft left earlier opens straight at its review.
+// turns into its review. A draft left earlier opens straight at its review,
+// and a job a chat proposed opens as the form filled in from it.
 
 import Core
 import Design
@@ -28,7 +29,13 @@ struct JobFormScreen: View {
             store: context.source.store, acts: context.acts, navigation: context.navigation)
         // A draft the jobs' read already has opens at once, so the first
         // frame is its review; one read later opens when it arrives.
-        if let left = Self.leftEarlier(draft, in: context) { flow.reopen(left) }
+        if let left = Self.leftEarlier(draft, in: context) {
+            flow.reopen(left)
+        } else if let draft,
+            let proposed = jobsProposal(draft, open: context.source.store.openQuestions)
+        {
+            flow.fill(fromProposal: proposed)
+        }
         _flow = State(initialValue: flow)
     }
 

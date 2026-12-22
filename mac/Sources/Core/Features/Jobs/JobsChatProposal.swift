@@ -6,6 +6,13 @@
 
 import LinkRecords
 
+/// The job an open question proposes, by its draft's name. A chat's
+/// proposal is a question waiting for a yes, not a draft the service keeps,
+/// so the jobs' list of drafts does not hold it.
+public func jobsProposal(_ draft: String, open: [QuestionId: Question]) -> JobDraft? {
+    open.values.lazy.compactMap(\.proposesJob).first { $0.draft == draft }
+}
+
 /// Whether an open question of the chat proposes a job.
 public func chatProposesAJob(_ session: SessionId, open: [QuestionId: Question]) -> Bool {
     open.values.contains { $0.session == session && $0.proposesJob != nil }

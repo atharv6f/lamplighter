@@ -31,6 +31,22 @@ public struct RepoRow: Sendable, Equatable, Identifiable {
     public var id: String { name }
 }
 
+/// What the app knows of the token a push signs in with, from
+/// `secret.list`: kept in the Keychain, not kept, or not known. Nil is a
+/// service that does not list its secrets.
+public func pushTokenLine(_ secrets: ReadState<SecretListReturns>?) -> AppWords {
+    guard let secrets else { return ConnectionsWords.pushTokenNotKnown }
+    switch secrets {
+    case .notAsked, .loading: return "Loading"
+    case .failed: return ReadWords.couldNotRead
+    case .loaded(let answer):
+        let kept = answer.secrets.contains {
+            $0.name == SettingsSecret.githubGit.rawValue && $0.set
+        }
+        return kept ? ConnectionsWords.pushTokenKept : ConnectionsWords.pushTokenNotKept
+    }
+}
+
 /// Builds the repositories page.
 public func reposState(_ read: ReadState<RepoListReturns>) -> ReposState {
     switch read {

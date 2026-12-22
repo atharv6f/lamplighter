@@ -1,6 +1,7 @@
 // Refused steps in a chat: Read only's refusals of one run drawn as one box
 // under the first, other refusals alone, and nothing for a step that ran.
 
+import Foundation
 import LinkRecords
 import TestKit
 import Testing
@@ -41,6 +42,26 @@ private func step(
     #expect(questionsRefused(readOnly, in: items) == .readOnly([readOnly]))
 }
 
+@Test func questionsAStepWhoseQuestionGotNoYesIsNotRunForItsAnswer() {
+    let asked = step("asked", rule: "mode_ask")
+    let question: Item = .question(
+        decoded(
+            #"""
+            {"kind": "question", "id": "q_asked", "session": "made-up", "run": "made-up-run",
+             "step": "asked", "at": "2026-12-09T14:15:04Z",
+             "expires_at": "2026-12-09T14:16:04Z", "level": "press", "accepts": [],
+             "summary": {"source": "harness", "text": "made-up", "cut": false, "unseen": []},
+             "tool": "edit_file", "label": "edited_file", "action_class": "reversible_write",
+             "arguments": [], "can_undo": true, "outward": false, "rule": "mode_ask",
+             "rule_reason": {"source": "harness", "text": "Made-up reason", "cut": false, "unseen": []},
+             "shown": "made-up", "asked_on": "mac", "job": null}
+            """#))
+    #expect(questionsRefused(asked, in: [question, .step(asked)]) == .notRun(asked))
+    // A child's call that would have asked is refused with the asking rule
+    // and no question: its rule's reason says why it did not run.
+    #expect(questionsRefused(asked, in: [.step(asked)]) == .alone(asked))
+}
+
 @Test func questionsRefusedWordsCountTheChanges() {
     #expect(
         QuestionsRefusedWords.readOnly(1)
@@ -52,4 +73,12 @@ private func step(
     )
     #expect(QuestionsRefusedWords.showOthers(1) == "Show the other one")
     #expect(QuestionsRefusedWords.showOthers(11) == "Show the other 11")
+}
+
+private func decoded<Record: Decodable>(_ json: String) -> Record {
+    do {
+        return try JSONDecoder().decode(Record.self, from: Data(json.utf8))
+    } catch {
+        preconditionFailure("A made-up record did not decode: \(error)")
+    }
 }
