@@ -97,6 +97,7 @@ from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.rollout_parts import RolloutParts
 from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
+from lamplighter.app.service_log import log_shown
 from lamplighter.app.service_revision import write_service_revision
 from lamplighter.app.service_status import StatusParts, link_status, status_of
 from lamplighter.app.signing_keys import KeySources, SigningKeys
@@ -1035,7 +1036,8 @@ class _Service:
     async def _link_status(self, safe: bool) -> Status | Failure:
         reading = not self._open_runs_noted
         keep_here = self._settings.get().keep_here
-        return await link_status(self._status_parts(), safe, reading, keep_here)
+        log = log_shown(self._config.service.instance)
+        return await link_status(self._status_parts(), safe, reading, keep_here, log)
 
     def _copies_begun(self, workers: WorkerLanes) -> asyncio.Task[None]:
         self._unused_copies = None
