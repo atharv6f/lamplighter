@@ -18,7 +18,6 @@ type DecisionValue = Verdict | Literal["skipped"]
 # The ids the policy itself gives. No rule of a table may take one.
 PROTECTED_PATH = "protected_path"
 FROZEN_PATH = "frozen_path"
-PRIVATE_OUTWARD = "private_outward"
 TAINTED_OUTWARD = "tainted_outward"
 STANDING_FLAGS = "standing_flags"
 TAINTED_STANDING = "tainted_standing"
@@ -49,7 +48,6 @@ _ASK_REASON = "this session's mode asks before each change"
 RESERVED_IDS = (
     PROTECTED_PATH,
     FROZEN_PATH,
-    PRIVATE_OUTWARD,
     TAINTED_OUTWARD,
     STANDING_FLAGS,
     TAINTED_STANDING,
@@ -114,7 +112,7 @@ class PolicyContext:
     """What the policy knows of the session and the machine, beside the action.
 
     `tainted` says the session has read text you did not type, and
-    `private` that nothing in it may leave this machine. `protected` are
+    `private` that only a model on this Mac may read it. `protected` are
     the absolute paths no change may touch, and `work_dir` the folder a
     relative target is joined to. `standing` says the call's tool sets up
     something that outlasts the session, such as a job or a skill.
@@ -150,8 +148,9 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     """Give the decision on one action. It reads nothing but its arguments.
 
     The fixed rules come first: a change to a protected path is refused,
-    and so is a file tool's change to a frozen one and an outward action
-    in a private session. In a shadow run a change or an outward action is
+    and so is a file tool's change to a frozen one. A private session keeps
+    every tool: private says which model may read it, and the marks of what
+    it sets up, and nothing else. In a shadow run a change or an outward action is
     skipped. A standing action whose marks are not the session's is
     refused. Then the table gives its answer, and the session's mode is
     applied to it: under `read_only` a change is refused, and under `ask` a
@@ -167,18 +166,12 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     Each of its changes the table allows asks as `reader_change` instead,
     since a press or a typing on a site may act as you there. Under the
     mode `auto`, a read of the web, one of `WEB_READS`, is spared
-    `tainted_outward` too. A private session still refuses it.
+    `tainted_outward` too.
     """
     if action.action_class != "read" and _protected_target(action, context):
         return Decision("deny", PROTECTED_PATH, f"{action.target} is a protected path")
     if action.tool in _FILE_TOOLS and _frozen_target(action.target, context):
         return Decision("deny", FROZEN_PATH, _FROZEN_REASON)
-    if action.outward and context.private:
-        return Decision(
-            "deny",
-            PRIVATE_OUTWARD,
-            "this session is private, and nothing in it is sent off this Mac",
-        )
     if context.shadow and (action.action_class != "read" or action.outward):
         return _rehearsal_skip(action)
     if context.standing and not _marks_match(action, context):

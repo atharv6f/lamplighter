@@ -29,7 +29,7 @@ class ConfigRunParts:
     """What the runs on one stored config are built from.
 
     `deps` and `spec(private)` are for an ordinary session. `private_deps`
-    has the web closed, for a session that is private. A job's session
+    lacks the tool that proposes a skill, for a session that is private. A job's session
     runs on `job_spec(row, private)`, built from the job its row holds and
     private when the session is. A shadow session rehearses the job of its
     row on `shadow_spec(row, private)`, private when the job is.
@@ -74,8 +74,8 @@ class RunConfigs:
     - A rehearsal beside a job that has not started gets None once its
       rollout has left the shadow stage, so it never starts. A rehearsal
       you asked for takes the active config.
-    - A rehearsal of a private job is private: it runs on the deps with
-      the web closed, on a model of this Mac.
+    - A rehearsal of a private job is private: it runs on the private
+      deps, on a model of this Mac.
     """
 
     def __init__(

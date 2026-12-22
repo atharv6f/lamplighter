@@ -105,9 +105,7 @@ def test_the_service_holds_one_handle_on_the_work_folder_for_every_config(
     blobs = InMemoryBlobStore(10)
     toolings = [
         built.tooling(config, blobs),
-        built.private_tooling(config, blobs),
         built.tooling(later, blobs),
-        built.private_tooling(later, blobs),
     ]
     work = Path(config.tools.work_dir)
     assert handles_on(work) == 1

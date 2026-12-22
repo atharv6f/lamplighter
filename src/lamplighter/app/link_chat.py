@@ -37,9 +37,7 @@ NOT_A_ROOT = (
     "Session {id} is a sub-run of session {root}, which carries it on."
     " Carry that one on with: lamplighter chat --session {root}"
 )
-PRIVATE_LINE = (
-    "This session is private: only models on this Mac are used, and web access is off."
-)
+PRIVATE_LINE = "This session is private: only models on this Mac read it."
 ON_TELEGRAM = "This session is on Telegram. Carry it on there."
 NOT_PRIVATE = (
     "Session {id} is not private, and a session's privacy is set when it starts."

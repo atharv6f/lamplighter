@@ -1035,7 +1035,6 @@ def test_the_prompt_front_is_that_of_a_chat_on_the_same_settings_file(
         place_of(config),
         same_models(model_set(config, in_chat)),
         same_tooling(builtin_tooling(config, SystemClock(), closed_web(), work)),
-        same_tooling(builtin_tooling(config, SystemClock(), closed_web(), work)),
         InMemoryTraceSink(),
         InMemoryTraceCursor(),
         typed(b"Hello.\n").reader,

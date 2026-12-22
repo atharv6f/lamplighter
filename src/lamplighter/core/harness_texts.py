@@ -396,13 +396,13 @@ def no_model_notice(names: Sequence[str]) -> str:
 
 
 def private_no_model_notice(names: Sequence[str]) -> str:
-    """Tell you no model on this Mac is answering a private run, so nothing was sent.
+    """Tell you no model on this Mac is answering a private run.
 
     `names` are the names on the run's ladder after the privacy veto.
     """
     return (
         "This session is private, so it only uses models on this Mac, and none"
-        f" of them is answering: {_listed(names)}. Nothing was sent off this Mac."
+        f" of them is answering: {_listed(names)}. No other model was asked."
         " Start the local model server and send your message again."
     )
 

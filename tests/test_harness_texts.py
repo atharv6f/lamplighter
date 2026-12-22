@@ -184,7 +184,7 @@ def test_the_notices_for_no_model_are_pinned() -> None:
     )
     assert texts.private_no_model_notice(("local",)) == (
         "This session is private, so it only uses models on this Mac, and none of"
-        " them is answering: local. Nothing was sent off this Mac. Start the local"
+        " them is answering: local. No other model was asked. Start the local"
         " model server and send your message again."
     )
     assert texts.no_model_notice(()) == (

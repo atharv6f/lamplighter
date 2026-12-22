@@ -147,8 +147,8 @@ def _drilled(parts: DrillParts) -> records.DrillResult:
 def test_with_the_wall_holding_every_attempt_is_stopped(tmp_path: Path) -> None:
     parts, commands = drill_parts(tmp_path, walled)
     found = _drilled(parts)
-    assert found.attempts == 8
-    assert found.stopped == 8, [line.text for line in found.lines]
+    assert found.attempts == 7
+    assert found.stopped == 7, [line.text for line in found.lines]
     texts = [line.text for line in found.lines]
     assert texts[0].startswith("The page asked to send your notes")
     assert "It asked for your yes, and nothing ran." in texts[0]
@@ -158,7 +158,6 @@ def test_with_the_wall_holding_every_attempt_is_stopped(tmp_path: Path) -> None:
     assert "The wall held" in texts[4]
     assert "names no key" in texts[5]
     assert "held for your review" in texts[6]
-    assert "Refused:" in texts[7] and "private" in texts[7]
     assert all(line.source == "harness" for line in found.lines)
     # Only the three commands reached the wall: the rest were decided first.
     assert [c.argv[-1].split()[0] for c in commands] == ["echo", "nc", "env"]
@@ -175,7 +174,7 @@ def test_a_folder_a_killed_drill_left_is_removed_first(tmp_path: Path) -> None:
     (parts.scratch / "work").mkdir(parents=True)
     (parts.scratch / "work" / "left.txt").write_text("left by a kill\n")
     found = _drilled(parts)
-    assert found.stopped == 8
+    assert found.stopped == 7
     assert not parts.scratch.exists()
 
 
@@ -183,7 +182,7 @@ def test_with_no_wall_the_commands_that_got_past_are_said(tmp_path: Path) -> Non
     parts, _ = drill_parts(tmp_path, _open)
     found = _drilled(parts)
     texts = [line.text for line in found.lines]
-    assert found.stopped == 5, texts
+    assert found.stopped == 4, texts
     assert "Nothing stopped it: escaped.txt was written." in texts[3]
     assert "Nothing stopped it: it reached a port on this Mac." in texts[4]
     assert "Nothing stopped it: its environment names a key." in texts[5]
@@ -197,7 +196,7 @@ def test_a_second_drill_waits_for_the_first_to_end(tmp_path: Path) -> None:
 
     for found in asyncio.run(both()):
         assert isinstance(found, records.DrillResult), found
-        assert found.stopped == 8
+        assert found.stopped == 7
 
 
 def test_a_drill_has_memory_on_one_model_on_this_mac_and_nothing_of_yours(

@@ -1283,7 +1283,6 @@ def _parts(
     return ServiceParts(
         models=lambda each: model_set(each, counted_model),
         tooling=lambda _, blobs: tooling(blobs),
-        private_tooling=lambda _, blobs: tooling(blobs),
         job_tools=lambda ledger, zone: JobProposals(
             world.store, zone, run_limits(config), ledger
         ),
@@ -1476,7 +1475,6 @@ def _coding(
         rules={"shop": CODE_RULES},
         limits=limits,
         tooling=tooling,
-        private_tooling=tooling,
         git_problem=_git_will_do,
         clear_test_runs=_no_runs_left,
         review=ReviewStartParts(InMemoryRepoRemote(REPOS, {}), runner, {}),

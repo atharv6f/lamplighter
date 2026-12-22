@@ -204,7 +204,6 @@ def parts_for(
         place_of(config),
         same_models(model_set(config, ModelByRequest(choose))),
         same_tooling(undoing_tooling_for(config, StubTools(SystemClock()), answer)),
-        same_tooling(undoing_tooling_for(config, StubTools(SystemClock()), answer)),
         sink or InMemoryTraceSink(),
         cursor or InMemoryTraceCursor(),
         keyboard.reader,
@@ -1028,13 +1027,12 @@ def test_the_chat_starts_on_the_real_tools_before_their_folders_exist(
     config = config_in(tmp_path)
     screen, errors, keyboard = Screen(), io.StringIO(), typed(b"Hello.\n")
     make_active(config)
-    # One handle for both sets, as `main` shares it, closed as the chat ends.
+    # Closed as the chat ends.
     work = SharedWorkFolder(config.tools.work_dir)
     parts = chat_parts(
         config,
         place_of(config),
         same_models(model_set(config, ModelByRequest(answers))),
-        same_tooling(builtin_tooling(config, SystemClock(), closed_web(), work)),
         same_tooling(builtin_tooling(config, SystemClock(), closed_web(), work)),
         InMemoryTraceSink(),
         InMemoryTraceCursor(),
@@ -1081,7 +1079,6 @@ def test_a_tool_whose_schema_the_check_cannot_read_stops_the_start(
             config,
             place_of(config),
             same_models(model_set(config, ModelByRequest(answers))),
-            same_tooling(tooling_for(config, tools)),
             same_tooling(tooling_for(config, tools)),
             InMemoryTraceSink(),
             InMemoryTraceCursor(),

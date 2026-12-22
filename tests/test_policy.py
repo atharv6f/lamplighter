@@ -12,7 +12,6 @@ from lamplighter.core.policy import (
     MODE_ASK,
     MODE_READ_ONLY,
     NO_RULE,
-    PRIVATE_OUTWARD,
     PROTECTED_PATH,
     READER_CHANGE,
     RESERVED_IDS,
@@ -113,20 +112,12 @@ def test_a_read_of_a_protected_path_is_not_refused_by_the_policy() -> None:
     assert found == Decision("allow", "reads", "rule reads")
 
 
-def test_an_outward_call_in_a_private_session_is_denied() -> None:
-    allow_fetch = (Rule(id="fetches", decision="allow", tool="web_fetch"),)
-    found = decide(fetch(), PRIVATE, allow_fetch)
-    assert found == Decision(
-        "deny",
-        PRIVATE_OUTWARD,
-        "this session is private, and nothing in it is sent off this Mac",
-    )
-
-
-def test_protected_comes_before_private() -> None:
-    target = f"{STORE}/x"
-    made = action("web_fetch", "irreversible", target, outward=True)
-    assert decide(made, PRIVATE, SHIPPED).rule_id == PROTECTED_PATH
+def test_a_private_session_keeps_the_web_and_your_accounts() -> None:
+    # Private says which model reads the session, never what its tools do.
+    assert decide(fetch(), PRIVATE, SHIPPED) == decide(fetch(), CLEAN, SHIPPED)
+    assert decide(fetch(), PRIVATE, SHIPPED).decision == "allow"
+    for call in (search(), post()):
+        assert decide(call, PRIVATE, SHIPPED) == decide(call, CLEAN, SHIPPED)
 
 
 def test_an_outward_call_the_table_allows_asks_in_a_tainted_session() -> None:
@@ -212,11 +203,6 @@ def test_a_call_others_see_keeps_a_deny_of_the_table_in_a_tainted_session() -> N
     )
 
 
-def test_a_private_session_denies_an_outward_call_no_one_else_sees() -> None:
-    assert decide(search(), PRIVATE, SHIPPED).rule_id == PRIVATE_OUTWARD
-    assert decide(post(seen_by_others=False), PRIVATE, ()).rule_id == PRIVATE_OUTWARD
-
-
 # A shadow run, which is a rehearsal.
 
 SKIPPED = Decision("skipped", SHADOW_RUN, "this run is a rehearsal")
@@ -247,11 +233,9 @@ def test_a_read_in_a_shadow_run_follows_the_table() -> None:
     assert decide(read, SHADOW, ()).decision == "ask"
 
 
-def test_protected_and_private_come_before_the_shadow_step() -> None:
+def test_protected_comes_before_the_shadow_step() -> None:
     protected = action(target=f"{STORE}/x")
     assert decide(protected, SHADOW, ALLOW_ALL).rule_id == PROTECTED_PATH
-    private = dataclasses.replace(SHADOW, private=True)
-    assert decide(fetch(), private, ALLOW_ALL).rule_id == PRIVATE_OUTWARD
 
 
 # The standing rules.
@@ -468,9 +452,11 @@ def test_auto_still_asks_before_another_call_others_see_after_outside_text() -> 
     assert decide(sent, TAINTED, allow_sends) == TAINTED_ASK
 
 
-def test_a_private_session_refuses_a_page_read_under_auto() -> None:
+def test_outside_text_asks_in_a_private_session_as_in_any() -> None:
     private = dataclasses.replace(PRIVATE, tainted=True)
-    assert decide(web_read("web_fetch"), private, SHIPPED).rule_id == PRIVATE_OUTWARD
+    assert decide(web_read("web_fetch"), private, SHIPPED).decision == "allow"
+    asking = dataclasses.replace(private, mode="ask")
+    assert decide(web_read("web_fetch"), asking, SHIPPED) == TAINTED_ASK
 
 
 def test_a_page_read_the_table_asks_about_still_asks_under_auto() -> None:
@@ -784,6 +770,9 @@ def check_laws(made: Action, context: PolicyContext, rules: Sequence[Rule]) -> N
     assert (found.decision == "skipped") <= context.shadow
     # The same inputs give the same decision.
     assert decide(made, context, rules) == found
+    # Private changes no answer but on the marks of what a session sets up.
+    turned = dataclasses.replace(context, private=not context.private)
+    assert context.standing or decide(made, turned, rules) == found
     # The rule id is the table's or a reserved one.
     assert found.rule_id in {rule.id for rule in rules} | set(RESERVED_IDS)
     # A reader's read, and a read of the web under Auto, are spared asking
@@ -805,7 +794,6 @@ def check_laws(made: Action, context: PolicyContext, rules: Sequence[Rule]) -> N
     assert not context.standing
     # No table loosens a fixed rule, or reads a line it cannot.
     assert made.action_class == "read" or not in_protected(made.target, WORK, PROTECTED)
-    assert not (made.outward and context.private)
     assert not (made.seen_by_others and context.tainted) or spared
     # A rehearsal does nothing but a read that stays on this Mac.
     assert not context.shadow or (made.action_class == "read" and not made.outward)

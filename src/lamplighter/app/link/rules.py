@@ -42,7 +42,6 @@ from lamplighter.core.link.past_questions import PastQuestion, past_questions
 from lamplighter.core.link.rule_suggestions import suggested_rules
 from lamplighter.core.link.rule_trial import rule_trial
 from lamplighter.core.policy import (
-    PRIVATE_OUTWARD,
     PROTECTED_PATH,
     TAINTED_OUTWARD,
     PolicySettings,
@@ -69,7 +68,7 @@ from lamplighter.ports.owner_records import (
     RuleTryReturns,
 )
 
-# The three rules nobody can switch off, as the policy gives them first.
+# The two rules nobody can switch off, as the policy gives them first.
 FIXED_RULES = (
     FixedRule(
         id=PROTECTED_PATH,
@@ -78,10 +77,6 @@ FIXED_RULES = (
             " what it has saved.",
             "harness",
         ),
-    ),
-    FixedRule(
-        id=PRIVATE_OUTWARD,
-        line=marked("Nothing in a private chat is sent off this Mac.", "harness"),
     ),
     FixedRule(
         id=TAINTED_OUTWARD,

@@ -142,7 +142,6 @@ def test_main_gives_the_service_s_chats_your_reviewed_servers(tmp_path: Path) ->
     )
     blobs = InMemoryBlobStore(10)
     tooling = built.tooling(config, blobs)
-    private = built.private_tooling(config, blobs)
     assert "notes__list_notes" in [e.spec.name for e in tooling.tools.list_tools()]
     assert tooling.connectors.sets != ()
     # A job's start asks the broker about the servers that need a sign-in.
@@ -151,9 +150,6 @@ def test_main_gives_the_service_s_chats_your_reviewed_servers(tmp_path: Path) ->
     # jobs check reads the same rows as the chats get.
     names = {e.spec.name for e in tooling.tools.list_tools() if "__" in e.spec.name}
     assert connector_rows(config) == names
-    # A private chat of the service is built without them.
-    assert not any("__" in e.spec.name for e in private.tools.list_tools())
-    assert private.connectors.sets == ()
     # Each later config's tools share the first's servers.
     later = built.tooling(config, blobs)
     assert later.connectors.compensator is tooling.connectors.compensator

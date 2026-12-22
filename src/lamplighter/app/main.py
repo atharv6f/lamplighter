@@ -660,7 +660,7 @@ def _parser() -> argparse.ArgumentParser:
     talk.add_argument(
         "--private",
         action="store_true",
-        help="use only models on this Mac, with web access off, from now on",
+        help="use only models on this Mac, from now on",
     )
     coding = commands.add_parser(
         "code", help="change a repository of yours, in a copy, through the service"
@@ -689,7 +689,7 @@ def _parser() -> argparse.ArgumentParser:
     coding.add_argument(
         "--private",
         action="store_true",
-        help="use only models on this Mac, with web access off",
+        help="use only models on this Mac",
     )
     reviewing = commands.add_parser(
         "review", help="review a pull request of a repository of yours"
@@ -1130,12 +1130,9 @@ def _chat(
         config,
         place,
         lambda each: build_models(each, key, clock),
-        # A private session is never given a connector: what it reads must
-        # not leave this Mac.
         lambda each, blobs: connectors.joined(
             each, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
-        lambda each, blobs: builtin_tooling(each, clock, closed_web(), work)(blobs),
         trace_sink(config, clock),
         trace_cursor(config),
         sys.stdin.fileno(),
@@ -1787,9 +1784,6 @@ def service_parts(
         tooling=lambda each, blobs: connectors.joined(
             each, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
-        private_tooling=lambda each, blobs: builtin_tooling(
-            each, clock, closed_web(), work
-        )(blobs),
         job_tools=lambda ledger, zone: JobProposals(
             Path(config.store.dir), zone, run_limits(config), ledger
         ),
@@ -2152,10 +2146,9 @@ def coding_build(
 
     The git the settings name is asked for its version by the service, once,
     at its start: a git without the fix refuses every coding session. The
-    shown tools in a copy have your connectors, as a config's shown tools
-    do, and the private ones do not. A review's start fetches from each
-    repository's remote with the token `secrets` hold, which
-    `on_new_secret` hears of first.
+    tools in a copy have your connectors, as a config's tools do. A
+    review's start fetches from each repository's remote with the token
+    `secrets` hold, which `on_new_secret` hears of first.
     """
     code = config.code
     if code is None:
@@ -2184,8 +2177,6 @@ def coding_build(
         rules,
         limits,
         joined,
-        # A private session sends nothing off this Mac, so it has no push.
-        copy_tooling(clock, closed_web(), workspace, runner, rules, _no_pushes),
         functools.partial(git_problem, code.git),
         runner.clear_left,
         ReviewStartParts(remote, runner, ReposNow(held, lambda repo, _: repo.github)),
@@ -2217,10 +2208,6 @@ def pushing_of(
         repo.name, repo.remote, handle.workspace_id, handle.base, code.author
     )
     return Pushing(workspace, remote, rules[repo.name], place)
-
-
-def _no_pushes(handle: WorkspaceHandle) -> None:
-    del handle
 
 
 def code_remote(
@@ -2627,7 +2614,6 @@ def chat_parts(
     place: Place,
     models: Callable[[Config], ModelSet],
     tooling: Callable[[Config, BlobStore], Tooling],
-    private_tooling: Callable[[Config, BlobStore], Tooling],
     sink: TraceSink,
     cursor: TraceCursor,
     reader: int,
@@ -2640,8 +2626,7 @@ def chat_parts(
     """Build a chat on the SQLite store and a terminal that reads `reader`.
 
     The chat sends the spans of its log to `sink`, and keeps how far it got
-    in `cursor`. Every run saves `revision` as the code that made it. A
-    private session's tools are built by `private_tooling`. The stores
+    in `cursor`. Every run saves `revision` as the code that made it. The stores
     scrub the forms of `redaction` out of every value they save. A run on
     a stored config builds that config's models and tools with `models`
     and `tooling`, on this Mac's `place`.
@@ -2660,7 +2645,6 @@ def chat_parts(
     return ChatParts(
         models=models,
         tooling=tooling,
-        private_tooling=private_tooling,
         clock=clock,
         ids=ids,
         open_stores=open_stores,
@@ -3531,9 +3515,9 @@ def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
         )
     found: set[str] = set()
     with contextlib.closing(SharedWorkFolder(config.tools.work_dir)) as work:
-        for web, private in ((open_web(), False), (closed_web(), True)):
-            blobs = InMemoryBlobStore(config.store.max_blob_bytes)
-            tooling = builtin_tooling(config, clock, web, work)(blobs)
+        blobs = InMemoryBlobStore(config.store.max_blob_bytes)
+        tooling = builtin_tooling(config, clock, open_web(), work)(blobs)
+        for private in (False, True):
             found.add(run_spec(config, tooling, "", private).config_id)
     return frozenset(found)
 

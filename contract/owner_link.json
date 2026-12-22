@@ -4299,7 +4299,7 @@
    ]
   },
   "FixedRule": {
-   "doc": "One of the three rules nobody can switch off. They are in the code. No call changes them.",
+   "doc": "One of the two rules nobody can switch off. They are in the code. No call changes them.",
    "fields": [
     [
      "id",
@@ -7992,7 +7992,7 @@
     [
      "private",
      "bool",
-     "Whether it is private. A private coding session cannot push, and one that is not private cannot be made private later."
+     "Whether it is private: only a model on this Mac reads it. One that is not private cannot be made private later."
     ],
     [
      "text",

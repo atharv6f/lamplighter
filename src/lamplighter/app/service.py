@@ -249,10 +249,10 @@ async def _no_swap() -> Connectors | None:
 class ServiceParts:
     """What the service is built from beside the settings. A test gives its own.
 
-    The parts are those of `ChatParts`, with these. `models(config)`,
-    `tooling(config, blobs)` and `private_tooling(config, blobs)` build a
-    config's models and tools, once for each config a run takes. `configs`
-    holds the stored configs, each built to run where `place` says.
+    The parts are those of `ChatParts`, with these. `models(config)` and
+    `tooling(config, blobs)` build a config's models and tools, once for
+    each config a run takes. `configs` holds the stored configs, each
+    built to run where `place` says.
     `job_tools(ledger, zone)` gives the tool that proposes a job, on the
     store's ledger and a reader of your zone, which gives None when none
     is set. `skill_tools` is the tool that proposes a skill. `open_stores`
@@ -301,7 +301,6 @@ class ServiceParts:
 
     models: Callable[[Config], ModelSet]
     tooling: Callable[[Config, BlobStore], Tooling]
-    private_tooling: Callable[[Config, BlobStore], Tooling]
     job_tools: Callable[[JobLedger, Callable[[], str | None]], ToolProvider]
     skill_tools: ToolProvider
     clock: Clock
@@ -554,9 +553,8 @@ def session_toolings(
     skill, since a candidate's text goes to the bench's hosted model and to
     the proposer.
     """
-    ordinary = _with_store_tools(parts.tooling(config, blobs), jobs)
-    private = _with_store_tools(parts.private_tooling(config, blobs), jobs)
-    return _with_store_tools(ordinary, parts.skill_tools), private
+    private = _with_store_tools(parts.tooling(config, blobs), jobs)
+    return _with_store_tools(private, parts.skill_tools), private
 
 
 def _with_store_tools(tooling: Tooling, tools: ToolProvider) -> Tooling:
@@ -1305,7 +1303,7 @@ class _Service:
 
         swaps = self._parts.connector_swaps
         shown = CopyToolings(with_store(coding.tooling, (jobs, skills)), swaps)
-        private = CopyToolings(with_store(coding.private_tooling, (jobs,)), swaps)
+        private = CopyToolings(with_store(coding.tooling, (jobs,)), swaps)
         return shown, private
 
     def _copy_parts(
@@ -1366,7 +1364,9 @@ class _Service:
         stores = self._opened.stores
         jobs = parts.job_tools(self._opened.jobs, self._zone_named)
         tooling, private = session_toolings(parts, config, stores.blobs, jobs)
-        self._toolings.extend((tooling, private))
+        # The private one is the same tools without one, so its commands end
+        # and its folder closes with this one's.
+        self._toolings.append(tooling)
         for each in (tooling, private):
             check_schemas(each.tools)
             check_rules(config.policy.rules, listed(each.tools, config))

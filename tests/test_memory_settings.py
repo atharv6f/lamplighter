@@ -81,9 +81,9 @@ def test_a_memory_setting_at_the_edge_of_its_range_is_taken(
 def test_the_front_counts_the_whole_budget_of_the_index_when_memory_is_on(
     tmp_path: Path,
 ) -> None:
-    # At 4 bytes a token the built-in tools' front is about 2,200 tokens,
-    # under a quarter of a limit of 12,000. The index's 2,000 more take it
-    # over, and the refusal says the budget is in it.
+    # At 4 bytes a token the built-in tools' front is under a quarter of a
+    # limit of 12,000. The index's 2,000 more take it over, and the refusal
+    # says the budget is in it.
     least = (
         ("max_prompt_tokens = 100_000", "max_prompt_tokens = 12_000"),
         ("estimate_bytes_per_token = 2", "estimate_bytes_per_token = 4"),
@@ -91,7 +91,7 @@ def test_the_front_counts_the_whole_budget_of_the_index_when_memory_is_on(
     assert load_config(written(tmp_path, *least)).memory.enabled is False
     with pytest.raises(
         ValueError,
-        match="under four times the front's estimate of 4...,"
+        match=r"under four times the front's estimate of [45]\d\d\d,"
         " which counts memory.max_index_tokens of 2000",
     ):
         load_config(written(tmp_path, *least, (OFF, ON)))

@@ -280,9 +280,6 @@ def served(
     parts = ServiceParts(
         models=lambda each: model_set(each, model),
         tooling=lambda each, blobs: undoing_tooling_for(each, StubTools(clock))(blobs),
-        private_tooling=lambda each, blobs: undoing_tooling_for(each, StubTools(clock))(
-            blobs
-        ),
         job_tools=lambda ledger, zone: JobProposals(
             folder, zone, run_limits(config), ledger
         ),

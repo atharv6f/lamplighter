@@ -260,9 +260,6 @@ def test_a_copy_s_tools_work_in_the_copy_behind_its_own_wall(
     assert isinstance(built, CodingBuild)
     handle = handle_in(tmp_path)
     shown = made_in(built.tooling, config, InMemoryBlobStore(1_000), handle).tooling
-    private = made_in(
-        built.private_tooling, config, InMemoryBlobStore(1_000), handle
-    ).tooling
     read = asyncio.run(shown.tools.call("read_file", {"path": "note.txt"}))
     assert not isinstance(read, Failure)
     assert "Made-up note in the copy." in read.text
@@ -279,9 +276,6 @@ def test_a_copy_s_tools_work_in_the_copy_behind_its_own_wall(
     assert shown.executor.wall()["profile_sha256"] != work_wall["profile_sha256"]
     assert OUTSIDE not in ran_in(shown, handle.folder).message
     assert OUTSIDE in ran_in(shown, config.tools.work_dir).message
-    # Only the shown copy's tools reach the web; the private ones look up nothing.
-    fetch(private)
-    assert lookups.asked == []
     fetch(shown)
     assert lookups.asked == ["made-up.example"]
 
@@ -314,9 +308,6 @@ def test_the_shown_tools_in_a_copy_have_the_process_s_connectors(
     assert isinstance(built, CodingBuild)
     handle = handle_in(tmp_path)
     shown = made_in(built.tooling, config, InMemoryBlobStore(1_000), handle).tooling
-    private = made_in(
-        built.private_tooling, config, InMemoryBlobStore(1_000), handle
-    ).tooling
 
     # A run in a copy can call each tool its config's spec lists.
     def notes(tooling: Tooling) -> set[str]:
@@ -324,7 +315,6 @@ def test_the_shown_tools_in_a_copy_have_the_process_s_connectors(
         return {name for name in names if name.startswith("notes__")}
 
     assert notes(shown) == notes(first) != set()
-    assert notes(private) == set()
     # The same links as every config's, so one server never runs twice.
     assert shown.connectors.compensator is first.connectors.compensator
 
@@ -449,22 +439,20 @@ def test_a_copy_s_tools_are_busy_while_a_change_is_written(
         writing = asyncio.ensure_future(tools.apply("write_file", arguments, plan))
         await asyncio.sleep(0.05)
         during = made.busy()
-        # The copy's private tools, made while the write runs, are busy too
+        # The copy's other tools, made while the write runs, are busy too
         # and guard the file as the tools that started it do.
-        private = made_in(
-            built.private_tooling, config, InMemoryBlobStore(100_000), handle
-        )
-        assert private.busy()
-        assert await private.tooling.tools.check(plan.probe or {}) is None
-        again = await private.tooling.tools.plan("write_file", arguments)
+        other = made_in(built.tooling, config, InMemoryBlobStore(100_000), handle)
+        assert other.busy()
+        assert await other.tooling.tools.check(plan.probe or {}) is None
+        again = await other.tooling.tools.plan("write_file", arguments)
         assert isinstance(again, Plan), again
-        refused = await private.tooling.tools.apply("write_file", arguments, again)
+        refused = await other.tooling.tools.apply("write_file", arguments, again)
         assert isinstance(refused, ToolResult), refused
         assert refused.is_error
         assert "is still being written" in refused.text
         gate.set()
         await writing
-        return before, during, made.busy() or private.busy()
+        return before, during, made.busy() or other.busy()
 
     assert asyncio.run(scene()) == (False, True, False)
 
@@ -489,7 +477,7 @@ def test_the_list_command_reads_the_copies_where_the_service_makes_them(
     ]
 
 
-def test_a_copy_s_tools_offer_run_tests_saved_first_shown_or_private(
+def test_a_copy_s_tools_offer_run_tests_saved_first(
     tmp_path: Path,
 ) -> None:
     config = coded(tmp_path, "2.57.0")
@@ -499,15 +487,14 @@ def test_a_copy_s_tools_offer_run_tests_saved_first_shown_or_private(
     built = built_from(config)
     assert isinstance(built, CodingBuild)
     handle = handle_in(tmp_path)
-    for build in (built.tooling, built.private_tooling):
-        tooling = made_in(build, config, InMemoryBlobStore(1_000), handle).tooling
-        entries = {entry.spec.name: entry for entry in tooling.tools.list_tools()}
-        assert entries["run_tests"].saves_first
-        assert entries["run_tests"].output_cap == 41_000
-        assert "read_file" in entries
-        # The tool judges this copy's saves and none other's.
-        target = tooling.tools.target("run_tests", {})
-        assert target == f"workspace:{handle.workspace_id}"
+    tooling = made_in(built.tooling, config, InMemoryBlobStore(1_000), handle).tooling
+    entries = {entry.spec.name: entry for entry in tooling.tools.list_tools()}
+    assert entries["run_tests"].saves_first
+    assert entries["run_tests"].output_cap == 41_000
+    assert "read_file" in entries
+    # The tool judges this copy's saves and none other's.
+    target = tooling.tools.target("run_tests", {})
+    assert target == f"workspace:{handle.workspace_id}"
 
 
 def with_remote(config: Config) -> Config:
@@ -530,7 +517,7 @@ def listed_names(
     return {entry.spec.name for entry in tooling.tools.list_tools()}
 
 
-def test_a_copy_of_a_repository_with_a_remote_can_push_unless_private(
+def test_a_copy_of_a_repository_with_a_remote_can_push(
     tmp_path: Path,
 ) -> None:
     config = with_remote(coded(tmp_path, "2.57.0"))
@@ -539,8 +526,6 @@ def test_a_copy_of_a_repository_with_a_remote_can_push_unless_private(
     assert isinstance(built, CodingBuild)
     handle = handle_in(tmp_path)
     assert "push_branch" in listed_names(built.tooling, config, handle)
-    # A private session sends nothing off this Mac.
-    assert "push_branch" not in listed_names(built.private_tooling, config, handle)
     tooling = made_in(built.tooling, config, InMemoryBlobStore(1_000), handle)
     target = tooling.tooling.tools.target("push_branch", {"message": "Tax"})
     assert (
@@ -586,7 +571,7 @@ def test_a_copy_of_a_repository_with_no_remote_has_no_push(tmp_path: Path) -> No
     ],
     ids=["your branch", "a fork's"],
 )
-def test_a_review_s_copy_lists_only_its_reads_shown_or_private(
+def test_a_review_s_copy_lists_only_its_reads(
     tmp_path: Path, head_is_own: bool, expected: set[str]
 ) -> None:
     config = coded(tmp_path, "2.57.0")
@@ -596,17 +581,16 @@ def test_a_review_s_copy_lists_only_its_reads_shown_or_private(
     handle = dataclasses.replace(
         handle_in(tmp_path), mode="review", pull=4, head_is_own=head_is_own
     )
-    for build in (built.tooling, built.private_tooling):
-        tooling = made_in(build, config, InMemoryBlobStore(1_000), handle).tooling
-        assert {entry.spec.name for entry in tooling.tools.list_tools()} == expected
-        # A call of a tool that writes is refused, though the copy has one.
-        wrote = asyncio.run(
-            tooling.tools.plan("write_file", {"path": "note.txt", "content": "x"})
-        )
-        assert isinstance(wrote, Failure) and "not offered" in wrote.message
-        read = asyncio.run(tooling.tools.call("read_file", {"path": "note.txt"}))
-        assert not isinstance(read, Failure)
-        assert "Made-up note in the copy." in read.text
+    tooling = made_in(built.tooling, config, InMemoryBlobStore(1_000), handle).tooling
+    assert {entry.spec.name for entry in tooling.tools.list_tools()} == expected
+    # A call of a tool that writes is refused, though the copy has one.
+    wrote = asyncio.run(
+        tooling.tools.plan("write_file", {"path": "note.txt", "content": "x"})
+    )
+    assert isinstance(wrote, Failure) and "not offered" in wrote.message
+    read = asyncio.run(tooling.tools.call("read_file", {"path": "note.txt"}))
+    assert not isinstance(read, Failure)
+    assert "Made-up note in the copy." in read.text
 
 
 class NotedEnds(FakeWallProcesses):

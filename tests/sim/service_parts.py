@@ -202,7 +202,6 @@ def service_parts(
     parts = ServiceParts(
         models=lambda each: _models(outside, model, each, counter),
         tooling=lambda _, blobs: tooling(blobs),
-        private_tooling=lambda _, blobs: tooling(blobs),
         job_tools=lambda ledger, zone: JobProposals(
             outside.store, zone, run_limits(config), ledger
         ),

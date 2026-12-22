@@ -120,6 +120,23 @@ def test_a_times_job_with_no_days_runs_every_day_and_its_times_are_sorted() -> N
     assert job.days == ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 
+def test_a_private_job_may_use_your_accounts_and_wait_for_a_page() -> None:
+    (job,) = read(
+        one_job(
+            'id = "a"',
+            'times = ["07:30"]',
+            'brief = "x"',
+            "private = true",
+            'channel = "mac"',
+            'connector_tools = ["notes__find"]',
+            'wake_on_change = ["https://example.com/"]',
+        )
+    ).jobs
+    assert job.private
+    assert job.connector_tools == ("notes__find",)
+    assert job.wake_on_change == ("https://example.com/",)
+
+
 def test_a_file_with_no_jobs_has_none() -> None:
     assert read(HEAD).jobs == ()
 
@@ -525,18 +542,6 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
             "wake_test and wake_on_change cannot both be set",
         ),
         (
-            (
-                'id = "a"',
-                'times = ["07:30"]',
-                'brief = "x"',
-                "private = true",
-                'channel = "terminal"',
-                'wake_on_change = ["https://example.com/"]',
-            ),
-            'job "a"',
-            "wake_on_change is not allowed with private = true",
-        ),
-        (
             ('id = "a"', 'brief = "x"'),
             'job "a"',
             "exactly one of times, every_minutes and once must be set",
@@ -610,18 +615,6 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
             ),
             'job "a"',
             TOOLS_RULE,
-        ),
-        (
-            (
-                'id = "a"',
-                'times = ["07:30"]',
-                'brief = "x"',
-                "private = true",
-                'channel = "terminal"',
-                'connector_tools = ["notes__find"]',
-            ),
-            'job "a"',
-            "a private job may not name connector_tools",
         ),
     ],
 )

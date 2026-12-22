@@ -157,7 +157,7 @@ def sub_run_entries(
 
     The call is a read: it changes nothing here. A kind whose child can
     send makes it outward and seen by others, so a tainted parent is asked
-    before its brief goes out, and a private one is refused. The report is
+    before its brief goes out. The report is
     the child's words, from outside. A reviewer reads the copy as saved
     right before the call, as the tests do. With `site_names`, the reader's entry
     takes a `site`, one of them, so a name that is no site is refused by
