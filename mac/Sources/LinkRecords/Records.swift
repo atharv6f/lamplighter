@@ -1947,8 +1947,8 @@ public struct MessageItem: Codable, Sendable, Equatable {
     }
 }
 
-/// An image of a message, as the model is shown it: shrunk only when it was too large, and with
-/// nothing in the file but the picture.
+/// An image of a message or of a tool's result, as the model is shown it: shrunk only when it was
+/// too large, and with nothing in the file but the picture.
 public struct MessageImage: Codable, Sendable, Equatable {
     /// The image's file. `record.blob` reads it.
     public let blob: BlobRef

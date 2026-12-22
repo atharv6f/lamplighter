@@ -58,7 +58,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         kept=False,
         taken_back=False,
         skill=skill,
-        images=_images(images),
+        images=image_records(images),
     )
     changes: list[records.Change] = [
         records.ItemChange(session=session.id, item=message)
@@ -104,9 +104,10 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
     return Folded(fold, (change,), True)
 
 
-def _images(
+def image_records(
     images: Sequence[ImagePart],
 ) -> tuple[records.MessageImage, ...] | None:
+    """Give the records of a message's or a result's images, or None for none."""
     shown = tuple(message_image(image) for image in images)
     return shown or None
 
@@ -149,6 +150,6 @@ def waiting_message(
         kept=False,
         taken_back=False,
         skill=row.skill,
-        images=_images(row.images),
+        images=image_records(row.images),
     )
     return records.WaitingMessage(session=session, message=message)
