@@ -56,8 +56,7 @@ class HostedChatModel:
         """Take the provider, and what gives its address and its key now.
 
         `address` gives the part of the address before `/chat/completions`,
-        or None while you have no account there. `blobs` holds the images
-        of the requests.
+        or None while you have no account there.
         """
         if profile.adapter != provider.name:
             # The provider's name goes on reasoning parts and failures. A
@@ -98,8 +97,8 @@ class HostedChatModel:
             yield ErrorEvent(failure=problem, model_reported=None, skipped=0)
             return
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
-        request, images = await with_images(self._blobs, self._profile, request)
-        body = render_hosted(self._provider, self._profile.model, request, images)
+        sent, images = await with_images(self._blobs, self._profile, request)
+        body = render_hosted(self._provider, self._profile.model, sent, images)
         has_tools = bool(request.tools)
         events = self._calls.stream(
             f"{address}{_CHAT_PATH}",

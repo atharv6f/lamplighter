@@ -3838,14 +3838,19 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
     /// A skill the owner picked for this message.
     public let skill: SkillName?
 
+    /// The ids of the images to send with it, in order, each as `image.add` gave it in
+    /// `image.blob.id`.
+    public let images: [String]?
+
     /// Makes the record from its fields.
-    public init(repos: [String], base: String? = nil, `private`: Bool, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil) {
+    public init(repos: [String], base: String? = nil, `private`: Bool, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil) {
         self.repos = repos
         self.base = base
         self.`private` = `private`
         self.text = text
         self.mode = mode
         self.skill = skill
+        self.images = images
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -3855,6 +3860,7 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         case text
         case mode
         case skill
+        case images
     }
 }
 

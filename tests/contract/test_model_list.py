@@ -79,8 +79,8 @@ KINDS = {
         good=as_item(sign_in(0)).reveal(),
         bad=as_item(sign_in(9)).reveal(),
         models=(
-            OfferedModel("made-up-large", None, "Made-up Large"),
-            OfferedModel("made-up-small", None),
+            OfferedModel("made-up-large", None, "Made-up Large", True),
+            OfferedModel("made-up-small", None, None, False),
         ),
     ),
     "fake": Kind(lambda: FakeModelList(GOOD, MODELS), _fake_away),

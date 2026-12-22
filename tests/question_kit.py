@@ -85,6 +85,9 @@ class Joined:
         self.moved_to: str | None = None
         # The names of outward tools whose calls a test says no one else sees.
         self.unseen: set[str] = set()
+        # The names of tools a test says set up something that outlasts the
+        # session, as a job does.
+        self.standing: set[str] = set()
         # The names of tools a test says are planned before their question,
         # and what their plan answers in place of a plan, if it refuses.
         self.checked_first: set[str] = set()
@@ -97,6 +100,7 @@ class Joined:
                 seen_by_others=entry.seen_by_others
                 and entry.spec.name not in self.unseen,
                 checked_first=entry.spec.name in self.checked_first,
+                standing=entry.spec.name in self.standing,
             )
             for entry in (*self.world.list_tools(), *self.scripted.list_tools())
         )

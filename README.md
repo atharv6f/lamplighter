@@ -86,7 +86,7 @@ uv run lamplighter chat --session SESSION  # carry on a session
 uv run lamplighter chat --private          # a session only a model on this Mac reads
 ```
 
-`--private` makes the session private from then on: only models on this Mac read it. Its tools work as in any session, so a search still sends its query to a search service and a page read still asks a site for its page. To keep everything on this Mac, switch on "Keep all work on this Mac" in the app. A coding session that is not private cannot be made private, since its run would mark its copy private for good, with every session that works in it. If none is answering, the run ends at once and says that no other model was asked. Settings with no model on this Mac cannot run a private session.
+`--private` makes the session private, until you turn Private off in the Mac app: only models on this Mac read it. Its tools work as in any session, so a search still sends its query to a search service and a page read still asks a site for its page. To keep everything on this Mac, switch on "Keep all work on this Mac" in the app. A coding session that is not private cannot be made private, since its run would mark its copy private for good, with every session that works in it. If none is answering, the run ends at once and says that no other model was used. Settings with no model on this Mac cannot run a private session.
 
 Each line you type is one message. One line is printed before each model call and each tool call, then the reply. Type `stop`, or press Ctrl-C, to stop a run. A second Ctrl-C during the same run leaves at once with exit code 130, and the next start carries on from what is saved. Ctrl-C or Ctrl-D at the prompt leaves, and so does typing `/exit` or `/quit`.
 
@@ -100,7 +100,7 @@ A message can hold up to 10 images, of up to 50 MB each. The Mac app sends one i
 
 Each image is prepared once, before the message is saved. A small program behind the sandbox's wall opens it, turns it upright, leaves out everything but the pixels, makes it at most 2,576 pixels on its long side, and writes a new file. The history keeps that file's name, and the model gets the same bytes at every later step, so what a provider cached stays good.
 
-Whether a model sees images is `images` in its `[[models]]` entry. Left out, it is true for `anthropic` and `openai` and false for the others. A chat with an image starts each run on the first model of its route that sees images and has the room. When none does, the model is told that an image was there and that it could not see it. A private chat never moves to a model outside this Mac for an image.
+Whether a model sees images is `images` in its `[[models]]` entry. Left out, it is true for `anthropic` and `openai` and false for the others. A model added from the Mac app gets it from its server, its account or the list of models. A chat with an image starts each run on the first model of its route that sees images and has the room. When none does, the model is told that an image was there and that it could not see it. A private chat never moves to a model outside this Mac for an image.
 
 ## What the model is told
 
@@ -366,7 +366,7 @@ Start an entry's server in the foreground with its weights:
 scripts/local_model.sh SETTINGS NAME WEIGHTS   # for example: lamplighter.toml local ~/lamplighter-models/weights/FOLDER
 ```
 
-`lamplighter.toml` has Qwen4-35B-A3B as `local`, with its weights in the folder `~/lamplighter-models/weights/Qwen4-35B-A3B-UD-Q4_K_M`, which holds the two files of unsloth's UD-Q4_K_M GGUF and nothing else: the hash covers every file in the folder, so a file Finder or a download tool leaves there makes the start script refuse the weights. Its `private` route sends a private session's calls only to that entry, so a private chat needs the server up.
+`lamplighter.toml` has Qwen4-35B-A3B as `local`, with its weights in the folder `~/lamplighter-models/weights/Qwen4-35B-A3B-UD-Q4_K_M-mmproj`, which holds the two files of unsloth's UD-Q4_K_M GGUF, `mmproj-F16.gguf`, which lets it see images, and nothing else: the hash covers every file in the folder, so a file Finder or a download tool leaves there makes the start script refuse the weights. Its `private` route sends a private session's calls only to that entry, so a private chat needs the server up.
 
 It refuses weights whose hash is not the entry's, starts the server with none of your shell's variables, downloads and usage reports off, and only on 127.0.0.1.
 

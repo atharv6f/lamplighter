@@ -12,6 +12,7 @@ import httpx
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryBlobStore
+from lamplighter.adapters.openai_chat import GOOGLE
 from lamplighter.adapters.request_images import IMAGE_GONE, IMAGE_NOT_SEEN
 from lamplighter.adapters.responses import OPENAI
 from lamplighter.ports import (
@@ -29,7 +30,9 @@ from lamplighter.ports import (
 from tests.anthropic import fake_server as anthropic
 from tests.contract.model_clients import ask
 from tests.made_up_images import png
+from tests.ollama import fake_server as ollama
 from tests.openai_chat import fake_server as local
+from tests.openai_chat import hosted_server as hosted
 from tests.responses import fake_server as responses
 from tests.streams import collect
 
@@ -48,6 +51,11 @@ def _local(server: anthropic.Handler, blobs: BlobStore, sees: bool) -> ModelClie
     return local.client_for(server, "llama_cpp", profile=profile, blobs=blobs)
 
 
+def _hosted(server: anthropic.Handler, blobs: BlobStore, sees: bool) -> ModelClient:
+    profile = dataclasses.replace(hosted.profile_for(GOOGLE), images=sees)
+    return hosted.client_for(server, GOOGLE, profile=profile, blobs=blobs)
+
+
 def _responses(server: anthropic.Handler, blobs: BlobStore, sees: bool) -> ModelClient:
     profile = dataclasses.replace(responses.profile_for(OPENAI), images=sees)
     return responses.client_for(server, OPENAI, profile=profile, blobs=blobs)
@@ -63,6 +71,8 @@ class Wire:
     text: str
     # Whether a text alone goes as plain text, with no list around it.
     plain: bool
+    # How many calls a request and its count make: one with no way to count.
+    calls: int = 2
 
 
 WIRES = {
@@ -86,6 +96,14 @@ WIRES = {
         {"type": "image_url", "image_url": {"url": AS_URL}},
         "text",
         plain=True,
+    ),
+    "hosted chat": Wire(
+        _hosted,
+        "messages",
+        {"type": "image_url", "image_url": {"url": AS_URL}},
+        "text",
+        plain=True,
+        calls=1,
     ),
     "responses": Wire(
         _responses,
@@ -121,7 +139,7 @@ def sent_by(
     client = wire.client(serve, blobs, sees)
     collect(client, request)
     asyncio.run(client.count_tokens(request))
-    assert len(bodies) == 2
+    assert len(bodies) == wire.calls
     return bodies
 
 
@@ -278,5 +296,40 @@ def test_an_image_sent_twice_is_read_once(wire: Wire) -> None:
     blobs = Counting(MOST_PREPARED_BYTES)
     part = kept(blobs)
     sent_by(wire, blobs, with_parts(part, part, TextPart("Same?")))
-    # Once for the call and once for the count.
-    assert blobs.reads == 2
+    assert blobs.reads == wire.calls
+
+
+def ollama_turn(request: ModelRequest, blobs: BlobStore, sees: bool = True) -> Any:
+    """Give the last message the Ollama client sends for a request."""
+    server = anthropic.FakeServer(httpx.Response(400, content=b"{}"))
+    profile = dataclasses.replace(ollama.PROFILE, images=sees)
+    collect(ollama.client_for(server, profile=profile, blobs=blobs), request)
+    return json.loads(server.requests[0].content)["messages"][-1]
+
+
+def test_ollama_takes_the_images_of_a_message_in_order_beside_its_text() -> None:
+    blobs = InMemoryBlobStore(MOST_PREPARED_BYTES)
+    other = png(50, 60)
+    handle = asyncio.run(blobs.put(other, "image/png"))
+    assert isinstance(handle, BlobHandle)
+    parts = (
+        TextPart("[Image 1]"),
+        kept(blobs),
+        TextPart("[Image 2]"),
+        ImagePart(handle, 50, 60),
+        TextPart("Same?"),
+    )
+    assert ollama_turn(with_parts(*parts), blobs) == {
+        "role": "user",
+        "content": "[Image 1]\n\n[Image 2]\n\nSame?",
+        "images": [AS_BASE64, base64.b64encode(other).decode("ascii")],
+    }
+
+
+def test_ollama_tells_a_model_that_cannot_see_so_in_words() -> None:
+    blobs = InMemoryBlobStore(MOST_PREPARED_BYTES)
+    request = with_parts(kept(blobs), TextPart("What is this?"))
+    assert ollama_turn(request, blobs, sees=False) == {
+        "role": "user",
+        "content": f"{IMAGE_NOT_SEEN}\n\nWhat is this?",
+    }

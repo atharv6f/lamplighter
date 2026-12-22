@@ -195,6 +195,30 @@ private func answerPiece(
     #expect(images.images.isEmpty)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aNewChatOnARepositoryStartsWithItsImages() async {
+    let rig = ActRig(capabilities: withImages + ["coding"])
+    let farEnd = await rig.link.connect()
+    let start = HomeStart(acts: rig.runner, navigation: Navigation())
+    guard let images = start.images else {
+        Issue.record("a start that can send takes images")
+        return
+    }
+    start.pickOrLetGo(repo: "made-up/site")
+    await add("b1", to: images, over: farEnd)
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("code.start"))
+    #expect(params(line)["images"] == .array([.string("b1")]))
+    await farEnd.write(
+        resultLine(
+            callNumber(line),
+            CodeStartReturns(
+                session: MadeUp.session("made-up-new"),
+                message: ItemId(rawValue: "made-up-message"), atPos: 4)))
+    await sent
+    #expect(images.images.isEmpty)
+}
+
 @Test func theWordsOfAnOpenImageSayWhichItIs() {
     #expect(ImageWords.place(0, of: 1).text == "Image")
     #expect(ImageWords.place(1, of: 3).text == "2 of 3")

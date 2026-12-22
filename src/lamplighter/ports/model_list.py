@@ -13,12 +13,14 @@ class OfferedModel:
 
     `window` is the most tokens a prompt and its reply may have together, or
     None where the account does not say. `label` is the name a person knows
-    it by, or None where the account gives only the id.
+    it by, or None where the account gives only the id. `images` says whether
+    it sees images, or is None where the account does not say.
     """
 
     id: str
     window: int | None
     label: str | None = None
+    images: bool | None = None
 
 
 class ModelList(Protocol):

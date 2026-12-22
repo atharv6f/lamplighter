@@ -95,6 +95,20 @@ private let ownToolPhrases: [String: StepPhrase] = [
         doneOne: "Read web pages", pastVerb: "Read", beforeAsked: "Read web pages:",
         manyVerb: "Read", manyCalls: ("set of web pages", "sets of web pages"),
         atWork: "Reading web pages", atWorkOnAsked: "Reading web pages:", kind: .web),
+    "searched_web": StepPhrase(
+        doneOne: "Searched the web", pastVerb: "Searched", beforeAsked: "Searched the web for",
+        manyVerb: "Ran", manyCalls: ("web search", "web searches"),
+        atWork: "Searching the web", atWorkOnAsked: "Searching the web for", kind: .web),
+    "researched_web": StepPhrase(
+        doneOne: "Researched on the web", pastVerb: "Researched", beforeAsked: "Researched:",
+        manyVerb: "Researched", manyCalls: ("question", "questions"),
+        atWork: "Researching on the web", atWorkOnAsked: "Researching:", kind: .web),
+    "searched_chats": StepPhrase(
+        doneOne: "Searched past chats", pastVerb: "Searched",
+        beforeAsked: "Searched past chats for", manyVerb: "Ran",
+        manyCalls: ("search of past chats", "searches of past chats"),
+        atWork: "Searching past chats", atWorkOnAsked: "Searching past chats for",
+        kind: .search),
     "looked_into": StepPhrase(
         doneOne: "Looked into a question", pastVerb: "Looked into",
         beforeAsked: "Looked into:", manyVerb: "Looked into",

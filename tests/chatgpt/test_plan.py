@@ -212,8 +212,8 @@ def test_the_models_are_those_chatgpt_lists_each_once(tmp_path: Path) -> None:
     [item] = [world.held.get()]
     assert item is not None
     assert ran(world.plan().offered(item)) == (
-        OfferedModel("made-up-large", None, "Made-up Large"),
-        OfferedModel("made-up-small", None, None),
+        OfferedModel("made-up-large", None, "Made-up Large", True),
+        OfferedModel("made-up-small", None, None, False),
     )
     assert world.openai.asked == [MODELS]
 

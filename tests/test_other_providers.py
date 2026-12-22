@@ -68,6 +68,7 @@ def test_a_row_has_the_address_and_the_models_in_short() -> None:
                 "Made Up 9",
                 200_000,
                 32_000,
+                True,
                 300_000,
                 30_000,
                 300_000,
@@ -80,6 +81,7 @@ def test_a_row_has_the_address_and_the_models_in_short() -> None:
 def test_a_short_model_is_read_back_whole() -> None:
     [first, *_] = other_providers()["deepseek"].models()
     assert isinstance(first, CatalogModel) and isinstance(first.prices, Prices)
+    assert isinstance(first.images, bool)
 
 
 @pytest.mark.parametrize(
@@ -110,7 +112,7 @@ def test_a_model_with_no_price_is_kept_without_one() -> None:
     model = listed()
     del model["cost"]
     [row] = rows_of(made_up=provider(models={"made-up-9": model}))
-    assert row["models"] == [["made-up-9", "Made Up 9", 200_000, 32_000]]
+    assert row["models"] == [["made-up-9", "Made Up 9", 200_000, 32_000, True]]
 
 
 @pytest.mark.parametrize("output", [200_000, 0])

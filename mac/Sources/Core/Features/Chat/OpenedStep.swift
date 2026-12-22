@@ -14,11 +14,14 @@ public struct OpenedStep: Sendable, Equatable {
     public let given: [OpenedArgument]
     /// For an edit of a file, the lines it took out and put in.
     public let edit: [DiffLine]
-    /// What the tool gave back. Nil while it runs, and for an edit that
-    /// worked, which has nothing to say but that it did.
+    /// What the tool gave back. Nil while it runs, for an edit that worked,
+    /// which has nothing to say but that it did, and for a search whose
+    /// sites are listed.
     public let result: MarkedText?
     /// The images the tool gave, in order.
     public let images: [MessageImage]
+    /// The sites a search of the web found.
+    public let sites: [FoundSite]
     /// The tool reported a failure.
     public let failed: Bool
     /// How long it took, once it is over.
@@ -30,12 +33,14 @@ public struct OpenedStep: Sendable, Equatable {
     /// Makes the step from its parts.
     public init(
         given: [OpenedArgument], edit: [DiffLine], result: MarkedText?,
-        images: [MessageImage] = [], failed: Bool, took: AppWords?, blocked: MarkedText? = nil
+        images: [MessageImage] = [], sites: [FoundSite] = [], failed: Bool, took: AppWords?,
+        blocked: MarkedText? = nil
     ) {
         self.given = given
         self.edit = edit
         self.result = result
         self.images = images
+        self.sites = sites
         self.failed = failed
         self.took = took
         self.blocked = blocked
@@ -65,6 +70,7 @@ private let charactersShown = 1_200
 public func openedStep(_ answer: RunStepReturns) -> OpenedStep {
     let step = answer.step
     let edit = editedLines(answer)
+    let sites = step.label == "searched_web" ? answer.result.map(foundSites) ?? [] : []
     let inItsLine = [step.askedFor?.text, step.target?.text]
     let given = answer.arguments.filter {
         step.actionClass != .read && edit.isEmpty && !inItsLine.contains($0.value.text)
@@ -74,8 +80,9 @@ public func openedStep(_ answer: RunStepReturns) -> OpenedStep {
             OpenedArgument(name: RecordText(ToolNames.readable($0.name)), value: $0.value)
         },
         edit: edit,
-        result: edit.isEmpty || answer.resultFailed ? answer.result : nil,
+        result: (edit.isEmpty && sites.isEmpty) || answer.resultFailed ? answer.result : nil,
         images: answer.images ?? [],
+        sites: sites,
         failed: answer.resultFailed,
         took: step.endedAt.map {
             ChatWords.took(seconds: $0.date.timeIntervalSince(step.at.date))

@@ -166,6 +166,9 @@ def test_a_command_is_named_as_run_and_its_work_folder_is_no_target() -> None:
         ("read_only_shell", {"command": "ls"}, "ls"),
         ("search_files", {"pattern": "unpaid", "path": "work"}, "unpaid"),
         ("recall", {"query": "coffee"}, "coffee"),
+        ("web_search", {"query": "ferry times"}, "ferry times"),
+        ("research_web", {"task": "Compare ferries"}, "Compare ferries"),
+        ("search_chats", {"words": "ferry"}, "ferry"),
         # Its target says it already.
         ("read_file", {"path": "notes.txt"}, None),
         # A call the argument check refused may hold anything.

@@ -31,7 +31,7 @@ TAGS = {
             "name": "tiny:latest",
             "size": 305043,
             "details": {"context_length": 8192},
-            "capabilities": ["completion", "tools"],
+            "capabilities": ["completion", "tools", "vision"],
         },
         {
             "name": "talker:4b",
@@ -58,7 +58,7 @@ STUDIO = {
             "display_name": "Here 8B",
             "size_bytes": 5000,
             "max_context_length": 131072,
-            "capabilities": {"vision": False, "trained_for_tool_use": True},
+            "capabilities": {"vision": True, "trained_for_tool_use": True},
         },
         {
             "type": "llm",
@@ -84,6 +84,7 @@ LLAMA_LIST = {
 LLAMA_PROPS = {
     "default_generation_settings": {"n_ctx": 4096},
     "chat_template_caps": {"supports_tools": True, "supports_tool_calls": True},
+    "modalities": {"vision": True, "audio": False},
 }
 PAGES = {
     f"{OLLAMA}/api/tags": TAGS,

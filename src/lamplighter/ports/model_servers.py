@@ -19,7 +19,8 @@ class FoundModel:
     `name` is what a request calls it, and `label` is the name to show.
     `size_bytes` is its size on the disk. `window` is the most tokens, prompt
     and reply together, it can be run with here. `tools` says whether it can
-    call tools. Each of the three is None when the server does not say.
+    call tools. `images` says whether it sees images. Each of the four is
+    None when the server does not say.
     `on_this_mac` is True only when it was shown that the model runs here,
     and False when it runs elsewhere or nothing shows where.
     """
@@ -30,6 +31,7 @@ class FoundModel:
     window: int | None
     tools: bool | None
     on_this_mac: bool
+    images: bool | None = None
 
 
 @dataclass(frozen=True)

@@ -274,6 +274,7 @@ from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import (
     Config,
     Place,
+    StoreSettings,
     load_config,
     read_place,
     servers_now,
@@ -598,9 +599,7 @@ def models_with_keys(config: Config, keys: ModelKeys, clock: Clock) -> ModelSet:
     store's blobs.
     """
     http = httpx.AsyncClient(trust_env=False)
-    blobs = FileBlobStore(
-        Path(config.store.dir) / "blobs", clock, config.store.max_blob_bytes
-    )
+    blobs = _kept_blobs(config.store, clock)
     hosted: dict[str, ModelClient] = {}
     key_of: dict[str, Callable[[], Secret | None]] = {}
     local: dict[str, LocalClient] = {}
@@ -628,6 +627,10 @@ def models_with_keys(config: Config, keys: ModelKeys, clock: Clock) -> ModelSet:
             await screen.aclose()
 
     return ModelSet(clients, dict(local), close, screen, screen)
+
+
+def _kept_blobs(store: StoreSettings, clock: Clock) -> FileBlobStore:
+    return FileBlobStore(Path(store.dir) / "blobs", clock, store.max_blob_bytes)
 
 
 def _own_server_model(
@@ -748,11 +751,12 @@ def _hosted_model(
     )
 
 
-def hosted_clients(clock: Clock) -> HostedClients:
+def hosted_clients(clock: Clock, store: StoreSettings) -> HostedClients:
     """Build what makes the client of one hosted model, to try it with."""
     # The question a model is tried with holds no image.
     blobs = InMemoryBlobStore(1)
     http = httpx.AsyncClient(trust_env=False)
+    blobs = _kept_blobs(store, clock)
     return HostedClients(
         lambda profile, keys: _hosted_model(profile, keys, http, clock, blobs)
     )
@@ -1881,10 +1885,10 @@ def link_wired(
             book,
             check_running(config, clock, SystemIds()),
             key_checks(parts.held.keys.plan),
-            hosted_clients(clock),
+            hosted_clients(clock, config.store),
+            ImageSource(image_preparer(config)),
             _app_models(hub),
             *(() if hub is None else (hub,)),
-            ImageSource(image_preparer(config)),
         ]
     )
     wiring = LinkWiring(
@@ -3568,6 +3572,13 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
 def bench_fakes() -> BenchFakes:
     """Give where the bench's made-up connector servers are, run by this Python."""
     return BenchFakes(sys.executable, BENCH / "connectors", CONNECTOR_FILES)
+
+
+async def _keep_none(data: bytes) -> ImagePart | Failure:
+    # For a provider that is never called, or whose made-up servers give no
+    # image.
+    del data
+    return Failure("unavailable", "none", "No image is kept here.", "app")
 
 
 async def _keep_none(data: bytes) -> ImagePart | Failure:

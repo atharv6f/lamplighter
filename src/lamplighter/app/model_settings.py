@@ -85,12 +85,17 @@ MODEL_FILE = "model_file"
 KNOWN_CALL_MARKERS = ("<tool_call>", "<function=", "<|tool_call", "[TOOL_CALLS]")
 # Fields an entry may leave out.
 _OPTIONAL: dict[Adapter, frozenset[str]] = {
-    **dict.fromkeys(_ONLY_FOR, frozenset({"images"})),
+    "anthropic": frozenset({"images"}),
+    "openai": frozenset({"images"}),
+    "google": frozenset({"images"}),
+    "openrouter": frozenset({"images"}),
+    "chatgpt": frozenset({"images"}),
+    "ollama": frozenset({"images"}),
     "openai_chat": frozenset({"thinking_cap", "images"}),
 }
 # Where every model sees images. The others offer some that do and some that do
 # not, so there an entry has to say so.
-_ALL_SEE = frozenset({"anthropic", "openai", "google", "chatgpt"})
+_ALL_SEE = frozenset({"anthropic", "openai"})
 # The fields of a local model that say where its server or its file is on
 # this Mac, not how the model behaves. A stored config leaves them out.
 PLACE = frozenset({"base_url", "server_dir", MODEL_FILE})

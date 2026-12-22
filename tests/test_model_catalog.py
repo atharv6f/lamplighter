@@ -45,7 +45,10 @@ def test_every_model_on_the_list_is_taken_by_the_settings() -> None:
             {**hosted_entry(provider.name, model, f"m-{at}"), LABEL: model.label}
             for at, model in enumerate(provider.models)
         ]
-        assert len(read_models(entries)) == len(entries)
+        read = read_models(entries)
+        assert [entry.profile.images for entry in read] == [
+            model.images for model in provider.models
+        ]
 
 
 def test_the_list_agrees_with_the_settings_this_product_ships_with() -> None:
@@ -58,6 +61,12 @@ def test_the_list_agrees_with_the_settings_this_product_ships_with() -> None:
         shipped.profile.window,
         shipped.profile.max_output,
     )
+
+
+def test_a_row_says_whether_the_model_takes_images() -> None:
+    blind = listed(id="b", modalities={"input": ["text"], "output": ["text"]})
+    rows = {row["id"]: row["images"] for row in row_of(listed(), blind)["models"]}
+    assert rows == {"made-up-9": True, "b": False}
 
 
 def test_prices_are_whole_micro_dollars() -> None:

@@ -108,17 +108,17 @@ class OllamaModel:
         if problem is not None:
             yield ErrorEvent(failure=problem, model_reported=None, skipped=0)
             return
+        deadline = self._clock.monotonic() + request.deadline_ms / 1000
         # Cache hints have no field in this format, so they are not sent.
-        request, images = await with_images(self._blobs, self._profile, request)
-        window = self._profile.window
-        body = render_request(self._profile.model, window, request, images)
+        sent, images = await with_images(self._blobs, self._profile, request)
+        body = render_request(self._profile.model, self._profile.window, sent, images)
         has_tools = bool(request.tools)
         events = self._calls.stream(
             self._base + "/api/chat",
             body,
             lambda: ReplyAssembler(body, has_tools, self._markers),
             request.retries,
-            self._clock.monotonic() + request.deadline_ms / 1000,
+            deadline,
         )
         # Closed with this stream, so a caller that stops part way ends the call.
         async with contextlib.aclosing(events):

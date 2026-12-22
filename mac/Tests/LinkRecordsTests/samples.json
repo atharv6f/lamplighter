@@ -1241,6 +1241,9 @@
  },
  "CodeStartParams": {
   "base": "made-up text",
+  "images": [
+   "made-up text"
+  ],
   "mode": "auto",
   "private": true,
   "repos": [

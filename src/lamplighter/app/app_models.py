@@ -127,6 +127,8 @@ def entry_fields(
         if kind == "ollama"
         else {"adapter": "openai_chat", APP: kind}
     )
+    # A model that does not see, or does not say, has no such line.
+    sees: dict[str, str | int | bool] = {"images": True} if model.images else {}
     return {
         "name": name,
         **served,
@@ -139,6 +141,7 @@ def entry_fields(
         "count_error_permille": 0,
         # One at a time: each more needs a window's memory of its own.
         "concurrent_requests": 1,
+        **sees,
     }
 
 

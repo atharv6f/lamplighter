@@ -26,9 +26,8 @@ def model_on(world: World, server: FakeServer) -> PlanModel:
     plan = world.plan()
     http = httpx.AsyncClient(transport=httpx.MockTransport(server))
     profile = profile_for(CHATGPT)
-    inner = ResponsesModel(
-        CHATGPT, profile, plan.access, http, world.clock, InMemoryBlobStore(1)
-    )
+    blobs = InMemoryBlobStore(1)
+    inner = ResponsesModel(CHATGPT, profile, plan.access, http, world.clock, blobs)
     return PlanModel(inner, plan)
 
 

@@ -65,7 +65,7 @@ def conversation(
         # Many chat templates take one system message, and only first.
         messages.append({"role": "system", "content": "\n\n".join(request.system)})
     for message in request.messages:
-        messages += _messages(message, model, images, made_by)
+        messages += _messages(message, images, model, made_by)
     body: dict[str, JsonValue] = {"model": model, "messages": messages}
     if request.tools:
         body["tools"] = [
@@ -83,7 +83,7 @@ def conversation(
 
 
 def _messages(
-    message: Message, model: str, images: LoadedImages, made_by: str
+    message: Message, images: LoadedImages, model: str, made_by: str
 ) -> list[JsonValue]:
     if message.role == "user":
         return _user_messages(message, images)
@@ -157,7 +157,6 @@ def _user_messages(message: Message, images: LoadedImages) -> list[JsonValue]:
         case pieces:
             shown = [_piece(piece, images) for piece in pieces]
             out.append({"role": "user", "content": shown})
-
     return out
 
 

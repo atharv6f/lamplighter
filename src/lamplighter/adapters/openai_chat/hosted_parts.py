@@ -14,8 +14,8 @@ def render_hosted(
     provider: ChatProvider, model: str, request: ModelRequest, images: LoadedImages
 ) -> bytes:
     """Give the bytes of a streamed call. The same request gives the same bytes."""
-    said = conversation(model, request, images, provider.name)
-    body = said | streamed(request.max_output)
+    body = conversation(model, request, images, provider.name)
+    body |= streamed(request.max_output)
     for message in cast(list[dict[str, JsonValue]], body["messages"]):
         if "tool_calls" in message:
             _sign(message, provider)
