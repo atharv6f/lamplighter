@@ -25,11 +25,11 @@ def pinned_text(
 ) -> str:
     """Give the pinned part of the events below `cut`, or "" when it is empty.
 
-    Every message of yours in the open run is in it. Older ones follow,
-    newest first, while they fit in what `most_user_tokens` leaves once the
-    open run's are counted, so the same ones are chosen again when that
-    run ends, as long as its own fit the share. A line counts the older
-    ones left out, so the model knows its view of them is the summary's.
+    `events` are the session's up to the compaction. Every message of yours
+    in the run open then is in it. Older ones follow, newest first, while
+    they fit in what `most_user_tokens` leaves once that run's are counted.
+    A line counts the older ones left out, so the model knows its view of
+    them is the summary's.
     Then the newest notes of changes whose outcome is not known,
     then the files changed and the count of shell commands.
 

@@ -61,6 +61,9 @@ class _Counts:
 
     inputs: dict[str, int] = field(default_factory=dict[str, int])
     output: int | None = None
+    # The API names it only where it splits the writes by how long they are
+    # kept. Where it does not, every write was kept for five minutes.
+    write_hour: int = 0
 
 
 class ReplyAssembler:
@@ -210,6 +213,10 @@ class ReplyAssembler:
             count = whole_or_none(usage, wire_name)
             if count is not None:
                 self._counts.inputs[name] = count
+        kept = object_or_empty(usage.get("cache_creation"))
+        hour = whole_or_none(kept, "ephemeral_1h_input_tokens")
+        if hour is not None:
+            self._counts.write_hour = hour
 
     def _block_at(self, data: dict[str, Any]) -> _OpenBlock:
         opened = self._open.get(whole_in(data, "index"))
@@ -254,5 +261,6 @@ class ReplyAssembler:
             cache_read=inputs.get("cache_read"),
             cache_write=inputs.get("cache_write"),
             output=output,
+            cache_write_hour=self._counts.write_hour,
         )
         return [UsageEvent(usage=usage)]

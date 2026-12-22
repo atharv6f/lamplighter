@@ -182,6 +182,13 @@ def test_a_system_hint_marks_that_system_text_only() -> None:
     assert b'"cache_control"' not in json.dumps(body(hinted)["messages"]).encode()
 
 
+def test_a_hint_kept_an_hour_is_marked_with_its_lifetime() -> None:
+    hints = (CacheHint("system", 1, "an_hour"), CacheHint("message", 1))
+    sent = body(dataclasses.replace(REQUEST, cache_hints=hints))
+    assert sent["system"][1]["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
+    assert sent["messages"][1]["content"][-1]["cache_control"] == {"type": "ephemeral"}
+
+
 def test_a_message_hint_marks_the_last_block_of_that_message_only() -> None:
     hinted = dataclasses.replace(REQUEST, cache_hints=(CacheHint("message", 1),))
     sent = body(hinted)

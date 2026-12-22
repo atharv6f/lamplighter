@@ -3,7 +3,8 @@
   "route": {
     "chatAround": {
       "session": "ses_made_up_1",
-      "item": "itm_made_up_o1"
+      "item": "itm_made_up_o1",
+      "word": "unpaid"
     }
   },
   "now": "2026-12-09T14:15:04Z",

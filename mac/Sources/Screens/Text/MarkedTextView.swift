@@ -22,6 +22,8 @@ struct MarkedTextView: View {
     private let look: Look
     /// A reply's body in its forms, once the parser has read them.
     private var formatted: FormattedForms?
+    /// The word a search found, marked where the text is selectable.
+    @Environment(\.foundWord) private var foundWord
 
     /// How the text is set: as its source says, on a row's line, always
     /// in the box for outside text, or bare inside a box the page drew.
@@ -88,7 +90,7 @@ struct MarkedTextView: View {
     }
 
     private var selectable: SelectableText {
-        SelectableText(shown: ShownText(pieces(of: text), role: role))
+        SelectableText(shown: ShownText(pieces(of: text), role: role).marking(foundWord))
     }
 
     /// Whether the text is drawn as the owner's, the agent's or the app's

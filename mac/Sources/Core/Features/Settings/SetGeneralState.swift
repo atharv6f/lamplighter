@@ -27,7 +27,8 @@ public struct SetGeneralState: Sendable, Equatable {
     public let version: RecordText
     /// "Check now", which updates Lamplighter from the checkout.
     public let update: SettingsStepControl
-    /// Whether "Set it up again" is drawn: the set-up opens in this build.
+    /// Whether "Set it up again" is drawn: the set-up opens in this build
+    /// and this app can run it.
     public let setUpAgain: Bool
     /// "Uninstall".
     public let uninstall: SettingsStepControl
@@ -72,11 +73,14 @@ public struct SetGeneralInputs: Sendable {
     public let version: String
     /// Whether the gate opens the set-up.
     public let setUpOpens: Bool
+    /// Whether this app has a set-up to run. The trial app and a picture
+    /// have none: their set-up pages press nothing and lead nowhere.
+    public let setUpRuns: Bool
 
     /// Gathers the inputs.
     public init(
         state: WatcherState, settings: ReadState<SettingsGetReturns>, facts: LinkFacts?,
-        macZone: String?, version: String, setUpOpens: Bool
+        macZone: String?, version: String, setUpOpens: Bool, setUpRuns: Bool
     ) {
         self.state = state
         self.settings = settings
@@ -84,6 +88,7 @@ public struct SetGeneralInputs: Sendable {
         self.macZone = macZone
         self.version = version
         self.setUpOpens = setUpOpens
+        self.setUpRuns = setUpRuns
     }
 }
 
@@ -102,7 +107,7 @@ public struct SetGeneralInputs: Sendable {
         zone: zoneRow(inputs, act: presses.zone?.state ?? .ready),
         version: RecordText(inputs.version, look: .mono),
         update: presses.update.control(inputs.state),
-        setUpAgain: inputs.setUpOpens,
+        setUpAgain: inputs.setUpOpens && inputs.setUpRuns,
         uninstall: presses.uninstall.control(inputs.state)
     )
 }
