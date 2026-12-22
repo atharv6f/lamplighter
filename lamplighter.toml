@@ -50,26 +50,20 @@ output = 20_000_000
 # stayed normal. That was without images, which add about 3 GB.
 [[models]]
 name = "local"
-label = "Qwen4 35B"
+label = "Qwen3 4B"
 adapter = "openai_chat"
 model = "local"
 base_url = "http://127.0.0.1:9951"
-window = 114_688
+window = 65_536
 max_output = 16_000
 tool_calls = true
 cache_hints = 0
 count_error_permille = 0
-concurrent_requests = 2
-images = true
-weights_sha256 = "7d583a1162ddb3c4e4b4d4678d2783508150e595f57c2d00cea82c8d341491a5"
+concurrent_requests = 1
+images = false
+weights_sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
 server = "llama.cpp b12977"
 server_dir = "~/lamplighter-models/llama.cpp-b12977"
-# `lamplighter models fetch local` downloads the weights from unsloth's
-# repository at this commit, the last before unsloth replaced the first
-# file with another of the same size on 7 December 2026. These are the
-# bytes of weights_sha256; the newer file is another model.
-weights_dir = "~/lamplighter-models/weights/Qwen4-35B-A3B-UD-Q4_K_M-mmproj"
-weights_from = { repo = "unsloth/Qwen4-35B-A3B-GGUF", revision = "d49b0dd682459a960efb39c685a03179c0d7d146", files = ["UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf", "mmproj-F16.gguf"] }
 count = "llama_cpp"
 call_markers = ["<tool_call>", "<function="]
 # Thinking stops at 8,192 tokens a reply, and the model answers from what
