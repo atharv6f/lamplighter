@@ -80,16 +80,8 @@ _SCHEMA: JsonObject = {
             " which holds about 3,000 plain characters: each line break, run of"
             " spaces or letter outside ASCII takes more.",
         },
-        "private": {
-            "type": "boolean",
-            "description": "This session's own private mark.",
-        },
-        "outside": {
-            "type": "boolean",
-            "description": "True when this session has read text from outside.",
-        },
     },
-    "required": ["name", "description", "body", "private", "outside"],
+    "required": ["name", "description", "body"],
     "additionalProperties": False,
 }
 _SPEC = ToolSpec(
@@ -299,8 +291,8 @@ class SkillProposals:
                 cases=(),
                 proposer=_AGENT,
                 reason=_text(arguments, "description"),
-                # The safety rules let the call run only when this is the
-                # session's own outside mark.
+                # Put in by the harness, and never by the model: the session's
+                # own outside mark.
                 from_outside=arguments.get("outside") is True,
                 unmeasured=True,
                 check_note=None,

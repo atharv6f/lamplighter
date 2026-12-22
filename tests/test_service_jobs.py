@@ -389,15 +389,17 @@ def test_at_start_the_last_good_jobs_are_in_force_and_telegram_names_none(
     ]
 
 
-def _job_tool_given(folder: Path, paired: bool) -> tuple[JobLedger, str | None]:
+def _job_tool_given(folder: Path, paired: bool) -> tuple[JobLedger, str | None, bool]:
     """Start the service, and return what its job tool was built from."""
     made = served(folder, paired=paired)
-    given: list[tuple[JobLedger, str | None]] = []
+    given: list[tuple[JobLedger, str | None, bool]] = []
     build = made.parts.job_tools
 
-    def recorded(ledger: JobLedger, zone: Callable[[], str | None]) -> ToolProvider:
-        given.append((ledger, zone()))
-        return build(ledger, zone)
+    def recorded(
+        ledger: JobLedger, zone: Callable[[], str | None], phone: Callable[[], bool]
+    ) -> ToolProvider:
+        given.append((ledger, zone(), phone()))
+        return build(ledger, zone, phone)
 
     parts = dataclasses.replace(made.parts, job_tools=recorded)
 
@@ -412,13 +414,13 @@ def _job_tool_given(folder: Path, paired: bool) -> tuple[JobLedger, str | None]:
     return only
 
 
-def test_the_job_tool_gets_the_store_s_ledger_and_your_zone_or_none(
+def test_the_job_tool_gets_the_store_s_ledger_your_zone_and_your_phone(
     short_tmp: Path,
 ) -> None:
-    ledger, zone = _job_tool_given(short_tmp / "paired", paired=True)
-    assert isinstance(ledger, SqliteJobLedger) and zone == ZONE
-    ledger, zone = _job_tool_given(short_tmp / "alone", paired=False)
-    assert isinstance(ledger, SqliteJobLedger) and zone is None
+    ledger, zone, phone = _job_tool_given(short_tmp / "paired", paired=True)
+    assert isinstance(ledger, SqliteJobLedger) and (zone, phone) == (ZONE, True)
+    ledger, zone, phone = _job_tool_given(short_tmp / "alone", paired=False)
+    assert isinstance(ledger, SqliteJobLedger) and (zone, phone) == (None, False)
 
 
 def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
@@ -436,7 +438,9 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
         FakeClock(),
         no_reader,
     )
-    jobs = built.job_tools(InMemoryJobLedger(), lambda: "Pacific/Auckland")
+    jobs = built.job_tools(
+        InMemoryJobLedger(), lambda: "Pacific/Auckland", lambda: True
+    )
     store = Path(config.store.dir)
     store.mkdir(parents=True, exist_ok=True)
     arguments: JsonObject = {
@@ -467,7 +471,7 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
     assert make_tool_folders(made.config.tools) is None
     opened = made.parts.open_stores(made.folder)
     assert not isinstance(opened, Failure), opened
-    on_store = store_tools(made.parts, opened, lambda: "UTC")
+    on_store = store_tools(made.parts, opened, lambda: "UTC", lambda: True)
     blobs = opened.stores.blobs
     return opened, *session_toolings(made.parts, made.config, blobs, on_store)
 

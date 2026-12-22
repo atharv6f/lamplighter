@@ -34,6 +34,8 @@ MOST_NAME_BYTES = 255 - len(NEW_SUFFIX)
 _NEW_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC
 
 type Content = Callable[[bytes | None], bytes]
+# What the result says of a change, from the file as it was before it.
+type Done = Callable[[bytes | None], str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,13 +141,13 @@ async def file_plan(
 
 
 def replace_file(
-    work: WorkFolder, path: str, probe: JsonObject, content: Content, done: str
+    work: WorkFolder, path: str, probe: JsonObject, content: Content, done: Done
 ) -> ToolResult | Failure:
     """Carry out a plan: make the folders, compare, write beside, rename.
 
     `content` makes the new bytes from the file as it is, which the
-    comparison has shown is the file the plan saw. `done` is the text when
-    the file was replaced. It blocks, so it runs in a worker thread.
+    comparison has shown is the file the plan saw. `done` gives the text
+    when the file was replaced. It blocks, so it runs in a worker thread.
     """
     if probe.get("root") != work.root:
         return _error(
@@ -185,7 +187,7 @@ def file_check(work: WorkFolder, probe: JsonObject) -> bool | None:
 
 
 def _replace_in(
-    folder: int, name: str, path: str, probe: JsonObject, content: Content, done: str
+    folder: int, name: str, path: str, probe: JsonObject, content: Content, done: Done
 ) -> ToolResult | Failure:
     found = open_file(folder, name, path)
     if isinstance(found, Refused):
@@ -207,8 +209,8 @@ def _replace_in(
         os.rename(name + NEW_SUFFIX, name, src_dir_fd=folder, dst_dir_fd=folder)
         os.fsync(folder)
     except OSError as error:
-        return _after_the_rename_failed(folder, name, path, probe, error, done)
-    return ToolResult(done, False, "done")
+        return _after_the_rename_failed(folder, name, path, probe, error, done(old))
+    return ToolResult(done(old), False, "done")
 
 
 def write_beside(folder: int, name: str, data: bytes, mode: int) -> None:
