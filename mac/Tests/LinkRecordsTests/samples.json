@@ -5973,6 +5973,22 @@
   "session": "made-up SessionId"
  },
  "ReplyItem": {
+  "answer": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "at": "2026-12-09T22:15:04Z",
   "footer": {
    "cut": true,
@@ -7025,6 +7041,22 @@
     }
    },
    "run": "made-up RunId",
+   "said": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
    "size": 7,
    "state": "undone",
    "step": 7,
@@ -8946,6 +8978,22 @@
    }
   },
   "run": "made-up RunId",
+  "said": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "size": 7,
   "state": "undone",
   "step": 7,

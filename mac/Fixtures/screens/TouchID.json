@@ -374,22 +374,6 @@
           "taken_back": false
         },
         {
-          "kind": "reply",
-          "id": "itm_made_up_51",
-          "run": "run_made_up_3",
-          "at": "2026-12-09T14:07:30Z",
-          "reply_kind": "reply",
-          "text": {
-            "text": "Fixed. The test failed because the parser read 01/02 as 2 January. It now takes the date order from settings.\n\nI also set the time zone in the test workflow, so the test no longer depends on the machine it runs on. All 48 tests pass on this save.",
-            "source": "model",
-            "unseen": [],
-            "cut": false
-          },
-          "held": false,
-          "maybe_repeat": false,
-          "out_id": "out_itm_made_up_51"
-        },
-        {
           "kind": "step",
           "id": "itm_made_up_52",
           "run": "run_made_up_3",
@@ -416,7 +400,13 @@
           },
           "state": "asking",
           "read_outside": false,
-          "flagged": false
+          "flagged": false,
+          "said": {
+            "text": "Fixed. The test failed because the parser read 01/02 as 2 January. It now takes the date order from settings.\n\nI also set the time zone in the test workflow, so the test no longer depends on the machine it runs on. All 48 tests pass on this save.",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          }
         },
         {
           "kind": "question",

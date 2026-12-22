@@ -139,7 +139,7 @@ func thoughtBefore(_ items: [Item], runs: [RunId: Run]) -> [ItemId: Double] {
             reached[run] = nil
         }
         guard case .step(let step) = item else { continue }
-        let wroteFirst = wrote.remove(step.run) != nil
+        let wroteFirst = wrote.remove(step.run) != nil || step.said != nil
         var before = reached[step.run]
         if before == nil, step.step == 1 { before = runs[step.run].map { (0, $0.startedAt.date) } }
         if let before, before.call != step.step {
