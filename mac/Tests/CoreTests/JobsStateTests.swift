@@ -43,11 +43,11 @@ private func plain(_ piece: TextPiece) -> String {
 
 private func facts(
     _ occurrences: [Occurrence] = [], runs: [Run] = [], attention: [AttentionEntry] = [],
-    working: [Working] = []
+    working: [Working] = [], lastRan: [JobId: ReadState<PagedList<JobRunsReturns>>] = [:]
 ) -> JobsTodayFacts {
     JobsTodayFacts(
         today: .loaded(PagedList(pages: [JobsMadeUp.page(occurrences, runs: runs)], more: .end)),
-        attention: attention, working: working)
+        attention: attention, working: working, lastRan: lastRan)
 }
 
 @Test func aQuestionComesBeforeEverythingElse() {
@@ -106,6 +106,46 @@ private func facts(
             "morning-notes", due: "2026-12-09T07:30:00Z", state: "ok", run: "run_7")
     ])
     #expect(missing.outcome(of: job) == JobsOutcome(.unknown, "Could not be checked today"))
+}
+
+@Test func aFailureThatWaitsSaysHowTheNewestRunWentAsTheJobsPageDoes() {
+    let job = JobsMadeUp.job("bills-reminder")
+    let bills = JobId(rawValue: "bills-reminder")
+    let waiting = [JobsMadeUp.attention("att_2", kind: "failed_run", job: "bills-reminder")]
+    func newest(_ occurrences: [Occurrence], runs: [Run] = [])
+        -> [JobId: ReadState<PagedList<JobRunsReturns>>]
+    {
+        [bills: .loaded(PagedList(pages: [JobsMadeUp.page(occurrences, runs: runs)], more: .end))]
+    }
+    // A later run passed: the row says so, as the page's newest row does,
+    // while the failure still waits in Activity.
+    let later = newest(
+        [
+            JobsMadeUp.occurrence(
+                "bills-reminder", due: "2026-12-08T09:00:00Z", state: "ok", run: "run_8"),
+            JobsMadeUp.occurrence(
+                "bills-reminder", due: "2026-12-07T09:00:00Z", state: "failed", run: "run_7"),
+        ],
+        runs: [JobsMadeUp.run("run_8", outcome: "pass")])
+    #expect(facts(attention: waiting, lastRan: later).outcome(of: job)?.mark == .pass)
+    // A rehearsal is not the newest run, as the page leaves it out.
+    let rehearsed = newest([
+        JobsMadeUp.occurrence(
+            "bills-reminder", due: "2026-12-08T10:00:00Z", state: "ok", rehearsal: true),
+        JobsMadeUp.occurrence(
+            "bills-reminder", due: "2026-12-07T09:00:00Z", state: "failed", run: "run_7", tries: 3),
+    ])
+    #expect(
+        facts(attention: waiting, lastRan: rehearsed).outcome(of: job)
+            == JobsOutcome(.fail, "Failed, after 2 repairs"))
+    // Until the newest run is read, the failure says so.
+    #expect(
+        facts(attention: waiting, lastRan: [bills: .loading]).outcome(of: job)
+            == JobsOutcome(.fail, "Failed"))
+    #expect(
+        jobsWithAFailureWaiting(
+            waiting + waiting + [JobsMadeUp.attention("att_3", kind: "question", job: "flat-rota")])
+            == [bills])
 }
 
 @Test func aFailureTheOwnerHasNotSeenShowsAfterItsDay() {

@@ -24,10 +24,15 @@ struct JobsScreen: View {
 
     var body: some View {
         let loader = context.source.loader
+        let failing = jobsWithAFailureWaiting(context.source.store.attention)
         let state = jobsState(
             list: loader.state(Calls.jobList, JobListParams()),
             today: loader.list(Calls.jobRuns, today), store: context.source.store,
-            now: context.now(), zone: context.zone)
+            now: context.now(), zone: context.zone,
+            lastRan: Dictionary(
+                uniqueKeysWithValues: failing.map {
+                    ($0, loader.list(Calls.jobRuns, jobsNewestRunParams($0)))
+                }))
         PlacePage(
             JobsWords.jobs,
             action: {
@@ -49,6 +54,12 @@ struct JobsScreen: View {
         }
         .holdingRead(Calls.jobList, JobListParams(), in: loader)
         .holdingList(Calls.jobRuns, today, in: loader)
+        .background {
+            // Each job with a failure that waits reads its newest run.
+            ForEach(failing, id: \.self) { job in
+                Color.clear.holdingList(Calls.jobRuns, jobsNewestRunParams(job), in: loader)
+            }
+        }
     }
 }
 
