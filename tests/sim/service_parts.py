@@ -222,8 +222,8 @@ def service_parts(
     parts = ServiceParts(
         models=lambda each: _models(outside, model, each, counter),
         tooling=lambda _, blobs: tooling(blobs),
-        job_tools=lambda ledger, zone: JobProposals(
-            outside.store, zone, run_limits(config), ledger
+        job_tools=lambda ledger, zone, phone: JobProposals(
+            outside.store, zone, phone, run_limits(config), ledger
         ),
         skill_tools=SkillProposals(
             rollout, configs, clock, outside.ids, REVISION, str(outside.store)
