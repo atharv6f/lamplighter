@@ -255,7 +255,7 @@ def _pushing_copy(
     )
     saved(_off_loop(workspace.diff(workspace_id, NOW)))
     place = PushPlace("shop", PUSH_REMOTE, workspace_id, handle.base, PUSH_AUTHOR)
-    pushing = Pushing(workspace, remote, CODE_RULES, place)
+    pushing = Pushing(workspace, remote, CODE_RULES, "shop", (place,))
     runner = InMemoryTestRunner(
         lambda job: TestReport("exited", 0, "1 passed", None, 5)
     )

@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters import FakeSecrets, FakeWallProcesses, SystemClock
+from lamplighter.adapters import FakeWallProcesses, SystemClock
 from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace
 from lamplighter.adapters.git_workspace.uv_env import (
@@ -37,6 +37,7 @@ from tests.child_env import given_env
 from tests.contract.remotes import remote_with_a_pull
 from tests.contract.workspaces import GIT, UV, made_up_source
 from tests.direct_executor import DirectExecutor
+from tests.github_sign_in import no_fetch, signed_out
 from tests.workspace_kit import (
     CODE_RULES,
     LATER,
@@ -158,6 +159,7 @@ class UvShop:
             PATH,
             lambda wall: RecordingWall(wall, self.ran),
             self.processes,
+            no_fetch,
         )
 
     def calls(self) -> list[dict[str, Any]]:
@@ -460,8 +462,7 @@ def fetched_pull(shop: UvShop, origin: Path, workspace_id: str) -> PullHeads:
         GIT,
         PATH,
         sys.executable,
-        FakeSecrets({}),
-        lambda _: None,
+        signed_out,
     )
     heads = run(remote.fetch_pull("shop", 4, "main", workspace_id))
     assert isinstance(heads, PullHeads) and heads.head_is_own

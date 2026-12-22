@@ -69,6 +69,7 @@ from lamplighter.app.reader import (
 )
 from lamplighter.app.service_log import log_shown
 from lamplighter.app.single_instance import lock_store
+from lamplighter.core import NoCoding
 from lamplighter.ports import CursorMark, Failure, owner_records
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
@@ -686,9 +687,12 @@ def test_the_reader_wires_the_folders_the_search_and_nothing_that_writes(
     assert context.own.find(ReplyPlaceParts) is None
     assert context.own.find(ManageSessionsParts) is None
     assert context.own.find(SafeModeParts) is None
-    # The settings turn coding sessions off, and the reader knows no holder.
+    # The reader shows the copies there are, knows no holder of one, and
+    # starts no session, so it lists no repository to pick.
     coding = context.own.get(LinkCoding)
-    assert (coding.copies(), coding.holders()) == (None, None)
+    assert coding.copies() is not None
+    assert coding.holders() is None
+    assert isinstance(coding.host(), NoCoding)
 
 
 def test_the_reader_works_an_undo_out_on_its_own_parts_with_no_lane(

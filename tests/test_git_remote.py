@@ -11,19 +11,19 @@ import asyncio
 import json
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import FakeSecrets
 from lamplighter.adapters.file_lock import held
 from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.stage import make_root, stage_lock
-from lamplighter.ports import Failure, NotOnRemote, PullHeads, Secret, SecretStore
+from lamplighter.ports import Failure, NotOnRemote, PullHeads, Secret
 from tests.contract.remotes import FORK, OWN, made_up_remote
 from tests.contract.workspaces import GIT, MADE_UP
+from tests.github_sign_in import NOT_CONNECTED, gives, signed_in, signed_out
 
 TOKEN = "made-up-token"
 COMMIT = "c" * 40
@@ -89,19 +89,6 @@ def stand_in(tmp_path: Path) -> StandIn:
     return StandIn(folder)
 
 
-class UnreachableSecrets:
-    """A store that cannot be reached at all."""
-
-    def get(self, name: str) -> Secret | Failure:
-        return UNREACHABLE
-
-    def put(self, name: str, value: Secret) -> None | Failure:
-        return UNREACHABLE
-
-    def remove(self, name: str) -> None | Failure:
-        return UNREACHABLE
-
-
 UNREACHABLE = Failure(
     kind="unavailable", effect="none", message="The store is not there.", source="test"
 )
@@ -110,9 +97,7 @@ UNREACHABLE = Failure(
 def remote(
     tmp_path: Path,
     stand_in: StandIn,
-    values: dict[str, str],
-    heard: list[Secret],
-    secrets: SecretStore | None = None,
+    token: Callable[[], Awaitable[Secret | Failure]],
 ) -> GitRemote:
     return GitRemote(
         str(tmp_path / "copies"),
@@ -120,8 +105,7 @@ def remote(
         str(stand_in.program),
         "/usr/bin:/bin",
         sys.executable,
-        FakeSecrets(values) if secrets is None else secrets,
-        heard.append,
+        token,
     )
 
 
@@ -133,21 +117,19 @@ def test_the_token_reaches_the_helper_and_no_argument_or_variable(
     tmp_path: Path, stand_in: StandIn
 ) -> None:
     stand_in.plan({"ls-remote": {"out": f"{COMMIT}\trefs/heads/main\n"}})
-    heard: list[Secret] = []
-    signed_in = remote(tmp_path, stand_in, {"github_git": TOKEN}, heard)
-    assert asyncio.run(signed_in.branches("shop")) == {"main": COMMIT}
+    connected = remote(tmp_path, stand_in, signed_in(TOKEN))
+    assert asyncio.run(connected.branches("shop")) == {"main": COMMIT}
     [call] = stand_in.calls()
     assert call.helper_said == f"username=x-access-token\npassword={TOKEN}\n"
     assert TOKEN not in json.dumps(call.args)
     assert TOKEN not in json.dumps(call.env)
-    assert [secret.name for secret in heard] == ["github_git"]
 
 
 def test_every_call_to_the_remote_allows_https_and_one_helper_alone(
     tmp_path: Path, stand_in: StandIn
 ) -> None:
-    signed_out = remote(tmp_path, stand_in, {}, [])
-    asyncio.run(signed_out.branches("shop"))
+    not_connected = remote(tmp_path, stand_in, signed_out)
+    asyncio.run(not_connected.branches("shop"))
     [call] = stand_in.calls()
     args = call.args
     helpers = [a for a in args if a.startswith("credential.helper")]
@@ -162,11 +144,11 @@ def test_a_push_with_no_token_never_runs_git_push(
     tmp_path: Path, stand_in: StandIn
 ) -> None:
     stage_made(tmp_path)
-    signed_out = remote(tmp_path, stand_in, {}, [])
-    pushed = asyncio.run(signed_out.push("shop", COMMIT, ONE))
+    not_connected = remote(tmp_path, stand_in, signed_out)
+    pushed = asyncio.run(not_connected.push("shop", COMMIT, ONE))
     assert isinstance(pushed, Failure) and pushed.kind == "needs_user"
-    # The store's own word on why there is no token is kept.
-    assert "There is no secret named github_git" in pushed.message
+    # The word on why there is no token is kept.
+    assert NOT_CONNECTED.message in pushed.message
     assert all("push" not in call.args for call in stand_in.calls())
 
 
@@ -188,8 +170,8 @@ def test_what_git_says_names_the_failure(
 ) -> None:
     stage_made(tmp_path)
     stand_in.plan({"fetch": {"code": 128, "err": said}})
-    signed_in = remote(tmp_path, stand_in, {"github_git": TOKEN}, [])
-    fetched = asyncio.run(signed_in.fetch_branches("shop"))
+    connected = remote(tmp_path, stand_in, signed_in(TOKEN))
+    fetched = asyncio.run(connected.fetch_branches("shop"))
     assert isinstance(fetched, Failure)
     assert (fetched.kind, fetched.effect) == (kind, "none")
 
@@ -199,8 +181,8 @@ def test_a_push_the_network_broke_may_have_happened(
 ) -> None:
     stage_made(tmp_path)
     stand_in.plan({"push": {"code": 128, "err": "fatal: the remote end hung up"}})
-    signed_in = remote(tmp_path, stand_in, {"github_git": TOKEN}, [])
-    pushed = asyncio.run(signed_in.push("shop", COMMIT, ONE))
+    connected = remote(tmp_path, stand_in, signed_in(TOKEN))
+    pushed = asyncio.run(connected.push("shop", COMMIT, ONE))
     assert isinstance(pushed, Failure)
     assert (pushed.kind, pushed.effect) == ("unavailable", "unknown")
 
@@ -215,8 +197,7 @@ def real_remote(tmp_path: Path) -> tuple[GitRemote, Path, Path]:
         GIT,
         MADE_UP["PATH"],
         sys.executable,
-        FakeSecrets({"github_git": TOKEN}),
-        lambda _: None,
+        signed_in(TOKEN),
     )
     return git_remote, origin, copies / "repos" / "shop.git"
 
@@ -266,14 +247,15 @@ def test_the_cache_holds_the_remote_s_branches_and_no_tag(tmp_path: Path) -> Non
     fetched = asyncio.run(git_remote.fetch_branches("shop"))
     assert not isinstance(fetched, Failure), fetched
     cache = {f"refs/lamplighter/heads/{name}": tip for name, tip in fetched.items()}
-    assert refs_of(stage) == cache
+    default = {"refs/lamplighter/default": fetched["main"]}
+    assert refs_of(stage) == {**cache, **default}
 
 
 def test_a_store_that_fails_is_never_taken_for_no_token(
     tmp_path: Path, stand_in: StandIn
 ) -> None:
     stage_made(tmp_path)
-    broken = remote(tmp_path, stand_in, {}, [], UnreachableSecrets())
+    broken = remote(tmp_path, stand_in, gives(UNREACHABLE))
     outcomes = [
         asyncio.run(broken.fetch_pull("shop", 4, "main", ONE)),
         asyncio.run(broken.fetch_branches("shop")),
@@ -290,10 +272,10 @@ def test_a_refusal_with_no_token_says_why_none_was_read(
 ) -> None:
     stage_made(tmp_path)
     stand_in.plan({"fetch": {"code": 128, "err": "fatal: Authentication failed"}})
-    signed_out = remote(tmp_path, stand_in, {}, [])
-    fetched = asyncio.run(signed_out.fetch_branches("shop"))
+    not_connected = remote(tmp_path, stand_in, signed_out)
+    fetched = asyncio.run(not_connected.fetch_branches("shop"))
     assert isinstance(fetched, Failure) and fetched.kind == "needs_user"
-    assert "There is no secret named github_git" in fetched.message
+    assert NOT_CONNECTED.message in fetched.message
     assert fetched.cause is not None and fetched.cause.kind == "needs_user"
 
 
@@ -301,7 +283,7 @@ def test_a_token_too_long_to_be_one_is_never_written(
     tmp_path: Path, stand_in: StandIn
 ) -> None:
     stage_made(tmp_path)
-    too_long = remote(tmp_path, stand_in, {"github_git": "t" * 5000}, [])
+    too_long = remote(tmp_path, stand_in, signed_in("t" * 5000))
     asyncio.run(too_long.branches("shop"))
     pushed = asyncio.run(too_long.push("shop", COMMIT, ONE))
     assert isinstance(pushed, Failure) and pushed.kind == "needs_user"
@@ -335,8 +317,8 @@ def test_a_push_the_remote_refused_surely_did_not_happen(
     out = f"To {URL}\n{status}\nDone\n"
     plan = {"code": 1, "out": out, "err": "error: failed to push some refs\n"}
     stand_in.plan({"push": plan})
-    signed_in = remote(tmp_path, stand_in, {"github_git": TOKEN}, [])
-    pushed = asyncio.run(signed_in.push("shop", COMMIT, ONE))
+    connected = remote(tmp_path, stand_in, signed_in(TOKEN))
+    pushed = asyncio.run(connected.push("shop", COMMIT, ONE))
     assert isinstance(pushed, Failure)
     assert (pushed.kind, pushed.effect) == (kind, "none")
     assert summary in pushed.message
@@ -370,8 +352,8 @@ def test_a_push_git_heard_nothing_about_may_have_happened(
         "\t[remote failure] (remote failed to report status)"
     )
     stand_in.plan({"push": {"code": 1, "out": f"To {URL}\n{status}\nDone\n"}})
-    signed_in = remote(tmp_path, stand_in, {"github_git": TOKEN}, [])
-    pushed = asyncio.run(signed_in.push("shop", COMMIT, ONE))
+    connected = remote(tmp_path, stand_in, signed_in(TOKEN))
+    pushed = asyncio.run(connected.push("shop", COMMIT, ONE))
     assert isinstance(pushed, Failure)
     assert (pushed.kind, pushed.effect) == ("unavailable", "unknown")
 
@@ -417,8 +399,8 @@ def test_the_remote_s_reason_is_cut(tmp_path: Path, stand_in: StandIn) -> None:
     summary = "[remote rejected] (" + "the remote says a great deal " * 100 + ")"
     status = f"!\t{COMMIT}:refs/heads/lamplighter/{ONE}\t{summary}"
     stand_in.plan({"push": {"code": 1, "out": f"To {URL}\n{status}\nDone\n"}})
-    signed_in = remote(tmp_path, stand_in, {"github_git": TOKEN}, [])
-    pushed = asyncio.run(signed_in.push("shop", COMMIT, ONE))
+    connected = remote(tmp_path, stand_in, signed_in(TOKEN))
+    pushed = asyncio.run(connected.push("shop", COMMIT, ONE))
     assert isinstance(pushed, Failure) and pushed.kind == "denied"
     assert summary[:300] in pushed.message
     assert len(pushed.message) < 400

@@ -52,7 +52,6 @@ from lamplighter.app.link.wire_improvement import (
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.app.link.wire_memory_test import RESULT_FILE, MemoryTestParts
 from lamplighter.app.link.wire_protections import ProtectionParts
-from lamplighter.app.link.wire_repos import RepoParts
 from lamplighter.app.link.wire_reruns import RerunParts
 from lamplighter.app.link.wire_secrets import SecretsParts
 from lamplighter.app.link.wire_self_tests import SelfTestParts
@@ -62,7 +61,7 @@ from lamplighter.app.model_downloads import DownloadParts, ModelDownloads, Model
 from lamplighter.app.model_keys import held_keys
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.secret_change import SECRET_NAMES
-from lamplighter.core import DEFAULT_SCREEN, NO_JOBS, Held
+from lamplighter.core import DEFAULT_SCREEN, NO_JOBS, Held, NoCoding
 from lamplighter.core.day_tally import DailyCaps, day_caps
 from lamplighter.core.link import FactUses
 from lamplighter.ports import (
@@ -146,17 +145,6 @@ def job_drafting(loop: Loop) -> JobDrafting:
         code_revision="made-up-revision",
         zone=lambda: None,
     )
-
-
-def repo_parts(loop: Loop) -> RepoParts:
-    """Give the repositories' parts on a settings file that is not there.
-
-    Nothing is held, as in a service with coding sessions off: a look
-    reads no file, and a save or a removal is refused. The tests in
-    `tests/link/test_repos.py` write real files.
-    """
-    del loop
-    return RepoParts(Path("/made-up/settings.toml"), None)
 
 
 def improvement_parts(loop: Loop) -> ImprovementParts:
@@ -307,9 +295,10 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     ),
     # No coding sessions on the tests' link, so no copy.
     lambda loop: LinkCoding(
-        copies=lambda: None, holders=lambda: None, settings=lambda: None
+        copies=lambda: None,
+        holders=lambda: None,
+        host=lambda: NoCoding("No coding on the tests' link."),
     ),
-    repo_parts,
     # An empty book of labels. A label is written only for a run that
     # ended, which no law's made-up run id names.
     lambda loop: AuditParts(InMemoryLedger(), loop.log, Path("made-up-store")),

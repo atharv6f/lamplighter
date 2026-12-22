@@ -5,11 +5,11 @@ import hashlib
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from lamplighter.adapters import FakeSecrets, FakeWallProcesses, SystemClock
+from lamplighter.adapters import FakeWallProcesses, SystemClock
 from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace
 from lamplighter.adapters.in_memory import (
@@ -30,6 +30,7 @@ from lamplighter.ports import (
 from tests.contract.made_up_git import GIT, MADE_UP, UV
 from tests.contract.remotes import FORK, OWN, made_up_remote
 from tests.direct_executor import DirectExecutor
+from tests.github_sign_in import no_fetch, signed_out
 from tests.workspace_kit import CODE_RULES, SHOP_FORK
 
 
@@ -145,19 +146,54 @@ def tree_hash(folder: Path) -> str:
 
 
 def _git_kind(root: Path, repos: Mapping[str, MadeUpRepo]) -> WorkspaceKind:
+    """Give the copies of repositories in folders of yours."""
     sources = root.parent / "sources"
-    settings: dict[str, GitRepo] = {}
+    settings = {
+        name: GitRepo(
+            name,
+            str(sources / name),
+            repo.default_branch,
+            replace(CODE_RULES, repo=name),
+        )
+        for name, repo in repos.items()
+    }
+    return _git_kind_on(root, repos, settings, no_fetch)
+
+
+def _hosted_kind(root: Path, repos: Mapping[str, MadeUpRepo]) -> WorkspaceKind:
+    """Give the copies of repositories that are only on a remote."""
+    sources = root.parent / "sources"
+    settings = {
+        name: GitRepo(name, None, None, replace(CODE_RULES, repo=name))
+        for name in repos
+    }
+    remote = GitRemote(
+        str(root),
+        {name: (sources / name).as_uri() for name in repos},
+        GIT,
+        MADE_UP["PATH"],
+        sys.executable,
+        signed_out,
+    )
+    return _git_kind_on(root, repos, settings, remote.fetch_for_copy)
+
+
+def _git_kind_on(
+    root: Path,
+    repos: Mapping[str, MadeUpRepo],
+    settings: Mapping[str, GitRepo],
+    fetch: Callable[[str], Awaitable[str | Failure]],
+) -> WorkspaceKind:
+    sources = root.parent / "sources"
     for name, repo in repos.items():
         made_up_source(sources / name, repo)
-        rules = replace(CODE_RULES, repo=name)
-        settings[name] = GitRepo(name, str(sources / name), repo.default_branch, rules)
 
     def walls(wall: CopyWall) -> Executor:
         return DirectExecutor(Path(wall.work), SystemClock())
 
     processes = FakeWallProcesses()
     workspace = GitWorkspace(
-        str(root), settings, GIT, UV, MADE_UP["PATH"], walls, processes
+        str(root), settings, GIT, UV, MADE_UP["PATH"], walls, processes, fetch
     )
 
     def leave_undying(workspace_id: str) -> None:
@@ -187,8 +223,7 @@ def _git_kind(root: Path, repos: Mapping[str, MadeUpRepo]) -> WorkspaceKind:
             GIT,
             MADE_UP["PATH"],
             sys.executable,
-            FakeSecrets({}),
-            lambda _: None,
+            signed_out,
         )
         return fetched(remote, workspace_id, number)
 
@@ -205,4 +240,5 @@ def _git_kind(root: Path, repos: Mapping[str, MadeUpRepo]) -> WorkspaceKind:
 KINDS: dict[str, Callable[[Path, Mapping[str, MadeUpRepo]], WorkspaceKind]] = {
     "in_memory": _in_memory,
     "git": _git_kind,
+    "hosted": _hosted_kind,
 }

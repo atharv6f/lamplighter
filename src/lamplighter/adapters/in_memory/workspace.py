@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from lamplighter.adapters.in_memory.made_up_stage import MadeUpStage
+from lamplighter.adapters.in_memory.made_up_stage import MadeUpFiles, MadeUpStage
 from lamplighter.ports import (
     LINK_MODE,
     NOTES_FOLDER,
@@ -26,6 +26,7 @@ from lamplighter.ports import (
     WorkspaceHandle,
     WorkspaceInfo,
     WorkspaceRequest,
+    folders_of,
     frozen_set,
     is_above,
     is_plain_python,
@@ -43,8 +44,6 @@ _FILE_MODE = "100644"
 _RUN_MODE = "100755"
 # As the git adapter cuts a diff's text.
 _MOST_DIFF_BYTES = 4 * 1024 * 1024
-
-type _Files = Mapping[str, tuple[str, bytes]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,10 +100,10 @@ class InMemoryWorkspace:
         self.walls_up: set[str] = set()
         self.processes_ended: list[str] = []
         self.end_failure: Failure | None = None
-        self._commits: dict[str, _Files] = {}
+        self._commits: dict[str, MadeUpFiles] = {}
         for repo in repos.values():
             for files in repo.branches.values():
-                self._commits[_commit_of(_plain(files))] = _plain(files)
+                self._commits[commit_of_save(_plain(files))] = _plain(files)
 
     async def create(
         self, workspace_id: str, request: WorkspaceRequest, now: str
@@ -175,9 +174,9 @@ class InMemoryWorkspace:
         if problem is not None:
             record.last_problem = problem
             return _refused(problem)
-        commit = _commit_of(files)
+        commit = commit_of_save(files)
         self._commits[commit] = files
-        self._stage.saves.add((record.handle.repo, commit))
+        self._stage.saves[(record.handle.repo, commit)] = files
         record.last_save, record.last_problem = commit, None
         return _change(self._commits[record.handle.base], files, commit)
 
@@ -326,16 +325,30 @@ class InMemoryWorkspace:
         return name if name in tips else None
 
 
+def joined_repo(repos: Mapping[str, MadeUpRepo], name: str) -> MadeUpRepo:
+    """Give the made-up repository a copy of several is made from.
+
+    Its one branch has the files of each one's default branch, in its folder.
+    """
+    files = {
+        f"{folder}/{path}": data
+        for repo, folder in folders_of(name).items()
+        for path, data in repos[repo].branches[repos[repo].default_branch].items()
+    }
+    return MadeUpRepo({"main": files})
+
+
 def commit_of_files(files: Mapping[str, bytes]) -> str:
     """Give the commit the fake names a branch of these files by."""
-    return _commit_of(_plain(files))
+    return commit_of_save(_plain(files))
 
 
-def _plain(files: Mapping[str, bytes]) -> _Files:
+def _plain(files: Mapping[str, bytes]) -> MadeUpFiles:
     return {path: (_FILE_MODE, data) for path, data in files.items()}
 
 
-def _commit_of(files: _Files) -> str:
+def commit_of_save(files: MadeUpFiles) -> str:
+    """Give the commit the fake names a save of these files by."""
     digest = hashlib.sha1(usedforsecurity=False)
     for path in sorted(files):
         mode, data = files[path]
@@ -364,7 +377,7 @@ def _read_files(folder: Path) -> dict[str, tuple[str, bytes]]:
     return files
 
 
-def _entries(files: _Files) -> list[TreeEntry]:
+def _entries(files: MadeUpFiles) -> list[TreeEntry]:
     folders = {
         "/".join(path.split("/")[:end])
         for path in files
@@ -377,7 +390,7 @@ def _entries(files: _Files) -> list[TreeEntry]:
     return entries
 
 
-def _write_files(folder: Path, files: _Files) -> None:
+def _write_files(folder: Path, files: MadeUpFiles) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     links = [(path, data) for path, (mode, data) in files.items() if mode == LINK_MODE]
     for path, (mode, data) in sorted(files.items()):
@@ -393,7 +406,9 @@ def _write_files(folder: Path, files: _Files) -> None:
         os.symlink(data.decode("utf-8", "surrogateescape"), place)
 
 
-def _exported(snapshot: _Files, base: _Files, rules: TestRules) -> _Files:
+def _exported(
+    snapshot: MadeUpFiles, base: MadeUpFiles, rules: TestRules
+) -> MadeUpFiles:
     protected = protected_paths(rules)
 
     def kept(path: str) -> bool:
@@ -419,7 +434,7 @@ def _exported(snapshot: _Files, base: _Files, rules: TestRules) -> _Files:
     }
 
 
-def _change(base: _Files, files: _Files, commit: str) -> Snapshot:
+def _change(base: MadeUpFiles, files: MadeUpFiles, commit: str) -> Snapshot:
     changed: list[ChangedFile] = []
     texts: list[str] = []
     for path in sorted(set(base) | set(files), key=lambda p: p.encode()):

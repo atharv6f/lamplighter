@@ -8,7 +8,6 @@ list and no shell history holds it. Nothing printed holds any part of it.
 from collections.abc import Callable
 from typing import BinaryIO, TextIO
 
-from lamplighter.adapters.git_remote import GIT_TOKEN_NAME
 from lamplighter.adapters.heartbeat_ping import PING_NAME, has_ping_form
 from lamplighter.adapters.responses import CHATGPT
 from lamplighter.adapters.telegram import has_token_form
@@ -29,7 +28,7 @@ from lamplighter.ports import Failure, Secret, SecretStore
 
 # The secrets the product uses, by their names in the Keychain, beside the
 # key of each account you add.
-SECRET_NAMES = (*PROVIDERS, TOKEN_NAME, PING_NAME, GIT_TOKEN_NAME)
+SECRET_NAMES = (*PROVIDERS, TOKEN_NAME, PING_NAME)
 # Those you put and remove here. The sign-in to your ChatGPT plan is no text
 # you have: `lamplighter chatgpt` makes it and ends it.
 PUT_NAMES = tuple(name for name in SECRET_NAMES if name != CHATGPT.name)

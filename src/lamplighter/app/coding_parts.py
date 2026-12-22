@@ -4,12 +4,12 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 
 from lamplighter.app.chat import Tooling
-from lamplighter.app.code_settings import CodeSettings
 from lamplighter.app.config import Config
-from lamplighter.core import CodingLimits, Held, NoCoding, ReviewStartParts
+from lamplighter.core import CodingLimits, ReviewStartParts
 from lamplighter.ports import (
     BlobStore,
     Failure,
+    RepoHost,
     TestRules,
     TestRunner,
     Workspace,
@@ -44,10 +44,8 @@ class CodingBuild:
     review's start fetches and tests with. `default_branches` gives each
     repository's default branch by its name, which a review asked for on
     Telegram is made against. `tests` runs a repository's tests, which
-    judge a coding job's run. `code` holds the `[code]` settings as they
-    are now: the maps above read their repositories from it at each use,
-    so a repository saved through the owner link puts its new settings
-    there and is taken up with no restart.
+    judge a coding job's run. `host` lists the repositories of your GitHub
+    account.
     """
 
     workspace: Workspace
@@ -59,12 +57,7 @@ class CodingBuild:
     review: ReviewStartParts
     default_branches: Mapping[str, str]
     tests: TestRunner
-    code: Held[CodeSettings]
-
-
-def held_code(coding: CodingBuild | NoCoding) -> Held[CodeSettings] | None:
-    """Give the `[code]` coding sessions read, or None when coding is off."""
-    return coding.code if isinstance(coding, CodingBuild) else None
+    host: RepoHost
 
 
 class CopyToolings:
