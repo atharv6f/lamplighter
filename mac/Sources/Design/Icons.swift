@@ -42,6 +42,7 @@ public enum Icon: CaseIterable, Sendable {
     case thought
     case response
     case thisMac
+    case held
     case tool
 }
 
@@ -86,6 +87,7 @@ extension Icon {
         case .thought: "lightbulb"
         case .response: "text.bubble"
         case .thisMac: "internaldrive"
+        case .held: "pause.fill"
         case .tool: "wrench.and.screwdriver"
         }
     }

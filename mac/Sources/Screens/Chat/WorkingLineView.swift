@@ -1,6 +1,6 @@
 // What a chat shows under a run at work: the reply as the model writes it,
 // then a turning star, an emoji line for the kind of work, and how long the
-// run has worked. Everything moves on the app's own clock, so a picture of
+// run has worked. A held run says what it waits for instead. Everything moves on the app's own clock, so a picture of
 // the page, taken at a set time, always looks the same.
 
 import Core
@@ -20,7 +20,39 @@ struct WorkingView: View {
             {
                 LiveTextView(live: live)
             }
-            WorkingLineView(working: working, now: context.now)
+            if let held = working.held {
+                HeldRunView(held: held, context: context)
+            } else {
+                WorkingLineView(working: working, now: context.now)
+            }
+        }
+    }
+}
+
+/// In the working line's place while the run is held: what it waits for, why,
+/// and the way to the switch that lets it go on.
+private struct HeldRunView: View {
+    let held: HeldRun
+    let context: ScreenContext
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Space.blocks) {
+            IconView(.held).foregroundStyle(Palette.ink)
+                .frame(width: StepLayout.iconWidth)
+                .padding(.top, Space.related)
+            VStack(alignment: .leading, spacing: Space.inControl) {
+                HStack(spacing: Space.inControl) {
+                    Phrase(ChatWords.heldAt, .chatStepNow).layoutPriority(1)
+                    StepLineView(line: StepLine(lead: held.wants, target: held.target))
+                }
+                .frame(minHeight: StepLayout.lineHeight)
+                Phrase(ChatWords.heldUntil, .chatDetailText)
+                if context.opens(.keepHere) {
+                    TextLink(KeepHereWords.title, icon: .lock) {
+                        context.navigation.open(.keepHere)
+                    }
+                }
+            }
         }
     }
 }

@@ -56,11 +56,21 @@ public struct StepLine: Sendable, Equatable {
     /// "Read", "Read 12 files", or a tool's name.
     public let lead: StepName
     /// What it touched or asked for, as the service saved it.
-    public var target: MarkedText? = nil
+    public let target: MarkedText?
     /// A quiet word after them: "failed", "you said yes", "3 times".
-    public var aside: AppWords? = nil
+    public let aside: AppWords?
     /// Whether it is running now.
-    public var atWork = false
+    public let atWork: Bool
+
+    /// Makes the line from its parts.
+    public init(
+        lead: StepName, target: MarkedText? = nil, aside: AppWords? = nil, atWork: Bool = false
+    ) {
+        self.lead = lead
+        self.target = target
+        self.aside = aside
+        self.atWork = atWork
+    }
 }
 
 /// What the owner should know of a row's steps without opening them.

@@ -142,10 +142,13 @@ public struct ChatInputs: Sendable, Equatable {
     return .shown(state)
 }
 
-/// The one note beside the title, the first that holds: the run at work,
+/// The one note beside the title, the first that holds: the run held to
+/// keep all work on this Mac, the run at work,
 /// the wait for a worker, private, outside text read, begun on the phone.
 @MainActor private func headNote(_ session: Session, store: Store, items: [Item]) -> AppWords? {
     switch session.state {
+    case .working where session.held != nil:
+        return ChatWords.heldHere
     case .working, .asking:
         return ChatWords.working(step: workingStep(session, store: store, items: items))
     case .waiting:

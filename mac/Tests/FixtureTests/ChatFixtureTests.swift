@@ -85,6 +85,17 @@ private struct FixtureNotAChat: Error {}
     #expect(line.changed == "1 event added, 1 draft saved")
 }
 
+@MainActor @Test func aHeldRunSaysWhatItWaitsForAndNeverThatItWorks() throws {
+    let state = try chat("ChatWorking.held")
+    #expect(state.note == "Held. All work is kept on this Mac")
+    guard case .working(let working) = state.rows.last else {
+        Issue.record("no line for the run")
+        return
+    }
+    #expect(working.held?.wants == .words("Fetch a web page"))
+    #expect(working.held?.target?.text == "made-up.example/ferries")
+}
+
 @MainActor @Test func chatWaitingSaysTheJobItWaitsBehind() throws {
     let state = try chat("ChatWaiting")
     #expect(state.note == "Waiting its turn")
