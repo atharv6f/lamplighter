@@ -12,6 +12,14 @@ import Testing
     #expect(ToolNames.name("shell") == .words("Run a command"))
 }
 
+@Test func lamplightersOwnToolsAreFoundByAnyOfTheirWords() {
+    #expect(ToolNames.ownTools(matching: "PAGE open").map(\.tool) == ["browser_open"])
+    #expect(
+        ToolNames.ownTools(matching: "fact").map(\.tool) == ["remember", "recall", "forget"])
+    #expect(ToolNames.ownTools(matching: "made-up words").isEmpty)
+    #expect(ToolNames.ownWords("gmail__send_mail") == nil)
+}
+
 @Test func anotherToolIsItsOwnNameReadAsWords() {
     #expect(ToolNames.name("search_mail") == .named(RecordText("Search mail")))
     #expect(ToolNames.name("gmail__send_mail") == .named(RecordText("Send mail")))

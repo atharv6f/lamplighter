@@ -756,9 +756,7 @@ def test_a_rule_put_from_the_app_asks_once_and_names_only_itself() -> None:
     # so it never reads as a hand edit that would go in use with the rule.
     world = calm(RULE_PUT)
     assert world.putter is not None
-    assert world.putter.asked == [
-        ["The rule allow_notes is added: allow the tool write_file."]
-    ]
+    assert world.putter.asked == [["A rule is added: allow the tool write_file."]]
     assert [rule["decision"] for rule in _in_use_rules(world)][-1] == "allow"
 
 

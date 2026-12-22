@@ -176,6 +176,17 @@ private let raiseChallenge = Challenge(
     #expect(presses.caps?.state == .done)
 }
 
+@MainActor @Test func theLimitChangedLastIsKnownSoWhatCameBackStandsBesideIt() async {
+    let presses = SetUsagePresses(acts: nil)
+    #expect(presses.pressedLast == nil)
+    await presses.setDayRuns(299)
+    #expect(presses.pressedLast == .dayRuns)
+    await presses.setDayCost(5_000_000)
+    #expect(presses.pressedLast == .dayCost)
+    await presses.setRunLimits(RunLimits(steps: 9, seconds: 60, tokens: 1_000, cost: 50_000))
+    #expect(presses.pressedLast == .oneRun)
+}
+
 @MainActor @Test func countsThatStartAgainAtMidnightSaySo() {
     guard case .loaded(let answer) = usage else { return }
     let today = answer.today

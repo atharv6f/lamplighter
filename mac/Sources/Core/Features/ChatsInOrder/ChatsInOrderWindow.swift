@@ -32,18 +32,16 @@ import Observation
     public static func of(_ navigation: Navigation, local: [String: Json])
         -> ChatsInOrderWindow
     {
-        // A window that closed has let go of its navigation; its entry goes,
-        // so a new navigation at the same address never finds it.
-        kept = kept.filter { $0.value.navigation != nil }
-        if let found = kept[ObjectIdentifier(navigation)]?.window { return found }
-        let window = ChatsInOrderWindow(namingFolder: local["folders.naming"] == .bool(true))
-        if case .string(let folder) = local["folders.new_chat_in"] {
-            window.newChatIn = FolderId(rawValue: folder)
+        windows.of(navigation) {
+            let window = ChatsInOrderWindow(
+                namingFolder: local["folders.naming"] == .bool(true))
+            if case .string(let folder) = local["folders.new_chat_in"] {
+                window.newChatIn = FolderId(rawValue: folder)
+            }
+            window.movingChat = local["chats.moving"] == .bool(true)
+            window.chatPanel = seededPanel(local["chats.panel"])
+            return window
         }
-        window.movingChat = local["chats.moving"] == .bool(true)
-        window.chatPanel = seededPanel(local["chats.panel"])
-        kept[ObjectIdentifier(navigation)] = Kept(navigation: navigation, window: window)
-        return window
     }
 }
 
@@ -75,10 +73,4 @@ private func seededPanel(_ value: Json?) -> ChatsInOrderPanel? {
     return nil
 }
 
-/// A window's state, kept while its navigation lives.
-private struct Kept {
-    weak var navigation: Navigation?
-    let window: ChatsInOrderWindow
-}
-
-@MainActor private var kept: [ObjectIdentifier: Kept] = [:]
+@MainActor private let windows = KeptPerWindow<ChatsInOrderWindow>()
