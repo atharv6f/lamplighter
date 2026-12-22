@@ -1,12 +1,14 @@
 """`run.step`: one step in full, with its call, its result and the model's words."""
 
 import dataclasses
+import json
 
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.app.link import LinkContext, OwnParts
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.app.link.run_step import run_step
 from lamplighter.core.event_types import MODEL_RESPONSE, TOOL_INTENT, TOOL_RESULT
+from lamplighter.core.harness_texts import with_repeat_warning
 from lamplighter.core.link.step_in_full import StepPlace, step_place
 from lamplighter.ports import (
     BlobHandle,
@@ -34,6 +36,9 @@ _READ = ToolCallPart(
     arguments={"path": "notes.txt", "lines": [1, 2], "whole": True},
 )
 _EDIT = ToolCallPart(id="call-2", name="edit_file", arguments={"path": "notes.txt"})
+_FETCH = ToolCallPart(
+    id="call-3", name="web_fetch", arguments={"url": "https://made-up.example"}
+)
 _THINKING = ReasoningPart(text="Made-up thinking.", made_by="made-up-model", opaque={})
 _WORDS = TextPart(text="Made-up words beside the call.")
 _KEPT = BlobHandle(sha256="9" * 64, size=40_000, media_type="text/plain")
@@ -128,6 +133,46 @@ def test_a_step_is_given_with_its_arguments_result_and_the_models_words() -> Non
     assert found.words_are_summary is False
     assert (found.question, found.effect) == (None, None)
     assert found.at_pos == events[-1].pos
+
+
+def _outside_result(text: str) -> records.MarkedText:
+    # What the link gives of a page's saved result.
+    log = Log()
+    events = [*_started(log, _FETCH), _intent(log, _FETCH)]
+    events.append(_result(log, _FETCH, text=text, outside=True))
+    result = _found(_context(events), _step_id(4)).result
+    assert result is not None
+    return result
+
+
+def test_text_from_outside_is_given_without_the_wrapper_the_model_reads() -> None:
+    words = "First line.\nSecond\u0007 line."
+    wrapped = json.dumps({"from": "web_fetch", "outside_text": words, "note": "Cut."})
+    result = _outside_result(wrapped)
+    assert (result.text, result.source) == (words, "outside")
+    # The bell is named as a hidden character, where the wrapper spelled it out.
+    assert [mark.name for mark in result.unseen] == ["U+000A", "U+0007"]
+
+
+def test_the_wrapper_is_taken_off_before_a_repeat_warning() -> None:
+    wrapped = json.dumps({"from": "web_fetch", "outside_text": "Made-up page."})
+    assert _outside_result(with_repeat_warning(wrapped)).text == "Made-up page."
+
+
+def test_outside_text_saved_with_no_wrapper_is_given_as_saved() -> None:
+    for saved_text in ("Made-up page.", "[1, 2]", '{"from": "web_fetch"}'):
+        assert _outside_result(saved_text).text == saved_text
+
+
+def test_text_that_only_looks_wrapped_is_given_as_saved() -> None:
+    # A file may hold such an object. Its tool wrapped nothing.
+    log = Log()
+    text = '{"from": "web_fetch", "outside_text": "Made-up page."}'
+    events = [*_started(log, _READ), _intent(log, _READ)]
+    events.append(_result(log, _READ, text=text, tainted=True))
+    result = _found(_context(events), _step_id(4)).result
+    assert result is not None
+    assert (result.text, result.source) == (text, "outside")
 
 
 def test_reasoning_from_a_model_that_summarizes_is_a_summary() -> None:
