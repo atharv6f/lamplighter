@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from lamplighter.core.event_types import REPLY_READY
 from lamplighter.core.rebuilt_request import NOT_KEPT
 from lamplighter.core.reply import Reply
+from lamplighter.core.user_message import images_of
 from lamplighter.ports import (
     USER_MESSAGE,
     Event,
@@ -25,7 +26,7 @@ from lamplighter.ports import (
 def run_content(events: Sequence[Event]) -> TextContent:
     """Give the messages a run answered, and the replies it sent."""
     return TextContent(
-        given=_joined(_texts(events, USER_MESSAGE)),
+        given=_joined([line for event in events for line in _asked(event)]),
         gave=_joined(_texts(events, REPLY_READY)),
     )
 
@@ -101,6 +102,17 @@ def _arguments(call: ToolCallPart) -> str | None:
 def _texts(events: Sequence[Event], kind: str) -> list[str]:
     found = [event.payload.get("text") for event in events if event.type == kind]
     return [text for text in found if isinstance(text, str)]
+
+
+def _asked(event: Event) -> list[str]:
+    """Give a message's text and a line for each image that came with it."""
+    if event.type != USER_MESSAGE:
+        return []
+    images = images_of(event.payload)
+    return [
+        *_texts([event], USER_MESSAGE),
+        *(f"[image, {image.width} by {image.height} pixels]" for image in images),
+    ]
 
 
 def _joined(texts: Sequence[str]) -> str | None:

@@ -9,11 +9,11 @@ import json
 from collections.abc import Iterator, Mapping, Sequence
 
 from lamplighter.ports import (
+    ImagePart,
     JsonObject,
     JsonValue,
     Message,
     ModelContent,
-    Part,
     ReasoningPart,
     Span,
     TextPart,
@@ -30,6 +30,7 @@ _JSON = "application/json"
 NOT_SHOWN = "What the model was sent is not here. {why}"
 
 type _Row = dict[str, JsonValue]
+type _Words = TextPart | ToolCallPart | ToolResultPart | ReasoningPart
 
 
 def shown_attributes(span: Span) -> JsonObject:
@@ -94,8 +95,8 @@ def _rows(message: Message) -> Iterator[_Row]:
     OpenInference has one result in a message, and this repo's messages hold
     all the results of a step in one.
     """
-    rest: list[Part] = []
-    for part in message.parts:
+    rest: list[_Words] = []
+    for part in _in_words(message):
         if isinstance(part, ToolResultPart):
             yield {**_said("tool", part.text), "tool_call_id": part.call_id}
         else:
@@ -104,7 +105,24 @@ def _rows(message: Message) -> Iterator[_Row]:
         yield _written(message.role, rest)
 
 
-def _written(role: str, parts: Sequence[Part]) -> _Row:
+def _in_words(message: Message) -> list[_Words]:
+    """Give the message's parts, with a line in the place of each image.
+
+    A later request holds the same image again, so a copy in every span would
+    make one trace many megabytes. The hash names the file in the blob store.
+    """
+    return [
+        TextPart(
+            f"[image, {part.width} by {part.height} pixels,"
+            f" sha256 {part.handle.sha256}]"
+        )
+        if isinstance(part, ImagePart)
+        else part
+        for part in message.parts
+    ]
+
+
+def _written(role: str, parts: Sequence[_Words]) -> _Row:
     texts = [part for part in parts if isinstance(part, TextPart)]
     calls = [part for part in parts if isinstance(part, ToolCallPart)]
     # A provider may keep its reasoning to itself, and then the part is empty.
@@ -157,7 +175,7 @@ def _tool(tool: ToolSpec) -> str:
 def _as_text(message: Message) -> str:
     """Give a message as one text: its words, its results and its calls."""
     lines: list[str] = []
-    for part in message.parts:
+    for part in _in_words(message):
         if isinstance(part, ToolCallPart):
             lines.append(f"{part.name} {_arguments(part)}")
         elif not isinstance(part, ReasoningPart):

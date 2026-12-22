@@ -47,6 +47,7 @@ from lamplighter.ports import (
     TraceViewer,
     Undoer,
     WallProcesses,
+    WebSearch,
     Workspace,
 )
 
@@ -95,8 +96,7 @@ POINTS: tuple[Point, ...] = (
     Point(ExperimentLedger, ("FileLedger",), ("test_experiment_ledger.py",)),
     Point(FolderStore, ("SqliteFolderStore",), ("test_folder_store.py",)),
     Point(IdSource, ("SystemIds",), ("test_id_source.py",)),
-    # No part of the app adds images yet, so the service builds no part for it.
-    Point(ImagePreparer, (), ("test_image_preparer.py",)),
+    Point(ImagePreparer, ("PillowImagePreparer",), ("test_image_preparer.py",)),
     Point(Inbox, ("SqliteInbox",), ("test_inbox.py",)),
     Point(JobLedger, ("SqliteJobLedger",), ("test_job_ledger.py",)),
     Point(KeyCheck, ("AnthropicKeyCheck", "ResponsesKeyCheck"), ("test_key_check.py",)),
@@ -127,6 +127,7 @@ POINTS: tuple[Point, ...] = (
     Point(TraceViewer, ("PhoenixViewer",), ("test_trace_viewer.py",)),
     Point(Undoer, ("BuiltinUndoer",), ("test_undoer.py",)),
     Point(WallProcesses, ("SeatbeltWallProcesses",), ("test_wall_processes.py",)),
+    Point(WebSearch, ("ParallelSearch", "KeenableSearch"), ("test_web_search.py",)),
     Point(Workspace, ("GitWorkspace",), ("test_workspace.py",)),
 )
 

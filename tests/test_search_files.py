@@ -88,8 +88,15 @@ def test_names_are_listed_sorted_and_star_lists_a_folder(work: Path) -> None:
 
 def test_refusals_of_the_arguments(work: Path) -> None:
     assert search(work, pattern="x", target="names", glob="*.py") == said(
-        "glob is for the target content only. Put the name pattern in pattern.", True
+        "glob and around are for the target content only. Put the name pattern in"
+        " pattern.",
+        True,
     )
+    assert search(work, pattern="x", target="names", around=2).is_error
+    for around in (-1, 11, True, "2"):
+        assert search(work, pattern="needle", around=around) == said(
+            "around is a whole number from 0 to 10.", True
+        )
     assert search(work, pattern="x", path="../x") == said(
         "The path ../x leaves the work folder. File tools work only inside it.", True
     )
@@ -112,11 +119,14 @@ def test_the_pattern_is_one_item_of_the_argument_list(work: Path, pattern: str) 
     command = recorded(work, pattern=pattern, path="sub")
     assert command.argv == (
         "/usr/bin/grep", "-rnHIE", "--null", "--exclude-dir=.git",
-        "-e", pattern, "--", "./sub",
+        "--exclude-dir=node_modules", "--exclude-dir=.venv",
+        "--exclude-dir=__pycache__", "-e", pattern, "--", "./sub",
     )  # fmt: skip
     names = recorded(work, pattern=pattern, target="names")
     assert names.argv == (
         "/usr/bin/find", ".", "-name", ".git", "-prune", "-o",
+        "-name", "node_modules", "-prune", "-o", "-name", ".venv", "-prune", "-o",
+        "-name", "__pycache__", "-prune", "-o",
         "-type", "f", "-name", pattern, "-print",
     )  # fmt: skip
 
@@ -216,3 +226,42 @@ def test_a_zero_byte_in_the_search_is_refused_and_raises_nothing(
     result = asyncio.run(tools_on(work).call("search_files", given))
     assert isinstance(result, Failure), result
     assert (result.kind, result.effect) == ("invalid_input", "none")
+
+
+def test_lines_around_a_match_come_in_groups_and_are_not_counted(work: Path) -> None:
+    lines = ["a", "b needle", "c", "d", "e", "f", "g needle", "h needle", "7:i", "j"]
+    (work / "a:b.txt").write_text("\n".join(lines) + "\n")
+    assert search(work, pattern="needle", around=1) == said(
+        "4 matching lines in 2 files.\n"
+        "\n"
+        "a:b.txt-1- a\n"
+        "a:b.txt:2: b needle\n"
+        "a:b.txt-3- c\n"
+        "\n"
+        "a:b.txt-6- f\n"
+        "a:b.txt:7: g needle\n"
+        "a:b.txt:8: h needle\n"
+        "a:b.txt-9- 7:i\n"
+        "\n"
+        "sub/c.py:1: x = 'needle'"
+    )
+
+
+def test_folders_a_tool_made_are_skipped_unless_the_path_names_one(work: Path) -> None:
+    for name in ("node_modules", ".venv", "__pycache__"):
+        (work / name / "deep").mkdir(parents=True)
+        (work / name / "deep" / "made.js").write_text("needle\n")
+    left_out = "\n[Not searched: node_modules, .venv, __pycache__.]"
+    found = search(work, pattern="needle").text
+    assert found.startswith("3 matching lines in 2") and found.endswith(left_out)
+    assert search(work, pattern="*.js", target="names") == said(
+        f"No files match.{left_out}"
+    )
+    assert "Not searched" not in search(work, pattern="(").text
+    inside = "node_modules/deep"
+    assert search(work, pattern="needle", path=inside) == said(
+        "1 matching lines in 1 files.\nnode_modules/deep/made.js:1: needle"
+    )
+    assert search(work, pattern="*.js", target="names", path="node_modules") == said(
+        "1 files.\nnode_modules/deep/made.js"
+    )

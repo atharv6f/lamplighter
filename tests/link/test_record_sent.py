@@ -26,6 +26,7 @@ from lamplighter.core.token_estimate import front_bytes
 from lamplighter.ports import (
     Event,
     Failure,
+    ImagePart,
     Inbound,
     JsonObject,
     ModelRequest,
@@ -100,6 +101,9 @@ def _text_of(part: Part) -> str:
             given = part.raw_arguments if part.arguments is None else part.arguments
             call = {"call": part.name, "id": part.id, "arguments": given}
             return json.dumps(call, ensure_ascii=False)
+        case ImagePart():
+            size = f"{part.width} by {part.height} pixels"
+            return f"[image, {size}, sha256 {part.handle.sha256}]"
         case TextPart() | ToolResultPart() | ReasoningPart():
             return part.text
 

@@ -344,10 +344,11 @@ def test_a_coding_run_keeps_the_chat_s_reader_and_its_sites() -> None:
     assert REVIEW_ADVICE not in " ".join(none.system_texts)
 
 
-def test_a_private_review_is_granted_no_connector() -> None:
-    spec = reviewed(dataclasses.replace(REVIEW_HANDLE, private=True))
-    assert (spec.connector_sets, spec.preloaded_sets) == ((), ())
-    assert spec.rules[:2] == ASKING_RULES
+def test_a_private_review_is_granted_the_same_tools() -> None:
+    private = reviewed(dataclasses.replace(REVIEW_HANDLE, private=True))
+    assert private.connector_sets == reviewed().connector_sets != ()
+    assert private.preloaded_sets == ("github.review",)
+    assert private.rules[:2] == ASKING_RULES
 
 
 def test_a_review_s_config_id_changes_with_its_github_name() -> None:

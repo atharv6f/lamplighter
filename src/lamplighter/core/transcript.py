@@ -1,6 +1,6 @@
 """Rebuilds the conversation the model sees from the saved events of a session."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from lamplighter.core.event_types import (
     EFFECTS_UNDONE,
@@ -16,12 +16,13 @@ from lamplighter.core.harness_texts import (
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import as_sent_back, is_cut, is_empty, is_whole
 from lamplighter.core.undo_note import undone_note
-from lamplighter.core.user_message import shown_text
+from lamplighter.core.user_message import image_numbers, shown_message, shown_text
 from lamplighter.ports import (
     RUN_END,
     USER_MESSAGE,
     Event,
     Failure,
+    ImagePart,
     Message,
     Part,
     TextPart,
@@ -37,7 +38,8 @@ def rebuild_messages(events: Sequence[Event]) -> tuple[Message, ...] | Failure:
 
     A user message, a tool result, the note after an empty reply or a reply
     cut at the output limit, the note after a run that did not end `done`
-    and the note after an undo each add a part on the user side. The user
+    and the note after an undo each add a part on the user side, a message
+    with images one for each of them too. The user
     side parts between two replies become one message, tool results first
     and texts after, each in event order.
     A whole reply is added as one assistant message, without its blank
@@ -50,6 +52,10 @@ def rebuild_messages(events: Sequence[Event]) -> tuple[Message, ...] | Failure:
     messages: list[Message] = []
     results: list[Part] = []
     texts: list[Part] = []
+    try:
+        numbers = image_numbers(events)
+    except ValueError:
+        return _does_not_fit("An image of a message")
     for event in events:
         if READ_VERSION.get(event.type) != event.v:
             return Failure(
@@ -60,18 +66,13 @@ def rebuild_messages(events: Sequence[Event]) -> tuple[Message, ...] | Failure:
                 source=_SOURCE,
             )
         try:
-            read = _read(event)
+            read = _read(event, numbers)
         except ValueError:
-            return Failure(
-                kind="fatal",
-                effect="none",
-                message=f"The {event.type} event at seq {event.seq} does not fit.",
-                source=_SOURCE,
-            )
+            return _does_not_fit(f"The {event.type} event at seq {event.seq}")
         for added in read:
             if isinstance(added, ToolResultPart):
                 results.append(added)
-            elif isinstance(added, TextPart):
+            elif isinstance(added, TextPart | ImagePart):
                 texts.append(added)
             else:
                 _close_user_side(messages, results, texts)
@@ -80,12 +81,13 @@ def rebuild_messages(events: Sequence[Event]) -> tuple[Message, ...] | Failure:
     return tuple(messages)
 
 
-type _Added = TextPart | ToolResultPart | Message
+type _Added = TextPart | ImagePart | ToolResultPart | Message
 
 
-def _read(event: Event) -> tuple[_Added, ...]:
+def _read(event: Event, numbers: Mapping[int, int]) -> tuple[_Added, ...]:
     if event.type == USER_MESSAGE:
-        return (TextPart(text=shown_text(event.payload)),)
+        text = shown_text(event.payload)
+        return shown_message(event.payload, text, numbers[event.seq])
     if event.type == TOOL_RESULT:
         return (from_stored(ToolResultPart, event.payload),)
     if event.type == MODEL_RESPONSE:
@@ -111,6 +113,12 @@ def _from_reply(reply: Reply) -> tuple[_Added, ...]:
         # message that the empty reply answered.
         return cut or (TextPart(text=EMPTY_REPLY_NOTE),)
     return ()
+
+
+def _does_not_fit(what: str) -> Failure:
+    return Failure(
+        kind="fatal", effect="none", message=f"{what} does not fit.", source=_SOURCE
+    )
 
 
 def _close_user_side(

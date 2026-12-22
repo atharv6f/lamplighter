@@ -8,6 +8,8 @@ import pytest
 from lamplighter.adapters.phoenix.otlp import encoded
 from lamplighter.adapters.phoenix.shown import shown_attributes
 from lamplighter.ports import (
+    BlobHandle,
+    ImagePart,
     JsonObject,
     Message,
     ModelContent,
@@ -153,6 +155,21 @@ def test_two_texts_of_one_message_are_both_shown_even_when_the_same() -> None:
         "1.message_content.type": "text",
         "1.message_content.text": "Again.",
     }
+
+
+def test_an_image_is_shown_as_a_line_that_names_its_file() -> None:
+    image = ImagePart(BlobHandle("9" * 64, 1_204, "image/jpeg"), 1_120, 840)
+    line = f"[image, 1120 by 840 pixels, sha256 {'9' * 64}]"
+
+    shown = asked(user(image, TextPart("What is this?")))
+
+    assert under(shown, "llm.input_messages.1.message.contents.") == {
+        "0.message_content.type": "text",
+        "0.message_content.text": line,
+        "1.message_content.type": "text",
+        "1.message_content.text": "What is this?",
+    }
+    assert shown["input.value"] == f"{line}\n\nWhat is this?"
 
 
 def test_a_model_call_shows_each_tool_it_could_call() -> None:

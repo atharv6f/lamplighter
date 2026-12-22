@@ -58,13 +58,16 @@ _ONLY_FOR: dict[Adapter, frozenset[str]] = {
     "openrouter": frozenset({"prices"}),
     "openai_chat": frozenset({"weights_sha256", "server", "count", "call_markers"}),
 }
-# Fields an entry may leave out. Each is read as None when it is left out.
+# Fields an entry may leave out.
 _OPTIONAL: dict[Adapter, frozenset[str]] = {
-    "anthropic": frozenset(),
-    "openai": frozenset(),
-    "openrouter": frozenset(),
-    "openai_chat": frozenset({"thinking_cap"}),
+    "anthropic": frozenset({"images"}),
+    "openai": frozenset({"images"}),
+    "openrouter": frozenset({"images"}),
+    "openai_chat": frozenset({"thinking_cap", "images"}),
 }
+# Where every model sees images. The others offer some that do and some that do
+# not, so there an entry has to say so.
+_ALL_SEE = frozenset({"anthropic", "openai"})
 # The two fields of a local model that say where its server is on this Mac,
 # not how the model behaves. A stored config leaves them out.
 PLACE = frozenset({"base_url", "server_dir"})
@@ -437,7 +440,15 @@ def _profile(where: str, adapter: Adapter, fields: Mapping[str, Any]) -> ModelPr
             f"{where}.concurrent_requests", fields["concurrent_requests"], 1, None
         ),
         stays_on_mac=adapter_stays_on_mac(adapter),
+        images=_flag(
+            f"{where}.images", fields.get("images", sees_unless_said(adapter))
+        ),
     )
+
+
+def sees_unless_said(adapter: str) -> bool:
+    """Say whether a model sees images when its entry leaves that out."""
+    return adapter in _ALL_SEE
 
 
 def _prices(where: str, value: object) -> Prices:

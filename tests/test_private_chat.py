@@ -1,9 +1,8 @@
-"""A private chat: only models on this Mac, web access closed, and for good.
+"""A private chat: only models on this Mac read it, for good, and it keeps its tools.
 
 The settings have a model on this Mac with a private route to it, and a
 frontier model on the default route. Each model is a made-up one that
-counts its calls. The open tools and the private tools are told apart by
-their names, which the model sees in each request.
+counts its calls.
 """
 
 import asyncio
@@ -30,7 +29,6 @@ from lamplighter.core import UPCASTERS
 from lamplighter.core.harness_texts import private_no_model_notice
 from lamplighter.ports import Event, Failure, ModelRequest, NewEvent, TextPart, Usage
 from tests.ladder_kit import DOWN, SteeredHealth
-from tests.loop_kit import note_tools
 from tests.model_by_request import ModelByRequest
 from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS, made_up_key
@@ -65,7 +63,7 @@ async def _closed(models: ModelSet) -> None:
 
 
 class Chat:
-    """The settings, the two models and the two sets of tools of one test."""
+    """The settings, the two models and the tools of one test."""
 
     def __init__(self, tmp_path: Path, settings_text: str = "") -> None:
         settings = tmp_path / "settings.toml"
@@ -82,9 +80,7 @@ class Chat:
             {"local": self.health},
             _nothing_to_close,
         )
-        clock = SystemClock()
-        self.open_tools = tooling_for(self.config, StubTools(clock))
-        self.private_tools = tooling_for(self.config, note_tools(clock))
+        self.tools = tooling_for(self.config, StubTools(SystemClock()))
 
     def parts(
         self, keyboard: Keyboard, screen: Screen, errors: io.StringIO
@@ -94,8 +90,7 @@ class Chat:
             self.config,
             place_of(self.config),
             same_models(self.models),
-            same_tooling(self.open_tools),
-            same_tooling(self.private_tools),
+            same_tooling(self.tools),
             InMemoryTraceSink(),
             InMemoryTraceCursor(),
             keyboard.reader,
@@ -133,13 +128,8 @@ class Chat:
         return events
 
     def ordinary_id(self) -> str:
-        """Give the config id of these settings and tools when not private.
-
-        The private tools are used, so the flag is the only thing that
-        differs from the private chat's id, as with the real tools, whose
-        list is the same with the web open or closed.
-        """
-        tooling = self.private_tools(InMemoryBlobStore(10))
+        """Give the config id of these settings and tools when not private."""
+        tooling = self.tools(InMemoryBlobStore(10))
         return run_spec(self.config, tooling, REVISION, False).config_id
 
 
@@ -158,11 +148,16 @@ def test_a_private_chat_says_so_and_uses_only_this_mac(tmp_path: Path) -> None:
     assert PRIVATE_LINE in screen.splitlines()
     assert "From this Mac." in screen
     assert (len(made.local.requests), len(made.frontier.requests)) == (1, 0)
-    assert tool_names(made.local) == {"note", "tick", "explore"}
+    assert tool_names(made.local) == {
+        "current_time",
+        "wait",
+        "explore",
+        "research_web",
+    }
     assert started(made.events()) == [True]
     assert PRIVATE_LINE == (
-        "This session is private: only models on this Mac are used, and web"
-        " access is off."
+        "This session is private: only models on this Mac read it. Private does not"
+        " stop a web search or a page read."
     )
 
 
@@ -173,17 +168,27 @@ def test_a_private_session_stays_private_without_the_flag(tmp_path: Path) -> Non
     assert code == 0
     assert PRIVATE_LINE in screen.splitlines()
     assert (len(made.local.requests), len(made.frontier.requests)) == (2, 0)
-    assert tool_names(made.local) == {"note", "tick", "explore"}
+    assert tool_names(made.local) == {
+        "current_time",
+        "wait",
+        "explore",
+        "research_web",
+    }
     assert started(made.events()) == [True, True]
 
 
-def test_an_ordinary_chat_says_nothing_and_has_the_open_tools(tmp_path: Path) -> None:
+def test_an_ordinary_chat_says_nothing_and_has_the_same_tools(tmp_path: Path) -> None:
     made = Chat(tmp_path)
     code, screen, _ = made.run(SESSION, private=False)
     assert code == 0
     assert PRIVATE_LINE not in screen
     assert (len(made.local.requests), len(made.frontier.requests)) == (0, 1)
-    assert tool_names(made.frontier) == {"current_time", "wait", "explore"}
+    assert tool_names(made.frontier) == {
+        "current_time",
+        "wait",
+        "explore",
+        "research_web",
+    }
     assert started(made.events()) == [False]
 
 
