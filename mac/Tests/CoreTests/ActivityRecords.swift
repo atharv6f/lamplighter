@@ -95,15 +95,18 @@ enum ActivityMadeUp {
             """#)
     }
 
-    static func question(_ id: String, session: String, job: String?) -> Question {
+    static func question(
+        _ id: String, session: String, job: String?, label: String = "used_tool",
+        target: String = "null"
+    ) -> Question {
         let named = job.map { jobName($0) } ?? "null"
         return decoded(
             #"""
             {"kind": "question", "id": "\#(id)", "session": "\#(session)", "run": "made-up",
              "step": "made-up", "at": "2026-12-09T14:00:00Z",
              "expires_at": "2026-12-09T21:00:00Z", "level": "press", "accepts": [],
-             "summary": \#(harnessText), "tool": "made-up", "label": "used_tool",
-             "action_class": "read",
+             "summary": \#(harnessText), "tool": "made-up", "label": "\#(label)",
+             "target": \#(target), "action_class": "read",
              "arguments": [], "can_undo": false, "outward": false, "rule": "made-up",
              "rule_reason": \#(harnessText), "shown": "made-up", "asked_on": "mac",
              "job": \#(named)}

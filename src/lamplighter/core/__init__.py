@@ -20,6 +20,7 @@ from lamplighter.core.check_drafter import (
     DraftedCase,
     DraftedCheck,
     check_draft_request,
+    check_redraft_request,
     read_check_draft,
 )
 from lamplighter.core.coding_spec import (
@@ -653,6 +654,7 @@ __all__ = [
     "DraftedCase",
     "DraftedCheck",
     "check_draft_request",
+    "check_redraft_request",
     "read_check_draft",
     "table_text",
     "changed_keys",

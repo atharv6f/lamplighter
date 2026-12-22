@@ -919,6 +919,17 @@ def keep_here_asked(on: bool, held: int) -> str:
 
 
 # The mark in a session's timeline where it first read outside text.
+# The marks where a session's older text was made shorter, so the model
+# could read on. A trim keeps each result it cut whole, and a summary
+# keeps every event: only what the model is shown changes.
+CONTEXT_TRIMMED = (
+    "Older tool results here were cut short in what the model reads, to fit."
+    " Each is still kept whole."
+)
+CONTEXT_SUMMED_UP = (
+    "Older parts of this chat were summed up in what the model reads, to fit."
+    " Nothing here was deleted."
+)
 READ_OUTSIDE = (
     "This session read outside text. From now on every outward action asks,"
     " but for a web page read in Auto."

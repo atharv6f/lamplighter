@@ -8,6 +8,7 @@ it writes is in force: the script is shown to you whole, and tried on its
 cases, before a save can put it to work.
 """
 
+import dataclasses
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import PurePosixPath
@@ -31,6 +32,7 @@ from lamplighter.ports import (
     ModelRequest,
     ScheduledJob,
     TextPart,
+    ToolResultPart,
     ToolSpec,
     canonical_json,
     hidden_character,
@@ -94,6 +96,25 @@ def check_draft_request(job: ScheduledJob, profile: ModelProfile) -> ModelReques
         deadline_ms=DEADLINE_MS,
         retries=RETRIES,
     )
+
+
+def check_redraft_request(
+    job: ScheduledJob, profile: ModelProfile, refused: Reply, problem: str
+) -> ModelRequest:
+    """Give a second drafter request: the first, its refused reply, and why.
+
+    Each call the refused reply made is answered with the problem, as a
+    failed call, since a request must answer every call its messages hold.
+    A reply that made no call is told the problem in plain text.
+    """
+    first = check_draft_request(job, profile)
+    answer = f"Refused: {problem} Call {DRAFT_CHECK} again, keeping every rule."
+    calls = tool_calls(refused)
+    parts = tuple(
+        ToolResultPart(call_id=call.id, text=answer, is_error=True) for call in calls
+    )
+    told = Message(role="user", parts=parts or (TextPart(text=answer),))
+    return dataclasses.replace(first, messages=(*first.messages, refused.message, told))
 
 
 def read_check_draft(reply: Reply) -> DraftedCheck | Failure:
