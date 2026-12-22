@@ -29,6 +29,7 @@ from lamplighter.app.config_files import config_files, files_diff
 from lamplighter.app.config_record import config_from_record
 from lamplighter.app.hidden_text import hidden_character, hidden_in
 from lamplighter.app.loop_parts import Known, LoopParts, read_known
+from lamplighter.app.run_offers import any_sees
 from lamplighter.core import (
     EARLIER_SHOWN,
     MOST_CASES,
@@ -211,7 +212,8 @@ async def _asked(
 def _listed_tools(config: Config) -> tuple[Described, ...]:
     # The tools a run of the config lists, each with the description it sends.
     entries = with_memory(
-        builtin_entries(config.tools, config.own.loadable()), config.memory
+        builtin_entries(config.tools, config.own.loadable(), any_sees(config.models)),
+        config.memory,
     )
     return tuple(
         Described(entry.spec.name, entry.spec.description)

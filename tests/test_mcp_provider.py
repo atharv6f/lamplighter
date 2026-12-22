@@ -1,6 +1,7 @@
 """The MCP tool provider and its server links, against a made-up server over HTTP."""
 
 import asyncio
+import base64
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
@@ -23,6 +24,7 @@ from lamplighter.adapters.mcp_wire import MODERN, SessionFailure
 from lamplighter.app.connector_approval import approved
 from lamplighter.app.connector_file import MappingFile, read_mapping
 from lamplighter.ports import (
+    MOST_MESSAGE_IMAGES,
     Clock,
     ConnectorServer,
     Failure,
@@ -35,6 +37,8 @@ from lamplighter.ports import (
     ToolSpec,
 )
 from tests.fake_clock import FakeClock
+from tests.kept_images import KEEP
+from tests.made_up_images import png
 from tests.test_connector_approval import TOOLS
 from tests.test_connector_file import HTTP_FILE, URL, limits
 
@@ -141,7 +145,7 @@ class Built:
             record.confirm,
         )
         self.provider = McpToolProvider(
-            [record], {"notes": self.link}, self.broker, self.clock
+            [record], {"notes": self.link}, self.broker, KEEP, self.clock
         )
         self.compensator = McpCompensator(
             [record], {"notes": self.link}, self.broker, self.clock
@@ -356,7 +360,7 @@ def test_a_change_that_cannot_open_its_session_was_not_made() -> None:
         "notes", server_record().hashes, open_transport, built.clock, print, "0", None
     )
     built.provider = McpToolProvider(
-        [server_record()], {"notes": built.link}, built.broker, built.clock
+        [server_record()], {"notes": built.link}, built.broker, KEEP, built.clock
     )
 
     async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
@@ -387,7 +391,7 @@ def test_a_call_gets_only_what_is_left_of_the_server_s_timeout(
         "notes", server_record().hashes, slow_open, built.clock, print, "0", None
     )
     built.provider = McpToolProvider(
-        [server_record()], {"notes": built.link}, built.broker, built.clock
+        [server_record()], {"notes": built.link}, built.broker, KEEP, built.clock
     )
 
     async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
@@ -507,7 +511,7 @@ def test_a_failed_live_check_holds_nothing_back_and_is_tried_again() -> None:
         "notes", server_record().hashes, open_transport, built.clock, print, "0", None
     )
     built.provider = McpToolProvider(
-        [server_record()], {"notes": built.link}, built.broker, built.clock
+        [server_record()], {"notes": built.link}, built.broker, KEEP, built.clock
     )
 
     async def scenario(built: Built) -> list[ToolResult | ServerQuestion | Failure]:
@@ -605,7 +609,7 @@ def test_a_change_whose_session_broke_while_opening_was_not_made() -> None:
         "notes", server_record().hashes, open_transport, built.clock, print, "0", None
     )
     built.provider = McpToolProvider(
-        [server_record()], {"notes": built.link}, built.broker, built.clock
+        [server_record()], {"notes": built.link}, built.broker, KEEP, built.clock
     )
 
     async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
@@ -659,7 +663,7 @@ def test_an_opening_past_the_server_s_time_is_closed_and_changed_nothing(
         "notes", record.hashes, open_transport, built.clock, print, "0", None
     )
     built.provider = McpToolProvider(
-        [record], {"notes": built.link}, built.broker, built.clock
+        [record], {"notes": built.link}, built.broker, KEEP, built.clock
     )
 
     async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
@@ -681,7 +685,7 @@ def test_a_server_with_no_sign_in_that_asks_for_one_is_told_so() -> None:
     built = build()
     record = replace(server_record(), sign_in=NoSignIn("none"))
     built.provider = McpToolProvider(
-        [record], {"notes": built.link}, built.broker, built.clock
+        [record], {"notes": built.link}, built.broker, KEEP, built.clock
     )
 
     async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
@@ -707,3 +711,65 @@ def test_a_listed_tool_whose_name_is_not_a_text_is_passed_over(name: object) -> 
 
     assert isinstance(run(scenario, built), ToolResult)
     assert built.held_back == []
+
+
+def _image_block(data: bytes) -> dict[str, Any]:
+    held = base64.b64encode(data).decode("ascii")
+    return {"type": "image", "mimeType": "image/png", "data": held}
+
+
+@pytest.mark.parametrize("change", [False, True])
+def test_a_server_s_images_are_kept_and_what_is_none_is_said(change: bool) -> None:
+    built = Built(NotesServer(), ["made-up-token-1"])
+    embedded = {"uri": "made-up:1", "mimeType": "image/png", "blob": "AAAA"}
+    blocks = [
+        {"type": "text", "text": "Two charts."},
+        _image_block(png(640, 480)),
+        {**_image_block(b""), "data": "not base64!"},
+        {"type": "resource", "resource": {**embedded, "blob": _chart()}},
+        {
+            "type": "resource",
+            "resource": {**embedded, "mimeType": "text/csv", "blob": _chart()},
+        },
+    ]
+    tool = "create_note" if change else "list_notes"
+    built.server.answers[tool] = [lambda body: replied(body["id"], {"content": blocks})]
+
+    async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
+        if change:
+            plan = Plan("t", None, None)
+            return await built.provider.apply("notes__add_note", ADD, plan)
+        return await built.provider.call("notes__list_notes", {})
+
+    got = run(scenario, built)
+    assert isinstance(got, ToolResult) and not got.is_error
+    assert [(image.width, image.height) for image in got.images] == [
+        (640, 480),
+        (320, 240),
+    ]
+    assert got.text.split("\n\n") == [
+        "Two charts.",
+        "[An image, shown below.]",
+        "[image block, 11 bytes, not shown]",
+        "[An image, shown below.]",
+        f"[resource block, {len(_chart())} bytes, not shown]",
+    ]
+
+
+def _chart() -> str:
+    return base64.b64encode(png(320, 240)).decode("ascii")
+
+
+def test_a_server_that_gives_many_images_has_the_first_ones_shown() -> None:
+    built = Built(NotesServer(), ["made-up-token-1"])
+    blocks = [_image_block(png(40, 30))] * (MOST_MESSAGE_IMAGES + 1)
+    built.server.answers["list_notes"] = [
+        lambda body: replied(body["id"], {"content": blocks})
+    ]
+
+    async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
+        return await built.provider.call("notes__list_notes", {})
+
+    got = run(scenario, built)
+    assert isinstance(got, ToolResult) and len(got.images) == MOST_MESSAGE_IMAGES
+    assert got.text.endswith("bytes, not shown]")

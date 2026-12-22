@@ -13,15 +13,11 @@ import json
 from collections import Counter, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from functools import partial
 from typing import Any
 
 import httpx
 
-from lamplighter.adapters.fake_images import FakeImagePreparer
-from lamplighter.adapters.in_memory import InMemoryBlobStore
-from lamplighter.core.kept_image import keep_image
-from lamplighter.ports import MOST_PREPARED_BYTES, Secret
+from lamplighter.ports import Secret
 from tests.fake_clock import FakeClock
 from tests.made_up_images import png
 
@@ -32,8 +28,6 @@ GROUP_ID = -1_005_550_777
 TOKEN = "4242424242:made-up-token-AAAAAAAAAAAAAAAAAAAAAAA"
 BOT_NAME = "made_up_lamp_bot"
 PICTURE = png(560, 280)
-# Prepares and keeps an image, for a channel whose test reads none back.
-KEEP = partial(keep_image, FakeImagePreparer(), InMemoryBlobStore(MOST_PREPARED_BYTES))
 
 
 class MadeUpToken(Secret):

@@ -14,6 +14,7 @@ from dataclasses import replace
 from lamplighter.app.copy_info import info_of
 from lamplighter.app.link.act_runner import Plan
 from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.images import images_named
 from lamplighter.app.link.link_coding import Copies, LinkCoding
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message
 from lamplighter.app.link.session_start import new_session_plan
@@ -68,6 +69,9 @@ async def code_start(
     copies = context.own.get(LinkCoding).copies()
     if copies is None or params.repo not in copies.rules:
         return refusal("no_such_repo", NO_REPO.format(repo=params.repo))
+    images = await images_named(context, params.images)
+    if isinstance(images, Refusal | Failure):
+        return images
     session_id = session_id_for(MAC_CHANNEL, params.request_id)
     request = WorkspaceRequest(
         repo=params.repo,
@@ -81,6 +85,7 @@ async def code_start(
     )
     ask = WorkspaceAsk(session_workspace_id(session_id), request)
     row = _first_row(context, params.request_id, params.private, params.text, ask)
+    row = replace(row, images=images)
 
     def answer(session: records.Session, kept: bool) -> records.CodeStartReturns:
         del kept

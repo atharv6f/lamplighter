@@ -14,6 +14,7 @@ from lamplighter.ports import (
     BlobHandle,
     Event,
     Failure,
+    ImagePart,
     ReasoningPart,
     TextPart,
     ToolCallPart,
@@ -173,6 +174,26 @@ def test_text_that_only_looks_wrapped_is_given_as_saved() -> None:
     result = _found(_context(events), _step_id(4)).result
     assert result is not None
     assert (result.text, result.source) == (text, "outside")
+
+
+def test_the_images_a_tool_gave_are_named_with_their_files() -> None:
+    handle = BlobHandle(sha256="8" * 64, size=2_000, media_type="image/png")
+    images: JsonValue = [to_plain(ImagePart(handle, 640, 480))]
+    log = Log()
+    events = _started(log, _READ)
+    events += [_intent(log, _READ), _result(log, _READ, images=images)]
+    assert _found(_context(events), _step_id(4)).images == (
+        records.MessageImage(
+            blob=records.BlobRef(id="8" * 64, bytes=2_000),
+            media_type="image/png",
+            width=640,
+            height=480,
+        ),
+    )
+    plain = Log()
+    without = _started(plain, _READ)
+    without += [_intent(plain, _READ), _result(plain, _READ)]
+    assert _found(_context(without), _step_id(4)).images is None
 
 
 def test_reasoning_from_a_model_that_summarizes_is_a_summary() -> None:

@@ -82,13 +82,17 @@ case $server in
     # the hash covers every part. llama-server is given the first part and
     # opens the others itself. Weights in one file can sit in a folder too,
     # as `models fetch` keeps every model's: that file is then its only
-    # GGUF file, and no part of a split.
-    file=$weights
+    # GGUF file, and no part of a split. The file that lets the model see
+    # images, which llama.cpp's own tools name mmproj, is counted apart.
+    file=$weights projector=
     if [ -d "$weights" ]; then
       set -- "$weights"/*-00001-of-*.gguf
       if [ ! -f "$1" ]; then
-        set -- "$weights"/*.gguf
-        case $1 in
+        set --
+        for one in "$weights"/*.gguf; do
+          case ${one##*/} in mmproj*) ;; *) set -- "$@" "$one" ;; esac
+        done
+        case ${1-} in
           *-[0-9][0-9][0-9][0-9][0-9]-of-[0-9][0-9][0-9][0-9][0-9].gguf) set -- ;;
         esac
       fi
@@ -97,6 +101,12 @@ case $server in
         exit 1
       fi
       file=$1
+      set -- "$weights"/mmproj*.gguf
+      if [ $# -ne 1 ]; then
+        echo "more than one mmproj file in $weights" >&2
+        exit 1
+      fi
+      [ ! -f "$1" ] || projector=$1
     fi
     # The thinking cap: once a reply has thought for this many tokens,
     # llama-server closes the thinking with the note below, and the model
@@ -109,6 +119,7 @@ case $server in
       set -- --reasoning-budget "$cap" --reasoning-budget-message \
         "Considering the limited time, I have to give the solution based on the thinking directly now."
     fi
+    [ -z "$projector" ] || set -- "$@" --mmproj "$projector"
     # llama-server keeps a cache of past prompts in memory, 8 GiB unless
     # told, beside each slot's own KV cache. It is off, so the server's
     # memory is the weights, the slots and their buffers, as for the others.
