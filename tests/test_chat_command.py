@@ -970,7 +970,7 @@ def test_the_run_spec_holds_the_models_and_the_routes_of_the_settings(
     assert (scripted.name, scripted.profile.model) == ("frontier", "made-up-1")
 
 
-def test_main_builds_the_nine_built_in_tools_behind_the_wall(tmp_path: Path) -> None:
+def test_main_builds_the_ten_built_in_tools_behind_the_wall(tmp_path: Path) -> None:
     config = config_in(tmp_path)
     Path(config.tools.work_dir).mkdir()
     built = builtin_tooling(
@@ -987,6 +987,7 @@ def test_main_builds_the_nine_built_in_tools_behind_the_wall(tmp_path: Path) -> 
         "web_fetch",
         "web_search",
         "write_file",
+        "zoom_image",
     ]
     assert built.executor.wall()["adapter"] == "seatbelt"
 
