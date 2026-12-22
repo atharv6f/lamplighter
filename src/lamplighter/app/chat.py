@@ -111,7 +111,7 @@ UNSETTLED = (
 )
 NO_WALL = (
     "The sandbox is not available: {message} Commands and searches will fail."
-    " File tools and web_fetch still work."
+    " File tools and web tools still work."
 )
 WAITING = (
     "Session {id} has unfinished work."

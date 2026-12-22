@@ -18,6 +18,7 @@ from lamplighter.adapters import (
     FakeExecutor,
     FakeSecrets,
     FakeWallProcesses,
+    FakeWebSearch,
     SystemClock,
 )
 from lamplighter.adapters.builtin_tools import WebAccess, write_file
@@ -237,7 +238,7 @@ class Lookups:
         def transport() -> httpx.AsyncBaseTransport:
             raise AssertionError("no fetch gets past the lookup")
 
-        return WebAccess(resolve=resolve, transport=transport)
+        return WebAccess(resolve=resolve, transport=transport, search=FakeWebSearch())
 
 
 def fetch(tooling: Tooling) -> None:
@@ -252,7 +253,7 @@ def test_a_copy_s_tools_work_in_the_copy_behind_its_own_wall(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     lookups = Lookups()
-    monkeypatch.setattr(main, "system_web", lookups)
+    monkeypatch.setattr(main, "open_web", lookups)
     config = coded(tmp_path, "2.57.0")
     Path(config.tools.work_dir).mkdir()
     built = built_from(config)
@@ -575,9 +576,13 @@ def test_a_copy_of_a_repository_with_no_remote_has_no_push(tmp_path: Path) -> No
                 "read_output",
                 "search_files",
                 "web_fetch",
+                "web_search",
             },
         ),
-        (False, {"read_file", "read_output", "search_files", "web_fetch"}),
+        (
+            False,
+            {"read_file", "read_output", "search_files", "web_fetch", "web_search"},
+        ),
     ],
     ids=["your branch", "a fork's"],
 )

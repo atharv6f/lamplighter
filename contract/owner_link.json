@@ -575,6 +575,7 @@
    "values": {
     "model_call": "A request to a paid model.",
     "page_read": "A web page read.",
+    "web_search": "A search of the web, by a search service.",
     "connector_call": "A call to an account through a connector.",
     "phone_message": "A message to the paired phone.",
     "heartbeat": "A ping to the outside heartbeat service. It carries no content.",

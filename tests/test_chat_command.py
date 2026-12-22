@@ -26,6 +26,7 @@ import pytest
 
 from lamplighter.adapters import (
     FakeSecrets,
+    FakeWebSearch,
     ScriptedReply,
     ScriptedTool,
     ScriptedTools,
@@ -521,7 +522,7 @@ def test_a_wall_that_is_down_is_said_and_the_chat_starts(tmp_path: Path) -> None
     assert line in screen.splitlines()
     assert line == (
         "The sandbox is not available: The wall needs macOS. Commands and"
-        " searches will fail. File tools and web_fetch still work."
+        " searches will fail. File tools and web tools still work."
     )
     assert screen.index(line) < screen.index("Answer 1.")
 
@@ -970,7 +971,7 @@ def test_the_run_spec_holds_the_models_and_the_routes_of_the_settings(
     assert (scripted.name, scripted.profile.model) == ("frontier", "made-up-1")
 
 
-def test_main_builds_the_eight_built_in_tools_behind_the_wall(tmp_path: Path) -> None:
+def test_main_builds_the_nine_built_in_tools_behind_the_wall(tmp_path: Path) -> None:
     config = config_in(tmp_path)
     Path(config.tools.work_dir).mkdir()
     built = builtin_tooling(
@@ -985,6 +986,7 @@ def test_main_builds_the_eight_built_in_tools_behind_the_wall(tmp_path: Path) ->
         "search_files",
         "shell",
         "web_fetch",
+        "web_search",
         "write_file",
     ]
     assert built.executor.wall()["adapter"] == "seatbelt"
@@ -1005,7 +1007,7 @@ def test_the_built_in_tools_reach_the_web_only_through_the_access_given(
     def transport() -> httpx.AsyncBaseTransport:
         raise AssertionError("no fetch gets past the lookup")
 
-    web = WebAccess(resolve=resolve, transport=transport)
+    web = WebAccess(resolve=resolve, transport=transport, search=FakeWebSearch())
     built = builtin_tooling(
         config, SystemClock(), web, SharedWorkFolder(config.tools.work_dir)
     )(InMemoryBlobStore(10))

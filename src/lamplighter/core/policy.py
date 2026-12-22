@@ -66,12 +66,13 @@ RESERVED_IDS = (
     MODE_ASK,
 )
 _STRICTNESS: dict[Verdict, int] = {"allow": 0, "ask": 1, "deny": 2}
-# The calls that read a web page: a fetch of one address, and a page
+# The calls that read the web: a fetch of one address, a search, and a page
 # reader's start. You chose to let them run without asking under the mode
 # `auto`, even after outside text. The cost: a page's planted words could
-# steer such a read to an address that carries what the session holds.
-# The modes `ask` and `read_only` still ask.
-PAGE_READS = ("web_fetch", KINDS[READ_PAGES].tool)
+# steer a fetch to an address that carries what the session holds. A search
+# carries less risk, since its query goes to the search service and never to
+# an address the page picks. The modes `ask` and `read_only` still ask.
+WEB_READS = ("web_fetch", "web_search", KINDS[READ_PAGES].tool)
 # The file tools never need to change git's own files, and a line planted
 # there, such as a hook, runs on the next git command.
 _GIT_FOLDER = ".git"
@@ -165,7 +166,7 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     reads taints it, and its reads are the pages it was started to read.
     Each of its changes the table allows asks as `reader_change` instead,
     since a press or a typing on a site may act as you there. Under the
-    mode `auto`, a read of a web page, one of `PAGE_READS`, is spared
+    mode `auto`, a read of the web, one of `WEB_READS`, is spared
     `tainted_outward` too. A private session still refuses it.
     """
     if action.action_class != "read" and _protected_target(action, context):
@@ -187,8 +188,8 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     if found.decision == "deny":
         return found
     reader = context.sub_run_kind == READ_PAGES
-    page_read = context.mode == "auto" and action.tool in PAGE_READS
-    spared = action.action_class == "read" and (reader or page_read)
+    web_read = context.mode == "auto" and action.tool in WEB_READS
+    spared = action.action_class == "read" and (reader or web_read)
     if action.seen_by_others and context.tainted and not spared:
         return Decision(
             "ask",

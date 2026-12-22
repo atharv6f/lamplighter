@@ -11,6 +11,7 @@ from lamplighter.adapters.builtin_tools import (
     search_files,
     shell,
     web_fetch,
+    web_search,
     write_file,
 )
 from lamplighter.adapters.builtin_tools.file_change import file_check
@@ -52,6 +53,7 @@ _TARGET_KEYS = {
     "edit_file": "path",
     "read_output": "id",
     "web_fetch": "url",
+    "web_search": "query",
     load_skill.NAME: "name",
 }
 
@@ -112,7 +114,7 @@ class BuiltinTools:
         return self._entries
 
     def target(self, name: str, arguments: JsonObject) -> str:
-        """Give a path's target, the address or id as given, or `.` for a command."""
+        """Give a path's target, an address, query or id as is, or `.` for a command."""
         key = _TARGET_KEYS.get(name)
         if key is None:
             return "."
@@ -144,6 +146,8 @@ class BuiltinTools:
             return await web_fetch.web_fetch(
                 self._settings, self._web, self._clock, arguments
             )
+        if name == "web_search":
+            return await web_search.web_search(self._web.search, self._clock, arguments)
         if name == "read_only_shell":
             return await shell.run_read_only_shell(
                 self._settings, self._executor, arguments
@@ -239,13 +243,13 @@ def builtin_entries(
 
     The flags are `taints`, `outward` and `outside`, in that order. A tool
     that shows a file, a search or a command's output taints, since any of
-    them can show text you did not type. Only a fetch sends something off
-    this machine, and only a fetched page, or a saved cut of one, comes
-    from off it. What a built-in tool sends off this machine can be seen by
-    others, as a page's owner sees a fetch's address, so `seen_by_others`
-    is `outward` for each of them. `load_skill` is one of them only when
-    there is a skill. It reads text from your own folder, which no tool can
-    write, so it has no flag.
+    them can show text you did not type. Only a fetch and a search send
+    something off this machine, and only what they give, or a saved cut of
+    it, comes from off it. What a built-in tool sends off this machine can be seen by
+    others, as a page's owner sees a fetch's address and a search service
+    its query, so `seen_by_others` is `outward` for each of them.
+    `load_skill` is one of them only when there is a skill. It reads text
+    from your own folder, which no tool can write, so it has no flag.
     """
     kinds: list[tuple[ToolSpec, ActionClass, bool, bool, bool]] = [
         (read_file.SPEC, "read", True, False, False),
@@ -256,6 +260,7 @@ def builtin_entries(
         (shell.shell_spec(settings), "irreversible", True, False, False),
         (shell.read_only_shell_spec(settings), "read", True, False, False),
         (web_fetch.SPEC, "read", True, True, True),
+        (web_search.SPEC, "read", True, True, True),
     ]
     if skills:
         kinds.append((load_skill.SPEC, "read", False, False, False))

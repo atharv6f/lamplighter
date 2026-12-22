@@ -698,6 +698,7 @@ ROUTE_CHOICE_VALUES: tuple[RouteChoice, ...] = (
 type OutwardKind = Literal[
     "model_call",
     "page_read",
+    "web_search",
     "connector_call",
     "phone_message",
     "heartbeat",
@@ -707,6 +708,7 @@ type OutwardKind = Literal[
 OUTWARD_KIND_VALUES: tuple[OutwardKind, ...] = (
     "model_call",
     "page_read",
+    "web_search",
     "connector_call",
     "phone_message",
     "heartbeat",

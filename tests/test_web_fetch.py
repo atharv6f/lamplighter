@@ -19,6 +19,7 @@ import httpx
 import pytest
 import trustme
 
+from lamplighter.adapters import FakeWebSearch
 from lamplighter.adapters.builtin_tools import WebAccess, system_web
 from lamplighter.adapters.builtin_tools.web_fetch import web_fetch
 from lamplighter.ports import ToolResult
@@ -59,7 +60,9 @@ class Net:
         return self.pages[url]()
 
     def web(self) -> WebAccess:
-        return WebAccess(self.resolve, lambda: httpx.MockTransport(self.answer))
+        return WebAccess(
+            self.resolve, lambda: httpx.MockTransport(self.answer), FakeWebSearch()
+        )
 
 
 type Answer = Callable[[], httpx.Response]
@@ -364,7 +367,7 @@ def test_a_body_that_drips_is_cut_at_the_deadline(work: Path) -> None:
     async def scene() -> ToolResult:
         clock = WaitingClock()
         resolve = Net().resolve
-        web = WebAccess(resolve, lambda: httpx.MockTransport(answer))
+        web = WebAccess(resolve, lambda: httpx.MockTransport(answer), FakeWebSearch())
         task = asyncio.create_task(
             web_fetch(settings_for(work), web, clock, {"url": "https://example.test/"})
         )
@@ -385,7 +388,7 @@ def test_no_connection_and_a_cancelled_fetch(work: Path) -> None:
     def refuse(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("made-up: refused", request=request)
 
-    web = WebAccess(Net().resolve, lambda: httpx.MockTransport(refuse))
+    web = WebAccess(Net().resolve, lambda: httpx.MockTransport(refuse), FakeWebSearch())
     assert asyncio.run(
         web_fetch(
             settings_for(work), web, WaitingClock(), {"url": "https://example.test/"}
@@ -459,7 +462,11 @@ def tls_fetch(
     async def resolve(host: str, port: int) -> tuple[str, ...]:
         return (PUBLIC,)
 
-    web = WebAccess(resolve, lambda: httpx.AsyncHTTPTransport(verify=client, uds=path))
+    web = WebAccess(
+        resolve,
+        lambda: httpx.AsyncHTTPTransport(verify=client, uds=path),
+        FakeWebSearch(),
+    )
 
     async def scene() -> tuple[ToolResult, TlsServer]:
         server, seen = await serve(ca, served_name, path)
@@ -508,7 +515,7 @@ def test_a_type_it_does_not_read_is_refused_before_the_body_is_read(work: Path) 
             200, headers={"content-type": "image/png"}, content=body()
         )
 
-    web = WebAccess(Net().resolve, lambda: httpx.MockTransport(answer))
+    web = WebAccess(Net().resolve, lambda: httpx.MockTransport(answer), FakeWebSearch())
     result = asyncio.run(
         web_fetch(
             settings_for(work), web, WaitingClock(), {"url": "https://example.test/"}
@@ -559,7 +566,7 @@ def test_proxy_settings_in_the_environment_are_ignored(
 
 
 def test_the_real_look_up_gives_ipv4_addresses_only() -> None:
-    resolve = system_web().resolve
+    resolve = system_web(FakeWebSearch()).resolve
 
     async def look_up(host: str) -> tuple[str, ...]:
         return await resolve(host, 80)
@@ -576,7 +583,7 @@ def test_a_name_dns_cannot_spell_is_not_found_and_raises_nothing(
 ) -> None:
     # The real look-up spells the name before it asks, so no question is
     # sent for these.
-    tools = tools_on(work, web=system_web())
+    tools = tools_on(work, web=system_web(FakeWebSearch()))
     result = asyncio.run(tools.call("web_fetch", {"url": f"http://{host}/"}))
     assert result == ToolResult(
         f"The name {host} could not be found, or has no IPv4 address. web_fetch"

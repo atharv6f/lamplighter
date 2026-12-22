@@ -56,7 +56,8 @@ public enum SetPrivacyWords {
 
     /// The ways out in the order a sum names them.
     static let order: [OutwardKind] = [
-        .modelCall, .connectorCall, .pageRead, .phoneMessage, .push, .other, .heartbeat,
+        .modelCall, .connectorCall, .pageRead, .webSearch, .phoneMessage, .push, .other,
+        .heartbeat,
     ]
 
     /// Today's sum by kind, as one sentence: "41 calls to a paid model, 15
@@ -91,6 +92,7 @@ public enum SetPrivacyWords {
         case .modelCall:
             return .words(one ? "1 call to a paid model" : "\(n) calls to a paid model")
         case .pageRead: return .words(one ? "1 web page" : "\(n) web pages")
+        case .webSearch: return .words(one ? "1 web search" : "\(n) web searches")
         case .connectorCall:
             return .words(one ? "1 account tool call" : "\(n) account tool calls")
         case .phoneMessage:
@@ -121,6 +123,7 @@ public enum PrivacyLeftWords {
     public static let kind = WordTable<OutwardKind>([
         .modelCall: "Calls to a paid model",
         .pageRead: "Web pages",
+        .webSearch: "Web searches",
         .connectorCall: "Account tools",
         .phoneMessage: "Messages to your phone",
         .heartbeat: "Check-ins to your heartbeat service",

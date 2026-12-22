@@ -19,7 +19,8 @@ import httpx
 from lamplighter.adapters.builtin_tools.page_text import page_text
 from lamplighter.adapters.builtin_tools.public_address import is_public
 from lamplighter.adapters.builtin_tools.settings import ToolSettings
-from lamplighter.ports import Clock, JsonObject, ToolResult, ToolSpec
+from lamplighter.adapters.builtin_tools.web_search import NoSearch
+from lamplighter.ports import Clock, JsonObject, ToolResult, ToolSpec, WebSearch
 
 MOST_REDIRECTS = 5
 MOST_URL_CHARS = 2_048
@@ -61,19 +62,21 @@ type Resolve = Callable[[str, int], Awaitable[tuple[str, ...]]]
 
 @dataclass(frozen=True, slots=True)
 class WebAccess:
-    """How web_fetch reaches the network.
+    """How web_fetch and web_search reach the network.
 
     `resolve` gives a name's IPv4 addresses, or raises `socket.gaierror`.
     `transport` makes a new transport for each request, so no connection,
     and no certificate check made for another name, is ever reused.
+    `search` finds pages, through services of its own.
     """
 
     resolve: Resolve
     transport: Callable[[], httpx.AsyncBaseTransport]
+    search: WebSearch
 
 
-def system_web() -> WebAccess:
-    """Give the real network: the event loop's look-up, and checked certificates."""
+def system_web(search: WebSearch) -> WebAccess:
+    """Give the real network: the loop's look-up, checked certificates, `search`."""
 
     async def resolve(host: str, port: int) -> tuple[str, ...]:
         try:
@@ -90,6 +93,7 @@ def system_web() -> WebAccess:
     return WebAccess(
         resolve=resolve,
         transport=lambda: httpx.AsyncHTTPTransport(trust_env=False, retries=0),
+        search=search,
     )
 
 
@@ -98,7 +102,7 @@ def closed_web() -> WebAccess:
 
     Every fetch looks its name up first, also an address given as plain
     numbers, and answers with the tool's own result when the lookup fails.
-    The transport is never reached, and it too raises.
+    The transport is never reached, and it too raises. A search is refused.
     """
 
     async def resolve(host: str, port: int) -> tuple[str, ...]:
@@ -107,7 +111,7 @@ def closed_web() -> WebAccess:
     def transport() -> httpx.AsyncBaseTransport:
         raise RuntimeError("There is no network here.")
 
-    return WebAccess(resolve=resolve, transport=transport)
+    return WebAccess(resolve=resolve, transport=transport, search=NoSearch())
 
 
 async def web_fetch(

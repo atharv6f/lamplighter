@@ -12,7 +12,9 @@ Saved state is built: a log of every session's events, a ledger of the actions t
 
 The agent loop and a terminal chat are built. The loop asks the model, runs the tools it asks for, and saves every step before the next, so a run cut off by a kill is carried on at the next start. It has limits on steps, time, tokens and money, and it can be stopped.
 
-Seven tools are built in. `read_file`, `write_file` and `edit_file` work on files in one folder, the work folder. `search_files` searches it, `shell` runs one command line in it, `web_fetch` reads a page from a public web address, and `read_output` reads the rest of a result that was too long to give whole. A change to a file goes through the action ledger, so after a kill the agent checks whether it happened and never makes it twice. Commands run inside macOS's sandbox: they can write only in the work folder and a scratch folder, cannot read your home folder or the store, and have no network.
+Eight tools are built in. `read_file`, `write_file` and `edit_file` work on files in one folder, the work folder. `search_files` searches it, `shell` runs one command line in it, `web_search` finds pages on the web, `web_fetch` reads a page from a public web address, and `read_output` reads the rest of a result that was too long to give whole. A change to a file goes through the action ledger, so after a kill the agent checks whether it happened and never makes it twice. Commands run inside macOS's sandbox: they can write only in the work folder and a scratch folder, cannot read your home folder or the store, and have no network.
+
+`web_search` needs no account and no key, and works the same with a model on this Mac as with a frontier one. It asks Parallel, and Keenable when Parallel cannot answer. Each gets the query and nothing else from the session, and its terms let it keep queries and train on them. A private session never searches. To turn search off, add a rule to the settings: `tool = "web_search"`, `decision = "deny"`.
 
 Each run picks its model from a rule table in the settings. A model can be a frontier model on Anthropic's API or one served on this Mac, on 127.0.0.1, through the chat completions shape. A run starts on the first model of its route's ladder that is up and fits, and moves up when that model struggles, or once it has used its share of the steps or seconds the run had left when it was chosen (`run.ladder_share_permille`). A private chat uses only models on this Mac and never the frontier. A bake-off picks the server and model to run on this Mac, by a rule written before any candidate is measured.
 
@@ -66,13 +68,13 @@ uv run lamplighter chat --session SESSION  # carry on a session
 uv run lamplighter chat --private          # a session that stays on this Mac
 ```
 
-`--private` makes the session private from then on: its runs use only models on this Mac, and `web_fetch` is off. A coding session that is not private cannot be made private, since its run would mark its copy private for good, with every session that works in it. If none is answering, the run ends at once and says that nothing was sent off this Mac. Settings with no model on this Mac cannot run a private session.
+`--private` makes the session private from then on: its runs use only models on this Mac, and `web_search` and `web_fetch` are off. A coding session that is not private cannot be made private, since its run would mark its copy private for good, with every session that works in it. If none is answering, the run ends at once and says that nothing was sent off this Mac. Settings with no model on this Mac cannot run a private session.
 
 Each line you type is one message. One line is printed before each model call and each tool call, then the reply. Type `stop`, or press Ctrl-C, to stop a run. A second Ctrl-C during the same run leaves at once with exit code 130, and the next start carries on from what is saved. Ctrl-C or Ctrl-D at the prompt leaves, and so does typing `/exit` or `/quit`.
 
 One process at a time can use a store. At start, any other session with work waiting is listed with the command that carries it on, and so is the count of actions whose outcome is not known.
 
-The tools work in `~/lamplighter-work`, and commands get a home folder and a temp folder in `~/Library/Caches/Lamplighter`. Both are made at start if they are missing. A folder reached through a symbolic link is refused: write its real path in the settings. If the sandbox cannot be put up, the chat says so and starts anyway: commands and searches then fail, and the file tools and `web_fetch` still work.
+The tools work in `~/lamplighter-work`, and commands get a home folder and a temp folder in `~/Library/Caches/Lamplighter`. Both are made at start if they are missing. A folder reached through a symbolic link is refused: write its real path in the settings. If the sandbox cannot be put up, the chat says so and starts anyway: commands and searches then fail, and the file tools, `web_search` and `web_fetch` still work.
 
 ## What the model is told
 

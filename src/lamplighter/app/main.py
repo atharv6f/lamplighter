@@ -49,6 +49,7 @@ from lamplighter.adapters import (
     NotifyingLog,
     ScriptedModel,
     ScriptedReply,
+    SearchInTurn,
     StoreKeyFolder,
     SystemClock,
     SystemIds,
@@ -150,6 +151,7 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.adapters.telegram import PairingBot, TelegramChannel
 from lamplighter.adapters.test_runner import TestsWalls, WallTestRunner
+from lamplighter.adapters.web_search import KeenableSearch, ParallelSearch
 from lamplighter.app.active_config import active_config
 from lamplighter.app.audit import AuditParts, add_audit_parts, audit_report
 from lamplighter.app.audit_label import LabelParts, label_runs
@@ -1131,7 +1133,7 @@ def _chat(
         # A private session is never given a connector: what it reads must
         # not leave this Mac.
         lambda each, blobs: connectors.joined(
-            each, builtin_tooling(each, clock, system_web(), work)(blobs)
+            each, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
         lambda each, blobs: builtin_tooling(each, clock, closed_web(), work)(blobs),
         trace_sink(config, clock),
@@ -1783,7 +1785,7 @@ def service_parts(
         # Each request reads the key as it is then: a new one is used at once.
         models=lambda each: models_with_held_key(each, held.key, clock),
         tooling=lambda each, blobs: connectors.joined(
-            each, builtin_tooling(each, clock, system_web(), work)(blobs)
+            each, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
         private_tooling=lambda each, blobs: builtin_tooling(
             each, clock, closed_web(), work
@@ -2092,12 +2094,24 @@ def reached(store: str, name: str) -> None:
     print(hit_line(store, name), file=sys.stderr)
 
 
+def open_web() -> WebAccess:
+    """Give the web of a session that may reach it: any public page, and a search.
+
+    The search needs no account and no key, so it works from the first
+    start and beside any model, one on this Mac included.
+    """
+    version = importlib.metadata.version("lamplighter")
+    # A free service refuses past a limit it does not say, so a second one
+    # stands behind the first.
+    return system_web(SearchInTurn(ParallelSearch(version), KeenableSearch(version)))
+
+
 def builtin_tooling(
     config: Config, clock: Clock, web: WebAccess, work: SharedWorkFolder
 ) -> Callable[[BlobStore], Tooling]:
     """Build the built-in tools behind the wall, once their folders are made.
 
-    `web` is how `web_fetch` reaches the web, or the closed access that
+    `web` is how the web tools reach the web, or the closed access that
     reaches nothing. A job's check runs on the same work folder, behind
     the check's own wall. The copies, the tools and the undoer all reach
     the work folder through the one handle `work` shares, and the
@@ -2155,7 +2169,7 @@ def coding_build(
     runner = tests_runner(config, code, clock, workspace)
     remote = code_remote(held, secrets, on_new_secret)
     pushes = functools.partial(pushing_of, held, workspace, remote, rules)
-    shown = copy_tooling(clock, system_web(), workspace, runner, rules, pushes)
+    shown = copy_tooling(clock, open_web(), workspace, runner, rules, pushes)
 
     def joined(
         each: Config, blobs: BlobStore, handle: WorkspaceHandle
@@ -3517,7 +3531,7 @@ def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
         )
     found: set[str] = set()
     with contextlib.closing(SharedWorkFolder(config.tools.work_dir)) as work:
-        for web, private in ((system_web(), False), (closed_web(), True)):
+        for web, private in ((open_web(), False), (closed_web(), True)):
             blobs = InMemoryBlobStore(config.store.max_blob_bytes)
             tooling = builtin_tooling(config, clock, web, work)(blobs)
             found.add(run_spec(config, tooling, "", private).config_id)

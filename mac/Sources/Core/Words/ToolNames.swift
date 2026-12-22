@@ -45,6 +45,7 @@ public enum ToolNames {
         "shell": "Run a command",
         "read_only_shell": "Run a command that changes nothing",
         "web_fetch": "Fetch a web page",
+        "web_search": "Search the web",
         "read_pages": "Read web pages",
         "explore": "Look into a question",
         "review_change": "Review the change",
