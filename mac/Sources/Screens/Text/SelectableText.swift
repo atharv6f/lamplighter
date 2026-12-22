@@ -121,7 +121,7 @@ struct SelectableText: NSViewRepresentable {
     func updateNSView(_ view: SelectableTextView, context: Context) {
         let ground = context.environment.ground
         view.webPageOpener = context.environment.webPageOpener
-        view.inPrivateChat = ground == .night
+        view.inPrivateChat = context.environment.inPrivateChat
         view.linkTextAttributes = LinkLook.appKitAttributes(on: ground)
         let drawn = shown.drawn.atTextScale(context.environment.textScale)
         // Setting the same text again would drop the owner's selection.

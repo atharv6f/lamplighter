@@ -64,8 +64,7 @@ private struct FixtureNotAChat: Error {}
 @MainActor @Test func chatWaitingSaysTheJobItWaitsBehind() throws {
     let state = try chat("ChatWaiting")
     #expect(state.note == "Waiting its turn")
-    // An ordinary chat, by day, as the canvas draws it.
-    #expect(!state.night)
+    #expect(!state.isPrivate)
     guard case .message(let message) = state.rows.last else {
         Issue.record("no waiting message")
         return
@@ -201,9 +200,9 @@ private struct FixtureNotAChat: Error {}
     #expect(repeated)
 }
 
-@MainActor @Test func chatPrivateIsDarkAndSaysWhatItLeftInTheWorkFolder() throws {
+@MainActor @Test func chatPrivateSaysItIsPrivateAndWhatItLeftInTheWorkFolder() throws {
     let state = try chat("ChatPrivate")
-    #expect(state.night)
+    #expect(state.isPrivate)
     #expect(state.note == "Private. Only the model on this Mac, and nothing leaves it.")
     guard case .privateWrote = state.rows.last else {
         Issue.record("no line on the file it wrote")
