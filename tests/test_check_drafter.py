@@ -6,7 +6,12 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
-from lamplighter.core import check_draft_request, fold_reply, read_check_draft
+from lamplighter.core import (
+    check_draft_request,
+    check_redraft_request,
+    fold_reply,
+    read_check_draft,
+)
 from lamplighter.core.check_drafter import (
     DRAFT_CHECK,
     MAX_OUTPUT,
@@ -22,6 +27,7 @@ from lamplighter.ports import (
     JsonObject,
     TextPart,
     ToolCallPart,
+    ToolResultPart,
     read_jobs_file,
 )
 from tests.check_draft_kit import (
@@ -73,6 +79,27 @@ def test_the_drafter_is_shown_the_brief_and_tools_and_offered_one_tool() -> None
     }
     assert [tool.name for tool in request.tools] == [DRAFT_CHECK]
     assert request.max_output == min(MAX_OUTPUT, PROFILE.max_output)
+
+
+def test_a_redraft_answers_each_call_of_the_refused_reply_with_why() -> None:
+    refused = fold_reply(played(draft_reply()))
+    request = check_redraft_request(job_of(), PROFILE, refused, "Too few cases.")
+    first = check_draft_request(job_of(), PROFILE)
+    assert request.messages[:2] == (*first.messages, refused.message)
+    (told,) = request.messages[2].parts
+    assert told == ToolResultPart(
+        call_id="call-1",
+        text=f"Refused: Too few cases. Call {DRAFT_CHECK} again, keeping every rule.",
+        is_error=True,
+    )
+    assert (request.tools, request.system) == (first.tools, first.system)
+
+
+def test_a_redraft_of_a_reply_with_no_call_is_told_in_text() -> None:
+    refused = fold_reply(played(ScriptedReply((TextPart(text="No."),), "end", USAGE)))
+    request = check_redraft_request(job_of(), PROFILE, refused, "No call.")
+    (told,) = request.messages[2].parts
+    assert isinstance(told, TextPart) and told.text.startswith("Refused: No call.")
 
 
 def test_a_whole_draft_is_read_with_its_cases_as_written() -> None:

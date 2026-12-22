@@ -79,6 +79,12 @@ import Observation
         return place >= newest
     }
 
+    /// The newest place the store was told of, by the stream or by any
+    /// read's answer.
+    var newestPlaceTold: Pos {
+        max(appliedPlace ?? Pos.min, writtenAt.values.max() ?? Pos.min)
+    }
+
     /// Notes that a row was written from this place.
     func noteWritten(_ row: StoreRow, at place: Pos) {
         writtenAt[row] = max(place, writtenAt[row] ?? place)

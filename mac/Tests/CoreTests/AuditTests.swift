@@ -51,11 +51,12 @@ private func verdict(check: String, strength: String, evidence: [String] = []) -
         """#
 }
 
-@MainActor private func state(_ answer: AuditSampleReturns, skipped: Set<String> = [])
-    -> AuditState
-{
+@MainActor private func state(
+    _ answer: AuditSampleReturns, skipped: Set<String> = [], labelled: Set<String> = []
+) -> AuditState {
     auditState(
-        answer, skipped: Set(skipped.map { RunId(rawValue: $0) }), store: Store(), now: now,
+        answer, skipped: Set(skipped.map { RunId(rawValue: $0) }),
+        labelled: Set(labelled.map { RunId(rawValue: $0) }), store: Store(), now: now,
         zone: london)
 }
 
@@ -79,6 +80,17 @@ private func shownRun(_ state: AuditState) -> String? {
     let labelled = sample([sampled("run_one", label: "right"), sampled("run_two", label: "wrong")])
     #expect(state(labelled).shown == .allLabelled)
     #expect(state(sample([])).shown == .empty)
+}
+
+@MainActor @Test func aRunLabelledOnThisVisitGivesWayToTheNextBeforeTheReadComesBack() {
+    let answer = sample([sampled("run_one"), sampled("run_two")])
+    #expect(shownRun(state(answer, labelled: ["run_one"])) == "run_two")
+    #expect(
+        state(answer, labelled: ["run_one"]).lead
+            == ActivityWords.auditLead + " " + "This is run 2 of 2.")
+    // A labelled run is not left over, so skipping the rest leaves one.
+    #expect(state(answer, skipped: ["run_two"], labelled: ["run_one"]).shown == .skippedLeft(1))
+    #expect(state(answer, labelled: ["run_one", "run_two"]).shown == .allLabelled)
 }
 
 @MainActor @Test func aSampledRunSaysWhatItChangedAndWhyItPassed() {

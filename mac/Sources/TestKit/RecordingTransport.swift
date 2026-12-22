@@ -2,8 +2,10 @@
 // whole line both ways into a file, in the recording format `ReplayTransport`
 // plays. The trial app uses it with `--record` and a file to keep what the
 // trial copy really answered, so real answers can become fixtures beside the
-// hand-written ones. Only the trial app holds it, and the trial copy holds
-// only made-up data.
+// hand-written ones. With `--book` and a folder, each fixture it draws writes
+// its own file there: the request book, whose requests a Python test replays
+// on the whole service. Only the trial app holds it, and the trial copy and
+// the fixtures hold only made-up data.
 
 import Foundation
 import Ports
@@ -14,6 +16,25 @@ public func recordingFile(_ arguments: [String]) -> String? {
         return nil
     }
     return arguments[at + 1]
+}
+
+/// The folder named by the trial app's `--book` argument, if it has one.
+/// The folder must already be there.
+public func requestBookFolder(_ arguments: [String]) -> String? {
+    guard let at = arguments.firstIndex(of: "--book"), arguments.indices.contains(at + 1) else {
+        return nil
+    }
+    return arguments[at + 1]
+}
+
+/// A new file in the request book for one drawing of the fixture at
+/// `fixturePath`, or nil when the arguments name no book. Each drawing gets
+/// a file of its own, since a recording empties its file when it starts and
+/// the app draws a fixture afresh after each press.
+public func requestBookFile(_ arguments: [String], fixturePath: String, drawing: UUID) -> String? {
+    guard let folder = requestBookFolder(arguments) else { return nil }
+    let name = URL(fileURLWithPath: fixturePath).deletingPathExtension().lastPathComponent
+    return "\(folder)/\(name)-\(drawing.uuidString).jsonl"
 }
 
 /// The trial copy's transport: the socket, recorded into the file of

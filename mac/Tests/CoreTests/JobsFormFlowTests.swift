@@ -251,6 +251,17 @@ func aDraftLeftEarlierOpensAtItsReviewWithItsFormBehindIt() async {
     #expect(flow.stage == .filling)
 }
 
+@MainActor @Test func aChatsProposalFillsANewJobsForm() {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let flow = JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: Navigation())
+    flow.fill(fromProposal: drafted)
+    // A form to change and draft, not the proposal's review.
+    #expect(flow.stage == .filling)
+    #expect(flow.values.job == nil)
+    #expect(flow.values.brief == "Made-up words of a job.")
+    #expect(flow.values.canDraft)
+}
+
 @Test func aJobWhoseWordsCameCutMakesNoForm() throws {
     var fields = try JSONDecoder().decode(
         [String: Json].self, from: JSONEncoder().encode(JobsMadeUp.job("inbox-digest")))

@@ -232,6 +232,39 @@ private let necessaryOnly: AppWords =
     #expect(shown?.steps == .counted("4 steps, 3 tool calls"))
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aRefusedOrFailedCallIsNeverNamedAsDone()
+    async throws
+{
+    let shown = details(
+        try await panel(
+            .details(run),
+            items: [
+                stepJSON("w1", step: 1, label: "wrote_file", state: "refused"),
+                stepJSON("e1", step: 2, label: "edited_file", state: "failed"),
+                stepJSON("e2", step: 2, label: "edited_file"),
+                replyJSON("rp1"),
+            ],
+            runs: [endedRun(totals: totals(steps: 3))]))
+    guard case .listed(let rows) = shown?.steps else {
+        Issue.record("the steps are not listed")
+        return
+    }
+    #expect(
+        rows.map(\.what) == [
+            .words("1 write refused"), .words("1 of 2 edits did not happen"),
+            .words("Wrote the reply"),
+        ])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aNoticeInTheReplysPlaceIsNoStep() async throws {
+    // No model answered: Lamplighter wrote the notice, and no step was made.
+    let shown = details(
+        try await panel(
+            .details(run), items: [replyJSON("n1", kind: "notice")],
+            runs: [endedRun(totals: totals(steps: 0))]))
+    #expect(shown?.steps == .counted("0 steps, 3 tool calls"))
+}
+
 /// `run.step`'s answer for a step of these items.
 private func stepAnswer(_ step: String, summary: Bool = false) throws -> HeldAnswer {
     let ended = step.replacingOccurrences(
