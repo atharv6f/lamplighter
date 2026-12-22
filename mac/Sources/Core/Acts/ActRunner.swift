@@ -45,6 +45,11 @@ import Ports
         return control
     }
 
+    /// The images beside a draft that goes through this runner.
+    public func addedImages() -> AddedImages {
+        AddedImages(client: client, ids: ids)
+    }
+
     /// The Mac is going to sleep. No act whose last press came before it is
     /// sent again by itself.
     public func macWillSleep() {

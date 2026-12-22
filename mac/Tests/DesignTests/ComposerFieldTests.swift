@@ -70,3 +70,34 @@ import Testing
     view.string = String(repeating: "made up words ", count: 60)
     #expect(view.lineCount(within: 400) > 1)
 }
+
+/// A field over a board of its own, with a way to paste images that takes
+/// what the test says is one.
+@MainActor private func fieldForImages(_ isImage: Bool, took: @escaping @MainActor () -> Void)
+    -> PlainTextView
+{
+    let view = composerField()
+    view.copied = NSPasteboard.withUniqueName()
+    view.imagePaste = ComposerImagePaste(holdsImage: { _ in isImage }, take: { _ in took() })
+    return view
+}
+
+@Test @MainActor func aPastedImageGoesBesideTheDraft() {
+    var taken = 0
+    let view = fieldForImages(true) { taken += 1 }
+    view.string = "made-up draft"
+    view.paste(nil)
+    #expect(taken == 1)
+    #expect(view.string == "made-up draft")
+    let paste = NSMenuItem(title: "", action: #selector(NSText.paste(_:)), keyEquivalent: "")
+    #expect(view.validateUserInterfaceItem(paste))
+    view.isEditable = false
+    #expect(!view.validateUserInterfaceItem(paste))
+}
+
+@Test @MainActor func pastedWordsAreNotTakenForAnImage() {
+    var taken = 0
+    let view = fieldForImages(false) { taken += 1 }
+    view.paste(nil)
+    #expect(taken == 0)
+}

@@ -100,6 +100,8 @@ struct ChatView: View {
                     asks: asks)
             )
             .environment(\.chatParts, parts)
+            .takesImages(chat.images)
+            .opensImages(from: context.source.imageFiles)
     }
 
     @ViewBuilder private var content: some View {
@@ -211,7 +213,8 @@ struct ChatView: View {
             PartsHost(kind: .chatAboveComposer, plugged: parts, context: context)
         } composer: {
             ChatComposerView(
-                chat: chat, composer: state.composer, maySend: context.acts != nil,
+                chat: chat, composer: state.composer, isPrivate: state.isPrivate,
+                context: context,
                 afterSend: state.stretch == nil ? {} : goToNewest,
                 plugged: { PartsHost(kind: .chatComposer, plugged: parts, context: context) }
             )
@@ -356,15 +359,29 @@ private struct ChatAbove: View {
 private struct ChatComposerView<Plugged: View>: View {
     @Bindable var chat: OpenChat
     let composer: ChatComposer
-    let maySend: Bool
+    let isPrivate: Bool
+    let context: ScreenContext
     /// What follows the owner's send: from a stretch, the newest items.
     let afterSend: () -> Void
     @ViewBuilder let plugged: Plugged
 
+    private var note: ImagesNote? {
+        context.imagesNote(chat.images, isPrivate: isPrivate)
+    }
+
+    private var canSend: Bool {
+        chat.canSend && note?.holdsMessage != true
+    }
+
     var body: some View {
         Composer(
             ChatWords.message, prompt: composer.prompt, text: $chat.draft, onReturn: send,
-            controls: { plugged },
+            added: { DraftImages(added: chat.images, context: context) },
+            note: { if let note { ImagesNoteLine(note: note, changeModel: context.openModels) } },
+            controls: {
+                AddImageButton(added: chat.images)
+                plugged
+            },
             send: {
                 if let run = composer.stops, !chat.hasDraft {
                     SendButton(.stop, ChatWords.stop, tip: ActWords.stopTip) {
@@ -373,14 +390,16 @@ private struct ChatComposerView<Plugged: View>: View {
                     .disabled(chat.stop?.state.isAtAnEnd == false)
                 } else {
                     SendButton(.send, ChatWords.send, tip: ActWords.sendTip, action: send)
-                        .disabled(!chat.hasDraft)
+                        .disabled(!canSend)
                 }
             }
         )
-        .disabled(!maySend)
+        .disabled(context.acts == nil)
+        .overlay { DropHere() }
     }
 
     private func send() {
+        guard canSend else { return }
         Task { await chat.send() }
         afterSend()
     }

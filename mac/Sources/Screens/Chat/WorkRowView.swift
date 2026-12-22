@@ -254,6 +254,7 @@ extension StepKind {
         switch self {
         case .search: .search
         case .read: .readText
+        case .image: .zoom
         case .edit: .edit
         case .run: .command
         case .web: .web
