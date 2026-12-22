@@ -9,10 +9,15 @@ from lamplighter.ports import BlobHandle, Failure, is_hash
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import TEXT_CHARS, Refusal, refusal
 
-# The most bytes one piece holds. A piece of text is then never longer than
+# The most bytes one piece of text holds. It is then never longer than
 # a text sent whole, and stays well inside one line of the link even when
 # every byte is a control character, each with its own unseen mark.
 MOST_PIECE_BYTES = TEXT_CHARS
+
+# The most bytes of any other body in one piece. As base64 it is 800,000
+# characters, inside one line of the link, and an image of a few megabytes
+# takes a handful of pieces.
+MOST_BINARY_PIECE_BYTES = 600_000
 
 # The store keeps bytes only, so the type a handle names is never read.
 _ANY_TYPE = "application/octet-stream"
@@ -28,7 +33,7 @@ async def record_blob(
     context: LinkContext, params: records.RecordBlobParams
 ) -> records.RecordBlobReturns | Refusal | Failure:
     """Give the bytes from `offset`, at most `limit` of them and never more than
-    `MOST_PIECE_BYTES`.
+    `MOST_PIECE_BYTES` of a text and `MOST_BINARY_PIECE_BYTES` of any other body.
 
     A body that is UTF-8 throughout comes as text, and each piece ends on a
     whole character, so a client joins the pieces as it reads them. Its
@@ -57,11 +62,13 @@ async def record_blob(
         return data
     if params.offset > len(data):
         return refusal("bad_request", _OFFSET_OUTSIDE)
-    want = min(params.limit or MOST_PIECE_BYTES, MOST_PIECE_BYTES)
     if not _is_text(data):
+        most = MOST_BINARY_PIECE_BYTES
+        want = min(params.limit or most, most)
         return _bytes_piece(data, params.offset, want, head)
     if _inside_a_character(data, params.offset):
         return refusal("bad_request", _INSIDE_A_CHARACTER)
+    want = min(params.limit or MOST_PIECE_BYTES, MOST_PIECE_BYTES)
     return _text_piece(data, params.offset, want, head)
 
 

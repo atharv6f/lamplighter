@@ -16,7 +16,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from lamplighter.adapters.browser import BrowserSettings
-from lamplighter.adapters.builtin_tools import LoadableSkill, ToolSettings
 from lamplighter.adapters.coding_tools import TrialWalls
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.app.bench_coding import coding_trial, task_session_of, trial_rules
@@ -160,9 +159,7 @@ class TrialParts:
     code_revision: str
     open_store: Callable[[Path, Config], TrialStore | Failure]
     executor: Callable[[AsRoot, tuple[int, int], Path], ContainerExecutor]
-    tools: Callable[
-        [ToolSettings, BlobStore, Executor, tuple[LoadableSkill, ...]], Tooling
-    ]
+    tools: Callable[[Config, BlobStore, Executor], Tooling]
     models: Callable[[Config], ModelSet]
     protected: tuple[str, ...]
     reader: Callable[[BrowserSettings, Path, Path], OpenChild]
@@ -282,9 +279,7 @@ def _build(
 ) -> _Built:
     work = Path(config.tools.work_dir)
     executor = parts.executor(request.as_root, request.user, work)
-    tooling = parts.tools(
-        config.tools, store.stores.blobs, executor, config.own.loadable()
-    )
+    tooling = parts.tools(config, store.stores.blobs, executor)
     with contextlib.ExitStack() as opened:
         # Leaving the block on an error closes the tools, as no caller has them.
         opened.callback(tooling.close)

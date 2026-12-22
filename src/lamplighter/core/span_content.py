@@ -7,10 +7,10 @@ built under, and `span_requests.py` builds it again.
 import json
 from collections.abc import Sequence
 
-from lamplighter.core.event_types import REPLY_READY
+from lamplighter.core.event_types import REPLY_READY, TOOL_RESULT
 from lamplighter.core.rebuilt_request import NOT_KEPT
 from lamplighter.core.reply import Reply
-from lamplighter.core.user_message import images_of
+from lamplighter.core.session_images import images_of
 from lamplighter.ports import (
     USER_MESSAGE,
     Event,
@@ -62,13 +62,13 @@ def tool_content(result: Event, reply: Event | None) -> TextContent:
     The arguments are left out when the reply has no call of the result's
     id or more than one, since then nothing says which call it was.
     """
-    call_id, text = result.payload.get("call_id"), result.payload.get("text")
+    call_id = result.payload.get("call_id")
     message = _message(reply)
     parts = () if message is None else message.parts
     named = [p for p in parts if isinstance(p, ToolCallPart) and p.id == call_id]
     return TextContent(
         given=_arguments(named[0]) if len(named) == 1 else None,
-        gave=text if isinstance(text, str) else None,
+        gave=_joined([*_texts([result], TOOL_RESULT), *_image_lines(result)]),
     )
 
 
@@ -108,10 +108,13 @@ def _asked(event: Event) -> list[str]:
     """Give a message's text and a line for each image that came with it."""
     if event.type != USER_MESSAGE:
         return []
-    images = images_of(event.payload)
+    return [*_texts([event], USER_MESSAGE), *_image_lines(event)]
+
+
+def _image_lines(event: Event) -> list[str]:
     return [
-        *_texts([event], USER_MESSAGE),
-        *(f"[image, {image.width} by {image.height} pixels]" for image in images),
+        f"[image, {image.width} by {image.height} pixels]"
+        for image in images_of(event.payload)
     ]
 
 

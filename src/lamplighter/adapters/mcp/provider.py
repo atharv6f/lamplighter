@@ -9,6 +9,7 @@ from lamplighter.adapters.mcp.call_answer import (
     sign_in_missing,
     unsent,
 )
+from lamplighter.adapters.mcp.result_images import kept_images
 from lamplighter.adapters.mcp.server_form import question_of, yes_to
 from lamplighter.adapters.mcp.server_link import ServerLink
 from lamplighter.adapters.mcp.server_send import (
@@ -25,6 +26,7 @@ from lamplighter.ports import (
     CredentialBroker,
     Failure,
     JsonObject,
+    KeepImage,
     Plan,
     Secret,
     ServerQuestion,
@@ -58,9 +60,14 @@ class McpToolProvider:
         servers: Sequence[ConnectorServer],
         links: Mapping[str, ServerLink],
         broker: CredentialBroker,
+        keep_image: KeepImage,
         clock: Clock,
     ) -> None:
-        """Offer the rows of `servers`, each reached through its link."""
+        """Offer the rows of `servers`, each reached through its link.
+
+        `keep_image` prepares an image a server gives and keeps its file.
+        """
+        self._keep_image = keep_image
         self._servers = {server.name: server for server in servers}
         self._sender = ServerSend(links, broker, clock)
         self._rows = {row.model_name: row for s in servers for row in s.rows}
@@ -121,7 +128,7 @@ class McpToolProvider:
         deadline = self._sender.deadline(server)
         got, token = await self._first_send(server, row, sent, token, deadline)
         if not isinstance(got, InputAsked):
-            return _final(server, row, sent, got)
+            return await self._final(server, row, sent, got)
         assert server.confirm is not None, "only a server that may ask is let ask"
         read = question_of(server.name, server.confirm, got)
         if read is None:
@@ -137,7 +144,19 @@ class McpToolProvider:
         answered = await self._sender.answer(
             server, row.server_tool, sent, got, responses, token, deadline
         )
-        return _final(server, row, sent, answered)
+        return await self._final(server, row, sent, answered)
+
+    async def _final(
+        self, server: ConnectorServer, row: ConnectorRow, sent: JsonObject, got: Attempt
+    ) -> ToolResult | Failure:
+        if isinstance(got, Failure):
+            return got
+        if isinstance(got, Unsent):
+            return unsent(server.name, got.failure)
+        if isinstance(got, Sent):
+            return answer(row, server.name, sent, got.failure, {})
+        images = await kept_images(got, self._keep_image)
+        return answer(row, server.name, sent, got, images)
 
     async def _first_send(
         self,
@@ -188,18 +207,6 @@ class McpToolProvider:
         if server.confirm is None:
             return await self._sender.attempt(server, tool, sent, token, deadline)
         return await self._sender.ask(server, tool, sent, token, deadline)
-
-
-def _final(
-    server: ConnectorServer, row: ConnectorRow, sent: JsonObject, got: Attempt
-) -> ToolResult | Failure:
-    if isinstance(got, Failure):
-        return got
-    if isinstance(got, Unsent):
-        return unsent(server.name, got.failure)
-    if isinstance(got, Sent):
-        return answer(row, server.name, sent, got.failure)
-    return answer(row, server.name, sent, got)
 
 
 def _unlisted(name: str) -> Failure:

@@ -252,7 +252,7 @@ def _listed(
 ) -> tuple[ToolEntry, ...]:
     # The tools a run of these settings lists, as `run_turn` lists them.
     return run_tools(
-        builtin_entries(tools, loadable(skills)),
+        builtin_entries(tools, loadable(skills), offers.sees_images),
         memory,
         offers.kinds,
         tools.output_cap_chars,

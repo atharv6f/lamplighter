@@ -3,21 +3,24 @@
 import asyncio
 import socket
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import httpx
 
-from lamplighter.adapters import FakeWebSearch, SystemClock
+from lamplighter.adapters import FakeImagePreparer, FakeWebSearch, SystemClock
 from lamplighter.adapters.builtin_tools import (
     BuiltinTools,
     FolderCopies,
+    ImageUse,
     ToolSettings,
     WebAccess,
     WorkFolder,
     open_work_folder,
 )
 from lamplighter.adapters.in_memory import InMemoryBlobStore
+from lamplighter.core.kept_image import keep_image, keep_image_part
 from lamplighter.ports import (
     BlobHandle,
     BlobStore,
@@ -118,12 +121,14 @@ def tools_on(
     web: WebAccess = NO_WEB,
     blobs: BlobStore | None = None,
     copies: bool = False,
+    sees: bool = True,
 ) -> BuiltinTools:
     """The built-in tools on `work`, with blobs kept in memory.
 
     Commands run on the direct executor and time is the system's, unless
     others are given. With `copies`, the folder is copied before each
-    command, as a chat's is. Their handle on `work` closes as the test ends.
+    command, as a chat's is. With `sees`, a model can see
+    images. Their handle on `work` closes as the test ends.
     """
     settings = settings_for(work, cap)
     kept = blobs or InMemoryBlobStore(16_000_000)
@@ -136,6 +141,16 @@ def tools_on(
         web,
         work=folder,
         copies=FolderCopies(folder, kept) if copies else None,
+        images=made_up_use(kept) if sees else None,
+    )
+
+
+def made_up_use(blobs: BlobStore) -> ImageUse:
+    """What the tools do with images, on the fake preparer and these blobs."""
+    preparer = FakeImagePreparer()
+    return ImageUse(
+        partial(keep_image, preparer, blobs),
+        partial(keep_image_part, preparer, blobs),
     )
 
 

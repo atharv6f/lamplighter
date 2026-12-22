@@ -14,6 +14,7 @@ from lamplighter.ports import (
     MOST_IMAGE_SQUARES,
     Failure,
     ImagePreparer,
+    ImageRegion,
     PreparedImage,
     image_squares,
 )
@@ -59,6 +60,48 @@ def test_an_image_too_large_is_shrunk_and_keeps_its_shape(
     assert abs(found.width * size[1] / size[0] - found.height) <= max(
         1, size[1] / size[0]
     )
+
+
+def part_of(preparer: ImagePreparer, data: bytes, region: ImageRegion) -> PreparedImage:
+    found = asyncio.run(preparer.prepare_part(data, region))
+    assert isinstance(found, PreparedImage), found
+    return found
+
+
+def test_an_image_says_whether_it_was_shrunk(preparer: ImagePreparer) -> None:
+    assert not ready(preparer, png(2576, 1344)).shrunk
+    assert not ready(preparer, png(500, 3)).shrunk
+    assert ready(preparer, png(2577, 1344)).shrunk
+
+
+def test_a_part_is_twice_as_large_as_it_was_in_the_image(
+    preparer: ImagePreparer,
+) -> None:
+    found = part_of(preparer, png(4000, 3000), ImageRegion(100, 200, 200, 300))
+    assert (found.width, found.height) == (800, 600)
+
+
+@pytest.mark.parametrize("sides", [(0, 0, 1000, 1000), (0, 0, 500, 1000)])
+def test_a_large_part_is_within_the_sizes_of_a_whole_image(
+    preparer: ImagePreparer, sides: tuple[int, int, int, int]
+) -> None:
+    found = part_of(preparer, png(8000, 6000), ImageRegion(*sides))
+    assert found.shrunk
+    assert max(found.width, found.height) <= MOST_IMAGE_SIDE
+    assert image_squares(found.width, found.height) <= MOST_IMAGE_SQUARES
+
+
+def test_the_smallest_part_of_a_small_image_is_still_an_image(
+    preparer: ImagePreparer,
+) -> None:
+    found = part_of(preparer, png(40, 30), ImageRegion(999, 999, 1000, 1000))
+    assert (found.width, found.height) == (28, 28)
+
+
+def test_a_part_of_what_is_no_image_is_refused(preparer: ImagePreparer) -> None:
+    region = ImageRegion(0, 0, 500, 500)
+    found = asyncio.run(preparer.prepare_part(b"made-up text", region))
+    assert isinstance(found, Failure) and found.kind == "invalid_input"
 
 
 def test_a_thin_image_gets_sides_a_model_can_see(preparer: ImagePreparer) -> None:

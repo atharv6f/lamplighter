@@ -52,7 +52,7 @@ def to_block(part: Part, images: LoadedImages) -> Block | None:
             return {
                 "type": "tool_result",
                 "tool_use_id": part.call_id,
-                "content": part.text,
+                "content": _result_content(part, images),
                 "is_error": part.is_error,
             }
         case ReasoningPart():
@@ -60,6 +60,15 @@ def to_block(part: Part, images: LoadedImages) -> Block | None:
             if part.made_by != ADAPTER or not isinstance(block, dict):
                 return None
             return dict(block)
+
+
+def _result_content(part: ToolResultPart, images: LoadedImages) -> JsonValue:
+    # A result with no image stays the one text it always was, so a session
+    # from before results held images finds its cache as it left it.
+    if not part.images:
+        return part.text
+    shown = (TextPart(part.text), *part.images) if part.text else part.images
+    return [to_block(piece, images) for piece in shown]
 
 
 def can_carry_cache_mark(block: Block) -> bool:

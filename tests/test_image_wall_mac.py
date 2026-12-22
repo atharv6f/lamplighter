@@ -18,6 +18,9 @@ import pytest
 
 from lamplighter.adapters.pillow_images import CHILD, PillowImagePreparer
 from lamplighter.adapters.seatbelt import image_wall
+from lamplighter.app.code_revision import REPO_ROOT
+from lamplighter.app.config import load_config
+from lamplighter.app.main import image_preparer
 from lamplighter.ports import PreparedImage
 from tests.made_up_images import png, two_halves, written
 
@@ -37,7 +40,9 @@ def home_folder() -> Iterator[Path]:
 
 
 def wall_for(root: Path) -> tuple[str, ...]:
-    return image_wall(str(CHILD), str(root / "state"), ())
+    # As the app builds it: the checkout is protected, though it holds the
+    # program and often the packages.
+    return image_wall(str(CHILD), str(root / "state"), (str(REPO_ROOT),))
 
 
 def ends_well(wall: tuple[str, ...], code: str) -> bool:
@@ -81,6 +86,24 @@ def test_the_image_program_reads_no_file_of_yours(home_folder: Path) -> None:
         code = f"open({str(place)!r}).read()"
         assert ends_well((), code)
         assert not ends_well(wall_for(home_folder), code)
+
+
+def test_the_image_program_reads_only_itself_in_the_checkout(
+    home_folder: Path,
+) -> None:
+    for place in (REPO_ROOT / "pyproject.toml", CHILD.parent / "preparer.py"):
+        code = f"open({str(place)!r}).read()"
+        assert ends_well((), code)
+        assert not ends_well(wall_for(home_folder), code)
+    listed = f"import os; os.listdir({str(REPO_ROOT)!r})"
+    assert ends_well((), listed)
+    assert not ends_well(wall_for(home_folder), listed)
+
+
+def test_the_app_s_own_preparer_opens_an_image() -> None:
+    preparer = image_preparer(load_config(REPO_ROOT / "lamplighter.toml"))
+    found = asyncio.run(preparer.prepare(png(640, 480)))
+    assert isinstance(found, PreparedImage), found
 
 
 def test_the_image_program_writes_no_file(home_folder: Path, tmp_path: Path) -> None:

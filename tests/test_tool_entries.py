@@ -39,6 +39,7 @@ def test_the_list_holds_every_built_in_tool(tmp_path: Path) -> None:
         "web_fetch",
         "web_search",
         "write_file",
+        "zoom_image",
     ]
 
 

@@ -40,6 +40,7 @@ from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.main import ProcessConnectors, main, undo_parts
 from lamplighter.core import GrantedSet, Rule
 from lamplighter.ports import (
+    BlobStore,
     Clock,
     Failure,
     JsonObject,
@@ -90,7 +91,9 @@ def with_folders(tmp_path: Path, copy: bytes | None) -> Config:
 
 def built(config: Config) -> Tooling:
     plain = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
-    return ProcessConnectors(FakeSecrets({}), lambda secret: None).joined(config, plain)
+    return ProcessConnectors(FakeSecrets({}), lambda secret: None).joined(
+        config, InMemoryBlobStore(10), plain
+    )
 
 
 async def closed(tooling: Tooling) -> None:
@@ -152,8 +155,12 @@ def test_every_config_s_tools_share_one_set_of_links_closed_by_the_first(
     config = with_folders(tmp_path, copy_text())
     plain = tooling_for(config, StubTools(SystemClock()))
     connectors = ProcessConnectors(FakeSecrets({}), lambda secret: None)
-    first = connectors.joined(config, plain(InMemoryBlobStore(10)))
-    later = connectors.joined(config, plain(InMemoryBlobStore(10)))
+    first = connectors.joined(
+        config, InMemoryBlobStore(10), plain(InMemoryBlobStore(10))
+    )
+    later = connectors.joined(
+        config, InMemoryBlobStore(10), plain(InMemoryBlobStore(10))
+    )
     # One server, one process: a later config is given the same links, so
     # what is held back, and what an undo uses, is the same for both.
     assert later.connectors.held_back is first.connectors.held_back
@@ -297,9 +304,9 @@ def test_a_chat_is_built_with_your_connectors_on_one_folder_handle(
             handed.append(on_new_secret)
             self._real = real_connectors(secrets, on_new_secret)
 
-        def joined(self, config: Config, tooling: Tooling) -> Tooling:
+        def joined(self, config: Config, blobs: BlobStore, tooling: Tooling) -> Tooling:
             joined.append(config)
-            return self._real.joined(config, tooling)
+            return self._real.joined(config, blobs, tooling)
 
     monkeypatch.setattr(main_module, "chat_parts", parts)
     monkeypatch.setattr(main_module, "ProcessConnectors", Spy)

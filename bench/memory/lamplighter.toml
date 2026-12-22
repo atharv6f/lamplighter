@@ -41,12 +41,13 @@ output = 20_000_000
 # Qwen4-35B-A3B at UD-Q4_K_M, from unsloth's GGUF files, on llama.cpp b12977.
 # It took the place of Qwen3.6-35B-A3B on 7 December 2026, after it passed 9
 # of the bench's 15 hard local-only trials against 3 for the older model on
-# the same server. The weights are the folder of two files whose hash is
-# below; the start script refuses others. Each of its two slots holds 114,688
-# tokens, so a run's prompt may reach 98,688 and a connector's tool set of up
-# to half of that can load. With both slots full the server's resident
-# memory peaked at 35.5 GB on this Mac, under the bake-off's 44 GB limit, and
-# the Mac's memory pressure stayed normal.
+# the same server. The weights are the folder of three files whose hash is
+# below; the start script refuses others. The third, mmproj-F16.gguf, lets it
+# see images. Each of its two slots holds 114,688 tokens, so a run's prompt
+# may reach 98,688 and a connector's tool set of up to half of that can
+# load. With both slots full the server's resident memory peaked at 35.5 GB on
+# this Mac, under the bake-off's 44 GB limit, and the Mac's memory pressure
+# stayed normal. That was without images, which add about 3 GB.
 [[models]]
 name = "local"
 label = "Qwen4 35B"
@@ -59,11 +60,12 @@ tool_calls = true
 cache_hints = 0
 count_error_permille = 0
 concurrent_requests = 2
-weights_sha256 = "c47832eade4e83b63834d24aa9766c03b94f511621a4df471bb5d60e1bfb38d4"
+images = true
+weights_sha256 = "7d583a1162ddb3c4e4b4d4678d2783508150e595f57c2d00cea82c8d341491a5"
 server = "llama.cpp b12977"
 server_dir = "~/lamplighter-models/llama.cpp-b12977"
-weights_dir = "~/lamplighter-models/weights/Qwen4-35B-A3B-UD-Q4_K_M"
-weights_from = { repo = "unsloth/Qwen4-35B-A3B-GGUF", revision = "d49b0dd682459a960efb39c685a03179c0d7d146", files = ["UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf"] }
+weights_dir = "~/lamplighter-models/weights/Qwen4-35B-A3B-UD-Q4_K_M-mmproj"
+weights_from = { repo = "unsloth/Qwen4-35B-A3B-GGUF", revision = "d49b0dd682459a960efb39c685a03179c0d7d146", files = ["UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf", "mmproj-F16.gguf"] }
 count = "llama_cpp"
 call_markers = ["<tool_call>", "<function="]
 # Thinking stops at 8,192 tokens a reply, and the model answers from what

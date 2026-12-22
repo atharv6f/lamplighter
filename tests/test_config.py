@@ -400,7 +400,8 @@ def test_the_settings_file_in_the_repo_keeps_a_private_session_on_this_mac() -> 
     assert local.local is not None
     assert local.local.base_url == "http://127.0.0.1:9931"
     assert local.local.server == "llama.cpp b12977"
-    assert local.local.weights_sha256.startswith("c47832eade4e")
+    assert local.local.weights_sha256.startswith("7d583a1162dd")
+    assert local.profile.images
     assert local.local.thinking_cap == 8192
     # A connector's tools load when the prompt limit is twice their
     # size; Gmail's real set is about 20,500 tokens.

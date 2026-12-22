@@ -1,5 +1,6 @@
 """You start a coding session, a review, or a session in an old copy, on the link."""
 
+import base64
 import dataclasses
 from collections.abc import Callable
 from pathlib import Path
@@ -25,6 +26,7 @@ from lamplighter.app.link.code_starts import (
     UNFINISHED,
 )
 from lamplighter.app.link.coding import ACTS
+from lamplighter.app.link.images import IMAGE_NOT_HERE, ImageParts, image_add
 from lamplighter.app.link.link_coding import Copies, LinkCoding
 from lamplighter.app.link.mac_rows import CAP_REACHED, LOCAL_MODEL_DOWN
 from lamplighter.core.event_types import MODE_CHANGED
@@ -43,6 +45,7 @@ from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.copies_kit import FIRST, GIT_GONE, THIRD, failing
+from tests.made_up_images import png
 from tests.workspace_kit import CODE_RULES, REPOS, code_request
 
 TEXT = "Add a made-up discount."
@@ -102,7 +105,8 @@ def bench(tmp_path: Path) -> CodeBench:
         copies=made.copies, holders=lambda: made.holders, settings=lambda: None
     )
     # Coding's parts beside the chat's own, which the new session's plan reads.
-    own = OwnParts([chat.parts, coding])
+    images = chat.context.own.get(ImageParts)
+    own = OwnParts([chat.parts, coding, images])
     chat.context = dataclasses.replace(chat.context, own=own)
     return made
 
@@ -124,9 +128,16 @@ def _start(
     base: str | None = None,
     private: bool = False,
     mode: records.PermissionMode | None = "ask",
+    images: tuple[str, ...] | None = None,
 ) -> object:
     params = records.CodeStartParams(
-        repo=repo, base=base, private=private, text=TEXT, mode=mode, request_id="req-1"
+        repo=repo,
+        base=base,
+        private=private,
+        text=TEXT,
+        mode=mode,
+        images=images,
+        request_id="req-1",
     )
     return bench.act("code.start", params)
 
@@ -185,6 +196,33 @@ def test_a_coding_start_with_no_mode_takes_your_default(bench: CodeBench) -> Non
     _answer(_start(bench, mode=None))
 
     assert [mode["to"] for mode in _modes_saved(bench)] == ["auto"]
+
+
+def test_a_coding_start_carries_the_images_it_names(bench: CodeBench) -> None:
+    data = png(280, 140)
+    params = records.ImageAddParams(
+        upload="up-1",
+        size=len(data),
+        offset=0,
+        base64=base64.b64encode(data).decode("ascii"),
+    )
+    added = run(image_add(bench.chat.context, params))
+    assert isinstance(added, records.ImageAddReturns) and added.image, added
+
+    _answer(_start(bench, images=(added.image.blob.id,)))
+
+    pending = run(bench.chat.inbox.pending())
+    assert not isinstance(pending, Failure), pending
+    ((image,),) = [entry.inbound.images for entry in pending]
+    assert image.handle.sha256 == added.image.blob.id
+    assert [ask is not None for _, _, ask, _ in bench.asks()] == [True]
+
+
+def test_a_coding_start_that_names_no_ready_image_starts_nothing(
+    bench: CodeBench,
+) -> None:
+    _refused(_start(bench, images=("a" * 64,)), "no_such", IMAGE_NOT_HERE)
+    assert bench.asks() == []
 
 
 def test_a_repeat_of_a_coding_start_asks_for_no_second_copy(bench: CodeBench) -> None:
