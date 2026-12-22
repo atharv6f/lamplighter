@@ -100,7 +100,7 @@ struct ChatView: View {
             ChatNotRead(retry: { Task { await chat.timeline.readAgain() } })
         case .shown(let state):
             shown(state)
-                .environment(\.ground, state.night ? .night : .day)
+                .environment(\.inPrivateChat, state.isPrivate)
         }
     }
 
@@ -130,7 +130,15 @@ struct ChatView: View {
 
     private func page(_ state: ChatState) -> some View {
         ChatPage {
-            ChatTitle(name: state.title)
+            HStack(spacing: Space.related) {
+                if state.isPrivate {
+                    IconView(.lock, size: .size13)
+                        .foregroundStyle(Palette.ink3)
+                        .accessibilityElement()
+                        .accessibilityLabel(Text(verbatim: ShellWords.privateChat.text))
+                }
+                ChatTitle(name: state.title)
+            }
         } note: {
             if let note = state.note {
                 Text(verbatim: note.text)

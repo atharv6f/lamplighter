@@ -172,7 +172,6 @@ private struct PageColumn<Content: View>: View {
 
 /// A chat's page: perhaps a band across the top, then the chat's head, its
 /// talk, and the composer at the foot, with room for a panel at the right.
-/// A private chat stands on the dark ground, which the screen sets.
 public struct ChatPage<
     Title: View, Note: View, Controls: View, Banner: View, Talk: View, Above: View,
     ComposerPart: View, Panel: View

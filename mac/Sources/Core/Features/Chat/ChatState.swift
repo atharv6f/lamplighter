@@ -23,8 +23,9 @@ public struct ChatState: Sendable, Equatable {
     public let title: SideChatName
     /// The quiet words beside the title.
     public let note: AppWords?
-    /// Drawn in the night colours: a private chat.
-    public let night: Bool
+    /// Whether it is a private chat, which a lock beside its name says, and
+    /// whose links open nothing.
+    public let isPrivate: Bool
     /// The rows, oldest first.
     public let rows: [ChatRow]
     /// Whether older items can be read above the first row.
@@ -108,8 +109,9 @@ public struct ChatInputs: Sendable, Equatable {
     return .shown(
         ChatState(
             session: session.id, title: chatName(session),
-            note: headNote(session, store: store, items: timeline.items), night: session.private,
-            rows: rows, earlier: timeline.earlier != nil, composer: composer(session)))
+            note: headNote(session, store: store, items: timeline.items),
+            isPrivate: session.private, rows: rows, earlier: timeline.earlier != nil,
+            composer: composer(session)))
 }
 
 /// The chat page as a stretch read around one item. It is drawn once the
@@ -135,7 +137,7 @@ public struct ChatInputs: Sendable, Equatable {
     var state = ChatState(
         session: session.id, title: chatName(session),
         note: headNote(session, store: store, items: store.timelines[session.id]?.items ?? []),
-        night: session.private, rows: rows, earlier: false, composer: composer(session))
+        isPrivate: session.private, rows: rows, earlier: false, composer: composer(session))
     state.stretch = ChatStretch(found: foundRow(item, items: page.items, rows: rows))
     return .shown(state)
 }

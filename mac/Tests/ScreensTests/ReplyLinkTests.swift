@@ -5,6 +5,7 @@ import AppKit
 import Core
 import Design
 import LinkRecords
+import SwiftUI
 import Testing
 
 @testable import Screens
@@ -36,4 +37,25 @@ import Testing
     }
     #expect(!linked)
     #expect(text.string.contains("javascript:made-up"))
+}
+
+/// The text view SwiftUI makes for a text on a page that says whether it is
+/// a private chat.
+@MainActor private func viewOnAPage(inPrivateChat: Bool) throws -> SelectableTextView {
+    let text = ShownText([.shown("Made up")], role: .itemDetail)
+    let page = NSHostingView(
+        rootView: SelectableText(shown: text).environment(\.inPrivateChat, inPrivateChat))
+    page.frame = CGRect(x: 0, y: 0, width: 300, height: 40)
+    page.layoutSubtreeIfNeeded()
+    func found(in view: NSView) -> SelectableTextView? {
+        if let view = view as? SelectableTextView { return view }
+        return view.subviews.lazy.compactMap(found).first
+    }
+    return try #require(found(in: page))
+}
+
+@MainActor @Test func aTextKnowsWhetherItsChatIsPrivate() throws {
+    // Its links' card opens nothing in a private chat.
+    #expect(try viewOnAPage(inPrivateChat: true).inPrivateChat)
+    #expect(try !viewOnAPage(inPrivateChat: false).inPrivateChat)
 }

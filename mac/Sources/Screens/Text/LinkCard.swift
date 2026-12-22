@@ -31,6 +31,9 @@ extension EnvironmentValues {
     /// What opens a reply's web address in the owner's browser, or nil
     /// where nothing may open one, as in a saved picture.
     @Entry var webPageOpener: WebPageOpener? = nil
+
+    /// Whether the text here is in a private chat, whose links open nothing.
+    @Entry var inPrivateChat = false
 }
 
 /// The card a pressed link shows.
