@@ -45,7 +45,7 @@ from lamplighter.ports import (
 from tests.crash_table.scenarios import SCENARIOS as CLASS_SCENARIOS
 from tests.crash_table.world import ClassScenario
 from tests.folder_scenarios import write
-from tests.kill_kit import HARNESS_NOTE, answers, last_said
+from tests.kill_kit import HARNESS_NOTE, TOLD_TIME, answers, last_said
 from tests.kill_scenarios import calls, text
 from tests.model_by_request import Choose, check_request
 from tests.service_table.jobs_by_link import (
@@ -90,8 +90,8 @@ def your_texts(request: ModelRequest) -> list[str]:
 
 def _yours(text: str) -> list[str]:
     if text.startswith(HARNESS_NOTE):
-        return _QUOTED.findall(text)
-    return [text]
+        return [TOLD_TIME.sub("", said) for said in _QUOTED.findall(text)]
+    return [TOLD_TIME.sub("", text)]
 
 
 @dataclass(frozen=True, slots=True)
