@@ -21,9 +21,12 @@ import trustme
 
 from lamplighter.adapters import FakeWebSearch
 from lamplighter.adapters.builtin_tools import WebAccess, system_web
+from lamplighter.adapters.builtin_tools import web_fetch as web_fetch_module
+from lamplighter.adapters.builtin_tools.pdf_text import PdfText
 from lamplighter.adapters.builtin_tools.web_fetch import web_fetch
 from lamplighter.ports import ToolResult
 from tests.builtin_kit import settings_for, tools_on
+from tests.made_pdf import made_pdf
 from tests.waiting_clock import WaitingClock
 
 PUBLIC = "93.184.216.34"
@@ -106,13 +109,107 @@ def work(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_a_page_comes_as_three_lines_and_its_text(work: Path) -> None:
+def test_a_page_comes_as_three_lines_and_its_words(work: Path) -> None:
     net = Net(pages={"https://example.test/a": page()})
     assert fetch(work, net, "https://example.test/a") == ToolResult(
         "URL: https://example.test/a\nStatus: 200\nType: text/html\n\n"
-        "Tea\n\nGreen and black (/b).",
+        "# Tea\n\nGreen and [black](/b).",
         False,
         "none",
+    )
+
+
+def test_a_title_has_a_line_of_its_own(work: Path) -> None:
+    net = Net(pages={"https://example.test/a": page("<title>All teas</title>Tea")})
+    assert fetch(work, net, "https://example.test/a").text == (
+        "URL: https://example.test/a\nStatus: 200\nType: text/html\n"
+        "Title: All teas\n\nTea"
+    )
+
+
+def test_a_page_with_scripts_and_few_words_says_scripts_may_fill_it(work: Path) -> None:
+    note = (
+        "[There is little text here. Scripts may fill this page in, and web_fetch"
+        " does not run them.]"
+    )
+    full = f"<p>{'x' * 200}</p>"
+    net = Net(
+        pages={
+            "https://example.test/few": page(f"{full[:-5]}</p><SCRIPT></SCRIPT>"),
+            "https://example.test/none": page("<script></script>"),
+            "https://example.test/full": page(f"{full}<script></script>"),
+            "https://example.test/still": page("<p>Tea</p>"),
+        }
+    )
+    few = fetch(work, net, "https://example.test/few").text
+    assert few.endswith(f"x\n\n{note}")
+    assert fetch(work, net, "https://example.test/none").text.endswith(f"\n\n{note}")
+    assert fetch(work, net, "https://example.test/full").text.endswith("x")
+    assert fetch(work, net, "https://example.test/still").text.endswith("\n\nTea")
+
+
+def test_a_refusal_and_a_page_with_a_text_copy_say_where_to_look_next(
+    work: Path,
+) -> None:
+    copy = '<link rel="alternate" type="text/markdown" href="/a.md">'
+    net = Net(
+        pages={
+            "https://example.test/no": page(f"{copy}<script></script>", 403),
+            "https://example.test/a": page(f"{copy}<script></script>"),
+        }
+    )
+    refused = fetch(work, net, "https://example.test/no")
+    assert refused.is_error
+    assert refused.text.endswith(
+        "\n\n[The site answered 403, not with the page. A site that refuses programs"
+        " will do so again, so look for the same facts on another site.]"
+    )
+    assert fetch(work, net, "https://example.test/a").text.endswith(
+        "\n\n[There is little text here, because scripts fill this page in. Its site"
+        " also keeps it as text: fetch https://example.test/a.md]"
+    )
+
+
+def test_a_pdf_comes_as_its_text_page_by_page(work: Path) -> None:
+    body = made_pdf("Green tea", "Black tea", title="All teas")
+    net = Net(
+        pages={
+            "https://example.test/a.pdf": page(body, kind="application/pdf"),
+            "https://example.test/scan": page(made_pdf(""), kind="application/pdf"),
+            "https://example.test/bad": page("<p>Tea", kind="application/pdf"),
+        }
+    )
+    head = "URL: https://example.test/a.pdf\nStatus: 200\nType: application/pdf\n"
+    whole = fetch(work, net, "https://example.test/a.pdf")
+    assert whole == ToolResult(
+        f"{head}Title: All teas\n\n[Page 1]\nGreen tea\n\n[Page 2]\nBlack tea",
+        False,
+        "none",
+    )
+    size = len(body)
+    larger = fetch(work, net, "https://example.test/a.pdf", fetch_max_bytes=size - 1)
+    assert larger == error(
+        f"The PDF is larger than {size - 1} bytes, so it was not read."
+    )
+    assert fetch(work, net, "https://example.test/scan").text.endswith(
+        "\n\n[The PDF holds no text. Its pages may be pictures.]"
+    )
+    assert fetch(work, net, "https://example.test/bad") == error(
+        "The PDF could not be read. It may be broken, or need a password."
+    )
+
+
+def test_a_long_text_from_a_small_pdf_is_cut_and_says_so(
+    work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def long(body: bytes, most: int, seconds: float) -> PdfText:
+        return PdfText("", "x" * most, True)
+
+    monkeypatch.setattr(web_fetch_module, "pdf_text", long)
+    net = Net(pages={"https://example.test/a": page("", kind="application/pdf")})
+    got = fetch(work, net, "https://example.test/a", fetch_max_bytes=9)
+    assert got.text.endswith(
+        "x\n[The page was longer than 9 bytes. This is its start.]"
     )
 
 
@@ -126,6 +223,7 @@ def test_the_request_goes_to_the_address_with_the_name_in_host_and_handshake(
     assert sent.headers["host"] == "example.test:8443"
     assert sent.extensions["sni_hostname"] == "example.test"
     assert sent.headers["user-agent"] == "Lamplighter"
+    assert sent.headers["accept"].startswith("text/markdown, text/html;")
     assert sent.headers["accept-encoding"] == "gzip, deflate"
     assert "cookie" not in sent.headers and "authorization" not in sent.headers
 
@@ -315,8 +413,8 @@ def test_the_types_that_are_read_and_one_that_is_not(work: Path) -> None:
     assert fetch(work, net, "https://example.test/j").text.endswith('\n\n{"a": 1}')
     assert fetch(work, net, "https://example.test/f").text.endswith("\n\n<feed/>")
     assert fetch(work, net, "https://example.test/i") == error(
-        "The address gave image/png, which web_fetch does not read. It reads HTML and"
-        " plain text."
+        "The address gave image/png, which web_fetch does not read. It reads HTML, PDF"
+        " and plain text."
     )
 
 

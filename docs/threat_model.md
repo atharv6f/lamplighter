@@ -46,7 +46,7 @@ The bottom line: assume an attacker's text reaches the model and changes what th
 
 | Way in | Today | Marks the session tainted |
 |---|---|---|
-| `web_fetch` | Yes | Yes, and its text is wrapped as `outside_text` |
+| `web_fetch` | Yes | Yes, and its text is wrapped as `outside_text`. Words a page hides from people are left out. A PDF is read by a program of its own, which is stopped at the fetch's time limit |
 | `web_search` | Yes | Yes, and wrapped. Every line a page wrote is indented, so a page cannot fake another result or its address |
 | `read_output`, the rest of a long result | Yes | Yes, and wrapped |
 | `read_file`, `search_files` | Yes | Yes |
