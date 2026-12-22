@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import signal
+import sqlite3
 import threading
 import time
 from collections.abc import Callable, Coroutine
@@ -42,6 +43,7 @@ from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.link_coding import LinkCoding
 from lamplighter.app.link.manage_sessions import ManageSessionsParts
 from lamplighter.app.link.quiet_lanes import QuietLanes
+from lamplighter.app.link.record_trace import GONE
 from lamplighter.app.link.reply_place import ReplyPlaceParts
 from lamplighter.app.link.safe_mode_messages import SafeModeParts
 from lamplighter.app.link.search import SearchParts
@@ -63,13 +65,15 @@ from lamplighter.app.reader import (
     serve_reader,
     service_holds,
 )
+from lamplighter.app.service_log import log_shown
 from lamplighter.app.single_instance import lock_store
-from lamplighter.ports import Failure, owner_records
+from lamplighter.ports import CursorMark, Failure, owner_records
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import LinkHelloReturns, WatchCaughtUpParams
 from tests.owner_link.fake import FakeService
 from tests.owner_link.greeted import HELLO
+from tests.phoenix_stand_in import stand_in
 from tests.service_table.scenarios import TIGHTENED
 from tests.service_table.world import played, remove
 from tests.test_trace_commands import settings
@@ -289,7 +293,7 @@ def test_the_reads_of_saved_versions_and_the_day_s_use_answer_in_the_reader(
     assert _read_while(path, socket, _version_reads, monkeypatch) == 0
 
 
-async def _status(socket: Path, cap_runs: int) -> None:
+async def _status(socket: Path, cap_runs: int, log: str) -> None:
     link = OwnerSocketClient(socket)
     try:
         hello = await link.hello(HELLO)
@@ -308,6 +312,8 @@ async def _status(socket: Path, cap_runs: int) -> None:
         today = status["today"]
         assert isinstance(today, dict)
         assert (today["cap_runs"], today["runs"]) == (cap_runs, 0)
+        # The service's log, which a fault's line sends you to.
+        assert status["log"] == log
     finally:
         await link.close()
 
@@ -319,10 +325,11 @@ def test_the_status_says_the_service_is_not_running_and_what_the_day_used(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     path = _settings_with(tmp_path, left_store)
-    cap_runs = load_config(Path(path)).service.daily_runs
+    config = load_config(Path(path))
+    log = log_shown(config.service.instance)
 
     async def status(socket: Path, store: Path) -> None:
-        await _status(socket, cap_runs)
+        await _status(socket, config.service.daily_runs, log)
 
     assert _read_while(path, short_tmp / "reader.sock", status, monkeypatch) == 0
 
@@ -463,6 +470,47 @@ class _MadeUpParts:
 def sources_rollout(tmp_path: Path) -> FileRolloutLedger:
     """Give the rollout ledger of the store the reader reads."""
     return rollout_ledger(str(tmp_path / "store"))
+
+
+def test_the_reader_asks_the_viewer_for_the_trace_of_a_run(
+    tmp_path: Path,
+    short_tmp: Path,
+    left_store: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    whys: list[object] = []
+
+    async def trace(socket: Path, store: Path) -> None:
+        link = OwnerSocketClient(socket)
+        try:
+            assert isinstance(await link.hello(HELLO), LinkHelloReturns)
+            [first, *_] = _run_ids(store)
+            found = await link.read("record.trace", {"run": first})
+            assert not isinstance(found, Refusal), found
+            why = found["why_not"]
+            assert isinstance(why, dict)
+            whys.append(why["text"])
+        finally:
+            await link.close()
+
+    with stand_in() as phoenix:
+        shutil.copytree(left_store, tmp_path / "store")
+        path = settings(tmp_path, phoenix.url)
+        # Every span was sent, to a viewer that was emptied since.
+        cursor = main_module.trace_cursor(load_config(Path(path)))
+        assert asyncio.run(cursor.move(CursorMark(0, 0), 1_000_000)) is True
+        code = _read_while(path, short_tmp / "reader.sock", trace, monkeypatch)
+        assert code == 0
+        assert len(phoenix.questions()) == 1
+    assert whys == [GONE]
+
+
+def _run_ids(store: Path) -> list[str]:
+    with sqlite3.connect(f"file:{store / 'state.db'}?mode=ro", uri=True) as connection:
+        rows = connection.execute(
+            "SELECT run_id FROM events WHERE type = 'run_started' ORDER BY pos"
+        )
+        return [run_id for (run_id,) in rows]
 
 
 def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_parts(

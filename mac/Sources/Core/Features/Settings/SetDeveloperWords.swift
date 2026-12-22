@@ -19,8 +19,8 @@ public enum SetDeveloperWords {
     public static let phoenix: AppWords = "Phoenix"
     /// Under it.
     public static let phoenixDetail: AppWords =
-        "Shows what each run did, step by step. A trace holds names, counts, cost and time, "
-        + "and no message text."
+        "Shows each run step by step: what the model was sent, what it answered and what each "
+        + "tool did. All of it stays on this Mac."
     /// The viewer answers now.
     public static let answering: AppWords = "Answering"
     /// The viewer does not answer now.

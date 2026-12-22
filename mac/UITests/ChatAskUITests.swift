@@ -3,8 +3,7 @@
 // it. The chat asks to read a web page; Apple's accessibility audit finds
 // nothing on the page but contrast, which the Design tests measure from the
 // colours; one press on "Allow once" answers it, the service's changes come
-// on the stream, and the card gives way to the line that says the owner
-// said yes.
+// on the stream, and the card gives way to the step it allowed, at work.
 
 import XCTest
 
@@ -51,9 +50,9 @@ final class ChatAskUITests: XCTestCase {
         allow.click()
 
         // The answer is the act's; the card closes only once the stream
-        // says the question has ended, and the chat then shows the answer
-        // in its own line.
-        XCTAssertTrue(app.showing("You said yes").waitForExistence(timeout: drawn))
+        // says the question has ended, and the chat then shows the step it
+        // was about, running.
+        XCTAssertTrue(app.showing("Reading").waitForExistence(timeout: drawn))
         XCTAssertTrue(allow.waitForNonExistence(timeout: drawn))
         XCTAssertFalse(app.buttons["Don't allow"].exists)
         let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())

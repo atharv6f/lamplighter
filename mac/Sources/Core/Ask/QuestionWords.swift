@@ -162,6 +162,11 @@ public enum QuestionWords {
     /// The line the Mac's prompt shows for a strong yes when the summary is
     /// not Lamplighter's own words. macOS puts it after "<app> is trying to".
     public static let promptReason: AppWords = "Confirm an action"
+    /// Why it asks, for the rule that asks most: the chat's own mode. The
+    /// service gives its own words for every rule, and they stand for the rest.
+    public static func askedBecause(rule: String) -> AppWords? {
+        rule == "mode_ask" ? "Asked because this chat's mode is Ask" : nil
+    }
     /// The control for the answer `unexpected`.
     public static let notExpected: AppWords = "I did not expect this"
 

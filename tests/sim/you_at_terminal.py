@@ -7,16 +7,20 @@ change since then. You keep that place, the replies you have drawn and
 the receipts still owed across the service's kills, as the terminal keeps
 them on its screen.
 
-Each reply with an out id in a session on the Mac you draw once, hand to
-`shown`, and say so with `delivery.shown`. Each question asked on the Mac
-is handed to `asked` once, which gives what you do for it: at once,
-later, or nothing. Each line of yours you type at its time: the first in
-your own session starts it with `session.start`, and each later one is
-sent with `session.send`. An act whose answer the service's end cut off
-you send again at the next start with the same request id, which the
-service answers as it did the first time, so a line is never typed twice.
-A line refused once saved, as at the day's cap, is typed: the chat shows
-the refusal and goes on.
+Each reply with an out id in a session on the Mac you draw once, say so
+with `delivery.shown`, and hand to `shown` once the service has taken that.
+A reply is saved a moment before its outbox row, so after a kill between
+the two you draw it before it has one, and the service knows no such
+message. You say so again after the next change, as the Mac app does later.
+
+Each question asked on the Mac is handed to `asked` once, which gives
+what you do for it: at once, later, or nothing. Each line of yours you
+type at its time: the first in your own session starts it with
+`session.start`, and each later one is sent with `session.send`. An act
+whose answer the service's end cut off you send again at the next start
+with the same request id, which the service answers as it did the first
+time, so a line is never typed twice. A line refused once saved, as at
+the day's cap, is typed: the chat shows the refusal and goes on.
 
 A service in safe mode you leave alone until it is started out of it, as
 its notice asks: you type nothing there, and the safe mode's own notice
@@ -25,7 +29,7 @@ is seen as the Mac app shows it.
 
 import asyncio
 from collections.abc import Callable, Coroutine
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Literal
 
@@ -105,17 +109,27 @@ class Typed:
     act: Act
 
 
+@dataclass(frozen=True, slots=True)
+class Receipt:
+    """Your word that you drew `reply`, in `session`, not taken yet."""
+
+    session: str
+    reply: ReplyItem
+    request_id: str
+
+
 @dataclass
 class YouAtTerminal:
     """You at the terminal through every process of a stretch.
 
     `to_type` holds what you have yet to do, or to do again, oldest first.
-    `shown` is told of each reply you draw and the session it came in.
+    `shown` is told of each reply you drew and the session it came in, once
+    the service has taken its receipt.
     `asked` is given each question asked on the Mac, and gives what you
     do for it. `session_id` is your own session, once you have started it.
     `after_pos` is the newest place your watch applied, `drawn` each
     reply's out id you drew, and `owed` each receipt the service has not
-    answered yet. `places` is each session's reply place, as its newest
+    taken yet. `places` is each session's reply place, as its newest
     change said.
     """
 
@@ -125,7 +139,7 @@ class YouAtTerminal:
     session_id: str | None = None
     after_pos: int = 0
     drawn: set[str] = field(default_factory=set[str])
-    owed: list[str] = field(default_factory=list[str])
+    owed: list[Receipt] = field(default_factory=list[Receipt])
     asks_seen: set[str] = field(default_factory=set[str])
     sessions: dict[str, Session] = field(default_factory=dict[str, Session])
     acts: int = 0
@@ -133,24 +147,25 @@ class YouAtTerminal:
 
     def line(self, at: datetime, session: str | None, text: str) -> Typed:
         """Give a new line of yours, with a request id of its own."""
-        return Typed(at, session, Line(text, self._request_id("line")))
+        return Typed(at, session, Line(text, self.request_id("line")))
 
     def stop(self, at: datetime, session: str | None) -> Typed:
         """Give a new Ctrl-C of yours, with a request id of its own."""
-        return Typed(at, session, Stop(self._request_id("stop")))
+        return Typed(at, session, Stop(self.request_id("stop")))
 
     def answer(
         self, at: datetime, question: Question, answer: Literal["yes", "no"]
     ) -> Typed:
         """Give your answer to `question`, with a request id of its own."""
-        made = Answer(question, answer, self._request_id("answer"))
+        made = Answer(question, answer, self.request_id("answer"))
         return Typed(at, question.session, made)
 
     def add(self, typed: list[Typed]) -> None:
         """Keep more to do, in the order of their times."""
         self.to_type = sorted([*self.to_type, *typed], key=lambda each: each.at)
 
-    def _request_id(self, kind: str) -> str:
+    def request_id(self, kind: str) -> str:
+        """Give a request id no other act of yours has."""
         self.acts += 1
         return f"{kind}-{self.acts}"
 
@@ -321,6 +336,8 @@ async def _applied(link: OwnerLink, you: YouAtTerminal, message: StreamMessage) 
             link, you, change.session, change
         ):
             return False
+    if not await _receipts_owed(link, you):
+        return False
     # Only once all of it is applied, so a kill part way through has the
     # service send it again.
     you.after_pos = max(you.after_pos, message.pos)
@@ -344,9 +361,8 @@ async def _item_seen(
     if place != "mac":
         return True
     you.drawn.add(item.out_id)
-    you.shown(session_id, item)
-    you.owed.append(item.out_id)
-    return await _receipts_owed(link, you)
+    you.owed.append(Receipt(session_id, item, f"shown-{item.out_id}"))
+    return True
 
 
 async def _place_of(link: OwnerLink, you: YouAtTerminal, session_id: str) -> str | None:
@@ -369,17 +385,23 @@ async def _place_of(link: OwnerLink, you: YouAtTerminal, session_id: str) -> str
 
 
 async def _receipts_owed(link: OwnerLink, you: YouAtTerminal) -> bool:
-    # Each receipt not answered yet, in the order drawn, each with the
-    # same request id at every send. False once the connection has ended.
-    while you.owed:
-        out_id = you.owed[0]
+    # Each receipt not taken yet, in the order drawn, each with the same
+    # request id until it is answered. False once the connection has ended.
+    for receipt in tuple(you.owed):
+        out_id = receipt.reply.out_id
         found = await link.act(
-            "delivery.shown", {"out_id": out_id, "request_id": f"shown-{out_id}"}
+            "delivery.shown", {"out_id": out_id, "request_id": receipt.request_id}
         )
         if found == connection_ended():
             return False
+        if isinstance(found, Refusal) and found.reason == "no_such":
+            # A new request, as the app makes: this one has its answer.
+            again = replace(receipt, request_id=you.request_id(f"shown-{out_id}"))
+            you.owed[you.owed.index(receipt)] = again
+            continue
         assert not isinstance(found, Refusal), f"{out_id}'s receipt: {found}"
-        you.owed.pop(0)
+        you.owed.remove(receipt)
+        you.shown(receipt.session, receipt.reply)
     return True
 
 

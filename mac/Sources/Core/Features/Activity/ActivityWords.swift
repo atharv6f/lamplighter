@@ -121,8 +121,8 @@ public enum ActivityWords {
 
     /// A pass whose check verifies the result.
     public static let verified: AppWords = "Verified"
-    /// A pass whose check could only rule things out.
-    public static let notVerified: AppWords = "Done, not verified"
+    /// A chat's run that changed nothing.
+    public static let answered: AppWords = "Answered"
     /// A run whose check failed.
     public static let failed: AppWords = "Failed"
     /// A run whose check could not say.
@@ -217,7 +217,7 @@ public enum ActivityWords {
     }
     /// Why the check passed a run.
     public static let passedBuiltIn: AppWords =
-        "Passed. The built-in check, of the reply's claims against what was done."
+        "Passed. The built-in check looks only at whether each change happened."
     /// The same, for a job's own check, followed by its strength.
     public static let passedJobsCheck: AppWords = "Passed. The job's own check"
     /// The same, for a chat's check, followed by its id and its strength.

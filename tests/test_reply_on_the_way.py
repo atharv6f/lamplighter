@@ -12,9 +12,6 @@ from tests.run_history import SESSION, SPEC, inbound
 from tests.stub_tools import StubTools
 from tests.waiting_clock import JumpingClock
 
-# The footer the kits' check gives a run that called only a read.
-FOOTER = "\n\n[Check: pass, claims, necessary only.]"
-
 
 def _time(call_id: str) -> ToolCallPart:
     return ToolCallPart(id=call_id, name="current_time", arguments={})
@@ -50,9 +47,9 @@ def test_words_beside_each_call_lead_the_reply_in_order() -> None:
     text = _replied(answered, silent, more, last)
     # A call with no words beside it adds nothing.
     said = "The made-up gate is plum.\n\nIt is late.\n\nNoted the time."
-    assert text == said + FOOTER
+    assert text == said
 
 
 def test_a_reply_with_no_calls_before_it_is_only_its_own_words() -> None:
     last = ScriptedReply((TextPart(text="Noted the time."),), "end", USAGE)
-    assert _replied(last) == "Noted the time." + FOOTER
+    assert _replied(last) == "Noted the time."

@@ -8,12 +8,30 @@ permissions:
   contents: read
 
 jobs:
+  # The day this run began, counted from 1970-01-01. The shards below take
+  # their parts and seeds from it. They run two at a time, so the last ones
+  # start hours after the first, and a shard that read the date itself
+  # after midnight would take the next night's part and leave its own out.
+  day:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      number: ${{ steps.day.outputs.number }}
+    steps:
+      - id: day
+        run: echo "number=$(( $(date -u +%s) / 86400 ))" >> "$GITHUB_OUTPUT"
+
   # A second kill in the recovery from each first kill of the crash tables,
   # which takes too long for a pull request.
   double-kills:
+    needs: day
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      # Two shards at a time here and two of the stretches. A shard runs
+      # for hours, and all eight at once held nine of the account's 20
+      # machines while pull requests waited for one.
+      max-parallel: 2
       matrix:
         shard: [0, 1, 2, 3]
     steps:
@@ -23,8 +41,9 @@ jobs:
       # part in 28, four in all, so every cell's double kills run once a week.
       - id: part
         env:
+          DAY: ${{ needs.day.outputs.number }}
           SHARD: ${{ matrix.shard }}
-        run: echo "nightly=$(( ($(date -u +%s) / 86400 % 7) * 4 + SHARD ))" >> "$GITHUB_OUTPUT"
+        run: echo "nightly=$(( (DAY % 7) * 4 + SHARD ))" >> "$GITHUB_OUTPUT"
       - run: uv sync --locked
       - run: uv run pytest -q -m crash tests/crash_table tests/service_table --part "${{ steps.part.outputs.nightly }}/28"
 
@@ -32,9 +51,11 @@ jobs:
   # 2026-01-01, 20454 days after 1970-01-01, 200 for each shard, four at
   # a time. A pull request's seeds are counted apart and may meet these.
   stretches:
+    needs: day
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         shard: [0, 1, 2, 3]
     steps:
@@ -42,9 +63,10 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - id: seeds
         env:
+          DAY: ${{ needs.day.outputs.number }}
           SHARD: ${{ matrix.shard }}
         run: |
-          start=$(( (($(date -u +%s) / 86400 - 20454) * 4 + SHARD) * 200 ))
+          start=$(( ((DAY - 20454) * 4 + SHARD) * 200 ))
           echo "range=$start:$((start + 200))" >> "$GITHUB_OUTPUT"
       - run: uv sync --locked
       - run: uv run pytest -q -n 4 -m sim tests/sim/test_stretches.py --seeds "${{ steps.seeds.outputs.range }}"

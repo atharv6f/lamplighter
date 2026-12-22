@@ -50,7 +50,6 @@ struct ChatUndoPanel: View {
     }
 
     @ViewBuilder private func planParts(_ plan: ChatUndoPlan) -> some View {
-        Phrase(ChatWords.readThePlan, .chatDetailText)
         Phrase(ChatWords.thisRun, .label)
         VStack(alignment: .leading, spacing: Space.inCard) {
             ForEach(Array(plan.groups.enumerated()), id: \.offset) { index, group in

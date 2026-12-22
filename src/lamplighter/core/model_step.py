@@ -12,7 +12,7 @@ from typing import Any, cast
 
 from lamplighter.core.context_build import Built
 from lamplighter.core.context_plan import Compact
-from lamplighter.core.cost import Prices, cost_micro_dollars
+from lamplighter.core.cost import Prices, cost_micro_dollars, cost_with_no_cache
 from lamplighter.core.event_types import (
     COMPACTION,
     COMPACTION_REQUEST,
@@ -309,4 +309,9 @@ def _reply_payload(reply: Reply, prices: Prices | None) -> JsonObject:
         cost = cost_micro_dollars(reply.usage or _NO_COUNTS, prices)
         if cost is not None:
             payload["cost_micro_dollars"] = cost
+        # Saved with the reply, since the prices may be others by the time
+        # someone asks what the cache saved.
+        with_no_cache = cost_with_no_cache(reply.usage or _NO_COUNTS, prices)
+        if with_no_cache is not None:
+            payload["cost_with_no_cache"] = with_no_cache
     return payload

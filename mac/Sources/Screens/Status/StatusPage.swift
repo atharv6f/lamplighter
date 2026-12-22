@@ -94,6 +94,18 @@ private struct StatusContent: View {
             if context.opens(.keepHere) {
                 KeepHereRow(card: state.keepHere, keepSwitch: keepSwitch, context: context)
             }
+            if let log = state.log {
+                SettingsCard {
+                    SettingsRow(
+                        title: { Phrase(StatusWords.log, .itemTitle) },
+                        // Selectable, so the path can be copied into Finder's
+                        // Go to Folder or a Terminal.
+                        detail: {
+                            RecordTextView(log, role: TextRole.itemDetail.inMono)
+                                .textSelection(.enabled)
+                        })
+                }
+            }
             // Rarely needed, so at the foot; only where the source may run
             // the steps.
             if ServicePress.restart.isDrawn(from: context.stepSource) {
@@ -236,7 +248,8 @@ private struct StatusNoticeRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.inCard) {
-            NoticeWhen(notice.when)
+            // Wide enough for a date with its time.
+            When(notice.when, width: 128)
             MarkedTextView(notice.text, role: .noticeText, outsideLabel: ShellWords.fromOutside)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

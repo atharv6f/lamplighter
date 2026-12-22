@@ -93,6 +93,7 @@ from lamplighter.core.harness_texts import EXPLORE_SYSTEM, READER_SYSTEM
 from lamplighter.ports import (
     JOBS_CHANNEL,
     SUB_RUN_CHANNEL,
+    USER_MESSAGE,
     CheckRef,
     ChildStart,
     Command,
@@ -106,6 +107,7 @@ from lamplighter.ports import (
     JobResult,
     JsonObject,
     JsonValue,
+    ModelContent,
     ModelRequest,
     NewEvent,
     Outbound,
@@ -128,7 +130,6 @@ from lamplighter.ports import (
 from lamplighter.ports.owner_link import refusal
 from tests.closed_at_end import close_at_end
 from tests.config_kit import put_in_use
-from tests.footer_kit import not_run_footed, passed
 from tests.model_by_request import (
     Choose,
     ModelByRequest,
@@ -143,7 +144,7 @@ from tests.redaction_kit import MADE_UP_KEY, NO_SECRETS, keychain_with_key
 from tests.run_history import AT, inbound
 from tests.service_kit import place_of
 from tests.settings_text import with_browser, with_profile
-from tests.span_checks import log_spans
+from tests.span_checks import spans_with_requests
 from tests.span_count import promised_spans
 from tests.store_samples import action
 from tests.stub_tools import StubTools
@@ -296,9 +297,9 @@ def test_a_first_chat_keeps_its_store_private_and_answers_each_line(
         # answer of its own.
         if screen.wait_for("> "):
             keyboard.type(b"Hello.\n")
-        if screen.wait_for(f"{passed('Answer 1.')}\n> "):
+        if screen.wait_for("Answer 1.\n> "):
             keyboard.type(b"Again.\n")
-            screen.wait_for(f"{passed('Answer 2.')}\n> ")
+            screen.wait_for("Answer 2.\n> ")
         keyboard.close()
 
     code, screen, errors = chat_with(tmp_path, keyboard, person=person)
@@ -309,8 +310,8 @@ def test_a_first_chat_keeps_its_store_private_and_answers_each_line(
     session = screen.splitlines()[0].removeprefix("Session ")
     assert screen == (
         f"Session {session}\n"
-        f"> [model call 1]\n{passed('Answer 1.')}\n> "
-        f"[model call 1]\n{passed('Answer 2.')}\n> "
+        f"> [model call 1]\nAnswer 1.\n> "
+        f"[model call 1]\nAnswer 2.\n> "
     )
 
 
@@ -857,7 +858,7 @@ def test_ctrl_c_during_a_tool_call_stops_the_run_and_the_prompt_comes_back(
         keyboard.type(b"Wait a minute.\n")
         if screen.wait_for("[tool wait]"):
             press_ctrl_c()
-            stopped = not_run_footed("[Stopped.]", "you stopped it")
+            stopped = "[Stopped.]"
             seen.append(screen.wait_for(f"{stopped}\n> "))
         keyboard.close()
 
@@ -1131,6 +1132,9 @@ class AnsweringSink:
         self.exports += 1
         return await self.answer(spans)
 
+    async def forget(self, session_id: str) -> Failure | None:
+        raise AssertionError("a chat never deletes a session")
+
 
 def two_lines(
     screen: Screen,
@@ -1165,12 +1169,20 @@ def test_a_chat_sends_the_spans_of_its_runs_and_its_cursor_ends_at_the_log_end(
         cursor=cursor,
     )
     events = log_of(tmp_path)
-    truth = {made.span.span_id: made.span for made in log_spans(events)}
+    truth = asyncio.run(spans_with_requests(events, tmp_path / "store"))
 
     assert (code, errors) == (0, "")
     assert {span.span_id: span for span in sink.held} == truth
     # Two runs, each a run, a step, a model call and a check.
     assert len(truth) == promised_spans(events) == 8
+    calls = [span.content for span in sink.held if span.kind == "model"]
+    assert len(calls) == 2
+    # The model is told when the message was sent, so its span shows that too.
+    told_time = next(e for e in events if e.type == USER_MESSAGE).payload["told_time"]
+    for call in calls:
+        assert isinstance(call, ModelContent)
+        assert call.not_shown is None
+        assert call.messages[0].parts[0] == TextPart(f"[{told_time}]\nHello.")
     assert cursor_at(cursor) == events[-1].pos
 
 
@@ -1380,7 +1392,7 @@ def test_the_chat_keeps_the_count_of_the_day_s_runs(
         # the load on the machine.
         if screen.wait_for("> "):
             keyboard.type(b"Hello.\n")
-        if screen.wait_for(f"{passed('Answer 1.')}\n> "):
+        if screen.wait_for("Answer 1.\n> "):
             keyboard.type(b"Again.\n")
             screen.wait_for("daily_cap.]\n> ")
         keyboard.close()
@@ -1388,14 +1400,11 @@ def test_the_chat_keeps_the_count_of_the_day_s_runs(
     code, screen, errors = chat_with(tmp_path, keyboard, person=person, config=config)
     assert (code, errors) == (0, "")
     session = screen.splitlines()[0].removeprefix("Session ")
-    capped = not_run_footed(
+    capped = (
         "[Today's runs have reached the cap of 1 set in your settings, so this"
-        f" run did not start. {resets}]",
-        "the day's cap on use was reached",
+        f" run did not start. {resets}]"
     )
-    assert screen == (
-        f"Session {session}\n> [model call 1]\n{passed('Answer 1.')}\n> {capped}\n> "
-    )
+    assert screen == (f"Session {session}\n> [model call 1]\nAnswer 1.\n> {capped}\n> ")
 
 
 def test_a_socket_file_with_no_service_behind_it_leaves_the_chat_to_itself(

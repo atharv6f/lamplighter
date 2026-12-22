@@ -28,9 +28,9 @@ public struct ChatStepPanel: Sendable, Equatable {
     public let resultFailed: Bool
     /// What the model wrote beside the call, shown closed.
     public let modelWords: MarkedText?
-    /// Said beside the model's words: its own words, or a summary of its
+    /// The title of the model's words: its note, or a summary of its
     /// thinking.
-    public let modelWordsAre: AppWords
+    public let modelWordsTitle: AppWords
     /// The next call of the run, if there is one.
     public let next: ChatNextStep?
 }
@@ -79,8 +79,7 @@ func chatStepPanel(_ answer: RunStepReturns, input: ChatStepInput) -> ChatStepPa
         rule: step.ruleReason,
         result: answer.result, resultFailed: answer.resultFailed,
         modelWords: answer.modelWords,
-        modelWordsAre: answer.wordsAreSummary
-            ? ChatWords.summaryNotChecked : ChatWords.ownWordsNotChecked,
+        modelWordsTitle: answer.wordsAreSummary ? ChatWords.thinkingSummary : ChatWords.modelNote,
         next: nextStep(after: step, in: input.steps))
 }
 

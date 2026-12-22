@@ -1,71 +1,64 @@
-"""The footer under every reply: its verdict, what the run changed, and undo. Pure.
+"""The footer under a reply: how its run came out, what it changed, and undo. Pure.
 
-Each line is in square brackets, and every line is built from the saved
-verdict, the effect ledger and the copy's save, never from the model's
-words. So a reply that says it moved 12 files sits right above a footer
-that lists 9.
+A plain answer gets no footer. Each line is in square brackets, and every
+line is built from the saved verdict, the effect ledger and the copy's
+save, never from the model's words. So a reply that says it moved 12
+files sits right above a footer that lists 9.
 """
 
 import re
 from collections.abc import Sequence
 
 from lamplighter.core.claim_check import SHELL
-from lamplighter.ports import CLAIMS, Change, CheckVerdict
+from lamplighter.ports import CLAIMS, TESTS_PREFIX, Change, CheckVerdict
 
 MOST_PHRASES = 10
 MOST_EVIDENCE_LINE = 300
 MORE_IN_THE_LOG = " (more in the log)"
+NOTHING_CHANGED = (
+    "[Nothing was changed: the record of this run holds no change, whatever the"
+    " reply says.]"
+)
 _WHITE = re.compile(r"\s+")
 _VERBS = {"write_file": "wrote", "edit_file": "edited"}
-_CHECK_MARK = "[Check: "
 
 
-def with_footer(
-    text: str, verdict: CheckVerdict, changes: Sequence[Change], under: Sequence[str]
-) -> str:
-    """Give the text with a blank line and the footer after it."""
-    return f"{text}\n\n{footer(verdict, changes, under)}"
+def with_footer(text: str, footer: str | None) -> str:
+    """Give the text as it is sent: a blank line and the footer after it, if any."""
+    return text if footer is None else f"{text}\n\n{footer}"
 
 
-def without_footer(text: str) -> str:
-    """Give a delivered reply without the footer `with_footer` put under it.
+def above_footer(text: str, footer: str | None) -> str:
+    """Give a sent reply's text without the footer saved with it."""
+    return text if footer is None else text.removesuffix(f"\n\n{footer}")
 
-    A text with no footer is given back whole.
+
+def footer_of(
+    verdict: CheckVerdict | None,
+    differs: bool,
+    changes: Sequence[Change],
+    under: Sequence[str],
+) -> str | None:
+    """Give the footer's lines, or None when there is nothing to say.
+
+    `verdict` is None for a run that ended before its check: the notice
+    that ended it says why. `differs` says the reply claims a change and
+    the record holds none. The changes line is there only when a change of
+    the run happened. `under` are the lines that come last: the Undo and
+    Cannot undo lines, worked out with the undoer, which this pure code
+    cannot call, then the line of a coding session's copy.
     """
-    return split_footer(text)[0]
-
-
-def split_footer(text: str) -> tuple[str, str | None]:
-    """Give a delivered reply's words, and the footer under them or None.
-
-    The footer holds no blank line and starts with its check line, so the
-    model's words are what comes before the last blank line.
-    """
-    words, gap, under = text.rpartition("\n\n")
-    if gap and under.startswith(_CHECK_MARK):
-        return words, under
-    return text, None
-
-
-def footer(
-    verdict: CheckVerdict, changes: Sequence[Change], under: Sequence[str]
-) -> str:
-    """Give the footer's lines: the check, its evidence, what was changed, and more.
-
-    The evidence line is there only for a fail or an unknown, and the
-    changes line only when a change of the run happened. `under` are the
-    lines that come last: the Undo and Cannot undo lines, worked out with
-    the undoer, which this pure code cannot call, then the line of a
-    coding session's copy.
-    """
-    lines = [_check_line(verdict)]
-    if verdict.outcome != "pass":
-        lines.append(f"[{evidence_line(verdict)}]")
+    lines: list[str] = []
+    result = None if verdict is None else _result_line(verdict)
+    if result is not None:
+        lines.append(result)
+    if differs:
+        lines.append(NOTHING_CHANGED)
     changed = changed_phrases(changes)
     if changed:
         lines.append(f"[Changed: {changed}.]")
     lines.extend(under)
-    return "\n".join(lines)
+    return "\n".join(lines) or None
 
 
 def evidence_line(verdict: CheckVerdict) -> str:
@@ -122,19 +115,34 @@ def changed_phrases(changes: Sequence[Change]) -> str:
     return ", ".join(named)
 
 
-def _check_line(verdict: CheckVerdict) -> str:
-    strength = "verifies" if verdict.strength == "verifies" else "necessary only"
-    measured = ""
-    if verdict.check_id != CLAIMS:
-        if verdict.measured == "missed":
-            measured = ", its planted cases missed some"
-        elif verdict.measured == "none":
-            measured = ", not measured"
-    tainted = ", read the reply" if verdict.tainted else ""
-    return (
-        f"{_CHECK_MARK}{verdict.outcome}, {verdict.check_id}, {strength}"
-        f"{measured}{tainted}.]"
-    )
+def _result_line(verdict: CheckVerdict) -> str | None:
+    # What the check found, or None when it tells you nothing: a pass of the
+    # claim check is said by the changes line, and a pass of the tests by
+    # the copy's.
+    if verdict.outcome == "pass":
+        if verdict.check_id == CLAIMS or verdict.check_id.startswith(TESTS_PREFIX):
+            return None
+        return f"[{_passed(verdict)}]"
+    return f"[{_not_passed(verdict)}: {evidence_line(verdict)}]"
+
+
+def _passed(verdict: CheckVerdict) -> str:
+    if verdict.strength == "verifies":
+        said = f"Verified by its check, {verdict.check_id}."
+    else:
+        said = f"Check passed, {verdict.check_id}, which only rules out plain mistakes."
+    # A check that read the reply rests on the model's own account.
+    return f"{said} The check read the reply." if verdict.tainted else said
+
+
+def _not_passed(verdict: CheckVerdict) -> str:
+    failed = verdict.outcome == "fail"
+    if verdict.check_id == CLAIMS:
+        return "Change failed" if failed else "Change not confirmed"
+    if verdict.check_id.startswith(TESTS_PREFIX):
+        return "Tests failed" if failed else "Tests did not finish"
+    name = verdict.check_id
+    return f"Check failed, {name}" if failed else f"Check inconclusive, {name}"
 
 
 def _phrase(change: Change) -> str:

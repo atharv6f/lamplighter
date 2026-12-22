@@ -158,6 +158,7 @@ class MadeUpRun:
         duration_ms: int | None = 80,
         error: Failure | None = None,
         reported: str | None = "made-up-1-2026",
+        first_text_ms: int | None = None,
         **more: Any,
     ) -> Event:
         end: StopEvent | ErrorEvent = (
@@ -174,6 +175,8 @@ class MadeUpRun:
         payload = cast(dict[str, Any], to_plain(made))
         if cost is not None:
             payload["cost_micro_dollars"] = cost
+        if first_text_ms is not None:
+            payload["first_text_ms"] = first_text_ms
         # A reply names its request as its cause, as the loop writes it.
         asked = [e for e in self.events if e.type == "model_request"]
         more.setdefault("cause", asked[-1].event_id if asked else None)
@@ -297,6 +300,8 @@ class MadeUpRun:
                 "held": False,
                 "repair": False,
                 "own_text": None,
+                "footer": None,
+                "differs": False,
             },
         )
 

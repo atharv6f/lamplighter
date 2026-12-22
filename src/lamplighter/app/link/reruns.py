@@ -6,11 +6,11 @@ from lamplighter.app.link.act_runner import ActRow
 from lamplighter.app.link.ask_again import rerun_ask_again
 from lamplighter.app.link.configs import parts_of_versions
 from lamplighter.app.link.context import LinkContext, ReadHandler
-from lamplighter.app.link.run_log import log_as_seen
 from lamplighter.app.link.wire_developer import DeveloperParts
 from lamplighter.core.check_began_failing import RunChecked, began_failing
 from lamplighter.core.event_types import CHECK_VERDICT
 from lamplighter.core.link import marked
+from lamplighter.core.log_as_seen import log_as_seen
 from lamplighter.core.run_compare import calls_saved, first_difference
 from lamplighter.ports import RUN_STARTED, Event, Failure, JsonObject, RowsQuery
 from lamplighter.ports import owner_records as records

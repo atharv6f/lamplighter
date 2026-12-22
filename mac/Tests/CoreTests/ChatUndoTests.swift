@@ -59,7 +59,7 @@ func anUndoYesCarriesThePlansHashAndAChangedPlanIsShownAnew()
     await farEnd.write(resultLine(callNumber(read), first))
     await opened
     let shown = try #require(shownPlan(undo))
-    #expect(shown.groups.map(\.heading) == ["Will be undone", "Left alone", "Cannot be undone"])
+    #expect(shown.groups.map(\.heading) == ["Will be undone", "Left alone", "Can't be undone"])
     // A heading this app does not know is never counted as undone.
     #expect(shown.groups.map(\.lines.count) == [2, 1, 1])
     #expect(shown.groups[0].lines[1].notes.count == 1)

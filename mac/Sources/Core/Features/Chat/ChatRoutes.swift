@@ -12,7 +12,8 @@ public enum ChatRoutes {
             route: .chat,
             screens: [
                 "Chat", "ChatWorking", "ChatWaiting", "ChatStopped", "ChatFailed", "ChatCap",
-                "ChatResumed", "ChatPrivate", "ChatSkill", "ChatDiffers",
+                "ChatResumed", "ChatPrivate", "ChatSkill", "ChatDiffers", "ChatOutside",
+                "ChatReadOnly",
             ],
             needs: ["link", "watch", "sessions"]),
         // The stretch a search hit opens is the chat's page read around the

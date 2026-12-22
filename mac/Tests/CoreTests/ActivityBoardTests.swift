@@ -170,10 +170,24 @@ private let now = Date(timeIntervalSince1970: 1_796_825_764)
     let done = cards(.done, columns(ActivityMadeUp.board(done: runs)))
     #expect(
         done.map(\.line) == [
-            .words("Verified"), .words("Done, not verified"), .words("Failed"),
+            .words("Verified"), .words("Check passed"), .words("Failed"),
             .words("Not checked"), .words("Not checked. Seen by you"),
         ])
     #expect(done.map(\.mark) == [.pass, .light, .fail, .unknown, .unknown])
+}
+
+@MainActor @Test func aPassOfTheBuiltInCheckSaysWhatTheRunDid() {
+    let job = #""job": {"job": "bills", "private": false, "rehearsal": false},"#
+    func run(_ id: String, _ fields: String) -> String {
+        ActivityMadeUp.run(
+            id, session: "s", outcome: "pass", strength: "necessary_only", check: "claims",
+            fields: fields)
+    }
+    let runs = [
+        run("run_answer", ""), run("run_wrote", #""changes": 3,"#), run("run_job", job),
+    ]
+    let done = cards(.done, columns(ActivityMadeUp.board(done: runs)))
+    #expect(done.map(\.line) == [.words("Answered"), .words("3 changes"), .words("Ran")])
 }
 
 @MainActor @Test func aPassWorthASecondLookIsFlaggedUntilItIsSeen() {

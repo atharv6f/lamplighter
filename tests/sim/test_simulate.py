@@ -6,6 +6,7 @@ to look at; the drawn ones are the stretches the seeds give.
 """
 
 import dataclasses
+import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -335,6 +336,21 @@ def test_a_line_left_to_type_is_not_quiet(root: Path) -> None:
     outside = _played(asking([("telegram", "book", "yes")]), root)
     assert is_quiet(outside)
     outside.you.add([outside.you.line(outside.clock.now(), None, "Made up.")])
+    assert not is_quiet(outside)
+
+
+@pytest.mark.parametrize("state", ["running", "waiting"])
+def test_a_job_s_run_still_open_is_not_quiet(root: Path, state: str) -> None:
+    job = _job("job-1", every_minutes=60, daily_at=None)
+    outside = _played(asking([("telegram", "book", "yes")], jobs=(job,)), root)
+    assert is_quiet(outside)
+    connection = sqlite3.connect(outside.store / "state.db", isolation_level=None)
+    connection.execute(
+        "UPDATE occurrences SET state = ? WHERE key ="
+        " (SELECT max(key) FROM occurrences)",
+        (state,),
+    )
+    connection.close()
     assert not is_quiet(outside)
 
 

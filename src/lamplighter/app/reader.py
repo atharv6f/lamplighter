@@ -102,7 +102,8 @@ class ReaderFacts:
     which the status shows beside the day's use. `code_revision` is the
     code the reader runs, and `other_version` the sentence a client of
     another version is refused with. `versions` gives what the settings
-    page shows of your draft and of the version in use.
+    page shows of your draft and of the version in use. `log` is where the
+    service of the same instance writes its log, which the status names.
     """
 
     owner: Owner
@@ -111,6 +112,7 @@ class ReaderFacts:
     code_revision: str
     other_version: str
     trace_setting: str
+    log: str
     versions: Callable[[DraftReader], Awaitable[JsonValue | Failure]]
 
 
@@ -169,7 +171,7 @@ async def reader_link(
     context = LinkContext(
         log=stores.log,
         status=lambda: reader_status(
-            _StatusParts(caps, stores.outbox, places, clock, started, owner)
+            _StatusParts(caps, stores.outbox, places, clock, started, owner, facts.log)
         ),
         inbox=stores.inbox,
         feed=feed,
@@ -211,6 +213,7 @@ class _StatusParts:
     clock: Clock
     started: datetime
     owner: Owner
+    log: str
 
 
 async def reader_status(parts: _StatusParts) -> Status | Failure:
@@ -253,7 +256,7 @@ async def reader_status(parts: _StatusParts) -> Status | Failure:
     )
     keep_here = parts.owner.keep_here
     record = status_record(facts, False, results_waiting=waiting, keep_here=keep_here)
-    return dataclasses.replace(record, state="not_running")
+    return dataclasses.replace(record, state="not_running", log=parts.log)
 
 
 async def _outside(
