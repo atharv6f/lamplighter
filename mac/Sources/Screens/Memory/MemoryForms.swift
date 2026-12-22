@@ -80,6 +80,7 @@ private struct MemoryFactField: View {
         .focused($typing)
         // Asked for once the field is in the window, which can only give
         // the keyboard to a field it holds.
+        .defaultFocus($typing, true)
         .task { typing = true }
         // A plain field on the Mac does not take its name from the label
         // view; VoiceOver and the UI test find it by this one.

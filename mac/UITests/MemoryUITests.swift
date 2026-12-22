@@ -1,10 +1,10 @@
 // The memory page's UI test: the trial app started on the page's fixture,
 // driven as the owner would drive it. "Add a fact" opens the form, whose
-// field VoiceOver finds by its name and which has the keyboard, and "Add"
-// waits for a fact. A fault on the add is said under it. Typing in
-// the field is not driven here: on the Mac the UI test runs on, a click put
-// the keyboard in no plain field at all, on this page or any other, while
-// the same fields take typing by hand.
+// field VoiceOver finds by its name and which takes the keys typed as it
+// opens, and "Add" waits for a fact. A fault on the add is said under it.
+// No test clicks a field to type in it: on the Mac the UI test runs on, a
+// click put the keyboard in no plain field at all, on this page or any
+// other, while the same fields take typing by hand.
 
 import XCTest
 
@@ -38,11 +38,14 @@ final class MemoryUITests: XCTestCase {
         addAFact.click()
         let fact = app.textFields["The fact"]
         XCTAssertTrue(fact.waitForExistence(timeout: drawn))
-        let focused = NSPredicate(format: "hasKeyboardFocus == true")
-        let typing = XCTNSPredicateExpectation(predicate: focused, object: fact)
-        let took = XCTWaiter.wait(for: [typing], timeout: 5) == .completed
+        // No click on the field: the keys go wherever the focus is, so they
+        // reach the field only if it took the keyboard as it opened.
+        app.typeText("Ines")
+        let typed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value ENDSWITH 'Ines'"), object: fact)
+        let took = XCTWaiter.wait(for: [typed], timeout: drawn) == .completed
         keepAPicture(of: app, named: "memory_form_focus")
-        XCTAssertTrue(took, "The fact field does not have the keyboard when the form opens")
+        XCTAssertTrue(took, "The keys typed as the form opens do not reach the fact field")
     }
 
     @MainActor func testAFaultOnAddIsSaidUnderAdd() throws {
