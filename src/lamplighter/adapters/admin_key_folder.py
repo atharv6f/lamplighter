@@ -34,7 +34,7 @@ from lamplighter.ports.owner_records import KeyAnchor
 
 # Built in, never a setting: a setting is a file a program could change.
 # `/private/etc` is the real folder behind `/etc`, which is a link.
-ADMIN_KEY_FOLDER = Path("/private/etc/lamplighter/keys")
+ADMIN_KEY_FOLDER = Path("/private/etc/lamplighter-handtest/keys")
 _ROOT = frozenset({0})
 # Write for the group, or for others.
 _OTHERS_WRITE = stat.S_IWGRP | stat.S_IWOTH

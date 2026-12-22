@@ -11,7 +11,7 @@ from lamplighter.adapters.redacting import Redaction, ScrubbingFormatter
 from lamplighter.app.config import Instance
 
 # Under the home folder, where macOS keeps each program's logs.
-LOG_FOLDER = Path("Library") / "Logs" / "Lamplighter"
+LOG_FOLDER = Path("Library") / "Logs" / "Lamplighter-handtest"
 LOG_FILE = "service.log"
 # What Python itself writes before it dies, which launchd sends to a file.
 OUT_FILE = "service.out.log"

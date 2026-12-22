@@ -136,7 +136,7 @@ private let socketName = "reader.sock"
 /// system's temporary folder for this user.
 func readerSocket(files: any FileFacts, ids: any IdSource) -> String? {
     guard let home = files.homeFolder() else { return nil }
-    var folder = home + "/Library/Application Support/Lamplighter"
+    var folder = home + "/Library/Application Support/Lamplighter-handtest"
     if (folder + "/" + socketName).utf8.count > Limits.socketPathBytes {
         let name = ids.newId()
         guard name.unicodeScalars.allSatisfy({ plainName.contains($0) }) else { return nil }
