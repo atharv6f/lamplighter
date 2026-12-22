@@ -44,9 +44,9 @@ struct DeveloperReadView<Value: Sendable, Content: View>: View {
 
     var body: some View {
         switch state {
-        case .notAsked:
-            EmptyView()
-        case .loading:
+        // A read not asked yet is asked by a task on this view, so the view
+        // must draw something for the task to run.
+        case .notAsked, .loading:
             Phrase(DeveloperWords.loading, .note)
         case .loaded(let value):
             content(value)

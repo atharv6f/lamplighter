@@ -48,7 +48,9 @@ struct ChatChangesPanel: View {
                 }
             }
             HStack(spacing: Space.inCard) {
-                if context.opens(.undoPlan(session, run)) {
+                if context.source.store.runs[run].map(runOffersUndo) == true,
+                    context.opens(.undoPlan(session, run))
+                {
                     TextLink(ChatWords.undo, icon: .undo) {
                         context.navigation.openChatPanel(.undoPlan(session, run))
                     }

@@ -102,6 +102,15 @@ import Observation
         }
     }
 
+    /// The owner confirmed the card of an act the service challenged, such
+    /// as an approval or a tool switched on, which ask for the strong yes:
+    /// the act goes again with the confirmation, and the page reads again
+    /// when the table of answers says so.
+    public func confirm<Params, Returns>(_ control: ActControl<Params, Returns>) async {
+        await control.pressConfirming()
+        await readAgain(after: control.state)
+    }
+
     /// The page closed: each act's answer is let go.
     public func closed() {
         approve?.leave()

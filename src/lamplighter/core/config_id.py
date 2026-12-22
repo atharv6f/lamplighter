@@ -11,7 +11,14 @@ from lamplighter.core.route_table import Route
 from lamplighter.core.run_spec import RunSettings
 from lamplighter.core.screen_settings import DEFAULT_SCREEN, ScreenSettings
 from lamplighter.core.sub_run_settings import SubRunSettings
-from lamplighter.ports import CheckRef, JsonObject, ToolEntry, saved_json
+from lamplighter.ports import (
+    CheckRef,
+    JsonObject,
+    JsonValue,
+    ToolEntry,
+    saved_json,
+    to_plain,
+)
 
 type OwnFiles = Sequence[tuple[str, str]]
 
@@ -90,7 +97,7 @@ def config_id(
         "models": models,
         "routes": routes,
         "run": run,
-        "tools": tools,
+        "tools": [_hashed_entry(entry) for entry in tools],
         "tool_settings": tool_settings,
         "wall": wall,
         "private": private,
@@ -114,3 +121,13 @@ def config_id(
         hashed["screen"] = screen
     text = saved_json(hashed)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _hashed_entry(entry: ToolEntry) -> JsonValue:
+    # `checked_first` came after ids were first given, so it is hashed only
+    # when it is on: the id of settings whose tools are not checked first
+    # stays as it was.
+    plain = to_plain(entry)
+    if isinstance(plain, dict) and not entry.checked_first:
+        del plain["checked_first"]
+    return plain

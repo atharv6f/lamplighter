@@ -39,6 +39,21 @@ private let local =
     #expect(state.cuts == "1,204")
 }
 
+@Test func aModelTheSettingsPutOnThisMacIsOnThisMacWhateverItsPrice() throws {
+    // The model on this Mac may save a price of nothing, which is a price.
+    let freeLocal =
+        #"{"model": "local", "calls": 4, "seconds": 8, "tokens_in": 900,"#
+        + #" "tokens_cached": 0, "tokens_out": 120, "cost": 0}"#
+    let listed = ModelListReturns(
+        models: [Model(name: "local", onThisMac: true, priced: false, up: true)],
+        routes: [:], movedUp: 0, rev: Rev(rawValue: "a"), atPos: 3)
+    let state = setMachineryState(try machinery(models: freeLocal), listed: .loaded(listed))
+    #expect(state.models.map(\.onThisMac) == [true])
+    #expect(state.models[0].cached == nil)
+    // With the list not read, its price is all there is to go by.
+    #expect(setMachineryState(try machinery(models: freeLocal)).models[0].onThisMac == false)
+}
+
 @Test func aModelThatTookNoTimeHasNoSpeed() throws {
     let idle =
         #"{"model": "made-up-paid", "calls": 0, "seconds": 0, "tokens_in": 0,"#

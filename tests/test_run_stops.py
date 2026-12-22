@@ -40,7 +40,7 @@ from tests.waiting_clock import JumpingClock, WaitingClock, settle
 USAGE = Usage(input_uncached=100, cache_read=0, cache_write=0, output=20)
 STOPPED_TAIL = ["cancelled", "check_verdict", "reply_ready", "run_end"]
 STOPPED_READY = {
-    "text": not_run_footed("Stopped.", "cancelled"),
+    "text": not_run_footed("Stopped.", "you stopped it"),
     "kind": "notice",
     "run_reason": "cancelled",
     "run_detail": "",
@@ -467,7 +467,7 @@ def test_a_model_past_its_own_deadline_with_run_time_left_is_a_failed_call() -> 
             "text": not_run_footed(
                 "The run ended because the model call failed: The model did not"
                 " answer in the time it was given. Send a message to try again.",
-                "failed, model_timeout",
+                "the model did not answer",
             ),
             "kind": "notice",
             "run_reason": "failed",

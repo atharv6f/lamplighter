@@ -1332,8 +1332,12 @@ public struct Session: Codable, Sendable, Equatable {
     /// Its open question, when it has one.
     public let question: QuestionId?
 
+    /// When its run waits because all work is kept on this Mac: what the run wants that would leave
+    /// this Mac, and since when. Null otherwise. Its state stays `working`.
+    public let held: HeldWork?
+
     /// Makes the record from its fields.
-    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil) {
+    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, held: HeldWork? = nil) {
         self.id = id
         self.sessionKind = sessionKind
         self.name = name
@@ -1353,6 +1357,7 @@ public struct Session: Codable, Sendable, Equatable {
         self.state = state
         self.run = run
         self.question = question
+        self.held = held
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1375,6 +1380,7 @@ public struct Session: Codable, Sendable, Equatable {
         case state
         case run
         case question
+        case held
     }
 }
 
@@ -5554,12 +5560,21 @@ public struct AskedAgain: Codable, Sendable, Equatable {
     /// What asking cost. Null with no price.
     public let cost: Money?
 
+    /// What it wrote the first time. Null when no reply was saved for the call, as for a call
+    /// stopped part way.
+    public let firstReply: MarkedText?
+
+    /// The tools it asked for the first time. Null when no reply was saved.
+    public let firstCalls: [String]?
+
     /// Makes the record from its fields.
-    public init(reply: MarkedText, calls: [String], same: Bool, cost: Money? = nil) {
+    public init(reply: MarkedText, calls: [String], same: Bool, cost: Money? = nil, firstReply: MarkedText? = nil, firstCalls: [String]? = nil) {
         self.reply = reply
         self.calls = calls
         self.same = same
         self.cost = cost
+        self.firstReply = firstReply
+        self.firstCalls = firstCalls
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -5567,6 +5582,8 @@ public struct AskedAgain: Codable, Sendable, Equatable {
         case calls
         case same
         case cost
+        case firstReply = "first_reply"
+        case firstCalls = "first_calls"
     }
 }
 

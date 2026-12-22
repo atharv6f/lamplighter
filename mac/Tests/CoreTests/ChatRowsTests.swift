@@ -136,6 +136,29 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     #expect(line.canUndo)
 }
 
+@MainActor @Test func aRunWhoseChangesWereUndoneSaysSoAndOffersNoUndo() throws {
+    let undone = #"""
+        "state": "ended", "reason": "done", "differs": false, "changes": 2, "can_undo": false,
+        "verdict": null
+        """#
+    let store = try chatStore(
+        session: sessionJSON(),
+        items: [
+            messageJSON("m1", "Write two made-up notes"),
+            stepJSON(
+                "t1", step: 1, label: "wrote_file", state: "undone",
+                actionClass: "reversible_write"),
+            stepJSON("t2", step: 1, label: "wrote_file", actionClass: "reversible_write"),
+            replyJSON("y1"),
+        ],
+        runs: [runJSON(fields: undone)])
+    let line = try #require(runLineOf(shownRows(store)))
+    // The ledger's count still says what the run did; the steps an undo
+    // put back say how much of it is gone.
+    #expect(line.facts.map(\.words) == ["2 files written", "1 of 2 undone"])
+    #expect(!line.canUndo)
+}
+
 @MainActor @Test func theRunsLineCopiesTheRunsLastReplyAndNeverANotice() throws {
     let store = try chatStore(
         session: sessionJSON(run: "r3"),

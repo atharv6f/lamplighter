@@ -52,7 +52,7 @@ struct MemoryTestScreen: View {
                     state: acts.run?.state
                 ) { Task { await acts.runTest(state) } }
                 .disabled(state.running != nil)
-                MemoryAfter(control: acts.run)
+                MemoryAfter(control: acts.run, zone: context.zone)
             }
             Phrase(MemoryWords.testFoot, .note)
         }
@@ -117,7 +117,7 @@ private struct MemoryTestRunningView: View {
                     state: acts.stop?.state
                 ) { Task { await acts.stopTest(running) } }
             }
-            MemoryAfter(control: acts.stop)
+            MemoryAfter(control: acts.stop, zone: context.zone)
         }
     }
 }
