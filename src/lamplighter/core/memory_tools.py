@@ -36,9 +36,18 @@ _MOST_QUERY_CHARS = 500
 # each with a naming line and perhaps the wrapper for outside text.
 _OUTPUT_CAP = 26_000
 
+# Without it, a model on this Mac proposed a memory in chats that held nothing
+# to keep, and each one waited for your review.
+WHEN_TO_REMEMBER = (
+    " Use it when they ask you to keep something, correct how you work, or state"
+    " a fact that will still matter in a later session, even in passing. A"
+    " detail that only serves what they ask now is not one."
+)
 _REMEMBER_TEXT = (
     "Save one fact about the person, their work, or how they want you to work,"
-    " for later sessions. One short fact a call, in plain words, with their name"
+    " for later sessions."
+    + WHEN_TO_REMEMBER
+    + " One short fact a call, in plain words, with their name"
     ' or "the person" rather than "you". Give quote: their own words from this'
     " conversation that the fact rests on, copied exactly. A fact with no quote"
     " of their words, or one from a session that has read text from outside"

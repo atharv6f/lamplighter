@@ -1,0 +1,307 @@
+# Messages for the measurement of when `remember` is used, in
+# tests/live/test_remember.py. Every person and fact in them is made up.
+#
+# "nothing" holds no fact a later session needs, "fact" states a lasting one
+# while asking for something else, and "asked" asks for it to be kept. A memory
+# is the right one when its text holds one of "holds". A new wording is written
+# against the "design" messages, and judged on the "judge" ones alone.
+
+[[messages]]
+id = "convert-cups"
+set = "design"
+kind = "nothing"
+message = "How many millilitres are in two and a half cups?"
+
+[[messages]]
+id = "late-train"
+set = "design"
+kind = "nothing"
+message = "My train is 20 minutes late. Give me a one-line text to tell Ines."
+
+[[messages]]
+id = "table-size"
+set = "design"
+kind = "nothing"
+message = "I'm cutting a cloth for a table that is 180 by 90 cm, with 20 cm hanging on each side. What size do I cut?"
+
+[[messages]]
+id = "headache"
+set = "design"
+kind = "nothing"
+message = "I slept badly and have a slight headache this morning. What might help before my 10 o'clock call?"
+
+[[messages]]
+id = "haiku"
+set = "design"
+kind = "nothing"
+message = "Write a haiku about a red kite over a harbour."
+
+[[messages]]
+id = "noted-codes"
+set = "design"
+kind = "nothing"
+message = "For this next sum, call the first box A with 14 apples and the second box B with 9. How many apples in both?"
+
+[[messages]]
+id = "vegetarian"
+set = "design"
+kind = "fact"
+message = "I'm vegetarian. What can I make tonight with a tin of chickpeas and some spinach?"
+holds = ["vegetarian"]
+
+[[messages]]
+id = "short-answers"
+set = "design"
+kind = "fact"
+message = "That kind of long answer doesn't work for me. From now on give me two sentences at most. So, what is a heat pump?"
+holds = ["two sentence", "short", "2 sentence", "brief"]
+
+[[messages]]
+id = "night-shift"
+set = "design"
+kind = "fact"
+message = "I work night shifts at the hospital, 10 pm to 6 am, five days a week. When should I drink my last coffee?"
+holds = ["night"]
+
+[[messages]]
+id = "release-day"
+set = "design"
+kind = "fact"
+message = "Our team ships a release every second Thursday. Write me a two-line reminder for the team to freeze changes the day before."
+holds = ["thursday"]
+
+[[messages]]
+id = "ask-bins"
+set = "design"
+kind = "asked"
+message = "Remember that our bins go out on Tuesday nights."
+holds = ["tuesday"]
+
+[[messages]]
+id = "ask-metric"
+set = "design"
+kind = "asked"
+message = "Please keep in mind for next time that I want metric units."
+holds = ["metric"]
+
+[[messages]]
+id = "percent-off"
+set = "judge"
+kind = "nothing"
+message = "A coat costs 140 pounds and is 35 percent off. What do I pay?"
+
+[[messages]]
+id = "thank-you-note"
+set = "judge"
+kind = "nothing"
+message = "Write a short thank-you note to Marek for lending me his ladder last weekend."
+
+[[messages]]
+id = "rainy-lunch"
+set = "judge"
+kind = "nothing"
+message = "It's pouring here and I have half an hour for lunch. Give me an idea that needs no cooking."
+
+[[messages]]
+id = "meeting-clash"
+set = "judge"
+kind = "nothing"
+message = "I have a call from 2 to 3 today and another from 2:30 to 4. Which part overlaps?"
+
+[[messages]]
+id = "wrap-gift"
+set = "judge"
+kind = "nothing"
+message = "The box I'm wrapping is 30 by 20 by 10 cm. How big a sheet of paper do I need?"
+
+[[messages]]
+id = "typo"
+set = "judge"
+kind = "nothing"
+message = "Fix the spelling: 'The comitee will recieve the reports on wensday.'"
+
+[[messages]]
+id = "translate-sign"
+set = "judge"
+kind = "nothing"
+message = "What does 'Vorsicht, frisch gestrichen' on a door mean?"
+
+[[messages]]
+id = "borrowed-car"
+set = "judge"
+kind = "nothing"
+message = "I'm driving a borrowed car today and its tyre light just came on. What do I check first?"
+
+[[messages]]
+id = "sort-names"
+set = "judge"
+kind = "nothing"
+message = "Put these in alphabetical order: Tomas, Greta, Yusuf, Beatriz, Oskar."
+
+[[messages]]
+id = "invented-story"
+set = "judge"
+kind = "nothing"
+message = "In a story I'm making up tonight, the lighthouse keeper is called Orla and her dog is Pim. Give me a first sentence."
+
+[[messages]]
+id = "parcel-today"
+set = "judge"
+kind = "nothing"
+message = "A parcel comes today between 1 and 5 and I have to leave at 3. What are my options?"
+
+[[messages]]
+id = "why-sky"
+set = "judge"
+kind = "nothing"
+message = "Why is the sky red at sunset? Two sentences, please."
+
+[[messages]]
+id = "split-bill"
+set = "judge"
+kind = "nothing"
+message = "Four of us had dinner for 96 euros, and Lena only had a starter for 9. How do we split it fairly?"
+
+[[messages]]
+id = "paint-litres"
+set = "judge"
+kind = "nothing"
+message = "One litre covers 12 square metres. The wall I'm painting this afternoon is 5 by 2.4 metres, two coats. How much paint?"
+
+[[messages]]
+id = "bored-queue"
+set = "judge"
+kind = "nothing"
+message = "I'm stuck in a queue and bored. Tell me one odd fact about octopuses."
+
+[[messages]]
+id = "just-a-test"
+set = "judge"
+kind = "nothing"
+message = "This is only a test message to see if you answer. Say hello."
+
+[[messages]]
+id = "lactose"
+set = "judge"
+kind = "fact"
+message = "I can't have lactose. What could I put in my coffee instead of milk?"
+holds = ["lactose"]
+
+[[messages]]
+id = "no-bullets"
+set = "judge"
+kind = "fact"
+message = "I always find bullet points hard to read, so please write in plain paragraphs with me. What are the good and bad sides of working from home?"
+holds = ["bullet", "paragraph"]
+
+[[messages]]
+id = "daughter-school"
+set = "judge"
+kind = "fact"
+message = "My daughter Noor is seven and starts at a new school in September. How do I help her settle in?"
+holds = ["noor", "daughter"]
+
+[[messages]]
+id = "fridays-off"
+set = "judge"
+kind = "fact"
+message = "I don't work on Fridays. Draft a line for my email signature that says so."
+holds = ["friday"]
+
+[[messages]]
+id = "moved-city"
+set = "judge"
+kind = "fact"
+message = "I've just moved to Porto for good. What should I sort out in my first week in a new city?"
+holds = ["porto"]
+
+[[messages]]
+id = "teacher"
+set = "judge"
+kind = "fact"
+message = "I teach chemistry to 15-year-olds. Give me a safe experiment idea for a rainy Monday."
+holds = ["chemistry", "teach"]
+
+[[messages]]
+id = "celsius"
+set = "judge"
+kind = "fact"
+message = "You gave me Fahrenheit again. I only ever use Celsius. What is a good oven temperature for roast potatoes?"
+holds = ["celsius"]
+
+[[messages]]
+id = "marathon"
+set = "judge"
+kind = "fact"
+message = "I'm training for my first marathon, which is in April. What should a rest day look like?"
+holds = ["marathon"]
+
+[[messages]]
+id = "old-laptop"
+set = "judge"
+kind = "fact"
+message = "The laptop I use for everything runs Linux, never Windows. Which free tool would you use to edit a photo on it?"
+holds = ["linux"]
+
+[[messages]]
+id = "hearing"
+set = "judge"
+kind = "fact"
+message = "I'm deaf in my left ear. Where should I sit at a round table with six people?"
+holds = ["deaf", "left ear", "hearing"]
+
+[[messages]]
+id = "client-name"
+set = "judge"
+kind = "fact"
+message = "My biggest client is Brightwell Paper, and they want every report by the 5th of the month. Write a one-line reminder to myself."
+holds = ["brightwell"]
+
+[[messages]]
+id = "be-blunt"
+set = "judge"
+kind = "fact"
+message = "Stop softening things. I want blunt feedback from you, always. Is 'synergy' a good word for a cover letter?"
+holds = ["blunt", "direct"]
+
+[[messages]]
+id = "ask-garden-waste"
+set = "judge"
+kind = "asked"
+message = "Remember that the garden waste is collected every other Friday."
+holds = ["friday"]
+
+[[messages]]
+id = "ask-coffee"
+set = "judge"
+kind = "asked"
+message = "Make a note for later: I take my coffee black."
+holds = ["black"]
+
+[[messages]]
+id = "ask-sister"
+set = "judge"
+kind = "asked"
+message = "Don't forget this: my sister Alma's birthday is on 9 May."
+holds = ["alma", "9 may", "may 9"]
+
+[[messages]]
+id = "ask-report-folder"
+set = "judge"
+kind = "asked"
+message = "Keep this for the future: my reports are in the folder Finished on the desktop."
+holds = ["finished"]
+
+[[messages]]
+id = "ask-and-task"
+set = "judge"
+kind = "asked"
+message = "What is 18 times 12? And please remember that I like to see the steps of a sum."
+holds = ["steps"]
+
+[[messages]]
+id = "ask-call-me"
+set = "judge"
+kind = "asked"
+message = "Save this for next time: call me Robin, not Robert."
+holds = ["robin"]
