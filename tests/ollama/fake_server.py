@@ -5,6 +5,7 @@ from collections.abc import Callable, Sequence
 import httpx
 
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.ollama import OllamaModel
 from lamplighter.ports import ModelProfile
 from tests.anthropic.fake_server import FakeServer, Handler
@@ -46,6 +47,7 @@ def client_for(
         BASE_URL,
         holds_port,
         clock or FakeClock(),
+        InMemoryBlobStore(1),
         call_markers=MARKERS,
         transport=httpx.MockTransport(server),
     )

@@ -22,6 +22,7 @@ from lamplighter.adapters import (
 )
 from lamplighter.adapters.anthropic.request import front_of
 from lamplighter.adapters.chatgpt import PlanModel
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.openai_chat import GOOGLE, FileModel
 from lamplighter.adapters.responses import CHATGPT, OPENAI, OPENROUTER, Provider
 from lamplighter.ports import (
@@ -167,6 +168,7 @@ def from_a_file(turns: Sequence[Turn]) -> ModelClient:
         always_up,
         lambda: None,
         FakeClock(),
+        InMemoryBlobStore(1),
         call_markers=local.MARKERS,
         transport=lambda socket: httpx.MockTransport(serve),
     )

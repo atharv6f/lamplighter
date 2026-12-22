@@ -571,13 +571,18 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     /// A skill the owner picked for this message.
     public let skill: SkillName?
 
+    /// The ids of the images to send with it, in order, each as `image.add` gave it in
+    /// `image.blob.id`.
+    public let images: [String]?
+
     /// Makes the record from its fields.
-    public init(text: String, `private`: Bool, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil) {
+    public init(text: String, `private`: Bool, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil) {
         self.text = text
         self.`private` = `private`
         self.mode = mode
         self.folder = folder
         self.skill = skill
+        self.images = images
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -586,6 +591,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         case mode
         case folder
         case skill
+        case images
     }
 }
 
@@ -634,17 +640,23 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     /// A skill the owner picked for this message.
     public let skill: SkillName?
 
+    /// The ids of the images to send with it, in order, each as `image.add` gave it in
+    /// `image.blob.id`.
+    public let images: [String]?
+
     /// Makes the record from its fields.
-    public init(session: SessionId, text: String, skill: SkillName? = nil) {
+    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil) {
         self.session = session
         self.text = text
         self.skill = skill
+        self.images = images
     }
 
     private enum CodingKeys: String, CodingKey {
         case session
         case text
         case skill
+        case images
     }
 }
 
@@ -672,6 +684,66 @@ public struct SessionSendReturns: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case message
         case kept
+        case atPos = "at_pos"
+    }
+}
+
+/// Add an image, in pieces small enough for one line each. The last piece opens it and makes the
+/// picture the model will see. Nothing else is changed: the image is part of a chat only once a
+/// message names it. An image not sent within an hour may have to be added again.
+public struct ImageAddParams: Codable, Sendable, Equatable {
+    /// An id the client makes for this image, the same for each of its pieces.
+    public let upload: String
+
+    /// The size of the whole file, in bytes.
+    public let size: Int
+
+    /// Where this piece starts, in bytes. The pieces are sent in order, and one at 0 starts the
+    /// image over.
+    public let offset: Int
+
+    /// The piece.
+    public let base64: String
+
+    /// Makes the record from its fields.
+    public init(upload: String, size: Int, offset: Int, base64: String) {
+        self.upload = upload
+        self.size = size
+        self.offset = offset
+        self.base64 = base64
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case upload
+        case size
+        case offset
+        case base64
+    }
+}
+
+/// Add an image, in pieces small enough for one line each. The last piece opens it and makes the
+/// picture the model will see. Nothing else is changed: the image is part of a chat only once a
+/// message names it. An image not sent within an hour may have to be added again.
+public struct ImageAddReturns: Codable, Sendable, Equatable {
+    /// How many bytes of it are here now.
+    public let received: Int
+
+    /// The image, once every piece is here.
+    public let image: MessageImage?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(received: Int, image: MessageImage? = nil, atPos: Pos) {
+        self.received = received
+        self.image = image
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case received
+        case image
         case atPos = "at_pos"
     }
 }

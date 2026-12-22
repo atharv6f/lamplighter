@@ -4,14 +4,18 @@ from typing import Any, cast
 
 from lamplighter.adapters.openai_chat.chat_provider import ChatProvider
 from lamplighter.adapters.openai_chat.parts import conversation, streamed
+from lamplighter.adapters.request_images import LoadedImages
 from lamplighter.adapters.wire_calls import to_bytes
 from lamplighter.adapters.wire_json import object_or_empty, whole_or_none
 from lamplighter.ports import JsonValue, ModelRequest, Usage
 
 
-def render_hosted(provider: ChatProvider, model: str, request: ModelRequest) -> bytes:
+def render_hosted(
+    provider: ChatProvider, model: str, request: ModelRequest, images: LoadedImages
+) -> bytes:
     """Give the bytes of a streamed call. The same request gives the same bytes."""
-    body = conversation(model, request, provider.name) | streamed(request.max_output)
+    said = conversation(model, request, images, provider.name)
+    body = said | streamed(request.max_output)
     for message in cast(list[dict[str, JsonValue]], body["messages"]):
         if "tool_calls" in message:
             _sign(message, provider)

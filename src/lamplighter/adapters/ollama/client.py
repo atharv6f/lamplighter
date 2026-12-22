@@ -15,6 +15,7 @@ from lamplighter.adapters.ollama.errors import (
 from lamplighter.adapters.ollama.parts import ADAPTER, render_request
 from lamplighter.adapters.ollama.stream import ReplyAssembler
 from lamplighter.adapters.port_holder import HoldsPort, wrong_holder
+from lamplighter.adapters.request_images import with_images
 from lamplighter.adapters.streamed_http import FailureWords, StreamedHttp
 from lamplighter.adapters.wire_json import (
     Unreadable,
@@ -24,6 +25,7 @@ from lamplighter.adapters.wire_json import (
 )
 from lamplighter.adapters.wire_lines import LineReader
 from lamplighter.ports import (
+    BlobStore,
     Clock,
     ErrorEvent,
     Failure,
@@ -52,12 +54,14 @@ class OllamaModel:
         base_url: str,
         holds_port: HoldsPort,
         clock: Clock,
+        blobs: BlobStore,
         *,
         call_markers: tuple[str, ...],
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         """Take the profile, Ollama's address, and what checks who is there.
 
+        `blobs` holds the images of the requests.
         `call_markers` are texts only a tool call in a model's own markup
         holds. `transport` is for tests only, where it is a made-up server.
         Raises ValueError for a profile of another adapter and for an
@@ -73,6 +77,7 @@ class OllamaModel:
         self._port = int(base.rsplit(":", 1)[1])
         self._holds_port = holds_port
         self._clock = clock
+        self._blobs = blobs
         self._markers = call_markers
         self._http = httpx.AsyncClient(
             trust_env=False, follow_redirects=False, transport=transport
@@ -104,7 +109,9 @@ class OllamaModel:
             yield ErrorEvent(failure=problem, model_reported=None, skipped=0)
             return
         # Cache hints have no field in this format, so they are not sent.
-        body = render_request(self._profile.model, self._profile.window, request)
+        request, images = await with_images(self._blobs, self._profile, request)
+        window = self._profile.window
+        body = render_request(self._profile.model, window, request, images)
         has_tools = bool(request.tools)
         events = self._calls.stream(
             self._base + "/api/chat",

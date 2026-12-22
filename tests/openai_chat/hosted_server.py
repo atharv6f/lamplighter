@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 import httpx
 
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.openai_chat import ChatProvider, HostedChatModel
 from lamplighter.ports import ModelProfile, ReasoningPart, Secret
 from tests.anthropic.fake_server import FakeServer, Handler
@@ -60,6 +61,7 @@ def client_for(
         key,
         httpx.AsyncClient(transport=httpx.MockTransport(server), trust_env=False),
         FakeClock(),
+        InMemoryBlobStore(1),
     )
 
 

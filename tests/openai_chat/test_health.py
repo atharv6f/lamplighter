@@ -14,6 +14,7 @@ from typing import Any
 import httpx
 import pytest
 
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.openai_chat import OpenAIChatModel, held_from, port_owner
 from lamplighter.ports import ErrorEvent, Failure, Message, ModelRequest, TextPart
 from tests.fake_clock import FakeClock
@@ -312,6 +313,7 @@ def real_client(port: int, kind: str) -> OpenAIChatModel:
         f"http://127.0.0.1:{port}",
         held_from(SERVER_DIR, lambda port, seconds: OWNER_LINE),
         FakeClock(),
+        InMemoryBlobStore(1),
         server_kind="mlx-lm" if kind == "mlx-lm" else "llama.cpp",
         count="none",
         call_markers=MARKERS,
@@ -359,6 +361,7 @@ def test_an_address_that_might_leave_the_mac_is_refused(address: str) -> None:
             address,
             held_from(SERVER_DIR, lambda port, seconds: None),
             FakeClock(),
+            InMemoryBlobStore(1),
             server_kind="llama.cpp",
             count="llama_cpp",
             call_markers=(),
@@ -371,6 +374,7 @@ def test_an_address_with_one_slash_at_its_end_is_taken() -> None:
         BASE_URL + "/",
         held_from(SERVER_DIR, lambda port, seconds: None),
         FakeClock(),
+        InMemoryBlobStore(1),
         server_kind="llama.cpp",
         count="llama_cpp",
         call_markers=(),
@@ -385,6 +389,7 @@ def test_a_profile_of_another_adapter_is_refused() -> None:
             BASE_URL,
             held_from(SERVER_DIR, lambda port, seconds: None),
             FakeClock(),
+            InMemoryBlobStore(1),
             server_kind="llama.cpp",
             count="llama_cpp",
             call_markers=(),

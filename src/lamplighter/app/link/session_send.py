@@ -4,6 +4,7 @@ from lamplighter.app.link.act_runner import Plan, Saved, SavedRefusal
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
+from lamplighter.app.link.images import images_named
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message, unfit, why_it_ends
 from lamplighter.app.link.session_now import session_now
 from lamplighter.core.event_types import SESSION_DELETED
@@ -33,7 +34,8 @@ async def session_send(
 
     Expected refusals: `no_such` for a session that never was,
     `session_gone` for one deleted, `bad_request` for a session you do not
-    talk to or a message the inbox would refuse, `too_large` for one over
+    talk to or a message the inbox would refuse, `no_such` for an image
+    that is not here, `too_large` for one over
     the inbox's bound. At the cap, or in a private session with the model
     on this Mac down, the message is saved and the answer says so. In safe
     mode it is saved and kept, and nothing is refused for what holds now.
@@ -51,9 +53,18 @@ async def session_send(
     session = found.session
     if session.session_kind in _NOT_YOURS:
         return refusal("bad_request", _NOT_YOURS[session.session_kind])
+    images = await images_named(context, params.images)
+    if isinstance(images, Refusal | Failure):
+        return images
     now = utc_text(context.clock.now())
     row = mac_message(
-        params.request_id, session.id, session.private, params.text, params.skill, now
+        params.request_id,
+        session.id,
+        session.private,
+        params.text,
+        params.skill,
+        now,
+        images,
     )
     problem = unfit(row, parts.max_record_bytes)
     if problem is not None:

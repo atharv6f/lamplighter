@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 
 from lamplighter.adapters.chatgpt import PlanModel
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.responses import CHATGPT, ResponsesModel
 from lamplighter.ports import ErrorEvent, Failure, ModelEvent, StopEvent
 from tests.anthropic.fake_server import FakeServer
@@ -25,7 +26,9 @@ def model_on(world: World, server: FakeServer) -> PlanModel:
     plan = world.plan()
     http = httpx.AsyncClient(transport=httpx.MockTransport(server))
     profile = profile_for(CHATGPT)
-    inner = ResponsesModel(CHATGPT, profile, plan.access, http, world.clock)
+    inner = ResponsesModel(
+        CHATGPT, profile, plan.access, http, world.clock, InMemoryBlobStore(1)
+    )
     return PlanModel(inner, plan)
 
 

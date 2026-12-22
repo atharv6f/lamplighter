@@ -8,6 +8,7 @@ from pathlib import Path
 
 import httpx
 
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.openai_chat import FileModel
 from lamplighter.ports import (
     ErrorEvent,
@@ -56,6 +57,7 @@ class MadeUpServer:
             self.serving,
             lambda: why,
             self.clock,
+            InMemoryBlobStore(1),
             call_markers=MARKERS,
             transport=transport,
         )

@@ -40,6 +40,7 @@ from lamplighter.ports.owner_records import (
     SessionChange,
 )
 from tests.link.made_events import SESSION, Log, at
+from tests.store_samples import PHOTO
 
 PARENT = "p" * 64
 NOTHING_OUTSIDE = Outside()
@@ -382,7 +383,7 @@ def test_a_waiting_session_is_built_from_its_row() -> None:
     )
     assert (session.private, session.mode) == (True, "ask")
     assert (session.started_at, session.last_at) == (at(6), at(6))
-    assert session.first_words == first_words("Find the made-up invoice", False)
+    assert session.first_words == first_words("Find the made-up invoice", False, ())
     assert (session.run, session.question, session.parent) == (None, None, None)
 
 
@@ -424,13 +425,19 @@ def test_a_waiting_helper_row_names_its_parent_and_takes_the_place_given() -> No
 
 
 def test_the_first_words_are_marked_and_cut() -> None:
-    short = first_words("hello\tthere", False)
+    short = first_words("hello\tthere", False, ())
     assert (short.text, short.source, short.cut) == ("hello\tthere", "you", False)
     assert [u.start for u in short.unseen] == [5]
-    long = first_words("x" * (FIRST_WORDS + 1), True)
+    long = first_words("x" * (FIRST_WORDS + 1), True, (PHOTO,))
     assert (len(long.text), long.source, long.cut) == (FIRST_WORDS, "outside", True)
-    exact = first_words("x" * FIRST_WORDS, False)
+    exact = first_words("x" * FIRST_WORDS, False, ())
     assert not exact.cut
+
+
+def test_a_chat_that_starts_with_images_alone_is_named_by_their_count() -> None:
+    one, two = (first_words(" ", False, (PHOTO,) * count) for count in (1, 2))
+    assert (one.text, one.source) == ("Image", "harness")
+    assert two.text == "2 images"
 
 
 def test_a_tainted_tool_result_is_outside_text_by_the_workers_rule() -> None:

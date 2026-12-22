@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 import pytest
 
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.openai_chat import LmStudioModel
 from lamplighter.ports import ErrorEvent, Failure, ModelProfile, StopEvent, TextEvent
 from tests.contract.model_clients import ask
@@ -82,6 +83,7 @@ def client_for(
         BASE_URL,
         holds,
         FakeClock(),
+        InMemoryBlobStore(1),
         call_markers=MARKERS,
         transport=httpx.MockTransport(server),
     )
@@ -170,6 +172,7 @@ def test_a_model_that_takes_too_long_to_load_is_a_timeout() -> None:
         BASE_URL,
         lambda port, seconds: True,
         FakeClock(),
+        InMemoryBlobStore(1),
         call_markers=(),
         transport=httpx.MockTransport(slow),
     )
@@ -232,5 +235,10 @@ def test_what_it_refuses_to_be_built_with(
 ) -> None:
     with pytest.raises(ValueError, match=words):
         LmStudioModel(
-            profile, address, lambda port, seconds: True, FakeClock(), call_markers=()
+            profile,
+            address,
+            lambda port, seconds: True,
+            FakeClock(),
+            InMemoryBlobStore(1),
+            call_markers=(),
         )

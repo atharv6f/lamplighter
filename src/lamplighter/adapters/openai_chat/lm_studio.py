@@ -16,6 +16,7 @@ from lamplighter.adapters.openai_chat.errors import (
 from lamplighter.adapters.openai_chat.parts import ADAPTER, render_request
 from lamplighter.adapters.openai_chat.stream import ReplyAssembler, local_reading
 from lamplighter.adapters.port_holder import HoldsPort, wrong_holder
+from lamplighter.adapters.request_images import with_images
 from lamplighter.adapters.streamed_http import FailureWords, StreamedHttp
 from lamplighter.adapters.wire_json import (
     Unreadable,
@@ -27,6 +28,7 @@ from lamplighter.adapters.wire_json import (
     whole_or_none,
 )
 from lamplighter.ports import (
+    BlobStore,
     Clock,
     ErrorEvent,
     Failure,
@@ -61,12 +63,14 @@ class LmStudioModel:
         base_url: str,
         holds_port: HoldsPort,
         clock: Clock,
+        blobs: BlobStore,
         *,
         call_markers: tuple[str, ...],
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         """Take the profile, LM Studio's address, and what checks who is there.
 
+        `blobs` holds the images of the requests.
         `call_markers` are texts only a tool call in a model's own markup
         holds. `transport` is for tests only, where it is a made-up server.
         Raises ValueError for a profile of another adapter and for an
@@ -83,6 +87,7 @@ class LmStudioModel:
         self._port = int(base.rsplit(":", 1)[1])
         self._holds_port = holds_port
         self._clock = clock
+        self._blobs = blobs
         self._markers = call_markers
         # Two calls at once would each load a copy.
         self._loading = asyncio.Lock()
@@ -118,7 +123,8 @@ class LmStudioModel:
             yield ErrorEvent(failure=problem, model_reported=None, skipped=0)
             return
         # Cache hints have no field in this format, so they are not sent.
-        body = render_request(self._profile.model, request)
+        request, images = await with_images(self._blobs, self._profile, request)
+        body = render_request(self._profile.model, request, images)
         has_tools = bool(request.tools)
         events = self._calls.stream(
             self._base + _CHAT_PATH,

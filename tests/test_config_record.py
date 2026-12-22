@@ -160,6 +160,25 @@ def test_the_price_of_the_hour_is_in_the_record_only_when_it_is_set(
     assert config_record_id(priced) != config_record_id(without)
 
 
+def test_seeing_images_is_in_the_record_only_when_it_is_not_the_usual(
+    tmp_path: Path,
+) -> None:
+    plain = made_up_record(tmp_path / "plain", with_local())
+    # Claude sees unless its entry says not, and a model on this Mac the
+    # other way round.
+    said = with_local().replace("cache_hints = 4\n", "cache_hints = 4\nimages = true\n")
+    said = said.replace("cache_hints = 0\n", "cache_hints = 0\nimages = false\n")
+    usual = made_up_record(tmp_path / "usual", said)
+    assert config_record_id(usual) == config_record_id(plain)
+
+    turned = said.replace("images = true", "images = made").replace("= false", "= true")
+    other = made_up_record(tmp_path / "other", turned.replace("= made", "= false"))
+    hosted, local = cast(dict[str, Any], other["settings"])["models"][:2]
+    assert (hosted["images"], local["images"]) == (False, True)
+    assert refused_config(other) is None
+    assert config_record_id(other) != config_record_id(plain)
+
+
 def test_a_rule_written_another_way_gives_the_same_id(tmp_path: Path) -> None:
     # No rules at all is the empty table, and the record says so.
     without = GOOD[: GOOD.index("[[policy.rules]]")]

@@ -11,6 +11,7 @@ from lamplighter.adapters.provider_errors import (
     failure_for_response,
     may_retry,
 )
+from lamplighter.adapters.request_images import with_images
 from lamplighter.adapters.responses.parts import prompt, render_request
 from lamplighter.adapters.responses.provider import Provider
 from lamplighter.adapters.responses.stream import ReplyAssembler
@@ -18,6 +19,7 @@ from lamplighter.adapters.streamed_http import FailureWords, StreamedHttp
 from lamplighter.adapters.wire_calls import to_bytes
 from lamplighter.adapters.wire_json import parse_object, whole_in
 from lamplighter.ports import (
+    BlobStore,
     Clock,
     ErrorEvent,
     Failure,
@@ -47,8 +49,9 @@ class ResponsesModel:
         key: Callable[[], Secret | None],
         http: httpx.AsyncClient,
         clock: Clock,
+        blobs: BlobStore,
     ) -> None:
-        """Take the provider, the profile to report and what gives the key now."""
+        """Take the provider, the profile, the key's giver and where images are kept."""
         if profile.adapter != provider.name:
             # The provider's name goes on reasoning parts and failures. A
             # profile under another name would disagree with them.
@@ -56,6 +59,7 @@ class ResponsesModel:
         self._provider = provider
         self._profile = profile
         self._clock = clock
+        self._blobs = blobs
 
         def make(kind: FailureKind, detail: dict[str, JsonValue]) -> Failure:
             return failure(provider, kind, detail)
@@ -81,7 +85,8 @@ class ResponsesModel:
             return
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
         model = self._profile.model
-        body = render_request(self._provider, model, request)
+        sent, images = await with_images(self._blobs, self._profile, request)
+        body = render_request(self._provider, model, sent, images)
         events = self._calls.stream(
             f"{self._provider.base_url}/responses",
             body,
@@ -106,9 +111,10 @@ class ResponsesModel:
             why = "this provider cannot count a prompt"
             return failure(self._provider, "unavailable", {"count": why})
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
+        sent, images = await with_images(self._blobs, self._profile, request)
         return await self._calls.answer(
             f"{self._provider.base_url}/responses/input_tokens",
-            to_bytes(prompt(self._provider, self._profile.model, request)),
+            to_bytes(prompt(self._provider, self._profile.model, sent, images)),
             _count_in,
             request.retries,
             deadline,

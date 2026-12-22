@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 import pytest
 
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.ollama import OllamaModel
 from lamplighter.ports import Failure, ModelProfile
 from tests.anthropic.fake_server import FakeServer
@@ -103,7 +104,9 @@ def test_a_count_says_there_is_none_and_asks_nothing() -> None:
 
 
 def build(profile: ModelProfile, address: str) -> OllamaModel:
-    return OllamaModel(profile, address, its_own, FakeClock(), call_markers=())
+    return OllamaModel(
+        profile, address, its_own, FakeClock(), InMemoryBlobStore(1), call_markers=()
+    )
 
 
 @pytest.mark.parametrize(

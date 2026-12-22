@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from lamplighter.ports.blob_store import BlobHandle
+from lamplighter.ports.model import ImagePart
 from lamplighter.ports.owner_records import ProofKind
 from lamplighter.ports.workspace import WorkspaceRequest
 
@@ -17,6 +17,11 @@ JOBS_CHANNEL = "jobs"
 # The channel of a rehearsal's brief: a job's, put again for a shadow
 # session of the candidate in rollout. Its native id is the occurrence's key.
 SHADOW_CHANNEL = "shadow"
+
+
+# The most images one message holds. At their largest these take about half of
+# the usual prompt limit, so the chat before them still has its place.
+MOST_MESSAGE_IMAGES = 10
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,7 +116,8 @@ class Inbound:
     being saved twice. `command` is set only when `kind` is "command", and
     `approval_id` and `answer` only when it is "approval_answer". Both times
     are in the saved time form. A channel with no clock of its own sets them
-    equal. The bytes of each attachment are put in the blob store first.
+    equal. `images` come only with a message, at most `MOST_MESSAGE_IMAGES`, and
+    the bytes of each are put in the blob store first.
 
     `outside` is set when the text is not your own words, such as a
     forwarded message. `reply_to` is the native id, in the same channel, of
@@ -126,7 +132,7 @@ class Inbound:
     skill you picked for a message. `on_this_mac` asks for the run a
     message starts to use only the model on this Mac. A row saved before
     these existed reads as your own words, answering nothing, not private,
-    no child's, no coding session's, no repair, no proof, no skill and not
+    no child's, no coding session's, no images, no repair, no proof, no skill and not
     kept on this Mac.
     """
 
@@ -138,7 +144,7 @@ class Inbound:
     text: str
     sent_at: str
     received_at: str
-    attachments: tuple[BlobHandle, ...] = ()
+    images: tuple[ImagePart, ...] = ()
     command: str | None = None
     approval_id: str | None = None
     answer: Literal["yes", "no"] | None = None

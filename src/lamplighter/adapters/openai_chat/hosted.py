@@ -16,9 +16,11 @@ from lamplighter.adapters.provider_errors import (
     failure_in_stream,
     may_retry,
 )
+from lamplighter.adapters.request_images import with_images
 from lamplighter.adapters.streamed_http import FailureWords, StreamedHttp
 from lamplighter.adapters.wire_json import object_or_empty
 from lamplighter.ports import (
+    BlobStore,
     Clock,
     ErrorEvent,
     Failure,
@@ -49,11 +51,13 @@ class HostedChatModel:
         key: Callable[[], Secret | None],
         http: httpx.AsyncClient,
         clock: Clock,
+        blobs: BlobStore,
     ) -> None:
         """Take the provider, and what gives its address and its key now.
 
         `address` gives the part of the address before `/chat/completions`,
-        or None while you have no account there.
+        or None while you have no account there. `blobs` holds the images
+        of the requests.
         """
         if profile.adapter != provider.name:
             # The provider's name goes on reasoning parts and failures. A
@@ -63,6 +67,7 @@ class HostedChatModel:
         self._address = address
         self._profile = profile
         self._clock = clock
+        self._blobs = blobs
         make = functools.partial(failure, provider)
         self._reading = Reading(
             made_by=provider.name,
@@ -93,7 +98,8 @@ class HostedChatModel:
             yield ErrorEvent(failure=problem, model_reported=None, skipped=0)
             return
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
-        body = render_hosted(self._provider, self._profile.model, request)
+        request, images = await with_images(self._blobs, self._profile, request)
+        body = render_hosted(self._provider, self._profile.model, request, images)
         has_tools = bool(request.tools)
         events = self._calls.stream(
             f"{address}{_CHAT_PATH}",

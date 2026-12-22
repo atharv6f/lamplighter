@@ -20,6 +20,7 @@ from lamplighter.adapters.openai_chat.parts import (
 )
 from lamplighter.adapters.openai_chat.stream import ReplyAssembler, local_reading
 from lamplighter.adapters.port_holder import HoldsPort, wrong_holder
+from lamplighter.adapters.request_images import LoadedImages, with_images
 from lamplighter.adapters.streamed_http import FailureWords, StreamedHttp
 from lamplighter.adapters.wire_calls import to_bytes
 from lamplighter.adapters.wire_json import (
@@ -30,6 +31,7 @@ from lamplighter.adapters.wire_json import (
     whole_in,
 )
 from lamplighter.ports import (
+    BlobStore,
     Clock,
     ErrorEvent,
     Failure,
@@ -68,6 +70,7 @@ class OpenAIChatModel:
         base_url: str,
         holds_port: HoldsPort,
         clock: Clock,
+        blobs: BlobStore,
         *,
         server_kind: ServerKind,
         count: CountKind,
@@ -76,7 +79,8 @@ class OpenAIChatModel:
     ) -> None:
         """Take the profile, the server's address, and what checks who is there.
 
-        `holds_port` says whether the program on a port is this server.
+        `holds_port` says whether the program on a port is this server, and
+        `blobs` holds the images of the requests.
         `count` names the server's endpoint for an exact count of a request.
         `call_markers` are texts only a tool call in the model's own markup
         holds. `transport` is for tests only, where it is a made-up server.
@@ -96,6 +100,7 @@ class OpenAIChatModel:
         self._port = int(base.rsplit(":", 1)[1])
         self._holds_port = holds_port
         self._clock = clock
+        self._blobs = blobs
         self._server_kind = server_kind
         self._count = count
         self._markers = call_markers
@@ -130,13 +135,14 @@ class OpenAIChatModel:
             yield ErrorEvent(failure=problem, model_reported=None, skipped=0)
             return
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
+        request, images = await with_images(self._blobs, self._profile, request)
         # Cache hints have no field in this format, so they are not sent.
         if self._count != "none":
-            room = await self._room(request, request.retries, deadline)
+            room = await self._room(request, images, request.retries, deadline)
             if room is not None:
                 yield ErrorEvent(failure=room, model_reported=None, skipped=0)
                 return
-        body = render_request(self._profile.model, request)
+        body = render_request(self._profile.model, request, images)
         # The end checks read markup more strictly where calls were offered.
         has_tools = bool(request.tools)
         events = self._calls.stream(
@@ -162,7 +168,8 @@ class OpenAIChatModel:
         if self._count == "none":
             return failure("unavailable", {"count": "this server cannot count"})
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
-        return await self._counted(request, request.retries, deadline)
+        request, images = await with_images(self._blobs, self._profile, request)
+        return await self._counted(request, images, request.retries, deadline)
 
     async def health(self) -> Failure | None:
         """Say whether the server is up, serves this model, and is the right program."""
@@ -172,10 +179,14 @@ class OpenAIChatModel:
             return failure("unavailable", {"health": "no answer within two seconds"})
 
     async def _room(
-        self, request: ModelRequest, retries: int, deadline: float
+        self,
+        request: ModelRequest,
+        images: LoadedImages,
+        retries: int,
+        deadline: float,
     ) -> Failure | None:
         """Give a Failure when the request leaves no room for its reply, or None."""
-        counted = await self._counted(request, retries, deadline)
+        counted = await self._counted(request, images, retries, deadline)
         if isinstance(counted, Failure):
             return counted
         if counted + request.max_output <= self._profile.window:
@@ -188,11 +199,15 @@ class OpenAIChatModel:
         return failure("too_large", detail)
 
     async def _counted(
-        self, request: ModelRequest, retries: int, deadline: float
+        self,
+        request: ModelRequest,
+        images: LoadedImages,
+        retries: int,
+        deadline: float,
     ) -> int | Failure:
         """Count the request by the server's endpoint, with the usual retries."""
         path, field = _COUNT_CALLS[self._count]
-        body = to_bytes(prompt(self._profile.model, request))
+        body = to_bytes(prompt(self._profile.model, request, images))
 
         def count(answer: bytes) -> int:
             return whole_in(parse_object(answer.decode("utf-8", "replace")), field)

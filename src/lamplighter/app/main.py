@@ -141,6 +141,7 @@ from lamplighter.adapters.openai_chat import (
 )
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
 from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink
+from lamplighter.adapters.pillow_images import CHILD, PillowImagePreparer
 from lamplighter.adapters.redacting import (
     RedactingActStore,
     RedactingBlobStore,
@@ -164,6 +165,7 @@ from lamplighter.adapters.script_check import CheckWall, ScriptCheck
 from lamplighter.adapters.seatbelt import (
     SeatbeltExecutor,
     SeatbeltWallProcesses,
+    image_wall,
     server_wall,
 )
 from lamplighter.adapters.sqlite import (
@@ -320,6 +322,7 @@ from lamplighter.app.link.checks_parts import CheckRunning
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_connectors import ConnectorSources
 from lamplighter.app.link.wire_developer import TraceParts
+from lamplighter.app.link.wire_images import ImageSource
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
 from lamplighter.app.link.wire_self_tests import SelfTestPlace
 from lamplighter.app.link.wire_sites import SiteSecrets
@@ -472,6 +475,7 @@ from lamplighter.core import (
     secret_shape,
     service_session_started,
 )
+from lamplighter.core.kept_image import keep_image
 from lamplighter.ports import (
     AUDIT_FOLDER,
     ActStore,
@@ -574,20 +578,28 @@ def models_with_keys(config: Config, keys: ModelKeys, clock: Clock) -> ModelSet:
     The hosted models share one HTTP client, which reads no proxy, no
     `.netrc` and no key-log setting from the environment. Each model on
     this Mac builds its own client, which reads no proxy either, and is
-    also its health check.
+    also its health check. Each reads the images of its requests from the
+    store's blobs.
     """
     http = httpx.AsyncClient(trust_env=False)
+    blobs = FileBlobStore(
+        Path(config.store.dir) / "blobs", clock, config.store.max_blob_bytes
+    )
     hosted: dict[str, ModelClient] = {}
     key_of: dict[str, Callable[[], Secret | None]] = {}
     local: dict[str, LocalClient] = {}
     for entry in config.models:
         if entry.local is not None:
-            local[entry.name] = _own_server_model(entry.profile, entry.local, clock)
+            local[entry.name] = _own_server_model(
+                entry.profile, entry.local, clock, blobs
+            )
         elif entry.yours is not None:
-            local[entry.name] = _your_server_model(entry.profile, entry.yours, clock)
+            local[entry.name] = _your_server_model(
+                entry.profile, entry.yours, clock, blobs
+            )
         else:
             key = keys[entry.profile.adapter].get
-            hosted[entry.name] = _hosted_model(entry.profile, keys, http, clock)
+            hosted[entry.name] = _hosted_model(entry.profile, keys, http, clock, blobs)
             key_of[entry.name] = key
     clients = KeyedClients({**local, **hosted}, key_of)
     screen = build_screen(config.screen, clock)
@@ -603,13 +615,14 @@ def models_with_keys(config: Config, keys: ModelKeys, clock: Clock) -> ModelSet:
 
 
 def _own_server_model(
-    profile: ModelProfile, server: LocalServer, clock: Clock
+    profile: ModelProfile, server: LocalServer, clock: Clock, blobs: BlobStore
 ) -> LocalClient:
     return OpenAIChatModel(
         profile,
         server.base_url,
         held_from(server.server_dir),
         clock,
+        blobs,
         server_kind=server.kind,
         count=server.count,
         call_markers=server.call_markers,
@@ -617,7 +630,7 @@ def _own_server_model(
 
 
 def _your_server_model(
-    profile: ModelProfile, server: YourServer, clock: Clock
+    profile: ModelProfile, server: YourServer, clock: Clock, blobs: BlobStore
 ) -> LocalClient:
     linked = functools.partial(linked_models, Path.home())
     here = works_here(server.kind, profile.model, listener_on, linked)
@@ -627,22 +640,30 @@ def _your_server_model(
             server.base_url,
             here,
             clock,
+            blobs,
             server_kind="llama.cpp",
             count="llama_cpp",
             call_markers=KNOWN_CALL_MARKERS,
         )
     if server.kind == "lm_studio":
         return LmStudioModel(
-            profile, server.base_url, here, clock, call_markers=KNOWN_CALL_MARKERS
+            profile,
+            server.base_url,
+            here,
+            clock,
+            blobs,
+            call_markers=KNOWN_CALL_MARKERS,
         )
     if server.kind == "lamplighter":
-        return _file_model(profile, Path(server.file), clock)
+        return _file_model(profile, Path(server.file), clock, blobs)
     return OllamaModel(
-        profile, server.base_url, here, clock, call_markers=KNOWN_CALL_MARKERS
+        profile, server.base_url, here, clock, blobs, call_markers=KNOWN_CALL_MARKERS
     )
 
 
-def _file_model(profile: ModelProfile, path: Path, clock: Clock) -> FileModel:
+def _file_model(
+    profile: ModelProfile, path: Path, clock: Clock, blobs: BlobStore
+) -> FileModel:
     server = file_server()
     file = ServedFile(path, profile.model, profile.window)
     return FileModel(
@@ -650,6 +671,7 @@ def _file_model(profile: ModelProfile, path: Path, clock: Clock) -> FileModel:
         functools.partial(server.serving, file),
         functools.partial(server.ready, file),
         clock,
+        blobs,
         call_markers=KNOWN_CALL_MARKERS,
     )
 
@@ -683,37 +705,40 @@ def _hosted_model(
     keys: ModelKeys,
     http: httpx.AsyncClient,
     clock: Clock,
+    blobs: BlobStore,
 ) -> ModelClient:
     name = profile.adapter
     key = keys[name].get
     for provider in (OPENAI, OPENROUTER):
         if name == provider.name:
-            return ResponsesModel(provider, profile, key, http, clock)
+            return ResponsesModel(provider, profile, key, http, clock, blobs)
     if name == CHATGPT.name:
         plan = keys.plan
         token = (lambda: None) if plan is None else plan.access
-        inner = ResponsesModel(CHATGPT, profile, token, http, clock)
+        inner = ResponsesModel(CHATGPT, profile, token, http, clock, blobs)
         return PlanModel(inner, plan)
     if name == ANTHROPIC:
-        return AnthropicModel(profile, key, http, clock)
+        return AnthropicModel(profile, key, http, clock, blobs)
     if name == GOOGLE.name:
         return HostedChatModel(
-            GOOGLE, lambda: GOOGLE_ADDRESS, profile, key, http, clock
+            GOOGLE, lambda: GOOGLE_ADDRESS, profile, key, http, clock, blobs
         )
     # An account you may add, move or take out while the service runs, so
     # where it is is asked for at each call.
     account = keys.account(name)
     provider = chat_provider(name, name if account is None else account.label)
     return HostedChatModel(
-        provider, lambda: keys.addresses.get(name), profile, key, http, clock
+        provider, lambda: keys.addresses.get(name), profile, key, http, clock, blobs
     )
 
 
 def hosted_clients(clock: Clock) -> HostedClients:
     """Build what makes the client of one hosted model, to try it with."""
+    # The question a model is tried with holds no image.
+    blobs = InMemoryBlobStore(1)
     http = httpx.AsyncClient(trust_env=False)
     return HostedClients(
-        lambda profile, keys: _hosted_model(profile, keys, http, clock)
+        lambda profile, keys: _hosted_model(profile, keys, http, clock, blobs)
     )
 
 
@@ -1769,6 +1794,13 @@ def _service(
     return serve(config, with_screen_jobs(wired, place, settings, clock))
 
 
+def image_preparer(config: Config) -> PillowImagePreparer:
+    """Give what opens every image, each in a walled program of its own."""
+    return PillowImagePreparer(
+        image_wall(str(CHILD), config.store.dir, config.protected)
+    )
+
+
 def link_wired(
     parts: ServiceParts,
     config: Config,
@@ -1802,6 +1834,7 @@ def link_wired(
             hosted_clients(clock),
             _app_models(hub),
             *(() if hub is None else (hub,)),
+            ImageSource(image_preparer(config)),
         ]
     )
     wiring = LinkWiring(
@@ -2069,9 +2102,10 @@ def service_parts(
         )
 
     def telegram(
-        token: Secret, user_id: int, zone: Callable[[], ZoneInfo]
+        token: Secret, user_id: int, zone: Callable[[], ZoneInfo], blobs: BlobStore
     ) -> TelegramChannel:
-        return TelegramChannel(token, user_id, zone, clock)
+        keep = functools.partial(keep_image, image_preparer(config), blobs)
+        return TelegramChannel(token, user_id, zone, clock, keep)
 
     ids = SystemIds()
     connectors = ProcessConnectors(secrets, redaction.add)

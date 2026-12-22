@@ -10,6 +10,7 @@ import httpx
 
 from lamplighter.adapters.openai_chat.client import OpenAIChatModel
 from lamplighter.ports import (
+    BlobStore,
     Clock,
     ErrorEvent,
     Failure,
@@ -45,6 +46,7 @@ class FileModel:
         serving: Serving,
         ready: Callable[[], Failure | None],
         clock: Clock,
+        blobs: BlobStore,
         *,
         call_markers: tuple[str, ...],
         transport: Callable[[Path], httpx.AsyncBaseTransport] = _through,
@@ -52,7 +54,7 @@ class FileModel:
         """Take the profile, what keeps a server up, and what says it could be.
 
         `ready` says, without starting anything, why the model could not be
-        run now.
+        run now. `blobs` holds the images of the requests.
         `call_markers` are texts only a tool call in a model's own markup
         holds. `transport` is for tests only, where a made-up server answers
         in place of the one at the socket.
@@ -61,6 +63,7 @@ class FileModel:
         self._serving = serving
         self._ready = ready
         self._clock = clock
+        self._blobs = blobs
         self._markers = call_markers
         self._transport = transport
 
@@ -123,6 +126,7 @@ class FileModel:
                 # a folder nobody else can write to.
                 lambda port, seconds: True,
                 self._clock,
+                self._blobs,
                 server_kind="llama.cpp",
                 count="llama_cpp",
                 call_markers=self._markers,
