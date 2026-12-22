@@ -37,6 +37,7 @@ def test_every_provider_has_a_place_and_only_the_given_ones_a_key() -> None:
         "openai": True,
         "google": False,
         "openrouter": False,
+        "chatgpt": False,
     }
 
 
@@ -46,6 +47,19 @@ def test_the_settings_need_the_key_of_the_provider_a_run_starts_at(
     config = loaded(tmp_path, OPENAI_ONLY)
     assert providers_of(config) == ["openai"]
     assert provider_needed(config) == "openai"
+
+
+def test_the_check_says_how_to_sign_in_to_a_plan_and_not_how_to_type_a_key(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A plan has no price for a call.
+    before, _, prices = OPENAI_ONLY.partition("[models.prices]\n")
+    text = before + prices.partition("\n\n")[2]
+    settings = written(tmp_path, text.replace('"openai"', '"chatgpt"'))
+    assert main(["--config", str(settings), "secrets", "check"], FakeSecrets({})) == 1
+    assert capsys.readouterr().err == (
+        "There is no secret named chatgpt.\nTo sign in: lamplighter chatgpt sign-in\n"
+    )
 
 
 def test_the_check_reads_the_key_of_each_provider_the_settings_name(

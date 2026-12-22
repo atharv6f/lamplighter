@@ -5,7 +5,7 @@ import dataclasses
 import io
 import sys
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
@@ -50,7 +50,7 @@ from lamplighter.app.main import (
 )
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_downloads import ModelHub
-from lamplighter.app.model_keys import KeyChecks, held_keys
+from lamplighter.app.model_keys import KeyChecks, ModelKeys
 from lamplighter.app.model_settings import PROVIDERS, ServerPlace
 from lamplighter.app.run_offers import Offers, offers_of
 from lamplighter.core import Held, SubRunSettings, none_coming
@@ -450,9 +450,7 @@ class _MadeUpParts:
 
     wiring: LinkWiring | None
     loop_waits: Callable[[], bool]
-    held: HeldSecrets = field(
-        default_factory=lambda: HeldSecrets(held_keys(), Held(None), Held(None))
-    )
+    held: HeldSecrets
     memory_probe: ProbeParts | None = None
     servers_now: Callable[[], Mapping[str, ServerPlace]] = no_servers_read
     coming: Callable[[], frozenset[str]] = none_coming
@@ -488,7 +486,8 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
         readers.append(
             cast(tuple[Config, Callable[[Config], object]], (args[0], args[-1]))
         )
-        return _MadeUpParts(wiring=None, loop_waits=lambda: False)
+        held = HeldSecrets(cast(ModelKeys, args[2]), Held(None), Held(None))
+        return _MadeUpParts(None, lambda: False, held)
 
     def no_serve(config: Config, parts: _MadeUpParts) -> int:
         made.append("serve")
@@ -536,7 +535,7 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     assert connectors.limits == connector_limits(load_config(settings))
     # And what checks a key at each provider when you add one.
     checks = given.wiring.built.get(KeyChecks)
-    assert list(checks.by_provider) == list(PROVIDERS)
+    assert set(checks.by_provider) == set(PROVIDERS)
     assert given.wiring.built.find(HostedClients) is not None
     # The rollout's wait is read from the same file at each use: switching
     # it on needs no restart.

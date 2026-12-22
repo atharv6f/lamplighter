@@ -20,7 +20,7 @@ import asyncio
 import functools
 from collections.abc import Mapping, Sequence
 
-from lamplighter.app.account_models import AccountModels
+from lamplighter.app.account_models import PLAN, AccountModels
 from lamplighter.app.accounts import Account
 from lamplighter.app.app_models import free_name
 from lamplighter.app.chosen_routes import assigned_routes
@@ -70,6 +70,9 @@ from lamplighter.ports.owner_records import (
     OtherProvider,
     ProviderModel,
 )
+
+# Where OpenAI shows how much of your plan is used.
+USAGE_PAGE = "https://chatgpt.com/settings/usage"
 
 
 async def model_providers(
@@ -141,6 +144,8 @@ async def _added(accounts: AccountModels | None) -> list[CatalogProvider]:
 
 
 def _provider(account: Account, models: tuple[CatalogModel, ...]) -> CatalogProvider:
+    if account == PLAN:
+        return CatalogProvider(account.name, account.label, None, USAGE_PAGE, models)
     known = other_providers().get(account.name)
     page = None if known is None else known.page
     return CatalogProvider(account.name, account.label, page, None, models)

@@ -14,7 +14,7 @@ The agent loop and a terminal chat are built. The loop asks the model, runs the 
 
 Seven tools are built in. `read_file`, `write_file` and `edit_file` work on files in one folder, the work folder. `search_files` searches it, `shell` runs one command line in it, `web_fetch` reads a page from a public web address, and `read_output` reads the rest of a result that was too long to give whole. A change to a file goes through the action ledger, so after a kill the agent checks whether it happened and never makes it twice. Commands run inside macOS's sandbox: they can write only in the work folder and a scratch folder, cannot read your home folder or the store, and have no network.
 
-Each run picks its model from a rule table in the settings. A model can be one in an account of yours, at Anthropic, OpenAI, Google, OpenRouter or any provider that takes chat completions, or one on this Mac. A run starts on the first model of its route's ladder that is up and fits, and moves up when that model struggles, or, for a model on this Mac, once it has used its share of the steps or seconds the run had left when it was chosen (`run.ladder_share_permille`). A private chat uses only models on this Mac and never the frontier. A bake-off picks the server and model to run on this Mac, by a rule written before any candidate is measured.
+Each run picks its model from a rule table in the settings. A model can be one in an account of yours, at Anthropic, OpenAI, Google, OpenRouter or any provider that takes chat completions, one your ChatGPT plan includes, or one on this Mac. A run starts on the first model of its route's ladder that is up and fits, and moves up when that model struggles, or, for a model on this Mac, once it has used its share of the steps or seconds the run had left when it was chosen (`run.ladder_share_permille`). A private chat uses only models on this Mac and never the frontier. A bake-off picks the server and model to run on this Mac, by a rule written before any candidate is measured.
 
 A service runs all day under launchd. It answers you on Telegram and in terminal chats, one chat at a time beside one coding session, runs scheduled jobs from a file, and stops itself in safe mode when it keeps crashing. A question that cannot be undone, or that sets up a job, needs a code typed on the phone, not a press.
 
@@ -62,6 +62,15 @@ Any other provider's key is added with its address, since the service must know 
 uv run lamplighter secrets put deepseek                          # a provider on the list
 uv run lamplighter secrets put-at https://models.example.com/v1  # any other, which prints the name it got
 ```
+
+A ChatGPT Plus or Pro plan takes no key. You sign in to it in the browser, and its models then count against the plan's own limits:
+
+```
+uv run lamplighter chatgpt sign-in
+uv run lamplighter chatgpt sign-out
+```
+
+The tokens of that sign-in are in the Keychain too, under `chatgpt`. The service renews them.
 
 The address is kept in the Keychain beside the key, never in the settings. It must be `https`, unless the server is on this Mac or your own network. A server that takes no key may be given none.
 

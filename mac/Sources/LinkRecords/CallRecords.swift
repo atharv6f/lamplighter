@@ -5028,8 +5028,9 @@ public struct ModelAssignFromAppReturns: Codable, Sendable, Equatable {
 }
 
 /// The providers of models that an API key can be added for, and the models of each one that has a
-/// key. The accounts the owner added at other providers come last. Only an account added by its
-/// address is asked for its models.
+/// key. The owner's ChatGPT plan, `chatgpt`, comes after them, and is signed in to with no key. The
+/// accounts the owner added at other providers come last. Only the plan and an account added by its
+/// address are asked for their models.
 public struct ModelProvidersParams: Codable, Sendable, Equatable {
     /// Makes the record from its fields.
     public init() {
@@ -5037,8 +5038,9 @@ public struct ModelProvidersParams: Codable, Sendable, Equatable {
 }
 
 /// The providers of models that an API key can be added for, and the models of each one that has a
-/// key. The accounts the owner added at other providers come last. Only an account added by its
-/// address is asked for its models.
+/// key. The owner's ChatGPT plan, `chatgpt`, comes after them, and is signed in to with no key. The
+/// accounts the owner added at other providers come last. Only the plan and an account added by its
+/// address are asked for their models.
 public struct ModelProvidersReturns: Codable, Sendable, Equatable {
     /// The providers, in a fixed order.
     public let providers: [ModelProvider]

@@ -29,6 +29,7 @@ from lamplighter.ports.owner_records import (
     ProviderModel,
 )
 from tests.account_kit import MadeUpAccount, no_checks, no_client
+from tests.chatgpt.world import World, sign_in
 from tests.link.test_models import file_routes, listed
 from tests.link.version_kit import (
     VersionLink,
@@ -318,6 +319,24 @@ def test_an_account_you_added_is_listed_last_with_its_models(tmp_path: Path) -> 
     own = shown(account_link(tmp_path / "own", OWN))[OWN.name]
     assert (own.label, own.key_page) == ("models.example.com", None)
     assert own.models == (ProviderModel(name="made-up-9", label="made-up-9"),)
+
+
+def test_your_plan_is_listed_with_its_usage_page_and_a_model_of_it_is_used(
+    tmp_path: Path,
+) -> None:
+    world = World(tmp_path / "plan", sign_in(0))
+    keys = held_keys(world.held.get())
+    keys.plan = world.plan()
+    accounts = AccountModels(keys, no_checks(), HostedClients(no_client))
+    link = link_on(tmp_path, GOOD, "chatgpt", accounts=accounts)
+    plan = shown(link)["chatgpt"]
+    assert (plan.label, plan.key_set, plan.key_page) == ("ChatGPT", True, None)
+    assert plan.credit_page == "https://chatgpt.com/settings/usage"
+    assert plan.models[0] == ProviderModel(name="made-up-large", label="Made-up Large")
+    # A plan has no price for a call, and its models are not tried first.
+    assert assign(link, "chatgpt", name="made-up-large") == DONE
+    added = file_models(link)[1]
+    assert (added["adapter"], "prices" in added) == ("chatgpt", False)
 
 
 def test_an_account_whose_key_is_refused_stays_listed_and_offers_nothing(

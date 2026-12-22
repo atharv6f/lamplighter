@@ -12,11 +12,13 @@ class OfferedModel:
     """One model an account offers. `id` is what a request calls it.
 
     `window` is the most tokens a prompt and its reply may have together, or
-    None where the account does not say.
+    None where the account does not say. `label` is the name a person knows
+    it by, or None where the account gives only the id.
     """
 
     id: str
     window: int | None
+    label: str | None = None
 
 
 class ModelList(Protocol):

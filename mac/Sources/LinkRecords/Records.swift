@@ -4883,11 +4883,12 @@ public struct ModelProvider: Codable, Sendable, Equatable {
     /// an account added by its address.
     public let keyPage: String?
 
-    /// The page where the owner adds credit. Null where it is not known.
+    /// The page where the owner adds credit, or sees how much of a plan is used. Null where it is
+    /// not known.
     public let creditPage: String?
 
-    /// Whether the service holds a key for it that it did not refuse. Null where no key was looked
-    /// for.
+    /// Whether the service holds a key for it that it did not refuse, or a sign-in to it. Null
+    /// where none was looked for.
     public let keySet: Bool?
 
     /// Its models, newest first. Empty while there is no key for it.
@@ -5400,8 +5401,8 @@ public struct DrillResult: Codable, Sendable, Equatable {
 
 /// One secret the product uses, by name. Never its value.
 public struct Secret: Codable, Sendable, Equatable {
-    /// Its name in the Keychain, such as `telegram`. The key of a model provider is under its name:
-    /// `anthropic`, `openai` or `openrouter`.
+    /// Its name in the Keychain, such as `telegram`. The key of a model provider is under its name,
+    /// such as `anthropic`. Under `chatgpt` is the sign-in to a ChatGPT plan, which is no key.
     public let name: String
 
     /// Whether the Keychain has it.

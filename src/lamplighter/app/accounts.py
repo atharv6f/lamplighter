@@ -55,6 +55,11 @@ def is_account_name(name: str) -> bool:
     return name in other_providers() or _BY_ADDRESS_NAME.fullmatch(name) is not None
 
 
+def is_by_address(name: str) -> bool:
+    """Say whether an account of this name was added by its address."""
+    return name.startswith(_BY_ADDRESS)
+
+
 def account_of(name: str, address: str) -> Account:
     """Give the account of this name at this address."""
     known = other_providers().get(name)

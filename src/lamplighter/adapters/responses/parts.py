@@ -14,13 +14,15 @@ from lamplighter.ports import (
     TextPart,
     ToolCallPart,
     ToolResultPart,
+    ToolSpec,
 )
 
 
 def render_request(provider: Provider, model: str, request: ModelRequest) -> bytes:
     """Give the bytes of a streamed call. The same request gives the same bytes."""
     body = prompt(provider, model, request)
-    body["max_output_tokens"] = request.max_output
+    if provider.capped:
+        body["max_output_tokens"] = request.max_output
     body["stream"] = True
     # The provider keeps no copy of the conversation. The reasoning then has
     # to come back sealed in the reply, so the next request can carry it.
@@ -34,23 +36,38 @@ def prompt(
     provider: Provider, model: str, request: ModelRequest
 ) -> dict[str, JsonValue]:
     """Give the model, the items and the tools of a request, as the wire has them."""
-    items: list[JsonValue] = [_message("system", text) for text in request.system]
+    items: list[JsonValue] = [
+        _message(provider.system_role, text) for text in request.system
+    ]
     for message in request.messages:
         items += _items(provider, model, message)
     body: dict[str, JsonValue] = {"model": model, "input": items}
     if request.tools:
-        body["tools"] = [
-            {
-                "type": "function",
-                "name": tool.name,
-                "description": tool.description,
-                "parameters": tool.arguments_schema,
-                # Strict mode refuses a schema with an optional field.
-                "strict": False,
-            }
-            for tool in request.tools
-        ]
+        body["tools"] = _tools(provider, request.tools)
     return body
+
+
+def _tools(provider: Provider, tools: tuple[ToolSpec, ...]) -> list[JsonValue]:
+    each: list[JsonValue] = [
+        {
+            "type": "function",
+            "name": tool.name,
+            "description": tool.description,
+            "parameters": tool.arguments_schema,
+            # Strict mode refuses a schema with an optional field.
+            "strict": False,
+        }
+        for tool in tools
+    ]
+    if provider.tool_group is None:
+        return each
+    group: JsonValue = {
+        "type": "namespace",
+        "name": provider.tool_group,
+        "description": "The tools of this chat.",
+        "tools": each,
+    }
+    return [group]
 
 
 def reasoning_part(
@@ -86,14 +103,7 @@ def _items(provider: Provider, model: str, message: Message) -> list[JsonValue]:
                 phase = "commentary" if called else "final_answer"
                 items.append({**_message("assistant", part.text), "phase": phase})
             case ToolCallPart():
-                items.append(
-                    {
-                        "type": "function_call",
-                        "call_id": part.id,
-                        "name": part.name,
-                        "arguments": arguments_text(part),
-                    }
-                )
+                items.append(_call(provider, part))
             case ReasoningPart() if (
                 part.made_by == provider.name and part.opaque["model"] == model
             ):
@@ -102,6 +112,19 @@ def _items(provider: Provider, model: str, message: Message) -> list[JsonValue]:
             case _:
                 pass
     return items
+
+
+def _call(provider: Provider, part: ToolCallPart) -> dict[str, JsonValue]:
+    call: dict[str, JsonValue] = {
+        "type": "function_call",
+        "call_id": part.id,
+        "name": part.name,
+        "arguments": arguments_text(part),
+    }
+    if provider.tool_group is not None:
+        # A call of a tool in a group is refused without the group's name.
+        call["namespace"] = provider.tool_group
+    return call
 
 
 def _without_loose_reasoning(parts: tuple[Part, ...]) -> tuple[Part, ...]:

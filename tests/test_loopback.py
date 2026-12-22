@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters.broker import loopback as loopback_module
-from lamplighter.adapters.broker.loopback import Loopback
+from lamplighter.adapters import loopback as loopback_module
+from lamplighter.adapters.loopback import Loopback
 from lamplighter.ports import Failure
 
 
@@ -26,7 +26,7 @@ def get(target: str) -> bytes:
 
 
 async def opened(host: str = "127.0.0.1", port: int = 0) -> Loopback:
-    made = await Loopback.opened(host, port)  # type: ignore[arg-type]
+    made = await Loopback.opened(host, port, "/callback", "made up")  # type: ignore[arg-type]
     assert isinstance(made, Loopback), made
     return made
 
@@ -152,7 +152,9 @@ def test_a_fixed_port_in_use_is_unavailable() -> None:
     async def scenario() -> Loopback | Failure:
         taken = await opened()
         try:
-            return await Loopback.opened("127.0.0.1", taken.port)
+            return await Loopback.opened(
+                "127.0.0.1", taken.port, "/callback", "made up"
+            )
         finally:
             await taken.close()
 

@@ -3487,11 +3487,12 @@ class ModelProvider:
     # Null for an account added by its address.
     key_page: str | None = None
 
-    # The page where the owner adds credit. Null where it is not known.
+    # The page where the owner adds credit, or sees how much of a plan is used. Null
+    # where it is not known.
     credit_page: str | None = None
 
-    # Whether the service holds a key for it that it did not refuse. Null where no key
-    # was looked for.
+    # Whether the service holds a key for it that it did not refuse, or a sign-in to it.
+    # Null where none was looked for.
     key_set: bool | None = None
 
     # Its models, newest first. Empty while there is no key for it.
@@ -3786,7 +3787,8 @@ class Secret:
     """One secret the product uses, by name. Never its value."""
 
     # Its name in the Keychain, such as `telegram`. The key of a model provider is under
-    # its name: `anthropic`, `openai` or `openrouter`.
+    # its name, such as `anthropic`. Under `chatgpt` is the sign-in to a ChatGPT plan,
+    # which is no key.
     name: str
 
     # Whether the Keychain has it.
@@ -7639,8 +7641,10 @@ class ModelAssignFromAppReturns:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ModelProvidersParams:
     """The providers of models that an API key can be added for, and the models of
-    each one that has a key. The accounts the owner added at other providers come
-    last. Only an account added by its address is asked for its models."""
+    each one that has a key. The owner's ChatGPT plan, `chatgpt`, comes after them,
+    and is signed in to with no key. The accounts the owner added at other providers
+    come last. Only the plan and an account added by its address are asked for their
+    models."""
 
     # The call takes nothing, or gives nothing, but its common fields.
 
@@ -7648,8 +7652,10 @@ class ModelProvidersParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ModelProvidersReturns:
     """The providers of models that an API key can be added for, and the models of
-    each one that has a key. The accounts the owner added at other providers come
-    last. Only an account added by its address is asked for its models."""
+    each one that has a key. The owner's ChatGPT plan, `chatgpt`, comes after them,
+    and is signed in to with no key. The accounts the owner added at other providers
+    come last. Only the plan and an account added by its address are asked for their
+    models."""
 
     # The providers, in a fixed order.
     providers: tuple[ModelProvider, ...]

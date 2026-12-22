@@ -8,6 +8,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
+from lamplighter.adapters.chatgpt import ChatGptPlan
 from lamplighter.app.accounts import Account, account_of
 from lamplighter.app.config import Config
 from lamplighter.app.model_settings import PROVIDERS
@@ -20,7 +21,9 @@ class ModelKeys:
 
     `addresses` says where each account you added is, by its name. It is
     the one place a key of such an account is sent to, and it changes when
-    you add one or take one out.
+    you add one or take one out. `plan` keeps the sign-in to your ChatGPT
+    plan good, which is held here as a key is, or is None where nothing here
+    may call its models.
     """
 
     def __init__(
@@ -30,6 +33,7 @@ class ModelKeys:
         names = (*PROVIDERS, *addresses)
         self._held = {name: Held(given.get(name)) for name in names}
         self.addresses = dict(addresses)
+        self.plan: ChatGptPlan | None = None
 
     def __getitem__(self, name: str) -> Held[Secret | None]:
         """Give the holder of a provider's key.

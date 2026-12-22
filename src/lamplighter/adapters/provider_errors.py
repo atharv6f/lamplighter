@@ -36,6 +36,23 @@ _KIND_BY_CODE: dict[str, FailureKind] = {
     "invalid_prompt": "invalid_input",
     "bio_policy": "invalid_input",
     "misalignment_policy_violation": "invalid_input",
+    # What OpenAI says of a ChatGPT plan. A limit that is reached is not a
+    # request to slow down: it may take hours or days to be over.
+    "subscription_sharing_usage_limit_exceeded": "out_of_credit",
+    "subscription_sharing_user_not_eligible": "needs_user",
+    "subscription_sharing_invalid_user": "needs_user",
+    "subscription_sharing_usage_unavailable": "unavailable",
+    "subscription_sharing_user_unavailable": "unavailable",
+    "subscription_sharing_unsupported_capability": "invalid_input",
+}
+# A code whose failure needs other words than its kind's.
+_MESSAGE_BY_CODE = {
+    "subscription_sharing_usage_limit_exceeded": (
+        "You've reached the usage limit of your ChatGPT plan."
+    ),
+    "subscription_sharing_user_not_eligible": (
+        "ChatGPT doesn't let Lamplighter use this account's plan."
+    ),
 }
 # What a message says where neither the code nor the status tells. In order:
 # a prompt over the window at OpenRouter, vLLM and DeepSeek, then at Google;
@@ -88,10 +105,11 @@ def failure(
     wait_ms: int | None = None,
 ) -> Failure:
     """Build a Failure of this provider. A model call never changes the world."""
+    words = _MESSAGE_BY_CODE.get(str(detail.get("error_code")))
     return Failure(
         kind=kind,
         effect="none",
-        message=_MESSAGE_BY_KIND[kind].format(provider.label),
+        message=words or _MESSAGE_BY_KIND[kind].format(provider.label),
         source=f"ModelClient/{provider.name}",
         retry_after_ms=wait_ms,
         detail=detail,

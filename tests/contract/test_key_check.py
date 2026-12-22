@@ -3,12 +3,14 @@
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 import httpx
 import pytest
 
 from lamplighter.adapters import FakeKeyCheck
 from lamplighter.adapters.anthropic import AnthropicKeyCheck
+from lamplighter.adapters.chatgpt.saved import as_item
 from lamplighter.adapters.openai_chat import GOOGLE_ADDRESS, ChatAccount
 from lamplighter.adapters.responses import (
     OPENAI,
@@ -17,6 +19,7 @@ from lamplighter.adapters.responses import (
     ResponsesKeyCheck,
 )
 from lamplighter.ports import Failure, KeyCheck, Secret
+from tests.chatgpt.world import World, sign_in
 
 GOOD = "made-up-good-key"
 BAD = "made-up-bad-key"
@@ -29,10 +32,15 @@ PAGES = {
 
 @dataclass(frozen=True)
 class Kind:
-    """How to build one kind of check: at a provider that is there, and one away."""
+    """How to build one kind of check: at a provider that is there, and one away.
+
+    `good` and `bad` are a key it takes and one it refuses.
+    """
 
     there: Callable[[], KeyCheck]
     away: Callable[[], KeyCheck]
+    good: str = GOOD
+    bad: str = BAD
 
 
 def answer(request: httpx.Request) -> httpx.Response:
@@ -77,6 +85,12 @@ def _fake_away() -> KeyCheck:
     return check
 
 
+def _plan_away() -> KeyCheck:
+    world = World(Path("/made-up"), sign_in(0))
+    world.openai.away = True
+    return world.plan()
+
+
 KINDS = {
     "anthropic": Kind(
         lambda: AnthropicKeyCheck(client(answer)),
@@ -87,6 +101,12 @@ KINDS = {
     "google": Kind(
         lambda: ChatAccount("Google", GOOGLE_ADDRESS, client(chat_answer)),
         lambda: ChatAccount("Google", GOOGLE_ADDRESS, client(gone)),
+    ),
+    "chatgpt": Kind(
+        World(Path("/made-up"), sign_in(0)).plan,
+        _plan_away,
+        good=as_item(sign_in(0)).reveal(),
+        bad=as_item(sign_in(9)).reveal(),
     ),
     "fake": Kind(lambda: FakeKeyCheck([GOOD]), _fake_away),
 }
@@ -102,19 +122,19 @@ def checked(check: KeyCheck, key: str) -> Failure | None:
 
 
 def test_a_good_key_is_taken(kind: Kind) -> None:
-    assert checked(kind.there(), GOOD) is None
+    assert checked(kind.there(), kind.good) is None
 
 
 def test_a_bad_key_is_refused_and_not_shown(kind: Kind) -> None:
-    refused = checked(kind.there(), BAD)
+    refused = checked(kind.there(), kind.bad)
     assert refused is not None and refused.kind == "needs_user"
-    assert BAD not in repr(refused)
+    assert kind.bad not in repr(refused)
 
 
 def test_a_provider_that_is_away_says_nothing_of_the_key(kind: Kind) -> None:
-    unknown = checked(kind.away(), GOOD)
+    unknown = checked(kind.away(), kind.good)
     assert unknown is not None and unknown.kind == "unavailable"
-    assert GOOD not in repr(unknown)
+    assert kind.good not in repr(unknown)
 
 
 @pytest.mark.parametrize(

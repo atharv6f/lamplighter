@@ -1,6 +1,6 @@
 """The one-shot listener a browser sign-in sends its answer back to.
 
-It listens on this Mac's loopback only, answers the first `GET /callback`
+It listens on this Mac's loopback only, answers the first `GET` of its path
 with a fixed page and closes, and gives 404 to anything else. Nothing a
 request sends is shown: the caller reads only the answer's parameters.
 """
@@ -13,7 +13,6 @@ from urllib.parse import parse_qsl, urlsplit
 
 from lamplighter.ports import Failure
 
-_SOURCE = "CredentialBroker/oauth"
 # A request line and its headers above this are not a browser's callback.
 _MOST_HEAD_BYTES = 16_384
 _PAGE = b"You can close this tab.\n"
@@ -22,11 +21,12 @@ _HEAD_SECONDS = 10
 
 
 class Loopback:
-    """Listens for one sign-in's answer at `http://<host>:<port>/callback`."""
+    """Listens for one sign-in's answer at `http://<host>:<port><path>`."""
 
-    def __init__(self) -> None:
+    def __init__(self, path: str) -> None:
         """Listen nowhere yet. Use `opened` to make one that listens."""
         self.port = 0
+        self._path = path
         self._servers: list[asyncio.Server] = []
         self._answer: asyncio.Future[list[tuple[str, str]]] = (
             asyncio.get_running_loop().create_future()
@@ -34,16 +34,21 @@ class Loopback:
 
     @classmethod
     async def opened(
-        cls, host: Literal["127.0.0.1", "localhost"], port: int
+        cls,
+        host: Literal["127.0.0.1", "localhost"],
+        port: int,
+        path: str,
+        source: str,
     ) -> "Loopback | Failure":
         """Listen on `host` at `port`, or at a free port when `port` is 0.
 
         `localhost` listens on 127.0.0.1 and ::1 at one port, since a
-        browser may send `localhost` to either.
+        browser may send `localhost` to either. `path` is where the answer
+        comes, and `source` names who asked, for a failure.
         """
         addresses = ["127.0.0.1"] if host == "127.0.0.1" else ["127.0.0.1", "::1"]
         for _ in range(_TRIES_FOR_ONE_PORT):
-            loopback = cls()
+            loopback = cls(path)
             failed = await loopback._listen(addresses, port)
             if failed is None:
                 return loopback
@@ -55,7 +60,7 @@ class Loopback:
             "unavailable",
             "none",
             f"The sign-in could not listen on {host}{where} for its answer.",
-            _SOURCE,
+            source,
         )
 
     async def _listen(self, addresses: list[str], port: int) -> OSError | None:
@@ -96,7 +101,7 @@ class Loopback:
             # A connection that sends nothing must not hold the close.
             async with asyncio.timeout(_HEAD_SECONDS):
                 head = await _head(reader)
-            target = _callback_target(head)
+            target = _callback_target(head, self._path)
             if target is None or self._answer.done():
                 writer.write(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
             else:
@@ -130,13 +135,13 @@ async def _head(reader: asyncio.StreamReader) -> bytes:
     return bytes(head)
 
 
-def _callback_target(head: bytes) -> list[tuple[str, str]] | None:
-    """Give the parameters of a `GET /callback?...` request, or None for any other."""
+def _callback_target(head: bytes, path: str) -> list[tuple[str, str]] | None:
+    """Give the parameters of a `GET` of `path`, or None for any other request."""
     first = head.split(b"\r\n", 1)[0].decode("ascii", errors="replace")
     words = first.split(" ")
     if len(words) != 3 or words[0] != "GET" or not words[2].startswith("HTTP/1."):
         return None
     parts = urlsplit(words[1])
-    if parts.path != "/callback" or parts.scheme or parts.netloc:
+    if parts.path != path or parts.scheme or parts.netloc:
         return None
     return parse_qsl(parts.query, keep_blank_values=True)

@@ -1,5 +1,6 @@
 """The trial instance's secrets: your model keys, and its own bot and ping URL."""
 
+from lamplighter.adapters.chatgpt import APP_ITEM
 from lamplighter.app.accounts import ACCOUNTS_NAME, is_account_name
 from lamplighter.app.config import Instance
 from lamplighter.app.model_settings import PROVIDERS
@@ -33,7 +34,7 @@ class TrialSecrets:
         return self._keeper(name).remove(name)
 
     def _keeper(self, name: str) -> SecretStore:
-        yours = name in (*PROVIDERS, ACCOUNTS_NAME) or is_account_name(name)
+        yours = name in (*PROVIDERS, ACCOUNTS_NAME, APP_ITEM) or is_account_name(name)
         return self._yours if yours else self._own
 
 

@@ -16,7 +16,7 @@ from lamplighter.core import NamedModel, Prices, Route, RouteWhen
 from lamplighter.ports import NAME_PATTERN, ModelProfile, from_plain
 from lamplighter.ports import ServerKind as YourServerKind
 
-type Hosted = Literal["anthropic", "openai", "google", "openrouter"]
+type Hosted = Literal["anthropic", "openai", "google", "openrouter", "chatgpt"]
 type Adapter = Hosted | Literal["ollama", "openai_chat"]
 type CountKind = Literal["llama_cpp", "vllm", "none"]
 type ServerKind = Literal["llama.cpp", "vllm-metal", "mlx-lm"]
@@ -52,7 +52,13 @@ _COMMON = frozenset(
     }
 )
 # The adapters that call a provider off this Mac, each named after it.
-PROVIDERS: tuple[Hosted, ...] = ("anthropic", "openai", "google", "openrouter")
+PROVIDERS: tuple[Hosted, ...] = (
+    "anthropic",
+    "openai",
+    "google",
+    "openrouter",
+    "chatgpt",
+)
 # The field of a model at any other provider, which you added an account at.
 # Its `adapter` is that account's name, and `api` says how it is called.
 API = "api"
@@ -62,6 +68,8 @@ _ONLY_FOR: dict[Adapter, frozenset[str]] = {
     "openai": frozenset({"prices"}),
     "google": frozenset({"prices"}),
     "openrouter": frozenset({"prices"}),
+    # Your plan is paid by the month, so its models have no price.
+    "chatgpt": frozenset(),
     "ollama": frozenset(),
     "openai_chat": frozenset({"weights_sha256", "server", "count", "call_markers"}),
 }
@@ -81,6 +89,7 @@ _OPTIONAL: dict[Adapter, frozenset[str]] = {
     "openai": frozenset(),
     "google": frozenset(),
     "openrouter": frozenset(),
+    "chatgpt": frozenset(),
     "ollama": frozenset(),
     "openai_chat": frozenset({"thinking_cap"}),
 }
@@ -98,6 +107,7 @@ _MOST_HINTS: dict[Adapter, int] = {
     "openai": 0,
     "google": 0,
     "openrouter": 0,
+    "chatgpt": 0,
     "ollama": 0,
     "openai_chat": 0,
 }

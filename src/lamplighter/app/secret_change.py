@@ -10,6 +10,7 @@ from typing import BinaryIO, TextIO
 
 from lamplighter.adapters.git_remote import GIT_TOKEN_NAME
 from lamplighter.adapters.heartbeat_ping import PING_NAME, has_ping_form
+from lamplighter.adapters.responses import CHATGPT
 from lamplighter.adapters.telegram import has_token_form
 from lamplighter.app.accounts import (
     Account,
@@ -29,6 +30,9 @@ from lamplighter.ports import Failure, Secret, SecretStore
 # The secrets the product uses, by their names in the Keychain, beside the
 # key of each account you add.
 SECRET_NAMES = (*PROVIDERS, TOKEN_NAME, PING_NAME, GIT_TOKEN_NAME)
+# Those you put and remove here. The sign-in to your ChatGPT plan is no text
+# you have: `lamplighter chatgpt` makes it and ends it.
+PUT_NAMES = tuple(name for name in SECRET_NAMES if name != CHATGPT.name)
 # Far past any key, token or URL these hold, so a value piped by mistake,
 # such as a whole file, is refused before it reaches the Keychain.
 MOST_BYTES = 4096
@@ -41,7 +45,7 @@ _SHORTEST_KEY = 6
 # A name that is not one of these is not shown back: a person who
 # pasted the value where the name goes would see it printed and logged.
 _BAD_NAME = (
-    f"That name is not one of the secrets: {', '.join(SECRET_NAMES)}, or a provider's."
+    f"That name is not one of the secrets: {', '.join(PUT_NAMES)}, or a provider's."
 )
 # The form each secret must have, where the product checks one before use.
 SECRET_FORMS: dict[str, Callable[[Secret], bool]] = {
@@ -99,7 +103,7 @@ def put_secret(
 
     One line break at the end, as a pipe or `echo` adds, is not part of it.
     """
-    if name in SECRET_NAMES:
+    if name in PUT_NAMES:
         return _put(name, given, secrets, out, err, None)
     account = _account(name, secrets)
     if account is None:
@@ -156,7 +160,7 @@ def remove_secret(name: str, secrets: SecretStore, out: TextIO, err: TextIO) -> 
 
     A name with no value is not a failure: the secret is gone either way.
     """
-    if name not in SECRET_NAMES and not is_account_name(name):
+    if name not in PUT_NAMES and not is_account_name(name):
         return _refused(out, err, "bad_name", _BAD_NAME)
     removed = secrets.remove(name)
     if removed is None and is_account_name(name):

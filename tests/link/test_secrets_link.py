@@ -49,6 +49,7 @@ from lamplighter.ports.owner_records import (
 )
 from lamplighter.ports.owner_records import Secret as SecretRecord
 from tests.account_kit import MadeUpAccount, no_checks
+from tests.chatgpt.world import World, sign_in
 from tests.fake_clock import FakeClock
 from tests.link.memory_link import acts_in, memory_bench, runner_on
 from tests.link.no_operations import NoOperations
@@ -228,6 +229,22 @@ def test_a_key_whose_provider_is_away_is_held_and_not_judged(tmp_path: Path) -> 
     assert shelf.keys["openai"].get() is not None
 
 
+def test_the_sign_in_to_a_plan_is_renewed_checked_and_held(tmp_path: Path) -> None:
+    # Its access token had no room in the Keychain, so the check renews it.
+    old = dataclasses.replace(sign_in(0), access=None)
+    world = World(tmp_path, old)
+    shelf = Shelf(tmp_path, {})
+    shelf.keychain.saved |= world.store.saved
+    world.store = shelf.keychain
+    world.held = shelf.keys["chatgpt"]
+    shelf.checks["chatgpt"] = world.plan()
+    took = shelf.took("chatgpt")
+    assert isinstance(took, SecretTookReturns) and took.secret.works is True
+    held = shelf.keys["chatgpt"].get()
+    assert held is not None and held.reveal() == world.saved()
+    assert world.openai.live == {"made-up-refresh-1"}
+
+
 def test_a_key_replaced_while_it_was_checked_is_checked_and_used_instead(
     tmp_path: Path,
 ) -> None:
@@ -404,6 +421,7 @@ def test_the_wire_asks_the_keychain_for_each_secret_it_does_not_hold(
         "openai": False,
         "google": False,
         "openrouter": False,
+        "chatgpt": False,
         "deepseek": True,
         "telegram": True,
         "heartbeat": False,

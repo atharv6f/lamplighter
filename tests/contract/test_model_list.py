@@ -3,13 +3,16 @@
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 import httpx
 import pytest
 
 from lamplighter.adapters import FakeModelList
+from lamplighter.adapters.chatgpt.saved import as_item
 from lamplighter.adapters.openai_chat import ChatAccount
 from lamplighter.ports import Failure, ModelList, OfferedModel, Secret
+from tests.chatgpt.world import World, sign_in
 
 GOOD = "made-up-good-key"
 BAD = "made-up-bad-key"
@@ -24,10 +27,17 @@ WIRE = [
 
 @dataclass(frozen=True)
 class Kind:
-    """How to build one kind of list: at an account that is there, and one away."""
+    """How to build one kind of list: at an account that is there, and one away.
+
+    `good` and `bad` are a key it takes and one it refuses, and `models` is
+    what the good one gets.
+    """
 
     there: Callable[[], ModelList]
     away: Callable[[], ModelList]
+    good: str = GOOD
+    bad: str = BAD
+    models: tuple[OfferedModel, ...] = MODELS
 
 
 def account(answers: Callable[[httpx.Request], httpx.Response]) -> ChatAccount:
@@ -55,8 +65,24 @@ def _fake_away() -> ModelList:
     return listed
 
 
+def _plan_away() -> ModelList:
+    world = World(Path("/made-up"), sign_in(0))
+    world.openai.away = True
+    return world.plan()
+
+
 KINDS = {
     "chat completions": Kind(lambda: account(answer), lambda: account(gone)),
+    "chatgpt": Kind(
+        World(Path("/made-up"), sign_in(0)).plan,
+        _plan_away,
+        good=as_item(sign_in(0)).reveal(),
+        bad=as_item(sign_in(9)).reveal(),
+        models=(
+            OfferedModel("made-up-large", None, "Made-up Large"),
+            OfferedModel("made-up-small", None),
+        ),
+    ),
     "fake": Kind(lambda: FakeModelList(GOOD, MODELS), _fake_away),
 }
 
@@ -71,19 +97,19 @@ def offered(listed: ModelList, key: str) -> tuple[OfferedModel, ...] | Failure:
 
 
 def test_a_good_key_gets_each_model_once_in_order(kind: Kind) -> None:
-    assert offered(kind.there(), GOOD) == MODELS
+    assert offered(kind.there(), kind.good) == kind.models
 
 
 def test_a_bad_key_is_refused_and_not_shown(kind: Kind) -> None:
-    refused = offered(kind.there(), BAD)
+    refused = offered(kind.there(), kind.bad)
     assert isinstance(refused, Failure) and refused.kind == "needs_user"
-    assert BAD not in repr(refused)
+    assert kind.bad not in repr(refused)
 
 
 def test_an_account_that_is_away_gives_no_list(kind: Kind) -> None:
-    unknown = offered(kind.away(), GOOD)
+    unknown = offered(kind.away(), kind.good)
     assert isinstance(unknown, Failure) and unknown.kind == "unavailable"
-    assert GOOD not in repr(unknown)
+    assert kind.good not in repr(unknown)
 
 
 @pytest.mark.parametrize(

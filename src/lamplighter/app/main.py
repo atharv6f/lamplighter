@@ -86,6 +86,13 @@ from lamplighter.adapters.builtin_tools import (
     open_work_folder,
     system_web,
 )
+from lamplighter.adapters.chatgpt import (
+    ChatGptPlan,
+    PlanModel,
+    PlanParts,
+    PlanSignInParts,
+    tokens_in,
+)
 from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.git_remote import GitRemote
@@ -146,6 +153,7 @@ from lamplighter.adapters.redacting import (
     scrubbing_excepthook,
 )
 from lamplighter.adapters.responses import (
+    CHATGPT,
     OPENAI,
     OPENROUTER,
     ResponsesKeyCheck,
@@ -226,6 +234,11 @@ from lamplighter.app.chat import (
     Tooling,
     chat,
     run_spec,
+)
+from lamplighter.app.chatgpt_command import (
+    PlanCommandParts,
+    plan_sign_in,
+    plan_sign_out,
 )
 from lamplighter.app.check_parts import CHECKS_FOLDER, CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
@@ -382,7 +395,7 @@ from lamplighter.app.screen_python import run_python
 from lamplighter.app.screen_survey import SurveyParts
 from lamplighter.app.screen_sweep import SweptStore, sweep_datasets
 from lamplighter.app.screen_test import ScreenTestParts
-from lamplighter.app.secret_change import SECRET_NAMES, change_secret
+from lamplighter.app.secret_change import PUT_NAMES, SECRET_NAMES, change_secret
 from lamplighter.app.secrets import (
     ENV_KEY,
     KEY_IN_SHELL,
@@ -509,6 +522,16 @@ STORE_TIMEOUT_S = 5.0
 # other wall closes to reads, as it closes all of `/Users`, and in which no
 # other user may rename or remove what is yours.
 TESTS_SCRATCHES = "/Users/Shared"
+# The commands that may read the Keychain.
+_KEYED = (
+    "secrets",
+    "memory",
+    "telegram",
+    "service",
+    "connectors",
+    "browser",
+    "chatgpt",
+)
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _UNINSTALL = "stop the agents and remove them"
 _RESTART = "kill the service and start it again"
@@ -664,6 +687,11 @@ def _hosted_model(
     for provider in (OPENAI, OPENROUTER):
         if name == provider.name:
             return ResponsesModel(provider, profile, key, http, clock)
+    if name == CHATGPT.name:
+        plan = keys.plan
+        token = (lambda: None) if plan is None else plan.access
+        inner = ResponsesModel(CHATGPT, profile, token, http, clock)
+        return PlanModel(inner, plan)
     if name == ANTHROPIC:
         return AnthropicModel(profile, key, http, clock)
     if name == GOOGLE.name:
@@ -687,11 +715,15 @@ def hosted_clients(clock: Clock) -> HostedClients:
     )
 
 
-def key_checks() -> KeyChecks:
-    """Build what asks each model provider whether it takes a key."""
+def key_checks(plan: ChatGptPlan | None) -> KeyChecks:
+    """Build what asks each model provider whether it takes a key.
+
+    Your ChatGPT plan is asked with the sign-in that `plan` keeps good.
+    """
     http = httpx.AsyncClient(trust_env=False)
     return KeyChecks(
         {
+            **({} if plan is None else {CHATGPT.name: plan}),
             ANTHROPIC: AnthropicKeyCheck(http),
             OPENAI.name: ResponsesKeyCheck(OPENAI, http),
             GOOGLE.name: ChatAccount(GOOGLE.label, GOOGLE_ADDRESS, http),
@@ -822,8 +854,7 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     if args.command in _NO_KEY_NO_STORE:
         return _NO_KEY_NO_STORE[args.command](args)
     config = load_config(args.config)
-    keyed = ("secrets", "memory", "telegram", "service", "connectors", "browser")
-    if args.command in keyed:
+    if args.command in _KEYED:
         return _keyed(args, config, secrets, key_in_shell)
     done = _without_store(args, config)
     if done is not None:
@@ -954,7 +985,7 @@ def _parser() -> argparse.ArgumentParser:
     putting = reads.add_parser(
         "put", help="save one secret from standard input, for the app"
     )
-    known = f"one of {', '.join(SECRET_NAMES)}, or a provider's name"
+    known = f"one of {', '.join(PUT_NAMES)}, or a provider's name"
     putting.add_argument("name", help=known)
     placing = reads.add_parser(
         "put-at", help="save the key of the account at an address, for the app"
@@ -1020,6 +1051,9 @@ def _parser() -> argparse.ArgumentParser:
     add_audit_parts(commands.add_parser("audit", help="label runs that passed"))
     add_undo_parts(commands.add_parser("undo", help="put back what a run changed"))
     _add_models_parts(commands.add_parser("models", help="list the models, and more"))
+    _add_chatgpt_parts(
+        commands.add_parser("chatgpt", help="use the models of your ChatGPT plan")
+    )
     _add_connectors_parts(
         commands.add_parser("connectors", help="review, sign in to and check servers")
     )
@@ -1030,6 +1064,12 @@ def _parser() -> argparse.ArgumentParser:
         commands.add_parser("browser", help="pull, list and sign in to the sites")
     )
     return parser
+
+
+def _add_chatgpt_parts(chatgpt: argparse.ArgumentParser) -> None:
+    actions = chatgpt.add_subparsers(dest="action", required=True)
+    actions.add_parser("sign-in", help="sign in to use your ChatGPT plan")
+    actions.add_parser("sign-out", help="end that sign-in")
 
 
 def _add_browser_parts(browser: argparse.ArgumentParser) -> None:
@@ -1086,6 +1126,24 @@ def _add_models_parts(models: argparse.ArgumentParser) -> None:
     fetched.add_argument(
         "name", nargs="?", help="the model; left out, the one that runs on this Mac"
     )
+
+
+async def _chatgpt(action: str, secrets: SecretStore) -> int:
+    redaction = guarded()
+    plan = chatgpt_plan(held_keys(), secrets, redaction.add)
+    to_log = functools.partial(print, file=sys.stderr)
+    async with httpx.AsyncClient(trust_env=False, follow_redirects=False) as http:
+        browser = PlanSignInParts(
+            http=http,
+            entropy=os.urandom,
+            clock=SystemClock(),
+            say=to_log,
+            open_url=open_in_browser,
+            keep_app=plan.keep_app,
+        )
+        parts = PlanCommandParts(plan, browser, sys.stdout, to_log)
+        run = plan_sign_in if action == "sign-in" else plan_sign_out
+        return await run(parts)
 
 
 async def _connectors(
@@ -1347,7 +1405,7 @@ def _chat(
     if isinstance(keys, Failure):
         return _failed(keys)
     _notices(config, key_in_shell)
-    redaction = guarded(*_values(keys))
+    redaction = guarded_keys(keys, secrets)
     clock = SystemClock()
     connectors = ProcessConnectors(secrets, redaction.add)
     # Every config's tools work in the place's one folder, through one handle.
@@ -1563,7 +1621,7 @@ def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
         keys = _keys(config, bench.secrets)
         if isinstance(keys, Failure):
             return keys
-        guarded(*_values(keys))
+        guarded_keys(keys, bench.secrets)
         return models_with_keys(config, keys, clock)
 
     async def read_log(session_id: str) -> Sequence[Event] | Failure:
@@ -1672,7 +1730,7 @@ def _service(
     # Before any file is made, the log's among them.
     os.umask(0o077)
     # From here on, every log line and traceback is scrubbed of all of them.
-    redaction = guarded(*_values(keys), token, ping_url)
+    redaction = guarded_keys(keys, secrets, token, ping_url)
     unlogged = log_to_file(Path.home() / log_folder(config.service.instance), redaction)
     if unlogged is not None:
         print(unlogged, file=sys.stderr)
@@ -1728,7 +1786,7 @@ def link_wired(
             _self_test_place(),
             book,
             check_running(config, clock, SystemIds()),
-            key_checks(),
+            key_checks(parts.held.keys.plan),
             hosted_clients(clock),
             _app_models(hub),
             *(() if hub is None else (hub,)),
@@ -2111,6 +2169,8 @@ def _keyed(
     if args.command == "connectors":
         # No key is read: the connectors' own sign-ins are their secrets.
         return asyncio.run(_connectors(args, config, store))
+    if args.command == "chatgpt":
+        return asyncio.run(_chatgpt(args.action, store))
     if args.command == "browser":
         # No key is read either: a site's sign-in is the browser's secret.
         return _browser(args, config, store)
@@ -2147,7 +2207,7 @@ def _memory(
         return _failed(keys)
     _notices(config, key_in_shell)
     if args.action == "probe":
-        return _probe(args, config, keys)
+        return _probe(args, config, keys, secrets)
     # As a store command, a memory command never makes a store, so a
     # mistyped path cannot leave a new empty one behind.
     folder = Path(config.store.dir)
@@ -2155,7 +2215,7 @@ def _memory(
         print(f"There is no store at {folder}.", file=sys.stderr)
         return 1
     ask = _terminal_question if sys.stdin.isatty() else None
-    parts = memory_parts(config, guarded(*_values(keys)), SystemClock(), ask)
+    parts = memory_parts(config, guarded_keys(keys, secrets), SystemClock(), ask)
     return asyncio.run(run_memory(args, parts))
 
 
@@ -2198,7 +2258,9 @@ def memory_parts(
     )
 
 
-def _probe(args: argparse.Namespace, config: Config, keys: ModelKeys) -> int:
+def _probe(
+    args: argparse.Namespace, config: Config, keys: ModelKeys, secrets: SecretStore
+) -> int:
     probe_set = load_probe_set(args.set)
     if isinstance(probe_set, Failure):
         print(probe_set.message, file=sys.stderr)
@@ -2219,7 +2281,7 @@ def _probe(args: argparse.Namespace, config: Config, keys: ModelKeys) -> int:
         )
         clock = SystemClock()
         models = functools.partial(models_with_keys, keys=keys, clock=clock)
-        parts = probe_parts(models, guarded(*_values(keys)), clock)
+        parts = probe_parts(models, guarded_keys(keys, secrets), clock)
         return asyncio.run(run_probes(parts, request))
     finally:
         shutil.rmtree(folder)
@@ -2320,14 +2382,52 @@ def _every_key(secrets: SecretStore) -> ModelKeys:
     return held_keys(*[_read(secrets, name) for name in names], addresses=accounts)
 
 
-def _values(keys: ModelKeys) -> list[Secret | None]:
-    return [held.get() for _, held in keys.items()]
+def guarded_keys(
+    keys: ModelKeys, secrets: SecretStore, *others: Secret | None
+) -> Redaction:
+    """Build the scrub of the keys and `others`, and what keeps your plan's tokens good.
+
+    A new token is told to the scrub the moment there is one.
+    """
+    held = [each.get() for _, each in keys.items()]
+    redaction = guarded(*_with_tokens(held), *others)
+    keys.plan = chatgpt_plan(keys, secrets, redaction.add)
+    return redaction
+
+
+def _with_tokens(secrets: Sequence[Secret | None]) -> list[Secret]:
+    # The sign-in to your ChatGPT plan is one item that holds two tokens.
+    there = [secret for secret in secrets if secret is not None]
+    inside = [
+        token for one in there if one.name == CHATGPT.name for token in tokens_in(one)
+    ]
+    return [*there, *inside]
+
+
+def chatgpt_plan(
+    keys: ModelKeys, secrets: SecretStore, on_new_secret: Callable[[Secret], None]
+) -> ChatGptPlan:
+    """Build what keeps the sign-in to your ChatGPT plan good, held as a key is."""
+    held = keys[CHATGPT.name]
+    return ChatGptPlan(
+        PlanParts(
+            held=held.get,
+            hold=held.put,
+            store=secrets,
+            http=httpx.AsyncClient(trust_env=False),
+            clock=SystemClock(),
+            # One for every instance, since they all use the one sign-in.
+            lock_folder=str(Path.home() / ".lamplighter" / "chatgpt"),
+            on_new_secret=on_new_secret,
+            entropy=os.urandom,
+        )
+    )
 
 
 def _guarded_all(secrets: SecretStore) -> Redaction:
     # The scrub of every secret the Keychain has, used by this command or not.
     names = (*SECRET_NAMES, *read_accounts(secrets))
-    return guarded(*[_read(secrets, name) for name in names])
+    return guarded(*_with_tokens([_read(secrets, name) for name in names]))
 
 
 def _notices(config: Config, key_in_shell: bool) -> None:

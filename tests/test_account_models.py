@@ -4,12 +4,13 @@ import asyncio
 import dataclasses
 import random
 from collections.abc import AsyncGenerator, Sequence
+from pathlib import Path
 
 import pytest
 
 from lamplighter.adapters import ScriptedModel
 from lamplighter.adapters.scripted_model import ScriptedBreak, ScriptedReply
-from lamplighter.app.account_models import AccountModels, HostedClients
+from lamplighter.app.account_models import PLAN, AccountModels, HostedClients
 from lamplighter.app.accounts import Account
 from lamplighter.app.model_catalog import CatalogModel, model_catalog
 from lamplighter.app.model_keys import KeyChecks, ModelKeys, held_keys
@@ -25,6 +26,7 @@ from lamplighter.ports import (
     ToolCallPart,
 )
 from tests.account_kit import MadeUpAccount, no_client
+from tests.chatgpt.world import World, sign_in
 
 KEY = "made-up-key-0001"
 OWN = Account(
@@ -53,7 +55,7 @@ class Desk:
 def test_an_account_is_listed_with_its_key_held_or_not() -> None:
     desk = Desk()
     desk.keys.addresses[DEEPSEEK.name] = DEEPSEEK.address
-    assert desk.found.accounts() == [OWN, DEEPSEEK]
+    assert desk.found.accounts() == [PLAN, OWN, DEEPSEEK]
 
 
 def test_a_provider_on_the_list_is_not_asked_for_its_models() -> None:
@@ -79,6 +81,27 @@ def test_a_model_the_list_knows_gets_its_name_and_numbers_but_no_price() -> None
     assert (model.window, model.max_output) == (known.window, known.max_output)
     # What the account asks for it may be another price.
     assert model.prices is None
+
+
+def test_a_model_nobody_knows_is_called_what_its_account_calls_it() -> None:
+    desk = Desk([OfferedModel("made-up-9", None, "Made-up Nine")])
+    assert [model.label for model in desk.models()] == ["Made-up Nine"]
+
+
+def test_your_plan_is_asked_for_its_models_once_you_are_signed_in(
+    tmp_path: Path,
+) -> None:
+    world = World(tmp_path, sign_in(0))
+    desk = Desk()
+    desk.keys.plan = world.plan()
+    assert asyncio.run(desk.found.models(PLAN)) == ()
+    desk.keys[PLAN.name].put(world.held.get())
+    models = asyncio.run(desk.found.models(PLAN))
+    assert [(model.id, model.label, model.prices) for model in models] == [
+        ("made-up-large", "Made-up Large", None),
+        ("made-up-small", "made-up-small", None),
+    ]
+    assert desk.account.asked == 0
 
 
 def test_a_name_that_moves_to_a_newer_model_is_left_out() -> None:

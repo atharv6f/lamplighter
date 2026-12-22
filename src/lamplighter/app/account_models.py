@@ -4,13 +4,17 @@ The models of a provider on the list come from the list. An account added by
 its address is asked for its models, and says little more than their names.
 So before one of those is used it is given one small job with a tool, which
 every chat here needs.
+
+Your ChatGPT plan is asked for its models too, since they are not the same for
+every plan.
 """
 
 import asyncio
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from lamplighter.app.accounts import Account
+from lamplighter.adapters.responses import CHATGPT
+from lamplighter.app.accounts import Account, is_by_address
 from lamplighter.app.config_record import MOVING_ALIAS
 from lamplighter.app.model_catalog import CatalogModel, hosted_entry, model_catalog
 from lamplighter.app.model_keys import KeyChecks, ModelKeys
@@ -22,6 +26,7 @@ from lamplighter.ports import (
     Failure,
     Message,
     ModelClient,
+    ModelList,
     ModelProfile,
     ModelRequest,
     OfferedModel,
@@ -31,6 +36,9 @@ from lamplighter.ports import (
     ToolSpec,
 )
 
+# Your ChatGPT plan among the accounts. Nothing is sent to it by this address:
+# its own client knows where it is.
+PLAN = Account(CHATGPT.name, CHATGPT.label, CHATGPT.base_url)
 # The models page waits for this, so an account that is away is given up soon.
 _WAIT_S = 3.0
 # What a model is taken to have when nothing says. Too small only makes a
@@ -82,13 +90,14 @@ class AccountModels:
         self._said: dict[Account, tuple[Secret, tuple[CatalogModel, ...]]] = {}
 
     def accounts(self) -> list[Account]:
-        """Give the accounts you added, each with a key held for it or not.
+        """Give your ChatGPT plan, then the accounts you added.
 
-        A key its provider refused is not held, and the account stays listed
-        so you can put another.
+        Each is given with a key held for it or not. A key its provider
+        refused is not held, and the account stays listed so you can put
+        another.
         """
         found = [self._keys.account(name) for name in list(self._keys.addresses)]
-        return [account for account in found if account is not None]
+        return [PLAN, *[account for account in found if account is not None]]
 
     async def models(self, account: Account) -> tuple[CatalogModel, ...]:
         """Give the models the account offers, or none while it does not say."""
@@ -103,7 +112,7 @@ class AccountModels:
             return said[1]
         try:
             async with asyncio.timeout(_WAIT_S):
-                offered = await self._checks.at_account(account).offered(key)
+                offered = await self._listing(account).offered(key)
         except TimeoutError:
             return ()
         if isinstance(offered, Failure):
@@ -112,12 +121,19 @@ class AccountModels:
         self._said[account] = (key, models)
         return models
 
+    def _listing(self, account: Account) -> ModelList:
+        if account != PLAN:
+            return self._checks.at_account(account)
+        assert self._keys.plan is not None, "a sign-in is held only with its plan"
+        return self._keys.plan
+
     async def tried(self, account: Account, model: CatalogModel) -> str | None:
         """Say why a chat could not use the model, or None when it could.
 
         A model of the list is not tried: the list says that it uses tools.
+        Nor is one of your ChatGPT plan: all of OpenAI's do.
         """
-        if account.name in other_providers():
+        if not is_by_address(account.name):
             return None
         [entry] = read_models([hosted_entry(account.name, model, "tried")])
         client = self._clients.client(entry.profile, self._keys)
@@ -150,7 +166,7 @@ def _model(offered: OfferedModel, known: CatalogModel | None) -> CatalogModel:
     most = known.max_output if known else _MOST_OUTPUT
     return CatalogModel(
         id=offered.id,
-        label=known.label if known else offered.id,
+        label=known.label if known else offered.label or offered.id,
         window=window,
         max_output=min(most, max(1, window // 2)),
         prices=None,

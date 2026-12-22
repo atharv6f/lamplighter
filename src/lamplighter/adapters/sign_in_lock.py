@@ -1,6 +1,6 @@
-"""The lock that lets one process at a time write a server's sign-in.
+"""The lock that lets one process at a time write a service's sign-in.
 
-Every write of a server's item, a refresh, a sign-in or a sign-out, holds
+Every write of a sign-in, a refresh, a new one or a sign-out, holds
 it, across every process of the harness on this Mac. It is an `flock` on
 an empty file, which the OS drops when its process dies, so a kill never
 leaves it held.
@@ -12,16 +12,18 @@ from pathlib import Path
 
 from lamplighter.ports import Clock, Failure
 
-_SOURCE = "CredentialBroker/oauth"
 _TRY_EVERY_SECONDS = 0.1
 _MOST_SECONDS = 30
 
 
-async def take_file_lock(folder: str, server: str, clock: Clock) -> int | Failure:
+async def take_file_lock(
+    folder: str, server: str, clock: Clock, source: str
+) -> int | Failure:
     """Hold `<folder>/<server>.lock`, and give the file to `release_file_lock` after.
 
     It tries without blocking every 100 ms, so the loop never waits on
-    the lock, and gives up after 30 seconds.
+    the lock, and gives up after 30 seconds. `source` names who asked, for a
+    failure.
     """
     try:
         os.makedirs(folder, mode=0o700, exist_ok=True)
@@ -31,7 +33,7 @@ async def take_file_lock(folder: str, server: str, clock: Clock) -> int | Failur
             "unavailable",
             "none",
             f"The lock of {server}'s sign-in could not be opened: {error.strerror}.",
-            _SOURCE,
+            source,
         )
     started = clock.monotonic()
     while True:
@@ -45,7 +47,7 @@ async def take_file_lock(folder: str, server: str, clock: Clock) -> int | Failur
                     "unavailable",
                     "none",
                     f"Another Lamplighter process is signing in to {server}.",
-                    _SOURCE,
+                    source,
                 )
         try:
             await clock.sleep(_TRY_EVERY_SECONDS)

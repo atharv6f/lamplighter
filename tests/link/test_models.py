@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
-from lamplighter.app.account_models import HostedClients
+from lamplighter.app.account_models import PLAN, HostedClients
 from lamplighter.app.link import LinkContext, OwnParts, WireSources
 from lamplighter.app.link.act_runner import Plan, Unchanged, Written
 from lamplighter.app.link.models import (
@@ -143,7 +143,7 @@ def test_the_service_says_which_providers_it_holds_a_key_for(tmp_path: Path) -> 
     parts = wire_models(sources)
     names = [name for name, _ in keys.items()]
     assert [name for name in names if parts.has_key(name)] == ["openai"]
-    assert parts.accounts is not None and parts.accounts.accounts() == []
+    assert parts.accounts is not None and parts.accounts.accounts() == [PLAN]
     assert parts.not_fetched() == {"local"}
 
 

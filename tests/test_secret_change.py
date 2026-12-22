@@ -9,7 +9,7 @@ import pytest
 from lamplighter.adapters import FakeSecrets
 from lamplighter.app.accounts import ACCOUNTS_NAME, read_accounts
 from lamplighter.app.main import main
-from lamplighter.app.secret_change import MOST_BYTES, SECRET_NAMES, change_secret
+from lamplighter.app.secret_change import MOST_BYTES, PUT_NAMES, change_secret
 from lamplighter.ports import Failure, Secret, SecretStore
 from tests.made_up_keychain import MadeUpKeychain
 
@@ -85,13 +85,22 @@ def test_a_put_takes_the_place_of_the_value_there() -> None:
 
 def test_each_of_the_names_is_taken() -> None:
     providers = ("anthropic", "openai", "google", "openrouter")
-    assert (*providers, "telegram", "heartbeat", "github_git") == SECRET_NAMES
+    names = (*providers, "telegram", "heartbeat", "github_git")
+    assert names == PUT_NAMES
     values = {"anthropic": KEY, "telegram": TOKEN, "heartbeat": PING}
     store = FakeSecrets({})
-    for name in SECRET_NAMES:
+    for name in PUT_NAMES:
         given = values.get(name, "made-up-git-token-9f8e7d6c")
         assert run("put", name, given.encode(), store)[0] == 0
-    assert sorted(store.saved) == sorted(SECRET_NAMES)
+    assert sorted(store.saved) == sorted(PUT_NAMES)
+
+
+@pytest.mark.parametrize("action", ["put", "remove"])
+def test_the_sign_in_to_a_chatgpt_plan_is_not_changed_here(action: str) -> None:
+    store = FakeSecrets({"chatgpt": "made-up-sign-in"})
+    code, line, _ = run(action, "chatgpt", KEY.encode(), store)
+    assert (code, line["reason"]) == (1, "bad_name")
+    assert revealed(store, "chatgpt") == "made-up-sign-in"
 
 
 def test_a_name_that_is_not_a_secret_is_refused_and_nothing_saved() -> None:

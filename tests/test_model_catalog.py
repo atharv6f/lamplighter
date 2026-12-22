@@ -33,7 +33,9 @@ def row_of(*models: dict[str, Any]) -> Any:
 
 def test_every_provider_with_an_adapter_has_its_models() -> None:
     catalog = model_catalog()
-    assert [provider.name for provider in catalog] == list(PROVIDERS)
+    # A ChatGPT plan says itself which models it may use.
+    asked = [name for name in PROVIDERS if name != "chatgpt"]
+    assert [provider.name for provider in catalog] == asked
     assert all(provider.models for provider in catalog)
 
 

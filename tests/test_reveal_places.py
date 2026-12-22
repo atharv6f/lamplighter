@@ -11,7 +11,9 @@ SOURCE = Path(__file__).parents[1] / "src" / "lamplighter"
 # its token in a variable, the Keychain adapter writes a value to
 # `security` and compares what it reads back, the broker's item is
 # encoded with each secret's fingerprint, a refresh sends its refresh
-# token and client secret in the request's body, and the browser reads a
+# token and client secret in the request's body, the sign-in to a ChatGPT
+# plan is written as one item, taken apart, renewed and sent in the same
+# ways, and the browser reads a
 # site's sign-in from its pieces, and the git remote writes its token
 # into the pipe its credential helper reads. The link compares a key it
 # just checked with the one in the Keychain by then. The accounts are read
@@ -24,6 +26,9 @@ REVEALS = {
     "adapters/browser/sign_ins.py",
     "adapters/broker/item.py",
     "adapters/broker/token_requests.py",
+    "adapters/chatgpt/plan.py",
+    "adapters/chatgpt/saved.py",
+    "adapters/chatgpt/tokens.py",
     "adapters/fake_key_check.py",
     "adapters/fake_model_list.py",
     "adapters/git_remote/remote.py",

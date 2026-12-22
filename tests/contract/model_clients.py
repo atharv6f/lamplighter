@@ -21,8 +21,9 @@ from lamplighter.adapters import (
     ScriptedReply,
 )
 from lamplighter.adapters.anthropic.request import front_of
+from lamplighter.adapters.chatgpt import PlanModel
 from lamplighter.adapters.openai_chat import GOOGLE, FileModel
-from lamplighter.adapters.responses import OPENAI, OPENROUTER, Provider
+from lamplighter.adapters.responses import CHATGPT, OPENAI, OPENROUTER, Provider
 from lamplighter.ports import (
     Failure,
     Message,
@@ -36,6 +37,7 @@ from lamplighter.ports import (
 from tests.anthropic.fake_server import FakeServer, client_for, counted, refusal, reply
 from tests.anthropic.wire_text import MODEL, stream_body
 from tests.anthropic.wire_text import own_reasoning as anthropic_reasoning
+from tests.chatgpt.world import World, sign_in
 from tests.fake_clock import FakeClock
 from tests.model_samples import PROFILE, REASONING, TOOL
 from tests.ollama import fake_server as ollama
@@ -175,6 +177,12 @@ def at_provider(provider: Provider) -> Callable[[Sequence[Turn]], ModelClient]:
     return lambda turns: responses.client_for(responses.playing(turns), provider)
 
 
+def with_a_plan(turns: Sequence[Turn]) -> ModelClient:
+    """Give the client of a ChatGPT plan whose sign-in is good."""
+    plan = World(Path("/made-up"), sign_in(0)).plan()
+    return PlanModel(responses.client_for(responses.playing(turns), CHATGPT), plan)
+
+
 KINDS = {
     "scripted": ClientKind(make=scripted, reasoning=REASONING),
     # The Anthropic client stamps its reasoning with the fingerprint of the
@@ -208,5 +216,8 @@ KINDS = {
         make=at_provider(OPENROUTER),
         reasoning=responses_reasoning(OPENROUTER),
         counts=False,
+    ),
+    "chatgpt": ClientKind(
+        make=with_a_plan, reasoning=responses_reasoning(CHATGPT), counts=False
     ),
 }

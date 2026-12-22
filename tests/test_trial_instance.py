@@ -492,7 +492,14 @@ def test_the_trial_reads_your_key_and_its_own_bot_and_ping() -> None:
 
 def test_the_trial_reads_every_model_key_from_yours() -> None:
     # The last is where the accounts you added are.
-    names = ("openai", "deepseek", "at_models_example_com", "model_accounts")
+    names = (
+        "openai",
+        "deepseek",
+        "at_models_example_com",
+        "chatgpt",
+        "chatgpt_app",
+        "model_accounts",
+    )
     yours = _Store({name: Secret(name, "made-up") for name in names})
     secrets = TrialSecrets(yours, _Store({}))
     for name in names:
