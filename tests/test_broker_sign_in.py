@@ -579,7 +579,7 @@ def test_a_sign_in_with_a_box_left_unticked_is_refused(between: str) -> None:
     got = run.run()
     assert isinstance(got, Failure) and got.kind == "needs_user"
     assert got.message == (
-        "Some of the boxes weren't ticked, and notes needs them all. Sign in"
+        "Some of the boxes weren't ticked, and all of them are needed. Sign in"
         " again and tick every box."
     )
 

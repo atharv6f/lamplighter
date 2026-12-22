@@ -3205,8 +3205,8 @@ class SetUpStep:
     # What the step is, in a few words.
     title: str
 
-    # How it is done, in plain words.
-    say: str
+    # How it is done, in plain words. Left out when the title says it all.
+    say: str | None = None
 
     # The web page to do it on, filled in where the service allows it.
     page: str | None = None
@@ -3222,9 +3222,6 @@ class OfferedConnector:
 
     # What the owner calls it, such as Google Calendar.
     title: str
-
-    # What a chat can do with it, in one line.
-    about: str
 
     # Whether its connector is there already.
     added: bool

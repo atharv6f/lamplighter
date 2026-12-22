@@ -354,74 +354,67 @@
             {
               "server": "gmail",
               "title": "Gmail",
-              "about": "Search and read email, and write drafts",
               "added": false,
               "needs": "nothing",
               "steps": [
                 {
                   "title": "Sign in",
-                  "say": "Use the Google account you created the key with, and tick every box Google shows."
+                  "say": "Use the Google account you created the key with, and tick every box."
                 }
               ]
             },
             {
               "server": "calendar",
               "title": "Google Calendar",
-              "about": "See your calendar and add private events",
               "added": true,
               "needs": "nothing",
               "steps": [
                 {
                   "title": "Sign in",
-                  "say": "Use the Google account you created the key with, and tick every box Google shows."
+                  "say": "Use the Google account you created the key with, and tick every box."
                 }
               ]
             },
             {
               "server": "notion",
               "title": "Notion",
-              "about": "Search and read pages, and add private ones",
               "added": false,
               "needs": "nothing",
               "steps": [
                 {
                   "title": "Sign in",
-                  "say": "Pick a workspace in your browser and allow access. Notion doesn't let guests connect a workspace."
+                  "say": "You can't connect a workspace where you're a guest."
                 }
               ]
             },
             {
               "server": "slack",
               "title": "Slack",
-              "about": "Search and read messages, save drafts and send messages",
               "added": false,
               "needs": "nothing",
               "steps": [
                 {
-                  "title": "Sign in",
-                  "say": "Slack shows what your app can see. Allow it to continue."
+                  "title": "Sign in"
                 }
               ]
             },
             {
               "server": "github",
               "title": "GitHub",
-              "about": "Read code, issues and pull requests, push branches and write reviews",
               "added": false,
               "needs": "token",
               "steps": [
                 {
                   "title": "Create a token at GitHub",
-                  "say": "The form is already filled in, for 90 days. Pick your repositories, then click Generate token.",
+                  "say": "The form is filled in. Pick your repositories, then click Generate token.",
                   "page": "https://github.com/settings/personal-access-tokens/new?name=Lamplighter&description=Lets%20Lamplighter%20read%20and%20change%20the%20repositories%20you%20pick.&expires_in=90&contents=write&pull_requests=write&issues=read&metadata=read"
                 },
                 {
                   "title": "Paste the token here",
-                  "say": "GitHub shows it only once, so copy it before you close the page."
+                  "say": "GitHub shows it only once."
                 },
                 {
-                  "title": "Connect",
-                  "say": "The token is checked with GitHub before it's saved."
+                  "title": "Connect"
                 }
               ]
             }

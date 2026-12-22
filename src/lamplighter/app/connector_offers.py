@@ -26,36 +26,19 @@ FILES = Path(__file__).with_name("connector_files")
 
 @dataclass(frozen=True, slots=True)
 class Offer:
-    """An account to connect: its server's name, what you call it, and its use."""
+    """An account to connect: its server's name, and what you call it."""
 
     server: str
     title: str
-    about: str
 
 
 # In the order the app shows them.
 OFFERS = (
-    Offer(
-        "gmail",
-        "Gmail",
-        "Search and read email, and write drafts",
-    ),
-    Offer(
-        "calendar",
-        "Google Calendar",
-        "See your calendar and add private events",
-    ),
-    Offer("notion", "Notion", "Search and read pages, and add private ones"),
-    Offer(
-        "slack",
-        "Slack",
-        "Search and read messages, save drafts and send messages",
-    ),
-    Offer(
-        "github",
-        "GitHub",
-        "Read code, issues and pull requests, push branches and write reviews",
-    ),
+    Offer("gmail", "Gmail"),
+    Offer("calendar", "Google Calendar"),
+    Offer("notion", "Notion"),
+    Offer("slack", "Slack"),
+    Offer("github", "GitHub"),
 )
 
 # Google's page for a client that only your own account can use. It turns on
@@ -68,52 +51,42 @@ _GOOGLE_PERSONAL = (
 _GOOGLE_CLIENT = (
     SetUpStep(
         title="Create a key at Google",
-        say="Sign in with the account you want to connect. Create a project, name"
-        " the key anything you like, tick the agreement and click Continue.",
+        say="Use the Google account you want to connect. Create a project, name the"
+        " key, tick the agreement and click Continue.",
         page=_GOOGLE_PERSONAL,
     ),
     SetUpStep(
         title="Paste the key here",
-        say="Google shows the secret only once, so copy it before you close the"
-        " page. The same key works for Gmail and Google Calendar.",
+        say="Google shows the secret only once.",
     ),
     SetUpStep(
         title="Sign in",
-        say="Use the same account, and tick every box Google shows.",
+        say="Tick every box Google shows.",
     ),
 )
 _GOOGLE_AGAIN = (
     SetUpStep(
         title="Sign in",
-        say="Use the Google account you created the key with, and tick every box"
-        " Google shows.",
+        say="Use the Google account you created the key with, and tick every box.",
     ),
 )
 _NOTION = (
     SetUpStep(
         title="Sign in",
-        say="Pick a workspace in your browser and allow access. Notion doesn't let"
-        " guests connect a workspace.",
+        say="You can't connect a workspace where you're a guest.",
     ),
 )
-_SLACK_AGAIN = (
-    SetUpStep(
-        title="Sign in",
-        say="Slack shows what your app can see. Allow it to continue.",
-    ),
-)
-_SIGN_IN = SetUpStep(title="Sign in", say="Allow access in your browser.")
+_SIGN_IN = SetUpStep(title="Sign in")
 _AS_YOUR_FILE_SAYS = SetUpStep(
     title="Paste what your file asks for",
     say="You've edited this account's file, so there's no page to open for it.",
 )
-# The sign-in of each account that needs nothing first. A Slack app and a
-# Google key are kept with the first sign-in that used them.
+# The sign-in of each account that needs nothing typed and still has
+# something to say. A Google key is kept with the first sign-in that used it.
 _ONE_PRESS = {
     "gmail": _GOOGLE_AGAIN,
     "calendar": _GOOGLE_AGAIN,
     "notion": _NOTION,
-    "slack": _SLACK_AGAIN,
 }
 # What the rows of GitHub's file need, in the words of GitHub's page.
 _GITHUB_TOKEN = {
@@ -184,18 +157,15 @@ def _github_token() -> tuple[SetUpStep, ...]:
     return (
         SetUpStep(
             title="Create a token at GitHub",
-            say="The form is already filled in, for 90 days. Pick your repositories,"
-            " then click Generate token.",
+            say="The form is filled in. Pick your repositories, then click Generate"
+            " token.",
             page=page + urlencode(_GITHUB_TOKEN, quote_via=quote),
         ),
         SetUpStep(
             title="Paste the token here",
-            say="GitHub shows it only once, so copy it before you close the page.",
+            say="GitHub shows it only once.",
         ),
-        SetUpStep(
-            title="Connect",
-            say="The token is checked with GitHub before it's saved.",
-        ),
+        SetUpStep(title="Connect"),
     )
 
 
@@ -216,17 +186,16 @@ def _slack_app(sign_in: OAuthSignIn) -> tuple[SetUpStep, ...]:
     return (
         SetUpStep(
             title="Create a Slack app",
-            say="Slack only lets your own app read your messages. The form is already"
-            " filled in, so pick your workspace, then click Next and Create.",
+            say="The form is filled in. Pick your workspace, then click Next and"
+            " Create.",
             page="https://api.slack.com/apps?" + urlencode(asked, quote_via=quote),
         ),
         SetUpStep(
             title="Paste its Client ID here",
-            say="It's on the app's Basic Information page, under App Credentials.",
+            say="It's under Basic Information, in App Credentials.",
         ),
         SetUpStep(
             title="Sign in",
-            say="Slack shows what your app can see. Allow it to continue. Some"
-            " workspaces need an admin to approve it first.",
+            say="Some workspaces need an admin to approve your app first.",
         ),
     )

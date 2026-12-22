@@ -54,7 +54,6 @@ def _offered(
     return OfferedConnector(
         server=offer.server,
         title=offer.title,
-        about=offer.about,
         added=offer.server in added,
         needs=needs,
         steps=set_up_steps(offer.server, sign_in, needs),

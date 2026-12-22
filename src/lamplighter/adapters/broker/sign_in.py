@@ -177,7 +177,7 @@ def _left_out(
         return None
     return _failed(
         "needs_user",
-        f"Some of the boxes weren't ticked, and {server} needs them all. Sign in"
+        "Some of the boxes weren't ticked, and all of them are needed. Sign in"
         " again and tick every box.",
     )
 

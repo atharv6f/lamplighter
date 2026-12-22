@@ -4166,8 +4166,8 @@
     ],
     [
      "say",
-     "string",
-     "How it is done, in plain words."
+     "string?",
+     "How it is done, in plain words. Left out when the title says it all."
     ],
     [
      "page",
@@ -4188,11 +4188,6 @@
      "title",
      "string",
      "What the owner calls it, such as Google Calendar."
-    ],
-    [
-     "about",
-     "string",
-     "What a chat can do with it, in one line."
     ],
     [
      "added",

@@ -355,101 +355,95 @@
             {
               "server": "gmail",
               "title": "Gmail",
-              "about": "Search and read email, and write drafts",
               "added": false,
               "needs": "client_id_and_secret",
               "steps": [
                 {
                   "title": "Create a key at Google",
-                  "say": "Sign in with the account you want to connect. Create a project, name the key anything you like, tick the agreement and click Continue.",
+                  "say": "Use the Google account you want to connect. Create a project, name the key, tick the agreement and click Continue.",
                   "page": "https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true"
                 },
                 {
                   "title": "Paste the key here",
-                  "say": "Google shows the secret only once, so copy it before you close the page. The same key works for Gmail and Google Calendar."
+                  "say": "Google shows the secret only once."
                 },
                 {
                   "title": "Sign in",
-                  "say": "Use the same account, and tick every box Google shows."
+                  "say": "Tick every box Google shows."
                 }
               ]
             },
             {
               "server": "calendar",
               "title": "Google Calendar",
-              "about": "See your calendar and add private events",
               "added": false,
               "needs": "client_id_and_secret",
               "steps": [
                 {
                   "title": "Create a key at Google",
-                  "say": "Sign in with the account you want to connect. Create a project, name the key anything you like, tick the agreement and click Continue.",
+                  "say": "Use the Google account you want to connect. Create a project, name the key, tick the agreement and click Continue.",
                   "page": "https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true"
                 },
                 {
                   "title": "Paste the key here",
-                  "say": "Google shows the secret only once, so copy it before you close the page. The same key works for Gmail and Google Calendar."
+                  "say": "Google shows the secret only once."
                 },
                 {
                   "title": "Sign in",
-                  "say": "Use the same account, and tick every box Google shows."
+                  "say": "Tick every box Google shows."
                 }
               ]
             },
             {
               "server": "notion",
               "title": "Notion",
-              "about": "Search and read pages, and add private ones",
               "added": false,
               "needs": "nothing",
               "steps": [
                 {
                   "title": "Sign in",
-                  "say": "Pick a workspace in your browser and allow access. Notion doesn't let guests connect a workspace."
+                  "say": "You can't connect a workspace where you're a guest."
                 }
               ]
             },
             {
               "server": "slack",
               "title": "Slack",
-              "about": "Search and read messages, save drafts and send messages",
               "added": false,
               "needs": "client_id",
               "steps": [
                 {
                   "title": "Create a Slack app",
-                  "say": "Slack only lets your own app read your messages. The form is already filled in, so pick your workspace, then click Next and Create.",
+                  "say": "The form is filled in. Pick your workspace, then click Next and Create.",
                   "page": "https://api.slack.com/apps?new_app=1&manifest_json=%7B%22display_information%22%3A%20%7B%22name%22%3A%20%22Lamplighter%22%7D%2C%20%22oauth_config%22%3A%20%7B%22redirect_urls%22%3A%20%5B%22http%3A%2F%2Flocalhost%3A53118%2Fcallback%22%5D%2C%20%22scopes%22%3A%20%7B%22user%22%3A%20%5B%22search%3Aread.public%22%2C%20%22search%3Aread.private%22%2C%20%22search%3Aread.mpim%22%2C%20%22search%3Aread.im%22%2C%20%22channels%3Ahistory%22%2C%20%22groups%3Ahistory%22%2C%20%22mpim%3Ahistory%22%2C%20%22im%3Ahistory%22%2C%20%22chat%3Awrite%22%5D%7D%2C%20%22pkce_enabled%22%3A%20true%7D%2C%20%22settings%22%3A%20%7B%22is_mcp_enabled%22%3A%20true%7D%7D"
                 },
                 {
                   "title": "Paste its Client ID here",
-                  "say": "It's on the app's Basic Information page, under App Credentials."
+                  "say": "It's under Basic Information, in App Credentials."
                 },
                 {
                   "title": "Sign in",
-                  "say": "Slack shows what your app can see. Allow it to continue. Some workspaces need an admin to approve it first."
+                  "say": "Some workspaces need an admin to approve your app first."
                 }
               ]
             },
             {
               "server": "github",
               "title": "GitHub",
-              "about": "Read code, issues and pull requests, push branches and write reviews",
               "added": true,
               "needs": "token",
               "steps": [
                 {
                   "title": "Create a token at GitHub",
-                  "say": "The form is already filled in, for 90 days. Pick your repositories, then click Generate token.",
+                  "say": "The form is filled in. Pick your repositories, then click Generate token.",
                   "page": "https://github.com/settings/personal-access-tokens/new?name=Lamplighter&description=Lets%20Lamplighter%20read%20and%20change%20the%20repositories%20you%20pick.&expires_in=90&contents=write&pull_requests=write&issues=read&metadata=read"
                 },
                 {
                   "title": "Paste the token here",
-                  "say": "GitHub shows it only once, so copy it before you close the page."
+                  "say": "GitHub shows it only once."
                 },
                 {
-                  "title": "Connect",
-                  "say": "The token is checked with GitHub before it's saved."
+                  "title": "Connect"
                 }
               ]
             }
