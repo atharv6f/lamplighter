@@ -36,6 +36,11 @@ def test_the_texts_of_harness_results_are_pinned() -> None:
         " path: must be a string, not null. Send the call again with arguments that"
         " fit."
     )
+    assert texts.must_report("wait") == (
+        "wait was not run: this run is near its limit, so it can use no more tools."
+        " Write your report now from what you have, and say what you did not get to"
+        " check."
+    )
     assert texts.stopped("wait") == (
         "wait was cut short because the user stopped the run. Its outcome is unknown."
     )

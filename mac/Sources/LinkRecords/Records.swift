@@ -4798,7 +4798,7 @@ public struct Rule: Codable, Sendable, Equatable {
     }
 }
 
-/// One of the three rules nobody can switch off. They are in the code. No call changes them.
+/// One of the two rules nobody can switch off. They are in the code. No call changes them.
 public struct FixedRule: Codable, Sendable, Equatable {
     /// The rule's id in the code.
     public let id: String

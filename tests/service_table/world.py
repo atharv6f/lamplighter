@@ -43,6 +43,7 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import (
+    ChatSearch,
     FakeCheck,
     FakeExecutor,
     FakeProofs,
@@ -55,6 +56,8 @@ from lamplighter.adapters import (
     NotifyingLog,
     StoreKeyFolder,
     WorldTools,
+    any_chat,
+    not_private,
 )
 from lamplighter.adapters.builtin_tools import BuiltinUndoer, open_work_folder
 from lamplighter.adapters.fake_images import FakeImagePreparer
@@ -74,6 +77,7 @@ from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteJobLedger,
+    SqliteSessionSearch,
     open_database,
 )
 from lamplighter.adapters.telegram import TelegramChannel
@@ -1234,7 +1238,16 @@ def _parts(
             operation_store_on(connection, config, world.redaction), counter
         )
         return ServiceStores(
-            told, conversations, jobs, acts, operations, flag, signals, connection
+            told,
+            conversations,
+            jobs,
+            acts,
+            operations,
+            flag,
+            signals,
+            connection,
+            ChatSearch(SqliteSessionSearch(connection), not_private),
+            ChatSearch(SqliteSessionSearch(connection), any_chat),
         )
 
     def telegram(
@@ -1291,7 +1304,6 @@ def _parts(
     return ServiceParts(
         models=lambda each: model_set(each, counted_model),
         tooling=lambda _, blobs: tooling(blobs),
-        private_tooling=lambda _, blobs: tooling(blobs),
         job_tools=lambda ledger, zone: JobProposals(
             world.store, zone, run_limits(config), ledger
         ),
@@ -1484,7 +1496,6 @@ def _coding(
         rules={"shop": CODE_RULES},
         limits=limits,
         tooling=tooling,
-        private_tooling=tooling,
         git_problem=_git_will_do,
         clear_test_runs=_no_runs_left,
         review=ReviewStartParts(InMemoryRepoRemote(REPOS, {}), runner, {}),

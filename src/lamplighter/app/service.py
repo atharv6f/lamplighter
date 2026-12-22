@@ -234,7 +234,10 @@ class ServiceStores:
     `signals` is the owner link's signal hub. `stores.inbox` tells it
     each time a message starts or stops waiting for a worker.
     `connection` is the store's database, which a capability of the link
-    reads through its own adapter, such as the folders.
+    reads through its own adapter, such as the folders. `chat_search` is the
+    tool that searches your past chats, but the private ones, and
+    `private_chat_search` the one a private session has, which searches
+    those too.
     """
 
     stores: Stores
@@ -245,6 +248,22 @@ class ServiceStores:
     feed_flag: Wake
     signals: SignalHub
     connection: sqlite3.Connection
+    chat_search: ToolProvider
+    private_chat_search: ToolProvider
+
+
+@dataclass(frozen=True)
+class StoreTools:
+    """The tools on the store that each kind of session has.
+
+    Only an ordinary one may propose a skill, since a candidate's text goes
+    to the bench's hosted model and to the proposer. Only a private one's
+    chat search reads private chats, since an ordinary session's model may
+    not be on this Mac.
+    """
+
+    ordinary: tuple[ToolProvider, ...]
+    private: tuple[ToolProvider, ...]
 
 
 async def _no_swap() -> Connectors | None:
@@ -255,10 +274,10 @@ async def _no_swap() -> Connectors | None:
 class ServiceParts:
     """What the service is built from beside the settings. A test gives its own.
 
-    The parts are those of `ChatParts`, with these. `models(config)`,
-    `tooling(config, blobs)` and `private_tooling(config, blobs)` build a
-    config's models and tools, once for each config a run takes. `configs`
-    holds the stored configs, each built to run where `place` says.
+    The parts are those of `ChatParts`, with these. `models(config)` and
+    `tooling(config, blobs)` build a config's models and tools, once for
+    each config a run takes. `configs` holds the stored configs, each
+    built to run where `place` says.
     `job_tools(ledger, zone)` gives the tool that proposes a job, on the
     store's ledger and a reader of your zone, which gives None when none
     is set. `skill_tools` is the tool that proposes a skill. `open_stores`
@@ -310,7 +329,6 @@ class ServiceParts:
 
     models: Callable[[Config], ModelSet]
     tooling: Callable[[Config, BlobStore], Tooling]
-    private_tooling: Callable[[Config, BlobStore], Tooling]
     job_tools: Callable[[JobLedger, Callable[[], str | None]], ToolProvider]
     skill_tools: ToolProvider
     clock: Clock
@@ -567,24 +585,37 @@ def _telegram(
     )
 
 
+def store_tools(
+    parts: ServiceParts, opened: ServiceStores, zone: Callable[[], str | None]
+) -> StoreTools:
+    """Give the tools on the store, which are the same whatever the config."""
+    jobs = parts.job_tools(opened.jobs, zone)
+    return StoreTools(
+        (jobs, opened.chat_search, parts.skill_tools),
+        (jobs, opened.private_chat_search),
+    )
+
+
 def session_toolings(
-    parts: ServiceParts, config: Config, blobs: BlobStore, jobs: ToolProvider
+    parts: ServiceParts,
+    config: Config,
+    blobs: BlobStore,
+    on_store: StoreTools,
 ) -> tuple[Tooling, Tooling]:
-    """Give the tools of an ordinary session and of a private one, on `config`.
-
-    Both may propose a job, with `jobs`. Only an ordinary one may propose a
-    skill, since a candidate's text goes to the bench's hosted model and to
-    the proposer.
-    """
-    ordinary = _with_store_tools(parts.tooling(config, blobs), jobs)
-    private = _with_store_tools(parts.private_tooling(config, blobs), jobs)
-    return _with_store_tools(ordinary, parts.skill_tools), private
+    """Give the tools of an ordinary session and of a private one, on `config`."""
+    tooling = parts.tooling(config, blobs)
+    return (
+        _with_store_tools(tooling, on_store.ordinary),
+        _with_store_tools(tooling, on_store.private),
+    )
 
 
-def _with_store_tools(tooling: Tooling, tools: ToolProvider) -> Tooling:
+def _with_store_tools(tooling: Tooling, tools: Sequence[ToolProvider]) -> Tooling:
     # These tools write only the store, so they need no wall, and undo
     # never puts back what they wrote. The undoer stays the tools' own.
-    return replace(tooling, tools=JoinedTools(tooling.tools, tools))
+    for each in tools:
+        tooling = replace(tooling, tools=JoinedTools(tooling.tools, each))
+    return tooling
 
 
 def _off_since(folder: Path, clock: Clock) -> datetime | None:
@@ -1312,11 +1343,9 @@ class _Service:
     def _copy_toolings(self, coding: CodingBuild) -> tuple[CopyToolings, CopyToolings]:
         # The shown and the private tools of each copy, with the store's
         # tools as a session's tools have them, but a review's, so a run in
-        # a copy can call each tool its spec lists: both may propose a job,
-        # and only the shown one a skill.
+        # a copy can call each tool its spec lists.
         blobs = self._opened.stores.blobs
-        jobs = self._parts.job_tools(self._opened.jobs, self._zone_named)
-        skills = self._parts.skill_tools
+        on_store = store_tools(self._parts, self._opened, self._zone_named)
 
         def with_store(
             build: Callable[
@@ -1334,16 +1363,13 @@ class _Service:
                     # hidden characters.
                     shown = VisibleResults(copy.tooling.tools)
                     return replace(copy, tooling=replace(copy.tooling, tools=shown))
-                tooling = copy.tooling
-                for each in tools:
-                    tooling = _with_store_tools(tooling, each)
-                return replace(copy, tooling=tooling)
+                return replace(copy, tooling=_with_store_tools(copy.tooling, tools))
 
             return made
 
         swaps = self._parts.connector_swaps
-        shown = CopyToolings(with_store(coding.tooling, (jobs, skills)), swaps)
-        private = CopyToolings(with_store(coding.private_tooling, (jobs,)), swaps)
+        shown = CopyToolings(with_store(coding.tooling, on_store.ordinary), swaps)
+        private = CopyToolings(with_store(coding.tooling, on_store.private), swaps)
         return shown, private
 
     def _copy_parts(
@@ -1435,9 +1461,15 @@ class _Service:
         # be checked, as a chat does at its start.
         parts = self._parts
         stores = self._opened.stores
-        jobs = parts.job_tools(self._opened.jobs, self._zone_named)
-        tooling, private = session_toolings(parts, config, stores.blobs, jobs)
-        self._toolings.extend((tooling, private))
+        tooling, private = session_toolings(
+            parts,
+            config,
+            stores.blobs,
+            store_tools(self._parts, self._opened, self._zone_named),
+        )
+        # The private one has the same tools but the store's, so its commands
+        # end and its folder closes with this one's.
+        self._toolings.append(tooling)
         for each in (tooling, private):
             check_schemas(each.tools)
             check_rules(config.policy.rules, listed(each.tools, config))

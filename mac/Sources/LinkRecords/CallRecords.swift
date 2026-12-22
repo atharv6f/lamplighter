@@ -3820,8 +3820,8 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
     /// several always start from.
     public let base: String?
 
-    /// Whether it is private. A private coding session cannot push, and one that is not private
-    /// cannot be made private later.
+    /// Whether it is private: only a model on this Mac reads it. One that is not private cannot be
+    /// made private later.
     public let `private`: Bool
 
     /// The first message.

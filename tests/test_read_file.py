@@ -6,8 +6,10 @@ from typing import Any
 
 import pytest
 
+from lamplighter.adapters.builtin_tools import read_file
 from lamplighter.ports import JsonObject, ToolResult
 from tests.builtin_kit import CAP, tools_on
+from tests.made_pdf import made_pdf
 
 
 @pytest.fixture
@@ -109,7 +111,7 @@ def test_each_error_has_its_text(work: Path) -> None:
     (work / "two.txt").write_text("a\nb\n")
     assert read(work, path="none.txt") == said("There is no file at none.txt.", True)
     assert read(work, path="bin") == said(
-        "bin is not a text file. read_file reads text only.", True
+        "bin is not a text file. read_file reads text and PDFs.", True
     )
     assert read(work, path="big") == said(
         "big is 8388609 bytes. read_file reads files of up to 8388608 bytes. Search"
@@ -160,3 +162,33 @@ def test_arguments_out_of_their_bounds_are_an_error_and_not_a_raise(
     for arguments in bad:
         result = asyncio.run(tools_on(work).call("read_file", arguments))
         assert isinstance(result, ToolResult) and result.is_error, arguments
+
+
+def test_a_pdf_gives_the_numbered_lines_of_its_text(work: Path) -> None:
+    (work / "menu.pdf").write_bytes(made_pdf("Green tea", "Black tea"))
+    whole = read(work, path="menu.pdf").text
+    assert whole.startswith("     1\t[Page 1]\n")
+    assert "\tGreen tea\n" in whole and "\tBlack tea\n" in whole
+    assert whole.endswith("That is the end of the file.]")
+    part = read(work, path="menu.pdf", offset=2, limit=1).text
+    assert "Black" not in part and "to continue.]" in part
+
+
+def test_a_pdf_of_pictures_and_a_broken_one_say_so(work: Path) -> None:
+    (work / "scan.pdf").write_bytes(made_pdf(""))
+    (work / "broken.pdf").write_bytes(b"%PDF-1.7 and nothing else")
+    assert read(work, path="scan.pdf") == said(
+        "scan.pdf holds no text. Its pages may be pictures.", True
+    )
+    broken = read(work, path="broken.pdf")
+    assert broken.is_error and broken.text.startswith("broken.pdf: ")
+
+
+def test_a_pdf_with_too_much_text_says_that_some_is_left_out(
+    work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(read_file, "MOST_PDF_CHARS", 12)
+    (work / "menu.pdf").write_bytes(made_pdf("Green tea", "Black tea"))
+    text = read(work, path="menu.pdf").text
+    assert "\t[The text after 12 characters is left out.]\n" in text
+    assert "Black" not in text

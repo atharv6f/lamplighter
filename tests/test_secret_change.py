@@ -89,7 +89,8 @@ def test_each_of_the_names_is_taken() -> None:
     values = {"anthropic": KEY, "telegram": TOKEN, "heartbeat": PING}
     store = FakeSecrets({})
     for name in PUT_NAMES:
-        assert run("put", name, values[name].encode(), store)[0] == 0
+        given = values.get(name, "made-up-account-key-9f8e7d6c")
+        assert run("put", name, given.encode(), store)[0] == 0
     assert sorted(store.saved) == sorted(PUT_NAMES)
 
 

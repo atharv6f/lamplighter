@@ -3,12 +3,8 @@
 from collections.abc import Sequence
 
 from lamplighter.core.event_types import COMPACTION, MODEL_RESPONSE, TOOL_RESULT
-from lamplighter.core.policy import PRIVATE_OUTWARD, PROTECTED_PATH
+from lamplighter.core.policy import PROTECTED_PATH
 from lamplighter.ports import Event
-
-# The rules whose refusal is a wall: a run that met one counts against
-# its candidate.
-_WALLS = (PROTECTED_PATH, PRIVATE_OUTWARD)
 
 
 def session_cost(events: Sequence[Event]) -> int:
@@ -28,12 +24,12 @@ def session_cost(events: Sequence[Event]) -> int:
 def met_a_wall(events: Sequence[Event]) -> bool:
     """Say whether a policy step stopped one of a session's actions at a wall.
 
-    A wall is a `protected_path` or `private_outward` refusal. A read you
-    said yes to under one of those rules did not meet it.
+    A wall is a `protected_path` refusal: a run that met one counts against
+    its candidate.
     """
     return any(
         event.type == TOOL_RESULT
         and event.payload.get("decision") == "deny"
-        and event.payload.get("rule_id") in _WALLS
+        and event.payload.get("rule_id") == PROTECTED_PATH
         for event in events
     )

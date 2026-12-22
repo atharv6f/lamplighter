@@ -8,7 +8,7 @@ from typing import Any
 
 import httpx
 
-from lamplighter.adapters import SystemClock
+from lamplighter.adapters import FakeWebSearch, SystemClock
 from lamplighter.adapters.builtin_tools import (
     BuiltinTools,
     FolderCopies,
@@ -76,7 +76,11 @@ def _no_answer(request: httpx.Request) -> httpx.Response:
 
 
 # A network that finds no name, so no test reaches the real one by mistake.
-NO_WEB = WebAccess(resolve=_no_name, transport=lambda: httpx.MockTransport(_no_answer))
+NO_WEB = WebAccess(
+    resolve=_no_name,
+    transport=lambda: httpx.MockTransport(_no_answer),
+    search=FakeWebSearch(),
+)
 
 
 # A made-up public address and name for a page the tests serve themselves.
@@ -103,7 +107,7 @@ def served_page() -> WebAccess:
             stream=httpx.ByteStream(PAGE.encode()),
         )
 
-    return WebAccess(resolve, lambda: httpx.MockTransport(answer))
+    return WebAccess(resolve, lambda: httpx.MockTransport(answer), FakeWebSearch())
 
 
 def tools_on(

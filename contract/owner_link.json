@@ -652,6 +652,7 @@
    "values": {
     "model_call": "A request to a paid model.",
     "page_read": "A web page read.",
+    "web_search": "A search of the web, by a search service.",
     "connector_call": "A call to an account through a connector.",
     "phone_message": "A message to the paired phone.",
     "heartbeat": "A ping to the outside heartbeat service. It carries no content.",
@@ -4450,7 +4451,7 @@
    ]
   },
   "FixedRule": {
-   "doc": "One of the three rules nobody can switch off. They are in the code. No call changes them.",
+   "doc": "One of the two rules nobody can switch off. They are in the code. No call changes them.",
    "fields": [
     [
      "id",
@@ -8532,7 +8533,7 @@
     [
      "private",
      "bool",
-     "Whether it is private. A private coding session cannot push, and one that is not private cannot be made private later."
+     "Whether it is private: only a model on this Mac reads it. One that is not private cannot be made private later."
     ],
     [
      "text",

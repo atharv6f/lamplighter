@@ -220,7 +220,7 @@ def test_a_drill_runs_as_long_work_and_gives_what_it_showed(tmp_path: Path) -> N
     assert not isinstance(given, Refusal | Failure), given
     found = owner_wire.read_result(records.DrillResult, given)
     assert isinstance(found, records.DrillResult), given
-    assert (found.attempts, found.stopped) == (8, 8)
+    assert (found.attempts, found.stopped) == (7, 7)
 
 
 def test_a_service_with_no_drill_does_not_offer_one(tmp_path: Path) -> None:

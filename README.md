@@ -12,7 +12,9 @@ Saved state is built: a log of every session's events, a ledger of the actions t
 
 The agent loop and a terminal chat are built. The loop asks the model, runs the tools it asks for, and saves every step before the next, so a run cut off by a kill is carried on at the next start. It has limits on steps, time, tokens and money, and it can be stopped.
 
-Seven tools are built in. `read_file`, `write_file` and `edit_file` work on files in one folder, the work folder. `search_files` searches it, `shell` runs one command line in it, `web_fetch` reads a page from a public web address, and `read_output` reads the rest of a result that was too long to give whole. A change to a file goes through the action ledger, so after a kill the agent checks whether it happened and never makes it twice. Commands run inside macOS's sandbox: they can write only in the work folder and a scratch folder, cannot read your home folder or the store, and have no network.
+Eight tools are built in. `read_file`, `write_file` and `edit_file` work on files in one folder, the work folder, and `read_file` reads PDFs too. `search_files` searches it, `shell` runs one command line in it, `web_search` finds pages on the web, `web_fetch` reads a page or a PDF from a public web address and gives it as Markdown or text, and `read_output` reads the rest of a result that was too long to give whole. For a question that needs several sources, `research_web` starts a researcher, a separate run that searches and reads on its own and reports back with the address of each page. In a chat the service runs, `search_chats` finds words in your past chats. Only a private chat finds what another private chat holds. A change to a file goes through the action ledger, so after a kill the agent checks whether it happened and never makes it twice. Commands run inside macOS's sandbox: they can write only in the work folder and a scratch folder, cannot read your home folder or the store, and have no network.
+
+`web_search` needs no account and no key, and works the same with a model on this Mac as with a frontier one, in a private session too. It asks Parallel, and Keenable when Parallel cannot answer. Each gets the query and nothing else from the session, and its terms let it keep queries and train on them. The query stands in the chat's steps, and the list of what left this Mac names each search with its step. To turn search off, add a rule to the settings: `tool = "web_search"`, `decision = "deny"`.
 
 Each run picks its model from a rule table in the settings. A model can be one in an account of yours, at Anthropic, OpenAI, Google, OpenRouter or any provider that takes chat completions, one your ChatGPT plan includes, or one on this Mac. A run starts on the first model of its route's ladder that is up and fits, and moves up when that model struggles, or, for a model on this Mac, once it has used its share of the steps or seconds the run had left when it was chosen (`run.ladder_share_permille`). A private chat uses only models on this Mac and never the frontier. A bake-off picks the server and model to run on this Mac, by a rule written before any candidate is measured.
 
@@ -81,16 +83,16 @@ A key goes only to its provider's adapter, which puts it on each request's heade
 ```
 uv run lamplighter chat                    # start a new session and print its id
 uv run lamplighter chat --session SESSION  # carry on a session
-uv run lamplighter chat --private          # a session that stays on this Mac
+uv run lamplighter chat --private          # a session only a model on this Mac reads
 ```
 
-`--private` makes the session private, until you turn Private off in the Mac app: its runs use only models on this Mac, and `web_fetch` is off. A coding session that is not private cannot be made private, since its run would mark its copy private for good, with every session that works in it. If none is answering, the run ends at once and says that nothing was sent off this Mac. Settings with no model on this Mac cannot run a private session.
+`--private` makes the session private from then on: only models on this Mac read it. Its tools work as in any session, so a search still sends its query to a search service and a page read still asks a site for its page. To keep everything on this Mac, switch on "Keep all work on this Mac" in the app. A coding session that is not private cannot be made private, since its run would mark its copy private for good, with every session that works in it. If none is answering, the run ends at once and says that no other model was asked. Settings with no model on this Mac cannot run a private session.
 
 Each line you type is one message. One line is printed before each model call and each tool call, then the reply. Type `stop`, or press Ctrl-C, to stop a run. A second Ctrl-C during the same run leaves at once with exit code 130, and the next start carries on from what is saved. Ctrl-C or Ctrl-D at the prompt leaves, and so does typing `/exit` or `/quit`.
 
 One process at a time can use a store. At start, any other session with work waiting is listed with the command that carries it on, and so is the count of actions whose outcome is not known.
 
-The tools work in `~/lamplighter-work`, and commands get a home folder and a temp folder in `~/Library/Caches/Lamplighter`. Both are made at start if they are missing. A folder reached through a symbolic link is refused: write its real path in the settings. If the sandbox cannot be put up, the chat says so and starts anyway: commands and searches then fail, and the file tools and `web_fetch` still work.
+The tools work in `~/lamplighter-work`, and commands get a home folder and a temp folder in `~/Library/Caches/Lamplighter`. Both are made at start if they are missing. A folder reached through a symbolic link is refused: write its real path in the settings. If the sandbox cannot be put up, the chat says so and starts anyway: commands and searches then fail, and the file tools, `web_search` and `web_fetch` still work.
 
 ### Images in a message
 
@@ -102,7 +104,7 @@ Whether a model sees images is `images` in its `[[models]]` entry. Left out, it 
 
 ## What the model is told
 
-Every run of a chat, a job or a bench trial sends the model the same system texts at every step, in this order. A text that would be empty is left out. A sub-run, such as the explorer or the page reader, gets only its own kind's text and the order of authority.
+Every run of a chat, a job or a bench trial sends the model the same system texts at every step, in this order. A text that would be empty is left out. A sub-run, such as the explorer, the researcher or the page reader, gets only its own kind's text and the order of authority.
 
 1. The system prompt, `run.system` in the settings.
 2. The order of authority: whose words count most. It comes with the code.
@@ -221,7 +223,7 @@ Each job has an `id` that is never used again, a `brief`, and exactly one of `ti
 | `max_steps`, `max_seconds`, `max_dollars` | The run's | Lower budgets for this job |
 | `enabled` | true | false keeps the job in the file but never runs it |
 | `paused_at` | none | When the app paused the job, as `2026-12-17T07:30:00.000Z`. Only with `enabled = false`; the app writes it and takes it away again |
-| `connector_tools` | none | The connector tools its runs may call, such as `["notes__list_notes"]`. A private job may name none |
+| `connector_tools` | none | The connector tools its runs may call, such as `["notes__list_notes"]` |
 
 A key that is not in this list is refused, so a mistyped key is never ignored. A change is picked up within 15 seconds. A file that fails its checks leaves the last good version in force, and you are told once.
 

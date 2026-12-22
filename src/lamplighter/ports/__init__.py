@@ -527,6 +527,7 @@ from lamplighter.ports.verdict import (
 )
 from lamplighter.ports.visible_text import visible_text, visible_within
 from lamplighter.ports.wall_processes import END_WITHIN_S, WallProcesses
+from lamplighter.ports.web_search import WebHit, WebHits, WebSearch
 from lamplighter.ports.workspace import (
     ChangedFile,
     ChangeStatus,
@@ -1078,4 +1079,7 @@ __all__ = [
     "ImagePreparer",
     "PreparedImage",
     "image_squares",
+    "WebHit",
+    "WebHits",
+    "WebSearch",
 ]

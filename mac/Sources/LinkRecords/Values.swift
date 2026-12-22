@@ -1570,6 +1570,9 @@ public struct OutwardKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A web page read.
     public static let pageRead = OutwardKind(rawValue: "page_read")
 
+    /// A search of the web, by a search service.
+    public static let webSearch = OutwardKind(rawValue: "web_search")
+
     /// A call to an account through a connector.
     public static let connectorCall = OutwardKind(rawValue: "connector_call")
 
@@ -1586,7 +1589,7 @@ public struct OutwardKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let other = OutwardKind(rawValue: "other")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [OutwardKind] = [OutwardKind.modelCall, OutwardKind.pageRead, OutwardKind.connectorCall, OutwardKind.phoneMessage, OutwardKind.heartbeat, OutwardKind.push, OutwardKind.other]
+    public static let known: [OutwardKind] = [OutwardKind.modelCall, OutwardKind.pageRead, OutwardKind.webSearch, OutwardKind.connectorCall, OutwardKind.phoneMessage, OutwardKind.heartbeat, OutwardKind.push, OutwardKind.other]
 }
 
 /// Where the service reads the owner's public keys from. The anchor is what makes a key the
