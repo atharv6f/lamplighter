@@ -2,11 +2,13 @@
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from datetime import tzinfo
 
 from lamplighter.core.day_tally import CapsReached, never_reached
 from lamplighter.core.keep_here import never_kept_here
 from lamplighter.core.mode_in_force import auto_mode
 from lamplighter.core.no_child_tools import NO_CHILD_TOOLS
+from lamplighter.core.no_zone import no_zone
 from lamplighter.core.observers import Observers
 from lamplighter.core.out_of_use import none_out_of_use
 from lamplighter.core.proofs_taken import ProofsNow, no_key
@@ -40,13 +42,16 @@ from lamplighter.ports.owner_records import PermissionMode
 class Deps:
     """Everything outside the loop that the loop reads, writes or calls.
 
-    `models` holds a client for each model entry of the settings, by its
-    name, and `health` the health check of each that runs in a separate
-    process on this Mac. `ledger` records every change before and after its
-    tool runs. `blobs` holds the whole text of a result that was cut, and
-    `memory` the facts kept across sessions. `looks_secret` names the rule
-    a text breaks that keeps it out of memory, a secret in use or the shape
-    of one, or gives None. `observers`, `running` and `looks_secret` are not
+    `models` holds a client for each model entry of the settings that can be
+    called now, by its name: a hosted one is there only while its key is. A
+    run that chose a model whose key was taken out since still finds its
+    client, and is refused by the provider. `health` holds the health check
+    of each that runs in a separate process on this Mac. `ledger` records
+    every change before and after its tool runs. `blobs` holds the whole
+    text of a result that was cut, and `memory` the facts kept across
+    sessions. `looks_secret` names the rule a text breaks that keeps it out
+    of memory, a secret in use or the shape of one, or gives None.
+    `observers`, `running` and `looks_secret` are not
     ports. They touch nothing outside the process, and `running` is shared
     by the whole of it. `daily_cap` gives the daily caps reached so far,
     read before every model call. A caller with no daily caps leaves it
@@ -75,7 +80,9 @@ class Deps:
     one is and each outward step is held. A caller with no owner file
     leaves it out, and nothing is kept here. `proofs` gives what a strong
     yes from the app is taken with now, read at each pass; a caller where
-    no key can be anchored leaves it out.
+    no key can be anchored leaves it out. `zone` gives the zone of the time
+    the model is told with each message; a caller with no owner, such as a
+    trial of the bench, leaves it out, and its model is told no time.
     """
 
     log: EventLog
@@ -105,3 +112,4 @@ class Deps:
     default_mode: Callable[[], PermissionMode] = auto_mode
     keep_here: Callable[[], bool] = never_kept_here
     proofs: Callable[[], ProofsNow] = no_key
+    zone: Callable[[], tzinfo | None] = no_zone

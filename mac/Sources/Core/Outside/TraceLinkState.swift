@@ -18,3 +18,13 @@ public struct TraceLinkState: Sendable, Equatable {
         shown = RecordText(address, look: .mono)
     }
 }
+
+extension TraceLinkState {
+    /// Hands the checked address to the opener, and says whether macOS
+    /// opened it. An address that did not pass its check is never handed
+    /// over.
+    public func opened(by opener: any Opener) async -> Bool {
+        guard let checked else { return false }
+        return await opener.open(checked) == .opened
+    }
+}

@@ -302,7 +302,7 @@ def test_each_change_has_its_own_line(bench: Make) -> None:
     )
     _, lines = _asked(found, "strong")
     assert lines == [
-        "New chats start in auto rather than ask.",
+        "New chats start in Auto rather than Ask.",
         "Notices that need you are no longer copied to your phone.",
         "The trace viewer moves from port 6006 to port 7007.",
         "The spending day turns at your midnight.",
@@ -312,7 +312,7 @@ def test_each_change_has_its_own_line(bench: Make) -> None:
 def test_a_looser_default_mode_asks_for_presence(bench: Make) -> None:
     made = bench()
     pressed, lines = _asked(made.set(default_mode="auto"), "strong")
-    assert lines == ["New chats start in auto rather than ask."]
+    assert lines == ["New chats start in Auto rather than Ask."]
     _refused(made.set(pressed, default_mode="auto"), "proof_refused")
     assert made.held().default_mode == "ask"
     shown = Confirm(challenge=pressed.challenge, proof=PresenceProof(by="touch_id"))

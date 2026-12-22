@@ -83,8 +83,9 @@ private func shown(
 @Test func eachRowSaysWhereItStandsAndWhatStandsAtItsRight() throws {
     let page = try shown(ConfigListReturns(configs: configs, draftDiffers: false, atPos: 2))
     #expect(page.rows.map(\.control) == [.look, .inUse, .none, .goBack])
-    #expect(page.rows[1].detail == "In use since 23 November. Promoted by you.")
-    #expect(page.rows[3].detail == "Last put in use on 1 November.")
+    // With the time: versions put in use on one evening must differ.
+    #expect(page.rows[1].detail == "In use since 23 November at 09:00. Promoted by you.")
+    #expect(page.rows[3].detail == "Last put in use on 1 November at 09:00.")
     #expect(page.draft == nil)
 }
 
@@ -150,4 +151,10 @@ private func shown(
     }
     #expect(
         parts.map(\.target) == [.words("Read a file"), .named(RecordText("settings/run.json"))])
+}
+
+@Test func aVersionsRowNamesItByItsShortId() {
+    let id = String(repeating: "3f9a2c1d", count: 8)
+    let row = ConfigsRow(id: ConfigId(rawValue: id), detail: "In use.", control: .inUse)
+    #expect(row.shortId == "3f9a2c1d3f9a")
 }

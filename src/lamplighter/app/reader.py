@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import TextIO
 
 from lamplighter.adapters.owner_socket_server import OwnerSocketServer
+from lamplighter.app.config_record import DraftReader
 from lamplighter.app.json_line import failed, worked
 from lamplighter.app.link import (
     ATTENTION,
@@ -110,7 +111,7 @@ class ReaderFacts:
     code_revision: str
     other_version: str
     trace_setting: str
-    versions: Callable[[], Awaitable[JsonValue | Failure]]
+    versions: Callable[[DraftReader], Awaitable[JsonValue | Failure]]
 
 
 def service_holds(store: Path) -> bool:

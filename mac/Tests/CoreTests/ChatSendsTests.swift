@@ -60,8 +60,10 @@ private func answered(_ message: String, kept: Bool = false) -> (Int) -> [UInt8]
     { resultLine($0, SessionSendReturns(message: ItemId(rawValue: message), kept: kept, atPos: 5)) }
 }
 
-private func refused(_ reason: String, effect: FailureEffect) -> (Int) -> [UInt8] {
-    { refusalLine($0, madeUpRefusal(reason, kind: .unavailable, effect: effect)) }
+private func refused(
+    _ reason: String, effect: FailureEffect, kind: FailureKind = .unavailable
+) -> (Int) -> [UInt8] {
+    { refusalLine($0, madeUpRefusal(reason, kind: kind, effect: effect)) }
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aMessagesRowIsSentUntilItsRecordArrives()
@@ -128,13 +130,43 @@ func aSendTheCapEndedDrawsTheSavedMessageOnceAndPutsNoTextBack()
     #expect(rig.sends.rows.isEmpty)
     #expect(rig.readsAgain == 1)
     #expect(rig.sends.givenBack == nil)
-    #expect(rig.sends.refusal?.text == "made-up words")
+    #expect(rig.sends.refused?.after.message?.text == "made-up words")
+    // The run's ending offers the cap; the composer does not offer it twice.
+    #expect(rig.sends.refused?.offersTheCap == false)
     try rig.serviceHolds([messageJSON("m9", "Plan a made-up trip")], at: 6)
     let messages = shownRows(rig.acts.link.store, sends: rig.sends.rows).filter {
         if case .message = $0 { return true }
         return false
     }
     #expect(messages.map(\.id) == ["message:m9"])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aSendRefusedByAFaultSaysLamplighterHitOneAndOffersNoCap() async throws {
+    let rig = try SendRig()
+    await rig.send(
+        "Plan a made-up trip", answer: refused("service_fault", effect: .none, kind: .fatal))
+    #expect(rig.sends.refused?.after.fault == true)
+    #expect(rig.sends.refused?.after.message?.text == "made-up words")
+    #expect(rig.sends.refused?.offersTheCap == false)
+    #expect(rig.sends.givenBack?.text == "Plan a made-up trip")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aSendRefusedAtTheCapThatSavedNothingOffersTheCap() async throws {
+    let rig = try SendRig()
+    await rig.send("Plan a made-up trip", answer: refused("cap_reached", effect: .none))
+    #expect(rig.sends.refused?.offersTheCap == true)
+    #expect(rig.sends.refused?.after.fault == false)
+    #expect(rig.sends.givenBack?.text == "Plan a made-up trip")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theNextPressTakesTheLastRefusalAway() async throws {
+    let rig = try SendRig()
+    await rig.send("Plan a made-up trip", answer: refused("cap_reached", effect: .none))
+    rig.acts.sendSwitch.mayBeSent = false
+    await rig.sends.send("Plan a made-up trip")
+    #expect(rig.sends.refused == nil)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aSendNotKnownToBeSavedStaysUntilTheOwnerLooks()

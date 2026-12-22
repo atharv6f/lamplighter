@@ -449,11 +449,20 @@ class _MadeUpParts:
 
 
 @pytest.mark.parametrize(
-    ("browser", "moves"),
-    [("", ["parts", "serve"]), (BROWSER, ["sweep", "parts", "serve"])],
+    ("browser", "moves", "keychain"),
+    [
+        ("", ["parts", "serve"], keychain_with_key()),
+        (BROWSER, ["sweep", "parts", "serve"], keychain_with_key()),
+        # With no key at all it starts too, and waits for you to add one.
+        ("", ["parts", "serve"], FakeSecrets({})),
+    ],
 )
 def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, browser: str, moves: list[str]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    browser: str,
+    moves: list[str],
+    keychain: FakeSecrets,
 ) -> None:
     made: list[str] = []
     readers: list[tuple[Config, Callable[[Config], object]]] = []
@@ -495,7 +504,7 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     monkeypatch.setattr(main_module.os, "umask", same_mode)
     settings = settings_in(tmp_path, browser)
     command = ["--config", str(settings), "service", "run"]
-    assert main(command, keychain_with_key()) == 0
+    assert main(command, keychain) == 0
     assert made == moves
     [(config, reader)] = readers
     assert (reader(config) is not None) == bool(browser)
@@ -527,10 +536,9 @@ async def _paid_models_with(
 ) -> None:
     paid = {entry.name for entry in config.models if entry.local is None}
     assert paid
-    without = probe.models(config)
-    await without.close()
+    models = probe.models(config)
+    held.key.put(None)
+    assert not paid & set(models.clients)
     held.key.put(Secret("anthropic", "made-up-held-key"))
-    holding = probe.models(config)
-    await holding.close()
-    assert not paid & set(without.clients)
-    assert paid <= set(holding.clients)
+    assert paid <= set(models.clients)
+    await models.close()

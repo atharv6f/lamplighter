@@ -14,7 +14,7 @@ Expected failures, and what each becomes:
 - a choice that needs a model on this Mac when the settings name none:
   `no_local_model`;
 - a choice that needs the paid model when the settings name none, or the
-  service read no key for it at its start: `no_key`.
+  service holds no key for it: `no_key`.
 Any other failure of a store is a fault.
 """
 
@@ -96,8 +96,9 @@ async def model_list(
     )
     down = {name: utc_text(at) for name, at in parts.down().items()}
     labels = _labels(now)
+    has_key = parts.has_key()
     models = tuple(
-        _live(_model(entry, parts.has_key, labels), answers, down) for entry in entries
+        _live(_model(entry, has_key, labels), answers, down) for entry in entries
     )
     return ModelListReturns(
         models=models,
@@ -156,7 +157,7 @@ async def model_choose(
 def models_mark(models: Sequence[Model], routes: Sequence[JsonObject]) -> str:
     """Give the mark of the models page: its models and routes, as settings hold them.
 
-    Whether a model answers now, whether the service read a key, and the
+    Whether a model answers now, whether the service holds a key, and the
     count of runs moved up are the running service's, read at each read,
     and are left out: a choice is never refused only because a server
     stopped or a run moved up while you looked.
@@ -228,11 +229,9 @@ def _refused_choice(
         return None
     if all(on_this_mac(entry) for entry in entries):
         return refusal("no_key", "Your settings name no paid model.")
-    if not parts.has_key:
+    if not parts.has_key():
         return refusal(
-            "no_key",
-            "The service read no key for the paid model when it started. Add the"
-            " key to the Keychain and start the service again.",
+            "no_key", "There is no API key for the paid model. Add its key first."
         )
     return None
 
@@ -287,7 +286,7 @@ async def _models_rev(context: LinkContext) -> str | Failure:
     stores = context.own.find(VersionStores)
     if stores is None:
         return models_mark((), ())
-    now = await version_now(stores)
+    now = await version_now(stores, context.draft)
     if isinstance(now, Failure):
         return now
     return _mark(now)

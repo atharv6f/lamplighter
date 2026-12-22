@@ -299,7 +299,7 @@ Beside the gate's tasks are four tiers of tasks, `easy`, `moderate`, `hard` and 
 
 The harness's trials read the key from the Keychain. Harbor's own agents, `--harness terminus-2` and `--harness claude-code` on a loose run set, read `ANTHROPIC_API_KEY` from the environment, so run those with `uv run --env-file .env.bench`, the file of a capped key. The bench leaves that variable in place for Harbor.
 
-A plan is made on the held-out tasks unless it says `--split dev`, and only a planned experiment runs them. `plan` and `run --experiment` need a checkout with every change committed, so the code an experiment names can be found again. A run that was cut off is carried on by the same command, and a run set stops starting model calls at 30 dollars.
+A plan is made on the held-out tasks unless it says `--split dev`, and only a planned experiment runs them. `plan` and `run --experiment` need a checkout with every change committed, so the code an experiment names can be found again. A run that was cut off is carried on by the same command, and a run set starts no trial that could take it past 30 dollars, counting each trial still running at its run's limit. A run can end one reply past its own limit, and so can the run set.
 
 The tests that use Docker are marked `container`, and CI runs them on Linux:
 

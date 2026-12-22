@@ -88,7 +88,7 @@ public func actAfter(_ state: ActState, canTryAgain: Bool, proofNotPossible: Boo
             lead: ActWords.notConfirmed,
             offers: canTryAgain ? [.tryAgain, .seeWhatWasSaved] : [.seeWhatWasSaved])
     case .refused(let refusal):
-        return refused(refusal)
+        return refusedAfter(refusal)
     case .ended(let end):
         return ended(end)
     case .ready:
@@ -99,7 +99,9 @@ public func actAfter(_ state: ActState, canTryAgain: Bool, proofNotPossible: Boo
     }
 }
 
-private func refused(_ refusal: ActRefusal) -> ActAfter {
+/// The lines under a control whose act was refused. A refusal always has
+/// some: at least its message.
+func refusedAfter(_ refusal: ActRefusal) -> ActAfter {
     let message = refusal.refusal?.message
     let fault = refusal.isFault
     switch refusal.shows {

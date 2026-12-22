@@ -142,29 +142,55 @@ private struct RerunCard<Content: View>: View {
     }
 }
 
-/// What the model answered when asked again.
+/// What the model answered when asked again, beside what it answered the
+/// first time.
 private struct RerunAskedView: View {
     let asked: RerunAskedAgain
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
-            LabelledPart(RerunWords.reply) {
-                WrittenText(
-                    asked.reply, roles: .written(body: .pairValue),
-                    outsideLabel: ShellWords.fromOutside)
-            }
-            LabelledPart(RerunWords.calls) {
-                if asked.calls.isEmpty {
-                    Phrase(RerunWords.noCalls, .note)
-                }
-                FlowRow(spacing: Space.blocks) {
-                    ForEach(Array(asked.calls.enumerated()), id: \.offset) { _, call in
-                        RecordTextView(call, role: .note)
+            HStack(alignment: .top, spacing: Space.blocks) {
+                LabelledPart(RerunWords.firstTime) {
+                    if let first = asked.first {
+                        RerunAnswerView(answer: first)
+                    } else {
+                        Phrase(RerunWords.noneSaved, .note)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                LabelledPart(RerunWords.thisTime) {
+                    RerunAnswerView(answer: asked.now)
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             Phrase(asked.same, .note)
             Phrase(RerunWords.cost + asked.cost, .note)
+        }
+    }
+}
+
+/// One answer: what it wrote, or that it wrote no words, and the tools it
+/// asked for.
+private struct RerunAnswerView: View {
+    let answer: RerunAnswer
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.related) {
+            if let words = answer.words {
+                WrittenText(
+                    words, roles: .written(body: .pairValue), outsideLabel: ShellWords.fromOutside)
+            } else {
+                Phrase(RerunWords.noWords, .note)
+            }
+            Phrase(RerunWords.calls, .note)
+            if answer.calls.isEmpty {
+                Phrase(RerunWords.noCalls, .note)
+            }
+            FlowRow(spacing: Space.blocks) {
+                ForEach(Array(answer.calls.enumerated()), id: \.offset) { _, call in
+                    RecordTextView(call, role: .note)
+                }
+            }
         }
     }
 }
@@ -204,8 +230,11 @@ private enum RerunWords {
         "Carries on from this step in rehearsal. Reads run for real, and every change and every"
         + " outward action is refused and saved as \"would have\". Where would the run have gone?"
     static let fromStepButton: AppWords = "Re-run in rehearsal"
-    static let reply: AppWords = "What it wrote this time"
-    static let calls: AppWords = "The tools it asked for. None ran"
+    static let firstTime: AppWords = "The first time"
+    static let thisTime: AppWords = "This time. No tool ran"
+    static let noneSaved: AppWords = "No answer was saved for this call."
+    static let noWords: AppWords = "It wrote no words."
+    static let calls: AppWords = "The tools it asked for:"
     static let noCalls: AppWords = "None"
     static let cost: AppWords = "Asking cost "
     static let sawNothing: AppWords =

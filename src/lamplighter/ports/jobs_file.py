@@ -7,6 +7,7 @@ the same rules, and an adapter may not import the core.
 """
 
 import dataclasses
+import functools
 import hashlib
 import json
 import math
@@ -285,7 +286,19 @@ def is_zone(value: object) -> bool:
     # opening the zone's file: a Mac's disk ignores case, so the file of
     # "pacific/chatham" opens there, and a name saved so fails on a disk
     # that keeps case apart.
-    return value in available_timezones()
+    return value in zone_names()
+
+
+@functools.cache
+def zone_names() -> frozenset[str]:
+    """Give every zone's name in the zone database, read once for the process.
+
+    Listing the database opens each of its files, which takes tens of
+    milliseconds on a Mac, and the status reads your zone at every call.
+    The database changes only with a macOS or Python update, which needs
+    a restart anyway.
+    """
+    return frozenset(available_timezones())
 
 
 def _top_level(

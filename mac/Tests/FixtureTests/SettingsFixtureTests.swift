@@ -201,7 +201,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         SetGeneralInputs(
             state: frame.state, settings: frame.source.loader.state(Calls.settingsGet, .init()),
             facts: frame.source.store.facts, macZone: frame.macZone(),
-            version: services.appVersion, setUpOpens: true),
+            version: services.appVersion, setUpOpens: true, setUpRuns: false),
         switches: services.switches, presses: presses)
     #expect(state.zone.shown == .named(RecordText("Europe/London")))
     #expect(state.showInMenuBar)
@@ -230,7 +230,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
             rules: loader.state(Calls.ruleList, .init()),
             instructions: loader.state(Calls.instructionsGet, .init()),
             facts: frame.source.store.facts, ruleTryOpens: true),
-        presses: SetPermissionsPresses(acts: nil, ids: frame.services.ids))
+        presses: SetPermissionsPresses(acts: nil))
     guard case .listed(let listed) = state.rules else {
         Issue.record("SetPermissions drew \(state.rules)")
         return

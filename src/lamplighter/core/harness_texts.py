@@ -405,6 +405,14 @@ def no_model_notice(names: Sequence[str]) -> str:
     )
 
 
+def no_key_notice(names: Sequence[str]) -> str:
+    """Tell you the models a run may use have no API key, so nothing was called."""
+    return (
+        f"There is no API key for {_listed(names)}. Add the key in Settings,"
+        " under Models, and send your message again."
+    )
+
+
 def private_no_model_notice(names: Sequence[str]) -> str:
     """Tell you no model on this Mac is answering a private run.
 
@@ -883,7 +891,7 @@ MOVED_WHEN_UNPAIRED = (
 
 
 # How a session's timeline names each permission mode.
-_MODE_WORDS = {"read_only": "read only", "ask": "ask", "auto": "auto"}
+_MODE_WORDS = {"read_only": "Read only", "ask": "Ask", "auto": "Auto"}
 
 
 def mode_changed(was: str, to: str) -> str:

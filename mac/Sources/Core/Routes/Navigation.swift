@@ -48,6 +48,18 @@ import Observation
         trail.count > 1
     }
 
+    /// The settings page the page shown was opened from, when the page
+    /// shown is not one of the settings, as "Keep all work on this Mac" is
+    /// opened from Privacy. The settings' own side menu stays, and "Back"
+    /// names that page. Nil otherwise.
+    public var settingsOpenedFrom: SettingsPage? {
+        guard trail.count > 1, case .settings(let page) = trail[trail.count - 2] else {
+            return nil
+        }
+        if case .settings = current { return nil }
+        return page
+    }
+
     /// Shows a top route, as the side menu picks one, and forgets the pages
     /// opened before.
     public func openTop(_ route: Route) {
@@ -111,7 +123,7 @@ extension Route {
     /// The session a route shows, if it shows one.
     var session: SessionId? {
         switch self {
-        case .chat(let session), .chatAround(let session, _), .runStep(let session, _, _),
+        case .chat(let session), .chatAround(let session, _, _), .runStep(let session, _, _),
             .runChanges(let session, _),
             .runDetails(let session, _), .undoPlan(let session, _):
             session

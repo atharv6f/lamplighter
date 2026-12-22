@@ -32,6 +32,7 @@ concurrent_requests = 4
 input_uncached = 4_000_000
 cache_read = 200_000
 cache_write = 5_000_000
+cache_write_hour = 8_000_000
 output = 20_000_000
 
 # The model on this Mac, served on 127.0.0.1 by scripts/local_model.sh.

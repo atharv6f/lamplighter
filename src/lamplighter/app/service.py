@@ -36,6 +36,7 @@ from lamplighter.app.coding_parts import (
     held_code,
 )
 from lamplighter.app.config import Config, Place
+from lamplighter.app.config_record import DraftReader
 from lamplighter.app.copies_at_start import (
     end_left_processes,
     finish_discards,
@@ -81,7 +82,14 @@ from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.other_version import other_version
-from lamplighter.app.owner import Owner, day_zone, read_owner, write_owner, zone_in_use
+from lamplighter.app.owner import (
+    Owner,
+    day_zone,
+    read_owner,
+    told_zone,
+    write_owner,
+    zone_in_use,
+)
 from lamplighter.app.phone_desk import PhoneDesk, PhoneParts
 from lamplighter.app.phone_line import PhoneLine
 from lamplighter.app.pings_noted import pings_began
@@ -309,9 +317,7 @@ class ServiceParts:
     your connectors again after you changed one, and gives them as the
     next tools built hold them, or None when no tools hold them yet;
     `connector_swaps()` counts the swaps. A service a test builds has
-    connectors that never change. `has_key` says the key of the paid
-    model was read at the start, which every paid model's client of this
-    process is built with. `memory_probe` builds the memory test's
+    connectors that never change. `memory_probe` builds the memory test's
     throwaway runs, or is None in a service a test builds, which then
     offers no memory test. `signing` is where your signing keys are read
     from, or None in a service a test builds without them, which takes a
@@ -349,7 +355,6 @@ class ServiceParts:
     loop_waits: Callable[[], bool] = lambda: False
     swap_connectors: Callable[[], Awaitable[Connectors | None]] = _no_swap
     connector_swaps: Callable[[], int] = lambda: 0
-    has_key: bool = False
     memory_probe: ProbeParts | None = None
     signing: KeySources | None = None
 
@@ -853,7 +858,7 @@ class _Service:
         )
         return wired(wiring.wires, sources)
 
-    def _versions(self) -> Callable[[], Awaitable[JsonValue | Failure]]:
+    def _versions(self) -> Callable[[DraftReader], Awaitable[JsonValue | Failure]]:
         # What the settings page shows of your versions. A service a test
         # builds with no wiring has no settings file to read a draft from.
         wiring = self._parts.wiring
@@ -1472,6 +1477,7 @@ class _Service:
             check=tooling.check,
             jobs=self._opened.jobs,
             proofs=self._proofs,
+            zone=self._told_zone,
         )
 
     def _tasks(
@@ -1601,6 +1607,11 @@ class _Service:
     def _zone_now(self) -> ZoneInfo:
         # The zone your times are shown in: yours, or UTC when you set none.
         return zone_in_use(self._settings.get())
+
+    def _told_zone(self) -> ZoneInfo:
+        # Read at each message, so a message sent after you travel is told
+        # with the time where you are.
+        return told_zone(self._settings.get())
 
     def _day_zone(self) -> ZoneInfo:
         # The spending day turns at your midnight only when you ask and
@@ -1803,7 +1814,8 @@ def _owner_link_failed(owner_link: LinkService) -> asyncio.Task[Failure | None]:
     return asyncio.ensure_future(_failure_of(owner_link.until_failed))
 
 
-async def _no_versions() -> JsonValue | Failure:
+async def _no_versions(read: DraftReader) -> JsonValue | Failure:
+    del read
     return None
 
 

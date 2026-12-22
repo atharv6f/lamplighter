@@ -92,6 +92,21 @@ def zone_in_use(owner: Owner) -> ZoneInfo:
     return zone
 
 
+def told_zone(owner: Owner, macs_zone: Path = Path("/etc/localtime")) -> ZoneInfo:
+    """Give the zone of the times the model is told: yours, or this Mac's.
+
+    The app shows times in this Mac's zone when you set none, so the model is
+    told the same ones. `macs_zone` is the link macOS keeps to the file of
+    the zone in use. With no such link, the zone is UTC.
+    """
+    if owner.zone is not None:
+        return zone_in_use(owner)
+    # The zone's name is its file's path below the `zoneinfo` folder.
+    name = str(macs_zone.resolve()).rpartition("/zoneinfo/")[2]
+    zone = zone_of(name)
+    return _UTC if isinstance(zone, Failure) else zone
+
+
 def day_zone(owner: Owner) -> ZoneInfo:
     """Give the zone whose midnight starts the spending day.
 
