@@ -212,7 +212,7 @@ public struct BuiltWith: Sendable, Equatable {
     /// user's record the path is one no service listens on, so the app
     /// stays not connected rather than guessing another folder.
     public static func mainSocket(files: any FileFacts) -> String {
-        (files.homeFolder() ?? "") + "/.lamplighter/service.sock"
+        (files.homeFolder() ?? "") + "/.lamplighter-handtest/service.sock"
     }
 
     /// Passes the Mac's events on until they end: sleep and waking to the

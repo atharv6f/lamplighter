@@ -99,7 +99,7 @@ models = ["frontier"]
 # copies the file while it is in use can damage it, and no check can find
 # every synced folder.
 [store]
-dir = "~/.lamplighter"
+dir = "~/.lamplighter-handtest"
 # The largest saved JSON value: one event payload, action, result or inbound
 # message. It must stay above the largest model reply, which is saved whole.
 # 128,000 output tokens at about 4 bytes each is about 0.5 MB.
@@ -139,11 +139,11 @@ ladder_share_permille = 500
 # that may write only there and in the scratch folder.
 [tools]
 # The folder the tools work in. Paths the model gives are relative to it.
-work_dir = "~/lamplighter-work"
+work_dir = "~/lamplighter-handtest-work"
 # Where a command gets its home folder and its temp folder. It holds nothing
 # of yours. Neither folder may be the store's folder, lie inside another, or
 # hold your home folder.
-scratch_dir = "~/Library/Caches/Lamplighter"
+scratch_dir = "~/Library/Caches/Lamplighter-handtest"
 # The PATH a command gets.
 shell_path = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 # How long a shell command may run unless it asks for more, and the most it
@@ -163,7 +163,7 @@ fetch_seconds = 30
 # Where each check gets a new scratch folder of its own, removed after it.
 # It may not be the store's folder, a tool folder or your own folder, lie
 # inside one, or hold one.
-scratch_dir = "~/Library/Caches/Lamplighter-checks"
+scratch_dir = "~/Library/Caches/Lamplighter-handtest-checks"
 
 # The safety policy. It decides for every tool call whether it runs, waits
 # for your yes, or never runs. Two answers are fixed in code and no rule
@@ -203,7 +203,7 @@ action_class = "reversible_write"
 [context]
 # Your own folder: AGENTS.md and skills/ in it. It must not be the work
 # folder, the scratch folder or the store, nor inside one, nor hold one.
-own_dir = "~/.config/lamplighter"
+own_dir = "~/.config/lamplighter-handtest"
 # The most the prompt may hold, for any model. A model's own limit is this
 # or its window less the output its calls ask for, whichever is smaller.
 max_prompt_tokens = 100_000
@@ -304,9 +304,9 @@ daily_runs = 100
 
 [traces]
 # Phoenix's address: http://127.0.0.1: and its port. No other form is taken.
-phoenix_url = "http://127.0.0.1:6006"
+phoenix_url = "http://127.0.0.1:6016"
 # The Phoenix project the spans are filed under.
-project = "lamplighter"
+project = "lamplighter-handtest"
 
 # What the self-improving loop may use. `lamplighter loop try` reads it,
 # and it is not part of a config.
@@ -331,7 +331,7 @@ wait = false
 # your home folder, and not under ~/Documents, ~/Desktop, ~/Downloads,
 # ~/Library/Mobile Documents or ~/Library/CloudStorage, which a sync tool
 # may copy.
-dir = "~/lamplighter-code"
+dir = "~/lamplighter-handtest-code"
 # The git and the uv the harness runs.
 git = "/opt/homebrew/bin/git"
 uv = "/opt/homebrew/bin/uv"

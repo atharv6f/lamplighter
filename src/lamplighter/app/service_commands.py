@@ -155,12 +155,8 @@ def install(mac: Mac, model: LocalModel | None) -> int:
     if _protected(mac.home, clone):
         return refused(mac, "protected_folder", OUTSIDE)
     programs = {"service": service_program(clone), "phoenix": phoenix_program(clone)}
-    if model is not None:
-        programs["model"] = model_program(
-            clone, model.settings, model.name, model.weights
-        )
-    programs["screen"] = screen_program(clone, "active")
-    programs["screen-candidate"] = screen_program(clone, "candidate")
+    # The hand test shares your model server, and has no trained screen.
+    del model
     return _installed_agents(mac, programs)
 
 

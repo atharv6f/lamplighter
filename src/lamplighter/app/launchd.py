@@ -107,7 +107,7 @@ def unit(instance: Instance, agent: str) -> str:
 
 def label(unit: str) -> str:
     """Give the label of an agent: a reverse-domain name that is no real domain."""
-    return f"local.lamplighter.{unit}"
+    return f"local.lamplighter-handtest.{unit}"
 
 
 def plist_path(home: Path, unit: str) -> Path:

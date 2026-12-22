@@ -541,7 +541,7 @@ from lamplighter.ports.owner_records import ROUTE_CHOICE_VALUES
 BENCH = REPO_ROOT / "bench"
 # A local connector server's own folder, its HOME and TMPDIR: a cache,
 # since nothing in it is kept for you.
-SERVER_HOMES = Path.home() / "Library" / "Caches" / "Lamplighter" / "connectors"
+SERVER_HOMES = Path.home() / "Library" / "Caches" / "Lamplighter-handtest" / "connectors"
 # How long a write waits for another process that holds the store's lock.
 STORE_TIMEOUT_S = 5.0
 # How long an image you added waits in a message not sent yet, before the
@@ -2536,7 +2536,7 @@ def chatgpt_plan(
             http=httpx.AsyncClient(trust_env=False),
             clock=SystemClock(),
             # One for every instance, since they all use the one sign-in.
-            lock_folder=str(Path.home() / ".lamplighter" / "chatgpt"),
+            lock_folder=str(Path.home() / ".lamplighter-handtest" / "chatgpt"),
             on_new_secret=on_new_secret,
             entropy=os.urandom,
         )

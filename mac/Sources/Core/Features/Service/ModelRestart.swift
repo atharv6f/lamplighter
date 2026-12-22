@@ -9,7 +9,7 @@ import Observation
 /// The model server's agent, as launchd knows it. The backend fixes it in its
 /// code for the owner's own Lamplighter, never in the settings, and the trial
 /// copy shares that server.
-public let modelServerLabel = "local.lamplighter.model"
+public let modelServerLabel = "local.lamplighter-handtest.model"
 
 /// The press that starts the model on this Mac again.
 @MainActor @Observable public final class ModelRestart {
