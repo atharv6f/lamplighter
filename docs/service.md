@@ -65,7 +65,8 @@ A job's runs may call only the connector tools it names in `connector_tools`, an
 
 In a chat you can ask Lamplighter to set up a job, and it may propose one with its `propose_job` tool. That always asks for your yes, whatever the rules in `lamplighter.toml` say, and on Telegram the yes needs the question's code. A job can do things later with nobody watching, so it is never left to a rule or a slip of the thumb.
 
-- The job carries the session's marks. A job from a private session is private, and one from a session that has read text from outside starts its runs as having read outside text, so its questions ask as that session's would.
+- The job carries the session's marks, which the service puts in and the model is never asked for. A job from a private session is private, and one from a session that has read text from outside starts its runs as having read outside text, so its questions ask as that session's would.
+- Its replies go to your phone when one is paired, and to this Mac when none is or the session is private, unless the job says where.
 - An id is never used twice, even after its job is taken out of the file, so a new job never mixes with an old job's rows.
 - The brief can be about 3,300 characters, since it is shown whole in the question. Write a longer one in `jobs.toml` by hand, which takes 4,000.
 - The bench never says yes to a job.

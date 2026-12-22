@@ -844,6 +844,14 @@ Say where sources disagree and what you could not find. Report only what
 you read, never what you remember. The report is all the other run
 receives, so write it whole in your last reply."""
 
+# Put before a researcher's report by the harness, which counts the pages. A
+# small model may write that it read its sources when it read none.
+RESEARCH_READ_NO_PAGE = (
+    "[Lamplighter: this researcher opened no page. Its report rests at most on"
+    " the short passages a search shows. Say so in your answer, or read a page"
+    " yourself first.]"
+)
+
 READ_PAGES_DESCRIPTION = (
     "Start a reader: a separate run with a real browser, which reads web pages"
     " for you and reports back. Use it when a page needs scripts or links; use"

@@ -12,9 +12,11 @@ from lamplighter.adapters import JobProposals, ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.job_proposal import (
     ADDED_SINCE,
+    NO_PHONE,
     NO_ZONE,
     NOT_WRITABLE,
     OLD_FILE_PROBLEM,
+    PRIVATE_STAYS,
     PROPOSE_JOB,
     SAME_NAME,
     added_as_written,
@@ -58,6 +60,7 @@ SAVED = (
 
 
 def proposed(**fields: JsonValue) -> JsonObject:
+    # As the tool is given them: the marks are the harness's.
     made_up: JsonObject = {
         "id": "evening-walk",
         "times": ["18:00"],
@@ -69,9 +72,13 @@ def proposed(**fields: JsonValue) -> JsonObject:
 
 
 def tool(
-    store: Path, zone: str | None = ZONE, ledger: InMemoryJobLedger | None = None
+    store: Path,
+    zone: str | None = ZONE,
+    ledger: InMemoryJobLedger | None = None,
+    phone_paired: bool = True,
 ) -> JobProposals:
-    return JobProposals(store, lambda: zone, LIMITS, ledger or InMemoryJobLedger())
+    kept = ledger or InMemoryJobLedger()
+    return JobProposals(store, lambda: zone, lambda: phone_paired, LIMITS, kept)
 
 
 def propose(made: JobProposals, arguments: JsonObject) -> ToolResult | Failure:
@@ -156,7 +163,9 @@ def test_a_first_job_takes_the_zone_known_when_it_is_written(
 ) -> None:
     # The tool is built before you set a zone, and reads it at the write.
     zones: list[str | None] = [None]
-    made = JobProposals(tmp_path, lambda: zones[0], LIMITS, InMemoryJobLedger())
+    made = JobProposals(
+        tmp_path, lambda: zones[0], lambda: True, LIMITS, InMemoryJobLedger()
+    )
     zones[0] = ZONE
     assert propose(made, proposed()) == saved("evening-walk")
     assert jobs_in(tmp_path).zone == ZONE
@@ -254,6 +263,41 @@ def test_a_save_of_yours_while_the_ledger_is_read_is_kept(tmp_path: Path) -> Non
     assert jobs.read_text().startswith(yours)
 
 
+def test_a_job_replies_on_this_mac_when_the_phone_cannot_get_its_replies(
+    tmp_path: Path,
+) -> None:
+    given: JsonObject = {"channel": "telegram"}
+    for place, phone_paired, fields, channel in (
+        ("paired", True, {}, "telegram"),
+        ("alone", False, {}, "terminal"),
+        ("private", True, {"private": True}, "terminal"),
+        ("asked", True, given, "telegram"),
+    ):
+        store = tmp_path / place
+        store.mkdir()
+        made = tool(store, phone_paired=phone_paired)
+        plan = asyncio.run(made.plan(PROPOSE_JOB, proposed(**fields)))
+        # The question shows the place that the file then holds.
+        assert isinstance(plan, Plan) and plan.whole is not None
+        shown, _ = job_from_json(str(plan.whole["job"]))
+        assert propose(made, proposed(**fields)) == saved("evening-walk")
+        (job,) = jobs_in(store).jobs
+        assert (shown.channel, job.channel) == (channel, channel), place
+
+
+def test_a_job_that_asks_for_a_phone_that_cannot_get_its_replies_is_refused(
+    tmp_path: Path,
+) -> None:
+    for phone_paired, private, said in (
+        (False, False, NO_PHONE),
+        (True, True, PRIVATE_STAYS),
+    ):
+        made = tool(tmp_path, phone_paired=phone_paired)
+        asked = proposed(channel="telegram", private=private)
+        assert refused(propose(made, asked)) == said
+    assert not (tmp_path / "jobs.toml").exists()
+
+
 def test_the_probe_cannot_be_answered_while_its_apply_is_in_flight(
     tmp_path: Path,
 ) -> None:
@@ -307,6 +351,12 @@ def test_the_probe_finds_the_job_once_it_is_in_the_file(tmp_path: Path) -> None:
     assert asyncio.run(made.check(probe)) is None
 
 
+def asked_for(**fields: JsonValue) -> JsonObject:
+    """Give the job as the model asks for it, with no marks."""
+    marks = ("private", "outside")
+    return {k: v for k, v in proposed(**fields).items() if k not in marks}
+
+
 def job_call(arguments: JsonObject) -> ScriptedReply:
     return asks(ToolCallPart(id="j1", name=PROPOSE_JOB, arguments=arguments))
 
@@ -332,7 +382,7 @@ def test_a_job_in_a_run_asks_whatever_the_table_and_needs_the_code(
     tmp_path: Path,
 ) -> None:
     # The kits' table allows every class, a job's too.
-    ended, events = run_with_job_tool(tmp_path, SPEC, proposed())
+    ended, events = run_with_job_tool(tmp_path, SPEC, asked_for())
     assert isinstance(ended, Waiting)
     (asked,) = of_type(events, "approval_asked")
     assert asked.payload["rule_id"] == "standing_change"
@@ -340,20 +390,9 @@ def test_a_job_in_a_run_asks_whatever_the_table_and_needs_the_code(
     assert not (tmp_path / "jobs.toml").exists()
 
 
-def test_a_job_with_marks_not_the_session_s_is_denied_in_a_run(
-    tmp_path: Path,
-) -> None:
-    ended, events = run_with_job_tool(tmp_path, SPEC, proposed(private=True))
-    assert isinstance(ended, TurnEnd)
-    denied = results(events)[-1]
-    assert (denied["harness"], denied["rule_id"]) == ("denied", "standing_flags")
-    assert of_type(events, "approval_asked") == []
-    assert not (tmp_path / "jobs.toml").exists()
-
-
 def test_a_trial_answers_no_to_a_job_and_writes_nothing(tmp_path: Path) -> None:
     trial = dataclasses.replace(SPEC, kind="trial")
-    ended, events = run_with_job_tool(tmp_path, trial, proposed())
+    ended, events = run_with_job_tool(tmp_path, trial, asked_for())
     assert isinstance(ended, TurnEnd)
     (answered,) = of_type(events, "approval_answered")
     assert answered.payload["answered_by"] == "bench"
@@ -544,7 +583,7 @@ def test_a_job_the_reader_refuses_writes_no_script(tmp_path: Path) -> None:
 def test_the_question_shows_a_job_s_script_whole_and_one_too_long_is_not_asked(
     tmp_path: Path,
 ) -> None:
-    ended, events = run_with_job_tool(tmp_path, SPEC, proposed(check=TIDY))
+    ended, events = run_with_job_tool(tmp_path, SPEC, asked_for(check=TIDY))
     assert isinstance(ended, Waiting)
     (asked,) = of_type(events, "approval_asked")
     # Shown as the saved JSON the yes is bound to, every character escaped
@@ -552,7 +591,7 @@ def test_the_question_shows_a_job_s_script_whole_and_one_too_long_is_not_asked(
     assert f"  check: {value_text(TIDY)}\n" in str(asked.payload["summary"])
     # A script too long to read on a phone is refused, not asked.
     long: JsonObject = {"name": "notes-tidy", "script": "# " + "x" * 3_500 + "\n"}
-    ended, events = run_with_job_tool(tmp_path, SPEC, proposed(check=long))
+    ended, events = run_with_job_tool(tmp_path, SPEC, asked_for(check=long))
     assert of_type(events, "approval_asked") == []
     assert results(events)[-1]["rule_id"] == "too_long_to_show"
     assert not (tmp_path / "checks").exists()
@@ -592,7 +631,7 @@ def test_a_job_the_file_would_not_hold_shows_only_its_arguments(
 
 
 def test_the_question_saves_the_job_its_plan_showed(tmp_path: Path) -> None:
-    ended, events = run_with_job_tool(tmp_path, SPEC, proposed(check=TIDY))
+    ended, events = run_with_job_tool(tmp_path, SPEC, asked_for(check=TIDY))
     assert isinstance(ended, Waiting)
     (asked,) = of_type(events, "approval_asked")
     whole = asked.payload["whole"]
