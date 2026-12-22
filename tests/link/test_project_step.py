@@ -124,7 +124,7 @@ def test_each_named_tool_of_an_account_is_one_its_connector_file_offers() -> Non
     # so a tool renamed there would lose its words without a sound.
     offered = {
         f"{path.stem}__{row['name']}"
-        for path in Path("examples/connectors").glob("*.toml")
+        for path in Path("src/lamplighter/app/connector_files").glob("*.toml")
         for row in tomllib.loads(path.read_text())["tool"]
     }
     named = {tool for tool in LABELS if "__" in tool}
