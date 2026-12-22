@@ -132,6 +132,17 @@ private let withAPaidModel = StatusReads(
     #expect(page.programs.map(\.detail) == [nil])
 }
 
+@Test func theModelOnThisMacIsTheOneTheServiceWatches() {
+    let idle = Model(
+        name: "idle", label: "Made-Up Idle 4B", onThisMac: true, priced: false)
+    let reads = StatusReads(
+        listsNotices: true, modelsOnThisMac: [idle, ModelsMadeUp.local], onlyThisMac: true)
+    let page = statusState(status(), notices: [], reads: reads, now: now, zone: london)
+    #expect(
+        page.programs.first?.detail
+            == .model(RecordText("Made-Up Local 9B"), allWorkRunsOnIt: true))
+}
+
 @Test func eachOfSeveralLocalModelsIsNamedFromItsOwnProgram() {
     let page = statusState(
         status(programs: #"[{"name": "Local model local"}, {"name": "Local model large"}]"#),
