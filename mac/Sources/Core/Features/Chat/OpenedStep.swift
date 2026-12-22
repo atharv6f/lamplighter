@@ -18,8 +18,6 @@ public struct OpenedStep: Sendable, Equatable {
     /// which has nothing to say but that it did, and for a search whose
     /// sites are listed.
     public let result: StepText?
-    /// The images the tool gave, in order.
-    public let images: [MessageImage]
     /// The sites a search of the web found.
     public let sites: [FoundSite]
     /// The images the tool gave, in order.
@@ -35,13 +33,12 @@ public struct OpenedStep: Sendable, Equatable {
     /// Makes the step from its parts.
     public init(
         given: [OpenedArgument], edit: [DiffLine], result: StepText?,
-        images: [MessageImage] = [], sites: [FoundSite] = [], failed: Bool, took: AppWords?,
+        sites: [FoundSite] = [], images: [MessageImage] = [], failed: Bool, took: AppWords?,
         blocked: MarkedText? = nil
     ) {
         self.given = given
         self.edit = edit
         self.result = result
-        self.images = images
         self.sites = sites
         self.images = images
         self.failed = failed
@@ -127,7 +124,6 @@ public func openedStep(_ answer: RunStepReturns) -> OpenedStep {
         },
         edit: edit,
         result: shown.map { isPage ? StepText(page: $0) : StepText(exact: $0) },
-        images: answer.images ?? [],
         sites: sites,
         images: answer.images ?? [],
         failed: answer.resultFailed,
