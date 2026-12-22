@@ -141,6 +141,8 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     assert started.payload["trigger"] == "job"
     assert brief.payload["job_id"] == "notes"
     assert str(brief.payload["text"]).endswith("\nRead my made-up notes.")
+    # The model is told the time in the owner's zone.
+    assert str(brief.payload["told_time"]).endswith(", 21:25, Pacific/Chatham")
 
 
 SCRIPT = b"#!/bin/sh\nexit 1\n"

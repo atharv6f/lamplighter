@@ -42,6 +42,22 @@ def test_the_time_of_a_forwarded_message_is_outside_its_wrapper() -> None:
     assert rest.startswith('{"from": "forwarded"')
 
 
+def _said(model: ModelByRequest) -> list[str]:
+    """Give the texts of yours in the newest request."""
+    return [
+        part.text
+        for message in model.requests[-1].messages
+        for part in message.parts
+        if message.role == "user" and isinstance(part, TextPart)
+    ]
+
+
+TOLD_AS_YOU_TRAVEL = [
+    "[Thursday 24 December 2026, 23:05, Europe/Lisbon]\nHello.",
+    "[Friday 25 December 2026, 12:05, Pacific/Auckland]\nHello.",
+]
+
+
 def test_a_run_tells_its_model_the_time_and_a_later_move_does_not_change_it() -> None:
     async def check() -> None:
         model = ModelByRequest(three_steps)
@@ -52,16 +68,21 @@ def test_a_run_tells_its_model_the_time_and_a_later_move_does_not_change_it() ->
         for message in (LATE, dataclasses.replace(LATE, native_id="n2")):
             await loop.inbox.accept(message)
             await run_turn(SESSION, SPEC, deps)
-        said = [
-            part.text
-            for message in model.requests[-1].messages
-            for part in message.parts
-            if message.role == "user" and isinstance(part, TextPart)
-        ]
-        assert said == [
-            "[Thursday 24 December 2026, 23:05, Europe/Lisbon]\nHello.",
-            "[Friday 25 December 2026, 12:05, Pacific/Auckland]\nHello.",
-        ]
+        assert _said(model) == TOLD_AS_YOU_TRAVEL
+
+    asyncio.run(check())
+
+
+def test_a_message_that_joins_an_open_run_is_told_with_its_time_too() -> None:
+    async def check() -> None:
+        model = ModelByRequest(three_steps)
+        loop = in_memory(model)
+        zones = iter((LISBON, AUCKLAND))
+        deps = dataclasses.replace(loop.deps, zone=lambda: next(zones))
+        for message in (LATE, dataclasses.replace(LATE, native_id="n2")):
+            await loop.inbox.accept(message)
+        await run_turn(SESSION, SPEC, deps)
+        assert _said(model) == TOLD_AS_YOU_TRAVEL
 
     asyncio.run(check())
 
