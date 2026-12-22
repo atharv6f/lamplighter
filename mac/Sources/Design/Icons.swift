@@ -34,6 +34,17 @@ public enum Icon: CaseIterable, Sendable {
     case tryAgain
     case delete
     case edit
+    case web
+    case mail
+    case calendar
+    case page
+    case messages
+    case look
+    case star
+    case add
+    case sendOut
+    case key
+    case other
 }
 
 extension Icon {
@@ -69,6 +80,17 @@ extension Icon {
         case .tryAgain: "arrow.clockwise"
         case .delete: "trash"
         case .edit: "pencil"
+        case .web: "globe"
+        case .mail: "envelope"
+        case .calendar: "calendar"
+        case .page: "doc.plaintext"
+        case .messages: "bubble.left.and.bubble.right"
+        case .look: "eye"
+        case .star: "star"
+        case .add: "plus"
+        case .sendOut: "paperplane"
+        case .key: "key"
+        case .other: "puzzlepiece.extension"
         }
     }
 }

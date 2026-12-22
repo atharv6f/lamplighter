@@ -31,7 +31,7 @@ private func titles(_ lines: [ToolLine]) -> [PlainName] { lines.map(\.title) }
     seen[2] = madeUpTool("notion__create_page", .compensable, seenByOthers: true, canUndo: true)
     let tools = accountTools(seen, of: "notion")
     #expect(titles(tools.changes) == [.named(RecordText("Create page"))])
-    #expect(tools.changes.first?.detail == "Can be undone, and others can see it")
+    #expect(tools.changes.first?.detail == "Others can see it")
     // Without its undo, "undo moves the page" would be false too.
     seen[2] = madeUpTool("notion__create_page", .compensable)
     #expect(titles(accountTools(seen, of: "notion").changes) == [.named(RecordText("Create page"))])
@@ -56,10 +56,10 @@ private func titles(_ lines: [ToolLine]) -> [PlainName] { lines.map(\.title) }
             madeUpTool("files__send", .externalMessage, seenByOthers: true),
         ], of: "files")
     #expect(titles(tools.lookUps) == [.named(RecordText("Find"))])
-    #expect(tools.lookUps.first?.detail == "Read only")
+    #expect(tools.lookUps.first?.detail == nil)
     #expect(
         tools.changes.map(\.detail) == [
-            "Read only, and others can see it", "Can be undone", "Can't be fully undone",
+            "Others can see it", nil, "Can't be fully undone",
             "Can't be undone", "Sends something to other people, and can't be undone",
         ])
     // A change that can be put back by itself is not asked about.

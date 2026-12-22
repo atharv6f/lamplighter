@@ -24,6 +24,13 @@ import Testing
     #expect(box.take().isEmpty)
 }
 
+@Test @MainActor func aSecretLentIsStillInTheBox() {
+    let box = SecretBox()
+    box.text = "made-up-key"
+    #expect(box.lend() == Array("made-up-key".utf8))
+    #expect(box.text == "made-up-key")
+}
+
 @Test @MainActor func clearingEmptiesTheBox() {
     let box = SecretBox()
     box.text = "made-up-key"

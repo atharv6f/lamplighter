@@ -55,7 +55,7 @@ func madeUpOffer(
     steps: [SetUpStep] = [SetUpStep(title: "Sign in", say: "Allow it.")]
 ) -> OfferedConnector {
     OfferedConnector(
-        server: server, title: "Made-up \(server)", about: "What it is for", added: added,
+        server: server, title: "Made-up \(server)", added: added,
         needs: needs, steps: steps)
 }
 

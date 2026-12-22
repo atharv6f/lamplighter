@@ -44,6 +44,8 @@ public enum ConnectStanding: Sendable, Equatable {
     /// The owner pressed a sign-in where no step can run, as in the trial
     /// copy.
     private var pressedWithNoSteps = false
+    /// The page that shows a sign-in's end is past it.
+    private var isPastLastSignIn = false
     @ObservationIgnored private let hasSteps: Bool
     @ObservationIgnored private let loader: ReadLoader
     @ObservationIgnored private let acts: ActRunner?
@@ -76,6 +78,7 @@ public enum ConnectStanding: Sendable, Equatable {
 
     /// Where connecting the account stands.
     public var standing: ConnectStanding {
+        if isPastLastSignIn { return .asking }
         if pressedWithNoSteps { return .failed(.words(AccountWords.notInTrial)) }
         switch signIn.stage {
         case .idle: return .asking
@@ -85,6 +88,19 @@ public enum ConnectStanding: Sendable, Equatable {
         case .ended(.failed(let failure)) where failure.ending == .stopped: return .asking
         case .ended(let outcome): return outcome.saying.map { .failed($0) } ?? .asking
         }
+    }
+
+    /// Whether the last sign-in ended well and the service took it.
+    public var tookSignIn: Bool {
+        guard let found = signIn.telling?.act.result else { return false }
+        return found.connector.state != .signInNeeded
+    }
+
+    /// A page that signs in has opened. How an earlier sign-in ended was
+    /// shown on the page before it, and would stand on this one for good.
+    public func pageAsks() {
+        guard standing != .waiting else { return }
+        isPastLastSignIn = true
     }
 
     /// The step ended well, so what is left is what the service found.
@@ -104,6 +120,7 @@ public enum ConnectStanding: Sendable, Equatable {
     public func connect(_ page: SignInPage, typed: SecretHolder?, listed: [String]) async {
         guard hasSteps else {
             pressedWithNoSteps = true
+            isPastLastSignIn = false
             typed?.clear()
             return
         }
@@ -117,6 +134,7 @@ public enum ConnectStanding: Sendable, Equatable {
     }
 
     private func runSignIn(typed: SecretHolder?, listed: [String]) async {
+        isPastLastSignIn = false
         await signIn.signIn(
             .connectorSignIn, .name(server, from: listed), typed: typed,
             tell: ConnectorCheckParams(server: server))
@@ -136,6 +154,7 @@ public enum ConnectStanding: Sendable, Equatable {
     public func signInAgain(listed: [String]) async {
         guard hasSteps else {
             pressedWithNoSteps = true
+            isPastLastSignIn = false
             return
         }
         await runSignIn(typed: nil, listed: listed)

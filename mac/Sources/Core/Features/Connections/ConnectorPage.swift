@@ -61,7 +61,7 @@ public struct ConnectedPage: Sendable, Equatable {
     /// How to sign in again where something must be typed for it, such as a
     /// new token. Nil where the browser is all it takes.
     public let renew: SignInPage?
-    /// What disconnecting leaves in the account.
+    /// What still works once it is disconnected, when something does.
     public let kept: AppWords?
 }
 
@@ -69,17 +69,17 @@ public struct ConnectedPage: Sendable, Equatable {
 public struct ConnectorSignInRow: Sendable, Equatable {
     /// "Signed in on 2 November".
     public let title: AppWords
-    /// When it ends when that is known, or else where it is kept. Nil for an
-    /// account that needs no sign-in.
+    /// When it ends, when that is known.
     public let detail: AppWords?
+    /// Whether the owner can sign in again. An account that needs no sign-in
+    /// has none.
+    public let canSignIn: Bool
 }
 
 /// The review of a connector's tools.
 public struct ConnectorReviewPage: Sendable, Equatable {
     /// The account.
     public let head: AccountHead
-    /// Why the review is there.
-    public let lead: AppWords
     /// Each tool that is new, changed or gone since the approved copy.
     public let changed: [ReviewRow]
     /// The tools unchanged.
@@ -100,7 +100,7 @@ public struct ReviewRow: Sendable, Equatable, Identifiable {
     /// "New:", "Changed:" or "Removed:".
     public let label: AppWords
     /// What it does.
-    public let detail: AppWords
+    public let detail: AppWords?
     /// The words the owner approved, for a changed tool whose words changed.
     public let approved: MarkedText?
 
@@ -142,7 +142,7 @@ private func toolsState(
         // The list still has the sign-in this read already misses. It is
         // read again by itself, and the page then shows how to sign in.
         case .signInNeeded: return .loading
-        case .heldBack: return .review(reviewPage(answer, head: head, zone: zone))
+        case .heldBack: return .review(reviewPage(answer, head: head))
         case _ where connector.approvedAt == nil: return .choose(choosePage(answer, head: head))
         default: return .connected(connectedPage(answer, signIn: signIn, zone: zone))
         }
@@ -173,7 +173,7 @@ private func connectedPage(_ answer: ConnectorGetReturns, signIn: SignInPage, zo
 private func trouble(_ state: ConnectorState) -> AppWords? {
     switch state {
     case .ready: nil
-    case .down: AccountWords.down
+    case .down: AccountWords.notAnswering
     default: AccountWords.unknownState
     }
 }
@@ -182,24 +182,17 @@ private func signInRow(_ connector: Connector, zone: DrawingZone) -> ConnectorSi
     let title: AppWords =
         connector.signedInSince.map { "Signed in on \(MemoryDays.day($0.date, in: zone))" }
         ?? "No sign-in needed"
-    let detail: AppWords? =
-        connector.signInEnds.map { "Expires on \(MemoryDays.day($0.date, in: zone))" }
-        ?? connector.signedInSince.map { _ in "Saved in your Mac's Keychain" }
-    return ConnectorSignInRow(title: title, detail: detail)
+    return ConnectorSignInRow(
+        title: title,
+        detail: connector.signInEnds.map { "Expires on \(MemoryDays.day($0.date, in: zone))" },
+        canSignIn: connector.signedInSince != nil)
 }
 
-private func reviewPage(_ answer: ConnectorGetReturns, head: AccountHead, zone: DrawingZone)
-    -> ConnectorReviewPage
-{
+private func reviewPage(_ answer: ConnectorGetReturns, head: AccountHead) -> ConnectorReviewPage {
     let changed = answer.tools.filter { $0.change != .same }
-    let since: AppWords =
-        answer.connector.approvedAt.map {
-            " since you allowed it on \(MemoryDays.day($0.date, in: zone))"
-        } ?? ""
     let off = answer.tools.filter { $0.change == .new || (!$0.on && $0.change != .gone) }
     return ConnectorReviewPage(
         head: head,
-        lead: "Its tools have changed\(since). It can't be used until you've reviewed them.",
         changed: changed.map(reviewRow),
         unchanged: accountTools(answer.tools.filter { $0.change == .same }, of: head.server),
         shown: answer.connector.toolsHash, off: Set(off.map(\.name)))

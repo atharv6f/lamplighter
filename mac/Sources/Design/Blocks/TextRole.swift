@@ -76,6 +76,8 @@ public struct TextRole: Sendable {
     public static let groupNote = TextRole(.small, Palette.ink3)
     /// The title of a question card.
     public static let askTitle = TextRole(.title, Palette.ink, heading: true)
+    /// The heading of one part of a card, such as a step to do.
+    public static let partTitle = TextRole(.heading, Palette.ink, heading: true)
     /// Why the question is asked.
     public static let askWhy = TextRole(.body, Palette.ink2)
     /// An action's value in its box, exactly as it will be done.

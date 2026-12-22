@@ -173,6 +173,22 @@ func aFirstSignInMakesTheConnectorThenSignsInThenAsksForItsTools() async throws 
                 line: memoryWords("Notion refused it.", source: .harness), atPos: 5)))
     await connected
     #expect(acts.standing == .notWorking(memoryWords("Notion refused it.", source: .harness)))
+    #expect(!acts.tookSignIn)
+    // A page that asks again starts clean of how this one ended.
+    acts.pageAsks()
+    #expect(acts.standing == .asking)
+}
+
+@MainActor @Test func anExampleOpensTheHomePageWithItsWordsInTheBoxOnce() {
+    let navigation = Navigation(top: .connections)
+    navigation.openHome(writing: "What did I miss?")
+    #expect(navigation.current == .home)
+    #expect(HomeStart(acts: nil, navigation: navigation).draft == "What did I miss?")
+    #expect(HomeStart(acts: nil, navigation: navigation).draft.isEmpty)
+    // The owner went elsewhere first, so the words are let go.
+    navigation.openHome(writing: "What did I miss?")
+    navigation.openTop(.home)
+    #expect(HomeStart(acts: nil, navigation: navigation).draft.isEmpty)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))

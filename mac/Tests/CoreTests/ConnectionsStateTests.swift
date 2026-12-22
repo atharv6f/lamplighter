@@ -1,6 +1,6 @@
 // The connections page and an account's page: the accounts waiting for the
-// owner first, the ones to add under them, the rows under "Also within
-// reach" only when offered, which page an account's state shows, how a
+// owner first, the ones to add under them, the rows for web sites and code
+// only when offered, which page an account's state shows, how a
 // sign-in is laid out, and the review of exactly what changed.
 
 import Foundation
@@ -50,12 +50,12 @@ private func toAdd(_ list: AccountsList) -> [AccountRow] {
     ])
     let rows = yours(page.accounts)
     #expect(rows.map(\.head.server) == ["Notion", "GitHub", "Drive", "Gmail", "Slack"])
-    #expect(rows.map(\.control) == [.review, .signIn, .finish, .works, .open])
+    #expect(rows.map(\.control) == [.review, .signIn, .finish, .open, .open])
     #expect(rows.map(\.waits) == [true, true, true, false, false])
     #expect(
         rows.map(\.line) == [
-            .words("Its tools have changed"), .words("Sign-in expired on 11 December"),
-            .words("Choose what it can do"), .words("4 tools"), .words("Not responding"),
+            "Its tools have changed", "Sign-in expired on 11 December", nil, nil,
+            "It isn't responding",
         ])
 }
 
@@ -72,7 +72,6 @@ private func toAdd(_ list: AccountsList) -> [AccountRow] {
             madeUpConnector("drive", .signInNeeded, approved: nil, signedIn: nil),
         ], offered: offered)
     #expect(yours(page.accounts).map(\.head.server) == ["drive", "gmail"])
-    #expect(yours(page.accounts).last?.line == .named(RecordText("What it is for")))
     #expect(toAdd(page.accounts).map(\.head.server) == ["notion", "slack"])
     #expect(toAdd(page.accounts).map(\.control) == [.connect, .connect])
     #expect(toAdd(page.accounts).first?.head.title == RecordText("Made-up notion"))
@@ -80,11 +79,11 @@ private func toAdd(_ list: AccountsList) -> [AccountRow] {
 
 @Test func aStateThisAppDoesNotKnowIsNotTakenForWorking() {
     let page = connections([madeUpConnector("Odd", ConnectorState(rawValue: "paused"))])
-    #expect(yours(page.accounts).first?.line == .words(AccountWords.unknownState))
+    #expect(yours(page.accounts).first?.line == AccountWords.unknownState)
     #expect(yours(page.accounts).first?.control == .open)
 }
 
-@Test func theRowsWithinReachAreDrawnOnlyWhenOfferedAndCountWhatIsThere() {
+@Test func theRowsForWebAndCodeAreDrawnOnlyWhenOfferedAndCountWhatIsThere() {
     #expect(connections([]).reach.isEmpty)
     let page = connections(
         [],
@@ -94,21 +93,7 @@ private func toAdd(_ list: AccountsList) -> [AccountRow] {
         repos: [madeUpRepo("site-tools"), madeUpRepo("notes")],
         copies: [madeUpCopy("w1"), madeUpCopy("w2"), madeUpCopy("w3")])
     #expect(page.reach.map(\.route) == [.sites, .repos, .copies])
-    #expect(
-        page.reach.map(\.line) == [
-            "2 sites the browser may read. On 1 of them it reads as you.",
-            "2 repositories Lamplighter may code in and review",
-            "3 copies of your repositories, where coding happens",
-        ])
-    let one = connections(
-        [], sites: [Site(host: "github.com", signedIn: false)], repos: [madeUpRepo("a")],
-        copies: [madeUpCopy("w1")])
-    #expect(
-        one.reach.map(\.line) == [
-            "1 site the browser may read.",
-            "1 repository Lamplighter may code in and review",
-            "1 copy of your repositories, where coding happens",
-        ])
+    #expect(page.reach.map(\.count) == ["2", "2", "3"])
     // Sites are offered apart from coding: a service with sites and no
     // coding draws the sites' row alone.
     let sitesAlone = connections([], sites: [Site(host: "github.com", signedIn: false)])
@@ -117,13 +102,16 @@ private func toAdd(_ list: AccountsList) -> [AccountRow] {
 
 @Test func theAccountsAreLoadingOrFailedAsTheirReadIs() {
     let reads = { (read: ReadState<ConnectorListReturns>) in
-        ConnectionsReads(connectors: read, sites: .loading, repos: nil, copies: nil)
+        ConnectionsReads(
+            connectors: read, sites: .loading, repos: .failed(.noAnswer), copies: nil)
     }
     #expect(connectionsState(reads(.loading), zone: memoryZone).accounts == .loading)
     #expect(
         connectionsState(reads(.failed(.noAnswer)), zone: memoryZone).accounts
             == .failed(.noAnswer))
-    #expect(connectionsState(reads(.loading), zone: memoryZone).reach.first?.line == "Loading")
+    #expect(
+        connectionsState(reads(.loading), zone: memoryZone).reach.map(\.count)
+            == [nil, ReadWords.couldNotRead])
 }
 
 /// The page of a connector in the state given, with its tools.
@@ -198,9 +186,9 @@ private let threeSteps = [
         return
     }
     #expect(page.added)
-    #expect(page.ended?.title == "Your sign-in expired on 10 December")
+    #expect(page.ended == "Your sign-in expired on 10 December")
     #expect(page.parts.last?.control == .signIn("Connect"))
-    #expect(page.foot == AccountWords.tokenKeptInKeychain)
+    #expect(page.foot == AccountWords.keptInKeychain)
 }
 
 @Test func aConnectorOfTheOwnersOwnHasTheSignInAlone() {
@@ -210,6 +198,7 @@ private let threeSteps = [
         return
     }
     #expect(page.parts.map(\.control) == [.signIn("Sign in")])
+    #expect(page.foot == nil, "no secret is typed")
     #expect(page.head.title == RecordText("drive") && page.head.icon == .other)
 }
 
@@ -226,12 +215,13 @@ private let threeSteps = [
     #expect(
         github.signIn
             == ConnectorSignInRow(
-                title: "Signed in on 2 November", detail: "Expires on 14 December"))
+                title: "Signed in on 2 November", detail: "Expires on 14 December",
+                canSignIn: true))
     #expect(github.renew?.typed == .token && github.renew?.ended == nil)
     #expect(github.trouble == nil && github.example != nil)
     #expect(notion.renew == nil)
-    #expect(notion.signIn.detail == "Saved in your Mac's Keychain")
-    #expect(notion.trouble == AccountWords.down && notion.example == nil)
+    #expect(notion.signIn.detail == nil && notion.signIn.canSignIn)
+    #expect(notion.trouble == AccountWords.notAnswering && notion.example == nil)
 }
 
 @Test func aHeldBackConnectorIsReviewedWithExactlyWhatChangedAndTheHashShown() throws {
@@ -251,10 +241,6 @@ private let threeSteps = [
         Issue.record("A held back connector shows its review")
         return
     }
-    #expect(
-        review.lead
-            == "Its tools have changed since you allowed it on 12 November. It can't be used until you've reviewed them."
-    )
     #expect(review.changed.map(\.label) == ["New:", "Changed:", "Removed:"])
     #expect(
         review.changed.map(\.tool.shown) == [

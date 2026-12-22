@@ -23,8 +23,9 @@ public struct AccountTools: Sendable, Equatable {
 public struct ToolLine: Sendable, Equatable, Identifiable {
     /// What it is called.
     public let title: PlainName
-    /// What it does, in a sentence.
-    public let detail: AppWords
+    /// What its title leaves out and the owner should know, such as that it
+    /// can't be undone.
+    public let detail: AppWords?
     /// The icon beside it, or nil for a tool this app has no words for.
     public let icon: ToolIcon?
     /// The tools behind it.
@@ -112,18 +113,19 @@ func toolRow(_ tool: ConnectorTool) -> ToolRow {
     ToolRow(name: tool.name, shown: ToolNames.name(tool.name), words: tool.description)
 }
 
-/// What a tool does by its kind, which is Lamplighter's own mapping and
-/// never the server's word.
-func toolDetail(_ tool: ConnectorTool) -> AppWords {
-    if tool.change == .gone { return "No longer available" }
-    let kind: AppWords
+/// What the owner should know of a tool this app has no words for, by its
+/// kind, which is Lamplighter's own mapping and never the server's word. A
+/// tool that only reads, or whose act can be undone, has nothing to say.
+func toolDetail(_ tool: ConnectorTool) -> AppWords? {
+    if tool.change == .gone { return nil }
+    let kind: AppWords?
     switch tool.actionClass {
-    case .read: kind = "Read only"
-    case .reversibleWrite: kind = "Can be undone"
-    case .compensable: kind = tool.canUndo ? "Can be undone" : "Can't be fully undone"
+    case .read, .reversibleWrite: kind = nil
+    case .compensable: kind = tool.canUndo ? nil : "Can't be fully undone"
     case .irreversible: kind = "Can't be undone"
     case .externalMessage: return "Sends something to other people, and can't be undone"
     default: kind = "Unknown kind of tool"
     }
-    return tool.seenByOthers ? kind + ", and others can see it" : kind
+    guard tool.seenByOthers else { return kind }
+    return kind.map { $0 + ", and others can see it" } ?? "Others can see it"
 }

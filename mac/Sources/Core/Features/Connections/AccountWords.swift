@@ -10,6 +10,8 @@ public enum AccountWords {
     // The two steps at the top while an account is being connected.
     /// The first step.
     public static let signInStep: AppWords = "Sign in"
+    /// The start of the title while an account is being connected.
+    public static let connecting: AppWords = "Connect "
     /// The second step.
     public static let chooseStep: AppWords = "Choose what it can do"
 
@@ -18,6 +20,8 @@ public enum AccountWords {
     public static func openPage(_ company: AppWords?) -> AppWords {
         company.map { "Open \($0)" } ?? "Open the page"
     }
+    /// The Mac did not open it.
+    public static let pageNotOpened: AppWords = "The page didn't open. Try again."
     /// The sign-in's button.
     public static func signIn(_ company: AppWords?) -> AppWords {
         company.map { "Sign in with \($0)" } ?? "Sign in"
@@ -32,18 +36,14 @@ public enum AccountWords {
     public static let token: AppWords = "Token"
     /// The field for the day a token ends.
     public static let tokenEnds: AppWords = "Expires on"
-    /// Under the steps.
-    public static let keptInKeychain: AppWords = "Your sign-in is saved in your Mac's Keychain"
-    /// Under the steps of a sign-in with a token.
-    public static let tokenKeptInKeychain: AppWords =
-        "The token is saved in your Mac's Keychain"
+    /// Under the steps, where a secret is typed.
+    public static let keptInKeychain: AppWords = "Saved in your Mac's Keychain"
 
     // While a sign-in runs.
     /// Over the wait for the browser.
     public static let finishInBrowser: AppWords = "Continue in your browser"
     /// Under it.
-    public static let comeBack: AppWords =
-        "This page updates when you're done. If you closed the tab, stop and sign in again."
+    public static let comeBack: AppWords = "If you closed the tab, stop and sign in again."
     /// Over the wait for a token to be tried.
     public static let tryingToken: AppWords = "Checking the token…"
     /// Over the wait for the tools, after a sign-in.
@@ -69,9 +69,7 @@ public enum AccountWords {
     public static let changes: AppWords = "Make changes"
     /// Under the changes, when it holds for all of them.
     public static let asksFirst: AppWords =
-        "You'll be asked before each change, unless one of your rules allows it."
-    /// Beside the buttons.
-    public static let changeLater: AppWords = "You can change this later"
+        "You'll be asked each time, unless a rule allows it"
     /// Leaves the choice for later.
     public static let notNow: AppWords = "Not now"
     /// Approves what is switched on.
@@ -82,15 +80,15 @@ public enum AccountWords {
     public static func tools(_ count: Int) -> AppWords {
         count == 1 ? "1 tool" : "\(count) tools"
     }
+    /// Opens the words behind a tool this app does not know, or one that
+    /// changed.
+    public static let details: AppWords = "Details"
     /// An account that offers no tool.
     public static let noTools: AppWords = "No tools available"
-    /// An account whose tools could not be read before the first choice.
-    public static let notAnswering: AppWords =
-        "It isn't responding, so there's nothing to choose from yet. Try again in a few minutes."
+    /// An account whose server is down.
+    public static let notAnswering: AppWords = "It isn't responding"
 
     // A connected account.
-    /// Beside the title of an account that works.
-    public static let connected: AppWords = "Connected"
     /// Over the example.
     public static let tryIt: AppWords = "Try asking"
     /// Starts a chat with the example in its box.
@@ -103,12 +101,14 @@ public enum AccountWords {
     public static let signInAgain: AppWords = "Sign in again"
     /// Signs in once more with a new token.
     public static let replaceToken: AppWords = "Replace token"
-    /// An account whose server is down.
-    public static let down: AppWords = "It isn't responding right now"
     /// An account in a state this app does not know.
     public static let unknownState: AppWords = "Update the app to see this account's status"
     /// An account that is not there any more.
     public static let notHere: AppWords = "This account isn't connected"
+
+    // A change to an account's tools.
+    /// The title of the page that shows one.
+    public static let review: AppWords = "Review "
 
     // Disconnecting.
     /// Opens the question.
@@ -117,12 +117,9 @@ public enum AccountWords {
     public static let keep: AppWords = "Cancel"
     /// What disconnecting does.
     public static let disconnectDoes: AppWords =
-        "You'll be signed out, and what you allowed will be cleared."
+        "This signs you out and clears what you allowed."
 
     // An account that needs a new sign-in.
     /// Over an account that was signed out, or whose sign-in was refused.
     public static let signedOut: AppWords = "You need to sign in again"
-    /// Under it.
-    public static let choicesKept: AppWords =
-        "It can't be used until then. What you allowed before is still saved."
 }

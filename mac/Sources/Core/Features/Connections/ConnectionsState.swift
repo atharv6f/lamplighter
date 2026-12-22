@@ -1,8 +1,7 @@
-// The connections page: the owner's accounts, each with a line that says
-// whether it can be used and the ones waiting for the owner first, then the
-// accounts that can be added, and the rows under "Also within reach" for web
-// sites, repositories and working copies, each drawn only when the service
-// offers it. Built from `connector.list`, `site.list`, `repo.list` and
+// The connections page: the owner's accounts, the ones waiting for the owner
+// first and each with a line only when it can't be used, then the accounts
+// that can be added, and the rows for web sites, repositories and working
+// copies, each drawn only when the service offers it. Built from `connector.list`, `site.list`, `repo.list` and
 // `copy.list`.
 
 import Foundation
@@ -13,7 +12,7 @@ import Words
 public struct ConnectionsState: Sendable, Equatable {
     /// The accounts, or why they are not shown.
     public let accounts: AccountsList
-    /// The rows under "Also within reach", in the canvas's order. Each is
+    /// The rows for web sites, repositories and working copies, in the canvas's order. Each is
     /// there only when the service offers what it opens.
     public let reach: [ReachRow]
 }
@@ -33,8 +32,8 @@ public enum AccountsList: Sendable, Equatable {
 public struct AccountRow: Sendable, Equatable, Identifiable {
     /// The account.
     public let head: AccountHead
-    /// What its state means for the owner, or what a chat can do with it.
-    public let line: PlainName
+    /// Why it can't be used, when its button does not say it.
+    public let line: AppWords?
     /// What is at its right.
     public let control: AccountControl
 
@@ -44,7 +43,7 @@ public struct AccountRow: Sendable, Equatable, Identifiable {
     public var waits: Bool {
         switch control {
         case .review, .finish, .signIn: true
-        case .connect, .works, .open: false
+        case .connect, .open: false
         }
     }
 }
@@ -53,14 +52,12 @@ public struct AccountRow: Sendable, Equatable, Identifiable {
 public enum AccountControl: Sendable, Equatable {
     /// "Review": its tools changed.
     case review
-    /// "Continue": it is signed in, and nothing is allowed yet.
+    /// "Finish setup": it is signed in, and nothing is allowed yet.
     case finish
     /// "Sign in": it was connected, and its sign-in ended.
     case signIn
     /// "Connect": it is not connected.
     case connect
-    /// "Connected".
-    case works
     /// Nothing but the way in.
     case open
 
@@ -68,22 +65,23 @@ public enum AccountControl: Sendable, Equatable {
     public var button: AppWords? {
         switch self {
         case .review: "Review"
-        case .finish: "Continue"
+        case .finish: "Finish setup"
         case .signIn: "Sign in"
         case .connect: "Connect"
-        case .works, .open: nil
+        case .open: nil
         }
     }
 }
 
-/// A row under "Also within reach".
+/// A row for web sites, repositories and working copies.
 public struct ReachRow: Sendable, Equatable, Identifiable {
     /// The route it opens.
     public let route: Route
     /// Its title.
     public let title: AppWords
-    /// What is there, or how its read stands.
-    public let line: AppWords
+    /// How many there are, or that they could not be read. Nil until the
+    /// read comes.
+    public let count: AppWords?
 
     /// The route names the row.
     public var id: RouteName { route.name }
@@ -117,14 +115,17 @@ public struct ConnectionsReads: Sendable {
 public func connectionsState(_ reads: ConnectionsReads, zone: DrawingZone) -> ConnectionsState {
     var reach: [ReachRow] = []
     if let sites = reads.sites {
-        reach.append(ReachRow(route: .sites, title: "Web sites", line: sitesLine(sites)))
+        reach.append(
+            ReachRow(route: .sites, title: "Web sites", count: count(of: sites, \.sites.count)))
     }
     if let repos = reads.repos {
-        reach.append(ReachRow(route: .repos, title: "Repositories", line: reposLine(repos)))
+        reach.append(
+            ReachRow(route: .repos, title: "Repositories", count: count(of: repos, \.repos.count)))
     }
     if let copies = reads.copies {
         reach.append(
-            ReachRow(route: .copies, title: "Working copies", line: copiesLine(copies)))
+            ReachRow(
+                route: .copies, title: "Working copies", count: count(of: copies, \.copies.count)))
     }
     return ConnectionsState(accounts: accountsList(reads.connectors, zone: zone), reach: reach)
 }
@@ -150,7 +151,7 @@ private func accountsList(_ read: ReadState<ConnectorListReturns>, zone: Drawing
         let connected = Set(yours.map(\.id))
         let add = offered.filter { !connected.contains($0.server) }.map { offer in
             AccountRow(
-                head: AccountHead(offer.server, offer), line: .named(RecordText(offer.about)),
+                head: AccountHead(offer.server, offer), line: nil,
                 control: .connect)
         }
         // The service's order is kept within each.
@@ -166,77 +167,30 @@ private func isUnused(_ connector: Connector) -> Bool {
 private func accountRow(_ connector: Connector, _ offered: OfferedConnector?, zone: DrawingZone)
     -> AccountRow
 {
-    let line: PlainName
+    let line: AppWords?
     let control: AccountControl
     switch connector.state {
-    case .heldBack:
-        (line, control) = (.words("Its tools have changed"), .review)
-    case .notApproved:
-        (line, control) = (.words("Choose what it can do"), .finish)
-    case .signInNeeded:
-        (line, control) = (.words(signInLine(connector, zone: zone)), .signIn)
-    case .down:
-        (line, control) = (.words("Not responding"), .open)
-    case .ready:
-        (line, control) = (
-            offered.map { .named(RecordText($0.about)) } ?? toolsLine(connector), .works
-        )
-    default:
-        // A state this app does not know is not taken for ready.
-        (line, control) = (.words(AccountWords.unknownState), .open)
+    case .heldBack: (line, control) = ("Its tools have changed", .review)
+    case .notApproved: (line, control) = (nil, .finish)
+    case .signInNeeded: (line, control) = (expired(connector, zone: zone), .signIn)
+    case .down: (line, control) = (AccountWords.notAnswering, .open)
+    case .ready: (line, control) = (nil, .open)
+    // A state this app does not know is not taken for ready.
+    default: (line, control) = (AccountWords.unknownState, .open)
     }
     return AccountRow(
         head: AccountHead(connector.server, offered), line: line, control: control)
 }
 
-private func signInLine(_ connector: Connector, zone: DrawingZone) -> AppWords {
-    guard let ends = connector.signInEnds else { return "Signed out" }
-    return "Sign-in expired on \(MemoryDays.day(ends.date, in: zone))"
+private func expired(_ connector: Connector, zone: DrawingZone) -> AppWords? {
+    connector.signInEnds.map { "Sign-in expired on \(MemoryDays.day($0.date, in: zone))" }
 }
 
-/// A connector of the owner's own has no words here, so its row counts its
-/// tools.
-private func toolsLine(_ connector: Connector) -> PlainName {
-    .words(AccountWords.tools(connector.tools))
-}
-
-private func sitesLine(_ read: ReadState<SiteListReturns>) -> AppWords {
+private func count<Answer>(of read: ReadState<Answer>, _ count: (Answer) -> Int) -> AppWords? {
     switch read {
-    case .notAsked, .loading: return "Loading"
-    case .failed: return ReadWords.couldNotRead
-    case .loaded(let answer):
-        let count = answer.sites.count
-        let sites: AppWords =
-            count == 1 ? "1 site the browser may read." : "\(count) sites the browser may read."
-        let signedIn = answer.sites.filter(\.signedIn).count
-        guard signedIn > 0 else { return sites }
-        return count == 1
-            ? sites + " On it, it reads as you."
-            : sites + " On \(signedIn) of them it reads as you."
-    }
-}
-
-private func reposLine(_ read: ReadState<RepoListReturns>) -> AppWords {
-    switch read {
-    case .notAsked, .loading: return "Loading"
-    case .failed: return ReadWords.couldNotRead
-    case .loaded(let answer):
-        let count = answer.repos.count
-        return count == 1
-            ? "1 repository Lamplighter may code in and review"
-            : "\(count) repositories Lamplighter may code in and review"
-    }
-}
-
-private func copiesLine(_ read: ReadState<CopyListReturns>) -> AppWords {
-    switch read {
-    case .notAsked, .loading: return "Loading"
-    case .failed: return ReadWords.couldNotRead
-    case .loaded(let answer):
-        let count = answer.copies.count
-        return count == 1
-            ? "1 copy of your repositories, where coding happens"
-            : "\(count) copies of your repositories, where coding happens"
+    case .notAsked, .loading: nil
+    case .failed: ReadWords.couldNotRead
+    case .loaded(let answer): AppWords("\(count(answer))")
     }
 }
 

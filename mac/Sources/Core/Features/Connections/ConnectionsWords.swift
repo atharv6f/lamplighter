@@ -9,8 +9,6 @@ public enum ConnectionsWords {
     // The connections page.
     /// The page's title.
     public static let title: AppWords = "Connections"
-    /// The line under the title.
-    public static let lead: AppWords = "Connect your accounts to use them in chats and jobs"
     /// Over the accounts that are connected.
     public static let yourAccounts: AppWords = "Your accounts"
     /// A list with no account in it, and none to add.
@@ -18,9 +16,12 @@ public enum ConnectionsWords {
     /// Over the ones that can be.
     public static let addAccount: AppWords = "Add an account"
     /// Over the rows for web sites, repositories and working copies.
-    public static let withinReach: AppWords = "Also within reach"
+    public static let withinReach: AppWords = "Web and code"
 
     // The review.
+    /// Why the review is there.
+    public static let reviewLead: AppWords =
+        "Its tools have changed, so it can't be used until you allow them"
     /// Over the tools that changed.
     public static let whatChanged: AppWords = "What changed"
     /// Over the tools that did not change.

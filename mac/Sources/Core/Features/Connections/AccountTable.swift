@@ -30,15 +30,16 @@ struct AccountEntry: Sendable {
     /// What cannot be done there whatever is switched on, when that is worth
     /// saying.
     let limit: AppWords?
-    /// What disconnecting leaves in the account.
-    let kept: AppWords
+    /// What still works once it is disconnected, when something does.
+    let kept: AppWords?
     let groups: [ToolGroup]
 }
 
 /// Tools that do one thing for the owner, drawn as one row with one switch.
 struct ToolGroup: Sendable {
     let title: AppWords
-    let detail: AppWords
+    /// What the title leaves out and the owner should know, if anything.
+    let detail: AppWords?
     let icon: ToolIcon
     let tools: [KnownTool]
 }
@@ -76,21 +77,20 @@ private let gmail = AccountEntry(
     server: "gmail", icon: .mail, company: "Google",
     example: "Which emails from this week still need a reply?",
     limit: "Can't send or delete email",
-    kept: "Your email and drafts stay in Gmail.",
+    kept: nil,
     groups: [
         ToolGroup(
-            title: "Read your email",
-            detail: "Search, messages, threads, labels and drafts",
+            title: "Read your email", detail: nil,
             icon: .look,
             tools: [
                 .read("search_threads"), .read("get_thread"), .read("get_message"),
                 .read("list_labels"), .read("list_drafts"), .read("get_draft"),
             ]),
         ToolGroup(
-            title: "Write drafts", detail: "Saved in Gmail for you to send",
+            title: "Write drafts", detail: nil,
             icon: .write, tools: [KnownTool(name: "create_draft", actionClass: .irreversible)]),
         ToolGroup(
-            title: "Star messages", detail: "Undo removes the star",
+            title: "Star messages", detail: nil,
             icon: .star, tools: [KnownTool(name: "star", actionClass: .compensable, canUndo: true)]),
     ])
 
@@ -98,18 +98,17 @@ private let calendar = AccountEntry(
     server: "calendar", icon: .calendar, company: "Google",
     example: "When am I free for an hour tomorrow?",
     limit: "Can't change or delete existing events",
-    kept: "Your events stay in Google Calendar.",
+    kept: nil,
     groups: [
         ToolGroup(
-            title: "See your calendars", detail: "Events and free times",
+            title: "See your calendars", detail: nil,
             icon: .look,
             tools: [
                 .read("list_calendars"), .read("list_events"), .read("get_event"),
                 .read("suggest_time"),
             ]),
         ToolGroup(
-            title: "Add private events",
-            detail: "Without guests. You can only delete them in Google Calendar.",
+            title: "Add private events", detail: "Can only be deleted in Google Calendar",
             icon: .add, tools: [KnownTool(name: "add_event", actionClass: .irreversible)]),
     ])
 
@@ -117,13 +116,13 @@ private let notion = AccountEntry(
     server: "notion", icon: .page, company: "Notion",
     example: "What did I write about our summer plans?",
     limit: "Can't edit or share existing pages",
-    kept: "Your pages stay in Notion.",
+    kept: nil,
     groups: [
         ToolGroup(
-            title: "Read your pages", detail: "Search, pages and databases",
+            title: "Read your pages", detail: nil,
             icon: .look, tools: [.read("search"), .read("fetch")]),
         ToolGroup(
-            title: "Add private pages", detail: "Undo moves the page to the trash",
+            title: "Add private pages", detail: nil,
             icon: .add,
             tools: [KnownTool(name: "create_page", actionClass: .compensable, canUndo: true)]),
     ])
@@ -132,18 +131,17 @@ private let slack = AccountEntry(
     server: "slack", icon: .messages, company: "Slack",
     example: "What did I miss in Slack today?",
     limit: nil,
-    kept: "Your messages and drafts stay in Slack.",
+    kept: nil,
     groups: [
         ToolGroup(
-            title: "Read messages",
-            detail: "Everything you can see in Slack, including direct messages",
+            title: "Read messages", detail: "Includes direct messages",
             icon: .look,
             tools: [
                 .read("search"), .read("read_channel"), .read("read_thread"),
                 .read("search_channels"),
             ]),
         ToolGroup(
-            title: "Save drafts", detail: "Saved in Slack for you to send",
+            title: "Save drafts", detail: nil,
             icon: .write, tools: [KnownTool(name: "save_draft", actionClass: .irreversible)]),
         ToolGroup(
             title: "Send messages", detail: "Sent as you, and can't be undone",
@@ -157,45 +155,44 @@ private let github = AccountEntry(
     server: "github", icon: .code, company: "GitHub",
     example: "Which pull requests are waiting for my review?",
     limit: "Only works in the repositories you picked for the token",
-    kept: "You can also delete the token at GitHub.",
+    kept: "The token works until you delete it at GitHub.",
     groups: [
         ToolGroup(
-            title: "Read code and history", detail: "Files, branches and commits",
+            title: "Read code and history", detail: nil,
             icon: .code,
             tools: [
                 .read("get_file_contents"), .read("list_branches"), .read("list_commits"),
                 .read("get_commit"),
             ]),
         ToolGroup(
-            title: "Read issues and pull requests", detail: "With comments and changes",
+            title: "Read issues and pull requests", detail: nil,
             icon: .look,
             tools: [
                 .read("issue_read"), .read("list_issues"), .read("pull_request_read"),
                 .read("list_pull_requests"), .read("search_pull_requests"), .read("get_me"),
             ]),
         ToolGroup(
-            title: "Draft reviews",
-            detail: "Only you can see a draft. Undo deletes all of it.",
+            title: "Draft reviews", detail: "Undo deletes the whole review",
             icon: .write,
             tools: [
                 KnownTool(name: "review_draft", actionClass: .compensable, canUndo: true),
                 KnownTool(name: "review_comment", actionClass: .irreversible),
             ]),
         ToolGroup(
-            title: "Submit reviews", detail: "Visible to anyone who can see the pull request",
+            title: "Submit reviews", detail: "Can't be undone",
             icon: .send,
             tools: [
                 KnownTool(name: "review_submit", actionClass: .externalMessage, seenByOthers: true)
             ]),
         ToolGroup(
-            title: "Push to a branch", detail: "Creates a branch and adds commits others can see",
+            title: "Push to a branch", detail: "Can't be undone",
             icon: .code,
             tools: [
                 KnownTool(name: "create_branch", actionClass: .irreversible, seenByOthers: true),
                 KnownTool(name: "push_files", actionClass: .irreversible, seenByOthers: true),
             ]),
         ToolGroup(
-            title: "Open pull requests", detail: "Others can see it and may be notified",
+            title: "Open pull requests", detail: "Can't be undone",
             icon: .add,
             tools: [
                 KnownTool(

@@ -1513,13 +1513,11 @@
   ],
   "offered": [
    {
-    "about": "made-up text",
     "added": true,
     "needs": "token",
     "server": "made-up text",
     "steps": [
      {
-      "say": "made-up text",
       "title": "made-up text"
      }
     ],
@@ -4259,7 +4257,6 @@
   "tries": 7
  },
  "OfferedConnector": {
-  "about": "made-up text",
   "added": true,
   "needs": "token",
   "server": "made-up text",

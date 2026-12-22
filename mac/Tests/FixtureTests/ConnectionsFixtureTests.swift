@@ -46,14 +46,10 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         return
     }
     #expect(yours.map(\.head.server) == ["slack", "notion", "gmail", "calendar"])
-    #expect(yours.map(\.control) == [.finish, .review, .works, .works])
+    #expect(yours.map(\.control) == [.finish, .review, .open, .open])
     #expect(add.map(\.head.title) == [RecordText("GitHub")])
     #expect(
-        state.reach.map(\.line) == [
-            "2 sites the browser may read. On 1 of them it reads as you.",
-            "2 repositories Lamplighter may code in and review",
-            "3 copies of your repositories, where coding happens",
-        ])
+        state.reach.map(\.count) == ["2", "2", "3"])
 }
 
 @MainActor @Test func withNothingConnectedAllFiveAccountsCanBeAdded() throws {
@@ -186,8 +182,8 @@ private func eachServicesToolsAreAllDrawnInItsOwnWords(_ expected: Choices) thro
     #expect(gmail.tools.lines.map(\.on) == [true, true, false])
     #expect(gmail.renew == nil && github.renew != nil)
     #expect(github.signIn.detail == "Expires on 31 January")
-    #expect(slack.trouble == AccountWords.down)
-    #expect(ended.ended?.title == "Your sign-in expired on 4 December")
+    #expect(slack.trouble == AccountWords.notAnswering)
+    #expect(ended.ended == "Your sign-in expired on 4 December")
     #expect(review.changed.map(\.label) == ["New:", "Changed:"])
     #expect(review.unchanged.lines.map(\.title) == [.words("Read your pages")])
     #expect(review.off == ["notion__share_page"])

@@ -4532,14 +4532,14 @@ public struct SetUpStep: Codable, Sendable, Equatable {
     /// What the step is, in a few words.
     public let title: String
 
-    /// How it is done, in plain words.
-    public let say: String
+    /// How it is done, in plain words. Left out when the title says it all.
+    public let say: String?
 
     /// The web page to do it on, filled in where the service allows it.
     public let page: String?
 
     /// Makes the record from its fields.
-    public init(title: String, say: String, page: String? = nil) {
+    public init(title: String, say: String? = nil, page: String? = nil) {
         self.title = title
         self.say = say
         self.page = page
@@ -4560,9 +4560,6 @@ public struct OfferedConnector: Codable, Sendable, Equatable {
     /// What the owner calls it, such as Google Calendar.
     public let title: String
 
-    /// What a chat can do with it, in one line.
-    public let about: String
-
     /// Whether its connector is there already.
     public let added: Bool
 
@@ -4574,10 +4571,9 @@ public struct OfferedConnector: Codable, Sendable, Equatable {
     public let steps: [SetUpStep]
 
     /// Makes the record from its fields.
-    public init(server: String, title: String, about: String, added: Bool, needs: SignInNeeds, steps: [SetUpStep]) {
+    public init(server: String, title: String, added: Bool, needs: SignInNeeds, steps: [SetUpStep]) {
         self.server = server
         self.title = title
-        self.about = about
         self.added = added
         self.needs = needs
         self.steps = steps
@@ -4586,7 +4582,6 @@ public struct OfferedConnector: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case server
         case title
-        case about
         case added
         case needs
         case steps

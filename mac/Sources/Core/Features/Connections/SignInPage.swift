@@ -14,15 +14,12 @@ public struct AccountHead: Sendable, Equatable {
     public let server: String
     /// What the owner calls it.
     public let title: RecordText
-    /// What a chat can do with it, when the service says.
-    public let about: RecordText?
     /// The icon it is drawn with.
     public let icon: AccountIcon
 
     init(_ server: String, _ offered: OfferedConnector?) {
         self.server = server
         title = RecordText(offered?.title ?? server)
-        about = offered.map { RecordText($0.about) }
         icon = accountEntry(server)?.icon ?? .other
     }
 }
@@ -35,11 +32,11 @@ public struct SignInPage: Sendable, Equatable {
     public let added: Bool
     /// Why an account that was connected must be signed in to again, or nil
     /// for one being connected for the first time.
-    public let ended: SignInEnded?
+    public let ended: AppWords?
     /// What the owner does, in order.
     public let parts: [SignInPart]
-    /// Under the parts: where what is given is kept.
-    public let foot: AppWords
+    /// Under the parts: where a secret typed there is kept.
+    public let foot: AppWords?
     /// What the owner types, which says how a sign-in is waited for.
     public let typed: SignInTyped
 
@@ -49,22 +46,14 @@ public struct SignInPage: Sendable, Equatable {
     }
 }
 
-/// Why an account needs a new sign-in.
-public struct SignInEnded: Sendable, Equatable {
-    /// What happened.
-    public let title: AppWords
-    /// What still holds.
-    public let line: AppWords
-}
-
 /// One part of signing in.
 public struct SignInPart: Sendable, Equatable, Identifiable {
     /// Its place, from 1.
     public let number: Int
     /// What it is.
     public let title: RecordText
-    /// How it is done.
-    public let say: RecordText
+    /// How it is done, when its title does not say it all.
+    public let say: RecordText?
     /// What the owner presses or fills in.
     public let control: SignInControl
 
@@ -100,8 +89,7 @@ func signInPage(
         head: AccountHead(server, offered), added: connector != nil,
         ended: connector.flatMap { ended($0, zone: zone) },
         parts: signInParts(server, offered: offered, typed: typed),
-        foot: typed == .token ? AccountWords.tokenKeptInKeychain : AccountWords.keptInKeychain,
-        typed: typed)
+        foot: holdsSecret(typed) ? AccountWords.keptInKeychain : nil, typed: typed)
 }
 
 private func typedFor(_ needs: SignInNeeds?) -> SignInTyped {
@@ -113,6 +101,10 @@ private func typedFor(_ needs: SignInNeeds?) -> SignInTyped {
     }
 }
 
+private func holdsSecret(_ typed: SignInTyped) -> Bool {
+    typed == .clientIdAndSecret || typed == .token
+}
+
 private func signInParts(_ server: String, offered: OfferedConnector?, typed: SignInTyped)
     -> [SignInPart]
 {
@@ -122,8 +114,7 @@ private func signInParts(_ server: String, offered: OfferedConnector?, typed: Si
         return [
             SignInPart(
                 number: 1, title: RecordText(AccountWords.signInStep.text),
-                say: RecordText("Allow access in your browser."),
-                control: .signIn(button))
+                say: nil, control: .signIn(button))
         ]
     }
     return steps.enumerated().map { place, step in
@@ -138,21 +129,17 @@ private func signInParts(_ server: String, offered: OfferedConnector?, typed: Si
             control = .none
         }
         return SignInPart(
-            number: place + 1, title: RecordText(step.title), say: RecordText(step.say),
+            number: place + 1, title: RecordText(step.title), say: step.say.map { RecordText($0) },
             control: control)
     }
 }
 
 /// An account whose tools were approved was connected before, so its page
 /// says why it is back at the sign-in.
-private func ended(_ connector: Connector, zone: DrawingZone) -> SignInEnded? {
+private func ended(_ connector: Connector, zone: DrawingZone) -> AppWords? {
     guard connector.approvedAt != nil else { return nil }
-    guard let ends = connector.signInEnds else {
-        return SignInEnded(title: AccountWords.signedOut, line: AccountWords.choicesKept)
-    }
-    return SignInEnded(
-        title: "Your sign-in expired on \(MemoryDays.day(ends.date, in: zone))",
-        line: AccountWords.choicesKept)
+    guard let ends = connector.signInEnds else { return AccountWords.signedOut }
+    return "Your sign-in expired on \(MemoryDays.day(ends.date, in: zone))"
 }
 
 // What the owner types.

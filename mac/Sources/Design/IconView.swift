@@ -13,6 +13,10 @@ public enum IconSize: CGFloat, Sendable, CaseIterable {
     case size15 = 15
     case size16 = 16
     case size17 = 17
+    /// In the tile of a row's account.
+    case size18 = 18
+    /// In the tile beside a page's title.
+    case size24 = 24
 }
 
 /// One of the app's icons, in the current foreground style. It is a mark
