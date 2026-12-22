@@ -1,11 +1,12 @@
 // The owner's messages on their way: a message's row at each moment from
 // the press to the service's record, and each way a row ends with no id.
 
-import Core
 import Foundation
 import LinkRecords
 import TestKit
 import Testing
+
+@testable import Core
 
 private let chat = SessionId(rawValue: "s1")
 
@@ -36,9 +37,9 @@ private let chat = SessionId(rawValue: "s1")
     }
 
     /// Sends the text, and answers its act with the line given.
-    func send(_ text: String, answer: (Int) -> [UInt8]) async {
+    func send(_ text: String, images: [AddedImage] = [], answer: (Int) -> [UInt8]) async {
         let farEnd = await acts.link.connect()
-        async let sent: Void = sends.send(text)
+        async let sent: Void = sends.send(text, images: images)
         let call = await sentCall(farEnd)
         #expect(sends.rows.map(\.moment) == [.sending])
         await farEnd.write(answer(callNumber(call)))
@@ -46,9 +47,9 @@ private let chat = SessionId(rawValue: "s1")
     }
 
     /// Sends the text, and drops the link before any answer.
-    func sendWithNoAnswer(_ text: String) async {
+    func sendWithNoAnswer(_ text: String, images: [AddedImage] = []) async {
         let farEnd = await acts.link.connect()
-        async let sent: Void = sends.send(text)
+        async let sent: Void = sends.send(text, images: images)
         _ = await sentCall(farEnd)
         acts.sendSwitch.mayBeSent = false
         await farEnd.close()
@@ -199,4 +200,40 @@ func aSendRefusedAtTheCapThatSavedNothingOffersTheCap() async throws {
     #expect(rig.sends.rows.isEmpty)
     #expect(rig.sends.givenBack?.text == "Plan a made-up trip")
     #expect(rig.sends.givenBack?.refusal == nil)
+}
+
+private func added(_ id: String) -> AddedImage {
+    AddedImage(id: "upload-\(id)", name: nil, state: .ready(madeUpImage(id)))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aMessagesImagesAreDrawnWhileItIsOnItsWay()
+    async throws
+{
+    let rig = try SendRig()
+    await rig.send("", images: [added("b1"), added("b2")], answer: answered("m9"))
+    #expect(rig.sends.rows.map(\.images) == [[madeUpImage("b1"), madeUpImage("b2")]])
+    #expect(rig.sends.rows.map(\.hasWords) == [false])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aRefusedMessageGivesItsImagesBack() async throws {
+    let rig = try SendRig()
+    await rig.send(
+        "What is this?", images: [added("b1")], answer: refused("made-up", effect: .none))
+    #expect(rig.sends.givenBack?.images == [added("b1")])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func twoMessagesOfImagesAloneAreToldApartByThem()
+    async throws
+{
+    let rig = try SendRig()
+    await rig.sendWithNoAnswer("", images: [added("b1")])
+    #expect(rig.sends.rows.count == 1)
+    try rig.serviceHolds([messageJSON("m9", "", images: [madeUpImage("b2")])], at: 6)
+    #expect(rig.sends.rows.count == 1)
+    try rig.serviceHolds(
+        [
+            messageJSON("m9", "", images: [madeUpImage("b2")]),
+            messageJSON("m10", "", images: [madeUpImage("b1")]),
+        ], at: 7)
+    #expect(rig.sends.rows.isEmpty)
 }

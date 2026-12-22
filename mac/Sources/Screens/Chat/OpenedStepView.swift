@@ -17,7 +17,9 @@ struct OpenedStepView: View {
     var body: some View {
         StepRecord(step: step, place: place) { answer in
             let client = place.context.source.client
-            OpenedStepContent(opened: openedStep(answer)) {
+            OpenedStepContent(
+                opened: openedStep(answer), files: place.context.source.imageFiles
+            ) {
                 await chatWholeText($0, client: client)
             } openRecord: {
                 place.openRecord(of: step)
@@ -75,6 +77,7 @@ private struct StepRecord<Content: View>: View {
 /// What an opened step says.
 struct OpenedStepContent: View {
     let opened: OpenedStep
+    let files: ImageFiles
     /// Reads the whole of a text that was sent cut, or nil when it cannot.
     let readWhole: @MainActor (MarkedText) async -> MarkedText?
     let openRecord: () -> Void
@@ -88,6 +91,10 @@ struct OpenedStepContent: View {
                 }
             }
             if !opened.edit.isEmpty { OpenedEditView(edit: opened.edit) }
+            if !opened.images.isEmpty {
+                MessageImages(
+                    images: opened.images, box: CGSize(width: 640, height: 360), files: files)
+            }
             if !opened.sites.isEmpty { FoundSitesView(sites: opened.sites) }
             if let result = opened.result { OpenedTextView(text: result, readWhole: readWhole) }
             if opened.failed { Phrase(ChatWords.toolFailed, .chatQuiet) }

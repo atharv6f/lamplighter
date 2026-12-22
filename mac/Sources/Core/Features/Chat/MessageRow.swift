@@ -11,6 +11,8 @@ public struct MessageRow: Sendable, Equatable {
     public let id: String
     /// The message.
     public let text: MessageText
+    /// Its images, in order.
+    public let images: [MessageImage]
     /// Where it is.
     public let moment: MessageMoment
     /// The skill the owner picked for it.
@@ -51,6 +53,14 @@ public enum MessageMoment: Sendable, Equatable {
 }
 
 extension MessageRow {
+    /// Whether it has any words to draw. One of images alone has none.
+    public var hasWords: Bool {
+        switch text {
+        case .saved(let saved): !saved.text.isEmpty
+        case .typed(let typed): !typed.drawnPieces.isEmpty
+        }
+    }
+
     /// The row of a message item. One with no run is waiting, unless safe
     /// mode holds it or it was taken back.
     init(saved message: MessageItem, ahead: WorkAhead?) {
@@ -65,8 +75,8 @@ extension MessageRow {
                 .saved
             }
         self.init(
-            id: message.id.rawValue, text: .saved(message.text), moment: moment,
-            skill: message.skill, send: nil)
+            id: message.id.rawValue, text: .saved(message.text), images: message.images ?? [],
+            moment: moment, skill: message.skill, send: nil)
     }
 }
 

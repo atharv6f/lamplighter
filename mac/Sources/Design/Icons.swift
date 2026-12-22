@@ -24,6 +24,10 @@ public enum Icon: CaseIterable, Sendable {
     case book
     case folder
     case folderPlus
+    case plus
+    case image
+    case zoom
+    case save
     case more
     case copy
     case passed
@@ -34,7 +38,6 @@ public enum Icon: CaseIterable, Sendable {
     case tryAgain
     case delete
     case edit
-    case plus
     case key
     case talk
     case readText
@@ -74,6 +77,10 @@ extension Icon {
         case .book: "book.closed"
         case .folder: "folder"
         case .folderPlus: "folder.badge.plus"
+        case .plus: "plus"
+        case .image: "photo"
+        case .zoom: "plus.magnifyingglass"
+        case .save: "square.and.arrow.down"
         case .more: "ellipsis"
         case .copy: "doc.on.doc"
         case .passed: "checkmark.circle"
@@ -84,7 +91,6 @@ extension Icon {
         case .tryAgain: "arrow.clockwise"
         case .delete: "trash"
         case .edit: "pencil"
-        case .plus: "plus"
         case .key: "key"
         case .talk: "bubble.left"
         case .readText: "doc.text"
