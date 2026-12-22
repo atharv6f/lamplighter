@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.jobs_needed import jobs_needed
+from scripts.jobs_needed import BENCH_CODE, jobs_needed
 from tests.bench_kit import git
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -54,17 +54,48 @@ def test_the_product_and_its_tests_need_every_job_but_the_task_check_and_the_app
 
 @pytest.mark.parametrize(
     "name",
-    ["scripts/measure/session_cost.py", "scripts/trial/sessions/made_up.json"],
+    [
+        "scripts/measure/session_cost.py",
+        "scripts/trial/sessions/made_up.json",
+        "scripts/numbers.py",
+        "scripts/local_model.sh",
+    ],
 )
-def test_a_script_run_on_the_mac_skips_only_the_task_check_and_the_newest_xcode(
-    name: str,
-) -> None:
-    # The tests read these scripts. The task check does not.
+def test_a_script_skips_only_the_task_check_and_the_newest_xcode(name: str) -> None:
+    # The tests read the scripts. The task check does not.
     assert needed(name) == ALL - {"bench", "mac-app-next", LINK, FIXTURES}
 
 
-def test_any_other_script_still_needs_the_task_check() -> None:
-    assert "bench" in needed("scripts/numbers.py")
+def test_a_script_ci_chooses_its_jobs_with_still_needs_the_task_check() -> None:
+    assert "bench" in needed("scripts/stacked_above.py")
+
+
+def test_the_owner_links_contract_skips_the_task_check_and_keeps_both_sides_jobs() -> (
+    None
+):
+    # Both sides of the link are made from it, so the app's jobs run too.
+    assert needed("contract/owner_link.json") == ALL - {
+        "bench",
+        "mac-app-next",
+        FIXTURES,
+    }
+
+
+def test_the_bench_code_names_no_script_and_no_contract() -> None:
+    # The two rules above rest on this. If code the task check runs came to
+    # read a script or the contract, they would hide a failure.
+    code = [
+        path
+        for path in sorted((ROOT / "src").rglob("*.py"))
+        if path.relative_to(ROOT).as_posix().startswith(BENCH_CODE)
+    ]
+    assert len(code) > 10
+    folders = ("scripts/", '"scripts"', "contract/", '"contract"')
+    assert [
+        path.name
+        for path in code
+        if any(folder in path.read_text() for folder in folders)
+    ] == []
 
 
 def test_the_python_pins_need_every_job_but_the_task_check_and_the_newest_xcode() -> (

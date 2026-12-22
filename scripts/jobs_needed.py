@@ -46,10 +46,19 @@ BENCH_CODE = (
     "src/lamplighter/app/bench_",
     "src/lamplighter/app/task_",
 )
-# The scripts that take measurements and run trials on the owner's Mac. The
-# task check runs the harness's own command, and nothing under `src/` or
-# `bench/` reads them. The tests do, so the other jobs still run.
-MAC_RUNS = ("scripts/measure/", "scripts/trial/")
+# The scripts: measurements and trials the owner runs, the writers of
+# generated files, and the shell scripts the service starts from
+# `src/lamplighter/app/`. The bench's code names none of them, so they reach
+# the task check only as the rest of `src/` does. The tests read them, so the
+# other jobs still run.
+SCRIPTS = "scripts/"
+# The two scripts CI runs to choose its own jobs. A change to one changes
+# the run itself, so the task check runs with it once.
+CI_SCRIPTS = ("scripts/jobs_needed.py", "scripts/stacked_above.py")
+# The owner link's contract. No code reads it when it runs: the records made
+# from it are files under `src/` and `mac/`, and the task check never opens
+# the link.
+CONTRACT = "contract/"
 # The Mac app's own folder. Nothing of the service, its tasks or its
 # simulation reads it.
 MAC = "mac/"
@@ -143,7 +152,9 @@ def leaves_tasks_alone(name: str) -> bool:
     """
     if name.startswith("src/"):
         return not name.startswith(BENCH_CODE)
-    if name.startswith(("tests/", MAC, *MAC_RUNS)):
+    if name.startswith(SCRIPTS):
+        return name not in CI_SCRIPTS
+    if name.startswith(("tests/", MAC, CONTRACT)):
         return True
     return is_doc(name) or name == "pyproject.toml"
 
