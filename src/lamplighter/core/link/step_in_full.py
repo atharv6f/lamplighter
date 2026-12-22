@@ -8,8 +8,9 @@ in the same reply, which nothing checks.
 """
 
 import json
+import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from lamplighter.core.event_types import (
     APPROVAL_ASKED,
@@ -30,6 +31,10 @@ from lamplighter.ports import (
 )
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonValue
+
+_READ_FILE = "read_file"
+# The start of a line read_file gave: its number, right-aligned, then a tab.
+_NUMBERED_LINE = re.compile(r"^ *[0-9]+\t", re.MULTILINE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,9 +137,20 @@ def _result_text(result: Event, step: records.StepItem) -> records.MarkedText:
     # so; any other came from the tool, which the harness ran.
     text = result.payload.get("text")
     source: records.TextSource = "outside" if step.read_outside else "harness"
-    return marked_up_to_limit(
+    shown = marked_up_to_limit(
         text if isinstance(text, str) else "", source, _whole_of(result)
     )
+    if step.tool != _READ_FILE:
+        return shown
+    return replace(shown, unseen=_without_number_tabs(shown))
+
+
+def _without_number_tabs(shown: records.MarkedText) -> tuple[records.Unseen, ...]:
+    # read_file sets each line's number off from the line with a tab of
+    # its own. That tab is the tool's layout, not the file's, so it is not
+    # named as a character of the file a reader cannot see.
+    layout = {match.end() - 1 for match in _NUMBERED_LINE.finditer(shown.text)}
+    return tuple(unseen for unseen in shown.unseen if unseen.start not in layout)
 
 
 def _whole_of(result: Event) -> records.BlobRef | None:

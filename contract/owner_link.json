@@ -1589,6 +1589,11 @@
      "question",
      "QuestionId?",
      "Its open question, when it has one."
+    ],
+    [
+     "held",
+     "HeldWork?",
+     "When its run waits because all work is kept on this Mac: what the run wants that would leave this Mac, and since when. Null otherwise. Its state stays `working`."
     ]
    ]
   },

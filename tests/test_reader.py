@@ -242,6 +242,52 @@ def test_every_read_answers_every_act_is_refused_and_no_saved_byte_changes(
     assert not socket.exists()
 
 
+# The reads of saved versions and of the day's use, each with params that
+# fit it. A refusal of what is not there is an answer; a fault is not.
+VERSION_READS: dict[str, JsonObject] = {
+    "config.list": {},
+    "config.diff": {"from": "draft", "to": "draft"},
+    "skill.list": {},
+    "skill.get": {"name": "made-up-skill"},
+    "rule.list": {},
+    "rule.try": {
+        "rule": {"id": "made-up-rule", "decision": "ask", "shipped": False},
+    },
+    "instructions.get": {},
+    "model.list": {},
+    "usage.get": {},
+}
+
+
+async def _version_reads(socket: Path, store: Path) -> None:
+    link = OwnerSocketClient(socket)
+    try:
+        assert isinstance(await link.hello(HELLO), LinkHelloReturns)
+        files = _files(store)
+        for call, params in VERSION_READS.items():
+            answer = await link.read(call, params)
+            fault = isinstance(answer, Refusal) and answer.reason == "service_fault"
+            assert not fault, (call, answer)
+            assert _files(store) == files, call
+        usage = await link.read("usage.get", {})
+        assert not isinstance(usage, Refusal), usage
+        # The reader starts no coding, so it gives no coding limits.
+        assert usage.get("coding_limits") is None
+    finally:
+        await link.close()
+
+
+def test_the_reads_of_saved_versions_and_the_day_s_use_answer_in_the_reader(
+    tmp_path: Path,
+    short_tmp: Path,
+    left_store: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = _settings_with(tmp_path, left_store)
+    socket = short_tmp / "reader.sock"
+    assert _read_while(path, socket, _version_reads, monkeypatch) == 0
+
+
 async def _status(socket: Path, cap_runs: int) -> None:
     link = OwnerSocketClient(socket)
     try:

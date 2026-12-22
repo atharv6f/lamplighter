@@ -29,18 +29,13 @@ CURRENT_TIME = ToolCallPart(id="call_1", name="current_time", arguments={})
 WAIT = ToolCallPart(id="call_2", name="wait", arguments={"seconds": 1})
 ANSWER = "It is 07:35 UTC."
 SPEND_NOTICE = (
-    "Today's spend has reached the cap of $0.02 set in lamplighter.toml, so the run"
+    "Today's spend has reached the cap of $0.02 set in your settings, so the run"
     " stopped before its next model call. It resets at 00:00 UTC."
 )
 RUNS_NOTICE = (
-    "Today's runs have reached the cap of 1 set in lamplighter.toml, so this run"
+    "Today's runs have reached the cap of 1 set in your settings, so this run"
     " did not start. It resets at 00:00 UTC."
 )
-
-
-def capped_notice(text: str) -> str:
-    """A cap's notice as it is sent: under it, the verdict of a check not run."""
-    return text
 
 
 def two_tools_then_answer(request: ModelRequest) -> ScriptedReply:
@@ -102,7 +97,7 @@ def test_a_run_that_reaches_the_spend_cap_part_way_ends_at_its_next_call() -> No
         }
         # The cap was read again before the third call, which never came.
         assert len(capped.model.requests) == 2
-        assert await capped.told(SESSION) == [capped_notice(SPEND_NOTICE)]
+        assert await capped.told(SESSION) == [SPEND_NOTICE]
 
     asyncio.run(scene())
 
@@ -119,7 +114,7 @@ def test_the_spend_of_another_session_counts_and_the_message_is_saved() -> None:
         types = [e.type for e in await capped.loop.events(OTHER)]
         assert "user_message" in types
         notice = SPEND_NOTICE.replace("$0.02", "$0.03")
-        assert await capped.told(OTHER) == [capped_notice(notice)]
+        assert await capped.told(OTHER) == [notice]
         assert await capped.loop.pending() == ()
 
     asyncio.run(scene())
@@ -136,7 +131,7 @@ def test_the_run_that_is_one_too_many_today_does_not_start() -> None:
             "second_look": [],
         }
         assert len(capped.model.requests) == 1
-        assert await capped.told(OTHER) == [capped_notice(RUNS_NOTICE)]
+        assert await capped.told(OTHER) == [RUNS_NOTICE]
 
     asyncio.run(scene())
 

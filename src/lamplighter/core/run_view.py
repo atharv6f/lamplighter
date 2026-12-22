@@ -35,7 +35,7 @@ from lamplighter.core.harness_texts import without_repeat_warning
 from lamplighter.core.model_choice import LastChoice, Signal
 from lamplighter.core.reductions import forced_compaction, summary_of
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import is_cut, is_whole, tool_calls
+from lamplighter.core.reply_shape import final_text, is_cut, is_whole, tool_calls
 from lamplighter.core.route_signals import standing_signal
 from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.screen_pending import UnscreenedResult, unscreened_results
@@ -375,6 +375,9 @@ class RunView:
     over its children too. `copy_saved` says the open run has a
     `workspace_saved` after its last result of a call that may have run,
     and `saved_copy` is the open run's newest save, or None.
+    `said_before` is the visible text of each whole reply of the open run
+    that also made calls, oldest first: what the model told you on its way,
+    which its last reply alone would leave out.
     """
 
     last_seq: int
@@ -430,6 +433,7 @@ class RunView:
     sub_runs_started: int = 0
     copy_saved: bool = False
     saved_copy: SavedCopy | None = None
+    said_before: tuple[str, ...] = ()
 
 
 @dataclass
@@ -457,6 +461,7 @@ class _Tally:
     sub_runs_started: int = 0
     copy_saved: bool = False
     saved_copy: SavedCopy | None = None
+    said_before: list[str] = dataclasses.field(default_factory=list[str])
 
 
 def view_of(events: Sequence[Event]) -> RunView | Failure:
@@ -646,6 +651,7 @@ def _run_view(
         sub_runs_started=tally.sub_runs_started,
         copy_saved=tally.copy_saved,
         saved_copy=tally.saved_copy,
+        said_before=tuple(tally.said_before),
     )
 
 
@@ -851,6 +857,9 @@ def _count_reply(
         CallRecord(key=call_key(call), reply_seq=event.seq, result=None)
         for call in tool_calls(reply)
     )
+    said = final_text(reply)
+    if said and tool_calls(reply):
+        tally.said_before.append(said)
 
 
 def _count_use(tally: _Tally, event: Event, reply: Reply) -> None:

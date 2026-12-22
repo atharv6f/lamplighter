@@ -1457,6 +1457,10 @@ class Session:
     # Its open question, when it has one.
     question: QuestionId | None = None
 
+    # When its run waits because all work is kept on this Mac: what the run wants that
+    # would leave this Mac, and since when. Null otherwise. Its state stays `working`.
+    held: HeldWork | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class WaitingMessage:

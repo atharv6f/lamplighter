@@ -518,6 +518,48 @@ def _before_shown(event: Event) -> Event:
     return dataclasses.replace(event, payload={**event.payload, "blobs": named})
 
 
+# The sample runs' ends a check never judged, in today's words and in the
+# saved codes the stores were written with.
+_END_WORDS = {
+    "the run ended because you stopped it.": "the run ended cancelled.",
+    "the run ended because it took as many steps as one run may.": (
+        "the run ended limit, steps."
+    ),
+}
+
+
+def before_end_words(expected: Sequence[object]) -> list[object]:
+    """Give what this code writes, as it was before a run's end was said in words.
+
+    The first four parts are the sessions' events and the tail, and the last
+    is the outbox. The verdict of a check that never ran, and the reply that
+    carries it, said the end's saved codes then.
+    """
+    events = [
+        tuple(_before_words(event) for event in cast(tuple[Event, ...], part))
+        for part in expected[:4]
+    ]
+    *middle, due = expected[4:]
+    sent = tuple(
+        dataclasses.replace(row, text=_old_words(row.text))
+        for row in cast(tuple[Outbound, ...], due)
+    )
+    return [*events, *middle, sent]
+
+
+def _before_words(event: Event) -> Event:
+    if event.type not in ("check_verdict", "reply_ready"):
+        return event
+    payload = json.loads(_old_words(json.dumps(event.payload)))
+    return dataclasses.replace(event, payload=payload)
+
+
+def _old_words(text: str) -> str:
+    for new, old in _END_WORDS.items():
+        text = text.replace(new, old)
+    return text
+
+
 def before_whole_requests(expected: Sequence[object]) -> list[object]:
     """Give what this code writes, as it was before a request saved all of itself.
 
@@ -700,9 +742,11 @@ def test_the_frozen_tool_store_with_all_reads_as_this_code_would_write_it(
     connection = frozen(tmp_path, WITH_ALL)
     written, actions = fakes()
     # Its intents were saved before they said who sees a call.
-    expected = before_whole_requests(
-        before_shown_saved(
-            before_read_targets(before_seen_by_others(before_modes_saved(written)))
+    expected = before_end_words(
+        before_whole_requests(
+            before_shown_saved(
+                before_read_targets(before_seen_by_others(before_modes_saved(written)))
+            )
         )
     )
     read = read_through_this_code(connection, actions)
@@ -719,8 +763,10 @@ def test_the_frozen_tool_store_with_seen_by_others_reads_as_this_code_would_writ
 ) -> None:
     connection = frozen(tmp_path, WITH_ALL_AND_SEEN)
     written, actions = fakes()
-    expected = before_whole_requests(
-        before_shown_saved(before_read_targets(before_modes_saved(written)))
+    expected = before_end_words(
+        before_whole_requests(
+            before_shown_saved(before_read_targets(before_modes_saved(written)))
+        )
     )
     read = read_through_this_code(connection, actions)
     assert without_footers(read) == without_footers(expected)
@@ -731,8 +777,10 @@ def test_the_frozen_tool_store_of_layout_7_reads_as_this_code_writes_it(
 ) -> None:
     connection = frozen(tmp_path, WITH_OWNER_LINK)
     written, actions = fakes()
-    expected = before_whole_requests(
-        before_shown_saved(before_read_targets(before_modes_saved(written)))
+    expected = before_end_words(
+        before_whole_requests(
+            before_shown_saved(before_read_targets(before_modes_saved(written)))
+        )
     )
     read = read_through_this_code(connection, actions)
     assert without_footers(read) == without_footers(expected)

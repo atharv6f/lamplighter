@@ -59,7 +59,11 @@ def not_run(ran: Ran, why: str) -> None:
     verdict = one_verdict_before_the_reply(ran)
     assert verdict.payload["outcome"] == "unknown"
     assert verdict.payload["evidence"] == [
-        {"kind": "note", "text": f"{CHECK_NOT_RUN}: the run ended {why}.", "ref": None}
+        {
+            "kind": "note",
+            "text": f"{CHECK_NOT_RUN}: the run ended because {why}.",
+            "ref": None,
+        }
     ]
     # The notice says why the run ended, so no line of the check is under it.
     assert ran.ready["footer"] is None
@@ -78,24 +82,24 @@ def test_a_run_that_ends_done_is_checked_once_and_its_reply_carries_the_verdict(
 
 
 def test_a_limit_gives_an_unknown_verdict_that_says_the_check_did_not_run() -> None:
-    not_run(run_away(max_steps=2), "limit, steps")
+    not_run(run_away(max_steps=2), "it took as many steps as one run may")
 
 
 def test_a_refused_reply_gives_an_unknown_verdict() -> None:
-    not_run(run(REFUSED), "failed, refused")
+    not_run(run(REFUSED), "the model would not answer")
 
 
 def test_two_empty_replies_give_an_unknown_verdict() -> None:
-    not_run(run(EMPTY, EMPTY), "failed, empty_reply")
+    not_run(run(EMPTY, EMPTY), "the model's answer was empty")
 
 
 def test_a_failed_model_gives_an_unknown_verdict() -> None:
-    not_run(run(failing("fatal")), "failed, model_fatal")
+    not_run(run(failing("fatal")), "the model did not answer")
 
 
 def test_a_repeated_call_gives_an_unknown_verdict() -> None:
     same = calls(broken("c1"))
-    not_run(run(same, same, same, same), "failed, repeated_call")
+    not_run(run(same, same, same, same), "the model kept making the same call")
 
 
 def test_a_stop_gives_an_unknown_verdict() -> None:
@@ -112,7 +116,7 @@ def test_a_stop_gives_an_unknown_verdict() -> None:
 
     ran = asyncio.run(scenario())
     assert ran.ended.reason == "cancelled"
-    not_run(ran, "cancelled")
+    not_run(ran, "you stopped it")
 
 
 def test_a_run_found_under_other_settings_gives_an_unknown_verdict() -> None:
@@ -135,7 +139,7 @@ def test_a_run_found_under_other_settings_gives_an_unknown_verdict() -> None:
 
     ran = asyncio.run(scenario())
     assert ran.ended.reason == "failed"
-    not_run(ran, "failed, config_changed")
+    not_run(ran, "the settings in use changed while it ran")
 
 
 def test_a_kill_after_the_verdict_carries_on_from_the_saved_verdict() -> None:
