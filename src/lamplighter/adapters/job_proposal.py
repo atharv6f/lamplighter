@@ -34,6 +34,7 @@ from lamplighter.ports import (
     ToolSpec,
     hidden_character,
     is_check_name,
+    job_json,
     read_jobs_file,
     toml_string,
     toml_value,
@@ -236,7 +237,37 @@ class JobProposals:
             "path": str(self._file),
             "id": str(arguments.get("id")),
         }
-        return Plan(target=self.target(name, arguments), probe=probe, undo=None)
+        return Plan(
+            target=self.target(name, arguments),
+            probe=probe,
+            undo=None,
+            whole=self._job_as_saved(arguments),
+        )
+
+    def _job_as_saved(self, arguments: JsonObject) -> JsonObject | None:
+        """Give the job as the file would hold it, with its scripts whole.
+
+        The job's JSON text has every field filled in and the file's zone,
+        so the question shows each default the job would get. None when the
+        job would not read back from the file: the apply then says why, and
+        the question shows only the arguments.
+        """
+        old = self._old_text()
+        if isinstance(old, ToolResult):
+            return None
+        new = _with_job(old, _fields_of(arguments))
+        if new is None:
+            return None
+        read = read_jobs_file(new.encode("utf-8"), self._limits)
+        if isinstance(read, Failure):
+            return None
+        # The job is added at the file's end, so it is read last.
+        job = read.jobs[-1]
+        return {
+            "job": job_json(job, read.zone),
+            "check": _script_text(arguments, "check"),
+            "first_look": _script_text(arguments, "wake_test"),
+        }
 
     async def apply(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
@@ -473,6 +504,11 @@ def _script_of(value: JsonValue) -> tuple[str, str]:
     if not isinstance(name, str) or not isinstance(text, str):
         raise ValueError("a script is given as its name and its text")
     return name, text
+
+
+def _script_text(arguments: JsonObject, key: str) -> str | None:
+    # The script's text under this key, or None when the job has none.
+    return _script_of(arguments[key])[1] if key in arguments else None
 
 
 def _name_of(arguments: JsonObject, key: str) -> str:

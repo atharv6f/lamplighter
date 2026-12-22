@@ -182,6 +182,7 @@ def test_the_service_plist_holds_the_spec_values_for_a_made_up_home() -> None:
         "ExitTimeOut": 30,
         "ProcessType": "Interactive",
         "Umask": 63,
+        "SoftResourceLimits": {"NumberOfFiles": 10_240},
         "StandardInPath": "/dev/null",
         "StandardOutPath": out,
         "StandardErrorPath": out,

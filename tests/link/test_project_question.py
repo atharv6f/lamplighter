@@ -15,7 +15,11 @@ from lamplighter.ports import (
     APPROVAL_ANSWERED,
     RUN_END,
     Event,
+    Failure,
+    JobLimits,
     ToolCallPart,
+    job_json,
+    read_jobs_file,
 )
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import (
@@ -43,6 +47,7 @@ CALL = ToolCallPart(
     },
 )
 OTHER = ToolCallPart(id="call-2", name="wait", arguments={"seconds": 1})
+LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
 
 
 def _asking(log: Log, channel: str = "telegram") -> tuple[SessionFold, int]:
@@ -421,6 +426,53 @@ def test_a_jobs_or_helpers_question_names_its_job_or_parent() -> None:
     question = _question(fold(state, log.question(reply.seq)))
     assert (question.job, question.parent) == (job, "p" * 64)
     assert _run(Folded(state, (), True)).job == job
+
+
+MADE_UP_JOBS = (
+    'v = 1\nzone = "Pacific/Auckland"\n\n[[jobs]]\nid = "evening-walk"\n'
+    'times = ["18:00"]\nbrief = "Remind me to walk."\ncheck = "walk-said"\n'
+    'wake_test = "walk-due"\n'
+)
+
+
+def _whole(**scripts: JsonValue) -> JsonObject:
+    # What the job tool's plan shows of a made-up job, as the question saves it.
+    read = read_jobs_file(MADE_UP_JOBS.encode(), LIMITS)
+    assert not isinstance(read, Failure)
+    (job,) = read.jobs
+    return {"job": job_json(job, read.zone), **scripts}
+
+
+def test_a_question_that_sets_up_a_job_shows_the_job_whole() -> None:
+    whole = _whole(check="grep -q walk out.txt\n", first_look="test -e due\n")
+    question = _question(_asked(Log(), whole=whole, code_reason="standing_change"))
+    draft = question.proposes_job
+    assert draft is not None
+    # Its yes saves it, so it is drafted under the question's id and hash.
+    assert (draft.draft, draft.draft_hash, draft.level) == ("q1", "a" * 64, "strong")
+    assert (draft.from_chat, draft.made_at, draft.replaces) == (SESSION, at(5), None)
+    assert (draft.job.id, draft.job.zone, draft.job.check) == (
+        "evening-walk",
+        "Pacific/Auckland",
+        "walk-said",
+    )
+    # Counted from when it was asked, 22:00 in Auckland: 18:00 there next day.
+    assert draft.job.next_due == "2026-12-02T05:00:00.000Z"
+    assert draft.check_text is not None and draft.first_look_script is not None
+    assert draft.check_text.text == "grep -q walk out.txt\n"
+    assert draft.first_look_script.text == "test -e due\n"
+    # Never tried on planted answers before it is saved.
+    assert (draft.planted, draft.strength, draft.changed) == ((), None, ())
+
+
+def test_a_job_with_no_scripts_shows_none_and_other_questions_set_up_none() -> None:
+    draft = _question(_asked(Log(), whole=_whole(check=None))).proposes_job
+    assert draft is not None and draft.level == "press"
+    assert (draft.check_text, draft.first_look_script) == (None, None)
+    assert _question(_asked(Log())).proposes_job is None
+    # A saved whole that is not a job's is not shown as one.
+    for whole in ("job", {"check": "x"}, {**_whole(), "check": 3}):
+        assert _question(_asked(Log(), whole=whole)).proposes_job is None
 
 
 # An answer saved from the app: it waits, and how the wait ends.

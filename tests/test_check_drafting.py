@@ -14,7 +14,12 @@ from lamplighter.app.check_drafting import (
 from lamplighter.app.config import Config
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.planted_cases import planted_folder, read_cases
-from lamplighter.core import DraftedCase, DraftedCheck, cost_micro_dollars
+from lamplighter.core import (
+    DraftedCase,
+    DraftedCheck,
+    check_draft_request,
+    cost_micro_dollars,
+)
 from lamplighter.ports import Failure, ScheduledJob, read_jobs_file
 from tests.check_draft_kit import USAGE, draft_reply
 from tests.config_kit import loaded
@@ -89,7 +94,12 @@ def test_the_drafter_s_reply_comes_with_its_cost_and_the_models_are_closed(
 ) -> None:
     config, model, health, closed = made(tmp_path)
     drafted = asyncio.run(
-        ask_drafter(config, models_of(model, health, closed), job_of(False))
+        ask_drafter(
+            config,
+            models_of(model, health, closed),
+            job_of(False),
+            lambda profile: check_draft_request(job_of(False), profile),
+        )
     )
     assert drafted is not None
     prices = config.models[0].named().prices
@@ -106,7 +116,12 @@ def test_the_drafter_s_reply_comes_with_its_cost_and_the_models_are_closed(
 def test_a_model_on_this_mac_drafts_at_no_cost(tmp_path: Path) -> None:
     config, model, health, closed = made(tmp_path)
     drafted = asyncio.run(
-        ask_drafter(config, models_of(model, health, closed), job_of(True))
+        ask_drafter(
+            config,
+            models_of(model, health, closed),
+            job_of(True),
+            lambda profile: check_draft_request(job_of(True), profile),
+        )
     )
     assert drafted is not None
     assert (drafted.model, drafted.micro_dollars) == ("local", 0)
@@ -118,7 +133,12 @@ def test_with_the_local_model_down_no_private_check_is_drafted(
 ) -> None:
     config, model, health, closed = made(tmp_path, local_up=False)
     drafted = asyncio.run(
-        ask_drafter(config, models_of(model, health, closed), job_of(True))
+        ask_drafter(
+            config,
+            models_of(model, health, closed),
+            job_of(True),
+            lambda profile: check_draft_request(job_of(True), profile),
+        )
     )
     assert drafted is None
     assert model.requests == []
