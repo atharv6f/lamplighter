@@ -40,13 +40,16 @@ from lamplighter.ports.owner_records import PermissionMode
 class Deps:
     """Everything outside the loop that the loop reads, writes or calls.
 
-    `models` holds a client for each model entry of the settings, by its
-    name, and `health` the health check of each that runs in a separate
-    process on this Mac. `ledger` records every change before and after its
-    tool runs. `blobs` holds the whole text of a result that was cut, and
-    `memory` the facts kept across sessions. `looks_secret` names the rule
-    a text breaks that keeps it out of memory, a secret in use or the shape
-    of one, or gives None. `observers`, `running` and `looks_secret` are not
+    `models` holds a client for each model entry of the settings that can be
+    called now, by its name: a hosted one is there only while its key is. A
+    run that chose a model whose key was taken out since still finds its
+    client, and is refused by the provider. `health` holds the health check
+    of each that runs in a separate process on this Mac. `ledger` records
+    every change before and after its tool runs. `blobs` holds the whole
+    text of a result that was cut, and `memory` the facts kept across
+    sessions. `looks_secret` names the rule a text breaks that keeps it out
+    of memory, a secret in use or the shape of one, or gives None.
+    `observers`, `running` and `looks_secret` are not
     ports. They touch nothing outside the process, and `running` is shared
     by the whole of it. `daily_cap` gives the daily caps reached so far,
     read before every model call. A caller with no daily caps leaves it
