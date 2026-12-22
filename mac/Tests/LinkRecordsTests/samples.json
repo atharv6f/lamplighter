@@ -8383,6 +8383,7 @@
    }
   },
   "keep_here": true,
+  "log": "made-up text",
   "next_jobs": [
    {
     "at": "2026-12-09T22:15:04Z",
@@ -8492,6 +8493,7 @@
     }
    },
    "keep_here": true,
+   "log": "made-up text",
    "next_jobs": [
     {
      "at": "2026-12-09T22:15:04Z",
@@ -8592,6 +8594,7 @@
     }
    },
    "keep_here": true,
+   "log": "made-up text",
    "next_jobs": [
     {
      "at": "2026-12-09T22:15:04Z",
@@ -9585,6 +9588,7 @@
     }
    },
    "keep_here": true,
+   "log": "made-up text",
    "next_jobs": [
     {
      "at": "2026-12-09T22:15:04Z",
@@ -9734,6 +9738,7 @@
      }
     },
     "keep_here": true,
+    "log": "made-up text",
     "next_jobs": [
      {
       "at": "2026-12-09T22:15:04Z",

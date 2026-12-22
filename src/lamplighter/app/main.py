@@ -341,7 +341,7 @@ from lamplighter.app.service_commands import (
     uninstall,
     update,
 )
-from lamplighter.app.service_log import log_folder, log_to_file
+from lamplighter.app.service_log import log_folder, log_shown, log_to_file
 from lamplighter.app.setup_write import SetupParts, write_setup
 from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.shut_ports import listening_now, shut_ports
@@ -3690,6 +3690,7 @@ async def _read_until_closed(
         code_revision=revision,
         other_version=other_version(config.service.instance),
         trace_setting=config.traces.phoenix_url,
+        log=log_shown(config.service.instance),
         versions=functools.partial(versions_shown, settings, rollout),
     )
     book = _bench_book()

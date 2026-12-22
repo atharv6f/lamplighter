@@ -59,7 +59,8 @@ public enum ActWords {
     /// The effect of a refusal is not known.
     public static let notKnownWhetherDone: AppWords = "It is not known whether this happened"
     /// Under the message of a refusal of kind `fatal`.
-    public static let fault: AppWords = "Lamplighter hit a fault. It is in its log."
+    public static let fault: AppWords =
+        "Lamplighter hit a fault. The Status page says where its log is."
     /// The Mac's check said it cannot give the proof.
     public static let proofNotPossible: AppWords = "This Mac cannot give that confirmation now."
     /// The challenge or the strong question ran out while it was open.

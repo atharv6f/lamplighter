@@ -988,6 +988,10 @@ class Status:
     # Whether "Keep all work on this Mac" is on. New to build.
     keep_here: bool
 
+    # Where the service writes its log, with `~` for your home folder. Null from a
+    # service older than this field.
+    log: str | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SafeModeFacts:
