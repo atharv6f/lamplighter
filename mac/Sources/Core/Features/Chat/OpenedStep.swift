@@ -105,7 +105,7 @@ private let charactersShown = 1_200
 /// The step opened, from `run.step`'s answer.
 public func openedStep(_ answer: RunStepReturns) -> OpenedStep {
     let step = answer.step
-    let edit = editedLines(answer)
+    let edit = editedLines(label: step.label, arguments: answer.arguments)
     let sites = step.label == "searched_web" ? answer.result.map(foundSites) ?? [] : []
     let inItsLine = [step.askedFor?.text, step.target?.text]
     let given = answer.arguments.filter {
@@ -116,7 +116,7 @@ public func openedStep(_ answer: RunStepReturns) -> OpenedStep {
     let isPage = pageLabels.contains(step.label) && !answer.resultFailed
     return OpenedStep(
         given: given.map {
-            OpenedArgument(name: RecordText(ToolNames.readable($0.name)), value: $0.value)
+            OpenedArgument(name: ToolNames.argument($0.name), value: $0.value)
         },
         edit: edit,
         result: shown.map { isPage ? StepText(page: $0) : StepText(exact: $0) },
@@ -130,16 +130,17 @@ public func openedStep(_ answer: RunStepReturns) -> OpenedStep {
 
 /// An edit's lines: those it took out, then those it put in, with the lines
 /// both begin and end with drawn once as kept.
-private func editedLines(_ answer: RunStepReturns) -> [DiffLine] {
+/// Empty for any other call.
+func editedLines(label: String?, arguments: [Argument]) -> [DiffLine] {
     // A tab is drawn as space. Any other hidden character stays named in
     // its line, since nothing here counts it.
     func argument(_ name: String) -> MarkedText? {
-        answer.arguments.first { $0.name == name }.map { argument in
+        arguments.first { $0.name == name }.map { argument in
             let clean = cleaned(argument.value)
             return clean.takenOut == 0 ? clean.text : argument.value
         }
     }
-    guard answer.step.label == "edited_file", let old = argument("old_text"),
+    guard label == "edited_file", let old = argument("old_text"),
         let new = argument("new_text")
     else { return [] }
     let before = linesOfPieces(of: old)

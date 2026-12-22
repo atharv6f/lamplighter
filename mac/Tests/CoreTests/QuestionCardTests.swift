@@ -391,3 +391,39 @@ func anAnswerRefusedAsNotOpenOffersNoneUntilTheStreamSpeaks()
     await shown
     #expect(card.arguments[0].value == whole)
 }
+
+private func argument(_ name: String, _ text: String, cut: Bool = false) -> Json {
+    var value: [String: Json] = [
+        "text": .string(text), "source": .string("model"), "unseen": .array([]),
+        "cut": .bool(cut),
+    ]
+    if cut { value["whole"] = .object(["id": .string("made-up-blob"), "bytes": .int(60)]) }
+    return .object(["name": .string(name), "value": .object(value)])
+}
+
+private func editQuestion(newTextCut: Bool = false) -> Question {
+    question([
+        "label": .string("edited_file"),
+        "arguments": .array([
+            argument("path", "notes.md"), argument("old_text", "Rent: 900"),
+            argument("new_text", "Rent: 950", cut: newTextCut),
+        ]),
+    ])
+}
+
+@MainActor @Test func anEditIsAskedAboutByTheLinesItChanges() {
+    let card = ActRig().card(editQuestion())
+    #expect(card.edit.map(\.kind) == [.removed, .added])
+    #expect(card.named.map(\.argument.name) == ["path"])
+    // Another call with the same two names is no edit of a file.
+    let other = ActRig().card(
+        question(["arguments": .array([argument("old_text", "a"), argument("new_text", "b")])]))
+    #expect(other.edit == [])
+    #expect(other.named.map(\.index) == [0, 1])
+}
+
+@MainActor @Test func anEditWithACutTextShowsItsTextsSoTheRestCanBeRead() {
+    let card = ActRig().card(editQuestion(newTextCut: true))
+    #expect(card.edit == [])
+    #expect(card.named.map(\.argument.name) == ["path", "old_text", "new_text"])
+}
