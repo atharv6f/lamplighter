@@ -29,18 +29,25 @@ _LONGEST_LABEL = 60
 _LONGEST_CALLED = 200
 
 
+def none_downloaded() -> tuple[FoundModel, ...]:
+    """Say no model is on its way, for a service that downloads none."""
+    return ()
+
+
 @dataclass(frozen=True)
 class AppModelsParts:
     """What finds the models on this Mac, and the Mac's memory in bytes.
 
     `files` gives the model files in the folders where apps keep them, and
-    `of_lm_studio` is which of those folders are LM Studio's.
+    `of_lm_studio` is which of those folders are LM Studio's. `coming` gives
+    the models being downloaded, as they will be found once here.
     """
 
     servers: ModelServers
     files: Callable[[], tuple[FoundModel, ...]]
     of_lm_studio: tuple[Path, ...]
     memory_bytes: int
+    coming: Callable[[], tuple[FoundModel, ...]] = none_downloaded
 
 
 async def found_here(

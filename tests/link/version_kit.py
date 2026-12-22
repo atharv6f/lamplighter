@@ -121,7 +121,7 @@ def version_stores(folder: Path, text: str = GOOD) -> VersionStores:
 
 def models_running(has_key: bool = True) -> ModelsParts:
     """Give a running service's models' parts: no check, none down, the key read."""
-    return ModelsParts(health={}, down=lambda: {}, has_key=lambda _: has_key)
+    return ModelsParts(health=dict, down=lambda: {}, has_key=lambda _: has_key)
 
 
 def usage_parts(log: EventLog, stores: VersionStores) -> UsageParts:

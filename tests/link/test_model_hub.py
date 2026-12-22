@@ -12,6 +12,7 @@ from lamplighter.adapters import FakeModelServers
 from lamplighter.app.app_models import AppModelsParts
 from lamplighter.app.hub_files import SPARE_DISK_BYTES
 from lamplighter.app.link import LinkService, OwnParts, WireSources
+from lamplighter.app.link.app_models import model_on_apps
 from lamplighter.app.link.model_hub import MARKS, model_downloads, model_search
 from lamplighter.app.link.wire_model_hub import wire_model_hub
 from lamplighter.app.link.wiring import WIRES
@@ -27,6 +28,8 @@ from lamplighter.ports.owner_records import (
     ModelDownloadsParams,
     ModelDownloadsReturns,
     ModelOffer,
+    ModelOnAppsParams,
+    ModelOnAppsReturns,
     ModelSearchParams,
     ModelSearchReturns,
     Status,
@@ -51,13 +54,16 @@ def site(**more: Repo) -> MadeUpHub:
     return MadeUpHub({REPO: Repo({FILE: weights(500)}), **more})
 
 
-def link_on(tmp_path: Path, hub: MadeUpHub) -> VersionLink:
+def link_on(tmp_path: Path, hub: MadeUpHub, here: bool = True) -> VersionLink:
     folder = tmp_path / "downloads"
     free = SPARE_DISK_BYTES * 2
     parts = DownloadParts(hub.client, PacedClock(), folder, lambda _: free)
     own = ModelHub(hub.client, ModelDownloads(parts), MEMORY)
-    here = FoundModel(str(path(tmp_path)), "Made Up", 500, 262_144, True, True)
-    apps = AppModelsParts(FakeModelServers(()), lambda: (here,), (), MEMORY)
+    model = FoundModel(str(path(tmp_path)), "Made Up", 500, 262_144, True, True)
+    files = (model,) if here else ()
+    apps = AppModelsParts(
+        FakeModelServers(()), lambda: files, (), MEMORY, own.downloads.coming
+    )
     stores = version_stores(tmp_path)
     link = version_link(tmp_path, stores=stores, more=[own, apps])
     link.draft_put_in_use()
@@ -141,7 +147,11 @@ def test_a_download_is_listed_until_it_is_cancelled(tmp_path: Path) -> None:
     begun = downloads(link)
     [shown] = begun.downloads
     assert shown == ModelDownload(
-        name=name, label="made up 31B", done_bytes=0, state="downloading"
+        name=name,
+        label="made up 31B",
+        size_bytes=500,
+        done_bytes=0,
+        state="downloading",
     )
     assert begun.rev != empty.rev
 
@@ -152,6 +162,44 @@ def test_a_download_is_listed_until_it_is_cancelled(tmp_path: Path) -> None:
     assert link.act("model.cancel_download", name=name) == {"at_pos": 0}
     assert downloads(link).rev == empty.rev
     refused(link.act("model.cancel_download", name=name), "no_such")
+
+
+def test_a_model_on_its_way_can_be_chosen_before_it_is_here(tmp_path: Path) -> None:
+    link = link_on(tmp_path, site(), here=False)
+    name = str(path(tmp_path))
+    given = {"use": "main", "app": "lamplighter", "name": name}
+    unknown = link.act("model.assign_from_app", **given, rev=listed(link).rev)
+    refused(unknown, "changed_since_shown")
+    link.act("model.download", repo=REPO, file=FILE)
+    assert downloads(link).downloads[0].model is None
+    before = downloads(link).rev
+    chosen = link.act("model.assign_from_app", **given, rev=listed(link).rev)
+    assert chosen == {"at_pos": 0}
+    [shown] = downloads(link).downloads
+    assert shown.model == "made-up-31b"
+    assert downloads(link).rev != before
+    # The list of what is here leaves it to the list of downloads.
+    apps = asyncio.run(model_on_apps(link.context, ModelOnAppsParams()))
+    assert isinstance(apps, ModelOnAppsReturns) and apps.apps == ()
+
+
+@pytest.mark.parametrize(
+    ("gone", "repo", "reason"),
+    [
+        (True, REPO, "hugging_face_down"),
+        (False, "maker/not-there", "no_such"),
+        (False, "maker/kept", "bad_request"),
+    ],
+)
+def test_a_model_that_cannot_be_had_is_refused_at_once(
+    tmp_path: Path, gone: bool, repo: str, reason: str
+) -> None:
+    kept = Repo({FILE: weights(500)}, gated="manual")
+    hub = site(**{"maker/kept": kept})
+    hub.gone = gone
+    link = link_on(tmp_path, hub)
+    refused(link.act("model.download", repo=repo, file=FILE), reason)
+    assert downloads(link).downloads == ()
 
 
 def test_downloads_go_on_while_the_link_is_served_and_its_watches_are_told(

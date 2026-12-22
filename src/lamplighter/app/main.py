@@ -175,7 +175,11 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.adapters.telegram import PairingBot, TelegramChannel
 from lamplighter.adapters.test_runner import TestsWalls, WallTestRunner
 from lamplighter.app.active_config import active_config
-from lamplighter.app.app_models import AppModelsParts
+from lamplighter.app.app_models import (
+    AppModelsParts,
+    file_called,
+    none_downloaded,
+)
 from lamplighter.app.audit import AuditParts, add_audit_parts, audit_report
 from lamplighter.app.audit_label import LabelParts, label_runs
 from lamplighter.app.bakeoff import BakeoffParts, rule_in
@@ -672,11 +676,11 @@ def _download_client() -> httpx.AsyncClient:
     )
 
 
-def _model_hub(instance: str) -> list[ModelHub]:
+def _model_hub(instance: str) -> ModelHub | None:
     # The folder is one for all instances, and two that went on with one
     # download would write into the same file.
     if instance != "main":
-        return []
+        return None
     downloads = ModelDownloads(
         DownloadParts(
             http=_download_client,
@@ -685,10 +689,15 @@ def _model_hub(instance: str) -> list[ModelHub]:
             free_bytes=lambda folder: shutil.disk_usage(folder).free,
         )
     )
-    return [ModelHub(_download_client, downloads, physical_memory())]
+    return ModelHub(_download_client, downloads, physical_memory())
 
 
-def _app_models() -> AppModelsParts:
+def _names_coming(hub: ModelHub | None) -> frozenset[str]:
+    coming = () if hub is None else hub.downloads.coming()
+    return frozenset(file_called(model.name) for model in coming)
+
+
+def _app_models(hub: ModelHub | None) -> AppModelsParts:
     linked = functools.partial(linked_models, Path.home())
     own = Path(os.path.expanduser(MODELS_FOLDER))
     servers = LocalServers(own, INSTALLED, listener_on, linked)
@@ -698,6 +707,7 @@ def _app_models() -> AppModelsParts:
         files=functools.partial(model_files, home, MODEL_FOLDERS),
         of_lm_studio=tuple(home / folder for folder in LM_STUDIO_FOLDERS),
         memory_bytes=physical_memory(),
+        coming=none_downloaded if hub is None else hub.downloads.coming,
     )
 
 
@@ -1668,6 +1678,7 @@ def link_wired(
         return book
     loop = loop_built(settings, config, clock, secrets)
     connectors = connector_sources(config, secrets, redaction.add)
+    hub = _model_hub(config.service.instance)
     own = OwnParts(
         [
             loop,
@@ -1679,8 +1690,8 @@ def link_wired(
             book,
             check_running(config, clock, SystemIds()),
             key_checks(),
-            _app_models(),
-            *_model_hub(config.service.instance),
+            _app_models(hub),
+            *(() if hub is None else (hub,)),
         ]
     )
     wiring = LinkWiring(
@@ -1707,6 +1718,7 @@ def link_wired(
         loop_waits=loop_waits,
         servers_now=functools.partial(servers_now, settings),
         memory_probe=probe,
+        coming=functools.partial(_names_coming, hub),
     )
 
 

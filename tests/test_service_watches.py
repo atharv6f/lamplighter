@@ -24,7 +24,7 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.service import run_service
 from lamplighter.app.ticker import TICK_S
 from lamplighter.core import Health, Held
-from lamplighter.ports import Failure, service_session_id
+from lamplighter.ports import Failure, HealthCheck, service_session_id
 from tests.fake_clock import START, FakeClock
 from tests.fake_telling import FakeTelling
 from tests.saved_notices import notices_in
@@ -123,11 +123,22 @@ class Program:
         return Failure(kind="unavailable", effect="none", message="no", source="t")
 
 
+def watch_on(
+    checks: dict[str, HealthCheck], clock: FakeClock, telling: FakeTelling
+) -> HealthWatch:
+    """Watch the programs in `checks`, which a test may change between ticks."""
+
+    async def now() -> dict[str, HealthCheck]:
+        return dict(checks)
+
+    return HealthWatch(dict(checks), now, clock, telling)
+
+
 def test_a_program_down_three_ticks_in_a_row_is_told_once_and_again_when_back() -> None:
     clock = FakeClock()
     telling = FakeTelling()
     phoenix, model = Program(), Program()
-    health = HealthWatch({"Phoenix": phoenix, "Local model": model}, clock, telling)
+    health = watch_on({"Phoenix": phoenix, "Local model": model}, clock, telling)
     model.up = False
     for tick in range(DOWN_AFTER_TICKS + 2):
         clock.wall = START + timedelta(seconds=15 * tick)
@@ -160,12 +171,55 @@ def test_a_program_down_three_ticks_in_a_row_is_told_once_and_again_when_back() 
 def test_a_program_that_answers_between_failures_is_never_told_down() -> None:
     telling = FakeTelling()
     model = Program()
-    health = HealthWatch({"Local model": model}, FakeClock(), telling)
+    health = watch_on({"Local model": model}, FakeClock(), telling)
     for up in (False, False, True, False, False, True):
         model.up = up
         assert run(health(0.0)) is None
     # Only its first answer looks for a stretch left open.
     assert telling.texts() == [("ended", "Local model is answering again.")]
+
+
+def down(health: HealthWatch) -> None:
+    for tick in range(DOWN_AFTER_TICKS):
+        assert run(health(15.0 * tick)) is None
+
+
+def test_a_program_no_longer_used_is_asked_no_more_and_its_notice_ends() -> None:
+    telling, clock = FakeTelling(), FakeClock()
+    model = Program()
+    model.up = False
+    checks: dict[str, HealthCheck] = {"Local model": model}
+    health = watch_on(checks, clock, telling)
+    down(health)
+    checks.clear()
+    run(health(60.0))
+    run(health(75.0))
+    assert health.states() == ()
+    assert telling.texts() == [
+        ("began", "Local model is not answering."),
+        ("ended", "Local model is no longer used."),
+    ]
+    assert telling.asked[1][1].about == {"program": "Local model"}
+    # Used again, it takes three ticks again to be down, since the first of them.
+    checks["Local model"] = model
+    clock.wall = START + timedelta(hours=1)
+    run(health(90.0))
+    assert health.states() == (Health("Local model", None),)
+    down(health)
+    assert health.states() == (Health("Local model", clock.wall),)
+    assert telling.texts()[2:] == [("began", "Local model is not answering.")]
+
+
+def test_a_program_used_since_the_start_is_watched_too() -> None:
+    telling = FakeTelling()
+    checks: dict[str, HealthCheck] = {}
+    health = watch_on(checks, FakeClock(), telling)
+    run(health(0.0))
+    added = Program()
+    added.up = False
+    checks["Local model"] = added
+    down(health)
+    assert telling.texts() == [("began", "Local model is not answering.")]
 
 
 MADE_UP = Failure(kind="unavailable", effect="none", message="made up", source="t")
@@ -175,7 +229,7 @@ def test_a_failed_save_of_a_notice_is_given_to_the_ticker() -> None:
     telling = FakeTelling(failure=MADE_UP)
     model = Program()
     model.up = False
-    health = HealthWatch({"Local model": model}, FakeClock(), telling)
+    health = watch_on({"Local model": model}, FakeClock(), telling)
     found = [run(health(0.0)) for _ in range(DOWN_AFTER_TICKS)]
     assert found == [None, None, MADE_UP]
 

@@ -16,7 +16,7 @@ from lamplighter.app.config_record import refused_config
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.skill_header import SkillFile, read_skill_file
 from lamplighter.app.skill_proposal import CHANGED, PROPOSE_SKILL, SkillProposals
-from lamplighter.core import NO_CONFIG, Holding, TurnEnd, Waiting, run_turn
+from lamplighter.core import NO_CONFIG, Turned, TurnEnd, Waiting, run_turn
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
     CandidateRow,
@@ -389,15 +389,13 @@ def skill_call(arguments: JsonObject) -> ScriptedReply:
 
 def run_with_skill_tool(
     kit: Kit, spec: RunSpec, arguments: JsonObject, yes: bool = False
-) -> tuple[TurnEnd | Waiting | Holding | Failure | None, tuple[Event, ...]]:
+) -> tuple[Turned, tuple[Event, ...]]:
     clock = JumpingClock()
     tools = JoinedTools(StubTools(clock), kit.tool)
     played = in_order(skill_call(arguments), DONE, DONE)
     loop = in_memory(ModelByRequest(played), clock, tools)
 
-    async def body() -> tuple[
-        TurnEnd | Waiting | Holding | Failure | None, tuple[Event, ...]
-    ]:
+    async def body() -> tuple[Turned, tuple[Event, ...]]:
         accepted = await loop.inbox.accept(inbound("m1", "Keep that as a skill."))
         assert not isinstance(accepted, Failure), accepted
         ended = await run_turn(SESSION, spec, loop.deps)

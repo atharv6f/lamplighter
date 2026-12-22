@@ -26,6 +26,7 @@ from lamplighter.adapters.file_ledger import FileLedger
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.app import main as main_module
+from lamplighter.app.app_models import AppModelsParts
 from lamplighter.app.built_configs import no_servers_read
 from lamplighter.app.chat import ChatParts, listed, run_spec
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild, OpenedChild, by_kind
@@ -47,13 +48,15 @@ from lamplighter.app.main import (
     trial_parts,
 )
 from lamplighter.app.memory_probe import ProbeParts
+from lamplighter.app.model_downloads import ModelHub
 from lamplighter.app.model_keys import KeyChecks, held_keys
 from lamplighter.app.model_settings import PROVIDERS, ServerPlace
 from lamplighter.app.run_offers import Offers, offers_of
-from lamplighter.core import Held, SubRunSettings
+from lamplighter.core import Held, SubRunSettings, none_coming
 from lamplighter.ports import ChildStart, Failure, Secret, ToolResult
 from tests.config_kit import put_in_use
 from tests.fake_docker import calls, fake_docker
+from tests.hub_kit import model_of
 from tests.redaction_kit import keychain_with_key
 from tests.settings_text import BROWSER, GOOD, with_browser, without_browser
 from tests.stub_tools import StubTools
@@ -451,6 +454,7 @@ class _MadeUpParts:
     )
     memory_probe: ProbeParts | None = None
     servers_now: Callable[[], Mapping[str, ServerPlace]] = no_servers_read
+    coming: Callable[[], frozenset[str]] = none_coming
 
 
 @pytest.mark.parametrize(
@@ -507,6 +511,8 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     # The service's own log and file mode are its start's, not this test's.
     monkeypatch.setattr(main_module, "log_to_file", no_log)
     monkeypatch.setattr(main_module.os, "umask", same_mode)
+    home = tmp_path.with_name(f"{tmp_path.name}-home")
+    monkeypatch.setenv("HOME", str(home))
     settings = settings_in(tmp_path, browser)
     command = ["--config", str(settings), "service", "run"]
     assert main(command, keychain) == 0
@@ -539,6 +545,14 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     assert "added" not in given.servers_now()
     settings.write_text(settings.read_text() + OLLAMA.replace("yours", "added"))
     assert given.servers_now()["added"].base_url == "http://127.0.0.1:11434"
+    # A model you download can be chosen, and waited for, while it is on its way.
+    assert given.coming() == frozenset()
+    hub, repo = given.wiring.built.get(ModelHub), "maker/made-up-GGUF"
+    weights = {"made-up-Q4_K_M.gguf": b"made up"}
+    assert hub.downloads.begin(model_of(repo, weights, *weights)) is None
+    [found] = given.wiring.built.get(AppModelsParts).coming()
+    assert Path(found.name).parent == (home / "lamplighter-models" / "downloads" / repo)
+    assert given.coming() == {"made-up-Q4_K_M"}
     # Its models ask with the key held now, not the one read at the start.
     asyncio.run(_paid_models_with(given.memory_probe, config, given.held))
 

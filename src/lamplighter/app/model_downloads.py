@@ -12,6 +12,7 @@ nothing takes half a model for one.
 
 import asyncio
 import contextlib
+import dataclasses
 import functools
 import json
 import logging
@@ -23,7 +24,7 @@ from typing import Any, Literal, Never
 
 import httpx
 
-from lamplighter.adapters.model_files import is_first, named, parts_of
+from lamplighter.adapters.model_files import is_first, parts_of
 from lamplighter.app.hub_files import (
     SourceFile,
     Stop,
@@ -31,9 +32,9 @@ from lamplighter.app.hub_files import (
     file_url,
     no_space,
 )
-from lamplighter.app.hub_models import model_at
+from lamplighter.app.hub_models import HubModel
 from lamplighter.app.weights_source import is_plain_path, is_repo, kept_name
-from lamplighter.ports import Clock
+from lamplighter.ports import Clock, FoundModel
 
 type DownloadState = Literal["downloading", "waiting", "failed"]
 
@@ -65,13 +66,13 @@ class DownloadParts:
 class Download:
     """A model that is on its way, or whose download failed.
 
-    `name` is the path of its first file once it is here. `size_bytes` is
-    None until Hugging Face said it. `reason` is why it failed.
+    `name` is the path of its first file once it is here. `reason` is why it
+    failed.
     """
 
     name: str
     label: str
-    size_bytes: int | None
+    size_bytes: int
     done_bytes: int
     state: DownloadState
     reason: str | None
@@ -92,12 +93,9 @@ class ModelHub:
 
 @dataclass(slots=True)
 class _Wanted:
-    repo: str
-    file: str
-    # The commit the files are taken at, so that a change of the repository
-    # half way never mixes two models.
-    revision: str | None = None
-    files: tuple[SourceFile, ...] = ()
+    # It names the commit its files are taken at, so that a change of the
+    # repository half way never mixes two models.
+    model: HubModel
     state: DownloadState = "downloading"
     reason: str | None = None
     task: asyncio.Task[None] | None = None
@@ -111,9 +109,12 @@ class ModelDownloads:
     """The models being downloaded, and those downloaded before."""
 
     def __init__(self, parts: DownloadParts) -> None:
-        """Take what downloads need. Nothing is fetched before `run`."""
+        """Take what downloads need, and the notes of those cut off before.
+
+        Nothing is fetched before `run`.
+        """
         self._parts = parts
-        self._wanted: dict[Path, _Wanted] = {}
+        self._wanted = {path: _Wanted(model) for path, model in self._noted()}
         self._tell: Callable[[], None] = _nobody
         self._told_at: float | None = None
         self._runs = False
@@ -129,11 +130,24 @@ class ModelDownloads:
         """Give each download, in the order they were asked for."""
         return tuple(self._shown(path, w) for path, w in self._wanted.items())
 
+    def coming(self) -> tuple[FoundModel, ...]:
+        """Give the models on their way, each as it will be found once here."""
+        return tuple(
+            FoundModel(
+                name=str(path),
+                label=wanted.model.label,
+                size_bytes=wanted.model.size_bytes,
+                window=wanted.model.window,
+                tools=wanted.model.tools,
+                on_this_mac=True,
+            )
+            for path, wanted in self._wanted.items()
+            if wanted.state != "failed"
+        )
+
     async def run(self, tell: Callable[[], None]) -> Never:
         """Go on with every download until cancelled, and `tell` of each change."""
         self._tell = tell
-        for path, wanted in self._noted():
-            self._wanted.setdefault(path, wanted)
         self._runs = True
         try:
             for path in self._wanted:
@@ -146,22 +160,23 @@ class ModelDownloads:
                 if wanted.task is not None:
                     wanted.task.cancel()
 
-    def begin(self, repo: str, file: str) -> Stop | None:
+    def begin(self, model: HubModel) -> Stop | None:
         """Start a download, or start a failed one again, or say why not.
 
         One that is on its way, or here, is left as it is.
         """
-        path = self.path_of(repo, file)
+        file = model.files[0].path
+        path = self.path_of(model.repo, file)
         if path is None:
-            return Stop("not_at_source", f"{repo} has no model file {file}.")
+            return Stop("not_at_source", f"{model.repo} has no model file {file}.")
         known = self._wanted.get(path)
         if known is None and path.is_file():
             return None
         if known is not None and known.state != "failed":
             return None
-        wanted = _Wanted(repo, file) if known is None else known
+        wanted = _Wanted(model) if known is None else known
         try:
-            _write_note(path, wanted)
+            _write_note(path, wanted.model)
         except OSError as error:
             return _not_written(path, error)
         self._wanted[path] = wanted
@@ -170,7 +185,7 @@ class ModelDownloads:
         self._tell()
         return None
 
-    async def cancel(self, name: str) -> bool:
+    def cancel(self, name: str) -> bool:
         """Stop a download and remove what is here of it. Say if there was one."""
         path = Path(name)
         wanted = self._wanted.pop(path, None)
@@ -178,8 +193,7 @@ class ModelDownloads:
             return False
         if wanted.task is not None:
             wanted.task.cancel()
-            await asyncio.wait({wanted.task})
-        for file in wanted.files:
+        for file in wanted.model.files:
             whole = path.with_name(kept_name(file.path))
             whole.unlink(missing_ok=True)
             _part_of(whole).unlink(missing_ok=True)
@@ -202,16 +216,16 @@ class ModelDownloads:
         self._tidy(path)
         return True
 
-    def _noted(self) -> Iterator[tuple[Path, _Wanted]]:
+    def _noted(self) -> Iterator[tuple[Path, HubModel]]:
         for note in sorted(self._parts.folder.glob(f"*/*/*.gguf{_NOTE}")):
             try:
-                wanted = _read_note(note)
+                model = _read_note(note)
+                path = self.path_of(model.repo, model.files[0].path)
             except (ValueError, TypeError, LookupError):
                 _log.warning("%s is no note of a download.", note)
                 continue
-            path = self.path_of(wanted.repo, wanted.file)
             if path is not None:
-                yield path, wanted
+                yield path, model
 
     def _start(self, path: Path) -> None:
         wanted = self._wanted[path]
@@ -249,22 +263,17 @@ class ModelDownloads:
     async def _fetched(
         self, client: httpx.AsyncClient, path: Path, wanted: _Wanted
     ) -> Stop | None:
-        if wanted.revision is None:
-            model = await model_at(client, wanted.repo, wanted.file)
-            if isinstance(model, Stop):
-                return model
-            wanted.revision, wanted.files = model.revision, model.files
-            _write_note(path, wanted)
-        left = _size(wanted) - _here(path, wanted)
+        model = wanted.model
+        left = model.size_bytes - _here(path, wanted)
         full = no_space(left, self._parts.free_bytes(path.parent))
         if full is not None:
             return full
         told = functools.partial(self._more_here, wanted)
-        for one in wanted.files:
+        for one in model.files:
             whole = path.with_name(kept_name(one.path))
             if whole.is_file():
                 continue
-            url = file_url(wanted.repo, wanted.revision, one.path)
+            url = file_url(model.repo, model.revision, one.path)
             stopped = await file_fetched(client, url, one, _part_of(whole), told)
             if stopped is not None:
                 return stopped
@@ -282,8 +291,8 @@ class ModelDownloads:
     def _shown(self, path: Path, wanted: _Wanted) -> Download:
         return Download(
             name=str(path),
-            label=named(path)[0],
-            size_bytes=None if wanted.revision is None else _size(wanted),
+            label=wanted.model.label,
+            size_bytes=wanted.model.size_bytes,
             done_bytes=_here(path, wanted),
             state=wanted.state,
             reason=wanted.reason,
@@ -298,13 +307,9 @@ class ModelDownloads:
                 folder.rmdir()
 
 
-def _size(wanted: _Wanted) -> int:
-    return sum(file.size for file in wanted.files)
-
-
 def _here(path: Path, wanted: _Wanted) -> int:
     done = 0
-    for file in wanted.files:
+    for file in wanted.model.files:
         whole = path.with_name(kept_name(file.path))
         for place in (whole, _part_of(whole)):
             with contextlib.suppress(FileNotFoundError):
@@ -320,23 +325,17 @@ def _note_of(path: Path) -> Path:
     return path.with_name(path.name + _NOTE)
 
 
-def _write_note(path: Path, wanted: _Wanted) -> None:
+def _write_note(path: Path, model: HubModel) -> None:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    note = {
-        "repo": wanted.repo,
-        "file": wanted.file,
-        "revision": wanted.revision,
-        "files": [[file.path, file.size, file.sha256] for file in wanted.files],
-    }
     fresh = _part_of(_note_of(path))
-    fresh.write_text(json.dumps(note), encoding="utf-8")
+    fresh.write_text(json.dumps(dataclasses.asdict(model)), encoding="utf-8")
     os.replace(fresh, _note_of(path))
 
 
-def _read_note(note: Path) -> _Wanted:
+def _read_note(note: Path) -> HubModel:
     plain: dict[str, Any] = json.loads(note.read_text(encoding="utf-8"))
-    files = tuple(SourceFile(*file) for file in plain["files"])
-    return _Wanted(plain["repo"], plain["file"], plain["revision"], files)
+    files = tuple(SourceFile(**file) for file in plain.pop("files"))
+    return HubModel(files=files, **plain)
 
 
 def _not_written(path: Path, error: OSError) -> Stop:

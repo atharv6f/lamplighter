@@ -4928,8 +4928,8 @@ public struct ModelDownload: Codable, Sendable, Equatable {
     /// The name to show.
     public let label: String
 
-    /// What it takes on the disk. Null until Hugging Face has said it.
-    public let sizeBytes: Int?
+    /// What it takes on the disk.
+    public let sizeBytes: Int
 
     /// How much of it is here.
     public let doneBytes: Int
@@ -4940,14 +4940,18 @@ public struct ModelDownload: Codable, Sendable, Equatable {
     /// Why it failed, when it did.
     public let problem: DownloadProblem?
 
+    /// What the settings call it. Null for one never chosen as a main or backup model.
+    public let model: String?
+
     /// Makes the record from its fields.
-    public init(name: String, label: String, sizeBytes: Int? = nil, doneBytes: Int, state: DownloadState, problem: DownloadProblem? = nil) {
+    public init(name: String, label: String, sizeBytes: Int, doneBytes: Int, state: DownloadState, problem: DownloadProblem? = nil, model: String? = nil) {
         self.name = name
         self.label = label
         self.sizeBytes = sizeBytes
         self.doneBytes = doneBytes
         self.state = state
         self.problem = problem
+        self.model = model
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -4957,6 +4961,7 @@ public struct ModelDownload: Codable, Sendable, Equatable {
         case doneBytes = "done_bytes"
         case state
         case problem
+        case model
     }
 }
 

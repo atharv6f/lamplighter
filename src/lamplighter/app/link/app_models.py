@@ -25,6 +25,7 @@ from lamplighter.app.app_models import (
     AppModelsParts,
     called,
     entry_fields,
+    file_called,
     found_here,
     free_name,
     label_of,
@@ -111,7 +112,9 @@ async def model_assign_from_app(
     draft = now.draft
     entries = entries_of(draft.record)
     here = await found_here(parts, files_named(entries))
-    found = _find(here, params.app, params.name)
+    # A model on its way can be chosen before it is here: a chat waits for it.
+    coming = FoundServer("lamplighter", "", "ready", parts.coming())
+    found = _find((*here, coming), params.app, params.name)
     if found is None:
         return changed("That app no longer offers that model.")
     server, model = found
@@ -171,8 +174,13 @@ def _find(
     return None
 
 
-def _entry_for(
-    entries: Sequence[ModelEntry], app: ServerKind, model: FoundModel
+def entry_for_file(entries: Sequence[ModelEntry], path: str) -> ModelEntry | None:
+    """Give the settings' entry that runs the model file, or None for none."""
+    return _entry_called(entries, "lamplighter", file_called(path))
+
+
+def _entry_called(
+    entries: Sequence[ModelEntry], app: ServerKind, name: str
 ) -> ModelEntry | None:
     return next(
         (
@@ -180,14 +188,14 @@ def _entry_for(
             for entry in entries
             if entry.yours is not None
             and entry.yours.kind == app
-            and entry.profile.model == called(app, model)
+            and entry.profile.model == name
         ),
         None,
     )
 
 
 def _name_of(entries: Sequence[ModelEntry], app: ServerKind, model: FoundModel) -> str:
-    entry = _entry_for(entries, app, model)
+    entry = _entry_called(entries, app, called(app, model))
     if entry is not None:
         return entry.name
     return free_name(model.label, {entry.name for entry in entries})
@@ -198,7 +206,7 @@ def _shown(
 ) -> AppOnThisMac:
     models: list[AppModel] = []
     for model in server.models:
-        entry = _entry_for(entries, server.kind, model)
+        entry = _entry_called(entries, server.kind, called(server.kind, model))
         models.append(
             AppModel(
                 name=model.name,

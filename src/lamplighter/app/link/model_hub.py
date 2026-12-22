@@ -18,13 +18,19 @@ from lamplighter.app.app_models import file_called, offer_unfit
 from lamplighter.app.chosen_routes import models_in_use
 from lamplighter.app.draft_in_use import version_now
 from lamplighter.app.hub_files import Stop
-from lamplighter.app.hub_models import HubModel, models_for, popular_models
+from lamplighter.app.hub_models import (
+    HubModel,
+    model_at,
+    models_for,
+    popular_models,
+)
 from lamplighter.app.link.act_runner import ActRow, Plan, Written
-from lamplighter.app.link.app_models import files_named
+from lamplighter.app.link.app_models import entry_for_file, files_named
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.models import entries_of, routes_of
 from lamplighter.app.model_downloads import Download, ModelHub
+from lamplighter.app.model_settings import ModelEntry
 from lamplighter.ports import Failure, canonical_json, owner_wire
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
@@ -90,14 +96,19 @@ async def model_downloads(
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
-    shown = _shown(context)
+    shown = await _shown(context)
+    if isinstance(shown, Failure):
+        return shown
     return ModelDownloadsReturns(downloads=shown, rev=_mark(shown), at_pos=at_pos)
 
 
 async def model_download(
     context: LinkContext, params: ModelDownloadParams, client: str
 ) -> Plan | Refusal:
-    """Plan a download, which then goes on by itself."""
+    """Plan a download, which then goes on by itself.
+
+    What the model is, is asked first, so it can be put in use at once.
+    """
     del client
     hub = context.own.find(ModelHub)
     if hub is None:
@@ -106,8 +117,16 @@ async def model_download(
     if path is None:
         return refusal("bad_request", "That is not the name of a model file.")
 
+    async with hub.http() as http:
+        model = await model_at(http, params.repo, params.file)
+    if isinstance(model, Stop):
+        reason = "hugging_face_down" if model.passing else "no_such"
+        return refusal(reason, model.message)
+    if model.needs_account:
+        return refusal("bad_request", "That model needs a Hugging Face account.")
+
     async def write() -> ModelDownloadReturns | Refusal:
-        stopped = hub.downloads.begin(params.repo, params.file)
+        stopped = hub.downloads.begin(model)
         if stopped is not None:
             return refusal("bad_request", stopped.message)
         return ModelDownloadReturns(name=str(path), at_pos=0)
@@ -125,7 +144,7 @@ async def model_cancel_download(
         return _nothing_downloads()
 
     async def write() -> ModelCancelDownloadReturns | Refusal:
-        if not await hub.downloads.cancel(params.name):
+        if not hub.downloads.cancel(params.name):
             return refusal("no_such", "That model is not being downloaded.")
         return ModelCancelDownloadReturns(at_pos=0)
 
@@ -184,12 +203,22 @@ def _offer(hub: ModelHub, model: HubModel) -> ModelOffer | None:
     )
 
 
-def _shown(context: LinkContext) -> tuple[ModelDownload, ...]:
+async def _shown(context: LinkContext) -> tuple[ModelDownload, ...] | Failure:
     hub = context.own.find(ModelHub)
-    return () if hub is None else tuple(map(_download, hub.downloads.all()))
+    downloads = () if hub is None else hub.downloads.all()
+    if not downloads:
+        return ()
+    now = await version_now(version_stores(context))
+    if isinstance(now, Failure):
+        return now
+    entries = entries_of(now.active)
+    return tuple(
+        _download(download, entry_for_file(entries, download.name))
+        for download in downloads
+    )
 
 
-def _download(download: Download) -> ModelDownload:
+def _download(download: Download, entry: ModelEntry | None) -> ModelDownload:
     reason = download.reason
     return ModelDownload(
         name=download.name,
@@ -198,6 +227,7 @@ def _download(download: Download) -> ModelDownload:
         done_bytes=download.done_bytes,
         state=download.state,
         problem=None if reason is None else _PROBLEMS.get(reason, "fault"),
+        model=None if entry is None else entry.name,
     )
 
 
@@ -207,7 +237,8 @@ def _mark(shown: Sequence[ModelDownload]) -> str:
 
 
 async def _downloads_rev(context: LinkContext) -> str | Failure:
-    return _mark(_shown(context))
+    shown = await _shown(context)
+    return shown if isinstance(shown, Failure) else _mark(shown)
 
 
 def _nothing_downloads() -> Refusal:

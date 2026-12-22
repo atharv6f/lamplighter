@@ -1,6 +1,7 @@
 """Tests for the downloads of models, on a made-up Hugging Face."""
 
 import asyncio
+import dataclasses
 import json
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -9,8 +10,9 @@ import pytest
 
 from lamplighter.app.hub_files import SPARE_DISK_BYTES, Stop
 from lamplighter.app.model_downloads import Download, DownloadParts, ModelDownloads
-from tests.hub_kit import MadeUpHub, Repo, weights
-from tests.test_tried_server import PacedClock
+from lamplighter.ports import FoundModel
+from tests.fake_clock import FakeClock
+from tests.hub_kit import MadeUpHub, Repo, model_of, weights
 
 REPO = "maker/made-up-31B-GGUF"
 FILE = "made-up-31B-Q4_K_M.gguf"
@@ -18,16 +20,31 @@ SIZE = 5_000
 WAIT_S = 20.0
 
 
+class HeldClock(FakeClock):
+    """A clock whose sleeps last until the test lets them end."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.held = True
+
+    async def sleep(self, seconds: float) -> None:
+        await super().sleep(seconds)
+        await asyncio.sleep(0)
+        while self.held:
+            await asyncio.sleep(0.001)
+
+
 class Place:
     """A made-up site, a folder, and the downloads under test."""
 
     def __init__(self, tmp_path: Path, files: dict[str, bytes] | None = None) -> None:
         made = {FILE: weights(SIZE)} if files is None else files
+        self.files = made
         self.hub = MadeUpHub({REPO: Repo(made)})
         self.folder = tmp_path / "downloads"
         self.free = SPARE_DISK_BYTES + SIZE
         self.free_bytes: Callable[[Path], int] = lambda folder: self.free
-        self.clock = PacedClock()
+        self.clock = HeldClock()
         self.told = 0
         self.downloads = self.new()
 
@@ -41,6 +58,9 @@ class Place:
         )
         self.downloads = ModelDownloads(parts)
         return self.downloads
+
+    def begin(self, file: str = FILE) -> Stop | None:
+        return self.downloads.begin(model_of(REPO, self.files, file))
 
     def path(self, file: str = FILE) -> Path:
         return self.folder / REPO / file
@@ -71,17 +91,19 @@ class Place:
             await asyncio.sleep(0.002)
 
     async def done(self) -> None:
+        self.clock.held = False
         await self.until(lambda all_: all_ == ())
+        self.clock.held = True
 
 
 def test_a_model_is_fetched_whole_and_the_note_is_gone(tmp_path: Path) -> None:
     place = Place(tmp_path)
 
     async def test() -> None:
-        assert place.downloads.begin(REPO, FILE) is None
+        assert place.begin() is None
         [begun] = place.downloads.all()
         assert begun == Download(
-            str(place.path()), "made up 31B", None, 0, "downloading", None
+            str(place.path()), "made up 31B", SIZE, 0, "downloading", None
         )
         await place.done()
 
@@ -98,7 +120,7 @@ def test_a_lost_connection_waits_and_goes_on_from_where_it_stopped(
     place.hub.cuts[FILE] = [1_000, 500]
 
     async def test() -> None:
-        place.downloads.begin(REPO, FILE)
+        place.begin()
         await place.until(lambda all_: all_[0].state == "waiting")
         [waiting] = place.downloads.all()
         assert (waiting.done_bytes, waiting.size_bytes) == (1_000, SIZE)
@@ -118,9 +140,9 @@ def test_with_no_network_at_all_it_waits_for_it(tmp_path: Path) -> None:
     place.hub.gone = True
 
     async def test() -> None:
-        place.downloads.begin(REPO, FILE)
+        place.begin()
         await place.until(lambda all_: all_[0].state == "waiting")
-        told = place.told
+        told, place.clock.held = place.told, False
         await place.until(lambda _: len(place.clock.slept) > 3)
         assert place.told == told
         place.hub.gone = False
@@ -135,7 +157,7 @@ def test_the_next_service_goes_on_with_what_the_last_one_left(tmp_path: Path) ->
     place.hub.cuts[FILE] = [1_000]
 
     async def cut() -> None:
-        place.downloads.begin(REPO, FILE)
+        place.begin()
         await place.until(lambda all_: all_[0].done_bytes == 1_000)
 
     async def on() -> None:
@@ -153,9 +175,32 @@ def test_the_next_service_goes_on_with_what_the_last_one_left(tmp_path: Path) ->
     assert len(place.hub.asked) == 1
 
 
+def test_a_model_on_its_way_is_given_as_it_will_be_found(tmp_path: Path) -> None:
+    place = Place(tmp_path)
+    place.hub.cuts[FILE] = [1_000]
+    found = FoundModel(str(place.path()), "made up 31B", SIZE, 262_144, True, True)
+
+    async def cut() -> None:
+        assert place.downloads.coming() == ()
+        place.begin()
+        assert place.downloads.coming() == (found,)
+        await place.until(lambda all_: all_[0].state == "waiting")
+        assert place.downloads.coming() == (found,)
+
+    async def fails() -> None:
+        await place.until(lambda all_: all_[0].state == "failed")
+        assert place.downloads.coming() == ()
+
+    place.served(cut)
+    # The next service knows of it before its downloads go on.
+    assert place.new().coming() == (found,)
+    place.hub.damaged = True
+    place.served(fails)
+
+
 def test_one_asked_for_before_the_service_is_up_starts_with_it(tmp_path: Path) -> None:
     place = Place(tmp_path)
-    place.downloads.begin(REPO, FILE)
+    place.begin()
     assert place.hub.asked == []
     place.served(place.done)
     assert place.path().is_file()
@@ -167,7 +212,7 @@ def test_a_model_in_parts_is_whole_only_when_each_part_is(tmp_path: Path) -> Non
     place.hub.cuts[f"Q4/{names[1]}"] = [300]
 
     async def test() -> None:
-        place.downloads.begin(REPO, f"Q4/{names[0]}")
+        place.begin(f"Q4/{names[0]}")
         await place.until(lambda all_: all_[0].state == "waiting")
         assert place.path(names[0]).is_file() and not place.path(names[1]).exists()
         assert place.downloads.all()[0].done_bytes == 2_300
@@ -209,20 +254,20 @@ def test_what_waiting_cannot_mend_is_a_failure_until_it_is_asked_for_again(
     place.hub.damaged = why == "damaged"
     repo.gated = why == "account" and "auto"
     if why == "gone":
-        place.hub.repos.clear()
+        repo.files = {}
     place.free_bytes = broken
 
     async def test() -> None:
-        place.downloads.begin(REPO, FILE)
+        place.begin()
         await place.until(lambda all_: all_[0].state == "failed")
         assert place.downloads.all()[0].reason == reason
         assert place.clock.slept == []
         assert not place.path().exists()
         # Mended, and asked for again.
         place.hub.damaged, repo.gated = False, False
-        place.hub.repos[REPO] = repo
+        repo.files = place.files
         place.free_bytes = lambda folder: place.free
-        assert place.downloads.begin(REPO, FILE) is None
+        assert place.begin() is None
         assert place.downloads.all()[0].state == "downloading"
         assert place.downloads.all()[0].reason is None
         await place.done()
@@ -237,18 +282,48 @@ def test_a_cancel_stops_the_download_and_leaves_nothing_of_it(tmp_path: Path) ->
     place.hub.cuts[names[1]] = [300]
 
     async def test() -> None:
-        place.downloads.begin(REPO, names[0])
+        place.begin(names[0])
         await place.until(lambda all_: all_[0].state == "waiting")
         told = place.told
-        assert await place.downloads.cancel(str(place.path(names[0])))
+        assert place.downloads.cancel(str(place.path(names[0])))
         assert place.told == told + 1
         assert (place.downloads.all(), place.left()) == ((), [])
         calls = len(place.hub.asked)
         await asyncio.sleep(0.05)
         assert len(place.hub.asked) == calls
-        assert not await place.downloads.cancel(str(place.path(names[0])))
+        assert not place.downloads.cancel(str(place.path(names[0])))
 
     place.served(test)
+
+
+def test_a_download_ends_with_the_service(tmp_path: Path) -> None:
+    place = Place(tmp_path)
+    place.hub.cuts[FILE] = [1_000]
+
+    async def ends() -> None:
+        running = asyncio.ensure_future(place.downloads.run(lambda: None))
+        place.begin()
+        await place.until(lambda all_: all_[0].state == "waiting")
+        running.cancel()
+        await asyncio.wait({running})
+        place.clock.held = False
+        await asyncio.sleep(0.05)
+
+    asyncio.run(asyncio.wait_for(ends(), WAIT_S))
+    assert len(place.hub.asked) == 1
+
+
+def test_those_who_watch_are_told_at_most_once_a_second(tmp_path: Path) -> None:
+    names = [f"big-Q4_K_M-0000{n}-of-00005.gguf" for n in range(1, 6)]
+    place = Place(tmp_path, {name: weights(100, name) for name in names})
+
+    async def test() -> None:
+        place.begin(names[0])
+        await place.done()
+
+    place.served(test)
+    # That it began, that some of it is here, and that all of it is.
+    assert place.told == 3
 
 
 def test_a_cancel_leaves_another_size_of_the_model_alone(tmp_path: Path) -> None:
@@ -257,11 +332,11 @@ def test_a_cancel_leaves_another_size_of_the_model_alone(tmp_path: Path) -> None
     place.hub.cuts[big] = [300]
 
     async def test() -> None:
-        place.downloads.begin(REPO, FILE)
+        place.begin()
         await place.done()
-        place.downloads.begin(REPO, big)
+        place.begin(big)
         await place.until(lambda all_: all_[0].state == "waiting")
-        await place.downloads.cancel(str(place.path(big)))
+        place.downloads.cancel(str(place.path(big)))
 
     place.served(test)
     assert place.left() == ["maker", REPO, f"{REPO}/{FILE}"]
@@ -269,14 +344,17 @@ def test_a_cancel_leaves_another_size_of_the_model_alone(tmp_path: Path) -> None
 
 def test_one_asked_for_twice_is_fetched_once(tmp_path: Path) -> None:
     place = Place(tmp_path)
+    place.hub.cuts[FILE] = [1_000]
 
     async def test() -> None:
-        assert place.downloads.begin(REPO, FILE) is None
-        assert place.downloads.begin(REPO, FILE) is None
-        assert len(place.downloads.all()) == 1
+        assert place.begin() is None
+        await place.until(lambda all_: all_[0].state == "waiting")
+        assert place.begin() is None
+        await asyncio.sleep(0.02)
+        assert len(place.downloads.all()) == len(place.hub.asked) == 1
         await place.done()
         calls = len(place.hub.asked)
-        assert place.downloads.begin(REPO, FILE) is None
+        assert place.begin() is None
         assert place.downloads.all() == ()
         assert len(place.hub.asked) == calls
 
@@ -299,7 +377,8 @@ def test_a_name_that_is_no_model_file_s_is_refused(
     tmp_path: Path, repo: str, file: str
 ) -> None:
     place = Place(tmp_path)
-    refused = place.downloads.begin(repo, file)
+    model = model_of(repo, {file: b"made up"}, file)
+    refused = place.downloads.begin(model)
     assert isinstance(refused, Stop) and refused.reason == "not_at_source"
     assert (place.downloads.all(), place.folder.exists()) == ((), False)
 
@@ -307,7 +386,7 @@ def test_a_name_that_is_no_model_file_s_is_refused(
 def test_a_folder_that_cannot_be_written_is_said_at_once(tmp_path: Path) -> None:
     place = Place(tmp_path)
     place.folder.write_bytes(b"in the way")
-    refused = place.downloads.begin(REPO, FILE)
+    refused = place.begin()
     assert isinstance(refused, Stop) and refused.reason == "not_written"
     assert place.downloads.all() == ()
 
@@ -315,8 +394,11 @@ def test_a_folder_that_cannot_be_written_is_said_at_once(tmp_path: Path) -> None
 def test_a_note_that_is_none_is_passed_over(tmp_path: Path) -> None:
     place = Place(tmp_path)
     place.path().parent.mkdir(parents=True)
-    texts = ["{", "[]", json.dumps({"repo": REPO, "file": "../x.gguf"})]
-    texts.append(json.dumps({"repo": "x", "file": FILE, "revision": None, "files": []}))
+    good = dataclasses.asdict(model_of(REPO, place.files, FILE))
+    wrong: list[object] = [[], {**good, "more": 1}, {**good, "repo": "x"}]
+    wrong.append({**good, "files": []})
+    wrong.append({**good, "files": [{"path": "../x.gguf", "size": 1, "sha256": None}]})
+    texts = ["{", *map(json.dumps, wrong)]
     for number, text in enumerate(texts):
         place.path(f"{number}.gguf.json").write_text(text)
 

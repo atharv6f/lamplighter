@@ -9,11 +9,10 @@ import pytest
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
 from lamplighter.core import (
     ROUTE_DECIDED,
-    Holding,
     NamedModel,
     Route,
+    Turned,
     TurnEnd,
-    Waiting,
     run_turn,
 )
 from lamplighter.core.harness_texts import (
@@ -121,9 +120,7 @@ class Ladder:
         self.loop = in_memory(self.local)
         self.health = dict(health or {})
 
-    async def run(
-        self, spec: RunSpec = LADDER
-    ) -> TurnEnd | Waiting | Holding | Failure | None:
+    async def run(self, spec: RunSpec = LADDER) -> Turned:
         deps = dataclasses.replace(
             self.loop.deps,
             models=self.clients,
@@ -131,9 +128,7 @@ class Ladder:
         )
         return await run_turn(SESSION, spec, deps)
 
-    async def ask(
-        self, spec: RunSpec = LADDER
-    ) -> TurnEnd | Waiting | Holding | Failure | None:
+    async def ask(self, spec: RunSpec = LADDER) -> Turned:
         accepted = await self.loop.inbox.accept(inbound("n1", "Hello."))
         assert not isinstance(accepted, Failure), accepted
         return await self.run(spec)

@@ -12,7 +12,7 @@ from lamplighter.adapters import (
     ScriptedTools,
     WorldTools,
 )
-from lamplighter.core import Holding, TurnEnd, Waiting, run_turn
+from lamplighter.core import Turned, run_turn
 from lamplighter.core.policy import Rule
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
@@ -143,9 +143,7 @@ class Scene:
     sent: list[str] = field(default_factory=list[str])
     rows: dict[int, Effect] = field(default_factory=dict[int, Effect])
 
-    async def turn(
-        self, spec: RunSpec = SPEC
-    ) -> TurnEnd | Waiting | Holding | Failure | None:
+    async def turn(self, spec: RunSpec = SPEC) -> Turned:
         return await run_turn(SESSION, spec, self.loop.deps)
 
     async def say(self, message: Inbound) -> None:

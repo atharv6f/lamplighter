@@ -3493,8 +3493,8 @@ class ModelDownload:
     # The name to show.
     label: str
 
-    # What it takes on the disk. Null until Hugging Face has said it.
-    size_bytes: int | None = None
+    # What it takes on the disk.
+    size_bytes: int
 
     # How much of it is here.
     done_bytes: int
@@ -3504,6 +3504,9 @@ class ModelDownload:
 
     # Why it failed, when it did.
     problem: DownloadProblem | None = None
+
+    # What the settings call it. Null for one never chosen as a main or backup model.
+    model: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

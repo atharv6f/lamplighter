@@ -4554,8 +4554,8 @@
     ],
     [
      "size_bytes",
-     "int?",
-     "What it takes on the disk. Null until Hugging Face has said it."
+     "int",
+     "What it takes on the disk."
     ],
     [
      "done_bytes",
@@ -4571,6 +4571,11 @@
      "problem",
      "DownloadProblem?",
      "Why it failed, when it did."
+    ],
+    [
+     "model",
+     "string?",
+     "What the settings call it. Null for one never chosen as a main or backup model."
     ]
    ]
   },

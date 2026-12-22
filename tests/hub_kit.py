@@ -7,6 +7,9 @@ from typing import Any
 
 import httpx
 
+from lamplighter.app.hub_files import SourceFile
+from lamplighter.app.hub_models import HubModel
+
 COMMIT = "d" * 40
 CHATS = "{{ messages }} {{ tools }}"
 
@@ -122,6 +125,8 @@ class MadeUpHub:
         repo = self.repos[name]
         if repo.gated is not False:
             return httpx.Response(401)
+        if path not in repo.files:
+            return httpx.Response(404)
         ranged = request.headers.get("Range")
         start = int(ranged[len("bytes=") : -1]) if ranged else 0
         data = repo.files[path][start:]
@@ -136,3 +141,16 @@ class MadeUpHub:
 def weights(size: int, of: str = "made-up") -> bytes:
     """Give made-up weights of this many bytes."""
     return (of.encode() * (size // len(of) + 1))[:size]
+
+
+def model_of(repo: str, files: dict[str, bytes], first: str) -> HubModel:
+    """Give the model of a repository's files whose first one is `first`.
+
+    One in parts has every part there is.
+    """
+    named = {first: files[first]} if "-of-" not in first else files
+    sources = tuple(
+        SourceFile(path, len(data), hashlib.sha256(data).hexdigest())
+        for path, data in named.items()
+    )
+    return HubModel(repo, COMMIT, sources, 262_144, True, False)

@@ -27,9 +27,10 @@ from lamplighter.core.harness_texts import (
     no_model_notice,
     private_no_model_notice,
 )
-from lamplighter.core.hold_step import Holding, hold
+from lamplighter.core.hold_step import hold
 from lamplighter.core.load_tools import WithLoadTools, run_entries
 from lamplighter.core.model_choice import Choice, Keep, NoModel
+from lamplighter.core.model_wait import AwaitingModel, awaiting
 from lamplighter.core.next_move import (
     AnswerCall,
     CallModel,
@@ -66,7 +67,7 @@ from lamplighter.core.next_move import (
 from lamplighter.core.not_taken import drop_press, use_up
 from lamplighter.core.proofs_taken import ProofsNow
 from lamplighter.core.rehearsals import rehearsal_tools
-from lamplighter.core.route_step import is_private, route_step
+from lamplighter.core.route_step import is_private, profiles, route_step
 from lamplighter.core.routing import (
     finish_routing,
     start_run,
@@ -74,7 +75,7 @@ from lamplighter.core.routing import (
     use_up_with_no_run,
 )
 from lamplighter.core.run_deps import Deps
-from lamplighter.core.run_ending import TurnEnd, close_run, end_run
+from lamplighter.core.run_ending import close_run, end_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_tools import run_tools
 from lamplighter.core.run_view import RunView, view_of
@@ -84,6 +85,7 @@ from lamplighter.core.sub_run_carry import carry_child
 from lamplighter.core.tests_check import run_tests_check
 from lamplighter.core.tool_descriptions import described
 from lamplighter.core.tool_step import answer_call
+from lamplighter.core.turned import Turned
 from lamplighter.core.undo_step import finish_undo
 from lamplighter.core.wake_step import wake_test
 from lamplighter.ports import (
@@ -104,9 +106,7 @@ _REPLY_ROOM = 65_536
 CUT_REPLY = "\n[Cut here: the reply grew as its hidden characters were shown.]"
 
 
-async def run_turn(
-    session_id: str, spec: RunSpec, deps: Deps
-) -> TurnEnd | Waiting | Holding | Failure | None:
+async def run_turn(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
     """Carry the session on until a run ends, waits for you, or nothing is left to do.
 
     Callers can rely on this:
@@ -134,6 +134,10 @@ async def run_turn(
       the hold's `until`, when a job's held call is given up. A rehearsal,
       which never waits, gives such a call up at once. A caller whose
       `deps.keep_here` says no never gets it.
+    - It returns `AwaitingModel` when no model can answer now, and one the
+      run may use is on `deps.coming`. The caller calls again once that
+      model is here or its download failed, or when a message arrives. A
+      rehearsal never waits.
     - A rehearsal, a run whose spec's kind is `shadow`, never waits and
       puts nothing in the outbox: its questions are answered no as they are
       put, and its reply and notices stay in its log.
@@ -180,9 +184,7 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
     return rehearsal_tools(listed) if shadow else listed
 
 
-async def _passes(
-    session_id: str, spec: RunSpec, deps: Deps
-) -> TurnEnd | Waiting | Holding | Failure | None:
+async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
     listed = _listed(spec, deps)
     events: list[Event] = []
     while True:
@@ -219,11 +221,11 @@ async def _passes(
             if carried is not None:
                 return carried
             continue
-        failed = await _carry_out(
+        stopped = await _carry_out(
             session_id, view, move, tuple(events), listed, shown, entries, spec, deps
         )
-        if failed is not None:
-            return failed
+        if stopped is not None:
+            return stopped
 
 
 async def _read_pass(
@@ -284,7 +286,7 @@ async def _carry_out(
     entries: Mapping[str, ToolEntry],
     spec: RunSpec,
     deps: Deps,
-) -> Failure | None:
+) -> AwaitingModel | Failure | None:
     # `listed` is every tool's entry, `shown` the ones the newest reply's
     # request listed, and `entries` the ones the next request lists.
     tools = tuple(entry.spec for entry in entries.values())
@@ -378,7 +380,7 @@ async def _model_move(
     tools: tuple[ToolSpec, ...],
     spec: RunSpec,
     deps: Deps,
-) -> Failure | None:
+) -> AwaitingModel | Failure | None:
     if isinstance(move, Escalate):
         return await _escalate(session_id, view, move, spec, deps)
     # The screen reads each new tainting result before any model sees it.
@@ -394,6 +396,10 @@ async def _model_move(
         case Choice():
             return None
         case NoModel():
+            known = profiles(spec)
+            wait = awaiting(session_id, view, spec, answer.ladder, known, deps)
+            if wait is not None:
+                return wait
             notice = _no_model_notice(view, spec, deps, answer)
             ending = EndRun("failed", "no_model", "notice", notice)
             return await _end_in_copy(session_id, view, ending, spec, deps)

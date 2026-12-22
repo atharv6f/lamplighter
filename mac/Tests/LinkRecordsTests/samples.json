@@ -4160,6 +4160,7 @@
  "ModelDownload": {
   "done_bytes": 7,
   "label": "made-up text",
+  "model": "made-up text",
   "name": "made-up text",
   "problem": "fault",
   "size_bytes": 7,
@@ -4180,6 +4181,7 @@
    {
     "done_bytes": 7,
     "label": "made-up text",
+    "model": "made-up text",
     "name": "made-up text",
     "problem": "fault",
     "size_bytes": 7,

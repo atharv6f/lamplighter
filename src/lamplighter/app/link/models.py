@@ -101,9 +101,9 @@ async def model_list(
     moved = await _moved_up(context.log, since, paid)
     if isinstance(moved, Failure):
         return moved
-    answers = await ask_health(
-        parts.health, [entry.name for entry in entries if entry.name in parts.health]
-    )
+    health = parts.health()
+    watched = [entry.name for entry in entries if entry.name in health]
+    answers = await ask_health(health, watched)
     down = {name: utc_text(at) for name, at in parts.down().items()}
     labels = _labels(now)
     models = tuple(
@@ -300,7 +300,7 @@ def _live(
     model: Model, answers: Mapping[str, Failure | None], down: Mapping[str, str]
 ) -> Model:
     # A model this service watches answers when its check gives no failure.
-    # One in use but not in the config the service started on has no check.
+    # One that no run calls now has no check.
     if model.name not in answers:
         return model
     return Model(

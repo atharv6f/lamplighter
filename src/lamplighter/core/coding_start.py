@@ -5,7 +5,6 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import timedelta
 
-from lamplighter.core.approval_step import Waiting
 from lamplighter.core.coding_refusal import (
     close_ended,
     end_without_copy,
@@ -21,7 +20,6 @@ from lamplighter.core.coding_spec import (
     job_coding_spec,
     review_spec,
 )
-from lamplighter.core.hold_step import Holding
 from lamplighter.core.next_move import STOPPED, EndRun, is_stop
 from lamplighter.core.progress_text import open_run_id
 from lamplighter.core.review_start import (
@@ -40,6 +38,7 @@ from lamplighter.core.session_copy import (
     review_stopped,
     session_copy,
 )
+from lamplighter.core.turned import PAUSED, Paused
 from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.ports import (
     RUN_STARTED,
@@ -301,9 +300,7 @@ class CodingStarts:
                 "Processes left in workspace %s: %s", turn.workspace_id, ended.message
             )
 
-    def after_turn(
-        self, session_id: str, turned: TurnEnd | Waiting | Holding | None
-    ) -> None:
+    def after_turn(self, session_id: str, turned: TurnEnd | Paused | None) -> None:
         """Free the copy of a run that ended, and what waited on it.
 
         A run holds its copy from the start of its turn in it. One that
@@ -314,7 +311,7 @@ class CodingStarts:
         waited for it is no longer held back: its pending row makes it
         ready at the next pick.
         """
-        if not isinstance(turned, (Waiting, Holding)):
+        if not isinstance(turned, PAUSED):
             self._holders = {
                 held: holder
                 for held, holder in self._holders.items()

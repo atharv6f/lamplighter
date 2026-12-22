@@ -165,7 +165,9 @@ from lamplighter.core.memory_text import normal
 from lamplighter.core.memory_tools import memory_specs, with_memory
 from lamplighter.core.mode_in_force import auto_mode, looser
 from lamplighter.core.model_choice import allowed, route_for
+from lamplighter.core.model_wait import AwaitingModel
 from lamplighter.core.next_move import STOP_COMMAND
+from lamplighter.core.none_coming import none_coming
 from lamplighter.core.observers import (
     ModelCallEnded,
     ModelCallStarted,
@@ -401,6 +403,7 @@ from lamplighter.core.token_estimate import Rate, fixed_rate, front_bytes, token
 from lamplighter.core.tool_descriptions import described
 from lamplighter.core.trace_projector import PassDone, TraceProjector
 from lamplighter.core.transcript import rebuild_messages
+from lamplighter.core.turned import PAUSED, Paused, Turned
 from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_offer import (
     cut_off_finished,
@@ -520,6 +523,11 @@ __all__ = [
     "LOOP_EXPERIMENT",
     "HeldOutUses",
     "Holding",
+    "AwaitingModel",
+    "PAUSED",
+    "none_coming",
+    "Paused",
+    "Turned",
     "held_out_counts",
     "trials_not_run",
     "cost_per_valid_trial",

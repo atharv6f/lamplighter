@@ -164,6 +164,9 @@ def test_a_site_that_does_not_answer_is_a_stop_that_passes() -> None:
     busy = MadeUpHub({GEMMA: OURS}, status={"/api/models": 429})
     assert stopped(busy, "31b").passing
     assert not stopped(MadeUpHub({}, status={"/api/models": 400}), "31b").passing
+    # A link is not looked for by its name while its own page is only busy.
+    busy = MadeUpHub({GEMMA: OURS}, status={f"/api/models/{GEMMA}": 503})
+    assert stopped(busy, GEMMA).passing
 
 
 def test_a_model_that_is_not_answered_for_is_left_out_of_a_list() -> None:

@@ -28,6 +28,7 @@ from lamplighter.ports import (
     ModelRequest,
     config_record_id,
 )
+from tests.ladder_kit import DOWN, SteeredHealth
 from tests.model_by_request import assistant_turns
 from tests.rollout_kit import override, reverted
 from tests.service_kit import (
@@ -165,6 +166,33 @@ def test_a_run_starts_on_a_local_model_added_after_the_service_started(
     made = dataclasses.replace(made, parts=parts)
     assert asyncio.run(answered(made)) == 0
     assert started_on(made.folder) == [stored]
+
+
+def test_a_message_is_answered_once_the_model_s_download_ends(short_tmp: Path) -> None:
+    made = served(short_tmp)
+    health = SteeredHealth(DOWN)
+    names = [entry.name for entry in made.config.models]
+    coming = [frozenset(entry.profile.model for entry in made.config.models)]
+
+    def models(config: Config) -> ModelSet:
+        checks = dict.fromkeys(names, health)
+        return dataclasses.replace(made.parts.models(config), health=checks)
+
+    parts = dataclasses.replace(made.parts, models=models, coming=lambda: coming[0])
+    waits = dataclasses.replace(made, parts=parts)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(waits.config, waits.parts))
+        waits.api.message("Hello.")
+        await until_in_time(lambda: health.asked > 0, waits.clock, "ask the model")
+        await waits.clock.advance(60.0)
+        assert sent_starting(waits.api, "") == []
+        coming[0], health.answer = frozenset(), None
+        await until_in_time(_answered(waits, 1), waits.clock, "answer")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
 
 
 def test_after_a_revert_the_next_run_starts_on_the_config_reverted_to(

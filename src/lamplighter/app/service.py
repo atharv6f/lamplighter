@@ -78,6 +78,7 @@ from lamplighter.app.link.key_notices import keys_settled
 from lamplighter.app.link.live_replies import LiveReplies
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.local_models import local_in_use, told_names
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ServerPlace
@@ -139,6 +140,7 @@ from lamplighter.core import (
     Worker,
     WorkerParts,
     day_caps,
+    none_coming,
     project_while_open,
     run_chat_intake,
     run_safe_intake,
@@ -289,7 +291,8 @@ class ServiceParts:
     whether the settings switch the rollout's wait on now; a service a test
     builds with no settings file has it off. `servers_now()` reads where
     the settings say each local model is, before each run, and gives none
-    in such a service, whose models stay where `place` says.
+    in such a service, whose models stay where `place` says. `coming()`
+    gives what a request calls each model being downloaded now.
     `swap_connectors()` builds
     your connectors again after you changed one, and gives them as the
     next tools built hold them, or None when no tools hold them yet;
@@ -336,6 +339,7 @@ class ServiceParts:
     connector_swaps: Callable[[], int] = lambda: 0
     memory_probe: ProbeParts | None = None
     signing: KeySources | None = None
+    coming: Callable[[], frozenset[str]] = none_coming
 
 
 @dataclass(frozen=True)
@@ -352,9 +356,10 @@ class RunningService:
     question open now. `sender` pushes what is due to a channel. `jobs`
     is the ticker of your jobs, and `job_parts` what it runs them with.
     `readies` is each lane's line of sessions, chats then coding.
-    `model_health` is the health check of each model on this Mac, by its
-    name, of the config the service started on, and `models_down` gives
-    each of those that has not answered for three ticks, with since when.
+    `model_health()` gives the health check of each model on this Mac, by its
+    name, of those the config in use calls, as of the last tick, and
+    `models_down` gives each of those that has not answered for three
+    ticks, with since when.
 
     The workers, the coding they were made with and the connectors of the
     config in use are made after the link is built, and made again later,
@@ -399,7 +404,7 @@ class RunningService:
     wake_lanes: Callable[[], None]
     undo: Callable[[], UndoDeps | None]
     holders: Callable[[], Mapping[str, str] | None]
-    model_health: Mapping[str, HealthCheck]
+    model_health: Callable[[], Mapping[str, HealthCheck]]
     models_down: Callable[[], Mapping[str, datetime]]
     end_safe_mode: Callable[[], None]
     act_lock: asyncio.Lock
@@ -607,9 +612,17 @@ class _Service:
         # the service runs: each part reads them at each use.
         self._settings = settings
         self._stopping = stopping
-        # The models of the config the service started on, whose servers
-        # on this Mac are watched. Another config builds its own.
+        # The models of the config the service started on. Another config
+        # builds its own.
         self._models = parts.models(config)
+        # The models on this Mac that runs may call, looked up again at each
+        # tick, since you may choose others while the service runs.
+        self._local: Mapping[str, HealthCheck] = local_in_use(
+            config.routes,
+            {entry.name: entry.profile for entry in config.models},
+            self._models.health,
+            parts.coming,
+        )
         # Every tooling made for a config, whose commands a stop ends.
         self._toolings: list[Tooling] = []
         # The tools kept in each copy, shown and private, once the workers
@@ -689,7 +702,7 @@ class _Service:
         # and given with your settings.
         self._viewer = self._phoenix()
         self._health = HealthWatch(
-            _watched(self._viewer, self._models), parts.clock, self._teller
+            self._programs(), self._programs_now, parts.clock, self._teller
         )
         self._sender = Sender(
             SenderParts(
@@ -855,7 +868,7 @@ class _Service:
             wake_lanes=self._woken,
             undo=lambda: self._undo,
             holders=self._holders,
-            model_health=self._models.health,
+            model_health=lambda: self._local,
             models_down=self._models_down,
             end_safe_mode=self._end_safe_mode,
             act_lock=self._act_lock,
@@ -865,7 +878,7 @@ class _Service:
 
     def _models_down(self) -> Mapping[str, datetime]:
         # The watch tells each model by its label; the link names it.
-        labels = _model_labels(self._models)
+        labels = told_names(self._local)
         down = {each.name: each.down_since for each in self._health.states()}
         return {
             name: since
@@ -1349,7 +1362,7 @@ class _Service:
         # A private job's first run takes the active config, so that
         # config's models on this Mac decide whether the job may start.
         # None when no config is in use: the job is refused, and the
-        # service goes on.
+        # service goes on. The ticker's watch asks of the same models.
         built = self._config_parts_of
         if built is None:
             raise ValueError("a job starts only once the workers are made")
@@ -1360,7 +1373,30 @@ class _Service:
         if active is None:
             return None
         parts = await built(active)
-        return parts if isinstance(parts, Failure) else parts.deps.health
+        if isinstance(parts, Failure):
+            return parts
+        spec = parts.spec(False)
+        known = {entry.name: entry.profile for entry in spec.models}
+        coming = self._parts.coming
+        return local_in_use(spec.routes, known, parts.deps.health, coming)
+
+    async def _programs_now(self) -> Mapping[str, HealthCheck]:
+        local = await self._active_local_models()
+        # A config that cannot be read or built stops the run that needs it,
+        # which says why. Until then the watch keeps to what it knew.
+        if not isinstance(local, Failure):
+            self._local = local or {}
+        return self._programs()
+
+    def _programs(self) -> Mapping[str, HealthCheck]:
+        # The programs beside the service, by the names you are told.
+        checks: dict[str, HealthCheck] = {}
+        if self._viewer is not None:
+            checks["Phoenix"] = self._viewer
+        if self._models.screen_health is not None:
+            checks["Screen"] = self._models.screen_health
+        labels = told_names(self._local)
+        return checks | {labels[name]: check for name, check in self._local.items()}
 
     def _config_parts(self, config: Config, models: ModelSet) -> ConfigRunParts:
         # Raises ValueError for a tool schema or a policy rule that cannot
@@ -1435,6 +1471,7 @@ class _Service:
             daily_cap=self._caps,
             default_mode=self._default_mode,
             keep_here=self._keep_here,
+            coming=parts.coming,
             undoer=tooling.undoer,
             screen=models.screen,
             compensator=tooling.connectors.compensator,
@@ -1738,28 +1775,6 @@ class _Service:
         bound = asyncio.ensure_future(self._parts.clock.sleep(SENDER_BOUND_S))
         await asyncio.wait({sender, bound}, return_when=asyncio.FIRST_COMPLETED)
         bound.cancel()
-
-
-def _watched(phoenix: HealthCheck | None, first: ModelSet) -> dict[str, HealthCheck]:
-    # The programs beside the service, by the names you are told. The
-    # servers watched are those of the config the service started on.
-    checks: dict[str, HealthCheck] = {}
-    if phoenix is not None:
-        checks["Phoenix"] = phoenix
-    if first.screen_health is not None:
-        checks["Screen"] = first.screen_health
-    labels = _model_labels(first)
-    for name, check in sorted(first.health.items()):
-        checks[labels[name]] = check
-    return checks
-
-
-def _model_labels(models: ModelSet) -> dict[str, str]:
-    # The name you are told of each model on this Mac.
-    names = sorted(models.health)
-    if len(names) == 1:
-        return {names[0]: "Local model"}
-    return {name: f"Local model {name}" for name in names}
 
 
 def _default_branches(coding: CodingBuild | NoCoding) -> Mapping[str, str]:

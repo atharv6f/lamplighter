@@ -115,7 +115,9 @@ def test_a_paid_model_is_listed_with_its_key_and_the_routes(tmp_path: Path) -> N
 
 def test_a_model_on_this_mac_shows_whether_it_answers(tmp_path: Path) -> None:
     parts = ModelsParts(
-        health={"local": Answers(None)}, down=lambda: {}, has_key=lambda _: False
+        health=lambda: {"local": Answers(None)},
+        down=lambda: {},
+        has_key=lambda _: False,
     )
     found = listed(link_on(tmp_path, with_local(), parts))
     frontier, local = found.models
@@ -131,7 +133,7 @@ def test_a_model_on_this_mac_shows_whether_it_answers(tmp_path: Path) -> None:
 def test_the_service_says_which_providers_it_holds_a_key_for(tmp_path: Path) -> None:
     keys = held_keys(Secret("openai", "made-up-key-0003"))
     held = SimpleNamespace(held=SimpleNamespace(keys=keys))
-    running = SimpleNamespace(parts=held, model_health={}, models_down=dict)
+    running = SimpleNamespace(parts=held, model_health=dict, models_down=dict)
     sources = cast(WireSources, SimpleNamespace(service=running))
     has_key = wire_models(sources).has_key
     assert [has_key(name) for name in keys] == [False, True, False]
@@ -139,7 +141,7 @@ def test_the_service_says_which_providers_it_holds_a_key_for(tmp_path: Path) -> 
 
 def test_a_model_on_this_mac_that_is_down_says_since_when(tmp_path: Path) -> None:
     parts = ModelsParts(
-        health={"local": Answers(GONE)},
+        health=lambda: {"local": Answers(GONE)},
         down=lambda: {"local": DOWN_AT},
         has_key=lambda _: True,
     )
@@ -154,7 +156,7 @@ def test_each_model_shows_the_label_your_settings_file_gives_it(
     text = labelled(with_local(), "local", "Made-up Local")
     # The local model's label stays beside its live reading.
     parts = ModelsParts(
-        health={"local": Answers(None)}, down=lambda: {}, has_key=lambda _: True
+        health=lambda: {"local": Answers(None)}, down=lambda: {}, has_key=lambda _: True
     )
     frontier, local = listed(link_on(tmp_path, text, parts)).models
     assert (frontier.name, frontier.label) == ("frontier", None)
@@ -208,7 +210,7 @@ def test_the_mark_leaves_out_what_the_service_reads_live(tmp_path: Path) -> None
         tmp_path / "down",
         with_local(),
         ModelsParts(
-            health={"local": Answers(GONE)},
+            health=lambda: {"local": Answers(GONE)},
             down=lambda: {"local": DOWN_AT},
             has_key=lambda _: False,
         ),
@@ -276,7 +278,7 @@ def test_a_paid_choice_with_no_paid_model_is_refused(tmp_path: Path) -> None:
 
 def test_a_paid_choice_is_refused_until_there_is_a_key(tmp_path: Path) -> None:
     keys: list[str] = []
-    parts = ModelsParts(health={}, down=lambda: {}, has_key=keys.__contains__)
+    parts = ModelsParts(health=dict, down=lambda: {}, has_key=keys.__contains__)
     link = link_on(tmp_path, with_local(), parts)
     choose(link, "this_mac_only")
     for choice in ("this_mac_first", "paid_only"):
@@ -295,7 +297,7 @@ def test_a_paid_choice_is_refused_until_there_is_a_key(tmp_path: Path) -> None:
 
 def test_with_two_paid_models_the_key_of_one_is_enough(tmp_path: Path) -> None:
     keys = ["openai"]
-    parts = ModelsParts(health={}, down=lambda: {}, has_key=keys.__contains__)
+    parts = ModelsParts(health=dict, down=lambda: {}, has_key=keys.__contains__)
     second = GOOD[: GOOD.index("[[routes]]")].replace('"frontier"', '"second"')
     second = second.replace('"anthropic"', '"openai"').replace(
         "cache_hints = 4", "cache_hints = 0"

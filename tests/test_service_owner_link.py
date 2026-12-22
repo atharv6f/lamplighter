@@ -19,6 +19,7 @@ from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.adapters.sqlite import SqliteActStore, open_database
 from lamplighter.app import service
 from lamplighter.app.config import Config
+from lamplighter.app.config_record import config_record
 from lamplighter.app.link import (
     LinkContext,
     LinkService,
@@ -80,6 +81,7 @@ from tests.link.signal_samples import hearing
 from tests.link.test_status_record import FACTS
 from tests.owner_link.greeted import HELLO
 from tests.owner_link.own_parts import no_try
+from tests.rollout_kit import override
 from tests.service_kit import (
     REAL_BOUND_S,
     REVISION,
@@ -94,7 +96,7 @@ from tests.service_kit import (
     wired_to_watch,
 )
 from tests.test_safe_mode import safe_start
-from tests.test_service_run_config import every_event
+from tests.test_service_run_config import append, every_event, own_id, variant_of
 from tests.test_trace_commands import settings
 
 # When a test's owner file says all work was kept here.
@@ -795,14 +797,32 @@ def test_the_running_service_tells_which_model_on_this_mac_is_down(
         assert sources.service is not None
         heard.append(sources.service)
 
-    # Two models on this Mac, each told by its own name: one never answers.
+    # A config you switched to after this one, whose routes call two models on
+    # this Mac. Each is told by its own name, and one never answers.
+    variant = variant_of(made.config)
+    local = next(entry for entry in variant.models if entry.name == "local")
+    larger = dataclasses.replace(local.profile, model="local-large")
+    second = dataclasses.replace(local, name="local-large", profile=larger)
+    models = (*variant.models, second)
+    names = ("local", "local-large")
+    routes = tuple(dataclasses.replace(r, models=names) for r in variant.routes)
+    both = config_record(dataclasses.replace(variant, models=models, routes=routes))
+    stored = asyncio.run(made.parts.configs.put(both))
+    assert isinstance(stored, str), stored
+    append(made, override(stored, own_id(made)))
     health = {"local": check, "local-large": _Answering()}
 
     def with_local(config: Config) -> ModelSet:
         return dataclasses.replace(made.parts.models(config), health=health)
 
     wiring = LinkWiring(made.folder / "made-up-settings.toml", (made_up,))
-    parts = dataclasses.replace(made.parts, wiring=wiring, models=with_local)
+    place = made.parts.place.servers["local"]
+    parts = dataclasses.replace(
+        made.parts,
+        wiring=wiring,
+        models=with_local,
+        servers_now=lambda: {"local-large": place},
+    )
     downs: list[Mapping[str, datetime]] = []
 
     async def scene() -> int:
@@ -820,7 +840,7 @@ def test_the_running_service_tells_which_model_on_this_mac_is_down(
 
     assert asyncio.run(scene()) == 0
     [running] = heard
-    assert running.model_health == health
+    assert running.model_health().keys() == health.keys()
     first, later = downs
     assert first == {}
     assert list(later) == ["local"]

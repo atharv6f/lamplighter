@@ -25,6 +25,7 @@ from lamplighter.core.job_runs import (
     repair_refusal_notice,
 )
 from lamplighter.core.job_sessions import JobSessions
+from lamplighter.core.model_wait import AwaitingModel
 from lamplighter.core.next_move import is_stop
 from lamplighter.core.not_run import tell_not_run
 from lamplighter.core.not_taken import late_notice
@@ -45,6 +46,7 @@ from lamplighter.core.sender import Sender
 from lamplighter.core.session_lanes import Lane, SessionLanes
 from lamplighter.core.session_privacy import private_now
 from lamplighter.core.session_roots import SessionRoots
+from lamplighter.core.turned import Paused, Turned
 from lamplighter.core.worker_queue import (
     SHADOW,
     UNDO,
@@ -174,11 +176,14 @@ class Worker:
         self._due: dict[str, str] = {}
         # The sessions found at the start with an undo not finished.
         self._undoing: set[str] = set()
-        # The child whose question, or held call, each parked root waits on.
+        # The child whose question, held call or model each parked root waits on.
         self._child_asking: dict[str, str] = {}
         # The parked sessions that hold a call while you keep all work on
         # this Mac, woken when you switch it off.
         self._parked_held: set[str] = set()
+        # The parked sessions whose run waits for a model being downloaded,
+        # woken once it is here or its download failed.
+        self._parked_awaiting: dict[str, AwaitingModel] = {}
         self._roots = SessionRoots(parts.deps.log)
         # The occurrence each shadow session seen rehearses, by session.
         self._rehearsing: dict[str, str] = {}
@@ -298,6 +303,7 @@ class Worker:
         if failed is not None:
             return failed
         self._wake_held(now)
+        self._wake_awaiting(now)
         pending = await self._parts.deps.inbox.pending()
         if isinstance(pending, Failure):
             return pending
@@ -428,6 +434,13 @@ class Worker:
         for session_id in sorted(self._parked_held):
             self._parts.ready.mark_ready(session_id, now)
         self._parked_held.clear()
+
+    def _wake_awaiting(self, now: str) -> None:
+        coming = self._parts.deps.coming()
+        for session_id, wait in sorted(self._parked_awaiting.items()):
+            if wait.is_over(coming):
+                self._parts.ready.mark_ready(session_id, now)
+                del self._parked_awaiting[session_id]
 
     def _place(self, session_id: str, rows: Sequence[Inbound], ready_at: str) -> Place:
         if session_id in self._undoing:
@@ -645,7 +658,7 @@ class Worker:
         deps: Deps,
         name: str | None,
         progress: Channel | None,
-    ) -> TurnEnd | Waiting | Holding | Failure | None:
+    ) -> Turned:
         # One turn of the session, its progress shown on `progress` if any.
         parts = self._parts
         parts.ready.begin(session_id)
@@ -703,9 +716,7 @@ class Worker:
             return None
         return through
 
-    async def _after(
-        self, session_id: str, turned: TurnEnd | Waiting | Holding | Failure | None
-    ) -> Failure | None:
+    async def _after(self, session_id: str, turned: Turned) -> Failure | None:
         parts = self._parts
         if isinstance(turned, Failure):
             _log.error("Session %s failed: %s", session_id[:8], turned.kind)
@@ -713,6 +724,7 @@ class Worker:
         parts.sender.wake.wake()
         self._child_asking.pop(session_id, None)
         self._parked_held.discard(session_id)
+        self._parked_awaiting.pop(session_id, None)
         used = await self._use_up_children_rows(session_id, _waiting_on(turned))
         if used is not None:
             return used
@@ -720,7 +732,12 @@ class Worker:
             return await self._park(session_id, turned)
         parts.questions.remove(session_id)
         if isinstance(turned, Holding):
-            self._park_held(session_id, turned)
+            self._parked_held.add(session_id)
+            self._park_unasked(session_id, turned, turned.until)
+            return None
+        if isinstance(turned, AwaitingModel):
+            self._parked_awaiting[session_id] = turned
+            self._park_unasked(session_id, turned, None)
             return None
         self._parked_configs.pop(session_id, None)
         # A message still waiting makes it ready again at the next pick.
@@ -786,25 +803,27 @@ class Worker:
             return await parts.sender.show_again(waiting.question)
         return None
 
-    def _park_held(self, session_id: str, held: Holding) -> None:
+    def _park_unasked(
+        self, session_id: str, paused: Holding | AwaitingModel, until: str | None
+    ) -> None:
         # No question was put, so none is shown. Only a row of the child
-        # that holds, or a stop, wakes a root whose child holds, as for a
+        # that waits, or a stop, wakes a root whose child waits, as for a
         # child's question, since the root's turn would carry the child on.
-        self._parts.ready.park(session_id, held.until)
-        self._parked_held.add(session_id)
-        if held.session_id != session_id:
-            self._child_asking[session_id] = held.session_id
-        if held.portable_config_id is None:
+        self._parts.ready.park(session_id, until)
+        if paused.session_id != session_id:
+            self._child_asking[session_id] = paused.session_id
+        if paused.portable_config_id is None:
             self._parked_configs.pop(session_id, None)
         else:
-            self._parked_configs[session_id] = held.portable_config_id
+            self._parked_configs[session_id] = paused.portable_config_id
 
 
-def _waiting_on(turned: TurnEnd | Waiting | Holding | None) -> str | None:
-    # The session whose question is open, or whose call is held.
+def _waiting_on(turned: TurnEnd | Paused | None) -> str | None:
+    # The session whose question is open, whose call is held, or whose run
+    # waits for a model.
     if isinstance(turned, Waiting):
         return turned.question.session_id
-    if isinstance(turned, Holding):
+    if isinstance(turned, (Holding, AwaitingModel)):
         return turned.session_id
     return None
 

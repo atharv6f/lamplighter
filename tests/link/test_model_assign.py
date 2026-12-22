@@ -133,7 +133,7 @@ def test_what_a_use_cannot_have_is_refused(tmp_path: Path) -> None:
 def test_a_paid_model_with_no_key_is_refused_and_one_here_is_not(
     tmp_path: Path,
 ) -> None:
-    parts = ModelsParts(health={}, down=lambda: {}, has_key=lambda _: False)
+    parts = ModelsParts(health=dict, down=lambda: {}, has_key=lambda _: False)
     link = link_on(tmp_path, with_local(), parts)
     assert assign(link, "main", "local") == DONE
     refused(assign(link, "main", "frontier"), "no_key")
