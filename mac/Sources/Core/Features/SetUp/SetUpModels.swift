@@ -38,7 +38,7 @@ import Observation
         plan = PlanSignInPresses(
             acts: acts, steps: steps, source: source, switches: switches, stage: planStage)
         uses = SetModelsPresses(acts: acts, steps: steps, source: source)
-        search = ModelAddPresses(acts: acts)
+        search = ModelAddPresses(acts: acts, steps: steps, source: source)
         self.acts = acts
         self.steps = steps
         self.source = source
@@ -110,6 +110,14 @@ import Observation
     public func downloadStarted() {
         isSearching = false
         if let name = search.download?.result?.name { picked = .onThisMac(.lamplighter, name) }
+    }
+
+    /// A file the owner picked is among the models now: it is the one picked,
+    /// once the list is read again.
+    public func fileAdded() async {
+        isSearching = false
+        if let name = search.added { picked = .onThisMac(.lamplighter, name) }
+        await loader.tryAgain(Calls.modelOnApps, ModelOnAppsParams())
     }
 
     /// Makes a model the main one, and goes on once it is.

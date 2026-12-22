@@ -92,7 +92,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     let state = modelAddState(
         frame.source.loader.state(Calls.modelSearch, ModelSearchParams(words: "")),
         downloads: frame.source.loader.state(Calls.modelDownloads, .init()),
-        state: frame.state, facts: frame.source.store.facts)
+        file: .ready, state: frame.state, facts: frame.source.store.facts)
     guard case .listed(let rows) = state.found else {
         Issue.record("the sheet drew \(state.found)")
         return

@@ -14,6 +14,7 @@ import os
 import random
 import re
 import shutil
+import signal
 import sqlite3
 import sys
 import tempfile
@@ -340,6 +341,7 @@ from lamplighter.app.model_downloads import (
     ModelDownloads,
     ModelHub,
 )
+from lamplighter.app.model_file_add import FileAddParts, add_model_file
 from lamplighter.app.model_keys import (
     KeyChecks,
     ModelKeys,
@@ -742,6 +744,14 @@ def _download_client() -> httpx.AsyncClient:
     )
 
 
+def _downloads_folder() -> Path:
+    return Path(os.path.expanduser(MODELS_FOLDER)) / "downloads"
+
+
+def _free_bytes(folder: Path) -> int:
+    return shutil.disk_usage(folder).free
+
+
 def _model_hub(instance: str) -> ModelHub | None:
     # The folder is one for all instances, and two that went on with one
     # download would write into the same file.
@@ -751,8 +761,8 @@ def _model_hub(instance: str) -> ModelHub | None:
         DownloadParts(
             http=_download_client,
             clock=SystemClock(),
-            folder=Path(os.path.expanduser(MODELS_FOLDER)) / "downloads",
-            free_bytes=lambda folder: shutil.disk_usage(folder).free,
+            folder=_downloads_folder(),
+            free_bytes=_free_bytes,
         )
     )
     return ModelHub(_download_client, downloads, physical_memory())
@@ -1118,6 +1128,8 @@ def _add_models_parts(models: argparse.ArgumentParser) -> None:
     add_bakeoff_parts(
         actions.add_parser("bakeoff", help="choose the model to run on this Mac")
     )
+    added = actions.add_parser("add", help="add a model file you have, for the app")
+    added.add_argument("file", type=Path)
     fetched = actions.add_parser("fetch", help="download a model's weights")
     fetched.add_argument("--settings", type=Path, help="settings file")
     fetched.add_argument(
@@ -3463,6 +3475,8 @@ def _models(args: argparse.Namespace) -> int:
         return _bakeoff(args)
     if args.action == "weights-hash":
         return _printed(weights_hash(args.path))
+    if args.action == "add":
+        return _add_model_file(args.file)
     if args.action == "fetch":
         return _fetch(args)
     if args.action == "field":
@@ -3482,13 +3496,33 @@ def _models(args: argparse.Namespace) -> int:
     return 0
 
 
+def _exit_through(number: int, frame: object) -> None:
+    # The app's "Cancel" ends the command with a signal. As an exit it leaves
+    # through the copy under way, which removes what it wrote.
+    del number, frame
+    sys.exit(1)
+
+
+def _add_model_file(file: Path) -> int:
+    signal.signal(signal.SIGTERM, _exit_through)
+    parts = FileAddParts(
+        folder=_downloads_folder(),
+        link=os.link,
+        free_bytes=_free_bytes,
+        memory_bytes=physical_memory(),
+        out=sys.stdout,
+        say=functools.partial(print, file=sys.stderr),
+    )
+    return add_model_file(parts, file)
+
+
 def _fetch(args: argparse.Namespace) -> int:
     entries = load_config(args.settings or args.config).models
     parts = FetchParts(
         http=_download_client,
         clock=SystemClock(),
         home=Path.home(),
-        free_bytes=lambda folder: shutil.disk_usage(folder).free,
+        free_bytes=_free_bytes,
         memory_bytes=physical_memory(),
         memory_limit=_memory_limit,
         out=sys.stdout,

@@ -75,6 +75,8 @@ public enum Limits {
     public static let commandHostCharacters = 253
     /// The longest address of an account passed to a command, in characters.
     public static let commandAddressCharacters = 300
+    /// The bytes macOS takes for a path, the one that ends it included.
+    public static let commandPathBytes = 1024
     /// The most a step's output may be, and the longest line a long step's
     /// output may have.
     public static let stepOutputBytes = 1_048_576

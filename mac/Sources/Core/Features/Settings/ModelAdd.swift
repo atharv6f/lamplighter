@@ -1,6 +1,7 @@
 // Adding a model to this Mac: what the owner looks for on Hugging Face, and
 // what can be downloaded of it. With nothing typed it is a short list of
-// models that fit this Mac.
+// models that fit this Mac. A model file the owner has already is added by a
+// step, which may read what they picked where the service may not.
 
 import LinkRecords
 import Observation
@@ -12,6 +13,20 @@ public struct ModelAddState: Sendable, Equatable {
     public let found: ModelAddFound
     /// Whether "Download" may be pressed now.
     public let mayDownload: Bool
+    /// Where "Choose a file…" is.
+    public let file: ModelFileStage
+}
+
+/// Where adding a file the owner picked is.
+public enum ModelFileStage: Sendable, Equatable {
+    /// Not drawn: this page may not add one.
+    case leftOut
+    /// It can be pressed.
+    case ready
+    /// The file is being added, which takes long only from another disk.
+    case adding
+    /// It was not added, with why.
+    case failed(StepSaying)
 }
 
 /// What a search on Hugging Face found.
@@ -42,7 +57,7 @@ public struct ModelAddRow: Sendable, Equatable {
 /// The sheet from what the search gave and the downloads going on.
 public func modelAddState(
     _ search: ReadState<ModelSearchReturns>, downloads: ReadState<ModelDownloadsReturns>,
-    state: WatcherState, facts: LinkFacts?
+    file: ModelFileStage, state: WatcherState, facts: LinkFacts?
 ) -> ModelAddState {
     let coming = Set((downloads.answer?.downloads ?? []).map(\.name))
     let found: ModelAddFound
@@ -52,7 +67,8 @@ public func modelAddState(
     case .loaded(let answer): found = .listed(answer.offers.map { row($0, coming: coming) })
     }
     return ModelAddState(
-        found: found, mayDownload: state.maySend(Calls.modelDownload.row, offered: facts).sends)
+        found: found, mayDownload: state.maySend(Calls.modelDownload.row, offered: facts).sends,
+        file: file)
 }
 
 private func row(_ offer: ModelOffer, coming: Set<String>) -> ModelAddRow {
@@ -77,13 +93,20 @@ private func row(_ offer: ModelOffer, coming: Set<String>) -> ModelAddRow {
     public private(set) var asked: String
     /// The act that starts a download. None on a source that takes no act.
     public let download: ActControl<ModelDownloadParams, ModelDownloadReturns>?
+    /// The path of the last model added, as the lists of models name it.
+    public private(set) var added: String?
+    @ObservationIgnored private let addStep: SettingsStepPress
+    @ObservationIgnored private var isCanceled = false
 
-    /// The presses of a sheet drawn from a source with this act runner, with
-    /// words typed already, as in a picture.
-    public init(acts: ActRunner?, typed: String = "") {
+    /// The presses of a sheet drawn from a source with this act runner and
+    /// this step runner, with words typed already, as in a picture.
+    public init(
+        acts: ActRunner?, steps: StepRunner?, source: StepSource, typed: String = ""
+    ) {
         self.typed = typed
         asked = typed
         download = acts?.control(for: Calls.modelDownload)
+        addStep = SettingsStepPress(.modelAdd, steps: steps, from: source)
     }
 
     /// The owner stopped typing: what they typed is looked for. The words go
@@ -97,6 +120,33 @@ private func row(_ offer: ModelOffer, coming: Set<String>) -> ModelAddRow {
     public func get(_ row: ModelAddRow) async -> Bool {
         await download?.press(ModelDownloadParams(repo: row.repo, file: row.file))
         return download?.state == .done
+    }
+
+    /// Where adding a file is.
+    public func fileStage(_ state: WatcherState) -> ModelFileStage {
+        guard case .drawn(let stage) = addStep.control(state) else { return .leftOut }
+        return switch stage {
+        case .atRest, .asking, .ended(.done): .ready
+        case .running: .adding
+        case .ended(let outcome) where isCanceled || outcome.saying == nil: .ready
+        case .ended(let outcome): .failed(ModelAddWords.whyNotAdded(outcome))
+        }
+    }
+
+    /// The owner picked a model's file. True once it is among the models.
+    public func add(file path: String) async -> Bool {
+        isCanceled = false
+        added = nil
+        await addStep.run([.pickedFile(path)])
+        guard case .ended(.done(let result)) = addStep.stage else { return false }
+        if case .string(let name)? = result["name"] { added = name }
+        return true
+    }
+
+    /// The owner pressed "Cancel" while a file is copied, or closed the sheet.
+    public func cancelFile() async {
+        isCanceled = true
+        await addStep.stop()
     }
 }
 
@@ -124,4 +174,31 @@ public enum ModelAddWords {
     public static let couldNotLook: AppWords = "Couldn't reach Hugging Face"
     /// Looks again.
     public static let tryAgain: AppWords = "Try again"
+
+    /// Opens the Mac's file panel, for a model file the owner has.
+    public static let chooseFile: AppWords = "Choose a file…"
+    /// While it is added.
+    public static let adding: AppWords = "Adding…"
+
+    /// Why a file was not added: this app's own words for the reasons it
+    /// knows, and what the step said for any other.
+    static func whyNotAdded(_ outcome: StepOutcome) -> StepSaying {
+        guard case .failed(let failure) = outcome else {
+            return outcome.saying ?? .words(notAdded)
+        }
+        let words =
+            whyNot[failure.reason]
+            ?? SetModelsWords.unfit.words[UnfitReason(rawValue: failure.reason)]
+        return words.map(StepSaying.words) ?? failure.saying
+    }
+
+    private static let notAdded: AppWords = "Couldn't add this file"
+    private static let whyNot: [String: AppWords] = [
+        "not_a_model": "Not a chat model",
+        "not_first": "Choose this model's first file",
+        "part_missing": "Part of this model is missing",
+        "name_taken": "You have another model with this file name",
+        "no_space": "Not enough disk space",
+        "disk": "Couldn't save it to the disk",
+    ]
 }

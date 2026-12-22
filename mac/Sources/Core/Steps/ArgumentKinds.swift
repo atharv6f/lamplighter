@@ -21,6 +21,8 @@ public enum StepArgument: Sendable, Equatable {
     case choice(String)
     /// A path the app built in this run.
     case appPath(AppMadePath)
+    /// The full path of a file the owner picked in the Mac's own file panel.
+    case pickedFile(String)
     /// A model's label for launchd.
     case launchdLabel(String)
 }
@@ -59,6 +61,8 @@ extension StepArgument {
             words.contains(word) ? word : nil
         case (.appPath(let made), .appPath):
             made.path
+        case (.pickedFile(let path), .pickedFile):
+            fitsPath(path) ? path : nil
         case (.launchdLabel(let label), .launchdTarget):
             fitsName(label) ? "gui/\(context.userNumber)/\(label)" : nil
         default:
@@ -86,6 +90,13 @@ private func fitsHost(_ host: String) -> Bool {
 private func fitsAddress(_ address: String) -> Bool {
     (1...Limits.commandAddressCharacters).contains(address.count) && !address.hasPrefix("-")
         && address.unicodeScalars.allSatisfy { $0.value > 0x20 && $0.value < 0x7F }
+}
+
+/// A full path, which can never be read as an option, of at most as many
+/// bytes as macOS takes. It may hold any character but the one that ends a
+/// C string.
+private func fitsPath(_ path: String) -> Bool {
+    path.hasPrefix("/") && path.utf8.count < Limits.commandPathBytes && !path.contains("\0")
 }
 
 private let lowerCase = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz")

@@ -1,5 +1,6 @@
 // Adding a model: what each found model says, that words are looked for only
-// once typing stops, and the download that a press starts.
+// once typing stops, the download that a press starts, and a file the owner
+// has already.
 
 import LinkRecords
 import TestKit
@@ -22,7 +23,7 @@ private func found(
 ) -> [ModelAddRow] {
     let state = modelAddState(
         .loaded(ModelSearchReturns(offers: offers, atPos: 2)), downloads: downloads,
-        state: .serving, facts: ModelsMadeUp.facts)
+        file: .ready, state: .serving, facts: ModelsMadeUp.facts)
     if case .listed(let rows) = state.found { return rows }
     return []
 }
@@ -51,17 +52,19 @@ private func found(
         -> ModelAddState
     {
         modelAddState(
-            search, downloads: noDownloads, state: watcher, facts: ModelsMadeUp.facts)
+            search, downloads: noDownloads, file: .adding, state: watcher, facts: ModelsMadeUp.facts
+        )
     }
     #expect(state(.notAsked).found == .looking)
     #expect(state(.loading).found == .looking)
     #expect(state(.failed(.noAnswer)).found == .couldNotLook)
     #expect(state(.loading).mayDownload)
     #expect(!state(.loading, .catchingUp).mayDownload)
+    #expect(state(.loading).file == .adding)
 }
 
 @MainActor @Test func wordsAreLookedForOnlyOnceTypingStops() {
-    let presses = ModelAddPresses(acts: nil)
+    let presses = ModelAddPresses(acts: nil, steps: nil, source: .main)
     presses.typed = "made up"
     #expect(presses.asked.isEmpty)
     presses.stoppedTyping()
@@ -71,7 +74,7 @@ private func found(
 @MainActor @Test(.timeLimit(.minutes(1))) func downloadNamesTheFileAndSaysWhetherItStarted() async {
     let rig = ActRig(capabilities: ["link", "models"])
     let farEnd = await rig.link.connect()
-    let presses = ModelAddPresses(acts: rig.runner)
+    let presses = ModelAddPresses(acts: rig.runner, steps: nil, source: .main)
     let row = found([offer("fits")])[0]
     async let started = presses.get(row)
     let line = await sentCall(farEnd)
@@ -90,4 +93,65 @@ private func found(
     await farEnd.write(
         refusalLine(callNumber(second), kind: "invalid", reason: "no_space"))
     #expect(await refused == false)
+}
+
+// A model file the owner has already.
+
+@MainActor private func filePresses(_ steps: SettingsStepRig) -> ModelAddPresses {
+    ModelAddPresses(acts: nil, steps: steps.runner, source: .main)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aPickedFileIsAddedByItsPath() async {
+    let steps = SettingsStepRig(output(#"{"ok": true, "name": "/kept/made.gguf"}"# + "\n"))
+    let presses = filePresses(steps)
+    #expect(presses.fileStage(.serving) == .ready)
+    #expect(await presses.add(file: "/Users/made-up/Downloads/made.gguf"))
+    #expect(
+        await steps.argumentLists == [["models", "add", "/Users/made-up/Downloads/made.gguf"]])
+    #expect(presses.added == "/kept/made.gguf")
+    #expect(presses.fileStage(.serving) == .ready)
+    // A later file that was not added is not mistaken for this one.
+    #expect(await presses.add(file: "up.gguf") == false)
+    #expect(presses.added == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aFileThatWasNotAddedSaysWhy() async {
+    let words: [(String, StepSaying)] = [
+        ("not_a_model", .words("Not a chat model")),
+        ("no_space", .words("Not enough disk space")),
+        ("no_tools", .words("Can't use tools")),
+        ("made_up", .message(RecordText("Made up."))),
+    ]
+    for (reason, said) in words {
+        let line = #"{"ok": false, "reason": "\#(reason)", "message": "Made up."}"# + "\n"
+        let presses = filePresses(SettingsStepRig(output(line)))
+        #expect(await presses.add(file: "/made/up.gguf") == false)
+        #expect(presses.fileStage(.serving) == .failed(said))
+        #expect(presses.added == nil)
+    }
+    // A step that did not run says so too.
+    let presses = filePresses(SettingsStepRig(output("")))
+    #expect(await presses.add(file: "up.gguf") == false)
+    #expect(
+        presses.fileStage(.serving)
+            == .failed(.words("This name cannot be passed to a command")))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func cancelStopsTheCopyAndIsNoFailure() async {
+    let steps = SettingsStepRig(.hangs)
+    let presses = filePresses(steps)
+    async let added = presses.add(file: "/made/up.gguf")
+    while await steps.commands.starts.isEmpty { await Task.yield() }
+    #expect(presses.fileStage(.serving) == .adding)
+    while presses.fileStage(.serving) == .adding {
+        await presses.cancelFile()
+        await Task.yield()
+    }
+    #expect(await added == false)
+    #expect(presses.fileStage(.serving) == .ready)
+}
+
+@MainActor @Test func aPageOfAnotherSourceTakesNoFile() {
+    let presses = ModelAddPresses(acts: nil, steps: nil, source: .reader)
+    #expect(presses.fileStage(.serving) == .leftOut)
 }

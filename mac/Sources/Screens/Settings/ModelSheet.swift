@@ -1,11 +1,14 @@
 // The sheet that downloads a model to this Mac: one field that searches
 // Hugging Face or takes a link to a model there, and what it found. With
-// nothing typed it lists a few models that fit this Mac.
+// nothing typed it lists a few models that fit this Mac. Under it, the Mac's
+// own file panel, for a model file the owner has already.
 
+import AppKit
 import Core
 import Design
 import LinkRecords
 import SwiftUI
+import UniformTypeIdentifiers
 import Words
 
 /// "Add a model".
@@ -13,11 +16,13 @@ struct ModelSheet: View {
     let presses: ModelAddPresses
     let context: ScreenContext
     let started: () -> Void
+    let added: () -> Void
     let close: () -> Void
 
     var body: some View {
         PageSheet(ModelAddWords.title, cancel: ModelAddWords.cancel, action: close) {
-            ModelSearch(presses: presses, context: context, started: started)
+            ModelSearch(
+                presses: presses, context: context, started: started, added: added)
         }
     }
 }
@@ -28,6 +33,8 @@ struct ModelSearch: View {
     let context: ScreenContext
     /// A download started.
     let started: () -> Void
+    /// A file the owner picked is among the models.
+    let added: () -> Void
     @FocusState private var searching: Bool
 
     var body: some View {
@@ -36,7 +43,8 @@ struct ModelSearch: View {
         let state = modelAddState(
             loader.state(Calls.modelSearch, params),
             downloads: loader.state(Calls.modelDownloads, ModelDownloadsParams()),
-            state: context.state, facts: context.source.store.facts)
+            file: presses.fileStage(context.state), state: context.state,
+            facts: context.source.store.facts)
         VStack(alignment: .leading, spacing: Space.blocks) {
             TextField(text: $presses.typed, prompt: Text(verbatim: "")) {
                 Text(verbatim: ModelAddWords.search.text)
@@ -48,6 +56,7 @@ struct ModelSearch: View {
             found(state) {
                 Task { await loader.tryAgain(Calls.modelSearch, params) }
             }
+            ownFile(state.file)
             if let control = presses.download {
                 SettingsActAfter(
                     control: control, zone: context.zone,
@@ -64,7 +73,36 @@ struct ModelSearch: View {
             guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
             presses.stoppedTyping()
         }
-        .onDisappear { presses.download?.leave() }
+        .onDisappear {
+            presses.download?.leave()
+            Task { await presses.cancelFile() }
+        }
+    }
+
+    @ViewBuilder private func ownFile(_ stage: ModelFileStage) -> some View {
+        switch stage {
+        case .leftOut: EmptyView()
+        case .ready: chooseFile
+        case .adding:
+            HStack(spacing: Space.blocks) {
+                Phrase(ModelAddWords.adding, .note)
+                TextLink(ModelAddWords.cancel) { Task { await presses.cancelFile() } }
+            }
+        case .failed(.words(let words)):
+            Outcome(.fail, words)
+            chooseFile
+        case .failed(.message(let message)):
+            RecordTextView(message, role: .note)
+            chooseFile
+        }
+    }
+
+    private var chooseFile: some View {
+        TextLink(ModelAddWords.chooseFile) {
+            pickModelFile { path in
+                Task { if await presses.add(file: path) { added() } }
+            }
+        }
     }
 
     @ViewBuilder private func found(_ state: ModelAddState, tryAgain: @escaping () -> Void)
@@ -112,4 +150,17 @@ struct ModelSearch: View {
     /// One row with the card's space above and below it.
     private static let rowHeight: CGFloat = 66
     private static let tallest: CGFloat = 396
+}
+
+/// The Mac's own file panel, for one model file.
+@MainActor private func pickModelFile(_ picked: @escaping @MainActor (String) -> Void) {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = false
+    panel.allowsMultipleSelection = false
+    // Every type may be picked where macOS knows none by that name.
+    panel.allowedContentTypes = UTType(filenameExtension: "gguf").map { [$0] } ?? []
+    panel.begin { response in
+        guard response == .OK, let url = panel.url else { return }
+        picked(url.path(percentEncoded: false))
+    }
 }

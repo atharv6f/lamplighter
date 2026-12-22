@@ -298,6 +298,23 @@ private func offering(_ models: [ProviderModel]) -> ModelProvidersReturns {
     #expect(rig.presses.picked == .onThisMac(.lamplighter, "made-up/coming.gguf"))
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func theFileTheOwnerAddsIsPickedOnceTheListIsReadAgain()
+    async
+{
+    let rig = ModelsRig(
+        steps: SettingsStepRig(output(#"{"ok": true, "name": "/kept/made.gguf"}"# + "\n")))
+    let farEnd = await rig.acts.link.connect()
+    let none = ModelOnAppsReturns(apps: [], rev: ModelsMadeUp.rev, atPos: 2)
+    await rig.shows(Calls.modelOnApps, ModelOnAppsParams(), none, on: farEnd)
+    rig.presses.openSearch()
+    #expect(await rig.presses.search.add(file: "/made/up.gguf"))
+    async let added: Void = rig.presses.fileAdded()
+    #expect(await rig.answers(none, on: farEnd) == .string("model.on_apps"))
+    await added
+    #expect(!rig.presses.isSearching)
+    #expect(rig.presses.picked == .onThisMac(.lamplighter, "/kept/made.gguf"))
+}
+
 @MainActor @Test func eachOtherPressOpensItsPage() {
     let rig = ModelsRig()
     rig.presses.openKey([.openai])

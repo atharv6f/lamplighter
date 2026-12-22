@@ -26,6 +26,7 @@ public enum Step: String, CaseIterable, Sendable {
     case siteSignIn = "site_sign_in"
     case modelStart = "model_start"
     case modelDownload = "model_download"
+    case modelAdd = "model_add"
     case readerStart = "reader_start"
     case trialStart = "trial_start"
     case trialStop = "trial_stop"
@@ -45,6 +46,8 @@ public enum ArgumentKind: Sendable, Equatable {
     case choice([String])
     /// A path the app itself built in this run.
     case appPath
+    /// A file the owner picked in the Mac's own file panel.
+    case pickedFile
     /// launchd's name for a job of this user, made from a model's label.
     case launchdTarget
 }
@@ -177,6 +180,9 @@ extension Step {
                 program: .launchctl)
         case .modelDownload:
             StepRow(words("models", "fetch") + [.argument(.name)], .long(seconds: 6 * 3600))
+        case .modelAdd:
+            // A file on another disk is copied, and may be 40 GB on a slow one.
+            StepRow(words("models", "add") + [.argument(.pickedFile)], .long(seconds: 3600))
         case .readerStart:
             StepRow(words("reader", "--socket") + [.argument(.appPath)], .long(seconds: nil))
         case .trialStart:

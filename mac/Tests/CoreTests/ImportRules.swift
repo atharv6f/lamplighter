@@ -23,10 +23,11 @@ private let allowedImports: [String: Set<String>] = [
     "Design": ["Words", "SwiftUI", "AppKit", "CoreText", "Foundation"],
     // JavaScriptCore runs the code highlighter the app carries, on the code
     // of a reply only, with nothing to reach. WebKit draws a reply's
-    // diagrams in a hidden page that may load nothing.
+    // diagrams in a hidden page that may load nothing. UniformTypeIdentifiers
+    // names the kind of file the Mac's file panel offers.
     "Screens": [
         "Core", "Design", "LinkRecords", "Words", "SwiftUI", "AppKit", "Observation", "Foundation",
-        "JavaScriptCore", "WebKit",
+        "JavaScriptCore", "WebKit", "UniformTypeIdentifiers",
     ],
 ]
 

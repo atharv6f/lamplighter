@@ -183,9 +183,10 @@ private struct FirstOnThisMac: View {
             case .looking: Phrase(SetUpWords.looking, .note)
             case .couldNotRead: SetUpNotRead(context: context)
             case .noneFound:
-                ModelSearch(presses: presses.search, context: context) {
-                    presses.downloadStarted()
-                }
+                ModelSearch(
+                    presses: presses.search, context: context,
+                    started: { presses.downloadStarted() },
+                    added: { Task { await presses.fileAdded() } })
             case .found(let found, let picked): list(found, picked: picked)
             }
             ModelUseAfter(presses: presses.uses, zone: context.zone)
@@ -194,6 +195,7 @@ private struct FirstOnThisMac: View {
         .windowSheet(presses.isSearching ? presses.search : nil) { search in
             ModelSheet(
                 presses: search, context: context, started: { presses.downloadStarted() },
+                added: { Task { await presses.fileAdded() } },
                 close: { presses.closeSearch() })
         }
     }

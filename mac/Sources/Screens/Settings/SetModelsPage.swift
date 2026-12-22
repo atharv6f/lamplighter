@@ -46,7 +46,7 @@ struct SetModelsPage: View {
             account.pick(.address)
             _account = State(initialValue: account)
         case .string("model"):
-            _model = State(initialValue: ModelAddPresses(acts: context.acts))
+            _model = State(initialValue: Self.modelPresses(context))
         case .string("added"): presses.accountAdded(SettingsSecret.anthropic.rawValue)
         default: break
         }
@@ -84,7 +84,7 @@ struct SetModelsPage: View {
                     })
                 SetModelsOnThisMac(
                     listed: listed, presses: presses, context: context,
-                    add: { model = ModelAddPresses(acts: context.acts) },
+                    add: { model = Self.modelPresses(context) },
                     readAgain: { readAgain() })
             }
         }
@@ -109,6 +109,10 @@ struct SetModelsPage: View {
         .windowSheet(model) { adding in
             ModelSheet(
                 presses: adding, context: context, started: { model = nil },
+                added: {
+                    model = nil
+                    Task { await loader.tryAgain(Calls.modelOnApps, ModelOnAppsParams()) }
+                },
                 close: { model = nil })
         }
         .onDisappear { presses.leave() }
@@ -120,6 +124,10 @@ struct SetModelsPage: View {
         AccountAddPresses(
             choices: choices, acts: context.acts, steps: context.steps,
             source: context.stepSource)
+    }
+
+    private static func modelPresses(_ context: ScreenContext) -> ModelAddPresses {
+        ModelAddPresses(acts: context.acts, steps: context.steps, source: context.stepSource)
     }
 
     private func readAgain() {

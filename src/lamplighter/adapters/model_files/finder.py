@@ -35,7 +35,7 @@ def model_files(home: Path, folders: Sequence[str]) -> tuple[FoundModel, ...]:
         if real in seen:
             continue
         seen.add(real)
-        model = _model(path)
+        model = model_file(path)
         if model is not None:
             label, quant = named(path)
             found.append((label, quant, model))
@@ -49,7 +49,11 @@ def _first_files(folders: Iterable[Path]) -> Iterator[Path]:
             yield from filter(is_first, (Path(root) / name for name in files))
 
 
-def _model(path: Path) -> FoundModel | None:
+def model_file(path: Path) -> FoundModel | None:
+    """Give the chat model whose first file this is, or None for any other file.
+
+    One with a part missing is no whole model, and gives None too.
+    """
     size = _size(path)
     header = None if size is None else read_header(path)
     if header is None or not header.chats:
