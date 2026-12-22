@@ -158,11 +158,12 @@ def test_a_skills_index_over_its_cap_stops_everything(tmp_path: Path) -> None:
 def test_a_result_share_under_a_thousand_tokens_stops_everything(
     tmp_path: Path,
 ) -> None:
-    # A room of under 16,000 at 50 permille is under 800 tokens.
-    with pytest.raises(ValueError, match="one result 7.. tokens .* under the least"):
+    # A front of 4,000 to 6,000 leaves a room of under 20,000, and 50 permille
+    # of that is under 1,000 tokens.
+    with pytest.raises(ValueError, match=r"one result \d{3} tokens .* under the least"):
         loaded(
             tmp_path,
-            ("max_prompt_tokens = 100_000", "max_prompt_tokens = 21_000"),
+            ("max_prompt_tokens = 100_000", "max_prompt_tokens = 24_000"),
             ("result_permille = 250", "result_permille = 50"),
         )
 
