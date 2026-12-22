@@ -65,7 +65,7 @@ func runResult(_ run: Run) -> RunResult? {
         // A pass of the run's own check is about the work that was asked
         // for, so it is said before a pass of the repository's tests.
         return verdict.flatMap(passedResult) ?? run.tests.map(testsResult)
-    case .cancelled?: return RunResult(look: .unknown, words: "Stopped", reason: nil)
+    case .cancelled?: return RunResult(look: .unknown, words: ChatWords.stopped, reason: nil)
     case .limit?: return RunResult(look: .unknown, words: "Limit reached", reason: nil)
     case .failed?: return RunResult(look: .fail, words: "Didn't finish", reason: nil)
     // An end this app does not know is never passed over as a good one.

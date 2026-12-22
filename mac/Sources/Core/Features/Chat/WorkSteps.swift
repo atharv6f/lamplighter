@@ -371,7 +371,7 @@ public enum WorkWords {
     /// Opens the flagged step.
     public static let seeIt: AppWords = "See it"
     /// Beside `readOnly`: it opens the list of the chat's modes.
-    public static let changeMode: AppWords = "Change"
+    public static let changeMode: AppWords = "Change mode"
     /// Under steps the mode blocked.
     public static let readOnly: AppWords = "Changes were blocked because this chat is Read only"
 }
