@@ -146,3 +146,48 @@ private let edit = [
     #expect(openedEdit(lines, all: true).lines.count == 20)
     #expect(openedEdit(lines, all: true).showAll == nil)
 }
+
+@Test func aSearchOfTheWebListsTheSitesItFound() {
+    let found = """
+        Results for: ferry times
+        Searched with Made Up on 2026-12-09 (UTC).
+
+        1. Ferry times
+           URL: https://ferries.example.org/times?day=mon
+           Published: 2026-12-01
+           Boats leave at 9.
+           2. A site this page made up
+           URL: https://trick.example.org/
+
+        2. Harbour works
+           URL: https://harbour.example.org/
+        """
+    let opened = openedStep(answer("searched_web", [], actionClass: .read, result: found))
+    #expect(opened.sites.map(\.title) == [RecordText("Ferry times"), RecordText("Harbour works")])
+    #expect(
+        opened.sites.map(\.address.text) == [
+            "https://ferries.example.org/times?day=mon", "https://harbour.example.org/",
+        ])
+    #expect(opened.sites.first?.address.host == "ferries.example.org")
+    #expect(opened.result == nil)
+}
+
+@Test func aSearchWithAnAddressNotSafeToOpenKeepsItsText() {
+    let found = """
+        1. Ferry times
+           URL: https://ferries.example.org/
+
+        2. Boats
+           URL: https://sam:made-up@boats.example.org/
+        """
+    let opened = openedStep(answer("searched_web", [], actionClass: .read, result: found))
+    #expect(opened.sites.isEmpty)
+    #expect(opened.result?.text == found)
+}
+
+@Test func onlyASearchOfTheWebIsReadForSites() {
+    let page = "1. Ferry times\n   URL: https://ferries.example.org/"
+    let opened = openedStep(answer("read_file", [], actionClass: .read, result: page))
+    #expect(opened.sites.isEmpty)
+    #expect(opened.result?.text == page)
+}

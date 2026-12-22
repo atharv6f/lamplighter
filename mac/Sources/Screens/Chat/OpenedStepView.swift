@@ -88,6 +88,7 @@ struct OpenedStepContent: View {
                 }
             }
             if !opened.edit.isEmpty { OpenedEditView(edit: opened.edit) }
+            if !opened.sites.isEmpty { FoundSitesView(sites: opened.sites) }
             if let result = opened.result { OpenedTextView(saved: result, readWhole: readWhole) }
             if opened.failed { Phrase(ChatWords.toolFailed, .chatQuiet) }
             VStack(alignment: .leading, spacing: Space.inControl) {
@@ -138,6 +139,52 @@ private struct OpenedTextView: View {
     private func showAll() async {
         if saved.cut, whole == nil { whole = await readWhole(saved) }
         showsAll = true
+    }
+}
+
+/// The sites a search found. Their titles are the pages' own words, so they
+/// stand in the box for text from outside.
+private struct FoundSitesView: View {
+    let sites: [FoundSite]
+
+    var body: some View {
+        OutsideBox(from: ShellWords.fromOutside) {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(sites.enumerated()), id: \.offset) { _, site in
+                    FoundSiteRow(site: site)
+                }
+            }
+        }
+    }
+}
+
+/// One site: its title, then its host. A press shows the card a reply's link
+/// shows, with the whole address.
+private struct FoundSiteRow: View {
+    let site: FoundSite
+    @State private var showsCard = false
+    @Environment(\.webPageOpener) private var opener
+
+    var body: some View {
+        Button {
+            showsCard = true
+        } label: {
+            HStack(spacing: Space.related) {
+                RecordTextView(site.title, role: .chatStep).truncationMode(.tail)
+                Spacer(minLength: 0)
+                RecordTextView(RecordText(site.address.host, look: .host), role: .chatQuiet)
+                    .layoutPriority(1)
+            }
+            .lineLimit(1)
+            .frame(minHeight: StepLayout.lineHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.press(.row))
+        .popover(isPresented: $showsCard, arrowEdge: .bottom) {
+            LinkCard(host: site.address.host, address: site.address.text, opener: opener) {
+                showsCard = false
+            }
+        }
     }
 }
 

@@ -1,6 +1,6 @@
 // Pictures of a step opened under its line in a chat: a command with a long
-// result, a draft, an edit, and a page from outside with hidden characters
-// left out. Every word is made up.
+// result, a draft, an edit, a page from outside with hidden characters left
+// out, and the sites a search found. Every word is made up.
 
 import Core
 import Design
@@ -15,11 +15,12 @@ private func words(_ text: String, _ source: TextSource = .harness) -> MarkedTex
 }
 
 @MainActor private func opened(
-    given: [OpenedArgument] = [], edit: [DiffLine] = [], result: MarkedText? = nil
+    given: [OpenedArgument] = [], edit: [DiffLine] = [], result: MarkedText? = nil,
+    sites: [FoundSite] = []
 ) -> some View {
     OpenedStepContent(
         opened: OpenedStep(
-            given: given, edit: edit, result: result, failed: false,
+            given: given, edit: edit, result: result, sites: sites, failed: false,
             took: "Took 0.4 s")
     ) { _ in
         nil
@@ -71,4 +72,22 @@ private func words(_ text: String, _ source: TextSource = .harness) -> MarkedTex
         opened(result: page)
     }
     expectPicture(of: view, named: "StepPage", in: "blocks")
+}
+
+@Test @MainActor func aSearchOfTheWebOpened() throws {
+    let found = [
+        ("Winter ferry times, from 1 December", "https://ferries.example.org/winter"),
+        (
+            "How to reach the island with a bike, by boat or over the long bridge",
+            "https://island.example.org/bike"
+        ),
+        ("Harbour works", "https://harbour.example.org/works"),
+    ]
+    let sites = try found.map {
+        FoundSite(title: RecordText($0.0), address: try #require(checkedWebAddress($0.1)))
+    }
+    let view = whitePage {
+        opened(sites: sites)
+    }
+    expectPicture(of: view, named: "StepWebSearch", in: "blocks")
 }

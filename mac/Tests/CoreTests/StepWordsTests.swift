@@ -63,6 +63,16 @@ private func counts(_ labels: String...) -> [StepCount] {
     #expect(StepWords.found(label: "searched_files", size: nil) == nil)
 }
 
+@Test func aSearchOfTheWebAndOfPastChatsIsSaidWithWhatItLookedFor() {
+    #expect(StepWords.beforeAsked(label: "searched_web") == "Searched the web for")
+    #expect(StepWords.atWorkOnAsked(label: "researched_web") == "Researching:")
+    #expect(StepWords.beforeAsked(label: "searched_chats") == "Searched past chats for")
+    #expect(
+        StepWords.done(label: "searched_web", tool: "web_search", calls: 3)
+            == .words("Ran 3 web searches"))
+    #expect(StepWords.kind(label: "searched_web") == .web)
+}
+
 @Test func aRunsChangesAreTheLedgersCountInTheWordsOfTheirLabel() {
     #expect(StepWords.changed(9, kinds: counts("edited_file")).map(\.words) == ["9 files edited"])
     #expect(StepWords.changed(1, kinds: counts("wrote_file")).map(\.words) == ["1 file written"])
