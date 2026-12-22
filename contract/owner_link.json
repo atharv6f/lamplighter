@@ -8116,6 +8116,11 @@
      "mode",
      "PermissionMode?",
      "Its permission mode."
+    ],
+    [
+     "images",
+     "[string]?",
+     "The ids of the images to send with it, in order, each as `image.add` gave it in `image.blob.id`."
     ]
    ],
    "result": [

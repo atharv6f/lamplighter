@@ -6503,6 +6503,10 @@ class CodeStartParams:
     # Its permission mode.
     mode: PermissionMode | None = None
 
+    # The ids of the images to send with it, in order, each as `image.add` gave it in
+    # `image.blob.id`.
+    images: tuple[str, ...] | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId

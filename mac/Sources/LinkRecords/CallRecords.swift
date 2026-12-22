@@ -3745,13 +3745,18 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
     /// Its permission mode.
     public let mode: PermissionMode?
 
+    /// The ids of the images to send with it, in order, each as `image.add` gave it in
+    /// `image.blob.id`.
+    public let images: [String]?
+
     /// Makes the record from its fields.
-    public init(repo: String, base: String? = nil, `private`: Bool, text: String, mode: PermissionMode? = nil) {
+    public init(repo: String, base: String? = nil, `private`: Bool, text: String, mode: PermissionMode? = nil, images: [String]? = nil) {
         self.repo = repo
         self.base = base
         self.`private` = `private`
         self.text = text
         self.mode = mode
+        self.images = images
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -3760,6 +3765,7 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         case `private`
         case text
         case mode
+        case images
     }
 }
 
