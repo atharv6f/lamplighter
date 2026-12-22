@@ -638,6 +638,25 @@ def test_each_tool_call_and_each_model_call_has_its_line(short_tmp: Path) -> Non
     )
 
 
+def test_a_tool_call_that_failed_is_said_once(short_tmp: Path) -> None:
+    link, you = ScriptedLink(found=session(state="working")), at_terminal()
+
+    async def play() -> None:
+        link.stream.messages.put_nowait(changes(records.RunChange(run=run("working"))))
+        link.stream.messages.put_nowait(changes(*items(step("i-1", 1, False))))
+        failed = step("i-1", 1, True, "failed")
+        link.stream.messages.put_nowait(changes(*items(failed)))
+        # The same item again, as a later change to it brings it.
+        link.stream.messages.put_nowait(changes(*items(failed)))
+        link.stream.messages.put_nowait(changes(*items(reply("i-2", "Done."))))
+        await until(you.shows("Done."), "show the reply")
+
+    assert chatting(short_tmp, link, you, play) == 0
+    assert you.screen.getvalue() == (
+        "[model call 1]\n[tool launch]\n[tool launch failed]\n[model call 2]\nDone.\n"
+    )
+
+
 def test_a_run_that_ended_gets_no_line_for_a_model_call_it_will_not_make(
     short_tmp: Path,
 ) -> None:
