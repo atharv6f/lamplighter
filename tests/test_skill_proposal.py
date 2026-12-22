@@ -383,6 +383,12 @@ def test_a_ledger_that_cannot_be_read_is_said(tmp_path: Path) -> None:
     )
 
 
+def asked_for(**fields: JsonValue) -> JsonObject:
+    """Give the skill as the model asks for it, with no marks."""
+    marks = ("private", "outside")
+    return {k: v for k, v in proposed(**fields).items() if k not in marks}
+
+
 def skill_call(arguments: JsonObject) -> ScriptedReply:
     return asks(ToolCallPart(id="k1", name=PROPOSE_SKILL, arguments=arguments))
 
@@ -414,13 +420,13 @@ def run_with_skill_tool(
 
 def test_a_skill_in_a_run_asks_and_a_yes_stores_one_candidate(tmp_path: Path) -> None:
     kit = kit_of(tmp_path)
-    ended, events = run_with_skill_tool(kit, SPEC, proposed())
+    ended, events = run_with_skill_tool(kit, SPEC, asked_for())
     assert isinstance(ended, Waiting)
     (asked,) = of_type(events, "approval_asked")
     assert asked.payload["rule_id"] == "standing_change"
     assert "whole-log" in str(asked.payload["summary"])
     assert kit.candidates() == []
-    ended, events = run_with_skill_tool(kit, SPEC, proposed(), yes=True)
+    ended, events = run_with_skill_tool(kit, SPEC, asked_for(), yes=True)
     assert isinstance(ended, TurnEnd)
     (row,) = kit.candidates()
     assert results(events)[-1]["text"] == SAVED.format(row.body.candidate[:12])
@@ -430,7 +436,7 @@ def test_a_fourth_skill_in_a_run_is_refused_with_no_question(tmp_path: Path) -> 
     kit = kit_of(tmp_path)
     for name in ("first-one", "second-one", "third-one"):
         propose(kit, proposed(name=name))
-    ended, events = run_with_skill_tool(kit, SPEC, proposed(name="fourth-one"))
+    ended, events = run_with_skill_tool(kit, SPEC, asked_for(name="fourth-one"))
     assert isinstance(ended, TurnEnd)
     assert of_type(events, "approval_asked") == []
     (found,) = results(events)
@@ -441,7 +447,7 @@ def test_a_fourth_skill_in_a_run_is_refused_with_no_question(tmp_path: Path) -> 
 def test_a_trial_answers_no_to_a_skill_and_stores_nothing(tmp_path: Path) -> None:
     kit = kit_of(tmp_path)
     trial = dataclasses.replace(SPEC, kind="trial")
-    ended, events = run_with_skill_tool(kit, trial, proposed())
+    ended, events = run_with_skill_tool(kit, trial, asked_for())
     assert isinstance(ended, TurnEnd)
     (answered,) = of_type(events, "approval_answered")
     assert (answered.payload["answered_by"], answered.payload["answer"]) == (
@@ -473,7 +479,7 @@ def test_a_skill_too_long_for_its_question_is_refused_and_not_stored(
     long_body = line * 36
     assert len(long_body) < 4_000
     assert isinstance(planned(kit, proposed(body=long_body)), Plan)
-    ended, events = run_with_skill_tool(kit, SPEC, proposed(body=long_body))
+    ended, events = run_with_skill_tool(kit, SPEC, asked_for(body=long_body))
     assert isinstance(ended, TurnEnd)
     assert of_type(events, "approval_asked") == []
     (found,) = results(events)

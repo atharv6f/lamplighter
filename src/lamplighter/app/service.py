@@ -274,6 +274,13 @@ async def _no_swap() -> Connectors | None:
     return None
 
 
+# Builds the tool that proposes a job, from the store's ledger, your zone and
+# whether a phone is paired.
+type JobTools = Callable[
+    [JobLedger, Callable[[], str | None], Callable[[], bool]], ToolProvider
+]
+
+
 @dataclass(frozen=True)
 class ServiceParts:
     """What the service is built from beside the settings. A test gives its own.
@@ -282,10 +289,11 @@ class ServiceParts:
     `tooling(config, blobs)` build a config's models and tools, once for
     each config a run takes. `configs` holds the stored configs, each
     built to run where `place` says.
-    `job_tools(ledger, zone)` gives the tool that proposes a job, on the
-    store's ledger and a reader of your zone, which gives None when none
-    is set. `skill_tools` is the tool that proposes a skill. `open_stores`
-    opens the stores once the folder is locked. `held` holds the model
+    `job_tools(ledger, zone, phone_paired)` gives the tool that proposes a
+    job, on the store's ledger, a reader of your zone, which gives None when
+    none is set, and one that says whether a phone is paired. `skill_tools`
+    is the tool that proposes a skill. `open_stores` opens the stores once
+    the folder is locked. `held` holds the model
     key, the bot's token and the ping URL from the Keychain (see
     `HeldSecrets` for when each is read), `secrets` is the Keychain store
     itself, and `redaction` the scrubber every store and log line was
@@ -331,7 +339,7 @@ class ServiceParts:
 
     models: Callable[[Config], ModelSet]
     tooling: Callable[[Config, BlobStore], Tooling]
-    job_tools: Callable[[JobLedger, Callable[[], str | None]], ToolProvider]
+    job_tools: JobTools
     skill_tools: ToolProvider
     clock: Clock
     ids: IdSource
@@ -585,10 +593,13 @@ def _telegram(
 
 
 def store_tools(
-    parts: ServiceParts, opened: ServiceStores, zone: Callable[[], str | None]
+    parts: ServiceParts,
+    opened: ServiceStores,
+    zone: Callable[[], str | None],
+    phone_paired: Callable[[], bool],
 ) -> StoreTools:
     """Give the tools on the store, which are the same whatever the config."""
-    jobs = parts.job_tools(opened.jobs, zone)
+    jobs = parts.job_tools(opened.jobs, zone, phone_paired)
     return StoreTools(
         (jobs, opened.chat_search, parts.skill_tools),
         (jobs, opened.private_chat_search),
@@ -1329,7 +1340,9 @@ class _Service:
         # tools as a session's tools have them, but a review's, so a run in
         # a copy can call each tool its spec lists.
         blobs = self._opened.stores.blobs
-        on_store = store_tools(self._parts, self._opened, self._zone_named)
+        on_store = store_tools(
+            self._parts, self._opened, self._zone_named, self._phone_paired
+        )
 
         def with_store(
             build: Callable[
@@ -1416,7 +1429,9 @@ class _Service:
             parts,
             config,
             stores.blobs,
-            store_tools(self._parts, self._opened, self._zone_named),
+            store_tools(
+                self._parts, self._opened, self._zone_named, self._phone_paired
+            ),
         )
         # The private one has the same tools but the store's, so its commands
         # end and its folder closes with this one's.
@@ -1652,10 +1667,12 @@ class _Service:
         # A proposed job's first file needs a zone you set, never a guess.
         return self._settings.get().zone
 
+    def _phone_paired(self) -> bool:
+        return self._settings.get().telegram_user_id is not None
+
     def _owner_facts(self) -> OwnerFacts:
-        owner = self._settings.get()
         return OwnerFacts(
-            zone=owner.zone, phone_paired=owner.telegram_user_id is not None
+            zone=self._settings.get().zone, phone_paired=self._phone_paired()
         )
 
     def _unwell(self) -> bool:

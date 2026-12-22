@@ -91,6 +91,7 @@ _FROZEN_REASON = (
     "This path is protected in this coding session: you may read it, not"
     " change it. If it looks wrong, say so in your reply."
 )
+_MARKS_REASON = "a job or a skill must carry this session's own marks"
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,7 +186,7 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     if context.shadow and (action.action_class != "read" or action.outward):
         return _rehearsal_skip(action)
     if context.standing and not _marks_match(action, context):
-        return Decision("deny", STANDING_FLAGS, _marks_reason(context))
+        return Decision("deny", STANDING_FLAGS, _MARKS_REASON)
     table = table_decision(action.tool, action.action_class, action.args, rules)
     found = _moded(table, action, context.mode)
     if found.decision == "deny":
@@ -230,26 +231,24 @@ def _moded(table: Decision, action: Action, mode: PermissionMode) -> Decision:
     return table
 
 
+def with_marks(arguments: JsonObject, private: bool, tainted: bool) -> JsonObject:
+    """Give a standing call's arguments with its session's own marks put in.
+
+    A job run later keeps the marks of the session that made it, so a
+    private session's job stays private and a tainted one's starts tainted.
+    A skill's candidate keeps the outside mark, so the loop treats its
+    text as from outside.
+    """
+    return {**arguments, "private": private, "outside": tainted}
+
+
 def _marks_match(action: Action, context: PolicyContext) -> bool:
-    # A job run later keeps the marks of the session that made it, so a
-    # private session's job stays private and a tainted one's starts tainted.
-    # A skill's candidate keeps the outside mark, so the loop treats its
-    # text as from outside.
+    # The model is never asked for the marks: `with_marks` puts them in. This
+    # still refuses a call without them, so a path that forgets to put them in
+    # cannot set up a job that has lost them.
     return (
         action.args.get("private") is context.private
         and action.args.get("outside") is context.tainted
-    )
-
-
-def _marks_reason(context: PolicyContext) -> str:
-    # Names the marks the session has, so a model that guessed them can
-    # propose again with the right ones, and need not ask you for them.
-    private, outside = (
-        str(mark).lower() for mark in (context.private, context.tainted)
-    )
-    return (
-        "a proposed job or skill must carry this session's marks, which are"
-        f" private: {private} and outside: {outside}"
     )
 
 
