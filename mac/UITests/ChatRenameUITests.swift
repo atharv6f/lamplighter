@@ -21,11 +21,8 @@ final class ChatRenameUITests: XCTestCase {
             "-ApplePersistenceIgnoreState", "YES",
         ]
         app.launch()
-        // The trial app opens the chat with its menu shut, so the menu is
-        // opened as the owner opens it.
-        let menu = app.buttons["More about this chat"].firstMatch
-        XCTAssertTrue(menu.waitForExistence(timeout: drawn))
-        menu.click()
+        // The fixture opens the chat with its menu open, as the owner
+        // leaves it after pressing "More about this chat".
         let rename = app.buttons["Rename"].firstMatch
         XCTAssertTrue(rename.waitForExistence(timeout: drawn))
         rename.click()
