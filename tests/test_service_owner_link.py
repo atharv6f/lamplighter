@@ -968,7 +968,11 @@ def test_a_trace_is_looked_for_in_the_viewer_the_service_was_given(
     made = served(short_tmp)
     contexts: list[LinkContext] = []
     viewer = InMemoryTraceViewer()
-    wiring = LinkWiring(made.folder / "made-up-settings.toml", WIRES)
+    wiring = LinkWiring(
+        made.folder / "made-up-settings.toml",
+        WIRES,
+        OwnParts([no_checks(), HostedClients(no_client)]),
+    )
 
     def viewer_at(address: str) -> InMemoryTraceViewer:
         del address
