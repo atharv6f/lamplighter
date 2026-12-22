@@ -201,11 +201,10 @@ def _state(server: _Server) -> ConnectorState:
 
 
 def _offer(name: str, added: bool) -> OfferedConnector:
-    step = SetUpStep(say=f"Make an app at {name}.", page=f"https://{name}.invalid/new")
+    step = SetUpStep(title=f"Make an app at {name}", page=f"https://{name}.invalid/new")
     return OfferedConnector(
         server=name,
         title=name.capitalize(),
-        about=f"Search your {name}.",
         added=added,
         needs="nothing" if added else "client_id",
         steps=() if added else (step,),
