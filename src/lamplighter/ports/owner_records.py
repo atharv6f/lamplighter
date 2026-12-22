@@ -1519,6 +1519,19 @@ class Verdict:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class TestsResult:
+    """What a repository's own tests said of a coding session's copy."""
+
+    # `pass` when they passed, `fail` when they failed or could not be trusted,
+    # `unknown` when they did not finish.
+    outcome: CheckOutcome
+
+    # The harness's sentence on the changed lines no test ran, or on why no test ran.
+    # Its source is `harness`.
+    said: MarkedText | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class LimitHit:
     """The limit a run stopped at."""
 
@@ -1622,6 +1635,10 @@ class Run:
     # The check's verdict. Null while it runs. A run with no check has outcome
     # `unknown`.
     verdict: Verdict | None = None
+
+    # What the tests the run itself ran said of the copy, as the run left it. Null when
+    # it ran none, or changed the copy after them.
+    tests: TestsResult | None = None
 
     # True when the reply says it changed something and the record of the run holds no
     # change. False says only that no such claim was found, not that the reply is right.

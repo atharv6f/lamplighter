@@ -30,6 +30,7 @@ from lamplighter.core.coding_start import (
 )
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.core.harness_texts import SUB_RUN_TOOLS_GONE
+from lamplighter.core.link import Outside, fold, new_fold
 from lamplighter.core.next_move import EndRun
 from lamplighter.core.review_start import ReviewStartParts
 from lamplighter.core.run_deps import Deps
@@ -1383,6 +1384,12 @@ def test_a_run_its_copy_turned_away_names_the_tests_on_its_last_save(
     assert text.endswith(
         f"[Workspace {ONE}: 0 files, +0 -0. Tests: pass on this snapshot.]"
     )
+    # What the app is told of the run holds the same result.
+    folded = new_fold("sess-a", Outside())
+    for event in events:
+        folded = fold(folded, event).fold
+    assert folded.run is not None and folded.run.tests is not None
+    assert folded.run.tests.outcome == "pass"
 
 
 def test_a_turn_that_found_nothing_to_run_frees_its_copy(tmp_path: Path) -> None:

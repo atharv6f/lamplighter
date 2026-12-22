@@ -1672,6 +1672,21 @@
     ]
    ]
   },
+  "TestsResult": {
+   "doc": "What a repository's own tests said of a coding session's copy.",
+   "fields": [
+    [
+     "outcome",
+     "CheckOutcome",
+     "`pass` when they passed, `fail` when they failed or could not be trusted, `unknown` when they did not finish."
+    ],
+    [
+     "said",
+     "MarkedText?",
+     "The harness's sentence on the changed lines no test ran, or on why no test ran. Its source is `harness`."
+    ]
+   ]
+  },
   "LimitHit": {
    "doc": "The limit a run stopped at.",
    "fields": [
@@ -1829,6 +1844,11 @@
      "verdict",
      "Verdict?",
      "The check's verdict. Null while it runs. A run with no check has outcome `unknown`."
+    ],
+    [
+     "tests",
+     "TestsResult?",
+     "What the tests the run itself ran said of the copy, as the run left it. Null when it ran none, or changed the copy after them."
     ],
     [
      "differs",

@@ -15,12 +15,21 @@ from lamplighter.core.event_types import (
     ROUTE_DECIDED,
     RUN_SEEN,
     TOOL_RESULT,
+    WORKSPACE_SAVED,
 )
 from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.run_summary import run_summary
-from lamplighter.ports import RUN_END, Event, Evidence, ToolCallPart
-from lamplighter.ports.json_value import JsonValue
+from lamplighter.ports import (
+    RUN_END,
+    CheckOutcome,
+    Event,
+    Evidence,
+    TestsOnTree,
+    ToolCallPart,
+    to_plain,
+)
+from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import (
     ItemChange,
     JobName,
@@ -280,6 +289,76 @@ def test_a_verdict_that_does_not_fit_is_not_placed() -> None:
     broken = _verdict(log)
     broken = replace(broken, payload={**broken.payload, "outcome": "maybe"})
     assert fold(state, broken) == Folded(state, (), False)
+
+
+def _tested(
+    log: Log, tree: str, outcome: CheckOutcome, started: bool = True
+) -> list[Event]:
+    """Give a call that runs the tests, and its result on the files of `tree`."""
+    missed = ("notes/search.py 41-44",)
+    tests = TestsOnTree(tree, "r" * 64, outcome, started, missed, 1)
+    payload: JsonObject = {
+        "call_id": "call_a",
+        "text": "Made up.",
+        "is_error": False,
+        "harness": None,
+        "tests": to_plain(tests),
+    }
+    asked = log.replied(ToolCallPart(id="call_a", name="run_tests", arguments={}))
+    return [asked, log.in_run(TOOL_RESULT, payload)]
+
+
+def _copy_saved(log: Log, tree: str | None) -> Event:
+    return log.in_run(WORKSPACE_SAVED, {"tree": tree})
+
+
+@pytest.mark.parametrize("outcome", ["pass", "fail", "unknown"])
+def test_the_tests_a_run_ran_on_the_copy_it_leaves_are_on_the_run(
+    outcome: CheckOutcome,
+) -> None:
+    log = Log()
+    events = [log.started(), log.run(), *_tested(log, "t1", outcome)]
+    saved = fold(_fold_all(events).fold, _copy_saved(log, "t1"))
+    tests = _run(saved).tests
+    assert tests is not None and tests.said is not None
+    assert tests.outcome == outcome
+    assert (tests.said.text, tests.said.source) == (
+        "Changed lines no test ran: notes/search.py 41-44.",
+        "harness",
+    )
+    assert RunChange(run=_run(saved)) in saved.changes
+
+
+def test_a_change_the_tests_do_not_allow_says_that_no_test_ran() -> None:
+    log = Log()
+    ran = _tested(log, "t1", "fail", started=False)
+    events = [log.started(), log.run(), *ran, _copy_saved(log, "t1")]
+    tests = _run(_fold_all(events)).tests
+    assert tests is not None and tests.said is not None
+    assert tests.said.text == (
+        "The change breaks a rule of the tests check, so no test ran."
+    )
+
+
+def test_tests_of_other_files_than_the_run_leaves_are_not_on_it() -> None:
+    log = Log()
+    events = [log.started(), log.run(), *_tested(log, "t1", "pass")]
+    # The run edits after its tests, or its last save could not be made.
+    for tree in ("t2", None):
+        saved = fold(_fold_all(events).fold, _copy_saved(log, tree))
+        assert (_run(saved).tests, saved.changes) == (None, ())
+    # Its newest tests count, and an edit after a save takes them away.
+    again = [*events, _copy_saved(log, "t1"), _copy_saved(log, "t2")]
+    assert _run(_fold_all(again)).tests is None
+
+
+def test_the_tests_of_an_earlier_run_are_not_the_next_ones() -> None:
+    log = Log()
+    first = [log.started(), log.run(), *_tested(log, "t1", "pass")]
+    then = [_copy_saved(log, "t1"), _end(log), log.run("run-2")]
+    saved = log.in_run(WORKSPACE_SAVED, {"tree": "t1"}, run_id="run-2")
+    folded = _fold_all([*first, *then, saved])
+    assert _run(folded).tests is None
 
 
 def test_the_end_ends_the_run_and_sends_the_session() -> None:
