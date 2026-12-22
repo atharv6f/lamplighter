@@ -155,7 +155,10 @@ def test_a_private_chat_says_so_and_uses_only_this_mac(tmp_path: Path) -> None:
         "research_web",
     }
     assert started(made.events()) == [True]
-    assert PRIVATE_LINE == ("This session is private: only models on this Mac read it.")
+    assert PRIVATE_LINE == (
+        "This session is private: only models on this Mac read it. Private does not"
+        " stop a web search or a page read."
+    )
 
 
 def test_a_private_session_stays_private_without_the_flag(tmp_path: Path) -> None:

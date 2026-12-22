@@ -16,8 +16,8 @@ from lamplighter.ports import (
 
 SEARCH_CHATS = "search_chats"
 MOST_QUERY_CHARS = 200
-# Each word past the first few costs one more read of the whole log when no
-# message holds them all.
+# Each word costs one more read of the whole log when few messages hold them
+# all.
 MOST_WORDS = 6
 MOST_PASSAGES = 8
 # One long chat about the thing would else fill the whole result.
@@ -113,7 +113,12 @@ class ChatSearch:
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
     ) -> ToolResult | Failure:
-        """Give the passages that hold every word, or else those that hold most."""
+        """Give the passages that hold every word, then those that hold most.
+
+        The second part matters even when the first is not empty: a reply that
+        says a thing was not found holds every word asked for, and the message
+        with the answer may lack one.
+        """
         del name, confirmed
         typed = arguments.get("words")
         words = _words_of(typed) if isinstance(typed, str) else ()
@@ -123,19 +128,19 @@ class ChatSearch:
         found = await self._sessions.texts(words, _LOOKED_AT)
         if isinstance(found, Failure):
             return found
-        kept = self._fitting(found)
-        head = f"Passages that hold: {' '.join(words)}"
-        if not kept and len(words) > 1:
+        whole = self._fitting(found)
+        kept = whole
+        if len(whole) < MOST_PASSAGES and len(words) > 1:
             some = await self._holding_some(words)
             if isinstance(some, Failure):
                 return some
-            kept = self._fitting(some)
-            head = f"No message holds all of: {' '.join(words)}. These hold some."
+            # The whole ones come first, so none of them loses its place.
+            kept = self._fitting([*whole, *(x for x in some if x not in whole)])
         if not kept:
             text = f"No past chat holds: {' '.join(words)}"
             return ToolResult(text, is_error=False, effect="none")
         passages = [_passage(n, each, words) for n, each in enumerate(kept, start=1)]
-        text = "\n\n".join([head, *passages])
+        text = "\n\n".join([_head(words, len(whole), len(kept)), *passages])
         return ToolResult(text, is_error=False, effect="none")
 
     async def _holding_some(self, words: Sequence[str]) -> list[FoundText] | Failure:
@@ -187,6 +192,15 @@ def _words_of(typed: str) -> tuple[str, ...]:
     # The marks a model puts around words, such as quotes, stand in no text.
     folded = (word.strip("\"'.,;:?!()") for word in typed.casefold().split())
     return tuple(dict.fromkeys(word for word in folded if word))
+
+
+def _head(words: Sequence[str], whole: int, given: int) -> str:
+    asked = " ".join(words)
+    if whole == 0:
+        return f"No message holds all of: {asked}. These hold some."
+    if whole == given:
+        return f"Passages that hold: {asked}"
+    return f"Passages that hold: {asked}. From number {whole + 1} on, only some of it."
 
 
 def _passage(number: int, found: FoundText, words: Sequence[str]) -> str:

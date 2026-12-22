@@ -119,6 +119,34 @@ def test_with_no_message_that_holds_all_those_that_hold_most_come_first() -> Non
     assert order == sorted(order)
 
 
+def test_one_that_holds_all_the_words_does_not_hide_those_that_hold_most() -> None:
+    saved = Saved(
+        [
+            message("The gate paint is Plum Dusk.", 1),
+            message("Rain today.", 2),
+            message("I found no shed or gate paint colour.", 3, source="model"),
+        ]
+    )
+    text = search(saved, "gate paint colour")
+    assert text.startswith(
+        "Passages that hold: gate paint colour. From number 2 on, only some of it.\n\n"
+        "1. You, 2026-11-03"
+    )
+    assert "\n2. The person, 2026-11-01" in text and "Plum Dusk" in text
+    assert "Rain" not in text and text.count("I found no") == 1
+
+
+def test_a_private_chat_that_holds_most_words_stays_out_too() -> None:
+    saved = Saved(
+        [
+            message("The gate paint is Plum Dusk.", 1, private=True),
+            message("I found no gate paint colour.", 2, source="model"),
+        ]
+    )
+    assert "Plum Dusk" not in search(saved, "gate paint colour")
+    assert "Plum Dusk" in search(saved, "gate paint colour", any_chat)
+
+
 def test_a_long_message_is_shown_around_the_first_word() -> None:
     text = search(Saved([message("a" * 2_000 + " tower " + "b" * 2_000)]), "tower")
     shown = text.splitlines()[-1].strip()
