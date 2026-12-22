@@ -123,6 +123,7 @@ def test_a_model_on_this_mac_shows_whether_it_answers(tmp_path: Path) -> None:
     assert local.up is True and local.down_since is None
     assert local.weights_hash == "0" * 64 and local.key_set is None
     assert frontier.key_set is False
+    assert (frontier.images, local.images) == (True, False)
     # The private route always stays on this Mac, so only the other counts.
     assert found.routes == {"private": ("local",), "default": ("frontier",)}
     assert found.choice == "paid_only"

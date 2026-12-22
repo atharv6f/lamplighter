@@ -32,8 +32,8 @@ public enum QuestionsStartNames {
 @MainActor @Observable public final class QuestionsCodeStart {
     /// What the owner typed.
     public var draft = ""
-    /// Whether the chat is private. A private coding chat cannot push, and
-    /// one that is not private cannot be made private later.
+    /// Whether the chat is private, so only a model on this Mac reads it. One
+    /// that is not private cannot be made private later.
     public var isPrivate = false
     /// The permission mode picked in the composer. Nil: the owner's default.
     public var mode: PermissionMode?

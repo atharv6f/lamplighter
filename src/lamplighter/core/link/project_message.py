@@ -4,6 +4,7 @@ A message that still waits in the inbox is built here too, with the id
 its `user_message` will have, so a client that holds it finds it again.
 """
 
+from collections.abc import Sequence
 from dataclasses import replace
 
 from lamplighter.core.link.marked_text import marked
@@ -14,8 +15,10 @@ from lamplighter.core.link.project_session import (
 )
 from lamplighter.core.link.session_fold import Folded, SessionFold
 from lamplighter.core.reply_footer import above_footer
+from lamplighter.core.user_message import images_of
 from lamplighter.ports import (
     Event,
+    ImagePart,
     Inbound,
     InboxEntry,
     inbound_event_id,
@@ -41,6 +44,10 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         return None
     if skill is not None and not isinstance(skill, str):
         return None
+    try:
+        images = images_of(event.payload)
+    except ValueError:
+        return None
     sent_from = session.began_on if channel is None else place_of_channel(channel)
     message = records.MessageItem(
         id=event.event_id,
@@ -51,6 +58,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         kept=False,
         taken_back=False,
         skill=skill,
+        images=_images(images),
     )
     changes: list[records.Change] = [
         records.ItemChange(session=session.id, item=message)
@@ -58,7 +66,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
     if session.first_words is None:
         received = event.payload.get("received_at")
         began = received if isinstance(received, str) else session.started_at
-        words = first_words(text, outside)
+        words = first_words(text, outside, images)
         session = replace(session, first_words=words, started_at=began)
         changes.append(records.SessionChange(session=session))
     return Folded(replace(fold, session=session), tuple(changes), True)
@@ -105,6 +113,23 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
     return Folded(fold, tuple(changes), True)
 
 
+def _images(
+    images: Sequence[ImagePart],
+) -> tuple[records.MessageImage, ...] | None:
+    shown = tuple(message_image(image) for image in images)
+    return shown or None
+
+
+def message_image(image: ImagePart) -> records.MessageImage:
+    """Give the record of an image, by which a client reads its file."""
+    return records.MessageImage(
+        blob=records.BlobRef(id=image.handle.sha256, bytes=image.handle.size),
+        media_type=image.handle.media_type,
+        width=image.width,
+        height=image.height,
+    )
+
+
 def is_waiting(entry: InboxEntry) -> bool:
     """Say whether an inbox row is a message that waits for a run.
 
@@ -133,5 +158,6 @@ def waiting_message(
         kept=False,
         taken_back=False,
         skill=row.skill,
+        images=_images(row.images),
     )
     return records.WaitingMessage(session=session, message=message)

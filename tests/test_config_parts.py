@@ -2,7 +2,12 @@
 
 from pathlib import Path
 
-from lamplighter.app.config_parts import models_on_this_mac, parts_between, skill_text
+from lamplighter.app.config_parts import (
+    models_on_this_mac,
+    part_line,
+    parts_between,
+    skill_text,
+)
 from lamplighter.core.link.levels_draft import INSTRUCTIONS, POLICY, SKILL
 from tests.config_kit import SKILL as SKILL_TEXT
 from tests.config_kit import changed, made_up_record, with_skill
@@ -41,6 +46,21 @@ def test_each_part_that_differs_is_given_with_its_value_and_its_text(
         SKILL_TEXT,
     )
     assert policy.difference().field == POLICY
+
+
+def test_each_part_is_said_in_your_words(tmp_path: Path) -> None:
+    old = made_up_record(tmp_path)
+    old = changed(old, "instructions", to="Made-up instructions.\n")
+    new = changed(old, "settings", "policy", "rules", to=[])
+    new = changed(new, "settings", "made_up_table", to={"made_up": 1})
+    new = changed(new, "instructions", to=None)
+    new = with_skill(new, "read-first", SKILL_TEXT)
+    assert [part_line(part) for part in parts_between(old, new)] == [
+        "Your instructions are removed.",
+        "The settings table made_up_table is new.",
+        "Your rules change.",
+        "The skill read-first is new.",
+    ]
 
 
 def test_before_any_version_every_part_of_the_new_one_is_new(tmp_path: Path) -> None:

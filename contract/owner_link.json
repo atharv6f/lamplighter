@@ -575,6 +575,7 @@
    "values": {
     "model_call": "A request to a paid model.",
     "page_read": "A web page read.",
+    "web_search": "A search of the web, by a search service.",
     "connector_call": "A call to an account through a connector.",
     "phone_message": "A message to the paired phone.",
     "heartbeat": "A ping to the outside heartbeat service. It carries no content.",
@@ -2079,6 +2080,36 @@
      "skill",
      "SkillName?",
      "The skill the owner picked for it."
+    ],
+    [
+     "images",
+     "[MessageImage]?",
+     "Its images, in order. Left out when it has none."
+    ]
+   ]
+  },
+  "MessageImage": {
+   "doc": "An image of a message, as the model is shown it: shrunk only when it was too large, and with nothing in the file but the picture.",
+   "fields": [
+    [
+     "blob",
+     "BlobRef",
+     "The image's file. `record.blob` reads it."
+    ],
+    [
+     "media_type",
+     "string",
+     "`image/png` or `image/jpeg`."
+    ],
+    [
+     "width",
+     "int",
+     "In pixels."
+    ],
+    [
+     "height",
+     "int",
+     "In pixels."
     ]
    ]
   },
@@ -4318,7 +4349,7 @@
    ]
   },
   "FixedRule": {
-   "doc": "One of the three rules nobody can switch off. They are in the code. No call changes them.",
+   "doc": "One of the two rules nobody can switch off. They are in the code. No call changes them.",
    "fields": [
     [
      "id",
@@ -4409,6 +4440,11 @@
      "key_set",
      "bool?",
      "For a paid model, whether its key is in the Keychain."
+    ],
+    [
+     "images",
+     "bool?",
+     "Whether it sees images."
     ]
    ]
   },
@@ -5200,6 +5236,13 @@
     "watch"
    ]
   },
+  "images": {
+   "doc": "Images in messages. Add one, then name it as you send.",
+   "after": [
+    "sessions",
+    "run_record"
+   ]
+  },
   "run_record": {
    "doc": "A run read in full: each step's call, decision and result, and each change before and after.",
    "after": [
@@ -5480,6 +5523,10 @@
    "kind": "too_large",
    "doc": "The request or its answer passes a limit given in `link.hello`. Ask for a smaller page.",
    "any_call": true
+  },
+  "bad_image": {
+   "kind": "invalid_input",
+   "doc": "The image cannot be opened: it is damaged, of a kind that is not taken, or too large. `message` says which."
   },
   "private_stays": {
    "kind": "denied",
@@ -6010,6 +6057,11 @@
      "skill",
      "SkillName?",
      "A skill the owner picked for this message."
+    ],
+    [
+     "images",
+     "[string]?",
+     "The ids of the images to send with it, in order, each as `image.add` gave it in `image.blob.id`."
     ]
    ],
    "result": [
@@ -6055,6 +6107,11 @@
      "skill",
      "SkillName?",
      "A skill the owner picked for this message."
+    ],
+    [
+     "images",
+     "[string]?",
+     "The ids of the images to send with it, in order, each as `image.add` gave it in `image.blob.id`."
     ]
    ],
    "result": [
@@ -6075,6 +6132,48 @@
     "local_model_down",
     "cap_reached",
     "session_gone"
+   ]
+  },
+  "image.add": {
+   "kind": "read",
+   "needs": "images",
+   "doc": "Add an image, in pieces small enough for one line each. The last piece opens it and makes the picture the model will see. Nothing else is changed: the image is part of a chat only once a message names it. An image not sent within an hour may have to be added again.",
+   "params": [
+    [
+     "upload",
+     "string",
+     "An id the client makes for this image, the same for each of its pieces."
+    ],
+    [
+     "size",
+     "int",
+     "The size of the whole file, in bytes."
+    ],
+    [
+     "offset",
+     "int",
+     "Where this piece starts, in bytes. The pieces are sent in order, and one at 0 starts the image over."
+    ],
+    [
+     "base64",
+     "string",
+     "The piece."
+    ]
+   ],
+   "result": [
+    [
+     "received",
+     "int",
+     "How many bytes of it are here now."
+    ],
+    [
+     "image",
+     "MessageImage?",
+     "The image, once every piece is here."
+    ]
+   ],
+   "reasons": [
+    "bad_image"
    ]
   },
   "session.stop": {
@@ -8021,7 +8120,7 @@
     [
      "private",
      "bool",
-     "Whether it is private. A private coding session cannot push, and one that is not private cannot be made private later."
+     "Whether it is private: only a model on this Mac reads it. One that is not private cannot be made private later."
     ],
     [
      "text",

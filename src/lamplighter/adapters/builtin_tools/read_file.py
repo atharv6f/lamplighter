@@ -1,7 +1,9 @@
-"""The read_file tool: numbered lines of a text file in the work folder."""
+"""The read_file tool: numbered lines of a text file or a PDF in the work folder."""
 
+import asyncio
 import os
 
+from lamplighter.adapters.builtin_tools.pdf_text import pdf_text
 from lamplighter.adapters.builtin_tools.work_paths import (
     MOST_BYTES,
     Refused,
@@ -10,19 +12,22 @@ from lamplighter.adapters.builtin_tools.work_paths import (
     path_parts,
     read_up_to,
 )
-from lamplighter.ports import JsonObject, ToolResult, ToolSpec
+from lamplighter.ports import Failure, JsonObject, ToolResult, ToolSpec
 
 MOST_LINES = 2_000
 MOST_LINE_CHARS = 2_000
+MOST_PDF_CHARS = MOST_BYTES
 # Room left under the cap for the last line, so the result is never cut.
 _ROOM = 500
 # Where a zero byte says a file is not text.
 _TEXT_TEST_BYTES = 8_192
+_PDF_START = b"%PDF-"
+_PDF_SECONDS = 30
 
 SPEC = ToolSpec(
     name="read_file",
     description=(
-        "Read a text file in the work folder. Gives its lines with their"
+        "Read a text file or a PDF in the work folder. Gives its lines with their"
         " numbers, and a last line that says which lines these are and how"
         " to read on. A path is relative to the work folder. Use offset to"
         f" start at a later line and limit to give fewer lines. Gives at most"
@@ -41,10 +46,10 @@ SPEC = ToolSpec(
 )
 
 
-def read_file(work: WorkFolder, arguments: JsonObject, cap: int) -> ToolResult:
+async def read_file(work: WorkFolder, arguments: JsonObject, cap: int) -> ToolResult:
     """Give the lines the arguments ask for, or an error result.
 
-    `cap` is the tool's output cap. It blocks, so it runs in a worker thread.
+    `cap` is the tool's output cap. A PDF's lines are those of its text.
     """
     path, offset, limit = (
         arguments.get("path"),
@@ -62,6 +67,25 @@ def read_file(work: WorkFolder, arguments: JsonObject, cap: int) -> ToolResult:
             "read_file needs a path, an offset from 1 and a limit from 1"
             f" to {MOST_LINES}."
         )
+    data = await asyncio.to_thread(_bytes_of, work, path)
+    if isinstance(data, ToolResult):
+        return data
+    if data.startswith(_PDF_START):
+        read = await pdf_text(data, MOST_PDF_CHARS, _PDF_SECONDS)
+        if isinstance(read, Failure):
+            return _error(f"{path}: {read.message}")
+        if not read.text:
+            return _error(f"{path} holds no text. Its pages may be pictures.")
+        cut = f"\n[The text after {MOST_PDF_CHARS} characters is left out.]"
+        data = (read.text + (cut if read.cut else "")).encode()
+    elif b"\0" in data[:_TEXT_TEST_BYTES]:
+        return _error(f"{path} is not a text file. read_file reads text and PDFs.")
+    if not data:
+        return ToolResult(f"{path} is empty.", False, "none")
+    return _lines(path, data, offset, limit, cap)
+
+
+def _bytes_of(work: WorkFolder, path: str) -> bytes | ToolResult:
     parts = path_parts(path, work.root)
     if isinstance(parts, Refused):
         return _error(parts.text)
@@ -78,11 +102,7 @@ def read_file(work: WorkFolder, arguments: JsonObject, cap: int) -> ToolResult:
             f" {MOST_BYTES} bytes. Search it with search_files, or read part of it"
             " with a command."
         )
-    if b"\0" in data[:_TEXT_TEST_BYTES]:
-        return _error(f"{path} is not a text file. read_file reads text only.")
-    if not data:
-        return ToolResult(f"{path} is empty.", False, "none")
-    return _lines(path, data, offset, limit, cap)
+    return data
 
 
 def _lines(path: str, data: bytes, offset: int, limit: int, cap: int) -> ToolResult:

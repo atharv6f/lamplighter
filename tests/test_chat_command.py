@@ -26,6 +26,7 @@ import pytest
 
 from lamplighter.adapters import (
     FakeSecrets,
+    FakeWebSearch,
     ScriptedReply,
     ScriptedTool,
     ScriptedTools,
@@ -201,7 +202,6 @@ def parts_for(
         config,
         place_of(config),
         same_models(model_set(config, ModelByRequest(choose))),
-        same_tooling(undoing_tooling_for(config, StubTools(SystemClock()), answer)),
         same_tooling(undoing_tooling_for(config, StubTools(SystemClock()), answer)),
         sink or InMemoryTraceSink(),
         cursor or InMemoryTraceCursor(),
@@ -520,7 +520,7 @@ def test_a_wall_that_is_down_is_said_and_the_chat_starts(tmp_path: Path) -> None
     assert line in screen.splitlines()
     assert line == (
         "The sandbox is not available: The wall needs macOS. Commands and"
-        " searches will fail. File tools and web_fetch still work."
+        " searches will fail. File tools and web tools still work."
     )
     assert screen.index(line) < screen.index("Answer 1.")
 
@@ -910,7 +910,7 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
         config.policy,
         config.memory,
         config.sub_runs,
-        ("explore", "read_pages"),
+        ("explore", "research_web", "read_pages"),
         cast(JsonObject, to_plain(config.browser)),
         (),
         (),
@@ -939,13 +939,13 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
     assert without_browser.config_id != spec.config_id
 
 
-def test_a_run_is_offered_an_explorer_unless_no_sub_run_may_start(
+def test_a_run_is_offered_each_kind_of_helper_unless_no_sub_run_may_start(
     tmp_path: Path,
 ) -> None:
     config = config_in(tmp_path)
     tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
     spec = run_spec(config, tooling, REVISION, private=False)
-    assert spec.sub_runs == ("explore", "read_pages")
+    assert spec.sub_runs == ("explore", "research_web", "read_pages")
     assert spec.max_sub_runs == 4
     assert spec.sub_run_output_cap == config.tools.output_cap_chars
     none = dataclasses.replace(config, sub_runs=SubRunSettings(max_per_run=0))
@@ -969,7 +969,7 @@ def test_the_run_spec_holds_the_models_and_the_routes_of_the_settings(
     assert (scripted.name, scripted.profile.model) == ("frontier", "made-up-1")
 
 
-def test_main_builds_the_eight_built_in_tools_behind_the_wall(tmp_path: Path) -> None:
+def test_main_builds_the_nine_built_in_tools_behind_the_wall(tmp_path: Path) -> None:
     config = config_in(tmp_path)
     Path(config.tools.work_dir).mkdir()
     built = builtin_tooling(
@@ -984,6 +984,7 @@ def test_main_builds_the_eight_built_in_tools_behind_the_wall(tmp_path: Path) ->
         "search_files",
         "shell",
         "web_fetch",
+        "web_search",
         "write_file",
     ]
     assert built.executor.wall()["adapter"] == "seatbelt"
@@ -1004,7 +1005,7 @@ def test_the_built_in_tools_reach_the_web_only_through_the_access_given(
     def transport() -> httpx.AsyncBaseTransport:
         raise AssertionError("no fetch gets past the lookup")
 
-    web = WebAccess(resolve=resolve, transport=transport)
+    web = WebAccess(resolve=resolve, transport=transport, search=FakeWebSearch())
     built = builtin_tooling(
         config, SystemClock(), web, SharedWorkFolder(config.tools.work_dir)
     )(InMemoryBlobStore(10))
@@ -1025,13 +1026,12 @@ def test_the_chat_starts_on_the_real_tools_before_their_folders_exist(
     config = config_in(tmp_path)
     screen, errors, keyboard = Screen(), io.StringIO(), typed(b"Hello.\n")
     make_active(config)
-    # One handle for both sets, as `main` shares it, closed as the chat ends.
+    # Closed as the chat ends.
     work = SharedWorkFolder(config.tools.work_dir)
     parts = chat_parts(
         config,
         place_of(config),
         same_models(model_set(config, ModelByRequest(answers))),
-        same_tooling(builtin_tooling(config, SystemClock(), closed_web(), work)),
         same_tooling(builtin_tooling(config, SystemClock(), closed_web(), work)),
         InMemoryTraceSink(),
         InMemoryTraceCursor(),
@@ -1078,7 +1078,6 @@ def test_a_tool_whose_schema_the_check_cannot_read_stops_the_start(
             config,
             place_of(config),
             same_models(model_set(config, ModelByRequest(answers))),
-            same_tooling(tooling_for(config, tools)),
             same_tooling(tooling_for(config, tools)),
             InMemoryTraceSink(),
             InMemoryTraceCursor(),

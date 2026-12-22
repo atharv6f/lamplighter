@@ -23,10 +23,13 @@ from lamplighter.ports import (
     Sender,
     inbound_event_id,
     out_id_for,
+    to_plain,
 )
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_records import (
+    BlobRef,
     ItemChange,
+    MessageImage,
     MessageItem,
     ReplyItem,
     RunChange,
@@ -34,6 +37,7 @@ from lamplighter.ports.owner_records import (
     SessionChange,
 )
 from tests.link.made_events import SESSION, Log, at
+from tests.store_samples import PHOTO
 
 
 def _started(log: Log, channel: str = "telegram") -> SessionFold:
@@ -78,6 +82,16 @@ def test_a_message_makes_its_item_with_its_events_id() -> None:
     assert (message.kept, message.taken_back) == (False, False)
 
 
+def test_a_message_shows_its_images_by_the_files_they_are_kept_in() -> None:
+    log = Log()
+    folded = fold(_started(log), _said(log, images=[to_plain(PHOTO)]))
+    kept = BlobRef(id=PHOTO.handle.sha256, bytes=PHOTO.handle.size)
+    assert _item(folded, MessageItem).images == (
+        MessageImage(blob=kept, media_type="image/jpeg", width=1_120, height=840),
+    )
+    assert _item(fold(_started(Log()), _said(log)), MessageItem).images is None
+
+
 def test_a_forwarded_message_is_marked_outside() -> None:
     log = Log()
     folded = fold(_started(log), log.message("Forwarded words", outside=True))
@@ -106,7 +120,7 @@ def test_the_first_message_gives_the_session_its_first_words_and_start() -> None
     first = _said(log, received_at=at(0))
     folded = fold(_started(log), first)
     session = _session(folded)
-    assert session.first_words == first_words("Find the made-up invoice", False)
+    assert session.first_words == first_words("Find the made-up invoice", False, ())
     assert session.started_at == at(0)
     assert SessionChange(session=session) in folded.changes
     later = fold(folded.fold, log.message("Another made-up ask"))
@@ -122,6 +136,15 @@ def test_a_message_that_does_not_fit_is_not_placed(more: dict[str, JsonValue]) -
     log = Log()
     state = _started(log)
     assert fold(state, _said(log, **more)) == Folded(state, (), False)
+
+
+def test_a_message_whose_images_do_not_fit_is_not_shown() -> None:
+    log = Log()
+    folded = fold(_started(log), _said(log, images="no"))
+    assert not any(
+        isinstance(change, ItemChange) and isinstance(change.item, MessageItem)
+        for change in folded.changes
+    )
 
 
 def _ready(log: Log, kind: str = "reply", held: bool = False) -> Event:

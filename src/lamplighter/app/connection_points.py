@@ -24,6 +24,7 @@ from lamplighter.ports import (
     ExperimentLedger,
     FolderStore,
     IdSource,
+    ImagePreparer,
     Inbox,
     JobLedger,
     KeyCheck,
@@ -45,6 +46,7 @@ from lamplighter.ports import (
     TraceSink,
     Undoer,
     WallProcesses,
+    WebSearch,
     Workspace,
 )
 
@@ -93,6 +95,7 @@ POINTS: tuple[Point, ...] = (
     Point(ExperimentLedger, ("FileLedger",), ("test_experiment_ledger.py",)),
     Point(FolderStore, ("SqliteFolderStore",), ("test_folder_store.py",)),
     Point(IdSource, ("SystemIds",), ("test_id_source.py",)),
+    Point(ImagePreparer, ("PillowImagePreparer",), ("test_image_preparer.py",)),
     Point(Inbox, ("SqliteInbox",), ("test_inbox.py",)),
     Point(JobLedger, ("SqliteJobLedger",), ("test_job_ledger.py",)),
     Point(KeyCheck, ("AnthropicKeyCheck", "ResponsesKeyCheck"), ("test_key_check.py",)),
@@ -122,6 +125,7 @@ POINTS: tuple[Point, ...] = (
     Point(TraceSink, ("PhoenixSink",), ("test_trace_sink.py",)),
     Point(Undoer, ("BuiltinUndoer",), ("test_undoer.py",)),
     Point(WallProcesses, ("SeatbeltWallProcesses",), ("test_wall_processes.py",)),
+    Point(WebSearch, ("ParallelSearch", "KeenableSearch"), ("test_web_search.py",)),
     Point(Workspace, ("GitWorkspace",), ("test_workspace.py",)),
 )
 

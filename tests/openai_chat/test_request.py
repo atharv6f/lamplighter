@@ -35,7 +35,7 @@ SMALL = ModelRequest(
 
 
 def body(request: ModelRequest) -> Any:
-    return json.loads(render_request("made-up-local", request))
+    return json.loads(render_request("made-up-local", request, {}))
 
 
 def with_parts(*parts: Any) -> ModelRequest:
@@ -53,7 +53,7 @@ def test_a_small_request_becomes_exactly_these_bytes() -> None:
         '"stream":true,'
         '"stream_options":{"include_usage":true}}'
     )
-    assert render_request("made-up-local", SMALL) == expected.encode("utf-8")
+    assert render_request("made-up-local", SMALL, {}) == expected.encode("utf-8")
 
 
 def test_a_request_that_allows_no_reasoning_turns_thinking_off_in_the_template() -> (
@@ -154,7 +154,7 @@ def test_cache_hints_are_not_sent() -> None:
         "llama_cpp", httpx.Response(200, content=chunk({}, "stop") + DONE)
     )
     collect(client_for(serve, "llama_cpp"), hinted)
-    assert server.requests[0].content == render_request("made-up-local", SMALL)
+    assert server.requests[0].content == render_request("made-up-local", SMALL, {})
 
 
 def test_a_session_with_a_call_cut_for_length_goes_on() -> None:
@@ -181,7 +181,7 @@ def test_a_session_with_a_call_cut_for_length_goes_on() -> None:
 def test_the_made_up_llama_server_refuses_arguments_that_are_not_json() -> None:
     # The test above means something only if the made-up server refuses as
     # the real one does.
-    sent = json.loads(render_request("made-up-local", SMALL))
+    sent = json.loads(render_request("made-up-local", SMALL, {}))
     sent["messages"].append(
         {
             "role": "assistant",

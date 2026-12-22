@@ -1,6 +1,7 @@
 """Code that talks to the outside world. Each adapter implements one port."""
 
 from lamplighter.adapters.admin_key_folder import ADMIN_KEY_FOLDER, AdminKeyFolder
+from lamplighter.adapters.chat_search import ChatSearch, any_chat, not_private
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.drive import flush_folder, replace_flushed, write_flushed
 from lamplighter.adapters.ecdsa_proofs import EcdsaProofs
@@ -8,11 +9,13 @@ from lamplighter.adapters.fake_broker import FakeBroker
 from lamplighter.adapters.fake_check import FakeCheck, HeldCheck
 from lamplighter.adapters.fake_compensator import FakeCompensator
 from lamplighter.adapters.fake_executor import FakeExecutor
+from lamplighter.adapters.fake_images import FakeImagePreparer
 from lamplighter.adapters.fake_key_check import FakeKeyCheck
 from lamplighter.adapters.fake_proofs import FakeProofs, made_up_signature
 from lamplighter.adapters.fake_screen import AIMED_MARKER, FakeScreen
 from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.fake_wall_processes import FakeWallProcesses
+from lamplighter.adapters.fake_web_search import FakeWebSearch
 from lamplighter.adapters.file_blob_store import BlobTotals, FileBlobStore
 from lamplighter.adapters.file_config_store import FileConfigStore
 from lamplighter.adapters.file_ledger import FileLedger
@@ -38,6 +41,7 @@ from lamplighter.adapters.scripted_tools import (
     ScriptedTools,
     ToolCallNote,
 )
+from lamplighter.adapters.search_in_turn import SearchInTurn
 from lamplighter.adapters.store_key_folder import STORE_KEY_FOLDER, StoreKeyFolder
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.adapters.system_ids import SystemIds
@@ -53,12 +57,15 @@ from lamplighter.adapters.toml_tables import (
 )
 
 __all__ = [
+    "any_chat",
+    "not_private",
     "AIMED_MARKER",
     "flush_folder",
     "replace_flushed",
     "write_flushed",
     "shown",
     "JobProposals",
+    "ChatSearch",
     "CountingIds",
     "ADMIN_KEY_FOLDER",
     "AdminKeyFolder",
@@ -69,6 +76,7 @@ __all__ = [
     "StoreKeyFolder",
     "FakeCheck",
     "FakeExecutor",
+    "FakeImagePreparer",
     "FileConfigStore",
     "HeldCheck",
     "FileLedger",
@@ -79,6 +87,8 @@ __all__ = [
     "ScriptedTool",
     "ScriptedTools",
     "FakeScreen",
+    "FakeWebSearch",
+    "SearchInTurn",
     "FakeBroker",
     "FakeCompensator",
     "FakeProofs",
