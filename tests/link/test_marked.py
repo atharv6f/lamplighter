@@ -1,9 +1,11 @@
 """Text marked for the owner link: each character the contract's rule names is shown."""
 
+import unicodedata
+
 import pytest
 
 from lamplighter.core.link import marked_longer, marked_up_to_limit
-from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.marked_text import _is_unseen, marked  # pyright: ignore[reportPrivateUsage]
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import TEXT_CHARS
 from lamplighter.ports.owner_records import BlobRef
@@ -81,3 +83,27 @@ def test_a_growing_text_marked_piece_by_piece_is_marked_as_if_whole() -> None:
 def test_a_text_that_does_not_begin_with_the_last_is_marked_afresh() -> None:
     held = marked_longer(marked("Made up\tfirst.", "model"), "Other\ttext.")
     assert held == marked("Other\ttext.", "model")
+
+
+def test_each_character_is_judged_once_however_often_it_comes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A store's first reading marks every text of every session, and the
+    # rule took about a microsecond for each character of them.
+    looked_up: list[str] = []
+    real = unicodedata.category
+
+    def counted(character: str) -> str:
+        looked_up.append(character)
+        return real(character)
+
+    _is_unseen.cache_clear()  # pyright: ignore[reportPrivateUsage]
+    monkeypatch.setattr(unicodedata, "category", counted)
+    text = "made-up words\t" * 50
+    found = marked(text, "you")
+    marked(text, "harness")
+    _is_unseen.cache_clear()  # pyright: ignore[reportPrivateUsage]
+    assert len(found.unseen) == 50
+    # White space, the tab and the plain space, is judged before its
+    # category is asked.
+    assert sorted(looked_up) == sorted(set("made-upwords"))
