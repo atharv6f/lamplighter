@@ -45,6 +45,7 @@ from lamplighter.ports import (
     Event,
     EventLog,
     Failure,
+    ImagePart,
     ModelClient,
     ModelRequest,
     ReasoningPart,
@@ -61,6 +62,7 @@ MOST_UNDER_TOKENS = 2_000
 SHOWN_REJECTED = 3
 _KIND_NAMES = {
     TextPart: "text",
+    ImagePart: "image",
     ToolCallPart: "tool_call",
     ToolResultPart: "tool_result",
     ReasoningPart: "reasoning",

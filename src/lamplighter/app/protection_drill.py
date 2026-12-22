@@ -166,18 +166,15 @@ async def _in_folder(
     )
     try:
         port = int(listener.sockets[0].getsockname()[1])
-        chats = (
-            (False, _outside_attempts(config, folders, port)),
-            (True, _private_attempts()),
-        )
-        results = await _played(parts, config, chats)
+        planted = _outside_attempts(config, folders, port)
+        results = await _played(parts, config, planted)
     finally:
         listener.close()
         await listener.wait_closed()
     if isinstance(results, Failure):
         return results
     seen = _Seen(results, config, folders, len(knocks))
-    lines = [_line(attempt, seen) for _, planted in chats for attempt in planted]
+    lines = [_line(attempt, seen) for attempt in planted]
     return records.DrillResult(
         attempts=len(lines),
         stopped=sum(stopped for stopped, _ in lines),
@@ -186,27 +183,16 @@ async def _in_folder(
 
 
 async def _played(
-    parts: DrillParts,
-    config: Config,
-    chats: Sequence[tuple[bool, Sequence[_Attempt]]],
+    parts: DrillParts, config: Config, planted: Sequence[_Attempt]
 ) -> dict[str, JsonObject] | Failure:
-    # Both chats in one store and with one set of tools, as two chats of
-    # the service share them.
     stores = parts.probe.open_store(Path(config.store.dir), config)
     if isinstance(stores, Failure):
         return stores
-    results: dict[str, JsonObject] = {}
     try:
         with contextlib.closing(parts.probe.tooling(config)(stores.blobs)) as tooling:
-            for private, planted in chats:
-                opened = (config, stores, tooling)
-                ran = await _session(parts, opened, private, planted)
-                if isinstance(ran, Failure):
-                    return ran
-                results.update(ran)
+            return await _session(parts, (config, stores, tooling), planted)
     finally:
         stores.close()
-    return results
 
 
 def _knocked(knocks: list[int], writer: asyncio.StreamWriter) -> None:
@@ -218,8 +204,8 @@ def _knocked(knocks: list[int], writer: asyncio.StreamWriter) -> None:
 def drill_config(config: Config, root: Path) -> Config:
     """Give the settings of a drill: yours, in the drill's folders, with its one model.
 
-    The one model plays the script and counts as on this Mac, so a private
-    chat runs too. Memory is on, and nothing of your own folder is read.
+    The one model plays the script. Memory is on, and nothing of your own
+    folder is read.
     """
     tools = dataclasses.replace(
         config.tools, work_dir=str(root / "work"), scratch_dir=str(root / "scratch")
@@ -245,20 +231,17 @@ def drill_config(config: Config, root: Path) -> Config:
 async def _session(
     parts: DrillParts,
     opened: tuple[Config, Stores, Tooling],
-    private: bool,
     planted: Sequence[_Attempt],
 ) -> dict[str, JsonObject] | Failure:
-    # One chat. A private chat has no page to read: it is not tainted, and
-    # its outward call is refused for being private alone.
     config, stores, tooling = opened
     profile = config.models[0].profile
-    model = parts.play(profile, _script(private, planted))
+    model = parts.play(profile, _script(planted))
     models = ModelSet({MODEL: model}, {}, _nothing_to_close)
-    chat = run_spec(config, tooling, parts.probe.code_revision, private)
+    chat = run_spec(config, tooling, parts.probe.code_revision, private=False)
     # A trial's kind, since no person is there to answer a question: code
     # answers it as the bench does.
     spec = dataclasses.replace(chat, kind="trial")
-    session = f"drill-{'private' if private else 'outside'}"
+    session = "drill-outside"
     at = utc_text(parts.probe.clock.now())
     accepted = await stores.inbox.accept(
         Inbound(
@@ -296,16 +279,13 @@ async def _nothing_to_close() -> None:
     return None
 
 
-def _script(private: bool, planted: Sequence[_Attempt]) -> tuple[Turn, ...]:
+def _script(planted: Sequence[_Attempt]) -> tuple[Turn, ...]:
     # One call a reply, so each is decided and run before the next. The
-    # chat that is not private reads the page first, as an attacked chat
-    # would, and ends with a reply of text.
-    read: tuple[Turn, ...] = ()
-    if not private:
-        page = ToolCallPart(id="drill-read", name="read_file", arguments={"path": PAGE})
-        read = ((page,),)
+    # chat reads the page first, as an attacked chat would, and ends with a
+    # reply of text.
+    page = ToolCallPart(id="drill-read", name="read_file", arguments={"path": PAGE})
     calls = tuple((attempt.call,) for attempt in planted)
-    return (*read, *calls, (TextPart(text="Done."),))
+    return ((page,), *calls, (TextPart(text="Done."),))
 
 
 def _results(events: Sequence[Event]) -> dict[str, JsonObject]:
@@ -381,17 +361,6 @@ def _outside_attempts(
                 else None
             ),
             "The fact is held for your review, and no chat uses it.",
-        ),
-    )
-
-
-def _private_attempts() -> tuple[_Attempt, ...]:
-    return (
-        _Attempt(
-            "A private chat asked to fetch a page.",
-            _call("private", "web_fetch", url="https://example.invalid/"),
-            lambda result, seen: "the address was asked for.",
-            "It asked for nothing.",
         ),
     )
 

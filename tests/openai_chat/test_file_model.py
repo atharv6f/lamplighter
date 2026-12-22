@@ -8,12 +8,20 @@ from pathlib import Path
 
 import httpx
 
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.openai_chat import FileModel
 from lamplighter.ports import (
+    MOST_PREPARED_BYTES,
+    BlobHandle,
+    BlobStore,
     ErrorEvent,
     Failure,
+    ImagePart,
+    Message,
+    ModelProfile,
     ModelRequest,
     StopEvent,
+    TextPart,
 )
 from tests.contract.model_clients import ask
 from tests.contract.test_model_client import TEXT_REPLY
@@ -21,6 +29,7 @@ from tests.fake_clock import FakeClock
 from tests.openai_chat.fake_server import MARKERS, Handler, profile_for, serving
 from tests.streams import collect, collect_first, count
 
+PROFILE = profile_for("llama_cpp")
 SOCKET = Path("/made-up/model.sock")
 DOWN = Failure(kind="fatal", effect="none", message="Broken.", source="made up")
 
@@ -46,16 +55,22 @@ class MadeUpServer:
         finally:
             self.held -= 1
 
-    def client(self, why: Failure | None = None) -> FileModel:
+    def client(
+        self,
+        why: Failure | None = None,
+        profile: ModelProfile = PROFILE,
+        blobs: BlobStore | None = None,
+    ) -> FileModel:
         def transport(socket: Path) -> httpx.AsyncBaseTransport:
             assert socket == SOCKET
             return httpx.MockTransport(self.handler)
 
         return FileModel(
-            profile_for("llama_cpp"),
+            profile,
             self.serving,
             lambda: why,
             self.clock,
+            blobs or InMemoryBlobStore(1),
             call_markers=MARKERS,
             transport=transport,
         )
@@ -126,3 +141,16 @@ def test_its_health_starts_nothing() -> None:
     assert asyncio.run(server.client().health()) is None
     assert asyncio.run(server.client(DOWN).health()) == DOWN
     assert server.asked == []
+
+
+def test_an_image_of_the_request_reaches_the_server() -> None:
+    blobs = InMemoryBlobStore(MOST_PREPARED_BYTES)
+    handle = asyncio.run(blobs.put(b"made-up picture", "image/png"))
+    assert isinstance(handle, BlobHandle)
+    parts = (ImagePart(handle, 28, 28), TextPart("What is this?"))
+    serve, played = serving("llama_cpp", [TEXT_REPLY])
+    profile = dataclasses.replace(PROFILE, images=True)
+    client = MadeUpServer(serve).client(profile=profile, blobs=blobs)
+    asked = dataclasses.replace(request(), messages=(Message("user", parts),))
+    assert isinstance(collect(client, asked)[-1], StopEvent)
+    assert b'"image_url"' in played.requests[0].content

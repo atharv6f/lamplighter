@@ -6,8 +6,14 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 import httpx
 
 from lamplighter.adapters.anthropic import AnthropicModel
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.core import Held
-from lamplighter.ports import ModelProfile, Secret
+from lamplighter.ports import (
+    MOST_PREPARED_BYTES,
+    BlobStore,
+    ModelProfile,
+    Secret,
+)
 from tests.anthropic.wire_text import MODEL
 from tests.fake_clock import FakeClock
 
@@ -63,12 +69,19 @@ class FakeServer:
 
 
 def client_for(
-    server: Handler, clock: FakeClock | None = None, profile: ModelProfile = PROFILE
+    server: Handler,
+    clock: FakeClock | None = None,
+    profile: ModelProfile = PROFILE,
+    blobs: BlobStore | None = None,
 ) -> AnthropicModel:
     """Give an Anthropic client whose calls all go to the made-up server."""
     http = httpx.AsyncClient(transport=httpx.MockTransport(server))
     return AnthropicModel(
-        profile, Held(Secret("anthropic", KEY)).get, http, clock or FakeClock()
+        profile,
+        Held(Secret("anthropic", KEY)).get,
+        http,
+        clock or FakeClock(),
+        blobs or InMemoryBlobStore(MOST_PREPARED_BYTES),
     )
 
 

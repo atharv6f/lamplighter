@@ -83,16 +83,19 @@ MODEL_FILE = "model_file"
 # What a call looks like in the markup of the models people run most, for a
 # model whose own markup nobody wrote down.
 KNOWN_CALL_MARKERS = ("<tool_call>", "<function=", "<|tool_call", "[TOOL_CALLS]")
-# Fields an entry may leave out. Each is read as None when it is left out.
+# Fields an entry may leave out.
 _OPTIONAL: dict[Adapter, frozenset[str]] = {
-    "anthropic": frozenset(),
-    "openai": frozenset(),
-    "google": frozenset(),
-    "openrouter": frozenset(),
-    "chatgpt": frozenset(),
-    "ollama": frozenset(),
-    "openai_chat": frozenset({"thinking_cap"}),
+    "anthropic": frozenset({"images"}),
+    "openai": frozenset({"images"}),
+    "google": frozenset({"images"}),
+    "openrouter": frozenset({"images"}),
+    "chatgpt": frozenset({"images"}),
+    "ollama": frozenset({"images"}),
+    "openai_chat": frozenset({"thinking_cap", "images"}),
 }
+# Where every model sees images. The others offer some that do and some that do
+# not, so there an entry has to say so.
+_ALL_SEE = frozenset({"anthropic", "openai"})
 # The fields of a local model that say where its server or its file is on
 # this Mac, not how the model behaves. A stored config leaves them out.
 PLACE = frozenset({"base_url", "server_dir", MODEL_FILE})
@@ -523,11 +526,11 @@ def _fields_of(
 ) -> tuple[frozenset[str], frozenset[str]]:
     """Give the fields the entry needs, and those it may have."""
     if adapter == "openai_chat" and APP in fields:
-        return _COMMON | {APP}, frozenset()
+        return _COMMON | {APP}, frozenset({"images"})
     for known, only in _ONLY_FOR.items():
         if adapter == known:
             return _COMMON | only, _OPTIONAL[known]
-    return _COMMON | {API}, frozenset({"prices"})
+    return _COMMON | {API}, frozenset({"prices", "images"})
 
 
 def _table(where: str, table: object) -> dict[str, Any]:
@@ -579,7 +582,15 @@ def _profile(where: str, adapter: str, fields: Mapping[str, Any]) -> ModelProfil
             f"{where}.concurrent_requests", fields["concurrent_requests"], 1, None
         ),
         stays_on_mac=adapter_stays_on_mac(adapter),
+        images=_flag(
+            f"{where}.images", fields.get("images", sees_unless_said(adapter))
+        ),
     )
+
+
+def sees_unless_said(adapter: str) -> bool:
+    """Say whether a model sees images when its entry leaves that out."""
+    return adapter in _ALL_SEE
 
 
 def _prices(where: str, value: object) -> Prices:

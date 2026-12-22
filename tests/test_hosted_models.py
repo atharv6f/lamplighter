@@ -12,6 +12,7 @@ import lamplighter.app.main as main_module
 from lamplighter.adapters import FakeSecrets
 from lamplighter.adapters.openai_chat import GOOGLE
 from lamplighter.app.accounts import Account
+from lamplighter.app.config import load_config
 from lamplighter.app.main import guarded_keys, hosted_clients, key_checks
 from lamplighter.app.model_keys import ModelKeys, held_keys
 from lamplighter.app.model_settings import PROVIDERS
@@ -25,6 +26,7 @@ from lamplighter.ports import (
 )
 from tests.fake_clock import FakeClock
 from tests.openai_chat.hosted_server import profile_for
+from tests.service_kit import SETTINGS
 
 OWN = Account(
     "at_models_example_com", "models.example.com", "https://models.example.com/v1"
@@ -81,7 +83,9 @@ def signed_in() -> ModelKeys:
 
 def built(name: str, keys: ModelKeys) -> ModelClient:
     profile = dataclasses.replace(profile_for(GOOGLE), adapter=name)
-    return hosted_clients(FakeClock()).client(profile, keys)
+    return hosted_clients(FakeClock(), load_config(SETTINGS).store).client(
+        profile, keys
+    )
 
 
 def asked(client: ModelClient) -> ErrorEvent:

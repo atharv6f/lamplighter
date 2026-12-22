@@ -321,6 +321,7 @@ def _model(entry: ModelEntry, has_key: bool | None, labels: Mapping[str, str]) -
         priced=entry.prices is not None,
         weights_hash=None if local is None else local.weights_sha256,
         key_set=None if on_this_mac(entry) else has_key,
+        images=entry.profile.images,
     )
 
 
@@ -343,6 +344,7 @@ def _live(
         down_since=down.get(model.name),
         weights_hash=model.weights_hash,
         key_set=model.key_set,
+        images=model.images,
     )
 
 

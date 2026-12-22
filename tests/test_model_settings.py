@@ -110,6 +110,7 @@ def test_settings_with_no_routes_are_refused(tmp_path: Path) -> None:
         ("window = 200_000\n", "window = 2_000\n", r"max_output must be below"),
         ("max_output = 2_000\n", "max_output = 0\n", r"models\[0\]\.max_output"),
         ("tool_calls = true\n", 'tool_calls = "yes"\n', r"models\[0\]\.tool_calls"),
+        ("cache_hints = 4\n", 'cache_hints = 4\nimages = "yes"\n', r"\.images"),
         ("cache_hints = 4\n", "cache_hints = 5\n", r"models\[0\]\.cache_hints"),
         ("cache_hints = 4\n", "cache_hints = -1\n", r"models\[0\]\.cache_hints"),
         (

@@ -1,6 +1,7 @@
 """How a model of LM Studio's is loaded with its window, called and checked."""
 
 import asyncio
+import base64
 import dataclasses
 import json
 from collections.abc import Callable, Sequence
@@ -9,8 +10,21 @@ from typing import Any
 import httpx
 import pytest
 
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.openai_chat import LmStudioModel
-from lamplighter.ports import ErrorEvent, Failure, ModelProfile, StopEvent, TextEvent
+from lamplighter.ports import (
+    MOST_PREPARED_BYTES,
+    BlobHandle,
+    BlobStore,
+    ErrorEvent,
+    Failure,
+    ImagePart,
+    Message,
+    ModelProfile,
+    StopEvent,
+    TextEvent,
+    TextPart,
+)
 from tests.contract.model_clients import ask
 from tests.fake_clock import FakeClock
 from tests.openai_chat.fake_server import MARKERS
@@ -40,6 +54,7 @@ class MadeUpLmStudio:
         self.copies = copies
         self.keys = keys
         self.calls: list[str] = []
+        self.asked: dict[str, Any] = {}
         self.answers: dict[str, httpx.Response] = {}
 
     async def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -60,6 +75,7 @@ class MadeUpLmStudio:
             return httpx.Response(200, json={"instance_id": body["instance_id"]})
         assert path == "/v1/chat/completions"
         assert body["model"] == MODEL
+        self.asked = body
         return httpx.Response(200, content=REPLY)
 
     def _listed(self) -> list[dict[str, Any]]:
@@ -76,12 +92,15 @@ class MadeUpLmStudio:
 def client_for(
     server: MadeUpLmStudio,
     holds: Callable[[int, float], bool | None] = lambda port, seconds: True,
+    profile: ModelProfile = PROFILE,
+    blobs: BlobStore | None = None,
 ) -> LmStudioModel:
     return LmStudioModel(
-        PROFILE,
+        profile,
         BASE_URL,
         holds,
         FakeClock(),
+        blobs or InMemoryBlobStore(MOST_PREPARED_BYTES),
         call_markers=MARKERS,
         transport=httpx.MockTransport(server),
     )
@@ -170,6 +189,7 @@ def test_a_model_that_takes_too_long_to_load_is_a_timeout() -> None:
         BASE_URL,
         lambda port, seconds: True,
         FakeClock(),
+        InMemoryBlobStore(1),
         call_markers=(),
         transport=httpx.MockTransport(slow),
     )
@@ -232,5 +252,25 @@ def test_what_it_refuses_to_be_built_with(
 ) -> None:
     with pytest.raises(ValueError, match=words):
         LmStudioModel(
-            profile, address, lambda port, seconds: True, FakeClock(), call_markers=()
+            profile,
+            address,
+            lambda port, seconds: True,
+            FakeClock(),
+            InMemoryBlobStore(1),
+            call_markers=(),
         )
+
+
+def test_an_image_of_the_request_reaches_the_model() -> None:
+    blobs = InMemoryBlobStore(MOST_PREPARED_BYTES)
+    handle = asyncio.run(blobs.put(b"made-up picture", "image/png"))
+    assert isinstance(handle, BlobHandle)
+    parts = (ImagePart(handle, 28, 28), TextPart("What is this?"))
+    server = MadeUpLmStudio({"made-up": PROFILE.window})
+    profile = dataclasses.replace(PROFILE, images=True)
+    asked = dataclasses.replace(ask(), messages=(Message("user", parts),))
+    collect(client_for(server, profile=profile, blobs=blobs), asked)
+    data = base64.b64encode(b"made-up picture").decode("ascii")
+    url = {"url": f"data:image/png;base64,{data}"}
+    [shown, _] = server.asked["messages"][-1]["content"]
+    assert shown == {"type": "image_url", "image_url": url}

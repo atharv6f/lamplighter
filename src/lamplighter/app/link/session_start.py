@@ -7,6 +7,7 @@ from lamplighter.app.link.act_runner import Plan, Saved, SavedRefusal
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folders import folder_row
+from lamplighter.app.link.images import images_named
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message, unfit, why_it_ends
 from lamplighter.core.event_types import MODE_CHANGED, READ_VERSION, SESSION_NAMED
 from lamplighter.core.link import (
@@ -51,9 +52,18 @@ async def session_start(
         if isinstance(folder, Refusal | Failure):
             return folder
     session_id = session_id_for(MAC_CHANNEL, params.request_id)
+    images = await images_named(context, params.images)
+    if isinstance(images, Refusal | Failure):
+        return images
     now = utc_text(context.clock.now())
     row = mac_message(
-        params.request_id, session_id, params.private, params.text, params.skill, now
+        params.request_id,
+        session_id,
+        params.private,
+        params.text,
+        params.skill,
+        now,
+        images,
     )
 
     def answer(session: records.Session, kept: bool) -> records.SessionStartReturns:

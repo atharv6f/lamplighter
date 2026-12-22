@@ -49,6 +49,7 @@ from lamplighter.app.model_settings import (
     check_table,
     read_model_behaviour,
     read_routes,
+    sees_unless_said,
     with_server_place,
 )
 from lamplighter.app.own_context import OwnContext, checked_own
@@ -385,6 +386,10 @@ def _model_table(entry: ModelEntry) -> JsonObject:
     }
     if not profile.stays_on_mac and profile.adapter not in PROVIDERS:
         table[API] = CHAT_COMPLETIONS
+    # Left out when the file could leave it out, so the config id of a model
+    # written before images stays as it was.
+    if profile.images != sees_unless_said(profile.adapter):
+        table["images"] = profile.images
     if entry.prices is not None:
         prices = cast(dict[str, JsonValue], _plain(entry.prices))
         # Left out when unset, as the file leaves it out, so the config id of

@@ -2,8 +2,10 @@
 
 import json
 
+from lamplighter.adapters.request_images import LoadedImages
 from lamplighter.adapters.wire_calls import arguments_text, to_bytes
 from lamplighter.ports import (
+    ImagePart,
     JsonValue,
     Message,
     ModelRequest,
@@ -16,7 +18,9 @@ from lamplighter.ports import (
 ADAPTER = "ollama"
 
 
-def render_request(model: str, window: int, request: ModelRequest) -> bytes:
+def render_request(
+    model: str, window: int, request: ModelRequest, images: LoadedImages
+) -> bytes:
     """Give the bytes of a streamed chat call. Same request, same bytes.
 
     Ollama loads a model with the window its first request asks for, which
@@ -26,7 +30,7 @@ def render_request(model: str, window: int, request: ModelRequest) -> bytes:
     """
     body: dict[str, JsonValue] = {
         "model": model,
-        "messages": _all_messages(request),
+        "messages": _all_messages(request, images),
         "stream": True,
         "truncate": False,
         "shift": False,
@@ -51,7 +55,7 @@ def render_request(model: str, window: int, request: ModelRequest) -> bytes:
     return to_bytes(body)
 
 
-def _all_messages(request: ModelRequest) -> list[JsonValue]:
+def _all_messages(request: ModelRequest, images: LoadedImages) -> list[JsonValue]:
     messages: list[JsonValue] = []
     if request.system:
         # Many chat templates take one system message, and only first.
@@ -64,7 +68,7 @@ def _all_messages(request: ModelRequest) -> list[JsonValue]:
             if isinstance(part, ToolCallPart):
                 names[part.id] = part.name
         if message.role == "user":
-            messages += _user_messages(message, names)
+            messages += _user_messages(message, names, images)
         else:
             messages.append(_reply(message))
     return messages
@@ -96,9 +100,12 @@ def _reply(message: Message) -> JsonValue:
     return out
 
 
-def _user_messages(message: Message, names: dict[str, str]) -> list[JsonValue]:
+def _user_messages(
+    message: Message, names: dict[str, str], images: LoadedImages
+) -> list[JsonValue]:
     out: list[JsonValue] = []
     texts: list[str] = []
+    shown: list[JsonValue] = []
     for part in message.parts:
         if isinstance(part, ToolResultPart):
             result: dict[str, JsonValue] = {
@@ -111,8 +118,15 @@ def _user_messages(message: Message, names: dict[str, str]) -> list[JsonValue]:
             out.append(result)
         elif isinstance(part, TextPart):
             texts.append(part.text)
-    if texts:
-        out.append({"role": "user", "content": "\n\n".join(texts)})
+        elif isinstance(part, ImagePart):
+            shown.append(images[part.handle.sha256])
+    if texts or shown:
+        said: dict[str, JsonValue] = {"role": "user", "content": "\n\n".join(texts)}
+        if shown:
+            # The format has no place for an image inside the text. The text
+            # numbers its images, and they go in that order.
+            said["images"] = shown
+        out.append(said)
     return out
 
 

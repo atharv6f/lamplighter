@@ -9,9 +9,21 @@ from collections.abc import Sequence
 
 from lamplighter.core import harness_texts
 from lamplighter.core.event_types import TOOL_INTENT, TOOL_RESULT
-from lamplighter.core.token_estimate import Rate, tokens_at
-from lamplighter.core.user_message import shown_text
-from lamplighter.ports import RUN_END, RUN_STARTED, USER_MESSAGE, Event, JsonObject
+from lamplighter.core.token_estimate import Rate, part_bytes, tokens_at
+from lamplighter.core.user_message import (
+    image_numbers,
+    images_of,
+    shown_images,
+    shown_text,
+)
+from lamplighter.ports import (
+    RUN_END,
+    RUN_STARTED,
+    USER_MESSAGE,
+    Event,
+    JsonObject,
+    Part,
+)
 
 # The newest notes of unknown outcomes that are kept, and the newest files.
 MOST_NOTES = 20
@@ -48,6 +60,56 @@ def _messages(
     below: Sequence[Event], run_start: int | None, most_tokens: int, fixed: Rate
 ) -> str:
     messages = [event for event in below if event.type == USER_MESSAGE]
+    if not messages:
+        return ""
+    chosen = _chosen(messages, run_start, most_tokens, fixed)
+    lines = [harness_texts.PINNED_MESSAGES_LINE]
+    if len(chosen) < len(messages):
+        lines.append(harness_texts.messages_left_out(len(messages) - len(chosen)))
+    numbers = image_numbers(below)
+    for event in chosen:
+        # The labels stay with the words, so the model knows an image was
+        # there even when the image itself is no longer shown.
+        said = [*_labels(event, numbers[event.seq]), shown_text(event.payload)]
+        lines.append(f"<user_message>{'\n'.join(said)}</user_message>")
+    return "\n".join(lines)
+
+
+def pinned_images(
+    events: Sequence[Event], cut: int, most_user_tokens: int, fixed: Rate
+) -> tuple[Part, ...]:
+    """Give the images shown again beside the pinned part, each after its label.
+
+    They are those of the messages `pinned_text` holds, given the same
+    arguments: the newest messages' first, while all of a message's images
+    fit in what the words leave of `most_user_tokens`. So a run that is
+    still at work on a screenshot can go on looking at it. Raises
+    ValueError for an event whose payload does not fit its type.
+    """
+    messages = [e for e in events if e.seq < cut and e.type == USER_MESSAGE]
+    chosen = _chosen(messages, _open_run_start(events), most_user_tokens, fixed)
+    left = most_user_tokens - sum(_tokens(event, fixed) for event in chosen)
+    numbers = image_numbers(messages)
+    parts: tuple[Part, ...] = ()
+    for event in reversed(chosen):
+        shown = shown_images(event.payload, numbers[event.seq])
+        left -= tokens_at(fixed, sum(part_bytes(part) for part in shown))
+        if left < 0:
+            break
+        parts = (*shown, *parts)
+    return parts
+
+
+def _labels(event: Event, first_number: int) -> list[str]:
+    return [
+        harness_texts.image_label(number, image.width, image.height)
+        for number, image in enumerate(images_of(event.payload), first_number)
+    ]
+
+
+def _chosen(
+    messages: Sequence[Event], run_start: int | None, most_tokens: int, fixed: Rate
+) -> list[Event]:
     must = [e for e in messages if run_start is not None and e.seq > run_start]
     left = most_tokens - sum(_tokens(event, fixed) for event in must)
     chosen = list(must)
@@ -57,14 +119,7 @@ def _messages(
             break
         left -= cost
         chosen.append(event)
-    if not messages:
-        return ""
-    lines = [harness_texts.PINNED_MESSAGES_LINE]
-    if len(chosen) < len(messages):
-        lines.append(harness_texts.messages_left_out(len(messages) - len(chosen)))
-    for event in sorted(chosen, key=lambda event: event.seq):
-        lines.append(f"<user_message>{shown_text(event.payload)}</user_message>")
-    return "\n".join(lines)
+    return sorted(chosen, key=lambda event: event.seq)
 
 
 def _notes(below: Sequence[Event]) -> str:

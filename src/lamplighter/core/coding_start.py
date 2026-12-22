@@ -77,8 +77,9 @@ class CopyParts:
 
     `shown(handle)` gives them for the copy a handle names, its tools
     working there behind the copy's wall, and `private(handle)` the same
-    with the web closed, for a run that is private. Each is the config's
-    own, as its tools are, so a run in a copy behaves as the config says.
+    without the tool that proposes a skill, for a run that is private.
+    Each is the config's own, as its tools are, so a run in a copy behaves
+    as the config says.
     Each gives `unavailable` when the copy's tools cannot be had, as when
     its folder is gone.
     """

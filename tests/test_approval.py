@@ -12,7 +12,7 @@ from lamplighter.core.event_types import MODE_CHANGED, READ_VERSION, SESSION_STA
 from lamplighter.core.policy import (
     MODE_ASK,
     MODE_READ_ONLY,
-    PRIVATE_OUTWARD,
+    STANDING_FLAGS,
     TAINTED_OUTWARD,
     Rule,
 )
@@ -32,6 +32,7 @@ from lamplighter.ports import (
     NewEvent,
     Outbound,
     SavedProof,
+    ToolCallPart,
     ToolResult,
     closed_out_id,
     event_id_for,
@@ -575,20 +576,23 @@ def test_a_change_in_a_read_only_session_is_refused_without_a_question() -> None
 
 
 @pytest.mark.parametrize("by_settings", [True, False])
-def test_a_call_of_a_private_run_or_of_private_settings_is_private(
+def test_a_job_of_a_private_run_or_of_private_settings_must_be_private(
     by_settings: bool,
 ) -> None:
     scene = scene_of()
+    scene.tools.standing = {"send"}
+    marks: JsonObject = {"private": False, "outside": False}
+    job = ToolCallPart("s1", "send", {"q": "made-up", **marks})
 
     async def body(scene: Scene) -> None:
-        saved = open_run(send("made-up"), private=not by_settings)
+        saved = open_run(job, private=not by_settings)
         await scene.loop.log.append(SESSION, saved, 0)
         assert isinstance(
             await scene.turn(on_this_mac(SPEC, private=by_settings)), TurnEnd
         )
 
     (result,) = results(acted(scene, body))
-    assert (result["harness"], result["rule_id"]) == ("denied", PRIVATE_OUTWARD)
+    assert (result["harness"], result["rule_id"]) == ("denied", STANDING_FLAGS)
     assert scene.sent == []
 
 

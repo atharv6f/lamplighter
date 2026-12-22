@@ -28,7 +28,7 @@ SMALL = ModelRequest(
 
 
 def sent(request: ModelRequest) -> dict[str, Any]:
-    return json.loads(render_request(MODEL, 32_768, request))
+    return json.loads(render_request(MODEL, 32_768, request, {}))
 
 
 def with_parts(*parts: Any) -> ModelRequest:
@@ -45,7 +45,7 @@ def test_a_small_request_becomes_exactly_these_bytes() -> None:
         '"options":{"num_ctx":32768,"num_predict":64},'
         '"shift":false,"stream":true,"truncate":false}'
     )
-    assert render_request(MODEL, 32_768, SMALL) == expected.encode("utf-8")
+    assert render_request(MODEL, 32_768, SMALL, {}) == expected.encode("utf-8")
 
 
 def test_a_request_with_no_system_text_sends_no_system_message() -> None:

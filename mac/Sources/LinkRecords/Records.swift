@@ -1904,8 +1904,11 @@ public struct MessageItem: Codable, Sendable, Equatable {
     /// The skill the owner picked for it.
     public let skill: SkillName?
 
+    /// Its images, in order. Left out when it has none.
+    public let images: [MessageImage]?
+
     /// Makes the record from its fields.
-    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil) {
+    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil, images: [MessageImage]? = nil) {
         self.id = id
         self.at = at
         self.text = text
@@ -1914,6 +1917,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.kept = kept
         self.takenBack = takenBack
         self.skill = skill
+        self.images = images
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1926,6 +1930,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         case kept
         case takenBack = "taken_back"
         case skill
+        case images
     }
 
     /// Reads the record. The tagged record that holds it read its tag.
@@ -1939,6 +1944,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.kept = try container.decode(Bool.self, forKey: .kept)
         self.takenBack = try container.decode(Bool.self, forKey: .takenBack)
         self.skill = try container.decodeIfPresent(SkillName.self, forKey: .skill)
+        self.images = try container.decodeIfPresent([MessageImage].self, forKey: .images)
     }
 
     /// Writes the record with its fixed tag.
@@ -1953,6 +1959,38 @@ public struct MessageItem: Codable, Sendable, Equatable {
         try container.encode(kept, forKey: .kept)
         try container.encode(takenBack, forKey: .takenBack)
         try container.encodeIfPresent(skill, forKey: .skill)
+        try container.encodeIfPresent(images, forKey: .images)
+    }
+}
+
+/// An image of a message, as the model is shown it: shrunk only when it was too large, and with
+/// nothing in the file but the picture.
+public struct MessageImage: Codable, Sendable, Equatable {
+    /// The image's file. `record.blob` reads it.
+    public let blob: BlobRef
+
+    /// `image/png` or `image/jpeg`.
+    public let mediaType: String
+
+    /// In pixels.
+    public let width: Int
+
+    /// In pixels.
+    public let height: Int
+
+    /// Makes the record from its fields.
+    public init(blob: BlobRef, mediaType: String, width: Int, height: Int) {
+        self.blob = blob
+        self.mediaType = mediaType
+        self.width = width
+        self.height = height
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case blob
+        case mediaType = "media_type"
+        case width
+        case height
     }
 }
 
@@ -4719,7 +4757,7 @@ public struct Rule: Codable, Sendable, Equatable {
     }
 }
 
-/// One of the three rules nobody can switch off. They are in the code. No call changes them.
+/// One of the two rules nobody can switch off. They are in the code. No call changes them.
 public struct FixedRule: Codable, Sendable, Equatable {
     /// The rule's id in the code.
     public let id: String
@@ -4810,8 +4848,11 @@ public struct Model: Codable, Sendable, Equatable {
     /// For a paid model, whether its key is in the Keychain.
     public let keySet: Bool?
 
+    /// Whether it sees images.
+    public let images: Bool?
+
     /// Makes the record from its fields.
-    public init(name: String, label: String? = nil, onThisMac: Bool, priced: Bool, here: Bool? = nil, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil) {
+    public init(name: String, label: String? = nil, onThisMac: Bool, priced: Bool, here: Bool? = nil, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil, images: Bool? = nil) {
         self.name = name
         self.label = label
         self.onThisMac = onThisMac
@@ -4821,6 +4862,7 @@ public struct Model: Codable, Sendable, Equatable {
         self.downSince = downSince
         self.weightsHash = weightsHash
         self.keySet = keySet
+        self.images = images
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -4833,6 +4875,7 @@ public struct Model: Codable, Sendable, Equatable {
         case downSince = "down_since"
         case weightsHash = "weights_hash"
         case keySet = "key_set"
+        case images
     }
 }
 

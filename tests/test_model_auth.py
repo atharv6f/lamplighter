@@ -4,6 +4,7 @@ import httpx
 
 from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.anthropic import AnthropicModel
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.core import Held
 from lamplighter.ports import Message, ModelRequest, Secret, TextPart, Usage
 from tests.anthropic.fake_server import PROFILE, FakeServer, reply
@@ -32,7 +33,11 @@ def asked() -> ModelRequest:
 def built(server: FakeServer) -> tuple[AnthropicModel, httpx.AsyncClient]:
     http = httpx.AsyncClient(transport=httpx.MockTransport(server), trust_env=False)
     return AnthropicModel(
-        PROFILE, Held(Secret("anthropic", KEY)).get, http, FakeClock()
+        PROFILE,
+        Held(Secret("anthropic", KEY)).get,
+        http,
+        FakeClock(),
+        InMemoryBlobStore(1),
     ), http
 
 
@@ -65,7 +70,7 @@ def test_a_new_key_is_used_by_the_next_request_and_none_sends_none() -> None:
     server = FakeServer(reply(GOOD), reply(GOOD), reply(GOOD))
     key: Held[Secret | None] = Held(Secret("anthropic", KEY))
     http = httpx.AsyncClient(transport=httpx.MockTransport(server), trust_env=False)
-    client = AnthropicModel(PROFILE, key.get, http, FakeClock())
+    client = AnthropicModel(PROFILE, key.get, http, FakeClock(), InMemoryBlobStore(1))
     collect(client, asked())
     new = "made-up-new-key-for-the-auth-test-9876543210"
     key.put(Secret("anthropic", new))

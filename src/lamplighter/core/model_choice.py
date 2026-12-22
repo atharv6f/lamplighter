@@ -29,13 +29,14 @@ class ModelCall:
     side, or None in a new session. `max_output` is the run's cap on one
     call's output, which each model takes down to its own most, and
     `max_prompt_tokens` the cap on every model's limit. A model fits when
-    its limit holds `size`.
+    its limit holds `size`. `images` says whether the session holds an image.
     """
 
     private: bool
     size: int | None
     max_output: int
     max_prompt_tokens: int
+    images: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,7 +123,9 @@ def choose(
     one choice at a time, and only when a signal stands. At the start, the
     size only moves the run up the ladder: when no model that is up fits,
     the run starts on the first that is up, since the context step can make
-    the history shorter. No model is given only when none is up.
+    the history shorter. In a session with an image, it starts on the first
+    of those that sees images, and on one that does not when none does: that
+    model is told an image was there. No model is given only when none is up.
     """
     route = route_for(routes, call.private)
     ladder = allowed(route, models, call.private)
@@ -185,7 +188,9 @@ def _start(
     fitting = [entry for entry in up if _fits(models[entry[1]], entry[1], call, state)]
     if not up:
         return NoModel(route.id, tuple(name for _, name in ladder))
-    place, name = (fitting or up)[0]
+    able = fitting or up
+    seeing = [entry for entry in able if call.images and models[entry[1]].images]
+    place, name = (seeing or able)[0]
     reason = "start" if place == ladder[0][0] else "skipped"
     return Choice(route.id, name, place, reason)
 
