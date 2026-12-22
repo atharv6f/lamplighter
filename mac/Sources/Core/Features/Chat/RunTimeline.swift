@@ -32,6 +32,8 @@ public struct TimelineRow: Sendable, Equatable {
     public let waitedForYou: Bool
     /// The step its row opens. Nil for the model's own stretches.
     public let opens: ItemId?
+    /// What its row opens in Phoenix.
+    public let trace: TracePlace
 }
 
 /// Who worked in a stretch of a run.
@@ -63,7 +65,7 @@ func runTimeline(_ run: Run, steps: [StepItem], repliedAt: Time?) -> RunTimeline
     var reached = begun
     func add(
         _ name: StepName, _ worker: TimelineWorker, from: Date, to end: Date,
-        calls: [StepItem] = []
+        trace: TracePlace, calls: [StepItem] = []
     ) {
         let seconds = max(end.timeIntervalSince(from), 0)
         if calls.isEmpty, seconds < leastSeconds { return }
@@ -71,25 +73,31 @@ func runTimeline(_ run: Run, steps: [StepItem], repliedAt: Time?) -> RunTimeline
             TimelineRow(
                 name: name, worker: worker, start: from.timeIntervalSince(begun) / whole,
                 length: seconds / whole, took: ChatWords.shortTime(seconds: seconds),
-                waitedForYou: calls.contains { $0.decision == .ask }, opens: calls.first?.id))
+                waitedForYou: calls.contains { $0.decision == .ask }, opens: calls.first?.id,
+                trace: trace))
     }
     for call in modelCalls(of: steps) {
         for calls in besideEachOther(call.calls) {
             let first = calls[0]
-            add(.words(ChatWords.thinking), .thinking, from: reached, to: first.at.date)
+            add(
+                .words(ChatWords.thinking), .thinking, from: reached, to: first.at.date,
+                trace: .modelCall(call.number))
             let end = calls.map { ($0.endedAt ?? $0.at).date }.max() ?? first.at.date
             add(
                 stepName(calls), .tool(StepWords.kind(label: first.label)), from: first.at.date,
-                to: end, calls: calls)
+                to: end, trace: .toolCall(first.id), calls: calls)
             reached = max(reached, end)
         }
     }
     if let replied = repliedAt?.date {
-        add(.words(ChatWords.response), .response, from: reached, to: replied)
+        // The last model call wrote the response.
+        add(
+            .words(ChatWords.response), .response, from: reached, to: replied,
+            trace: run.totals.map { .modelCall($0.steps) } ?? .run)
         reached = max(reached, replied)
     }
     if run.verdict != nil {
-        add(.words(ChatWords.checkedTheResult), .check, from: reached, to: ended)
+        add(.words(ChatWords.checkedTheResult), .check, from: reached, to: ended, trace: .run)
     }
     return .shown(rows)
 }

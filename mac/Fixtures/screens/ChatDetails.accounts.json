@@ -20,7 +20,8 @@
       "folders",
       "jobs",
       "models",
-      "run_record"
+      "run_record",
+      "developer"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -600,6 +601,23 @@
             }
           ],
           "at_pos": 40
+        }
+      }
+    },
+    {
+      "method": "settings.get",
+      "answer": {
+        "result": {
+          "settings": {
+            "zone": "Europe/London",
+            "default_mode": "auto",
+            "notices_to_phone": true,
+            "trace_port": 6006,
+            "trace_viewer_up": true,
+            "day_follows_zone": false
+          },
+          "rev": "made-up-settings-rev",
+          "at_pos": 120
         }
       }
     }

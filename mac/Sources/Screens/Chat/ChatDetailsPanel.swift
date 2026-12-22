@@ -15,6 +15,7 @@ struct ChatDetailsPanel: View {
     let context: ScreenContext
     let parts: [PartLine]
     let close: () -> Void
+    @State private var traces = TracePress()
 
     var body: some View {
         SidePanel(
@@ -115,26 +116,81 @@ struct ChatDetailsPanel: View {
     @ViewBuilder private var timelinePart: some View {
         switch details.timeline {
         case .counted(let words):
-            Phrase(words, .chatDetailText)
+            HStack(spacing: Space.blocks) {
+                Phrase(words, .chatDetailText)
+                Spacer(minLength: 0)
+                openTrace
+            }
         case .shown(let rows):
             HStack(spacing: Space.blocks) {
                 ColourKey(colour: Palette.teal, words: ChatWords.modelTime)
                 ColourKey(colour: Palette.soft, words: ChatWords.toolTime)
+                Spacer(minLength: 0)
+                openTrace
             }
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    if let step = row.opens, place.opens(step) {
-                        Button {
-                            place.openRecord(of: step)
-                        } label: {
-                            TimelineRowView(row: row)
-                        }
-                        .buttonStyle(.press(.row))
-                    } else {
-                        TimelineRowView(row: row)
-                    }
-                }
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in timelineRow(row) }
             }
+        }
+        traceNote
+    }
+
+    /// A row opens its call in Phoenix, or where that cannot open, a tool's
+    /// row opens the call's record here.
+    @ViewBuilder private func timelineRow(_ row: TimelineRow) -> some View {
+        if tracePort != nil {
+            Button {
+                open(row.trace)
+            } label: {
+                TimelineRowView(row: row)
+            }
+            .buttonStyle(.press(.row))
+            .disabled(traces.opening)
+        } else if let step = row.opens, place.opens(step) {
+            Button {
+                place.openRecord(of: step)
+            } label: {
+                TimelineRowView(row: row)
+            }
+            .buttonStyle(.press(.row))
+        } else {
+            TimelineRowView(row: row)
+        }
+    }
+
+    /// Phoenix's port, where this app can open the browser. The trial app
+    /// has no way out to it, by design.
+    private var tracePort: Int? {
+        context.stepSource == .trial ? nil : details.tracePort
+    }
+
+    @ViewBuilder private var openTrace: some View {
+        if tracePort != nil {
+            TextLink(
+                traces.opening ? TracePressWords.opening : TracePressWords.open, icon: .openOutside
+            ) { open(.run) }
+            .disabled(traces.opening)
+        }
+    }
+
+    /// Why the last press opened nothing.
+    @ViewBuilder private var traceNote: some View {
+        switch traces.problem {
+        case .said(let why)?:
+            MarkedTextView(why, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
+        case .words(let words)?:
+            Phrase(words, .chatDetailText)
+        case nil:
+            EmptyView()
+        }
+    }
+
+    private func open(_ trace: TracePlace) {
+        // A picture has no opener: there a press opens nothing.
+        guard let port = tracePort, let opener = context.opener else { return }
+        Task {
+            await traces.open(
+                trace, of: details.run, port: port, client: context.source.client, opener: opener)
         }
     }
 

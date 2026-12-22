@@ -156,6 +156,7 @@ private struct FixtureNotAChat: Error {}
     #expect(first.map(\.line.lead) == [.words("Added to Calendar:"), .words("Saved a draft:")])
     #expect(first.map(\.kind) == [.calendar, .mail])
     #expect(details.sent == "2 steps sent something off this Mac, or may have.")
+    #expect(details.tracePort == 6006)
 }
 
 @MainActor @Test func chatStepShowsTheCallAndItsResultAsSaved() throws {

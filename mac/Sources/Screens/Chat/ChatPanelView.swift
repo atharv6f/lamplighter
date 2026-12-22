@@ -42,7 +42,11 @@ struct ChatPanelView: View {
             }
         case .details(let details):
             ChatDetailsPanel(
-                details: details, session: session, context: context, parts: parts, close: close)
+                details: details, session: session, context: context, parts: parts, close: close
+            )
+            // Another run's panel starts afresh: what a press on this one
+            // came to is not said of that one.
+            .id(details.run)
         case .step(let step):
             ChatStepPanelView(
                 step: step, place: place, session: session, context: context, close: close)

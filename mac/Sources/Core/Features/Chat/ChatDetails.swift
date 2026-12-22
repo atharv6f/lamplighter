@@ -32,6 +32,8 @@ public struct ChatDetails: Sendable, Equatable {
     /// What its steps sent off this Mac, or that nothing left it. Nil when
     /// the steps held here cannot say.
     public let sent: AppWords?
+    /// Phoenix's port, or nil when this run's trace has no page to open.
+    public let tracePort: Int?
 }
 
 /// One figure at the top of the panel.
@@ -96,6 +98,9 @@ struct ChatDetailsInput {
     let ledger: ReadState<RunChangesReturns>?
     /// The models in the settings, or nil until they are read.
     let models: [Model]?
+    /// Phoenix's port in the settings, or nil when the service sends no
+    /// traces or cannot say where one is.
+    let tracePort: Int?
 }
 
 /// How many changes, and how many sources, the panel names before "and 6
@@ -125,7 +130,8 @@ func chatDetails(_ run: Run, input: ChatDetailsInput) -> ChatDetails {
         tokens: runTokens(run.totals), models: models,
         sent: whatSteppedOff(
             steps, allHere: !models.isEmpty && models.allSatisfy(\.onThisMac),
-            held: !steps.isEmpty || !replies.isEmpty))
+            held: !steps.isEmpty || !replies.isEmpty),
+        tracePort: input.tracePort)
 }
 
 /// The figures at the top. A run on the model on this Mac alone has no cost

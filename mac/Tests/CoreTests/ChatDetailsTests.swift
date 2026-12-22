@@ -115,6 +115,13 @@ private let invoiceSteps = [
     #expect(rows.map(\.worker)[1] == .tool(.search))
     // A tool's row opens its first call; the model's own have none.
     #expect(rows.map(\.opens?.rawValue) == [nil, "st1", nil, "st2", nil, nil])
+    // In Phoenix each row opens the call it stands for. The response is the
+    // run's last model call, and the check is seen on the run itself.
+    #expect(
+        rows.map(\.trace) == [
+            .modelCall(1), .toolCall(ItemId(rawValue: "st1")), .modelCall(2),
+            .toolCall(ItemId(rawValue: "st2")), .modelCall(3), .run,
+        ])
     // The run took 41 seconds from its start, four before the first call.
     #expect(rows[0].start == 0)
     #expect(abs(rows[1].start - 4.0 / 41) < 0.001)
@@ -144,6 +151,29 @@ private let invoiceSteps = [
     let shown = details(
         try await panel(.details(run), items: [asked], runs: [endedRun(totals: totals())]))
     #expect(timeline(shown).map(\.waitedForYou) == [false, true, false])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func phoenixIsOfferedOnlyWhereATraceCanOpen()
+    async throws
+{
+    func port(_ tracePort: String, capabilities: [String]) async throws -> Int? {
+        let settings = try held(
+            "settings.get",
+            #"""
+            {"settings": {"default_mode": "auto", "notices_to_phone": true,
+                          "trace_port": \#(tracePort), "trace_viewer_up": false,
+                          "day_follows_zone": false}, "rev": "v", "at_pos": 1}
+            """#)
+        return details(
+            try await panel(
+                .details(run), items: [], runs: [endedRun(totals: totals())],
+                answers: [settings], capabilities: capabilities))?.tracePort
+    }
+    let developer = ["link", "sessions", "run_record", "developer"]
+    #expect(try await port("6006", capabilities: developer) == 6006)
+    // Traces are off, or the service cannot say where a trace is.
+    #expect(try await port("null", capabilities: developer) == nil)
+    #expect(try await port("6006", capabilities: ["link", "sessions", "run_record"]) == nil)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func theFiguresAreTheOnesTheRecordHas() async throws {
