@@ -30,7 +30,7 @@ public struct PageQuestion<Title: View, Line: View, Actions: View>: View {
     /// It takes the keyboard when it opens, so Escape reaches it.
     public var body: some View {
         ZStack {
-            Rectangle().fill(Palette.scrim)
+            Rectangle().fill(Palette.questionScrim)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: close)
                 .accessibilityHidden(true)
