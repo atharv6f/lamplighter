@@ -311,6 +311,8 @@ private struct HeldAtItsEnd: ViewModifier {
     /// tell: a change of height moves the end out of view with no hand on the
     /// page.
     @State private var ownerIsAtTheEnd = true
+    /// The last look at the end, taken once no height changes any more.
+    @State private var lastLook: Task<Void, Never>?
 
     func body(content: Content) -> some View {
         content
@@ -320,6 +322,7 @@ private struct HeldAtItsEnd: ViewModifier {
                 TalkHeights($0)
             } action: { _, _ in
                 follow()
+                followOnceStill()
             }
             .onScrollPhaseChange { before, now, page in
                 if now.isTheOwners {
@@ -338,6 +341,18 @@ private struct HeldAtItsEnd: ViewModifier {
 
     private func follow() {
         if mayFollow, ownerIsAtTheEnd { goToEnd() }
+    }
+
+    /// Follows again after the last change of height. On macOS 27, a scroll
+    /// that comes while the page is still moving can stop the move where it
+    /// is and then not go anywhere itself, so the end stays below the window.
+    /// The wait is longer than the page takes to move.
+    private func followOnceStill() {
+        lastLook?.cancel()
+        lastLook = Task {
+            guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+            follow()
+        }
     }
 
     /// Goes once this update is over. A message just sent is laid out by
