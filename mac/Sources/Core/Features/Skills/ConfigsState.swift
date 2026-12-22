@@ -26,6 +26,9 @@ public struct ConfigsShown: Sendable, Equatable {
 public struct ConfigsRow: Sendable, Equatable {
     /// Its id, which its contents give.
     public let id: ConfigId
+    /// Its id as the row names it: its first twelve characters, which tell
+    /// versions apart as a short commit hash does, where the whole is 64.
+    public var shortId: String { String(id.rawValue.prefix(12)) }
     /// Where it stands, and since when.
     public let detail: AppWords
     /// What stands at its right.
@@ -121,7 +124,10 @@ private func configsFirstPair(_ configs: [StoredConfig], goBack: ConfigId?)
 private func configsRow(_ config: StoredConfig, goBack: ConfigId?, zone: DrawingZone)
     -> ConfigsRow
 {
-    let date = config.since.map { skillsDate($0.date, in: zone) }
+    // With the time, so versions put in use on one evening differ.
+    let date = config.since.map {
+        skillsDate($0.date, in: zone) + " at " + clockTime($0.date, in: zone)
+    }
     let detail: AppWords
     let control: ConfigsRowControl
     if config.inUse {

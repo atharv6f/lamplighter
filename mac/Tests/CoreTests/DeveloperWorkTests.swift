@@ -58,4 +58,28 @@ private let rehearsal = """
     #expect(asked.same == "It asked for other calls than the first time")
     #expect(asked.cost == "$0.02")
     #expect(state.steps.isEmpty)
+    // A service that gives no first answer leaves that side empty.
+    #expect(asked.first == nil)
+}
+
+@MainActor @Test func askingAgainShowsTheFirstAnswerBesideTheNewOne() throws {
+    let started = try developerOperation("o2", state: "running")
+    let result =
+        #"{"reply": \#(developerMarked("", source: "model")), "calls": ["read_file"],"#
+        + #" "same": false, "cost": null,"#
+        + #" "first_reply": \#(developerMarked("made-up first words", source: "model")),"#
+        + #" "first_calls": []}"#
+    let done = try developerOperation("o2", state: "done", result: result)
+    let state = rerunState(
+        step: 1, run: .loading, askAgain: started, fromStep: nil,
+        store: developerStore(holding: [done]), now: developerNow, zone: developerZone)
+    guard case .done(let asked) = state.askAgain else {
+        Issue.record("The work is not done: \(state.askAgain)")
+        return
+    }
+    #expect(asked.first?.words?.text == "made-up first words")
+    #expect(asked.first?.calls == [])
+    // This time it wrote no words, only a call: no heading stands over nothing.
+    #expect(asked.now.words == nil)
+    #expect(asked.now.calls == [RecordText("read_file", look: .mono)])
 }
