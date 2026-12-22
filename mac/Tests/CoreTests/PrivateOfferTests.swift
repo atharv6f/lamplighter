@@ -30,12 +30,13 @@ private func anthropic(_ model: String) -> ModelProvider {
                 providers: [anthropic("paid")])))
     #expect(offer.model == RecordText("Made-Up Local 9B"))
     #expect(offer.toSet == nil)
+    let off = try #require(offer.whenOff)
     #expect(
-        offer.whenOff
+        off
             == PrivateOff(
                 model: RecordText("Made-Up Paid 2"), account: .words("Anthropic"),
                 onlyAsBackup: false))
-    #expect(said(PrivateWords.sent(offer.whenOff)) == "The whole chat will be sent to Anthropic.")
+    #expect(said(PrivateWords.sent(off)) == "The whole chat will be sent to Anthropic.")
 }
 
 @Test func withOnlyModelsOnThisMacPrivateChangesNothing() {
@@ -57,9 +58,10 @@ private func anthropic(_ model: String) -> ModelProvider {
                 ModelsMadeUp.models(
                     [local, paid], main: "local", backup: "paid", forPrivate: "local"),
                 providers: [anthropic("paid")])))
-    #expect(offer.whenOff.onlyAsBackup)
+    let off = try #require(offer.whenOff)
+    #expect(off.onlyAsBackup)
     #expect(
-        said(PrivateWords.sent(offer.whenOff))
+        said(PrivateWords.sent(off))
             == "If the main model can't finish, the whole chat will be sent to Anthropic.")
 }
 
@@ -70,9 +72,10 @@ private func anthropic(_ model: String) -> ModelProvider {
     #expect(offer.model == RecordText("Found 12B"))
     #expect(offer.toSet == .onThisMac(.ollama, "found"))
     // No account lists it, as for a model written into the settings by hand.
-    #expect(offer.whenOff.account == nil)
+    let off = try #require(offer.whenOff)
+    #expect(off.account == nil)
     #expect(
-        said(PrivateWords.sent(offer.whenOff))
+        said(PrivateWords.sent(off))
             == "The whole chat will be sent to the paid model's company.")
 }
 
@@ -91,27 +94,35 @@ private func anthropic(_ model: String) -> ModelProvider {
     #expect(offer.isDrawn(isOn: true))
 }
 
-@Test func onlyAPlainChatAtRestCanBeTurned() throws {
-    let offer = try #require(
-        privateOffer(
-            ModelsMadeUp.sources(
-                ModelsMadeUp.models([paid, local], main: "paid", forPrivate: "local"))))
+@Test func onlyAPlainChatAtRestCanBeTurned() {
+    let sources = ModelsMadeUp.sources(
+        ModelsMadeUp.models([paid, local], main: "paid", forPrivate: "local"))
     let atRest = MadeUp.session("s1", with: ["state": .string("idle"), "private": .bool(true)])
     #expect(
-        chatPrivateSwitch(atRest, offer: offer)
+        chatPrivateSwitch(atRest, sources)
             == ChatPrivateSwitch(
-                isOn: true, canTurn: true, using: RecordText("Made-Up Local 9B")))
+                isOn: true, canTurn: true, using: RecordText("Made-Up Local 9B"), isOwn: false))
     // The model under the message box is the private chats' own.
     let open = MadeUp.session("s1", with: ["state": .string("idle"), "private": .bool(false)])
     #expect(
-        chatPrivateSwitch(open, offer: offer)
-            == ChatPrivateSwitch(isOn: false, canTurn: true, using: nil))
+        chatPrivateSwitch(open, sources)
+            == ChatPrivateSwitch(isOn: false, canTurn: true, using: nil, isOwn: false))
     let busy = MadeUp.session("s1", with: ["state": .string("working")])
-    #expect(chatPrivateSwitch(busy, offer: offer)?.canTurn == false)
+    #expect(chatPrivateSwitch(busy, sources)?.canTurn == false)
     let job = MadeUp.session(
         "s1", with: ["state": .string("idle"), "session_kind": .string("job")])
-    #expect(chatPrivateSwitch(job, offer: offer) == nil)
-    #expect(chatPrivateSwitch(atRest, offer: nil) == nil)
+    #expect(chatPrivateSwitch(job, sources) == nil)
+}
+
+@Test func withNoPaidModelOnlyAPrivateChatKeepsItsSwitch() {
+    let sources = ModelsMadeUp.sources(
+        ModelsMadeUp.models([local], main: "local", forPrivate: "local"))
+    let open = MadeUp.session("s1", with: ["state": .string("idle")])
+    #expect(chatPrivateSwitch(open, sources) == nil)
+    let on = MadeUp.session("s1", with: ["state": .string("idle"), "private": .bool(true)])
+    #expect(chatPrivateSwitch(on, sources)?.using == RecordText("Made-Up Local 9B"))
+    // Turning it off sends the chat to nobody.
+    #expect(chatPrivateOffer(on, sources)?.whenOff == nil)
 }
 
 @Test func privateChatsAreOfferedOnlyModelsOnThisMac() {

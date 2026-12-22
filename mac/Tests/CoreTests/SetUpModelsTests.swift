@@ -206,7 +206,8 @@ private func offering(_ models: [ProviderModel]) -> ModelProvidersReturns {
     #expect(params["use"] == .string("main"))
     #expect(params["name"] == .string("made-up-1"))
     #expect(rig.navigation.current == .setUp(.model))
-    await farEnd.write(resultLine(callNumber(line), ModelAssignFromProviderReturns(atPos: 4)))
+    await farEnd.write(
+        resultLine(callNumber(line), ModelAssignFromProviderReturns(model: "new", atPos: 4)))
     await added
     #expect(rig.presses.account == nil)
     #expect(rig.navigation.current == .setUp(.ready))
@@ -240,7 +241,8 @@ private func offering(_ models: [ProviderModel]) -> ModelProvidersReturns {
     guard case .object(let params) = line["params"] else { return }
     #expect(params["provider"] == .string("chatgpt"))
     #expect(params["name"] == .string("plan-1"))
-    await farEnd.write(resultLine(callNumber(line), ModelAssignFromProviderReturns(atPos: 4)))
+    await farEnd.write(
+        resultLine(callNumber(line), ModelAssignFromProviderReturns(model: "new", atPos: 4)))
     await added
     #expect(rig.navigation.current == .setUp(.ready))
 }

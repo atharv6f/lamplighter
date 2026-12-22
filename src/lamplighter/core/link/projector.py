@@ -18,6 +18,7 @@ from lamplighter.core.event_types import (
     APPROVAL_EXPIRED,
     APPROVAL_SUPERSEDED,
     CANCELLED,
+    CHAT_MODEL_SET,
     CHECK_VERDICT,
     COMPACTION,
     COMPACTION_REQUEST,
@@ -72,6 +73,7 @@ SIDE_LOG_TYPES = frozenset(
         SESSION_MOVED,
         MODE_CHANGED,
         PRIVACY_CHANGED,
+        CHAT_MODEL_SET,
         RUN_SEEN,
         MESSAGE_TAKEN_BACK,
         ANSWER_SAVED,
@@ -126,6 +128,7 @@ SUMMED_TYPES = frozenset(
 SIDE_CASES: Mapping[str, Case] = {
     MODE_CHANGED: project_session.mode_changed,
     PRIVACY_CHANGED: project_session.privacy_changed,
+    CHAT_MODEL_SET: project_session.chat_model_set,
     ANSWER_SAVED: project_question.answer_saved,
     SESSION_NAMED: project_owner.session_named,
     SESSION_MOVED: project_owner.session_moved,

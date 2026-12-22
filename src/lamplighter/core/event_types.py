@@ -41,6 +41,7 @@ SESSION_NAMED = "session_named"
 SESSION_MOVED = "session_moved"
 MODE_CHANGED = "mode_changed"
 PRIVACY_CHANGED = "privacy_changed"
+CHAT_MODEL_SET = "chat_model_set"
 RUN_SEEN = "run_seen"
 MESSAGE_TAKEN_BACK = "message_taken_back"
 ANSWER_SAVED = "answer_saved"
@@ -93,6 +94,7 @@ READ_VERSION = {
     SESSION_MOVED: 1,
     MODE_CHANGED: 1,
     PRIVACY_CHANGED: 1,
+    CHAT_MODEL_SET: 1,
     RUN_SEEN: 1,
     MESSAGE_TAKEN_BACK: 1,
     ANSWER_SAVED: 1,

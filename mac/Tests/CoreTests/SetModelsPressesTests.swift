@@ -44,7 +44,7 @@ import Testing
 
     let onApp = PressRig()
     onApp.presses.flipList(of: .main)
-    let second = await onApp.sent(answering: ModelAssignFromAppReturns(atPos: 4)) {
+    let second = await onApp.sent(answering: ModelAssignFromAppReturns(model: "new", atPos: 4)) {
         await $0.pick(
             .onThisMac(.ollama, "fits"), shownRev: ModelsMadeUp.rev, stillAsShown: { true })
     }
@@ -55,7 +55,9 @@ import Testing
 
     let ofAccount = PressRig()
     ofAccount.presses.flipList(of: .backup)
-    let third = await ofAccount.sent(answering: ModelAssignFromProviderReturns(atPos: 4)) {
+    let third = await ofAccount.sent(
+        answering: ModelAssignFromProviderReturns(model: "new", atPos: 4)
+    ) {
         await $0.pick(
             .ofAccount("openai", "made-up-1"), shownRev: ModelsMadeUp.rev, stillAsShown: { true })
     }
@@ -98,7 +100,7 @@ import Testing
 {
     let rig = PressRig()
     rig.presses.accountAdded("openai")
-    let sent = await rig.sent(answering: ModelAssignFromProviderReturns(atPos: 4)) {
+    let sent = await rig.sent(answering: ModelAssignFromProviderReturns(model: "new", atPos: 4)) {
         await $0.answerNewest(
             .ofAccount("openai", "made-up-1"), shownRev: ModelsMadeUp.rev, stillAsShown: { true })
     }

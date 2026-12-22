@@ -108,7 +108,11 @@ async def new_session_plan(
     async def starts_run() -> bool:
         return True
 
-    why = None if service.safe else await why_it_ends(context, row.private, starts_run)
+    why = (
+        None
+        if service.safe
+        else await why_it_ends(context, row.private, None, starts_run)
+    )
     if isinstance(why, Failure):
         return why
     result = answer(session, service.safe)

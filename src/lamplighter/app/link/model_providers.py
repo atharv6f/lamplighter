@@ -192,11 +192,11 @@ async def _assign(
         return changed(f"Your draft does not load, so nothing changed: {now.draft}")
     draft = now.draft
     entries = entries_of(draft.record)
-    result = ModelAssignFromProviderReturns(at_pos=0)
     entry = _entry_called(entries, params.provider, params.name)
     if entry is not None:
         line = use_line(params.use, entry.name, draft.labels)
-        asked = Asked(params.rev, line, result)
+        there = ModelAssignFromProviderReturns(model=entry.name, at_pos=0)
+        asked = Asked(params.rev, line, there)
         return named_plan(context, now, draft, params.use, entry.name, asked)
     model = None if provider is None else provider.model(params.name)
     if provider is None or model is None:
@@ -207,6 +207,7 @@ async def _assign(
         return refusal("no_key", f"There is no API key for {provider.label}.")
     name = free_name(model.label, {entry.name for entry in entries})
     line = use_line(params.use, name, {name: model.label})
+    result = ModelAssignFromProviderReturns(model=name, at_pos=0)
     asked = Asked(params.rev, line, result, as_offered=(name,))
     fields = hosted_entry(provider.name, model, name)
     chosen = assigned_routes(

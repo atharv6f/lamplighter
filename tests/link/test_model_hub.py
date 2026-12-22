@@ -39,6 +39,7 @@ from tests.link.test_link_service import FACTS_AT_START, STATUS
 from tests.link.test_models import listed
 from tests.link.version_kit import (
     VersionLink,
+    done,
     refused,
     version_link,
     version_stores,
@@ -182,7 +183,7 @@ def test_a_model_on_its_way_can_be_chosen_before_it_is_here(tmp_path: Path) -> N
     assert downloads(link).downloads[0].model is None
     before = downloads(link).rev
     chosen = link.act("model.assign_from_app", **given, rev=listed(link).rev)
-    assert chosen == {"at_pos": 0}
+    done(chosen)
     [shown] = downloads(link).downloads
     assert shown.model == "made-up-31b"
     assert downloads(link).rev != before
@@ -299,7 +300,7 @@ def test_a_model_in_use_is_not_deleted(tmp_path: Path, use: str) -> None:
     path(tmp_path).write_bytes(b"made up")
     rev = listed(link).rev
     given = {"use": use, "app": "lamplighter", "name": name, "rev": rev}
-    assert link.act("model.assign_from_app", **given) == {"at_pos": 0}
+    done(link.act("model.assign_from_app", **given))
     refused(link.act("model.delete_file", name=name), "bad_request")
     assert path(tmp_path).exists()
 

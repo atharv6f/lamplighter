@@ -66,16 +66,26 @@ private let paidMain = ModelsMadeUp.sources(
             models: [ProviderModel(name: "made-up-2", label: "Made-Up Paid 2", model: "paid")]),
     ])
 
+/// What a chat offers, with a model of its own or none.
+private func offered(_ ended: NoAnswer, _ sources: ModelSources, own: String? = nil)
+    -> NoAnswerOffers
+{
+    var fields: [String: Json] = ["private": .bool(ended.isPrivateChat)]
+    if let own { fields["model"] = .string(own) }
+    return noAnswerOffers(ended, sources, in: MadeUp.session("s1", with: fields))
+}
+
 @Test func outOfCreditOpensThePageOfTheModelsOwnCompany() {
     #expect(
-        noAnswerOffers(failed(.outOfCredit), paidMain)
+        offered(failed(.outOfCredit), paidMain)
             == NoAnswerOffers(
                 creditPage: "https://anthropic.example/credit",
-                creditWords: NoAnswerWords.addCredit, paid: nil, changeModel: true,
+                creditWords: NoAnswerWords.addCredit, paid: nil, standard: nil,
+                changeModel: true,
                 tryAgain: true))
     // A model of no account has no such page.
-    #expect(noAnswerOffers(failed(.outOfCredit, model: nil), paidMain).creditPage == nil)
-    #expect(noAnswerOffers(failed(.keyRefused), paidMain).creditPage == nil)
+    #expect(offered(failed(.outOfCredit, model: nil), paidMain).creditPage == nil)
+    #expect(offered(failed(.keyRefused), paidMain).creditPage == nil)
 }
 
 @Test func aPlanAtItsLimitOpensThePageAboutItsUsage() {
@@ -83,19 +93,19 @@ private let paidMain = ModelsMadeUp.sources(
     let onPlan = ModelsMadeUp.sources(
         ModelsMadeUp.models([ModelsMadeUp.paid], main: "paid"),
         providers: [ModelsMadeUp.plan(model: "paid")])
-    let offers = noAnswerOffers(failed(.outOfCredit), onPlan)
+    let offers = offered(failed(.outOfCredit), onPlan)
     #expect(offers.creditPage == ModelsMadeUp.usagePage)
     #expect(offers.creditWords == PlanWords.usage)
 }
 
 @Test func withNoModelThereIsNothingToTryAgain() {
-    let offers = noAnswerOffers(failed(.noModel, model: nil), paidMain)
+    let offers = offered(failed(.noModel, model: nil), paidMain)
     #expect(offers.changeModel && !offers.tryAgain)
-    #expect(noAnswerOffers(failed(.modelFailed), paidMain).tryAgain)
+    #expect(offered(failed(.modelFailed), paidMain).tryAgain)
 }
 
 @Test func aPrivateChatIsAskedBeforeItGoesToAPaidModel() {
-    let offers = noAnswerOffers(
+    let offers = offered(
         failed(.modelFailed, model: "local", isPrivateChat: true), paidMain)
     #expect(offers.paid?.model == RecordText("Made-Up Paid 2"))
     #expect(offers.paid?.account == .words("Anthropic"))
@@ -109,13 +119,33 @@ private let paidMain = ModelsMadeUp.sources(
             [ModelsMadeUp.paid, ModelsMadeUp.local], main: "paid", forPrivate: "local"),
         providers: [ModelsMadeUp.plan(model: "paid")])
     let ended = failed(.modelFailed, model: "local", isPrivateChat: true)
-    #expect(noAnswerOffers(ended, onPlan).paid?.account == .words("OpenAI"))
+    #expect(offered(ended, onPlan).paid?.account == .words("OpenAI"))
     // With no paid model there is none to offer.
     let onlyHere = ModelsMadeUp.sources(
         ModelsMadeUp.models([ModelsMadeUp.local], main: "local", forPrivate: "local"))
-    let here = noAnswerOffers(
+    let here = offered(
         failed(.modelFailed, model: "local", isPrivateChat: true), onlyHere)
     #expect(here.paid == nil && here.changeModel && here.tryAgain)
+}
+
+@Test func aChatWhoseOwnModelGaveNoAnswerIsOfferedTheMainOne() {
+    // The models page would change the main model, which does not answer here.
+    let offers = offered(failed(.modelFailed, model: "local"), paidMain, own: "local")
+    #expect(offers.standard == RecordText("Made-Up Paid 2"))
+    #expect(!offers.changeModel && offers.tryAgain && offers.paid == nil)
+    // One the settings no longer name answered nothing.
+    #expect(offered(failed(.modelFailed), paidMain, own: "gone").changeModel)
+}
+
+@Test func aPrivateChatWithItsOwnModelHereIsOfferedTheOneOthersUse() {
+    let sources = ModelsMadeUp.sources(
+        ModelsMadeUp.models(
+            [ModelsMadeUp.paid, ModelsMadeUp.local, ModelsMadeUp.other], main: "paid",
+            forPrivate: "local"))
+    let ended = failed(.modelFailed, model: "other", isPrivateChat: true)
+    // Turning Private off would send it to no paid model.
+    let offers = offered(ended, sources, own: "other")
+    #expect(offers.paid == nil && offers.standard == RecordText("Made-Up Local 9B"))
 }
 
 @MainActor @Test func theRunsLineNamesTheModelThatSteppedIn() throws {

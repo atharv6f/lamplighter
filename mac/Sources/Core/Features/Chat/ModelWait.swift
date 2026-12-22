@@ -37,9 +37,9 @@ func modelWait(
 
 extension Source {
     /// The model one of its chats waits for.
-    public func modelWait(of session: SessionId) -> ModelWait? {
-        guard let session = store.sessions[session],
-            let models = loader.state(Calls.modelList, ModelListParams()).answer,
+    public func modelWait(of chat: SessionId) -> ModelWait? {
+        guard let session = store.sessions[chat],
+            let models = modelSources(of: chat)?.models,
             let coming = loader.state(Calls.modelDownloads, ModelDownloadsParams()).answer
         else { return nil }
         return Core.modelWait(

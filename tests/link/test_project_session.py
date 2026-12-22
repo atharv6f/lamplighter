@@ -218,6 +218,18 @@ def test_private_set_before_the_session_began_cannot_be_placed() -> None:
     assert not folded.placed
 
 
+def test_the_chat_shows_the_model_set_last_and_no_mark() -> None:
+    log = Log()
+    folded = fold(_start(log).fold, log.model("other"))
+    assert _session(folded).model == "other"
+    assert _markers(folded) == []
+    assert _session(fold(folded.fold, log.model(None))).model is None
+
+
+def test_a_model_set_before_the_session_began_cannot_be_placed() -> None:
+    assert not fold(new_fold(SESSION, Outside()), Log().model("other")).placed
+
+
 def test_the_newest_mode_wins_and_the_rule_falls_back_to_auto() -> None:
     log = Log()
     state = _start(log, mode="ask").fold

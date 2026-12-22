@@ -83,11 +83,13 @@ def private_routes(routes: Sequence[JsonObject], model: str) -> list[JsonObject]
 
 def assigned_routes(
     routes: Sequence[JsonObject],
-    use: ModelUse,
+    use: ModelUse | None,
     model: str | None,
     here: Collection[str],
 ) -> list[JsonObject]:
     """Give the routes with `model` set for `use`. None leaves no backup.
+
+    With no use the routes stay as they are.
 
     `here` names the models on this Mac. A model for private chats changes
     a private route alone.
@@ -95,6 +97,8 @@ def assigned_routes(
     you wrote longer by hand is cut to them. A main model that was the
     backup leaves no backup.
     """
+    if use is None:
+        return list(routes)
     if use == "private" and model is not None:
         return private_routes(routes, model)
     now = models_in_use(routes)

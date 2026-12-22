@@ -100,17 +100,21 @@ import Observation
         await give(.main, pick, shownRev, stillAsShown)
     }
 
-    /// Gives a use a model, with the models' mark as the page drew it.
+    /// Gives a use a model, with the models' mark as the page drew it. With
+    /// no use, a model is only written into the settings, which a named one
+    /// is in already.
     func give(
-        _ use: ModelUse, _ pick: ModelPick, _ rev: Rev,
+        _ use: ModelUse?, _ pick: ModelPick, _ rev: Rev,
         _ stillAsShown: @escaping @MainActor () -> Bool
     ) async {
         switch pick {
         case .named(let name):
+            guard let use else { return }
             last = .assign
             await assign?.press(
                 ModelAssignParams(use: use, model: name, rev: rev), stillAsShown: stillAsShown)
         case .none:
+            guard let use else { return }
             last = .assign
             await assign?.press(
                 ModelAssignParams(use: use, model: nil, rev: rev), stillAsShown: stillAsShown)
@@ -125,6 +129,16 @@ import Observation
                 ModelAssignFromProviderParams(
                     use: use, provider: account, name: name, rev: rev),
                 stillAsShown: stillAsShown)
+        }
+    }
+
+    /// The name in the settings of the model on this Mac, or of an account,
+    /// that the last act wrote there.
+    var addedName: String? {
+        switch last {
+        case .assignFromApp?: assignFromApp?.result?.model
+        case .assignFromAccount?: assignFromAccount?.result?.model
+        case .assign?, .download?, .cancelDownload?, .deleteFile?, nil: nil
         }
     }
 

@@ -1120,6 +1120,7 @@
    },
    "last_at": "2026-12-09T22:15:04Z",
    "mode": "auto",
+   "model": "made-up text",
    "name": "made-up text",
    "newest_pos": 7,
    "parent": "made-up SessionId",
@@ -1192,6 +1193,7 @@
    },
    "last_at": "2026-12-09T22:15:04Z",
    "mode": "auto",
+   "model": "made-up text",
    "name": "made-up text",
    "newest_pos": 7,
    "parent": "made-up SessionId",
@@ -1263,6 +1265,7 @@
    },
    "last_at": "2026-12-09T22:15:04Z",
    "mode": "auto",
+   "model": "made-up text",
    "name": "made-up text",
    "newest_pos": 7,
    "parent": "made-up SessionId",
@@ -4023,7 +4026,8 @@
   "use": "private"
  },
  "ModelAssignFromAppReturns": {
-  "at_pos": 7
+  "at_pos": 7,
+  "model": "made-up text"
  },
  "ModelAssignFromProviderParams": {
   "name": "made-up text",
@@ -4032,7 +4036,8 @@
   "use": "private"
  },
  "ModelAssignFromProviderReturns": {
-  "at_pos": 7
+  "at_pos": 7,
+  "model": "made-up text"
  },
  "ModelAssignParams": {
   "model": "made-up text",
@@ -7541,6 +7546,7 @@
   },
   "last_at": "2026-12-09T22:15:04Z",
   "mode": "auto",
+  "model": "made-up text",
   "name": "made-up text",
   "newest_pos": 7,
   "parent": "made-up SessionId",
@@ -7603,6 +7609,7 @@
    },
    "last_at": "2026-12-09T22:15:04Z",
    "mode": "auto",
+   "model": "made-up text",
    "name": "made-up text",
    "newest_pos": 7,
    "parent": "made-up SessionId",
@@ -7701,6 +7708,7 @@
    },
    "last_at": "2026-12-09T22:15:04Z",
    "mode": "auto",
+   "model": "made-up text",
    "name": "made-up text",
    "newest_pos": 7,
    "parent": "made-up SessionId",
@@ -7764,6 +7772,7 @@
     },
     "last_at": "2026-12-09T22:15:04Z",
     "mode": "auto",
+    "model": "made-up text",
     "name": "made-up text",
     "newest_pos": 7,
     "parent": "made-up SessionId",
@@ -7832,6 +7841,7 @@
    },
    "last_at": "2026-12-09T22:15:04Z",
    "mode": "auto",
+   "model": "made-up text",
    "name": "made-up text",
    "newest_pos": 7,
    "parent": "made-up SessionId",
@@ -7916,6 +7926,75 @@
    },
    "last_at": "2026-12-09T22:15:04Z",
    "mode": "auto",
+   "model": "made-up text",
+   "name": "made-up text",
+   "newest_pos": 7,
+   "parent": "made-up SessionId",
+   "private": true,
+   "question": "made-up QuestionId",
+   "read_outside": true,
+   "reply_place": "phone",
+   "run": "made-up RunId",
+   "session_kind": "service",
+   "started_at": "2026-12-09T22:15:04Z",
+   "state": "kept",
+   "workspace": "made-up WorkspaceId"
+  }
+ },
+ "SessionSetModelParams": {
+  "model": "made-up text",
+  "session": "made-up SessionId"
+ },
+ "SessionSetModelReturns": {
+  "at_pos": 7,
+  "session": {
+   "began_on": "phone",
+   "first_words": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
+   "id": "made-up SessionId",
+   "job": {
+    "job": "made-up JobId",
+    "private": true,
+    "rehearsal": true
+   },
+   "last_at": "2026-12-09T22:15:04Z",
+   "mode": "auto",
+   "model": "made-up text",
    "name": "made-up text",
    "newest_pos": 7,
    "parent": "made-up SessionId",
@@ -7983,6 +8062,7 @@
    },
    "last_at": "2026-12-09T22:15:04Z",
    "mode": "auto",
+   "model": "made-up text",
    "name": "made-up text",
    "newest_pos": 7,
    "parent": "made-up SessionId",
@@ -8055,6 +8135,7 @@
    },
    "last_at": "2026-12-09T22:15:04Z",
    "mode": "auto",
+   "model": "made-up text",
    "name": "made-up text",
    "newest_pos": 7,
    "parent": "made-up SessionId",
@@ -8240,6 +8321,7 @@
      },
      "last_at": "2026-12-09T22:15:04Z",
      "mode": "auto",
+     "model": "made-up text",
      "name": "made-up text",
      "newest_pos": 7,
      "parent": "made-up SessionId",
@@ -9522,6 +9604,7 @@
    },
    "last_at": "2026-12-09T22:15:04Z",
    "mode": "auto",
+   "model": "made-up text",
    "name": "made-up text",
    "newest_pos": 7,
    "parent": "made-up SessionId",
@@ -9582,6 +9665,7 @@
      },
      "last_at": "2026-12-09T22:15:04Z",
      "mode": "auto",
+     "model": "made-up text",
      "name": "made-up text",
      "newest_pos": 7,
      "parent": "made-up SessionId",
@@ -9632,6 +9716,7 @@
      },
      "last_at": "2026-12-09T22:15:04Z",
      "mode": "auto",
+     "model": "made-up text",
      "name": "made-up text",
      "newest_pos": 7,
      "parent": "made-up SessionId",
@@ -9985,6 +10070,7 @@
      },
      "last_at": "2026-12-09T22:15:04Z",
      "mode": "auto",
+     "model": "made-up text",
      "name": "made-up text",
      "newest_pos": 7,
      "parent": "made-up SessionId",

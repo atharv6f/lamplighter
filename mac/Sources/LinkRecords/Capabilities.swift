@@ -27,6 +27,7 @@ public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "manage_sessions", calls: ["session.rename", "session.file", "session.export", "session.delete", "search.find"], after: ["sessions"]),
     CapabilityRow(name: "modes", calls: ["session.set_mode"], after: ["sessions"]),
     CapabilityRow(name: "chat_privacy", calls: ["session.set_private"], after: ["sessions"]),
+    CapabilityRow(name: "chat_model", calls: ["session.set_model"], after: ["sessions", "models"]),
     CapabilityRow(name: "safe_mode_messages", calls: ["session.take_back", "service.resume"], after: ["sessions"]),
     CapabilityRow(name: "folders", calls: ["folder.list", "folder.create", "folder.rename", "folder.remove"], after: ["sessions"]),
     CapabilityRow(name: "jobs", calls: ["activity.board", "job.list", "job.get", "job.runs", "job.day", "job.use", "job.run_now", "job.skip", "job.pause", "job.resume"], after: ["sessions"]),

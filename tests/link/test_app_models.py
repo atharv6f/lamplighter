@@ -25,13 +25,13 @@ from tests.link.test_models import file_routes, in_use_routes, listed
 from tests.link.version_kit import (
     VersionLink,
     asked,
+    done,
     refused,
     version_link,
     version_stores,
 )
-from tests.settings_text import GOOD, with_local
+from tests.settings_text import GOOD, LOCAL, with_local
 
-DONE = {"at_pos": 0}
 STUDIO = Path("/studio")
 GEMMA = FoundModel(
     name="made-up:31b",
@@ -66,7 +66,7 @@ def shown(link: VersionLink) -> ModelOnAppsReturns:
     return found
 
 
-def assign(link: VersionLink, use: str = "main", **more: Any) -> object:
+def assign(link: VersionLink, use: str | None = "main", **more: Any) -> object:
     fields = {"app": "ollama", "name": GEMMA.name, "rev": listed(link).rev, **more}
     return link.act("model.assign_from_app", use=use, **fields)
 
@@ -130,7 +130,7 @@ def test_the_main_model_is_written_into_the_settings_and_the_routes(
     tmp_path: Path,
 ) -> None:
     link, _ = link_on(tmp_path)
-    assert assign(link) == DONE
+    done(assign(link))
     frontier, added = file_models(link)
     assert frontier["name"] == "frontier"
     assert added == {
@@ -159,7 +159,7 @@ def test_the_main_model_is_written_into_the_settings_and_the_routes(
 
 def test_a_backup_from_an_app_keeps_the_main_model(tmp_path: Path) -> None:
     link, _ = link_on(tmp_path)
-    assert assign(link, "backup") == DONE
+    done(assign(link, "backup"))
     found = listed(link)
     assert (found.main, found.backup) == ("frontier", "made-up-31b")
 
@@ -167,17 +167,34 @@ def test_a_backup_from_an_app_keeps_the_main_model(tmp_path: Path) -> None:
 @pytest.mark.parametrize("use", ["main", "backup"])
 def test_private_chats_then_use_it_too(tmp_path: Path, use: str) -> None:
     link, _ = link_on(tmp_path, with_local())
-    assert assign(link, use) == DONE
+    done(assign(link, use))
     assert file_routes(link)["private"] == ["made-up-31b"]
     assert in_use_routes(link)["private"] == ("made-up-31b",)
 
 
 def test_a_model_from_an_app_can_answer_private_chats_alone(tmp_path: Path) -> None:
     link, _ = link_on(tmp_path, with_local())
-    assert assign(link, "private") == DONE
+    done(assign(link, "private"))
     found = listed(link)
     assert (found.main, found.backup) == ("frontier", None)
     assert found.private == "made-up-31b"
+
+
+def test_a_model_is_added_with_no_use_and_the_routes_stay(tmp_path: Path) -> None:
+    # A ladder of three, longer than the page shows, is not cut either.
+    third = LOCAL.replace('name = "local"', 'name = "third"')
+    third = third.replace('model = "local"', 'model = "third"').lstrip()
+    longer = with_local().replace(
+        'models = ["frontier"]', 'models = ["frontier", "local", "third"]'
+    )
+    text = longer.replace("[[routes]]", third + "\n[[routes]]", 1)
+    link, _ = link_on(tmp_path, text)
+    before = file_routes(link), in_use_routes(link)
+    name = done(assign(link, None))
+    assert name == "made-up-31b"
+    assert (file_routes(link), in_use_routes(link)) == before
+    assert name in [model.name for model in listed(link).models]
+    assert done(assign(link, None)) == name
 
 
 def test_an_app_s_model_is_not_added_with_no_route_for_private_chats(
@@ -192,7 +209,7 @@ def test_the_same_again_changes_nothing(tmp_path: Path) -> None:
     link, _ = link_on(tmp_path)
     assign(link)
     before = link.stores.settings.stat()
-    assert assign(link) == DONE
+    done(assign(link))
     # Not even the same words are written again.
     assert link.stores.settings.stat() == before
 
@@ -200,12 +217,12 @@ def test_the_same_again_changes_nothing(tmp_path: Path) -> None:
 def test_an_app_that_moved_is_followed_under_the_same_name(tmp_path: Path) -> None:
     server = FoundServer("llama_cpp", "http://127.0.0.1:8080", "ready", (GEMMA,))
     link, apps = link_on(tmp_path, servers=(server,))
-    assert assign(link, app="llama_cpp") == DONE
+    done(assign(link, app="llama_cpp"))
     narrow = dataclasses.replace(GEMMA, window=40_000)
     apps.there = (
         FoundServer("llama_cpp", "http://127.0.0.1:9931", "ready", (narrow,)),
     )
-    assert assign(link, app="llama_cpp") == DONE
+    done(assign(link, app="llama_cpp"))
     [_, model] = file_models(link)
     assert (model["name"], model["window"]) == ("made-up-31b", 40_000)
     assert model["base_url"] == "http://127.0.0.1:9931"
@@ -214,10 +231,10 @@ def test_an_app_that_moved_is_followed_under_the_same_name(tmp_path: Path) -> No
 def test_an_app_that_only_moved_is_followed_too(tmp_path: Path) -> None:
     server = FoundServer("llama_cpp", "http://127.0.0.1:8080", "ready", (GEMMA,))
     link, apps = link_on(tmp_path, servers=(server,))
-    assert assign(link, app="llama_cpp") == DONE
+    done(assign(link, app="llama_cpp"))
     # The config is the same one: only the settings file says where it is.
     apps.there = (dataclasses.replace(server, address="http://127.0.0.1:9931"),)
-    assert assign(link, app="llama_cpp") == DONE
+    done(assign(link, app="llama_cpp"))
     assert file_models(link)[1]["base_url"] == "http://127.0.0.1:9931"
     assert listed(link).main == "made-up-31b"
 
@@ -227,7 +244,7 @@ def test_a_downloaded_file_is_listed_and_put_in_use(tmp_path: Path) -> None:
     link, _ = link_on(tmp_path, servers=(), files=(file,))
     [app] = shown(link).apps
     assert (app.app, app.state) == ("lamplighter", "ready")
-    assert assign(link, app="lamplighter", name=file.name) == DONE
+    done(assign(link, app="lamplighter", name=file.name))
     _, added = file_models(link)
     assert (added["app"], added["model"]) == ("lamplighter", "Made-Up-31B-Q4_K_M")
     assert added["model_file"] == file.name
@@ -245,7 +262,7 @@ def test_a_model_of_another_app_keeps_no_file_of_lm_studio_listed(
         servers=(dataclasses.replace(OLLAMA, models=(same,)),),
         files=(dataclasses.replace(GEMMA, name=f"{STUDIO}/same.gguf"),),
     )
-    assert assign(link, name="same") == DONE
+    done(assign(link, name="same"))
     apps.there = (dataclasses.replace(CLOSED, state="ready", models=(GEMMA,)),)
     assert [app.app for app in shown(link).apps] == ["lm_studio"]
 
@@ -266,7 +283,7 @@ def test_a_name_another_model_has_is_not_taken(tmp_path: Path) -> None:
     link, apps = link_on(tmp_path)
     named = dataclasses.replace(GEMMA, label="Frontier")
     apps.there = (dataclasses.replace(OLLAMA, models=(named,)),)
-    assert assign(link) == DONE
+    done(assign(link))
     assert listed(link).main == "frontier-2"
 
 

@@ -153,7 +153,7 @@ extension Source {
     /// private chat never does.
     public func planUsagePage(of session: SessionId) -> String? {
         guard let chat = store.sessions[session], !chat.private else { return nil }
-        return loader.modelSources.flatMap(Core.planUsagePage)
+        return modelSources(of: session).flatMap(Core.planUsagePage)
     }
 }
 

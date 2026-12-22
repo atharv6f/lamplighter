@@ -21,6 +21,7 @@ from lamplighter.app.link.run_again import (
 )
 from lamplighter.app.link.sessions import ACTS
 from lamplighter.core import JobsReading
+from lamplighter.core.event_types import CHAT_MODEL_SET
 from lamplighter.core.link import Outside
 from lamplighter.ports import (
     RUN_END,
@@ -31,6 +32,7 @@ from lamplighter.ports import (
     OccurrenceRow,
     ScheduledJob,
     inbound_event_id,
+    side_log_id,
 )
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject
@@ -200,6 +202,15 @@ def test_kept_on_this_mac_with_its_model_down_it_is_refused(bench: ChatBench) ->
     bench.service.local_model_up = False
     _refused(_again(bench, on_this_mac=True), "local_model_down", LOCAL_MODEL_DOWN)
     assert isinstance(_again(bench, request_id="req-2"), dict)
+
+
+def test_a_chat_s_own_model_runs_again_whether_or_not_the_main_one_is_up(
+    bench: ChatBench,
+) -> None:
+    own: JsonObject = {"session": Log().session, "to": "other", "client": "Made-up"}
+    bench.save(side_log_id(Log().session), CHAT_MODEL_SET, own)
+    bench.service.local_model_up = False
+    assert isinstance(_again(bench, on_this_mac=True), dict)
 
 
 def test_a_private_chat_s_run_needs_its_model_and_stays_private(

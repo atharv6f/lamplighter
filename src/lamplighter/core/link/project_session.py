@@ -20,6 +20,7 @@ from lamplighter.core.link.session_fold import (
     session_mode,
 )
 from lamplighter.core.mode_in_force import mode_change
+from lamplighter.core.session_model import chat_model
 from lamplighter.core.session_privacy import privacy_change
 from lamplighter.core.status_text import job_name_of
 from lamplighter.core.taint import holds_outside_text
@@ -127,6 +128,20 @@ def privacy_changed(fold: SessionFold, event: Event) -> Folded | None:
         records.ItemChange(session=session.id, item=marker),
     )
     return Folded(replace(fold, session=session), changes, True)
+
+
+def chat_model_set(fold: SessionFold, event: Event) -> Folded | None:
+    """Give the chat the model you set for it, or your main model again.
+
+    You set it only once the chat has begun, so one before that cannot be
+    placed.
+    """
+    found = chat_model(event.payload, fold.session_id)
+    if found is None or fold.session is None:
+        return None
+    session = replace(fold.session, model=found.name)
+    change = records.SessionChange(session=session)
+    return Folded(replace(fold, session=session), (change,), True)
 
 
 def read_outside(folded: Folded, event: Event) -> Folded:

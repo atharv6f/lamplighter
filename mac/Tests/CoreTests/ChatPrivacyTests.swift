@@ -11,7 +11,8 @@ import Testing
 @MainActor private final class PrivacyRig {
     let acts = ActRig(capabilities: ["link", "models", "sessions", "chat_privacy"])
     lazy var privacy = ChatPrivacy(
-        session: SessionId(rawValue: "s1"), acts: acts.runner, loader: acts.link.loader)
+        session: SessionId(rawValue: "s1"), acts: acts.runner, loader: acts.link.loader,
+        offer: { [acts] in acts.link.loader.privateOffer })
 
     /// Connects, with the models read as the chat's page reads them.
     func connect(_ models: ModelListReturns) async -> PipeFarEnd {
@@ -72,7 +73,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(first["method"] == .string("model.assign_from_app"))
     #expect(params(first)["use"] == .string("private"))
     #expect(params(first)["name"] == .string("found"))
-    await rig.answer(first, ModelAssignFromAppReturns(atPos: 4), on: farEnd)
+    await rig.answer(first, ModelAssignFromAppReturns(model: "new", atPos: 4), on: farEnd)
     let second = await sentCall(farEnd)
     #expect(second["method"] == .string("session.set_private"))
     await rig.answer(second, turned, on: farEnd)
@@ -95,7 +96,8 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     // The press is over: a model picked later turns nothing on.
     rig.privacy.ready.uses.flipList(of: .private)
     async let picked: Void = rig.privacy.ready.pick(.onThisMac(.ollama, "other"))
-    await rig.answer(await sentCall(farEnd), ModelAssignFromAppReturns(atPos: 4), on: farEnd)
+    await rig.answer(
+        await sentCall(farEnd), ModelAssignFromAppReturns(model: "new", atPos: 4), on: farEnd)
     await picked
     #expect(rig.privacy.ready.uses.isGiven)
     #expect(!rig.privacy.ready.takeReady())
@@ -116,7 +118,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     let line = await sentCall(farEnd)
     #expect(params(line)["use"] == .string("private"))
     #expect(params(line)["rev"] == .string("made-up-models-rev"))
-    await rig.answer(line, ModelAssignFromAppReturns(atPos: 4), on: farEnd)
+    await rig.answer(line, ModelAssignFromAppReturns(model: "new", atPos: 4), on: farEnd)
     await pressed
     #expect(rig.privacy.ready.uses.isGiven)
     await rig.privacy.modelGiven()
@@ -126,7 +128,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
 @MainActor @Test(.timeLimit(.minutes(1))) func turningItOffAsksFirst() async {
     let rig = PrivacyRig()
     let farEnd = await rig.connect(ready)
-    rig.privacy.askToTurnOff()
+    await rig.privacy.pressOff()
     #expect(rig.privacy.isAsking)
     #expect(rig.privacy.set?.state == .ready)
     rig.privacy.keep()
@@ -139,6 +141,17 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(!rig.privacy.isAsking)
     await rig.answer(line, turned, on: farEnd)
     await pressed
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func turningItOffAsksNothingWhereNoPaidModelIs() async {
+    let rig = PrivacyRig()
+    let farEnd = await rig.connect(ModelsMadeUp.models([ModelsMadeUp.local], main: "local"))
+    async let pressed: Void = rig.privacy.pressOff()
+    let line = await sentCall(farEnd)
+    #expect(params(line)["private"] == .bool(false))
+    await rig.answer(line, turned, on: farEnd)
+    await pressed
+    #expect(!rig.privacy.isAsking)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aPaidModelIsAskedOnceTheChatIsNotPrivate() async {

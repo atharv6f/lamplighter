@@ -25,14 +25,15 @@ struct NoAnswerActions: View {
     @Environment(\.ground) private var ground
 
     var body: some View {
-        if let offers = context.source.loader.offers(for: ended) {
+        if let offers = context.source.offers(for: ended, in: chat.session) {
             VStack(alignment: .leading, spacing: Space.blocks) {
                 if let paid = offers.paid {
                     sentOut(paid)
                     HStack(spacing: Space.related) {
                         press(NoAnswerWords.notNow) { chat.leave(ended.run) }
                         tryAgain
-                        use(paid)
+                        use(paid.model) { await chat.privacy.usePaidModel(for: ended.run) }
+                            .disabled(chat.privacy.set == nil)
                     }
                 } else {
                     HStack(spacing: Space.related) {
@@ -43,6 +44,13 @@ struct NoAnswerActions: View {
                             }
                         }
                         if offers.tryAgain { tryAgain }
+                        if let standard = offers.standard {
+                            use(standard) {
+                                await chat.privacy.useStandardModel(
+                                    of: chat.model, for: ended.run)
+                            }
+                            .disabled(chat.model.set == nil)
+                        }
                     }
                 }
                 if notOpened { Phrase(NoAnswerWords.notOpened, TextRole.note.on(ground)) }
@@ -68,20 +76,19 @@ struct NoAnswerActions: View {
         .buttonStyle(.canvas(.ink, height: .small))
     }
 
-    /// The press that lets the paid model answer. It turns Private off, so
-    /// the line above it says where the chat goes.
-    private func use(_ paid: PrivateOff) -> some View {
+    /// The press that lets another model answer. For a private chat's paid
+    /// one it turns Private off, so the line above says where the chat goes.
+    private func use(_ model: RecordText, _ action: @escaping () async -> Void) -> some View {
         Button {
-            Task { await chat.privacy.usePaidModel(for: ended.run) }
+            Task { await action() }
         } label: {
             HStack(spacing: 0) {
                 Phrase(NoAnswerWords.use, .pairValue)
-                RecordTextView(paid.model, role: .pairValue)
+                RecordTextView(model, role: .pairValue)
             }
             .lineLimit(1)
         }
         .buttonStyle(.canvas(.line, height: .small))
-        .disabled(chat.privacy.set == nil)
     }
 
     private func sentOut(_ paid: PrivateOff) -> some View {

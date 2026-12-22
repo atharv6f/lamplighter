@@ -14,8 +14,9 @@ public struct PrivateOffer: Sendable, Equatable {
     /// What picking that model for private chats does, when the settings
     /// have none for them yet.
     public let toSet: ModelPick?
-    /// What turning Private off means for a chat.
-    public let whenOff: PrivateOff
+    /// What turning Private off means for a chat. None when no paid model
+    /// would answer it.
+    public let whenOff: PrivateOff?
 
     /// Whether the switch is drawn. One that is on stays, so the owner can
     /// always turn it off.
@@ -66,24 +67,48 @@ public struct ChatPrivateSwitch: Sendable, Equatable {
     public let canTurn: Bool
     /// The model that answers while it is on, drawn under the message box.
     public let using: RecordText?
+    /// Whether that is the chat's own model.
+    public let isOwn: Bool
 }
 
 /// The switch of a chat. None where Private changes nothing, and in a
 /// session that is no plain chat: a job and a coding chat are private or not
 /// from their start.
-func chatPrivateSwitch(_ session: Session, offer: PrivateOffer?) -> ChatPrivateSwitch? {
-    guard session.sessionKind == .chat, let offer, offer.isDrawn(isOn: session.private) else {
-        return nil
-    }
+func chatPrivateSwitch(_ session: Session, _ sources: ModelSources) -> ChatPrivateSwitch? {
+    let used = sources.used(by: session)
+    guard session.sessionKind == .chat, let offer = chatPrivateOffer(session, used),
+        offer.isDrawn(isOn: session.private)
+    else { return nil }
     return ChatPrivateSwitch(
         isOn: session.private, canTurn: session.state == .idle,
-        using: session.private ? offer.model : nil)
+        using: session.private ? offer.model : nil,
+        isOwn: used.models.private != nil && used.models.private == session.model)
+}
+
+/// What Private can do in one chat, from the models as that chat uses them.
+/// A chat that is private already keeps its switch where the paid models are
+/// gone, or where its own model is on this Mac: it changes nothing now, and
+/// the owner can still turn it off.
+func chatPrivateOffer(_ session: Session, _ used: ModelSources) -> PrivateOffer? {
+    if let offer = privateOffer(used) { return offer }
+    guard session.private else { return nil }
+    let name = used.models.models.first { $0.name == used.models.private && $0.canAnswer }
+    return PrivateOffer(model: name.map(modelShown), toSet: nil, whenOff: nil)
 }
 
 extension Source {
     /// The Private switch of one of its chats, as it stands now.
     public func privateSwitch(of session: SessionId) -> ChatPrivateSwitch? {
-        store.sessions[session].flatMap { chatPrivateSwitch($0, offer: loader.privateOffer) }
+        guard let chat = store.sessions[session], let sources = loader.modelSources else {
+            return nil
+        }
+        return chatPrivateSwitch(chat, sources)
+    }
+
+    /// What Private can do in one of its chats now.
+    public func privateOffer(of session: SessionId) -> PrivateOffer? {
+        guard let chat = store.sessions[session] else { return nil }
+        return modelSources(of: session).flatMap { chatPrivateOffer(chat, $0) }
     }
 }
 
@@ -107,11 +132,6 @@ extension ReadLoader {
     /// made.
     public func drawsPrivate(isOn: Bool) -> Bool {
         privateOffer?.isDrawn(isOn: isOn) ?? false
-    }
-
-    /// The models on this Mac that can answer private chats.
-    public func privateModels(typed: String) -> ModelPickList? {
-        modelSources.map { modelPickList(for: .private, from: $0, typed: typed) }
     }
 }
 

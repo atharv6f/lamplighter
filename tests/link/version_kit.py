@@ -5,7 +5,7 @@ import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import CountingIds
@@ -307,3 +307,12 @@ def refused(found: object, reason: str) -> Refusal:
     assert isinstance(found, Refusal), found
     assert found.reason == reason, found
     return found
+
+
+def done(found: object) -> str:
+    """Give the name in the settings that an act gave a provider's or an app's model."""
+    assert isinstance(found, dict), found
+    answer = cast(JsonObject, found)
+    name = answer["model"]
+    assert isinstance(name, str) and answer == {"at_pos": 0, "model": name}, found
+    return name

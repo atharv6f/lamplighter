@@ -293,7 +293,7 @@ private struct FixtureNotAChat: Error {}
         if case .notice(let notice) = row { notice.ending } else { nil }
     }.last
     guard case .noAnswer(let ended)? = ending else { return nil }
-    return try chatSource(screen).source.loader.offers(for: ended)
+    return try chatSource(screen).source.offers(for: ended, in: chatSource(screen).chat)
 }
 
 @MainActor @Test func aRunWithNoAnswerOffersWhatFitsItsReason() throws {
@@ -306,6 +306,37 @@ private struct FixtureNotAChat: Error {}
     let stuck = try #require(try offers("ChatPrivate.noAnswer"))
     #expect(stuck.paid?.model == RecordText("Claude Opus 5.6"))
     #expect(stuck.paid?.account == .words("Anthropic"))
+}
+
+@MainActor @Test func aChatWithAModelOfItsOwnShowsItInItsMenu() throws {
+    let (source, session) = try chatSource("Chat.ownModel")
+    let menu = try #require(source.chatModelMenu(of: session))
+    #expect(menu.standard == RecordText("Claude Opus 5.6"))
+    #expect(menu.own == RecordText("Qwen4 35B") && menu.canChange)
+    let list = try #require(source.chatModels(of: session, typed: ""))
+    #expect(list.groups.flatMap(\.rows).filter(\.isChosen).map(\.pick) == [.named("local")])
+    // A private chat is offered only what is on this Mac.
+    let (inPrivate, chat) = try chatSource("ChatPrivate")
+    #expect(inPrivate.chatModels(of: chat, typed: "")?.groups.count == 1)
+    let failed = try #require(try offers("ChatFailed.ownModel"))
+    #expect(failed.standard == RecordText("Claude Opus 5.6") && !failed.changeModel)
+}
+
+/// Gives one chat of a source a model of its own.
+@MainActor private func give(_ own: String, to session: SessionId, in source: Source) throws {
+    let chat = try #require(source.store.sessions[session])
+    let changed = MadeUp.session(
+        session.rawValue, with: ["model": .string(own), "state": .string(chat.state.rawValue)])
+    source.store.applyRead(SessionGetReturns(session: changed, atPos: 900))
+}
+
+@MainActor @Test func whatAChatSaysOfItsModelIsOfItsOwn() throws {
+    let (onPlan, chat) = try chatSource("Chat.usingPlan")
+    try give("local", to: chat, in: onPlan)
+    #expect(onPlan.planUsagePage(of: chat) == nil)
+    let (waiting, other) = try chatSource("ChatWorking.downloading")
+    try give("claude-opus-5-6", to: other, in: waiting)
+    #expect(waiting.modelWait(of: other) == nil)
 }
 
 @MainActor @Test func aChatThatUsesAChatGptPlanHasThePageAboutItsUsage() throws {

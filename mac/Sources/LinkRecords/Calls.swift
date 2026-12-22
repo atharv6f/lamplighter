@@ -291,6 +291,18 @@ public enum Calls {
             safeMode: "works",
             reasons: ["run_open", "private_stays"]))
 
+    /// Set the model that answers a chat, from its next message on. The backup model still takes
+    /// over when it cannot finish.
+    public static let sessionSetModel =
+        Call<SessionSetModelParams, SessionSetModelReturns>(
+        row: CallRow(
+            name: "session.set_model",
+            kind: CallKind.act,
+            capability: "chat_model",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["run_open", "no_key"]))
+
     /// Give a session a name, or take its name away.
     public static let sessionRename =
         Call<SessionRenameParams, SessionRenameReturns>(
@@ -1926,6 +1938,7 @@ public enum Calls {
         sessionSetMode.row,
         sessionMove.row,
         sessionSetPrivate.row,
+        sessionSetModel.row,
         sessionRename.row,
         sessionFile.row,
         sessionExport.row,

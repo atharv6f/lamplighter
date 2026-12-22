@@ -26,6 +26,9 @@ public struct NoAnswerOffers: Sendable, Equatable {
     public let creditWords: AppWords
     /// The paid model a private chat can go to, once the owner says so.
     public let paid: PrivateOff?
+    /// The model that answers once the chat's own is taken away, for a run
+    /// that its own did not answer.
+    public let standard: RecordText?
     /// Whether the models page is offered, to pick a model or add a key.
     public let changeModel: Bool
     /// Whether the same message can be tried again.
@@ -44,29 +47,37 @@ func noAnswer(_ run: Run, session: Session) -> NoAnswer? {
 }
 
 /// What the owner can do, given the models as they are now.
-func noAnswerOffers(_ ended: NoAnswer, _ sources: ModelSources) -> NoAnswerOffers {
-    if ended.isPrivateChat, let paid = privateOffer(sources)?.whenOff {
+func noAnswerOffers(_ ended: NoAnswer, _ sources: ModelSources, in session: Session)
+    -> NoAnswerOffers
+{
+    if ended.isPrivateChat, let paid = privateOffer(sources.used(by: session))?.whenOff {
         // A model that was down may be up again by now.
         return NoAnswerOffers(
             creditPage: nil, creditWords: NoAnswerWords.addCredit, paid: paid,
-            changeModel: false, tryAgain: true)
+            standard: nil, changeModel: false, tryAgain: true)
     }
+    // The models page sets the main model, which does not answer here.
+    let menu = chatModelMenu(session, sources)
+    let standard = menu?.own == nil ? nil : menu?.standard
     let account = sources.providers.first { provider in
         provider.models.contains { $0.model != nil && $0.model == ended.model }
     }
     return NoAnswerOffers(
         creditPage: ended.trouble == .outOfCredit ? account?.creditPage : nil,
         creditWords: account?.isPlan == true ? PlanWords.usage : NoAnswerWords.addCredit, paid: nil,
-        changeModel: true, tryAgain: ended.trouble != .noModel)
+        standard: standard, changeModel: standard == nil, tryAgain: ended.trouble != .noModel)
+}
+
+extension Source {
+    /// What the owner can do about a run of one of its chats that got no
+    /// answer. None until the models came.
+    public func offers(for ended: NoAnswer, in session: SessionId) -> NoAnswerOffers? {
+        guard let chat = store.sessions[session] else { return nil }
+        return loader.modelSources.map { noAnswerOffers(ended, $0, in: chat) }
+    }
 }
 
 extension ReadLoader {
-    /// What the owner can do about a run that got no answer. None until the
-    /// models came.
-    public func offers(for ended: NoAnswer) -> NoAnswerOffers? {
-        modelSources.map { noAnswerOffers(ended, $0) }
-    }
-
     /// A model that a run names, by its plain name when the settings have it.
     public func modelName(_ name: String) -> RecordText {
         modelShown(named: name, in: state(Calls.modelList, ModelListParams()))

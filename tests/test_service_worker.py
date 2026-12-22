@@ -17,8 +17,10 @@ from lamplighter.core.coding_start import (
     NoCoding,
 )
 from lamplighter.core.event_types import (
+    CHAT_MODEL_SET,
     PRIVACY_CHANGED,
     READ_VERSION,
+    ROUTE_DECIDED,
     SESSION_STARTED,
     USER_MESSAGE,
 )
@@ -30,7 +32,7 @@ from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.rehearsals import owner_rehearsal_inbound, shadow_inbound
 from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.run_configs import TurnParts
-from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_spec import NamedModel, RunSpec
 from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_lanes import CHAT_LANE, Lane, SessionLanes
 from lamplighter.core.user_message import user_message_payload
@@ -394,6 +396,37 @@ def test_what_you_set_private_to_decides_the_next_run() -> None:
         passed("Done, privately."),
         passed("Done."),
     ]
+
+
+def test_the_model_you_set_for_a_chat_answers_its_next_run_and_no_other_s() -> None:
+    made = service()
+    two = NamedModel("other", SPEC.models[0].profile, SPEC.models[0].prices)
+    made.spec = dataclasses.replace(SPEC, models=(*SPEC.models, two))
+    client = made.deps.models[MODEL_NAME]
+    made.deps = dataclasses.replace(
+        made.deps, models={MODEL_NAME: client, "other": client}
+    )
+
+    async def scenario() -> list[object]:
+        await made.say(chat("n1", "sess-a", SCREEN_CHANNEL, AT_1))
+        await made.work_until(lambda: len(made.screen.sent) == 1)
+        payload: JsonObject = {"session": "sess-a", "to": "other", "client": "Made-up"}
+        event = NewEvent(CHAT_MODEL_SET, READ_VERSION[CHAT_MODEL_SET], payload, AT_2)
+        saved = await made.loop.log.append(side_log_id("sess-a"), [event], 0)
+        assert not isinstance(saved, Failure), saved
+        await made.say(
+            chat("n2", "sess-a", SCREEN_CHANNEL, AT_2),
+            chat("n3", "sess-b", SCREEN_CHANNEL, AT_3),
+        )
+        await made.work_until(lambda: len(made.screen.sent) == 3)
+        return [
+            event.payload["model"]
+            for session in ("sess-a", "sess-b")
+            for event in await made.events(session)
+            if event.type == ROUTE_DECIDED
+        ]
+
+    assert asyncio.run(scenario()) == [MODEL_NAME, "other", MODEL_NAME]
 
 
 def test_an_open_run_left_by_a_kill_is_made_ready_at_the_start() -> None:

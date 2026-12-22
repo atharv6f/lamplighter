@@ -133,7 +133,7 @@ async def model_assign_from_app(
     asked = Asked(
         params.rev,
         use_line(params.use, name, {**draft.labels, name: label}),
-        ModelAssignFromAppReturns(at_pos=0),
+        ModelAssignFromAppReturns(model=name, at_pos=0),
     )
     record = with_model(draft, fields)
     chosen = assigned_routes(routes, params.use, name, names_here(entries) | {name})

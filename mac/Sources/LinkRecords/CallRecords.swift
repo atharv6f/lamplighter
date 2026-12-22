@@ -915,6 +915,49 @@ public struct SessionSetPrivateReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Set the model that answers a chat, from its next message on. The backup model still takes over
+/// when it cannot finish.
+public struct SessionSetModelParams: Codable, Sendable, Equatable {
+    /// Which. Only a chat.
+    public let session: SessionId
+
+    /// The model's name in the settings. Null for the main model.
+    public let model: String?
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, model: String? = nil) {
+        self.session = session
+        self.model = model
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case model
+    }
+}
+
+/// Set the model that answers a chat, from its next message on. The backup model still takes over
+/// when it cannot finish.
+public struct SessionSetModelReturns: Codable, Sendable, Equatable {
+    /// The session as it now is.
+    public let session: Session
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(session: Session, atPos: Pos) {
+        self.session = session
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case atPos = "at_pos"
+    }
+}
+
 /// Give a session a name, or take its name away.
 public struct SessionRenameParams: Codable, Sendable, Equatable {
     /// Which.
@@ -4982,8 +5025,8 @@ public struct ModelOnAppsReturns: Codable, Sendable, Equatable {
 /// Set the main model or the backup to a model of an app on this Mac. The model is written into the
 /// settings first, if they do not name it. It is a change to the config in use.
 public struct ModelAssignFromAppParams: Codable, Sendable, Equatable {
-    /// The use to set.
-    public let use: ModelUse
+    /// The use to set. Null only writes the model into the settings, for `session.set_model`.
+    public let use: ModelUse?
 
     /// The app.
     public let app: ModelApp
@@ -4995,7 +5038,7 @@ public struct ModelAssignFromAppParams: Codable, Sendable, Equatable {
     public let rev: Rev
 
     /// Makes the record from its fields.
-    public init(use: ModelUse, app: ModelApp, name: String, rev: Rev) {
+    public init(use: ModelUse? = nil, app: ModelApp, name: String, rev: Rev) {
         self.use = use
         self.app = app
         self.name = name
@@ -5013,16 +5056,21 @@ public struct ModelAssignFromAppParams: Codable, Sendable, Equatable {
 /// Set the main model or the backup to a model of an app on this Mac. The model is written into the
 /// settings first, if they do not name it. It is a change to the config in use.
 public struct ModelAssignFromAppReturns: Codable, Sendable, Equatable {
+    /// The model's name in the settings.
+    public let model: String
+
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(atPos: Pos) {
+    public init(model: String, atPos: Pos) {
+        self.model = model
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
+        case model
         case atPos = "at_pos"
     }
 }
@@ -5098,8 +5146,8 @@ public struct ModelOtherProvidersReturns: Codable, Sendable, Equatable {
 /// settings first, if they do not name it. It is a change to the config in use. A model of an
 /// account added by its address is given one small job first, which its account may bill.
 public struct ModelAssignFromProviderParams: Codable, Sendable, Equatable {
-    /// The use to set.
-    public let use: ModelUse
+    /// The use to set. Null only writes the model into the settings, for `session.set_model`.
+    public let use: ModelUse?
 
     /// The provider's name.
     public let provider: String
@@ -5111,7 +5159,7 @@ public struct ModelAssignFromProviderParams: Codable, Sendable, Equatable {
     public let rev: Rev
 
     /// Makes the record from its fields.
-    public init(use: ModelUse, provider: String, name: String, rev: Rev) {
+    public init(use: ModelUse? = nil, provider: String, name: String, rev: Rev) {
         self.use = use
         self.provider = provider
         self.name = name
@@ -5130,16 +5178,21 @@ public struct ModelAssignFromProviderParams: Codable, Sendable, Equatable {
 /// settings first, if they do not name it. It is a change to the config in use. A model of an
 /// account added by its address is given one small job first, which its account may bill.
 public struct ModelAssignFromProviderReturns: Codable, Sendable, Equatable {
+    /// The model's name in the settings.
+    public let model: String
+
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(atPos: Pos) {
+    public init(model: String, atPos: Pos) {
+        self.model = model
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
+        case model
         case atPos = "at_pos"
     }
 }

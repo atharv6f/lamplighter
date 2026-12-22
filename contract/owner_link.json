@@ -1600,6 +1600,11 @@
      "Whether it is private. A private session uses only the model on this Mac and never has the phone as its reply place."
     ],
     [
+     "model",
+     "string?",
+     "The name of the model the owner set for this chat, in place of the main one. Null when the main model answers. A private chat uses it only when it is on this Mac."
+    ],
+    [
      "read_outside",
      "bool",
      "Whether it has read outside text. From then on every outward action asks, but for a web page read in Auto."
@@ -5535,6 +5540,13 @@
     "sessions"
    ]
   },
+  "chat_model": {
+   "doc": "Set the model that answers one chat.",
+   "after": [
+    "sessions",
+    "models"
+   ]
+  },
   "safe_mode_messages": {
    "doc": "See the messages safe mode has kept, take one back, and leave safe mode.",
    "after": [
@@ -6538,6 +6550,36 @@
    "reasons": [
     "run_open",
     "private_stays"
+   ]
+  },
+  "session.set_model": {
+   "kind": "act",
+   "needs": "chat_model",
+   "doc": "Set the model that answers a chat, from its next message on. The backup model still takes over when it cannot finish.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which. Only a chat."
+    ],
+    [
+     "model",
+     "string?",
+     "The model's name in the settings. Null for the main model."
+    ]
+   ],
+   "result": [
+    [
+     "session",
+     "Session",
+     "The session as it now is."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "run_open",
+    "no_key"
    ]
   },
   "session.rename": {
@@ -9183,8 +9225,8 @@
    "params": [
     [
      "use",
-     "ModelUse",
-     "The use to set."
+     "ModelUse?",
+     "The use to set. Null only writes the model into the settings, for `session.set_model`."
     ],
     [
      "app",
@@ -9200,6 +9242,13 @@
      "rev",
      "Rev",
      "The `models` mark the owner saw."
+    ]
+   ],
+   "result": [
+    [
+     "model",
+     "string",
+     "The model's name in the settings."
     ]
    ],
    "confirm": "service",
@@ -9246,8 +9295,8 @@
    "params": [
     [
      "use",
-     "ModelUse",
-     "The use to set."
+     "ModelUse?",
+     "The use to set. Null only writes the model into the settings, for `session.set_model`."
     ],
     [
      "provider",
@@ -9263,6 +9312,13 @@
      "rev",
      "Rev",
      "The `models` mark the owner saw."
+    ]
+   ],
+   "result": [
+    [
+     "model",
+     "string",
+     "The model's name in the settings."
     ]
    ],
    "confirm": "service",
@@ -10577,6 +10633,12 @@
     "session",
     "item",
     "marker"
+   ]
+  },
+  "chat_model_set": {
+   "doc": "The owner set the model that answers a chat.",
+   "gives": [
+    "session"
    ]
   },
   "notice_saved": {

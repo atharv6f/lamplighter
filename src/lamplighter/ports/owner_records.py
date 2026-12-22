@@ -1496,6 +1496,10 @@ class Session:
     # has the phone as its reply place.
     private: bool
 
+    # The name of the model the owner set for this chat, in place of the main one. Null
+    # when the main model answers. A private chat uses it only when it is on this Mac.
+    model: str | None = None
+
     # Whether it has read outside text. From then on every outward action asks, but for
     # a web page read in Auto.
     read_outside: bool
@@ -4793,6 +4797,38 @@ class SessionSetPrivateReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SessionSetModelParams:
+    """Set the model that answers a chat, from its next message on. The backup model
+    still takes over when it cannot finish."""
+
+    # Which. Only a chat.
+    session: SessionId
+
+    # The model's name in the settings. Null for the main model.
+    model: str | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionSetModelReturns:
+    """Set the model that answers a chat, from its next message on. The backup model
+    still takes over when it cannot finish."""
+
+    # The session as it now is.
+    session: Session
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SessionRenameParams:
     """Give a session a name, or take its name away."""
 
@@ -7607,8 +7643,9 @@ class ModelAssignFromAppParams:
     is written into the settings first, if they do not name it. It is a change to the
     config in use."""
 
-    # The use to set.
-    use: ModelUse
+    # The use to set. Null only writes the model into the settings, for
+    # `session.set_model`.
+    use: ModelUse | None = None
 
     # The app.
     app: ModelApp
@@ -7632,6 +7669,9 @@ class ModelAssignFromAppReturns:
     """Set the main model or the backup to a model of an app on this Mac. The model
     is written into the settings first, if they do not name it. It is a change to the
     config in use."""
+
+    # The model's name in the settings.
+    model: str
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -7694,8 +7734,9 @@ class ModelAssignFromProviderParams:
     config in use. A model of an account added by its address is given one small job
     first, which its account may bill."""
 
-    # The use to set.
-    use: ModelUse
+    # The use to set. Null only writes the model into the settings, for
+    # `session.set_model`.
+    use: ModelUse | None = None
 
     # The provider's name.
     provider: str
@@ -7720,6 +7761,9 @@ class ModelAssignFromProviderReturns:
     written into the settings first, if they do not name it. It is a change to the
     config in use. A model of an account added by its address is given one small job
     first, which its account may bill."""
+
+    # The model's name in the settings.
+    model: str
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -9122,6 +9166,19 @@ CALLS = {
         reasons=(
             "run_open",
             "private_stays",
+        ),
+    ),
+    "session.set_model": CallRow(
+        name="session.set_model",
+        kind="act",
+        capability="chat_model",
+        params=SessionSetModelParams,
+        returns=SessionSetModelReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(
+            "run_open",
+            "no_key",
         ),
     ),
     "session.rename": CallRow(
@@ -10734,6 +10791,14 @@ CAPABILITIES = {
     "modes": CapabilityRow("modes", ("session.set_mode",), ("sessions",)),
     "chat_privacy": CapabilityRow(
         "chat_privacy", ("session.set_private",), ("sessions",)
+    ),
+    "chat_model": CapabilityRow(
+        "chat_model",
+        ("session.set_model",),
+        (
+            "sessions",
+            "models",
+        ),
     ),
     "safe_mode_messages": CapabilityRow(
         "safe_mode_messages",

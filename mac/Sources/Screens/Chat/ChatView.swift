@@ -73,6 +73,7 @@ struct ChatView: View {
         // A picture's fixture may also hold the head's menu open, so the
         // menu's entries, which other areas plug in, can be drawn.
         _menuOpen = State(initialValue: context.local["chat.menu_open"] == .bool(true))
+        if context.local["chat.picking_model"] == .bool(true) { chat.model.openList() }
         _sentOnScreen = State(initialValue: SentRowsOnScreen(context: context))
     }
 
@@ -85,6 +86,7 @@ struct ChatView: View {
             .modifier(StretchRead(session: chat.session, around: around, context: context))
             .holdingModels(in: context.source.loader)
             .task { await chat.timeline.open() }
+            .onChange(of: chat.model.adding.isGiven) { Task { await chat.model.added() } }
             // Nothing is confirmed, or sent again, on a page the owner left.
             .onDisappear {
                 chat.close()
@@ -162,8 +164,8 @@ struct ChatView: View {
             IconButton(.more, ChatWords.more) { menuOpen.toggle() }
                 .overlay(alignment: .topTrailing) {
                     if menuOpen {
-                        PageMenu(close: { menuOpen = false }) {
-                            PartsHost(kind: .chatMenu, plugged: parts, context: context)
+                        ChatHeadMenu(chat: chat, parts: parts, context: context) {
+                            menuOpen = false
                         }
                         .offset(y: 34)
                         .fixedSize()

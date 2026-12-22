@@ -34,13 +34,13 @@ from tests.link.test_models import file_routes, listed
 from tests.link.version_kit import (
     VersionLink,
     asked,
+    done,
     refused,
     version_link,
     version_stores,
 )
 from tests.settings_text import GOOD, with_local
 
-DONE = {"at_pos": 0}
 # A model the list has, and settings that name it already.
 SHIPPED = model_catalog()[0].models[1].id
 NAMED = GOOD.replace('model = "made-up-1"', f'model = "{SHIPPED}"')
@@ -148,7 +148,7 @@ def test_a_new_main_model_is_written_into_the_settings_and_the_routes(
     link = link_on(tmp_path)
     model = newest("openai")
     assert model.prices is not None
-    assert assign(link) == DONE
+    done(assign(link))
     _, added = file_models(link)
     assert added == {
         "name": added["name"],
@@ -177,7 +177,7 @@ def test_a_new_main_model_is_written_into_the_settings_and_the_routes(
 
 def test_a_model_of_anthropic_is_told_where_to_cache(tmp_path: Path) -> None:
     link = link_on(tmp_path)
-    assert assign(link, "anthropic") == DONE
+    done(assign(link, "anthropic"))
     assert file_models(link)[1]["cache_hints"] == 4
     # A pause of more than five minutes keeps the cache only with this price.
     assert file_models(link)[1]["prices"]["cache_write_hour"] > 0
@@ -185,7 +185,7 @@ def test_a_model_of_anthropic_is_told_where_to_cache(tmp_path: Path) -> None:
 
 def test_a_backup_keeps_the_main_model(tmp_path: Path) -> None:
     link = link_on(tmp_path)
-    assert assign(link, use="backup") == DONE
+    done(assign(link, use="backup"))
     found = listed(link)
     assert found.main == "frontier"
     assert found.backup == file_models(link)[1]["name"]
@@ -195,7 +195,7 @@ def test_a_model_the_settings_name_keeps_its_entry(tmp_path: Path) -> None:
     link = link_on(tmp_path, NAMED)
     before = file_models(link)[0]
     assign(link)
-    assert assign(link, "anthropic", name=SHIPPED) == DONE
+    done(assign(link, "anthropic", name=SHIPPED))
     assert listed(link).main == "frontier"
     assert file_models(link)[0] == before
     assert len(file_models(link)) == 2
@@ -204,15 +204,27 @@ def test_a_model_the_settings_name_keeps_its_entry(tmp_path: Path) -> None:
 def test_a_new_model_does_not_take_a_name_already_used(tmp_path: Path) -> None:
     taken = free_name(newest("openai").label, ())
     link = link_on(tmp_path, GOOD.replace('"frontier"', f'"{taken}"'))
-    assert assign(link) == DONE
+    done(assign(link))
     assert [model["name"] for model in file_models(link)] == [taken, f"{taken}-2"]
+
+
+def test_a_model_is_added_with_no_use_and_the_routes_stay(tmp_path: Path) -> None:
+    link = link_on(tmp_path)
+    before = file_routes(link)
+    name = done(assign(link, use=None))
+    assert file_routes(link) == before
+    assert name in [model.name for model in listed(link).models]
+    # Once the settings name it, there is nothing to do.
+    written = link.stores.settings.stat()
+    assert done(assign(link, use=None)) == name
+    assert link.stores.settings.stat() == written
 
 
 def test_the_same_again_changes_nothing(tmp_path: Path) -> None:
     link = link_on(tmp_path)
     assign(link)
     before = link.stores.settings.stat()
-    assert assign(link) == DONE
+    done(assign(link))
     assert link.stores.settings.stat() == before
 
 
@@ -334,7 +346,7 @@ def test_your_plan_is_listed_with_its_usage_page_and_a_model_of_it_is_used(
     assert plan.credit_page == "https://chatgpt.com/settings/usage"
     assert plan.models[0] == ProviderModel(name="made-up-large", label="Made-up Large")
     # A plan has no price for a call, and its models are not tried first.
-    assert assign(link, "chatgpt", name="made-up-large") == DONE
+    done(assign(link, "chatgpt", name="made-up-large"))
     added = file_models(link)[1]
     assert (added["adapter"], "prices" in added) == ("chatgpt", False)
 
@@ -356,7 +368,7 @@ def test_a_model_of_a_provider_on_the_list_is_used_without_a_try(
 ) -> None:
     link = account_link(tmp_path, DEEPSEEK)
     model = other_providers()["deepseek"].models()[0]
-    assert assign(link, "deepseek", name=model.id) == DONE
+    done(assign(link, "deepseek", name=model.id))
     added = file_models(link)[1]
     assert (added["adapter"], added["api"]) == ("deepseek", "chat_completions")
     assert (added["model"], added["label"]) == (model.id, model.label)
@@ -365,12 +377,12 @@ def test_a_model_of_a_provider_on_the_list_is_used_without_a_try(
 
 def test_a_model_nobody_has_listed_is_tried_once_and_used(tmp_path: Path) -> None:
     link = account_link(tmp_path, OWN, CALLS)
-    assert assign(link, OWN.name, name="made-up-9") == DONE
+    done(assign(link, OWN.name, name="made-up-9"))
     added = file_models(link)[1]
     assert (added["adapter"], added["window"]) == (OWN.name, 100_000)
     assert "prices" not in added
     # The settings have it now, so it is not tried again.
-    assert assign(link, OWN.name, name="made-up-9") == DONE
+    done(assign(link, OWN.name, name="made-up-9"))
     [used] = shown(link)[OWN.name].models
     assert used.model == added["name"]
 

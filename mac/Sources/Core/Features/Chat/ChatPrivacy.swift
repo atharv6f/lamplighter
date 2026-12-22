@@ -14,20 +14,25 @@ import Observation
     /// Whether Private goes on once private chats have a model.
     @ObservationIgnored private var isWaiting = false
     @ObservationIgnored private let loader: ReadLoader
+    /// What Private can do now.
+    @ObservationIgnored private let offer: @MainActor () -> PrivateOffer?
 
     /// Made for a page drawn from a source with this loader and this act
-    /// runner.
-    public init(acts: ActRunner?, loader: ReadLoader) {
+    /// runner. `offer` gives what Private can do where the switch is.
+    public init(
+        acts: ActRunner?, loader: ReadLoader, offer: @escaping @MainActor () -> PrivateOffer?
+    ) {
         // It runs none of the steps the source would decide on.
         uses = SetModelsPresses(acts: acts, steps: nil, source: .main)
         self.loader = loader
+        self.offer = offer
     }
 
     /// Gives private chats a model if they have none. Says whether Private
     /// can go on now: not when no model is on this Mac, nor while the
     /// service's card asks about the model.
     public func makeReady() async -> Bool {
-        guard let offer = loader.privateOffer, offer.model != nil else { return false }
+        guard let offer = offer(), offer.model != nil else { return false }
         guard let pick = offer.toSet else { return true }
         guard let mark = ModelsMark(loader) else { return false }
         isWaiting = true
@@ -63,12 +68,17 @@ import Observation
     /// Whether the card that asks before Private is turned off is open.
     public private(set) var isAsking = false
     @ObservationIgnored private let session: SessionId
+    @ObservationIgnored private let offer: @MainActor () -> PrivateOffer?
 
     /// The switch of a chat drawn from a source with this loader and this
-    /// act runner.
-    public init(session: SessionId, acts: ActRunner?, loader: ReadLoader) {
+    /// act runner. `offer` gives what Private can do in the chat.
+    public init(
+        session: SessionId, acts: ActRunner?, loader: ReadLoader,
+        offer: @escaping @MainActor () -> PrivateOffer?
+    ) {
         self.session = session
-        ready = PrivateReady(acts: acts, loader: loader)
+        self.offer = offer
+        ready = PrivateReady(acts: acts, loader: loader, offer: offer)
         set = acts?.control(for: Calls.sessionSetPrivate)
         again = acts?.control(for: Calls.runAgain)
     }
@@ -85,7 +95,13 @@ import Observation
         await turn(on: true)
     }
 
-    /// The owner turned the switch off: the card asks first.
+    /// The owner turned the switch off. The card asks first, unless no paid
+    /// model would answer then: there is nothing to ask.
+    public func pressOff() async {
+        if offer()?.whenOff == nil { await turnOff() } else { askToTurnOff() }
+    }
+
+    /// The card that asks first opens.
     public func askToTurnOff() {
         isAsking = true
     }
@@ -108,6 +124,15 @@ import Observation
     public func usePaidModel(for run: RunId) async {
         await turnOff()
         guard set?.state == .done else { return }
+        await askAgain(run)
+    }
+
+    /// The owner pressed "Use" the main model under a run that the chat's own
+    /// model did not answer: the chat gives up its own, and only then is the
+    /// answer asked for again.
+    public func useStandardModel(of model: ChatModel, for run: RunId) async {
+        await model.useStandard()
+        guard model.set?.state == .done else { return }
         await askAgain(run)
     }
 

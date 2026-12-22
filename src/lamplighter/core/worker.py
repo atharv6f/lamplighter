@@ -3,7 +3,7 @@
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from zoneinfo import ZoneInfo
 
 from lamplighter.core.approval_step import Waiting
@@ -44,6 +44,7 @@ from lamplighter.core.run_turn import run_turn
 from lamplighter.core.run_view import view_of
 from lamplighter.core.sender import Sender
 from lamplighter.core.session_lanes import Lane, SessionLanes
+from lamplighter.core.session_model import model_now, with_chat_model
 from lamplighter.core.session_privacy import private_now
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.turned import Paused, Turned
@@ -514,7 +515,13 @@ class Worker:
         if isinstance(private, Failure):
             return private
         private = private or any(row.private for row in rows)
-        return await self._parts.run_parts(events, job, private)
+        turn = await self._parts.run_parts(events, job, private)
+        if isinstance(turn, Failure):
+            return turn
+        name = await model_now(session_id, self._parts.deps.log)
+        if isinstance(name, Failure):
+            return name
+        return replace(turn, spec=with_chat_model(turn.spec, name))
 
     async def _not_started(
         self,

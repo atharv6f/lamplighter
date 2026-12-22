@@ -1294,6 +1294,10 @@ public struct Session: Codable, Sendable, Equatable {
     /// phone as its reply place.
     public let `private`: Bool
 
+    /// The name of the model the owner set for this chat, in place of the main one. Null when the
+    /// main model answers. A private chat uses it only when it is on this Mac.
+    public let model: String?
+
     /// Whether it has read outside text. From then on every outward action asks, but for a web page
     /// read in Auto.
     public let readOutside: Bool
@@ -1337,7 +1341,7 @@ public struct Session: Codable, Sendable, Equatable {
     public let held: HeldWork?
 
     /// Makes the record from its fields.
-    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, held: HeldWork? = nil) {
+    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, model: String? = nil, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, held: HeldWork? = nil) {
         self.id = id
         self.sessionKind = sessionKind
         self.name = name
@@ -1345,6 +1349,7 @@ public struct Session: Codable, Sendable, Equatable {
         self.beganOn = beganOn
         self.replyPlace = replyPlace
         self.`private` = `private`
+        self.model = model
         self.readOutside = readOutside
         self.mode = mode
         self.folder = folder
@@ -1368,6 +1373,7 @@ public struct Session: Codable, Sendable, Equatable {
         case beganOn = "began_on"
         case replyPlace = "reply_place"
         case `private`
+        case model
         case readOutside = "read_outside"
         case mode
         case folder

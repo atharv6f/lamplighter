@@ -12,31 +12,43 @@ struct ModelPickMenu: View {
     let list: ModelPickList
     @Bindable var presses: SetModelsPresses
     let pick: (ModelPick) -> Void
-    @FocusState private var searching: Bool
 
     var body: some View {
         PageMenu(width: .wide, close: { presses.closeList() }) {
-            if list.isLong {
-                TextField(text: $presses.typed, prompt: Text(verbatim: "")) {
-                    Text(verbatim: ModelPickWords.search.text)
-                }
-                .accessibilityLabel(Text(verbatim: ModelPickWords.search.text))
-                .fieldLook()
-                .emptyWords(ModelPickWords.search, isEmpty: presses.typed.isEmpty)
-                .focused($searching)
-                .task { searching = true }
+            ModelPickRows(list: list, typed: $presses.typed, pick: pick)
+        }
+    }
+}
+
+/// What the list holds, in a menu of its own or in place of another menu's
+/// entries.
+struct ModelPickRows: View {
+    let list: ModelPickList
+    @Binding var typed: String
+    let pick: (ModelPick) -> Void
+    @FocusState private var searching: Bool
+
+    var body: some View {
+        if list.isLong {
+            TextField(text: $typed, prompt: Text(verbatim: "")) {
+                Text(verbatim: ModelPickWords.search.text)
             }
-            if list.hasPrices { headings }
-            if list.groups.isEmpty {
-                Phrase(ModelPickWords.nothingFound, .note).padding(Space.blocks)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(list.groups, id: \.self) { group in models(of: group) }
-                    }
+            .accessibilityLabel(Text(verbatim: ModelPickWords.search.text))
+            .fieldLook()
+            .emptyWords(ModelPickWords.search, isEmpty: typed.isEmpty)
+            .focused($searching)
+            .task { searching = true }
+        }
+        if list.hasPrices { headings }
+        if list.groups.isEmpty {
+            Phrase(ModelPickWords.nothingFound, .note).padding(Space.blocks)
+        } else {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(list.groups, id: \.self) { group in models(of: group) }
                 }
-                .frame(height: min(rowsHeight, Self.tallest))
             }
+            .frame(height: min(rowsHeight, Self.tallest))
         }
     }
 

@@ -50,7 +50,7 @@ private struct ChatPrivateSwitchPart: View {
                 isOn: Binding {
                     shown.isOn
                 } set: { isOn in
-                    if isOn { Task { await privacy.turnOn() } } else { privacy.askToTurnOff() }
+                    Task { if isOn { await privacy.turnOn() } else { await privacy.pressOff() } }
                 }
             )
             .disabled(!shown.canTurn || privacy.set?.state == .sending)
@@ -84,7 +84,9 @@ private struct PrivateModelPart: View {
     @Environment(\.ground) private var ground
 
     var body: some View {
-        if let part, let name = context.source.privateSwitch(of: part.session)?.using {
+        if let part, let shown = context.source.privateSwitch(of: part.session),
+            let name = shown.using
+        {
             let ready = part.chat.privacy.ready
             let role = TextRole.note.on(ground)
             Button {
@@ -101,10 +103,21 @@ private struct PrivateModelPart: View {
             .disabled(ready.uses.assign == nil)
             .overlay(alignment: .bottomLeading) {
                 if ready.uses.picking == .private,
-                    let list = context.source.loader.privateModels(typed: ready.uses.typed)
+                    let list = context.source.chatModels(
+                        of: part.session, typed: ready.uses.typed)
                 {
                     ModelPickMenu(list: list, presses: ready.uses) { pick in
-                        Task { await ready.pick(pick) }
+                        Task {
+                            // A chat with a model of its own is given another
+                            // of its own. Otherwise every private chat is.
+                            if shown.isOwn {
+                                ready.uses.closeList()
+                                let menu = context.source.chatModelMenu(of: part.session)
+                                await part.chat.model.pick(pick, standard: menu?.standardName)
+                            } else {
+                                await ready.pick(pick)
+                            }
+                        }
                     }
                     .offset(y: -Space.parts)
                 }
@@ -122,7 +135,7 @@ private struct PrivateCardPart: View {
     var body: some View {
         if let part {
             let privacy = part.chat.privacy
-            if privacy.isAsking, let off = context.source.loader.privateOffer?.whenOff {
+            if privacy.isAsking, let off = context.source.privateOffer(of: part.session)?.whenOff {
                 ComposerNote {
                     Phrase(PrivateWords.turnOffTitle, .itemTitle)
                     AccountLineView(PrivateWords.sent(off), role: .note)
@@ -219,8 +232,9 @@ private struct PrivateReadying<Drawn: View>: View {
         _isOn = isOn
         self.context = context
         self.draw = draw
+        let loader = context.source.loader
         _ready = State(
-            initialValue: PrivateReady(acts: context.acts, loader: context.source.loader))
+            initialValue: PrivateReady(acts: context.acts, loader: loader) { loader.privateOffer })
     }
 
     var body: some View {

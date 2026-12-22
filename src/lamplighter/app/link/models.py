@@ -196,11 +196,14 @@ def named_plan(
     context: LinkContext,
     now: VersionNow,
     draft: Draft,
-    use: ModelUse,
+    use: ModelUse | None,
     model: str | None,
     asked: Asked,
 ) -> Plan | Unchanged | Refusal:
-    """Plan giving a use to a model the settings name, or to none."""
+    """Plan giving a use to a model the settings name, or to none.
+
+    With no use, the model is only put in use as your draft holds it.
+    """
     routes = routes_of(draft.record)
     entries = entries_of(draft.record)
     main = models_in_use(routes).get("main")
@@ -241,7 +244,7 @@ def models_plan(
     `record` is the draft's with its models as `edit_models` leaves them.
     """
     routes = routes_of(draft.record)
-    after = _with_routes(record, chosen)
+    after = with_routes(record, chosen)
     if _mark(now) != asked.rev:
         return changed("Your models changed since you looked.")
     refused_after = refused_config(after)
@@ -276,7 +279,7 @@ def holds_already(
     There is nothing to do then, and any other change in your draft stays
     out of use.
     """
-    after = _with_routes(record, chosen)
+    after = with_routes(record, chosen)
     return after == draft.record and chosen == routes_of(now.active)
 
 
@@ -366,7 +369,7 @@ def _refused_choice(
 
 
 def _refused_use(
-    use: ModelUse,
+    use: ModelUse | None,
     model: str | None,
     main: str | None,
     entries: Sequence[ModelEntry],
@@ -390,7 +393,7 @@ def _refused_use(
     return None
 
 
-def no_private(use: ModelUse, routes: Sequence[JsonObject]) -> Refusal | None:
+def no_private(use: ModelUse | None, routes: Sequence[JsonObject]) -> Refusal | None:
     """Refuse a model for private chats when the settings have no route for them."""
     if use != "private" or any(route["when"] == PRIVATE for route in routes):
         return None
@@ -402,7 +405,8 @@ def names_here(entries: Sequence[ModelEntry]) -> frozenset[str]:
     return frozenset(entry.name for entry in entries if on_this_mac(entry))
 
 
-def _with_routes(record: JsonObject, routes: Sequence[JsonObject]) -> JsonObject:
+def with_routes(record: JsonObject, routes: Sequence[JsonObject]) -> JsonObject:
+    """Give a config record with these routes."""
     settings = cast(JsonObject, record["settings"])
     return {**record, "settings": {**settings, "routes": list(routes)}}
 
@@ -446,11 +450,13 @@ def _choice_line(choice: RouteChoice) -> str:
     return said[choice]
 
 
-def use_line(use: ModelUse, model: str | None, labels: Mapping[str, str]) -> str:
+def use_line(use: ModelUse | None, model: str | None, labels: Mapping[str, str]) -> str:
     """Say what setting `model` for `use` does, with the name each is shown by."""
     if model is None:
         return "No model takes over when your main model cannot finish."
     name = labels.get(model, model)
+    if use is None:
+        return f"{name} is added to your models."
     said: Mapping[ModelUse, str] = {
         "main": f"Chats and jobs start on {name}.",
         "backup": f"{name} takes over when your main model cannot finish.",
