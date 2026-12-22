@@ -162,7 +162,7 @@ private struct ChatDetailsPanel: View {
             EmptyView()
         case .failed:
             Phrase(ReadWords.couldNotRead, .chatDetailText)
-        case .shown(let first, let more):
+        case .shown(let first, let more, let undone):
             VStack(alignment: .leading, spacing: Space.inControl) {
                 ForEach(Array(first.enumerated()), id: \.offset) { _, target in
                     MarkedTextView(
@@ -170,13 +170,14 @@ private struct ChatDetailsPanel: View {
                 }
             }
             if more > 0 { Phrase(ChatWords.andMore(more), .chatQuiet) }
+            if let undone { Phrase(undone, .chatQuiet) }
             HStack(spacing: Space.inCard) {
                 if context.opens(.runChanges(session, details.run)) {
                     TextLink(ChatWords.beforeAndAfter) {
                         context.navigation.openChatPanel(.runChanges(session, details.run))
                     }
                 }
-                if context.opens(.undoPlan(session, details.run)) {
+                if details.canUndo, context.opens(.undoPlan(session, details.run)) {
                     TextLink(ChatWords.undo, icon: .undo) {
                         context.navigation.openChatPanel(.undoPlan(session, details.run))
                     }

@@ -251,6 +251,9 @@ private struct RunLineView: View {
             if let changed = line.changed {
                 Text(verbatim: changed.text)
             }
+            if let undone = line.undone {
+                Text(verbatim: undone.text)
+            }
             ForEach(line.skills, id: \.rawValue) { skill in
                 HStack(spacing: 0) {
                     Text(verbatim: ChatWords.used.text)

@@ -17,6 +17,8 @@ public struct RunLine: Sendable, Equatable {
     /// What it changed, or tried to, by the record. Nil when it changed
     /// nothing.
     public let changed: AppWords?
+    /// How much of that an undo put back, or nil when none of it.
+    public let undone: AppWords?
     /// The skills the run used, each a link to the skill.
     public let skills: [SkillName]
     /// Whether "Undo" is offered: the ledger holds a change that can be put
@@ -104,10 +106,19 @@ private func lastReply(of run: RunId, in rows: [ChatRow]) -> ReplyRow? {
 private func runLine(_ run: Run, steps: [StepItem], undoInEnding: Bool, reply: ReplyRow?)
     -> RunLine
 {
-    RunLine(
+    let undone = steps.filter { $0.actionClass != .read && $0.state == .undone }.count
+    return RunLine(
         run: run.id, result: runResult(run), changed: whatChanged(run, steps: steps),
-        skills: run.totals?.skills ?? [], canUndo: run.canUndo && run.changes > 0 && !undoInEnding,
+        undone: undone > 0 ? ChatWords.undone(undone, of: run.changes) : nil,
+        skills: run.totals?.skills ?? [], canUndo: runOffersUndo(run) && !undoInEnding,
         reply: reply)
+}
+
+/// Whether an undo of the run is offered: the ledger holds a change of it
+/// that can still be put back, as the service says. Once an undo put every
+/// change back, nothing is left to offer.
+public func runOffersUndo(_ run: Run) -> Bool {
+    run.canUndo && run.changes > 0
 }
 
 /// What the run changed, or how many of its changes failed or were refused.
