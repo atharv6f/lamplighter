@@ -296,24 +296,42 @@ async def serve_reader(
 
     The line of JSON on `out` says the socket is open, or why it is not.
     """
+    loop = asyncio.get_running_loop()
+    stopping = asyncio.Event()
+    # The socket file is there before the line says the socket is open, and
+    # a client that sees either may stop the reader at once. So a stop
+    # signal is heard from before the socket opens. Else it could end the
+    # reader before it cleans up, and leave the socket file behind. It is
+    # heard until the socket is closed, so a second stop cannot cut that
+    # short either.
+    for signal_number in _STOP_SIGNALS:
+        loop.add_signal_handler(signal_number, stopping.set)
+    try:
+        return await _serve_until_stopped(socket, path, out, ended, stopping)
+    finally:
+        for signal_number in _STOP_SIGNALS:
+            loop.remove_signal_handler(signal_number)
+
+
+async def _serve_until_stopped(
+    socket: OwnerSocketServer,
+    path: Path,
+    out: TextIO,
+    ended: Awaitable[None],
+    stopping: asyncio.Event,
+) -> int:
     opened = await socket.open()
     if opened is not None:
         out.write(failed(SOCKET_FAILED, opened.message))
         return 1
     out.write(worked({"socket": str(path)}))
     out.flush()
-    loop = asyncio.get_running_loop()
-    stopping = asyncio.Event()
-    for signal_number in _STOP_SIGNALS:
-        loop.add_signal_handler(signal_number, stopping.set)
     waits = (asyncio.ensure_future(ended), asyncio.ensure_future(stopping.wait()))
     try:
         await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
     finally:
         for wait in waits:
             wait.cancel()
-        for signal_number in _STOP_SIGNALS:
-            loop.remove_signal_handler(signal_number)
         await socket.close()
     return 0
 

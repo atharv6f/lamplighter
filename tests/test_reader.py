@@ -12,6 +12,8 @@ import time
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from pathlib import Path
+from socket import AF_UNIX
+from socket import socket as Socket
 from typing import Any
 
 import pytest
@@ -167,11 +169,24 @@ def _read_while(
     return code
 
 
-def _wait_for(socket: Path) -> None:
+def _wait_for(path: Path) -> None:
+    """Return once the reader at `path` takes connections."""
+    # The socket file is made a moment before the reader listens on it, and
+    # a connection in between is refused. So only a connection that opens
+    # says the reader is ready. It closes at once, as a client that leaves.
     deadline = time.monotonic() + WAIT_S
-    while not socket.exists():
-        assert time.monotonic() < deadline, f"no socket at {socket}"
+    while not _connects(path):
+        assert time.monotonic() < deadline, f"nothing takes connections at {path}"
         time.sleep(0.01)
+
+
+def _connects(path: Path) -> bool:
+    with Socket(AF_UNIX) as probe:
+        try:
+            probe.connect(str(path))
+        except (FileNotFoundError, ConnectionRefusedError):
+            return False
+    return True
 
 
 async def _every_call(socket: Path, store: Path) -> None:
@@ -419,6 +434,37 @@ def test_a_stop_signal_ends_the_reader_and_takes_its_socket_away(
         return await asyncio.wait_for(served, WAIT_S)
 
     assert asyncio.run(scene()) == (0, False)
+
+
+class _StoppedAsItOpens(OwnerSocketServer):
+    """The reader's socket, which sends a stop after its file is made and before it opens."""
+
+    async def open(self) -> Failure | None:
+        opened = await super().open()
+        os.kill(os.getpid(), signal.SIGTERM)
+        return opened
+
+
+def test_a_stop_signal_as_the_socket_opens_ends_the_reader_and_takes_its_socket_away(
+    short_tmp: Path,
+) -> None:
+    # A client that sees the socket file may stop the reader at once. A
+    # signal the reader does not hear is caught here, so that the test
+    # fails rather than end the whole run.
+    path = short_tmp / "reader.sock"
+    previous = signal.signal(signal.SIGTERM, lambda _number, _frame: None)
+
+    async def scene() -> tuple[int, bool]:
+        never: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        link = FakeService().connect
+        socket = _StoppedAsItOpens(path, SystemClock(), os.getuid(), link)
+        served = serve_reader(socket, path, io.StringIO(), never)
+        return await asyncio.wait_for(served, WAIT_S), path.exists()
+
+    try:
+        assert asyncio.run(scene()) == (0, False)
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
 
 def test_a_socket_that_does_not_open_is_said_in_the_line(short_tmp: Path) -> None:
