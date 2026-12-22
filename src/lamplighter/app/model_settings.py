@@ -15,7 +15,8 @@ from lamplighter.app.weights_source import (
 from lamplighter.core import NamedModel, Prices, Route, RouteWhen
 from lamplighter.ports import ModelProfile, from_plain
 
-type Adapter = Literal["anthropic", "openai_chat"]
+type Hosted = Literal["anthropic", "openai", "openrouter"]
+type Adapter = Hosted | Literal["openai_chat"]
 type CountKind = Literal["llama_cpp", "vllm", "none"]
 type ServerKind = Literal["llama.cpp", "vllm-metal", "mlx-lm"]
 
@@ -49,15 +50,24 @@ _COMMON = frozenset(
         "concurrent_requests",
     }
 )
+# The adapters that call a provider off this Mac, each named after it.
+PROVIDERS: tuple[Hosted, ...] = ("anthropic", "openai", "openrouter")
 _ONLY_FOR: dict[Adapter, frozenset[str]] = {
     "anthropic": frozenset({"prices"}),
+    "openai": frozenset({"prices"}),
+    "openrouter": frozenset({"prices"}),
     "openai_chat": frozenset({"weights_sha256", "server", "count", "call_markers"}),
 }
-# Fields an entry may leave out. Each is read as None when it is left out.
+# Fields an entry may leave out.
 _OPTIONAL: dict[Adapter, frozenset[str]] = {
-    "anthropic": frozenset(),
-    "openai_chat": frozenset({"thinking_cap"}),
+    "anthropic": frozenset({"images"}),
+    "openai": frozenset({"images"}),
+    "openrouter": frozenset({"images"}),
+    "openai_chat": frozenset({"thinking_cap", "images"}),
 }
+# Where every model sees images. The others offer some that do and some that do
+# not, so there an entry has to say so.
+_ALL_SEE = frozenset({"anthropic", "openai"})
 # The two fields of a local model that say where its server is on this Mac,
 # not how the model behaves. A stored config leaves them out.
 PLACE = frozenset({"base_url", "server_dir"})
@@ -65,7 +75,13 @@ PLACE = frozenset({"base_url", "server_dir"})
 # changes nothing a run does, so a stored config leaves it out, and
 # renaming a model on the page makes no new config.
 LABEL = "label"
-_MOST_HINTS: dict[Adapter, int] = {"anthropic": 4, "openai_chat": 0}
+# Only Anthropic is told where to cache. The others find it by themselves.
+_MOST_HINTS: dict[Adapter, int] = {
+    "anthropic": 4,
+    "openai": 0,
+    "openrouter": 0,
+    "openai_chat": 0,
+}
 _ROUTE_FIELDS = frozenset({"id", "when", "models"})
 _WHEN: tuple[RouteWhen, ...] = ("private", "always")
 
@@ -106,7 +122,7 @@ class LocalServer:
 class ModelEntry:
     """One `[[models]]` table of the settings.
 
-    `prices` is set for an Anthropic model and None for a local one, which
+    `prices` is set for a hosted model and None for a local one, which
     has no prices in the file; `named` gives the core prices of 0 for it.
     `local` is set only for a local one. `label` is the plain name the app
     shows for it, when the settings file gives one; an entry read from a
@@ -164,7 +180,7 @@ def read_server_places(tables: object) -> dict[str, ServerPlace]:
     fields are read from the `[[models]]` list, each checked as
     `read_models` checks it, so two tables of one name are refused and a
     local model needs both places.
-    An anthropic model gives nothing, and so does a missing list: the
+    A hosted model gives nothing, and so does a missing list: the
     config that runs may use hosted models only. Raises ValueError that
     names the field.
     """
@@ -345,12 +361,13 @@ def _label(where: str, value: object) -> str:
 
 
 def _server_place(where: str, fields: Mapping[str, Any]) -> ServerPlace | None:
-    # None for an anthropic model, which has no server on this Mac.
-    if _adapter(where, fields) == "anthropic":
+    # None for a hosted model, which has no server on this Mac.
+    adapter = _adapter(where, fields)
+    if adapter in PROVIDERS:
         placed = sorted((PLACE | WEIGHTS_PLACE) & fields.keys())
         if placed:
             raise ValueError(
-                f"{where}.{placed[0]} is not a field of an anthropic model"
+                f"{where}.{placed[0]} is not a field of an {adapter} model"
             )
         return None
     missing = sorted(PLACE - fields.keys())
@@ -376,7 +393,7 @@ def _behaviour_entry(where: str, fields: Mapping[str, Any]) -> ModelEntry:
             raise ValueError(f"{where}.{name} is missing")
     name = _name(f"{where}.name", fields["name"])
     profile = _profile(where, adapter, fields)
-    if adapter == "anthropic":
+    if adapter in PROVIDERS:
         return ModelEntry(name, profile, _prices(where, fields["prices"]), None)
     local = _local(where, fields)
     _check_local_model(where, name, profile.model, local)
@@ -392,9 +409,10 @@ def _table(where: str, table: object) -> dict[str, Any]:
 
 def _adapter(where: str, fields: Mapping[str, Any]) -> Adapter:
     adapter = fields.get("adapter")
-    if adapter == "anthropic" or adapter == "openai_chat":
-        return adapter
-    raise ValueError(f'{where}.adapter must be "anthropic" or "openai_chat"')
+    for known in _ONLY_FOR:
+        if adapter == known:
+            return known
+    raise ValueError(f"{where}.adapter must be one of {', '.join(_ONLY_FOR)}")
 
 
 def _profile(where: str, adapter: Adapter, fields: Mapping[str, Any]) -> ModelProfile:
@@ -422,7 +440,15 @@ def _profile(where: str, adapter: Adapter, fields: Mapping[str, Any]) -> ModelPr
             f"{where}.concurrent_requests", fields["concurrent_requests"], 1, None
         ),
         stays_on_mac=adapter_stays_on_mac(adapter),
+        images=_flag(
+            f"{where}.images", fields.get("images", sees_unless_said(adapter))
+        ),
     )
+
+
+def sees_unless_said(adapter: str) -> bool:
+    """Say whether a model sees images when its entry leaves that out."""
+    return adapter in _ALL_SEE
 
 
 def _prices(where: str, value: object) -> Prices:

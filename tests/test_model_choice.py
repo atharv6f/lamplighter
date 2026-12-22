@@ -19,6 +19,7 @@ from lamplighter.core.model_choice import (
     has_model_above,
     route_for,
 )
+from lamplighter.core.prompt_limit import own_output, prompt_limit
 from lamplighter.ports import ModelProfile
 
 SIGNALS: tuple[Signal, ...] = (
@@ -31,7 +32,7 @@ SIGNALS: tuple[Signal, ...] = (
 )
 
 
-def profile(window: int, stays_on_mac: bool) -> ModelProfile:
+def profile(window: int, stays_on_mac: bool, images: bool) -> ModelProfile:
     return ModelProfile(
         adapter="openai_chat" if stays_on_mac else "anthropic",
         model="made-up",
@@ -42,12 +43,13 @@ def profile(window: int, stays_on_mac: bool) -> ModelProfile:
         window=window,
         concurrent_requests=1,
         stays_on_mac=stays_on_mac,
+        images=images,
     )
 
 
 MODELS = {
-    "local": profile(65_536, True),
-    "frontier": profile(1_000_000, False),
+    "local": profile(65_536, True, images=False),
+    "frontier": profile(1_000_000, False, images=True),
 }
 DEFAULT = Route("default", "always", ("local", "frontier"))
 PRIVATE = Route("private", "private", ("local", "frontier"))
@@ -55,9 +57,15 @@ BACKWARDS = Route("private", "private", ("frontier", "local"))
 UP = {"local": True, "frontier": True}
 
 
-def call(private: bool = False, size: int | None = None) -> ModelCall:
+def call(
+    private: bool = False, size: int | None = None, images: bool = False
+) -> ModelCall:
     return ModelCall(
-        private=private, size=size, max_output=16_000, max_prompt_tokens=1_000_000
+        private=private,
+        size=size,
+        max_output=16_000,
+        max_prompt_tokens=1_000_000,
+        images=images,
     )
 
 
@@ -108,6 +116,27 @@ WORKED = [
         NoModel("default", ()),
     ),
     ((BACKWARDS, DEFAULT), call(True), state(), Choice("private", "local", 1, "start")),
+    # The local model sees no image, so a session with one starts above it,
+    # but not when that one is down or the session is private.
+    (
+        (DEFAULT,),
+        call(images=True),
+        state(),
+        Choice("default", "frontier", 1, "skipped"),
+    ),
+    (
+        (DEFAULT,),
+        call(images=True),
+        state(health={"local": True, "frontier": False}),
+        Choice("default", "local", 0, "start"),
+    ),
+    (
+        (PRIVATE, DEFAULT),
+        call(True, images=True),
+        state(),
+        Choice("private", "local", 0, "start"),
+    ),
+    ((DEFAULT,), call(images=True), state(0), Keep()),
 ]
 
 
@@ -129,12 +158,21 @@ def test_a_name_fits_only_with_room_for_the_whole_reply() -> None:
     )
 
 
+def test_room_for_the_session_goes_before_seeing_its_images() -> None:
+    models = {
+        "local": profile(65_536, True, images=True),
+        "frontier": profile(1_000_000, False, images=False),
+    }
+    asked = call(size=500_000, images=True)
+    assert choose((DEFAULT,), models, asked, state()) == Choice(
+        "default", "frontier", 1, "skipped"
+    )
+
+
 def test_a_name_fits_only_when_its_limit_holds_the_size() -> None:
     # A cap of 30,000 binds under the local model's window less its output,
     # 49,536, so the limit is the cap.
-    capped = ModelCall(
-        private=False, size=30_000, max_output=16_000, max_prompt_tokens=30_000
-    )
+    capped = dataclasses.replace(call(size=30_000), max_prompt_tokens=30_000)
     assert choose((DEFAULT,), MODELS, capped, state()) == Choice(
         "default", "local", 0, "start"
     )
@@ -171,7 +209,7 @@ def test_a_signal_moves_a_run_only_to_a_model_whose_limit_holds_the_size() -> No
 
 
 def test_too_large_moves_only_to_a_larger_window() -> None:
-    models = {**MODELS, "other": profile(65_536, True)}
+    models = {**MODELS, "other": profile(65_536, True, images=False)}
     ladder = Route("default", "always", ("local", "other", "frontier"))
     answer = choose((ladder,), models, call(), state(0, "too_large"))
     assert answer == Choice("default", "frontier", 2, "too_large")
@@ -214,10 +252,18 @@ NAMES = ("tiny", "local", "big-local", "frontier", "frontier-two")
 def random_models(rng: random.Random) -> dict[str, ModelProfile]:
     return {
         name: profile(
-            rng.choice((8_192, 32_768, 65_536, 131_072, 1_000_000)), rng.random() < 0.5
+            rng.choice((8_192, 32_768, 65_536, 131_072, 1_000_000)),
+            stays_on_mac=rng.random() < 0.5,
+            images=rng.random() < 0.5,
         )
         for name in NAMES
     }
+
+
+def _has_room(model: ModelProfile, asked: ModelCall) -> bool:
+    output = own_output(model, asked.max_output)
+    limit = prompt_limit(model.window, output, asked.max_prompt_tokens)
+    return limit >= (asked.size or 0)
 
 
 def random_table(rng: random.Random) -> tuple[Route, ...]:
@@ -249,6 +295,7 @@ def test_the_laws_hold_over_random_tables_and_runs() -> None:
                 rng.choice((None, 1_000, 20_000, 60_000, 500_000)),
                 16_000,
                 rng.choice((100_000, 1_000_000)),
+                rng.random() < 0.3,
             )
             where = RouteState(position, signal, health)
             answer = choose(routes, models, asked, where)
@@ -272,6 +319,13 @@ def test_the_laws_hold_over_random_tables_and_runs() -> None:
                 moves += 1
             # 5. A route of the settings, and a model that is up.
             assert answer.route_id in {r.id for r in routes}
+            # 7. With an image, a run starts on a model that does not see it
+            # only when none that is up and has the room does.
+            if position is None and asked.images and not models[answer.model].images:
+                assert not any(
+                    models[n].images and health[n] and _has_room(models[n], asked)
+                    for _, n in ladder
+                )
             assert health[answer.model]
             position = answer.position
             checked += 1

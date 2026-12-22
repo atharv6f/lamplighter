@@ -15,7 +15,8 @@ from lamplighter.app.config import load_config
 from lamplighter.app.config_record import read_draft
 from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.heartbeat_file import HEARTBEAT_FILE
-from lamplighter.app.main import main, needs_key
+from lamplighter.app.main import main
+from lamplighter.app.model_keys import provider_needed
 from lamplighter.app.owner import OWNER_FILE, Owner, read_owner
 from lamplighter.app.setup_write import ALREADY, FIRST_SETTINGS, SetupParts, write_setup
 from lamplighter.ports import JsonObject, OverrideRow, config_record_id, rollout_state
@@ -47,7 +48,7 @@ class _Setup:
         parts = SetupParts(
             settings=self.stores.settings,
             store_dir=self.store_dir,
-            has_key=lambda: self.has_key,
+            has_key=lambda name: self.has_key and name == "anthropic",
             versions=self.versions,
             out=self.out,
             errors=self.errors,
@@ -114,7 +115,7 @@ def test_this_mac_only_with_no_key_keeps_the_paid_model_for_later(
     assert setup.routes() == {"private": ["local"], "default": ["local"]}
     assert setup.model_names() == ["frontier", "local"]
     # No run starts on it, so nothing asks for its key.
-    assert not needs_key(load_config(setup.stores.settings))
+    assert provider_needed(load_config(setup.stores.settings)) is None
 
 
 def test_settings_that_would_be_refused_once_written_change_nothing(

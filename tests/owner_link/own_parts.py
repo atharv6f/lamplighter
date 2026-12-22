@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Never, TextIO
 from zoneinfo import ZoneInfo
 
-from lamplighter.adapters import CountingIds, FakeSecrets
+from lamplighter.adapters import CountingIds, FakeImagePreparer, FakeSecrets
 from lamplighter.adapters.in_memory import (
     InMemoryConfigStore,
     InMemoryLedger,
@@ -28,6 +28,7 @@ from lamplighter.app.link import JobsParts, OwnParts
 from lamplighter.app.link.audit_parts import AuditParts, LabelGiving
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.checks_parts import CheckRunning, ChecksParts, CheckTrying
+from lamplighter.app.link.images import ImageParts
 from lamplighter.app.link.job_drafting import JobDrafting
 from lamplighter.app.link.link_coding import LinkCoding
 from lamplighter.app.link.quiet_lanes import QuietLanes
@@ -58,6 +59,7 @@ from lamplighter.app.link.wire_self_tests import SelfTestParts
 from lamplighter.app.link.wire_sites import SignInsKept, SiteParts
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.model_settings import PROVIDERS
 from lamplighter.app.secret_change import SECRET_NAMES
 from lamplighter.core import DEFAULT_SCREEN, NO_JOBS, Held
 from lamplighter.core.day_tally import DailyCaps, day_caps
@@ -187,6 +189,11 @@ def no_try(out: TextIO, stop_asked: Callable[[], bool]) -> LoopParts | Failure:
     )
 
 
+def image_parts(loop: Loop) -> ImageParts:
+    """Give the images' parts, with a preparer that opens nothing."""
+    return ImageParts(FakeImagePreparer(), loop.blobs)
+
+
 def site_parts(loop: Loop) -> SiteParts:
     """Give the sites' parts on settings with no sites, and an empty Keychain.
 
@@ -255,7 +262,7 @@ def _secrets(loop: Loop) -> SecretsParts:
     # scan of the store's folder, which has no database here, is refused.
     del loop
     held: dict[str, Held[Secret | None]] = {
-        name: Held(None) for name in ("anthropic", "telegram", "heartbeat")
+        name: Held(None) for name in (*PROVIDERS, "telegram", "heartbeat")
     }
     return SecretsParts(
         keychain=FakeSecrets({}),
@@ -263,6 +270,7 @@ def _secrets(loop: Loop) -> SecretsParts:
         held=held,
         found={name: SecretRecord(name=name, set=False) for name in SECRET_NAMES},
         folder=Path("/var/empty"),
+        checks={},
     )
 
 
@@ -309,6 +317,7 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     connector_parts,
     improvement_parts,
     site_parts,
+    image_parts,
     version_on,
     models_on,
     usage_on,

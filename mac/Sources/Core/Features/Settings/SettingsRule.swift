@@ -97,19 +97,19 @@ extension SettingsRuleMatch {
         switch self {
         case .command(let words, _):
             .command(RecordText(words.joined(separator: " "), look: .mono))
-        case .tool(let name): .tool(RecordText(name, look: .mono))
+        case .tool(let name): .tool(ToolNames.name(name))
         case .kind(let kind): .kind(SettingsRuleWords.kind.shown(kind))
         }
     }
 }
 
-/// What a rule is for, as the pages draw it: the words of a command and the
-/// name of a tool are the record's, drawn as code.
+/// What a rule is for, as the pages draw it: the words of a command are the
+/// record's, drawn as code; a tool is named in words a person knows.
 public enum SettingsRuleShown: Sendable, Equatable {
     /// "Run the command" and its words.
     case command(RecordText)
-    /// "Use the tool" and its name.
-    case tool(RecordText)
+    /// "Use the tool" and its plain name.
+    case tool(PlainName)
     /// A kind of action, in the app's words.
     case kind(ShownValue)
 }
@@ -128,8 +128,10 @@ public struct SettingsRuleForm: Sendable, Equatable {
 
     /// Which of the three the owner picked.
     public var kind: Kind = .command
-    /// The command's words or the tool's name, as typed.
+    /// The command's words, or words to find a tool by, as typed.
     public var typed = ""
+    /// The tool picked from the ones the typed words find.
+    public private(set) var pickedTool: String?
     /// The kind of action, when that is the kind picked.
     public var actionClass: ActionClass = .read
     /// What the rule decides.
@@ -138,15 +140,44 @@ public struct SettingsRuleForm: Sendable, Equatable {
     /// An empty form.
     public init() {}
 
+    /// The owner picked one of Lamplighter's own tools: the field shows its
+    /// words.
+    public mutating func pick(tool: String) {
+        guard let words = ToolNames.ownWords(tool) else { return }
+        pickedTool = tool
+        typed = words.text
+    }
+
+    /// Lamplighter's own tools the typed words find, to pick from, at most
+    /// six so the list stays short under the field; none while a picked
+    /// tool's words still stand in the field.
+    public var toolsFound: [(tool: String, words: AppWords)] {
+        guard toolStillPicked == nil else { return [] }
+        return Array(ToolNames.ownTools(matching: typed).prefix(6))
+    }
+
     /// What the typed form is for, or nil while it names nothing: a command
-    /// with no words, or a tool's name that is empty or holds a space.
+    /// with no words, or no tool. A tool is one picked from those found, or
+    /// a connector's tool by its own name, which joins its server's name
+    /// with a double underscore, as "gmail__search_mail". Any other single
+    /// word is not taken as a tool's name: "fetch" names none, and a rule
+    /// for it would never match.
     var match: SettingsRuleMatch? {
         let words = typed.split(whereSeparator: \.isWhitespace).map(String.init)
         switch kind {
         case .command: return words.isEmpty ? nil : .command(words, tool: commandTool)
-        case .tool: return words.count == 1 ? .tool(words[0]) : nil
+        case .tool:
+            if let tool = toolStillPicked { return .tool(tool) }
+            return words.count == 1 && words[0].contains("__") ? .tool(words[0]) : nil
         case .kind: return .kind(actionClass)
         }
+    }
+
+    /// The picked tool, while the field still holds its words: typing over
+    /// them lets the pick go.
+    private var toolStillPicked: String? {
+        guard let pickedTool, ToolNames.ownWords(pickedTool)?.text == typed else { return nil }
+        return pickedTool
     }
 
     /// Whether "Try it" may be pressed.

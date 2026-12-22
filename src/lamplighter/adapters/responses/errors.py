@@ -1,0 +1,141 @@
+"""Maps what a provider of the Responses API reports as wrong to failure kinds."""
+
+from collections.abc import Mapping
+from typing import Any
+
+from lamplighter.adapters.responses.provider import Provider
+from lamplighter.adapters.retry_after import retry_after_ms
+from lamplighter.adapters.wire_json import Unreadable, object_or_empty, parse_object
+from lamplighter.ports import Failure, FailureKind, JsonValue
+
+_KIND_BY_STATUS: dict[int, FailureKind] = {
+    400: "invalid_input",
+    401: "needs_user",
+    402: "needs_user",
+    403: "needs_user",
+    404: "fatal",
+    408: "transient",
+    409: "transient",
+    413: "too_large",
+    429: "throttled",
+    503: "unavailable",
+    504: "timeout",
+}
+# A code says more than the status it comes with: a spent balance and a
+# request to slow down are both a 429, and only a person can fix the first.
+_KIND_BY_CODE: dict[str, FailureKind] = {
+    "server_error": "transient",
+    "rate_limit_exceeded": "throttled",
+    "insufficient_quota": "needs_user",
+    "billing_hard_limit_reached": "needs_user",
+    "invalid_api_key": "needs_user",
+    "context_length_exceeded": "too_large",
+    "invalid_prompt": "invalid_input",
+    "bio_policy": "invalid_input",
+    "misalignment_policy_violation": "invalid_input",
+}
+# OpenRouter reports a prompt over the window with no code, in these words.
+_TOO_LARGE_WORDS = "maximum context length"
+_RETRIED: frozenset[FailureKind] = frozenset(
+    {"transient", "throttled", "timeout", "unavailable"}
+)
+# The adapter writes these itself. A provider's own message may quote part of
+# a request, so it goes into `detail` and never into `message`.
+_MESSAGE_BY_KIND: dict[FailureKind, str] = {
+    "transient": "{} had a fault that may clear by itself.",
+    "throttled": "{} asked for a slower pace.",
+    "timeout": "{} did not answer in time.",
+    "unavailable": "{} could not be reached.",
+    "invalid_input": "{} rejected the request as wrong.",
+    "too_large": "The request is larger than the model at {} accepts.",
+    "needs_user": "{} refused this account or key.",
+    "fatal": "{} answered in a way this adapter cannot use.",
+}
+
+
+def failure(
+    provider: Provider,
+    kind: FailureKind,
+    detail: dict[str, JsonValue],
+    wait_ms: int | None = None,
+) -> Failure:
+    """Build a Failure of this provider. A model call never changes the world."""
+    return Failure(
+        kind=kind,
+        effect="none",
+        message=_MESSAGE_BY_KIND[kind].format(provider.label),
+        source=f"ModelClient/{provider.name}",
+        retry_after_ms=wait_ms,
+        detail=detail,
+    )
+
+
+def failure_in_stream(provider: Provider, error: dict[str, Any]) -> Failure:
+    """Give the Failure for an error that arrived inside a stream.
+
+    An error this adapter has never seen is treated as a fault that may
+    clear, because one new word from the provider must not stop the service.
+    """
+    code = str(error.get("code"))
+    # OpenRouter gives the status it had from the company behind it as the code.
+    status = int(code) if code.isdecimal() else None
+    kind = _kind(status, error) or "transient"
+    return failure(provider, kind, _detail(error))
+
+
+def failure_for_response(
+    provider: Provider, status: int, headers: Mapping[str, str], body: bytes
+) -> Failure:
+    """Give the Failure for a response whose status is not 200.
+
+    A body that is not the documented JSON still gets one, from the status.
+    Header names must be in lower case.
+    """
+    error = _error_in(body)
+    kind = _kind(status, error) or _kind_of_unlisted(status)
+    wait = retry_after_ms(headers.get("retry-after")) if kind == "throttled" else None
+    detail: dict[str, JsonValue] = {
+        "status": status,
+        "request_id": headers.get("x-request-id"),
+        **_detail(error),
+    }
+    return failure(provider, kind, detail, wait)
+
+
+def may_retry(why: Failure) -> bool:
+    """Say whether a call that ended with this failure may be tried again."""
+    return why.kind in _RETRIED
+
+
+def _kind(status: int | None, error: dict[str, Any]) -> FailureKind | None:
+    """Give the kind the code, the words or the status names, in that order."""
+    code = str(error.get("code"))
+    if code in _KIND_BY_CODE:
+        return _KIND_BY_CODE[code]
+    if _TOO_LARGE_WORDS in str(error.get("message")):
+        return "too_large"
+    return None if status is None else _KIND_BY_STATUS.get(status)
+
+
+def _kind_of_unlisted(status: int) -> FailureKind:
+    if status >= 500:
+        return "transient"
+    # Under 400 it is no error, and no reply either: a redirect, for one.
+    return "invalid_input" if status >= 400 else "fatal"
+
+
+def _detail(error: dict[str, Any]) -> dict[str, JsonValue]:
+    return {
+        "error_type": error.get("type"),
+        "error_code": error.get("code"),
+        "provider_message": error.get("message"),
+    }
+
+
+def _error_in(body: bytes) -> dict[str, Any]:
+    try:
+        whole = parse_object(body.decode("utf-8", errors="replace"))
+        return object_or_empty(whole.get("error"))
+    except Unreadable:
+        # A gateway in between may answer with a page that is not the API's JSON.
+        return {}

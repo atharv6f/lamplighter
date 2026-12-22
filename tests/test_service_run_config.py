@@ -216,16 +216,11 @@ def test_a_polite_stop_ends_the_commands_of_every_config_built(
     parts = made.parts
     made = dataclasses.replace(
         made,
-        parts=dataclasses.replace(
-            parts,
-            tooling=kept(parts.tooling),
-            private_tooling=kept(parts.private_tooling),
-        ),
+        parts=dataclasses.replace(parts, tooling=kept(parts.tooling)),
     )
     assert asyncio.run(answered(made)) == 0
-    # The open and the private tools of the service's own config, and of
-    # the one its run took.
-    assert len(executors) == 4
+    # The tools of the service's own config, and of the one its run took.
+    assert len(executors) == 2
     assert all(executor.killed_all for executor in executors)
 
 

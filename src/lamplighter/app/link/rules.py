@@ -42,7 +42,6 @@ from lamplighter.core.link.past_questions import PastQuestion, past_questions
 from lamplighter.core.link.rule_suggestions import suggested_rules
 from lamplighter.core.link.rule_trial import rule_trial
 from lamplighter.core.policy import (
-    PRIVATE_OUTWARD,
     PROTECTED_PATH,
     TAINTED_OUTWARD,
     PolicySettings,
@@ -69,7 +68,7 @@ from lamplighter.ports.owner_records import (
     RuleTryReturns,
 )
 
-# The three rules nobody can switch off, as the policy gives them first.
+# The two rules nobody can switch off, as the policy gives them first.
 FIXED_RULES = (
     FixedRule(
         id=PROTECTED_PATH,
@@ -78,10 +77,6 @@ FIXED_RULES = (
             " what it has saved.",
             "harness",
         ),
-    ),
-    FixedRule(
-        id=PRIVATE_OUTWARD,
-        line=marked("Nothing in a private chat is sent off this Mac.", "harness"),
     ),
     FixedRule(
         id=TAINTED_OUTWARD,
@@ -223,7 +218,7 @@ async def rule_remove(
             lambda text: without_entry(text, _RULES, index),
         ),
         result=RuleRemoveReturns(at_pos=0),
-        lines=(marked(f"The rule {params.id} is removed.", "harness"),),
+        lines=(_removed_line(rules[index]),),
     )
     return draft_plan(context, now, draft, params.draft_hash, change)
 
@@ -237,16 +232,22 @@ def _already_removed(
     # in use, or nothing is left to do. A rule neither ever held is not one
     # you saw.
     in_use = [] if now.active is None else _rules_of(now.active)
-    if (
-        all(rule["id"] != params.id for rule in in_use)
-        and draft_mark(now) == params.draft_hash
-    ):
+    held = [rule for rule in in_use if rule["id"] == params.id]
+    if not held and draft_mark(now) == params.draft_hash:
         return _changed("Your draft holds no rule with that id now.")
+    # The rule as you saw it in use. One gone from both was in your draft
+    # when you looked, its write done before a kill, and nothing says more
+    # of it now.
+    line = (
+        _removed_line(held[0])
+        if held
+        else marked("The rule you saw is removed.", "harness")
+    )
     change = DraftChange(
         after=draft.record,
         write=_nothing_to_write,
         result=RuleRemoveReturns(at_pos=0),
-        lines=(marked(f"The rule {params.id} is removed.", "harness"),),
+        lines=(line,),
     )
     return draft_plan(context, now, draft, params.draft_hash, change)
 
@@ -332,10 +333,12 @@ async def recent_questions(log: EventLog, last: int) -> list[PastQuestion] | Fai
 
 
 def _policy_now(now: VersionNow) -> PolicySettings:
-    # Your draft's table; while your draft does not load, the one in use,
-    # which is what runs. Each was read by the same reader when it was
-    # stored or read, so it reads again.
-    record = now.draft.record if isinstance(now.draft, Draft) else now.active
+    # The table in force, the one in use; before any version was put in
+    # use, your draft's, which the first change puts in use. A draft edited
+    # by hand is not in force until it is put in use, so it is not listed.
+    # Each was read by the same reader when it was stored or read, so it
+    # reads again.
+    record = _record_now(now)
     if record is None:
         return PolicySettings(approval_minutes=30, rules=())
     settings = record["settings"]
@@ -344,8 +347,15 @@ def _policy_now(now: VersionNow) -> PolicySettings:
 
 
 def _instructions_now(now: VersionNow) -> str | None:
-    record = now.draft.record if isinstance(now.draft, Draft) else now.active
+    record = _record_now(now)
     return None if record is None else _instructions_of(record)
+
+
+def _record_now(now: VersionNow) -> JsonObject | None:
+    # The version in use; before any, your draft when it loads.
+    if now.active is not None:
+        return now.active
+    return now.draft.record if isinstance(now.draft, Draft) else None
 
 
 def _instructions_of(record: JsonObject) -> str | None:
@@ -452,15 +462,37 @@ def _refused_rule(now: VersionNow, rule: Rule) -> str | None:
     return None if refused is None else refused.message
 
 
+# What a rule decides, in the words that come before what it matches. A
+# rule's id is the settings file's name for it, which a card does not show.
+_DECIDES: Mapping[str, str] = {
+    "allow": "allow",
+    "ask": "ask you before",
+    "deny": "refuse",
+    "skipped": "skip",
+}
+
+
 def _rule_line(rule: Rule, new: bool) -> MarkedText:
+    verb = "is added" if new else "changes"
+    return marked(f"A rule {verb}: {_rule_words(rule)}.", "harness")
+
+
+def _removed_line(table: JsonObject) -> MarkedText:
+    # The rule as your draft or the version in use holds it; each read as a
+    # table of rules when it was stored or read. The policy reader wants the
+    # whole table, of which only the rule is read here.
+    (rule,) = read_policy({"approval_minutes": 30, "rules": [table]}).rules
+    return marked(f"A rule is removed: {_rule_words(_record(rule))}.", "harness")
+
+
+def _rule_words(rule: Rule) -> str:
     match = [
         f"the tool {rule.tool}" if rule.tool else None,
         f"a {rule.action_class.replace('_', ' ')}" if rule.action_class else None,
         f"the command {' '.join(rule.command)}" if rule.command else None,
     ]
     what = ", ".join(part for part in match if part)
-    verb = "is added" if new else "changes"
-    return marked(f"The rule {rule.id} {verb}: {rule.decision} {what}.", "harness")
+    return f"{_DECIDES[rule.decision]} {what}"
 
 
 def _rule_table(rule: Rule) -> JsonObject:

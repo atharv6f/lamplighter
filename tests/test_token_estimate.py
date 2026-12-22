@@ -15,7 +15,9 @@ from lamplighter.core.token_estimate import (
     tokens_at,
 )
 from lamplighter.ports import (
+    BlobHandle,
     Event,
+    ImagePart,
     Message,
     ReasoningPart,
     TextPart,
@@ -110,6 +112,14 @@ def test_the_size_of_messages_counts_each_kind_of_part() -> None:
     unparsed = 2 + 4 + 5
     result = 2 + 2
     assert messages_bytes(messages) == text + reasoning + parsed + unparsed + result
+
+
+def test_an_image_counts_as_its_squares_at_the_settings_rate() -> None:
+    handle = BlobHandle("0" * 64, 900_000, "image/png")
+    # 81 squares across and 59 down, two bytes for each one's token.
+    image = Message("user", (ImagePart(handle, 2241, 1652),))
+    assert messages_bytes((image,)) == 81 * 59 * 2
+    assert estimate(messages_bytes((image,)), None, fixed_rate(2)) == 81 * 59
 
 
 def asked(history: History, model: str, size: Any) -> Event:

@@ -2218,6 +2218,25 @@
    }
   }
  },
+ "ImageAddParams": {
+  "base64": "made-up text",
+  "offset": 7,
+  "size": 7,
+  "upload": "made-up text"
+ },
+ "ImageAddReturns": {
+  "at_pos": 7,
+  "image": {
+   "blob": {
+    "bytes": 7,
+    "id": "made-up text"
+   },
+   "height": 7,
+   "media_type": "made-up text",
+   "width": 7
+  },
+  "received": 7
+ },
  "ImprovementGetParams": {},
  "ImprovementGetReturns": {
   "active": "made-up ConfigId",
@@ -2337,6 +2356,17 @@
   "item": {
    "at": "2026-12-09T22:15:04Z",
    "id": "made-up ItemId",
+   "images": [
+    {
+     "blob": {
+      "bytes": 7,
+      "id": "made-up text"
+     },
+     "height": 7,
+     "media_type": "made-up text",
+     "width": 7
+    }
+   ],
    "kept": true,
    "kind": "message",
    "run": "made-up RunId",
@@ -3978,9 +4008,29 @@
    "state": "cancelled"
   }
  },
+ "MessageImage": {
+  "blob": {
+   "bytes": 7,
+   "id": "made-up text"
+  },
+  "height": 7,
+  "media_type": "made-up text",
+  "width": 7
+ },
  "MessageItem": {
   "at": "2026-12-09T22:15:04Z",
   "id": "made-up ItemId",
+  "images": [
+   {
+    "blob": {
+     "bytes": 7,
+     "id": "made-up text"
+    },
+    "height": 7,
+    "media_type": "made-up text",
+    "width": 7
+   }
+  ],
   "kept": true,
   "kind": "message",
   "run": "made-up RunId",
@@ -4006,6 +4056,7 @@
  },
  "Model": {
   "down_since": "2026-12-09T22:15:04Z",
+  "images": true,
   "key_set": true,
   "label": "made-up text",
   "name": "made-up text",
@@ -4143,6 +4194,7 @@
   "models": [
    {
     "down_since": "2026-12-09T22:15:04Z",
+    "images": true,
     "key_set": true,
     "label": "made-up text",
     "name": "made-up text",
@@ -7670,6 +7722,9 @@
   "at_pos": 7
  },
  "SessionSendParams": {
+  "images": [
+   "made-up text"
+  ],
   "session": "made-up SessionId",
   "skill": "made-up SkillName",
   "text": "made-up text"
@@ -7748,6 +7803,9 @@
  },
  "SessionStartParams": {
   "folder": "made-up FolderId",
+  "images": [
+   "made-up text"
+  ],
   "mode": "auto",
   "private": true,
   "skill": "made-up SkillName",
@@ -7846,6 +7904,17 @@
    {
     "at": "2026-12-09T22:15:04Z",
     "id": "made-up ItemId",
+    "images": [
+     {
+      "blob": {
+       "bytes": 7,
+       "id": "made-up text"
+      },
+      "height": 7,
+      "media_type": "made-up text",
+      "width": 7
+     }
+    ],
     "kept": true,
     "kind": "message",
     "run": "made-up RunId",
@@ -7948,6 +8017,7 @@
     "message": {
      "at": "2026-12-09T22:15:04Z",
      "id": "made-up ItemId",
+     "images": [],
      "kept": true,
      "kind": "message",
      "run": "made-up RunId",
@@ -9204,6 +9274,17 @@
   "message": {
    "at": "2026-12-09T22:15:04Z",
    "id": "made-up ItemId",
+   "images": [
+    {
+     "blob": {
+      "bytes": 7,
+      "id": "made-up text"
+     },
+     "height": 7,
+     "media_type": "made-up text",
+     "width": 7
+    }
+   ],
    "kept": true,
    "kind": "message",
    "run": "made-up RunId",
@@ -9295,6 +9376,7 @@
     "message": {
      "at": "2026-12-09T22:15:04Z",
      "id": "made-up ItemId",
+     "images": [],
      "kept": true,
      "kind": "message",
      "run": "made-up RunId",
@@ -9698,6 +9780,7 @@
     "message": {
      "at": "2026-12-09T22:15:04Z",
      "id": "made-up ItemId",
+     "images": [],
      "kept": true,
      "kind": "message",
      "run": "made-up RunId",

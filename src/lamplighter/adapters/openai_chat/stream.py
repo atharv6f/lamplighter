@@ -5,12 +5,9 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from lamplighter.adapters.openai_chat.errors import failure, failure_for_error
-from lamplighter.adapters.openai_chat.parts import (
-    call_id,
-    reasoning_part,
-    tool_call_part,
-)
+from lamplighter.adapters.openai_chat.parts import reasoning_part
 from lamplighter.adapters.sse import SseEvent
+from lamplighter.adapters.wire_calls import call_id, tool_call_part
 from lamplighter.adapters.wire_json import (
     Unreadable,
     as_object,

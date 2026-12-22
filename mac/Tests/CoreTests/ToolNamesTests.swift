@@ -8,8 +8,17 @@ import Testing
 
 @Test func lamplightersOwnToolsHaveTheAppsWords() {
     #expect(ToolNames.name("read_pages") == .words("Read web pages"))
+    #expect(ToolNames.name("research_web") == .words("Research on the web"))
     #expect(ToolNames.name("browser_open") == .words("Open a page"))
     #expect(ToolNames.name("shell") == .words("Run a command"))
+}
+
+@Test func lamplightersOwnToolsAreFoundByAnyOfTheirWords() {
+    #expect(ToolNames.ownTools(matching: "PAGE open").map(\.tool) == ["browser_open"])
+    #expect(
+        ToolNames.ownTools(matching: "fact").map(\.tool) == ["remember", "recall", "forget"])
+    #expect(ToolNames.ownTools(matching: "made-up words").isEmpty)
+    #expect(ToolNames.ownWords("gmail__send_mail") == nil)
 }
 
 @Test func anotherToolIsItsOwnNameReadAsWords() {

@@ -7,18 +7,23 @@ import signal
 import time
 from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import cast
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import (
+    ChatSearch,
     CountingIds,
     JobProposals,
     NotifyingInbox,
     NotifyingLog,
     ScriptedReply,
+    any_chat,
+    not_private,
 )
 from lamplighter.adapters.browser import BrowserSettings
+from lamplighter.adapters.fake_images import FakeImagePreparer
 from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.in_memory import (
     InMemoryConfigStore,
@@ -31,6 +36,7 @@ from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteJobLedger,
+    SqliteSessionSearch,
     open_database,
 )
 from lamplighter.adapters.telegram import TelegramChannel
@@ -44,13 +50,16 @@ from lamplighter.app.link import LinkWiring, SignalHub
 from lamplighter.app.link.wire_version import wire_version
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.main import act_store_on, operation_store_on, stores_on
+from lamplighter.app.model_keys import held_keys
 from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import NO_CODE_SETTINGS, Held, NoCoding, Wake
+from lamplighter.core.kept_image import keep_image
 from lamplighter.ports import (
     Accepted,
+    BlobStore,
     Failure,
     Inbound,
     Inbox,
@@ -262,12 +271,15 @@ def served(
             flag,
             signals,
             connection,
+            ChatSearch(SqliteSessionSearch(connection), not_private),
+            ChatSearch(SqliteSessionSearch(connection), any_chat),
         )
 
     def telegram(
-        secret: Secret, user_id: int, zone: Callable[[], ZoneInfo]
+        secret: Secret, user_id: int, zone: Callable[[], ZoneInfo], blobs: BlobStore
     ) -> TelegramChannel:
-        return TelegramChannel(secret, user_id, zone, clock, api.transport)
+        keep = partial(keep_image, FakeImagePreparer(), blobs)
+        return TelegramChannel(secret, user_id, zone, clock, keep, api.transport)
 
     ids = CountingIds()
 
@@ -280,9 +292,6 @@ def served(
     parts = ServiceParts(
         models=lambda each: model_set(each, model),
         tooling=lambda each, blobs: undoing_tooling_for(each, StubTools(clock))(blobs),
-        private_tooling=lambda each, blobs: undoing_tooling_for(each, StubTools(clock))(
-            blobs
-        ),
         job_tools=lambda ledger, zone: JobProposals(
             folder, zone, run_limits(config), ledger
         ),
@@ -290,7 +299,7 @@ def served(
         clock=clock,
         ids=ids,
         open_stores=open_stores,
-        held=HeldSecrets(Held(None), Held(MadeUpToken()), Held(None)),
+        held=HeldSecrets(held_keys(), Held(MadeUpToken()), Held(None)),
         secrets=FakeSecrets({}),
         redaction=NO_SECRETS,
         telegram=telegram,

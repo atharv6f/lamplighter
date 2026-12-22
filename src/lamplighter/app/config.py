@@ -80,7 +80,9 @@ _RANGES = {
     "fetch_seconds": (1, 600),
 }
 _CONTEXT_RANGES = {
-    "max_prompt_tokens": (8_000, 1_000_000),
+    # Under the least, the built-in tools' own texts would not fit even at the
+    # smallest estimate of their size.
+    "max_prompt_tokens": (12_000, 1_000_000),
     "keep_recent_permille": (100, 500),
     "result_permille": (50, 500),
     "pinned_user_permille": (0, 250),
