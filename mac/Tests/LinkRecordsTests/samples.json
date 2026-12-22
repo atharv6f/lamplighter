@@ -4170,10 +4170,12 @@
  },
  "ModelDownload": {
   "done_bytes": 7,
+  "file": "made-up text",
   "label": "made-up text",
   "model": "made-up text",
   "name": "made-up text",
   "problem": "fault",
+  "repo": "made-up text",
   "size_bytes": 7,
   "state": "failed"
  },
@@ -4191,10 +4193,12 @@
   "downloads": [
    {
     "done_bytes": 7,
+    "file": "made-up text",
     "label": "made-up text",
     "model": "made-up text",
     "name": "made-up text",
     "problem": "fault",
+    "repo": "made-up text",
     "size_bytes": 7,
     "state": "failed"
    }

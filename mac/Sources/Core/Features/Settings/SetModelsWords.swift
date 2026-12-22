@@ -1,6 +1,6 @@
-// The models page's words, as the canvas writes them on "SetModels" and
-// "SetModelsLocal", and the app's own for the two choices the canvas does
-// not name and for routes written by hand.
+// The models page's words. A row is its label and what it holds: a line under
+// it stands only where the owner could not guess what the row does, or where
+// something cannot be used, with why.
 
 import LinkRecords
 import Words
@@ -10,66 +10,98 @@ public enum SetModelsWords {
     /// The page's title.
     public static let title: AppWords = "Models"
     /// The first group's label.
-    public static let onThisMac: AppWords = "On this Mac"
-    /// Under a model on this Mac.
-    public static let localDetail: AppWords = "Costs nothing per use and keeps the work here."
-    /// A model on this Mac that answers.
-    public static let answering: AppWords = "Answering"
-    /// A model on this Mac that does not.
-    public static let notAnswering: AppWords = "Not answering"
-    /// Before the time it stopped.
-    public static let since: AppWords = "since"
-    /// The row that opens "Try another model".
-    public static let tryAnother: AppWords = "Try another model"
+    public static let defaults: AppWords = "Default models"
+    /// The model that chats and jobs start on.
+    public static let main: AppWords = "Main model"
+    /// The model that takes over.
+    public static let backup: AppWords = "Backup model"
     /// Under it.
-    public static let tryAnotherDetail: AppWords =
-        "Measure one on your own past requests before you switch"
-    /// The second group's label.
-    public static let paid: AppWords = "Paid"
-    /// The switch.
-    public static let usePaid: AppWords = "Use a paid model"
-    /// Under it, while on.
-    public static let usePaidDetail: AppWords =
-        "A model on Anthropic's API, reached over the internet."
-    /// Under it, while off.
-    public static let usePaidOff: AppWords = "Off. Nothing is missing without one."
-    /// The key's row.
-    public static let key: AppWords = "Key"
-    /// Under it, while the key is in the Keychain.
-    public static let keySet: AppWords = "Saved in your Mac's Keychain. It is never shown."
-    /// Under it, while it is not.
-    public static let keyMissing: AppWords =
-        "Not in your Mac's Keychain. The paid model cannot answer without it."
-    /// The key's control.
-    public static let replace: AppWords = "Replace"
-    /// The key's control while it is missing.
-    public static let add: AppWords = "Add"
-    /// The third group's label.
-    public static let whichDoesTheWork: AppWords = "Which one does the work"
-    /// The choice's row while a paid model is used.
-    public static let notPrivate: AppWords = "Work that is not private"
-    /// The choice's row while only this Mac's is.
-    public static let allWork: AppWords = "All work"
-    /// The fixed row for private work.
-    public static let privateWork: AppWords = "Private chats and jobs"
-    /// Its value.
-    public static let alwaysThisMac: AppWords = "Always this Mac"
-    /// The choice while only this Mac's is used.
-    public static let thisMac: AppWords = "This Mac"
-    /// The note while a paid model is used.
-    public static let note: AppWords =
-        "\"This Mac first\" starts on the model on this Mac and moves up only when that "
-        + "model struggles."
-    /// The note while only this Mac's is used.
-    public static let localNote: AppWords =
-        "No model call leaves this Mac, and no key or account is needed."
-    /// The choice when the routes were written by hand into something else.
-    public static let byHand: AppWords = "As written in the settings file"
+    public static let backupDetail: AppWords = "Used if the main model can't finish"
+    /// A use with no model.
+    public static let none: AppWords = "None"
+    /// Opens the list for a use that has a model.
+    public static let change: AppWords = "Change"
+    /// Opens it for one that has none.
+    public static let choose: AppWords = "Choose"
 
-    /// The choices of what does the work that is not private.
-    public static let choice = WordTable<RouteChoice>([
-        .thisMacOnly: "This Mac only",
-        .thisMacFirst: "This Mac first, then paid",
-        .paidOnly: "Paid only",
+    /// The second group's label.
+    public static let accounts: AppWords = "Accounts"
+    /// How an account is used.
+    public static let apiKey: AppWords = "API key"
+    /// In its place, for a key the company refuses.
+    public static let rejected: AppWords = "Key rejected"
+    /// Opens the sheet that adds an account.
+    public static let addAccount: AppWords = "Add an account"
+    /// Takes an account's key out of the Keychain.
+    public static let remove: AppWords = "Remove"
+    /// The card before a removal, by the account's company.
+    public static func removeCard(_ company: AppWords) -> AppWords {
+        "Remove your \(company) key from the Keychain?"
+    }
+    /// While the removal runs.
+    public static let removing: AppWords = "Removing…"
+    /// Before the name of the newest model of an account just added.
+    public static let useBefore: AppWords = "Use"
+    /// After it.
+    public static let useAfter: AppWords = "as your main model?"
+    /// Leaves the main model as it is.
+    public static let notNow: AppWords = "Not now"
+    /// Makes the newest model the main one.
+    public static let switchTo: AppWords = "Switch"
+
+    /// The third group's label.
+    public static let onThisMac: AppWords = "On this Mac"
+    /// Opens the sheet that adds a model.
+    public static let addModel: AppWords = "Add a model"
+    /// Stops a download.
+    public static let cancel: AppWords = "Cancel"
+    /// Deletes a downloaded model.
+    public static let delete: AppWords = "Delete"
+    /// Starts a failed download again.
+    public static let tryAgain: AppWords = "Try again"
+    /// The question before a model's file is deleted.
+    public static let deleteCard: AppWords = "Delete this model from your Mac?"
+    /// A model whose app is not open.
+    public static let notRunning: AppWords = "Not running"
+    /// A download that waits for the network.
+    public static let waiting: AppWords = "Waiting for the network"
+    /// A download that failed with a reason this app does not know.
+    public static let failed: AppWords = "Couldn't download"
+
+    /// What runs a model on this Mac.
+    public static let app = WordTable<ModelApp>([
+        .ollama: "Ollama",
+        .lmStudio: "LM Studio",
+        .llamaCpp: "llama.cpp",
+        .lamplighter: "Downloaded",
     ])
+
+    /// Why a model cannot be used.
+    public static let unfit = WordTable<UnfitReason>([
+        .notOnThisMac: "Runs on another computer",
+        .noTools: "Can't use tools",
+        .smallWindow: "Context window too small",
+        .tooBig: "Too big for this Mac",
+        .needsAccount: "Needs a Hugging Face account",
+    ])
+
+    /// Why a download failed.
+    public static let problem = WordTable<DownloadProblem>([
+        .noSpace: "Not enough disk space",
+        .gone: "No longer on Hugging Face",
+        .needsAccount: "Needs a Hugging Face account",
+        .damaged: "The download was damaged",
+        .disk: "Couldn't save it to the disk",
+        .fault: "Couldn't download",
+    ])
+
+    /// Where a download stands: its row draws how much is here instead.
+    public static let downloadState = WordTable<DownloadState>(
+        neverShown: "A download's row says how much of it is here, or why it stopped")
+    /// What an app on this Mac says of itself: only its models are drawn.
+    public static let appState = WordTable<ModelAppState>(
+        neverShown: "The page lists models; an app with none to give has no row")
+    /// What a model is used for: each use has its own row.
+    public static let use = WordTable<ModelUse>(
+        neverShown: "Each use is a row of its own, with its own label")
 }

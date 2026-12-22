@@ -1,0 +1,203 @@
+// The one list of models, as the owner picks from it: the models of each
+// account with their prices, then those on this Mac. The Models page opens it
+// for the main model and for the backup.
+//
+// An account can offer hundreds of models. Until the owner types, each shows
+// its newest few, and what is typed looks through all of them.
+
+import Foundation
+import LinkRecords
+import Words
+
+/// A model picked from the list, by what the service calls it.
+public enum ModelPick: Sendable, Hashable {
+    /// A model the settings name already.
+    case named(String)
+    /// A model of an app on this Mac, or a file on it.
+    case onThisMac(ModelApp, String)
+    /// A model of an account.
+    case ofAccount(SettingsSecret, String)
+    /// No model, which only the backup may have.
+    case none
+}
+
+/// One model on the list.
+public struct ModelPickRow: Sendable, Hashable {
+    /// Its name, or nil for "None".
+    public let name: RecordText?
+    /// What a million tokens it reads cost, for one with a price.
+    public let input: AppWords?
+    /// What a million tokens it writes cost.
+    public let output: AppWords?
+    /// Whether it is the one in use now.
+    public let isChosen: Bool
+    /// What picking it does.
+    public let pick: ModelPick
+}
+
+/// The models of one account, or those on this Mac.
+public struct ModelPickGroup: Sendable, Hashable {
+    /// The account's company, or "On this Mac". None over "None".
+    public let title: AppWords?
+    /// Its models, newest first.
+    public let rows: [ModelPickRow]
+}
+
+/// The list as it is drawn.
+public struct ModelPickList: Sendable, Equatable {
+    /// Its groups, each with a model or more.
+    public let groups: [ModelPickGroup]
+    /// Whether it is long enough to need its search box.
+    public let isLong: Bool
+    /// Whether any model shown has a price, so the prices need their headings.
+    public var hasPrices: Bool { groups.contains { $0.rows.contains { $0.input != nil } } }
+}
+
+/// What the list is made from: what the service says of the models.
+struct ModelSources {
+    let models: ModelListReturns
+    let providers: [ModelProvider]
+    let apps: [AppOnThisMac]
+    let downloads: [ModelDownload]
+}
+
+/// The list for one use, looked through with what the owner typed.
+func modelPickList(for use: ModelUse, from sources: ModelSources, typed: String) -> ModelPickList {
+    let chosen = use == .backup ? sources.models.backup : sources.models.main
+    // The main model cannot be its own backup.
+    let left = use == .backup ? sources.models.main : nil
+    let groups = (accountGroups(sources) + [onThisMacGroup(sources)]).map { group in
+        Offers(
+            title: group.title, account: group.account,
+            models: group.models.filter { $0.inSettings == nil || $0.inSettings != left })
+    }
+    let words = typed.lowercased().split(separator: " ")
+    let shown = groups.compactMap { $0.shown(words: words, chosen: chosen) }
+    let none = ModelPickRow(
+        name: nil, input: nil, output: nil, isChosen: chosen == nil, pick: .none)
+    let first = use == .backup && words.isEmpty ? [ModelPickGroup(title: nil, rows: [none])] : []
+    return ModelPickList(
+        groups: first + shown,
+        isLong: groups.reduce(0) { $0 + $1.models.count } > longestWithoutSearch)
+}
+
+/// The model an account's owner is asked about once the account is added: its
+/// newest, unless that is the main model already.
+func newestModel(of account: SettingsSecret, _ sources: ModelSources) -> ModelPickRow? {
+    let offers = accountGroups(sources).first { $0.account == account }
+    guard let newest = offers?.models.first,
+        newest.inSettings == nil || newest.inSettings != sources.models.main
+    else { return nil }
+    return newest.row(chosen: nil)
+}
+
+/// A list of this many models is read at a glance.
+private let longestWithoutSearch = 4
+/// How many of an account's models show until the owner types.
+private let newestShown = 5
+
+/// One model that can be picked, before it is known which are shown.
+private struct Offer {
+    let label: String
+    /// Its name in the settings, once it has been used.
+    let inSettings: String?
+    let input: Money?
+    let output: Money?
+    let pick: ModelPick
+
+    func row(chosen: String?) -> ModelPickRow {
+        ModelPickRow(
+            name: RecordText(label), input: input.map(priceWords), output: output.map(priceWords),
+            isChosen: inSettings != nil && inSettings == chosen, pick: pick)
+    }
+}
+
+/// The models of one account or of this Mac.
+private struct Offers {
+    let title: AppWords
+    var account: SettingsSecret?
+    let models: [Offer]
+
+    /// What is drawn of them: every one that holds each word typed, or, with
+    /// nothing typed, an account's newest few and the one in use. Nil for
+    /// none.
+    func shown(words: [Substring], chosen: String?) -> ModelPickGroup? {
+        let shown: [Offer]
+        if words.isEmpty {
+            shown = models.enumerated().filter { index, model in
+                account == nil || index < newestShown
+                    || model.inSettings != nil && model.inSettings == chosen
+            }.map(\.element)
+        } else {
+            shown = models.filter { model in
+                let text = "\(model.label) \(title.text)".lowercased()
+                return words.allSatisfy(text.contains)
+            }
+        }
+        return shown.isEmpty
+            ? nil : ModelPickGroup(title: title, rows: shown.map { $0.row(chosen: chosen) })
+    }
+}
+
+private func accountGroups(_ sources: ModelSources) -> [Offers] {
+    sources.providers.compactMap { provider in
+        guard let account = SettingsSecret(rawValue: provider.name), let company = account.company
+        else { return nil }
+        return Offers(
+            title: company, account: account,
+            models: provider.models.map { model in
+                Offer(
+                    label: model.label, inSettings: model.model, input: model.inputPrice,
+                    output: model.outputPrice,
+                    pick: model.model.map(ModelPick.named) ?? .ofAccount(account, model.name))
+            })
+    }
+}
+
+private func onThisMacGroup(_ sources: ModelSources) -> Offers {
+    let found = sources.apps.flatMap { app in
+        app.models.filter { $0.unfit == nil }.map { model in
+            Offer(
+                label: model.label, inSettings: model.model, input: nil, output: nil,
+                pick: model.model.map(ModelPick.named) ?? .onThisMac(app.app, model.name))
+        }
+    }
+    // A model can be picked while it downloads: a chat waits for it.
+    let coming = sources.downloads.filter { $0.state != .failed }.map { model in
+        Offer(
+            label: model.label, inSettings: model.model, input: nil, output: nil,
+            pick: model.model.map(ModelPick.named) ?? .onThisMac(.lamplighter, model.name))
+    }
+    let others = namedOnly(sources).map { model in
+        Offer(
+            label: model.label ?? model.name, inSettings: model.name, input: nil, output: nil,
+            pick: .named(model.name))
+    }
+    return Offers(title: ModelPickWords.onThisMac, models: found + others + coming)
+}
+
+/// The models on this Mac that only the settings name: one whose app is not
+/// open, or one Lamplighter starts itself.
+func namedOnly(_ sources: ModelSources) -> [Model] {
+    let shown = Set(
+        sources.apps.flatMap(\.models).compactMap(\.model) + sources.downloads.compactMap(\.model))
+    return sources.models.models.filter { $0.onThisMac && !shown.contains($0.name) }
+}
+
+/// The list's own words.
+public enum ModelPickWords {
+    /// Over the models on this Mac.
+    public static let onThisMac: AppWords = "On this Mac"
+    /// The backup's first choice.
+    public static let none: AppWords = "None"
+    /// Over the prices.
+    public static let prices: AppWords = "Price per million tokens"
+    /// The price of what a model reads.
+    public static let input: AppWords = "Input"
+    /// The price of what it writes.
+    public static let output: AppWords = "Output"
+    /// In the search box while it is empty.
+    public static let search: AppWords = "Search models"
+    /// When no model holds what was typed.
+    public static let nothingFound: AppWords = "No models found"
+}

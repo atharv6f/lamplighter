@@ -22,15 +22,17 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     try Fixture(contentsOf: screensFolder.appendingPathComponent(screen + ".json")).pictureFrame()
 }
 
-@MainActor private func models(_ screen: String) throws -> (SetModelsState, ShellFrame) {
+@MainActor private func models(_ screen: String) throws -> (SetModelsListed, ShellFrame) {
     let frame = try frame(screen)
     let state = setModelsState(
         SetModelsInputs(
-            state: frame.state, models: frame.source.loader.state(Calls.modelList, .init()),
-            facts: frame.source.store.facts, zone: frame.zone, modelTestOpens: true,
-            secretAddOpens: true),
-        presses: SetModelsPresses(acts: nil))
-    return (state, frame)
+            state: frame.state, facts: frame.source.store.facts, loader: frame.source.loader),
+        presses: SetModelsPresses(acts: nil, steps: nil, source: .main))
+    guard case .listed(let listed) = state else {
+        Issue.record("\(screen) drew \(state)")
+        throw CocoaError(.fileReadCorruptFile)
+    }
+    return (listed, frame)
 }
 
 @MainActor private func usage(_ screen: String) throws -> SetUsageState {
@@ -44,23 +46,39 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         presses: SetUsagePresses(acts: nil))
 }
 
-@MainActor @Test func theModelsPageOffersThePaidModelOnlyWhenOneIsSetUp() throws {
-    let (paid, frame) = try models("SetModels")
+@MainActor @Test func theModelsPageHasItsAccountsAndTheModelsOnThisMac() throws {
+    let (listed, frame) = try models("SetModels")
     #expect(frame.navigation.current == .settings(.models))
-    guard case .listed(let listed) = paid.shown else {
-        Issue.record("SetModels drew \(paid.shown)")
+    #expect(listed.main.name == RecordText("Claude Opus 5.6"))
+    #expect(listed.backup?.name == RecordText("Qwen4 35B"))
+    #expect(listed.accounts.map(\.key) == [.anthropic, .openai])
+    #expect(listed.canAdd == [.openrouter])
+    #expect(
+        listed.onThisMac.map(\.name) == [
+            RecordText("Gemma 4 31B"), RecordText("Example Embed 1B"), RecordText("Qwen4 35B"),
+            RecordText("Example 9B"), RecordText("Example 24B"),
+        ])
+    #expect(!listed.macNotRead)
+}
+
+@MainActor @Test func withNoAccountTheModelsPageHasNoBackup() throws {
+    let (listed, _) = try models("SetModelsLocal")
+    #expect(listed.main.name == RecordText("Qwen4 35B"))
+    #expect(listed.backup == nil)
+    #expect(listed.accounts.isEmpty)
+}
+
+@MainActor @Test func theAddAModelSheetsPictureHasWhatASearchFound() throws {
+    let frame = try frame("SetModels.addingModel")
+    let state = modelAddState(
+        frame.source.loader.state(Calls.modelSearch, ModelSearchParams(words: "")),
+        downloads: frame.source.loader.state(Calls.modelDownloads, .init()),
+        state: frame.state, facts: frame.source.store.facts)
+    guard case .listed(let rows) = state.found else {
+        Issue.record("the sheet drew \(state.found)")
         return
     }
-    #expect(listed.usesPaid)
-    #expect(listed.choice == .thisMacFirst)
-    #expect(listed.onThisMac.map(\.name) == [RecordText("Qwen4 35B")])
-    let (local, _) = try models("SetModelsLocal")
-    guard case .listed(let alone) = local.shown else {
-        Issue.record("SetModelsLocal drew \(local.shown)")
-        return
-    }
-    #expect(!alone.usesPaid)
-    #expect(alone.choice == .thisMacOnly)
+    #expect(rows.map(\.why) == [nil, "Downloading", "On this Mac", nil, "Too big for this Mac"])
 }
 
 @MainActor @Test func tryAnotherModelShowsTheLastComparisonOfTheModelPicked() throws {
@@ -213,7 +231,8 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     let services = frame.services
     let state = setDeveloperState(
         state: frame.state, settings: frame.source.loader.state(Calls.settingsGet, .init()),
-        facts: frame.source.store.facts, developerOpens: true, switches: services.switches,
+        facts: frame.source.store.facts, developerOpens: true, modelTestOpens: true,
+        switches: services.switches,
         presses: SetDeveloperPresses(
             acts: nil, switches: services.switches, opener: services.opener))
     #expect(state.viewer == .answering(TraceAddress(port: 6006, path: "/")))
@@ -243,7 +262,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     }
 }
 
-@MainActor @Test func secretsListTheFourSecretsAndTheFormOpensOnTheOneNamed() throws {
+@MainActor @Test func secretsListEverySecretAndTheFormOpensOnTheOneNamed() throws {
     let secrets = try frame("SetSecrets")
     let services = secrets.services
     let state = setSecretsState(

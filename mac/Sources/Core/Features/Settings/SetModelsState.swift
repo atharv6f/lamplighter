@@ -1,22 +1,12 @@
-// The models page as one value: the models on this Mac with whether each
-// answers, the paid model's switch and its key, and which model does the
-// work that is not private. With only the model on this Mac chosen, the
-// page is "SetModelsLocal": the money and the key are taken out, not
-// greyed out.
+// The models page as one value: the main model and its backup, the accounts
+// whose models can be used, and the models on this Mac. Nothing here says how
+// good a model is, or who should use which.
 
 import LinkRecords
 import Words
 
 /// The models page.
-public struct SetModelsState: Sendable, Equatable {
-    /// The page's models and choice, as the read has them.
-    public let shown: SetModelsShown
-    /// Whether "Try another model" is drawn: its page opens.
-    public let tryAnother: Bool
-}
-
-/// The models and the choice, as the read has them.
-public enum SetModelsShown: Sendable, Equatable {
+public enum SetModelsState: Sendable, Equatable {
     /// The models are on their way.
     case loading
     /// The models could not be read.
@@ -27,102 +17,217 @@ public enum SetModelsShown: Sendable, Equatable {
 
 /// The page once the models are read.
 public struct SetModelsListed: Sendable, Equatable {
-    /// The models on this Mac, in the service's order.
+    /// The main model.
+    public let main: SetModelsUse
+    /// The backup model. Nil with no account and no backup: one more model on
+    /// this Mac would fail where the first did.
+    public let backup: SetModelsUse?
+    /// The list of the use the owner opened, while it is open.
+    public let list: ModelPickList?
+    /// The accounts, one for each key in the Keychain.
+    public let accounts: [SetModelsAccount]
+    /// The accounts that can be added.
+    public let canAdd: [SettingsSecret]
+    /// The newest model of the account just added, to make the main one.
+    public let newest: ModelPickRow?
+    /// The models on this Mac, and those on their way to it.
     public let onThisMac: [SetModelsLocal]
-    /// Whether a paid model does any work: the switch "Use a paid model".
-    /// Off is the page "SetModelsLocal".
-    public let usesPaid: Bool
-    /// Whether the paid model's key is in the Keychain: nil with no paid
-    /// model in the settings.
-    public let keySet: Bool?
-    /// Whether "Replace" on the key's row is drawn: the page that adds a
-    /// secret opens and the source may put one.
-    public let replaceKey: Bool
-    /// What the work that is not private uses: nil when the routes were
-    /// written by hand into something else.
-    public let choice: RouteChoice?
-    /// Whether the switch and the choice may be changed now.
+    /// Whether the models on this Mac could not be read.
+    public let macNotRead: Bool
+    /// Whether "Add a model" is drawn.
+    public let addModel: Bool
+    /// Whether what a model is used for may be changed now.
     public let choose: MaySend
-    /// Where the last choice's act is.
-    public let act: ActState
 }
 
-/// One model on this Mac.
+/// The main model or the backup.
+public struct SetModelsUse: Sendable, Equatable {
+    /// The model's name, or nil for none that can answer.
+    public let name: RecordText?
+    /// How much of it is here, while it downloads.
+    public let progress: AppWords?
+}
+
+/// One account.
+public struct SetModelsAccount: Sendable, Equatable {
+    /// Which account, by its key.
+    public let key: SettingsSecret
+    /// Its company.
+    public let company: AppWords
+    /// Whether the company refused the key when it was last checked.
+    public let isRejected: Bool
+    /// "Remove", after its card.
+    public let remove: SettingsStepControl
+    /// Whether the service has not been told that the key is gone.
+    public let notTold: Bool
+}
+
+/// One model on this Mac, or on its way to it.
 public struct SetModelsLocal: Sendable, Equatable {
-    /// Its plain name, or its name in the settings when they give none.
+    /// Its name.
     public let name: RecordText
-    /// Whether its server answers now, and since when it has not.
-    public let answer: SetModelsAnswer
+    /// What runs it, or how much of it is here.
+    public let place: AppWords?
+    /// Why it cannot be used, when it cannot.
+    public let why: AppWords?
+    /// What can be done with it.
+    public let act: SetModelsLocalAct?
 }
 
-/// Whether a model on this Mac answers.
-public enum SetModelsAnswer: Sendable, Equatable {
-    /// It answers now.
-    case answering
-    /// It does not, since this time of the day when the service says.
-    case notAnswering(since: AppWords?)
-    /// The service has not said.
-    case notKnown
+/// What can be done with a model on this Mac.
+public enum SetModelsLocalAct: Sendable, Equatable {
+    /// Stop its download, and remove what is here of it.
+    case cancel(String)
+    /// Start its failed download again, or remove what is here of it.
+    case again(repo: String, file: String, name: String)
+    /// Delete its file, which Lamplighter downloaded.
+    case delete(String)
 }
 
 /// What the models page is built from beyond its presses.
 public struct SetModelsInputs: Sendable {
     /// The main source's state.
     public let state: WatcherState
-    /// The models, as the base read holds them.
-    public let models: ReadState<ModelListReturns>
     /// What the last hello of the source said it offers.
     public let facts: LinkFacts?
-    /// The zone times are drawn in.
-    public let zone: DrawingZone
-    /// Whether the gate opens "Try another model".
-    public let modelTestOpens: Bool
-    /// Whether the page that adds a secret opens and the source may put one.
-    public let secretAddOpens: Bool
+    /// The models of the settings, and what each is used for.
+    public let models: ReadState<ModelListReturns>
+    /// The accounts' models.
+    public let providers: ReadState<ModelProvidersReturns>
+    /// Which keys are in the Keychain.
+    public let secrets: ReadState<SecretListReturns>
+    /// The models on this Mac.
+    public let apps: ReadState<ModelOnAppsReturns>
+    /// The models on their way.
+    public let downloads: ReadState<ModelDownloadsReturns>
+}
 
-    /// Gathers the inputs.
-    public init(
-        state: WatcherState, models: ReadState<ModelListReturns>, facts: LinkFacts?,
-        zone: DrawingZone, modelTestOpens: Bool, secretAddOpens: Bool
-    ) {
-        self.state = state
-        self.models = models
-        self.facts = facts
-        self.zone = zone
-        self.modelTestOpens = modelTestOpens
-        self.secretAddOpens = secretAddOpens
+extension SetModelsInputs {
+    /// Gathers the inputs from what the source's loader holds.
+    @MainActor public init(state: WatcherState, facts: LinkFacts?, loader: ReadLoader) {
+        self.init(
+            state: state, facts: facts,
+            models: loader.state(Calls.modelList, ModelListParams()),
+            providers: loader.state(Calls.modelProviders, ModelProvidersParams()),
+            secrets: loader.state(Calls.secretList, SecretListParams()),
+            apps: loader.state(Calls.modelOnApps, ModelOnAppsParams()),
+            downloads: loader.state(Calls.modelDownloads, ModelDownloadsParams()))
     }
 }
 
-/// The models page from its inputs and the act that changes the choice.
+/// The models page from its inputs and its presses.
 @MainActor public func setModelsState(_ inputs: SetModelsInputs, presses: SetModelsPresses)
     -> SetModelsState
 {
-    let shown: SetModelsShown
-    switch inputs.models {
-    case .notAsked, .loading: shown = .loading
-    case .failed: shown = .couldNotRead
-    case .loaded(let answer):
-        let paid = answer.models.first { !$0.onThisMac }
-        shown = .listed(
-            SetModelsListed(
-                onThisMac: answer.models.filter(\.onThisMac).map { local($0, inputs.zone) },
-                usesPaid: answer.choice != .thisMacOnly,
-                keySet: paid.map { $0.keySet == true },
-                replaceKey: paid != nil && inputs.secretAddOpens,
-                choice: answer.choice,
-                choose: inputs.state.maySend(Calls.modelChoose.row, offered: inputs.facts),
-                act: presses.choose?.state ?? .ready))
+    switch (inputs.models, inputs.providers, inputs.secrets) {
+    case (.failed, _, _), (_, .failed, _), (_, _, .failed):
+        return .couldNotRead
+    case (.loaded(let models), .loaded(let providers), .loaded(let secrets)):
+        let sources = ModelSources(
+            models: models, providers: providers.providers,
+            apps: inputs.apps.answer?.apps ?? [],
+            downloads: inputs.downloads.answer?.downloads ?? [])
+        return .listed(listed(sources, secrets.secrets, inputs, presses))
+    default:
+        return .loading
     }
-    return SetModelsState(shown: shown, tryAnother: inputs.modelTestOpens)
 }
 
-private func local(_ model: Model, _ zone: DrawingZone) -> SetModelsLocal {
-    let answer: SetModelsAnswer
-    switch model.up {
-    case true?: answer = .answering
-    case false?: answer = .notAnswering(since: model.downSince.map { clockTime($0.date, in: zone) })
-    case nil: answer = .notKnown
+@MainActor private func listed(
+    _ sources: ModelSources, _ secrets: [Secret], _ inputs: SetModelsInputs,
+    _ presses: SetModelsPresses
+) -> SetModelsListed {
+    let set = SettingsSecret.modelKeys.compactMap { key in
+        secrets.first { $0.name == key.rawValue && $0.set }.map { (key: key, secret: $0) }
     }
-    return SetModelsLocal(name: modelShown(model), answer: answer)
+    let mayPut = Step.secretPut.mayRun(from: presses.source, notSetUp: inputs.state.isNotSetUp)
+    let kept = set.map(\.key)
+    let choose = inputs.state.maySend(Calls.modelAssign.row, offered: inputs.facts)
+    return SetModelsListed(
+        main: use(sources.models.main, sources),
+        backup: set.isEmpty && sources.models.backup == nil
+            ? nil : use(sources.models.backup, sources),
+        list: presses.picking.map { modelPickList(for: $0, from: sources, typed: presses.typed) },
+        accounts: set.map { account($0.key, $0.secret, inputs, presses) },
+        canAdd: mayPut && choose.sends
+            ? SettingsSecret.modelKeys.filter { !kept.contains($0) } : [],
+        newest: presses.added.flatMap { newestModel(of: $0, sources) },
+        onThisMac: localModels(sources),
+        macNotRead: inputs.apps.hasFailed || inputs.downloads.hasFailed,
+        addModel: inputs.state.maySend(Calls.modelDownload.row, offered: inputs.facts).sends,
+        choose: choose)
+}
+
+/// A use's model. One whose account has no key any more cannot answer, so it
+/// reads as none.
+private func use(_ name: String?, _ sources: ModelSources) -> SetModelsUse {
+    let model = sources.models.models.first { $0.name == name }
+    let answers = model.map { $0.onThisMac || $0.keySet != false } ?? false
+    let coming = sources.downloads.first { $0.model != nil && $0.model == name }
+    return SetModelsUse(
+        name: answers ? model.map(modelShown) : nil,
+        progress: coming.flatMap { $0.state == .failed ? nil : progress($0) })
+}
+
+@MainActor private func account(
+    _ key: SettingsSecret, _ secret: Secret, _ inputs: SetModelsInputs,
+    _ presses: SetModelsPresses
+) -> SetModelsAccount {
+    let row = presses.account(key)
+    return SetModelsAccount(
+        key: key, company: key.company ?? key.words, isRejected: secret.works == false,
+        remove: row.remove.control(inputs.state), notTold: row.tell?.notToldYet == true)
+}
+
+private func localModels(_ sources: ModelSources) -> [SetModelsLocal] {
+    let used = [sources.models.main, sources.models.backup].compactMap(\.self)
+    let found = sources.apps.flatMap { app in
+        app.models.map { model in
+            let inUse = model.model.map(used.contains) ?? false
+            return SetModelsLocal(
+                name: RecordText(model.label), place: SetModelsWords.app.known(app.app),
+                why: model.unfit.flatMap(SetModelsWords.unfit.known),
+                act: model.canDelete && !inUse ? .delete(model.name) : nil)
+        }
+    }
+    let others = namedOnly(sources).map { model in
+        SetModelsLocal(
+            name: modelShown(model), place: model.up == false ? SetModelsWords.notRunning : nil,
+            why: nil, act: nil)
+    }
+    return found + others + sources.downloads.map(coming)
+}
+
+private func coming(_ model: ModelDownload) -> SetModelsLocal {
+    guard model.state == .failed else {
+        return SetModelsLocal(
+            name: RecordText(model.label), place: progress(model),
+            why: model.state == .waiting ? SetModelsWords.waiting : nil, act: .cancel(model.name))
+    }
+    return SetModelsLocal(
+        name: RecordText(model.label), place: nil,
+        why: model.problem.flatMap(SetModelsWords.problem.known) ?? SetModelsWords.failed,
+        act: .again(repo: model.repo, file: model.file, name: model.name))
+}
+
+private func progress(_ model: ModelDownload) -> AppWords {
+    modelProgressWords(done: model.doneBytes, of: model.sizeBytes)
+}
+
+extension ReadState {
+    /// The answer, once it came.
+    var answer: Answer? {
+        if case .loaded(let answer) = self { answer } else { nil }
+    }
+
+    /// Whether the read failed.
+    var hasFailed: Bool {
+        if case .failed = self { true } else { false }
+    }
+}
+
+extension WordTable {
+    /// The app's words for a value, or nil for a value this app does not
+    /// know: beside a name that is there to read, its code says nothing.
+    fileprivate func known(_ value: Value) -> AppWords? { words[value] }
 }

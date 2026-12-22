@@ -3535,6 +3535,12 @@ class ModelDownload:
     # The path its file has once it is here.
     name: str
 
+    # Its repository, as owner and name.
+    repo: str
+
+    # The path of its first file there.
+    file: str
+
     # The name to show.
     label: str
 

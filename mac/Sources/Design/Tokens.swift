@@ -82,6 +82,9 @@ public enum Palette {
     /// The halo round the lamp while the service itself needs the owner.
     public static let lampNeedsHalo = rgb(0xF5B544, opacity: 0.22)
 
+    /// Over the window while a sheet waits for an answer.
+    public static let scrim = rgb(0x211F1C, opacity: 0.18)
+
     /// Every second row of a table in a reply.
     public static let rowTint = rgb(0xFBFAF8)
     /// Every second row of a table in a private chat.

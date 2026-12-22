@@ -222,6 +222,8 @@ def _download(download: Download, entry: ModelEntry | None) -> ModelDownload:
     reason = download.reason
     return ModelDownload(
         name=download.name,
+        repo=download.repo,
+        file=download.file,
         label=download.label,
         size_bytes=download.size_bytes,
         done_bytes=download.done_bytes,

@@ -103,7 +103,7 @@ def test_a_model_is_fetched_whole_and_the_note_is_gone(tmp_path: Path) -> None:
         assert place.begin() is None
         [begun] = place.downloads.all()
         assert begun == Download(
-            str(place.path()), "made up 31B", SIZE, 0, "downloading", None
+            str(place.path()), REPO, FILE, "made up 31B", SIZE, 0, "downloading", None
         )
         await place.done()
 

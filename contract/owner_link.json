@@ -4613,6 +4613,16 @@
      "The path its file has once it is here."
     ],
     [
+     "repo",
+     "string",
+     "Its repository, as owner and name."
+    ],
+    [
+     "file",
+     "string",
+     "The path of its first file there."
+    ],
+    [
      "label",
      "string",
      "The name to show."

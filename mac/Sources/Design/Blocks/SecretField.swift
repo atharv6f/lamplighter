@@ -22,6 +22,10 @@ public final class SecretBox {
     /// Whether nothing is typed, for the screen to turn its step on or off.
     public var isEmpty: Bool { bytes.isEmpty }
 
+    /// Whether what is typed starts so. A key's start says whose key it is,
+    /// and gives nothing of the key away.
+    public func starts(with start: String) -> Bool { bytes.starts(with: start.utf8) }
+
     /// Gives the secret to the step that sends it, and empties the box.
     public func take() -> [UInt8] {
         let taken = bytes

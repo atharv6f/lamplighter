@@ -99,6 +99,7 @@ public struct ShellWindow: View {
                 shell
             }
         }
+        .overlayPreferenceValue(WindowSheetKey.self) { sheet in sheet?.view }
         .deadLinks()
         .environment(\.webPageOpener, frame.services.opener.map(WebPageOpener.init))
     }

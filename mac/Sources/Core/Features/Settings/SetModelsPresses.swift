@@ -1,42 +1,225 @@
-// What the owner presses on the models page: the switch "Use a paid model"
-// and the choice of what does the work that is not private, both one act,
-// `model.choose`, which the service may challenge when the choice sends
-// more work to the paid model.
+// What the owner presses on the models page: a model for a use, the removal
+// of an account, and what can be done with a model on this Mac. Which list is
+// open and what is typed in it are kept here too, since the page's value is
+// made from them.
 
 import LinkRecords
 import Observation
 
 /// The models page's presses, kept while the page is open.
 @MainActor @Observable public final class SetModelsPresses {
-    /// The act that changes the choice. None on a source that takes no act.
-    public let choose: ActControl<ModelChooseParams, ModelChooseReturns>?
+    /// The source that drew the page, for its steps.
+    public let source: StepSource
+    /// The use whose list is open.
+    public private(set) var picking: ModelUse?
+    /// What is typed in the open list's search box.
+    public var typed = ""
+    /// The account just added, until the owner says whether its newest model
+    /// becomes the main one.
+    public private(set) var added: SettingsSecret?
 
-    /// The presses of a page drawn from a source with this act runner.
-    public init(acts: ActRunner?) {
-        choose = acts?.control(for: Calls.modelChoose)
+    /// The act that gives a use a model the settings name. Each of these acts
+    /// is none on a source that takes no act.
+    public let assign: ActControl<ModelAssignParams, ModelAssignReturns>?
+    /// The act that gives a use a model on this Mac.
+    public let assignFromApp: ActControl<ModelAssignFromAppParams, ModelAssignFromAppReturns>?
+    /// The act that gives a use a model of an account.
+    public let assignFromAccount:
+        ActControl<ModelAssignFromProviderParams, ModelAssignFromProviderReturns>?
+    /// The act that starts a failed download again.
+    public let download: ActControl<ModelDownloadParams, ModelDownloadReturns>?
+    /// The act that stops a download.
+    public let cancelDownload: ActControl<ModelCancelDownloadParams, ModelCancelDownloadReturns>?
+    /// The act that deletes a downloaded model.
+    public let deleteFile: ActControl<ModelDeleteFileParams, ModelDeleteFileReturns>?
+    /// The act pressed last. Only its answer is drawn, so a refusal does not
+    /// stay under a press that worked.
+    public private(set) var last: SetModelsAct?
+    /// The model whose Delete asks for its second press.
+    public private(set) var deleting: String?
+    @ObservationIgnored private let accounts: [SettingsSecret: ModelAccountPresses]
+
+    /// The presses of a page drawn from a source with this act runner and
+    /// this step runner.
+    public init(acts: ActRunner?, steps: StepRunner?, source: StepSource) {
+        self.source = source
+        assign = acts?.control(for: Calls.modelAssign)
+        assignFromApp = acts?.control(for: Calls.modelAssignFromApp)
+        assignFromAccount = acts?.control(for: Calls.modelAssignFromProvider)
+        download = acts?.control(for: Calls.modelDownload)
+        cancelDownload = acts?.control(for: Calls.modelCancelDownload)
+        deleteFile = acts?.control(for: Calls.modelDeleteFile)
+        accounts = Dictionary(
+            uniqueKeysWithValues: SettingsSecret.modelKeys.map {
+                ($0, ModelAccountPresses(acts: acts, steps: steps, source: source))
+            })
     }
 
-    /// The owner picked what does the work that is not private, with the
-    /// models' mark as the page drew it.
+    /// The controls of one account's row.
+    func account(_ key: SettingsSecret) -> ModelAccountPresses {
+        // Every model key this app knows has its row's controls.
+        accounts[key]!
+    }
+
+    /// The owner pressed "Change" or "Choose": the use's list opens, or
+    /// closes when it is the one open.
+    public func flipList(of use: ModelUse) {
+        picking = picking == use ? nil : use
+        typed = ""
+    }
+
+    /// The list closes with nothing picked.
+    public func closeList() {
+        picking = nil
+        typed = ""
+    }
+
+    /// The owner picked a model in the open list, with the models' mark as
+    /// the page drew it.
     public func pick(
-        _ choice: RouteChoice, shownRev: Rev, stillAsShown: @escaping @MainActor () -> Bool
+        _ pick: ModelPick, shownRev: Rev, stillAsShown: @escaping @MainActor () -> Bool
     ) async {
-        await choose?.press(
-            ModelChooseParams(choice: choice, rev: shownRev), stillAsShown: stillAsShown)
+        guard let use = picking else { return }
+        closeList()
+        await give(use, pick, shownRev, stillAsShown)
     }
 
-    /// The owner flipped "Use a paid model". Off keeps all work on the model
-    /// on this Mac. On starts on the model on this Mac and moves up only
-    /// when it struggles, as the set-up starts when both are there.
-    public func usePaid(
-        _ on: Bool, shownRev: Rev, stillAsShown: @escaping @MainActor () -> Bool
-    ) async {
-        await pick(
-            on ? .thisMacFirst : .thisMacOnly, shownRev: shownRev, stillAsShown: stillAsShown)
+    /// An account was added.
+    public func accountAdded(_ key: SettingsSecret) {
+        added = key
     }
 
-    /// The owner pressed the confirming control of the choice's card.
-    public func confirm() async {
-        await choose?.pressConfirming()
+    /// The owner answered whether the added account's newest model becomes
+    /// the main one: `pick` is that model, or nil for "Not now".
+    public func answerNewest(
+        _ pick: ModelPick?, shownRev: Rev, stillAsShown: @escaping @MainActor () -> Bool
+    ) async {
+        added = nil
+        guard let pick else { return }
+        await give(.main, pick, shownRev, stillAsShown)
+    }
+
+    private func give(
+        _ use: ModelUse, _ pick: ModelPick, _ rev: Rev,
+        _ stillAsShown: @escaping @MainActor () -> Bool
+    ) async {
+        switch pick {
+        case .named(let name):
+            last = .assign
+            await assign?.press(
+                ModelAssignParams(use: use, model: name, rev: rev), stillAsShown: stillAsShown)
+        case .none:
+            last = .assign
+            await assign?.press(
+                ModelAssignParams(use: use, model: nil, rev: rev), stillAsShown: stillAsShown)
+        case .onThisMac(let app, let name):
+            last = .assignFromApp
+            await assignFromApp?.press(
+                ModelAssignFromAppParams(use: use, app: app, name: name, rev: rev),
+                stillAsShown: stillAsShown)
+        case .ofAccount(let account, let name):
+            last = .assignFromAccount
+            await assignFromAccount?.press(
+                ModelAssignFromProviderParams(
+                    use: use, provider: account.rawValue, name: name, rev: rev),
+                stillAsShown: stillAsShown)
+        }
+    }
+
+    /// The owner pressed "Try again" on a failed download.
+    public func downloadAgain(repo: String, file: String) async {
+        last = .download
+        await download?.press(ModelDownloadParams(repo: repo, file: file))
+    }
+
+    /// The owner pressed "Cancel" on a download.
+    public func cancel(_ name: String) async {
+        last = .cancelDownload
+        await cancelDownload?.press(ModelCancelDownloadParams(name: name))
+    }
+
+    /// The owner pressed "Delete" on a model: its card asks for the second
+    /// press, since only another download brings the model back.
+    public func askDelete(_ name: String) {
+        deleting = name
+    }
+
+    /// The card's other control: nothing is deleted.
+    public func keepFile() {
+        deleting = nil
+    }
+
+    /// The card's second press.
+    public func delete() async {
+        guard let name = deleting else { return }
+        deleting = nil
+        last = .deleteFile
+        await deleteFile?.press(ModelDeleteFileParams(name: name))
+    }
+
+    /// The owner pressed "Remove" on an account: its card asks for the second
+    /// press.
+    public func askRemove(_ key: SettingsSecret) {
+        account(key).remove.ask()
+    }
+
+    /// The card's other control: the account stays.
+    public func keepAccount(_ key: SettingsSecret) {
+        account(key).remove.cancel()
+    }
+
+    /// The card's second press: the key is taken out of the Keychain, then
+    /// the service is told, by name.
+    public func removeAccount(_ key: SettingsSecret) async {
+        let row = account(key)
+        await row.remove.confirm([key.argument])
+        guard case .ended(let outcome) = row.remove.stage else { return }
+        await row.tell?.stepEnded(outcome, tell: SecretTookParams(name: key.rawValue))
+        if case .done = outcome, added == key { added = nil }
+    }
+
+    /// The owner pressed the control that tells the service of a removal it
+    /// was not told of.
+    public func tellNow(_ key: SettingsSecret) async {
+        await account(key).tell?.tellNow()
+    }
+
+    /// The owner left the page.
+    public func leave() {
+        assign?.leave()
+        assignFromApp?.leave()
+        assignFromAccount?.leave()
+        download?.leave()
+        cancelDownload?.leave()
+        deleteFile?.leave()
+    }
+}
+
+/// One of the page's acts.
+public enum SetModelsAct: Sendable, Equatable {
+    /// Give a use a model the settings name.
+    case assign
+    /// Give it a model on this Mac.
+    case assignFromApp
+    /// Give it a model of an account.
+    case assignFromAccount
+    /// Start a download again.
+    case download
+    /// Stop a download.
+    case cancelDownload
+    /// Delete a downloaded model.
+    case deleteFile
+}
+
+/// The controls of one account's row.
+@MainActor final class ModelAccountPresses {
+    /// "Remove", after its card.
+    let remove: SettingsStepPress
+    /// Telling the service after the removal.
+    let tell: TellAfterStep<SecretTookParams, SecretTookReturns>?
+
+    init(acts: ActRunner?, steps: StepRunner?, source: StepSource) {
+        remove = SettingsStepPress(.secretRemove, steps: steps, from: source)
+        tell = acts.map { TellAfterStep(runner: $0, call: Calls.secretTook) }
     }
 }

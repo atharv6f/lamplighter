@@ -1,186 +1,231 @@
-// The models page and "Try another model": the local page when only the
-// model on this Mac does the work, the paid switch choosing between the two
-// choices that start on this Mac, a comparison read measure by measure, and
-// the comparison started, followed and stopped.
+// The models page as one value: the main model and when a backup is worth a
+// row, the accounts and what a refused key says, and each model on this Mac
+// with what can be done with it.
 
-import Foundation
 import LinkRecords
 import TestKit
 import Testing
 
 @testable import Core
 
-private let facts = LinkFacts(hello: MadeUp.hello(["link", "watch", "models", "operations"]))
-private let zone = DrawingZone(ownerZone: "Europe/Lisbon", orThisMacs: "UTC")
-private let downSince = Time(Date(timeIntervalSince1970: 1_796_854_504))
+private let account = Secret(name: "anthropic", set: true, works: true)
 
-private func models(_ choice: RouteChoice?, keySet: Bool = true) -> ReadState<ModelListReturns> {
+@MainActor private func state(
+    _ models: ModelListReturns, secrets: [Secret] = [], providers: [ModelProvider] = [],
+    apps: ReadState<ModelOnAppsReturns> = .loading, downloads: [ModelDownload] = [],
+    watcher: WatcherState = .serving, presses: SetModelsPresses? = nil
+) -> SetModelsState {
+    setModelsState(
+        SetModelsInputs(
+            state: watcher, facts: ModelsMadeUp.facts, models: .loaded(models),
+            providers: .loaded(
+                ModelProvidersReturns(providers: providers, rev: ModelsMadeUp.rev, atPos: 2)),
+            secrets: .loaded(
+                SecretListReturns(secrets: secrets, rev: ModelsMadeUp.rev, atPos: 2)),
+            apps: apps,
+            downloads: .loaded(
+                ModelDownloadsReturns(downloads: downloads, rev: ModelsMadeUp.rev, atPos: 2))),
+        presses: presses ?? SetModelsPresses(acts: nil, steps: nil, source: .main))
+}
+
+private func listed(_ state: SetModelsState) throws -> SetModelsListed {
+    guard case .listed(let listed) = state else {
+        throw NotListed(state: state)
+    }
+    return listed
+}
+
+private struct NotListed: Error {
+    let state: SetModelsState
+}
+
+private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
+    -> ReadState<ModelOnAppsReturns>
+{
     .loaded(
-        ModelListReturns(
-            models: [
-                Model(
-                    name: "made-up-local", label: "Made-Up Local 9B", onThisMac: true,
-                    priced: false, up: true),
-                Model(
-                    name: "made-up-second", onThisMac: true, priced: false, up: false,
-                    downSince: downSince),
-                Model(name: "made-up-paid", onThisMac: false, priced: true, keySet: keySet),
-            ],
-            choice: choice, routes: [:], movedUp: 0, rev: Rev(rawValue: "made-up-rev"),
+        ModelOnAppsReturns(
+            apps: [AppOnThisMac(app: app, state: .ready, models: models)], rev: ModelsMadeUp.rev,
             atPos: 2))
 }
 
-@MainActor private func page(_ read: ReadState<ModelListReturns>) -> SetModelsState {
-    setModelsState(
-        SetModelsInputs(
-            state: .serving, models: read, facts: facts, zone: zone, modelTestOpens: true,
-            secretAddOpens: true),
-        presses: SetModelsPresses(acts: nil))
+@MainActor @Test func aBackupHasARowOnlyWithAnAccountOrWhenOneIsSet() throws {
+    let models = ModelsMadeUp.models([ModelsMadeUp.local], main: "local")
+    let alone = try listed(state(models))
+    #expect(alone.main == SetModelsUse(name: RecordText("Made-Up Local 9B"), progress: nil))
+    #expect(alone.backup == nil)
+    #expect(alone.accounts.isEmpty)
+    #expect(alone.canAdd == [.anthropic, .openai, .openrouter])
+    let withAccount = try listed(state(models, secrets: [account]))
+    #expect(withAccount.backup == SetModelsUse(name: nil, progress: nil))
+    #expect(withAccount.canAdd == [.openai, .openrouter])
+    let kept = try listed(
+        state(ModelsMadeUp.models([ModelsMadeUp.local], main: nil, backup: "local")))
+    #expect(kept.backup?.name == RecordText("Made-Up Local 9B"))
 }
 
-private func listed(_ state: SetModelsState) -> SetModelsListed? {
-    if case .listed(let listed) = state.shown { return listed }
-    return nil
-}
-
-@MainActor @Test func onlyThisMacsModelIsTheLocalPage() {
-    #expect(listed(page(models(.thisMacOnly)))?.usesPaid == false)
-    #expect(listed(page(models(.thisMacFirst)))?.usesPaid == true)
-    #expect(listed(page(models(.paidOnly)))?.usesPaid == true)
-    #expect(listed(page(models(nil)))?.choice == nil)
-}
-
-@MainActor @Test func theModelsOnThisMacSayWhetherTheyAnswer() {
-    let local = listed(page(models(.thisMacFirst)))?.onThisMac
+@MainActor @Test func aModelWhoseAccountHasNoKeyReadsAsNone() throws {
+    let noKey = Model(
+        name: "paid", label: "Made-Up Paid 2", onThisMac: false, priced: true, keySet: false)
+    #expect(try listed(state(ModelsMadeUp.models([noKey], main: "paid"))).main.name == nil)
     #expect(
-        local == [
-            SetModelsLocal(name: RecordText("Made-Up Local 9B"), answer: .answering),
+        try listed(state(ModelsMadeUp.models([ModelsMadeUp.paid], main: "paid"))).main.name
+            == RecordText("Made-Up Paid 2"))
+}
+
+@MainActor @Test func anAccountIsAKeyInTheKeychainAndSaysWhenItWasRefused() throws {
+    let page = try listed(
+        state(
+            ModelsMadeUp.models([ModelsMadeUp.local], main: "local"),
+            secrets: [
+                Secret(name: "openai", set: true, works: false),
+                Secret(name: "anthropic", set: true), Secret(name: "openrouter", set: false),
+                Secret(name: "telegram", set: true),
+            ]))
+    #expect(page.accounts.map(\.key) == [.anthropic, .openai])
+    #expect(page.accounts.map(\.company) == ["Anthropic", "OpenAI"])
+    #expect(page.accounts.map(\.isRejected) == [false, true])
+    #expect(page.accounts.map(\.remove) == [.drawn(.atRest), .drawn(.atRest)])
+}
+
+@MainActor @Test func theTrialCopyAddsNoAccount() throws {
+    let trial = SetModelsPresses(acts: nil, steps: nil, source: .trial)
+    let page = try listed(
+        state(
+            ModelsMadeUp.models([ModelsMadeUp.local], main: "local"), secrets: [account],
+            presses: trial))
+    #expect(page.canAdd.isEmpty)
+    #expect(page.accounts.map(\.remove) == [.leftOut])
+}
+
+@MainActor @Test func aModelOnThisMacSaysWhatRunsItOrWhyItCannotBeUsed() throws {
+    let page = try listed(
+        state(
+            ModelsMadeUp.models([ModelsMadeUp.local], main: "local"),
+            apps: onApps(
+                [
+                    AppModel(name: "a", label: "Fits 7B", canDelete: false),
+                    AppModel(name: "b", label: "Tiny 2B", unfit: .noTools, canDelete: false),
+                ], .ollama)))
+    #expect(
+        page.onThisMac == [
+            SetModelsLocal(name: RecordText("Fits 7B"), place: "Ollama", why: nil, act: nil),
             SetModelsLocal(
-                name: RecordText("made-up-second"),
-                answer: .notAnswering(since: clockTime(downSince.date, in: zone))),
+                name: RecordText("Tiny 2B"), place: "Ollama", why: "Can't use tools", act: nil),
+            SetModelsLocal(
+                name: RecordText("Made-Up Local 9B"), place: nil, why: nil, act: nil),
         ])
 }
 
-@MainActor @Test func theKeysRowFollowsThePaidModel() {
-    #expect(listed(page(models(.thisMacFirst, keySet: false)))?.keySet == false)
-    #expect(listed(page(models(.thisMacFirst)))?.keySet == true)
-    #expect(page(.loading).shown == .loading)
-    #expect(page(.failed(.noAnswer)).shown == .couldNotRead)
-}
-
-@MainActor @Test(.timeLimit(.minutes(1))) func thePaidSwitchChoosesBetweenTheTwoThatStartHere()
-    async
-{
-    for (on, sent) in [(true, "this_mac_first"), (false, "this_mac_only")] {
-        let rig = ActRig(capabilities: ["link", "models"])
-        let farEnd = await rig.link.connect()
-        let presses = SetModelsPresses(acts: rig.runner)
-        async let chosen: Void = presses.usePaid(
-            on, shownRev: Rev(rawValue: "made-up-rev"), stillAsShown: { true })
-        let line = await sentCall(farEnd)
-        guard case .object(let params) = line["params"] else {
-            Issue.record("no params")
-            return
-        }
-        #expect(line["method"] == .string("model.choose"))
-        #expect(params["choice"] == .string(sent))
-        #expect(params["rev"] == .string("made-up-rev"))
-        await farEnd.write(resultLine(callNumber(line), ModelChooseReturns(atPos: 4)))
-        await chosen
+@MainActor @Test func onlyAModelNotInUseCanBeDeleted() throws {
+    let downloaded = AppModel(name: "a", label: "Fits 7B", model: "local", canDelete: true)
+    func act(main: String?, backup: String? = nil) throws -> SetModelsLocalAct? {
+        try listed(
+            state(
+                ModelsMadeUp.models([ModelsMadeUp.local], main: main, backup: backup),
+                apps: onApps([downloaded]))
+        ).onThisMac[0].act
     }
+    #expect(try act(main: nil) == .delete("a"))
+    #expect(try act(main: "local") == nil)
+    #expect(try act(main: nil, backup: "local") == nil)
 }
 
-private func compared(_ comparisons: [ModelComparison]) -> ReadState<ModelComparedReturns> {
-    .loaded(ModelComparedReturns(comparisons: comparisons, atPos: 2))
-}
-
-private let comparison = ModelComparison(
-    model: "made-up-second", against: "made-up-local", ranAt: downSince,
-    rows: [
-        ComparisonRow(measure: "first_word_seconds", tried: 0.9, inUse: 1.25, unit: "seconds"),
-        ComparisonRow(measure: "made_up_measure", tried: 1_200, unit: "made-up units"),
-    ],
-    requirementsMet: 3, requirements: 4, verdict: "worse")
-
-@MainActor private func testPage(
-    _ read: ReadState<ModelComparedReturns>,
-    presses: ModelTestPresses = ModelTestPresses(
-        acts: nil), operations: [OperationId: LinkOperation] = [:]
-) -> ModelTestState {
-    modelTestState(
-        ModelTestInputs(
-            state: .serving, models: models(.thisMacFirst), compared: read, facts: facts,
-            operations: operations, zone: zone),
-        presses: presses)
-}
-
-@MainActor @Test func aModelIsShownByThePlainNameItsSettingsGiveIt() {
-    let gone = ModelComparison(
-        model: "made-up-gone", against: "made-up-local", ranAt: downSince, rows: [],
-        requirementsMet: 0, requirements: 0, verdict: "worse")
-    let shown = testPage(compared([gone]))
-    // A model the settings no longer list has no plain name to give.
-    #expect(shown.choices.last?.shown == RecordText("made-up-gone"))
-    guard case .shown(let last) = shown.comparison else {
-        Issue.record("no comparison")
-        return
-    }
-    #expect(last.against == RecordText("Made-Up Local 9B"))
-}
-
-@MainActor @Test func theNewestComparisonIsPickedAndReadMeasureByMeasure() {
-    let shown = testPage(compared([comparison]))
+@MainActor @Test func aModelThatDoesNotAnswerSaysSo() throws {
+    let down = Model(name: "down", onThisMac: true, priced: false, up: false)
+    let page = try listed(state(ModelsMadeUp.models([down], main: "down")))
     #expect(
-        shown.choices.map(\.shown) == [
-            RecordText("Made-Up Local 9B"), RecordText("made-up-second"),
+        page.onThisMac == [
+            SetModelsLocal(name: RecordText("down"), place: "Not running", why: nil, act: nil)
         ])
-    #expect(shown.picked == 1)
-    guard case .shown(let last) = shown.comparison else {
-        Issue.record("no comparison")
-        return
-    }
-    #expect(last.requirements == "3 of 4")
-    #expect(last.verdict == .words("Worse than the model in use"))
-    #expect(last.rows[0].measure == .words("Wait for its first word"))
-    #expect(last.rows[0].tried.number == "0.9")
-    #expect(last.rows[0].inUse.number == "1.3")
-    #expect(last.rows[1].measure == .notKnown(RecordText("made_up_measure", look: .mono)))
-    #expect(last.rows[1].tried.number == "1,200")
-    #expect(last.rows[1].inUse.number == nil)
 }
 
-@MainActor @Test func aModelNeverComparedSaysSo() {
-    let presses = ModelTestPresses(acts: nil)
-    presses.pick(testPage(compared([comparison])).choices[0])
-    #expect(testPage(compared([comparison]), presses: presses).comparison == .none)
-    #expect(testPage(.loading).comparison == .loading)
+@MainActor @Test func aDownloadSaysHowMuchIsHereAndAFailedOneWhyAndCanStartAgain() throws {
+    let coming = Model(name: "coming", label: "Coming", onThisMac: true, priced: false)
+    func page(_ download: ModelDownload) throws -> SetModelsListed {
+        try listed(
+            state(ModelsMadeUp.models([coming], main: "coming"), downloads: [download]))
+    }
+    let running = try page(ModelsMadeUp.download(.downloading, model: "coming"))
+    #expect(running.main == SetModelsUse(name: RecordText("Coming"), progress: "6 of 20 GB"))
+    let name = RecordText("Made-Up Coming 35B")
+    #expect(
+        running.onThisMac == [
+            SetModelsLocal(
+                name: name, place: "6 of 20 GB", why: nil, act: .cancel("made-up/coming.gguf"))
+        ])
+    let waiting = try page(ModelsMadeUp.download(.waiting, model: "coming"))
+    #expect(waiting.onThisMac[0].why == "Waiting for the network")
+    let failed = try page(ModelsMadeUp.download(.failed, problem: .noSpace, model: "coming"))
+    #expect(failed.main.progress == nil)
+    #expect(
+        failed.onThisMac == [
+            SetModelsLocal(
+                name: name, place: nil, why: "Not enough disk space",
+                act: .again(
+                    repo: "made-up/coming", file: "coming.gguf", name: "made-up/coming.gguf"))
+        ])
+    let unknown = ModelsMadeUp.download(.failed, problem: DownloadProblem(rawValue: "made_up"))
+    #expect(try page(unknown).onThisMac.last?.why == "Couldn't download")
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func theComparisonStartedCanBeStopped() async {
-    let rig = ActRig(capabilities: ["link", "models", "operations"])
-    let farEnd = await rig.link.connect()
-    let presses = ModelTestPresses(acts: rig.runner)
-    let second = testPage(compared([comparison]), presses: presses).choices[1]
-    async let started: Void = presses.start(second)
-    let line = await sentCall(farEnd)
-    #expect(line["method"] == .string("model.compare"))
-    let id = OperationId(rawValue: "made-up-op")
-    let running = LinkOperation(
-        id: id, startedBy: "model.compare", state: .running, startedAt: downSince)
-    await farEnd.write(
-        resultLine(callNumber(line), ModelCompareReturns(operation: running, atPos: 5)))
-    await started
-    let shown = testPage(compared([]), presses: presses, operations: [id: running])
-    #expect(shown.work == .running(part: nil, line: nil))
-    #expect(shown.stop == .yes)
-    async let stopped: Void = presses.stop()
-    let cancel = await sentCall(farEnd)
-    guard case .object(let params) = cancel["params"] else {
-        Issue.record("no params")
-        return
+@MainActor @Test func theOpenListIsTheUsesOwn() throws {
+    let presses = SetModelsPresses(acts: nil, steps: nil, source: .main)
+    let models = ModelsMadeUp.models([ModelsMadeUp.local], main: "local")
+    #expect(try listed(state(models, presses: presses)).list == nil)
+    presses.flipList(of: .backup)
+    let list = try #require(try listed(state(models, secrets: [account], presses: presses)).list)
+    #expect(names(list) == [["None"]])
+}
+
+@MainActor @Test func theAddedAccountsNewestModelIsAskedAbout() throws {
+    let presses = SetModelsPresses(acts: nil, steps: nil, source: .main)
+    let models = ModelsMadeUp.models([ModelsMadeUp.local], main: "local")
+    let providers = [ModelsMadeUp.provider("anthropic", ModelsMadeUp.priced(2))]
+    #expect(try listed(state(models, providers: providers, presses: presses)).newest == nil)
+    presses.accountAdded(.anthropic)
+    #expect(
+        try listed(state(models, providers: providers, presses: presses)).newest?.name
+            == RecordText("Made-Up 1"))
+}
+
+@MainActor @Test func nothingCanBeChangedWhileTheServiceIsAway() throws {
+    let page = try listed(
+        state(
+            ModelsMadeUp.models([ModelsMadeUp.local], main: "local"), secrets: [account],
+            watcher: .catchingUp))
+    #expect(page.choose == .disabled(.catchingUp))
+    #expect(page.canAdd.isEmpty)
+    #expect(!page.addModel)
+}
+
+@MainActor @Test func thePageWaitsForWhatItNeedsAndSaysWhatItCouldNotRead() throws {
+    let presses = SetModelsPresses(acts: nil, steps: nil, source: .main)
+    let models: ReadState<ModelListReturns> = .loaded(ModelsMadeUp.models([]))
+    let providers: ReadState<ModelProvidersReturns> = .loaded(
+        ModelProvidersReturns(providers: [], rev: ModelsMadeUp.rev, atPos: 2))
+    let secrets: ReadState<SecretListReturns> = .loaded(
+        SecretListReturns(secrets: [], rev: ModelsMadeUp.rev, atPos: 2))
+    func page(
+        _ models: ReadState<ModelListReturns>, _ providers: ReadState<ModelProvidersReturns>,
+        _ secrets: ReadState<SecretListReturns>,
+        apps: ReadState<ModelOnAppsReturns> = .loading,
+        downloads: ReadState<ModelDownloadsReturns> = .loading
+    ) -> SetModelsState {
+        setModelsState(
+            SetModelsInputs(
+                state: .serving, facts: ModelsMadeUp.facts, models: models, providers: providers,
+                secrets: secrets, apps: apps, downloads: downloads),
+            presses: presses)
     }
-    #expect(cancel["method"] == .string("operation.cancel"))
-    #expect(params["operation"] == .string("made-up-op"))
-    await farEnd.write(resultLine(callNumber(cancel), OperationCancelReturns(atPos: 6)))
-    await stopped
+    #expect(page(.loading, providers, secrets) == .loading)
+    #expect(page(models, .loading, secrets) == .loading)
+    #expect(page(models, providers, .loading) == .loading)
+    #expect(page(.failed(.noAnswer), .loading, secrets) == .couldNotRead)
+    #expect(page(models, .failed(.noAnswer), secrets) == .couldNotRead)
+    #expect(page(models, providers, .failed(.noAnswer)) == .couldNotRead)
+    // The rest of the page stands without the models on this Mac.
+    #expect(try !listed(page(models, providers, secrets)).macNotRead)
+    #expect(try listed(page(models, providers, secrets, apps: .failed(.noAnswer))).macNotRead)
+    #expect(
+        try listed(page(models, providers, secrets, downloads: .failed(.noAnswer))).macNotRead)
 }

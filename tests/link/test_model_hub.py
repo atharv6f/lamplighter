@@ -154,6 +154,8 @@ def test_a_download_is_listed_until_it_is_cancelled(tmp_path: Path) -> None:
     [shown] = begun.downloads
     assert shown == ModelDownload(
         name=name,
+        repo=REPO,
+        file=FILE,
         label="made up 31B",
         size_bytes=500,
         done_bytes=0,
@@ -260,7 +262,7 @@ def test_a_failed_download_says_why_in_the_contract_s_words(
     problem: str | None,
 ) -> None:
     link = link_on(tmp_path, site())
-    failed = Download("made-up", "Made Up", 500, 20, "failed", reason)
+    failed = Download("made-up", REPO, FILE, "Made Up", 500, 20, "failed", reason)
     hub = link.context.own.get(ModelHub)
     monkeypatch.setattr(hub.downloads, "all", lambda: (failed,))
     [shown] = downloads(link).downloads

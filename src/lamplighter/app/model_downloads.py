@@ -66,11 +66,13 @@ class DownloadParts:
 class Download:
     """A model that is on its way, or whose download failed.
 
-    `name` is the path of its first file once it is here. `reason` is why it
-    failed.
+    `name` is the path of its first file once it is here, and `file` its path
+    in `repo`. `reason` is why it failed.
     """
 
     name: str
+    repo: str
+    file: str
     label: str
     size_bytes: int
     done_bytes: int
@@ -296,6 +298,8 @@ class ModelDownloads:
     def _shown(self, path: Path, wanted: _Wanted) -> Download:
         return Download(
             name=str(path),
+            repo=wanted.model.repo,
+            file=wanted.model.files[0].path,
             label=wanted.model.label,
             size_bytes=wanted.model.size_bytes,
             done_bytes=_here(path, wanted),

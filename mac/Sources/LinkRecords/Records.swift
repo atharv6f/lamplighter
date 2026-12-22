@@ -5002,6 +5002,12 @@ public struct ModelDownload: Codable, Sendable, Equatable {
     /// The path its file has once it is here.
     public let name: String
 
+    /// Its repository, as owner and name.
+    public let repo: String
+
+    /// The path of its first file there.
+    public let file: String
+
     /// The name to show.
     public let label: String
 
@@ -5021,8 +5027,10 @@ public struct ModelDownload: Codable, Sendable, Equatable {
     public let model: String?
 
     /// Makes the record from its fields.
-    public init(name: String, label: String, sizeBytes: Int, doneBytes: Int, state: DownloadState, problem: DownloadProblem? = nil, model: String? = nil) {
+    public init(name: String, repo: String, file: String, label: String, sizeBytes: Int, doneBytes: Int, state: DownloadState, problem: DownloadProblem? = nil, model: String? = nil) {
         self.name = name
+        self.repo = repo
+        self.file = file
         self.label = label
         self.sizeBytes = sizeBytes
         self.doneBytes = doneBytes
@@ -5033,6 +5041,8 @@ public struct ModelDownload: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case name
+        case repo
+        case file
         case label
         case sizeBytes = "size_bytes"
         case doneBytes = "done_bytes"

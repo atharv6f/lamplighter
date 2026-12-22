@@ -1,8 +1,7 @@
-// The models page, "SetModels" and "SetModelsLocal": the models on this Mac
-// with whether each answers, "Try another model", the paid model's switch
-// and key, and what does the work. With only the model on this Mac chosen
-// the key is taken out and the work is all this Mac's. "Try another model"
-// is its own page.
+// The models page: the main model and its backup, the accounts, and the
+// models on this Mac. Adding an account or a model never changes which model
+// answers: the owner does that in the first group, or when the page asks
+// about an account just added.
 
 import Core
 import Design
@@ -14,383 +13,396 @@ import Words
 struct SetModelsPage: View {
     let context: ScreenContext
     @State private var presses: SetModelsPresses
+    @State private var account: AccountAddPresses?
+    @State private var model: ModelAddPresses?
 
     /// The route's view line.
     static let line = ViewLine(route: .settingsModels) { _, _, context in
         AnyView(SetModelsPage(context: context).id(ObjectIdentifier(context.source)))
     }
 
+    /// The page, at rest, or in a picture with what its fixture has open.
     init(context: ScreenContext) {
         self.context = context
-        _presses = State(initialValue: SetModelsPresses(acts: context.acts))
+        let presses = SetModelsPresses(
+            acts: context.acts, steps: context.steps, source: context.stepSource)
+        switch context.local[Self.open] {
+        case .string("main"): presses.flipList(of: .main)
+        case .string("backup"): presses.flipList(of: .backup)
+        case .string("account"):
+            _account = State(initialValue: Self.accountPresses(.modelKeys, context))
+        case .string("model"):
+            _model = State(initialValue: ModelAddPresses(acts: context.acts))
+        case .string("added"): presses.accountAdded(.anthropic)
+        default: break
+        }
+        _presses = State(initialValue: presses)
     }
+
+    /// What a picture's fixture names for the part of the page that is open.
+    private static let open = "settings.models_open"
 
     var body: some View {
         let loader = context.source.loader
-        let read = loader.state(Calls.modelList, ModelListParams())
         let state = setModelsState(
             SetModelsInputs(
-                state: context.state, models: read, facts: context.source.store.facts,
-                zone: context.zone, modelTestOpens: context.opens(.settings(.modelTest)),
-                secretAddOpens: context.opens(.settings(.secretAdd(name: nil)))),
+                state: context.state, facts: context.source.store.facts, loader: loader),
             presses: presses)
         PlacePage(SetModelsWords.title) {
-            switch state.shown {
+            switch state {
             case .loading: EmptyView()
-            case .couldNotRead:
-                SettingsNotRead {
-                    Task { await loader.tryAgain(Calls.modelList, ModelListParams()) }
-                }
+            case .couldNotRead: SettingsNotRead { readAgain() }
             case .listed(let listed):
-                if case .loaded(let answer) = read {
-                    SetModelsGroups(
-                        listed: listed, tryAnother: state.tryAnother, rev: answer.rev,
-                        presses: presses, context: context)
-                }
+                SetModelsDefaults(listed: listed, presses: presses, context: context)
+                    // Its list opens over the groups below.
+                    .zIndex(1)
+                SetModelsAccounts(
+                    listed: listed, presses: presses, context: context,
+                    add: { account = Self.accountPresses(listed.canAdd, context) })
+                SetModelsOnThisMac(
+                    listed: listed, presses: presses, context: context,
+                    add: { model = ModelAddPresses(acts: context.acts) },
+                    readAgain: { readAgain() })
             }
         }
-        .onDisappear { presses.choose?.leave() }
+        .holdingRead(Calls.modelProviders, ModelProvidersParams(), in: loader)
+        .holdingRead(Calls.secretList, SecretListParams(), in: loader)
+        .holdingRead(Calls.modelOnApps, ModelOnAppsParams(), in: loader)
+        .holdingRead(Calls.modelDownloads, ModelDownloadsParams(), in: loader)
+        .task {
+            // Nothing tells of an app the owner opens or a model it adds.
+            await loader.sendAgainUntilCancelled(
+                Calls.modelOnApps, ModelOnAppsParams(), every: 5)
+        }
+        .windowSheet(account) { adding in
+            AccountSheet(
+                presses: adding, context: context,
+                added: { key in
+                    account = nil
+                    presses.accountAdded(key)
+                },
+                close: { account = nil })
+        }
+        .windowSheet(model) { adding in
+            ModelSheet(presses: adding, context: context) { model = nil }
+        }
+        .onDisappear { presses.leave() }
+    }
+
+    private static func accountPresses(_ choices: [SettingsSecret], _ context: ScreenContext)
+        -> AccountAddPresses?
+    {
+        AccountAddPresses(
+            choices: choices, acts: context.acts, steps: context.steps,
+            source: context.stepSource)
+    }
+
+    private func readAgain() {
+        let loader = context.source.loader
+        Task { await loader.tryAgain(Calls.modelList, ModelListParams()) }
+        Task { await loader.tryAgain(Calls.modelProviders, ModelProvidersParams()) }
+        Task { await loader.tryAgain(Calls.secretList, SecretListParams()) }
+        Task { await loader.tryAgain(Calls.modelOnApps, ModelOnAppsParams()) }
+        Task { await loader.tryAgain(Calls.modelDownloads, ModelDownloadsParams()) }
     }
 }
 
-/// The page's three groups once the models are read, and the card of a
-/// choice the service asks to confirm.
-private struct SetModelsGroups: View {
-    let listed: SetModelsListed
-    let tryAnother: Bool
-    /// The models' mark as the page drew them.
+/// The mark of the models as a page drew them, which every change of a use
+/// carries, and whether it still holds when the change is confirmed.
+struct ModelsMark {
     let rev: Rev
+    let stillAsShown: @MainActor () -> Bool
+
+    /// The mark the source's loader holds now, or nil before the models came.
+    @MainActor init?(_ loader: ReadLoader) {
+        guard case .loaded(let answer) = loader.state(Calls.modelList, ModelListParams())
+        else { return nil }
+        let rev = answer.rev
+        self.rev = rev
+        stillAsShown = {
+            guard case .loaded(let now) = loader.state(Calls.modelList, ModelListParams())
+            else { return false }
+            return now.rev == rev
+        }
+    }
+}
+
+/// The main model and the backup, each with its list.
+private struct SetModelsDefaults: View {
+    let listed: SetModelsListed
     let presses: SetModelsPresses
     let context: ScreenContext
 
     var body: some View {
-        SettingsGroup(SetModelsWords.onThisMac) {
-            ForEach(listed.onThisMac.indices, id: \.self) { index in
-                let model = listed.onThisMac[index]
-                SettingsRow(
-                    title: { RecordTextView(model.name, role: .itemTitle) },
-                    detail: { Phrase(SetModelsWords.localDetail, .itemDetail) },
-                    control: { answer(model.answer) })
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            SettingsGroup(SetModelsWords.defaults) {
+                row(.main, SetModelsWords.main, detail: nil, listed.main)
+                if let backup = listed.backup {
+                    row(.backup, SetModelsWords.backup, detail: SetModelsWords.backupDetail, backup)
+                }
             }
-            if tryAnother {
-                SettingsLinkRow(
-                    title: { Phrase(SetModelsWords.tryAnother, .itemTitle) },
-                    detail: { Phrase(SetModelsWords.tryAnotherDetail, .itemDetail) },
-                    action: { context.navigation.open(.settings(.modelTest)) })
+            if case .disabled(let state) = listed.choose {
+                Phrase(state.controlsOffWords, .note)
             }
+            after
         }
-        SettingsGroup(SetModelsWords.paid) {
-            SettingsRow(
-                title: { Phrase(SetModelsWords.usePaid, .itemTitle) },
-                detail: {
-                    Phrase(
-                        listed.usesPaid ? SetModelsWords.usePaidDetail : SetModelsWords.usePaidOff,
-                        .itemDetail)
-                },
-                control: {
-                    if listed.choose.drawn {
-                        Toggle(isOn: paidSwitch) {
-                            Text(verbatim: SetModelsWords.usePaid.text)
-                        }
-                        .toggleStyle(.canvasSwitch)
-                        .labelsHidden()
-                        .disabled(!listed.choose.sends || listed.act == .sending)
-                    }
-                })
-            if listed.usesPaid, let keySet = listed.keySet {
-                SettingsRow(
-                    title: { Phrase(SetModelsWords.key, .itemTitle) },
-                    detail: {
-                        Phrase(
-                            keySet ? SetModelsWords.keySet : SetModelsWords.keyMissing,
-                            .itemDetail)
-                    },
-                    control: {
-                        // The same button as the Secrets page's own for this
-                        // key, so one action looks one way.
-                        if listed.replaceKey {
-                            Button((keySet ? SetModelsWords.replace : SetModelsWords.add).text) {
-                                context.navigation.open(
-                                    .settings(.secretAdd(name: SettingsSecret.anthropic.rawValue)))
+    }
+
+    private func row(
+        _ use: ModelUse, _ title: AppWords, detail: AppWords?, _ held: SetModelsUse
+    ) -> some View {
+        HStack(spacing: Space.inCard) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
+                Phrase(title, .itemTitle)
+                if let detail { Phrase(detail, .itemDetail) }
+            }
+            .frame(width: 210, alignment: .leading)
+            VStack(alignment: .leading, spacing: Space.inControl) {
+                if let name = held.name {
+                    RecordTextView(name, role: .pairValue)
+                } else {
+                    Phrase(SetModelsWords.none, .pairName)
+                }
+                if let progress = held.progress { Phrase(progress, .itemDetail) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if listed.choose.drawn {
+                Button(
+                    (held.name == nil ? SetModelsWords.choose : SetModelsWords.change).text
+                ) { presses.flipList(of: use) }
+                .buttonStyle(.canvas(.line, height: .small))
+                .disabled(!listed.choose.sends)
+                .accessibilityHint(Text(verbatim: title.text))
+                .overlay(alignment: .topTrailing) {
+                    if presses.picking == use, let list = listed.list {
+                        ModelPickMenu(list: list, presses: presses) { pick in
+                            guard let mark = ModelsMark(context.source.loader) else { return }
+                            Task {
+                                await presses.pick(
+                                    pick, shownRev: mark.rev, stillAsShown: mark.stillAsShown)
                             }
-                            .buttonStyle(.canvas(.line, height: .small))
                         }
-                    })
+                        .offset(y: Space.page - Space.related)
+                    }
+                }
             }
         }
-        SettingsGroup(
-            SetModelsWords.whichDoesTheWork,
-            note: listed.usesPaid ? SetModelsWords.note : SetModelsWords.localNote
-        ) {
-            if listed.usesPaid {
-                SettingsRow(
-                    title: { Phrase(SetModelsWords.notPrivate, .itemTitle) },
-                    control: { choice })
-                SettingsRow(
-                    title: { Phrase(SetModelsWords.privateWork, .itemTitle) },
-                    control: { Phrase(SetModelsWords.alwaysThisMac, .said) })
-            } else {
-                SettingsRow(
-                    title: { Phrase(SetModelsWords.allWork, .itemTitle) },
-                    control: { Phrase(SetModelsWords.thisMac, .said) })
-            }
+        .zIndex(presses.picking == use ? 1 : 0)
+    }
+
+    /// The answer to the last pick.
+    @ViewBuilder private var after: some View {
+        switch presses.last {
+        case .assign?: answer(presses.assign)
+        case .assignFromApp?: answer(presses.assignFromApp)
+        case .assignFromAccount?: answer(presses.assignFromAccount)
+        case .download?, .cancelDownload?, .deleteFile?, nil: EmptyView()
         }
-        if case .disabled(let state) = listed.choose {
-            Phrase(state.controlsOffWords, .note)
-        }
-        if let control = presses.choose {
+    }
+
+    @ViewBuilder private func answer<Params, Returns>(_ control: ActControl<Params, Returns>?)
+        -> some View
+    {
+        if let control {
             SettingsActAfter(
-                control: control, zone: context.zone, confirm: { await presses.confirm() })
-        }
-    }
-
-    /// The choice of what does the work that is not private, or the words
-    /// for routes written by hand into something else.
-    @ViewBuilder private var choice: some View {
-        let shown: ShownValue =
-            listed.choice.map { SetModelsWords.choice.shown($0) } ?? .words(SetModelsWords.byHand)
-        if listed.choose.sends, listed.act != .sending {
-            SettingsPicker(
-                shown: shown,
-                choices: [RouteChoice.thisMacOnly, .thisMacFirst, .paidOnly].compactMap {
-                    value -> (value: RouteChoice, words: AppWords)? in
-                    guard case .words(let words) = SetModelsWords.choice.shown(value) else {
-                        return nil
-                    }
-                    return (value, words)
-                },
-                chosen: listed.choice
-            ) { picked in
-                Task { await presses.pick(picked, shownRev: rev, stillAsShown: stillAsShown) }
-            }
-        } else {
-            SettingsShown(shown, role: .said)
-        }
-    }
-
-    /// The paid switch: on while a paid model does any work.
-    private var paidSwitch: Binding<Bool> {
-        Binding(
-            get: { listed.usesPaid },
-            set: { on in
-                Task { await presses.usePaid(on, shownRev: rev, stillAsShown: stillAsShown) }
-            })
-    }
-
-    /// Whether the models still have the mark the page drew.
-    private var stillAsShown: @MainActor () -> Bool {
-        let loader = context.source.loader
-        let rev = rev
-        return {
-            guard case .loaded(let answer) = loader.state(Calls.modelList, ModelListParams())
-            else { return false }
-            return answer.rev == rev
-        }
-    }
-
-    @ViewBuilder private func answer(_ answer: SetModelsAnswer) -> some View {
-        switch answer {
-        case .answering: Outcome(.pass, SetModelsWords.answering)
-        case .notAnswering(let since):
-            Outcome(
-                .fail,
-                since.map { SetModelsWords.notAnswering + " " + SetModelsWords.since + " " + $0 }
-                    ?? SetModelsWords.notAnswering)
-        case .notKnown: EmptyView()
+                control: control, zone: context.zone, confirm: { await control.pressConfirming() })
         }
     }
 }
 
-/// "Try another model": a model on this Mac picked from a menu, its last
-/// comparison measure by measure, and the control that runs one on the
-/// bench, followed as work with its "Stop".
-struct ModelTestPage: View {
+/// The accounts, "Add an account", and the question about one just added.
+private struct SetModelsAccounts: View {
+    let listed: SetModelsListed
+    let presses: SetModelsPresses
     let context: ScreenContext
-    @State private var presses: ModelTestPresses
-
-    /// The route's view line.
-    static let line = ViewLine(route: .settingsModelTest) { _, _, context in
-        AnyView(ModelTestPage(context: context).id(ObjectIdentifier(context.source)))
-    }
-
-    init(context: ScreenContext) {
-        self.context = context
-        _presses = State(initialValue: ModelTestPresses(acts: context.acts))
-    }
-
-    var body: some View {
-        let source = context.source
-        let state = modelTestState(
-            ModelTestInputs(
-                state: context.state,
-                models: source.loader.state(Calls.modelList, ModelListParams()),
-                compared: source.loader.state(Calls.modelCompared, ModelComparedParams()),
-                facts: source.store.facts, operations: source.store.operations,
-                zone: context.zone),
-            presses: presses)
-        PlacePage(
-            ModelTestWords.title,
-            back: { SettingsBack(page: .modelTest, navigation: context.navigation) },
-            lead: { Phrase(ModelTestWords.lead, .lead) }
-        ) {
-            ModelTestPicker(state: state, presses: presses)
-            ModelTestComparisonView(state: state) {
-                Task {
-                    await source.loader.tryAgain(Calls.modelCompared, ModelComparedParams())
-                }
-            }
-            ModelTestRun(state: state, presses: presses, zone: context.zone)
-            Phrase(ModelTestWords.note, .note)
-        }
-        .holdingRead(Calls.modelCompared, ModelComparedParams(), in: source.loader)
-        .onDisappear {
-            presses.compare?.leave()
-            presses.cancel?.leave()
-        }
-    }
-}
-
-/// The model picked. No call adds a model, so the page offers none to add:
-/// a control that only said it could not be pressed was a dead end.
-private struct ModelTestPicker: View {
-    let state: ModelTestState
-    let presses: ModelTestPresses
-
-    var body: some View {
-        HStack {
-            if let picked = state.picked {
-                ModelTestMenu(state: state, picked: picked, presses: presses)
-            }
-            Spacer()
-        }
-    }
-}
-
-/// The models' menu: each name is the settings' own, so it is drawn as a
-/// record's text, not as the app's words.
-private struct ModelTestMenu: View {
-    let state: ModelTestState
-    let picked: Int
-    let presses: ModelTestPresses
-    @State private var open = false
-
-    var body: some View {
-        Button {
-            open.toggle()
-        } label: {
-            RecordTextView(state.choices[picked].shown, role: .said)
-        }
-        .buttonStyle(.chip)
-        .overlay(alignment: .topLeading) {
-            if open {
-                VStack(alignment: .leading, spacing: Space.inControl) {
-                    ForEach(state.choices.indices, id: \.self) { index in
-                        Button {
-                            open = false
-                            presses.pick(state.choices[index])
-                        } label: {
-                            RecordTextView(state.choices[index].shown, role: .pairValue)
-                                .padding(.vertical, Space.related)
-                                .padding(.horizontal, Space.blocks)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .buttonStyle(.press(.row))
-                    }
-                }
-                .padding(Space.related)
-                .frame(width: 264, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.bg))
-                .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.line))
-                .offset(y: 40)
-            }
-        }
-        .zIndex(open ? 1 : 0)
-    }
-}
-
-/// The last comparison of the model picked.
-private struct ModelTestComparisonView: View {
-    let state: ModelTestState
-    let tryAgain: @MainActor () -> Void
-
-    var body: some View {
-        switch state.comparison {
-        case .loading: EmptyView()
-        case .couldNotRead: SettingsNotRead(tryAgain: tryAgain)
-        case .none: Phrase(ModelTestWords.never, .note)
-        case .shown(let shown):
-            RowGroup(ModelTestWords.onYourRequests, note: shown.when) {
-                ForEach(shown.rows.indices, id: \.self) { index in
-                    let row = shown.rows[index]
-                    ListRow(
-                        title: { SettingsShown(row.measure, role: .itemTitle) },
-                        detail: {
-                            HStack(spacing: Space.inControl) {
-                                Phrase(ModelTestWords.inUse, .itemDetail)
-                                figure(row.inUse, role: .itemDetail)
-                            }
-                        },
-                        trailing: { figure(row.tried, role: .said) })
-                }
-                ListRow(
-                    title: { Phrase(ModelTestWords.requirements, .itemTitle) },
-                    trailing: { Phrase(shown.requirements, .said) })
-                ListRow(
-                    title: { Phrase(ModelTestWords.verdict, .itemTitle) },
-                    trailing: { SettingsShown(shown.verdict, role: .said) })
-            }
-        }
-    }
-
-    /// A figure and its unit, or "Not run yet" with none.
-    @ViewBuilder private func figure(_ figure: ModelTestFigure, role: TextRole) -> some View {
-        if let number = figure.number {
-            HStack(spacing: Space.inControl) {
-                Phrase(number, role)
-                RecordTextView(figure.unit, role: role)
-            }
-        } else {
-            Phrase(ModelTestWords.notRunYet, role)
-        }
-    }
-}
-
-/// The control that runs the comparison, the comparison while it runs with
-/// its "Stop", and the lines after the act.
-private struct ModelTestRun: View {
-    let state: ModelTestState
-    let presses: ModelTestPresses
-    let zone: DrawingZone
+    let add: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
-            if state.run.drawn, let picked = state.picked {
-                ActButton(
-                    ModelTestWords.run, kind: .ink, state: state.act.button
-                ) { Task { await presses.start(state.choices[picked]) } }
-                .disabled(!state.run.sends || isRunning)
-            }
-            switch state.work {
-            case .running(let part, _)?:
-                Phrase(ModelTestWords.running, .note)
-                ProgressBar(part ?? 0) {
-                    if state.stop.drawn {
-                        TextLink(SettingsWords.stop, icon: .stop) { Task { await presses.stop() } }
-                            .disabled(!state.stop.sends)
+            if !listed.accounts.isEmpty || !listed.canAdd.isEmpty {
+                SettingsGroup(SetModelsWords.accounts) {
+                    ForEach(listed.accounts, id: \.key) { account in
+                        row(account)
+                        if case .drawn(let stage) = account.remove, stage != .atRest {
+                            card(account, stage)
+                        }
+                        if account.notTold { notTold(account.key) }
+                    }
+                    if !listed.canAdd.isEmpty {
+                        AddRow(SetModelsWords.addAccount, action: add)
                     }
                 }
-            case .stopped?: Phrase(ModelTestWords.stopped, .note)
-            case .done?, .failed?, .notReadable?, nil: EmptyView()
             }
-            if let control = presses.compare {
-                SettingsActAfter(
-                    control: control, zone: zone, confirm: { await control.pressConfirming() })
+            if let newest = listed.newest { question(newest) }
+        }
+    }
+
+    private func row(_ account: SetModelsAccount) -> some View {
+        HStack(spacing: Space.blocks) {
+            IconView(.key, size: .size16).foregroundStyle(Palette.ink3)
+            Phrase(account.company, .itemTitle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if account.isRejected {
+                Outcome(.fail, SetModelsWords.rejected)
+            } else {
+                Phrase(SetModelsWords.apiKey, .said)
+            }
+            if case .drawn(let stage) = account.remove {
+                TextLink(SetModelsWords.remove) { presses.askRemove(account.key) }
+                    .disabled(stage == .asking || stage == .running)
+                    .accessibilityHint(Text(verbatim: account.company.text))
             }
         }
     }
 
-    private var isRunning: Bool {
-        if case .running = state.work { return true }
-        return false
+    private func card(_ account: SetModelsAccount, _ stage: SettingsStepStage) -> some View {
+        SettingsStepAfter(
+            stage: stage,
+            words: SettingsStepWords(
+                card: SetModelsWords.removeCard(account.company), confirm: SetModelsWords.remove,
+                running: SetModelsWords.removing, done: SetSecretsWords.removed),
+            confirm: { await presses.removeAccount(account.key) },
+            cancel: { presses.keepAccount(account.key) })
+    }
+
+    private func notTold(_ key: SettingsSecret) -> some View {
+        HStack(spacing: Space.blocks) {
+            Phrase(SetSecretsWords.notTold, .note)
+            TextLink(SetSecretsWords.tellNow) { Task { await presses.tellNow(key) } }
+                .disabled(!listed.choose.sends)
+        }
+    }
+
+    /// Asks whether the newest model of the account just added answers from
+    /// now on.
+    private func question(_ newest: ModelPickRow) -> some View {
+        HStack(spacing: Space.blocks) {
+            HStack(spacing: Space.inControl) {
+                Phrase(SetModelsWords.useBefore, .itemTitle)
+                if let name = newest.name { RecordTextView(name, role: .itemTitle) }
+                Phrase(SetModelsWords.useAfter, .itemTitle)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            TextLink(SetModelsWords.notNow) { answer(nil) }
+            Button(SetModelsWords.switchTo.text) { answer(newest.pick) }
+                .buttonStyle(.canvas(.line, height: .small))
+                .disabled(!listed.choose.sends)
+        }
+        .padding(Space.inCard)
+        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.line))
+    }
+
+    private func answer(_ pick: ModelPick?) {
+        guard let mark = ModelsMark(context.source.loader) else { return }
+        Task {
+            await presses.answerNewest(pick, shownRev: mark.rev, stillAsShown: mark.stillAsShown)
+        }
+    }
+}
+
+/// The models on this Mac, and "Add a model".
+private struct SetModelsOnThisMac: View {
+    let listed: SetModelsListed
+    let presses: SetModelsPresses
+    let context: ScreenContext
+    let add: () -> Void
+    let readAgain: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            if !listed.onThisMac.isEmpty || listed.addModel {
+                SettingsGroup(SetModelsWords.onThisMac) {
+                    ForEach(listed.onThisMac.indices, id: \.self) { index in
+                        let model = listed.onThisMac[index]
+                        row(model)
+                        if case .delete(let name)? = model.act, presses.deleting == name { card }
+                    }
+                    if listed.addModel { AddRow(SetModelsWords.addModel, action: add) }
+                }
+            }
+            if listed.macNotRead { SettingsNotRead { readAgain() } }
+            after
+        }
+    }
+
+    private func row(_ model: SetModelsLocal) -> some View {
+        HStack(spacing: Space.blocks) {
+            IconView(.drive, size: .size16).foregroundStyle(Palette.ink3)
+            VStack(alignment: .leading, spacing: Space.inControl) {
+                RecordTextView(model.name, role: .itemTitle)
+                if let why = model.why { Phrase(why, .itemDetail) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let place = model.place { Phrase(place, .said) }
+            controls(model.act)
+        }
+    }
+
+    @ViewBuilder private func controls(_ act: SetModelsLocalAct?) -> some View {
+        switch act {
+        case .cancel(let name)?:
+            TextLink(SetModelsWords.cancel) { Task { await presses.cancel(name) } }
+        case .again(let repo, let file, let name)?:
+            TextLink(SetModelsWords.tryAgain) {
+                Task { await presses.downloadAgain(repo: repo, file: file) }
+            }
+            TextLink(SetModelsWords.remove) { Task { await presses.cancel(name) } }
+        case .delete(let name)?:
+            TextLink(SetModelsWords.delete) { presses.askDelete(name) }
+                .disabled(presses.deleting == name)
+        case nil: EmptyView()
+        }
+    }
+
+    private var card: some View {
+        SettingsStepAfter(
+            stage: .asking,
+            words: SettingsStepWords(
+                card: SetModelsWords.deleteCard, confirm: SetModelsWords.delete,
+                running: SetModelsWords.removing, done: SetSecretsWords.removed),
+            confirm: { await presses.delete() }, cancel: { presses.keepFile() })
+    }
+
+    /// The answer to the last press on a model here.
+    @ViewBuilder private var after: some View {
+        switch presses.last {
+        case .download?: answer(presses.download)
+        case .cancelDownload?: answer(presses.cancelDownload)
+        case .deleteFile?: answer(presses.deleteFile)
+        case .assign?, .assignFromApp?, .assignFromAccount?, nil: EmptyView()
+        }
+    }
+
+    @ViewBuilder private func answer<Params, Returns>(_ control: ActControl<Params, Returns>?)
+        -> some View
+    {
+        if let control {
+            SettingsActAfter(
+                control: control, zone: context.zone, confirm: { await control.pressConfirming() })
+        }
+    }
+}
+
+/// The last row of a group, which adds one more to it.
+private struct AddRow: View {
+    let words: AppWords
+    let action: () -> Void
+
+    init(_ words: AppWords, action: @escaping () -> Void) {
+        self.words = words
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Space.blocks) {
+                IconView(.add, size: .size16).foregroundStyle(Palette.ink3)
+                Phrase(words, .itemTitle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Chevron()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.press(.row))
     }
 }

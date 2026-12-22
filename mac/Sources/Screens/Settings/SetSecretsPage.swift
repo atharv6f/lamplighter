@@ -127,7 +127,7 @@ private struct SetSecretsRowView: View {
     @ViewBuilder private var detail: some View {
         VStack(alignment: .leading, spacing: Space.inControl) {
             if case .known(let secret) = row.secret {
-                Phrase(secret.use, .itemDetail)
+                if let use = secret.use { Phrase(use, .itemDetail) }
             }
             if !row.isSet {
                 Phrase(SetSecretsWords.notSet, .note)

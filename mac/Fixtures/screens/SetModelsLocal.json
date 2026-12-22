@@ -96,24 +96,127 @@
         "result": {
           "models": [
             {
-              "name": "qwen4",
+              "name": "local",
               "label": "Qwen4 35B",
               "on_this_mac": true,
               "priced": false,
-              "up": true,
-              "weights_hash": "made-up-weights"
+              "up": true
             }
           ],
           "choice": "this_mac_only",
           "routes": {
             "default": [
-              "qwen4"
+              "local"
             ],
             "private": [
-              "qwen4"
+              "local"
             ]
           },
+          "main": "local",
           "moved_up": 9,
+          "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.providers",
+      "answer": {
+        "result": {
+          "providers": [
+            {
+              "name": "anthropic",
+              "label": "Anthropic",
+              "key_page": "https://platform.claude.com/settings/keys",
+              "key_set": false,
+              "models": []
+            },
+            {
+              "name": "openai",
+              "label": "OpenAI",
+              "key_page": "https://platform.openai.com/api-keys",
+              "key_set": false,
+              "models": []
+            },
+            {
+              "name": "openrouter",
+              "label": "OpenRouter",
+              "key_page": "https://openrouter.ai/settings/keys",
+              "key_set": false,
+              "models": []
+            }
+          ],
+          "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "secret.list",
+      "answer": {
+        "result": {
+          "secrets": [
+            {
+              "name": "anthropic",
+              "set": false
+            },
+            {
+              "name": "openai",
+              "set": false
+            },
+            {
+              "name": "openrouter",
+              "set": false
+            },
+            {
+              "name": "telegram",
+              "set": true,
+              "works": true,
+              "checked_at": "2026-12-08T09:12:00Z"
+            },
+            {
+              "name": "heartbeat",
+              "set": false
+            },
+            {
+              "name": "github_git",
+              "set": false
+            }
+          ],
+          "rev": "made-up-secrets-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.on_apps",
+      "answer": {
+        "result": {
+          "apps": [
+            {
+              "app": "lamplighter",
+              "state": "ready",
+              "models": [
+                {
+                  "name": "unsloth/Qwen4-35B-GGUF/Qwen4-35B-Q4_K_M.gguf",
+                  "label": "Qwen4 35B",
+                  "size_bytes": 20400000000,
+                  "model": "local",
+                  "can_delete": true
+                }
+              ]
+            }
+          ],
+          "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.downloads",
+      "answer": {
+        "result": {
+          "downloads": [],
           "rev": "made-up-models-rev",
           "at_pos": 120
         }

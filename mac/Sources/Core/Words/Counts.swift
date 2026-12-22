@@ -36,3 +36,22 @@ public func sizeWords(bytes: Int) -> AppWords {
     }
     return "\(countWords(tenths / 10)).\(tenths % 10) " + units[unit]
 }
+
+/// The size of a model's file, in whole gigabytes from one up: "20 GB". A
+/// tenth of one says nothing beside a disk's size.
+public func modelSizeWords(bytes: Int) -> AppWords {
+    let gigabyte = 1_000_000_000
+    guard bytes >= gigabyte else { return sizeWords(bytes: bytes) }
+    return "\(countWords((bytes + gigabyte / 2) / gigabyte)) GB"
+}
+
+/// How much of a model's file is here: "6 of 20 GB".
+public func modelProgressWords(done: Int, of bytes: Int) -> AppWords {
+    let gigabyte = 1_000_000_000
+    guard bytes >= gigabyte else {
+        return sizeWords(bytes: done) + " of " + sizeWords(bytes: bytes)
+    }
+    // Never the whole size while some of it is missing.
+    let most = (bytes + gigabyte / 2) / gigabyte - (done < bytes ? 1 : 0)
+    return "\(countWords(min(done / gigabyte, most))) of " + modelSizeWords(bytes: bytes)
+}

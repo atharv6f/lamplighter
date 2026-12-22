@@ -31,7 +31,8 @@ struct SetDeveloperPage: View {
         let settings = context.source.loader.state(Calls.settingsGet, SettingsGetParams())
         let state = setDeveloperState(
             state: context.state, settings: settings, facts: context.source.store.facts,
-            developerOpens: context.opens(.developer), switches: context.switches,
+            developerOpens: context.opens(.developer),
+            modelTestOpens: context.opens(.settings(.modelTest)), switches: context.switches,
             presses: presses)
         PlacePage(SetDeveloperWords.title) {
             SettingsGroup {
@@ -67,6 +68,13 @@ struct SetDeveloperPage: View {
                         title: { Phrase(SetDeveloperWords.trialCopy, .itemTitle) },
                         detail: { Phrase(SetDeveloperWords.trialCopyDetail, .itemDetail) },
                         action: { context.navigation.openTop(trialCopy) })
+                }
+            }
+            if let modelTest = state.modelTest {
+                SettingsGroup {
+                    SettingsLinkRow(
+                        title: { Phrase(ModelTestWords.title, .itemTitle) },
+                        action: { context.navigation.open(modelTest) })
                 }
             }
             if let notOpened = state.notOpened {
