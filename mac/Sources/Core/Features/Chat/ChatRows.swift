@@ -202,8 +202,8 @@ struct ChatRowsInput: Sendable {
 /// The chat's rows, oldest first: its timeline, then its messages in the
 /// inbox, then the sends on their way. Steps with nothing the owner reads
 /// between them are one row, and what the model wrote before a step stands
-/// above it. What follows a run (the line under it, the
-/// line that says it is at work) is placed after the run's last item.
+/// above it. What follows a run (the line under it, the line that says it is
+/// at work) is placed after the run's last item.
 func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     var lastOfRun: [RunId: Int] = [:]
     for (index, item) in input.items.enumerated() {
