@@ -75,7 +75,9 @@ struct PlanWelcome: View {
                 Phrase(PlanWords.welcomeNote, .note)
             }
             HStack(spacing: Space.blocks) {
-                Button(PlanWords.gotIt.text, action: gotIt).buttonStyle(.canvas(.ink))
+                Button(PlanWords.gotIt.text, action: gotIt)
+                    .buttonStyle(.canvas(.ink))
+                    .keyboardShortcut(.cancelAction)
                 if let usagePage { UsageLink(page: usagePage) }
             }
         }

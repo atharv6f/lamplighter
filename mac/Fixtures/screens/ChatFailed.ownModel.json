@@ -353,7 +353,7 @@
         "ended_at": "2026-12-09T14:02:00Z",
         "reason": "failed",
         "detail": {
-          "text": "No model answered: Qwen4 35B.",
+          "text": "The model isn't answering.",
           "source": "harness",
           "unseen": [],
           "cut": false

@@ -34,8 +34,10 @@ struct AccountSheet: View {
     }
 
     var body: some View {
-        PageSheet(AccountAddWords.title, cancel: AccountAddWords.cancel, action: leave) {
-            if let plan, plan.stage == .welcome {
+        PageSheet(
+            AccountAddWords.title, cancel: isAdded ? nil : AccountAddWords.cancel, action: leave
+        ) {
+            if isAdded {
                 PlanWelcome(usagePage: context.source.loader.planUsagePage, gotIt: leave)
             } else {
                 VStack(alignment: .leading, spacing: Space.inCard) {
@@ -62,6 +64,9 @@ struct AccountSheet: View {
         // However the sheet goes away, the browser is waited for no longer.
         .onDisappear { Task { await plan?.cancel() } }
     }
+
+    /// Whether the plan is there already, so there is nothing left to cancel.
+    private var isAdded: Bool { plan?.stage == .welcome }
 
     /// The owner closed the sheet: with nothing added, or with the plan,
     /// which is there once its welcome is.
@@ -192,7 +197,6 @@ private struct AccountKey: View {
         VStack(alignment: .leading, spacing: Space.inCard) {
             HStack(spacing: Space.related) {
                 SecretField(name, box: box)
-                    .emptyWords(name, isEmpty: box.isEmpty)
                     .onSubmit { connect() }
                 Button(isChecking ? checking : AccountAddWords.connect.text) { connect() }
                     .buttonStyle(.canvas(.ink))
