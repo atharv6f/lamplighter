@@ -15,7 +15,7 @@ public enum ChatWords {
     /// Beside the title while the chat waits for a worker.
     static let waiting: AppWords = "Waiting its turn"
     /// Beside the title of a private chat.
-    static let privateChat: AppWords = "Private. Only the model on this Mac, and nothing leaves it."
+    static let privateChat: AppWords = "Private"
     /// Beside the title of a chat whose model read text from outside.
     static let readOutside: AppWords = "Has read outside text"
     /// Beside the title of a chat begun on the phone.

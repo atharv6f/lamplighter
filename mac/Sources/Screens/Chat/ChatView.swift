@@ -100,7 +100,6 @@ struct ChatView: View {
             ChatNotRead(retry: { Task { await chat.timeline.readAgain() } })
         case .shown(let state):
             shown(state)
-                .environment(\.inPrivateChat, state.isPrivate)
         }
     }
 

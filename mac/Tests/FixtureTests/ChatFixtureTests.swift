@@ -204,7 +204,7 @@ private struct FixtureNotAChat: Error {}
 @MainActor @Test func chatPrivateSaysItIsPrivateAndWhatItLeftInTheWorkFolder() throws {
     let state = try chat("ChatPrivate")
     #expect(state.isPrivate)
-    #expect(state.note == "Private. Only the model on this Mac, and nothing leaves it.")
+    #expect(state.note == "Private")
     guard case .privateWrote = state.rows.last else {
         Issue.record("no line on the file it wrote")
         return
