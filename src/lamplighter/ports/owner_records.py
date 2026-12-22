@@ -8055,22 +8055,29 @@ class RecordDecisionsReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RecordTraceParams:
-    """The address of one run's trace in the trace viewer on this Mac. The app opens
-    it; it draws no trace itself."""
+    """The address of one run's trace, or of one call in it, in the trace viewer on
+    this Mac. The app opens it; it draws no trace itself."""
 
     # Which.
     run: RunId
 
+    # Which model call of the run, from 1, to open that call. Not with `item`.
+    step: int | None = None
+
+    # The tool call's `StepItem`, to open that call. Not with `step`.
+    item: ItemId | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RecordTraceReturns:
-    """The address of one run's trace in the trace viewer on this Mac. The app opens
-    it; it draws no trace itself."""
+    """The address of one run's trace, or of one call in it, in the trace viewer on
+    this Mac. The app opens it; it draws no trace itself."""
 
     # The address, always on 127.0.0.1. Null when there is none.
     address: str | None = None
 
-    # Why there is none: traces are off, the viewer is down, or the run is not sent yet.
+    # Why there is none: traces are off, the viewer is down, or what was asked for is
+    # not sent yet or was deleted in the viewer.
     why_not: MarkedText | None = None
 
     # The place in the event log this answer was read at.

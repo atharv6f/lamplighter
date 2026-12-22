@@ -13,7 +13,7 @@ from lamplighter.adapters.heartbeat_ping import (
     HeartbeatPing,
     has_ping_form,
 )
-from lamplighter.adapters.phoenix import PhoenixHealth
+from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixViewer
 from lamplighter.app.main import service_parts
 from lamplighter.app.model_keys import held_keys
 from lamplighter.core import Held
@@ -175,7 +175,7 @@ def test_phoenix_off_this_mac_is_never_asked() -> None:
     assert seen == []
 
 
-def test_the_service_watches_phoenix_only_at_an_address_on_this_mac(
+def test_the_service_asks_phoenix_only_at_an_address_on_this_mac(
     short_tmp: Path,
 ) -> None:
     config = service_config(short_tmp)
@@ -193,6 +193,8 @@ def test_the_service_watches_phoenix_only_at_an_address_on_this_mac(
     # The service gives the builder the address in force at each check.
     assert built.phoenix is not None
     assert isinstance(built.phoenix("http://127.0.0.1:6006"), PhoenixHealth)
+    assert built.trace_viewer is not None
+    assert isinstance(built.trace_viewer("http://127.0.0.1:6006"), PhoenixViewer)
     traces = dataclasses.replace(config.traces, phoenix_url="https://example.com")
     elsewhere = dataclasses.replace(config, traces=traces)
     built = service_parts(
@@ -206,7 +208,7 @@ def test_the_service_watches_phoenix_only_at_an_address_on_this_mac(
         FakeClock(),
         no_reader,
     )
-    assert built.phoenix is None
+    assert built.phoenix is None and built.trace_viewer is None
 
 
 def test_a_ping_that_hangs_is_given_up_within_its_bound(

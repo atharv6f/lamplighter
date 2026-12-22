@@ -520,6 +520,11 @@ class CountedSink:
             "trace.export", lambda: self.inner.export(spans)
         )
 
+    async def forget(self, session_id: str) -> Failure | None:
+        return await self.counter.around(
+            "trace.forget", lambda: self.inner.forget(session_id)
+        )
+
 
 class CountedCursor:
     def __init__(self, inner: TraceCursor, counter: Counter) -> None:

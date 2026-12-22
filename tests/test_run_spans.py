@@ -69,12 +69,12 @@ def test_the_plain_run_gives_six_spans_each_whole_at_the_event_that_ends_it() ->
     whole = spans(plain_run())
 
     assert [(made.pos, made.span.kind, made.span.name) for made in whole] == [
-        (5, "model", "chat made-up-1"),
-        (7, "tool", "execute_tool note"),
-        (8, "step", "step 1"),
-        (9, "model", "chat made-up-1"),
+        (5, "model", "model made-up-1"),
+        (7, "tool", "tool note"),
+        (8, "step", "step 1: note"),
+        (9, "model", "model made-up-1"),
         (11, "step", "step 2"),
-        (11, "run", "invoke_agent lamplighter"),
+        (11, "run", "chat message"),
     ]
 
 
@@ -235,7 +235,7 @@ def test_a_tool_the_harness_did_not_look_up_has_no_name() -> None:
     tools = of_kind(run, "tool")
 
     for span, word in zip(tools, UNVETTED, strict=False):
-        assert span.name == "execute_tool", word
+        assert span.name == "tool", word
         assert names.TOOL_NAME not in span.attributes
         assert span.attributes[names.HARNESS_KIND] == word
     no_marker(run)
@@ -245,9 +245,9 @@ def test_a_tool_the_harness_looked_up_is_named_from_the_reply_or_its_intent() ->
     tools = of_kind(harness_answers(), "tool")
 
     assert [span.name for span in tools[len(UNVETTED) :]] == [
-        "execute_tool note",
-        "execute_tool change_file",
-        "execute_tool read_file",
+        "tool note",
+        "tool change_file",
+        "tool read_file",
     ]
     assert [span.attributes[names.TOOL_NAME] for span in tools[len(UNVETTED) :]] == [
         "note",
@@ -281,7 +281,7 @@ def test_a_call_the_policy_or_your_answer_stopped_is_named_from_the_reply(
     run.end()
 
     span = one(run, "tool")
-    assert span.name == "execute_tool change_file"
+    assert span.name == "tool change_file"
     assert span.attributes[names.TOOL_NAME] == "change_file"
     assert span.attributes[names.HARNESS_KIND] == word
 
@@ -310,7 +310,7 @@ def test_a_call_set_aside_with_no_question_of_its_own_is_not_named() -> None:
 
     first, second = of_kind(run, "tool")
     assert first.attributes[names.TOOL_NAME] == "change_file"
-    assert second.name == "execute_tool"
+    assert second.name == "tool"
     assert names.TOOL_NAME not in second.attributes
     no_marker(run)
 
@@ -323,7 +323,7 @@ def test_the_name_comes_from_the_intent_and_not_from_the_reply() -> None:
     run.ran(tool_call("c1", "note"))
     run.end()
 
-    assert one(run, "tool").name == "execute_tool note"
+    assert one(run, "tool").name == "tool note"
     no_marker(run)
 
 
@@ -381,10 +381,10 @@ def invalid_then_ran() -> MadeUpRun:
 @pytest.mark.parametrize(
     ("build", "named"),
     [
-        (unknown_then_invalid, ["execute_tool", "execute_tool"]),
-        (unknown_then_refused, ["execute_tool", "execute_tool"]),
-        (ran_then_invalid, ["execute_tool note", "execute_tool"]),
-        (invalid_then_ran, ["execute_tool", "execute_tool note"]),
+        (unknown_then_invalid, ["tool", "tool"]),
+        (unknown_then_refused, ["tool", "tool"]),
+        (ran_then_invalid, ["tool note", "tool"]),
+        (invalid_then_ran, ["tool", "tool note"]),
     ],
 )
 def test_a_result_of_one_of_two_calls_with_one_id_is_named_only_by_its_intent(
@@ -395,7 +395,7 @@ def test_a_result_of_one_of_two_calls_with_one_id_is_named_only_by_its_intent(
 
     assert [span.name for span in tools] == named
     assert [span.attributes[names.STARTS] for span in tools] == [
-        int(name != "execute_tool") for name in named
+        int(name != "tool") for name in named
     ]
     no_marker(run)
 
@@ -636,7 +636,7 @@ def test_a_request_that_is_the_last_event_is_not_whole_yet() -> None:
 # Events that older code wrote.
 
 
-def test_a_request_with_no_model_gives_a_span_named_chat() -> None:
+def test_a_request_with_no_model_gives_a_span_named_model() -> None:
     run = MadeUpLog().run()
     run.start()
     run.request(model=None, provider=None)
@@ -644,7 +644,7 @@ def test_a_request_with_no_model_gives_a_span_named_chat() -> None:
     run.end()
     model = one(run, "model")
 
-    assert model.name == "chat"
+    assert model.name == "model"
     assert names.REQUEST_MODEL not in model.attributes
     assert names.PROVIDER not in model.attributes
 
@@ -798,6 +798,7 @@ def everything() -> MadeUpRun:
         unknown,
         reason="tool_calls",
         reported=f"made-up {MARKER}",
+        first_text_ms=45,
     )
     run.intent(read, target=f"/made/up/{MARKER}")
     run.result(
@@ -838,7 +839,7 @@ def test_a_tool_span_marks_outside_text_only_when_the_result_was_wrapped(
     assert tool.attributes.get(names.OUTSIDE_TEXT) is (True if outside else None)
 
 
-def test_no_outside_text_reaches_a_span() -> None:
+def test_outside_text_is_in_the_content_of_a_span_and_nowhere_else() -> None:
     run = everything()
 
     assert len(spans(run)) == 8
@@ -873,6 +874,7 @@ TABLE = [
     "lamp.context.upto",
     "lamp.cost_micro_dollars",
     "lamp.effect_id",
+    "lamp.first_text_ms",
     "lamp.full_output_bytes",
     "lamp.full_output_sha256",
     "lamp.harness_kind",
@@ -1042,6 +1044,7 @@ def test_a_checked_run_has_a_check_span_from_the_reply_to_the_verdict() -> None:
         names.RUN_ID: "run-1",
         names.CONFIG_ID: CONFIG,
         names.LAYOUT: SPAN_LAYOUT,
+        names.OPENINFERENCE_KIND: "EVALUATOR",
         names.SEQ: verdict.seq,
         **CHECKED,
     }
