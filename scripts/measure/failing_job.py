@@ -83,7 +83,7 @@ output = 500_000
 WANTED_TRIGGERS = ["job", "repair", "repair"]
 # Each attempt's verdict as the one reply shows it: the report's two lines
 # of the earlier attempts, then the footer of the last.
-VERDICT_LINES = ("[First attempt: fail.", "[Repair 1: fail.", "[Check: fail,")
+VERDICT_LINES = ("[First attempt: fail.", "[Repair 1: fail.", "[Check failed,")
 
 
 def two_model_settings(root: Path) -> Own:

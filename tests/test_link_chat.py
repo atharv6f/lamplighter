@@ -39,7 +39,6 @@ from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal, Watch, connection_ended, refusal
 from lamplighter.ports.owner_records import LinkHelloParams, LinkHelloReturns
 from tests.fake_clock import FakeClock
-from tests.footer_kit import passed
 from tests.owner_link.fake import FakeService
 from tests.owner_link.samples import sample_record
 from tests.service_kit import (
@@ -112,7 +111,7 @@ def test_a_new_session_starts_with_your_first_line_and_its_reply_is_shown(
         chatting = asyncio.ensure_future(you.chat(path, None))
         await until(you.shows("> "), "show the prompt")
         you.keyboard.type(b"Hello.\n")
-        await until(you.shows(f"{passed('Answer 1.')}\n> "), "answer")
+        await until(you.shows("Answer 1.\n> "), "answer")
         you.keyboard.close()
         return await asyncio.wait_for(chatting, WAIT_S)
 
@@ -122,7 +121,7 @@ def test_a_new_session_starts_with_your_first_line_and_its_reply_is_shown(
         you.keyboard.done()
     lines = you.screen.getvalue()
     session = lines.splitlines()[0].removeprefix("> Session ")
-    assert lines == (f"> Session {session}\n[model call 1]\n{passed('Answer 1.')}\n> ")
+    assert lines == (f"> Session {session}\n[model call 1]\nAnswer 1.\n> ")
     assert you.errors.getvalue() == ""
     assert len(made.model.requests) == 1
 

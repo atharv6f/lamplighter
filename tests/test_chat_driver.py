@@ -22,7 +22,6 @@ from tests.chat_kit import (
     outcome,
     process,
 )
-from tests.footer_kit import above_the_footer
 from tests.port_counter import Counter
 from tests.run_history import SESSION, SPEC, inbound
 from tests.test_run_turn import FailingLog
@@ -39,7 +38,7 @@ def test_each_message_is_answered_and_the_driver_leaves_when_input_ends() -> Non
         assert await chat(made, SPEC) is None
         result = await outcome(stores, channel)
         assert result.run_ends == ["done", "done"]
-        assert [above_the_footer(out.text) for out in result.sent] == [
+        assert [out.text for out in result.sent] == [
             "First answer.",
             "Second answer.",
         ]
@@ -61,7 +60,7 @@ def test_a_failed_send_ends_the_driver_with_its_failure_and_the_reply_waits() ->
         assert isinstance(failed, Failure), failed
         result = await outcome(stores, channel)
         # The reply stays in the outbox, for the next start to send again.
-        assert [above_the_footer(out.text) for out in result.due] == ["First answer."]
+        assert [out.text for out in result.due] == ["First answer."]
 
     asyncio.run(scenario())
 
@@ -101,7 +100,7 @@ def test_a_run_cut_off_by_a_kill_is_carried_on_with_no_new_input() -> None:
         assert await chat(again, SPEC) is None
         result = await outcome(stores, channel)
         assert result.run_ends == ["done"]
-        assert [above_the_footer(out.text) for out in result.sent] == ["First answer."]
+        assert [out.text for out in result.sent] == ["First answer."]
 
     asyncio.run(scenario())
 
@@ -127,7 +126,7 @@ def test_a_reply_a_kill_left_unsent_goes_out_before_the_cut_off_run_goes_on() ->
         again = process(stores, channel, clock, ids, counter)
         assert await chat(again, SPEC) is None
         before, answer = channel.sent
-        assert (before.text, above_the_footer(answer.text)) == (
+        assert (before.text, answer.text) == (
             "From before.",
             "First answer.",
         )

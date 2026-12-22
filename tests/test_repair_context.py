@@ -43,7 +43,7 @@ from tests.test_repairs import (
 from tests.waiting_clock import JumpingClock
 
 EVIDENCE = ("Only 9 of 12 headings.", "notes/release.md was written.")
-HELD = "First try.\n\n[Check: fail, notes-tidy.]"
+HELD = "First try.\n\n[Check failed, notes-tidy: made up.]"
 # A result long enough that a trim would stub it.
 LONG = "Waited. " * 100
 
