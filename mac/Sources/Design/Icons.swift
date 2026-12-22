@@ -54,7 +54,6 @@ public enum Icon: CaseIterable, Sendable {
     case messages
     case look
     case star
-    case add
     case sendOut
     case key
     case other
@@ -113,7 +112,6 @@ extension Icon {
         case .messages: "bubble.left.and.bubble.right"
         case .look: "eye"
         case .star: "star"
-        case .add: "plus"
         case .sendOut: "paperplane"
         case .key: "key"
         case .other: "puzzlepiece.extension"
