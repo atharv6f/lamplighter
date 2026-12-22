@@ -135,7 +135,7 @@ def test_your_draft_goes_in_use_only_with_your_presence(tmp_path: Path) -> None:
     before = made.in_use_now()
     made.edit(RULE_LINE)
     confirm, lines = _strong(made.use())
-    assert lines and "policy" in lines[0]
+    assert lines == ["Your rules change."]
     found = made.use(confirm)
     assert isinstance(found, dict), found
     draft = read_draft(made.stores.settings)
