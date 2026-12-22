@@ -49,10 +49,10 @@ def test_the_texts_of_harness_results_are_pinned() -> None:
     )
     assert texts.DID_NOT_STOP == "It did not stop when asked and may still be running."
     assert texts.mode_changed("auto", "read_only") == (
-        "The mode changed from auto to read only."
+        "The mode changed from Auto to Read only."
     )
     assert texts.mode_follows_parent("ask", "auto") == (
-        "The mode changed from ask to auto, with the session that started this one."
+        "The mode changed from Ask to Auto, with the session that started this one."
     )
     assert texts.READ_OUTSIDE == (
         "This session read outside text. From now on every outward action asks,"
