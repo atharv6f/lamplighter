@@ -119,7 +119,11 @@ struct ChatView: View {
                     of: chatFoundPlace(state, word: word, forms: chat.replyForms), initial: true
                 ) { _, place in
                     switch place {
-                    case .word: proxy.scrollTo(FoundWordPart(), anchor: .center)
+                    case .word:
+                        // The part is new in this same update, and the
+                        // long reply around it grows as its forms come in:
+                        // it is scrolled to once the page is laid out again.
+                        Task { proxy.scrollTo(FoundWordPart(), anchor: .center) }
                     case .row(let row): proxy.scrollTo(row, anchor: .top)
                     case nil: break
                     }
