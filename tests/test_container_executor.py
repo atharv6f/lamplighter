@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import SystemIds
+from lamplighter.adapters import SystemClock, SystemIds
 from lamplighter.adapters.container import ContainerExecutor
 from lamplighter.ports import Command, ExecResult, Failure
 from tests.container_kit import (
@@ -95,7 +95,9 @@ def contained(
     container: RunningContainer, work: Path, user: tuple[int, int] | None = None
 ) -> ContainerExecutor:
     user_id, group_id = user or command_user()
-    return ContainerExecutor(container.as_root(), user_id, group_id, work, SystemIds())
+    return ContainerExecutor(
+        container.as_root(), user_id, group_id, work, SystemIds(), SystemClock()
+    )
 
 
 def shell(work: Path, line: str, **changes: int | dict[str, str]) -> Command:
@@ -355,6 +357,12 @@ def lives(stamp: Path) -> bool:
     return (stamp.read_text() if stamp.exists() else "") != first
 
 
+def seen_alive(stamp: Path) -> bool:
+    # A chain held up by a slow disk can write nothing for a second or
+    # more, so it gets up to five seconds to show it has started.
+    return any(lives(stamp) for _ in range(10))
+
+
 def any_lives(stamps: list[Path]) -> bool:
     first = [stamp.read_text() if stamp.exists() else "" for stamp in stamps]
     time.sleep(0.5)
@@ -410,8 +418,11 @@ def test_the_sweep_kills_fork_chains_and_says_so(
         executor = contained(own, work)
         assert asyncio.run(executor.mark())
         ran(executor, shell(work, f"{start} sleep 0.3"))
-        assert all(lives(stamp) for stamp in stamps)
+        assert all(seen_alive(stamp) for stamp in stamps)
         assert asyncio.run(executor.sweep())
+        # A count can miss a running chain, each of whose processes lives for
+        # one fork, and a stamp can miss one held up by the disk: so both.
+        assert processes_of(own, command_user()[0]) == 0
         assert not any(lives(stamp) for stamp in stamps)
 
 

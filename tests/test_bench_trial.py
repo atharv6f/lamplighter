@@ -270,7 +270,11 @@ class Trial:
         def executor(
             as_root: AsRoot, user: tuple[int, int], work: Path
         ) -> ContainerExecutor:
-            return ContainerExecutor(as_root, user[0], user[1], work, CountingIds())
+            # A made-up container that keeps answering that something is
+            # left would hold a real clock's sweep for its ten seconds.
+            return ContainerExecutor(
+                as_root, user[0], user[1], work, CountingIds(), FakeClock()
+            )
 
         def tools(
             settings: ToolSettings,
