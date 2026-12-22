@@ -167,7 +167,7 @@ struct ChatView: View {
                 Button(ChatWords.goToNewest.text, action: goToNewest)
                     .buttonStyle(.canvas(.line, height: .small))
             }
-            ChatAbove(chat: chat, zone: context.source.loader.ownerZone)
+            ChatAbove(chat: chat, context: context)
             PartsHost(kind: .chatAboveComposer, plugged: parts, context: context)
         } composer: {
             ChatComposerView(
@@ -267,24 +267,30 @@ struct ChatNotRead: View {
     }
 }
 
-/// Above the composer: the refusal's message of the last send that saved
-/// nothing.
+/// Above the composer: the lines of the last send the service refused, and
+/// at the day's cap the way to raise it.
 private struct ChatAbove: View {
     let chat: OpenChat
-    let zone: DrawingZone
-    @Environment(\.ground) private var ground
+    let context: ScreenContext
 
     var body: some View {
-        if let refusal = chat.sends?.refusal {
-            MarkedTextView(
-                refusal, role: TextRole.note.on(ground), outsideLabel: ShellWords.fromOutside)
+        if let refused = chat.sends?.refused {
+            // A refused send offers no press of its own: the text is back in
+            // the box, and Return sends it again.
+            ActAfterLines(refused.after, drawing: []) { _ in }
+            if refused.offersTheCap, context.opens(.settings(.usage)) {
+                Button(ChatWords.raiseTheCap.text) {
+                    context.navigation.open(.settings(.usage))
+                }
+                .buttonStyle(.canvas(.line, height: .small))
+            }
         }
         if let again = chat.carryOnHere {
             // The card of an act the chat's own rows started sits at the end
             // of the list, above the composer.
             if let card = again.card {
                 ChallengeCardView(
-                    card: card, state: again.state, zone: zone,
+                    card: card, state: again.state, zone: context.source.loader.ownerZone,
                     confirm: { Task { await again.confirm() } }, cancel: { again.cancel() })
             }
             if let after = actAfter(
