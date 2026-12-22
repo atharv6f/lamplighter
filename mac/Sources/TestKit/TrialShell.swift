@@ -210,8 +210,9 @@ public func trialCopySocket(files: any FileFacts) -> String {
         }
     }
 
-    /// The shell now. A fixture says which source it draws and the main
-    /// source's state; the trial copy is drawn as itself.
+    /// The shell now. A fixture says which source it draws, the main
+    /// source's state and what only the views hold, as its picture draws
+    /// them; the trial copy is drawn as itself.
     public var frame: ShellFrame {
         guard let fixture else {
             // The hello's facts stay through a drop, and the store reads as
@@ -226,7 +227,7 @@ public func trialCopySocket(files: any FileFacts) -> String {
         return ShellFrame(
             source: source, shell: shell, state: fixture.watcher.state, main: source,
             acts: fixture.source == .reader ? nil : acts, navigation: navigation, clock: clock,
-            services: services(for: shell))
+            services: services(for: shell), local: fixture.local)
     }
 
     /// The trial app's services: none that reach the Mac but the receipts

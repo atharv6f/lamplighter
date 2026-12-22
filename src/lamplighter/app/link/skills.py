@@ -22,7 +22,7 @@ import hashlib
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import cast
 
-from lamplighter.app.config_record import Draft, refused_config
+from lamplighter.app.config_record import Draft, DraftReader, refused_config
 from lamplighter.app.draft_in_use import VersionNow, VersionStores, version_now
 from lamplighter.app.folder_writes import write_own_file
 from lamplighter.app.link.act_runner import ActRow, Plan, Unchanged
@@ -103,7 +103,7 @@ async def skill_list(
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
-    skills = await _skills_now(version_stores(context))
+    skills = await _skills_now(version_stores(context), context.draft)
     if isinstance(skills, Failure):
         return skills
     return SkillListReturns(skills=skills, rev=skills_mark(skills), at_pos=at_pos)
@@ -271,8 +271,10 @@ def skills_mark(skills: tuple[Skill, ...]) -> str:
     return hashlib.sha256(canonical_json(wire).encode("utf-8")).hexdigest()
 
 
-async def _skills_now(stores: VersionStores) -> tuple[Skill, ...] | Failure:
-    now = await version_now(stores)
+async def _skills_now(
+    stores: VersionStores, read: DraftReader
+) -> tuple[Skill, ...] | Failure:
+    now = await version_now(stores, read)
     if isinstance(now, Failure):
         return now
     history = await read_skill_history(stores.configs, now.rows)
@@ -590,7 +592,7 @@ async def _skills_rev(context: LinkContext) -> str | Failure:
     stores = context.own.find(VersionStores)
     if stores is None:
         return skills_mark(())
-    skills = await _skills_now(stores)
+    skills = await _skills_now(stores, context.draft)
     if isinstance(skills, Failure):
         return skills
     return skills_mark(skills)

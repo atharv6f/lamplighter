@@ -210,3 +210,11 @@ private func foot(_ list: MemoryList) -> MemoryListFoot? {
         MemoryDays.day(lateUTC, in: DrawingZone(ownerZone: nil, orThisMacs: "UTC")) == "11 December"
     )
 }
+
+@Test func aMemoryControlShowsItsWorkingDotOnlyWhileItsActIsOnItsWay() {
+    #expect(memoryActIsOnItsWay(.sending))
+    // No answer came: the lines under the control say so, and it rests.
+    #expect(!memoryActIsOnItsWay(.notConfirmed))
+    #expect(!memoryActIsOnItsWay(.ready))
+    #expect(!memoryActIsOnItsWay(nil))
+}

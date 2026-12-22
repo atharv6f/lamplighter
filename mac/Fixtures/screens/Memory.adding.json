@@ -833,5 +833,23 @@
   ],
   "local": {
     "memory.adding": "Sam's sister is called Ines."
-  }
+  },
+  "acts": [
+    {
+      "method": "memory.add",
+      "answer": {
+        "error": {
+          "kind": "fatal",
+          "effect": "none",
+          "reason": "service_fault",
+          "message": {
+            "source": "harness",
+            "text": "The service hit a fault while saving.",
+            "cut": false,
+            "unseen": []
+          }
+        }
+      }
+    }
+  ]
 }

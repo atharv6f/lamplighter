@@ -8,7 +8,7 @@ before it, so neither adapter imports the other.
 import contextlib
 import fcntl
 import os
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -42,6 +42,14 @@ class _NotARow(Exception):
         self.line = line
 
 
+@dataclass(frozen=True, slots=True)
+class _Parsed[R]:
+    """The whole lines of the file as last read, and the rows they hold."""
+
+    lines: bytes
+    rows: tuple[R, ...]
+
+
 class JsonlBook[R]:
     """One file of JSON lines, one row per line.
 
@@ -51,6 +59,12 @@ class JsonlBook[R]:
     when it is JSON, and a torn row from a kill when it is not: a reader
     leaves a torn row out, and the next writer cuts it away. Its methods
     block, so an adapter calls them on a thread.
+
+    The file is read whole at each call, but a line is parsed only once:
+    the book keeps the rows of the whole lines it last read, and when the
+    file still starts with those same bytes, it parses only the lines
+    after them. The rows are frozen records, so the same ones are handed
+    to every caller.
     """
 
     def __init__(self, path: Path, form: RowForm[R]) -> None:
@@ -58,6 +72,7 @@ class JsonlBook[R]:
         self._path = path
         self._lock = path.with_name(f"{path.name}.lock")
         self._form = form
+        self._last = _Parsed[R](b"", ())
 
     def append(self, row: R) -> Failure | None:
         """Add the row unless a rule refuses it."""
@@ -102,20 +117,40 @@ class JsonlBook[R]:
             return data[: len(data) - len(tail)]
         return data
 
-    def _parsed(self, data: bytes) -> list[R]:
+    def _parsed(self, data: bytes) -> tuple[R, ...]:
         # Every whole line, and a last line with no newline when it is JSON.
-        lines = data.split(b"\n")
-        tail = lines.pop()
+        end = data.rfind(b"\n") + 1
+        rows = self._whole_rows(data[:end])
+        tail = data[end:]
         if tail and _is_json(tail):
-            lines.append(tail)
-        rows: list[R] = []
-        for number, line in enumerate(lines, start=1):
+            rows += tuple(self._rows_of([tail], len(rows) + 1))
+        return rows
+
+    def _whole_rows(self, lines: bytes) -> tuple[R, ...]:
+        # A status reads the rollout's rows several times a second, and
+        # parsing each row again took most of its time. A book is only
+        # added to, so its old lines are almost always still in front. The
+        # bytes are compared, not a size or a time, so a file rewritten in
+        # any other way is parsed again whole.
+        last = self._last
+        if lines.startswith(last.lines):
+            added = lines[len(last.lines) :].split(b"\n")[:-1]
+            rows = last.rows + tuple(self._rows_of(added, len(last.rows) + 1))
+        else:
+            rows = tuple(self._rows_of(lines.split(b"\n")[:-1], 1))
+        # Two threads may read at once: each keeps a reading of its own,
+        # and either one is right for the next read to start from.
+        self._last = _Parsed(lines, rows)
+        return rows
+
+    def _rows_of(self, lines: Sequence[bytes], first: int) -> Iterator[R]:
+        # `first` is the number of the first line, from 1, for the failure.
+        for number, line in enumerate(lines, start=first):
             text = line.decode("utf-8", errors="replace")
             try:
-                rows.append(self._form.read(line.decode("utf-8")))
+                yield self._form.read(line.decode("utf-8"))
             except ValueError as error:
                 raise _NotARow(number, text) from error
-        return rows
 
     def _bytes(self) -> bytes:
         try:

@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from lamplighter.app.config_record import Draft, read_draft
+from lamplighter.app.config_record import Draft, DraftReader, draft_now
 from lamplighter.app.folder_writes import owed_writes
 from lamplighter.ports import (
     Approval,
@@ -100,8 +100,14 @@ async def finish_owed(stores: VersionStores) -> Failure | None:
     return None
 
 
-async def version_now(stores: VersionStores) -> VersionNow | Failure:
-    """Read the rows, the config in use and your draft, after any owed writes."""
+async def version_now(
+    stores: VersionStores, read: DraftReader = draft_now
+) -> VersionNow | Failure:
+    """Read the rows, the config in use and your draft, after any owed writes.
+
+    `read` reads the draft: from its files now, unless a caller shares
+    one reading among its parts.
+    """
     if stores.finishes_owed:
         owed = await finish_owed(stores)
         if owed is not None:
@@ -116,7 +122,7 @@ async def version_now(stores: VersionStores) -> VersionNow | Failure:
         if isinstance(found, Failure):
             return found
         active = found
-    return VersionNow(rows, state, active, read_draft(stores.settings))
+    return VersionNow(rows, state, active, await read(stores.settings))
 
 
 def draft_hash(draft: JsonObject, active: str | None) -> str:

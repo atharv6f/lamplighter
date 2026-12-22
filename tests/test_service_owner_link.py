@@ -20,7 +20,7 @@ from lamplighter.adapters.sqlite import SqliteActStore, open_database
 from lamplighter.app import service
 from lamplighter.app.account_models import HostedClients
 from lamplighter.app.config import Config
-from lamplighter.app.config_record import config_record
+from lamplighter.app.config_record import config_record, draft_now
 from lamplighter.app.link import (
     LinkContext,
     LinkService,
@@ -1013,7 +1013,7 @@ def test_the_settings_mark_shows_the_draft_of_the_settings_file_the_service_read
     read, code = asyncio.run(scene())
     assert code == 0
     assert isinstance(read, dict), read
-    versions = asyncio.run(versions_shown(settings_file, parts.rollout))
+    versions = asyncio.run(versions_shown(settings_file, parts.rollout, draft_now))
     assert not isinstance(versions, Failure), versions
     owner = read_owner(made.folder)
     assert not isinstance(owner, Failure), owner

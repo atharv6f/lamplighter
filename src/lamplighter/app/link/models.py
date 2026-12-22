@@ -469,7 +469,7 @@ async def models_rev(context: LinkContext) -> str | Failure:
     stores = context.own.find(VersionStores)
     if stores is None:
         return models_mark((), ())
-    now = await version_now(stores)
+    now = await version_now(stores, context.draft)
     if isinstance(now, Failure):
         return now
     return _mark(now)

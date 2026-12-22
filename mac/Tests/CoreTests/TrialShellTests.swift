@@ -1,7 +1,7 @@
 // The trial app's core: its launch arguments, a fixture's shell with the
-// fixture's source, state and route, the trial copy drawn as itself and
-// linked again when it comes back, and a chat the trial copy deletes taking
-// the shell home.
+// fixture's source, state, route and what only its views hold, the trial
+// copy drawn as itself and linked again when it comes back, and a chat the
+// trial copy deletes taking the shell home.
 
 @testable import Core
 import Foundation
@@ -16,15 +16,15 @@ private func json(_ value: some Encodable) -> String {
 
 private let capabilities = ["link", "sessions", Calls.questionAnswer.row.capability]
 
-private func fixture(source: String, watcher: String, route: String = #""home""#) throws
-    -> Fixture
-{
+private func fixture(
+    source: String, watcher: String, route: String = #""home""#, local: String = "{}"
+) throws -> Fixture {
     let hello = MadeUp.hello(capabilities)
     let text = """
         {"screen": "Main", "route": \(route), "now": "2026-12-09T14:15:04Z",
          "source": "\(source)", "watcher": \(watcher), "hello": \(json(hello)),
          "records": {"status": \(json(MadeUp.status("serving")))},
-         "app": {"width": 1440, "height": 1012}}
+         "local": \(local), "app": {"width": 1440, "height": 1012}}
         """
     return try JSONDecoder().decode(Fixture.self, from: Data(text.utf8))
 }
@@ -64,6 +64,14 @@ private func fixture(source: String, watcher: String, route: String = #""home""#
     await shell.open(socket: "/made-up/fixture.sock")
     #expect(shell.source.store.facts != nil)
     #expect(shell.acts.maySend(Calls.questionAnswer.row))
+}
+
+@MainActor @Test func aFixturesShellHoldsWhatOnlyItsViewsHold() throws {
+    let shell = fixtureShell(
+        try fixture(
+            source: "main", watcher: #""serving""#, route: #""memory""#,
+            local: #"{"memory.adding": "A made-up fact."}"#))
+    #expect(shell.frame.local == ["memory.adding": .string("A made-up fact.")])
 }
 
 @MainActor @Test func aReaderFixtureHasNoRunnerAndSaysWhenTheServiceWasLastAlive() throws {
