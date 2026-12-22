@@ -2,7 +2,7 @@
 
 import asyncio
 import threading
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable, Coroutine
 from concurrent.futures import Executor
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -184,11 +184,12 @@ class FlakySecrets(FakeSecrets):
 
 
 class ThreadsCounted(asyncio.SelectorEventLoop):
-    """An event loop that counts the work it gave to threads and has not had back.
+    """An event loop that counts the work it gave to threads that is not yet done.
 
     The count goes down in the loop, in the same turn as the task that
     awaits the work is woken, so a count of zero never comes before the
-    work's result has reached the loop.
+    work's result has reached the loop. Work whose wait is cancelled is
+    done at the cancel, though its thread may still run.
     """
 
     def __init__(self) -> None:
@@ -211,7 +212,7 @@ class YieldingClock(FakeClock):
     """A fake clock whose sleep lets other tasks run, as a real one does.
 
     On a loop that counts its threads, time passes only once the work it
-    gave them is back. A real sleep of a tenth of a second gives a thread
+    gave them is done. A real sleep of a tenth of a second gives a thread
     that reads the store all the time it needs, however busy the machine.
     """
 
@@ -257,14 +258,10 @@ class World:
     def later(self, seconds: float) -> datetime:
         return self.clock.now() + timedelta(seconds=seconds)
 
-    def run[T](self, work: Awaitable[T]) -> T:
+    def run[T](self, work: Coroutine[Any, Any, T]) -> T:
         """Run `work` on a loop that counts its threads, so the clock waits on them.
 
         For a test where one broker waits on the lock while another holds it
         and reads or writes the store in a thread.
         """
-
-        async def awaited() -> T:
-            return await work
-
-        return asyncio.run(awaited(), loop_factory=ThreadsCounted)
+        return asyncio.run(work, loop_factory=ThreadsCounted)

@@ -19,7 +19,8 @@ def test_the_clock_lets_no_time_pass_while_a_thread_has_work(tmp_path: Path) -> 
         seen = [sleeping.done()]
         gate.set()
         await working
-        await sleeping
+        # Bounded, so a count that never drops fails here and does not hang.
+        await asyncio.wait_for(sleeping, 5)
         return [*seen, sleeping.done()]
 
     assert world.run(scenario()) == [False, True]
