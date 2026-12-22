@@ -4521,6 +4521,66 @@ public struct Connector: Codable, Sendable, Equatable {
     }
 }
 
+/// One thing the owner does outside Lamplighter before they sign in.
+public struct SetUpStep: Codable, Sendable, Equatable {
+    /// What to do, in plain words.
+    public let say: String
+
+    /// The web page to do it on, filled in where the service allows it.
+    public let page: String?
+
+    /// Makes the record from its fields.
+    public init(say: String, page: String? = nil) {
+        self.say = say
+        self.page = page
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case say
+        case page
+    }
+}
+
+/// One account Lamplighter knows how to connect to, whether or not it is connected.
+public struct OfferedConnector: Codable, Sendable, Equatable {
+    /// The name of its connector.
+    public let server: String
+
+    /// What the owner calls it, such as Google Calendar.
+    public let title: String
+
+    /// What a chat can do with it, in one line.
+    public let about: String
+
+    /// Whether its connector is there already.
+    public let added: Bool
+
+    /// What the owner gives to sign in, as things stand now.
+    public let needs: SignInNeeds
+
+    /// What the owner does before they sign in, in order.
+    public let steps: [SetUpStep]
+
+    /// Makes the record from its fields.
+    public init(server: String, title: String, about: String, added: Bool, needs: SignInNeeds, steps: [SetUpStep]) {
+        self.server = server
+        self.title = title
+        self.about = about
+        self.added = added
+        self.needs = needs
+        self.steps = steps
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case server
+        case title
+        case about
+        case added
+        case needs
+        case steps
+    }
+}
+
 /// One tool of a connector. What kind of action it is comes from Lamplighter's own mapping, never
 /// from the server's word.
 public struct ConnectorTool: Codable, Sendable, Equatable {

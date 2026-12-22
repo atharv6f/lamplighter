@@ -44,7 +44,9 @@ def test_the_first_callback_gives_its_values_in_order_and_closes() -> None:
     got, answer = asyncio.run(scenario())
     assert got == [("state", "made-up"), ("code", "c"), ("e", "")]
     assert answer.startswith(b"HTTP/1.1 200 OK\r\n")
-    assert answer.endswith(b"\r\n\r\nYou can close this tab.\n")
+    assert answer.endswith(
+        b"\r\n\r\nYou can close this tab and go back to Lamplighter.\n"
+    )
 
 
 @pytest.mark.parametrize(

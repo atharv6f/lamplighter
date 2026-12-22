@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Literal, cast, get_args
 from urllib.parse import urlsplit
 
+from lamplighter.adapters import flush_folder, replace_flushed
 from lamplighter.app.json_depth import deeper_than
 from lamplighter.core import escaped
 from lamplighter.ports import (
@@ -178,6 +179,24 @@ class MappingFile:
 def mapping_path(own_dir: str, server: str) -> Path:
     """Give the place of a server's mapping file in your own folder."""
     return Path(own_dir) / "connectors" / f"{server}.toml"
+
+
+def add_mapping(own_dir: str, server: str, text: bytes) -> None:
+    """Write a new mapping file into your folder, whole."""
+    path = mapping_path(own_dir, server)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    replace_flushed(path, text)
+
+
+def set_mapping_aside(own_dir: str, server: str) -> None:
+    """Take a server's mapping file off the list, and keep it as `.toml.removed`.
+
+    You may have written it by hand, so it is never deleted. One set aside
+    before is replaced.
+    """
+    path = mapping_path(own_dir, server)
+    path.replace(path.with_name(f"{path.name}.removed"))
+    flush_folder(path.parent)
 
 
 def server_names(own_dir: str) -> list[str]:

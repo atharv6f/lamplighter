@@ -20,6 +20,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
+from lamplighter.adapters.broker import SavedSignIn
 from lamplighter.app.connector_approval import (
     ApprovedCopy,
     approved,
@@ -97,7 +98,7 @@ def named_files(
 
 def connector_state(
     files: ServerFiles,
-    end: datetime | None | Failure,
+    sign_in: SavedSignIn | Failure | None,
     now: datetime,
     called: ConnectorState | None,
 ) -> ConnectorState:
@@ -106,37 +107,38 @@ def connector_state(
     `called` is what the last call to the server found when it did not
     list its tools, else None. It stands over all but a file held back:
     a server that does not answer can be neither approved nor used, and
-    a file held back is yours to fix before any call matters.
+    a file held back is yours to fix before any call matters. A sign-in
+    comes before the first approval, since most servers list their tools
+    only to someone signed in.
     """
     if files.copy is not None and not _usable(files):
         return "held_back"
     if called is not None:
         return called
-    if files.copy is None:
-        return "not_approved"
-    assert isinstance(files.mapping, MappingFile), "a usable file reads"
-    if files.mapping.sign_in.kind == "none":
-        return "ready"
     # A sign-in that cannot be read from the Keychain cannot be used
     # either, so it is one more way of needing one.
-    if isinstance(end, Failure) or (end is not None and end <= now):
+    if isinstance(sign_in, Failure) or (
+        sign_in is not None and sign_in.ends is not None and sign_in.ends <= now
+    ):
         return "sign_in_needed"
-    return "ready"
+    return "not_approved" if files.copy is None else "ready"
 
 
 def connector_record(
     files: ServerFiles,
     state: ConnectorState,
-    end: datetime | None | Failure,
+    sign_in: SavedSignIn | Failure | None,
     definitions: Mapping[str, JsonObject],
 ) -> Connector:
     """Give the server's record, with the hash of its tools as `definitions` say."""
     mapping, copy = files.mapping, files.copy
-    signs_in = isinstance(mapping, MappingFile) and mapping.sign_in.kind != "none"
+    saved = sign_in if isinstance(sign_in, SavedSignIn) else None
+    ends = None if saved is None else saved.ends
     return Connector(
         server=files.server,
         state=state,
-        sign_in_ends=utc_text(end) if signs_in and isinstance(end, datetime) else None,
+        signed_in_since=None if saved is None else utc_text(saved.since),
+        sign_in_ends=None if ends is None else utc_text(ends),
         approved_at=copy.approved_at if isinstance(copy, ApprovedCopy) else None,
         tools=len(mapping.rows) if isinstance(mapping, MappingFile) else 0,
         tools_hash=tools_hash(files, definitions),

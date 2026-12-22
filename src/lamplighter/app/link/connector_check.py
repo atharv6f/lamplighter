@@ -4,7 +4,7 @@ The call is the act's slow step, made before its lock. A sign-in that
 would end within a day is renewed first, as `connectors check` does, and
 then the server lists its tools. Under the lock the service holds what
 the call found: the state a list shows, the tools an approval writes,
-and the sign-in's end as the Keychain has it now, so a sign-in made at
+and the sign-in as the Keychain has it now, so a sign-in made at
 the Mac shows from then on.
 
 What a handler expects to fail, and what each becomes:
@@ -36,7 +36,7 @@ from lamplighter.app.link.wire_connectors import (
     ConnectorParts,
     FolderBroker,
     LiveRead,
-    SignInEnd,
+    SignInFound,
 )
 from lamplighter.core import escaped
 from lamplighter.core.link import marked
@@ -47,11 +47,10 @@ from lamplighter.ports.owner_records import ConnectorCheckParams, ConnectorCheck
 
 @dataclass(frozen=True)
 class _Found:
-    # What the call found, and the line that says it. `end` is the
-    # sign-in's end read after the call, for a server that signs in.
+    # What the call found, and the line that says it. `sign_in` is
+    # the one read after the call, None for a server that needs none.
     read: LiveRead | NotListed | None
-    signs_in: bool
-    end: SignInEnd
+    sign_in: SignInFound
     line: str
 
 
@@ -73,7 +72,7 @@ async def connector_check(
         return files
     mapping = files.mapping
     if not isinstance(mapping, MappingFile):
-        return _holding(_Found(None, False, None, escaped(mapping)))
+        return _holding(_Found(None, None, escaped(mapping)))
     async with parts.sources.brokers() as broker:
         found = await _called(parts, files, mapping, broker, context.clock.now())
     return _holding(found)
@@ -87,22 +86,21 @@ async def _called(
     now: datetime,
 ) -> _Found:
     server = mapping.server
-    signs_in = mapping.sign_in.kind != "none"
     said = ""
-    end: SignInEnd = None
-    if signs_in:
+    sign_in: SignInFound = None
+    if mapping.sign_in.kind != "none":
         report = await broker.ensure_fresh(server, now + CHECK_AHEAD)
         said = f" {escaped(report.message)}"
-        end = await broker.saved_end(server)
+        sign_in = await broker.saved_sign_in(server)
         if report.state in ("needs_user", "unavailable"):
             asked = report.state == "needs_user"
             line = f"{server}:{said}"
-            return _Found(NotListed(line, sign_in_needed=asked), signs_in, end, line)
+            return _Found(NotListed(line, sign_in_needed=asked), sign_in, line)
     read = await live_read(mapping, broker, parts.sources.link_for)
     if isinstance(read, NotListed):
-        return _Found(read, signs_in, end, read.line)
+        return _Found(read, sign_in, read.line)
     line = f"{server} listed its tools.{said}{_changed(parts, files, read)}"
-    return _Found(read, signs_in, end, line)
+    return _Found(read, sign_in, line)
 
 
 def _changed(parts: ConnectorParts, files: ServerFiles, read: LiveRead) -> str:
@@ -145,16 +143,16 @@ def _held(
     async def write() -> object:
         server = files.server
         parts.hold(server, found.read)
-        if found.signs_in:
-            parts.ends.hold(server, found.end)
+        if found.sign_in is None:
+            parts.sign_ins.forget(server)
         else:
-            parts.ends.forget(server)
+            parts.sign_ins.hold(server, found.sign_in)
         state = connector_state(
-            files, found.end, context.clock.now(), parts.called.get(server)
+            files, found.sign_in, context.clock.now(), parts.called.get(server)
         )
         return ConnectorCheckReturns(
             connector=connector_record(
-                files, state, found.end, parts.definitions(files)
+                files, state, found.sign_in, parts.definitions(files)
             ),
             line=marked(found.line, "harness"),
             at_pos=0,

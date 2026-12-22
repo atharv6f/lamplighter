@@ -1,6 +1,5 @@
-# Google Calendar, through Google's own MCP server. Copy this file to
-# ~/.config/lamplighter/connectors/calendar.toml, then follow the README's
-# steps for Calendar: review it, and sign in with your own OAuth client.
+# Google Calendar, through Google's own MCP server. The app's Connect puts
+# this file in your connectors folder, and you sign in with Google.
 v = 1
 
 [server]

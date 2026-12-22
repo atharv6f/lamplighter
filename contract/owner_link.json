@@ -553,6 +553,15 @@
     "down": "Its server does not answer."
    }
   },
+  "SignInNeeds": {
+   "doc": "What the owner must give Lamplighter to sign in to an account.",
+   "values": {
+    "nothing": "Nothing: the sign-in opens in the browser.",
+    "client_id": "The id of an app the owner makes at the service.",
+    "client_id_and_secret": "The id and the secret of an app the owner makes at the service.",
+    "token": "An access token, and the day it ends."
+   }
+  },
   "ToolChange": {
    "doc": "How a tool differs from the copy the owner approved.",
    "values": {
@@ -4139,6 +4148,56 @@
      "tools_hash",
      "Hash",
      "The hash of its tools as they are now. An approval passes it back."
+    ]
+   ]
+  },
+  "SetUpStep": {
+   "doc": "One thing the owner does outside Lamplighter before they sign in.",
+   "fields": [
+    [
+     "say",
+     "string",
+     "What to do, in plain words."
+    ],
+    [
+     "page",
+     "string?",
+     "The web page to do it on, filled in where the service allows it."
+    ]
+   ]
+  },
+  "OfferedConnector": {
+   "doc": "One account Lamplighter knows how to connect to, whether or not it is connected.",
+   "fields": [
+    [
+     "server",
+     "string",
+     "The name of its connector."
+    ],
+    [
+     "title",
+     "string",
+     "What the owner calls it, such as Google Calendar."
+    ],
+    [
+     "about",
+     "string",
+     "What a chat can do with it, in one line."
+    ],
+    [
+     "added",
+     "bool",
+     "Whether its connector is there already."
+    ],
+    [
+     "needs",
+     "SignInNeeds",
+     "What the owner gives to sign in, as things stand now."
+    ],
+    [
+     "steps",
+     "[SetUpStep]",
+     "What the owner does before they sign in, in order."
     ]
    ]
   },
@@ -8290,6 +8349,11 @@
      "The connectors."
     ],
     [
+     "offered",
+     "[OfferedConnector]?",
+     "The accounts Lamplighter knows how to connect to, in the order to show them."
+    ],
+    [
      "rev",
      "Rev",
      "The mark of the `connectors` collection."
@@ -8319,6 +8383,20 @@
      "Its tools."
     ]
    ]
+  },
+  "connector.add": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Add the connector of an account Lamplighter offers. It is used by no run until the owner signs in and approves its tools. One that is there already is left as it is.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which, from `connector.list`'s `offered`."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
   },
   "connector.approve": {
    "kind": "act",
@@ -8402,6 +8480,20 @@
    "kind": "act",
    "needs": "connectors",
    "doc": "Sign a connector out. Its sign-in is removed from the Keychain.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
+  },
+  "connector.remove": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Disconnect a connector: it is signed out, its approval is dropped, and it leaves the list. Its file is set aside, not deleted.",
    "params": [
     [
      "server",

@@ -19,6 +19,7 @@ from datetime import date, datetime
 from typing import Any, cast
 
 from lamplighter.ports import (
+    OAuthSignIn,
     Secret,
     ServerTransport,
     SignIn,
@@ -75,6 +76,29 @@ class StaticItem:
 
 
 type Item = OAuthItem | StaticItem
+
+
+@dataclass(frozen=True, slots=True)
+class KnownClient:
+    """A client an issuer already knows, so a sign-in there need not ask for one."""
+
+    client_id: str
+    secret: Secret | None
+
+
+def same_typed_client(one: SignIn, other: SignIn) -> bool:
+    """Say whether a client you typed for one server is good for the other.
+
+    One client serves every server of its issuer, so Calendar uses the one
+    you gave for Gmail. A client registered for one server is its alone.
+    """
+    return (
+        isinstance(one, OAuthSignIn)
+        and isinstance(other, OAuthSignIn)
+        and one.client == other.client == "typed"
+        and (one.issuer, one.token_endpoint, one.client_secret)
+        == (other.issuer, other.token_endpoint, other.client_secret)
+    )
 
 
 def item_name(server: str) -> str:

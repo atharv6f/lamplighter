@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters import FakeBroker
-from lamplighter.adapters.broker import SignInWritten
+from lamplighter.adapters.broker import SavedSignIn, SignInWritten
 from lamplighter.adapters.mcp_wire import MODERN
 from lamplighter.app.connector_approval import copy_path
 from lamplighter.app.connector_switches import write_switched_off
@@ -23,7 +23,7 @@ from lamplighter.app.link.wire_connectors import (
     ConnectorParts,
     ConnectorSources,
     FolderBroker,
-    SignInEnds,
+    SignInsHeld,
 )
 from lamplighter.ports import Failure
 from lamplighter.ports.owner_link import Refusal
@@ -42,6 +42,7 @@ from tests.test_connector_file import HTTP_FILE
 from tests.test_connector_review import TOKEN, Review
 
 ENDS = START + timedelta(days=30)
+SINCE = START - timedelta(days=1)
 
 
 class EndsBroker(FakeBroker):
@@ -68,12 +69,13 @@ class EndsBroker(FakeBroker):
         self.ends.pop(what.split()[1], None)
         return SignInWritten(note=None)
 
-    async def saved_end(self, server: str) -> datetime | None | Failure:
+    async def saved_sign_in(self, server: str) -> SavedSignIn | Failure:
         self.reads += 1
-        return self.ends.get(
+        end = self.ends.get(
             server,
             Failure(kind="needs_user", effect="none", message="none", source="t"),
         )
+        return end if isinstance(end, Failure) else SavedSignIn(SINCE, end)
 
 
 @dataclass
@@ -128,7 +130,7 @@ def made_bench(tmp_path: Path) -> Bench:
         str(review.own),
         str(review.store),
         sources,
-        SignInEnds(brokers),
+        SignInsHeld(brokers),
         {},
         {},
         changed,
@@ -156,6 +158,15 @@ def test_an_approved_server_signed_in_is_ready(bench: Bench) -> None:
     bench.approve()
     [notes] = bench.listed()
     assert (notes.state, notes.approved_at) == ("ready", "2026-11-29T09:14:00Z")
+    assert notes.signed_in_since == "2026-11-25T07:35:12.345Z"
+
+
+def test_a_server_never_signed_in_nor_approved_is_signed_in_to_first(
+    bench: Bench,
+) -> None:
+    del bench.broker.ends["notes"]
+    [notes] = bench.listed()
+    assert (notes.state, notes.signed_in_since) == ("sign_in_needed", None)
 
 
 def test_a_file_changed_since_its_copy_is_held_back(bench: Bench) -> None:
@@ -208,7 +219,7 @@ def test_a_sign_in_s_end_is_read_once_and_held(bench: Bench) -> None:
     assert (bench.broker.reads, bench.broker.opened) == (1, 1)
     bench.got()
     assert bench.broker.reads == 1
-    bench.parts.ends.forget("notes")
+    bench.parts.sign_ins.forget("notes")
     bench.listed()
     assert bench.broker.reads == 2
 

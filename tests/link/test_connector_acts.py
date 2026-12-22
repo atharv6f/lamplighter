@@ -7,6 +7,8 @@ from typing import cast
 import pytest
 
 from lamplighter.app.connector_approval import copy_path, read_connector, read_copy
+from lamplighter.app.connector_file import mapping_path, server_names
+from lamplighter.app.connector_offers import FILES
 from lamplighter.app.connector_servers import ready_servers
 from lamplighter.app.connector_switches import (
     read_switched_off,
@@ -16,7 +18,9 @@ from lamplighter.app.connector_switches import (
 from lamplighter.ports import Failure
 from lamplighter.ports.owner_records import (
     Confirm,
+    ConnectorAddParams,
     ConnectorApproveParams,
+    ConnectorRemoveParams,
     ConnectorSetToolParams,
     ConnectorSignOutParams,
 )
@@ -76,6 +80,14 @@ class Acts:
     def sign_out(self, server: str = "notes") -> object:
         params = ConnectorSignOutParams(server=server, request_id=self._request())
         return self.bench.link.act("connector.sign_out", params)
+
+    def add(self, server: str) -> object:
+        params = ConnectorAddParams(server=server, request_id=self._request())
+        return self.bench.link.act("connector.add", params)
+
+    def remove(self, server: str = "notes") -> object:
+        params = ConnectorRemoveParams(server=server, request_id=self._request())
+        return self.bench.link.act("connector.remove", params)
 
     def _request(self) -> str:
         self.requests += 1
@@ -303,3 +315,86 @@ def test_a_yes_to_a_switch_after_the_file_changed_is_refused(bench: Bench) -> No
     # a yes for another state as a challenge gone, and the app asks again.
     refused(found, "challenge_gone")
     assert read_switched_off(_store(bench), "notes") == {"notes__add_note"}
+
+
+def test_an_account_on_offer_is_added_with_no_file_of_yours(bench: Bench) -> None:
+    acts = Acts(bench)
+    assert _done(acts.add("notion"))
+    own = str(bench.review.own)
+    written = mapping_path(own, "notion")
+    assert written.read_bytes() == (FILES / "notion.toml").read_bytes()
+    assert written.stat().st_mode & 0o777 == 0o600
+    shown = {each.server: each.state for each in bench.listed()}
+    # Nothing of it is used yet: you sign in, then approve its tools.
+    assert shown == {"notes": "not_approved", "notion": "sign_in_needed"}
+    assert bench.rebuilt == []
+
+
+def test_an_account_there_already_keeps_its_file(bench: Bench) -> None:
+    path = mapping_path(str(bench.review.own), "slack")
+    path.write_text("# Yours, half written.\n")
+    assert _done(Acts(bench).add("slack"))
+    assert path.read_text() == "# Yours, half written.\n"
+
+
+@pytest.mark.parametrize("server", ["mail", "../notes", ""])
+def test_only_an_account_on_offer_is_added(bench: Bench, server: str) -> None:
+    refused(Acts(bench).add(server), "no_such")
+    assert server_names(str(bench.review.own)) == ["notes"]
+
+
+def test_a_removed_server_is_signed_out_unapproved_and_set_aside(bench: Bench) -> None:
+    acts = Acts(bench)
+    acts.approved()
+    write_switched_off(_store(bench), "notes", ["notes__add_note"])
+    bench.rebuilt.clear()
+    assert _done(acts.remove())
+    assert bench.broker.signed_out == ["read notes"]
+    assert not copy_path(_store(bench), "notes").exists()
+    assert not switches_path(_store(bench), "notes").exists()
+    assert bench.listed() == []
+    kept = bench.review.own / "connectors" / "notes.toml.removed"
+    assert kept.read_text() == HTTP_FILE
+    # The runs that start from now on are given none of its tools.
+    assert bench.rebuilt == ["built again"]
+    refused(acts.remove(), "no_such")
+
+
+def test_a_server_whose_sign_out_is_refused_is_not_removed(bench: Bench) -> None:
+    acts = Acts(bench)
+    acts.approved()
+    bench.broker.refusal = Failure(
+        "unavailable", "none", "The Keychain is locked.", "t"
+    )
+    refused(acts.remove(), "bad_request")
+    assert [each.state for each in bench.listed()] == ["ready"]
+
+
+def test_a_server_whose_file_does_not_read_is_removed(bench: Bench) -> None:
+    acts = Acts(bench)
+    bench.review.write("v = 2\n")
+    assert _done(acts.remove())
+    assert bench.broker.signed_out == ["unread notes"]
+    assert bench.listed() == []
+
+
+def test_a_server_added_again_after_a_removal_starts_anew(bench: Bench) -> None:
+    acts = Acts(bench)
+    acts.add("notion")
+    bench.broker.ends["notion"] = None
+    acts.remove("notion")
+    assert _done(acts.add("notion"))
+    shown = {each.server: each.state for each in bench.listed()}
+    assert shown["notion"] == "sign_in_needed"
+
+
+def test_what_was_held_of_a_file_deleted_by_hand_is_dropped(bench: Bench) -> None:
+    acts = Acts(bench)
+    acts.add("notion")
+    bench.broker.ends["notion"] = None
+    bench.listed()
+    mapping_path(str(bench.review.own), "notion").unlink()
+    del bench.broker.ends["notion"]
+    acts.add("notion")
+    shown = {each.server: each.state for each in bench.listed()}
+    assert shown["notion"] == "sign_in_needed"

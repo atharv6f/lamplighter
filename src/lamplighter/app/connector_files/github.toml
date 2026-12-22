@@ -1,19 +1,12 @@
-# GitHub, through GitHub's own `github-mcp-server`, run on your Mac. Copy
-# this file to ~/.config/lamplighter/connectors/github.toml, then follow the
-# README's steps for GitHub: install the release, put its SHA-256 below,
-# review it, and sign in with a fine-grained token.
+# GitHub, through GitHub's own hosted MCP server. The app's Connect puts
+# this file in your connectors folder. You sign in with a fine-grained token,
+# made on a page that opens filled in, for only the repositories you pick.
 v = 1
 
 [server]
-transport = "stdio"
-command = [
-  "/usr/local/bin/github-mcp-server",
-  "stdio",
-  "--toolsets=context,repos,pull_requests,issues",
-]
-# Replace with the output of: shasum -a 256 /usr/local/bin/github-mcp-server
-command_sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
-token_env = "GITHUB_PERSONAL_ACCESS_TOKEN"
+transport = "http"
+# The address of the default tools, which hold every tool named below.
+url = "https://api.githubcopilot.com/mcp/"
 
 [server.sign_in]
 kind = "static"

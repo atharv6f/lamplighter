@@ -1,7 +1,8 @@
-# Slack, through Slack's hosted MCP server. Copy this file to
-# ~/.config/lamplighter/connectors/slack.toml, then follow the README's steps
-# for Slack: make an internal Slack app with PKCE on, review this file,
-# and sign in with the app's client id.
+# Slack, through Slack's hosted MCP server. The app's Connect puts this file
+# in your connectors folder. Slack lets only an app made in your own
+# workspace, or one in its Marketplace, reach this server, so you make one
+# first, on a page that opens filled in from this file, and give its
+# client id.
 v = 1
 
 [server]

@@ -18,7 +18,7 @@ public enum ConnectionsWords {
     /// drawn service reads. The app cannot add one, since a connector is a
     /// file in the owner's own folder, which only the owner changes.
     public static func addingAConnector(_ folder: AppWords) -> AppWords {
-        "A connector is a file in this Lamplighter's connectors folder, \(folder), unless own_dir in its settings names another folder. Lamplighter's code has one for each of Gmail, Calendar, Notion, Slack and GitHub in examples/connectors. Copy one there, and it shows here for you to review."
+        "A connector is a file in this Lamplighter's connectors folder, \(folder), unless own_dir in its settings names another folder. Lamplighter's code has one for each of Gmail, Calendar, Notion, Slack and GitHub in src/lamplighter/app/connector_files. Copy one there, and it shows here for you to review."
     }
     /// The control of a connector whose tools wait for the owner's look.
     public static let review: AppWords = "Review"

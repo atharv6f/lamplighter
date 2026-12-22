@@ -5,7 +5,7 @@
 You run it yourself, at your terminal, since it needs your yes twice over.
 The service runs on a store and folders of its own, with `[code]` naming
 this checkout as `lamplighter`, its GitHub remote, and the GitHub connector
-from `examples/connectors/`, held to the program installed on this Mac.
+from `github_on_this_mac.toml`, held to the program installed on this Mac.
 The connector's server keeps its fixed home under your caches, as your own
 service's does. First `lamplighter connectors review github` shows you
 that connector and waits for your yes, as for any server. Then `lamplighter
@@ -70,7 +70,7 @@ from scripts.measure.store_reading import read_session, session_ids
 from scripts.measure.verdict import judged
 from tests.pty_terminal import CTRL_D, Terminal
 
-CONNECTOR = REPO_ROOT / "examples" / "connectors" / "github.toml"
+CONNECTOR = REPO_ROOT / "scripts" / "measure" / "github_on_this_mac.toml"
 UNCHECKED = "0" * 64
 # A file's path and a line, or a span of lines, in the ways a review
 # names them: `x.py:12`, `x.py:12-14`, `x.py:L12`, `x.py#L12-L14`,
@@ -163,7 +163,7 @@ def new_on_github(before: OnGitHub, after: OnGitHub) -> tuple[list[str], list[in
 
 
 def connector_file(program_sha256: str) -> str:
-    """Give the example GitHub connector file, held to the installed program."""
+    """Give the GitHub connector file, held to the installed program."""
     text = CONNECTOR.read_text()
     if text.count(UNCHECKED) != 1:
         raise SystemExit(f"{CONNECTOR} no longer holds one unchecked SHA-256.")
@@ -175,7 +175,7 @@ def connector_written(config: Config) -> None:
     data = CONNECTOR.read_text()
     program = Path(re.findall(r'"(/[^"]+github-mcp-server)"', data)[0])
     if not program.is_file():
-        raise SystemExit(f"{program} is not installed: see the README's GitHub steps.")
+        raise SystemExit(f"{program} is not installed: see the steps in {CONNECTOR}.")
     digest = hashlib.sha256(program.read_bytes()).hexdigest()
     path = mapping_path(config.context.own_dir, SERVER)
     path.parent.mkdir(mode=0o700)

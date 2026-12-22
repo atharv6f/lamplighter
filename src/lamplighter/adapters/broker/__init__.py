@@ -2,19 +2,23 @@
 
 from lamplighter.adapters.broker.broker import (
     OAuthBroker,
+    SavedSignIn,
     ServerSignIn,
     SignInWritten,
     last_day,
 )
-from lamplighter.adapters.broker.item import typed_item
+from lamplighter.adapters.broker.item import KnownClient, same_typed_client, typed_item
 from lamplighter.adapters.broker.sign_in import SignInParts, oauth_sign_in
 
 __all__ = [
+    "KnownClient",
     "OAuthBroker",
+    "SavedSignIn",
     "ServerSignIn",
     "SignInParts",
     "SignInWritten",
     "oauth_sign_in",
     "last_day",
+    "same_typed_client",
     "typed_item",
 ]

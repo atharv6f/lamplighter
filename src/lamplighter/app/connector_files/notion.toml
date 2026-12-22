@@ -1,7 +1,7 @@
-# Notion, through Notion's hosted MCP server. Copy this file to
-# ~/.config/lamplighter/connectors/notion.toml, then follow the README's steps
-# for Notion: review it, and sign in. The sign-in registers a client once
-# and reuses it, which is why the redirect port is fixed.
+# Notion, through Notion's hosted MCP server. The app's Connect puts this
+# file in your connectors folder, and you sign in with Notion. The sign-in
+# registers a client once and reuses it, which is why the redirect port is
+# fixed.
 v = 1
 
 [server]
