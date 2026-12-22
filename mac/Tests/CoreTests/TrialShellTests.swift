@@ -135,6 +135,78 @@ private func fixture(source: String, watcher: String, route: String = #""home""#
     #expect(await sentCall(second)["method"] == .string("link.hello"))
 }
 
+@MainActor @Test(.timeLimit(.minutes(1)))
+func theTrialAppLinksAgainWhenTheCopyDropsBeforeAnsweringItsFirstReads() async {
+    let path = "/made-up/trial.sock"
+    let transport = PipeTransport(listeningOn: [path])
+    let clock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
+    let shell = TrialShell(
+        transport: transport, clock: clock, ids: CountingIds(), log: LogList(),
+        presence: ScriptedPresence(), signer: KeysInMemory())
+    async let opened: Void = shell.open(socket: path)
+    let first = await transport.nextFarEnd()
+    let hello = await sentCall(first)
+    await first.write(resultLine(callNumber(hello), MadeUp.hello(["link"], role: "trial")))
+    // The copy is killed with the status read still unanswered, as when a
+    // kill lands while a run is on screen.
+    #expect(await sentCall(first)["method"] == .string("status.get"))
+    await first.close()
+    await opened
+    let second = await transport.nextFarEnd()
+    #expect(await sentCall(second)["method"] == .string("link.hello"))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aSeenReplyOnTheTrialCopySendsItsReceipt() async {
+    let path = "/made-up/trial.sock"
+    let transport = PipeTransport(listeningOn: [path])
+    let clock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
+    let shell = TrialShell(
+        transport: transport, clock: clock, ids: CountingIds(), log: LogList(),
+        presence: ScriptedPresence(), signer: KeysInMemory())
+    async let opened: Void = shell.open(socket: path)
+    let farEnd = await transport.nextFarEnd()
+    let hello = await sentCall(farEnd)
+    await farEnd.write(
+        resultLine(callNumber(hello), MadeUp.hello(["link", "watch"], role: "trial")))
+    let open = await sentCall(farEnd)
+    #expect(open["method"] == .string("watch.open"))
+    await farEnd.write(
+        resultLine(
+            callNumber(open), MadeUp.snapshot(head: 1, status: MadeUp.status("serving"))))
+    // The reads the link opens are left unanswered; once the snapshot is
+    // in, the copy is caught up.
+    while shell.source.store.status == nil {
+        await Task.yield()
+    }
+    shell.source.store.applyCaughtUp(WatchCaughtUpParams(pos: 1))
+    let outId = OutId(rawValue: "made-up-out")
+    shell.seen.rowsOnScreen(
+        [DrawnRow(outId: outId, source: shell.source, place: .mainWindow)], drawnBy: "chat")
+    let events = HandFiredEvents()
+    let following = Task { await shell.followMacEvents(events) }
+    // The link's reads wait on the same clock, so the tracker's wait is the
+    // one that starts after the window can be seen.
+    let waitsBefore = clock.waitCount
+    await events.fire(.windowCanBeSeen)
+    while clock.waitCount == waitsBefore {
+        await Task.yield()
+    }
+    clock.advance(by: 1)
+    // The reads the link opens go first; the receipt follows them, unasked.
+    var receipt = await sentCall(farEnd)
+    while receipt["method"] != .string("delivery.shown"), !receipt.isEmpty {
+        receipt = await sentCall(farEnd)
+    }
+    guard case .object(let params) = receipt["params"] else {
+        Issue.record("the receipt has no params")
+        return
+    }
+    #expect(params["out_id"] == .string("made-up-out"))
+    following.cancel()
+    await farEnd.close()
+    await opened
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aReplyOnTheTrialCopyCountsAsSeenForItsReceipt()
     async
 {

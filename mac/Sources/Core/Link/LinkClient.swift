@@ -42,6 +42,12 @@ import Ports
     private var endWaiters: [EndWaiter] = []
     /// Why the last connection ended, for a waiter that comes after.
     private var lastEnding: LinkEnding?
+    /// When the open connection was opened, on the clock's elapsed time, so
+    /// the log can say how long it lasted.
+    private var openedAt = 0.0
+    /// When the open stream began catching up, until the service says it
+    /// has. A catch-up that never ends shows in the log as this time.
+    private var catchingUpSince: Double?
 
     /// Makes a client for a source of the role given, over the transport.
     public init(
@@ -66,6 +72,7 @@ import Ports
             return .notOpened
         }
         connection = opened
+        openedAt = clock.elapsed()
         lastEnding = nil
         connectionCount += 1
         framer = LineFramer()
@@ -77,7 +84,11 @@ import Ports
         let answer = await call(Calls.linkHello, hello) { _ in }
         let greeting = await greeted(answer)
         guard greeting == .linked else { return greeting }
-        return await startStream()
+        let streamed = await startStream()
+        if streamed == .linked {
+            log.record(LogEvent("link_opened"))
+        }
+        return streamed
     }
 
     /// Sends a read and gives its answer. `apply` puts the answer into the
@@ -243,6 +254,7 @@ import Ports
             breachesInARow += 1
         }
         lastEnding = why
+        logEnd(why)
         store.applyConnectionLost()
         timing?.cancel()
         timing = nil
@@ -258,6 +270,36 @@ import Ports
         for waiter in waiters {
             waiter.fill(why)
         }
+    }
+}
+
+extension LinkClient {
+    /// Notes that the stream opened and is catching up from the store's place.
+    func beginCatchingUp() {
+        catchingUpSince = clock.elapsed()
+    }
+
+    /// Writes how long the catch-up took, once the service says it is done.
+    func logCaughtUp() {
+        guard let since = catchingUpSince else { return }
+        catchingUpSince = nil
+        log.record(LogEvent("caught_up", [LogField("took", .seconds(clock.elapsed() - since))]))
+    }
+
+    /// Writes why a connection ended and how long it was open, so a drop of
+    /// the link leaves a line in the Mac's log. A catch-up still going at the
+    /// end says for how long, since a stuck one shows nowhere else.
+    fileprivate func logEnd(_ why: LinkEnding) {
+        let now = clock.elapsed()
+        var fields = [
+            LogField("why", .word(why.logWord)),
+            LogField("open_for", .seconds(now - openedAt)),
+        ]
+        if let since = catchingUpSince {
+            fields.append(LogField("catching_up_for", .seconds(now - since)))
+        }
+        catchingUpSince = nil
+        log.record(LogEvent("link_ended", fields))
     }
 }
 
@@ -306,6 +348,16 @@ public enum LinkEnding: Sendable, Equatable {
     case lineTooLong
     /// The service sent a line the link does not allow.
     case breach
+
+    /// The ending's word in the app's log.
+    var logWord: String {
+        switch self {
+        case .closed: "closed"
+        case .closedByApp: "closed_by_app"
+        case .lineTooLong: "line_too_long"
+        case .breach: "breach"
+        }
+    }
 }
 
 /// What to do with the answer to one call.

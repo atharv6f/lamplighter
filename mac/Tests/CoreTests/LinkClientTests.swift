@@ -205,9 +205,10 @@ func aReadThatDoesNotReadFailsAloneAndIsLoggedWithoutValues()
     #expect(rig.client.isConnected)
     #expect(
         rig.log.events == [
+            LogEvent("link_opened"),
             LogEvent(
                 "answer_not_decoded",
-                [LogField("call", .word("status.get")), LogField("fault", .word("missing status"))])
+                [LogField("call", .word("status.get")), LogField("fault", .word("missing status"))]),
         ])
 }
 
