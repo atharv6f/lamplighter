@@ -56,6 +56,7 @@ _ASKED_FOR = {
     "read_only_shell": "command",
     "read_pages": "task",
     "explore": "task",
+    "browser_press": "element",
     "load_skill": "name",
     "remember": "text",
     "recall": "query",

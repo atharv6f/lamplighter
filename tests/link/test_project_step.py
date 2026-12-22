@@ -150,6 +150,7 @@ def test_a_command_is_named_as_run_and_its_work_folder_is_no_target() -> None:
         # A call the argument check refused may hold anything.
         ("shell", {"command": 3}, None),
         ("shell", {}, None),
+        ("browser_press", {"element": "Submit"}, "Submit"),
         ("shell", None, None),
     ],
 )
