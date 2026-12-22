@@ -34,10 +34,21 @@ public enum Icon: CaseIterable, Sendable {
     case tryAgain
     case delete
     case edit
-    case add
+    case plus
     case key
-    case drive
     case talk
+    case readText
+    case command
+    case web
+    case mail
+    case calendar
+    case thought
+    case response
+    case thisMac
+    case online
+    case details
+    case onHold
+    case tool
 }
 
 extension Icon {
@@ -73,10 +84,21 @@ extension Icon {
         case .tryAgain: "arrow.clockwise"
         case .delete: "trash"
         case .edit: "pencil"
-        case .add: "plus"
+        case .plus: "plus"
         case .key: "key"
         case .talk: "bubble.left"
-        case .drive: "internaldrive"
+        case .readText: "doc.text"
+        case .command: "terminal"
+        case .web: "globe"
+        case .mail: "envelope"
+        case .calendar: "calendar"
+        case .thought: "lightbulb"
+        case .response: "text.bubble"
+        case .thisMac: "internaldrive"
+        case .online: "cloud"
+        case .details: "info.circle"
+        case .onHold: "pause.fill"
+        case .tool: "wrench.and.screwdriver"
         }
     }
 }

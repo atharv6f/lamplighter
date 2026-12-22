@@ -41,6 +41,11 @@ public enum ToolNames {
         }
     }
 
+    /// What a call was given, by its name as words: "new_text" is "New text".
+    public static func argument(_ name: String) -> RecordText {
+        RecordText(name == "url" ? "URL" : readable(name))
+    }
+
     /// A name from the code as words: its marks read as spaces, the first
     /// letter a capital. A connector's tool is named after its server, as
     /// "gmail__search_mail", so only the part after the last double

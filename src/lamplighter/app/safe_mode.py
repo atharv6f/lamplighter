@@ -8,7 +8,7 @@ from pathlib import Path
 
 from lamplighter.adapters.drive import replace_flushed
 from lamplighter.app.config import Instance, command_of
-from lamplighter.app.service_log import LOG_FILE, log_folder
+from lamplighter.app.service_log import log_shown
 from lamplighter.ports import Failure, FailureEffect, is_time_text, utc_text
 
 STARTS_FILE = "starts"
@@ -19,7 +19,7 @@ def safe_notice(instance: Instance) -> str:
     return (
         "The service crashed again and again, so it is in safe mode. It runs"
         f" nothing until you type {command_of(instance)} service resume on the"
-        f" Mac. Its log is ~/{log_folder(instance) / LOG_FILE}."
+        f" Mac. Its log is {log_shown(instance)}."
     )
 
 

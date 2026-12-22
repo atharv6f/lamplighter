@@ -999,6 +999,11 @@
      "keep_here",
      "bool",
      "Whether \"Keep all work on this Mac\" is on. New to build."
+    ],
+    [
+     "log",
+     "string?",
+     "Where the service writes its log, with `~` for your home folder. Null from a service older than this field."
     ]
    ]
   },
@@ -1806,6 +1811,16 @@
      "Tokens sent, cached or not."
     ],
     [
+     "tokens_cached",
+     "int?",
+     "Of those, read from the model's cache of an earlier call. Null from a service that does not say."
+    ],
+    [
+     "tokens_cache_written",
+     "int?",
+     "Of the tokens sent, stored in the model's cache for a later call. Null from a service that does not say."
+    ],
+    [
      "tokens_out",
      "int",
      "Tokens received."
@@ -1819,6 +1834,11 @@
      "cost_at_least",
      "Money",
      "The sum of the priced calls."
+    ],
+    [
+     "cache_saved",
+     "Money?",
+     "What it would have cost with no cache, less what it cost. Below zero when it stored more than it reused. Null with no price, or when the run cost nothing."
     ],
     [
      "models",
@@ -2244,6 +2264,11 @@
      "target",
      "MarkedText?",
      "What it touched."
+    ],
+    [
+     "asked_for",
+     "MarkedText?",
+     "What the call asked for, when `target` does not say it: a command, or the words searched for. Its first 200 characters, as the model wrote them. Null when nothing more can be said."
     ],
     [
      "size",
@@ -10186,12 +10211,22 @@
   "record.trace": {
    "kind": "read",
    "needs": "developer",
-   "doc": "The address of one run's trace in the trace viewer on this Mac. The app opens it; it draws no trace itself.",
+   "doc": "The address of one run's trace, or of one call in it, in the trace viewer on this Mac. The app opens it; it draws no trace itself.",
    "params": [
     [
      "run",
      "RunId",
      "Which."
+    ],
+    [
+     "step",
+     "int?",
+     "Which model call of the run, from 1, to open that call. Not with `item`."
+    ],
+    [
+     "item",
+     "ItemId?",
+     "The tool call's `StepItem`, to open that call. Not with `step`."
     ]
    ],
    "result": [
@@ -10203,7 +10238,7 @@
     [
      "why_not",
      "MarkedText?",
-     "Why there is none: traces are off, the viewer is down, or the run is not sent yet."
+     "Why there is none: traces are off, the viewer is down, or what was asked for is not sent yet or was deleted in the viewer."
     ]
    ]
   },

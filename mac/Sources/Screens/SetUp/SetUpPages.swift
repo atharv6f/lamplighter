@@ -143,7 +143,7 @@ private struct FirstModel: View {
                         .disabled(!state.isReady)
                 }
                 if state.offersThisMac {
-                    SetUpRow(.drive, SetUpWords.useThisMac) { presses.openThisMac() }
+                    SetUpRow(.thisMac, SetUpWords.useThisMac) { presses.openThisMac() }
                         .disabled(!state.isReady)
                 }
                 if let waiting = state.waiting { Phrase(waiting, .note) }

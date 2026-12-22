@@ -16,7 +16,8 @@ cd "$(dirname "$0")"
 # caller's environment is passed on but the two entries needed to find
 # programs and the home folder. Every other setting is one of the lines below.
 # The assistant is off, and so is the shell it could run on the server, so
-# that no route of the viewer can run a command.
+# that no route of the viewer can run a command. The last setting names the
+# class that turns other web pages away.
 exec env -i \
   PATH="$PATH" \
   HOME="$HOME" \
@@ -29,4 +30,5 @@ exec env -i \
   PHOENIX_DISABLE_AGENT_ASSISTANT=true \
   PHOENIX_AGENTS_DISABLE_BASH=true \
   PHOENIX_ENABLE_MCP_SERVER=false \
+  PHOENIX_FASTAPI_MIDDLEWARE_PATHS=own_page_only.py:OwnPageOnly \
   uv run --frozen phoenix serve

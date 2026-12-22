@@ -93,7 +93,7 @@ private struct PrivateModelPart: View {
                 ready.uses.flipList(of: .private)
             } label: {
                 HStack(spacing: Space.inControl) {
-                    IconView(.drive, size: .size14)
+                    IconView(.thisMac, size: .size14)
                         .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
                     HStack(spacing: 0) {
                         Phrase(PrivateWords.using, role)

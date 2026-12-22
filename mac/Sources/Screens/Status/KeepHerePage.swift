@@ -140,9 +140,13 @@ struct KeepHereAfter: View {
 
     var body: some View {
         if let card = control.card {
+            // The switch is drawn near the foot of the status page, so its
+            // card could open below the window's edge.
             ChallengeCardView(
                 card: card, state: control.state, zone: zone,
-                confirm: { Task { await keepSwitch.confirm() } }, cancel: { control.cancel() })
+                confirm: { Task { await keepSwitch.confirm() } }, cancel: { control.cancel() }
+            )
+            .comesIntoViewAsItOpens()
         }
         if let after = actAfter(
             control.state, canTryAgain: control.canTryAgain,
@@ -156,6 +160,7 @@ struct KeepHereAfter: View {
                 case .pressAgain, .openWorkingChat: break
                 }
             }
+            .comesIntoViewAsItOpens()
         }
     }
 }

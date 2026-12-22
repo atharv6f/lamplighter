@@ -46,6 +46,8 @@ extension QuestionWords {
         case "read_file": "Read this file?"
         case "searched_files": "Search these files?"
         case "read_web_page": "Read this web page?"
+        case "searched_web": "Search the web for this?"
+        case "researched_web": "Research this on the web?"
         case "ran_command": "Run this command?"
         case questionsPressLabel: "Press this on the page?"
         default: nil

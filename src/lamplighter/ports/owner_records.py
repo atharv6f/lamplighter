@@ -1068,6 +1068,10 @@ class Status:
     # Whether "Keep all work on this Mac" is on. New to build.
     keep_here: bool
 
+    # Where the service writes its log, with `~` for your home folder. Null from a
+    # service older than this field.
+    log: str | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SafeModeFacts:
@@ -1646,6 +1650,14 @@ class RunTotals:
     # Tokens sent, cached or not.
     tokens_in: int
 
+    # Of those, read from the model's cache of an earlier call. Null from a service that
+    # does not say.
+    tokens_cached: int | None = None
+
+    # Of the tokens sent, stored in the model's cache for a later call. Null from a
+    # service that does not say.
+    tokens_cache_written: int | None = None
+
     # Tokens received.
     tokens_out: int
 
@@ -1654,6 +1666,10 @@ class RunTotals:
 
     # The sum of the priced calls.
     cost_at_least: Money
+
+    # What it would have cost with no cache, less what it cost. Below zero when it
+    # stored more than it reused. Null with no price, or when the run cost nothing.
+    cache_saved: Money | None = None
 
     # The models it called, in order of first use.
     models: tuple[str, ...]
@@ -1940,6 +1956,11 @@ class StepItem:
 
     # What it touched.
     target: MarkedText | None = None
+
+    # What the call asked for, when `target` does not say it: a command, or the words
+    # searched for. Its first 200 characters, as the model wrote them. Null when nothing
+    # more can be said.
+    asked_for: MarkedText | None = None
 
     # The size of its result: matches found, lines read, bytes written.
     size: int | None = None
@@ -8711,22 +8732,29 @@ class RecordDecisionsReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RecordTraceParams:
-    """The address of one run's trace in the trace viewer on this Mac. The app opens
-    it; it draws no trace itself."""
+    """The address of one run's trace, or of one call in it, in the trace viewer on
+    this Mac. The app opens it; it draws no trace itself."""
 
     # Which.
     run: RunId
 
+    # Which model call of the run, from 1, to open that call. Not with `item`.
+    step: int | None = None
+
+    # The tool call's `StepItem`, to open that call. Not with `step`.
+    item: ItemId | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RecordTraceReturns:
-    """The address of one run's trace in the trace viewer on this Mac. The app opens
-    it; it draws no trace itself."""
+    """The address of one run's trace, or of one call in it, in the trace viewer on
+    this Mac. The app opens it; it draws no trace itself."""
 
     # The address, always on 127.0.0.1. Null when there is none.
     address: str | None = None
 
-    # Why there is none: traces are off, the viewer is down, or the run is not sent yet.
+    # Why there is none: traces are off, the viewer is down, or what was asked for is
+    # not sent yet or was deleted in the viewer.
     why_not: MarkedText | None = None
 
     # The place in the event log this answer was read at.

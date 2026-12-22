@@ -2,11 +2,13 @@
 
 from collections.abc import Sequence
 
-from lamplighter.ports import Failure, Span
+from lamplighter.ports import SESSION_ATTRIBUTE, Failure, Span
 
 
 class InMemoryTraceSink:
     """Keeps each span id's first copy, in the order it came. Satisfies TraceSink.
+
+    One that leaves this Mac keeps nothing, as the port promises.
 
     A test can make the next export fail with a failure of its choosing, and
     can read what is held and how many copies of each id arrived.
@@ -34,7 +36,7 @@ class InMemoryTraceSink:
         return dict(self._copies)
 
     def fail_next(self, failure: Failure) -> None:
-        """Make the next export that has spans return `failure` and keep nothing."""
+        """Make the next export with spans, or forget, change nothing and fail."""
         self._next_failure = failure
 
     def empty(self) -> None:
@@ -46,10 +48,33 @@ class InMemoryTraceSink:
         """Keep each span whose id is new, or fail as the test asked."""
         if not spans:
             return None
-        if self._next_failure is not None:
-            failed, self._next_failure = self._next_failure, None
+        failed = self._refused()
+        if failed is not None:
             return failed
         for span in spans:
             self._held.setdefault(span.span_id, span)
             self._copies[span.span_id] = self._copies.get(span.span_id, 0) + 1
         return None
+
+    async def forget(self, session_id: str) -> Failure | None:
+        """Drop every span of the session, or fail as the test asked."""
+        failed = self._refused()
+        if failed is not None:
+            return failed
+        self._held = {
+            span_id: span
+            for span_id, span in self._held.items()
+            if span.attributes.get(SESSION_ATTRIBUTE) != session_id
+        }
+        return None
+
+    def _refused(self) -> Failure | None:
+        if self._leaves_this_mac:
+            return Failure(
+                kind="denied",
+                effect="none",
+                message="This trace store is not on this Mac. Nothing was sent.",
+                source="TraceSink/in_memory",
+            )
+        failed, self._next_failure = self._next_failure, None
+        return failed

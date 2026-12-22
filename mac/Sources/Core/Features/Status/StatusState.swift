@@ -25,6 +25,9 @@ public struct StatusState: Sendable, Equatable {
     public let notices: [SavedNoticeRow]?
     /// The keep-here switch, as the status says it is.
     public let keepHere: KeepHereCard
+    /// Where the service writes its log, as it says it. Nil from a service
+    /// that does not say, so the row is left out.
+    public let log: RecordText?
 }
 
 /// The keep-here switch on the status page, a row that opens its page.
@@ -133,7 +136,8 @@ public func statusState(
             : nil,
         keepHere: KeepHereCard(
             on: status.keepHere,
-            line: status.keepHere ? KeepHereWords.onCardLine : KeepHereWords.offLine))
+            line: status.keepHere ? KeepHereWords.onCardLine : KeepHereWords.offLine),
+        log: status.log.map { RecordText($0) })
 }
 
 /// A program's row. The service names its local model "Local model", or

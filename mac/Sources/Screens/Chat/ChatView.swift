@@ -24,6 +24,12 @@ struct ChatView: View {
     /// The rows the service sent that are on screen now.
     @State private var sentOnScreen: SentRowsOnScreen
 
+    /// How many times the page was told to go to the talk's end, besides for
+    /// a message sent: for a question that began to wait, and when the owner
+    /// went from a stretch to the newest items, which keeps the page and its
+    /// place in the talk.
+    @State private var toldToEnd = 0
+
     let panel: ChatPanelPlace?
     /// The item a search found, when the page is the stretch read around it.
     let around: ItemId?
@@ -87,6 +93,7 @@ struct ChatView: View {
             .holdingModels(in: context.source.loader)
             .task { await chat.timeline.open() }
             .onChange(of: chat.model.adding.isGiven) { Task { await chat.model.added() } }
+            .onChange(of: around) { if around == nil { toldToEnd += 1 } }
             // Nothing is confirmed, or sent again, on a page the owner left.
             .onDisappear {
                 chat.close()
@@ -111,13 +118,12 @@ struct ChatView: View {
             ChatNotRead(retry: { Task { await chat.timeline.readAgain() } })
         case .shown(let state):
             shown(state)
-                .environment(\.ground, state.night ? .night : .day)
         }
     }
 
     private func shown(_ state: ChatState) -> some View {
         ScrollViewReader { proxy in
-            page(state)
+            page(state, scroll: proxy)
                 // A stretch shows the word the search found: the found
                 // row from its top, then, once a long reply is in its forms,
                 // the part of it that holds the word.
@@ -134,12 +140,13 @@ struct ChatView: View {
                     case nil: break
                     }
                 }
-                // A question that waits shows from its title, when it is
-                // there as the chat opens and when it comes while it is open.
-                .onChange(of: state.openQuestion, initial: true) { _, question in
-                    if let question, state.stretch == nil {
-                        proxy.scrollTo(question, anchor: .top)
-                    }
+                // A question that waits closes by itself, so its answers are
+                // brought into view wherever the owner was: they are at the
+                // talk's end, which then stays in view as the card grows. A
+                // card that fits shows from its title too; a taller one keeps
+                // its answers, with "Read all of it" above them.
+                .onChange(of: state.openQuestion) { _, question in
+                    if question != nil, state.stretch == nil { toldToEnd += 1 }
                 }
                 // An older page goes in above the rows the owner was
                 // reading, so the page stays on them rather than jumping to
@@ -152,9 +159,21 @@ struct ChatView: View {
         }
     }
 
-    private func page(_ state: ChatState) -> some View {
-        ChatPage {
-            ChatTitle(name: state.title)
+    private func page(_ state: ChatState, scroll: ScrollViewProxy) -> some View {
+        // A stretch shows the item found, so it never gives way to its end.
+        ChatPage(
+            scroll: scroll, toEnd: (chat.sends?.sends.count ?? 0) + toldToEnd,
+            follows: state.stretch == nil
+        ) {
+            HStack(spacing: Space.related) {
+                if state.isPrivate {
+                    IconView(.lock, size: .size13)
+                        .foregroundStyle(Palette.ink3)
+                        .accessibilityElement()
+                        .accessibilityLabel(Text(verbatim: ShellWords.privateChat.text))
+                }
+                ChatTitle(name: state.title)
+            }
         } note: {
             if let note = state.note {
                 Text(verbatim: note.text)
@@ -182,8 +201,9 @@ struct ChatView: View {
                 }
                 .id(state.rows.first?.id)
             }
-            ForEach(state.rows) { row in
+            ForEach(Array(zip(state.rows, [nil] + state.rows)), id: \.0.id) { row, above in
                 ChatRowView(row: row, session: state.session, chat: chat, context: context)
+                    .padding(.top, row.tie(to: above).closer)
                     .onScreenWhenSent(row, in: sentOnScreen)
                     .environment(\.foundWord, row.id == state.stretch?.found ? word : nil)
             }
@@ -373,5 +393,18 @@ private struct ChatComposerView<Plugged: View>: View {
     private func send() {
         Task { await chat.send() }
         afterSend()
+    }
+}
+
+extension RowTie {
+    /// How much closer than two rows of a chat page the row stands to the
+    /// one above it: 12 points within an answer, and 4 where the line under
+    /// the steps reads as the next of them.
+    fileprivate var closer: CGFloat {
+        switch self {
+        case .apart: 0
+        case .sameAnswer: Space.blocks - Space.cards
+        case .nextStep: Space.inControl - Space.cards
+        }
     }
 }

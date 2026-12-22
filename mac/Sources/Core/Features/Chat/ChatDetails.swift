@@ -1,7 +1,8 @@
-// A run's details, as the chat's side panel shows them: how it came out when
-// there is something to say of it, what it changed by the action ledger, each of its steps,
-// and the facts of the run. Every count comes from the record, never from
-// the model's words.
+// A run's details, as the chat's side panel shows them: how long it took and
+// what it cost, what it changed by the action ledger, how it came out when
+// there is something to say of that, what it read, where its time and its
+// tokens went, and which model it used. Every count comes from the record,
+// never from the model's words.
 
 import Foundation
 import LinkRecords
@@ -11,66 +12,78 @@ import Words
 public struct ChatDetails: Sendable, Equatable {
     /// The run.
     public let run: RunId
-    /// How it came out, or nil when there is nothing to say.
-    public let result: RunResult?
+    /// Its duration, its cost and its cache hit rate, those that are known.
+    public let figures: [RunFigure]
     /// What it changed, when it changed anything.
     public let changes: ChatChangesPart?
     /// Whether "Undo" is offered: the ledger holds a change that can still
     /// be put back.
     public let canUndo: Bool
-    /// Its steps.
-    public let steps: ChatStepsPart
-    /// The run's facts, in the panel's order.
-    public let facts: [ChatFact]
+    /// How it came out, or nil when there is nothing to say.
+    public let result: RunResult?
+    /// The files and pages it read, when it read any.
+    public let sources: ChatSources?
+    /// Where its time went.
+    public let timeline: RunTimeline?
+    /// Its tokens, once it called a model.
+    public let tokens: RunTokens?
+    /// The models it used, in order of first use.
+    public let models: [RunModel]
+    /// Phoenix's port, or nil when this run's trace has no page to open.
+    public let tracePort: Int?
+}
+
+/// One figure at the top of the panel.
+public struct RunFigure: Sendable, Equatable {
+    /// "39 s".
+    public let value: AppWords
+    /// "Duration".
+    public let name: AppWords
 }
 
 /// What a run changed, as the panel names it.
 public enum ChatChangesPart: Sendable, Equatable {
     /// The ledger is being read.
     case reading
-    /// The first changes' targets, how many more there are, and what an
-    /// undo put back: "Undone", "1 of 3 undone", or nil when nothing.
-    case shown(first: [MarkedText], more: Int, undone: AppWords?)
+    /// The first changes, how many more there are, and what an undo put
+    /// back: "Undone", "1 of 3 undone", or nil when nothing.
+    case shown(first: [ChatChangeLine], more: Int, undone: AppWords?)
     /// The ledger could not be read.
     case failed(ReadFailure)
 }
 
-/// A run's steps, as the panel lists them.
-public enum ChatStepsPart: Sendable, Equatable {
-    /// One row for each model call, oldest first.
-    case listed([ChatStepRow])
-    /// The run's items are older than the chat has read: only its counts.
-    case counted(AppWords)
+/// One change of a run: what was done, and to what.
+public struct ChatChangeLine: Sendable, Equatable {
+    /// The words, as the chat's list of steps has them.
+    public let line: StepLine
+    /// The kind of work, for its icon.
+    public let kind: StepKind
+    /// The step that made it.
+    public let step: ItemId
 }
 
-/// One model call of a run.
-public struct ChatStepRow: Sendable, Equatable {
-    /// Its model call's number in the run, from 1, as the step panel's
-    /// title counts it.
-    public let number: Int
-    /// What it did.
-    public let what: StepName
-    /// What came of it, in the size column: "12 found".
-    public let size: AppWords?
-    /// The step its row opens: the first call it made. Nil for the reply,
-    /// which has no saved call to open.
-    public let opens: ItemId?
+/// What a run read.
+public struct ChatSources: Sendable, Equatable {
+    /// The first files and pages, each once.
+    public let first: [ChatSource]
+    /// How many more there are.
+    public let more: Int
 }
 
-/// One fact of a run: its name and its value.
-public struct ChatFact: Sendable, Equatable {
-    /// Its name: "Model".
-    public let name: AppWords
-    /// Its value, in parts drawn one after the other with a comma between.
-    public let value: [ChatFactValue]
+/// One file or page a run read.
+public struct ChatSource: Sendable, Equatable {
+    /// Its path or its address.
+    public let name: MarkedText
+    /// Whether it is a file or a page.
+    public let kind: StepKind
 }
 
-/// A part of a fact's value.
-public enum ChatFactValue: Sendable, Equatable {
-    /// The app's words.
-    case words(AppWords)
-    /// A record's text: a model's name, a version.
-    case record(RecordText)
+/// A model a run used.
+public struct RunModel: Sendable, Equatable {
+    /// Its name, as the settings show it.
+    public let name: RecordText
+    /// Whether it runs on this Mac.
+    public let onThisMac: Bool
 }
 
 /// What the panel needs besides the run.
@@ -80,12 +93,16 @@ struct ChatDetailsInput {
     /// What the read of the action ledger gave. Nil when the service does
     /// not offer it, and the panel names no change.
     let ledger: ReadState<RunChangesReturns>?
-    /// The models the base read holds, to tell the one on this Mac.
-    let models: [Model]
+    /// The models in the settings, or nil until they are read.
+    let models: [Model]?
+    /// Phoenix's port in the settings, or nil when the service sends no
+    /// traces or cannot say where one is.
+    let tracePort: Int?
 }
 
-/// The panel's first changes, before "and 6 more".
-let chatChangesNamed = 3
+/// How many changes, and how many sources, the panel names before "and 6
+/// more".
+private let linesNamed = 3
 
 /// A run's details.
 func chatDetails(_ run: Run, input: ChatDetailsInput) -> ChatDetails {
@@ -93,132 +110,105 @@ func chatDetails(_ run: Run, input: ChatDetailsInput) -> ChatDetails {
         guard case .step(let step) = item, step.run == run.id else { return nil }
         return step
     }
+    // A notice in the reply's place, such as no model answering, was
+    // written by Lamplighter, not by the model.
+    let replies = input.items.compactMap { item -> Time? in
+        guard case .reply(let reply) = item, reply.run == run.id, reply.replyKind != .notice
+        else { return nil }
+        return reply.at
+    }
+    let models = input.models.map { usedModels(run.totals?.models ?? [], listed: $0) } ?? []
     return ChatDetails(
-        run: run.id, result: runResult(run),
-        changes: run.changes > 0 ? input.ledger.map(changesPart) : nil,
-        canUndo: runOffersUndo(run),
-        steps: stepsPart(run, steps: steps, items: input.items),
-        facts: runFacts(run, steps: steps, models: input.models))
+        run: run.id, figures: figures(run, models: input.models),
+        changes: run.changes > 0
+            ? input.ledger.map { changesPart($0, steps: steps) } : nil,
+        canUndo: runOffersUndo(run), result: runResult(run), sources: sources(steps),
+        timeline: runTimeline(run, steps: steps, repliedAt: replies.last),
+        tokens: runTokens(run.totals), models: models,
+        tracePort: input.tracePort)
 }
 
-private func changesPart(_ ledger: ReadState<RunChangesReturns>) -> ChatChangesPart {
+/// The figures at the top. A run on the model on this Mac alone has no cost
+/// to show.
+private func figures(_ run: Run, models: [Model]?) -> [RunFigure] {
+    var figures: [RunFigure] = []
+    if let ended = run.endedAt {
+        let seconds = ended.date.timeIntervalSince(run.startedAt.date)
+        figures.append(
+            RunFigure(value: ChatWords.shortTime(seconds: seconds), name: ChatWords.duration))
+    }
+    if let totals = run.totals, let models {
+        let paid = totals.models.filter { name in
+            !models.contains { $0.name == name && $0.onThisMac }
+        }
+        // A paid model with no price in the settings leaves the sum short.
+        let priced = paid.allSatisfy { name in models.contains { $0.name == name && $0.priced } }
+        if !paid.isEmpty {
+            figures.append(
+                RunFigure(
+                    value: moneyWords(totals.cost ?? totals.costAtLeast),
+                    name: totals.cost != nil || priced ? ChatWords.cost : ChatWords.costAtLeast))
+        }
+    }
+    if let split = runTokens(run.totals)?.cache {
+        figures.append(RunFigure(value: split.cachedPercent, name: ChatWords.cacheHitRate))
+    }
+    return figures
+}
+
+/// The ledger's changes, each in the words of the step that made it, when
+/// that step is held here.
+private func changesPart(_ ledger: ReadState<RunChangesReturns>, steps: [StepItem])
+    -> ChatChangesPart
+{
     switch ledger {
     case .notAsked, .loading: return .reading
     case .failed(let failure): return .failed(failure)
     case .loaded(let answer):
-        let first = answer.changes.prefix(chatChangesNamed).map(\.target)
+        let first = answer.changes.prefix(linesNamed).map { change in
+            changeLine(change, step: steps.first { $0.id == change.step })
+        }
         let undone = answer.changes.filter { $0.state == .undone }.count
         return .shown(
-            first: Array(first), more: answer.changes.count - first.count,
+            first: first, more: answer.changes.count - first.count,
             undone: undone > 0 ? ChatWords.undone(undone, of: answer.changes.count) : nil)
     }
 }
 
-/// One row per model call, and the reply last. A run whose items the chat
-/// has not read is counted instead, from its totals.
-private func stepsPart(_ run: Run, steps: [StepItem], items: [Item]) -> ChatStepsPart {
-    // A notice in the reply's place, such as no model answering, was
-    // written by Lamplighter, not by a model call.
-    let replied = items.contains { item in
-        guard case .reply(let reply) = item else { return false }
-        return reply.run == run.id && reply.replyKind != .notice
+private func changeLine(_ change: ActionRow, step: StepItem?) -> ChatChangeLine {
+    let kind = StepWords.kind(label: step?.label ?? "")
+    guard let step else {
+        let name = StepWords.done(label: "", tool: change.tool)
+        return ChatChangeLine(
+            line: StepLine(
+                lead: name, target: change.command ?? touched(change.target, by: change.tool)),
+            kind: kind,
+            step: change.step)
     }
-    guard !steps.isEmpty || replied else {
-        let totals = run.totals
-        return .counted(
-            ChatWords.stepsCounted(steps: totals?.steps ?? 0, calls: totals?.toolCalls ?? 0))
-    }
-    var rows = modelCalls(of: steps).map { call in
-        let first = call.calls[0]
-        let one = call.calls.count == 1
-        return ChatStepRow(
-            number: call.number, what: stepName(call.calls),
-            size: one ? StepWords.found(label: first.label, size: first.size) : nil,
-            opens: first.id)
-    }
-    if replied {
-        // The reply is the run's last model call.
-        let last = rows.last?.number ?? 0
-        rows.append(
-            ChatStepRow(
-                number: max(run.totals?.steps ?? 0, last + 1),
-                what: .words(ChatWords.wroteTheReply), size: nil, opens: nil))
-    }
-    return .listed(rows)
+    return ChatChangeLine(line: oneLine(step, ending: nil), kind: kind, step: change.step)
 }
 
-/// What one model call's tool calls did, by their record: a call that the
-/// mode refused, or that failed, is never named as done.
-private func stepName(_ calls: [StepItem]) -> StepName {
-    let first = calls[0]
-    let labels = Set(calls.map(\.label))
-    let refused = calls.filter { $0.state == .refused }.count
-    let failed = calls.filter { $0.state == .failed }.count
-    if refused == calls.count {
-        return .words(StepWords.refused(refused, labels: labels))
+/// The files and pages the run read, each once, in the order it first read
+/// them. A step that failed read nothing.
+private func sources(_ steps: [StepItem]) -> ChatSources? {
+    var found: [ChatSource] = []
+    for step in steps where step.state == .done {
+        guard ["read_file", "read_web_page"].contains(step.label), let name = step.target,
+            !found.contains(where: { $0.name == name })
+        else { continue }
+        found.append(ChatSource(name: name, kind: StepWords.kind(label: step.label)))
     }
-    if failed > 0 {
-        return .words(StepWords.failed(failed, of: calls.count, labels: labels))
-    }
-    return StepWords.done(label: first.label, tool: first.tool, calls: calls.count)
+    guard !found.isEmpty else { return nil }
+    let first = Array(found.prefix(linesNamed))
+    return ChatSources(first: first, more: found.count - first.count)
 }
 
-/// The run's facts: model, mode, how long, cost, what left this Mac, and
-/// the version of the code that ran.
-private func runFacts(_ run: Run, steps: [StepItem], models: [Model]) -> [ChatFact] {
-    var facts: [ChatFact] = []
-    let used = run.totals?.models ?? []
-    let onThisMac = Set(models.filter(\.onThisMac).map(\.name))
-    if !used.isEmpty {
-        facts.append(
-            ChatFact(
-                name: ChatWords.model,
-                value: used.map {
-                    onThisMac.contains($0) ? .words(ChatWords.onThisMac) : .record(RecordText($0))
-                }))
+/// The models by the names the settings show. One that is no longer in the
+/// settings keeps the name the run saved, and is not said to be on this Mac.
+private func usedModels(_ used: [String], listed: [Model]) -> [RunModel] {
+    used.map { name in
+        let model = listed.first { $0.name == name }
+        return RunModel(
+            name: RecordText(model?.label ?? name), onThisMac: model?.onThisMac ?? false)
     }
-    facts.append(ChatFact(name: ChatWords.mode, value: [modeValue(run.mode)]))
-    if let ended = run.endedAt, let totals = run.totals {
-        let seconds = ended.date.timeIntervalSince(run.startedAt.date)
-        facts.append(
-            ChatFact(
-                name: ChatWords.took,
-                value: [.words(ChatWords.took(seconds: seconds, steps: totals.steps))]))
-    }
-    if let totals = run.totals {
-        facts.append(ChatFact(name: ChatWords.cost, value: [.words(costWords(totals))]))
-    }
-    let paid = used.contains { !onThisMac.contains($0) }
-    facts.append(
-        ChatFact(name: ChatWords.leftThisMac, value: leftThisMac(paid: paid, steps: steps)))
-    let version = String(run.codeRevision.prefix(12))
-    facts.append(
-        ChatFact(name: ChatWords.version, value: [.record(RecordText(version, look: .mono))]))
-    return facts
-}
-
-private func modeValue(_ mode: PermissionMode) -> ChatFactValue {
-    switch SharedWords.permissionMode.shown(mode) {
-    case .words(let words): .words(words)
-    case .notKnown(let text): .record(text)
-    }
-}
-
-/// A cost with no price is never $0.00: on the model on this Mac alone it
-/// is nothing, and beside a priced model it is at least the priced calls.
-private func costWords(_ totals: RunTotals) -> AppWords {
-    if let cost = totals.cost { return moneyWords(cost) }
-    return totals.costAtLeast > 0 ? ChatWords.atLeast(totals.costAtLeast) : ChatWords.noPriceHere
-}
-
-/// What left this Mac, from the record: calls to a paid model, and steps
-/// that send something off it. A call that failed, or that may or may not
-/// have run, may still have sent, so only one that never ran is left out.
-private func leftThisMac(paid: Bool, steps: [StepItem]) -> [ChatFactValue] {
-    let neverRan: Set<StepState> = [.refused, .skipped, .asking]
-    let outward = steps.filter { $0.outward && !neverRan.contains($0.state) }.count
-    var left: [ChatFactValue] = []
-    if paid { left.append(.words(ChatWords.paidModelCalls)) }
-    if outward > 0 { left.append(.words(ChatWords.outwardSteps(outward))) }
-    return left.isEmpty ? [.words(ChatWords.nothing)] : left
 }

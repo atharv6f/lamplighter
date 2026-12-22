@@ -45,6 +45,7 @@ from lamplighter.core.saved_facts import (
     tool_error,
 )
 from lamplighter.core.screen_report import ScreenDay
+from lamplighter.core.usage_words import cache_hit_rate, exact_dollars
 from lamplighter.core.vetted_name import reply_tool_calls, vetted_tool_name
 from lamplighter.ports import RUN_END, RUN_STARTED, Event, JsonObject, from_stored
 
@@ -60,7 +61,6 @@ _UNKNOWN_MODEL = "unknown"
 _STILL_OPEN = "still open"
 # How a question ended, in the order the report shows them.
 _ENDINGS = ("yes", "no", "no answer", "set aside", _STILL_OPEN)
-_MICROS_PER_DOLLAR = 1_000_000
 
 type _RunKey = tuple[str, str]
 
@@ -617,17 +617,14 @@ def _section(title: str, rows: list[str]) -> list[str]:
 
 
 def _rate(sums: _Sums) -> str:
-    """Give the share of input tokens read from the cache, or none with no input."""
-    if not sums.input:
-        return "none"
-    return f"{100 * sums.read / sums.input:.1f}%"
+    return cache_hit_rate(sums.read, sums.input)
 
 
 def _cost(sums: _Sums) -> str:
     """Give the saved costs in dollars, never counting a call with no price as 0."""
     if sums.calls and sums.unpriced == sums.calls:
         return "no price"
-    dollars = f"${sums.cost // _MICROS_PER_DOLLAR}.{sums.cost % _MICROS_PER_DOLLAR:06d}"
+    dollars = exact_dollars(sums.cost)
     if not sums.unpriced:
         return dollars
     return f"{dollars} ({_counted(sums.unpriced, 'call')} with no price)"

@@ -15,6 +15,12 @@ from lamplighter.core.audit_sample import (
     week_left,
 )
 from lamplighter.core.by_hand import by_hand_row
+from lamplighter.core.call_spans import (
+    NO_SUCH_CALL,
+    NoSuchCall,
+    model_call_span,
+    tool_call_span,
+)
 from lamplighter.core.chat_session import Wake, drive
 from lamplighter.core.check_drafter import (
     DraftedCase,
@@ -265,7 +271,7 @@ from lamplighter.core.run_configs import (
 )
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
-from lamplighter.core.run_spans import SPAN_LAYOUT
+from lamplighter.core.run_spans import SPAN_LAYOUT, spans_of_run
 from lamplighter.core.run_spec import CLAIMS_REF, RunSettings, RunSpec, WakePages
 from lamplighter.core.run_summary import RunSummary, run_summary
 from lamplighter.core.run_tools import run_tools
@@ -686,6 +692,11 @@ __all__ = [
     "UPCASTERS",
     "SESSION_STARTED",
     "SPAN_LAYOUT",
+    "NO_SUCH_CALL",
+    "NoSuchCall",
+    "model_call_span",
+    "spans_of_run",
+    "tool_call_span",
     "TOOL_INTENT",
     "COMPACTION",
     "MODEL_RESPONSE",

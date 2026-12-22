@@ -420,8 +420,12 @@ public struct Status: Codable, Sendable, Equatable {
     /// Whether "Keep all work on this Mac" is on. New to build.
     public let keepHere: Bool
 
+    /// Where the service writes its log, with `~` for your home folder. Null from a service older
+    /// than this field.
+    public let log: String?
+
     /// Makes the record from its fields.
-    public init(state: ServiceState, now: Time, upSince: Time, safeMode: SafeModeFacts? = nil, working: [Working], asking: [Asking], today: DayUse, phone: PhoneFacts, heartbeat: HeartbeatFacts, programs: [Program], nextJobs: [NextJob], jobsProblem: MarkedText? = nil, unusedCopies: Int? = nil, resultsWaiting: Int, keepHere: Bool) {
+    public init(state: ServiceState, now: Time, upSince: Time, safeMode: SafeModeFacts? = nil, working: [Working], asking: [Asking], today: DayUse, phone: PhoneFacts, heartbeat: HeartbeatFacts, programs: [Program], nextJobs: [NextJob], jobsProblem: MarkedText? = nil, unusedCopies: Int? = nil, resultsWaiting: Int, keepHere: Bool, log: String? = nil) {
         self.state = state
         self.now = now
         self.upSince = upSince
@@ -437,6 +441,7 @@ public struct Status: Codable, Sendable, Equatable {
         self.unusedCopies = unusedCopies
         self.resultsWaiting = resultsWaiting
         self.keepHere = keepHere
+        self.log = log
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -455,6 +460,7 @@ public struct Status: Codable, Sendable, Equatable {
         case unusedCopies = "unused_copies"
         case resultsWaiting = "results_waiting"
         case keepHere = "keep_here"
+        case log
     }
 }
 
@@ -1546,6 +1552,14 @@ public struct RunTotals: Codable, Sendable, Equatable {
     /// Tokens sent, cached or not.
     public let tokensIn: Int
 
+    /// Of those, read from the model's cache of an earlier call. Null from a service that does not
+    /// say.
+    public let tokensCached: Int?
+
+    /// Of the tokens sent, stored in the model's cache for a later call. Null from a service that
+    /// does not say.
+    public let tokensCacheWritten: Int?
+
     /// Tokens received.
     public let tokensOut: Int
 
@@ -1554,6 +1568,10 @@ public struct RunTotals: Codable, Sendable, Equatable {
 
     /// The sum of the priced calls.
     public let costAtLeast: Money
+
+    /// What it would have cost with no cache, less what it cost. Below zero when it stored more
+    /// than it reused. Null with no price, or when the run cost nothing.
+    public let cacheSaved: Money?
 
     /// The models it called, in order of first use.
     public let models: [String]
@@ -1568,13 +1586,16 @@ public struct RunTotals: Codable, Sendable, Equatable {
     public let skills: [SkillName]
 
     /// Makes the record from its fields.
-    public init(steps: Int, toolCalls: Int, tokensIn: Int, tokensOut: Int, cost: Money? = nil, costAtLeast: Money, models: [String], movedUp: Bool, tookOver: String? = nil, skills: [SkillName]) {
+    public init(steps: Int, toolCalls: Int, tokensIn: Int, tokensCached: Int? = nil, tokensCacheWritten: Int? = nil, tokensOut: Int, cost: Money? = nil, costAtLeast: Money, cacheSaved: Money? = nil, models: [String], movedUp: Bool, tookOver: String? = nil, skills: [SkillName]) {
         self.steps = steps
         self.toolCalls = toolCalls
         self.tokensIn = tokensIn
+        self.tokensCached = tokensCached
+        self.tokensCacheWritten = tokensCacheWritten
         self.tokensOut = tokensOut
         self.cost = cost
         self.costAtLeast = costAtLeast
+        self.cacheSaved = cacheSaved
         self.models = models
         self.movedUp = movedUp
         self.tookOver = tookOver
@@ -1585,9 +1606,12 @@ public struct RunTotals: Codable, Sendable, Equatable {
         case steps
         case toolCalls = "tool_calls"
         case tokensIn = "tokens_in"
+        case tokensCached = "tokens_cached"
+        case tokensCacheWritten = "tokens_cache_written"
         case tokensOut = "tokens_out"
         case cost
         case costAtLeast = "cost_at_least"
+        case cacheSaved = "cache_saved"
         case models
         case movedUp = "moved_up"
         case tookOver = "took_over"
@@ -2050,6 +2074,10 @@ public struct StepItem: Codable, Sendable, Equatable {
     /// What it touched.
     public let target: MarkedText?
 
+    /// What the call asked for, when `target` does not say it: a command, or the words searched
+    /// for. Its first 200 characters, as the model wrote them. Null when nothing more can be said.
+    public let askedFor: MarkedText?
+
     /// The size of its result: matches found, lines read, bytes written.
     public let size: Int?
 
@@ -2081,7 +2109,7 @@ public struct StepItem: Codable, Sendable, Equatable {
     public let helper: SessionId?
 
     /// Makes the record from its fields.
-    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil) {
+    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, askedFor: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil) {
         self.id = id
         self.run = run
         self.at = at
@@ -2090,6 +2118,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.tool = tool
         self.label = label
         self.target = target
+        self.askedFor = askedFor
         self.size = size
         self.actionClass = actionClass
         self.outward = outward
@@ -2112,6 +2141,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         case tool
         case label
         case target
+        case askedFor = "asked_for"
         case size
         case actionClass = "action_class"
         case outward
@@ -2135,6 +2165,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.tool = try container.decode(String.self, forKey: .tool)
         self.label = try container.decode(String.self, forKey: .label)
         self.target = try container.decodeIfPresent(MarkedText.self, forKey: .target)
+        self.askedFor = try container.decodeIfPresent(MarkedText.self, forKey: .askedFor)
         self.size = try container.decodeIfPresent(Int.self, forKey: .size)
         self.actionClass = try container.decode(ActionClass.self, forKey: .actionClass)
         self.outward = try container.decode(Bool.self, forKey: .outward)
@@ -2159,6 +2190,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         try container.encode(tool, forKey: .tool)
         try container.encode(label, forKey: .label)
         try container.encodeIfPresent(target, forKey: .target)
+        try container.encodeIfPresent(askedFor, forKey: .askedFor)
         try container.encodeIfPresent(size, forKey: .size)
         try container.encode(actionClass, forKey: .actionClass)
         try container.encode(outward, forKey: .outward)

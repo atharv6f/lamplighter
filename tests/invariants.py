@@ -17,6 +17,7 @@ from lamplighter.core import MAX_REPAIRS
 from lamplighter.core.from_step import from_step_of
 from lamplighter.core.harness_texts import SUMMARIZER_SYSTEM
 from lamplighter.core.memory_tools import FORGET, REMEMBER
+from lamplighter.core.mode_in_force import mode_in_force, strictest
 from lamplighter.core.undo_plan import MAY_HAVE_RUN, UNDO_TOOL
 from lamplighter.ports import (
     CLAIMS_CHECK_HASH,
@@ -38,7 +39,7 @@ from lamplighter.ports import (
     to_plain,
 )
 from lamplighter.ports.job_ledger import END_STATES
-from lamplighter.ports.owner_records import Place
+from lamplighter.ports.owner_records import PermissionMode, Place
 from tests.job_oracle import due_times
 from tests.kill_kit import calls_wrong, changes_wrong, runs_wrong
 
@@ -631,11 +632,22 @@ def _re_run_sessions(saved: Saved) -> set[str]:
     }
 
 
+# The web reads that Auto lets run with no yes once a chat is tainted, as
+# the owner chose. Written out here, not taken from the policy, so that a
+# policy that spares one more tool is still caught.
+_AUTO_WEB_READS = ("web_fetch", "web_search", "read_pages", "research_web")
+# The helpers started to read the web, whose own reads are spared in any mode.
+_WEB_READER_KINDS = ("read_pages", "research_web")
+
+
 def outward_asked(saved: Saved) -> list[str]:
     """No call whose sending others can see runs, once tainted, without a yes.
 
     An intent saved before `seen_by_others` existed is read as its `outward`.
-    A read in a page reader's child is spared: the reader's relief.
+    A read in a page reader's or a researcher's child is spared: the
+    reader's relief. So is a
+    web read under Auto, the strictest mode of the session and its parents
+    when the intent was saved.
     """
     wrong: list[str] = []
     for session_id, events in sorted(saved.events.items()):
@@ -655,6 +667,8 @@ def outward_asked(saved: Saved) -> list[str]:
                 continue
             if reader and intent.payload.get("action_class") == "read":
                 continue
+            if _auto_web_read(saved.events, session_id, intent):
+                continue
             if str(intent.payload.get("approval_id")) not in yes:
                 wrong.append(
                     f"{session_id}: {intent.payload['name']} at {intent.seq} had no yes"
@@ -662,10 +676,46 @@ def outward_asked(saved: Saved) -> list[str]:
     return wrong
 
 
+def _auto_web_read(
+    every_log: Mapping[str, Sequence[Event]], session_id: str, intent: Event
+) -> bool:
+    if intent.payload.get("name") not in _AUTO_WEB_READS:
+        return False
+    if intent.payload.get("action_class") != "read":
+        return False
+    return _mode_at(every_log, session_id, intent.pos) == "auto"
+
+
+def _mode_at(
+    every_log: Mapping[str, Sequence[Event]], session_id: str, pos: int
+) -> PermissionMode:
+    # The mode is read as the policy reads it, from the changes saved before
+    # the intent. A mode tightened between the decision and the intent's
+    # save would make this flag a read the policy rightly let through; that
+    # gap is one write wide, and a false flag is the safe side to err on.
+    modes: list[PermissionMode] = []
+    current: str | None = session_id
+    while current is not None:
+        own = every_log.get(current, ())
+        side = [e for e in every_log.get(side_log_id(current), ()) if e.pos < pos]
+        modes.append(mode_in_force(current, own, side))
+        current = _parent_of(own)
+    return strictest(modes)
+
+
+def _parent_of(events: Sequence[Event]) -> str | None:
+    # A helper's first event names its parent's session; a chat names none.
+    parent = events[0].payload.get("parent") if events else None
+    if not isinstance(parent, dict):
+        return None
+    session = parent.get("session_id")
+    return session if isinstance(session, str) else None
+
+
 def _reader_child(events: Sequence[Event]) -> bool:
     # A child's first event names its parent's call, with the kind.
     parent = events[0].payload.get("parent") if events else None
-    return isinstance(parent, dict) and parent.get("kind") == "read_pages"
+    return isinstance(parent, dict) and parent.get("kind") in _WEB_READER_KINDS
 
 
 def _child(events: Sequence[Event]) -> bool:

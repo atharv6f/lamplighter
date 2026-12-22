@@ -144,7 +144,7 @@ from lamplighter.adapters.openai_chat import (
     port_owner,
 )
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
-from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink
+from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink, PhoenixViewer
 from lamplighter.adapters.pillow_images import CHILD, PillowImagePreparer
 from lamplighter.adapters.redacting import (
     RedactingActStore,
@@ -154,6 +154,7 @@ from lamplighter.adapters.redacting import (
     RedactingInbox,
     RedactingMemoryStore,
     RedactingOperationStore,
+    RedactingTraceSink,
     Redaction,
     ScrubbingFormatter,
     scrubbing_excepthook,
@@ -436,7 +437,7 @@ from lamplighter.app.service_commands import (
     uninstall,
     update,
 )
-from lamplighter.app.service_log import log_folder, log_to_file
+from lamplighter.app.service_log import log_folder, log_shown, log_to_file
 from lamplighter.app.setup_write import SetupParts, write_setup
 from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.shut_ports import listening_now, shut_ports
@@ -841,24 +842,31 @@ def build_screen(settings: ScreenSettings, clock: Clock) -> MlxScreen | None:
     return MlxScreen(spec, port_owner, clock)
 
 
-def trace_sink(config: Config, clock: Clock) -> PhoenixSink:
+def trace_sink(config: Config, clock: Clock, redaction: Redaction) -> TraceSink:
     """Build the sink for the trace store the settings name, on your port.
 
     The port is read from your owner file now, once: a command's sink
     lives no longer than the command.
     """
-    return trace_sinks(config, clock)(your_trace_url(config))
+    return trace_sinks(config, clock, redaction)(your_trace_url(config))
 
 
-def trace_sinks(config: Config, clock: Clock) -> Callable[[str], PhoenixSink]:
+def trace_sinks(
+    config: Config, clock: Clock, redaction: Redaction
+) -> Callable[[str], TraceSink]:
     """Give what builds the sink for a trace store's address, all on one client.
+
+    Spans hold the text of your chats, so each is scrubbed with `redaction`
+    just before it is sent.
 
     The client takes no proxy from the environment, so spans for an
     address on this Mac can never be routed through another machine.
     """
     http = httpx.AsyncClient(trust_env=False, follow_redirects=False)
     project = config.traces.project
-    return lambda address: PhoenixSink(address, project, http, clock)
+    return lambda address: RedactingTraceSink(
+        PhoenixSink(address, project, http, clock), redaction
+    )
 
 
 def trace_cursor(config: Config) -> FileTraceCursor:
@@ -935,7 +943,7 @@ def _without_store(args: argparse.Namespace, config: Config) -> int | None:
         return _trace_viewer(config)
     # Refused before the cursor is touched, so none is ever kept for an
     # address off this Mac.
-    if trace_sink(config, SystemClock()).leaves_this_mac:
+    if local_address(your_trace_url(config)) is None:
         print(OFF_THIS_MAC, file=sys.stderr)
         return 1
     if args.action == "reset":
@@ -1466,7 +1474,7 @@ def _chat(
         lambda each, blobs: connectors.joined(
             each, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
-        trace_sink(config, clock),
+        trace_sink(config, clock, redaction),
         trace_cursor(config),
         sys.stdin.fileno(),
         sys.stdout,
@@ -2064,6 +2072,13 @@ def _phoenix(config: Config) -> Callable[[str], PhoenixHealth] | None:
     return lambda address: PhoenixHealth(address, http)
 
 
+def _phoenix_viewer(config: Config) -> Callable[[str], PhoenixViewer] | None:
+    if local_address(config.traces.phoenix_url) is None:
+        return None
+    http = httpx.AsyncClient(trust_env=False, follow_redirects=False)
+    return lambda address: PhoenixViewer(address, http)
+
+
 def _read(secrets: SecretStore, name: str) -> Secret | None:
     # A secret the service can run without: a missing one turns its part off.
     found = secrets.get(name)
@@ -2162,7 +2177,8 @@ def service_parts(
         socket=socket,
         ping=_ping(held.ping_url),
         phoenix=_phoenix(config),
-        sink=trace_sinks(config, clock),
+        trace_viewer=_phoenix_viewer(config),
+        sink=trace_sinks(config, clock, redaction),
         restart_viewer=viewer_restart(config),
         cursor=trace_cursor(config),
         code_revision=revision,
@@ -4150,6 +4166,7 @@ async def _read_until_closed(
         code_revision=revision,
         other_version=other_version(config.service.instance),
         trace_setting=config.traces.phoenix_url,
+        log=log_shown(config.service.instance),
         versions=functools.partial(versions_shown, settings, rollout),
     )
     book = _bench_book()
@@ -4165,8 +4182,8 @@ async def _read_until_closed(
     # tools when asked. A sign-in it reads is never logged.
     connectors = connector_sources(config, keychain, lambda secret: None)
     # It finds a run's trace as the service does: how far spans were sent,
-    # and whether the viewer answers.
-    traces = TraceParts(trace_cursor(config), _phoenix(config))
+    # and whether the viewer holds the trace.
+    traces = TraceParts(trace_cursor(config), _phoenix_viewer(config))
     agents = _launch_agents(config)
     # It lists the connection points as the service does.
     place = _self_test_place()
@@ -4359,9 +4376,14 @@ async def _store_command(
 ) -> int:
     clock = SystemClock()
     log = SqliteEventLog(connection, UPCASTERS, config.store.max_record_bytes)
+    blobs = _kept_blobs(config.store, clock)
     if args.command == "traces":
-        sink, cursor = trace_sink(config, clock), trace_cursor(config)
-        return await export_spans(log, sink, cursor, clock, sys.stdout, sys.stderr)
+        # An event saved before a secret was known still holds it.
+        redaction = _guarded_all(keychain_of(config) if secrets is None else secrets)
+        sink, cursor = trace_sink(config, clock, redaction), trace_cursor(config)
+        return await export_spans(
+            log, blobs, sink, cursor, clock, sys.stdout, sys.stderr
+        )
     if args.command == "report":
         day = args.day or clock.now().date().isoformat()
         states = await _connector_states(config, secrets)
@@ -4372,7 +4394,6 @@ async def _store_command(
         folder, limits = Path(config.store.dir), run_limits(config)
         now = clock.now()
         return await jobs_list(folder, limits, ledger, now, sys.stdout, sys.stderr)
-    blobs = _kept_blobs(config.store, clock)
     match args.action:
         case "sessions":
             return await _sessions(config, connection)

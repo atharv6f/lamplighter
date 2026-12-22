@@ -83,7 +83,7 @@ public func unseenCount(in text: MarkedText) -> Int {
 /// line's end taken out of them. A line's end is a line feed, with the
 /// carriage return before it when there is one. Any other carriage return
 /// is still spelled out, since a lone one can hide what comes before it.
-private func spelledRanges(of text: MarkedText, scalars: [Unicode.Scalar]) -> [Unseen] {
+func spelledRanges(of text: MarkedText, scalars: [Unicode.Scalar]) -> [Unseen] {
     func endsALine(_ place: Int) -> Bool {
         scalars[place] == "\n"
             || (scalars[place] == "\r" && place + 1 < scalars.count && scalars[place + 1] == "\n")

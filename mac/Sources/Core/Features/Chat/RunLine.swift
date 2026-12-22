@@ -1,8 +1,8 @@
 // The quiet line under a run that ended: how it came out when there is
 // something to say of it, what it changed by the action ledger's count and
-// never by the model's words, and what can be opened. Then what follows the
-// line: what the check saw when a change failed or may not have happened,
-// and, under a private run that wrote files, that other chats can read them.
+// never by the model's words, and what can be opened, with the reason under
+// it when the owner should look. After the line of a private run that wrote
+// files comes that other chats can read them.
 
 import LinkRecords
 import Words
@@ -14,9 +14,9 @@ public struct RunLine: Sendable, Equatable {
     /// How it came out, or nil when there is nothing to say, as under a
     /// plain answer.
     public let result: RunResult?
-    /// What it changed, or tried to, by the record. Nil when it changed
+    /// What it changed, or tried to, by the record. Empty when it changed
     /// nothing.
-    public let changed: AppWords?
+    public let changed: [WorkPart]
     /// How much of that an undo put back, or nil when none of it.
     public let undone: AppWords?
     /// The model that answered when the first one asked could not, by its
@@ -30,6 +30,16 @@ public struct RunLine: Sendable, Equatable {
     /// The run's last reply, which "Copy" on the line copies, or nil when
     /// the run gave none.
     public let reply: ReplyRow?
+
+    /// Why the result reads as it does, said under the line only when
+    /// something failed or needs a look. A good result needs no reason here,
+    /// and its details hold it.
+    public var note: ResultReason? {
+        switch result?.look {
+        case .fail?, .doubt?: result?.reason
+        default: nil
+        }
+    }
 }
 
 /// What follows the last item of a run.
@@ -40,15 +50,15 @@ func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
         return step
     }
     guard run.state == .ended else {
-        var atWork = stepsAtWork(steps)
         let replied = input.items.contains { item in
             guard case .reply(let reply) = item else { return false }
             return reply.run == run.id
         }
-        atWork.working = workingNow(
+        let working = workingNow(
             run, session: input.session, steps: steps, replied: replied, writing: input.writing)
-        return rows + [.stepsAtWork(run.id, atWork)]
+        return working.map { rows + [.working($0)] } ?? rows
     }
+    var saysItStopped = run.reason == .cancelled
     let ending = endingChoices(run, session: input.session, leftAlone: input.leftAlone)
     if let at = rows.lastIndex(where: { $0.isNotice(of: run.id, in: input.items) }) {
         if case .notice(var notice) = rows[at] {
@@ -58,22 +68,25 @@ func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
     } else if run.reason != .done, let detail = run.detail {
         rows.append(
             .notice(NoticeRow(id: "ended:" + run.id.rawValue, text: detail, ending: ending)))
+    } else if case .stopped = ending {
+        // The run kept the words it had written, so its reply stands where a
+        // notice would, and the choices need a line to stand under.
+        let words = MarkedText(
+            text: ChatWords.stopped.text, source: .harness, unseen: [], cut: false)
+        rows.append(
+            .notice(NoticeRow(id: "ended:" + run.id.rawValue, text: words, ending: ending)))
+    } else {
+        saysItStopped = false
     }
     // A stopped run's choices offer its undo already, and one undo is
     // enough under one run.
     let undoInEnding = if case .stopped(_, undo: .some) = ending { true } else { false }
-    let line = runLine(
-        run, steps: steps, undoInEnding: undoInEnding, reply: lastReply(of: run.id, in: rows))
-    rows.append(.runLine(line))
-    if let result = line.result, result.look == .fail || result.look == .doubt,
-        case .evidence(let evidence) = result.reason
-    {
-        rows.append(
-            .notice(NoticeRow(id: "evidence:" + run.id.rawValue, text: evidence, ending: nil)))
-    }
-    if run.private, run.changes > 0 {
-        rows.append(.privateWrote(run.id, ChatWords.privateWrote(run.changes)))
-    }
+    rows.append(
+        .runLine(
+            runLine(
+                run, result: saysItStopped ? nil : runResult(run), steps: steps,
+                undoInEnding: undoInEnding,
+                reply: lastReply(of: run.id, in: rows))))
     return rows
 }
 
@@ -104,15 +117,15 @@ private func lastReply(of run: RunId, in rows: [ChatRow]) -> ReplyRow? {
     return nil
 }
 
-/// The run's line: how it came out and what it changed, "Undo" unless the
-/// run's ending choices above it offer the undo, and the reply its "Copy"
-/// copies.
-private func runLine(_ run: Run, steps: [StepItem], undoInEnding: Bool, reply: ReplyRow?)
-    -> RunLine
-{
+/// The run's line: how it came out unless the notice above it says so, what
+/// it changed, "Undo" unless the run's ending choices above it offer the undo,
+/// and the reply its "Copy" copies.
+private func runLine(
+    _ run: Run, result: RunResult?, steps: [StepItem], undoInEnding: Bool, reply: ReplyRow?
+) -> RunLine {
     let undone = steps.filter { $0.actionClass != .read && $0.state == .undone }.count
     return RunLine(
-        run: run.id, result: runResult(run), changed: whatChanged(run, steps: steps),
+        run: run.id, result: result, changed: whatChanged(run, steps: steps),
         undone: undone > 0 ? ChatWords.undone(undone, of: run.changes) : nil,
         tookOver: run.totals?.tookOver,
         skills: run.totals?.skills ?? [], canUndo: runOffersUndo(run) && !undoInEnding,
@@ -128,14 +141,34 @@ public func runOffersUndo(_ run: Run) -> Bool {
 
 /// What the run changed, or how many of its changes failed or were refused.
 /// A run that changed nothing gets no words: that is what an answer is.
-private func whatChanged(_ run: Run, steps: [StepItem]) -> AppWords? {
+private func whatChanged(_ run: Run, steps: [StepItem]) -> [WorkPart] {
     let changing = steps.filter { $0.actionClass != .read }
     let labels = Set(changing.map(\.label))
     let failed = changing.filter { $0.state == .failed }.count
-    if failed > 0 { return StepWords.failed(failed, of: changing.count, labels: labels) }
-    if run.changes > 0 { return StepWords.changed(run.changes, labels: labels) }
+    if failed > 0 {
+        let words = StepWords.failed(failed, of: changing.count, labels: labels)
+        return [WorkPart(mark: .notDone, words: words)]
+    }
+    if run.changes > 0 {
+        return StepWords.changed(run.changes, kinds: kinds(changing.filter { didHappen($0.state) }))
+            .map { WorkPart(mark: .did($0.kind), words: $0.words) }
+    }
     let refused = changing.filter { $0.state == .refused }.count
-    return refused > 0 ? StepWords.refused(refused, labels: labels) : nil
+    guard refused > 0 else { return [] }
+    return [WorkPart(mark: .notDone, words: StepWords.refused(refused, labels: labels))]
+}
+
+/// The steps counted by label, in the order each label first came.
+private func kinds(_ steps: [StepItem]) -> [StepCount] {
+    var labels: [String] = []
+    for step in steps where !labels.contains(step.label) { labels.append(step.label) }
+    return labels.map { label in
+        let ofLabel = steps.filter { $0.label == label }
+        let targets = ofLabel.compactMap { touched($0.target, by: $0.tool)?.text }
+        return StepCount(
+            label: label, count: ofLabel.count,
+            things: targets.count == ofLabel.count ? Set(targets).count : nil)
+    }
 }
 
 extension ChatRow {
