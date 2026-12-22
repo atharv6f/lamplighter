@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from lamplighter.core.shell_words import command_matches, shell_words
-from lamplighter.core.sub_run_kinds import KINDS, READ_PAGES
+from lamplighter.core.sub_run_kinds import KINDS, READ_PAGES, RESEARCH
 from lamplighter.ports import Action, ActionClass, FrozenPath, JsonObject
 from lamplighter.ports.owner_records import PermissionMode
 
@@ -18,7 +18,6 @@ type DecisionValue = Verdict | Literal["skipped"]
 # The ids the policy itself gives. No rule of a table may take one.
 PROTECTED_PATH = "protected_path"
 FROZEN_PATH = "frozen_path"
-PRIVATE_OUTWARD = "private_outward"
 TAINTED_OUTWARD = "tainted_outward"
 STANDING_FLAGS = "standing_flags"
 TAINTED_STANDING = "tainted_standing"
@@ -49,7 +48,6 @@ _ASK_REASON = "this session's mode asks before each change"
 RESERVED_IDS = (
     PROTECTED_PATH,
     FROZEN_PATH,
-    PRIVATE_OUTWARD,
     TAINTED_OUTWARD,
     STANDING_FLAGS,
     TAINTED_STANDING,
@@ -66,12 +64,23 @@ RESERVED_IDS = (
     MODE_ASK,
 )
 _STRICTNESS: dict[Verdict, int] = {"allow": 0, "ask": 1, "deny": 2}
-# The calls that read a web page: a fetch of one address, and a page
-# reader's start. You chose to let them run without asking under the mode
-# `auto`, even after outside text. The cost: a page's planted words could
-# steer such a read to an address that carries what the session holds.
-# The modes `ask` and `read_only` still ask.
-PAGE_READS = ("web_fetch", KINDS[READ_PAGES].tool)
+# The calls that read the web: a fetch of one address, a search, and the
+# start of a page reader or a researcher. You chose to let them run without
+# asking under the mode `auto`, even after outside text. The cost: a page's
+# planted words could steer a fetch to an address that carries what the
+# session holds. A search carries less risk, since its query goes to the
+# search service and never to an address the page picks. The modes `ask` and
+# `read_only` still ask.
+WEB_READS = (
+    "web_fetch",
+    "web_search",
+    KINDS[READ_PAGES].tool,
+    KINDS[RESEARCH].tool,
+)
+# The sub-runs that are started to read the web. Every page one reads taints
+# it, and it holds nothing of yours but the brief you or the policy let out, so
+# asking before each next page would guard nothing.
+_WEB_READERS = (READ_PAGES, RESEARCH)
 # The file tools never need to change git's own files, and a line planted
 # there, such as a hook, runs on the next git command.
 _GIT_FOLDER = ".git"
@@ -113,7 +122,7 @@ class PolicyContext:
     """What the policy knows of the session and the machine, beside the action.
 
     `tainted` says the session has read text you did not type, and
-    `private` that nothing in it may leave this machine. `protected` are
+    `private` that only a model on this Mac may read it. `protected` are
     the absolute paths no change may touch, and `work_dir` the folder a
     relative target is joined to. `standing` says the call's tool sets up
     something that outlasts the session, such as a job or a skill.
@@ -149,8 +158,9 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     """Give the decision on one action. It reads nothing but its arguments.
 
     The fixed rules come first: a change to a protected path is refused,
-    and so is a file tool's change to a frozen one and an outward action
-    in a private session. In a shadow run a change or an outward action is
+    and so is a file tool's change to a frozen one. A private session keeps
+    every tool: private says which model may read it, and the marks of what
+    it sets up, and nothing else. In a shadow run a change or an outward action is
     skipped. A standing action whose marks are not the session's is
     refused. Then the table gives its answer, and the session's mode is
     applied to it: under `read_only` a change is refused, and under `ask` a
@@ -161,23 +171,17 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     A standing one the table allows or asks about always asks. No table can
     make either looser.
 
-    In a page reader, a read is spared `tainted_outward`: every page it
-    reads taints it, and its reads are the pages it was started to read.
-    Each of its changes the table allows asks as `reader_change` instead,
-    since a press or a typing on a site may act as you there. Under the
-    mode `auto`, a read of a web page, one of `PAGE_READS`, is spared
-    `tainted_outward` too. A private session still refuses it.
+    In a page reader or a researcher, a read is spared `tainted_outward`:
+    every page it reads taints it, and its reads are the pages it was
+    started to read. Each of a page reader's changes the table allows asks
+    as `reader_change` instead, since a press or a typing on a site may act
+    as you there. Under the mode `auto`, a read of the web, one of
+    `WEB_READS`, is spared `tainted_outward` too.
     """
     if action.action_class != "read" and _protected_target(action, context):
         return Decision("deny", PROTECTED_PATH, f"{action.target} is a protected path")
     if action.tool in _FILE_TOOLS and _frozen_target(action.target, context):
         return Decision("deny", FROZEN_PATH, _FROZEN_REASON)
-    if action.outward and context.private:
-        return Decision(
-            "deny",
-            PRIVATE_OUTWARD,
-            "this session is private, and nothing in it is sent off this Mac",
-        )
     if context.shadow and (action.action_class != "read" or action.outward):
         return _rehearsal_skip(action)
     if context.standing and not _marks_match(action, context):
@@ -187,8 +191,9 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     if found.decision == "deny":
         return found
     reader = context.sub_run_kind == READ_PAGES
-    page_read = context.mode == "auto" and action.tool in PAGE_READS
-    spared = action.action_class == "read" and (reader or page_read)
+    web_read = context.mode == "auto" and action.tool in WEB_READS
+    web_reader = context.sub_run_kind in _WEB_READERS
+    spared = action.action_class == "read" and (web_reader or web_read)
     if action.seen_by_others and context.tainted and not spared:
         return Decision(
             "ask",

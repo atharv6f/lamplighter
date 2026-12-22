@@ -28,7 +28,7 @@ from lamplighter.app.link_chat import (
 )
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ModelEntry
-from lamplighter.app.owner import Owner, day_zone, read_owner
+from lamplighter.app.owner import Owner, day_zone, read_owner, told_zone
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
 from lamplighter.app.run_offers import offers_of
@@ -111,7 +111,7 @@ UNSETTLED = (
 )
 NO_WALL = (
     "The sandbox is not available: {message} Commands and searches will fail."
-    " File tools and web_fetch still work."
+    " File tools and web tools still work."
 )
 WAITING = (
     "Session {id} has unfinished work."
@@ -242,8 +242,7 @@ class ChatParts:
     the log to `sink` and keeps how far it got in `cursor`. `code_revision`
     names the code this process runs, and every run saves it. `models`
     builds a config's model clients and their health checks. `tooling`
-    builds a config's tools, and `private_tooling` the same tools with web
-    access closed, for a private session. `rollout` is the rollout ledger,
+    builds a config's tools. `rollout` is the rollout ledger,
     read before each turn, for the config a run that starts takes, and
     before each step of a run, so a run on a config taken out of use ends.
     `configs` holds each stored config, which `place` turns into settings
@@ -254,7 +253,6 @@ class ChatParts:
 
     models: Callable[[Config], ModelSet]
     tooling: Callable[[Config, BlobStore], Tooling]
-    private_tooling: Callable[[Config, BlobStore], Tooling]
     clock: Clock
     ids: IdSource
     open_stores: Callable[[Path], Stores | Failure]
@@ -336,8 +334,7 @@ def _open_and_serve(
             # session on outside its copy.
             return _refused(CODING_NEEDS_SERVICE.format(id=session_id), parts)
         private = private or kind.private
-        build = parts.private_tooling if private else parts.tooling
-        tooling = build(config, stores.blobs)
+        tooling = parts.tooling(config, stores.blobs)
         served = _serve(config, stores, tooling, session_id, private, parts)
         return asyncio.run(served)
     finally:
@@ -467,7 +464,7 @@ class ChatConfigs:
         observers: Observers,
         say: Callable[[str], None],
     ) -> None:
-        """Build on `stores` and `parts`, with the web closed when `private`."""
+        """Build on `stores` and `parts`, for models of this Mac when `private`."""
         self._stores = stores
         self._private = private
         self._parts = parts
@@ -492,6 +489,10 @@ class ChatConfigs:
         # what is wrong with it when its session starts.
         owner = read_owner(Path(self._parts.place.store.dir))
         return day_zone(Owner() if isinstance(owner, Failure) else owner)
+
+    def _told_zone(self) -> ZoneInfo:
+        owner = read_owner(Path(self._parts.place.store.dir))
+        return told_zone(Owner() if isinstance(owner, Failure) else owner)
 
     def _keep_here(self) -> bool:
         # Read at each pass, from the file, which the service writes when
@@ -541,8 +542,7 @@ class ChatConfigs:
             await tooling.connectors.close()
 
     def _build(self, config: Config) -> TurnParts | Failure:
-        build = self._parts.private_tooling if self._private else self._parts.tooling
-        built = build(config, self._stores.blobs)
+        built = self._parts.tooling(config, self._stores.blobs)
         # Closed at the chat's end, even when its rules refuse it now.
         self._built_later.append(built)
         tooling = _checked_tooling(config, built)
@@ -583,6 +583,7 @@ class ChatConfigs:
             # judged by the job's own check.
             check=tooling.check,
             screen=models.screen,
+            zone=self._told_zone,
         )
         spec, too_large = fitted_spec(
             run_spec(config, tooling, parts.code_revision, self._private),

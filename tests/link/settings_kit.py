@@ -3,6 +3,7 @@
 import asyncio
 from dataclasses import dataclass, field
 
+from lamplighter.app.config_record import DraftReader
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.owner import Owner
 from lamplighter.core import Held
@@ -40,8 +41,9 @@ class KeptSettings:
         self._look()
         return self.up
 
-    async def versions_now(self) -> JsonValue | Failure:
+    async def versions_now(self, read: DraftReader) -> JsonValue | Failure:
         """Give your versions as the test set them, or the failure it asked for."""
+        del read
         if self.versions_fail is not None:
             return self.versions_fail
         return self.versions

@@ -3,8 +3,7 @@
 import asyncio
 import contextlib
 import os
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass
+from collections.abc import AsyncGenerator, Callable
 from typing import Literal
 
 import httpx
@@ -19,10 +18,11 @@ from lamplighter.adapters.openai_chat.parts import (
     ADAPTER,
     prompt,
     render_request,
-    to_bytes,
 )
 from lamplighter.adapters.openai_chat.stream import ReplyAssembler
-from lamplighter.adapters.sse import SseReader
+from lamplighter.adapters.request_images import LoadedImages, with_images
+from lamplighter.adapters.streamed_http import FailureWords, StreamedHttp
+from lamplighter.adapters.wire_calls import to_bytes
 from lamplighter.adapters.wire_json import (
     Unreadable,
     as_object,
@@ -31,6 +31,7 @@ from lamplighter.adapters.wire_json import (
     whole_in,
 )
 from lamplighter.ports import (
+    BlobStore,
     Clock,
     ErrorEvent,
     Failure,
@@ -38,8 +39,6 @@ from lamplighter.ports import (
     ModelEvent,
     ModelProfile,
     ModelRequest,
-    StopEvent,
-    UsageEvent,
     check_request,
 )
 
@@ -56,27 +55,8 @@ _COUNT_CALLS: dict[str, tuple[str, str]] = {
     "llama_cpp": ("/v1/chat/completions/input_tokens", "input_tokens"),
     "vllm": ("/tokenize", "count"),
 }
-# The waits Anthropic's own client libraries use between attempts, in seconds.
-_FIRST_WAIT = 0.5
-_LONGEST_WAIT = 8.0
 # The HealthCheck port's bound on one answer.
 _HEALTH_SECONDS = 2.0
-# What can go wrong on the network: the deadline comes, or the library reports
-# a fault. Both are expected, so both become failure values.
-_NETWORK_PROBLEMS = (TimeoutError, httpx.RequestError)
-
-
-@dataclass(frozen=True, slots=True)
-class _Refused:
-    """An attempt that failed before it gave any content.
-
-    Nothing of it has reached the caller, so another attempt may follow. If
-    none does, `usage` and `error` end the stream.
-    """
-
-    usage: UsageEvent | None
-    error: ErrorEvent
-    retry: bool
 
 
 class OpenAIChatModel:
@@ -94,6 +74,7 @@ class OpenAIChatModel:
         server_dir: str,
         port_owner: PortOwner,
         clock: Clock,
+        blobs: BlobStore,
         *,
         server_kind: ServerKind,
         count: CountKind,
@@ -102,7 +83,8 @@ class OpenAIChatModel:
     ) -> None:
         """Take the profile, the server's address and folder, and how to find its owner.
 
-        `server_dir` is the folder the server's program is installed in.
+        `server_dir` is the folder the server's program is installed in, and
+        `blobs` holds the images of the requests.
         `count` names the server's endpoint for an exact count of a request.
         `call_markers` are texts only a tool call in the model's own markup
         holds. `transport` is for tests only, where it is a made-up server.
@@ -122,13 +104,20 @@ class OpenAIChatModel:
         self._server_dir = os.path.normpath(os.path.expanduser(server_dir))
         self._port_owner = port_owner
         self._clock = clock
+        self._blobs = blobs
         self._server_kind = server_kind
         self._count = count
         self._markers = call_markers
-        self._headers = {"content-type": "application/json"}
         self._http = httpx.AsyncClient(
             trust_env=False, follow_redirects=False, transport=transport
         )
+        words = FailureWords(
+            failure,
+            # A server on this Mac says nothing in its headers this client uses.
+            lambda status, headers, body: failure_for_response(status, body),
+            may_retry,
+        )
+        self._calls = StreamedHttp(self._http, clock, words)
 
     @property
     def profile(self) -> ModelProfile:
@@ -150,38 +139,27 @@ class OpenAIChatModel:
             yield ErrorEvent(failure=problem, model_reported=None, skipped=0)
             return
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
+        request, images = await with_images(self._blobs, self._profile, request)
         # Cache hints have no field in this format, so they are not sent.
         if self._count != "none":
-            room = await self._room(request, request.retries, deadline)
+            room = await self._room(request, images, request.retries, deadline)
             if room is not None:
                 yield ErrorEvent(failure=room, model_reported=None, skipped=0)
                 return
-        body = render_request(self._profile.model, request)
+        body = render_request(self._profile.model, request, images)
         # The end checks read markup more strictly where calls were offered.
         has_tools = bool(request.tools)
-        attempt = 0
-        while True:
-            refused = None
-            # When the caller closes this stream part way, the attempt must be
-            # closed with it. Left alone, its connection would stay open until
-            # the garbage collector found it.
-            attempt_events = self._attempt(body, has_tools, deadline)
-            async with contextlib.aclosing(attempt_events) as events:
-                async for event in events:
-                    if isinstance(event, _Refused):
-                        refused = event
-                    else:
-                        yield event
-            if refused is None:
-                return
-            wait = self._wait_before_retry(refused, attempt, request.retries, deadline)
-            if wait is None:
-                if refused.usage is not None:
-                    yield refused.usage
-                yield refused.error
-                return
-            await self._clock.sleep(wait)
-            attempt += 1
+        events = self._calls.stream(
+            self._base + _MESSAGES_PATH,
+            body,
+            lambda: ReplyAssembler(body, has_tools, self._markers),
+            request.retries,
+            deadline,
+        )
+        # Closed with this stream, so a caller that stops part way ends the call.
+        async with contextlib.aclosing(events):
+            async for event in events:
+                yield event
 
     async def count_tokens(self, request: ModelRequest) -> int | Failure:
         """Ask the server for its exact count of the prompt.
@@ -194,7 +172,8 @@ class OpenAIChatModel:
         if self._count == "none":
             return failure("unavailable", {"count": "this server cannot count"})
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
-        return await self._counted(request, request.retries, deadline)
+        request, images = await with_images(self._blobs, self._profile, request)
+        return await self._counted(request, images, request.retries, deadline)
 
     async def health(self) -> Failure | None:
         """Say whether the server is up, serves this model, and runs from its folder."""
@@ -204,10 +183,14 @@ class OpenAIChatModel:
             return failure("unavailable", {"health": "no answer within two seconds"})
 
     async def _room(
-        self, request: ModelRequest, retries: int, deadline: float
+        self,
+        request: ModelRequest,
+        images: LoadedImages,
+        retries: int,
+        deadline: float,
     ) -> Failure | None:
         """Give a Failure when the request leaves no room for its reply, or None."""
-        counted = await self._counted(request, retries, deadline)
+        counted = await self._counted(request, images, retries, deadline)
         if isinstance(counted, Failure):
             return counted
         if counted + request.max_output <= self._profile.window:
@@ -220,21 +203,22 @@ class OpenAIChatModel:
         return failure("too_large", detail)
 
     async def _counted(
-        self, request: ModelRequest, retries: int, deadline: float
+        self,
+        request: ModelRequest,
+        images: LoadedImages,
+        retries: int,
+        deadline: float,
     ) -> int | Failure:
         """Count the request by the server's endpoint, with the usual retries."""
         path, field = _COUNT_CALLS[self._count]
-        body = to_bytes(prompt(self._profile.model, request))
-        attempt = 0
-        while True:
-            answer = await self._count_once(path, field, body, deadline)
-            if isinstance(answer, int):
-                return answer
-            wait = self._wait_before_retry(answer, attempt, retries, deadline)
-            if wait is None:
-                return answer.error.failure
-            await self._clock.sleep(wait)
-            attempt += 1
+        body = to_bytes(prompt(self._profile.model, request, images))
+
+        def count(answer: bytes) -> int:
+            return whole_in(parse_object(answer.decode("utf-8", "replace")), field)
+
+        return await self._calls.answer(
+            self._base + path, body, count, retries, deadline
+        )
 
     async def _health_checks(self) -> Failure | None:
         started = self._clock.monotonic()
@@ -291,138 +275,3 @@ class OpenAIChatModel:
             return None
         # A tunnel or a proxy on the port would answer as the server does.
         return failure("fatal", {"port_owner": f"the port is held by {program!r}"})
-
-    def _wait_before_retry(
-        self, refused: _Refused, attempt: int, retries: int, deadline: float
-    ) -> float | None:
-        """Give the seconds to wait before the next attempt, or None for no attempt."""
-        if not refused.retry or attempt >= retries:
-            return None
-        asked = refused.error.failure.retry_after_ms
-        if asked is None:
-            wait = min(_FIRST_WAIT * 2**attempt, _LONGEST_WAIT)
-        else:
-            wait = asked / 1000
-        # An attempt that would start at or after the deadline is not made.
-        # This is also why a call that ran out of time is never tried again.
-        return wait if self._clock.monotonic() + wait < deadline else None
-
-    async def _attempt(
-        self, body: bytes, has_tools: bool, deadline: float
-    ) -> AsyncGenerator[ModelEvent | _Refused]:
-        """Make one HTTP call and yield its events, or one _Refused and nothing else."""
-        response = await self._open(self._base + _MESSAGES_PATH, body, deadline)
-        if isinstance(response, _Refused):
-            yield response
-            return
-        reader = SseReader()
-        assembler = ReplyAssembler(body, has_tools, self._markers)
-        chunks = response.aiter_bytes()
-        usage: UsageEvent | None = None
-        gave_content = False
-        try:
-            while not assembler.finished:
-                for event in await self._read(chunks, reader, assembler, deadline):
-                    if isinstance(event, UsageEvent):
-                        # Held back until the last event shows who gets it.
-                        usage = event
-                    elif isinstance(event, ErrorEvent) and not gave_content:
-                        retry = may_retry(event.failure)
-                        yield _Refused(usage=usage, error=event, retry=retry)
-                    elif isinstance(event, (StopEvent, ErrorEvent)):
-                        if usage is not None:
-                            yield usage
-                        yield event
-                    else:
-                        gave_content = True
-                        yield event
-        finally:
-            await response.aclose()
-
-    async def _open(
-        self, url: str, body: bytes, deadline: float
-    ) -> httpx.Response | _Refused:
-        """Send one request. Give the response if its status is 200, still open."""
-        # The deadline is the only time limit. The library's own limits are per
-        # read, and a model may think for a long time between two reads.
-        request = self._http.build_request(
-            "POST", url, content=body, headers=self._headers, timeout=None
-        )
-        try:
-            response = await self._in_time(
-                self._http.send(request, stream=True), deadline
-            )
-        except _NETWORK_PROBLEMS as problem:
-            return _refused(_network_failure(problem))
-        if response.status_code == 200:
-            return response
-        try:
-            text = await self._in_time(response.aread(), deadline)
-        except _NETWORK_PROBLEMS:
-            # The status alone still says what kind of failure this is.
-            text = b""
-        finally:
-            await response.aclose()
-        return _refused(failure_for_response(response.status_code, text))
-
-    async def _count_once(
-        self, path: str, field: str, body: bytes, deadline: float
-    ) -> int | _Refused:
-        """Make one counting call and give the count."""
-        response = await self._open(self._base + path, body, deadline)
-        if isinstance(response, _Refused):
-            return response
-        try:
-            text = await self._in_time(response.aread(), deadline)
-        except _NETWORK_PROBLEMS as problem:
-            return _refused(_network_failure(problem))
-        finally:
-            await response.aclose()
-        try:
-            return whole_in(parse_object(text.decode("utf-8", errors="replace")), field)
-        except Unreadable as problem:
-            return _refused(failure("transient", {"unreadable": str(problem)}))
-
-    async def _read(
-        self,
-        chunks: AsyncIterator[bytes],
-        reader: SseReader,
-        assembler: ReplyAssembler,
-        deadline: float,
-    ) -> list[ModelEvent]:
-        """Read the next bytes of the body and give the model events they complete."""
-        try:
-            chunk = await self._in_time(anext(chunks, None), deadline)
-        except _NETWORK_PROBLEMS as problem:
-            return assembler.fail(_network_failure(problem))
-        if chunk is None:
-            return assembler.end_of_stream()
-        return [
-            event
-            for wire_event in reader.feed(chunk)
-            for event in assembler.feed(wire_event)
-        ]
-
-    async def _in_time[T](self, step: Awaitable[T], deadline: float) -> T:
-        """Wait for one network step. Raise TimeoutError once the deadline has come."""
-        # The time left is read from the clock that was passed in, which keeps
-        # counting while the Mac sleeps. The wait itself is the event loop's,
-        # and its timer stops while the Mac sleeps. So a step that is waiting
-        # when the lid is shut can overrun by the time it had left. The step
-        # after it reads the clock again and stops at once.
-        return await asyncio.wait_for(step, deadline - self._clock.monotonic())
-
-
-def _refused(why: Failure) -> _Refused:
-    error = ErrorEvent(failure=why, model_reported=None, skipped=0)
-    return _Refused(usage=None, error=error, retry=may_retry(why))
-
-
-def _network_failure(problem: TimeoutError | httpx.RequestError) -> Failure:
-    if isinstance(problem, TimeoutError):
-        return failure("timeout", {"reason": "the deadline of the request passed"})
-    detail: dict[str, JsonValue] = {"transport_message": str(problem)}
-    if isinstance(problem, httpx.ConnectError):
-        return failure("unavailable", detail)
-    # The connection was made and then dropped.
-    return failure("transient", detail)

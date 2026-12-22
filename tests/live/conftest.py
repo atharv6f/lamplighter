@@ -11,5 +11,5 @@ from lamplighter.ports import Failure, Secret
 def anthropic_key() -> Secret:
     found = KeychainSecrets().get(KEY_NAME)
     if isinstance(found, Failure):
-        pytest.fail(key_refusal(found))
+        pytest.fail(key_refusal(found, KEY_NAME))
     return found

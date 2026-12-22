@@ -1,6 +1,7 @@
 """The jobs file's reader: every refusal of the spec's table, and the defaults."""
 
 import json
+from collections.abc import Iterator
 
 import pytest
 
@@ -10,9 +11,11 @@ from lamplighter.ports import (
     JobLimits,
     JobsFile,
     ScheduledJob,
+    is_zone,
     job_from_json,
     job_hash,
     job_json,
+    jobs_file,
     read_jobs_file,
 )
 
@@ -118,6 +121,23 @@ def test_a_times_job_with_no_days_runs_every_day_and_its_times_are_sorted() -> N
     (job,) = read(one_job('id = "a"', 'times = ["23:00", "01:05"]', 'brief = "x"')).jobs
     assert job.times == ("01:05", "23:00")
     assert job.days == ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+def test_a_private_job_may_use_your_accounts_and_wait_for_a_page() -> None:
+    (job,) = read(
+        one_job(
+            'id = "a"',
+            'times = ["07:30"]',
+            'brief = "x"',
+            "private = true",
+            'channel = "mac"',
+            'connector_tools = ["notes__find"]',
+            'wake_on_change = ["https://example.com/"]',
+        )
+    ).jobs
+    assert job.private
+    assert job.connector_tools == ("notes__find",)
+    assert job.wake_on_change == ("https://example.com/",)
 
 
 def test_a_file_with_no_jobs_has_none() -> None:
@@ -525,18 +545,6 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
             "wake_test and wake_on_change cannot both be set",
         ),
         (
-            (
-                'id = "a"',
-                'times = ["07:30"]',
-                'brief = "x"',
-                "private = true",
-                'channel = "terminal"',
-                'wake_on_change = ["https://example.com/"]',
-            ),
-            'job "a"',
-            "wake_on_change is not allowed with private = true",
-        ),
-        (
             ('id = "a"', 'brief = "x"'),
             'job "a"',
             "exactly one of times, every_minutes and once must be set",
@@ -610,18 +618,6 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
             ),
             'job "a"',
             TOOLS_RULE,
-        ),
-        (
-            (
-                'id = "a"',
-                'times = ["07:30"]',
-                'brief = "x"',
-                "private = true",
-                'channel = "terminal"',
-                'connector_tools = ["notes__find"]',
-            ),
-            'job "a"',
-            "a private job may not name connector_tools",
         ),
     ],
 )
@@ -983,3 +979,31 @@ def test_a_paused_job_keeps_when_it_was_paused_in_its_text() -> None:
     text = job_json(paused, "UTC")
     assert json.loads(text)["paused_at"] == "2026-12-17T07:30:00.000Z"
     assert job_from_json(text) == (paused, "UTC")
+
+
+@pytest.fixture
+def listings(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """Count each listing of the zone database, starting with none read."""
+    counted: list[str] = []
+
+    def listed() -> set[str]:
+        counted.append("listed")
+        return {"Pacific/Auckland", "UTC"}
+
+    monkeypatch.setattr(jobs_file, "available_timezones", listed)
+    jobs_file.zone_names.cache_clear()
+    yield counted
+    # The next test reads the real database again.
+    jobs_file.zone_names.cache_clear()
+
+
+def test_the_zone_database_is_listed_once_however_many_names_are_checked(
+    listings: list[str],
+) -> None:
+    assert [is_zone(name) for name in ("UTC", "Pacific/Auckland", "Mars/Olympus")] == [
+        True,
+        True,
+        False,
+    ]
+    assert is_zone("UTC")
+    assert listings == ["listed"]

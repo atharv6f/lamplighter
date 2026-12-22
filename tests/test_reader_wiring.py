@@ -46,6 +46,8 @@ from lamplighter.app.main import (
     trial_parts,
 )
 from lamplighter.app.memory_probe import ProbeParts
+from lamplighter.app.model_keys import KeyChecks, held_keys
+from lamplighter.app.model_settings import PROVIDERS
 from lamplighter.app.run_offers import Offers, offers_of
 from lamplighter.core import Held, SubRunSettings
 from lamplighter.ports import ChildStart, Failure, Secret, ToolResult
@@ -93,9 +95,9 @@ def test_a_run_is_offered_a_reader_and_its_sites_only_with_a_browser(
 ) -> None:
     browser = browser_of(tmp_path)
     some = SubRunSettings(max_per_run=4)
-    assert offers_of(some, None) == Offers(("explore",), ())
+    assert offers_of(some, None) == Offers(("explore", "research_web"), ())
     assert offers_of(some, browser) == Offers(
-        ("explore", "read_pages"), ("docs", "mail")
+        ("explore", "research_web", "read_pages"), ("docs", "mail")
     )
     assert offers_of(SubRunSettings(max_per_run=0), browser) == Offers((), ())
 
@@ -136,8 +138,8 @@ def test_a_chat_spec_carries_the_reader_and_its_browser_is_in_the_config_id(
     tooling = tooling_for(plain, StubTools(SystemClock()))(InMemoryBlobStore(1000))
     without = run_spec(plain, tooling, REVISION, private=False)
     spec = run_spec(config, tooling, REVISION, private=False)
-    assert (without.sub_runs, without.site_names) == (("explore",), ())
-    assert spec.sub_runs == ("explore", "read_pages")
+    assert (without.sub_runs, without.site_names) == (("explore", "research_web"), ())
+    assert spec.sub_runs == ("explore", "research_web", "read_pages")
     assert spec.site_names == ("docs", "mail")
     assert spec.config_id != without.config_id
     assert config.browser is not None
@@ -443,7 +445,7 @@ class _MadeUpParts:
     wiring: LinkWiring | None
     loop_waits: Callable[[], bool]
     held: HeldSecrets = field(
-        default_factory=lambda: HeldSecrets(Held(None), Held(None), Held(None))
+        default_factory=lambda: HeldSecrets(held_keys(), Held(None), Held(None))
     )
     memory_probe: ProbeParts | None = None
 
@@ -521,6 +523,9 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     # And the connectors', read through the Keychain the service holds.
     connectors = given.wiring.built.get(ConnectorSources)
     assert connectors.limits == connector_limits(load_config(settings))
+    # And what checks a key at each provider when you add one.
+    checks = given.wiring.built.get(KeyChecks)
+    assert list(checks.by_provider) == list(PROVIDERS)
     # The rollout's wait is read from the same file at each use: switching
     # it on needs no restart.
     assert not given.loop_waits()
@@ -537,8 +542,8 @@ async def _paid_models_with(
     paid = {entry.name for entry in config.models if entry.local is None}
     assert paid
     models = probe.models(config)
-    held.key.put(None)
+    held.keys["anthropic"].put(None)
     assert not paid & set(models.clients)
-    held.key.put(Secret("anthropic", "made-up-held-key"))
+    held.keys["anthropic"].put(Secret("anthropic", "made-up-held-key"))
     assert paid <= set(models.clients)
     await models.close()

@@ -9,6 +9,7 @@ restart would be.
 
 import asyncio
 import contextlib
+import re
 from collections import Counter as Tally
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -192,6 +193,10 @@ def answers(script: Mapping[str, Sequence[Turn]]) -> Choose:
     return choose
 
 
+# The line a service or a chat puts before the text, with the time it was sent.
+TOLD_TIME = re.compile(r"\A\[[A-Z][a-z]+day \d+ [^\]]+\]\n")
+
+
 def last_said(request: ModelRequest) -> tuple[str, int]:
     """Give the person's latest text, and the count of replies made since."""
     messages = request.messages
@@ -214,7 +219,7 @@ def last_said(request: ModelRequest) -> tuple[str, int]:
                 for part in m.parts
                 if isinstance(part, TextPart) and EMPTY_NOTE in part.text
             )
-            return texts[-1], replies + empties
+            return TOLD_TIME.sub("", texts[-1]), replies + empties
     raise AssertionError("a request holds a text the person wrote")
 
 
@@ -353,7 +358,7 @@ def _no_line(line: str) -> None:
 def _changing(world: World, made: WorldTools, arrival: Arrival) -> ToolProvider:
     if world.folder is None:
         return made
-    return world.folder.tools(world.stores.blobs, arrival.now)
+    return world.folder.tools(world.stores.blobs, arrival.now, world.clock.holding)
 
 
 def run_process(

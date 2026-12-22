@@ -26,6 +26,7 @@ from lamplighter.app.main import (
     link_wired,
     service_parts,
 )
+from lamplighter.app.model_keys import held_keys
 from lamplighter.app.secrets import ENV_KEY, KEY_NAME, key_refusal
 from lamplighter.app.service import serve
 from lamplighter.app.service_log import log_to_file
@@ -73,7 +74,7 @@ def main() -> int:
     secrets = keychain_of(config)
     key = secrets.get(KEY_NAME)
     if isinstance(key, Failure):
-        print(key_refusal(key), file=sys.stderr)
+        print(key_refusal(key, KEY_NAME), file=sys.stderr)
         return 1
     os.umask(0o077)
     redaction = guarded(key)
@@ -86,7 +87,7 @@ def main() -> int:
     # A measurement of the service reads no pages, so it starts no reader.
     readers = config_readers(None)
     parts = service_parts(
-        config, place, key, secrets, None, None, redaction, clock, readers
+        config, place, held_keys(key), secrets, None, None, redaction, clock, readers
     )
     wired = link_wired(parts, config, settings, secrets, redaction, clock)
     if isinstance(wired, Failure):

@@ -236,7 +236,10 @@ def _after_a_summary(
     """
     share = summary_share(given.front, given.context, given.limit)
     longest = "x" * (share * given.context.estimate_bytes_per_token)
-    summed = replace(found, cut=cut, summary=longest, newest=_after_all(events))
+    saved_at = _after_all(events)
+    summed = replace(
+        found, cut=cut, summary=longest, newest=saved_at, compacted=saved_at
+    )
     rules = HistoryRules(summed, cut, repair=given.repair)
     built = build_with(
         events, given.front, given.context, given.model, given.limit, rules

@@ -71,6 +71,16 @@ def test_a_very_large_cost_stays_exact() -> None:
     assert cost_micro_dollars(huge, PRICES) == 24 * count
 
 
+def test_tokens_kept_an_hour_are_charged_at_the_hours_price() -> None:
+    hour = dataclasses.replace(PRICES, cache_write_hour=8_000_000)
+    # 1,000 of the 1,500 written tokens at $8 a million and not $5.
+    usage = dataclasses.replace(USAGE, cache_write_hour=1_000)
+    assert cost_micro_dollars(usage, hour) == 33_100 + 3_000
+    assert cost_micro_dollars(USAGE, hour) == 33_100
+    # With no price for the hour the cost is not known, and never a lower one.
+    assert cost_micro_dollars(usage, PRICES) is None
+
+
 def test_a_price_table_cannot_be_changed() -> None:
     with pytest.raises(dataclasses.FrozenInstanceError):
         PRICES.output = 0  # pyright: ignore[reportAttributeAccessIssue]

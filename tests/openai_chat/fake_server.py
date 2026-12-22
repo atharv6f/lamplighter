@@ -7,8 +7,9 @@ from typing import Literal
 import httpx
 
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.openai_chat import OpenAIChatModel
-from lamplighter.ports import ModelProfile
+from lamplighter.ports import MOST_PREPARED_BYTES, BlobStore, ModelProfile
 from tests.anthropic.fake_server import Answer, FakeServer
 from tests.fake_clock import FakeClock
 from tests.openai_chat.wire_text import (
@@ -70,6 +71,7 @@ def client_for(
     clock: FakeClock | None = None,
     profile: ModelProfile | None = None,
     port_owner: Callable[[int, float], str | None] = owned,
+    blobs: BlobStore | None = None,
 ) -> OpenAIChatModel:
     """Give a local client whose calls all go to the made-up server."""
     return OpenAIChatModel(
@@ -78,6 +80,7 @@ def client_for(
         SERVER_DIR,
         port_owner,
         clock or FakeClock(),
+        blobs or InMemoryBlobStore(MOST_PREPARED_BYTES),
         server_kind=SERVER_KIND[dialect],
         count=COUNT_KIND[dialect],
         call_markers=MARKERS,

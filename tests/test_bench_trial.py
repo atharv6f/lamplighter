@@ -270,7 +270,11 @@ class Trial:
         def executor(
             as_root: AsRoot, user: tuple[int, int], work: Path
         ) -> ContainerExecutor:
-            return ContainerExecutor(as_root, user[0], user[1], work, CountingIds())
+            # A made-up container that keeps answering that something is
+            # left would hold a real clock's sweep for its ten seconds.
+            return ContainerExecutor(
+                as_root, user[0], user[1], work, CountingIds(), FakeClock()
+            )
 
         def tools(
             settings: ToolSettings,
@@ -574,6 +578,35 @@ def test_a_trials_reader_reads_the_tasks_pages_and_its_log_goes_into_the_box(
     assert box_log.read_text() == trial.guard_lines
 
 
+def test_the_record_counts_what_the_reader_spent(tmp_path: Path) -> None:
+    # The run asks twice and its reader once, each for the same price.
+    trial = with_reader(tmp_path)
+    record = trial.run(ModelByRequest(reads))
+    summary = run_summary(saved_events(trial))
+    assert summary is not None and summary.micro_dollars is not None
+    assert (record.steps, summary.steps) == (2, 2)
+    assert record.micro_dollars == summary.micro_dollars * 3 // 2
+    assert record.least_micro_dollars == record.micro_dollars
+    assert record.tokens.output == summary.tokens.output * 3 // 2
+    assert record.tokens.uncached == summary.tokens.uncached * 3 // 2
+
+
+def test_a_failed_call_of_the_reader_leaves_the_trials_cost_unknown(
+    tmp_path: Path,
+) -> None:
+    def breaks(request: ModelRequest) -> Turn:
+        if READER_SYSTEM in request.system:
+            return ScriptedBreak((), OUTAGE)
+        return reads(request)
+
+    trial = with_reader(tmp_path)
+    record = trial.run(ModelByRequest(breaks))
+    summary = run_summary(saved_events(trial))
+    assert summary is not None and summary.micro_dollars is not None
+    assert record.micro_dollars is None
+    assert record.least_micro_dollars == summary.micro_dollars
+
+
 def test_a_trials_reader_is_offered_no_site(tmp_path: Path) -> None:
     model = ModelByRequest(reads)
     with_reader(tmp_path).run(model)
@@ -822,6 +855,22 @@ def test_a_trial_whose_cost_is_unknown_still_counts_what_it_spent(
     assert model.requests == []
 
 
+@pytest.mark.parametrize(("room", "starts"), [(0, True), (-1, False)])
+def test_a_trial_starts_only_when_each_started_run_could_reach_its_limit(
+    tmp_path: Path, room: int, starts: bool
+) -> None:
+    # One trial has finished, one runs beside this one with no record yet.
+    trial = Trial(tmp_path)
+    for name in ("trial-b", "trial-c"):
+        (trial.job / name / "harness").mkdir(parents=True)
+    spent = dataclasses.replace(SPENT, micro_dollars=700, least_micro_dollars=700)
+    (trial.job / "trial-b" / "harness" / RECORD).write_text(record_text(spent))
+    limit = trial_config(trial.request()).run.max_micro_dollars
+    record = trial.run(playing(DONE), budget_micro_dollars=700 + 2 * limit + room)
+    assert record.gradable == starts
+    assert record.infra_reason == (None if starts else "budget_reached")
+
+
 def test_a_store_that_does_not_open_is_infra_with_its_reason_kept(
     tmp_path: Path,
 ) -> None:
@@ -1034,7 +1083,6 @@ def test_the_prompt_front_is_that_of_a_chat_on_the_same_settings_file(
         config,
         place_of(config),
         same_models(model_set(config, in_chat)),
-        same_tooling(builtin_tooling(config, SystemClock(), closed_web(), work)),
         same_tooling(builtin_tooling(config, SystemClock(), closed_web(), work)),
         InMemoryTraceSink(),
         InMemoryTraceCursor(),

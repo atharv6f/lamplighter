@@ -18,7 +18,8 @@ from lamplighter.app.config import (
     load_config,
     store_folder,
 )
-from lamplighter.app.main import build_models, needs_key
+from lamplighter.app.main import build_models
+from lamplighter.app.model_keys import provider_needed
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ModelEntry
 from lamplighter.core import (
@@ -56,6 +57,7 @@ def test_a_settings_file_is_read_into_records(tmp_path: Path) -> None:
         window=200_000,
         concurrent_requests=4,
         stays_on_mac=False,
+        images=True,
     )
     prices = Prices(
         input_uncached=4_000_000,
@@ -219,7 +221,7 @@ def test_settings_cannot_be_changed_once_read(tmp_path: Path) -> None:
         ('[checks]\nscratch_dir = "~/made-up-checks"\n', ""),
         ('scratch_dir = "~/made-up-checks"', "scratch_dir = 7"),
         ("max_skills_index_tokens = 2_000\n", ""),
-        ("max_prompt_tokens = 100_000\n", "max_prompt_tokens = 7_999\n"),
+        ("max_prompt_tokens = 100_000\n", "max_prompt_tokens = 11_999\n"),
         ("max_prompt_tokens = 100_000\n", "max_prompt_tokens = 1_000_001\n"),
         ("keep_recent_permille = 250\n", "keep_recent_permille = 99\n"),
         ("keep_recent_permille = 250\n", "keep_recent_permille = 501\n"),
@@ -381,6 +383,7 @@ def test_the_settings_file_in_the_repo_names_the_model_and_its_prices() -> None:
         cache_read=200_000,
         cache_write=5_000_000,
         output=20_000_000,
+        cache_write_hour=8_000_000,
     )
     assert config.routes == (
         Route("private", "private", ("local",)),
@@ -507,10 +510,10 @@ def test_the_key_is_needed_when_an_ordinary_run_starts_on_anthropic(
     tmp_path: Path,
 ) -> None:
     both = load_config(write(tmp_path, with_local()))
-    assert needs_key(both)
+    assert provider_needed(both) == "anthropic"
     # The paid model stays in the settings, above the one on this Mac.
     here_first = (*both.routes[:-1], Route("default", "always", ("local", "frontier")))
-    assert not needs_key(dataclasses.replace(both, routes=here_first))
+    assert provider_needed(dataclasses.replace(both, routes=here_first)) is None
 
 
 def test_the_context_settings_are_read_with_the_home_folder_filled_in(
@@ -567,8 +570,8 @@ def test_a_context_setting_at_the_edge_of_its_range_is_accepted(
     ("changes", "edge"),
     [
         (
-            [("max_prompt_tokens = 100_000", "max_prompt_tokens = 7_999")],
-            "max_prompt_tokens = 8_000",
+            [("max_prompt_tokens = 100_000", "max_prompt_tokens = 11_999")],
+            "max_prompt_tokens = 12_000",
         ),
         (
             [("keep_recent_permille = 250", "keep_recent_permille = 501")],
@@ -602,15 +605,15 @@ def test_a_context_setting_just_past_its_range_is_refused_by_the_range_alone(
 def test_the_least_limit_passes_its_range_but_not_the_front_of_the_built_in_tools(
     tmp_path: Path,
 ) -> None:
-    # The front of the built-in tools is about 3,970 tokens at 2 bytes a
-    # token, so a limit of 8,000 is under four fronts. At 4 bytes a token the
-    # front is half as large, about 1,985, and four of them fit in the same
+    # The front of the built-in tools is about 4,300 tokens at 2 bytes a
+    # token, so a limit of 12,000 is under four fronts. At 4 bytes a token the
+    # front is half as large, about 2,150, and four of them fit in the same
     # limit.
-    least = GOOD.replace("max_prompt_tokens = 100_000", "max_prompt_tokens = 8_000")
-    with pytest.raises(ValueError, match="limit of 8000 tokens, under four times"):
+    least = GOOD.replace("max_prompt_tokens = 100_000", "max_prompt_tokens = 12_000")
+    with pytest.raises(ValueError, match="limit of 12000 tokens, under four times"):
         load_config(write(tmp_path, least))
     four = least.replace("estimate_bytes_per_token = 2", "estimate_bytes_per_token = 4")
-    assert load_config(write(tmp_path, four)).context.max_prompt_tokens == 8_000
+    assert load_config(write(tmp_path, four)).context.max_prompt_tokens == 12_000
 
 
 def test_the_settings_file_in_the_repo_holds_the_first_context_settings() -> None:

@@ -45,6 +45,7 @@ from lamplighter.ports import (
     Event,
     EventLog,
     Failure,
+    ImagePart,
     ModelClient,
     ModelRequest,
     ReasoningPart,
@@ -61,6 +62,7 @@ MOST_UNDER_TOKENS = 2_000
 SHOWN_REJECTED = 3
 _KIND_NAMES = {
     TextPart: "text",
+    ImagePart: "image",
     ToolCallPart: "tool_call",
     ToolResultPart: "tool_result",
     ReasoningPart: "reasoning",
@@ -217,7 +219,7 @@ async def check(config: Config, sessions: int, most: int) -> int:
     front = Front(rebuild.tools, rebuild.system_texts)
     key = KeychainSecrets().get(KEY_NAME)
     if isinstance(key, Failure):
-        print(key_refusal(key), file=sys.stderr)
+        print(key_refusal(key, KEY_NAME), file=sys.stderr)
         return 1
     # It only reads the log, and the scrub is the one a chat uses.
     redaction = Redaction((key,), reached)

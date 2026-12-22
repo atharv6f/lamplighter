@@ -165,8 +165,7 @@ def review_spec(
       or commented on, which a later "Submit review" of yours in the
       browser would publish with your own;
     - of your connectors it is granted only the four review tools, loaded
-      from the start, and never one that reads any other repository; a
-      private run, which sends nothing off this Mac, is granted none;
+      from the start, and never one that reads any other repository;
     - a fork's branch is offered no sub-run, since a child would have the
       shell, which can run the fork's code;
     - your own branch is offered only the explorer, never the page reader:
@@ -208,9 +207,7 @@ def trial_review_spec(
 def _reviewing(reading: RunSpec, chat: RunSpec, head_is_own: bool) -> RunSpec:
     # What makes a run that reads a pull request a review's, taken from the
     # chat's own rules, connector sets and sub-runs.
-    granted = (
-        () if reading.private else narrowed_sets(chat.connector_sets, REVIEW_TOOLS)
-    )
+    granted = narrowed_sets(chat.connector_sets, REVIEW_TOOLS)
     explorer = tuple(kind for kind in chat.sub_runs if kind == EXPLORE)
     return dataclasses.replace(
         reading,

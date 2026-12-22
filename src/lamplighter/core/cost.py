@@ -13,12 +13,17 @@ class Prices:
 
     A micro-dollar is a millionth of a dollar. Whole numbers keep every sum
     exact, which sums of small fractions in floating point are not.
+
+    `cache_write` is the price of storing a token for five minutes, and
+    `cache_write_hour` for an hour. A model with no price for the hour is
+    never asked to keep anything that long.
     """
 
     input_uncached: int
     cache_read: int
     cache_write: int
     output: int
+    cache_write_hour: int | None = None
 
 
 def cost_micro_dollars(usage: Usage, prices: Prices) -> int | None:
@@ -29,10 +34,18 @@ def cost_micro_dollars(usage: Usage, prices: Prices) -> int | None:
     and look exact. A kind of token whose price is zero adds nothing however
     many there were, so its count is not needed.
     """
+    # The hour's tokens are already in the total at the price of five minutes,
+    # so only the difference is added for them.
+    hour_more = 0
+    if usage.cache_write_hour and prices.cache_write:
+        if prices.cache_write_hour is None:
+            return None
+        hour_more = prices.cache_write_hour - prices.cache_write
     priced = (
         (usage.input_uncached, prices.input_uncached),
         (usage.cache_read, prices.cache_read),
         (usage.cache_write, prices.cache_write),
+        (usage.cache_write_hour, hour_more),
         (usage.output, prices.output),
     )
     total = 0

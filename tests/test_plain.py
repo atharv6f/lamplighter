@@ -1,5 +1,6 @@
+from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 import pytest
 
@@ -18,6 +19,7 @@ from lamplighter.ports import (
     from_stored,
     to_plain,
 )
+from lamplighter.ports import plain as plain_module
 from tests.model_samples import REQUEST, TEXT, TOOL_CALL, TOOL_RESULT, USAGE
 
 type _Colour = Literal["red", "green"]
@@ -162,3 +164,60 @@ def test_a_union_of_sets_of_words_reads_each_of_its_words(word: _Word | None) ->
 def test_a_word_of_no_set_in_the_union_is_rejected() -> None:
     with pytest.raises(ValueError, match="square"):
         from_plain(_Words, {"word": "square", "words": []})
+
+
+@pytest.fixture
+def types_worked_out(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[Any]]:
+    """Count each record type whose field types are worked out from its annotations."""
+    asked: list[Any] = []
+    real = plain_module.get_type_hints
+
+    def counted(record_type: Any) -> dict[str, Any]:
+        asked.append(record_type)
+        return real(record_type)
+
+    monkeypatch.setattr(plain_module, "get_type_hints", counted)
+    plain_module._field_types.cache_clear()  # pyright: ignore[reportPrivateUsage]
+    plain_module._tag.cache_clear()  # pyright: ignore[reportPrivateUsage]
+    yield asked
+    # The next test works the types out again with the real function.
+    plain_module._field_types.cache_clear()  # pyright: ignore[reportPrivateUsage]
+    plain_module._tag.cache_clear()  # pyright: ignore[reportPrivateUsage]
+
+
+def test_the_field_telling_a_union_apart_is_found_once(
+    monkeypatch: pytest.MonkeyPatch, types_worked_out: list[Any]
+) -> None:
+    looked_at: list[Any] = []
+    real = plain_module._one_word  # pyright: ignore[reportPrivateUsage]
+
+    def counted(hint: Any) -> object | None:
+        looked_at.append(hint)
+        return real(hint)
+
+    monkeypatch.setattr(plain_module, "_one_word", counted)
+    plain = to_plain(Message(role="assistant", parts=(TEXT, TOOL_CALL)))
+    from_plain(Message, plain)
+    looked = len(looked_at)
+    from_plain(Message, plain)
+    from_stored(Message, plain)
+    assert looked > 0
+    assert len(looked_at) == looked
+
+
+def test_each_record_type_is_worked_out_once_however_many_records_are_read(
+    types_worked_out: list[Any],
+) -> None:
+    # A long session's events are read record by record, and working the
+    # types out at each record made its first reading several times slower.
+    plain = to_plain(Message(role="assistant", parts=(TEXT, TOOL_CALL)))
+    from_plain(Message, plain)
+    worked_out = len(types_worked_out)
+    for _ in range(3):
+        from_plain(Message, plain)
+        from_stored(Message, plain)
+    assert len(types_worked_out) == worked_out
+    # The message, and each kind of part its union could hold, once each.
+    assert Message in types_worked_out
+    assert TextPart in types_worked_out
+    assert len(types_worked_out) == len(set(types_worked_out))

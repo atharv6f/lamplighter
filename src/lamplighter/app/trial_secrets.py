@@ -1,20 +1,20 @@
-"""The trial instance's secrets: your key, beside its own bot token and ping URL."""
+"""The trial instance's secrets: your model keys, and its own bot and ping URL."""
 
 from lamplighter.app.config import Instance
-from lamplighter.app.secrets import KEY_NAME
+from lamplighter.app.model_settings import PROVIDERS
 from lamplighter.ports import Failure, Secret, SecretStore
 
 
 class TrialSecrets:
-    """Gives the key from `yours`, and the rest from `own`. Satisfies SecretStore.
+    """Gives model keys from `yours`, and the rest from `own`. Satisfies SecretStore.
 
-    The key stays one Keychain item, under your instance's service, so it
-    is changed in one place. The trial's bot and ping are its own, so it
+    Each key stays one Keychain item, under your instance's service, so
+    it is changed in one place. The trial's bot and ping are its own, so it
     never answers on your bot or pings your check.
     """
 
     def __init__(self, yours: SecretStore, own: SecretStore) -> None:
-        """Keep the key in `yours`, and the rest in `own`."""
+        """Keep the model keys in `yours`, and the rest in `own`."""
         self._yours, self._own = yours, own
 
     def get(self, name: str) -> Secret | Failure:
@@ -32,7 +32,7 @@ class TrialSecrets:
         return self._keeper(name).remove(name)
 
     def _keeper(self, name: str) -> SecretStore:
-        return self._yours if name == KEY_NAME else self._own
+        return self._yours if name in PROVIDERS else self._own
 
 
 def keychain_service(instance: Instance) -> str:

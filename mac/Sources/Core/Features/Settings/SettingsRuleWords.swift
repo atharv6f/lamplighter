@@ -31,10 +31,16 @@ public enum SettingsRuleWords {
     /// Before a tool's name.
     public static let useTool: AppWords = "Use the tool"
 
+    /// The prompt of the field that finds a tool.
+    public static let findTool: AppWords = "What it does, such as fetch"
+    /// Under that field when its words find none of Lamplighter's own tools.
+    public static let noToolFound: AppWords =
+        "None of Lamplighter's own tools does that. A connector's tool goes by its own name, such as gmail__search_mail."
+
     /// The three things a new rule may be for, as the form offers them.
     public static let formKind: [SettingsRuleForm.Kind: AppWords] = [
         .command: "A command's first words",
-        .tool: "A tool, by its name",
+        .tool: "A tool",
         .kind: "A kind of action",
     ]
 }

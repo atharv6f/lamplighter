@@ -100,7 +100,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     }
     let counted: [Int] = [counts.wouldRemove, counts.stillAsk, counts.againstANo]
     #expect(counted == [14, 2, 0])
-    #expect(state.shown == .tool(RecordText("calendar.add_private_event", look: .mono)))
+    #expect(state.shown == .tool(.named(RecordText("Calendar add private event"))))
 }
 
 @MainActor @Test func usageShowsMoneyOnlyWithAPaidModel() throws {
@@ -201,7 +201,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         SetGeneralInputs(
             state: frame.state, settings: frame.source.loader.state(Calls.settingsGet, .init()),
             facts: frame.source.store.facts, macZone: frame.macZone(),
-            version: services.appVersion, setUpOpens: true),
+            version: services.appVersion, setUpOpens: true, setUpRuns: false),
         switches: services.switches, presses: presses)
     #expect(state.zone.shown == .named(RecordText("Europe/London")))
     #expect(state.showInMenuBar)

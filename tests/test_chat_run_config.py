@@ -167,12 +167,7 @@ class Noted:
         made = parts_for(self.config, keyboard, Screen(), Screen())
         keyboard.done()
         self.executors: list[FakeExecutor] = []
-        self.private: list[bool] = []
-        parts = dataclasses.replace(
-            made,
-            tooling=self._noted(made.tooling, False),
-            private_tooling=self._noted(made.private_tooling, True),
-        )
+        parts = dataclasses.replace(made, tooling=self._noted(made.tooling))
         folder = Path(self.config.store.dir)
         stores = parts.open_stores(folder)
         assert isinstance(stores, Stores), stores
@@ -180,19 +175,17 @@ class Noted:
         self.configs = ChatConfigs(
             stores, private, parts, progress_lines(lambda line: None), lambda _: None
         )
-        build = parts.private_tooling if private else parts.tooling
         self.first = self.configs.start_on(
-            self.config, build(self.config, stores.blobs)
+            self.config, parts.tooling(self.config, stores.blobs)
         )
 
     def _noted(
-        self, build: Callable[[Config, BlobStore], Tooling], private: bool
+        self, build: Callable[[Config, BlobStore], Tooling]
     ) -> Callable[[Config, BlobStore], Tooling]:
         def tooling(config: Config, blobs: BlobStore) -> Tooling:
             made = build(config, blobs)
             assert isinstance(made.executor, FakeExecutor)
             self.executors.append(made.executor)
-            self.private.append(private)
             return made
 
         return tooling
@@ -221,7 +214,7 @@ def test_each_config_is_built_once_and_a_leaving_chat_ends_all_their_commands(
         noted.stores.close()
 
 
-def test_a_private_chat_builds_every_config_with_the_web_closed(
+def test_a_private_chat_stays_private_on_every_config(
     tmp_path: Path,
 ) -> None:
     noted = Noted(tmp_path, private=True)
@@ -230,6 +223,5 @@ def test_a_private_chat_builds_every_config_with_the_web_closed(
         promote(noted.config, variant)
         later = noted.next_turn()
         assert (later.spec.portable_config_id, later.spec.private) == (variant, True)
-        assert noted.private == [True, True]
     finally:
         noted.stores.close()
