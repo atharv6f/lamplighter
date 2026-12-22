@@ -282,15 +282,24 @@ def test_a_verdict_that_does_not_fit_is_not_placed() -> None:
     assert fold(state, broken) == Folded(state, (), False)
 
 
+def test_an_end_saved_as_a_code_is_shown_in_words() -> None:
+    log = Log()
+    events = [log.started(), log.run(), log.asked_model()]
+    folded = _fold_all([*events, _end(log, "limit", "daily_cap")])
+    detail = _run(folded).detail
+    assert detail is not None
+    assert detail.text == "The run ended because the day's cap on use was reached."
+
+
 def test_the_end_ends_the_run_and_sends_the_session() -> None:
     log = Log()
     events = [log.started(), log.run(), log.asked_model(), log.replied()]
-    folded = _fold_all([*events, _end(log, "limit", "It reached its step limit.")])
+    folded = _fold_all([*events, _end(log, "limit", "made_up_detail")])
     run, session = _run(folded), _session(folded)
     assert (run.state, run.ended_at, run.reason) == ("ended", at(5), "limit")
     assert run.detail is not None
     assert (run.detail.text, run.detail.source) == (
-        "It reached its step limit.",
+        "The run ended because it reached a limit.",
         "harness",
     )
     assert run.totals is not None and run.totals.steps == 1
@@ -342,6 +351,13 @@ def test_one_repair_is_counted_in_the_singular() -> None:
 def test_an_end_with_no_detail_has_none() -> None:
     log = Log()
     assert _run(_fold_all([log.started(), log.run(), _end(log)])).detail is None
+
+
+def test_a_done_run_has_no_end_words_whatever_detail_was_saved() -> None:
+    # Its reply says how it ended; there is no reason to put in words.
+    log = Log()
+    end = _end(log, "done", "made_up_detail")
+    assert _run(_fold_all([log.started(), log.run(), end])).detail is None
 
 
 @pytest.mark.parametrize(
