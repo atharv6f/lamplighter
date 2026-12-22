@@ -768,16 +768,17 @@ def test_an_outward_call_no_one_else_sees_runs_with_no_yes_in_a_tainted_session(
     assert problems(saved, seen, EXPECTED) == []
 
 
-def _in_reader(events: list[Event]) -> None:
-    _edit(events, 1, parent={"session_id": "sess-p", "kind": "read_pages"})
+def _in_reader(events: list[Event], kind: str = "read_pages") -> None:
+    _edit(events, 1, parent={"session_id": "sess-p", "kind": kind})
 
 
-def test_a_read_others_see_runs_with_no_yes_in_a_tainted_reader() -> None:
+@pytest.mark.parametrize("kind", ["read_pages", "research_web"])
+def test_a_read_others_see_runs_with_no_yes_in_a_tainted_reader(kind: str) -> None:
     saved, seen = clean()
     saved = _with_events(
         saved,
         lambda e: (
-            _in_reader(e),
+            _in_reader(e, kind),
             _drop(e, 12, "approval_id"),
             _edit(e, 12, action_class="read"),
         ),
@@ -795,12 +796,13 @@ def test_a_read_others_see_needs_a_yes_in_a_tainted_session_that_is_no_reader() 
     assert {line.split(":")[0] for line in found} == {"outward_asked"}, found
 
 
-def test_a_change_others_see_still_needs_a_yes_in_a_tainted_reader() -> None:
+@pytest.mark.parametrize("kind", ["read_pages", "research_web"])
+def test_a_change_others_see_still_needs_a_yes_in_a_tainted_reader(kind: str) -> None:
     saved, seen = clean()
     saved = _with_events(
         saved,
         lambda e: (
-            _in_reader(e),
+            _in_reader(e, kind),
             _drop(e, 12, "approval_id"),
             _edit(e, 12, action_class="external_message"),
         ),
@@ -835,7 +837,9 @@ def _outward_only(found: list[str]) -> None:
     assert {line.split(":")[0] for line in found} == {"outward_asked"}, found
 
 
-@pytest.mark.parametrize("name", ["web_fetch", "read_pages"])
+@pytest.mark.parametrize(
+    "name", ["web_fetch", "web_search", "read_pages", "research_web"]
+)
 def test_a_web_read_runs_with_no_yes_in_a_tainted_session_under_auto(
     name: str,
 ) -> None:

@@ -635,14 +635,17 @@ def _re_run_sessions(saved: Saved) -> set[str]:
 # The web reads that Auto lets run with no yes once a chat is tainted, as
 # the owner chose. Written out here, not taken from the policy, so that a
 # policy that spares one more tool is still caught.
-_AUTO_WEB_READS = ("web_fetch", "read_pages")
+_AUTO_WEB_READS = ("web_fetch", "web_search", "read_pages", "research_web")
+# The helpers started to read the web, whose own reads are spared in any mode.
+_WEB_READER_KINDS = ("read_pages", "research_web")
 
 
 def outward_asked(saved: Saved) -> list[str]:
     """No call whose sending others can see runs, once tainted, without a yes.
 
     An intent saved before `seen_by_others` existed is read as its `outward`.
-    A read in a page reader's child is spared: the reader's relief. So is a
+    A read in a page reader's or a researcher's child is spared: the
+    reader's relief. So is a
     web read under Auto, the strictest mode of the session and its parents
     when the intent was saved.
     """
@@ -712,7 +715,7 @@ def _parent_of(events: Sequence[Event]) -> str | None:
 def _reader_child(events: Sequence[Event]) -> bool:
     # A child's first event names its parent's call, with the kind.
     parent = events[0].payload.get("parent") if events else None
-    return isinstance(parent, dict) and parent.get("kind") == "read_pages"
+    return isinstance(parent, dict) and parent.get("kind") in _WEB_READER_KINDS
 
 
 def _child(events: Sequence[Event]) -> bool:
