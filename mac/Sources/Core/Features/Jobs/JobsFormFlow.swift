@@ -142,6 +142,14 @@ public enum JobsReviewCard {
         return reviewIsWhole ? nil : JobsWords.readItAllFirst
     }
 
+    /// What the check under review got wrong on its planted answers, or nil
+    /// when it got each one right. The page then offers "Draft it again"
+    /// first.
+    public var reviewGotWrong: AppWords? {
+        guard case .review(let draft) = stage else { return nil }
+        return jobsCheckGotWrong(draft.planted)
+    }
+
     /// Whether the rest of a text under review could not be read.
     public var reviewCannotReadWhole: Bool {
         guard case .review(let draft) = stage else { return false }
@@ -251,6 +259,13 @@ public enum JobsReviewCard {
         started = nil
         reopened = nil
         wentBack = true
+    }
+
+    /// "Draft it again": throws the draft that was shown away, and sends the
+    /// form as it stands for a new one.
+    public func draftAgain() async {
+        await backToTheForm()
+        await draftItsCheck()
     }
 
     /// "Cancel": throws away a draft that was made, and goes back to the
