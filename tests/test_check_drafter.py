@@ -10,6 +10,7 @@ from lamplighter.core import (
     check_draft_request,
     check_redraft_request,
     fold_reply,
+    got_wrong_problem,
     read_check_draft,
 )
 from lamplighter.core.check_drafter import (
@@ -22,9 +23,11 @@ from lamplighter.core.check_drafter import (
 )
 from lamplighter.ports import (
     MOST_SCRIPT_BYTES,
+    CheckOutcome,
     Expected,
     Failure,
     JsonObject,
+    PlantedCase,
     TextPart,
     ToolCallPart,
     ToolResultPart,
@@ -230,3 +233,20 @@ def test_the_cases_rules_apply_to_a_whole_reply() -> None:
 )
 def test_only_a_plain_path_inside_the_folder_is_inner(path: str, inner: bool) -> None:
     assert is_inner_path(path) is inner
+
+
+def test_a_tried_check_names_each_kind_of_case_it_got_wrong() -> None:
+    def case(name: str, expect: Expected, outcome: CheckOutcome) -> PlantedCase:
+        return PlantedCase(case=name, expect=expect, outcome=outcome)
+
+    caught = case("off-by-one", "wrong", "fail")
+    passed = case("right-total", "right", "pass")
+    assert got_wrong_problem([caught, passed]) is None
+    # A right case the check could not judge was not passed either.
+    unjudged = case("right-again", "right", "unknown")
+    found = got_wrong_problem([caught, passed, unjudged])
+    assert found is not None
+    assert found.startswith(
+        "Tried on its planted cases, the check did not pass the right cases"
+        " right-again."
+    )

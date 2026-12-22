@@ -7,13 +7,14 @@ import json
 import os
 import shutil
 import signal
-import socket
 import sqlite3
 import threading
 import time
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from pathlib import Path
+from socket import AF_UNIX
+from socket import socket as Socket
 from typing import Any
 
 import pytest
@@ -68,7 +69,6 @@ from lamplighter.app.reader import (
 )
 from lamplighter.app.service_log import log_shown
 from lamplighter.app.single_instance import lock_store
-from lamplighter.core import NoCoding
 from lamplighter.ports import CursorMark, Failure, owner_records
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
@@ -174,17 +174,23 @@ def _read_while(
 
 
 def _wait_for(path: Path) -> None:
+    """Return once the reader at `path` takes connections."""
+    # The socket file is made a moment before the reader listens on it, and
+    # a connection in between is refused. So only a connection that opens
+    # says the reader is ready. It closes at once, as a client that leaves.
     deadline = time.monotonic() + WAIT_S
-    while not _listens(path):
-        assert time.monotonic() < deadline, f"nothing listens at {path}"
+    while not _connects(path):
+        assert time.monotonic() < deadline, f"nothing takes connections at {path}"
         time.sleep(0.01)
 
 
-def _listens(path: Path) -> bool:
-    # The file is there a moment before the reader listens on it, and a
-    # connection made in between is refused.
-    with socket.socket(socket.AF_UNIX) as probe:
-        return probe.connect_ex(str(path)) == 0
+def _connects(path: Path) -> bool:
+    with Socket(AF_UNIX) as probe:
+        try:
+            probe.connect(str(path))
+        except (FileNotFoundError, ConnectionRefusedError):
+            return False
+    return True
 
 
 async def _every_call(socket: Path, store: Path) -> None:
@@ -437,6 +443,37 @@ def test_a_stop_signal_ends_the_reader_and_takes_its_socket_away(
     assert asyncio.run(scene()) == (0, False)
 
 
+class _StoppedAsItOpens(OwnerSocketServer):
+    """The reader's socket, which sends a stop as it opens, before the line says so."""
+
+    async def open(self) -> Failure | None:
+        opened = await super().open()
+        os.kill(os.getpid(), signal.SIGTERM)
+        return opened
+
+
+def test_a_stop_signal_as_the_socket_opens_ends_the_reader_and_takes_its_socket_away(
+    short_tmp: Path,
+) -> None:
+    # A client that sees the socket file may stop the reader at once. A
+    # signal the reader does not hear is caught here, so that the test
+    # fails rather than end the whole run.
+    path = short_tmp / "reader.sock"
+    previous = signal.signal(signal.SIGTERM, lambda _number, _frame: None)
+
+    async def scene() -> tuple[int, bool]:
+        never: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        link = FakeService().connect
+        socket = _StoppedAsItOpens(path, SystemClock(), os.getuid(), link)
+        served = serve_reader(socket, path, io.StringIO(), never)
+        return await asyncio.wait_for(served, WAIT_S), path.exists()
+
+    try:
+        assert asyncio.run(scene()) == (0, False)
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
 def test_a_socket_that_does_not_open_is_said_in_the_line(short_tmp: Path) -> None:
     path = short_tmp / ("r" * 120)
     out = io.StringIO()
@@ -649,12 +686,9 @@ def test_the_reader_wires_the_folders_the_search_and_nothing_that_writes(
     assert context.own.find(ReplyPlaceParts) is None
     assert context.own.find(ManageSessionsParts) is None
     assert context.own.find(SafeModeParts) is None
-    # The reader shows the copies there are, knows no holder of one, and
-    # starts no session, so it lists no repository to pick.
+    # The settings turn coding sessions off, and the reader knows no holder.
     coding = context.own.get(LinkCoding)
-    assert coding.copies() is not None
-    assert coding.holders() is None
-    assert isinstance(coding.host(), NoCoding)
+    assert (coding.copies(), coding.holders()) == (None, None)
 
 
 def test_the_reader_works_an_undo_out_on_its_own_parts_with_no_lane(

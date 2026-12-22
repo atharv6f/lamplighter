@@ -16,6 +16,7 @@ from lamplighter.adapters.telegram.channel import (
     TAKEN_NOTICE,
     TAKEN_WAIT_S,
 )
+from lamplighter.app import service
 from lamplighter.app.config import Config
 from lamplighter.app.health_watch import DOWN_AFTER_TICKS, HealthWatch
 from lamplighter.app.heartbeat_file import write_heartbeat
@@ -279,6 +280,43 @@ def test_the_running_service_pings_tells_of_phoenix_down_and_shows_both(
     assert status[4].startswith("Phoenix: not answering since ")
     # Every ping went to the URL itself: the service is well.
     assert web.asked and set(web.asked) == {URL}
+
+
+def test_a_program_going_down_and_back_sends_the_status_in_that_tick(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The tick that sends it anyway is put out of reach, so every send
+    # seen is one a change of the program made.
+    monkeypatch.setattr(service, "STATUS_TICKS", 10_000)
+    asked_at: list[float] = []
+
+    async def scene(made: Served) -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until(lambda: bool(made.signals), "open its stores")
+        hub = made.signals[-1]
+        hub.status_changed = lambda: asked_at.append(made.clock.monotonic())
+        for _ in range(DOWN_AFTER_TICKS):
+            await made.clock.advance(TICK_S)
+        await until_in_time(
+            lambda: told(made, "Phoenix is not answering."), made.clock, "tell"
+        )
+        phoenix.up = True
+        up_from = made.clock.monotonic()
+        await made.clock.advance(TICK_S)
+        await until_in_time(
+            lambda: told(made, "Phoenix is answering again."), made.clock, "tell"
+        )
+        stop_politely()
+        await ended(running)
+        # The first tick is at the start, so the one that finds it down
+        # for the third time is two ticks on. The next finds it back.
+        assert asked_at == [(DOWN_AFTER_TICKS - 1) * TICK_S, up_from + TICK_S]
+        return 0
+
+    web, phoenix = Web(), Program()
+    phoenix.up = False
+    made = watched(served(short_tmp), web, phoenix)
+    assert asyncio.run(scene(made)) == 0
 
 
 def test_in_safe_mode_the_fail_url_is_pinged_and_nothing_else_is_watched(

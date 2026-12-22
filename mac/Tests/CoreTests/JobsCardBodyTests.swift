@@ -182,7 +182,12 @@ private func text(_ words: String) -> Json {
     let body = JobsCardBody(question: question, client: rig.link.client)
     let card = rig.card(question, parts: [.job: body])
     #expect(card.named.map(\.argument.name) == ["max_dollars"])
-    #expect(question.heading == .asks("Set up this job?", target: question.arguments[1].value))
+    #expect(
+        question.heading
+            == .setsUp(
+                JobsLine([
+                    .words("Set up the job "), .record(RecordText("inbox-digest")), .words("?"),
+                ])))
     _ = await rig.link.connect()
     await rig.arm(card)
     #expect(card.controls(.yes, pick: nil, now: beforeItCloses).yes == .enabled)
