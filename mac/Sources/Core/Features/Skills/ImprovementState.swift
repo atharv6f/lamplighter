@@ -101,9 +101,7 @@ public func improvementState(
                     .map { improvementEndedRow($0, loop: loop, zone: zone) },
                 limits: onlyThisMac
                     ? improvementLimitsOnThisMac(loop.limits) : improvementLimits(loop.limits),
-                limitsNote: onlyThisMac
-                    ? "No money is spent: the model on this Mac has no price. A trial costs the Mac instead, so time and timing are what is limited."
-                    : nil,
+                limitsNote: onlyThisMac ? improvementNoteOnThisMac(loop.limits) : nil,
                 wait: improvementWait(loop.wait))
         })
 }
@@ -166,18 +164,30 @@ private func improvementEndedRow(
 
 /// The limits with a paid model: money, and the held-back tasks.
 private func improvementLimits(_ limits: LoopLimits) -> [ImprovementLimit] {
-    [
-        ImprovementLimit(
-            title: "Money",
-            detail: "Trials for changes have cost " + moneyWords(limits.monthSpent) + " of the "
-                + moneyWords(limits.monthCost) + " you allow.",
-            control: .changeInSettings),
-        improvementHeldOut(limits),
-    ]
+    [improvementMoney(limits), improvementHeldOut(limits)]
 }
 
-/// The limits with only the model on this Mac: the held-back tasks, time on
-/// this Mac, and when trials run.
+/// The money's row: what this month's trials cost of what the owner allows.
+private func improvementMoney(_ limits: LoopLimits) -> ImprovementLimit {
+    ImprovementLimit(
+        title: "Money",
+        detail: "Trials for changes have cost " + moneyWords(limits.monthSpent) + " of the "
+            + moneyWords(limits.monthCost) + " you allow.",
+        control: .changeInSettings)
+}
+
+/// The note under the limits with only the model on this Mac. Trials on it
+/// cost no money, but trials earlier this month on a paid model may have,
+/// and the month's limit on money still holds a trial back.
+private func improvementNoteOnThisMac(_ limits: LoopLimits) -> AppWords {
+    limits.monthSpent > 0
+        ? "A trial on the model on this Mac costs no money, so time and timing are what is limited now. Trials earlier this month cost money, and they still count toward its limit."
+        : "No money is spent: the model on this Mac has no price. A trial costs the Mac instead, so time and timing are what is limited."
+}
+
+/// The limits with only the model on this Mac: the money when trials this
+/// month cost some, the held-back tasks, time on this Mac, and when trials
+/// run.
 private func improvementLimitsOnThisMac(_ limits: LoopLimits) -> [ImprovementLimit] {
     let time: AppWords =
         if let hours = limits.machineHours {
@@ -196,7 +206,8 @@ private func improvementLimitsOnThisMac(_ limits: LoopLimits) -> [ImprovementLim
             title: "When trials run",
             detail: "Whenever a trial is due, also while you use the Mac.",
             control: .said("Any time"))
-    return [
+    let money = limits.monthSpent > 0 ? [improvementMoney(limits)] : []
+    return money + [
         improvementHeldOut(limits),
         ImprovementLimit(title: "Time on this Mac", detail: time, control: .changeHours),
         when,
