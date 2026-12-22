@@ -1,9 +1,10 @@
 """Decides each tool call before it runs, and carries out the moves of a question.
 
 The decision comes before a change is planned, so a change that asks
-saves no undo copy and no ledger row until you say yes. A standing call
-is planned before it is asked about too, and once more after your yes:
-its tool may refuse it at once, and then no question is put. The notice that
+saves no undo copy and no ledger row until you say yes. A standing call,
+and one its tool checks first, is planned before it is asked about too,
+and once more after your yes: its tool may refuse it at once, and then
+no question is put. The notice that
 closes a question goes into the outbox before the event that closes it,
 under the question's one closing id, so a kill between the two makes the
 same closing on the next pass and the outbox keeps one copy.
@@ -132,7 +133,7 @@ async def decide_and_run(
     if request is not None:
         refused = _refused_after_yes(action, (entry, view, spec), request, mode)
         if refused is not None:
-            return await deny(session_id, view, call, refused, deps)
+            return await deny(session_id, view, (call, action.target), refused, deps)
         fields: JsonObject = {
             "decision": "allow",
             "rule_id": request.rule_id,
@@ -157,7 +158,7 @@ async def decide_and_run(
             fields = {"decision": "allow", "rule_id": decision.rule_id}
             return await _run(session_id, view, call, entry, spec, deps, fields)
         case "deny":
-            return await deny(session_id, view, call, decision, deps)
+            return await deny(session_id, view, (call, action.target), decision, deps)
         case "skipped":
             return await skip(session_id, view, call, decision, deps)
         case "ask":
@@ -201,7 +202,7 @@ async def _asked(
         # You wrote first: the reply's calls make way for the message, and
         # no question was put, so none is closed.
         return await make_way(session_id, view, deps)
-    if entry.standing:
+    if entry.standing or entry.checked_first:
         return await _planned_then_asked(
             session_id, view, call, action, entry, decision, spec, deps
         )
@@ -227,9 +228,10 @@ async def _planned_then_asked(
     spec: RunSpec,
     deps: Deps,
 ) -> Failure | None:
-    # A call its tool would refuse, such as a fourth skill in a day, is
-    # answered with no question put. Planning changes nothing, so the plan
-    # is made again after your yes.
+    # A call its tool would refuse, such as a fourth skill in a day or a
+    # press on a part the page does not hold, is answered with no question
+    # put. Planning changes nothing, so the plan is made again after your
+    # yes.
     planned = await deps.tools.plan(call.call.name, action.args)
     if not isinstance(planned, Plan):
         return await nothing_to_change(session_id, view, call, entry, planned, deps)
@@ -355,15 +357,27 @@ def _is_memory(call: OpenCall, spec: RunSpec) -> bool:
 
 
 async def deny(
-    session_id: str, view: RunView, call: OpenCall, decision: Decision, deps: Deps
+    session_id: str,
+    view: RunView,
+    refused: tuple[OpenCall, str],
+    decision: Decision,
+    deps: Deps,
 ) -> Failure | None:
-    """Save the `denied` result of a call, with its rule and reason. Nothing runs."""
+    """Save the `denied` result of a call, with its rule and reason. Nothing runs.
+
+    `refused` is the call and what it would have touched, as the rules read
+    it, which the result keeps so a client can name what was refused: no
+    intent is saved for a refused call, and the target is not in its
+    arguments' words.
+    """
+    call, target = refused
     text = harness_texts.denied(call.call.name, decision.reason)
     payload = {
         **harness_result(call, "denied", warned_if_repeated(view, call, text)),
         "decision": "deny",
         "rule_id": decision.rule_id,
         "reason": decision.reason,
+        "target": target,
     }
     return await _append(session_id, view, (_result(view, call, payload, deps),), deps)
 
@@ -454,7 +468,7 @@ async def ask(
         summary = f"{summary}\n{server_lines(server_asked.question)}"
     if len(summary) > MOST_SUMMARY_CHARS:
         too_long = Decision("deny", TOO_LONG_TO_SHOW, harness_texts.TOO_LONG_TO_READ)
-        return await deny(session_id, view, call, too_long, deps)
+        return await deny(session_id, view, (call, action.target), too_long, deps)
     now = deps.clock.now()
     at = utc_text(now)
     approval_id = deps.ids.new_id()

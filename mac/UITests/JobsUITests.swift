@@ -17,6 +17,9 @@ private let screens = URL(fileURLWithPath: #filePath)
 final class JobsUITests: XCTestCase {
     /// How long the test waits for the app to draw what it waits for.
     private let drawn: TimeInterval = 30
+    /// How far down the screen a pick may sit and still show its whole list
+    /// under it on the runners' 768-point screen.
+    private let roomForTheList: CGFloat = 440
 
     @MainActor func testTheJobsListPassesTheAudit() throws {
         let app = launched(on: "Jobs")
@@ -39,6 +42,15 @@ final class JobsUITests: XCTestCase {
         let runs = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Every day at'"))
             .firstMatch
         XCTAssertTrue(runs.waitForExistence(timeout: drawn))
+        // Its list opens under it, so it is brought up the page first: on a
+        // small screen the list would open below the screen's bottom.
+        let page = app.scrollViews.allElementsBoundByIndex.first {
+            $0.frame.minX <= runs.frame.midX && runs.frame.midX <= $0.frame.maxX
+        }
+        for _ in 0..<20 where runs.frame.maxY > roomForTheList {
+            page?.scroll(byDeltaX: 0, deltaY: -100)
+        }
+        XCTAssertLessThanOrEqual(runs.frame.maxY, roomForTheList, "The pick was not brought up")
         runs.click()
         let weekdays = app.buttons["Weekdays"]
         XCTAssertTrue(weekdays.waitForExistence(timeout: drawn))

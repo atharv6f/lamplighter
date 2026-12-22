@@ -71,6 +71,7 @@ private let changed = JobsMadeUp.job(
     values.job = watch.id
     let form = values.form
     #expect(form.id == watch.id)
+    #expect(form.name == nil)
     #expect(form.everyMinutes == 120)
     #expect(form.firstLookAddresses == ["https://example.com/releases"])
     #expect(form.connectorTools == ["made-up.read"])

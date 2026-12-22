@@ -122,7 +122,7 @@ private struct MemoryHeldView: View {
                         Task { await acts.decide(page, keep: true) }
                     }
                 }
-                MemoryAfter(control: acts.decide)
+                MemoryAfter(control: acts.decide, zone: context.zone)
                 Phrase(page.foot, .note)
             }
         }
@@ -221,19 +221,35 @@ private struct MemoryFactControls: View {
                         ) { Task { await acts.forgetIt() } }
                     }
                 }
-                MemoryAfter(control: acts.forget)
-                MemoryAfter(control: acts.confirm)
+                MemoryAfter(control: acts.forget, zone: context.zone)
+                MemoryAfter(control: acts.confirm, zone: context.zone)
                 Phrase(MemoryWords.factFoot, .note)
             }
         }
     }
 }
 
-/// The lines under a control once its act is past its press.
+/// Under a control once its act is past its press: the card of the
+/// service's challenge, where it asks the owner to confirm, then the lines
+/// after the act.
 struct MemoryAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View {
     let control: ActControl<Params, Returns>?
+    let zone: DrawingZone
+    /// The card's confirming press, where the page does more once it is
+    /// confirmed; else the control's own.
+    var confirm: (@MainActor () async -> Void)? = nil
 
     var body: some View {
+        if let control, let card = control.card {
+            ChallengeCardView(
+                card: card, state: control.state, zone: zone,
+                confirm: {
+                    Task {
+                        if let confirm { await confirm() } else { await control.pressConfirming() }
+                    }
+                },
+                cancel: { control.cancel() })
+        }
         if let control,
             let after = actAfter(
                 control.state, canTryAgain: control.canTryAgain,
