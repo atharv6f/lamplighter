@@ -3,7 +3,13 @@
 import pytest
 
 from lamplighter.core import UPCASTERS
-from lamplighter.core.event_types import APPROVAL_ASKED, READ_VERSION, SESSION_STARTED
+from lamplighter.core.event_types import (
+    APPROVAL_ASKED,
+    COMPACTION,
+    MODEL_RESPONSE,
+    READ_VERSION,
+    SESSION_STARTED,
+)
 from lamplighter.ports import APPROVAL_ANSWERED, RUN_END, USER_MESSAGE, JsonObject
 from lamplighter.ports.upcast import upcast
 
@@ -57,4 +63,20 @@ def test_an_event_saved_before_the_owner_link_reads_up_with_its_new_fields_empty
     assert upcast(kind, v, saved, AT, UPCASTERS) == (
         READ_VERSION[kind],
         {**saved, **added},
+    )
+
+
+@pytest.mark.parametrize("kind", [MODEL_RESPONSE, COMPACTION])
+def test_a_reply_saved_before_the_hour_was_counted_stored_no_token_for_one(
+    kind: str,
+) -> None:
+    counted: JsonObject = {"usage": {"input_uncached": 120, "output": 40}}
+    assert upcast(kind, 1, counted, AT, UPCASTERS) == (
+        READ_VERSION[kind],
+        {"usage": {"input_uncached": 120, "output": 40, "cache_write_hour": 0}},
+    )
+    # A server that gave no counts leaves none to add to.
+    assert upcast(kind, 1, {"usage": None}, AT, UPCASTERS) == (
+        READ_VERSION[kind],
+        {"usage": None},
     )

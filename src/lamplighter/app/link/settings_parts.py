@@ -7,6 +7,7 @@ saved, so each part that reads them takes the change up at its next use.
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
+from lamplighter.app.config_record import DraftReader
 from lamplighter.app.owner import Owner
 from lamplighter.core import Held
 from lamplighter.ports import Failure
@@ -25,7 +26,8 @@ class SettingsParts:
     None for an instance that shares another's viewer. `versions` gives
     what the settings page shows of your versions, the draft's rules and
     instructions and the id of the one in use, which the settings' mark
-    hashes too, or a store's failure.
+    hashes too, or a store's failure. It reads the draft with the reader
+    it is given.
     """
 
     held: Held[Owner]
@@ -33,4 +35,4 @@ class SettingsParts:
     trace_setting: str
     viewer_up: Callable[[], Awaitable[bool]]
     restart_viewer: Callable[[], Awaitable[None]] | None
-    versions: Callable[[], Awaitable[JsonValue | Failure]]
+    versions: Callable[[DraftReader], Awaitable[JsonValue | Failure]]

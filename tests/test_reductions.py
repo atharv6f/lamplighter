@@ -32,7 +32,7 @@ def test_a_whole_summary_is_in_force_with_its_cut() -> None:
     history = worked()
     done = history.summarized(5, TextPart("Looked at two files."))
     assert reductions_in_force(history.events) == Reductions(
-        cut=5, summary="Looked at two files.", newest=done.seq
+        cut=5, summary="Looked at two files.", newest=done.seq, compacted=done.seq
     )
 
 

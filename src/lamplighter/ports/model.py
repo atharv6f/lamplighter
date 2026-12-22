@@ -76,12 +76,22 @@ class ToolSpec:
     arguments_schema: JsonObject
 
 
+type KeptFor = Literal["five_minutes", "an_hour"]
+
+
 @dataclass(frozen=True, slots=True)
 class CacheHint:
-    """Marks a point in a request. What comes before it is likely to be sent again."""
+    """Marks a point in a request. What comes before it is likely to be sent again.
+
+    `kept_for` is how long after its last use the provider is asked to keep
+    it. An hour costs more to write than five minutes, and the same to read.
+    In one request, a hint kept for an hour comes before every hint kept for
+    five minutes.
+    """
 
     after: Literal["system", "message"]
     index: int
+    kept_for: KeptFor = "five_minutes"
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,14 +122,18 @@ class ModelRequest:
 class Usage:
     """Token counts for one call.
 
-    The four counts never overlap, so the prompt size is the sum of the first
-    three. None means the server did not say. It never means zero.
+    The first four counts never overlap, so the prompt size is the sum of the
+    first three. None means the server did not say. It never means zero.
+    `cache_write_hour` is how many of the `cache_write` tokens were stored for
+    an hour, which cost more. A reply saved before it was counted has 0, since
+    none was asked for then.
     """
 
     input_uncached: int | None
     cache_read: int | None
     cache_write: int | None
     output: int | None
+    cache_write_hour: int = 0
 
 
 type StopReason = Literal["end", "tool_calls", "max_output", "refused", "other"]

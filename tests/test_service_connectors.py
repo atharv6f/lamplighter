@@ -12,6 +12,7 @@ from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.job_ticker import JOBS_FILE
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.main import connector_rows, service_parts
+from lamplighter.app.model_keys import held_keys
 from lamplighter.app.service import CLOSE_BOUND_S, run_service
 from lamplighter.core import GrantedSet
 from lamplighter.ports import (
@@ -132,7 +133,7 @@ def test_main_gives_the_service_s_chats_your_reviewed_servers(tmp_path: Path) ->
     built = service_parts(
         config,
         place_of(config),
-        None,
+        held_keys(),
         FakeSecrets({}),
         None,
         None,

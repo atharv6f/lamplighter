@@ -3539,7 +3539,8 @@ class DrillResult:
 class Secret:
     """One secret the product uses, by name. Never its value."""
 
-    # Its name in the Keychain: `anthropic`, `telegram`, `heartbeat` or `github_git`.
+    # Its name in the Keychain, such as `telegram`. The key of a model provider is under
+    # its name: `anthropic`, `openai` or `openrouter`.
     name: str
 
     # Whether the Keychain has it.

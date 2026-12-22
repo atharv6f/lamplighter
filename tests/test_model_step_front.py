@@ -79,7 +79,10 @@ def test_every_request_of_a_long_run_has_the_same_front_and_its_hints() -> None:
             zip(model.requests, saved, strict=True)
         ):
             assert request.cache_hints == hints_for(
-                4, len(request.system), len(request.messages)
+                4,
+                (len(request.system), len(request.system)),
+                len(request.messages),
+                ("five_minutes", "five_minutes"),
             )
             size = front_bytes(request.tools, request.system)
             assert payload["size_bytes"] == size + messages_bytes(request.messages)

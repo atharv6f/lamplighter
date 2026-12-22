@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import cast
 
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
+from lamplighter.app.config_record import draft_now
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.ports import Failure, RolloutRow
 from lamplighter.ports.json_value import JsonObject
@@ -23,7 +24,7 @@ class BrokenLedger(InMemoryRolloutLedger):
 
 
 def _shown(path: Path, rollout: InMemoryRolloutLedger) -> JsonObject:
-    found = asyncio.run(versions_shown(path, rollout))
+    found = asyncio.run(versions_shown(path, rollout, draft_now))
     assert isinstance(found, dict), found
     return found
 
@@ -76,4 +77,4 @@ def test_a_settings_file_taken_away_is_shown_as_a_draft_that_does_not_load(
 
 def test_a_ledger_that_does_not_read_is_a_failure(tmp_path: Path) -> None:
     path = Path(settings(tmp_path))
-    assert asyncio.run(versions_shown(path, BrokenLedger())) == MADE_UP
+    assert asyncio.run(versions_shown(path, BrokenLedger(), draft_now)) == MADE_UP
