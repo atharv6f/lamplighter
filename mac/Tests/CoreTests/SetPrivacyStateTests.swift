@@ -38,6 +38,9 @@ private func page(
     #expect(
         page(left(["model_call": 41, "page_read": 15, "heartbeat": 288, "phone_message": 1]))
             .today == .summed(sum))
+    #expect(
+        page(left(["page_read": 2, "web_search": 1])).today
+            == .summed("2 web pages, and 1 web search."))
     #expect(page(left(["made_up_kind": 2, "other": 1])).today == .summed("3 sent by a tool."))
     #expect(page(left([:])).today == .summed("Nothing left this Mac today."))
     #expect(page(.failed(.noAnswer)).today == .couldNotRead)

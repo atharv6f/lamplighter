@@ -18,7 +18,7 @@ class RunEnd:
     """How a session's last run ended and what it cost.
 
     `denied` says a policy step stopped one of its actions at a wall: a
-    `protected_path` or `private_outward` decision.
+    `protected_path` decision.
     """
 
     reason: RunReason

@@ -68,6 +68,7 @@ def _fields(entry: ModelEntry) -> dict[str, str | int | bool | tuple[str, ...]]:
         "window": profile.window,
         "max_output": profile.max_output,
         "tool_calls": profile.tool_calls,
+        "images": profile.images,
         "cache_hints": profile.cache_hints,
         "count_error_permille": profile.count_error_permille,
         "concurrent_requests": profile.concurrent_requests,

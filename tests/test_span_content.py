@@ -4,13 +4,16 @@ import pytest
 
 from lamplighter.core.run_spans import spans_of_run
 from lamplighter.ports import (
+    BlobHandle,
     Failure,
+    ImagePart,
     JsonObject,
     ModelContent,
     Span,
     TextContent,
     TextPart,
     ToolCallPart,
+    to_plain,
 )
 from tests.span_kit import MadeUpLog, MadeUpRun, plain_run, tool_call
 
@@ -64,6 +67,20 @@ def test_a_run_with_two_messages_holds_both_and_one_with_no_reply_says_none() ->
     (made,) = of_kind(run, "run")
 
     assert made.content == TextContent(given="First.\n\nSecond.", gave=None)
+
+
+def test_a_run_says_which_images_came_with_its_message() -> None:
+    image = ImagePart(BlobHandle("9" * 64, 1_204, "image/jpeg"), 1_120, 840)
+    run = MadeUpLog().run()
+    run.add("run_started", {"trigger": "message"})
+    run.add("user_message", {"text": "", "images": [to_plain(image)]})
+    run.answered()
+    run.end()
+
+    (made,) = of_kind(run, "run")
+
+    assert isinstance(made.content, TextContent)
+    assert made.content.given == "[image, 1120 by 840 pixels]"
 
 
 def test_a_tool_call_holds_its_arguments_and_its_result() -> None:

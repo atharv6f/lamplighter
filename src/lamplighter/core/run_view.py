@@ -44,7 +44,7 @@ from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.core.tick import ON_TIME
 from lamplighter.core.undo_pending import PendingUndo, pending_undo
-from lamplighter.core.user_message import is_outside
+from lamplighter.core.user_message import has_images, is_outside
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -296,6 +296,7 @@ class RunView:
     counting from where it was.
 
     `session_private` says whether any run of the session was private.
+    `session_images` says whether a message of the session holds an image.
     `session_size` is the estimate saved on the session's newest model
     request that has one, in this run or an earlier one, or on a newer
     `context_too_large` of the open run, which says what did not fit. A
@@ -389,6 +390,7 @@ class RunView:
         default_factory=dict[str, AskedQuestion]
     )
     session_private: bool = False
+    session_images: bool = False
     tainted: bool = False
     tainted_from: int | None = None
     workspace_marks: frozenset[WorkspaceMark] = frozenset()
@@ -493,6 +495,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             wake_checks=_wake_checks(events),
             server_questions=server_questions(events),
             session_private=session_is_private(events),
+            session_images=has_images(events),
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
             workspace_marks=_workspace_marks(events),
@@ -612,6 +615,7 @@ def _run_view(
         wake_checks=base.wake_checks,
         server_questions=base.server_questions,
         session_private=base.session_private,
+        session_images=base.session_images,
         tainted=base.tainted,
         tainted_from=base.tainted_from,
         workspace_marks=base.workspace_marks,

@@ -23,7 +23,7 @@ TEXT = TextPart(text="I will look.")
 
 
 def body(request: ModelRequest, provider: Provider = OPENAI) -> dict[str, Any]:
-    return json.loads(render_request(provider, MODEL, request))
+    return json.loads(render_request(provider, MODEL, request, {}))
 
 
 def items_after(*parts: Part, provider: Provider = OPENAI) -> list[Any]:
@@ -70,7 +70,9 @@ def test_openrouter_is_told_to_use_no_company_that_keeps_what_it_is_sent() -> No
 
 
 def test_the_same_request_gives_the_same_bytes() -> None:
-    assert render_request(OPENAI, MODEL, ask()) == render_request(OPENAI, MODEL, ask())
+    assert render_request(OPENAI, MODEL, ask(), {}) == render_request(
+        OPENAI, MODEL, ask(), {}
+    )
 
 
 def test_words_before_a_tool_call_go_back_as_commentary() -> None:

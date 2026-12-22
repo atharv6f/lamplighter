@@ -27,6 +27,10 @@ from lamplighter.ports.owner_records import OutwardEntry, OutwardKind
 # The calls that load a page from its site. A typing or a press in the
 # browser sends what it carries to the site, so it counts as "other".
 _PAGE_READS = frozenset({"web_fetch", "browser_open", "browser_follow", "browser_back"})
+_SEARCHES = frozenset({"web_search"})
+# Where a search went. Its target is the query, which its step shows, and
+# which service answered is known only once it has.
+SEARCH_SERVICE = "web search service"
 _PUSHES = frozenset({"push_branch"})
 # Where a model call went, when its request was saved before requests
 # named their provider.
@@ -121,6 +125,8 @@ def _tool_call(event: Event) -> Left | None:
 def _kind_of(name: str) -> OutwardKind:
     if name in _PAGE_READS:
         return "page_read"
+    if name in _SEARCHES:
+        return "web_search"
     if name in _PUSHES:
         return "push"
     if connector_server(name) is not None:
@@ -134,6 +140,8 @@ def _where(kind: OutwardKind, name: str, target: str | None) -> str:
     server = connector_server(name)
     if kind == "connector_call" and server is not None:
         return server
+    if kind == "web_search":
+        return SEARCH_SERVICE
     if target is None:
         return name
     if kind == "page_read":

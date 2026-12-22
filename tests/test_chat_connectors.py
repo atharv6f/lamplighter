@@ -278,7 +278,7 @@ def test_a_chat_refused_for_a_rule_still_closes_the_servers(tmp_path: Path) -> N
     assert closed == ["closed"]
 
 
-def test_a_private_chat_is_built_with_no_connector(
+def test_a_chat_is_built_with_your_connectors_on_one_folder_handle(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     given: list[tuple[Any, ...]] = []
@@ -323,19 +323,17 @@ def test_a_private_chat_is_built_with_no_connector(
         nothing.close()
     [args] = given
     # Each config's tools are built when a run needs them, here on folders
-    # of the test's own. A private chat's are built without the connectors,
-    # and the others' with them.
+    # of the test's own, and always with the connectors.
     config, blobs = config_in(tmp_path), InMemoryBlobStore(10)
     Path(config.tools.work_dir).mkdir()
-    private = args[4](config, blobs)
-    assert joined == []
-    shown = args[3](config, blobs)
-    assert joined == [config]
+    first = args[3](config, blobs)
+    second = args[3](config, blobs)
+    assert joined == [config, config]
     # Both sets reach the work folder through the chat's one handle.
     assert handles_on(Path(config.tools.work_dir)) == 1
-    private.close()
-    shown.close()
-    asyncio.run(closed(shown))
+    first.close()
+    second.close()
+    asyncio.run(closed(second))
     assert handles_on(Path(config.tools.work_dir)) == 0
     # Each sign-in the broker reads is added to the chat's own scrub, the
     # one its stores, logs and tracebacks use.

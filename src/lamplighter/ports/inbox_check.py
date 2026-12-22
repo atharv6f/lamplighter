@@ -3,7 +3,12 @@
 from lamplighter.ports.blob_check import check_handle
 from lamplighter.ports.event_check import invalid
 from lamplighter.ports.failure import Failure
-from lamplighter.ports.inbound import JOBS_CHANNEL, Inbound, SavedProof
+from lamplighter.ports.inbound import (
+    JOBS_CHANNEL,
+    MOST_MESSAGE_IMAGES,
+    Inbound,
+    SavedProof,
+)
 from lamplighter.ports.json_text import saved_size
 from lamplighter.ports.value_rules import (
     is_channel,
@@ -20,8 +25,8 @@ def check_accept(
     problem = _inbound_problem(inbound) or _kind_problem(inbound)
     if problem is not None:
         return invalid(problem, source)
-    for handle in inbound.attachments:
-        refused = check_handle(handle, source)
+    for image in inbound.images:
+        refused = check_handle(image.handle, source)
         if refused is not None:
             return refused
     try:
@@ -104,6 +109,16 @@ def _answer_problem(inbound: Inbound) -> str | None:
         return "Only a message names a skill, 1 to 256 long."
     if inbound.on_this_mac and inbound.kind != "message":
         return "Only a message can ask to stay on this Mac."
+    return _images_problem(inbound)
+
+
+def _images_problem(inbound: Inbound) -> str | None:
+    if inbound.images and inbound.kind != "message":
+        return "Only a message has images."
+    if len(inbound.images) > MOST_MESSAGE_IMAGES:
+        return f"A message has at most {MOST_MESSAGE_IMAGES} images."
+    if any(image.width < 1 or image.height < 1 for image in inbound.images):
+        return "An image is at least 1 pixel wide and high."
     return None
 
 

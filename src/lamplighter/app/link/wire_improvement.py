@@ -60,9 +60,11 @@ class LoopBuilt:
     """What `app/main.py` builds for the improvement calls.
 
     `read()` gives where to read the loop from, or says why it cannot,
-    such as a bench settings file that does not read. It is built again
-    at each call, as each `loop` command reads the bench's settings at its
-    start, so a change of them is taken up with no restart. `folder` is
+    such as a bench settings file that does not read. The bench's
+    settings are read again at each call, as each `loop` command reads
+    them at its start, so a change of them is taken up with no restart.
+    The books it gives are the same ones from call to call, so each
+    keeps the rows it has parsed. `folder` is
     where a move writes your folder, and `ids` names each row a move
     appends and the temporary files its writes go through. `trying`
     builds what a try runs on, at its start, as `lamplighter loop try`

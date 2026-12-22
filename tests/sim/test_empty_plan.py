@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 import httpx
 import pytest
 
+from lamplighter.adapters.telegram import KeepImage
 from lamplighter.ports import Clock, Secret
 from tests.service_table.counted_telegram import RowTelegram
 from tests.sim import service_parts
@@ -79,8 +80,9 @@ def _row_telegram(
     owner_id: int,
     zone: Callable[[], ZoneInfo],
     clock: Clock,
+    keep_image: KeepImage,
     transport: httpx.AsyncBaseTransport,
     counter: object,
 ) -> RowTelegram:
     del counter
-    return RowTelegram(token, owner_id, zone, clock, transport)
+    return RowTelegram(token, owner_id, zone, clock, keep_image, transport)

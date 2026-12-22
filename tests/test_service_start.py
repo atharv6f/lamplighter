@@ -123,7 +123,7 @@ def test_a_stop_closes_every_handle_the_tools_held_on_the_work_folder(
     def tooling(config: Config, blobs: BlobStore) -> Tooling:
         return builtin_tooling(config, SystemClock(), closed_web(), shared)(blobs)
 
-    parts = dataclasses.replace(made.parts, tooling=tooling, private_tooling=tooling)
+    parts = dataclasses.replace(made.parts, tooling=tooling)
     work = Path(made.config.tools.work_dir)
     held: list[int] = []
 

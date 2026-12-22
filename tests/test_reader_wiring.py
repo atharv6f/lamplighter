@@ -95,9 +95,9 @@ def test_a_run_is_offered_a_reader_and_its_sites_only_with_a_browser(
 ) -> None:
     browser = browser_of(tmp_path)
     some = SubRunSettings(max_per_run=4)
-    assert offers_of(some, None) == Offers(("explore",), ())
+    assert offers_of(some, None) == Offers(("explore", "research_web"), ())
     assert offers_of(some, browser) == Offers(
-        ("explore", "read_pages"), ("docs", "mail")
+        ("explore", "research_web", "read_pages"), ("docs", "mail")
     )
     assert offers_of(SubRunSettings(max_per_run=0), browser) == Offers((), ())
 
@@ -138,8 +138,8 @@ def test_a_chat_spec_carries_the_reader_and_its_browser_is_in_the_config_id(
     tooling = tooling_for(plain, StubTools(SystemClock()))(InMemoryBlobStore(1000))
     without = run_spec(plain, tooling, REVISION, private=False)
     spec = run_spec(config, tooling, REVISION, private=False)
-    assert (without.sub_runs, without.site_names) == (("explore",), ())
-    assert spec.sub_runs == ("explore", "read_pages")
+    assert (without.sub_runs, without.site_names) == (("explore", "research_web"), ())
+    assert spec.sub_runs == ("explore", "research_web", "read_pages")
     assert spec.site_names == ("docs", "mail")
     assert spec.config_id != without.config_id
     assert config.browser is not None

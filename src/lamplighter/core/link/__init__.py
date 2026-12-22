@@ -79,7 +79,11 @@ from lamplighter.core.link.operations import (
     operations_listed,
     operations_mark,
 )
-from lamplighter.core.link.project_message import is_waiting, waiting_message
+from lamplighter.core.link.project_message import (
+    is_waiting,
+    message_image,
+    waiting_message,
+)
 from lamplighter.core.link.project_notice import notice_of
 from lamplighter.core.link.project_owner import deleted_notice_of
 from lamplighter.core.link.project_session import outside_of, waiting_session
@@ -174,6 +178,7 @@ __all__ = [
     "session_mode",
     "level_of",
     "listed",
+    "message_image",
     "marked",
     "marked_longer",
     "audit_run",

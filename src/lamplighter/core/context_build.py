@@ -11,7 +11,7 @@ signs reasoning with what came before it.
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import cast
 
@@ -25,7 +25,7 @@ from lamplighter.core.event_types import (
     READ_VERSION,
     TOOL_RESULT,
 )
-from lamplighter.core.pinned import pinned_text
+from lamplighter.core.pinned import pinned_images, pinned_text
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.reductions import Reductions, reductions_in_force
 from lamplighter.core.repair_context import RepairShown
@@ -53,7 +53,12 @@ from lamplighter.core.token_estimate import (
 )
 from lamplighter.core.tool_step import SAVED_TEXT
 from lamplighter.core.undo_note import undone_note
-from lamplighter.core.user_message import is_outside, shown_text
+from lamplighter.core.user_message import (
+    image_numbers,
+    is_outside,
+    shown_message,
+    shown_text,
+)
 from lamplighter.core.work_log import work_log
 from lamplighter.ports import (
     RUN_END,
@@ -463,6 +468,9 @@ class _Walk:
         # is added here and never saved, so the log's text, and the repeat
         # rule that compares it, stay as the tool gave them.
         self.hits = hit_results(whole)
+        # The number of the first image of each message, by seq. Counted
+        # over the whole log, so no reduction gives an image a new number.
+        self.numbers: Mapping[int, int] = {}
 
     def run(self) -> Failure | None:
         # Every event is checked first, since the pinned part reads events
@@ -476,9 +484,13 @@ class _Walk:
                     f" {event.v}, at seq {event.seq}.",
                     source=_SOURCE,
                 )
+        try:
+            self.numbers = image_numbers(self.whole)
+        except ValueError:
+            return _does_not_fit("An image of a message")
         if self.rules.reductions.summary is not None:
             try:
-                self.texts.append(TextPart(self._summary_message()))
+                self.texts.extend(self._summary_message())
             except ValueError:
                 return _does_not_fit("An event below the summary's cut")
         for event in self.events:
@@ -505,7 +517,7 @@ class _Walk:
             extends_after=extends_after,
         )
 
-    def _summary_message(self) -> str:
+    def _summary_message(self) -> tuple[Part, ...]:
         found = self.rules.reductions
         summary = found.summary or ""
         if found.tainted:
@@ -519,13 +531,16 @@ class _Walk:
         # sent at the full price and without its reasoning.
         then = [event for event in self.whole if event.seq < found.compacted]
         pinned = pinned_text(then, found.cut, most, self.fixed)
+        images = pinned_images(then, found.cut, most, self.fixed)
+        if images:
+            images = (*images, TextPart(harness_texts.IMAGE_WORDS_NOTE))
         repair = self.rules.repair
         if repair is not None:
             # The evidence stays in every request of the repair, after any
             # compaction, so the model never loses what it must fix.
             pinned = f"{pinned}\n{repair.evidence}" if pinned else repair.evidence
         text = f"{harness_texts.SUMMARY_NOTE}\n<summary>\n{summary}\n</summary>"
-        return f"{text}\n{pinned}" if pinned else text
+        return (*images, TextPart(f"{text}\n{pinned}" if pinned else text))
 
     def _add(self, event: Event) -> None:
         # A place for a cut is a whole reply, or the first message of a run,
@@ -625,7 +640,9 @@ class _Walk:
     def _message(self, event: Event) -> list[Part]:
         # A repair's first message is followed by what it is told of the
         # attempt it repairs, on the same side, before the model's turn.
-        parts: list[Part] = [TextPart(self._yours(event))]
+        yours = self._yours(event)
+        first_number = self.numbers[event.seq]
+        parts: list[Part] = [*shown_message(event.payload, yours, first_number)]
         repair = self.rules.repair
         if repair is not None and event.seq == repair.first_message:
             parts.append(TextPart(repair.check_message))

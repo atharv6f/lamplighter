@@ -4,6 +4,8 @@ import json
 
 from lamplighter.core.work_log import work_log
 from lamplighter.ports import (
+    BlobHandle,
+    ImagePart,
     Message,
     ReasoningPart,
     TextPart,
@@ -36,6 +38,15 @@ def test_each_text_call_and_result_is_a_line_in_order() -> None:
         '{"from": "read_file", "result": "Buy milk."}\n'
         '{"from": "assistant", "text": "Done."}'
     )
+
+
+def test_an_image_is_a_line_with_its_size() -> None:
+    image = ImagePart(BlobHandle("0" * 64, 9, "image/png"), 640, 480)
+    log = work_log((Message("user", (image, TextPart("What is this?"))),))
+    assert lines_of(log) == [
+        {"from": "user", "image": "640 by 480 pixels"},
+        {"from": "user", "text": "What is this?"},
+    ]
 
 
 def test_a_failed_result_is_an_error_from_its_call() -> None:
