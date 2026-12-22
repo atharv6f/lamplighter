@@ -401,12 +401,13 @@ private func argument(_ name: String, _ text: String, cut: Bool = false) -> Json
     return .object(["name": .string(name), "value": .object(value)])
 }
 
-private func editQuestion(newTextCut: Bool = false) -> Question {
+private func editQuestion(newTextCut: Bool = false, replaceAll: String = "false") -> Question {
     question([
         "label": .string("edited_file"),
         "arguments": .array([
             argument("path", "notes.md"), argument("old_text", "Rent: 900"),
             argument("new_text", "Rent: 950", cut: newTextCut),
+            argument("replace_all", replaceAll),
         ]),
     ])
 }
@@ -415,6 +416,9 @@ private func editQuestion(newTextCut: Bool = false) -> Question {
     let card = ActRig().card(editQuestion())
     #expect(card.edit.map(\.kind) == [.removed, .added])
     #expect(card.named.map(\.argument.name) == ["path"])
+    // Each place it finds, and not only one, is worth saying.
+    let everywhere = ActRig().card(editQuestion(replaceAll: "true"))
+    #expect(everywhere.named.map(\.argument.name) == ["path", "replace_all"])
     // Another call with the same two names is no edit of a file.
     let other = ActRig().card(
         question(["arguments": .array([argument("old_text", "a"), argument("new_text", "b")])]))
@@ -425,5 +429,5 @@ private func editQuestion(newTextCut: Bool = false) -> Question {
 @MainActor @Test func anEditWithACutTextShowsItsTextsSoTheRestCanBeRead() {
     let card = ActRig().card(editQuestion(newTextCut: true))
     #expect(card.edit == [])
-    #expect(card.named.map(\.argument.name) == ["path", "old_text", "new_text"])
+    #expect(card.named.map(\.argument.name) == ["path", "old_text", "new_text", "replace_all"])
 }

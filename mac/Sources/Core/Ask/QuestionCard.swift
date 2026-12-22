@@ -121,11 +121,16 @@ public enum CardField: Sendable, Hashable, CaseIterable {
         return editedLines(label: question.label, arguments: arguments)
     }
 
-    /// The arguments drawn by name: all but the two texts `edit` draws.
+    /// The arguments drawn by name: all but the two texts `edit` draws, and
+    /// an edit's "replace all" when it is off, as it is unless the call says so.
     public var named: [(index: Int, argument: Argument)] {
-        let drawn = edit.isEmpty ? [] : ["old_text", "new_text"]
-        return arguments.enumerated().filter { !drawn.contains($0.element.name) }
-            .map { (index: $0.offset, argument: $0.element) }
+        let isEdit = !edit.isEmpty
+        let drawn = isEdit ? ["old_text", "new_text"] : []
+        return arguments.enumerated().filter { _, argument in
+            let isOff = argument.name == "replace_all" && argument.value.text == "false"
+            return !drawn.contains(argument.name) && !(isEdit && isOff)
+        }
+        .map { (index: $0.offset, argument: $0.element) }
     }
 
     /// The stream brought the question again. A question whose mark of what
