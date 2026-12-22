@@ -222,7 +222,7 @@ final class ChatScrollUITests: XCTestCase {
         var pixels = pixelsPerStep
         let stop = Date().addingTimeInterval(seconds)
         while !turned.reached, Date() < stop {
-            if let frames { Thread.sleep(forTimeInterval: recordWritten) }
+            if frames != nil { Thread.sleep(forTimeInterval: recordWritten) }
             let before = frames.map { frameTimes(in: $0).count } ?? 0
             for _ in 0..<stepsBetweenLooks {
                 scrollUp(by: pixels)
