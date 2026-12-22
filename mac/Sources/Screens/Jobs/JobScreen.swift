@@ -117,7 +117,7 @@ struct JobScreen: View {
                     .id(failed.key)
             }
             JobRunsView(
-                runs: runs,
+                runs: runs, context: context,
                 readMore: {
                     Task { await context.source.loader.readMore(Calls.jobRuns, self.runs) }
                 },
@@ -213,9 +213,10 @@ private struct JobAfterView: View {
 }
 
 /// The job's runs, under their label, with "Earlier runs" while there are
-/// more to read.
+/// more to read. A row with a run opens the run's chat, working or ended.
 private struct JobRunsView: View {
     let runs: JobRunsList
+    let context: ScreenContext
     let readMore: () -> Void
     let tryAgain: () -> Void
 
@@ -232,7 +233,20 @@ private struct JobRunsView: View {
         case .loaded(let rows, let more):
             RowGroup(JobsWords.runs) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    JobRunRowView(row: row)
+                    if let chat = row.chat, context.opens(.chat(chat)) {
+                        Button {
+                            context.navigation.open(.chat(chat))
+                        } label: {
+                            HStack(spacing: Space.inCard) {
+                                JobRunRowView(row: row)
+                                Chevron()
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.press(.row))
+                    } else {
+                        JobRunRowView(row: row)
+                    }
                 }
             }
             JobsMoreView(more: more, readMore: readMore)
