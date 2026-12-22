@@ -3,6 +3,7 @@
 import pytest
 
 from lamplighter.core.run_spans import spans_of_run
+from lamplighter.core.span_content import tool_content
 from lamplighter.ports import (
     BlobHandle,
     Failure,
@@ -95,6 +96,17 @@ def test_a_tool_call_holds_its_arguments_and_its_result() -> None:
         given='{"path": "é.md", "share": 0.5}', gave="Result of c1."
     )
     assert note.content == TextContent(given='{"n": ', gave="Result of c2.")
+
+
+def test_a_tool_call_says_which_images_its_result_held() -> None:
+    image = to_plain(ImagePart(BlobHandle("9" * 64, 1_204, "image/jpeg"), 1_120, 840))
+    given = {"call_id": "c1", "text": "Your lamp.", "images": [image]}
+    run = MadeUpLog().run()
+    result = run.add("tool_result", given)
+
+    assert tool_content(result, None).gave == (
+        "Your lamp.\n\n[image, 1120 by 840 pixels]"
+    )
 
 
 def test_two_calls_with_one_id_do_not_say_whose_arguments_they_had() -> None:
