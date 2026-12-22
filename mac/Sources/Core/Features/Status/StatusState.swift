@@ -110,6 +110,12 @@ extension StatusReads {
 }
 
 extension StatusReads {
+    /// The one model the service watches, which it names only when there are
+    /// more. It says of the others on this Mac nothing on whether they answer.
+    fileprivate var watched: Model? {
+        modelsOnThisMac.first { $0.up != nil }
+    }
+
     /// The name a model is shown by on every page, from its name in the
     /// settings, which is all the service's status gives.
     fileprivate func shownName(of model: String) -> RecordText {
@@ -167,7 +173,7 @@ private func program(_ program: Program, reads: StatusReads, now: Date, zone: Dr
     let detail: StatusProgramDetail? =
         if let words = known.detail {
             .words(words)
-        } else if program.name == "Local model", let model = reads.modelsOnThisMac.first {
+        } else if program.name == "Local model", let model = reads.watched {
             .model(reads.shownName(of: model.name), allWorkRunsOnIt: reads.onlyThisMac)
         } else {
             nil

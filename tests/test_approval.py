@@ -12,7 +12,6 @@ from lamplighter.core.event_types import MODE_CHANGED, READ_VERSION, SESSION_STA
 from lamplighter.core.policy import (
     MODE_ASK,
     MODE_READ_ONLY,
-    STANDING_FLAGS,
     TAINTED_OUTWARD,
     Rule,
 )
@@ -32,7 +31,6 @@ from lamplighter.ports import (
     NewEvent,
     Outbound,
     SavedProof,
-    ToolCallPart,
     ToolResult,
     closed_out_id,
     event_id_for,
@@ -42,7 +40,6 @@ from lamplighter.ports import (
     utc_text,
 )
 from tests.kill_kit import Killed
-from tests.ladder_kit import on_this_mac
 from tests.loop_kit import stop_now
 from tests.question_kit import (
     ASK_PUT,
@@ -58,7 +55,7 @@ from tests.question_kit import (
     typed,
     with_rules,
 )
-from tests.run_history import SESSION, SPEC, inbound, open_run
+from tests.run_history import SESSION, SPEC, inbound
 from tests.waiting_clock import JumpingClock
 
 ASKING = with_rules(ASK_PUT)
@@ -573,27 +570,6 @@ def test_a_change_in_a_read_only_session_is_refused_without_a_question() -> None
     assert result["target"] == "notes"
     assert of_type(events, "approval_asked") == []
     assert scene.world.texts == {}
-
-
-@pytest.mark.parametrize("by_settings", [True, False])
-def test_a_job_of_a_private_run_or_of_private_settings_must_be_private(
-    by_settings: bool,
-) -> None:
-    scene = scene_of()
-    scene.tools.standing = {"send"}
-    marks: JsonObject = {"private": False, "outside": False}
-    job = ToolCallPart("s1", "send", {"q": "made-up", **marks})
-
-    async def body(scene: Scene) -> None:
-        saved = open_run(job, private=not by_settings)
-        await scene.loop.log.append(SESSION, saved, 0)
-        assert isinstance(
-            await scene.turn(on_this_mac(SPEC, private=by_settings)), TurnEnd
-        )
-
-    (result,) = results(acted(scene, body))
-    assert (result["harness"], result["rule_id"]) == ("denied", STANDING_FLAGS)
-    assert scene.sent == []
 
 
 def test_a_change_its_tool_checks_first_and_refuses_is_never_asked() -> None:

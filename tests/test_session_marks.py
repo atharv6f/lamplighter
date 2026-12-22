@@ -27,7 +27,7 @@ from tests.ladder_kit import LOCAL_PROFILE
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.question_kit import DONE, asks, of_type, results, typed
-from tests.run_history import PRICES, SESSION, SPEC, inbound
+from tests.run_history import PRICES, SESSION, SPEC, inbound, open_run
 from tests.stub_tools import StubTools
 from tests.test_skill_proposal import kit_of
 from tests.waiting_clock import JumpingClock
@@ -101,6 +101,24 @@ def test_a_job_takes_its_session_s_marks(
     (job,) = found.jobs
     assert (job.private, job.outside) == (private, outside)
     assert not results(events)[-1]["is_error"]
+
+
+@pytest.mark.parametrize("private", [True, False])
+def test_a_job_takes_the_mark_of_the_run_that_proposes_it(
+    tmp_path: Path, private: bool
+) -> None:
+    # A chat is made private by its switch, with settings that are not.
+    call = ToolCallPart(id="j1", name=PROPOSE_JOB, arguments=JOB)
+    clock = JumpingClock()
+    tools = JoinedTools(StubTools(clock), job_tool(tmp_path))
+    loop = in_memory(ModelByRequest(in_order(DONE)), clock, tools)
+
+    async def body() -> tuple[Event, ...]:
+        await loop.log.append(SESSION, open_run(call, private=private), 0)
+        assert isinstance(await run_turn(SESSION, ON_THIS_MAC, loop.deps), Waiting)
+        return await loop.events(SESSION)
+
+    check_question(asyncio.run(body()), private, False)
 
 
 @pytest.mark.parametrize("outside", [False, True])
