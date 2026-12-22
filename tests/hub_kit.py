@@ -22,12 +22,14 @@ class Repo:
     template: str | None = CHATS
     window: int | None = 262_144
     gated: object = False
+    job: str = "text-generation"
 
     def facts(self, name: str) -> dict[str, Any]:
         """Give what a list says of it."""
         read = {"chat_template": self.template, "context_length": self.window}
         gguf = {key: value for key, value in read.items() if value is not None}
-        return {"_id": "1", "id": name, "gated": self.gated, "gguf": gguf}
+        said = {"gated": self.gated, "pipeline_tag": self.job}
+        return {"_id": "1", "id": name, **said, "gguf": gguf}
 
     def tree(self) -> list[dict[str, Any]]:
         """Give its files as the site lists them."""
@@ -95,7 +97,7 @@ class MadeUpHub:
 
     def _list(self, params: httpx.QueryParams) -> httpx.Response:
         assert params["filter"] == "gguf"
-        assert params.get_list("expand") == ["gguf", "gated"]
+        assert params.get_list("expand") == ["gguf", "gated", "pipeline_tag"]
         wanted = params.get("search", "").casefold()
         found = [
             repo.facts(name)
