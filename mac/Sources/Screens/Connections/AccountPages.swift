@@ -174,8 +174,12 @@ struct AccountConnectedPage: View {
 
     private func leave() {
         disconnecting = false
+        let here = context.navigation.current
         Task {
-            if await acts.disconnect() { context.navigation.back() }
+            // The owner may have gone elsewhere meanwhile, and stays there.
+            if await acts.disconnect(), context.navigation.current == here {
+                context.navigation.back()
+            }
         }
     }
 }

@@ -86,6 +86,8 @@ struct AccountSignInForm: View {
                 .disabled(waits)
                 .accessibilityHidden(waits)
         }
+        // The service may take the sign-in only at a later "Try again".
+        .onChange(of: acts.tookSignIn) { if acts.tookSignIn { signedIn() } }
         MemoryAfter(control: acts.add, zone: context.zone)
         if let foot = page.foot { AccountFoot(foot, icon: .lock) }
     }

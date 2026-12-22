@@ -157,15 +157,13 @@ async def _one_try(
         return _failed("needs_user", f"{server} refused the client ({tokens.error}).")
     if isinstance(tokens, Failure):
         return tokens
-    left_out = _left_out(server, sign_in, tokens.scopes)
+    left_out = _left_out(sign_in, tokens.scopes)
     if left_out is not None:
         return left_out
     return _new_item(server, transport, sign_in, client, tokens, parts)
 
 
-def _left_out(
-    server: str, sign_in: OAuthSignIn, granted: frozenset[str]
-) -> Failure | None:
+def _left_out(sign_in: OAuthSignIn, granted: frozenset[str]) -> Failure | None:
     """Refuse a sign-in where you left a box unticked, since its tools would fail.
 
     RFC 6749 5.1: a service names what it granted when that is not what was
