@@ -20,7 +20,12 @@ from urllib.parse import quote, urlencode, urlsplit
 
 import httpx
 
-from lamplighter.adapters.broker.item import KnownClient, OAuthItem, bound_values
+from lamplighter.adapters.broker.item import (
+    KnownClient,
+    OAuthItem,
+    bound_values,
+    typed_client_is_whole,
+)
 from lamplighter.adapters.broker.loopback import Loopback
 from lamplighter.adapters.broker.token_requests import (
     ClientRefused,
@@ -305,7 +310,7 @@ def _typed_client(
     server: str, with_secret: bool, parts: SignInParts
 ) -> _Client | Failure:
     client_id, secret = parts.typed_client(with_secret)
-    if not client_id or (secret is not None and not secret.reveal()):
+    if not typed_client_is_whole(client_id, secret):
         asked = "a client's id and its secret" if with_secret else "a client's id"
         return _failed("needs_user", f"{server} needs {asked} to sign in.")
     return _Client(client_id, secret, reused=False)

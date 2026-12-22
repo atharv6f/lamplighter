@@ -125,6 +125,11 @@ def bound_values(sign_in: SignIn, transport: ServerTransport) -> dict[str, str]:
     return {"command_sha256": transport.command_sha256}
 
 
+def typed_client_is_whole(client_id: str, secret: Secret | None) -> bool:
+    """Say whether nothing asked for was left blank; no secret means none was."""
+    return bool(client_id) and (secret is None or bool(secret.reveal()))
+
+
 def typed_item(
     server: str,
     record: tuple[StaticSignIn, ServerTransport],
