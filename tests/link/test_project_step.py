@@ -122,6 +122,13 @@ def test_a_change_counts_once_and_names_its_target_as_the_models() -> None:
     assert folded.fold.changed[7] == step
 
 
+def test_a_press_on_a_page_is_named_as_pressed() -> None:
+    log = Log()
+    press = ToolCallPart(id="call-5", name="browser_press", arguments={})
+    state, _ = _replied(log, press)
+    assert _step(fold(state, _intent(log, press))).label == "pressed_on_page"
+
+
 def test_a_command_is_named_as_run_and_its_work_folder_is_no_target() -> None:
     # A command's target is `.`, its work folder, which names nothing.
     log = Log()
@@ -172,9 +179,13 @@ def test_a_refused_call_with_no_intent_is_a_refused_step_with_its_rule() -> None
         decision="deny",
         rule_id="deny_secrets",
         reason="It touches a made-up secret.",
+        target="made-up.txt",
     )
     step = _step(fold(state, denied))
     assert (step.state, step.decision, step.rule) == ("refused", "deny", "deny_secrets")
+    # What it would have changed is the model's choice, kept from the result.
+    assert step.target is not None
+    assert (step.target.text, step.target.source) == ("made-up.txt", "model")
     assert (step.rule_reason.text, step.rule_reason.source) == (
         "It touches a made-up secret.",
         "harness",

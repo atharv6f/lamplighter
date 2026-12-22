@@ -107,6 +107,13 @@ struct ToolSwitchRow: View {
     let context: ScreenContext
 
     var body: some View {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            row
+            ToolSwitchAfter(name: name, acts: acts, context: context)
+        }
+    }
+
+    private var row: some View {
         SettingsRow {
             MemoryLineText([toolNamePiece(shown)], role: .itemTitle)
         } detail: {
@@ -123,6 +130,22 @@ struct ToolSwitchRow: View {
                 Phrase(ConnectionsWords.notOffered, .said)
             }
         }
+    }
+}
+
+/// Under a tool's switch once its flip is past its press: the card of the
+/// service's challenge, as for a tool switched on, then the lines after.
+private struct ToolSwitchAfter: View {
+    let name: String
+    let acts: ConnectorActs
+    let context: ScreenContext
+
+    var body: some View {
+        MemoryAfter(
+            control: acts.switches[name], zone: context.zone,
+            confirm: {
+                if let control = acts.switches[name] { await acts.confirm(control) }
+            })
     }
 }
 
@@ -191,7 +214,7 @@ private struct ConnectorSignInView: View {
                     }
                 }
             }
-            MemoryAfter(control: acts.signOut)
+            MemoryAfter(control: acts.signOut, zone: context.zone)
             HStack(spacing: Space.cards) {
                 if context.memoryMaySend(Calls.connectorCheck) != .leftOut {
                     TextLink(ConnectionsWords.checkIt) { Task { await acts.checkIt() } }
@@ -207,7 +230,7 @@ private struct ConnectorSignInView: View {
             if let found = acts.check?.result?.line {
                 MarkedTextView(found, role: .note, outsideLabel: ShellWords.fromOutside)
             }
-            MemoryAfter(control: acts.check)
+            MemoryAfter(control: acts.check, zone: context.zone)
             SignInStageView(step: acts.signIn)
         }
     }
@@ -274,7 +297,11 @@ private struct ConnectorReviewView: View {
                     }
                     .buttonStyle(.canvas(.line))
                 }
-                MemoryAfter(control: acts.approve)
+                MemoryAfter(
+                    control: acts.approve, zone: context.zone,
+                    confirm: {
+                        if let approve = acts.approve { await acts.confirm(approve) }
+                    })
             }
         }
     }
@@ -307,6 +334,7 @@ private struct ReviewRowView: View {
                     TextLink(ConnectionsWords.readBothWordings, action: openWordings)
                 }
             }
+            ToolSwitchAfter(name: row.name, acts: acts, context: context)
             if open, let wordings = row.wordings {
                 MarkedTextView(
                     boxed: wordings.approved, role: .pairValue,

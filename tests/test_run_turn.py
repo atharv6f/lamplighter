@@ -550,7 +550,7 @@ def test_a_stop_behind_a_message_waits_for_the_run_the_message_starts() -> None:
         # No model request was made, so no event has a step.
         assert {event.step for event in events} == {None}
         assert events[5].payload == {
-            "text": not_run_footed("Stopped.", "cancelled"),
+            "text": not_run_footed("Stopped.", "you stopped it"),
             "kind": "notice",
             "run_reason": "cancelled",
             "run_detail": "",

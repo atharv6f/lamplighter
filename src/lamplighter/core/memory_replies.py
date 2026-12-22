@@ -22,15 +22,17 @@ _REPLACES = (
     " It replaces {old}. This session's memory index may still list {old} until a"
     " new session starts (/new on Telegram): use {id}, not {old}."
 )
+# The Mac app's Memory page comes first: it is where most people keep or
+# discard a held fact. The command is for those who work in Terminal.
 _HELD_TAINTED = (
     "Held {id} for the person's review, not used yet: this session has read text"
-    " from outside this Mac, so nothing it proposes is used until they approve it"
-    " with lamplighter memory review."
+    " from outside this Mac, so nothing it proposes is used until they keep it on"
+    " the Memory page of the Lamplighter Mac app, or with lamplighter memory review."
 )
 _HELD_INFERRED = (
     "Held {id} for the person's review, not used yet: no quote of their own words"
-    " from this conversation was found for it. They can approve it with"
-    " lamplighter memory review."
+    " from this conversation was found for it. They can keep or discard it on the"
+    " Memory page of the Lamplighter Mac app, or with lamplighter memory review."
 )
 _REFUSED: dict[str, str] = {
     "refused_before": "Not saved: the person said no to the same fact before.",

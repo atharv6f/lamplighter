@@ -1,11 +1,11 @@
-"""The fold's cases for a session: its start, its mode, outside text, and waiting."""
+"""The fold's cases for a session: start, mode, outside text, a hold, waiting."""
 
 from dataclasses import replace
 
 import pytest
 
 from lamplighter.core import harness_texts
-from lamplighter.core.event_types import TOOL_RESULT
+from lamplighter.core.event_types import OUTWARD_HELD, TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.link import (
     Folded,
     Outside,
@@ -22,15 +22,17 @@ from lamplighter.core.link.project_session import (
 )
 from lamplighter.core.link.session_fold import session_mode
 from lamplighter.ports import (
+    RUN_END,
     USER_MESSAGE,
     Inbound,
     PullAsk,
     Sender,
     SubRunOrigin,
+    ToolCallPart,
     WorkspaceAsk,
     owner_records,
 )
-from lamplighter.ports.json_value import JsonValue
+from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import (
     ItemChange,
     JobName,
@@ -257,6 +259,58 @@ def test_outside_text_in_a_change_of_the_session_sends_one_session() -> None:
     ]
     assert len(sessions) == 1
     assert sessions[0].session.read_outside
+
+
+def _held_run(log: Log) -> Folded:
+    # A run whose one call, a page read, waits while work is kept here.
+    state = _start(log, channel="mac").fold
+    for event in (log.run(), log.message("Read the page."), log.asked_model()):
+        state = fold(state, event).fold
+    state = fold(state, log.replied(_PAGE_READ)).fold
+    hold: JsonObject = {
+        "reply_seq": 5,
+        "call_index": 0,
+        "call_id": "call-1",
+        "tool": "web_fetch",
+        "target": "https://example.org",
+    }
+    return fold(state, log.in_run(OUTWARD_HELD, hold))
+
+
+_PAGE_READ = ToolCallPart(
+    id="call-1", name="web_fetch", arguments={"url": "https://example.org"}
+)
+
+
+def test_a_held_call_is_said_on_its_session_with_what_it_wants() -> None:
+    log = Log()
+    held = _held_run(log)
+    session = _session(held)
+    assert session.held is not None
+    assert (session.held.session, session.held.since) == (SESSION, at(6))
+    assert (session.held.wants.text, session.held.wants.source) == (
+        "web_fetch https://example.org",
+        "model",
+    )
+    assert (session.held.job, session.held.lapses_at) == (None, None)
+    assert SessionChange(session=session) in held.changes
+
+
+@pytest.mark.parametrize("next_type", [TOOL_INTENT, TOOL_RESULT, RUN_END])
+def test_the_run_s_next_event_takes_the_hold_off(next_type: str) -> None:
+    log = Log()
+    held = _held_run(log)
+    moved = fold(held.fold, log.in_run(next_type, {}))
+    session = _session(moved)
+    assert session.held is None
+    assert moved.changes.count(SessionChange(session=session)) == 1
+
+
+def test_a_session_with_no_hold_is_not_sent_again_for_each_event() -> None:
+    log = Log()
+    state = _start(log, channel="mac").fold
+    folded = fold(fold(state, log.run()).fold, log.asked_model())
+    assert not any(isinstance(change, SessionChange) for change in folded.changes)
 
 
 def _row(**more: object) -> Inbound:
