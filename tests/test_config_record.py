@@ -144,6 +144,22 @@ def test_a_model_at_an_account_you_added_is_kept_with_how_it_is_called(
     assert refused_config(record) is None
 
 
+def test_the_price_of_the_hour_is_in_the_record_only_when_it_is_set(
+    tmp_path: Path,
+) -> None:
+    five_minutes = "cache_write = 5_000_000"
+    hour = f"{five_minutes}\ncache_write_hour = 8_000_000"
+    without = made_up_record(tmp_path / "without", GOOD)
+    priced = made_up_record(tmp_path / "with", GOOD.replace(five_minutes, hour, 1))
+    prices = cast(dict[str, Any], without["settings"])["models"][0]["prices"]
+    assert "cache_write_hour" not in prices
+    prices = cast(dict[str, Any], priced["settings"])["models"][0]["prices"]
+    assert prices["cache_write_hour"] == 8_000_000
+    # Both are read back, so a config stored before there was one still loads.
+    assert refused_config(without) is None and refused_config(priced) is None
+    assert config_record_id(priced) != config_record_id(without)
+
+
 def test_a_rule_written_another_way_gives_the_same_id(tmp_path: Path) -> None:
     # No rules at all is the empty table, and the record says so.
     without = GOOD[: GOOD.index("[[policy.rules]]")]

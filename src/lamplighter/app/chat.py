@@ -28,7 +28,7 @@ from lamplighter.app.link_chat import (
 )
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ModelEntry
-from lamplighter.app.owner import Owner, day_zone, read_owner
+from lamplighter.app.owner import Owner, day_zone, read_owner, told_zone
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
 from lamplighter.app.run_offers import offers_of
@@ -497,6 +497,10 @@ class ChatConfigs:
         owner = read_owner(Path(self._parts.place.store.dir))
         return day_zone(Owner() if isinstance(owner, Failure) else owner)
 
+    def _told_zone(self) -> ZoneInfo:
+        owner = read_owner(Path(self._parts.place.store.dir))
+        return told_zone(Owner() if isinstance(owner, Failure) else owner)
+
     def _keep_here(self) -> bool:
         # Read at each pass, from the file, which the service writes when
         # you switch it through the app. A file that does not read keeps
@@ -587,6 +591,7 @@ class ChatConfigs:
             # judged by the job's own check.
             check=tooling.check,
             screen=models.screen,
+            zone=self._told_zone,
         )
         spec, too_large = fitted_spec(
             run_spec(config, tooling, parts.code_revision, self._private),

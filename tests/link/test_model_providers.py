@@ -160,7 +160,12 @@ def test_a_new_main_model_is_written_into_the_settings_and_the_routes(
         "cache_hints": 0,
         "count_error_permille": 50,
         "concurrent_requests": 4,
-        "prices": dataclasses.asdict(model.prices),
+        # OpenAI has no price for an hour, and the settings leave it out.
+        "prices": {
+            kind: price
+            for kind, price in dataclasses.asdict(model.prices).items()
+            if kind != "cache_write_hour"
+        },
     }
     found = listed(link)
     assert (found.main, found.backup) == (added["name"], None)
@@ -173,6 +178,8 @@ def test_a_model_of_anthropic_is_told_where_to_cache(tmp_path: Path) -> None:
     link = link_on(tmp_path)
     assert assign(link, "anthropic") == DONE
     assert file_models(link)[1]["cache_hints"] == 4
+    # A pause of more than five minutes keeps the cache only with this price.
+    assert file_models(link)[1]["prices"]["cache_write_hour"] > 0
 
 
 def test_a_backup_keeps_the_main_model(tmp_path: Path) -> None:

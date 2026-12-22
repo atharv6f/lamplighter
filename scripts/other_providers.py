@@ -107,7 +107,7 @@ def _model(model: Table) -> list[object]:
     most = most if 0 < most < window else window // 2
     row: list[object] = [model["id"], model["name"], window, most]
     if {"input", "output"} <= model.get("cost", {}).keys():
-        prices = model_row(model)["prices"]
+        prices = model_row(model, None)["prices"]
         row += [prices[kind] for kind in _PRICES]
     return row
 

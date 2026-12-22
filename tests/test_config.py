@@ -382,6 +382,7 @@ def test_the_settings_file_in_the_repo_names_the_model_and_its_prices() -> None:
         cache_read=200_000,
         cache_write=5_000_000,
         output=20_000_000,
+        cache_write_hour=8_000_000,
     )
     assert config.routes == (
         Route("private", "private", ("local",)),

@@ -19,12 +19,27 @@ def session_front(front: Front, events: Sequence[Event]) -> Front:
     A session with no snapshot, or whose snapshot has an empty text, gets
     `front` as it is.
     """
-    index = index_of_newest_run(events)
-    if index is None:
-        return front
-    text = index.payload.get("text")
-    if not isinstance(text, str):
-        raise ValueError("a memory_snapshot has no text")
+    text = _index_of(events)
     if not text:
         return front
     return dataclasses.replace(front, system=(*front.system, text))
+
+
+def shared_texts(front: Front, events: Sequence[Event]) -> int:
+    """Give how many system texts of a session's `front` every session has.
+
+    They are all but the memory index, which is the session's own.
+    """
+    index = _index_of(events)
+    has_index = bool(index) and front.system[-1:] == (index,)
+    return len(front.system) - has_index
+
+
+def _index_of(events: Sequence[Event]) -> str:
+    index = index_of_newest_run(events)
+    if index is None:
+        return ""
+    text = index.payload.get("text")
+    if not isinstance(text, str):
+        raise ValueError("a memory_snapshot has no text")
+    return text

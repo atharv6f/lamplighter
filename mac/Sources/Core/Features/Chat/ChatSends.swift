@@ -15,8 +15,9 @@ import Observation
     /// A text given back to the composer, once, after a send that saved
     /// nothing.
     public private(set) var givenBack: GivenBack?
-    /// The message of the last refusal, drawn above the composer.
-    public private(set) var refusal: MarkedText?
+    /// The last send's refusal, drawn above the composer until the next
+    /// press.
+    public private(set) var refused: ChatRefusedSend?
 
     /// The rows of the sends the service's record does not draw yet.
     public var rows: [MessageRow] {
@@ -45,7 +46,7 @@ import Observation
     /// an answer, or none.
     public func send(_ text: String, skill: SkillName? = nil) async {
         pressed += 1
-        refusal = nil
+        refused = nil
         let send = ChatSend(
             number: pressed, text: text, skill: skill,
             control: acts.control(for: Calls.sessionSend),
@@ -94,7 +95,7 @@ import Observation
             }
             return
         }
-        refusal = refused.refusal?.message
+        self.refused = chatRefusedSend(refused)
         switch refused.shows {
         case .doneThenFailed:
             // Saved, and its run ended at once, as at the day's cap: the

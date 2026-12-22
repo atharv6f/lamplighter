@@ -26,11 +26,15 @@ count_error_permille = 50
 concurrent_requests = 4
 # What one million tokens cost, in whole micro-dollars. A micro-dollar is a
 # millionth of a dollar, so 4_000_000 is $4.00.
-# From Anthropic's pricing page for this model, read on 26 November 2026.
+# From Anthropic's pricing page for this model, read on 26 November 2026, and
+# the price of the hour on 22 December 2026. `cache_write` stores a token for
+# five minutes, `cache_write_hour` for an hour. With no `cache_write_hour`, the
+# hour is never asked for.
 [models.prices]
 input_uncached = 4_000_000
 cache_read = 200_000
 cache_write = 5_000_000
+cache_write_hour = 8_000_000
 output = 20_000_000
 
 # The model on this Mac, served on 127.0.0.1 by scripts/local_model.sh.

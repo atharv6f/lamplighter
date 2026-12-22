@@ -2,11 +2,13 @@
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from datetime import tzinfo
 
 from lamplighter.core.day_tally import CapsReached, never_reached
 from lamplighter.core.keep_here import never_kept_here
 from lamplighter.core.mode_in_force import auto_mode
 from lamplighter.core.no_child_tools import NO_CHILD_TOOLS
+from lamplighter.core.no_zone import no_zone
 from lamplighter.core.none_coming import none_coming
 from lamplighter.core.observers import Observers
 from lamplighter.core.out_of_use import none_out_of_use
@@ -82,7 +84,9 @@ class Deps:
     no key can be anchored leaves it out. `coming` gives what a request
     calls each model being downloaded to this Mac now: a run with no other
     model to call waits for one of them. A caller that downloads no models
-    leaves it out.
+    leaves it out. `zone` gives the zone of the time the model is told with
+    each message; a caller with no owner, such as a trial of the bench,
+    leaves it out, and its model is told no time.
     """
 
     log: EventLog
@@ -113,3 +117,4 @@ class Deps:
     keep_here: Callable[[], bool] = never_kept_here
     proofs: Callable[[], ProofsNow] = no_key
     coming: Callable[[], frozenset[str]] = none_coming
+    zone: Callable[[], tzinfo | None] = no_zone

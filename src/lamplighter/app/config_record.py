@@ -360,7 +360,12 @@ def _model_table(entry: ModelEntry) -> JsonObject:
     if not profile.stays_on_mac and profile.adapter not in PROVIDERS:
         table[API] = CHAT_COMPLETIONS
     if entry.prices is not None:
-        table["prices"] = _plain(entry.prices)
+        prices = cast(dict[str, JsonValue], _plain(entry.prices))
+        # Left out when unset, as the file leaves it out, so the config id of
+        # a model with no price for the hour stays as before.
+        if prices["cache_write_hour"] is None:
+            del prices["cache_write_hour"]
+        table["prices"] = prices
     if entry.yours is not None and profile.adapter == "openai_chat":
         # Ollama's adapter names its server already.
         table[APP] = entry.yours.kind

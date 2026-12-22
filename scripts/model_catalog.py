@@ -39,6 +39,10 @@ CREDIT_PAGES = {
     "google": "https://aistudio.google.com/billing",
     "openrouter": "https://openrouter.ai/settings/credits",
 }
+# The open list has no price for keeping a token an hour. Anthropic's is twice
+# the input price:
+# https://platform.claude.com/docs/en/build-with-claude/prompt-caching#pricing
+_HOUR = {"anthropic": 2}
 _DATED = re.compile(r"-(\d{8}|\d{4}-\d\d-\d\d)$")
 # The size of prompt this product keeps to. A price for longer prompts
 # starts no lower for any model here, but one that did would be the price.
@@ -71,7 +75,7 @@ def provider_row(name: str, provider: Table) -> Table:
         "label": provider["name"],
         "key_page": KEY_PAGES[name],
         "credit_page": CREDIT_PAGES[name],
-        "models": [model_row(model) for model in kept],
+        "models": [model_row(model, _HOUR.get(name)) for model in kept],
     }
 
 
@@ -103,8 +107,11 @@ def twin(name: str, models: Mapping[str, Table]) -> bool:
     return _DATED.sub("", name) != name and _DATED.sub("", name) in models
 
 
-def model_row(model: Table) -> Table:
-    """Give a model's row, with prices in whole micro-dollars for a million tokens."""
+def model_row(model: Table, hour: int | None) -> Table:
+    """Give a model's row, with prices in whole micro-dollars for a million tokens.
+
+    `hour` is how many times the input price a token kept for an hour costs.
+    """
     cost = _cost(model["cost"])
     # With no price of its own, a cached token costs what any other does.
     read = cost.get("cache_read", cost["input"])
@@ -119,6 +126,7 @@ def model_row(model: Table) -> Table:
             "cache_read": _micro(read),
             "cache_write": _micro(write),
             "output": _micro(cost["output"]),
+            "cache_write_hour": None if hour is None else _micro(cost["input"] * hour),
         },
     }
 

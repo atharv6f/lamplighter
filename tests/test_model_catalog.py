@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -66,7 +66,24 @@ def test_prices_are_whole_micro_dollars() -> None:
         # No price of its own for what goes into the cache.
         "cache_write": 300_000,
         "output": 1_200_000,
+        "cache_write_hour": None,
     }
+
+
+def test_anthropics_price_for_an_hour_is_twice_the_inputs() -> None:
+    provider = {"name": "Anthropic", "models": {"made-up-9": listed()}}
+    [model] = script.provider_row("anthropic", provider)["models"]
+    assert model["prices"]["cache_write_hour"] == 600_000
+
+
+def test_a_price_there_is_none_of_is_left_out_of_the_settings() -> None:
+    def prices(provider: str) -> object:
+        [found] = [one for one in model_catalog() if one.name == provider]
+        entry = hosted_entry(provider, found.models[0], "made_up")
+        return entry["prices"]
+
+    assert "cache_write_hour" not in cast(dict[str, int], prices("openai"))
+    assert "cache_write_hour" in cast(dict[str, int], prices("anthropic"))
 
 
 def test_a_cached_token_with_no_price_of_its_own_costs_what_any_does() -> None:

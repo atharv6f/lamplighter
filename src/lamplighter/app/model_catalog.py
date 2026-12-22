@@ -87,7 +87,11 @@ def hosted_entry(provider: str, model: CatalogModel, name: str) -> dict[str, Jso
     if provider not in PROVIDERS:
         entry[API] = CHAT_COMPLETIONS
     if model.prices is not None:
-        entry["prices"] = to_plain(model.prices)
+        # The settings leave a price out where there is none.
+        prices = cast(JsonObject, to_plain(model.prices))
+        entry["prices"] = {
+            kind: price for kind, price in prices.items() if price is not None
+        }
     return entry
 
 

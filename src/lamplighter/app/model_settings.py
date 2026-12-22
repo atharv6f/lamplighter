@@ -573,8 +573,13 @@ def _profile(where: str, adapter: str, fields: Mapping[str, Any]) -> ModelProfil
 
 
 def _prices(where: str, value: object) -> Prices:
+    # The price of the hour may be left out: a config stored before there was
+    # one has none, and must still load.
+    given = value
+    if isinstance(value, dict):
+        given = {"cache_write_hour": None, **cast(dict[str, Any], value)}
     try:
-        return from_plain(Prices, cast(Any, value))
+        return from_plain(Prices, cast(Any, given))
     except ValueError as problem:
         raise ValueError(f"{where}.prices: {problem}") from problem
 

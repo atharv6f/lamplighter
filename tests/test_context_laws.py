@@ -530,14 +530,10 @@ def check_pairs(request: ModelRequest) -> None:
 
 def check_prefixes(session: Session, steps: Sequence[Asked]) -> None:
     # 7. Between two reductions, each request starts with the whole of the
-    # one before it. A new run may change the pinned part, so a pair that
-    # crosses runs is checked only while no summary is in force.
+    # one before it, in a new run too.
     for before, after in zip(steps, steps[1:], strict=False):
         between = after.events[len(before.events) :]
         if any(event.type in REDUCTIONS for event in between):
-            continue
-        new_run = any(event.type == RUN_STARTED for event in between)
-        if new_run and reductions_in_force(after.events).summary is not None:
             continue
         # Compared block by block, as the provider's cache reads it: a note
         # that joins the last message of yours after a failed run keeps the

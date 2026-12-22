@@ -39,19 +39,32 @@ struct FormattedReply: View {
     let blocks: [TextBlock]
     let roles: ReplyRoles
     @Environment(\.ground) private var ground
+    @Environment(\.foundWord) private var foundWord
+
+    /// The parts, with the place of the one that holds the found word.
+    private var cut: (parts: [ReplyPart], found: Int?) {
+        guard let foundWord else { return (replyParts(blocks), nil) }
+        return replyParts(blocks, settingApart: foundWord)
+    }
 
     var body: some View {
+        let cut: (parts: [ReplyPart], found: Int?) = self.cut
         VStack(alignment: .leading, spacing: Space.blocks) {
-            ForEach(Array(replyParts(blocks).enumerated()), id: \.offset) { _, part in
-                view(of: part)
+            ForEach(Array(cut.parts.enumerated()), id: \.offset) { index, part in
+                if index == cut.found {
+                    view(of: part, marking: foundWord).id(FoundWordPart())
+                } else {
+                    view(of: part, marking: nil)
+                }
             }
         }
     }
 
-    @ViewBuilder private func view(of part: ReplyPart) -> some View {
+    /// A part, with the found word marked in it when it is running text.
+    @ViewBuilder private func view(of part: ReplyPart, marking word: String?) -> some View {
         switch part {
         case .run(let run):
-            SelectableText(shown: ShownText(run: run, roles: roles, ground: ground))
+            SelectableText(shown: ShownText(run: run, roles: roles, ground: ground).marking(word))
         case .code(let block):
             CodeBlockView(block: block, role: roles.code)
         case .table(let rows):

@@ -83,7 +83,14 @@ from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.other_version import other_version
-from lamplighter.app.owner import Owner, day_zone, read_owner, write_owner, zone_in_use
+from lamplighter.app.owner import (
+    Owner,
+    day_zone,
+    read_owner,
+    told_zone,
+    write_owner,
+    zone_in_use,
+)
 from lamplighter.app.phone_desk import PhoneDesk, PhoneParts
 from lamplighter.app.phone_line import PhoneLine
 from lamplighter.app.pings_noted import pings_began
@@ -1488,6 +1495,7 @@ class _Service:
             check=tooling.check,
             jobs=self._opened.jobs,
             proofs=self._proofs,
+            zone=self._told_zone,
         )
 
     def _tasks(
@@ -1617,6 +1625,11 @@ class _Service:
     def _zone_now(self) -> ZoneInfo:
         # The zone your times are shown in: yours, or UTC when you set none.
         return zone_in_use(self._settings.get())
+
+    def _told_zone(self) -> ZoneInfo:
+        # Read at each message, so a message sent after you travel is told
+        # with the time where you are.
+        return told_zone(self._settings.get())
 
     def _day_zone(self) -> ZoneInfo:
         # The spending day turns at your midnight only when you ask and

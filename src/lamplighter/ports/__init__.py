@@ -275,6 +275,7 @@ from lamplighter.ports.missed_run_search import FoundMissed, MissedRunSearch
 from lamplighter.ports.model import (
     CacheHint,
     ErrorEvent,
+    KeptFor,
     Message,
     ModelClient,
     ModelEvent,
@@ -883,6 +884,7 @@ __all__ = [
     "Secret",
     "SecretStore",
     "CacheHint",
+    "KeptFor",
     "ChildStart",
     "ChildTools",
     "Clock",

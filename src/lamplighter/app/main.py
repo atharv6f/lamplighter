@@ -3249,7 +3249,7 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
     def executor(
         as_root: AsRoot, user: tuple[int, int], work: Path
     ) -> ContainerExecutor:
-        return ContainerExecutor(as_root, user[0], user[1], work, SystemIds())
+        return ContainerExecutor(as_root, user[0], user[1], work, SystemIds(), clock)
 
     def tools(
         settings: ToolSettings,
