@@ -11,6 +11,12 @@ public struct DiffLine: Sendable, Equatable {
     public let kind: DiffLineKind
     /// The line, each unseen character spelled out by name.
     public let pieces: [TextPiece]
+
+    /// Makes the line from its kind and its pieces.
+    public init(kind: DiffLineKind, pieces: [TextPiece]) {
+        self.kind = kind
+        self.pieces = pieces
+    }
 }
 
 /// The kinds of a change's lines.

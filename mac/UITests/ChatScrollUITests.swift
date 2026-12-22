@@ -147,7 +147,7 @@ final class ChatScrollUITests: XCTestCase {
                 }
             }
             // The line above the first row: reading, or failed.
-            let line = ["Reading earlier messages", "This could not be read"].map {
+            let line = ["Loading earlier messages", "This could not be read"].map {
                 "\($0): \(app.showing($0).exists)"
             }
             let held = XCTAttachment(string: (shown + line).joined(separator: "\n"))

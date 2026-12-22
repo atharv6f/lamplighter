@@ -25,7 +25,9 @@ struct ComposerField: NSViewRepresentable {
     /// The text view inside a scroll view, so a draft longer than the
     /// field's eight lines scrolls and keeps the cursor's line in view.
     func makeNSView(context: Context) -> NSScrollView {
-        let view = PlainTextView(frame: .zero)
+        // TextKit 1, whose layout lets the words stand in the middle of their
+        // line, level with the prompt they replace.
+        let view = PlainTextView(usingTextLayoutManager: false)
         view.setUpAsComposerField(style: Self.style)
         view.delegate = context.coordinator
         view.setAccessibilityLabel(name.text)
@@ -85,6 +87,8 @@ struct ComposerField: NSViewRepresentable {
 /// AppKit's text view, taking plain text only and sending on Return.
 final class PlainTextView: NSTextView {
     var onReturn: () -> Void = {}
+    /// Centres the words in their lines.
+    private let centredLines = CentredLines()
     /// The keys held with the key just pressed. A test sets its own.
     var heldKeys: @MainActor () -> NSEvent.ModifierFlags = {
         NSApp.currentEvent?.modifierFlags ?? []
@@ -143,6 +147,7 @@ final class PlainTextView: NSTextView {
         self.font = font
         defaultParagraphStyle = lines
         typingAttributes = [.font: font, .paragraphStyle: lines]
+        layoutManager?.delegate = centredLines
     }
 
     /// How many lines the words take at a width, measured on the words

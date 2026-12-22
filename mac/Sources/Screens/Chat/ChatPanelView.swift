@@ -42,7 +42,11 @@ struct ChatPanelView: View {
             }
         case .details(let details):
             ChatDetailsPanel(
-                details: details, session: session, context: context, parts: parts, close: close)
+                details: details, session: session, context: context, parts: parts, close: close
+            )
+            // Another run's panel starts afresh: what a press on this one
+            // came to is not said of that one.
+            .id(details.run)
         case .step(let step):
             ChatStepPanelView(
                 step: step, place: place, session: session, context: context, close: close)
@@ -57,7 +61,7 @@ struct ChatPanelView: View {
     private var title: AppWords {
         switch place {
         case .details: ChatWords.details
-        case .step: ChatWords.steps
+        case .step: ChatWords.step
         case .undo: ChatWords.undo
         case .changes: ChatWords.beforeAndAfter
         }
@@ -113,130 +117,6 @@ private struct ChatPanelReads: ViewModifier {
     }
 }
 
-/// A run's details: its result, what it changed, its steps and its facts.
-private struct ChatDetailsPanel: View {
-    let details: ChatDetails
-    let session: SessionId
-    let context: ScreenContext
-    let parts: [PartLine]
-    let close: () -> Void
-
-    var body: some View {
-        SidePanel(
-            ChatWords.details, closeWords: ChatWords.closePanel, closeTip: ChatWords.closePanelTip,
-            close: close
-        ) {
-            if let result = details.result {
-                LabelledPart(ChatWords.result) { resultPart(result) }
-            }
-            if let changes = details.changes {
-                LabelledPart(ChatWords.whatChanged) { changesPart(changes) }
-            }
-            PartsHost(kind: .chatDetails, plugged: parts, context: context)
-            LabelledPart(ChatWords.steps) { stepsPart }
-            LabelledPart(ChatWords.runHeading) {
-                VStack(alignment: .leading, spacing: Space.inControl) {
-                    ForEach(details.facts, id: \.name) { fact in
-                        DetailPair(fact.name) { ChatFactView(value: fact.value) }
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private func resultPart(_ result: RunResult) -> some View {
-        Outcome(result.look.dot, result.words)
-        switch result.reason {
-        case .words(let words)?:
-            Phrase(words, .chatDetailText)
-        case .evidence(let evidence)?:
-            MarkedTextView(evidence, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
-        case nil:
-            EmptyView()
-        }
-    }
-
-    @ViewBuilder private func changesPart(_ changes: ChatChangesPart) -> some View {
-        switch changes {
-        case .reading:
-            EmptyView()
-        case .failed:
-            Phrase(ReadWords.couldNotRead, .chatDetailText)
-        case .shown(let first, let more, let undone):
-            VStack(alignment: .leading, spacing: Space.inControl) {
-                ForEach(Array(first.enumerated()), id: \.offset) { _, target in
-                    MarkedTextView(
-                        inRow: target, role: .chatCode, outsideLabel: ShellWords.fromOutside)
-                }
-            }
-            if more > 0 { Phrase(ChatWords.andMore(more), .chatQuiet) }
-            if let undone { Phrase(undone, .chatQuiet) }
-            HStack(spacing: Space.inCard) {
-                if context.opens(.runChanges(session, details.run)) {
-                    TextLink(ChatWords.beforeAndAfter) {
-                        context.navigation.openChatPanel(.runChanges(session, details.run))
-                    }
-                }
-                if details.canUndo, context.opens(.undoPlan(session, details.run)) {
-                    TextLink(ChatWords.undo, icon: .undo) {
-                        context.navigation.openChatPanel(.undoPlan(session, details.run))
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private var stepsPart: some View {
-        switch details.steps {
-        case .counted(let words):
-            Phrase(words, .chatDetailText)
-        case .listed(let rows):
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(rows, id: \.number) { row in stepRow(row) }
-            }
-        }
-    }
-
-    @ViewBuilder private func stepRow(_ row: ChatStepRow) -> some View {
-        if let item = row.opens, context.opens(.runStep(session, details.run, item)) {
-            StepRow(row.number) {
-                ChatStepName(name: row.what, role: .step)
-            } size: {
-                if let size = row.size { Text(verbatim: size.text) }
-            } action: {
-                context.navigation.openChatPanel(.runStep(session, details.run, item))
-            }
-        } else {
-            // The reply, or a step the service cannot open: the same row,
-            // with nothing to open.
-            HStack(spacing: Space.blocks) {
-                Text(verbatim: "\(row.number)").monospacedDigit().role(.stepAside)
-                    .frame(width: 14, alignment: .leading)
-                ChatStepName(name: row.what, role: .step)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.vertical, Space.inControl)
-        }
-    }
-}
-
-/// A fact's value: its parts one after the other, a comma between.
-private struct ChatFactView: View {
-    let value: [ChatFactValue]
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(value.enumerated()), id: \.offset) { index, part in
-                if index > 0 { Text(verbatim: ", ") }
-                switch part {
-                case .words(let words): Text(verbatim: words.text)
-                case .record(let text): RecordTextView(text, role: .detailValue)
-                }
-            }
-        }
-    }
-}
-
 /// A step's name: the app's fixed words, or the tool's own name for a tool
 /// this app has no words for.
 struct ChatStepName: View {
@@ -274,13 +154,15 @@ private struct ChatStepPanelView: View {
                 ChatStepName(name: step.what, role: .chatStepTitle)
                 Phrase(step.when, .chatQuiet)
             }
-            LabelledPart(ChatWords.callAsSaved) {
+            LabelledPart(ChatWords.input) {
                 CodeBox {
                     RecordTextView(step.tool, role: .chatCodeTool)
+                        .level(.code.inMono, with: .code)
                     Spacer().frame(height: 4)
                     ForEach(Array(step.arguments.enumerated()), id: \.offset) { _, argument in
                         HStack(alignment: .top, spacing: Space.blocks) {
                             RecordTextView(argument.name, role: .chatCodeName)
+                                .level(.code.inMono, with: .code)
                                 .frame(width: 64, alignment: .leading)
                             MarkedTextView(
                                 argument.value, role: .chatCode,
@@ -303,7 +185,7 @@ private struct ChatStepPanelView: View {
                 }
             }
             if let result = whole ?? step.result {
-                LabelledPart(ChatWords.resultAsSaved) {
+                LabelledPart(ChatWords.output) {
                     CodeBox {
                         MarkedTextView(
                             result, role: .chatCode, outsideLabel: ShellWords.fromOutside)
@@ -316,8 +198,7 @@ private struct ChatStepPanelView: View {
             }
             if let words = step.modelWords {
                 ChatClosedPart(
-                    title: ChatWords.whatTheModelWrote, note: step.modelWordsAre,
-                    open: $wordsOpen
+                    title: step.modelWordsTitle, open: $wordsOpen
                 ) {
                     MarkedTextView(
                         words, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
@@ -343,11 +224,9 @@ private struct ChatStepPanelView: View {
     }
 }
 
-/// A part that opens only when asked: its title, a quiet word on what it
-/// is, and a chevron.
+/// A part that opens only when asked: a chevron and its title.
 private struct ChatClosedPart<Content: View>: View {
     let title: AppWords
-    let note: AppWords
     @Binding var open: Bool
     @ViewBuilder let content: Content
 
@@ -361,7 +240,7 @@ private struct ChatClosedPart<Content: View>: View {
                     IconView(.chev, size: .size12).foregroundStyle(Palette.ink3)
                         .rotationEffect(.degrees(open ? 90 : 0))
                     Phrase(title, .chatClosedTitle)
-                    Phrase(note, .chatClosedNote).frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.vertical, Space.inControl)
                 .contentShape(Rectangle())
@@ -369,19 +248,6 @@ private struct ChatClosedPart<Content: View>: View {
             .buttonStyle(.press(.row))
             .accessibilityValue(Text(verbatim: open ? ChatWords.shown.text : ChatWords.closed.text))
             if open { content }
-        }
-    }
-}
-
-extension VerdictLook {
-    /// The dot that draws the verdict.
-    var dot: DotKind {
-        switch self {
-        case .pass: .pass
-        case .light: .light
-        case .fail: .fail
-        case .unknown: .unknown
-        case .doubt: .needs
         }
     }
 }

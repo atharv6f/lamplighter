@@ -100,7 +100,7 @@ from lamplighter.core.link.session_fold import (
 )
 from lamplighter.core.link.session_state import StateFacts, session_state
 from lamplighter.core.link.status_record import status_record
-from lamplighter.core.link.step_in_full import step_in_full
+from lamplighter.core.link.step_in_full import step_in_full, step_place
 from lamplighter.core.link.timeline import (
     Timeline,
     page_around,
@@ -188,6 +188,7 @@ __all__ = [
     "week_of",
     "marked_up_to_limit",
     "step_in_full",
+    "step_place",
     "new_fold",
     "now_of",
     "operation_of",

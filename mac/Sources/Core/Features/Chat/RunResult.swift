@@ -65,9 +65,9 @@ func runResult(_ run: Run) -> RunResult? {
         // A pass of the run's own check is about the work that was asked
         // for, so it is said before a pass of the repository's tests.
         return verdict.flatMap(passedResult) ?? run.tests.map(testsResult)
-    case .cancelled?: return RunResult(look: .unknown, words: "Stopped", reason: nil)
+    case .cancelled?: return RunResult(look: .unknown, words: ChatWords.stopped, reason: nil)
     case .limit?: return RunResult(look: .unknown, words: "Limit reached", reason: nil)
-    case .failed?: return RunResult(look: .fail, words: "Did not finish", reason: nil)
+    case .failed?: return RunResult(look: .fail, words: "Didn't finish", reason: nil)
     // An end this app does not know is never passed over as a good one.
     default: return RunResult(look: .unknown, words: "Unknown result", reason: nil)
     }
@@ -143,11 +143,9 @@ enum ResultWords {
     /// They failed, or a change they do not allow kept them from running.
     static let testsFailed: AppWords = "Tests failed"
     /// They were cut short, so nothing says how they came out.
-    static let testsUnfinished: AppWords = "Tests did not finish"
+    static let testsUnfinished: AppWords = "Tests didn't finish"
     /// What a pass from such a job's check is worth.
-    static let plainMistakes: AppWords =
-        "This check rules out plain mistakes. It does not show the work is right."
+    static let plainMistakes: AppWords = "Only catches plain mistakes"
     /// Why "Nothing was changed" is said.
-    static let saysItChanged: AppWords =
-        "The reply says it changed something, but Lamplighter's record of this run holds no change."
+    static let saysItChanged: AppWords = "The reply says something was changed"
 }

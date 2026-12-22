@@ -7,11 +7,16 @@ tests run them on every log a kill leaves behind.
 import re
 from collections import Counter, defaultdict
 from collections.abc import Sequence
+from pathlib import Path
 from typing import cast
 
+from lamplighter.adapters.file_blob_store import FileBlobStore
+from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.core import span_names as names
 from lamplighter.core.run_spans import WholeSpan, spans_of_run
-from lamplighter.ports import Event, JsonObject, Span
+from lamplighter.core.span_requests import with_requests
+from lamplighter.ports import Event, Failure, JsonObject, Span
+from tests.projector_kit import ListedLog
 from tests.span_count import promised_spans
 
 _TRACE_ID = re.compile(r"[0-9a-f]{32}")
@@ -35,6 +40,14 @@ def log_spans(events: Sequence[Event]) -> list[WholeSpan]:
         if event.run_id is not None:
             runs[(event.session_id, event.run_id)].append(event)
     return [made for run in runs.values() for made in spans_of_run(run)]
+
+
+async def spans_with_requests(events: Sequence[Event], store: Path) -> dict[str, Span]:
+    """Give the spans of a log by id, each request built from the store's blobs."""
+    blobs = FileBlobStore(store / "blobs", SystemClock(), 1_000_000)
+    spans = await with_requests(ListedLog(events), blobs, log_spans(events))
+    assert not isinstance(spans, Failure), spans
+    return {span.span_id: span for span in spans}
 
 
 def spans_wrong(events: Sequence[Event]) -> list[str]:
@@ -131,7 +144,10 @@ def _content_wrong(spans: Sequence[Span], events: Sequence[Event]) -> list[str]:
 
 
 def span_texts(span: Span) -> list[str]:
-    """Give every text a span holds: its name, and its keys and text values."""
+    """Give every text of a span outside its content: its name, keys and values.
+
+    Only the content may hold the text of a chat.
+    """
     texts = [span.name, *span.attributes]
     for value in span.attributes.values():
         items = value if isinstance(value, list) else [value]

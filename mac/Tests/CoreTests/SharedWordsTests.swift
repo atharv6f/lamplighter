@@ -59,6 +59,35 @@ import Testing
     #expect(chatName(MadeUp.session("s3", with: [:])) == .unnamed)
 }
 
+@Test(arguments: [
+    ("When is garlic planted, in other wor", true, "When is garlic planted, in other…"),
+    ("When is garlic planted?", false, "When is garlic planted?"),
+    ("Supercalifragilistic", true, "Supercalifragilistic…"),
+])
+func aLongFirstMessageNamesItsChatUpToAWholeWord(words: String, cut: Bool, shown: String) {
+    let session = MadeUp.session(
+        "s1",
+        with: [
+            "first_words": .object([
+                "text": .string(words), "source": .string("you"), "cut": .bool(cut),
+                // One inside the words, and one where they were cut.
+                "unseen": .array([
+                    .object(["start": .int(1), "end": .int(2), "name": .string("MADE UP")]),
+                    .object([
+                        "start": .int(words.count - 1), "end": .int(words.count),
+                        "name": .string("MADE UP"),
+                    ]),
+                ]),
+            ])
+        ])
+    guard case .firstWords(let name) = chatName(session) else {
+        Issue.record("not named by its first words")
+        return
+    }
+    #expect(name.text == shown)
+    #expect(name.unseen.allSatisfy { $0.end <= shown.count })
+}
+
 @Test func aFailedStepShowsItsMessageElseTheAppsWordsForItsEnding() {
     let said = StepFailure(reason: "made_up", message: "made-up message", ending: .exited(code: 1))
     #expect(said.saying == .message(RecordText("made-up message")))

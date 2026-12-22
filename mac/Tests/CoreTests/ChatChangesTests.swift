@@ -63,7 +63,7 @@ private let fileAfter = #"{"path_kind": "file", "hash": "b", "body": {"id": "b2"
     #expect(rows.map(\.target.text) == ["f1.txt", "f2.txt", "mv a b"])
     #expect(
         rows.map(\.state) == [
-            nil, .words("It did not happen."), .words("It is not known whether it happened."),
+            nil, .words("Didn't happen"), .words("May not have happened"),
         ])
     // An action's paths not yet read are reading.
     #expect(rows.map(\.paths) == [.reading, .reading, .reading])

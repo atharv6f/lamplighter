@@ -6,7 +6,7 @@ import SwiftUI
 
 extension TextRole {
     /// A chat's name, in its page's head.
-    static let chatTitle = TextRole(.body.semibold, Palette.ink, oneLine: true)
+    static let chatTitle = TextRole(.body.semibold, Palette.ink)
     /// A message the owner wrote, in its bubble in a chat.
     static let chatMessage = TextRole(.reading, Palette.ink)
     /// Lamplighter's reply in a chat.
@@ -19,21 +19,43 @@ extension TextRole {
     ]
     /// Lines a reply quotes.
     static let chatReplyQuote = TextRole(.reading, Palette.ink2)
-    /// A step a run at work has finished, in the chat's list as it works.
-    static let chatStepDone = TextRole(.body, Palette.ink3)
+    /// What a step did, in the chat's lines of a run's work.
+    static let chatStep = TextRole(.body, Palette.ink2)
+    /// What the step touched and how it went, after it; and the time a run
+    /// has worked.
+    static let chatStepAside = TextRole(.body, Palette.ink3)
+    /// What the owner should know of the steps without opening them.
+    static let chatStepNote = TextRole(.body, Palette.ink2)
     /// A quiet mark over a reply, such as that it may be a repeat.
     static let chatReplyMark = TextRole(.small, Palette.ink3)
     /// A line across a chat in the service's words, such as where a run
     /// carried on.
     static let chatLine = TextRole(.small, Palette.ink3)
-    /// The step a run is at now, in that list.
+    /// What a run changed, under its reply.
+    static let chatChanged = TextRole(.small, Palette.ink2)
+    /// What can be done with a run, in the line under its reply, the same
+    /// size as the words beside it.
+    static let chatRunLink = TextRole(.small, Palette.ink2, oneLine: true)
+    /// The step a run is at now, in those lines; how many were completed.
     static let chatStepNow = TextRole(.body.semibold, Palette.ink)
+    /// A figure at the top of a run's details: its duration, its cost.
+    static let detailFigure = TextRole(.title, Palette.ink, oneLine: true)
+    /// The press that opens the run in Phoenix.
+    static let openTrace = TextRole(.body.semibold, Palette.teal, oneLine: true)
+    /// A stretch of the run in its timeline, and the time it took.
+    static let timelineName = TextRole(.body, Palette.ink, oneLine: true)
+    static let timelineTime = TextRole(.small, Palette.ink3, oneLine: true)
+    /// A count of the run's tokens, and the two that hold the others.
+    static let detailCount = TextRole(.body, Palette.ink, oneLine: true)
+    static let detailTotal = TextRole(.body.semibold, Palette.ink, oneLine: true)
     /// The sentence that explains a part of a chat's details.
     static let chatDetailText = TextRole(.body, Palette.ink2)
     /// What one step did, at the head of its panel.
     static let chatStepTitle = TextRole(.heading, Palette.ink, heading: true)
     /// When a step ran, and a quiet note in its panel.
     static let chatQuiet = TextRole(.small, Palette.ink3)
+    /// What a web page says, in an opened step.
+    static let chatPageWords = TextRole(.body, Palette.ink)
     /// A saved line in a code box: a call, an argument, a result.
     static let chatCode = TextRole(.code, Palette.ink)
     /// The tool's name at the top of a saved call.
@@ -42,8 +64,6 @@ extension TextRole {
     static let chatCodeName = TextRole(.code, Palette.ink3)
     /// The title of a part that opens only when asked.
     static let chatClosedTitle = TextRole(.body.semibold, Palette.ink, oneLine: true)
-    /// The quiet words beside it, on what the part is.
-    static let chatClosedNote = TextRole(.small, Palette.ink3)
 }
 
 extension ReplyRoles {

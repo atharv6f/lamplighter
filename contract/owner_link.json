@@ -2177,6 +2177,11 @@
      "What it touched."
     ],
     [
+     "asked_for",
+     "MarkedText?",
+     "What the call asked for, when `target` does not say it: a command, or the words searched for. Its first 200 characters, as the model wrote them. Null when nothing more can be said."
+    ],
+    [
      "size",
      "int?",
      "The size of its result: matches found, lines read, bytes written."
@@ -9518,12 +9523,22 @@
   "record.trace": {
    "kind": "read",
    "needs": "developer",
-   "doc": "The address of one run's trace in the trace viewer on this Mac. The app opens it; it draws no trace itself.",
+   "doc": "The address of one run's trace, or of one call in it, in the trace viewer on this Mac. The app opens it; it draws no trace itself.",
    "params": [
     [
      "run",
      "RunId",
      "Which."
+    ],
+    [
+     "step",
+     "int?",
+     "Which model call of the run, from 1, to open that call. Not with `item`."
+    ],
+    [
+     "item",
+     "ItemId?",
+     "The tool call's `StepItem`, to open that call. Not with `step`."
     ]
    ],
    "result": [
@@ -9535,7 +9550,7 @@
     [
      "why_not",
      "MarkedText?",
-     "Why there is none: traces are off, the viewer is down, or the run is not sent yet."
+     "Why there is none: traces are off, the viewer is down, or what was asked for is not sent yet or was deleted in the viewer."
     ]
    ]
   },

@@ -122,14 +122,6 @@ struct MarkedTextView: View {
         guard !isOwnersOrAgents(source) else { return drawn }
         return AttributedString(outsideLabel.text + ": ") + drawn
     }
-
-    /// A line over a box of outside text: the label always, then the text
-    /// when there is one, whoever wrote it, since the box's own text says
-    /// nothing of where it came from.
-    static func ledLine(_ text: MarkedText?, label: AppWords) -> AttributedString {
-        guard let text, !text.text.isEmpty else { return AttributedString(label.text) }
-        return AttributedString(label.text + ": ") + RecordTextView.drawn(pieces(of: text))
-    }
 }
 
 /// A reply's blocks with the roles to set them in.

@@ -8,8 +8,8 @@ public enum QuestionsRoutes {
     public static let lines: [RouteLine] = []
     /// Its part lines.
     public static let parts: [PartLine] = [
-        homeMode, homeStarts, homeCentre, chatAsk, chatOutside, chatRefused, chatMode,
-        chatHelpers, chatReviewStart, chatCopyNote, chatPushBody, chatCopyDetails,
+        homeMode, homeStarts, homeCentre, chatAsk, chatMode, chatHelpers,
+        chatReviewStart, chatCopyNote, chatPushBody, chatCopyDetails,
     ]
 
     /// The mode chip in the home page's composer. It needs the modes; the
@@ -32,18 +32,6 @@ public enum QuestionsRoutes {
     /// card answers with `question.answer`, which the sessions offer.
     public static let chatAsk = PartLine(
         into: .chat, kind: .chatItem, screens: ["ChatAsk"], needs: "sessions")
-
-    /// The box under a step that read outside text: "ChatOutside". The
-    /// count of characters a reader cannot see comes from `run.step`, read
-    /// only where the service lists it.
-    public static let chatOutside = PartLine(
-        into: .chat, kind: .chatItem, screens: ["ChatOutside"], needs: "sessions")
-
-    /// A refused step: Read only's box under a run's first refusal,
-    /// "ChatReadOnly", or a line of its own for a step another rule or a no
-    /// refused.
-    public static let chatRefused = PartLine(
-        into: .chat, kind: .chatItem, screens: ["ChatReadOnly"], needs: "sessions")
 
     /// The mode chip in a chat's composer, and the list it opens: "ChatMode",
     /// and "ChatModeOutside" in a chat that has read outside text. A pick

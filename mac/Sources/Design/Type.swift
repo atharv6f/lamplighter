@@ -43,6 +43,10 @@ enum Family: Sendable {
     case code
 }
 
+/// How far under the baseline Newsreader's longest tails reach, as a part of
+/// the size: its g and its y end 530 of the em's 2,000 units below.
+private let newsreaderTails: CGFloat = 0.265
+
 /// One way the app sets text: a typeface at a weight, a size, a line height
 /// and a tracking.
 public struct TextStyle: Sendable, Equatable {
@@ -256,10 +260,34 @@ private struct TextStyleLook: ViewModifier {
     @Environment(\.textScale) private var scale
 
     func body(content: Content) -> some View {
+        if style.family == .titles {
+            set(content).textRenderer(WholeTails(below: newsreaderTails * style.size * scale))
+        } else {
+            set(content)
+        }
+    }
+
+    private func set(_ content: Content) -> some View {
         content
             .font(style.font(scale: scale))
             .lineHeight(.exact(points: style.lineHeight * scale))
             .tracking(style.tracking * style.size * scale)
+    }
+}
+
+/// Draws each line as it is, with room under it for the tails of its g, p and
+/// y. SwiftUI cuts what a text draws outside its lines, and Newsreader's tails
+/// reach under its two big styles' lines. No letter moves and no height
+/// changes.
+private struct WholeTails: TextRenderer {
+    let below: CGFloat
+
+    var displayPadding: EdgeInsets {
+        EdgeInsets(top: 0, leading: 0, bottom: below, trailing: 0)
+    }
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        for line in layout { context.draw(line) }
     }
 }
 
