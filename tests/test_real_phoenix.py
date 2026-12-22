@@ -131,6 +131,7 @@ def test_a_kill_log_reads_back_from_phoenix_as_it_was_sent(tmp_path: Path) -> No
             attributes["gen_ai.conversation.id"] == attributes["session.id"] == session
         )
         assert (row["status_code"] == "ERROR") == (sent.error is not None)
+        assert (row["status_code"] == "OK") == sent.went_well
 
 
 def test_phoenix_holds_the_words_of_each_span_where_it_shows_them(
