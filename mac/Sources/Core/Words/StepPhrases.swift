@@ -64,6 +64,10 @@ private let ownToolPhrases: [String: StepPhrase] = [
     "read_file": StepPhrase(
         doneOne: "Read 1 file", pastVerb: "Read", manyVerb: "Read",
         manyCalls: ("file", "files"), atWork: "Reading", act: ("read", "reads"), kind: .read),
+    "zoomed_image": StepPhrase(
+        doneOne: "Zoomed in on 1 image", pastVerb: "Zoomed in", manyVerb: "Zoomed in on",
+        manyCalls: ("image", "images"), atWork: "Zooming in", act: ("zoom", "zooms"),
+        kind: .image),
     "edited_file": StepPhrase(
         doneOne: "Edited 1 file", pastVerb: "Edited", manyVerb: "Made",
         manyCalls: ("edit", "edits"), atWork: "Editing", thing: ("file", "files"),

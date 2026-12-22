@@ -391,9 +391,9 @@ def test_what_you_set_private_to_decides_the_next_run() -> None:
     asyncio.run(scenario())
     assert made.specs == [False, True, False]
     assert [out.text for out in made.screen.sent] == [
-        passed("Done."),
-        passed("Done, privately."),
-        passed("Done."),
+        "Done.",
+        "Done, privately.",
+        "Done.",
     ]
 
 

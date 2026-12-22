@@ -17,6 +17,8 @@ public struct OpenedStep: Sendable, Equatable {
     /// What the tool gave back. Nil while it runs, and for an edit that
     /// worked, which has nothing to say but that it did.
     public let result: MarkedText?
+    /// The images the tool gave, in order.
+    public let images: [MessageImage]
     /// The tool reported a failure.
     public let failed: Bool
     /// How long it took, once it is over.
@@ -27,12 +29,13 @@ public struct OpenedStep: Sendable, Equatable {
 
     /// Makes the step from its parts.
     public init(
-        given: [OpenedArgument], edit: [DiffLine], result: MarkedText?, failed: Bool,
-        took: AppWords?, blocked: MarkedText? = nil
+        given: [OpenedArgument], edit: [DiffLine], result: MarkedText?,
+        images: [MessageImage] = [], failed: Bool, took: AppWords?, blocked: MarkedText? = nil
     ) {
         self.given = given
         self.edit = edit
         self.result = result
+        self.images = images
         self.failed = failed
         self.took = took
         self.blocked = blocked
@@ -72,6 +75,7 @@ public func openedStep(_ answer: RunStepReturns) -> OpenedStep {
         },
         edit: edit,
         result: edit.isEmpty || answer.resultFailed ? answer.result : nil,
+        images: answer.images ?? [],
         failed: answer.resultFailed,
         took: step.endedAt.map {
             ChatWords.took(seconds: $0.date.timeIntervalSince(step.at.date))

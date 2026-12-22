@@ -24,6 +24,10 @@ public enum Icon: CaseIterable, Sendable {
     case book
     case folder
     case folderPlus
+    case plus
+    case image
+    case zoom
+    case save
     case more
     case copy
     case passed
@@ -80,6 +84,10 @@ extension Icon {
         case .book: "book.closed"
         case .folder: "folder"
         case .folderPlus: "folder.badge.plus"
+        case .plus: "plus"
+        case .image: "photo"
+        case .zoom: "plus.magnifyingglass"
+        case .save: "square.and.arrow.down"
         case .more: "ellipsis"
         case .copy: "doc.on.doc"
         case .passed: "checkmark.circle"

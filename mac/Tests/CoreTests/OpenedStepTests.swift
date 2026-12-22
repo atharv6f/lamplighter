@@ -15,7 +15,7 @@ private func answer(
     _ label: String, _ arguments: [(String, String)], actionClass: ActionClass = .irreversible,
     target: String? = nil, asked: String? = nil, result: String? = "made-up result",
     failed: Bool = false, ended: Bool = true,
-    decision: Decision = .allow
+    decision: Decision = .allow, images: [MessageImage]? = nil
 ) -> RunStepReturns {
     RunStepReturns(
         step: StepItem(
@@ -28,8 +28,8 @@ private func answer(
             ruleReason: words("Made-up reason.", .harness), state: .done, readOutside: false,
             flagged: false),
         arguments: arguments.map { Argument(name: $0.0, value: words($0.1)) },
-        result: result.map { words($0, .harness) }, resultFailed: failed, wordsAreSummary: false,
-        atPos: 1)
+        result: result.map { words($0, .harness) }, resultFailed: failed, images: images,
+        wordsAreSummary: false, atPos: 1)
 }
 
 @Test func aStepThatChangesSomethingShowsWhatItsLineDoesNotSay() {
@@ -145,4 +145,11 @@ private let edit = [
     #expect(openedEdit(lines, all: false).showAll == "Show all 20 lines")
     #expect(openedEdit(lines, all: true).lines.count == 20)
     #expect(openedEdit(lines, all: true).showAll == nil)
+}
+
+@Test func aStepsImagesOpenWithIt() {
+    let opened = openedStep(
+        answer("zoomed_image", [], actionClass: .read, images: [madeUpImage("b1")]))
+    #expect(opened.images == [madeUpImage("b1")])
+    #expect(openedStep(answer("read_file", [], actionClass: .read)).images.isEmpty)
 }

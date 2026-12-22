@@ -2,12 +2,12 @@
 // result, a draft, an edit, and a page from outside with hidden characters
 // left out. Every word is made up.
 
-import Core
 import Design
 import LinkRecords
 import SwiftUI
 import Testing
 
+@testable import Core
 @testable import Screens
 
 private func words(_ text: String, _ source: TextSource = .harness) -> MarkedText {
@@ -20,7 +20,7 @@ private func words(_ text: String, _ source: TextSource = .harness) -> MarkedTex
     OpenedStepContent(
         opened: OpenedStep(
             given: given, edit: edit, result: result, failed: false,
-            took: "Took 0.4 s")
+            took: "Took 0.4 s"), files: noImages
     ) { _ in
         nil
     } openRecord: {

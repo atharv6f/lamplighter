@@ -9,6 +9,7 @@ import json
 from collections.abc import Iterator, Mapping, Sequence
 
 from lamplighter.ports import (
+    ImagePart,
     JsonObject,
     JsonValue,
     Message,
@@ -160,6 +161,9 @@ def _as_text(message: Message) -> str:
     for part in message.parts:
         if isinstance(part, ToolCallPart):
             lines.append(f"{part.name} {_arguments(part)}")
+        elif isinstance(part, ImagePart):
+            # The text after it is its label, so its size is all that is new.
+            lines.append(f"[Image, {part.width} x {part.height} pixels]")
         elif not isinstance(part, ReasoningPart):
             lines.append(part.text)
     return "\n\n".join(lines)

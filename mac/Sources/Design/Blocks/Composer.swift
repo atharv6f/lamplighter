@@ -9,11 +9,12 @@ import SwiftUI
 import Words
 
 /// The box the owner types a message in.
-public struct Composer<Controls: View, Send: View>: View {
+public struct Composer<Added: View, Controls: View, Send: View>: View {
     let name: AppWords
     let prompt: AppWords
     @Binding var text: String
     let onReturn: () -> Void
+    let added: Added
     let controls: Controls
     let send: Send
     @Environment(\.ground) private var ground
@@ -21,15 +22,18 @@ public struct Composer<Controls: View, Send: View>: View {
     /// The box: `name` is what VoiceOver calls the field, `prompt` the words
     /// shown in it while it is empty, `text` the draft, and `onReturn` what
     /// Return in the field does, which is what the round button does.
+    /// `added` sits over the field: what goes with the message, such as its
+    /// images.
     public init(
         _ name: AppWords, prompt: AppWords, text: Binding<String>,
-        onReturn: @escaping () -> Void,
+        onReturn: @escaping () -> Void, @ViewBuilder added: () -> Added,
         @ViewBuilder controls: () -> Controls, @ViewBuilder send: () -> Send
     ) {
         self.name = name
         self.prompt = prompt
         self._text = text
         self.onReturn = onReturn
+        self.added = added()
         self.controls = controls()
         self.send = send()
     }
@@ -37,6 +41,7 @@ public struct Composer<Controls: View, Send: View>: View {
     /// The field, then the row of controls with the round button at its end.
     public var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
+            added
             field
             HStack(spacing: Space.inCard) {
                 FlowRow(spacing: Space.inCard) { controls }
@@ -77,6 +82,19 @@ public struct Composer<Controls: View, Send: View>: View {
         }
         .padding(.vertical, Space.inControl)
         .padding(.horizontal, Space.inControl)
+    }
+}
+
+extension Composer where Added == EmptyView {
+    /// A box with nothing over its field.
+    public init(
+        _ name: AppWords, prompt: AppWords, text: Binding<String>,
+        onReturn: @escaping () -> Void, @ViewBuilder controls: () -> Controls,
+        @ViewBuilder send: () -> Send
+    ) {
+        self.init(
+            name, prompt: prompt, text: text, onReturn: onReturn, added: { EmptyView() },
+            controls: controls, send: send)
     }
 }
 

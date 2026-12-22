@@ -26,6 +26,8 @@ import Words
     /// The repositories the chat works in, by their names on GitHub, in the
     /// order they were picked. With none it is a chat like any other.
     public private(set) var repos: [String] = []
+    /// The images the owner added to the first message. None on the reader.
+    public let images: AddedImages?
     /// The start of another kind that a part of another area chose, by the
     /// name that area gives it, such as a review of a pull request. While one is
     /// chosen, the home page draws that area's parts in place of its own
@@ -48,14 +50,19 @@ import Words
     public init(acts: ActRunner?, navigation: Navigation) {
         control = acts?.control(for: Calls.sessionStart)
         codeControl = acts?.control(for: Calls.codeStart)
+        images = acts?.addedImages()
         self.navigation = navigation
         chosen = navigation.takeHomeStart()
         draft = navigation.takeHomeDraft()
     }
 
-    /// Whether there is a message to send: a draft with more than spaces.
+    /// Whether there is a message to send: a draft with more than spaces, or
+    /// an image. An image still on its way, or one that did not come
+    /// through, holds it.
     public var hasMessage: Bool {
-        draft.contains { !$0.isWhitespace }
+        let added = images?.images ?? []
+        return images?.allReady != false
+            && (!added.isEmpty || draft.contains { !$0.isWhitespace })
     }
 
     /// Whether the first message is on its way.
@@ -111,7 +118,8 @@ import Words
         } else {
             await control?.press(
                 SessionStartParams(
-                    text: draft, private: isPrivate, mode: mode, skill: pickedSkill))
+                    text: draft, private: isPrivate, mode: mode, skill: pickedSkill,
+                    images: imageIds(of: images?.images ?? [])))
         }
         await openIfStarted()
     }
@@ -171,6 +179,7 @@ import Words
 
     private func emptyTheBox() {
         draft = ""
+        _ = images?.take()
         isPrivate = false
         mode = nil
         pickedSkill = nil

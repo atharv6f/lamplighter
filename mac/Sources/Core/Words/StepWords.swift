@@ -20,6 +20,8 @@ public enum StepKind: Sendable, Equatable {
     case search
     /// Reading something on this Mac.
     case read
+    /// Looking closer at an image.
+    case image
     /// Changing a file.
     case edit
     /// Running a command.
