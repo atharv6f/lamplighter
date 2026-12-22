@@ -97,6 +97,18 @@ def test_the_settings_take_the_entry_of_each_kind(kind: ServerKind, most: int) -
 
 
 @pytest.mark.parametrize(
+    ("images", "sees"), [(True, True), (False, False), (None, False)]
+)
+def test_the_entry_says_that_a_model_sees_images(
+    images: bool | None, sees: bool
+) -> None:
+    model = dataclasses.replace(MODEL, images=images)
+    fields = entry_fields("ollama", model, "made-up", 64 * GIB)
+    [entry] = read_model_behaviour([fields])
+    assert entry.profile.images == sees
+
+
+@pytest.mark.parametrize(
     ("path", "called"),
     [
         ("/made up/Made-Up_8B.Q4_K_M.gguf", "Made-Up_8B.Q4_K_M"),

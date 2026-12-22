@@ -63,12 +63,13 @@ def _provider(row: _Row) -> OtherProvider:
 
 def _model(row: tuple[object, ...]) -> CatalogModel:
     # The script's order: the id, the name to show, the window, the most
-    # output, and the four prices where they are known.
-    model_id, label, window, most, *prices = row
+    # output, whether it takes images, and the prices where they are known.
+    model_id, label, window, most, images, *prices = row
     return CatalogModel(
         id=cast(str, model_id),
         label=cast(str, label),
         window=cast(int, window),
         max_output=cast(int, most),
+        images=cast(bool, images),
         prices=Prices(*cast(list[int], prices)) if prices else None,
     )

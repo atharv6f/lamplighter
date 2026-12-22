@@ -16,6 +16,7 @@ from lamplighter.app.model_settings import (
     CHAT_COMPLETIONS,
     PROVIDERS,
     most_cache_hints,
+    sees_unless_said,
 )
 from lamplighter.core import Prices
 from lamplighter.ports import JsonObject, JsonValue, from_plain, to_plain
@@ -33,13 +34,15 @@ _COUNT_ERROR = 50
 class CatalogModel:
     """One model of a provider. `id` is what the provider calls it.
 
-    `prices` is None where the list has none.
+    `images` says that it sees images. `prices` is None where the list has
+    none.
     """
 
     id: str
     label: str
     window: int
     max_output: int
+    images: bool
     prices: Prices | None
 
 
@@ -86,6 +89,8 @@ def hosted_entry(provider: str, model: CatalogModel, name: str) -> dict[str, Jso
     }
     if provider not in PROVIDERS:
         entry[API] = CHAT_COMPLETIONS
+    if model.images != sees_unless_said(provider):
+        entry["images"] = model.images
     if model.prices is not None:
         # The settings leave a price out where there is none.
         prices = cast(JsonObject, to_plain(model.prices))

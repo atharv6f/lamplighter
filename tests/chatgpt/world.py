@@ -29,7 +29,7 @@ SCOPES = "openid profile email offline_access resource.invoke chatgpt.tokens.use
 LISTED: list[dict[str, Any]] = [
     {"slug": "made-up-large", "display_name": "Made-up Large", "visibility": "list"},
     {"slug": "made-up-review", "display_name": "Review", "visibility": "hide"},
-    {"slug": "made-up-small", "visibility": "list"},
+    {"slug": "made-up-small", "visibility": "list", "input_modalities": ["text"]},
     {"slug": "made-up-large", "display_name": "Again", "visibility": "list"},
 ]
 

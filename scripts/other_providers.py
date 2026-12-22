@@ -21,7 +21,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
 
-from scripts.model_catalog import KEY_PAGES, Table, model_row, takes_a_chat, twin
+from scripts.model_catalog import KEY_PAGES, Table, model_row, sees, takes_a_chat, twin
 
 LIST = Path("src/lamplighter/app/other_providers.json")
 _CHAT = "@ai-sdk/openai-compatible"
@@ -99,13 +99,13 @@ def _models(models: Mapping[str, Table]) -> list[list[object]]:
 def _model(model: Table) -> list[object]:
     """Give a model as a short list, since there are thousands.
 
-    It has the id, the name to show, the window, the most output, and the
-    four prices where the list has any.
+    It has the id, the name to show, the window, the most output, whether it
+    takes images, and the four prices where the list has any.
     """
     window, most = model["limit"]["context"], model["limit"]["output"]
     # Some give the window itself as the most output. A prompt needs room too.
     most = most if 0 < most < window else window // 2
-    row: list[object] = [model["id"], model["name"], window, most]
+    row: list[object] = [model["id"], model["name"], window, most, sees(model)]
     if {"input", "output"} <= model.get("cost", {}).keys():
         prices = model_row(model, None)["prices"]
         row += [prices[kind] for kind in _PRICES]
