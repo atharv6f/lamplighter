@@ -99,7 +99,8 @@ import Observation
         await give(.main, pick, shownRev, stillAsShown)
     }
 
-    private func give(
+    /// Gives a use a model, with the models' mark as the page drew it.
+    func give(
         _ use: ModelUse, _ pick: ModelPick, _ rev: Rev,
         _ stillAsShown: @escaping @MainActor () -> Bool
     ) async {
@@ -123,6 +124,16 @@ import Observation
                 ModelAssignFromProviderParams(
                     use: use, provider: account.rawValue, name: name, rev: rev),
                 stillAsShown: stillAsShown)
+        }
+    }
+
+    /// Whether the last act gave a use its model.
+    public var isGiven: Bool {
+        switch last {
+        case .assign?: assign?.state == .done
+        case .assignFromApp?: assignFromApp?.state == .done
+        case .assignFromAccount?: assignFromAccount?.state == .done
+        case .download?, .cancelDownload?, .deleteFile?, nil: false
         }
     }
 
@@ -192,6 +203,28 @@ import Observation
         download?.leave()
         cancelDownload?.leave()
         deleteFile?.leave()
+    }
+}
+
+/// The mark of the models as a page drew them, which every change of a use
+/// carries, and whether it still holds when the change is confirmed.
+@MainActor public struct ModelsMark {
+    /// The mark.
+    public let rev: Rev
+    /// Whether the models are still as the page drew them.
+    public let stillAsShown: @MainActor () -> Bool
+
+    /// The mark the source's loader holds now, or nil before the models came.
+    public init?(_ loader: ReadLoader) {
+        guard case .loaded(let answer) = loader.state(Calls.modelList, ModelListParams())
+        else { return nil }
+        let rev = answer.rev
+        self.rev = rev
+        stillAsShown = {
+            guard case .loaded(let now) = loader.state(Calls.modelList, ModelListParams())
+            else { return false }
+            return now.rev == rev
+        }
     }
 }
 

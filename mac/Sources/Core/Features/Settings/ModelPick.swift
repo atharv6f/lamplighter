@@ -159,14 +159,14 @@ private func onThisMacGroup(_ sources: ModelSources) -> Offers {
         app.models.filter { $0.unfit == nil }.map { model in
             Offer(
                 label: model.label, inSettings: model.model, input: nil, output: nil,
-                pick: model.model.map(ModelPick.named) ?? .onThisMac(app.app, model.name))
+                pick: model.pick(in: app.app))
         }
     }
     // A model can be picked while it downloads: a chat waits for it.
     let coming = sources.downloads.filter { $0.state != .failed }.map { model in
         Offer(
             label: model.label, inSettings: model.model, input: nil, output: nil,
-            pick: model.model.map(ModelPick.named) ?? .onThisMac(.lamplighter, model.name))
+            pick: model.pick)
     }
     let others = namedOnly(sources).map { model in
         Offer(
@@ -176,12 +176,27 @@ private func onThisMacGroup(_ sources: ModelSources) -> Offers {
     return Offers(title: ModelPickWords.onThisMac, models: found + others + coming)
 }
 
+extension AppModel {
+    /// What picking it does: the settings may name it already.
+    func pick(in app: ModelApp) -> ModelPick {
+        model.map(ModelPick.named) ?? .onThisMac(app, name)
+    }
+}
+
+extension ModelDownload {
+    /// What picking it does: the settings may name it already.
+    var pick: ModelPick { model.map(ModelPick.named) ?? .onThisMac(.lamplighter, name) }
+}
+
 /// The models on this Mac that only the settings name: one whose app is not
-/// open, or one Lamplighter starts itself.
+/// open, or one Lamplighter starts itself. One that was never downloaded is
+/// not on this Mac.
 func namedOnly(_ sources: ModelSources) -> [Model] {
     let shown = Set(
         sources.apps.flatMap(\.models).compactMap(\.model) + sources.downloads.compactMap(\.model))
-    return sources.models.models.filter { $0.onThisMac && !shown.contains($0.name) }
+    return sources.models.models.filter {
+        $0.onThisMac && $0.canAnswer && !shown.contains($0.name)
+    }
 }
 
 /// The list's own words.

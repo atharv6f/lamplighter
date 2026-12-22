@@ -219,7 +219,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         SetGeneralInputs(
             state: frame.state, settings: frame.source.loader.state(Calls.settingsGet, .init()),
             facts: frame.source.store.facts, macZone: frame.macZone(),
-            version: services.appVersion, setUpOpens: true),
+            version: services.appVersion),
         switches: services.switches, presses: presses)
     #expect(state.zone.shown == .named(RecordText("Europe/London")))
     #expect(state.showInMenuBar)

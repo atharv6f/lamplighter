@@ -72,6 +72,8 @@ public struct SetModelsLocal: Sendable, Equatable {
     public let why: AppWords?
     /// What can be done with it.
     public let act: SetModelsLocalAct?
+    /// What picking it for a use does. None for one that cannot be used.
+    public let pick: ModelPick?
 }
 
 /// What can be done with a model on this Mac.
@@ -158,14 +160,12 @@ extension SetModelsInputs {
         choose: choose)
 }
 
-/// A use's model. One whose account has no key any more cannot answer, so it
-/// reads as none.
+/// A use's model. One that cannot answer reads as none.
 private func use(_ name: String?, _ sources: ModelSources) -> SetModelsUse {
     let model = sources.models.models.first { $0.name == name }
-    let answers = model.map { $0.onThisMac || $0.keySet != false } ?? false
     let coming = sources.downloads.first { $0.model != nil && $0.model == name }
     return SetModelsUse(
-        name: answers ? model.map(modelShown) : nil,
+        name: model.flatMap { $0.canAnswer ? modelShown($0) : nil },
         progress: coming.flatMap { $0.state == .failed ? nil : progress($0) })
 }
 
@@ -187,13 +187,14 @@ private func localModels(_ sources: ModelSources) -> [SetModelsLocal] {
             return SetModelsLocal(
                 name: RecordText(model.label), place: SetModelsWords.app.known(app.app),
                 why: model.unfit.flatMap(SetModelsWords.unfit.known),
-                act: model.canDelete && !inUse ? .delete(model.name) : nil)
+                act: model.canDelete && !inUse ? .delete(model.name) : nil,
+                pick: model.unfit == nil ? model.pick(in: app.app) : nil)
         }
     }
     let others = namedOnly(sources).map { model in
         SetModelsLocal(
             name: modelShown(model), place: model.up == false ? SetModelsWords.notRunning : nil,
-            why: nil, act: nil)
+            why: nil, act: nil, pick: .named(model.name))
     }
     return found + others + sources.downloads.map(coming)
 }
@@ -202,16 +203,28 @@ private func coming(_ model: ModelDownload) -> SetModelsLocal {
     guard model.state == .failed else {
         return SetModelsLocal(
             name: RecordText(model.label), place: progress(model),
-            why: model.state == .waiting ? SetModelsWords.waiting : nil, act: .cancel(model.name))
+            why: model.state == .waiting ? SetModelsWords.waiting : nil, act: .cancel(model.name),
+            pick: model.pick)
     }
     return SetModelsLocal(
         name: RecordText(model.label), place: nil,
         why: model.problem.flatMap(SetModelsWords.problem.known) ?? SetModelsWords.failed,
-        act: .again(repo: model.repo, file: model.file, name: model.name))
+        act: .again(repo: model.repo, file: model.file, name: model.name), pick: nil)
 }
 
 private func progress(_ model: ModelDownload) -> AppWords {
     modelProgressWords(done: model.doneBytes, of: model.sizeBytes)
+}
+
+extension Model {
+    /// Whether it can answer: a paid model with no key cannot, nor can one
+    /// that was never downloaded.
+    var canAnswer: Bool { onThisMac ? here != false : keySet != false }
+}
+
+extension ModelListReturns {
+    /// The main model, when it can answer.
+    var mainModel: Model? { models.first { $0.name == main && $0.canAnswer } }
 }
 
 extension ReadState {

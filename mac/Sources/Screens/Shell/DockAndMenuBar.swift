@@ -59,6 +59,7 @@ import SwiftUI
             Task { await app.alerting.run() }
             Task { await app.followFront() }
             Task { await app.followSetUp() }
+            Task { await app.offerModels() }
         }
         guard showsLamp, lamp == nil else { return }
         lamp = StatusItem(app: app, openWindow: openWindow)

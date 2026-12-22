@@ -84,7 +84,7 @@ public enum Route: Sendable, Hashable {
 
 /// A page of the first set-up.
 public enum SetUpPage: String, Sendable, Hashable, CaseIterable {
-    case welcome, service, model, updates, firstRun, models
+    case welcome, model, onThisMac, ready
 }
 
 /// A page of the settings.

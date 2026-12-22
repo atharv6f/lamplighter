@@ -72,6 +72,13 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
             == RecordText("Made-Up Paid 2"))
 }
 
+@MainActor @Test func aModelThatWasNeverDownloadedIsNotOnThisMac() throws {
+    let absent = Model(name: "local", onThisMac: true, priced: false, here: false)
+    let page = try listed(state(ModelsMadeUp.models([absent], main: "local")))
+    #expect(page.main.name == nil)
+    #expect(page.onThisMac.isEmpty)
+}
+
 @MainActor @Test func anAccountIsAKeyInTheKeychainAndSaysWhenItWasRefused() throws {
     let page = try listed(
         state(
@@ -108,11 +115,15 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
                 ], .ollama)))
     #expect(
         page.onThisMac == [
-            SetModelsLocal(name: RecordText("Fits 7B"), place: "Ollama", why: nil, act: nil),
             SetModelsLocal(
-                name: RecordText("Tiny 2B"), place: "Ollama", why: "Can't use tools", act: nil),
+                name: RecordText("Fits 7B"), place: "Ollama", why: nil, act: nil,
+                pick: .onThisMac(.ollama, "a")),
             SetModelsLocal(
-                name: RecordText("Made-Up Local 9B"), place: nil, why: nil, act: nil),
+                name: RecordText("Tiny 2B"), place: "Ollama", why: "Can't use tools", act: nil,
+                pick: nil),
+            SetModelsLocal(
+                name: RecordText("Made-Up Local 9B"), place: nil, why: nil, act: nil,
+                pick: .named("local")),
         ])
 }
 
@@ -135,7 +146,9 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
     let page = try listed(state(ModelsMadeUp.models([down], main: "down")))
     #expect(
         page.onThisMac == [
-            SetModelsLocal(name: RecordText("down"), place: "Not running", why: nil, act: nil)
+            SetModelsLocal(
+                name: RecordText("down"), place: "Not running", why: nil, act: nil,
+                pick: .named("down"))
         ])
 }
 
@@ -151,7 +164,8 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
     #expect(
         running.onThisMac == [
             SetModelsLocal(
-                name: name, place: "6 of 20 GB", why: nil, act: .cancel("made-up/coming.gguf"))
+                name: name, place: "6 of 20 GB", why: nil, act: .cancel("made-up/coming.gguf"),
+                pick: .named("coming"))
         ])
     let waiting = try page(ModelsMadeUp.download(.waiting, model: "coming"))
     #expect(waiting.onThisMac[0].why == "Waiting for the network")
@@ -162,7 +176,8 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
             SetModelsLocal(
                 name: name, place: nil, why: "Not enough disk space",
                 act: .again(
-                    repo: "made-up/coming", file: "coming.gguf", name: "made-up/coming.gguf"))
+                    repo: "made-up/coming", file: "coming.gguf", name: "made-up/coming.gguf"),
+                pick: nil)
         ])
     let unknown = ModelsMadeUp.download(.failed, problem: DownloadProblem(rawValue: "made_up"))
     #expect(try page(unknown).onThisMac.last?.why == "Couldn't download")

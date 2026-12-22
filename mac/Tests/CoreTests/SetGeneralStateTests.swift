@@ -28,7 +28,7 @@ private func inputs(
 ) -> SetGeneralInputs {
     SetGeneralInputs(
         state: state, settings: read ?? settings(zone: "Europe/Lisbon"), facts: everything,
-        macZone: macZone, version: "a1b2c3d", setUpOpens: true)
+        macZone: macZone, version: "a1b2c3d")
 }
 
 @MainActor private func page(

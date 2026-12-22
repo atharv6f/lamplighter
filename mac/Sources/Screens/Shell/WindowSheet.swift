@@ -23,7 +23,11 @@ extension View {
     func windowSheet<Item, Sheet: View>(
         _ item: Item?, @ViewBuilder sheet: (Item) -> Sheet
     ) -> some View {
-        preference(
-            key: WindowSheetKey.self, value: item.map { WindowSheet(view: AnyView(sheet($0))) })
+        // A preference set here would take the place of one set inside, also
+        // with no item, so a page could have only one sheet.
+        let open = item.map { WindowSheet(view: AnyView(sheet($0))) }
+        return transformPreference(WindowSheetKey.self) { shown in
+            if let open { shown = open }
+        }
     }
 }

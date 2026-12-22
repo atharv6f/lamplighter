@@ -10,9 +10,24 @@ import Words
 
 /// "Add a model".
 struct ModelSheet: View {
+    let presses: ModelAddPresses
+    let context: ScreenContext
+    let started: () -> Void
+    let close: () -> Void
+
+    var body: some View {
+        PageSheet(ModelAddWords.title, cancel: ModelAddWords.cancel, action: close) {
+            ModelSearch(presses: presses, context: context, started: started)
+        }
+    }
+}
+
+/// The field and what it found. The set-up draws it on a page of its own.
+struct ModelSearch: View {
     @Bindable var presses: ModelAddPresses
     let context: ScreenContext
-    let close: () -> Void
+    /// A download started.
+    let started: () -> Void
     @FocusState private var searching: Bool
 
     var body: some View {
@@ -22,23 +37,24 @@ struct ModelSheet: View {
             loader.state(Calls.modelSearch, params),
             downloads: loader.state(Calls.modelDownloads, ModelDownloadsParams()),
             state: context.state, facts: context.source.store.facts)
-        PageSheet(ModelAddWords.title, cancel: ModelAddWords.cancel, action: close) {
-            VStack(alignment: .leading, spacing: Space.blocks) {
-                TextField(text: $presses.typed, prompt: Text(verbatim: "")) {
-                    Text(verbatim: ModelAddWords.search.text)
-                }
-                .accessibilityLabel(Text(verbatim: ModelAddWords.search.text))
-                .fieldLook()
-                .emptyWords(ModelAddWords.search, isEmpty: presses.typed.isEmpty)
-                .focused($searching)
-                found(state) {
-                    Task { await loader.tryAgain(Calls.modelSearch, params) }
-                }
-                if let control = presses.download {
-                    SettingsActAfter(
-                        control: control, zone: context.zone,
-                        confirm: { await control.pressConfirming() })
-                }
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            TextField(text: $presses.typed, prompt: Text(verbatim: "")) {
+                Text(verbatim: ModelAddWords.search.text)
+            }
+            .accessibilityLabel(Text(verbatim: ModelAddWords.search.text))
+            .fieldLook()
+            .emptyWords(ModelAddWords.search, isEmpty: presses.typed.isEmpty)
+            .focused($searching)
+            found(state) {
+                Task { await loader.tryAgain(Calls.modelSearch, params) }
+            }
+            if let control = presses.download {
+                SettingsActAfter(
+                    control: control, zone: context.zone,
+                    confirm: {
+                        await control.pressConfirming()
+                        if control.state == .done { started() }
+                    })
             }
         }
         .holdingRead(Calls.modelSearch, params, in: loader)
@@ -84,7 +100,7 @@ struct ModelSheet: View {
             Phrase(model.why ?? model.size, .said)
             if model.why == nil {
                 Button(ModelAddWords.download.text) {
-                    Task { if await presses.get(model) { close() } }
+                    Task { if await presses.get(model) { started() } }
                 }
                 .buttonStyle(.canvas(.line, height: .small))
                 .disabled(!mayDownload || presses.download?.state == .sending)

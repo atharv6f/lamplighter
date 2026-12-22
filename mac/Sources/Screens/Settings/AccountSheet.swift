@@ -14,37 +14,49 @@ struct AccountSheet: View {
     /// The account is there.
     let added: (SettingsSecret) -> Void
     let close: () -> Void
+
+    var body: some View {
+        PageSheet(AccountAddWords.title, cancel: AccountAddWords.cancel, action: close) {
+            AccountForm(presses: presses, context: context, added: added)
+        }
+    }
+}
+
+/// Whose key it is, and the key. The set-up draws it on a page of its own.
+struct AccountForm: View {
+    let presses: AccountAddPresses
+    let context: ScreenContext
+    /// The account is there.
+    let added: (SettingsSecret) -> Void
     @State private var box = SecretBox()
     @State private var notOpened = false
     @Environment(\.webPageOpener) private var opener
 
     var body: some View {
-        PageSheet(AccountAddWords.title, cancel: AccountAddWords.cancel, action: close) {
-            VStack(alignment: .leading, spacing: Space.inCard) {
-                if presses.choices.count > 1 {
-                    Segments(
-                        AccountAddWords.whose,
-                        choices: presses.choices.map { ($0, $0.company ?? $0.words) },
-                        picked: presses.picked, pick: { presses.pick($0) })
-                }
-                HStack(spacing: Space.related) {
-                    SecretField(presses.picked.words, box: box)
-                        .emptyWords(presses.picked.words, isEmpty: box.isEmpty)
-                        .onSubmit { connect() }
-                    Button(isChecking ? checking : AccountAddWords.connect.text) { connect() }
-                        .buttonStyle(.canvas(.ink))
-                        .disabled(isChecking || box.isEmpty)
-                }
-                HStack(alignment: .top, spacing: Space.inCard) {
-                    said.frame(maxWidth: .infinity, alignment: .leading)
-                    if let page = keyPage, let opener {
-                        OutLink(AccountAddWords.getKey) {
-                            Task { notOpened = await !opener.open(page) }
-                        }
+        VStack(alignment: .leading, spacing: Space.inCard) {
+            if presses.choices.count > 1 {
+                Segments(
+                    AccountAddWords.whose,
+                    choices: presses.choices.map { ($0, $0.company ?? $0.words) },
+                    picked: presses.picked, pick: { presses.pick($0) })
+            }
+            HStack(spacing: Space.related) {
+                SecretField(presses.picked.words, box: box)
+                    .emptyWords(presses.picked.words, isEmpty: box.isEmpty)
+                    .onSubmit { connect() }
+                Button(isChecking ? checking : AccountAddWords.connect.text) { connect() }
+                    .buttonStyle(.canvas(.ink))
+                    .disabled(isChecking || box.isEmpty)
+            }
+            HStack(alignment: .top, spacing: Space.inCard) {
+                said.frame(maxWidth: .infinity, alignment: .leading)
+                if let page = keyPage, let opener {
+                    OutLink(AccountAddWords.getKey) {
+                        Task { notOpened = await !opener.open(page) }
                     }
                 }
-                if notOpened { Phrase(AccountAddWords.notOpened, .note) }
             }
+            if notOpened { Phrase(AccountAddWords.notOpened, .note) }
         }
         // Told when typing starts and when the start of a key is complete,
         // and not at every letter: the owner may pick another company between.

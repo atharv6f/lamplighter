@@ -19,12 +19,9 @@ private let contractSteps = [
 ]
 
 @Test func theStepsAreTheContractsButTheThreeThatAreNoCommand() {
-    // `model_plan` is `model_download`'s plan form, which that step's doc
-    // in the contract gives, not a step of the contract's list.
-    let commands = Step.allCases.map(\.rawValue).filter { $0 != "model_plan" }
+    let commands = Step.allCases.map(\.rawValue)
     #expect(Set(commands).union(["app_update", "key_make", "key_anchor"]) == Set(contractSteps))
     #expect(commands.count == 17)
-    #expect(Step.allCases.count == 18)
 }
 
 @Test func eachStepBuildsTheArgumentListWrittenOutByHand() {
@@ -65,7 +62,6 @@ private let contractSteps = [
             .modelDownload, [.name("made-up-model", from: ["made-up-model"])],
             ["models", "fetch", "made-up-model"]
         ),
-        (.modelPlan, [], ["models", "fetch", "--plan"]),
         (.readerStart, [.appPath(made)], ["reader", "--socket", made.path]),
         (
             .trialStart, [],
@@ -111,7 +107,7 @@ private let contractSteps = [
     let short5: Set<Step> = [.serviceState]
     let short30: Set<Step> = [
         .serviceInstall, .serviceUninstall, .serviceStart, .serviceStop, .serviceRestart,
-        .modelStart, .modelPlan, .trialStart, .trialStop,
+        .modelStart, .trialStart, .trialStop,
     ]
     let short10: Set<Step> = [.setupSettings, .secretPut, .secretRemove]
     let long600: Set<Step> = [.serviceUpdate, .connectorSignIn, .siteSignIn]

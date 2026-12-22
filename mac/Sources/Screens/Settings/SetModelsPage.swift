@@ -30,7 +30,7 @@ struct SetModelsPage: View {
         case .string("main"): presses.flipList(of: .main)
         case .string("backup"): presses.flipList(of: .backup)
         case .string("account"):
-            _account = State(initialValue: Self.accountPresses(.modelKeys, context))
+            _account = State(initialValue: Self.accountPresses(SettingsSecret.modelKeys, context))
         case .string("model"):
             _model = State(initialValue: ModelAddPresses(acts: context.acts))
         case .string("added"): presses.accountAdded(.anthropic)
@@ -53,9 +53,11 @@ struct SetModelsPage: View {
             case .loading: EmptyView()
             case .couldNotRead: SettingsNotRead { readAgain() }
             case .listed(let listed):
-                SetModelsDefaults(listed: listed, presses: presses, context: context)
-                    // Its list opens over the groups below.
-                    .zIndex(1)
+                SetModelsUses(
+                    SetModelsWords.defaults, listed: listed, presses: presses, context: context
+                )
+                // Its list opens over the groups below.
+                .zIndex(1)
                 SetModelsAccounts(
                     listed: listed, presses: presses, context: context,
                     add: { account = Self.accountPresses(listed.canAdd, context) })
@@ -84,7 +86,9 @@ struct SetModelsPage: View {
                 close: { account = nil })
         }
         .windowSheet(model) { adding in
-            ModelSheet(presses: adding, context: context) { model = nil }
+            ModelSheet(
+                presses: adding, context: context, started: { model = nil },
+                close: { model = nil })
         }
         .onDisappear { presses.leave() }
     }
@@ -107,35 +111,27 @@ struct SetModelsPage: View {
     }
 }
 
-/// The mark of the models as a page drew them, which every change of a use
-/// carries, and whether it still holds when the change is confirmed.
-struct ModelsMark {
-    let rev: Rev
-    let stillAsShown: @MainActor () -> Bool
-
-    /// The mark the source's loader holds now, or nil before the models came.
-    @MainActor init?(_ loader: ReadLoader) {
-        guard case .loaded(let answer) = loader.state(Calls.modelList, ModelListParams())
-        else { return nil }
-        let rev = answer.rev
-        self.rev = rev
-        stillAsShown = {
-            guard case .loaded(let now) = loader.state(Calls.modelList, ModelListParams())
-            else { return false }
-            return now.rev == rev
-        }
-    }
-}
-
-/// The main model and the backup, each with its list.
-private struct SetModelsDefaults: View {
+/// The main model and the backup, each with its list. The set-up's last page
+/// draws them too, with no label.
+struct SetModelsUses: View {
+    let label: AppWords?
     let listed: SetModelsListed
     let presses: SetModelsPresses
     let context: ScreenContext
 
+    init(
+        _ label: AppWords? = nil, listed: SetModelsListed, presses: SetModelsPresses,
+        context: ScreenContext
+    ) {
+        self.label = label
+        self.listed = listed
+        self.presses = presses
+        self.context = context
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
-            SettingsGroup(SetModelsWords.defaults) {
+            SettingsGroup(label) {
                 row(.main, SetModelsWords.main, detail: nil, listed.main)
                 if let backup = listed.backup {
                     row(.backup, SetModelsWords.backup, detail: SetModelsWords.backupDetail, backup)
@@ -144,7 +140,7 @@ private struct SetModelsDefaults: View {
             if case .disabled(let state) = listed.choose {
                 Phrase(state.controlsOffWords, .note)
             }
-            after
+            ModelUseAfter(presses: presses, zone: context.zone)
         }
     }
 
@@ -189,9 +185,15 @@ private struct SetModelsDefaults: View {
         }
         .zIndex(presses.picking == use ? 1 : 0)
     }
+}
 
-    /// The answer to the last pick.
-    @ViewBuilder private var after: some View {
+/// The answer to the last act that gave a use a model, with the card the
+/// service asks for.
+struct ModelUseAfter: View {
+    let presses: SetModelsPresses
+    let zone: DrawingZone
+
+    var body: some View {
         switch presses.last {
         case .assign?: answer(presses.assign)
         case .assignFromApp?: answer(presses.assignFromApp)
@@ -205,7 +207,7 @@ private struct SetModelsDefaults: View {
     {
         if let control {
             SettingsActAfter(
-                control: control, zone: context.zone, confirm: { await control.pressConfirming() })
+                control: control, zone: zone, confirm: { await control.pressConfirming() })
         }
     }
 }
@@ -384,7 +386,7 @@ private struct SetModelsOnThisMac: View {
 }
 
 /// The last row of a group, which adds one more to it.
-private struct AddRow: View {
+struct AddRow: View {
     let words: AppWords
     let action: () -> Void
 
