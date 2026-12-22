@@ -1046,6 +1046,26 @@
     }
    },
    "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "id": "made-up SessionId",
    "job": {
     "job": "made-up JobId",
@@ -1098,6 +1118,26 @@
     }
    },
    "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "id": "made-up SessionId",
    "job": {
     "job": "made-up JobId",
@@ -1149,6 +1189,26 @@
     }
    },
    "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "id": "made-up SessionId",
    "job": {
     "job": "made-up JobId",
@@ -7242,6 +7302,32 @@
    }
   },
   "folder": "made-up FolderId",
+  "held": {
+   "job": {
+    "job": "made-up JobId",
+    "private": true,
+    "rehearsal": true
+   },
+   "lapses_at": "2026-12-09T22:15:04Z",
+   "session": "made-up SessionId",
+   "since": "2026-12-09T22:15:04Z",
+   "wants": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   }
+  },
   "id": "made-up SessionId",
   "job": {
    "job": "made-up JobId",
@@ -7284,6 +7370,26 @@
     }
    },
    "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "id": "made-up SessionId",
    "job": {
     "job": "made-up JobId",
@@ -7362,6 +7468,26 @@
     }
    },
    "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "id": "made-up SessionId",
    "job": {
     "job": "made-up JobId",
@@ -7409,6 +7535,22 @@
      }
     },
     "folder": "made-up FolderId",
+    "held": {
+     "job": {
+      "job": "made-up JobId",
+      "private": true,
+      "rehearsal": true
+     },
+     "lapses_at": "2026-12-09T22:15:04Z",
+     "session": "made-up SessionId",
+     "since": "2026-12-09T22:15:04Z",
+     "wants": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
     "id": "made-up SessionId",
     "job": {
      "job": "made-up JobId",
@@ -7457,6 +7599,26 @@
     }
    },
    "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "id": "made-up SessionId",
    "job": {
     "job": "made-up JobId",
@@ -7521,6 +7683,26 @@
     }
    },
    "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "id": "made-up SessionId",
    "job": {
     "job": "made-up JobId",
@@ -7573,6 +7755,26 @@
     }
    },
    "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "id": "made-up SessionId",
    "job": {
     "job": "made-up JobId",
@@ -7747,6 +7949,15 @@
       "unseen": []
      },
      "folder": "made-up FolderId",
+     "held": {
+      "since": "2026-12-09T22:15:04Z",
+      "wants": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     },
      "id": "made-up SessionId",
      "job": {
       "job": "made-up JobId",
@@ -9013,6 +9224,26 @@
     }
    },
    "folder": "made-up FolderId",
+   "held": {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "lapses_at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z",
+    "wants": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "id": "made-up SessionId",
    "job": {
     "job": "made-up JobId",
@@ -9064,6 +9295,15 @@
       "unseen": []
      },
      "folder": "made-up FolderId",
+     "held": {
+      "since": "2026-12-09T22:15:04Z",
+      "wants": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     },
      "id": "made-up SessionId",
      "job": {
       "job": "made-up JobId",
@@ -9105,6 +9345,15 @@
       "unseen": []
      },
      "folder": "made-up FolderId",
+     "held": {
+      "since": "2026-12-09T22:15:04Z",
+      "wants": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     },
      "id": "made-up SessionId",
      "job": {
       "job": "made-up JobId",
@@ -9449,6 +9698,15 @@
       "unseen": []
      },
      "folder": "made-up FolderId",
+     "held": {
+      "since": "2026-12-09T22:15:04Z",
+      "wants": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
+     },
      "id": "made-up SessionId",
      "job": {
       "job": "made-up JobId",
