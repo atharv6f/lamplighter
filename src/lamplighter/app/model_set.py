@@ -10,6 +10,7 @@ from lamplighter.ports import HealthCheck, ModelClient, Screen
 class ModelSet:
     """A client for each model entry, and the health checks of those on this Mac.
 
+    `clients` holds a hosted model only while there is a key to call it with.
     `close` closes every HTTP client the set holds open. `screen` is the
     screen of the settings when it is on, and None when it is off, and
     `screen_health` its health check.

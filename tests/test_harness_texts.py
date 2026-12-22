@@ -192,6 +192,10 @@ def test_the_notices_for_no_model_are_pinned() -> None:
         " are running and send your message again."
     )
     assert "answering: none." in texts.private_no_model_notice(())
+    assert texts.no_key_notice(("frontier",)) == (
+        "There is no API key for frontier. Add the key in Settings, under Models,"
+        " and send your message again."
+    )
 
 
 def _part_lines() -> list[str]:

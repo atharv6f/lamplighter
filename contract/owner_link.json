@@ -5039,6 +5039,16 @@
      "cost",
      "Money?",
      "What asking cost. Null with no price."
+    ],
+    [
+     "first_reply",
+     "MarkedText?",
+     "What it wrote the first time. Null when no reply was saved for the call, as for a call stopped part way."
+    ],
+    [
+     "first_calls",
+     "[string]?",
+     "The tools it asked for the first time. Null when no reply was saved."
     ]
    ]
   },

@@ -7,8 +7,9 @@ no retry. No tool the answer asks for is run, and nothing of it is saved:
 only what a paid call spent, so the day's caps count it.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import cast
 
 from lamplighter.app.chosen_routes import on_this_mac
 from lamplighter.app.link.act_runner import Plan, Started
@@ -306,4 +307,30 @@ class _Asking:
             calls=tuple(call.name for call in calls),
             same=before is not None and now == [call_key(c) for c in before],
             cost=cost,
+            first_reply=None
+            if self.saved is None
+            else marked_up_to_limit(_saved_words(self.saved), "model", None),
+            first_calls=None
+            if before is None
+            else tuple(
+                name for call in before if isinstance(name := call.get("name"), str)
+            ),
         )
+
+
+def _saved_words(saved: Event) -> str:
+    # What the saved reply wrote, its text parts in order, as the answer
+    # this time is joined.
+    message = saved.payload.get("message")
+    if not isinstance(message, Mapping):
+        return ""
+    parts = cast(JsonObject, message).get("parts")
+    if not isinstance(parts, list):
+        return ""
+    return "".join(
+        text
+        for part in parts
+        if isinstance(part, dict)
+        and part.get("kind") == "text"
+        and isinstance(text := part.get("text"), str)
+    )
