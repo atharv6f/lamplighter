@@ -1,7 +1,7 @@
 """Reads what a model file's name says: its model, its size class and its parts."""
 
 import re
-from pathlib import Path
+from pathlib import Path, PurePath
 
 SUFFIX = ".gguf"
 # A model too large for one file comes in parts named like this.
@@ -30,7 +30,7 @@ def parts_of(first: Path) -> tuple[Path, ...]:
     )
 
 
-def named(first: Path) -> tuple[str, str]:
+def named(first: PurePath) -> tuple[str, str]:
     """Give the model's own name, and how it was made smaller, or no text."""
     part = _PART.fullmatch(first.stem)
     stem = first.stem if part is None else part["stem"]

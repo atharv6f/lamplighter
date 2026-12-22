@@ -167,10 +167,12 @@ private func accountGroups(_ sources: ModelSources) -> [Offers] {
 }
 
 private func onThisMacGroup(_ sources: ModelSources) -> Offers {
+    let names = NamesOnThisMac(sources)
     let found = sources.apps.flatMap { app in
         app.models.filter { $0.unfit == nil }.map { model in
             Offer(
-                label: model.label, inSettings: model.model, input: nil, output: nil,
+                label: names.of(model, in: app.app), inSettings: model.model, input: nil,
+                output: nil,
                 pick: model.pick(in: app.app))
         }
     }
@@ -182,7 +184,7 @@ private func onThisMacGroup(_ sources: ModelSources) -> Offers {
     }
     let others = namedOnly(sources).map { model in
         Offer(
-            label: model.label ?? model.name, inSettings: model.name, input: nil, output: nil,
+            label: names.ofSettings(model), inSettings: model.name, input: nil, output: nil,
             pick: .named(model.name))
     }
     return Offers(
@@ -210,6 +212,34 @@ func namedOnly(_ sources: ModelSources) -> [Model] {
         sources.apps.flatMap(\.models).compactMap(\.model) + sources.downloads.compactMap(\.model))
     return sources.models.models.filter {
         $0.onThisMac && $0.canAnswer && !shown.contains($0.name)
+    }
+}
+
+/// The names of the models on this Mac. Two may have one name, such as a file
+/// and the same model in Ollama: each then has after it where it is from.
+struct NamesOnThisMac {
+    private let shared: Set<String>
+
+    init(_ sources: ModelSources) {
+        let all =
+            sources.apps.flatMap(\.models).map(\.label)
+            + namedOnly(sources).map { $0.label ?? $0.name } + sources.downloads.map(\.label)
+        shared = Set(Dictionary(grouping: all) { $0 }.filter { $0.value.count > 1 }.keys)
+    }
+
+    /// The name of a model an app offers.
+    func of(_ model: AppModel, in app: ModelApp) -> String {
+        told(model.label, from: SetModelsWords.app.known(app)?.text)
+    }
+
+    /// The name of a model that only the settings name, by its name there.
+    func ofSettings(_ model: Model) -> String {
+        told(model.label ?? model.name, from: model.name)
+    }
+
+    private func told(_ name: String, from place: String?) -> String {
+        guard shared.contains(name), let place else { return name }
+        return "\(name) (\(place))"
     }
 }
 

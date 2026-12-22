@@ -5,7 +5,7 @@ import os
 from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 
-from lamplighter.adapters.model_files.file_names import is_first, named, parts_of
+from lamplighter.adapters.model_file_names import is_first, named, parts_of
 from lamplighter.adapters.model_files.gguf import read_header
 from lamplighter.ports import FoundModel
 

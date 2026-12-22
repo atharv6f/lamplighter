@@ -88,6 +88,29 @@ def test_llama_cpp_gives_the_window_it_runs_with() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("called", "file", "shown"),
+    [
+        # One started with `--alias local` answers to that word only.
+        (
+            "local",
+            "/made/up/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+            "Qwen4 35B A3B",
+        ),
+        ("folder/Tiny-1B-Q8_0.gguf", None, "Tiny 1B"),
+        ("maker/Tiny2.5-7B", None, "Tiny2.5-7B"),
+    ],
+)
+def test_llama_cpp_shows_a_model_by_its_file_and_asks_for_it_by_its_own_word(
+    called: str, file: str | None, shown: str
+) -> None:
+    mac = MadeUpMac()
+    mac.pages[f"{LLAMA_CPP}/v1/models"] = {"data": [{"id": called}]}
+    mac.pages[f"{LLAMA_CPP}/props"] = {} if file is None else {"model_path": file}
+    (model,) = look(mac)[LLAMA_CPP].models
+    assert (model.name, model.label) == (called, shown)
+
+
 def test_llama_cpp_that_sends_its_work_away_is_not_on_this_mac() -> None:
     mac = MadeUpMac()
     mac.programs[9931] = Listener(PROGRAMS[9931].program, calls_out=True)

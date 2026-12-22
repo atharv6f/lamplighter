@@ -175,6 +175,17 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
         ])
 }
 
+@MainActor @Test func aModelOnlyTheSettingsNameIsToldFromAFileOfItsName() throws {
+    let file = AppModel(name: "a", label: "Made-Up Local 9B", canDelete: true)
+    let page = try listed(
+        state(ModelsMadeUp.models([ModelsMadeUp.local], main: "local"), apps: onApps([file])))
+    #expect(
+        page.onThisMac.map(\.name) == [
+            RecordText("Made-Up Local 9B"), RecordText("Made-Up Local 9B (local)"),
+        ])
+    #expect(page.onThisMac.map(\.place) == ["Downloaded", nil])
+}
+
 @MainActor @Test func onlyAModelNotInUseCanBeDeleted() throws {
     let downloaded = AppModel(name: "a", label: "Fits 7B", model: "local", canDelete: true)
     func act(main: String?, backup: String? = nil) throws -> SetModelsLocalAct? {
