@@ -39,6 +39,9 @@ public struct FailureKind: RawRepresentable, Codable, Sendable, Hashable {
     /// It needs a confirmation it was not given. The error carries a challenge.
     public static let needsUser = FailureKind(rawValue: "needs_user")
 
+    /// The account with a model provider has no credit left.
+    public static let outOfCredit = FailureKind(rawValue: "out_of_credit")
+
     /// What the request was based on has changed since it was shown.
     public static let conflict = FailureKind(rawValue: "conflict")
 
@@ -49,7 +52,7 @@ public struct FailureKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let fatal = FailureKind(rawValue: "fatal")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [FailureKind] = [FailureKind.transient, FailureKind.throttled, FailureKind.timeout, FailureKind.unavailable, FailureKind.invalidInput, FailureKind.tooLarge, FailureKind.denied, FailureKind.needsUser, FailureKind.conflict, FailureKind.cancelled, FailureKind.fatal]
+    public static let known: [FailureKind] = [FailureKind.transient, FailureKind.throttled, FailureKind.timeout, FailureKind.unavailable, FailureKind.invalidInput, FailureKind.tooLarge, FailureKind.denied, FailureKind.needsUser, FailureKind.outOfCredit, FailureKind.conflict, FailureKind.cancelled, FailureKind.fatal]
 }
 
 /// Whether a failed act changed anything.
@@ -624,6 +627,35 @@ public struct RunReason: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [RunReason] = [RunReason.done, RunReason.limit, RunReason.cancelled, RunReason.failed]
+}
+
+/// What kept a failed run from an answer, when another model or a setting may help.
+public struct RunTrouble: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// No model it may use was answering.
+    public static let noModel = RunTrouble(rawValue: "no_model")
+
+    /// No model it may use has an API key.
+    public static let noKey = RunTrouble(rawValue: "no_key")
+
+    /// The account of the model it asked has no credit left.
+    public static let outOfCredit = RunTrouble(rawValue: "out_of_credit")
+
+    /// The provider of the model it asked refused the key or the account.
+    public static let keyRefused = RunTrouble(rawValue: "key_refused")
+
+    /// The model it asked failed, or could not finish the work.
+    public static let modelFailed = RunTrouble(rawValue: "model_failed")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [RunTrouble] = [RunTrouble.noModel, RunTrouble.noKey, RunTrouble.outOfCredit, RunTrouble.keyRefused, RunTrouble.modelFailed]
 }
 
 /// A check's answer.

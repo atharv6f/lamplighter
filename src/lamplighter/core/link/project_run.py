@@ -12,6 +12,7 @@ from lamplighter.core.link.session_fold import (
     SessionFold,
     session_mode,
 )
+from lamplighter.core.next_move import REPEATED_CALL
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import tool_calls
 from lamplighter.core.run_summary import run_summary
@@ -33,6 +34,21 @@ _LINES: dict[records.SecondLookReason | None, str] = {
     "first_after_change": (
         "First run since the job, its check or the version in use changed."
     ),
+}
+
+
+# What kept a failed run from an answer, by the detail its end saved. Any
+# other failure of a model is saved as `model_<kind>`.
+_TROUBLES: dict[str, records.RunTrouble] = {
+    "no_model": "no_model",
+    "no_key": "no_key",
+    "model_out_of_credit": "out_of_credit",
+    "model_needs_user": "key_refused",
+    "empty_reply": "model_failed",
+    "reply_cut": "model_failed",
+    REPEATED_CALL: "model_failed",
+    "compaction_failed": "model_failed",
+    "context_too_large": "model_failed",
 }
 
 
@@ -195,6 +211,7 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
         ended_at=event.at,
         reason=reason,
         detail=marked(detail, "harness") if detail else None,
+        trouble=_trouble(detail) if reason == "failed" else None,
         totals=_totals(fold),
         second_look=_second_looks(event.payload.get("second_look"), run.attempt),
         can_undo=can_undo(fold, run.id),
@@ -208,6 +225,12 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
     else:
         changes.append(records.SessionChange(session=session))
     return Folded(ended, tuple(changes), True)
+
+
+def _trouble(detail: str) -> records.RunTrouble | None:
+    if detail in _TROUBLES:
+        return _TROUBLES[detail]
+    return "model_failed" if detail.startswith("model_") else None
 
 
 def _second_looks(saved: JsonValue, attempt: int) -> tuple[records.SecondLook, ...]:
@@ -311,6 +334,7 @@ def _totals(fold: SessionFold) -> records.RunTotals | None:
         cost_at_least=summary.least_micro_dollars,
         models=summary.models_called,
         moved_up=summary.escalated,
+        took_over=summary.took_over,
         skills=summary.skills_loaded,
     )
 

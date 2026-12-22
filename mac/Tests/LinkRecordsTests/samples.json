@@ -125,10 +125,12 @@
      "steps": 7,
      "tokens_in": 7,
      "tokens_out": 7,
+     "took_over": "made-up text",
      "tool_calls": 7
     },
     "trace": "made-up text",
     "trigger": "shadow",
+    "trouble": "model_failed",
     "verdict": {
      "check": "made-up text",
      "check_hash": "made-up Hash",
@@ -462,10 +464,12 @@
     "steps": 7,
     "tokens_in": 7,
     "tokens_out": 7,
+    "took_over": "made-up text",
     "tool_calls": 7
    },
    "trace": "made-up text",
    "trigger": "shadow",
+   "trouble": "model_failed",
    "verdict": {
     "check": "made-up text",
     "check_hash": "made-up Hash",
@@ -569,6 +573,7 @@
      },
      "trace": "made-up text",
      "trigger": "shadow",
+     "trouble": "model_failed",
      "verdict": {
       "check": "made-up text",
       "check_hash": "made-up Hash",
@@ -3182,10 +3187,12 @@
      "steps": 7,
      "tokens_in": 7,
      "tokens_out": 7,
+     "took_over": "made-up text",
      "tool_calls": 7
     },
     "trace": "made-up text",
     "trigger": "shadow",
+    "trouble": "model_failed",
     "verdict": {
      "check": "made-up text",
      "check_hash": "made-up Hash",
@@ -4261,6 +4268,7 @@
   "rev": "made-up Rev"
  },
  "ModelProvider": {
+  "credit_page": "made-up text",
   "key_page": "made-up text",
   "key_set": true,
   "label": "made-up text",
@@ -4280,6 +4288,7 @@
   "at_pos": 7,
   "providers": [
    {
+    "credit_page": "made-up text",
     "key_page": "made-up text",
     "key_set": true,
     "label": "made-up text",
@@ -5776,10 +5785,12 @@
      "steps": 7,
      "tokens_in": 7,
      "tokens_out": 7,
+     "took_over": "made-up text",
      "tool_calls": 7
     },
     "trace": "made-up text",
     "trigger": "shadow",
+    "trouble": "model_failed",
     "verdict": {
      "check": "made-up text",
      "check_hash": "made-up Hash",
@@ -6003,10 +6014,12 @@
     "steps": 7,
     "tokens_in": 7,
     "tokens_out": 7,
+    "took_over": "made-up text",
     "tool_calls": 7
    },
    "trace": "made-up text",
    "trigger": "shadow",
+   "trouble": "model_failed",
    "verdict": {
     "check": "made-up text",
     "check_hash": "made-up Hash",
@@ -6541,10 +6554,12 @@
    "steps": 7,
    "tokens_in": 7,
    "tokens_out": 7,
+   "took_over": "made-up text",
    "tool_calls": 7
   },
   "trace": "made-up text",
   "trigger": "shadow",
+  "trouble": "model_failed",
   "verdict": {
    "check": "made-up text",
    "check_hash": "made-up Hash",
@@ -6646,10 +6661,12 @@
     "steps": 7,
     "tokens_in": 7,
     "tokens_out": 7,
+    "took_over": "made-up text",
     "tool_calls": 7
    },
    "trace": "made-up text",
    "trigger": "shadow",
+   "trouble": "model_failed",
    "verdict": {
     "check": "made-up text",
     "check_hash": "made-up Hash",
@@ -6877,10 +6894,12 @@
     "steps": 7,
     "tokens_in": 7,
     "tokens_out": 7,
+    "took_over": "made-up text",
     "tool_calls": 7
    },
    "trace": "made-up text",
    "trigger": "shadow",
+   "trouble": "model_failed",
    "verdict": {
     "check": "made-up text",
     "check_hash": "made-up Hash",
@@ -7038,6 +7057,7 @@
   "steps": 7,
   "tokens_in": 7,
   "tokens_out": 7,
+  "took_over": "made-up text",
   "tool_calls": 7
  },
  "SafeModeFacts": {
@@ -8136,10 +8156,12 @@
      "steps": 7,
      "tokens_in": 7,
      "tokens_out": 7,
+     "took_over": "made-up text",
      "tool_calls": 7
     },
     "trace": "made-up text",
     "trigger": "shadow",
+    "trouble": "model_failed",
     "verdict": {
      "check": "made-up text",
      "check_hash": "made-up Hash",

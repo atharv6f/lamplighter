@@ -177,15 +177,19 @@ def test_the_texts_of_a_cut_result_are_pinned() -> None:
     )
 
 
+def test_the_notice_for_a_spent_account_is_the_adapters_own_line() -> None:
+    said = "You're out of Made up credit."
+    assert texts.model_failed_notice("out_of_credit", said) == said
+
+
 def test_the_notices_for_no_model_are_pinned() -> None:
     assert texts.no_model_notice(("local", "frontier")) == (
         "No model in the settings is answering: local, frontier. Check that the"
         " model servers are running and send your message again."
     )
     assert texts.private_no_model_notice(("local",)) == (
-        "This session is private, so it only uses models on this Mac, and none of"
-        " them is answering: local. Nothing was sent off this Mac. Start the local"
-        " model server and send your message again."
+        "No model on this Mac is answering: local. Private is on, so no other"
+        " model was used."
     )
     assert texts.no_model_notice(()) == (
         "No model in the settings is answering: none. Check that the model servers"

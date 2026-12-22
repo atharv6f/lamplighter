@@ -1,5 +1,5 @@
 [
- {"name": "anthropic", "label": "Anthropic", "key_page": "https://platform.claude.com/settings/keys", "models": [
+ {"name": "anthropic", "label": "Anthropic", "key_page": "https://platform.claude.com/settings/keys", "credit_page": "https://platform.claude.com/settings/billing", "models": [
   {"id": "claude-opus-5-6", "label": "Claude Opus 5.6", "window": 1000000, "max_output": 128000, "prices": {"input_uncached": 4000000, "cache_read": 200000, "cache_write": 5000000, "output": 20000000}},
   {"id": "claude-sonnet-5-6", "label": "Claude Sonnet 5.6", "window": 1000000, "max_output": 128000, "prices": {"input_uncached": 2000000, "cache_read": 100000, "cache_write": 2500000, "output": 10000000}},
   {"id": "claude-fable-5-2", "label": "Claude Fable 5.2", "window": 1000000, "max_output": 128000, "prices": {"input_uncached": 8000000, "cache_read": 200000, "cache_write": 10000000, "output": 40000000}},
@@ -16,7 +16,7 @@
   {"id": "claude-opus-4-6", "label": "Claude Opus 4.6", "window": 1000000, "max_output": 128000, "prices": {"input_uncached": 5000000, "cache_read": 500000, "cache_write": 6250000, "output": 25000000}},
   {"id": "claude-haiku-4-5", "label": "Claude Haiku 4.5 (latest)", "window": 200000, "max_output": 64000, "prices": {"input_uncached": 1000000, "cache_read": 100000, "cache_write": 1250000, "output": 5000000}}
  ]},
- {"name": "openai", "label": "OpenAI", "key_page": "https://platform.openai.com/api-keys", "models": [
+ {"name": "openai", "label": "OpenAI", "key_page": "https://platform.openai.com/api-keys", "credit_page": "https://platform.openai.com/settings/organization/billing", "models": [
   {"id": "gpt-6.3-astra", "label": "GPT-6.3 Astra", "window": 1050000, "max_output": 128000, "prices": {"input_uncached": 8000000, "cache_read": 400000, "cache_write": 10000000, "output": 40000000}},
   {"id": "gpt-6.2-astra", "label": "GPT-6.2 Astra", "window": 1050000, "max_output": 128000, "prices": {"input_uncached": 8000000, "cache_read": 400000, "cache_write": 10000000, "output": 40000000}},
   {"id": "gpt-6.2-sol", "label": "GPT-6.2 Sol", "window": 1050000, "max_output": 128000, "prices": {"input_uncached": 2000000, "cache_read": 100000, "cache_write": 2500000, "output": 10000000}},
@@ -37,7 +37,7 @@
   {"id": "gpt-5.2", "label": "GPT-5.2", "window": 400000, "max_output": 128000, "prices": {"input_uncached": 1750000, "cache_read": 175000, "cache_write": 1750000, "output": 14000000}},
   {"id": "gpt-5.2-pro", "label": "GPT-5.2 Pro", "window": 400000, "max_output": 128000, "prices": {"input_uncached": 21000000, "cache_read": 21000000, "cache_write": 21000000, "output": 168000000}}
  ]},
- {"name": "openrouter", "label": "OpenRouter", "key_page": "https://openrouter.ai/settings/keys", "models": [
+ {"name": "openrouter", "label": "OpenRouter", "key_page": "https://openrouter.ai/settings/keys", "credit_page": "https://openrouter.ai/settings/credits", "models": [
   {"id": "anthropic/claude-opus-5.6", "label": "Claude Opus 5.6", "window": 1000000, "max_output": 128000, "prices": {"input_uncached": 4000000, "cache_read": 200000, "cache_write": 5000000, "output": 20000000}},
   {"id": "anthropic/claude-sonnet-5.6", "label": "Claude Sonnet 5.6", "window": 1000000, "max_output": 128000, "prices": {"input_uncached": 2000000, "cache_read": 100000, "cache_write": 2500000, "output": 10000000}},
   {"id": "subquadratic/subq-savant-1.5", "label": "SubQ Savant 1.5", "window": 4194304, "max_output": 32768, "prices": {"input_uncached": 50000, "cache_read": 5000, "cache_write": 50000, "output": 250000}},

@@ -400,24 +400,25 @@ async def _model_move(
             wait = awaiting(session_id, view, spec, answer.ladder, known, deps)
             if wait is not None:
                 return wait
-            notice = _no_model_notice(view, spec, deps, answer)
-            ending = EndRun("failed", "no_model", "notice", notice)
+            ending = _no_model_end(view, spec, deps, answer)
             return await _end_in_copy(session_id, view, ending, spec, deps)
         case Keep():
             return await context_step(session_id, view, events, tools, spec, deps)
 
 
-def _no_model_notice(view: RunView, spec: RunSpec, deps: Deps, answer: NoModel) -> str:
+def _no_model_end(view: RunView, spec: RunSpec, deps: Deps, answer: NoModel) -> EndRun:
     # A private session says so first: it stays private whatever the switch.
     if is_private(view, spec):
-        return private_no_model_notice(answer.ladder)
+        notice = private_no_model_notice(answer.ladder)
+        return EndRun("failed", "no_model", "notice", notice)
     if deps.keep_here():
-        return kept_here_no_model_notice(answer.ladder)
+        notice = kept_here_no_model_notice(answer.ladder)
+        return EndRun("failed", "no_model", "notice", notice)
     # Only a hosted model ever has no client, and only for want of its key.
     keyless = [name for name in answer.ladder if name not in deps.models]
     if keyless and len(keyless) == len(answer.ladder):
-        return no_key_notice(keyless)
-    return no_model_notice(answer.ladder)
+        return EndRun("failed", "no_key", "notice", no_key_notice(keyless))
+    return EndRun("failed", "no_model", "notice", no_model_notice(answer.ladder))
 
 
 async def _escalate(

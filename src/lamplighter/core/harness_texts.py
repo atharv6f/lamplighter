@@ -348,6 +348,8 @@ def daily_runs_notice(runs: int, zone: str) -> str:
 
 def model_failed_notice(kind: str, message: str) -> str:
     """Tell you the model call failed, and whether trying again may help."""
+    if kind == "out_of_credit":
+        return message
     notice = f"The run ended because the model call failed: {message}"
     if kind in RETRYABLE_KINDS:
         return notice + " Send a message to try again."
@@ -404,14 +406,13 @@ def no_key_notice(names: Sequence[str]) -> str:
 
 
 def private_no_model_notice(names: Sequence[str]) -> str:
-    """Tell you no model on this Mac is answering a private run, so nothing was sent.
+    """Tell you no model on this Mac is answering a private run.
 
     `names` are the names on the run's ladder after the privacy veto.
     """
     return (
-        "This session is private, so it only uses models on this Mac, and none"
-        f" of them is answering: {_listed(names)}. Nothing was sent off this Mac."
-        " Start the local model server and send your message again."
+        f"No model on this Mac is answering: {_listed(names)}. Private is on, so"
+        " no other model was used."
     )
 
 

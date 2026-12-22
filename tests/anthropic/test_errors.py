@@ -25,7 +25,7 @@ def of_kind(kind: str) -> Failure:
     [
         (400, "invalid_input"),
         (401, "needs_user"),
-        (402, "needs_user"),
+        (402, "out_of_credit"),
         (403, "needs_user"),
         (404, "fatal"),
         (408, "transient"),
@@ -124,10 +124,22 @@ def test_a_reached_spend_limit_needs_a_person_and_is_not_a_wrong_request() -> No
     assert failure.message == "Anthropic's API refused this account or key."
 
 
+NO_CREDIT = "Your credit balance is too low. Made up."
+
+
+def test_an_account_with_no_credit_is_told_apart_from_a_refused_key() -> None:
+    body = error_body("invalid_request_error", message=NO_CREDIT)
+    failure = failure_for_response(400, {}, body)
+    assert failure.kind == "out_of_credit"
+    assert not may_retry(failure, None)
+    assert failure.message == "You're out of Anthropic credit."
+
+
 @pytest.mark.parametrize(
     ("status", "message"),
     [
         (400, "Made up."),
+        (400, "The model said: Your credit balance is too low."),
         (400, "The model said: You have reached your specified limit."),
         (400, "you have reached your specified API usage limits."),
         (422, SPEND_LIMIT),

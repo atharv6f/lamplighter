@@ -133,6 +133,7 @@
     "too_large": "The request or its answer is larger than a limit.",
     "denied": "A rule refuses this. Asking again changes nothing.",
     "needs_user": "It needs a confirmation it was not given. The error carries a challenge.",
+    "out_of_credit": "The account with a model provider has no credit left.",
     "conflict": "What the request was based on has changed since it was shown.",
     "cancelled": "It was stopped before it finished.",
     "fatal": "A fault in the service. It is in the log."
@@ -329,6 +330,16 @@
     "limit": "It reached a limit or a cap.",
     "cancelled": "It was stopped.",
     "failed": "It failed."
+   }
+  },
+  "RunTrouble": {
+   "doc": "What kept a failed run from an answer, when another model or a setting may help.",
+   "values": {
+    "no_model": "No model it may use was answering.",
+    "no_key": "No model it may use has an API key.",
+    "out_of_credit": "The account of the model it asked has no credit left.",
+    "key_refused": "The provider of the model it asked refused the key or the account.",
+    "model_failed": "The model it asked failed, or could not finish the work."
    }
   },
   "CheckOutcome": {
@@ -1798,6 +1809,11 @@
      "Whether it moved from the model on this Mac to a paid one."
     ],
     [
+     "took_over",
+     "string?",
+     "The model that took over, when the first model it could use was not up or could not finish."
+    ],
+    [
      "skills",
      "[SkillName]",
      "The skills it loaded."
@@ -1871,6 +1887,11 @@
      "detail",
      "MarkedText?",
      "The harness's sentence for how it ended."
+    ],
+    [
+     "trouble",
+     "RunTrouble?",
+     "What kept it from an answer, when it failed for want of a model that could give one."
     ],
     [
      "limit",
@@ -4506,6 +4527,11 @@
      "key_page",
      "string",
      "The page where the owner makes a key."
+    ],
+    [
+     "credit_page",
+     "string",
+     "The page where the owner adds credit."
     ],
     [
      "key_set",

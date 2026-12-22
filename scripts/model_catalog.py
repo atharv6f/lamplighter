@@ -31,6 +31,12 @@ KEY_PAGES = {
     "openai": "https://platform.openai.com/api-keys",
     "openrouter": "https://openrouter.ai/settings/keys",
 }
+# The page where you add credit.
+CREDIT_PAGES = {
+    "anthropic": "https://platform.claude.com/settings/billing",
+    "openai": "https://platform.openai.com/settings/organization/billing",
+    "openrouter": "https://openrouter.ai/settings/credits",
+}
 _DATED = re.compile(r"-(\d{8}|\d{4}-\d\d-\d\d)$")
 # The size of prompt this product keeps to. A price for longer prompts
 # starts no lower for any model here, but one that did would be the price.
@@ -62,6 +68,7 @@ def provider_row(name: str, provider: Table) -> Table:
         "name": name,
         "label": provider["name"],
         "key_page": KEY_PAGES[name],
+        "credit_page": CREDIT_PAGES[name],
         "models": [model_row(model) for model in kept],
     }
 

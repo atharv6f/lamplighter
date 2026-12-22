@@ -146,6 +146,7 @@ def _shown(
         name=provider.name,
         label=provider.label,
         key_page=provider.key_page,
+        credit_page=provider.credit_page,
         key_set=has_key,
         models=(
             *(_offered(model, named.get(model.id)) for model in offered),

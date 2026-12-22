@@ -39,13 +39,15 @@ class CatalogModel:
 class CatalogProvider:
     """One provider, with its newest models first.
 
-    `name` is its name in the settings and in the Keychain, and `key_page`
-    the page where you make a key.
+    `name` is its name in the settings and in the Keychain, `key_page`
+    the page where you make a key, and `credit_page` the one where you add
+    credit.
     """
 
     name: str
     label: str
     key_page: str
+    credit_page: str
     models: tuple[CatalogModel, ...]
 
     def model(self, model_id: str) -> CatalogModel | None:

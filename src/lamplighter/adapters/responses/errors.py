@@ -11,7 +11,7 @@ from lamplighter.ports import Failure, FailureKind, JsonValue
 _KIND_BY_STATUS: dict[int, FailureKind] = {
     400: "invalid_input",
     401: "needs_user",
-    402: "needs_user",
+    402: "out_of_credit",
     403: "needs_user",
     404: "fatal",
     408: "transient",
@@ -26,7 +26,7 @@ _KIND_BY_STATUS: dict[int, FailureKind] = {
 _KIND_BY_CODE: dict[str, FailureKind] = {
     "server_error": "transient",
     "rate_limit_exceeded": "throttled",
-    "insufficient_quota": "needs_user",
+    "insufficient_quota": "out_of_credit",
     "billing_hard_limit_reached": "needs_user",
     "invalid_api_key": "needs_user",
     "context_length_exceeded": "too_large",
@@ -49,6 +49,7 @@ _MESSAGE_BY_KIND: dict[FailureKind, str] = {
     "invalid_input": "{} rejected the request as wrong.",
     "too_large": "The request is larger than the model at {} accepts.",
     "needs_user": "{} refused this account or key.",
+    "out_of_credit": "You're out of {} credit.",
     "fatal": "{} answered in a way this adapter cannot use.",
 }
 

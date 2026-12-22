@@ -82,7 +82,8 @@ def test_the_models_are_those_of_the_providers_with_a_key(tmp_path: Path) -> Non
         output_price=model.prices.output,
     )
     assert (openrouter.key_set, openrouter.models) == (False, ())
-    assert openrouter.key_page.startswith("https://openrouter.ai/")
+    assert openrouter.key_page == "https://openrouter.ai/settings/keys"
+    assert openrouter.credit_page == "https://openrouter.ai/settings/credits"
 
 
 def test_a_model_you_wrote_in_is_listed_with_your_own_name_and_prices(

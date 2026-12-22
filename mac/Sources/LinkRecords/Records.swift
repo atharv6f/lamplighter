@@ -1533,11 +1533,14 @@ public struct RunTotals: Codable, Sendable, Equatable {
     /// Whether it moved from the model on this Mac to a paid one.
     public let movedUp: Bool
 
+    /// The model that took over, when the first model it could use was not up or could not finish.
+    public let tookOver: String?
+
     /// The skills it loaded.
     public let skills: [SkillName]
 
     /// Makes the record from its fields.
-    public init(steps: Int, toolCalls: Int, tokensIn: Int, tokensOut: Int, cost: Money? = nil, costAtLeast: Money, models: [String], movedUp: Bool, skills: [SkillName]) {
+    public init(steps: Int, toolCalls: Int, tokensIn: Int, tokensOut: Int, cost: Money? = nil, costAtLeast: Money, models: [String], movedUp: Bool, tookOver: String? = nil, skills: [SkillName]) {
         self.steps = steps
         self.toolCalls = toolCalls
         self.tokensIn = tokensIn
@@ -1546,6 +1549,7 @@ public struct RunTotals: Codable, Sendable, Equatable {
         self.costAtLeast = costAtLeast
         self.models = models
         self.movedUp = movedUp
+        self.tookOver = tookOver
         self.skills = skills
     }
 
@@ -1558,6 +1562,7 @@ public struct RunTotals: Codable, Sendable, Equatable {
         case costAtLeast = "cost_at_least"
         case models
         case movedUp = "moved_up"
+        case tookOver = "took_over"
         case skills
     }
 }
@@ -1616,6 +1621,9 @@ public struct Run: Codable, Sendable, Equatable {
     /// The harness's sentence for how it ended.
     public let detail: MarkedText?
 
+    /// What kept it from an answer, when it failed for want of a model that could give one.
+    public let trouble: RunTrouble?
+
     /// The limit it stopped at, when it did.
     public let limit: LimitHit?
 
@@ -1670,7 +1678,7 @@ public struct Run: Codable, Sendable, Equatable {
     public let trace: String?
 
     /// Makes the record from its fields.
-    public init(id: RunId, session: SessionId, trigger: RunTrigger, attempt: Int, state: RunState, startedAt: Time, endedAt: Time? = nil, reason: RunReason? = nil, detail: MarkedText? = nil, limit: LimitHit? = nil, check: String? = nil, verdict: Verdict? = nil, differs: Bool, `private`: Bool, mode: PermissionMode, config: ConfigId, codeRevision: String, totals: RunTotals? = nil, changes: Int, canUndo: Bool, secondLook: [SecondLook], seen: Bool, label: String? = nil, job: JobName? = nil, trace: String? = nil) {
+    public init(id: RunId, session: SessionId, trigger: RunTrigger, attempt: Int, state: RunState, startedAt: Time, endedAt: Time? = nil, reason: RunReason? = nil, detail: MarkedText? = nil, trouble: RunTrouble? = nil, limit: LimitHit? = nil, check: String? = nil, verdict: Verdict? = nil, differs: Bool, `private`: Bool, mode: PermissionMode, config: ConfigId, codeRevision: String, totals: RunTotals? = nil, changes: Int, canUndo: Bool, secondLook: [SecondLook], seen: Bool, label: String? = nil, job: JobName? = nil, trace: String? = nil) {
         self.id = id
         self.session = session
         self.trigger = trigger
@@ -1680,6 +1688,7 @@ public struct Run: Codable, Sendable, Equatable {
         self.endedAt = endedAt
         self.reason = reason
         self.detail = detail
+        self.trouble = trouble
         self.limit = limit
         self.check = check
         self.verdict = verdict
@@ -1708,6 +1717,7 @@ public struct Run: Codable, Sendable, Equatable {
         case endedAt = "ended_at"
         case reason
         case detail
+        case trouble
         case limit
         case check
         case verdict
@@ -4872,6 +4882,9 @@ public struct ModelProvider: Codable, Sendable, Equatable {
     /// The page where the owner makes a key.
     public let keyPage: String
 
+    /// The page where the owner adds credit.
+    public let creditPage: String
+
     /// Whether the service holds a key for it that it did not refuse. Null where no key was looked
     /// for.
     public let keySet: Bool?
@@ -4880,10 +4893,11 @@ public struct ModelProvider: Codable, Sendable, Equatable {
     public let models: [ProviderModel]
 
     /// Makes the record from its fields.
-    public init(name: String, label: String, keyPage: String, keySet: Bool? = nil, models: [ProviderModel]) {
+    public init(name: String, label: String, keyPage: String, creditPage: String, keySet: Bool? = nil, models: [ProviderModel]) {
         self.name = name
         self.label = label
         self.keyPage = keyPage
+        self.creditPage = creditPage
         self.keySet = keySet
         self.models = models
     }
@@ -4892,6 +4906,7 @@ public struct ModelProvider: Codable, Sendable, Equatable {
         case name
         case label
         case keyPage = "key_page"
+        case creditPage = "credit_page"
         case keySet = "key_set"
         case models
     }

@@ -150,6 +150,7 @@ type FailureKind = Literal[
     "too_large",
     "denied",
     "needs_user",
+    "out_of_credit",
     "conflict",
     "cancelled",
     "fatal",
@@ -163,6 +164,7 @@ FAILURE_KIND_VALUES: tuple[FailureKind, ...] = (
     "too_large",
     "denied",
     "needs_user",
+    "out_of_credit",
     "conflict",
     "cancelled",
     "fatal",
@@ -410,6 +412,18 @@ RUN_REASON_VALUES: tuple[RunReason, ...] = (
     "limit",
     "cancelled",
     "failed",
+)
+
+# What kept a failed run from an answer, when another model or a setting may help.
+type RunTrouble = Literal[
+    "no_model", "no_key", "out_of_credit", "key_refused", "model_failed"
+]
+RUN_TROUBLE_VALUES: tuple[RunTrouble, ...] = (
+    "no_model",
+    "no_key",
+    "out_of_credit",
+    "key_refused",
+    "model_failed",
 )
 
 # A check's answer.
@@ -1627,6 +1641,10 @@ class RunTotals:
     # Whether it moved from the model on this Mac to a paid one.
     moved_up: bool
 
+    # The model that took over, when the first model it could use was not up or could
+    # not finish.
+    took_over: str | None = None
+
     # The skills it loaded.
     skills: tuple[SkillName, ...]
 
@@ -1675,6 +1693,10 @@ class Run:
 
     # The harness's sentence for how it ended.
     detail: MarkedText | None = None
+
+    # What kept it from an answer, when it failed for want of a model that could give
+    # one.
+    trouble: RunTrouble | None = None
 
     # The limit it stopped at, when it did.
     limit: LimitHit | None = None
@@ -3462,6 +3484,9 @@ class ModelProvider:
 
     # The page where the owner makes a key.
     key_page: str
+
+    # The page where the owner adds credit.
+    credit_page: str
 
     # Whether the service holds a key for it that it did not refuse. Null where no key
     # was looked for.

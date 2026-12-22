@@ -11,7 +11,7 @@ from lamplighter.ports import Failure, FailureKind, JsonValue
 _KIND_BY_ERROR_TYPE: dict[str, FailureKind] = {
     "invalid_request_error": "invalid_input",
     "authentication_error": "needs_user",
-    "billing_error": "needs_user",
+    "billing_error": "out_of_credit",
     "permission_error": "needs_user",
     "not_found_error": "fatal",
     "request_too_large": "too_large",
@@ -24,7 +24,7 @@ _KIND_BY_ERROR_TYPE: dict[str, FailureKind] = {
 _KIND_BY_STATUS: dict[int, FailureKind] = {
     400: "invalid_input",
     401: "needs_user",
-    402: "needs_user",
+    402: "out_of_credit",
     403: "needs_user",
     404: "fatal",
     408: "transient",
@@ -47,6 +47,9 @@ _SPEND_CAP_CODE = "enforced_spend_limit_reached"
 # and a message that starts with these words. Like the cap above, only a
 # person can lift it, so the request itself is not what is wrong.
 _SPEND_LIMIT_WORDS = "You have reached your specified"
+# An account with no credit is told so in a 400 too, and not only by the 402
+# the errors page names. People report the message with these first words.
+_NO_CREDIT_WORDS = "Your credit balance is too low"
 
 # The adapter writes these itself. A provider's own message may quote part of
 # a request, so it goes into `detail` and never into `message`.
@@ -58,6 +61,7 @@ _MESSAGE_BY_KIND: dict[FailureKind, str] = {
     "invalid_input": "Anthropic's API rejected the request as wrong.",
     "too_large": "The request is larger than Anthropic's API accepts.",
     "needs_user": "Anthropic's API refused this account or key.",
+    "out_of_credit": "You're out of Anthropic credit.",
     "fatal": "Anthropic's API answered in a way this adapter cannot use.",
 }
 
@@ -146,12 +150,10 @@ def _kind_for(
         return "timeout"
     if status == 429 and code == _SPEND_CAP_CODE:
         return "needs_user"
-    if (
-        status == 400
-        and isinstance(message, str)
-        and message.startswith(_SPEND_LIMIT_WORDS)
-    ):
+    if status == 400 and str(message).startswith(_SPEND_LIMIT_WORDS):
         return "needs_user"
+    if status == 400 and str(message).startswith(_NO_CREDIT_WORDS):
+        return "out_of_credit"
     if status in _KIND_BY_STATUS:
         return _KIND_BY_STATUS[status]
     if status >= 500:

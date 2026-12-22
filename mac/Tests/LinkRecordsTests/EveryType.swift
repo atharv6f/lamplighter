@@ -485,6 +485,7 @@ let otherTypes: [Any.Type] = [
     RunTrigger.self,
     RunState.self,
     RunReason.self,
+    RunTrouble.self,
     CheckOutcome.self,
     CheckStrength.self,
     CheckMeasured.self,

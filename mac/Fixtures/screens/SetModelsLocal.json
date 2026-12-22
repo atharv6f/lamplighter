@@ -128,6 +128,7 @@
               "name": "anthropic",
               "label": "Anthropic",
               "key_page": "https://platform.claude.com/settings/keys",
+              "credit_page": "https://platform.claude.com/settings/billing",
               "key_set": false,
               "models": []
             },
@@ -135,6 +136,7 @@
               "name": "openai",
               "label": "OpenAI",
               "key_page": "https://platform.openai.com/api-keys",
+              "credit_page": "https://platform.openai.com/settings/organization/billing",
               "key_set": false,
               "models": []
             },
@@ -142,6 +144,7 @@
               "name": "openrouter",
               "label": "OpenRouter",
               "key_page": "https://openrouter.ai/settings/keys",
+              "credit_page": "https://openrouter.ai/settings/credits",
               "key_set": false,
               "models": []
             }

@@ -99,7 +99,8 @@ def test_a_spent_balance_is_not_tried_again_though_it_is_a_429() -> None:
     server = FakeServer(refusal(429, "insufficient_quota"))
     asked = dataclasses.replace(ask(), retries=2)
     why = the_failure(collect(client_for(server, OPENAI), asked))
-    assert why.kind == "needs_user"
+    assert why.kind == "out_of_credit"
+    assert why.message == "You're out of OpenAI credit."
     assert len(server.requests) == 1
 
 
@@ -135,7 +136,7 @@ def test_a_provider_that_cannot_count_is_not_asked() -> None:
         (302, "fatal"),
         (400, "invalid_input"),
         (401, "needs_user"),
-        (402, "needs_user"),
+        (402, "out_of_credit"),
         (403, "needs_user"),
         (404, "fatal"),
         (408, "transient"),

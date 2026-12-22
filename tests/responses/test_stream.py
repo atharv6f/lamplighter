@@ -160,7 +160,7 @@ def test_an_event_of_no_known_kind_is_passed_over_and_counted() -> None:
     [
         ("server_error", "transient"),
         ("rate_limit_exceeded", "throttled"),
-        ("insufficient_quota", "needs_user"),
+        ("insufficient_quota", "out_of_credit"),
         ("context_length_exceeded", "too_large"),
         ("invalid_prompt", "invalid_input"),
         ("made_up", "transient"),

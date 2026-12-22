@@ -207,6 +207,7 @@ def test_a_move_up_shows_in_the_totals() -> None:
     ]
     totals = _run(_fold_all(events)).totals
     assert totals is not None and totals.moved_up
+    assert totals.took_over == "made-up-paid-model"
 
 
 def test_an_event_of_another_run_or_after_the_end_is_not_placed() -> None:
@@ -353,6 +354,30 @@ def test_one_repair_is_counted_in_the_singular() -> None:
 def test_an_end_with_no_detail_has_none() -> None:
     log = Log()
     assert _run(_fold_all([log.started(), log.run(), _end(log)])).detail is None
+
+
+@pytest.mark.parametrize(
+    ("reason", "detail", "trouble"),
+    [
+        ("failed", "no_model", "no_model"),
+        ("failed", "no_key", "no_key"),
+        ("failed", "model_out_of_credit", "out_of_credit"),
+        ("failed", "model_needs_user", "key_refused"),
+        ("failed", "model_transient", "model_failed"),
+        ("failed", "repeated_call", "model_failed"),
+        ("failed", "reply_cut", "model_failed"),
+        ("failed", "refused", None),
+        ("failed", "config_changed", None),
+        ("cancelled", "", None),
+        ("limit", "steps", None),
+    ],
+)
+def test_a_failed_run_says_what_kept_a_model_from_an_answer(
+    reason: str, detail: str, trouble: str | None
+) -> None:
+    log = Log()
+    run = _run(_fold_all([log.started(), log.run(), _end(log, reason, detail)]))
+    assert run.trouble == trouble
 
 
 @pytest.mark.parametrize(
