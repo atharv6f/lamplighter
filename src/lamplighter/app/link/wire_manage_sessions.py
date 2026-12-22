@@ -8,6 +8,7 @@ from lamplighter.adapters.sqlite import (
     export_folder_name,
     export_for_request,
 )
+from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.link.manage_sessions import Exported, ManageSessionsParts
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.ports import AUDIT_FOLDER, Failure
@@ -22,6 +23,7 @@ def wire_manage_sessions(sources: WireSources) -> ManageSessionsParts | None:
     connection, clock = sources.stores.connection, sources.clock
     blobs = service.opened.stores.blobs
     audit = sources.folder / AUDIT_FOLDER
+    sweep = sources.built.find(FileSweep)
 
     async def export(session_id: str, folder: Path) -> Exported | Refusal | Failure:
         report = await export_for_request(connection, blobs, session_id, folder, clock)
@@ -34,11 +36,19 @@ def wire_manage_sessions(sources: WireSources) -> ManageSessionsParts | None:
         # A log another process holds open is cleared at the next start.
         return after.packets_removed
 
+    def files_left(folder: Path) -> None:
+        # The export holds each file of the session under its hash. You may
+        # have moved it before a repeat: the day's sweep takes them then.
+        files = folder / "blobs"
+        if sweep is not None and files.is_dir():
+            sweep.chat_deleted({file.name for file in files.iterdir()})
+
     return ManageSessionsParts(
         export=export,
         folder_for=export_folder_name,
         delete_refused=lambda session_id: delete_refused(connection, session_id),
         clear_after_delete=cleared,
+        files_left=files_left,
     )
 
 
