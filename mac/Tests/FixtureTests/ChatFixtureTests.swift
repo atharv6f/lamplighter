@@ -282,12 +282,9 @@ private struct FixtureNotAChat: Error {}
     #expect(busy.privateSwitch(of: atWork)?.canTurn == false)
 }
 
-/// What the chat offers under its newest run, which got no answer.
+/// What the chat offers over its message box for its newest run, which got no answer.
 @MainActor private func offers(_ screen: String) throws -> NoAnswerOffers? {
-    let ending = try chat(screen).rows.compactMap { row -> EndingChoices? in
-        if case .notice(let notice) = row { notice.ending } else { nil }
-    }.last
-    guard case .noAnswer(let ended)? = ending else { return nil }
+    guard case .noAnswer(let ended)? = try chat(screen).stuck?.ending else { return nil }
     return try chatSource(screen).source.offers(for: ended, in: chatSource(screen).chat)
 }
 

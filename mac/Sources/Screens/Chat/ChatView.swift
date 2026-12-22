@@ -192,6 +192,10 @@ struct ChatView: View {
                 Button(ChatWords.goToNewest.text, action: goToNewest)
                     .buttonStyle(.canvas(.line, height: .small))
             }
+            if let stuck = state.stuck, case .noAnswer(let ended)? = stuck.ending {
+                NoAnswerCard(notice: stuck, ended: ended, chat: chat, context: context)
+                    .onScreenOverTheBox(.notice(stuck), in: sentOnScreen)
+            }
             ChatAbove(chat: chat, context: context)
             PartsHost(kind: .chatAboveComposer, plugged: parts, context: context)
         } composer: {

@@ -92,16 +92,20 @@ private struct PrivateModelPart: View {
             Button {
                 ready.uses.flipList(of: .private)
             } label: {
-                HStack(spacing: 0) {
-                    Phrase(PrivateWords.using, role)
-                    RecordTextView(name, role: role)
-                    Phrase(PrivateWords.onThisMac, role)
+                HStack(spacing: Space.inControl) {
+                    IconView(.drive, size: .size14)
+                        .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
+                    HStack(spacing: 0) {
+                        Phrase(PrivateWords.using, role)
+                        RecordTextView(name, role: role)
+                        Phrase(PrivateWords.onThisMac, role)
+                    }
                 }
                 .lineLimit(1)
             }
             .buttonStyle(.press(.link))
             .disabled(ready.uses.assign == nil)
-            .overlay(alignment: .bottomLeading) {
+            .overlay(alignment: .bottom) {
                 if ready.uses.picking == .private,
                     let list = context.source.chatModels(
                         of: part.session, typed: ready.uses.typed)
@@ -122,6 +126,7 @@ private struct PrivateModelPart: View {
                     .offset(y: -Space.parts)
                 }
             }
+            .frame(maxWidth: .infinity)
         }
     }
 }

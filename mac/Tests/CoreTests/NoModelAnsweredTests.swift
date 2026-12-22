@@ -17,14 +17,17 @@ private func ended(trouble: String, models: String = #"["paid"]"#) -> String {
     """#
 }
 
-@MainActor private func ending(_ run: String, isPrivate: Bool = false) throws -> EndingChoices? {
+@MainActor private func shown(
+    _ run: String, isPrivate: Bool = false, leftAlone: Set<RunId> = []
+) throws -> ChatState {
     let store = try chatStore(
         session: sessionJSON(isPrivate: isPrivate), items: [messageJSON("m1", "A made-up ask")],
         runs: [runJSON(isPrivate: isPrivate, fields: run)])
-    for row in shownRows(store) {
-        if case .notice(let notice) = row { return notice.ending }
-    }
-    return nil
+    return try #require(shownChat(store, leftAlone: leftAlone))
+}
+
+private func isNotice(_ row: ChatRow) -> Bool {
+    if case .notice = row { true } else { false }
 }
 
 private func failed(_ trouble: RunTrouble, model: String? = "paid", isPrivateChat: Bool = false)
@@ -34,16 +37,26 @@ private func failed(_ trouble: RunTrouble, model: String? = "paid", isPrivateCha
         run: RunId(rawValue: "r1"), trouble: trouble, model: model, isPrivateChat: isPrivateChat)
 }
 
-@MainActor @Test func aRunThatGotNoAnswerSaysWhyUnderTheServicesWords() throws {
+@MainActor @Test func aRunThatGotNoAnswerSaysWhyOverTheComposer() throws {
     let models = #"["local", "paid"]"#
     #expect(
-        try ending(ended(trouble: "out_of_credit", models: models))
+        try shown(ended(trouble: "out_of_credit", models: models)).stuck?.ending
             == .noAnswer(failed(.outOfCredit)))
     #expect(
-        try ending(ended(trouble: "model_failed"), isPrivate: true)
+        try shown(ended(trouble: "model_failed"), isPrivate: true).stuck?.ending
             == .noAnswer(failed(.modelFailed, isPrivateChat: true)))
     // A reason this app does not know offers nothing it could be wrong about.
-    #expect(try ending(ended(trouble: "made_up_later")) == nil)
+    let other = try shown(ended(trouble: "made_up_later"))
+    #expect(other.stuck == nil && other.rows.contains(where: isNotice))
+}
+
+@MainActor @Test func whyIsSaidOnceAndStaysInTheChatWhenTheOwnerLeavesIt() throws {
+    let run = ended(trouble: "model_failed")
+    let asked = try shown(run)
+    #expect(asked.stuck?.text.text == "A made-up reason.")
+    #expect(!asked.rows.contains(where: isNotice))
+    let left = try shown(run, leftAlone: [RunId(rawValue: "r1")])
+    #expect(left.stuck == nil && left.rows.contains(where: isNotice))
 }
 
 @Test func aJobsRunOffersNothingInItsChat() throws {
@@ -81,8 +94,7 @@ private func offered(_ ended: NoAnswer, _ sources: ModelSources, own: String? = 
             == NoAnswerOffers(
                 creditPage: "https://anthropic.example/credit",
                 creditWords: NoAnswerWords.addCredit, paid: nil, standard: nil,
-                changeModel: true,
-                tryAgain: true))
+                changeModel: true))
     // A model of no account has no such page.
     #expect(offered(failed(.outOfCredit, model: nil), paidMain).creditPage == nil)
     #expect(offered(failed(.keyRefused), paidMain).creditPage == nil)
@@ -98,18 +110,12 @@ private func offered(_ ended: NoAnswer, _ sources: ModelSources, own: String? = 
     #expect(offers.creditWords == PlanWords.usage)
 }
 
-@Test func withNoModelThereIsNothingToTryAgain() {
-    let offers = offered(failed(.noModel, model: nil), paidMain)
-    #expect(offers.changeModel && !offers.tryAgain)
-    #expect(offered(failed(.modelFailed), paidMain).tryAgain)
-}
-
 @Test func aPrivateChatIsAskedBeforeItGoesToAPaidModel() {
     let offers = offered(
         failed(.modelFailed, model: "local", isPrivateChat: true), paidMain)
     #expect(offers.paid?.model == RecordText("Made-Up Paid 2"))
     #expect(offers.paid?.account == .words("Anthropic"))
-    #expect(offers.tryAgain && !offers.changeModel)
+    #expect(!offers.changeModel)
     #expect(
         said(NoAnswerWords.isSent(to: offers.paid?.account))
             == ", the whole chat is sent to Anthropic.")
@@ -125,14 +131,14 @@ private func offered(_ ended: NoAnswer, _ sources: ModelSources, own: String? = 
         ModelsMadeUp.models([ModelsMadeUp.local], main: "local", forPrivate: "local"))
     let here = offered(
         failed(.modelFailed, model: "local", isPrivateChat: true), onlyHere)
-    #expect(here.paid == nil && here.changeModel && here.tryAgain)
+    #expect(here.paid == nil && here.changeModel)
 }
 
 @Test func aChatWhoseOwnModelGaveNoAnswerIsOfferedTheMainOne() {
     // The models page would change the main model, which does not answer here.
     let offers = offered(failed(.modelFailed, model: "local"), paidMain, own: "local")
     #expect(offers.standard == RecordText("Made-Up Paid 2"))
-    #expect(!offers.changeModel && offers.tryAgain && offers.paid == nil)
+    #expect(!offers.changeModel && offers.paid == nil)
     // One the settings no longer name answered nothing.
     #expect(offered(failed(.modelFailed), paidMain, own: "gone").changeModel)
 }

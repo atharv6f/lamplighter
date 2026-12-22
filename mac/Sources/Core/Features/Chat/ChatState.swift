@@ -27,6 +27,9 @@ public struct ChatState: Sendable, Equatable {
     public let night: Bool
     /// The rows, oldest first.
     public let rows: [ChatRow]
+    /// The notice that a model gave the newest run no answer. It is said over
+    /// the composer with what the owner can do, and is no row until then.
+    public internal(set) var stuck: NoticeRow? = nil
     /// Whether older items can be read above the first row.
     public let earlier: Bool
     /// The composer.
@@ -123,18 +126,33 @@ public struct ChatInputs: Sendable, Equatable {
         return .reading
     }
     let ahead = workAhead(of: session, store: store)
-    let rows = chatRows(
+    var rows = chatRows(
         ChatRowsInput(
             items: timeline.items,
             waiting: store.waiting.filter { $0.session.id == session.id }.map(\.message),
             sends: inputs.sends, runs: store.runs, session: session, ahead: ahead,
             leftAlone: inputs.leftAlone, holdsStart: timeline.earlier == nil,
             writing: store.writing.calls[session.id]))
+    let stuck = takeStuck(from: &rows)
     return .shown(
         ChatState(
             session: session.id, title: chatName(session),
             note: headNote(session, store: store, items: timeline.items), night: session.private,
-            rows: rows, earlier: timeline.earlier != nil, composer: composer(session)))
+            rows: rows, stuck: stuck, earlier: timeline.earlier != nil,
+            composer: composer(session)))
+}
+
+/// Takes the notice of a run that got no answer out of the rows. Only the
+/// newest run's has a choice for the owner, so there is one at most. Once the
+/// owner leaves it, or sends another message, it is a row like any other.
+private func takeStuck(from rows: inout [ChatRow]) -> NoticeRow? {
+    for (index, row) in rows.enumerated() {
+        if case .notice(let notice) = row, case .noAnswer? = notice.ending {
+            rows.remove(at: index)
+            return notice
+        }
+    }
+    return nil
 }
 
 /// The chat page as a stretch read around one item. It is drawn once the

@@ -112,7 +112,7 @@ public enum EndingChoices: Sendable, Equatable {
     /// It stopped at the day's cap: raise the cap, or carry on with the
     /// model on this Mac.
     case capReached(RunId)
-    /// It got no answer from a model.
+    /// It got no answer from a model. The choices are over the composer.
     case noAnswer(NoAnswer)
 }
 
