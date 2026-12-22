@@ -79,7 +79,7 @@ private struct ToolLineView: View {
         case .look: .look
         case .write: .edit
         case .star: .star
-        case .add: .add
+        case .add: .plus
         case .send: .sendOut
         case .code: .code
         case nil: .other
