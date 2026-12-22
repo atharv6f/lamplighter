@@ -13,6 +13,7 @@ import Words
 /// only private chats see it.
 struct MemoryAddForm: View {
     @Bindable var adding: MemoryAdding
+    let context: ScreenContext
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.inCard) {
@@ -30,13 +31,14 @@ struct MemoryAddForm: View {
                         }
                     }
                 }
-                SettingsRow {
-                    Phrase(MemoryWords.onlyPrivate, .itemTitle)
-                } control: {
-                    Toggle(isOn: $adding.isPrivate) {
-                        Text(verbatim: MemoryWords.onlyPrivate.text)
+                if context.source.loader.drawsPrivate(isOn: adding.isPrivate) {
+                    SettingsRow {
+                        Phrase(MemoryWords.onlyPrivate, .itemTitle)
+                    } control: {
+                        RowPrivateSwitch(
+                            name: MemoryWords.onlyPrivate, isOn: $adding.isPrivate,
+                            context: context)
                     }
-                    .toggleStyle(.canvasSwitch)
                 }
             }
             MemoryFormButtons(

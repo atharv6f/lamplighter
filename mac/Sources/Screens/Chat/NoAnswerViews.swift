@@ -1,0 +1,114 @@
+// What a chat says when a model gives no answer: under the service's words,
+// what the owner can do about it, and above the message box, the model that
+// is still downloading.
+
+import Core
+import Design
+import LinkRecords
+import SwiftUI
+import Words
+
+extension ChatViews {
+    /// The note while a chat waits for its model to download.
+    @MainActor static let modelWait = PartViewLine(line: ChatRoutes.modelWait) { context in
+        AnyView(ModelWaitPart(context: context))
+    }
+}
+
+/// The controls under a run that got no answer.
+struct NoAnswerActions: View {
+    let ended: NoAnswer
+    let chat: OpenChat
+    let context: ScreenContext
+    @State private var notOpened = false
+    @Environment(\.webPageOpener) private var opener
+    @Environment(\.ground) private var ground
+
+    var body: some View {
+        if let offers = context.source.loader.offers(for: ended) {
+            VStack(alignment: .leading, spacing: Space.blocks) {
+                if let paid = offers.paid {
+                    sentOut(paid)
+                    HStack(spacing: Space.related) {
+                        press(NoAnswerWords.notNow) { chat.leave(ended.run) }
+                        tryAgain
+                        use(paid)
+                    }
+                } else {
+                    HStack(spacing: Space.related) {
+                        if let page = offers.creditPage { addCredit(page) }
+                        if offers.changeModel, context.opens(.settings(.models)) {
+                            press(NoAnswerWords.changeModel) {
+                                context.navigation.open(.settings(.models))
+                            }
+                        }
+                        if offers.tryAgain { tryAgain }
+                    }
+                }
+                if notOpened { Phrase(NoAnswerWords.notOpened, TextRole.note.on(ground)) }
+            }
+        }
+    }
+
+    private func press(_ words: AppWords, _ action: @escaping () -> Void) -> some View {
+        Button(words.text, action: action).buttonStyle(.canvas(.line, height: .small))
+    }
+
+    private var tryAgain: some View {
+        press(NoAnswerWords.tryAgain) { Task { await chat.privacy.askAgain(ended.run) } }
+            .disabled(chat.privacy.again == nil)
+    }
+
+    private func addCredit(_ page: String) -> some View {
+        Button(NoAnswerWords.addCredit.text) {
+            // A picture has no opener: there the press does nothing.
+            guard let opener else { return }
+            Task { notOpened = await !opener.open(page) }
+        }
+        .buttonStyle(.canvas(.ink, height: .small))
+    }
+
+    /// The press that lets the paid model answer. It turns Private off, so
+    /// the line above it says where the chat goes.
+    private func use(_ paid: PrivateOff) -> some View {
+        Button {
+            Task { await chat.privacy.usePaidModel(for: ended.run) }
+        } label: {
+            HStack(spacing: 0) {
+                Phrase(NoAnswerWords.use, .pairValue)
+                RecordTextView(paid.model, role: .pairValue)
+            }
+            .lineLimit(1)
+        }
+        .buttonStyle(.canvas(.line, height: .small))
+        .disabled(chat.privacy.set == nil)
+    }
+
+    private func sentOut(_ paid: PrivateOff) -> some View {
+        let role = TextRole.notice.on(ground)
+        return HStack(spacing: 0) {
+            Phrase(NoAnswerWords.ifYouUse, role)
+            RecordTextView(paid.model, role: role)
+            Phrase(NoAnswerWords.isSent(to: paid.company), role)
+        }
+    }
+}
+
+/// Above the message box while the chat waits for its model to download.
+private struct ModelWaitPart: View {
+    let context: ScreenContext
+    @Environment(\.chatPart) private var part
+
+    var body: some View {
+        if let part, let wait = context.source.modelWait(of: part.session) {
+            ComposerNote {
+                HStack(spacing: 0) {
+                    Phrase(ModelWaitWords.downloading, .itemTitle)
+                    RecordTextView(wait.name, role: .itemTitle)
+                }
+                Phrase(wait.words, .note)
+            } actions: {
+            }
+        }
+    }
+}

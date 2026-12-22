@@ -112,6 +112,8 @@ public enum EndingChoices: Sendable, Equatable {
     /// It stopped at the day's cap: raise the cap, or carry on with the
     /// model on this Mac.
     case capReached(RunId)
+    /// It got no answer from a model.
+    case noAnswer(NoAnswer)
 }
 
 /// One line for something over: a command Auto let go ahead, or a question

@@ -225,6 +225,15 @@ extension Model {
 extension ModelListReturns {
     /// The main model, when it can answer.
     var mainModel: Model? { models.first { $0.name == main && $0.canAnswer } }
+
+    /// The model a use has, by its name in the settings.
+    func model(for use: ModelUse) -> String? {
+        switch use {
+        case .backup: backup
+        case .private: `private`
+        default: main
+        }
+    }
 }
 
 extension ReadState {

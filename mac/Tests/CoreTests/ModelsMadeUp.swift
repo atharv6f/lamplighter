@@ -16,15 +16,19 @@ enum ModelsMadeUp {
     static let paid = Model(
         name: "paid", label: "Made-Up Paid 2", onThisMac: false, priced: true, keySet: true)
 
-    static func models(_ models: [Model], main: String? = nil, backup: String? = nil)
-        -> ModelListReturns
-    {
+    static func models(
+        _ models: [Model], main: String? = nil, backup: String? = nil, forPrivate: String? = nil
+    ) -> ModelListReturns {
         ModelListReturns(
-            models: models, routes: [:], main: main, backup: backup, movedUp: 0, rev: rev, atPos: 2)
+            models: models, routes: [:], main: main, backup: backup, private: forPrivate,
+            movedUp: 0, rev: rev, atPos: 2)
     }
 
     static func provider(_ name: String, _ models: [ProviderModel]) -> ModelProvider {
-        ModelProvider(name: name, label: name, keyPage: "https://keys.example", models: models)
+        ModelProvider(
+            name: name, label: name, keyPage: "https://keys.example",
+            creditPage: "https://credit.example",
+            models: models)
     }
 
     /// Models named "made-up-1" and on, the newest first.

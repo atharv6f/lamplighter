@@ -82,6 +82,7 @@ struct JobEditScreen: View {
         }
         .jobFormPickLists()
         .holdingRead(Calls.jobGet, read, in: loader)
+        .holdingModels(in: loader)
         .task(id: Self.shownJob(state)) {
             if let job = Self.shownJob(state) { await flow.jobRead(job) }
         }
@@ -121,7 +122,7 @@ private struct JobEditView: View {
             if flow.cannotEdit {
                 Notice(JobEditWords.cannotEdit)
             }
-            JobFormFields(flow: flow) {
+            JobFormFields(flow: flow, context: context) {
                 if let limits = flow.values.limits {
                     SettingsRow(
                         title: { Text(verbatim: JobEditWords.limits.text) },

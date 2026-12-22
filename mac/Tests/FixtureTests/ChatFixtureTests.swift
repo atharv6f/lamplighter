@@ -205,7 +205,8 @@ private struct FixtureNotAChat: Error {}
 @MainActor @Test func chatPrivateIsDarkAndSaysWhatItLeftInTheWorkFolder() throws {
     let state = try chat("ChatPrivate")
     #expect(state.night)
-    #expect(state.note == "Private. Only the model on this Mac, and nothing leaves it.")
+    // The switch in the message box says that it is private.
+    #expect(state.note == nil)
     guard case .privateWrote = state.rows.last else {
         Issue.record("no line on the file it wrote")
         return
@@ -265,4 +266,53 @@ private struct FixtureNotAChat: Error {}
     #expect(question != nil)
     #expect(asking.openQuestion == question?.id)
     #expect(try chat("Chat").openQuestion == nil)
+}
+
+/// The source a fixture's screen is drawn from, and its chat.
+@MainActor private func chatSource(_ screen: String) throws -> (source: Source, chat: SessionId) {
+    let fixture = try Fixture(contentsOf: screensFolder.appendingPathComponent(screen + ".json"))
+    let frame = fixture.pictureFrame()
+    guard case .chat(let session) = frame.navigation.current else { throw FixtureNotAChat() }
+    return (frame.source, session)
+}
+
+@MainActor @Test func aChatHasItsPrivateSwitchAndUnderItTheModelItUses() throws {
+    let (source, chat) = try chatSource("ChatPrivate")
+    let shown = try #require(source.privateSwitch(of: chat))
+    #expect(shown.isOn && shown.canTurn)
+    #expect(shown.using == RecordText("Qwen4 35B"))
+    let (plain, open) = try chatSource("Chat")
+    #expect(plain.privateSwitch(of: open)?.isOn == false)
+    let (busy, atWork) = try chatSource("ChatWorking")
+    #expect(busy.privateSwitch(of: atWork)?.canTurn == false)
+}
+
+/// What the chat offers under its newest run, which got no answer.
+@MainActor private func offers(_ screen: String) throws -> NoAnswerOffers? {
+    let ending = try chat(screen).rows.compactMap { row -> EndingChoices? in
+        if case .notice(let notice) = row { notice.ending } else { nil }
+    }.last
+    guard case .noAnswer(let ended)? = ending else { return nil }
+    return try chatSource(screen).source.loader.offers(for: ended)
+}
+
+@MainActor @Test func aRunWithNoAnswerOffersWhatFitsItsReason() throws {
+    let credit = try #require(try offers("ChatFailed.outOfCredit"))
+    #expect(credit.creditPage == "https://platform.claude.com/settings/billing")
+    #expect(credit.paid == nil)
+    let stuck = try #require(try offers("ChatPrivate.noAnswer"))
+    #expect(stuck.paid?.model == RecordText("Claude Opus 5.6"))
+    #expect(stuck.paid?.company == "Anthropic")
+}
+
+@MainActor @Test func aChatNamesTheModelItWaitsForAndTheOneThatSteppedIn() throws {
+    let (source, session) = try chatSource("ChatWorking.downloading")
+    #expect(source.modelWait(of: session)?.name == RecordText("Qwen4 35B"))
+    let (atWork, running) = try chatSource("ChatWorking")
+    #expect(atWork.modelWait(of: running) == nil)
+    guard case .runLine(let line) = try chat("Chat.tookOver").rows.last else {
+        Issue.record("no line under the run")
+        return
+    }
+    #expect(line.tookOver.map(atWork.loader.modelName) == RecordText("Qwen4 35B"))
 }

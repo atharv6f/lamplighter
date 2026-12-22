@@ -226,6 +226,8 @@ private struct NoticeRowView: View {
                     .buttonStyle(.canvas(.line, height: .small))
                     .disabled(!again.state.isAtAnEnd)
                 }
+            case .noAnswer(let ended)?:
+                NoAnswerActions(ended: ended, chat: chat, context: context)
             case nil:
                 EmptyView()
             }
@@ -251,6 +253,13 @@ private struct RunLineView: View {
                     Phrase(fact.words, TextRole.chatWarning.on(ground))
                 } else {
                     Text(verbatim: fact.words.text)
+                }
+            }
+            if let model = line.tookOver {
+                HStack(spacing: 0) {
+                    Text(verbatim: ChatWords.answeredBy.text)
+                    RecordTextView(
+                        context.source.loader.modelName(model), role: TextRole.chatLine.on(ground))
                 }
             }
             ForEach(line.skills, id: \.rawValue) { skill in

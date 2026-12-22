@@ -14,8 +14,6 @@ public enum ChatWords {
     static func working(step: Int) -> AppWords { "Working, step \(step)" }
     /// Beside the title while the chat waits for a worker.
     static let waiting: AppWords = "Waiting its turn"
-    /// Beside the title of a private chat.
-    static let privateChat: AppWords = "Private. Only the model on this Mac, and nothing leaves it."
     /// Beside the title of a chat whose model read text from outside.
     static let readOutside: AppWords = "Has read outside text"
     /// Beside the title of a chat begun on the phone.
@@ -74,8 +72,9 @@ public enum ChatWords {
     public static let details: AppWords = "Details"
     /// Before the skills a run used.
     public static let used: AppWords = "Used "
-    /// The facts a run's line may say.
-    public static let nothingLeftThisMac: AppWords = "Nothing left this Mac"
+    /// Before the model that stepped in when the first one asked could not
+    /// answer.
+    public static let answeredBy: AppWords = "Answered by "
     /// A run whose reply says more or less than its action ledger.
     public static let recordDiffers: AppWords = "The reply and the record differ"
     /// Before what the action ledger shows, when the reply differs from it.

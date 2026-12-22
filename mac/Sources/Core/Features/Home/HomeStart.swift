@@ -13,7 +13,7 @@ import Words
 @MainActor @Observable public final class HomeStart {
     /// What the owner typed.
     public var draft = ""
-    /// Whether the chat starts private. It cannot be changed later.
+    /// Whether the chat starts private.
     public var isPrivate = false
     /// The permission mode the chat starts in, as the mode control in the
     /// composer set it. Nil: the owner's default, which the service picks.

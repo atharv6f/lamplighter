@@ -33,7 +33,7 @@ public enum QuestionsStartNames {
     /// What the owner typed.
     public var draft = ""
     /// Whether the chat is private. A private coding chat cannot push, and
-    /// one that is not private cannot be made private later.
+    /// it is private or not from its start.
     public var isPrivate = false
     /// The permission mode picked in the composer. Nil: the owner's default.
     public var mode: PermissionMode?
@@ -227,8 +227,6 @@ public enum QuestionsStartWords {
     public static let message: AppWords = "Message"
     /// What VoiceOver calls the round button.
     public static let send: AppWords = "Send"
-    /// The private switch.
-    public static let privateChat: AppWords = "Private"
     /// What VoiceOver calls the repository's chip.
     public static let repositoryChip: AppWords = "Repository"
     /// Before the branch or commit on its chip: "from main".

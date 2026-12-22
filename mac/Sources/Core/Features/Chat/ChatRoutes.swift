@@ -29,6 +29,24 @@ public enum ChatRoutes {
             route: .runChanges, screens: ["ChatChanges"],
             needs: ["link", "watch", "sessions", "run_record"]),
     ]
-    /// Its part lines.
-    public static let parts: [PartLine] = []
+    /// Its part lines: the Private switch in the message box, the model it
+    /// uses under the box, and above it the card that asks before the switch
+    /// is turned off and the note on a model that is still downloading.
+    public static let parts = [privateSwitch, privateModel, privateCard, modelWait, homePrivate]
+
+    /// The Private switch in a chat.
+    public static let privateSwitch = PartLine(
+        into: .chat, kind: .chatComposer, screens: [], needs: "chat_privacy")
+    /// The model that answers a private chat.
+    public static let privateModel = PartLine(
+        into: .chat, kind: .chatBelowComposer, screens: [], needs: "models")
+    /// The card before Private is turned off.
+    public static let privateCard = PartLine(
+        into: .chat, kind: .chatAboveComposer, screens: [], needs: "chat_privacy")
+    /// The note while a chat waits for its model to download.
+    public static let modelWait = PartLine(
+        into: .chat, kind: .chatAboveComposer, screens: [], needs: "models")
+    /// The Private switch of a chat not yet started.
+    public static let homePrivate = PartLine(
+        into: .home, kind: .homeComposer, screens: [], needs: "models")
 }

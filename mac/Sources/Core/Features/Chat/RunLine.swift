@@ -45,6 +45,9 @@ public struct RunLine: Sendable, Equatable {
     /// The reply does not match the record, and the record's own words need
     /// its action ledger read.
     public let differs: Bool
+    /// The model that answered when the first one asked could not, by its
+    /// name in the settings.
+    public let tookOver: String?
     /// The skills the run used, each a link to the skill.
     public let skills: [SkillName]
     /// Whether "Undo" is offered: the ledger holds a change that can be put
@@ -114,7 +117,7 @@ private func endingChoices(_ run: Run, session: Session, leftAlone: Set<RunId>) 
         // not, and has nothing to raise here.
         return .capReached(run.id)
     default:
-        return nil
+        return noAnswer(run, session: session).map(EndingChoices.noAnswer)
     }
 }
 
@@ -161,12 +164,10 @@ func runLine(
         facts.append(
             RunFact(words: ChatWords.undone(undone, of: run.changes), standsOut: false))
     }
-    if run.private {
-        facts.append(RunFact(words: ChatWords.nothingLeftThisMac, standsOut: false))
-    }
     return RunLine(
         run: run.id, look: look, verdict: verdict, facts: facts, differs: run.differs,
-        skills: run.totals?.skills ?? [], canUndo: runOffersUndo(run) && !undoInEnding,
+        tookOver: run.totals?.tookOver, skills: run.totals?.skills ?? [],
+        canUndo: runOffersUndo(run) && !undoInEnding,
         reply: reply)
 }
 

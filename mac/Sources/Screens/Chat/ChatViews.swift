@@ -8,5 +8,7 @@ enum ChatViews {
     /// Its view lines.
     @MainActor static let lines: [ViewLine] = ChatView.lines
     /// The views of its part lines.
-    @MainActor static let parts: [PartViewLine] = []
+    @MainActor static let parts = [
+        privateSwitch, privateModel, privateCard, modelWait, homePrivate,
+    ]
 }

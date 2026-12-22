@@ -337,7 +337,7 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
         ], runs: [wrote])
     let rows = shownRows(store)
     #expect(rows.map(\.id) == ["message:m1", "reply:y1", "run:r1", "private:r1"])
-    #expect(runLineOf(rows)?.facts.map(\.words) == ["1 file written", "Nothing left this Mac"])
+    #expect(runLineOf(rows)?.facts.map(\.words) == ["1 file written"])
 }
 
 @MainActor @Test func aCommandAutoLetGoAheadIsOneAskedRow() throws {

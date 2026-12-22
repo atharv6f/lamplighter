@@ -1,6 +1,7 @@
 // The one list of models, as the owner picks from it: the models of each
 // account with their prices, then those on this Mac. The Models page opens it
-// for the main model and for the backup.
+// for the main model and for the backup, and a private chat for the model that
+// answers it.
 //
 // An account can offer hundreds of models. Until the owner types, each shows
 // its newest few, and what is typed looks through all of them.
@@ -63,10 +64,12 @@ struct ModelSources {
 
 /// The list for one use, looked through with what the owner typed.
 func modelPickList(for use: ModelUse, from sources: ModelSources, typed: String) -> ModelPickList {
-    let chosen = use == .backup ? sources.models.backup : sources.models.main
+    let chosen = sources.models.model(for: use)
     // The main model cannot be its own backup.
     let left = use == .backup ? sources.models.main : nil
-    let groups = (accountGroups(sources) + [onThisMacGroup(sources)]).map { group in
+    // Private chats are answered on this Mac, so they are offered no other.
+    let accounts = use == .private ? [] : accountGroups(sources)
+    let groups = (accounts + [onThisMacGroup(sources)]).map { group in
         Offers(
             title: group.title, account: group.account,
             models: group.models.filter { $0.inSettings == nil || $0.inSettings != left })
@@ -89,6 +92,12 @@ func newestModel(of account: SettingsSecret, _ sources: ModelSources) -> ModelPi
         newest.inSettings == nil || newest.inSettings != sources.models.main
     else { return nil }
     return newest.row(chosen: nil)
+}
+
+/// The models on this Mac that can be picked, those that are here before
+/// those on their way.
+func modelsOnThisMac(_ sources: ModelSources) -> [ModelPickRow] {
+    onThisMacGroup(sources).models.map { $0.row(chosen: nil) }
 }
 
 /// A list of this many models is read at a glance.

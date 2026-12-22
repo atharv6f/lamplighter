@@ -153,7 +153,7 @@ private func foundRow(_ item: ItemId, items: [Item], rows: [ChatRow]) -> String?
 }
 
 /// The one note beside the title, the first that holds: the run at work,
-/// the wait for a worker, private, outside text read, begun on the phone.
+/// the wait for a worker, outside text read, begun on the phone.
 @MainActor private func headNote(_ session: Session, store: Store, items: [Item]) -> AppWords? {
     switch session.state {
     case .working, .asking:
@@ -161,7 +161,6 @@ private func foundRow(_ item: ItemId, items: [Item], rows: [ChatRow]) -> String?
     case .waiting:
         return ChatWords.waiting
     default:
-        if session.private { return ChatWords.privateChat }
         if session.readOutside { return ChatWords.readOutside }
         return session.beganOn == .phone ? ChatWords.beganOnPhone : nil
     }

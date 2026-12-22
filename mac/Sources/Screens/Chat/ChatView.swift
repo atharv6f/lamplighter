@@ -1,7 +1,7 @@
 // A chat's page: its name and the one note beside it, the menu control, the
 // rows of its timeline with the owner's sends on their way, and the
 // composer, which stops the run while one works. Other areas plug in the
-// head's menu, a side panel, a line above the composer, controls in it, and
+// head's menu, a side panel, lines above and under the composer, controls in it, and
 // what they draw of the chat's items. "Chat", "ChatWorking" and
 // "ChatWaiting" are this page in its chat's states. A search hit opens the
 // page as the stretch read around the item found, with "Go to the newest";
@@ -59,9 +59,12 @@ struct ChatView: View {
         // owner had typed.
         let typed: String =
             if case .string(let text) = context.local["chat.typed"] { text } else { "" }
-        _chat = State(
-            initialValue: OpenChat(
-                session: session, source: context.source, acts: context.acts, typed: typed))
+        let chat = OpenChat(
+            session: session, source: context.source, acts: context.acts, typed: typed)
+        if context.local["chat.turning_private_off"] == .bool(true) {
+            chat.privacy.askToTurnOff()
+        }
+        _chat = State(initialValue: chat)
         // A picture's fixture may also hold the head's menu open, so the
         // menu's entries, which other areas plug in, can be drawn.
         _menuOpen = State(initialValue: context.local["chat.menu_open"] == .bool(true))
@@ -75,6 +78,7 @@ struct ChatView: View {
                 in: context.source.loader
             )
             .modifier(StretchRead(session: chat.session, around: around, context: context))
+            .holdingModels(in: context.source.loader)
             .task { await chat.timeline.open() }
             // Nothing is confirmed, or sent again, on a page the owner left.
             .onDisappear {
@@ -178,6 +182,7 @@ struct ChatView: View {
             .overlay(alignment: .topLeading) {
                 PartsHost(kind: .chatComposerList, plugged: parts, context: context)
             }
+            PartsHost(kind: .chatBelowComposer, plugged: parts, context: context)
         } panel: {
             if let panel {
                 ChatPanelView(
