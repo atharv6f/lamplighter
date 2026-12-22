@@ -80,8 +80,8 @@ def test_a_binary_file_counts_as_a_file_with_no_lines() -> None:
 
 def test_the_footer_s_workspace_lines_are_read_and_a_failed_save_s_is_not() -> None:
     replies = [
-        "Done.\n[Check: none.]\n[Workspace made-up-1: 1 file, +3 -0. Tests: not"
-        " run on this snapshot.]\n",
+        "Done.\n[Changed: ran 1 command.]\n[Workspace made-up-1: 1 file, +3 -0. Tests:"
+        " not run on this snapshot.]\n",
         "[Workspace made-up-1: not saved: the disk is full.]\n",
         "[Workspace made-up-1: 2 files, +12 -4. Tests: passed on this snapshot.]\n",
     ]
@@ -224,7 +224,7 @@ print("Shall I? {QUESTION} It closes soon.", flush=True)
 typed = sys.stdin.readline().strip()
 print(f"You typed {{typed}}.", flush=True)
 time.sleep({LOOK_S} * 1.5)
-print("[Check: none.]", flush=True)
+print("[Workspace made-up-1: 0 files, +0 -0.]", flush=True)
 print("{PROMPT}", end="", flush=True)
 sys.stdin.readline()
 """

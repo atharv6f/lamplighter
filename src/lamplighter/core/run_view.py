@@ -239,6 +239,7 @@ class Ending:
     run_reason: RunReason
     run_detail: str
     held: bool = False
+    footer: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -808,6 +809,7 @@ def _count_mark(tally: _Tally, event: Event) -> None:
             run_reason=_one_of(_REASONS, event, "run_reason"),
             run_detail=_text(event, "run_detail"),
             held=event.payload.get("held") is True,
+            footer=_footer(event),
         )
     elif event.type == MEMORY_CANDIDATE:
         tally.memory_count += 1
@@ -816,6 +818,13 @@ def _count_mark(tally: _Tally, event: Event) -> None:
     elif event.type == WORKSPACE_SAVED:
         tally.copy_saved = True
         tally.saved_copy = _saved_copy(event)
+
+
+def _footer(event: Event) -> str | None:
+    footer = event.payload.get("footer")
+    if footer is not None and not isinstance(footer, str):
+        raise ValueError("a reply_ready's footer is not text")
+    return footer
 
 
 def _count_reply(

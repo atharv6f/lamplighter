@@ -69,7 +69,7 @@ from lamplighter.ports import (
     utc_text,
     workspace_notice_out_id,
 )
-from tests.footer_kit import passed, passed_in_copy
+from tests.footer_kit import passed_in_copy
 from tests.loop_kit import Loop, in_memory, in_order, note_tools
 from tests.model_by_request import ModelByRequest
 from tests.question_kit import (
@@ -334,7 +334,7 @@ def test_a_session_that_asks_for_no_copy_runs_as_before(tmp_path: Path) -> None:
         await made.work_until(lambda: bool(made.phone.sent))
 
     asyncio.run(scenario())
-    assert [out.text for out in made.phone.sent] == [passed("Done.")]
+    assert [out.text for out in made.phone.sent] == ["Done."]
     assert shown.asked == []
     assert _listed(workspace) == ()
     assert workspace.processes_ended == []

@@ -24,7 +24,6 @@ from lamplighter.ports import (
     Usage,
 )
 from lamplighter.ports.json_value import JsonValue
-from tests.footer_kit import above_the_footer
 from tests.loop_kit import Loop, in_memory, in_order, note_tools
 from tests.model_by_request import ModelByRequest
 from tests.model_samples import REASONING
@@ -129,11 +128,9 @@ def ends(
         {"reason": reason, "detail": detail, "second_look": looks or []},
     )
     (verdict,) = ran.of_type("check_verdict")
-    shown = ran.ready["text"]
-    assert shown.startswith(f"{text}\n\n[Check: {verdict.payload['outcome']}, claims,")
     if reason != "done":
-        assert f"\n[{CHECK_NOT_RUN}: the run ended {reason}" in shown
-    assert {**ran.ready, "text": above_the_footer(shown)} == {
+        assert f"{CHECK_NOT_RUN}: the run ended {reason}" in str(verdict.payload)
+    assert ran.ready == {
         "text": text,
         "kind": "reply" if reason == "done" else "notice",
         "run_reason": reason,
@@ -141,6 +138,8 @@ def ends(
         "held": False,
         "repair": False,
         "own_text": None,
+        "footer": None,
+        "differs": False,
     }
 
 

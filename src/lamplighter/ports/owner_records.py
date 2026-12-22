@@ -1619,8 +1619,8 @@ class Run:
     # `unknown`.
     verdict: Verdict | None = None
 
-    # True when the reply's own account of what it did does not match the record. New to
-    # build as a stated fact; today both are shown.
+    # True when the reply says it changed something and the record of the run holds no
+    # change. False says only that no such claim was found, not that the reply is right.
     differs: bool
 
     # Whether it was private.
@@ -1861,9 +1861,10 @@ class ReplyItem:
     # the footer.
     text: MarkedText
 
-    # The harness's lines under a reply, as the terminal and the phone show them: its
-    # check, what it changed, and how to undo it. Its source is `harness`. A client that
-    # draws these from the run record leaves it out.
+    # The harness's lines under a reply, as the terminal and the phone show them: what
+    # its check found when that tells the owner something, what the run changed, and how
+    # to undo it. Null when there is nothing to say, as under a plain answer. Its source
+    # is `harness`. A client that draws these from the run record leaves it out.
     footer: MarkedText | None = None
 
     # True when the reply was held back and not sent on, for example because it is

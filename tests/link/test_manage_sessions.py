@@ -600,7 +600,13 @@ def test_a_session_that_moved_on_since_you_saw_it_is_not_deleted(
 ) -> None:
     bench.started(CHAT)
     seen = bench.shown(CHAT).newest_pos
-    reply: JsonObject = {"text": "Came in after.", "kind": "reply", "held": False}
+    reply: JsonObject = {
+        "text": "Came in after.",
+        "kind": "reply",
+        "held": False,
+        "footer": None,
+        "differs": False,
+    }
     bench.save(CHAT, REPLY_READY, reply)
     _refused(bench.delete(CHAT, tmp_path, expect=seen), "changed_since_shown")
     assert list(tmp_path.glob("sess-cha-*")) == []

@@ -15,7 +15,6 @@ from lamplighter.ports import (
     ToolCallPart,
     Usage,
 )
-from tests.footer_kit import not_run_footed
 from tests.loop_kit import Loop, in_memory
 from tests.model_by_request import ModelByRequest, assistant_turns
 from tests.run_history import SESSION, SPEC, inbound
@@ -41,7 +40,7 @@ RUNS_NOTICE = (
 
 def capped_notice(text: str) -> str:
     """A cap's notice as it is sent: under it, the verdict of a check not run."""
-    return not_run_footed(text, "limit, daily_cap")
+    return text
 
 
 def two_tools_then_answer(request: ModelRequest) -> ScriptedReply:

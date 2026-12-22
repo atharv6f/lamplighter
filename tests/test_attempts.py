@@ -47,7 +47,9 @@ def attempt_run(
         "check_verdict", verdict_payload(verdict_of("fail", evidence), attempt, None)
     )
     repair = trigger != "message"
-    history.ready("Try.\n\n[Check: fail, notes-tidy.]", held=held, repair=repair)
+    history.ready(
+        "Try.\n\n[Failed its check, notes-tidy: made up.]", held=held, repair=repair
+    )
     # Its own text is the reply without the footer under it.
     ready = history.events[-1]
     own = {**ready.payload, "own_text": f"Try {place}." if repair else None}
