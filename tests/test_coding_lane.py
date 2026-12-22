@@ -20,7 +20,7 @@ from lamplighter.ports import (
     effect_key,
     to_plain,
 )
-from tests.footer_kit import passed, passed_in_copy
+from tests.footer_kit import passed_in_copy
 from tests.loop_kit import Loop, in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.run_history import CLAIMS_CHECK, MODEL_NAME, History, inbound, stop
@@ -88,7 +88,7 @@ def test_a_chat_is_answered_while_a_coding_turn_runs(tmp_path: Path) -> None:
 
     asyncio.run(scenario())
     assert [out.text for out in made.phone.sent] == [
-        passed("Done."),
+        "Done.",
         passed_in_copy("Done in the copy.", ONE),
     ]
     chat_at, copy_at = made.phone.sent_at
@@ -108,7 +108,7 @@ def test_the_chat_lane_leaves_a_coding_session_alone(tmp_path: Path) -> None:
         return tuple(row.inbound.native_id for row in await made.loop.pending())
 
     assert asyncio.run(scenario()) == ("n1",)
-    assert [out.text for out in made.phone.sent] == [passed("Done.")]
+    assert [out.text for out in made.phone.sent] == ["Done."]
 
 
 def test_the_coding_lane_leaves_a_chat_alone(tmp_path: Path) -> None:
@@ -325,7 +325,7 @@ def test_a_session_told_late_as_a_coding_one_is_carried_in_the_coding_lane(
     # turn, which its first message started.
     assert asyncio.run(scenario()) == ()
     assert sorted(out.text for out in made.phone.sent) == sorted(
-        [passed("Done."), passed_in_copy("Done in the copy.", ONE)]
+        ["Done.", passed_in_copy("Done in the copy.", ONE)]
     )
 
 
@@ -460,7 +460,7 @@ def test_a_chat_goes_on_while_an_undo_waits_for_a_coding_turn(tmp_path: Path) ->
 
     asyncio.run(scenario())
     assert [out.text for out in made.phone.sent] == [
-        passed("Done."),
+        "Done.",
         passed_in_copy("Done in the copy.", ONE),
     ]
     assert made.phone.sent_at[0] < SLOW_S

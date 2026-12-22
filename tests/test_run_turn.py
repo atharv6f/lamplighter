@@ -48,7 +48,6 @@ from lamplighter.ports import (
     out_id_for,
     to_plain,
 )
-from tests.footer_kit import not_run_footed, passed
 from tests.loop_kit import MAX_RECORD_BYTES, Loop, in_memory
 from tests.model_by_request import ModelByRequest, assistant_turns
 from tests.model_samples import PROFILE
@@ -251,9 +250,9 @@ EXPECTED: list[tuple[object, ...]] = [
       "v": 1, "attempt": 0, "tests": None},
      RUN, 3, eid(15), None, AFTER_WAIT),
     (17, "reply_ready",
-     {"text": passed(ANSWER),
+     {"text": ANSWER,
       "kind": "reply", "run_reason": "done", "run_detail": "", "held": False,
-      "repair": False, "own_text": None},
+      "repair": False, "own_text": None, "footer": None, "differs": False},
      RUN, 3, None, None, AFTER_WAIT),
     (18, "run_end", {"reason": "done", "detail": "", "second_look": []},
      RUN, 3, None, None, AFTER_WAIT),
@@ -280,7 +279,7 @@ def test_the_plain_run_saves_exactly_these_events() -> None:
                 out_id=out_id_for(SESSION, 17),
                 session_id=SESSION,
                 kind="reply",
-                text=passed(ANSWER),
+                text=ANSWER,
                 # The message was sent and seen at once, so it is on time.
                 stamp=Stamp(
                     sent_at=FIRST_AT, seen_at=FIRST_AT, job_id=None, catch_up=False
@@ -552,13 +551,15 @@ def test_a_stop_behind_a_message_waits_for_the_run_the_message_starts() -> None:
         # No model request was made, so no event has a step.
         assert {event.step for event in events} == {None}
         assert events[5].payload == {
-            "text": not_run_footed("Stopped.", "you stopped it"),
+            "text": "Stopped.",
             "kind": "notice",
             "run_reason": "cancelled",
             "run_detail": "",
             "held": False,
             "repair": False,
             "own_text": None,
+            "footer": None,
+            "differs": False,
         }
         assert await loop.inbox.pending() == ()
 
@@ -662,7 +663,7 @@ def test_a_run_is_not_closed_before_its_reply_is_in_the_outbox() -> None:
         loop.outbox = inner
         ended = await run_turn(SESSION, SPEC, loop.deps)
         assert ended == TurnEnd(run_id=RUN, last_seq=18, reason="done")
-        assert [out.text for out in await loop.due()] == [passed(ANSWER)]
+        assert [out.text for out in await loop.due()] == [ANSWER]
 
     asyncio.run(scenario())
 

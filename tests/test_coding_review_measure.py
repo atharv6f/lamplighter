@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 from lamplighter.core import REPLY_READY
+from lamplighter.core.reply_footer import with_footer
 from lamplighter.core.review_start import FORK_NOT_RUN
 from lamplighter.ports import USER_MESSAGE, Event
 from scripts.measure.coding_review import (
@@ -76,7 +77,7 @@ def test_places_are_read_in_each_way_a_review_names_them() -> None:
 def test_the_review_s_reply_is_read_from_its_runs_without_the_footer() -> None:
     events = [
         event(1, USER_MESSAGE, "x.py:1"),
-        event(2, REPLY_READY, "See x.py:2.\n\n[Check: none.]\n[Workspace a: 1 file]"),
+        event(2, REPLY_READY, "See x.py:2.", "[Workspace a: 1 file]"),
         event(3, REPLY_READY, "And y.py:3."),
     ]
     assert model_reply(events) == "See x.py:2.\nAnd y.py:3."
@@ -134,8 +135,8 @@ def test_a_place_is_missing_unless_its_lines_are_in_the_file_at_the_head(
     ]
 
 
-def event(seq: int, kind: str, text: str) -> Event:
-    """Make one made-up event with a text."""
+def event(seq: int, kind: str, text: str, footer: str | None = None) -> Event:
+    """Make one made-up event with a text, and a reply's footer under it."""
     return Event(
         session_id="made-up-session",
         seq=seq,
@@ -143,7 +144,7 @@ def event(seq: int, kind: str, text: str) -> Event:
         event_id=f"made-up-{seq}",
         type=kind,
         v=1,
-        payload={"text": text},
+        payload={"text": with_footer(text, footer), "footer": footer},
         at="2026-01-01T00:00:00.000000Z",
         run_id=None,
         step=None,

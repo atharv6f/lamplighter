@@ -244,14 +244,12 @@ private struct RunLineView: View {
     @Environment(\.ground) private var ground
 
     var body: some View {
-        ProofLine(dot, line.verdict) {
-            ForEach(line.facts.indices, id: \.self) { index in
-                let fact = line.facts[index]
-                if fact.standsOut {
-                    Phrase(fact.words, TextRole.chatWarning.on(ground))
-                } else {
-                    Text(verbatim: fact.words.text)
-                }
+        ProofLine(line.result.map { (kind: $0.look.dot, words: $0.words) }) {
+            if let changed = line.changed {
+                Text(verbatim: changed.text)
+            }
+            if let undone = line.undone {
+                Text(verbatim: undone.text)
             }
             ForEach(line.skills, id: \.rawValue) { skill in
                 HStack(spacing: 0) {
@@ -277,8 +275,6 @@ private struct RunLineView: View {
         // The canvas draws the line closer to the reply above it.
         .padding(.top, -14)
     }
-
-    private var dot: DotKind { line.look.dot }
 }
 
 /// "Copy" for the reply above the line: the reply as plain text, its marks
