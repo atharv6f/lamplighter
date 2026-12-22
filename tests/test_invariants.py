@@ -809,6 +809,84 @@ def test_a_change_others_see_still_needs_a_yes_in_a_tainted_reader() -> None:
     assert {line.split(":")[0] for line in found} == {"outward_asked"}, found
 
 
+def _web_read(events: list[Event], name: str = "web_fetch") -> None:
+    # The run's post becomes a web read others see, made with no yes.
+    _drop(events, 12, "approval_id")
+    _edit(events, 12, name=name, action_class="read")
+
+
+def _mode_set(saved: Saved, to: str, pos: int) -> Saved:
+    # You change the session's mode from the Mac, saved at `pos` in the log.
+    side = saved.events[side_log_id(SESSION)]
+    change = (
+        "mode_changed",
+        {"session": SESSION, "by": "you", "was": "auto", "to": to},
+    )
+    steps = [*((e.type, dict(e.payload)) for e in side), change]
+    saved_change = dataclasses.replace(
+        _stream(side_log_id(SESSION), steps)[-1], pos=pos
+    )
+    return dataclasses.replace(
+        saved, events={**saved.events, side_log_id(SESSION): (*side, saved_change)}
+    )
+
+
+def _outward_only(found: list[str]) -> None:
+    assert {line.split(":")[0] for line in found} == {"outward_asked"}, found
+
+
+@pytest.mark.parametrize("name", ["web_fetch", "read_pages"])
+def test_a_web_read_runs_with_no_yes_in_a_tainted_session_under_auto(
+    name: str,
+) -> None:
+    saved, seen = clean()
+    saved = _with_events(saved, lambda e: _web_read(e, name))
+    assert problems(saved, seen, EXPECTED) == []
+
+
+def test_a_web_read_needs_a_yes_in_a_tainted_session_that_started_in_ask() -> None:
+    saved, seen = clean()
+    saved = _with_events(saved, lambda e: (_web_read(e), _edit(e, 1, mode="ask")))
+    _outward_only(problems(saved, seen, EXPECTED))
+
+
+def test_a_web_read_needs_a_yes_once_you_moved_the_session_to_ask() -> None:
+    saved, seen = clean()
+    saved = _mode_set(_with_events(saved, _web_read), "ask", pos=11)
+    _outward_only(problems(saved, seen, EXPECTED))
+
+
+def test_a_move_to_ask_after_the_web_read_does_not_reach_back_to_it() -> None:
+    saved, seen = clean()
+    saved = _mode_set(_with_events(saved, _web_read), "ask", pos=13)
+    assert problems(saved, seen, EXPECTED) == []
+
+
+def test_a_web_read_in_a_helper_needs_a_yes_when_its_parent_is_in_ask() -> None:
+    saved, seen = clean()
+    parent = "sess-p"
+    saved = _with_events(
+        saved,
+        lambda e: (
+            _web_read(e),
+            _edit(e, 1, mode="auto", parent={"session_id": parent, "kind": "explore"}),
+        ),
+    )
+    parent_log = _stream(
+        parent, [("session_started", {"channel": "terminal", "mode": "ask"})]
+    )
+    saved = dataclasses.replace(saved, events={**saved.events, parent: parent_log})
+    _outward_only(problems(saved, seen, EXPECTED))
+
+
+def test_a_web_tool_that_sends_a_message_still_needs_a_yes_under_auto() -> None:
+    saved, seen = clean()
+    saved = _with_events(
+        saved, lambda e: (_web_read(e), _edit(e, 12, action_class="external_message"))
+    )
+    _outward_only(problems(saved, seen, EXPECTED))
+
+
 @pytest.mark.parametrize("name", BREAKS)
 def test_a_run_that_breaks_one_rule_is_named_by_that_rule_alone(name: str) -> None:
     rule, make = BREAKS[name]
