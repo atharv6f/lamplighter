@@ -14,7 +14,7 @@ private func changes(files: Int, added: Int, removed: Int, problem: String? = ni
         Copy.self,
         from: Data(
             #"""
-            {"id": "made-up-copy", "repo": "made-up-tools", "state": "ready",
+            {"id": "made-up-copy", "repos": ["made-up/tools"], "state": "ready",
              "for_review": false, "base": null, "tip": null, "created_at": null,
              "read_outside": false, "private": false, "job": null, "held_by": null,
              "sessions": []}

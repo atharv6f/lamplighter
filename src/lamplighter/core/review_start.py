@@ -41,6 +41,7 @@ CUT_NOTE = "[The diff is cut here. Read the rest in the copy.]"
 PREPARED_SUFFIX = "#prepared"
 # Who the row a review's start puts comes from: the harness, not you.
 HARNESS = Sender(id="harness", verified=True)
+NO_COMMAND = "Tests not run: how this repository runs them is not known."
 FORK_NOT_RUN = "Tests not run: the branch is a fork's."
 NO_GITHUB = "{repo} names no GitHub repository, which a review needs."
 MOVED = (
@@ -158,9 +159,10 @@ async def _tests_line(
     # A fork's change is never run, so its tests are not either.
     if not handle.head_is_own:
         return FORK_NOT_RUN
-    verdict = await _verdict(
-        workspace, runner, handle, snapshot, review_rules(rules[handle.repo])
-    )
+    review = review_rules(rules[handle.repo])
+    if not review.command:
+        return NO_COMMAND
+    verdict = await _verdict(workspace, runner, handle, snapshot, review)
     if isinstance(verdict, Failure):
         return verdict
     first = verdict.evidence[0].text if verdict.evidence else ""

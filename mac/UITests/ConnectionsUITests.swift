@@ -24,7 +24,7 @@ final class ConnectionsUITests: XCTestCase {
             "-ApplePersistenceIgnoreState", "YES",
         ]
         app.launch()
-        let approve = app.buttons["Approve these tools"]
+        let approve = app.buttons["Allow"]
         XCTAssertTrue(approve.waitForExistence(timeout: drawn))
         approve.click()
 
@@ -34,11 +34,11 @@ final class ConnectionsUITests: XCTestCase {
         picture.name = "connector_approval_card"
         picture.lifetime = .keepAlways
         add(picture)
-        XCTAssertTrue(carded, "No card for the challenge under Approve these tools")
+        XCTAssertTrue(carded, "No card for the challenge under Allow")
         // A text's value can be styled text, which a query's predicate
         // cannot search, so each text is read here.
         let statement = app.staticTexts.allElementsBoundByIndex.first {
-            String(describing: $0.value ?? "").hasPrefix("Approve Notion's tools as shown")
+            String(describing: $0.value ?? "").hasPrefix("Let your chats use Notion")
         }
         XCTAssertNotNil(statement, "The card does not say what is approved")
         XCTAssertTrue(app.buttons["Cancel"].exists)

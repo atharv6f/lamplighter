@@ -84,7 +84,7 @@ def test_the_broker_hears_of_every_secret_it_reads(tmp_path: Path) -> None:
     async def scenario() -> None:
         async with httpx.AsyncClient() as http:
             parts = connector_parts(config, http, secrets, redaction)
-            await parts.broker.saved_end("notes")
+            await parts.broker.saved_sign_in("notes")
 
     asyncio.run(scenario())
     assert redaction.has_hit(b"made-up-refresh-0")

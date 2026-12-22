@@ -48,7 +48,7 @@ def test_a_server_held_back_needs_you_since_its_newest_file(bench: Bench) -> Non
     # Ready, and then needing a sign-in, is not held back.
     assert _held(bench) == []
     bench.broker.ends["notes"] = START
-    bench.parts.ends.forget("notes")
+    bench.parts.sign_ins.forget("notes")
     assert [each.state for each in bench.listed()] == ["sign_in_needed"]
     assert _held(bench) == []
     bench.review.write(HTTP_FILE + "\n# A line added.\n")

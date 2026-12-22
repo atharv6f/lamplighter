@@ -62,7 +62,11 @@ def test_each_copy_comes_newest_first_with_its_holder_and_the_sessions_in_it(
     # time by their ids.
     assert (oldest.held_by, oldest.sessions) == (None, (ONE, TWO, ZERO))
     assert found.holders_known
-    assert (oldest.repo, oldest.state, oldest.for_review) == ("shop", "ready", False)
+    assert (oldest.repos, oldest.state, oldest.for_review) == (
+        ("shop",),
+        "ready",
+        False,
+    )
     assert (oldest.created_at, oldest.tip) == (EARLY, None)
 
 
@@ -168,11 +172,11 @@ def test_a_repository_s_runner_files_come_from_its_rules_or_the_first_names(
     )
 
 
-def test_a_review_s_copy_and_a_job_s_copy_say_so() -> None:
+def info_of_a_copy(repo: str) -> WorkspaceInfo:
     review = dataclasses.replace(code_request(job="made-up-job"), mode="review")
-    info = WorkspaceInfo(
+    return WorkspaceInfo(
         workspace_id=FIRST,
-        repo="shop",
+        repo=repo,
         state="ready",
         base="b" * 40,
         branch_tip=None,
@@ -183,7 +187,17 @@ def test_a_review_s_copy_and_a_job_s_copy_say_so() -> None:
         request=review,
     )
 
+
+def test_a_review_s_copy_and_a_job_s_copy_say_so() -> None:
+    info = info_of_a_copy("shop")
+
     copy = copy_of(info, None, ())
 
     assert (copy.for_review, copy.job) == (True, "made-up-job")
     assert not copy_of(dataclasses.replace(info, request=None), None, ()).for_review
+
+
+def test_a_copy_of_several_repositories_names_each_one() -> None:
+    copy = copy_of(info_of_a_copy("made-up/api+made-up/site"), None, ())
+
+    assert copy.repos == ("made-up/api", "made-up/site")

@@ -439,7 +439,9 @@
           "copies": [
             {
               "id": "wsp_made_up_review",
-              "repo": "site-tools",
+              "repos": [
+                "sam-example/site-tools"
+              ],
               "state": "ready",
               "for_review": true,
               "base": "4be1a07",

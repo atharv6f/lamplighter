@@ -32,7 +32,7 @@ class BenchFakes:
     """Where the made-up servers are, and the Python that runs them.
 
     `folder` holds `fake_server.py` and a folder for each service with its
-    `tools.json`. `examples` holds each service's example file, whose sets
+    `tools.json`. `examples` holds each service's own mapping file, whose sets
     and rows its made-up server is given.
     """
 

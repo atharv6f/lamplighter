@@ -3,8 +3,9 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from lamplighter.app.code_settings import RUNNER_FILES, CodeSettings
-from lamplighter.ports import TestRules, Workspace
+from lamplighter.app.code_settings import RUNNER_FILES
+from lamplighter.core import NoCoding
+from lamplighter.ports import RepoHost, TestRules, Workspace
 
 
 @dataclass(frozen=True)
@@ -12,8 +13,8 @@ class Copies:
     """The copies of your repositories, and what a coding session knows of each one.
 
     By each repository's name: `rules` are its test rules, `default_branches`
-    its default branch, and `github` its name on GitHub, for each that has
-    one.
+    its default branch where the settings name it, and `github` its name on
+    GitHub, for each that has one.
     """
 
     workspace: Workspace
@@ -34,12 +35,11 @@ class Copies:
 
 @dataclass(frozen=True)
 class LinkCoding:
-    """The copies as they are now, the session that holds each, and the settings.
+    """The copies as they are now, the session that holds each, and GitHub's list.
 
     `copies()` gives None when the settings turn coding sessions off.
-    `settings()` gives the `[code]` settings coding sessions read now, so a
-    repository saved through the link shows with no restart, or None when
-    coding sessions are off.
+    `host()` gives what lists the repositories of your GitHub account, or
+    why no session can work in one.
     `holders()` gives each copy an open run holds, with its session, or
     None while that is not known: in safe mode, in the reader, and while
     the service is still reading the runs a kill left open.
@@ -47,4 +47,4 @@ class LinkCoding:
 
     copies: Callable[[], Copies | None]
     holders: Callable[[], Mapping[str, str] | None]
-    settings: Callable[[], CodeSettings | None]
+    host: Callable[[], RepoHost | NoCoding]

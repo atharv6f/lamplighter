@@ -19,6 +19,7 @@ from datetime import date, datetime
 from typing import Any, cast
 
 from lamplighter.ports import (
+    OAuthSignIn,
     Secret,
     ServerTransport,
     SignIn,
@@ -77,6 +78,29 @@ class StaticItem:
 type Item = OAuthItem | StaticItem
 
 
+@dataclass(frozen=True, slots=True)
+class KnownClient:
+    """A client an issuer already knows, so a sign-in there need not ask for one."""
+
+    client_id: str
+    secret: Secret | None
+
+
+def same_typed_client(one: SignIn, other: SignIn) -> bool:
+    """Say whether a client you typed for one server is good for the other.
+
+    One client serves every server of its issuer, so Calendar uses the one
+    you gave for Gmail. A client registered for one server is its alone.
+    """
+    return (
+        isinstance(one, OAuthSignIn)
+        and isinstance(other, OAuthSignIn)
+        and one.client == other.client == "typed"
+        and (one.issuer, one.token_endpoint, one.client_secret)
+        == (other.issuer, other.token_endpoint, other.client_secret)
+    )
+
+
 def item_name(server: str) -> str:
     """Give the name of the server's item in the secret store."""
     return f"connector_{server}"
@@ -99,6 +123,11 @@ def bound_values(sign_in: SignIn, transport: ServerTransport) -> dict[str, str]:
     if transport.kind == "http":
         return {"url": transport.url}
     return {"command_sha256": transport.command_sha256}
+
+
+def typed_client_is_whole(client_id: str, secret: Secret | None) -> bool:
+    """Say whether nothing asked for was left blank; no secret means none was."""
+    return bool(client_id) and (secret is None or bool(secret.reveal()))
 
 
 def typed_item(

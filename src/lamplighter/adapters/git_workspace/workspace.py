@@ -12,7 +12,7 @@ import json
 import math
 import os
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -22,7 +22,15 @@ from lamplighter.adapters.file_lock import held
 from lamplighter.adapters.git_workspace import uv_env
 from lamplighter.adapters.git_workspace.command_end import ended
 from lamplighter.adapters.remove_tree import remove_tree
-from lamplighter.adapters.stage import make_root, make_stage, stage_lock, stage_path
+from lamplighter.adapters.stage import (
+    REMOTE_DEFAULT,
+    REMOTE_HEADS,
+    folder_name,
+    make_root,
+    make_stage,
+    stage_lock,
+    stage_path,
+)
 from lamplighter.adapters.stage_git import OPTIONS, ProcessEnd, StageGit
 from lamplighter.adapters.uv_offline import cache_lock, clone, sync_command
 from lamplighter.adapters.wall_files import Unread, read_regular
@@ -77,6 +85,8 @@ _ZERO = "0" * 40
 _ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 # The name and address on a save, never yours.
 _HARNESS = ("Lamplighter", "lamplighter@localhost.invalid")
+# Where the branches of a repository in a folder of yours are kept.
+_YOUR_HEADS = "refs/source/heads/"
 _DIFF = ("--no-ext-diff", "--no-textconv", "--no-renames")
 _STATUS: dict[str, ChangeStatus] = {
     "A": "added",
@@ -90,15 +100,22 @@ _STATUS: dict[str, ChangeStatus] = {
 class GitRepo:
     """One of your repositories as the workspace copies it.
 
-    `path` is the folder that holds its `.git`, and `rules` its tests'
-    rules, whose protected paths and runner names are frozen in a code
-    copy. A review's copy freezes none of them.
+    `path` is the folder that holds its `.git`, or None for one that is only
+    on GitHub, and `default_branch` its branch, or None for the one GitHub
+    says is its default. `rules` are its tests' rules, whose protected paths
+    and runner names are frozen in a code copy. A review's copy freezes none
+    of them.
     """
 
     name: str
-    path: str
-    default_branch: str
+    path: str | None
+    default_branch: str | None
     rules: TestRules
+
+    @property
+    def heads(self) -> str:
+        """Give where the stage keeps this repository's branches."""
+        return REMOTE_HEADS if self.path is None else _YOUR_HEADS
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,10 +155,13 @@ class GitWorkspace:
         path: str,
         walls: Callable[[CopyWall], Executor],
         processes: WallProcesses,
+        fetch: Callable[[str], Awaitable[str | Failure]],
     ) -> None:
         """Keep copies under `root`, running `git` and `uv` with `path` as PATH.
 
-        `processes` ends what a command left behind a copy's wall.
+        `processes` ends what a command left behind a copy's wall. `fetch`
+        brings the branches of a repository that is only on GitHub into its
+        stage, by its name, or by one joined name those of several.
         """
         self._root = Path(root)
         self._repos = repos
@@ -151,6 +171,7 @@ class GitWorkspace:
         self._git = StageGit(git, str(self._root / "home-git"), path, _SOURCE)
         self._walls = walls
         self._processes = processes
+        self._fetch = fetch
         self._executors: dict[str, Executor] = {}
 
     async def create(
@@ -364,8 +385,7 @@ class GitWorkspace:
         repo = self._repos.get(request.repo)
         if repo is None:
             return _invalid(f"No repository is named {request.repo}.")
-        async with held(self._stage_lock(repo.name)):
-            refreshed = await self._refresh(repo)
+        refreshed = await self._refresh(repo)
         if isinstance(refreshed, Failure):
             return refreshed
         if request.mode == "review":
@@ -466,7 +486,16 @@ class GitWorkspace:
         return base, head
 
     async def _refresh(self, repo: GitRepo) -> None | Failure:
-        stage = self._stage(repo.name)
+        """Bring the repository's branches, as they are now, into its stage."""
+        if repo.path is None:
+            # The fetch takes the stage's lock itself.
+            fetched = await self._fetch(repo.name)
+            return fetched if isinstance(fetched, Failure) else None
+        async with held(self._stage_lock(repo.name)):
+            return await self._refresh_from_folder(repo.name, repo.path)
+
+    async def _refresh_from_folder(self, name: str, path: str) -> None | Failure:
+        stage = self._stage(name)
         if not os.path.isdir(stage):
             started = await make_stage(self._git, stage)
             if started is not None:
@@ -477,7 +506,7 @@ class GitWorkspace:
             "-q",
             "--no-tags",
             "--prune",
-            repo.path,
+            path,
             "+refs/heads/*:refs/source/heads/*",
             "+refs/remotes/*:refs/source/remotes/*",
         )
@@ -486,13 +515,14 @@ class GitWorkspace:
     async def _resolve_base(self, repo: GitRepo, base: str | None) -> str | Failure:
         stage = self._stage(repo.name)
         if base is None or _HEX40.fullmatch(base) is None:
-            return await self._branch_tip(
-                repo, repo.default_branch if base is None else base
-            )
+            branch = repo.default_branch if base is None else base
+            if branch is None:
+                return await self._commit_of(repo, REMOTE_DEFAULT, "its default branch")
+            return await self._branch_tip(repo, branch)
         # A commit must be one of your branches', never a snapshot of a copy.
         holders = await self._git.run(
             stage,
-            ["for-each-ref", "--count=1", "--contains", base, "refs/source/heads/"],
+            ["for-each-ref", "--count=1", "--contains", base, repo.heads],
         )
         if isinstance(holders, Failure):
             return holders
@@ -507,18 +537,22 @@ class GitWorkspace:
         always the tip of one of your branches and always a commit.
         """
         stage = self._stage(repo.name)
-        not_a_branch = _invalid(f"The base {branch} is not a branch of {repo.name}.")
         valid = await self._git.run(stage, ["check-ref-format", "--branch", branch])
         if isinstance(valid, Failure):
             return valid
         if valid.code != 0 or valid.out.decode().strip() != branch:
-            return not_a_branch
-        ref = f"refs/source/heads/{branch}^{{commit}}"
-        named = await self._git.run(stage, ["rev-parse", "-q", "--verify", ref])
+            return _not_a_branch(repo, branch)
+        return await self._commit_of(repo, f"{repo.heads}{branch}", branch)
+
+    async def _commit_of(self, repo: GitRepo, ref: str, branch: str) -> str | Failure:
+        # `branch` is what the branch at `ref` is called when it is not there.
+        stage = self._stage(repo.name)
+        commit = f"{ref}^{{commit}}"
+        named = await self._git.run(stage, ["rev-parse", "-q", "--verify", commit])
         if isinstance(named, Failure):
             return named
         if named.code != 0:
-            return not_a_branch
+            return _not_a_branch(repo, branch)
         return named.out.decode().strip()
 
     async def _frozen(
@@ -648,7 +682,7 @@ class GitWorkspace:
         lock in the copy, behind its wall.
         """
         _, scratch = self._folders(workspace_id)
-        cache = str(self._root / "cache" / repo.name)
+        cache = str(self._root / "cache" / folder_name(repo.name))
         into = os.path.join(scratch, "uv-cache")
         # Its own lock, so no fill changes the cache while it is copied and
         # two creates never fill it at once, while saves and discards of the
@@ -719,7 +753,7 @@ class GitWorkspace:
         self, repo: GitRepo, base: str, cache: str, stamp: str
     ) -> Failure | None:
         """Fill the cache from an export of the base, outside every wall."""
-        place = str(self._root / "checks" / f"fill-{repo.name}")
+        place = str(self._root / "checks" / f"fill-{folder_name(repo.name)}")
         if not remove_tree(place):
             return _unavailable(f"The folder {place} could not be removed.")
         tree = os.path.join(place, "tree")
@@ -1435,6 +1469,10 @@ def _unknown(workspace_id: str) -> Failure:
 
 def _conflict(message: str) -> Failure:
     return Failure(kind="conflict", effect="none", message=message, source=_SOURCE)
+
+
+def _not_a_branch(repo: GitRepo, branch: str) -> Failure:
+    return _invalid(f"The base {branch} is not a branch of {repo.name}.")
 
 
 def _invalid(message: str) -> Failure:

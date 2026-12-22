@@ -1,23 +1,28 @@
 """Your connectors built again while the process runs, for the runs that start then."""
 
 import asyncio
+import hashlib
+import re
 from pathlib import Path
 
 import httpx
 import pytest
 
 from lamplighter.adapters import FakeSecrets, SystemClock
+from lamplighter.adapters.broker.item import StaticItem, encoded, item_name
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.mcp.server_link import ServerLink
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.connector_approval import copy_path
+from lamplighter.app.connector_file import mapping_path
 from lamplighter.app.current_compensator import CurrentCompensator
 from lamplighter.app.main import ProcessConnectors
-from lamplighter.ports import Compensated, Compensator, Failure, JsonObject
+from lamplighter.ports import Compensated, Compensator, Failure, JsonObject, Secret
 from tests.stub_tools import StubTools
 from tests.test_chat_connectors import with_folders
 from tests.test_connector_approval import copy_text
+from tests.test_connector_file import HTTP_FILE, URL
 from tests.tooling_kit import tooling_for
 
 HELD_BACK = (
@@ -158,3 +163,52 @@ def test_the_current_compensator_asks_the_one_of_now_or_sends_nothing() -> None:
         is_error=False, text="Made-up answer."
     )
     assert answering.recipes == [recipe]
+
+
+# Your GitHub connection as the Connections page leaves it: the notes server's
+# file under GitHub's name, signed in with a token you typed.
+GITHUB_FILE = re.sub(
+    r'\[server\.sign_in\].*?\n\n', '[server.sign_in]\nkind = "static"\n\n', HTTP_FILE,
+    count=1, flags=re.DOTALL,
+).replace('name = "notes"', 'name = "github"')  # fmt: skip
+
+
+def with_github(tmp_path: Path) -> Config:
+    config = with_folders(tmp_path, None)
+    path = mapping_path(config.context.own_dir, "github")
+    path.write_text(GITHUB_FILE)
+    copy = copy_path(config.store.dir, "github")
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256(GITHUB_FILE.encode()).hexdigest()
+    copy.write_bytes(
+        copy_text(server="github", file_text=GITHUB_FILE, file_sha256=digest)
+    )
+    return config
+
+
+def test_the_github_token_is_the_one_its_connection_signs_in_with(
+    tmp_path: Path,
+) -> None:
+    token = Secret("github", "made-up-token")
+    typed = StaticItem({"url": URL}, token, None, "2026-12-01T09:00:00Z")
+    item = encoded("github", typed)
+    assert isinstance(item, Secret)
+    heard: list[str] = []
+    connectors = ProcessConnectors(
+        FakeSecrets({item_name("github"): item.reveal()}),
+        lambda secret: heard.append(secret.reveal()),
+    )
+    # Asked before any tools were built, as when a list is the first thing.
+    given = asyncio.run(connectors.github_token(with_github(tmp_path)))
+    assert isinstance(given, Secret) and given.reveal() == "made-up-token"
+    # The scrub knew it before anyone could send it.
+    assert "made-up-token" in heard
+
+
+def test_with_no_github_connection_there_is_no_token(tmp_path: Path) -> None:
+    connectors = ProcessConnectors(FakeSecrets({}), lambda secret: None)
+    # Another connector is there, which gives nothing of GitHub's.
+    config = with_folders(tmp_path, copy_text())
+    token = asyncio.run(connectors.github_token(config))
+    assert isinstance(token, Failure) and token.kind == "needs_user"
+    assert token.message == "Connect GitHub on the Connections page first."

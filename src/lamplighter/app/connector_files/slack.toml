@@ -1,0 +1,76 @@
+# Slack, through Slack's hosted MCP server. The app's Connect puts this file
+# in your connectors folder. Slack lets only an app made in your own
+# workspace, or one in its Marketplace, reach this server, so you make one
+# first, on a page that opens filled in from this file, and give its
+# client id.
+v = 1
+
+[server]
+transport = "http"
+url = "https://mcp.slack.com/mcp"
+
+[server.sign_in]
+kind = "oauth"
+issuer = "https://mcp.slack.com"
+authorization_endpoint = "https://slack.com/oauth/v2_user/authorize"
+token_endpoint = "https://slack.com/api/oauth.v2.user.access"
+resource = "https://mcp.slack.com/mcp"
+scopes = [
+  "search:read.public",
+  "search:read.private",
+  "search:read.mpim",
+  "search:read.im",
+  "channels:history",
+  "groups:history",
+  "mpim:history",
+  "im:history",
+  "chat:write",
+]
+client = "typed"
+# Slack takes a `localhost` address with no HTTPS only from an app with
+# PKCE on, and only the exact address in the app's settings.
+redirect_host = "localhost"
+redirect_port = 53118
+
+[[set]]
+name = "slack"
+about = "Search and read Slack, save drafts, and send messages you say yes to."
+
+[[tool]]
+name = "search"
+server_tool = "slack_search_public_and_private"
+class = "read"
+seen_by_others = false
+
+[[tool]]
+name = "read_channel"
+server_tool = "slack_read_channel"
+class = "read"
+seen_by_others = false
+
+[[tool]]
+name = "read_thread"
+server_tool = "slack_read_thread"
+class = "read"
+seen_by_others = false
+
+[[tool]]
+name = "search_channels"
+server_tool = "slack_search_channels"
+class = "read"
+seen_by_others = false
+
+# The server has no tool that deletes or edits a message or a draft, so no
+# Slack write is undone.
+[[tool]]
+name = "save_draft"
+server_tool = "slack_send_message_draft"
+class = "irreversible"
+seen_by_others = false
+target = ["channel_id"]
+
+[[tool]]
+name = "send_message"
+server_tool = "slack_send_message"
+class = "external_message"
+target = ["channel_id"]

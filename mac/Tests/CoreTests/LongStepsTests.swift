@@ -41,8 +41,12 @@ private let commandPath = "/Users/made-up/Lamplighter/bin/lamplighter"
     }
 
     /// Starts the step, or records an issue and gives nil.
-    func start(_ step: Step, _ arguments: [StepArgument] = []) async -> LongStep? {
-        guard case .running(let running) = await runner.start(step, arguments, from: .main)
+    func start(
+        _ step: Step, _ arguments: [StepArgument] = [], secret: SecretHolder? = nil
+    ) async -> LongStep? {
+        guard
+            case .running(let running) = await runner.start(
+                step, arguments, secret: secret, from: .main)
         else {
             Issue.record("\(step) did not start")
             return nil
@@ -239,4 +243,52 @@ private actor LimitsKept: CommandRunner {
         await outcome
             == .failed(
                 StepFailure(reason: StepReason.tookTooLong, message: nil, ending: .tookTooLong)))
+}
+
+private let account: [StepArgument] = [.name("made-up-mail", from: ["made-up-mail"])]
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func whatIsTypedForASignInGoesToStandardInputOnlyAndTheHolderIsCleared() async {
+    let rig = LongRig(.exits(code: 0, output: Array("{\"ok\": true}\n".utf8), errorBytes: 0))
+    let typed = Array("made-up-client\nmade-up-marker\n".utf8)
+    let holder = SecretHolder(typed)
+    guard let step = await rig.start(.connectorSignIn, account, secret: holder) else { return }
+    #expect(holder.isEmpty)
+    #expect(await step.untilEnded() == .done([:]))
+    let start = await rig.commands.starts.first
+    #expect(start?.input == typed)
+    #expect(start?.command.arguments == ["connectors", "sign-in", "made-up-mail", "--json"])
+    #expect(!"\(rig.log.events)".contains("marker"))
+}
+
+// The made-up program ends only when its input closes, so each of these two
+// would wait for ever if the runner left the input open.
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aSignInsInputEndsAfterWhatWasTyped() async {
+    let rig = LongRig(.echoes)
+    let holder = SecretHolder(Array("{\"ok\": true}\n".utf8))
+    guard let step = await rig.start(.connectorSignIn, account, secret: holder) else { return }
+    #expect(await step.untilEnded() == .done([:]))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aSignInWithNothingTypedIsStartedWithItsInputEnded() async {
+    let rig = LongRig(.echoes)
+    guard let step = await rig.start(.connectorSignIn, account) else { return }
+    #expect(await step.next() == .ended(.exited(code: 0)))
+    #expect(await rig.commands.starts.first?.input == [])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aLongStepThatReadsNoSecretRefusesOneAndTheHolderIsCleared() async {
+    let rig = LongRig(.hangs)
+    let holder = SecretHolder(Array("made up".utf8))
+    let start = await rig.runner.start(.modelDownload, fetch, secret: holder, from: .main)
+    guard case .notRun(.secretDoesNotFit) = start else {
+        Issue.record("A download given a secret started")
+        return
+    }
+    #expect(holder.isEmpty)
+    #expect(await rig.commands.starts.isEmpty)
 }

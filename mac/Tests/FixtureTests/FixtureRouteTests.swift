@@ -32,8 +32,6 @@ private func route(_ json: String) throws -> Route {
     #expect(try route(#""jobForm""#) == .jobForm(draft: nil))
     #expect(
         try route(#"{"jobForm": {"draft": "made-up-draft"}}"#) == .jobForm(draft: "made-up-draft"))
-    #expect(try route(#""repoForm""#) == .repoForm(name: nil))
-    #expect(try route(#"{"repoForm": {"name": "site-tools"}}"#) == .repoForm(name: "site-tools"))
     #expect(try route(#""recordCompare""#) == .recordCompare(first: nil, second: nil))
     #expect(
         try route(#"{"recordCompare": {"first": "made-up-first", "second": "made-up-second"}}"#)

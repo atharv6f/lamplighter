@@ -17,7 +17,6 @@ extension SkillListReturns: MarkedAnswer {}
 extension ImprovementGetReturns: MarkedAnswer {}
 extension ConnectorListReturns: MarkedAnswer {}
 extension SiteListReturns: MarkedAnswer {}
-extension RepoListReturns: MarkedAnswer {}
 extension CopyListReturns: MarkedAnswer {}
 extension ModelListReturns: MarkedAnswer {}
 extension ModelDownloadsReturns: MarkedAnswer {}

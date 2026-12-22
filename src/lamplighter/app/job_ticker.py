@@ -15,7 +15,6 @@ from pathlib import Path
 from lamplighter.adapters.drive import replace_flushed
 from lamplighter.app.chat import Connectors, Tooling, run_spec
 from lamplighter.app.check_hashes import check_hashes, file_bytes
-from lamplighter.app.code_settings import CodeSettings
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.jobs_file_lock import JOBS_FILE, LAST_GOOD_FILE
@@ -26,7 +25,6 @@ from lamplighter.core import (
     NO_CONFIG_REASON,
     NO_CONFIG_WHY,
     NO_JOBS,
-    Held,
     JobsReading,
     ReadOutcome,
     Repair,
@@ -112,8 +110,6 @@ class JobParts:
     gives the connectors the service's chats hold now, none until its
     tools are built. `workspaces()` lists every copy, discarded ones too,
     none while coding is off, for the copy a coding job asks for.
-    `limits()` gives the limits a job's own budgets may not pass, and the
-    repositories a job may code in, as the settings are now.
     """
 
     folder: Path
@@ -122,7 +118,7 @@ class JobParts:
     outbox: Outbox
     log: EventLog
     clock: Clock
-    limits: Callable[[], JobLimits]
+    limits: JobLimits
     local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | None | Failure]]
     tell: Telling
     wake: Callable[[], None]
@@ -141,10 +137,8 @@ class JobTicker:
     - `begin` reads the file once at start, falling back to its last good
       copy when it fails, before the first `tick`.
     - Each failing version of the file is told once, in the log and as a
-      notice, and leaves the jobs in force as they were. Once the limits
-      it was checked against change, as when you save the repository it
-      names, it is read again, and told again if it still fails. Once a
-      version loads again, that is told once too.
+      notice, and leaves the jobs in force as they were. Once a version
+      loads again, that is told once too.
     - A `Failure` from a store is returned, and nothing after it in the
       tick is done.
     """
@@ -153,8 +147,6 @@ class JobTicker:
         """Start with no jobs in force, until `begin`."""
         self._parts = parts
         self.reading: JobsReading = NO_JOBS
-        # The limits the file was last checked against.
-        self._checked_on: JobLimits | None = None
         # Whether the file's own bytes were in force after the last read. The
         # end of a failing stretch is told when they come back into force.
         self._file_in_force = False
@@ -164,8 +156,7 @@ class JobTicker:
     async def begin(self) -> Failure | None:
         """Read the jobs in force at start: the file, or else its last good copy."""
         folder = self._parts.folder
-        limits = self._parts.limits()
-        self._checked_on = limits
+        limits = self._parts.limits
         data = self._read(folder / JOBS_FILE)
         last_good = self._read(folder / LAST_GOOD_FILE)
         outcome = start_outcome(data, last_good, limits)
@@ -176,13 +167,7 @@ class JobTicker:
         parts = self._parts
         data = self._read(parts.folder / JOBS_FILE)
         if not isinstance(data, OSError):
-            limits = parts.limits()
-            reading = self.reading
-            if limits != self._checked_on:
-                # A version that failed on the limits of before may pass now.
-                reading = dataclasses.replace(reading, failing_hash=None)
-            self._checked_on = limits
-            outcome = next_reading(reading, data, limits)
+            outcome = next_reading(self.reading, data, parts.limits)
             failed = await self._took(outcome, from_file=True)
             if failed is not None:
                 return failed
@@ -275,7 +260,7 @@ class JobTicker:
         reading = self.reading
         data = file_bytes(folder / JOBS_FILE)
         if not isinstance(data, OSError):
-            reading = next_reading(reading, data, self._parts.limits()).reading
+            reading = next_reading(reading, data, self._parts.limits).reading
         hashes = check_hashes(folder, reading.in_force, file_bytes)
         return rehearsal_row(key, reading.in_force, hashes)
 
@@ -399,7 +384,7 @@ class JobTicker:
         broker = connectors.broker
         if broker is None:
             return None
-        limits = self._parts.limits()
+        limits = self._parts.limits
         coding = None if job.code is None else limits.coding
         bound = limits.max_seconds if coding is None else coding.max_seconds
         seconds = min(job.max_seconds, bound)
@@ -539,15 +524,6 @@ def run_limits(config: Config) -> JobLimits:
             repos, code.max_steps, code.max_seconds, code.max_micro_dollars
         )
     return JobLimits(run.max_steps, run.max_seconds, run.max_micro_dollars, coding)
-
-
-def limits_now(config: Config, held: Held[CodeSettings] | None) -> JobLimits:
-    """Give `run_limits` with the `[code]` held now, where coding sessions read it.
-
-    `held` is None when coding is off, and then `config`'s `[code]` is used.
-    """
-    code = config.code if held is None else held.get()
-    return run_limits(dataclasses.replace(config, code=code))
 
 
 def job_settings(config: Config, row: OccurrenceRow) -> Config:

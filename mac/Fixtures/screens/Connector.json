@@ -2,7 +2,7 @@
   "screen": "Connector",
   "route": {
     "connector": {
-      "server": "Gmail"
+      "server": "gmail"
     }
   },
   "now": "2026-12-09T14:15:04Z",
@@ -21,8 +21,7 @@
       "models",
       "connectors",
       "sites",
-      "coding",
-      "repos"
+      "coding"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -333,7 +332,7 @@
   },
   "app": {
     "width": 1440,
-    "height": 900
+    "height": 1180
   },
   "reads": [
     {
@@ -342,43 +341,81 @@
         "result": {
           "connectors": [
             {
-              "server": "Gmail",
+              "server": "gmail",
               "state": "ready",
-              "tools": 3,
+              "tools": 8,
               "tools_hash": "hash-gmail-1",
-              "approved_at": "2026-11-02T10:00:00Z",
               "signed_in_since": "2026-11-02T09:40:00Z",
-              "sign_in_ends": "2026-12-14T09:40:00Z"
+              "approved_at": "2026-11-02T10:00:00Z"
+            }
+          ],
+          "offered": [
+            {
+              "server": "gmail",
+              "title": "Gmail",
+              "added": true,
+              "needs": "nothing",
+              "steps": [
+                {
+                  "title": "Sign in",
+                  "say": "Use the Google account you created the key with, and tick every box."
+                }
+              ]
             },
             {
-              "server": "Calendar",
-              "state": "ready",
-              "tools": 2,
-              "tools_hash": "hash-calendar-1",
-              "approved_at": "2026-11-02T10:05:00Z",
-              "signed_in_since": "2026-11-02T09:45:00Z"
+              "server": "calendar",
+              "title": "Google Calendar",
+              "added": false,
+              "needs": "nothing",
+              "steps": [
+                {
+                  "title": "Sign in",
+                  "say": "Use the Google account you created the key with, and tick every box."
+                }
+              ]
             },
             {
-              "server": "Notion",
-              "state": "held_back",
-              "tools": 4,
-              "tools_hash": "hash-notion-1",
-              "approved_at": "2026-11-12T10:00:00Z",
-              "signed_in_since": "2026-11-12T09:50:00Z"
+              "server": "notion",
+              "title": "Notion",
+              "added": false,
+              "needs": "nothing",
+              "steps": [
+                {
+                  "title": "Sign in",
+                  "say": "You can't connect a workspace where you're a guest."
+                }
+              ]
             },
             {
-              "server": "Slack",
-              "state": "ready",
-              "tools": 3,
-              "tools_hash": "hash-slack-1",
-              "approved_at": "2026-11-20T16:00:00Z",
-              "signed_in_since": "2026-11-20T15:55:00Z"
+              "server": "slack",
+              "title": "Slack",
+              "added": false,
+              "needs": "nothing",
+              "steps": [
+                {
+                  "title": "Sign in"
+                }
+              ]
             },
             {
-              "server": "GitHub",
-              "state": "sign_in_needed",
-              "tools": 0,
-              "tools_hash": "hash-github-1"
+              "server": "github",
+              "title": "GitHub",
+              "added": false,
+              "needs": "token",
+              "steps": [
+                {
+                  "title": "Create a token at GitHub",
+                  "say": "The form is filled in. Pick your repositories, then click Generate token.",
+                  "page": "https://github.com/settings/personal-access-tokens/new?name=Lamplighter&description=Lets%20Lamplighter%20read%20and%20change%20the%20repositories%20you%20pick.&expires_in=90&contents=write&pull_requests=write&issues=read&metadata=read"
+                },
+                {
+                  "title": "Paste the token here",
+                  "say": "GitHub shows it only once."
+                },
+                {
+                  "title": "Connect"
+                }
+              ]
             }
           ],
           "rev": "connectors-1",
@@ -387,210 +424,185 @@
       }
     },
     {
-      "method": "site.list",
-      "answer": {
-        "result": {
-          "sites": [
-            {
-              "host": "github.com",
-              "signed_in": true,
-              "signed_in_since": "2026-11-25T10:00:00Z"
-            },
-            {
-              "host": "larkspur.example.org",
-              "signed_in": false
-            }
-          ],
-          "rev": "sites-1",
-          "at_pos": 3
-        }
-      }
-    },
-    {
-      "method": "repo.list",
-      "answer": {
-        "result": {
-          "repos": [
-            {
-              "name": "site-tools",
-              "path": "~/code/site-tools",
-              "default_branch": "main",
-              "remote": "https://github.com/example/site-tools.git",
-              "github": "example/site-tools",
-              "test_command": [
-                "uv",
-                "run",
-                "--frozen",
-                "pytest",
-                "-q"
-              ],
-              "test_seconds": 900
-            },
-            {
-              "name": "notes-scripts",
-              "path": "~/code/notes-scripts",
-              "default_branch": "main",
-              "test_command": [],
-              "test_seconds": 900
-            }
-          ],
-          "rev": "repos-1",
-          "at_pos": 3
-        }
-      }
-    },
-    {
-      "method": "copy.list",
-      "answer": {
-        "result": {
-          "copies": [
-            {
-              "id": "site-tools-date-fix",
-              "repo": "site-tools",
-              "state": "ready",
-              "for_review": false,
-              "base": "9a41c07",
-              "tip": "4f1c2ab",
-              "created_at": "2026-12-09T13:02:00Z",
-              "read_outside": false,
-              "private": false,
-              "sessions": [
-                "ses_made_up_3"
-              ],
-              "held_by": "ses_made_up_3"
-            },
-            {
-              "id": "site-tools-review-42",
-              "repo": "site-tools",
-              "state": "ready",
-              "for_review": true,
-              "base": "9a41c07",
-              "tip": "4f1c2ab",
-              "created_at": "2026-12-09T10:40:00Z",
-              "read_outside": false,
-              "private": false,
-              "sessions": [
-                "ses_made_up_7"
-              ]
-            },
-            {
-              "id": "notes-scripts-tidy",
-              "repo": "notes-scripts",
-              "state": "ready",
-              "for_review": false,
-              "base": "9a41c07",
-              "tip": "4f1c2ab",
-              "created_at": "2026-12-03T16:20:00Z",
-              "read_outside": true,
-              "private": false,
-              "sessions": [
-                "ses_made_up_6"
-              ]
-            }
-          ],
-          "holders_known": true,
-          "rev": "copies-1",
-          "at_pos": 3
-        }
-      }
-    },
-    {
       "method": "connector.get",
       "params": {
-        "server": "Gmail"
+        "server": "gmail"
       },
       "answer": {
         "result": {
           "connector": {
-            "server": "Gmail",
+            "server": "gmail",
             "state": "ready",
-            "tools": 3,
+            "tools": 8,
             "tools_hash": "hash-gmail-1",
-            "approved_at": "2026-11-02T10:00:00Z",
             "signed_in_since": "2026-11-02T09:40:00Z",
-            "sign_in_ends": "2026-12-14T09:40:00Z"
+            "approved_at": "2026-11-02T10:00:00Z"
           },
           "tools": [
             {
-              "name": "search_mail",
-              "server_tool": "search_mail",
+              "name": "gmail__search_threads",
+              "server_tool": "search_threads",
               "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
               "on": true,
               "change": "same",
-              "description": {
-                "source": "outside",
-                "text": "Searches the mailbox and reads messages.",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__search_threads: a read, not seen by others; nothing puts it back.",
                 "cut": false,
                 "unseen": []
               },
-              "allows": {
-                "source": "harness",
-                "text": "Mail is outside text. Google may ask you to confirm some reads.",
+              "description": {
+                "source": "outside",
+                "text": "Searches mail and lists the matching threads.",
                 "cut": false,
                 "unseen": []
               }
             },
             {
-              "name": "write_draft",
-              "server_tool": "write_draft",
-              "action_class": "reversible_write",
+              "name": "gmail__get_thread",
+              "server_tool": "get_thread",
+              "action_class": "read",
               "seen_by_others": false,
               "can_undo": false,
               "on": true,
               "change": "same",
-              "description": {
-                "source": "outside",
-                "text": "Writes a draft reply.",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__get_thread: a read, not seen by others; nothing puts it back.",
                 "cut": false,
                 "unseen": []
               },
-              "allows": {
-                "source": "harness",
-                "text": "Nobody else sees a draft. You send it yourself, from Gmail.",
+              "description": {
+                "source": "outside",
+                "text": "Gets one thread with its messages.",
                 "cut": false,
                 "unseen": []
               }
             },
             {
-              "name": "star_message",
-              "server_tool": "star_message",
-              "action_class": "reversible_write",
+              "name": "gmail__get_message",
+              "server_tool": "get_message",
+              "action_class": "read",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__get_message: a read, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Gets one message.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "gmail__list_labels",
+              "server_tool": "list_labels",
+              "action_class": "read",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__list_labels: a read, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Lists the labels of the mailbox.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "gmail__list_drafts",
+              "server_tool": "list_drafts",
+              "action_class": "read",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__list_drafts: a read, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Lists the drafts.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "gmail__get_draft",
+              "server_tool": "get_draft",
+              "action_class": "read",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__get_draft: a read, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Gets one draft.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "gmail__create_draft",
+              "server_tool": "create_draft",
+              "action_class": "irreversible",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__create_draft: a change that cannot be undone, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Creates a draft.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "gmail__star",
+              "server_tool": "label_message",
+              "action_class": "compensable",
               "seen_by_others": false,
               "can_undo": true,
-              "on": true,
-              "change": "same",
-              "description": {
-                "source": "outside",
-                "text": "Stars or unstars a message.",
-                "cut": false,
-                "unseen": []
-              },
-              "allows": {
-                "source": "harness",
-                "text": "Can be undone.",
-                "cut": false,
-                "unseen": []
-              }
-            },
-            {
-              "name": "send_mail",
-              "server_tool": "send_mail",
-              "action_class": "external_message",
-              "seen_by_others": true,
-              "can_undo": false,
               "on": false,
-              "change": "gone",
-              "description": {
-                "source": "outside",
-                "text": "Sends a message.",
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__star: a change that can be made up for, not seen by others; your file gives a way to put it back.",
                 "cut": false,
                 "unseen": []
               },
-              "allows": {
-                "source": "harness",
-                "text": "Lamplighter has no tool that sends mail.",
+              "description": {
+                "source": "outside",
+                "text": "Adds labels to a message.",
                 "cut": false,
                 "unseen": []
               }

@@ -1,33 +1,38 @@
 """The repository remote that runs the stage's git against your GitHub remotes."""
 
-import asyncio
 import os
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 
 from lamplighter.adapters.file_lock import held
-from lamplighter.adapters.stage import make_root, make_stage, stage_lock, stage_path
+from lamplighter.adapters.git_remote.joined import JoinedStages
+from lamplighter.adapters.stage import (
+    REMOTE_DEFAULT,
+    REMOTE_HEADS,
+    make_root,
+    make_stage,
+    stage_lock,
+    stage_path,
+)
 from lamplighter.adapters.stage_git import ProcessEnd, StageGit
 from lamplighter.ports import (
     Failure,
     NotOnRemote,
+    PartSave,
     PullHeads,
     Secret,
-    SecretStore,
     author_parts,
+    repos_in,
 )
 
 _SOURCE = "GitRemote"
-# The Keychain item of the token: `lamplighter/github_git`.
-GIT_TOKEN_NAME = "github_git"
 _HELPER = str(Path(__file__).with_name("credential_helper.py"))
 # Far past any GitHub token, and within any pipe's buffer, so the write
 # into the pipe never waits on a reader.
 _MOST_TOKEN_BYTES = 4096
 _COMMIT = re.compile(r"[0-9a-f]{40}")
-_CACHE = "refs/lamplighter/heads/"
 # What git says when the sign-in is missing or refused. GitHub answers a
 # private repository it will not show you as one that is not there.
 _SIGN_IN = (
@@ -55,12 +60,11 @@ class GitRemote:
 
     Satisfies RepoRemote.
 
-    `remotes` gives each repository's `https` URL. The token is read
-    from the `SecretStore` at each call that may use it, and
-    `on_new_secret` hears of it first, so the scan finds it in any log.
-    A fetch goes on without it, as a public repository needs none, and
-    when the remote then refuses, the failure says why the token could
-    not be read. `python` runs the credential helper.
+    `remotes` gives each repository's `https` URL. `token` gives the token
+    of your GitHub account and is asked at each call that may use it. A
+    fetch goes on without one, as a public repository needs none, and when
+    the remote then refuses, the failure says why there is no token.
+    `python` runs the credential helper.
     """
 
     def __init__(
@@ -70,16 +74,15 @@ class GitRemote:
         git: str,
         path: str,
         python: str,
-        secrets: SecretStore,
-        on_new_secret: Callable[[Secret], None],
+        token: Callable[[], Awaitable[Secret | Failure]],
     ) -> None:
         """Use the stages under the copies' folder `root`, running `git` with `path`."""
         self._root = root
         self._remotes = remotes
         self._git = StageGit(git, os.path.join(root, "home-git"), path, _SOURCE)
+        self._joined = JoinedStages(root, self._git)
         self._python = python
-        self._secrets = secrets
-        self._on_new_secret = on_new_secret
+        self._token_now = token
 
     async def fetch_pull(
         self, repo: str, number: int, base_branch: str, workspace_id: str
@@ -134,16 +137,48 @@ class GitRemote:
         make_root(self._root)
         async with held(stage_lock(self._root, repo)):
             fetched = await self._fetch(
-                stage, url, ["--prune", f"+refs/heads/*:{_CACHE}*"], token
+                stage,
+                url,
+                [
+                    "--prune",
+                    f"+refs/heads/*:{REMOTE_HEADS}*",
+                    f"+HEAD:{REMOTE_DEFAULT}",
+                ],
+                token,
             )
             if isinstance(fetched, Failure):
                 return fetched
             listed = await self._read(
-                stage, ["for-each-ref", "--format=%(objectname) %(refname)", _CACHE]
+                stage,
+                ["for-each-ref", "--format=%(objectname) %(refname)", REMOTE_HEADS],
             )
         if isinstance(listed, Failure):
             return listed
-        return _tips(listed.out, _CACHE)
+        return _tips(listed.out, REMOTE_HEADS)
+
+    async def fetch_for_copy(self, name: str) -> str | Failure:
+        """Fetch what a new copy starts from, and give its commit."""
+        repos = repos_in(name)
+        for repo in repos:
+            fetched = await self.fetch_branches(repo)
+            if isinstance(fetched, Failure):
+                return fetched
+        if len(repos) > 1:
+            return await self._joined.join(name)
+        stage = stage_path(self._root, name)
+        commit = await self._read(stage, ["rev-parse", "--verify", REMOTE_DEFAULT])
+        return commit if isinstance(commit, Failure) else commit.out.decode().strip()
+
+    async def part_save(
+        self, name: str, repo: str, base: str, snapshot: str
+    ) -> PartSave | None | Failure:
+        """Give what `snapshot`, of a copy made at `base`, holds of `repo`."""
+        if repo not in repos_in(name):
+            return _invalid(f"{repo} is not one of {name}.")
+        for commit in (base, snapshot):
+            if not await self._holds_commit(stage_path(self._root, name), commit):
+                return _invalid(f"The stage of {name} has no commit {commit!r}.")
+        return await self._joined.part_save(name, repo, base, snapshot)
 
     async def branches(self, repo: str) -> Mapping[str, str] | Failure:
         """Give the remote's branch tips, by name, writing nothing."""
@@ -169,7 +204,7 @@ class GitRemote:
             return _invalid(f"The stage of {repo} has no commit {base!r}.")
         # One `--not`, so every branch of the cache is a tip to leave out;
         # `--glob` names refs, where a bare pattern would name paths.
-        beyond = [base, "--not", f"--glob={_CACHE}*"]
+        beyond = [base, "--not", f"--glob={REMOTE_HEADS}*"]
         async with held(stage_lock(self._root, repo)):
             counted = await self._read(stage, ["rev-list", "--count", *beyond])
             if isinstance(counted, Failure):
@@ -353,16 +388,15 @@ class GitRemote:
         return None
 
     async def _token(self) -> Secret | Failure:
-        """Give the token, or the store's failure, which says why there is none."""
-        found = await asyncio.to_thread(self._secrets.get, GIT_TOKEN_NAME)
+        """Give the token, or the failure that says why there is none."""
+        found = await self._token_now()
         if isinstance(found, Failure):
             return found
-        self._on_new_secret(found)
         if len(found.reveal().encode()) > _MOST_TOKEN_BYTES:
             return Failure(
                 kind="needs_user",
                 effect="none",
-                message=f"The item lamplighter/{GIT_TOKEN_NAME} is not a GitHub token.",
+                message="What GitHub is signed in with is not a GitHub token.",
                 source=_SOURCE,
             )
         return found
@@ -412,10 +446,7 @@ def _refused(command: str, token: Secret | Failure) -> Failure:
         return Failure(
             kind="needs_user",
             effect="none",
-            message=(
-                f"git {command} was refused by the remote, and the token "
-                f"lamplighter/{GIT_TOKEN_NAME} could not be read: {token.message}"
-            ),
+            message=f"GitHub refused the git {command}. {token.message}",
             source=_SOURCE,
             cause=token,
         )
@@ -423,8 +454,8 @@ def _refused(command: str, token: Secret | Failure) -> Failure:
         kind="needs_user",
         effect="none",
         message=(
-            f"git {command} was refused by the remote: give "
-            f"lamplighter/{GIT_TOKEN_NAME} a GitHub token that can reach it."
+            f"GitHub refused the git {command}: its token can't reach this"
+            " repository. Pick the repository for the token on GitHub."
         ),
         source=_SOURCE,
     )
@@ -455,7 +486,7 @@ def _no_token_to_push(url: str, token: Failure) -> Failure:
     return Failure(
         kind="needs_user",
         effect="none",
-        message=f"A push to {url} needs lamplighter/{GIT_TOKEN_NAME}: {token.message}",
+        message=f"A push to {url} needs GitHub to be connected. {token.message}",
         source=_SOURCE,
         cause=token,
     )

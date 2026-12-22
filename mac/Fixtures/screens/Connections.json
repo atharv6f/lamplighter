@@ -17,8 +17,7 @@
       "models",
       "connectors",
       "sites",
-      "coding",
-      "repos"
+      "coding"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -329,7 +328,7 @@
   },
   "app": {
     "width": 1440,
-    "height": 1020
+    "height": 1200
   },
   "reads": [
     {
@@ -338,43 +337,104 @@
         "result": {
           "connectors": [
             {
-              "server": "Gmail",
+              "server": "gmail",
               "state": "ready",
-              "tools": 3,
+              "tools": 8,
               "tools_hash": "hash-gmail-1",
-              "approved_at": "2026-11-02T10:00:00Z",
               "signed_in_since": "2026-11-02T09:40:00Z",
-              "sign_in_ends": "2026-12-14T09:40:00Z"
+              "approved_at": "2026-11-02T10:00:00Z"
             },
             {
-              "server": "Calendar",
+              "server": "calendar",
               "state": "ready",
-              "tools": 2,
+              "tools": 5,
               "tools_hash": "hash-calendar-1",
-              "approved_at": "2026-11-02T10:05:00Z",
-              "signed_in_since": "2026-11-02T09:45:00Z"
+              "signed_in_since": "2026-11-02T09:40:00Z",
+              "approved_at": "2026-11-02T10:00:00Z"
             },
             {
-              "server": "Notion",
-              "state": "held_back",
-              "tools": 4,
-              "tools_hash": "hash-notion-1",
-              "approved_at": "2026-11-12T10:00:00Z",
-              "signed_in_since": "2026-11-12T09:50:00Z"
-            },
-            {
-              "server": "Slack",
-              "state": "ready",
-              "tools": 3,
+              "server": "slack",
+              "state": "not_approved",
+              "tools": 6,
               "tools_hash": "hash-slack-1",
-              "approved_at": "2026-11-20T16:00:00Z",
-              "signed_in_since": "2026-11-20T15:55:00Z"
+              "signed_in_since": "2026-11-02T09:40:00Z"
             },
             {
-              "server": "GitHub",
-              "state": "sign_in_needed",
-              "tools": 0,
-              "tools_hash": "hash-github-1"
+              "server": "notion",
+              "state": "held_back",
+              "tools": 3,
+              "tools_hash": "hash-notion-1",
+              "signed_in_since": "2026-11-02T09:40:00Z",
+              "approved_at": "2026-11-12T10:00:00Z"
+            }
+          ],
+          "offered": [
+            {
+              "server": "gmail",
+              "title": "Gmail",
+              "added": true,
+              "needs": "nothing",
+              "steps": [
+                {
+                  "title": "Sign in",
+                  "say": "Use the Google account you created the key with, and tick every box."
+                }
+              ]
+            },
+            {
+              "server": "calendar",
+              "title": "Google Calendar",
+              "added": true,
+              "needs": "nothing",
+              "steps": [
+                {
+                  "title": "Sign in",
+                  "say": "Use the Google account you created the key with, and tick every box."
+                }
+              ]
+            },
+            {
+              "server": "notion",
+              "title": "Notion",
+              "added": true,
+              "needs": "nothing",
+              "steps": [
+                {
+                  "title": "Sign in",
+                  "say": "You can't connect a workspace where you're a guest."
+                }
+              ]
+            },
+            {
+              "server": "slack",
+              "title": "Slack",
+              "added": true,
+              "needs": "nothing",
+              "steps": [
+                {
+                  "title": "Sign in"
+                }
+              ]
+            },
+            {
+              "server": "github",
+              "title": "GitHub",
+              "added": false,
+              "needs": "token",
+              "steps": [
+                {
+                  "title": "Create a token at GitHub",
+                  "say": "The form is filled in. Pick your repositories, then click Generate token.",
+                  "page": "https://github.com/settings/personal-access-tokens/new?name=Lamplighter&description=Lets%20Lamplighter%20read%20and%20change%20the%20repositories%20you%20pick.&expires_in=90&contents=write&pull_requests=write&issues=read&metadata=read"
+                },
+                {
+                  "title": "Paste the token here",
+                  "say": "GitHub shows it only once."
+                },
+                {
+                  "title": "Connect"
+                }
+              ]
             }
           ],
           "rev": "connectors-1",
@@ -388,9 +448,8 @@
         "result": {
           "sites": [
             {
-              "host": "github.com",
-              "signed_in": true,
-              "signed_in_since": "2026-11-25T10:00:00Z"
+              "host": "library.example.org",
+              "signed_in": true
             },
             {
               "host": "larkspur.example.org",
@@ -398,94 +457,6 @@
             }
           ],
           "rev": "sites-1",
-          "at_pos": 3
-        }
-      }
-    },
-    {
-      "method": "repo.list",
-      "answer": {
-        "result": {
-          "repos": [
-            {
-              "name": "site-tools",
-              "path": "~/code/site-tools",
-              "default_branch": "main",
-              "remote": "https://github.com/example/site-tools.git",
-              "github": "example/site-tools",
-              "test_command": [
-                "uv",
-                "run",
-                "--frozen",
-                "pytest",
-                "-q"
-              ],
-              "test_seconds": 900
-            },
-            {
-              "name": "notes-scripts",
-              "path": "~/code/notes-scripts",
-              "default_branch": "main",
-              "test_command": [],
-              "test_seconds": 900
-            }
-          ],
-          "rev": "repos-1",
-          "at_pos": 3
-        }
-      }
-    },
-    {
-      "method": "copy.list",
-      "answer": {
-        "result": {
-          "copies": [
-            {
-              "id": "site-tools-date-fix",
-              "repo": "site-tools",
-              "state": "ready",
-              "for_review": false,
-              "base": "9a41c07",
-              "tip": "4f1c2ab",
-              "created_at": "2026-12-09T13:02:00Z",
-              "read_outside": false,
-              "private": false,
-              "sessions": [
-                "ses_made_up_3"
-              ],
-              "held_by": "ses_made_up_3"
-            },
-            {
-              "id": "site-tools-review-42",
-              "repo": "site-tools",
-              "state": "ready",
-              "for_review": true,
-              "base": "9a41c07",
-              "tip": "4f1c2ab",
-              "created_at": "2026-12-09T10:40:00Z",
-              "read_outside": false,
-              "private": false,
-              "sessions": [
-                "ses_made_up_7"
-              ]
-            },
-            {
-              "id": "notes-scripts-tidy",
-              "repo": "notes-scripts",
-              "state": "ready",
-              "for_review": false,
-              "base": "9a41c07",
-              "tip": "4f1c2ab",
-              "created_at": "2026-12-03T16:20:00Z",
-              "read_outside": true,
-              "private": false,
-              "sessions": [
-                "ses_made_up_6"
-              ]
-            }
-          ],
-          "holders_known": true,
-          "rev": "copies-1",
           "at_pos": 3
         }
       }

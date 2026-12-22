@@ -1061,7 +1061,7 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// Start a coding session on a repository, in a new copy, with its first message.
+    /// Start a coding session on one repository or several, in a new copy, with its first message.
     public static let codeStart =
         Call<CodeStartParams, CodeStartReturns>(
         row: CallRow(
@@ -1129,7 +1129,8 @@ public enum Calls {
             safeMode: "refused",
             reasons: ["changed_since_shown", "copy_held", "name_differs"]))
 
-    /// The repositories in the settings. With none, no session can code.
+    /// The repositories the owner's GitHub account lets Lamplighter reach, the one changed last
+    /// first. GitHub is asked at each read, so one picked for the sign-in since shows.
     public static let repoList =
         Call<RepoListParams, RepoListReturns>(
         row: CallRow(
@@ -1138,41 +1139,6 @@ public enum Calls {
             capability: "coding",
             confirm: nil,
             safeMode: nil,
-            reasons: []))
-
-    /// Read a folder the owner chose and say what a repository there would be: its default branch,
-    /// its remote and its name on GitHub. It changes nothing.
-    public static let repoLook =
-        Call<RepoLookParams, RepoLookReturns>(
-        row: CallRow(
-            name: "repo.look",
-            kind: CallKind.read,
-            capability: "repos",
-            confirm: nil,
-            safeMode: nil,
-            reasons: []))
-
-    /// Add a repository, or change one. The service writes the settings and takes the change up
-    /// with no restart.
-    public static let repoSave =
-        Call<RepoSaveParams, RepoSaveReturns>(
-        row: CallRow(
-            name: "repo.save",
-            kind: CallKind.act,
-            capability: "repos",
-            confirm: "service",
-            safeMode: "works",
-            reasons: ["confirmation_needed", "changed_since_shown", "bad_repo"]))
-
-    /// Take a repository out of the settings. Its copies stay until they are discarded.
-    public static let repoRemove =
-        Call<RepoRemoveParams, RepoRemoveReturns>(
-        row: CallRow(
-            name: "repo.remove",
-            kind: CallKind.act,
-            capability: "repos",
-            confirm: "press",
-            safeMode: "works",
             reasons: []))
 
     /// The connector servers and whether each can be used.
@@ -1196,6 +1162,18 @@ public enum Calls {
             capability: "connectors",
             confirm: nil,
             safeMode: nil,
+            reasons: []))
+
+    /// Add the connector of an account Lamplighter offers. It is used by no run until the owner
+    /// signs in and approves its tools. One that is there already is left as it is.
+    public static let connectorAdd =
+        Call<ConnectorAddParams, ConnectorAddReturns>(
+        row: CallRow(
+            name: "connector.add",
+            kind: CallKind.act,
+            capability: "connectors",
+            confirm: "none",
+            safeMode: "works",
             reasons: []))
 
     /// Approve a connector's tools exactly as they were shown. The connector is used from the next
@@ -1239,6 +1217,18 @@ public enum Calls {
         Call<ConnectorSignOutParams, ConnectorSignOutReturns>(
         row: CallRow(
             name: "connector.sign_out",
+            kind: CallKind.act,
+            capability: "connectors",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
+    /// Disconnect a connector: it is signed out, its approval is dropped, and it leaves the list.
+    /// Its file is set aside, not deleted.
+    public static let connectorRemove =
+        Call<ConnectorRemoveParams, ConnectorRemoveReturns>(
+        row: CallRow(
+            name: "connector.remove",
             kind: CallKind.act,
             capability: "connectors",
             confirm: "press",
@@ -2024,15 +2014,14 @@ public enum Calls {
         copyChanges.row,
         copyDiscard.row,
         repoList.row,
-        repoLook.row,
-        repoSave.row,
-        repoRemove.row,
         connectorList.row,
         connectorGet.row,
+        connectorAdd.row,
         connectorApprove.row,
         connectorSetTool.row,
         connectorCheck.row,
         connectorSignOut.row,
+        connectorRemove.row,
         siteList.row,
         siteSignOut.row,
         siteTookSignIn.row,

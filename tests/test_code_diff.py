@@ -14,6 +14,7 @@ from lamplighter.app.config import Config
 from lamplighter.app.main import main
 from lamplighter.core import NO_CODE_SETTINGS
 from lamplighter.ports import ChangedFile, Failure, Snapshot, WorkspaceHandle
+from scripts.measure.own_settings import without_coding
 from tests.config_kit import put_in_use
 from tests.terminal_kit import Keyboard, Screen
 from tests.test_code_command import parts_on
@@ -169,6 +170,7 @@ def test_main_refuses_code_diff_with_no_code_settings(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     settings = settings_for(tmp_path)
+    settings.write_text(without_coding(settings.read_text()))
     put_in_use(settings)
     assert main(["--config", str(settings), "code", "diff", ONE]) == 1
     assert capsys.readouterr().err == f"{NO_CODE_SETTINGS}\n"

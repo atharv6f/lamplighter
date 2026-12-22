@@ -1212,7 +1212,10 @@
   "base": "made-up text",
   "mode": "auto",
   "private": true,
-  "repo": "made-up text",
+  "repos": [
+   "made-up text"
+  ],
+  "skill": "made-up SkillName",
   "text": "made-up text"
  },
  "CodeStartReturns": {
@@ -1443,7 +1446,16 @@
   "tools": 7,
   "tools_hash": "made-up Hash"
  },
+ "ConnectorAddParams": {
+  "server": "made-up text"
+ },
+ "ConnectorAddReturns": {
+  "at_pos": 7
+ },
  "ConnectorApproveParams": {
+  "off": [
+   "made-up text"
+  ],
   "server": "made-up text",
   "tools_hash": "made-up Hash"
  },
@@ -1551,7 +1563,26 @@
     "tools_hash": "made-up Hash"
    }
   ],
+  "offered": [
+   {
+    "added": true,
+    "needs": "token",
+    "server": "made-up text",
+    "steps": [
+     {
+      "title": "made-up text"
+     }
+    ],
+    "title": "made-up text"
+   }
+  ],
   "rev": "made-up Rev"
+ },
+ "ConnectorRemoveParams": {
+  "server": "made-up text"
+ },
+ "ConnectorRemoveReturns": {
+  "at_pos": 7
  },
  "ConnectorSetToolParams": {
   "on": true,
@@ -1633,7 +1664,9 @@
   "job": "made-up JobId",
   "private": true,
   "read_outside": true,
-  "repo": "made-up text",
+  "repos": [
+   "made-up text"
+  ],
   "sessions": [
    "made-up SessionId"
   ],
@@ -1656,7 +1689,9 @@
    "job": "made-up JobId",
    "private": true,
    "read_outside": true,
-   "repo": "made-up text",
+   "repos": [
+    "made-up text"
+   ],
    "sessions": [
     "made-up SessionId"
    ],
@@ -1729,7 +1764,9 @@
     "job": "made-up JobId",
     "private": true,
     "read_outside": true,
-    "repo": "made-up text",
+    "repos": [
+     "made-up text"
+    ],
     "sessions": [
      "made-up SessionId"
     ],
@@ -4505,6 +4542,19 @@
   "state": "expired",
   "tries": 7
  },
+ "OfferedConnector": {
+  "added": true,
+  "needs": "token",
+  "server": "made-up text",
+  "steps": [
+   {
+    "page": "made-up text",
+    "say": "made-up text",
+    "title": "made-up text"
+   }
+  ],
+  "title": "made-up text"
+ },
  "OperationCancelParams": {
   "operation": "made-up OperationId"
  },
@@ -6163,38 +6213,13 @@
  },
  "Repo": {
   "default_branch": "made-up text",
-  "github": "made-up text",
   "name": "made-up text",
-  "path": "made-up text",
-  "remote": "made-up text",
-  "test_command": [
-   "made-up text"
-  ],
-  "test_seconds": 7
+  "private": true
  },
  "RepoListParams": {},
  "RepoListReturns": {
   "at_pos": 7,
-  "repos": [
-   {
-    "default_branch": "made-up text",
-    "github": "made-up text",
-    "name": "made-up text",
-    "path": "made-up text",
-    "remote": "made-up text",
-    "test_command": [
-     "made-up text"
-    ],
-    "test_seconds": 7
-   }
-  ],
-  "rev": "made-up Rev"
- },
- "RepoLookParams": {
-  "path": "made-up text"
- },
- "RepoLookReturns": {
-  "at_pos": 7,
+  "connected": true,
   "problem": {
    "cut": true,
    "source": "outside",
@@ -6211,40 +6236,13 @@
     "id": "made-up text"
    }
   },
-  "repo": {
-   "default_branch": "made-up text",
-   "github": "made-up text",
-   "name": "made-up text",
-   "path": "made-up text",
-   "remote": "made-up text",
-   "test_command": [
-    "made-up text"
-   ],
-   "test_seconds": 7
-  }
- },
- "RepoRemoveParams": {
-  "name": "made-up text"
- },
- "RepoRemoveReturns": {
-  "at_pos": 7
- },
- "RepoSaveParams": {
-  "repo": {
-   "default_branch": "made-up text",
-   "github": "made-up text",
-   "name": "made-up text",
-   "path": "made-up text",
-   "remote": "made-up text",
-   "test_command": [
-    "made-up text"
-   ],
-   "test_seconds": 7
-  },
-  "rev": "made-up Rev"
- },
- "RepoSaveReturns": {
-  "at_pos": 7
+  "repos": [
+   {
+    "default_branch": "made-up text",
+    "name": "made-up text",
+    "private": true
+   }
+  ]
  },
  "RerunAskAgainParams": {
   "run": "made-up RunId",
@@ -8407,6 +8405,11 @@
     }
    }
   ]
+ },
+ "SetUpStep": {
+  "page": "made-up text",
+  "say": "made-up text",
+  "title": "made-up text"
  },
  "SettingsGetParams": {},
  "SettingsGetReturns": {

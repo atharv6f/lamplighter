@@ -101,21 +101,30 @@ private enum Prepared {
         return step.row.program == .launchctl ? outcome(ofLaunchctl: run) : outcome(of: run)
     }
 
-    /// Starts a step that runs long. Its standard input stays open until
-    /// `closeInput`, and no step that runs long takes a secret.
-    public func start(_ step: Step, _ arguments: [StepArgument] = [], from source: StepSource)
-        async -> LongStepStart
-    {
+    /// Starts a step that runs long. The secret goes where `run` sends one,
+    /// and the holder is cleared once the program has started or could not.
+    /// The input of a step that may read a secret is closed after it, given
+    /// or not, so the program never waits for more. The input of any other
+    /// step stays open until `closeInput`.
+    public func start(
+        _ step: Step, _ arguments: [StepArgument] = [], secret: SecretHolder? = nil,
+        from source: StepSource
+    ) async -> LongStepStart {
+        defer { secret?.clear() }
         guard case .long(let seconds) = step.form else { return .notRun(.otherForm) }
         let command: Command
-        switch makeCommand(for: step, arguments, hasSecret: false, from: source) {
+        let hasSecret = secret.map { !$0.isEmpty } ?? false
+        switch makeCommand(for: step, arguments, hasSecret: hasSecret, from: source) {
         case .ready(let made): command = made
         case .refused(let refusal): return .notRun(refusal)
         }
         switch await commands.start(
-            command, input: [], timeLimit: seconds, lineCap: Limits.stepOutputBytes)
+            command, input: secret?.bytes ?? [], timeLimit: seconds,
+            lineCap: Limits.stepOutputBytes)
         {
-        case .started(let run): return .running(LongStep(step, run: run, log: log))
+        case .started(let run):
+            if step.row.secret != .none { await run.closeInput() }
+            return .running(LongStep(step, run: run, log: log))
         case .couldNotStart: return .notRun(.couldNotStart)
         }
     }

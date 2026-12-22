@@ -85,10 +85,6 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .memoryTest: return .memoryTest
         case .connections: return .connections
         case .connector: return .connector(server: try field["server"])
-        case .sites: return .sites
-        case .repos: return .repos
-        case .repoForm: return .repoForm(name: field.fields["name"])
-        case .copies: return .copies
         case .copyChanges: return .copyChanges(WorkspaceId(rawValue: try field["workspace"]))
         case .skills: return .skills
         case .skill: return .skill(SkillName(rawValue: try field["skill"]))

@@ -47,8 +47,6 @@ SET_PROGRAMS = {
     # Not a setting: llama.cpp's own server, which is looked for where this
     # product or Homebrew puts it.
     "app/file_server.py": "str(program)",
-    # The `[code] git`, to look at a folder you may add as a repository.
-    "app/repo_look.py": "git",
     # Not a setting: the Python the service itself runs under, which runs
     # this clone's own tests.
     "app/self_test_runs.py": "line.python",

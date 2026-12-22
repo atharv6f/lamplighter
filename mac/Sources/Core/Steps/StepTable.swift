@@ -169,7 +169,7 @@ extension Step {
         case .connectorSignIn:
             StepRow(
                 words("connectors", "sign-in") + [.argument(.name)] + words("--json"),
-                .long(seconds: tenMinutes))
+                .long(seconds: tenMinutes), secret: .optional)
         case .siteSignIn:
             StepRow(
                 words("browser", "sign-in") + [.argument(.host)] + words("--json"),

@@ -94,7 +94,7 @@ private func rows(_ state: SetSecretsState) -> [SetSecretsRow] {
         page(
             listed([
                 Secret(name: "heartbeat", set: true, works: nil, checkedAt: checkedAt),
-                Secret(name: "github_git", set: true, works: nil, checkedAt: nil),
+                Secret(name: "telegram", set: true, works: nil, checkedAt: nil),
             ]), presses: presses))
     #expect(
         shown[0].checked
@@ -111,23 +111,23 @@ private func rows(_ state: SetSecretsState) -> [SetSecretsRow] {
     let acts = ActRig(capabilities: ["link", "secrets"])
     let farEnd = await acts.link.connect()
     let presses = SetSecretsPresses(acts: acts.runner, steps: steps.runner, source: .main)
-    await presses.remove(.githubGit)
+    await presses.remove(.telegram)
     #expect(await steps.argumentLists.isEmpty)
-    presses.askRemove(.githubGit)
-    async let removed: Void = presses.remove(.githubGit)
+    presses.askRemove(.telegram)
+    async let removed: Void = presses.remove(.telegram)
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("secret.took"))
     guard case .object(let params) = line["params"] else {
         Issue.record("no params")
         return
     }
-    #expect(params["name"] == .string("github_git"))
+    #expect(params["name"] == .string("telegram"))
     await farEnd.write(
         resultLine(
             callNumber(line),
-            SecretTookReturns(secret: Secret(name: "github_git", set: false), atPos: 5)))
+            SecretTookReturns(secret: Secret(name: "telegram", set: false), atPos: 5)))
     await removed
-    #expect(await steps.argumentLists == [["secrets", "remove", "github_git"]])
+    #expect(await steps.argumentLists == [["secrets", "remove", "telegram"]])
 }
 
 @MainActor @Test func aRemovalTheServiceCouldNotBeToldOfSaysSo() async {

@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import FakeSecrets
 from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.ports import PullHeads
 from tests.contract.made_up_git import GIT, MADE_UP
 from tests.contract.remotes import FORK, OWN, made_up_remote, remote_with_a_pull
+from tests.github_sign_in import signed_out
 from tests.test_git_workspace import Shop
 from tests.workspace_kit import (
     CODE_RULES,
@@ -49,8 +49,7 @@ def fetch_from(shop: Shop, origin: Path, workspace_id: str, number: int) -> Pull
         GIT,
         MADE_UP["PATH"],
         sys.executable,
-        FakeSecrets({}),
-        lambda _: None,
+        signed_out,
     )
     heads = run(remote.fetch_pull("shop", number, "main", workspace_id))
     assert isinstance(heads, PullHeads), heads

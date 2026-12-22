@@ -7,6 +7,8 @@ from typing import cast
 import pytest
 
 from lamplighter.app.connector_approval import copy_path, read_connector, read_copy
+from lamplighter.app.connector_file import mapping_path, server_names
+from lamplighter.app.connector_offers import FILES
 from lamplighter.app.connector_servers import ready_servers
 from lamplighter.app.connector_switches import (
     read_switched_off,
@@ -16,7 +18,9 @@ from lamplighter.app.connector_switches import (
 from lamplighter.ports import Failure
 from lamplighter.ports.owner_records import (
     Confirm,
+    ConnectorAddParams,
     ConnectorApproveParams,
+    ConnectorRemoveParams,
     ConnectorSetToolParams,
     ConnectorSignOutParams,
 )
@@ -43,25 +47,32 @@ class Acts:
         self.bench = bench
         self.requests = 0
 
-    def approve(self, tools_hash: str, confirm: Confirm | None = None) -> object:
+    def approve(
+        self,
+        tools_hash: str,
+        confirm: Confirm | None = None,
+        off: tuple[str, ...] | None = None,
+    ) -> object:
         params = ConnectorApproveParams(
             server="notes",
             tools_hash=tools_hash,
+            off=off,
             request_id=self._request(),
             confirm=confirm,
         )
         return self.bench.link.act("connector.approve", params)
 
-    def approved(self) -> object:
+    def approved(self, off: tuple[str, ...] | None = None) -> object:
         # The yes as the app gives it: read, asked, and confirmed present.
         tools_hash = self.bench.got().connector.tools_hash
         params = ConnectorApproveParams(
-            server="notes", tools_hash=tools_hash, request_id=self._request()
+            server="notes", tools_hash=tools_hash, off=off, request_id=self._request()
         )
         confirm, _ = asked(self.bench.link.act("connector.approve", params), "strong")
         again = ConnectorApproveParams(
             server="notes",
             tools_hash=tools_hash,
+            off=off,
             request_id=params.request_id,
             confirm=present(confirm),
         )
@@ -76,6 +87,14 @@ class Acts:
     def sign_out(self, server: str = "notes") -> object:
         params = ConnectorSignOutParams(server=server, request_id=self._request())
         return self.bench.link.act("connector.sign_out", params)
+
+    def add(self, server: str) -> object:
+        params = ConnectorAddParams(server=server, request_id=self._request())
+        return self.bench.link.act("connector.add", params)
+
+    def remove(self, server: str = "notes") -> object:
+        params = ConnectorRemoveParams(server=server, request_id=self._request())
+        return self.bench.link.act("connector.remove", params)
 
     def _request(self) -> str:
         self.requests += 1
@@ -92,13 +111,16 @@ def test_an_approval_asks_strongly_naming_each_new_tool(bench: Bench) -> None:
     _, lines = asked(found, "strong")
     challenge = refused(found, "confirmation_needed").challenge
     assert challenge is not None and challenge.why == "adds_power"
-    assert lines[0] == ("Approve the tools of notes as you were shown them.", "harness")
-    assert ("notes__list_notes is new.", "harness") in lines
-    assert ("notes__add_note is new.", "harness") in lines
-    assert lines[-1] == (
-        "This is its first approval, so each tool is saved on.",
-        "harness",
-    )
+    assert lines == [
+        ("Let your chats use notes?", "harness"),
+        ("A job can only use the tools its brief names.", "harness"),
+        ("Without asking you: list notes.", "harness"),
+        (
+            "Asking you first, unless one of your rules allows it:"
+            " add note (others can see it).",
+            "harness",
+        ),
+    ]
     # Nothing is written before the yes.
     assert not copy_path(_store(bench), "notes").exists()
 
@@ -118,6 +140,45 @@ def test_a_first_approval_writes_the_copy_with_every_tool_on(bench: Bench) -> No
     assert bench.rebuilt == ["built again"]
 
 
+def test_a_first_approval_saves_off_what_you_left_off(bench: Bench) -> None:
+    acts = Acts(bench)
+    tools_hash = bench.got().connector.tools_hash
+    _, lines = asked(acts.approve(tools_hash, off=("notes__add_note",)), "strong")
+    assert lines[2:] == [
+        ("Without asking you: list notes.", "harness"),
+        ("Turned off: add note.", "harness"),
+    ]
+    assert _done(acts.approved(off=("notes__add_note",)))
+    assert read_switched_off(_store(bench), "notes") == {"notes__add_note"}
+    assert [each.state for each in bench.listed()] == ["ready"]
+
+
+def test_an_approval_with_the_tools_left_off_switches_the_others_on(
+    bench: Bench,
+) -> None:
+    acts = Acts(bench)
+    acts.approved(off=("notes__add_note", "notes__list_notes"))
+    bench.review.write(HTTP_FILE + ADDED)
+    tools_hash = bench.got().connector.tools_hash
+    _, lines = asked(acts.approve(tools_hash, off=("notes__add_note",)), "strong")
+    # What stays off, as you left it, is not named.
+    assert [text for text, _ in lines] == [
+        "Let your chats use notes with these changes?",
+        "New: list again.",
+        "Turned on: list notes.",
+        "Without asking you: list again, list notes.",
+    ]
+    acts.approved(off=("notes__add_note",))
+    assert read_switched_off(_store(bench), "notes") == {"notes__add_note"}
+
+
+def test_an_approval_naming_a_tool_that_is_not_there_is_refused(bench: Bench) -> None:
+    tools_hash = bench.got().connector.tools_hash
+    found = refused(Acts(bench).approve(tools_hash, off=("notes__gone",)), "no_such")
+    assert found.message.text == "notes has no tool named notes__gone."
+    assert not copy_path(_store(bench), "notes").exists()
+
+
 def test_a_row_new_since_the_copy_is_saved_off(bench: Bench) -> None:
     acts = Acts(bench)
     acts.approved()
@@ -125,12 +186,12 @@ def test_a_row_new_since_the_copy_is_saved_off(bench: Bench) -> None:
     bench.review.write(HTTP_FILE + ADDED)
     tools_hash = bench.got().connector.tools_hash
     _, lines = asked(acts.approve(tools_hash), "strong")
-    assert (
-        "notes__list_again is new, and stays off until you switch it on.",
-        "harness",
-    ) in lines
     # A tool as it was approved is not named.
-    assert not any(text.startswith("notes__list_notes is") for text, _ in lines)
+    assert [text for text, _ in lines] == [
+        "Let your chats use notes with these changes?",
+        "New: list again.",
+        "Turned off: list again.",
+    ]
     acts.approved()
     assert read_switched_off(_store(bench), "notes") == {
         "notes__add_note",
@@ -303,3 +364,98 @@ def test_a_yes_to_a_switch_after_the_file_changed_is_refused(bench: Bench) -> No
     # a yes for another state as a challenge gone, and the app asks again.
     refused(found, "challenge_gone")
     assert read_switched_off(_store(bench), "notes") == {"notes__add_note"}
+
+
+def test_an_account_on_offer_is_added_with_no_file_of_yours(bench: Bench) -> None:
+    acts = Acts(bench)
+    assert _done(acts.add("notion"))
+    own = str(bench.review.own)
+    written = mapping_path(own, "notion")
+    assert written.read_bytes() == (FILES / "notion.toml").read_bytes()
+    assert written.stat().st_mode & 0o777 == 0o600
+    shown = {each.server: each.state for each in bench.listed()}
+    # Nothing of it is used yet: you sign in, then approve its tools.
+    assert shown == {"notes": "not_approved", "notion": "sign_in_needed"}
+    assert bench.rebuilt == []
+
+
+def test_an_account_there_already_keeps_its_file(bench: Bench) -> None:
+    path = mapping_path(str(bench.review.own), "slack")
+    path.write_text("# Yours, half written.\n")
+    assert _done(Acts(bench).add("slack"))
+    assert path.read_text() == "# Yours, half written.\n"
+
+
+@pytest.mark.parametrize("server", ["mail", "../notes", ""])
+def test_only_an_account_on_offer_is_added(bench: Bench, server: str) -> None:
+    refused(Acts(bench).add(server), "no_such")
+    assert server_names(str(bench.review.own)) == ["notes"]
+
+
+def test_a_removed_server_is_signed_out_unapproved_and_set_aside(bench: Bench) -> None:
+    acts = Acts(bench)
+    acts.approved()
+    write_switched_off(_store(bench), "notes", ["notes__add_note"])
+    bench.rebuilt.clear()
+    assert _done(acts.remove())
+    assert bench.broker.signed_out == ["read notes"]
+    assert not copy_path(_store(bench), "notes").exists()
+    assert not switches_path(_store(bench), "notes").exists()
+    assert bench.listed() == []
+    kept = bench.review.own / "connectors" / "notes.toml.removed"
+    assert kept.read_text() == HTTP_FILE
+    # The runs that start from now on are given none of its tools.
+    assert bench.rebuilt == ["built again"]
+    refused(acts.remove(), "no_such")
+
+
+def test_a_server_whose_sign_out_is_refused_is_not_removed(bench: Bench) -> None:
+    acts = Acts(bench)
+    acts.approved()
+    bench.broker.refusal = Failure(
+        "unavailable", "none", "The Keychain is locked.", "t"
+    )
+    refused(acts.remove(), "bad_request")
+    assert [each.state for each in bench.listed()] == ["ready"]
+
+
+def test_a_server_whose_file_does_not_read_is_removed(bench: Bench) -> None:
+    acts = Acts(bench)
+    bench.review.write("v = 2\n")
+    assert _done(acts.remove())
+    assert bench.broker.signed_out == ["unread notes"]
+    assert bench.listed() == []
+
+
+def test_a_server_added_again_after_a_removal_starts_anew(bench: Bench) -> None:
+    acts = Acts(bench)
+    acts.add("notion")
+    bench.broker.ends["notion"] = None
+    acts.remove("notion")
+    assert _done(acts.add("notion"))
+    shown = {each.server: each.state for each in bench.listed()}
+    assert shown["notion"] == "sign_in_needed"
+
+
+def test_what_was_held_of_a_file_deleted_by_hand_is_dropped(bench: Bench) -> None:
+    acts = Acts(bench)
+    acts.add("notion")
+    bench.broker.ends["notion"] = None
+    bench.listed()
+    mapping_path(str(bench.review.own), "notion").unlink()
+    del bench.broker.ends["notion"]
+    acts.add("notion")
+    shown = {each.server: each.state for each in bench.listed()}
+    assert shown["notion"] == "sign_in_needed"
+
+
+def test_an_approval_of_a_file_deleted_by_hand_does_not_count(bench: Bench) -> None:
+    acts = Acts(bench)
+    acts.add("notion")
+    # A copy approved before, whose file you then deleted yourself.
+    copy = copy_path(_store(bench), "notion")
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    copy.write_text("{}")
+    mapping_path(str(bench.review.own), "notion").unlink()
+    assert _done(acts.add("notion"))
+    assert not copy.exists()

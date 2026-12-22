@@ -3,7 +3,13 @@
 import os
 from collections.abc import Sequence
 
-from lamplighter.ports import TestRules, WorkspaceHandle, name_key, protected_paths
+from lamplighter.ports import (
+    TestRules,
+    WorkspaceHandle,
+    folders_of,
+    name_key,
+    protected_paths,
+)
 
 # How much of the base commit's id the text shows, as git shortens one.
 BASE_CHARS = 12
@@ -27,25 +33,46 @@ _ASKS = (
 )
 
 
+# What a run is asked when the harness knows no command for the tests.
+_FIND_TESTS = (
+    "Find out how the repository runs its tests, from its README, its CI files"
+    " or its build files. Before your last reply, run the ones your change"
+    " touches with the shell, and say in the reply what you ran and what came of"
+    " it. Commands in this copy have no network, so if the tests need something"
+    " that is not installed, say so instead of guessing."
+)
+
+
 def coding_text(handle: WorkspaceHandle, rules: TestRules) -> str:
     """Give the text for a run in the copy a handle names, under the repository's rules.
 
     It names the copy, asks for the notes a later session reads first, asks
-    for general solutions, and says what the copy's wall keeps as it is,
+    for general solutions, asks for the tests to be found and run when the
+    harness cannot run them, and says what the copy's wall keeps as it is,
     when it keeps anything. Each paragraph is one line, as the model reads
     it and no person.
     """
     paragraphs = [
-        f"You are working in a copy of the repository {handle.repo}, on the"
+        f"You are working in a copy of {_copied(handle.repo)}, on the"
         f" branch {handle.branch}, started from {handle.base[:BASE_CHARS]}."
         " Your changes stay in this copy.",
         *_ASKS,
     ]
+    if not rules.command:
+        paragraphs.append(_FIND_TESTS)
     protected = protected_paths(rules)
     if protected or rules.runner_files:
         open_folders = _open_folders(handle, protected)
         paragraphs.append(_protected(protected, open_folders, rules.runner_files))
     return "\n\n".join(paragraphs)
+
+
+def _copied(name: str) -> str:
+    folders = folders_of(name)
+    if len(folders) == 1:
+        return f"the repository {name}"
+    named = ", ".join(f"{repo} in {folder}/" for repo, folder in folders.items())
+    return f"{len(folders)} repositories, each in its own folder ({named})"
 
 
 def trial_coding_text(rules: TestRules, open_folders: Sequence[str]) -> str:

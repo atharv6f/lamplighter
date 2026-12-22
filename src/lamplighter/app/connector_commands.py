@@ -98,12 +98,12 @@ def folder_servers(own_dir: str, limits: FileLimits) -> FolderServers:
     return FolderServers(signed, tuple(unread))
 
 
-async def sign_in_command(server: str, register: bool, parts: ConnectorParts) -> int:
+async def sign_in_command(server: str, ask_anew: bool, parts: ConnectorParts) -> int:
     """Sign in to a server, save the sign-in, and list its tools with it.
 
-    `register` asks a dynamic client to be registered anew. Only the file's
-    first three checks are needed, so a server whose tools need a token can
-    be signed in to before its first review.
+    `ask_anew` takes a new client, in place of one kept from an earlier
+    sign-in. Only the file's first three checks are needed, so a server whose
+    tools need a token can be signed in to before its first review.
     """
     mapping = _read(parts.own_dir, server, parts.limits)
     if isinstance(mapping, str):
@@ -115,7 +115,7 @@ async def sign_in_command(server: str, register: bool, parts: ConnectorParts) ->
     if isinstance(sign_in, OAuthSignIn):
         # The file's check allows OAuth over HTTP only.
         assert isinstance(transport, HttpServer), "an OAuth server is reached by HTTP"
-        return await _oauth_sign_in(mapping, (sign_in, transport), register, parts)
+        return await _oauth_sign_in(mapping, (sign_in, transport), ask_anew, parts)
     if isinstance(sign_in, StaticSignIn):
         return await _typed_sign_in(mapping, sign_in, parts)
     return _refused(f"{server} has no sign-in.", "bad_request", parts)
@@ -181,13 +181,15 @@ def _read(own_dir: str, server: str, limits: FileLimits) -> MappingFile | str:
 async def _oauth_sign_in(
     mapping: MappingFile,
     record: tuple[OAuthSignIn, HttpServer],
-    register: bool,
+    ask_anew: bool,
     parts: ConnectorParts,
 ) -> int:
     server = mapping.server
     sign_in, transport = record
-    old = await parts.broker.reusable_item(server)
-    item = await oauth_sign_in(server, transport, sign_in, old, register, parts.sign_in)
+    known = await parts.broker.known_client(server)
+    item = await oauth_sign_in(
+        server, transport, sign_in, known, ask_anew, parts.sign_in
+    )
     if isinstance(item, Failure):
         return _refused(escaped(item.message), "not_signed_in", parts)
     written = await parts.broker.save_sign_in(server, item)
@@ -296,14 +298,15 @@ async def _listed_line(server: str, parts: ConnectorParts) -> str:
         state = "ready"
     if mapping.sign_in.kind == "none":
         return f"{server}: {state}; {counts}"
-    ends = await parts.broker.saved_end(server)
-    if isinstance(ends, Failure) and ends.kind == "needs_user":
+    saved = await parts.broker.saved_sign_in(server)
+    if isinstance(saved, Failure) and saved.kind == "needs_user":
         return f"{server}: {state}, no sign-in; {counts}"
-    if isinstance(ends, Failure):
-        return f"{server}: {state}, sign-in not read: {escaped(ends.message)}; {counts}"
-    if ends is None:
+    if isinstance(saved, Failure):
+        said = escaped(saved.message)
+        return f"{server}: {state}, sign-in not read: {said}; {counts}"
+    if saved.ends is None:
         return f"{server}: {state}, signed in; {counts}"
-    return f"{server}: {state}, sign-in ends {last_day(ends)}; {counts}"
+    return f"{server}: {state}, sign-in ends {last_day(saved.ends)}; {counts}"
 
 
 async def _checked_line(server: str, parts: ConnectorParts) -> tuple[bool, str]:

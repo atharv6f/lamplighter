@@ -17,8 +17,7 @@
       "models",
       "connectors",
       "sites",
-      "coding",
-      "repos"
+      "coding"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -317,7 +316,7 @@
   },
   "app": {
     "width": 1440,
-    "height": 1020
+    "height": 1160
   },
   "reads": [
     {
@@ -325,7 +324,104 @@
       "answer": {
         "result": {
           "connectors": [],
-          "rev": "connectors-none",
+          "offered": [
+            {
+              "server": "gmail",
+              "title": "Gmail",
+              "added": false,
+              "needs": "client_id_and_secret",
+              "steps": [
+                {
+                  "title": "Create a key at Google",
+                  "say": "Use the Google account you want to connect. Create a project, name the key, tick the agreement and click Continue.",
+                  "page": "https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true"
+                },
+                {
+                  "title": "Paste the key here",
+                  "say": "Google shows the secret only once."
+                },
+                {
+                  "title": "Sign in",
+                  "say": "Tick every box Google shows."
+                }
+              ]
+            },
+            {
+              "server": "calendar",
+              "title": "Google Calendar",
+              "added": false,
+              "needs": "client_id_and_secret",
+              "steps": [
+                {
+                  "title": "Create a key at Google",
+                  "say": "Use the Google account you want to connect. Create a project, name the key, tick the agreement and click Continue.",
+                  "page": "https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true"
+                },
+                {
+                  "title": "Paste the key here",
+                  "say": "Google shows the secret only once."
+                },
+                {
+                  "title": "Sign in",
+                  "say": "Tick every box Google shows."
+                }
+              ]
+            },
+            {
+              "server": "notion",
+              "title": "Notion",
+              "added": false,
+              "needs": "nothing",
+              "steps": [
+                {
+                  "title": "Sign in",
+                  "say": "You can't connect a workspace where you're a guest."
+                }
+              ]
+            },
+            {
+              "server": "slack",
+              "title": "Slack",
+              "added": false,
+              "needs": "client_id",
+              "steps": [
+                {
+                  "title": "Create a Slack app",
+                  "say": "The form is filled in. Pick your workspace, then click Next and Create.",
+                  "page": "https://api.slack.com/apps?new_app=1&manifest_json=%7B%22display_information%22%3A%20%7B%22name%22%3A%20%22Lamplighter%22%7D%2C%20%22oauth_config%22%3A%20%7B%22redirect_urls%22%3A%20%5B%22http%3A%2F%2Flocalhost%3A53118%2Fcallback%22%5D%2C%20%22scopes%22%3A%20%7B%22user%22%3A%20%5B%22search%3Aread.public%22%2C%20%22search%3Aread.private%22%2C%20%22search%3Aread.mpim%22%2C%20%22search%3Aread.im%22%2C%20%22channels%3Ahistory%22%2C%20%22groups%3Ahistory%22%2C%20%22mpim%3Ahistory%22%2C%20%22im%3Ahistory%22%2C%20%22chat%3Awrite%22%5D%7D%2C%20%22pkce_enabled%22%3A%20true%7D%2C%20%22settings%22%3A%20%7B%22is_mcp_enabled%22%3A%20true%7D%7D"
+                },
+                {
+                  "title": "Paste its Client ID here",
+                  "say": "It's under Basic Information, in App Credentials."
+                },
+                {
+                  "title": "Sign in",
+                  "say": "Some workspaces need an admin to approve your app first."
+                }
+              ]
+            },
+            {
+              "server": "github",
+              "title": "GitHub",
+              "added": false,
+              "needs": "token",
+              "steps": [
+                {
+                  "title": "Create a token at GitHub",
+                  "say": "The form is filled in. Pick your repositories, then click Generate token.",
+                  "page": "https://github.com/settings/personal-access-tokens/new?name=Lamplighter&description=Lets%20Lamplighter%20read%20and%20change%20the%20repositories%20you%20pick.&expires_in=90&contents=write&pull_requests=write&issues=read&metadata=read"
+                },
+                {
+                  "title": "Paste the token here",
+                  "say": "GitHub shows it only once."
+                },
+                {
+                  "title": "Connect"
+                }
+              ]
+            }
+          ],
+          "rev": "connectors-1",
           "at_pos": 3
         }
       }
@@ -336,27 +432,6 @@
         "result": {
           "sites": [],
           "rev": "sites-none",
-          "at_pos": 3
-        }
-      }
-    },
-    {
-      "method": "repo.list",
-      "answer": {
-        "result": {
-          "repos": [],
-          "rev": "repos-none",
-          "at_pos": 3
-        }
-      }
-    },
-    {
-      "method": "copy.list",
-      "answer": {
-        "result": {
-          "copies": [],
-          "holders_known": true,
-          "rev": "copies-none",
           "at_pos": 3
         }
       }
