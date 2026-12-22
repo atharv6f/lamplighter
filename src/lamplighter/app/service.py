@@ -625,13 +625,19 @@ class _Service:
         # The models of the config the service started on. Another config
         # builds its own.
         self._models = parts.models(config)
+        # The model set last built for each stored config, with the settings
+        # it was built from: a run and the watch use the same one.
+        self._model_sets: dict[str | None, tuple[Config, ModelSet]] = {}
         # The models on this Mac that runs may call, looked up again at each
         # tick, since you may choose others while the service runs.
-        self._local: Mapping[str, HealthCheck] = local_in_use(
-            config.routes,
-            {entry.name: entry.profile for entry in config.models},
-            self._models.health,
-            parts.coming,
+        self._local = self._local_checks(config, self._models)
+        # Apart from the runs' parts: a look at the models needs no tools, and
+        # a config whose tools cannot be built stops its run, not the watch.
+        self._local_of = BuiltConfigs[Mapping[str, HealthCheck]](
+            lambda each: self._local_checks(each, self._models_of(each)),
+            parts.configs,
+            parts.place,
+            parts.servers_now,
         )
         # Every tooling made for a config, whose commands a stop ends.
         self._toolings: list[Tooling] = []
@@ -1252,11 +1258,13 @@ class _Service:
         first = self._config_parts(self._config, self._models)
 
         def build(config: Config) -> ConfigRunParts:
-            return self._config_parts(config, self._parts.models(config))
+            return self._config_parts(config, self._models_of(config))
 
         parts = self._parts
         built = BuiltConfigs(build, parts.configs, parts.place, parts.servers_now)
-        built.keep(first.spec(False).portable_config_id, first)
+        started_on = first.spec(False).portable_config_id
+        built.keep(started_on, first)
+        self._local_of.keep(started_on, self._local)
         self._config_parts_of = built
 
         configs = RunConfigs(self._parts.rollout, built)
@@ -1373,26 +1381,30 @@ class _Service:
         # config's models on this Mac decide whether the job may start.
         # None when no config is in use: the job is refused, and the
         # service goes on. The ticker's watch asks of the same models.
-        built = self._config_parts_of
-        if built is None:
-            raise ValueError("a job starts only once the workers are made")
         rows = await self._parts.rollout.rows()
         if isinstance(rows, Failure):
             return rows
         active = rollout_state(rows).active
-        if active is None:
-            return None
-        parts = await built(active)
-        if isinstance(parts, Failure):
-            return parts
-        spec = parts.spec(False)
-        known = {entry.name: entry.profile for entry in spec.models}
+        return None if active is None else await self._local_of(active)
+
+    def _models_of(self, config: Config) -> ModelSet:
+        # Built again only where the settings differ, as once a server moved.
+        held = self._model_sets.get(config.stored_as)
+        if held is None or held[0] != config:
+            held = (config, self._parts.models(config))
+            self._model_sets[config.stored_as] = held
+        return held[1]
+
+    def _local_checks(
+        self, config: Config, models: ModelSet
+    ) -> Mapping[str, HealthCheck]:
+        profiles = {entry.name: entry.profile for entry in config.models}
         coming = self._parts.coming
-        return local_in_use(spec.routes, known, parts.deps.health, coming)
+        return local_in_use(config.routes, profiles, models.health, coming)
 
     async def _programs_now(self) -> Mapping[str, HealthCheck]:
         local = await self._active_local_models()
-        # A config that cannot be read or built stops the run that needs it,
+        # A config that cannot be read stops the run that needs it,
         # which says why. Until then the watch keeps to what it knew.
         if not isinstance(local, Failure):
             self._local = local or {}

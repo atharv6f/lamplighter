@@ -2384,7 +2384,9 @@ def _keys(config: Config, secrets: SecretStore) -> ModelKeys | Failure:
         if isinstance(found, Failure):
             return dataclasses.replace(found, message=key_refusal(found, name))
         keys.append(found)
-    return held_keys(*keys, addresses=read_accounts(secrets))
+    # Settings with only models on this Mac read no secret, this one included.
+    addresses = read_accounts(secrets) if keys else {}
+    return held_keys(*keys, addresses=addresses)
 
 
 def _every_key(secrets: SecretStore) -> ModelKeys:
