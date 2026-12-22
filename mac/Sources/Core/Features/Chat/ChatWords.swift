@@ -243,6 +243,8 @@ public enum ChatWords {
     public static let toolFailed: AppWords = "The tool failed"
     /// The control that opens the next call.
     static let nextCall: AppWords = "Next call"
+    /// The step panel's title until its step is read.
+    public static let step: AppWords = "Step"
     static func stepNumbered(_ step: Int) -> AppWords { "Step \(countWords(step))" }
     /// The control that goes back to the run's steps.
     public static let allSteps: AppWords = "All steps"

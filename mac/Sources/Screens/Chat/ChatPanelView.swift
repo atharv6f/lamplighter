@@ -61,7 +61,7 @@ struct ChatPanelView: View {
     private var title: AppWords {
         switch place {
         case .details: ChatWords.details
-        case .step: ChatWords.steps
+        case .step: ChatWords.step
         case .undo: ChatWords.undo
         case .changes: ChatWords.beforeAndAfter
         }
