@@ -20,6 +20,7 @@ from lamplighter.app.model_catalog import CatalogModel, hosted_entry, model_cata
 from lamplighter.app.model_keys import KeyChecks, ModelKeys
 from lamplighter.app.model_settings import read_models
 from lamplighter.app.other_providers import other_providers
+from lamplighter.app.secret_change import stands_for_none
 from lamplighter.app.window_share import LEAST_WINDOW, reply_share
 from lamplighter.core import fold_reply
 from lamplighter.ports import (
@@ -99,6 +100,10 @@ class AccountModels:
         """
         found = [self._keys.account(name) for name in list(self._keys.addresses)]
         return [PLAN, *[account for account in found if account is not None]]
+
+    def is_keyless(self, account: str) -> bool:
+        """Say whether the account of this name was added without a key."""
+        return stands_for_none(self._keys[account].get())
 
     async def models(self, account: Account) -> tuple[CatalogModel, ...]:
         """Give the models the account offers, or none while it does not say."""

@@ -4534,6 +4534,11 @@
      "images",
      "bool?",
      "Whether it sees images."
+    ],
+    [
+     "app",
+     "ModelApp?",
+     "What runs it, for a model on this Mac that the owner put there. Null for any other."
     ]
    ]
   },
@@ -4604,6 +4609,11 @@
      "models",
      "[ProviderModel]",
      "Its models, newest first. Empty while there is no key for it."
+    ],
+    [
+     "keyless",
+     "bool?",
+     "True for an account added without a key, since its server asks for none. Null for any other."
     ]
    ]
   },

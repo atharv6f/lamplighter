@@ -19,6 +19,7 @@ from lamplighter.app.link.wire_models import ModelsParts
 from lamplighter.app.model_catalog import CatalogModel, model_catalog
 from lamplighter.app.model_keys import KeyChecks, ModelKeys, held_keys
 from lamplighter.app.other_providers import other_providers
+from lamplighter.app.secret_change import NO_KEY
 from lamplighter.ports import ModelProfile, OfferedModel, Secret, ToolCallPart
 from lamplighter.ports.owner_records import (
     ModelOtherProvidersParams,
@@ -331,6 +332,21 @@ def test_an_account_you_added_is_listed_last_with_its_models(tmp_path: Path) -> 
     own = shown(account_link(tmp_path / "own", OWN))[OWN.name]
     assert (own.label, own.key_page) == ("models.example.com", None)
     assert own.models == (ProviderModel(name="made-up-9", label="made-up-9"),)
+
+
+def test_an_account_added_without_a_key_says_so(tmp_path: Path) -> None:
+    keys = held_keys(
+        Secret(OWN.name, NO_KEY.decode()),
+        Secret("deepseek", "made-up-key"),
+        addresses={OWN.name: OWN.address, "deepseek": DEEPSEEK.address},
+    )
+    offers = MadeUpAccount(NO_KEY.decode(), [OfferedModel("made-up-9", 100_000)])
+    checks = KeyChecks({}, lambda _: offers)
+    accounts = AccountModels(keys, checks, HostedClients(no_client))
+    link = link_on(tmp_path, GOOD, OWN.name, "deepseek", accounts=accounts)
+    found = shown(link)
+    assert (found[OWN.name].keyless, found["deepseek"].keyless) == (True, None)
+    assert found["anthropic"].keyless is None
 
 
 def test_your_plan_is_listed_with_its_usage_page_and_a_model_of_it_is_used(

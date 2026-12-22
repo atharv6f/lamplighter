@@ -183,7 +183,7 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
         page.onThisMac.map(\.name) == [
             RecordText("Made-Up Local 9B"), RecordText("Made-Up Local 9B (local)"),
         ])
-    #expect(page.onThisMac.map(\.place) == ["Downloaded", nil])
+    #expect(page.onThisMac.map { $0.place?.text } == ["Downloaded", nil])
 }
 
 @MainActor @Test func onlyAModelNotInUseCanBeDeleted() throws {
@@ -209,6 +209,36 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
                 name: RecordText("down"), place: "Not running", why: nil, act: nil,
                 pick: .named("down"))
         ])
+}
+
+@MainActor @Test func aModelWhoseAppIsClosedOrNoLongerHasItSaysSo() throws {
+    let kept = Model(name: "kept", onThisMac: true, priced: false, up: true, app: .llamaCpp)
+    func place(_ apps: ReadState<ModelOnAppsReturns>) throws -> [String?] {
+        try listed(state(ModelsMadeUp.models([kept], main: "kept"), apps: apps))
+            .onThisMac.map { $0.place?.text }
+    }
+    func only(_ app: ModelApp, _ state: ModelAppState) -> ReadState<ModelOnAppsReturns> {
+        .loaded(
+            ModelOnAppsReturns(
+                apps: [AppOnThisMac(app: app, state: state, models: [])], rev: ModelsMadeUp.rev,
+                atPos: 2))
+    }
+    // Nothing is said until the apps were asked.
+    #expect(try place(.loading) == [nil])
+    #expect(try place(only(.ollama, .ready)) == ["Not running"])
+    #expect(try place(only(.llamaCpp, .closed)) == ["Not running"])
+    #expect(try place(only(.llamaCpp, .ready)) == ["Not found"])
+}
+
+@MainActor @Test func anAccountSaysWhetherItHasAnApiKey() throws {
+    let open = ModelProvider(
+        name: "made_up_server", label: "models.example.com", models: [], keyless: true)
+    let page = try listed(
+        state(
+            ModelsMadeUp.models([ModelsMadeUp.local], main: "local"),
+            secrets: [account, Secret(name: "made_up_server", set: true)],
+            providers: [ModelsMadeUp.provider("anthropic", []), open]))
+    #expect(page.accounts.map(\.use.text) == ["API key", "No API key"])
 }
 
 @MainActor @Test func aDownloadSaysHowMuchIsHereAndAFailedOneWhyAndCanStartAgain() throws {

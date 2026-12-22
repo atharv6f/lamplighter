@@ -63,6 +63,8 @@ public struct SetModelsAccount: Sendable, Equatable {
     public let title: AccountTitle
     /// Whether it is the owner's ChatGPT plan, with a sign-in and no key.
     public let isPlan: Bool
+    /// Whether it was added without a key.
+    public let isKeyless: Bool
     /// Whether the company refused the key when it was last checked, or the
     /// sign-in has ended.
     public let isRejected: Bool
@@ -70,6 +72,14 @@ public struct SetModelsAccount: Sendable, Equatable {
     public let remove: SettingsStepControl
     /// Whether the service has not been told that the key is gone.
     public let notTold: Bool
+}
+
+extension SetModelsAccount {
+    /// What it is used with.
+    public var use: AppWords {
+        if isPlan { return SetModelsWords.plan }
+        return isKeyless ? SetModelsWords.noKey : SetModelsWords.apiKey
+    }
 }
 
 /// One model on this Mac, or on its way to it.
@@ -137,7 +147,7 @@ extension SetModelsInputs {
     case (.loaded(let models), .loaded(let providers), .loaded(let secrets)):
         let sources = ModelSources(
             models: models, providers: providers.providers,
-            apps: inputs.apps.answer?.apps ?? [],
+            apps: inputs.apps.answer?.apps,
             downloads: inputs.downloads.answer?.downloads ?? [])
         return .listed(listed(sources, secrets.secrets, inputs, presses))
     default:
@@ -171,6 +181,9 @@ extension SetModelsInputs {
             let isPlan = account.name == ChatGptPlan.name
             return SetModelsAccount(
                 name: account.name, title: account.title, isPlan: isPlan,
+                isKeyless: sources.providers.contains {
+                    $0.name == account.name && $0.keyless == true
+                },
                 // The service lets go of a sign-in that has ended.
                 isRejected: isPlan
                     ? plan?.keySet == false
@@ -198,22 +211,20 @@ private func use(_ name: String?, _ sources: ModelSources) -> SetModelsUse {
 
 private func localModels(_ sources: ModelSources) -> [SetModelsLocal] {
     let used = [sources.models.main, sources.models.backup].compactMap(\.self)
-    let found = sources.apps.flatMap { app in
-        app.models.map { model in
-            let inUse = model.model.map(used.contains) ?? false
-            return SetModelsLocal(
-                name: RecordText(model.label), place: SetModelsWords.app.known(app.app),
-                why: model.unfit.flatMap(SetModelsWords.unfit.known),
-                act: model.canDelete && !inUse ? .delete(model.name) : nil,
-                pick: model.unfit == nil ? model.pick(in: app.app) : nil)
-        }
+    let found = sources.offered.map { app, model in
+        let inUse = model.model.map(used.contains) ?? false
+        return SetModelsLocal(
+            name: RecordText(model.label), place: SetModelsWords.app.known(app),
+            why: model.unfit.flatMap(SetModelsWords.unfit.known),
+            act: model.canDelete && !inUse ? .delete(model.name) : nil,
+            pick: model.unfit == nil ? model.pick(in: app) : nil)
     }
     // The others have where they are from at the right of their row.
     let names = NamesOnThisMac(sources)
     let others = namedOnly(sources).map { model in
         SetModelsLocal(
             name: RecordText(names.ofSettings(model)),
-            place: model.up == false ? SetModelsWords.notRunning : nil,
+            place: sources.whyAway(model),
             why: nil, act: nil, pick: .named(model.name))
     }
     return found + others + sources.downloads.map(coming)

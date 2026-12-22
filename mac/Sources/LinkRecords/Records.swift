@@ -4880,8 +4880,11 @@ public struct Model: Codable, Sendable, Equatable {
     /// Whether it sees images.
     public let images: Bool?
 
+    /// What runs it, for a model on this Mac that the owner put there. Null for any other.
+    public let app: ModelApp?
+
     /// Makes the record from its fields.
-    public init(name: String, label: String? = nil, onThisMac: Bool, priced: Bool, here: Bool? = nil, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil, images: Bool? = nil) {
+    public init(name: String, label: String? = nil, onThisMac: Bool, priced: Bool, here: Bool? = nil, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil, images: Bool? = nil, app: ModelApp? = nil) {
         self.name = name
         self.label = label
         self.onThisMac = onThisMac
@@ -4892,6 +4895,7 @@ public struct Model: Codable, Sendable, Equatable {
         self.weightsHash = weightsHash
         self.keySet = keySet
         self.images = images
+        self.app = app
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -4905,6 +4909,7 @@ public struct Model: Codable, Sendable, Equatable {
         case weightsHash = "weights_hash"
         case keySet = "key_set"
         case images
+        case app
     }
 }
 
@@ -4972,14 +4977,18 @@ public struct ModelProvider: Codable, Sendable, Equatable {
     /// Its models, newest first. Empty while there is no key for it.
     public let models: [ProviderModel]
 
+    /// True for an account added without a key, since its server asks for none. Null for any other.
+    public let keyless: Bool?
+
     /// Makes the record from its fields.
-    public init(name: String, label: String, keyPage: String? = nil, creditPage: String? = nil, keySet: Bool? = nil, models: [ProviderModel]) {
+    public init(name: String, label: String, keyPage: String? = nil, creditPage: String? = nil, keySet: Bool? = nil, models: [ProviderModel], keyless: Bool? = nil) {
         self.name = name
         self.label = label
         self.keyPage = keyPage
         self.creditPage = creditPage
         self.keySet = keySet
         self.models = models
+        self.keyless = keyless
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -4989,6 +4998,7 @@ public struct ModelProvider: Codable, Sendable, Equatable {
         case creditPage = "credit_page"
         case keySet = "key_set"
         case models
+        case keyless
     }
 }
 

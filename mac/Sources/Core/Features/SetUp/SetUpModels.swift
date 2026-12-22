@@ -79,7 +79,7 @@ import Observation
             let newest = newestModel(
                 of: name,
                 ModelSources(
-                    models: models, providers: providers.providers, apps: [], downloads: []))
+                    models: models, providers: providers.providers, apps: nil, downloads: []))
         else {
             open(.ready)
             return

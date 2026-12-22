@@ -117,6 +117,25 @@ def test_a_model_put_in_use_is_listed_with_its_name_in_the_settings(
     assert (gemma.model, talker.model) == ("made-up-31b", None)
 
 
+def test_a_model_in_the_settings_is_listed_by_the_name_they_give_it(
+    tmp_path: Path,
+) -> None:
+    link, _ = link_on(tmp_path)
+    assign(link)
+    settings = link.stores.settings
+    text = settings.read_text()
+    settings.write_text(text.replace('label = "Made Up 31B"', 'label = "My model"'))
+    [gemma, talker] = shown(link).apps[0].models
+    assert (gemma.label, talker.label) == ("My model", "Talker")
+
+
+def test_a_model_of_an_app_says_which_app_runs_it(tmp_path: Path) -> None:
+    link, _ = link_on(tmp_path)
+    assign(link)
+    runs = {model.name: model.app for model in listed(link).models}
+    assert runs == {"frontier": None, "made-up-31b": "ollama"}
+
+
 def test_a_link_with_nothing_to_ask_the_apps_with_lists_none(tmp_path: Path) -> None:
     link = version_link(tmp_path)
     assert shown(link).apps == ()

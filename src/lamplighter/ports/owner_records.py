@@ -3496,6 +3496,10 @@ class Model:
     # Whether it sees images.
     images: bool | None = None
 
+    # What runs it, for a model on this Mac that the owner put there. Null for any
+    # other.
+    app: ModelApp | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AppModel:
@@ -3545,6 +3549,10 @@ class ModelProvider:
 
     # Its models, newest first. Empty while there is no key for it.
     models: tuple[ProviderModel, ...]
+
+    # True for an account added without a key, since its server asks for none. Null for
+    # any other.
+    keyless: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

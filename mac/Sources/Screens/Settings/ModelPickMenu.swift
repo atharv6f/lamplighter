@@ -98,6 +98,7 @@ struct ModelPickRows: View {
             if let output = model.output {
                 Phrase(output, .itemDetail).modifier(PriceColumn())
             }
+            if let away = model.away { Phrase(away, .itemDetail) }
             Group {
                 if model.isChosen {
                     IconView(.check, size: .size14).foregroundStyle(Palette.ink)

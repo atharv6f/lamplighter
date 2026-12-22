@@ -96,6 +96,11 @@ def put_key_at(
     return _put(account.name, key or NO_KEY, secrets, out, err, account)
 
 
+def stands_for_none(key: Secret | None) -> bool:
+    """Say whether what is held for an account says that it was added without a key."""
+    return key is not None and key.reveal().encode() == NO_KEY
+
+
 def put_secret(
     name: str, given: bytes, secrets: SecretStore, out: TextIO, err: TextIO
 ) -> int:

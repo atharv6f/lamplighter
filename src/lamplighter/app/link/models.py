@@ -320,6 +320,7 @@ def _model(entry: ModelEntry, has_key: bool | None, labels: Mapping[str, str]) -
         weights_hash=None if local is None else local.weights_sha256,
         key_set=None if on_this_mac(entry) else has_key,
         images=entry.profile.images,
+        app=None if entry.yours is None else entry.yours.kind,
     )
 
 
@@ -343,6 +344,7 @@ def _live(
         weights_hash=model.weights_hash,
         key_set=model.key_set,
         images=model.images,
+        app=model.app,
     )
 
 
