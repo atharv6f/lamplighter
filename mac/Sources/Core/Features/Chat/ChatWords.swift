@@ -136,8 +136,9 @@ public enum ChatWords {
     public static let sources: AppWords = "Sources"
     /// The part on where its time went.
     public static let timeline: AppWords = "Timeline"
-    /// The two colours of the timeline's bars.
+    /// The colour of the model's bars in the timeline.
     public static let modelTime: AppWords = "Model"
+    /// The colour of the tools' bars.
     public static let toolTime: AppWords = "Tools"
     /// The model's stretches of the timeline.
     static let thinking: AppWords = "Thinking"
@@ -146,11 +147,15 @@ public enum ChatWords {
     static let checkedTheResult: AppWords = "Checked the result"
     /// Beside a stretch that holds the time a question waited for its answer.
     public static let waitedForYou: AppWords = "with your answer"
-    /// The part on its tokens, and its lines.
+    /// The part on its tokens.
     public static let tokens: AppWords = "Tokens"
+    /// All that was sent to the model.
     public static let tokensInput: AppWords = "Input"
+    /// What of it the model read from its cache.
     public static let tokensCached: AppWords = "Cached"
+    /// What of it was sent anew.
     public static let tokensNotCached: AppWords = "Not cached"
+    /// All that the model wrote.
     public static let tokensOutput: AppWords = "Output"
     /// The part on the models the run used.
     public static let model: AppWords = "Model"
@@ -159,8 +164,9 @@ public enum ChatWords {
     static let cost: AppWords = "Cost"
     static let costAtLeast: AppWords = "Cost, at least"
     static let cacheHitRate: AppWords = "Cache hit rate"
-    /// Where a model runs, and so what it saw.
+    /// Under a model on this Mac.
     public static let runsHere: AppWords = "Runs on this Mac."
+    /// Under any other model, which was sent the chat.
     public static let runsElsewhere: AppWords =
         "Does not run on this Mac. This chat was sent to it."
     /// Nothing left this Mac.

@@ -1,5 +1,5 @@
 // Pictures of a chat's parts: the question card, the line of a question that
-// ended, the steps, the messages and the composer, on the page's white and
+// ended, the messages and the composer, on the page's white and
 // on the dark ground. Every word is made up.
 
 import Design

@@ -19,11 +19,13 @@ public struct RunTokens: Sendable, Equatable {
 public struct CacheSplit: Sendable, Equatable {
     /// The share read from the cache, from 0 to 1.
     public let share: Double
-    /// The tokens read from the cache, and their part of the input: "94%".
+    /// The tokens read from the cache.
     public let cached: AppWords
+    /// Their part of the input: "94%".
     public let cachedPercent: AppWords
-    /// The tokens sent anew, and their part.
+    /// The tokens sent anew.
     public let notCached: AppWords
+    /// Their part of the input.
     public let notCachedPercent: AppWords
 }
 
