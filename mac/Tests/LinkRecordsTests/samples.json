@@ -123,6 +123,7 @@
      "moved_up": true,
      "skills": [],
      "steps": 7,
+     "tokens_cached": 7,
      "tokens_in": 7,
      "tokens_out": 7,
      "tool_calls": 7
@@ -438,6 +439,7 @@
      "made-up SkillName"
     ],
     "steps": 7,
+    "tokens_cached": 7,
     "tokens_in": 7,
     "tokens_out": 7,
     "tool_calls": 7
@@ -3158,6 +3160,7 @@
      "moved_up": true,
      "skills": [],
      "steps": 7,
+     "tokens_cached": 7,
      "tokens_in": 7,
      "tokens_out": 7,
      "tool_calls": 7
@@ -5588,6 +5591,7 @@
      "moved_up": true,
      "skills": [],
      "steps": 7,
+     "tokens_cached": 7,
      "tokens_in": 7,
      "tokens_out": 7,
      "tool_calls": 7
@@ -5815,6 +5819,7 @@
      "made-up SkillName"
     ],
     "steps": 7,
+    "tokens_cached": 7,
     "tokens_in": 7,
     "tokens_out": 7,
     "tool_calls": 7
@@ -6353,6 +6358,7 @@
     "made-up SkillName"
    ],
    "steps": 7,
+   "tokens_cached": 7,
    "tokens_in": 7,
    "tokens_out": 7,
    "tool_calls": 7
@@ -6458,6 +6464,7 @@
      "made-up SkillName"
     ],
     "steps": 7,
+    "tokens_cached": 7,
     "tokens_in": 7,
     "tokens_out": 7,
     "tool_calls": 7
@@ -6689,6 +6696,7 @@
      "made-up SkillName"
     ],
     "steps": 7,
+    "tokens_cached": 7,
     "tokens_in": 7,
     "tokens_out": 7,
     "tool_calls": 7
@@ -6850,6 +6858,7 @@
    "made-up SkillName"
   ],
   "steps": 7,
+  "tokens_cached": 7,
   "tokens_in": 7,
   "tokens_out": 7,
   "tool_calls": 7
@@ -7881,6 +7890,7 @@
      "moved_up": true,
      "skills": [],
      "steps": 7,
+     "tokens_cached": 7,
      "tokens_in": 7,
      "tokens_out": 7,
      "tool_calls": 7

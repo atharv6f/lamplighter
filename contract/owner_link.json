@@ -1716,6 +1716,11 @@
      "Tokens sent, cached or not."
     ],
     [
+     "tokens_cached",
+     "int?",
+     "Of those, read from the model's cache of an earlier call. Null from a service that does not say."
+    ],
+    [
      "tokens_out",
      "int",
      "Tokens received."

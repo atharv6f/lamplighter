@@ -156,6 +156,7 @@ def test_the_totals_are_the_day_reports_own_sums() -> None:
         30,
         10,
     )
+    assert totals.tokens_cached == summary.tokens.read > 0
     assert (totals.cost, totals.cost_at_least) == (60, 60)
     assert (
         totals.models
