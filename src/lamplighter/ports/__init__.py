@@ -294,6 +294,13 @@ from lamplighter.ports.model import (
     Usage,
     UsageEvent,
 )
+from lamplighter.ports.model_servers import (
+    FoundModel,
+    FoundServer,
+    ModelServers,
+    ServerKind,
+    ServerState,
+)
 from lamplighter.ports.operation_check import check_ending, check_progress
 from lamplighter.ports.operation_store import (
     OperationEnd,
@@ -883,6 +890,11 @@ __all__ = [
     "key_id_of",
     "EnrolledKey",
     "KeyCheck",
+    "FoundModel",
+    "FoundServer",
+    "ModelServers",
+    "ServerKind",
+    "ServerState",
     "KeyFile",
     "EffectState",
     "ErrorEvent",
