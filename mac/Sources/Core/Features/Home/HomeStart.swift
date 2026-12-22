@@ -18,6 +18,10 @@ import Words
     /// The permission mode the chat starts in, as the mode control in the
     /// composer set it. Nil: the owner's default, which the service picks.
     public var mode: PermissionMode?
+    /// A skill the owner picked from the list a "/" opens, which goes with
+    /// the first message. Nil: Lamplighter picks one by itself when a task
+    /// fits.
+    public var pickedSkill: SkillName?
     /// The start of another kind that a part of another area chose, by the
     /// name that area gives it, such as a chat on a repository. While one is
     /// chosen, the home page draws that area's parts in place of its own
@@ -66,8 +70,16 @@ import Words
     /// the service saved it. Returns once the act has its answer, or none.
     public func send() async {
         guard let control, hasMessage else { return }
-        await control.press(SessionStartParams(text: draft, private: isPrivate, mode: mode))
+        await control.press(
+            SessionStartParams(text: draft, private: isPrivate, mode: mode, skill: pickedSkill))
         await openIfStarted()
+    }
+
+    /// The owner picked a skill from the list over the composer. The "/" and
+    /// what was typed after it leave the draft. Nothing is sent.
+    public func pick(_ skill: SkillName) {
+        pickedSkill = skill
+        draft = ""
     }
 
     /// The owner pressed the confirming control of the challenge's card.
@@ -105,6 +117,7 @@ import Words
         draft = ""
         isPrivate = false
         mode = nil
+        pickedSkill = nil
     }
 }
 
@@ -134,3 +147,5 @@ public func startAfter(_ state: ActState, canTryAgain: Bool, proofNotPossible: B
         return actAfter(state, canTryAgain: canTryAgain, proofNotPossible: proofNotPossible)
     }
 }
+
+extension HomeStart: SkillPicking {}

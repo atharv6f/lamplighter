@@ -295,6 +295,22 @@ def test_a_done_run_is_ok_once_sent_and_failed_delivery_when_given_up() -> None:
     )
 
 
+def test_a_done_run_whose_reply_is_kept_on_the_mac_is_ok_before_it_is_shown() -> None:
+    history = ended()
+    events = history.events
+    on_the_mac = dataclasses.replace(row_of(), deliver_to="terminal")
+    assert settle(on_the_mac, events, outbox(history, "pending")) == Settled("ok", None)
+    quiet = [
+        dataclasses.replace(out, place="mac") for out in outbox(history, "pending")
+    ]
+    assert settle(row_of(), events, quiet) == Settled("ok", None)
+    # A job of the phone still waits for its reply to be sent.
+    to_the_phone = [
+        dataclasses.replace(out, place="phone") for out in outbox(history, "pending")
+    ]
+    assert settle(on_the_mac, events, to_the_phone) is None
+
+
 def test_a_row_of_another_session_or_a_later_run_does_not_count() -> None:
     history = ended()
     first = outbox(history, "sent")

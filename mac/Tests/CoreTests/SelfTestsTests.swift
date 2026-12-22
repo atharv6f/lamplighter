@@ -24,6 +24,24 @@ import Words
     #expect(killTestsState(started: nil, store: Store()).run == .notStarted)
 }
 
+@MainActor @Test func theNewestKillTestsRunIsShownAfterThePageWasLeft() throws {
+    let result = { (passed: Int) in
+        #"{"ran": 59, "passed": \#(passed), "seconds": 446, "first_failure": null}"#
+    }
+    let store = developerStore(holding: [
+        try developerOperation(
+            "o1", state: "done", result: result(59), startedBy: "selftest.kill", began: "09:00"),
+        try developerOperation(
+            "o2", state: "done", result: result(51), startedBy: "selftest.kill", began: "11:00"),
+        try developerOperation("o3", state: "running", startedBy: "memory.test", began: "12:00"),
+    ])
+    guard case .done(let shown) = killTestsState(started: nil, store: store).run else {
+        Issue.record("no run shown")
+        return
+    }
+    #expect(shown.passed == "51 of 59 passed")
+}
+
 @MainActor @Test func aTestRunSaysHowManyPassedAndTheFirstFailure() throws {
     let started = try developerOperation("o4", state: "running")
     let result =

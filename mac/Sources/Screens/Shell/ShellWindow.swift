@@ -131,10 +131,10 @@ public struct ShellWindow: View {
         }
     }
 
-    /// The settings' own side menu while a settings page is shown, and the
-    /// main one otherwise.
+    /// The settings' own side menu while a settings page is shown, or a
+    /// page opened from one, and the main one otherwise.
     @ViewBuilder private func sideMenu(offered: Set<String>) -> some View {
-        if case .settings(let page) = frame.navigation.current {
+        if let page = settingsPage {
             SettingsSideMenu(
                 state: settingsMenuState(page: page, opens: opens),
                 navigation: frame.navigation)
@@ -154,6 +154,13 @@ public struct ShellWindow: View {
                     Task { await source.loader.tryAgain(Calls.sessionList, SessionListParams()) }
                 })
         }
+    }
+
+    /// The settings page the side menu stands for: the one shown, or the
+    /// one the page shown was opened from.
+    private var settingsPage: SettingsPage? {
+        if case .settings(let page) = frame.navigation.current { return page }
+        return frame.navigation.settingsOpenedFrom
     }
 
     /// The routed page, or, while the app cannot talk to the owner's

@@ -3,8 +3,10 @@
 // touch, "app-test-note.txt", as the design's past questions draw it. The
 // words are the app's, picked by the fixed label the service built from the
 // saved call; the target is the model's text, drawn as it is with its unseen
-// characters marked. A label this app has no question for keeps the title
-// the harness wrote.
+// characters marked. A press on a page is named by the part it presses,
+// "Submit order", which the service checked against the page before it
+// asked; its target would name only the page, which the box shows. A label
+// this app has no question for keeps the title the harness wrote.
 
 import LinkRecords
 import Words
@@ -24,9 +26,13 @@ extension Question {
     /// is the model's text.
     public var heading: QuestionHeading {
         guard let asks = QuestionWords.asks(label: label) else { return .harness(title) }
-        return .asks(asks, target: target)
+        guard label == questionsPressLabel else { return .asks(asks, target: target) }
+        return .asks(asks, target: arguments.first { $0.name == "element" }?.value)
     }
 }
+
+/// The label of a press on a page.
+let questionsPressLabel = "pressed_on_page"
 
 extension QuestionWords {
     /// The question for a call of this label, the target left to follow it:
@@ -41,6 +47,7 @@ extension QuestionWords {
         case "searched_files": "Search these files?"
         case "read_web_page": "Read this web page?"
         case "ran_command": "Run this command?"
+        case questionsPressLabel: "Press this on the page?"
         default: nil
         }
     }

@@ -1457,6 +1457,10 @@ class Session:
     # Its open question, when it has one.
     question: QuestionId | None = None
 
+    # When its run waits because all work is kept on this Mac: what the run wants that
+    # would leave this Mac, and since when. Null otherwise. Its state stays `working`.
+    held: HeldWork | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class WaitingMessage:
@@ -3795,6 +3799,13 @@ class AskedAgain:
 
     # What asking cost. Null with no price.
     cost: Money | None = None
+
+    # What it wrote the first time. Null when no reply was saved for the call, as for a
+    # call stopped part way.
+    first_reply: MarkedText | None = None
+
+    # The tools it asked for the first time. Null when no reply was saved.
+    first_calls: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

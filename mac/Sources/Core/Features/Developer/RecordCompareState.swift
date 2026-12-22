@@ -103,7 +103,7 @@ public struct RecordComparePicks: Sendable, Equatable {
         RecordCompareChoice(
             id: run.id,
             name: developerRunName(
-                run, session: store.sessions[run.session], now: now, zone: zone))
+                run, sessions: store.sessions, now: now, zone: zone))
     }
     let jobs = recordCompareJobs(runs)
     return RecordCompareState(

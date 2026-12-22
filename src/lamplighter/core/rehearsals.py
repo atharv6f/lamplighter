@@ -173,15 +173,21 @@ def rehearsal_refused(events: Sequence[Event]) -> tuple[int, bool]:
     """Give how many calls a rehearsal did not do, and if it read off this Mac.
 
     The count is of every change and outward action the rehearsal skipped
-    or answered no to. The second says a call to read something off this
-    Mac, such as a page or an account, was skipped, so the rehearsal saw
-    nothing of what the job reads there.
+    or answered no to, and of every outward call held because all work is
+    kept on this Mac, which a rehearsal gives up at once. The second says a
+    call to read something off this Mac, such as a page or an account, was
+    skipped, so the rehearsal saw nothing of what the job reads there.
     """
     read_off = any(
         event.type == TOOL_RESULT and event.payload.get("rule_id") == SHADOW_READ
         for event in events
     )
-    return len(wanted_actions(events)), read_off
+    given_up = sum(
+        1
+        for event in events
+        if event.type == TOOL_RESULT and event.payload.get("harness") == "lapsed"
+    )
+    return len(wanted_actions(events)) + given_up, read_off
 
 
 def rehearsal_ended(events: Sequence[Event]) -> bool:
