@@ -143,6 +143,13 @@ def test_an_open_reader_has_seven_tools_and_a_signed_in_one_five() -> None:
     }
 
 
+def test_only_a_press_is_checked_against_the_page_before_its_question() -> None:
+    # Its question is put only for a part, name and row the page holds.
+    for tools in (made().tools, made(SIGNED_PAGES, SIGNED_IN).tools):
+        checked = [e.spec.name for e in tools.list_tools() if e.checked_first]
+        assert checked == ["browser_press"]
+
+
 def test_every_result_taints_and_is_outside_text_within_the_cap() -> None:
     for entry in made().tools.list_tools():
         assert entry.taints and entry.outside

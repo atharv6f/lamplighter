@@ -1,9 +1,10 @@
 """Decides each tool call before it runs, and carries out the moves of a question.
 
 The decision comes before a change is planned, so a change that asks
-saves no undo copy and no ledger row until you say yes. A standing call
-is planned before it is asked about too, and once more after your yes:
-its tool may refuse it at once, and then no question is put. The notice that
+saves no undo copy and no ledger row until you say yes. A standing call,
+and one its tool checks first, is planned before it is asked about too,
+and once more after your yes: its tool may refuse it at once, and then
+no question is put. The notice that
 closes a question goes into the outbox before the event that closes it,
 under the question's one closing id, so a kill between the two makes the
 same closing on the next pass and the outbox keeps one copy.
@@ -201,7 +202,7 @@ async def _asked(
         # You wrote first: the reply's calls make way for the message, and
         # no question was put, so none is closed.
         return await make_way(session_id, view, deps)
-    if entry.standing:
+    if entry.standing or entry.checked_first:
         return await _planned_then_asked(
             session_id, view, call, action, entry, decision, spec, deps
         )
@@ -227,9 +228,10 @@ async def _planned_then_asked(
     spec: RunSpec,
     deps: Deps,
 ) -> Failure | None:
-    # A call its tool would refuse, such as a fourth skill in a day, is
-    # answered with no question put. Planning changes nothing, so the plan
-    # is made again after your yes.
+    # A call its tool would refuse, such as a fourth skill in a day or a
+    # press on a part the page does not hold, is answered with no question
+    # put. Planning changes nothing, so the plan is made again after your
+    # yes.
     planned = await deps.tools.plan(call.call.name, action.args)
     if not isinstance(planned, Plan):
         return await nothing_to_change(session_id, view, call, entry, planned, deps)
