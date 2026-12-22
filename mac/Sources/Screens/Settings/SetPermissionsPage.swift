@@ -23,7 +23,7 @@ struct SetPermissionsPage: View {
     init(context: ScreenContext) {
         self.context = context
         _presses = State(
-            initialValue: SetPermissionsPresses(acts: context.acts, ids: context.ids))
+            initialValue: SetPermissionsPresses(acts: context.acts))
     }
 
     var body: some View {
@@ -147,7 +147,7 @@ private struct SetPermissionsRulesGroups: View {
                     .buttonStyle(.press(.row))
                     if adding {
                         SetPermissionsRuleFormView(form: $form) {
-                            if let tried = presses.tryRule(form) {
+                            if let tried = presses.tryRule(form, taken: listed.ids) {
                                 adding = false
                                 form = SettingsRuleForm()
                                 context.navigation.open(.settings(.ruleTry(tried)))
