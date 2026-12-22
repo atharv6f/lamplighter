@@ -1058,12 +1058,19 @@ def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
         some_arrived = bool(reply.message.parts)
         return _after_a_failed_call(view, spec, reply.end.failure, some_arrived)
     if is_whole(reply):
-        return None if tool_calls(reply) else _done_end(view, spec, _shown(reply))
+        return None if tool_calls(reply) else _done_end(view, spec, _said(view, reply))
     if is_refused(reply):
         return EndRun("failed", "refused", "notice", REFUSED_NOTICE)
     if is_empty(reply) and view.bad_streak >= 2:
         return EndRun("failed", "empty_reply", "notice", EMPTY_REPLY_NOTICE)
     return None
+
+
+def _said(view: RunView, reply: Reply) -> str:
+    # What the model wrote beside its calls on the way is part of what it
+    # tells you: a reply may answer a question, then call a tool, and say
+    # only what the tool did at the end.
+    return "\n\n".join(text for text in (*view.said_before, _shown(reply)) if text)
 
 
 def _shown(reply: Reply) -> str:

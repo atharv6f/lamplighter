@@ -10,6 +10,8 @@ import pytest
 from lamplighter.adapters import ScriptedBreak, ScriptedReply, ScriptedTools
 from lamplighter.core import RunSpec, TurnEnd, harness_texts, run_turn
 from lamplighter.core.harness_texts import CHECK_NOT_RUN
+from lamplighter.core.run_end_words import why_it_ended
+from lamplighter.core.run_view import RunReason
 from lamplighter.ports import (
     Event,
     EventLog,
@@ -24,7 +26,6 @@ from lamplighter.ports import (
     Usage,
 )
 from lamplighter.ports.json_value import JsonValue
-from tests.footer_kit import above_the_footer
 from tests.loop_kit import Loop, in_memory, in_order, note_tools
 from tests.model_by_request import ModelByRequest
 from tests.model_samples import REASONING
@@ -119,7 +120,7 @@ def run(
 
 def ends(
     ran: Ran,
-    reason: str,
+    reason: RunReason,
     detail: str,
     text: str,
     looks: list[JsonValue] | None = None,
@@ -129,11 +130,10 @@ def ends(
         {"reason": reason, "detail": detail, "second_look": looks or []},
     )
     (verdict,) = ran.of_type("check_verdict")
-    shown = ran.ready["text"]
-    assert shown.startswith(f"{text}\n\n[Check: {verdict.payload['outcome']}, claims,")
     if reason != "done":
-        assert f"\n[{CHECK_NOT_RUN}: the run ended {reason}" in shown
-    assert {**ran.ready, "text": above_the_footer(shown)} == {
+        why = why_it_ended(reason, detail)
+        assert f"{CHECK_NOT_RUN}: the run ended because {why}." in str(verdict.payload)
+    assert ran.ready == {
         "text": text,
         "kind": "reply" if reason == "done" else "notice",
         "run_reason": reason,
@@ -141,6 +141,8 @@ def ends(
         "held": False,
         "repair": False,
         "own_text": None,
+        "footer": None,
+        "differs": False,
     }
 
 

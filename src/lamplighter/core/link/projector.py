@@ -41,6 +41,7 @@ from lamplighter.core.event_types import (
     TOOL_INTENT,
     TOOL_RESULT,
     UNDO_PLANNED,
+    WORKSPACE_SAVED,
 )
 from lamplighter.core.link import (
     project_context,
@@ -89,6 +90,7 @@ OWN_CASES: Mapping[str, Case] = {
     LIMIT_HIT: project_run.limit_hit,
     CANCELLED: project_run.cancelled,
     CHECK_VERDICT: project_run.check_verdict,
+    WORKSPACE_SAVED: project_run.workspace_saved,
     RUN_END: project_run.run_end,
     USER_MESSAGE: project_message.user_message,
     REPLY_READY: project_message.reply_ready,
@@ -152,7 +154,9 @@ def fold(state: SessionFold, event: Event) -> Folded:
         # The worker marks a session that holds outside text by any event
         # of it, so an event the fold cannot place still marks it.
         folded = unplaced
-    return folded if on_side else project_session.read_outside(folded, event)
+    if on_side:
+        return folded
+    return project_session.held(project_session.read_outside(folded, event), event)
 
 
 def _fits_its_stream(state: SessionFold, event: Event) -> bool:

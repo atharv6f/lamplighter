@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from lamplighter.core import harness_texts
 from lamplighter.core.attempts_report import attempts_report
 from lamplighter.core.check_step import not_run_verdict, verdict_payload
+from lamplighter.core.claimed_change import reply_differs
 from lamplighter.core.copy_footer import copy_line
 from lamplighter.core.effect_step import close_unstarted
 from lamplighter.core.event_types import (
@@ -19,7 +20,7 @@ from lamplighter.core.event_types import (
 from lamplighter.core.footer_undo import undo_lines
 from lamplighter.core.job_run_before import job_facts
 from lamplighter.core.next_move import EndRun
-from lamplighter.core.reply_footer import with_footer
+from lamplighter.core.reply_footer import footer_of, with_footer
 from lamplighter.core.run_changes import changes_of_chain
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run, open_run_id
@@ -30,7 +31,6 @@ from lamplighter.core.telling import stays_on_the_mac
 from lamplighter.core.tool_step import harness_result
 from lamplighter.ports import (
     RUN_END,
-    CheckVerdict,
     Failure,
     InboxEntry,
     JsonObject,
@@ -105,8 +105,7 @@ async def end_run(
         return closed
     for call, result in answered:
         batch.append(in_run(view, at, TOOL_RESULT, result, cause=call.reply_id))
-    verdict = view.verdict
-    if verdict is None:
+    if view.verdict is None:
         if move.reason == "done":
             raise ValueError("a run ends done only after its check")
         verdict = not_run_verdict(view.check, move.reason, move.detail)
@@ -114,11 +113,15 @@ async def end_run(
         batch.append(in_run(view, at, CHECK_VERDICT, payload))
     # Read after the unstarted rows are closed, so the footer sees them as
     # they now stand.
-    text = await _footed(session_id, view, move, verdict, rules, deps)
-    if isinstance(text, Failure):
-        return text
+    footed = await _footed(session_id, view, move, rules, deps)
+    if isinstance(footed, Failure):
+        return footed
     ready = {
-        "text": text,
+        "text": footed.text,
+        # Kept apart too, so nothing has to tell the harness's lines from
+        # the model's by how they look.
+        "footer": footed.footer,
+        "differs": footed.differs,
         "kind": move.kind,
         "run_reason": move.reason,
         "run_detail": move.detail,
@@ -134,14 +137,22 @@ async def end_run(
     return saved if isinstance(saved, Failure) else None
 
 
+@dataclass(frozen=True, slots=True)
+class _Footed:
+    # The reply as it is sent, the footer under it, and whether the reply
+    # claims a change the record does not hold.
+    text: str
+    footer: str | None
+    differs: bool
+
+
 async def _footed(
     session_id: str,
     view: RunView,
     move: EndRun,
-    verdict: CheckVerdict,
     rules: TestRules | None,
     deps: Deps,
-) -> str | Failure:
+) -> _Footed | Failure:
     # A repair's reply reports the attempts before it, whatever its end,
     # and its footer covers what every attempt of the chain changed.
     effects = await deps.ledger.effects_of(session_id)
@@ -157,7 +168,9 @@ async def _footed(
     under = list(undo)
     if view.saved_copy is not None:
         under.append(copy_line(view.saved_copy, view.tests, rules))
-    return with_footer(text, verdict, changes_of_chain(view, effects), under)
+    differs = move.reason == "done" and reply_differs(move.text, view, effects)
+    footer = footer_of(view.verdict, differs, changes_of_chain(view, effects), under)
+    return _Footed(with_footer(text, footer), footer, differs)
 
 
 async def close_run(

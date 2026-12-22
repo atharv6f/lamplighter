@@ -1,4 +1,4 @@
-"""The fold's cases for a session itself: its start, its mode and outside text.
+"""The fold's cases for a session itself: its start, its mode, outside text, a hold.
 
 A session waiting for its first event, which has only an inbox row and a
 side log, is built here too, so the two kinds of `Session` agree.
@@ -9,6 +9,8 @@ from dataclasses import replace
 
 from lamplighter.core import harness_texts
 from lamplighter.core.deleted_session import SERVICE_CHANNEL
+from lamplighter.core.event_types import OUTWARD_HELD
+from lamplighter.core.hold_step import wants_text
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.session_fold import (
     UNSENT_STATE,
@@ -112,7 +114,6 @@ def read_outside(folded: Folded, event: Event) -> Folded:
     session = folded.fold.session
     if session is None or session.read_outside or not holds_outside_text(event):
         return folded
-    session = replace(session, read_outside=True)
     marker = records.MarkerItem(
         id=f"{event.event_id}/read_outside",
         run=event.run_id,
@@ -120,6 +121,45 @@ def read_outside(folded: Folded, event: Event) -> Folded:
         marker="read_outside",
         line=marked(harness_texts.READ_OUTSIDE, "harness"),
     )
+    marked_item = records.ItemChange(session=session.id, item=marker)
+    return _with_session(folded, replace(session, read_outside=True), marked_item)
+
+
+def held(folded: Folded, event: Event) -> Folded:
+    """Say on the session whether its run waits on a call held on this Mac.
+
+    `outward_held` puts what the call wants and since when. Its run then
+    writes nothing more until the call is let go, set aside or given up,
+    so any later event of the session's own log takes the hold off.
+    """
+    session = folded.fold.session
+    if session is None:
+        return folded
+    if event.type == OUTWARD_HELD:
+        work = _held_work(session, event)
+        return (
+            folded
+            if work is None
+            else _with_session(folded, replace(session, held=work))
+        )
+    if session.held is None:
+        return folded
+    return _with_session(folded, replace(session, held=None))
+
+
+def _held_work(session: records.Session, event: Event) -> records.HeldWork | None:
+    tool, target = event.payload.get("tool"), event.payload.get("target")
+    if not isinstance(tool, str) or not isinstance(target, str):
+        return None
+    # The model chose the call's target, so it is shown as the model's words.
+    wants = marked(wants_text(tool, target), "model")
+    return records.HeldWork(session=session.id, wants=wants, since=event.at)
+
+
+def _with_session(
+    folded: Folded, session: records.Session, *added: records.Change
+) -> Folded:
+    # One event sends its session once, as the last case left it.
     changes = (
         *(
             change
@@ -127,7 +167,7 @@ def read_outside(folded: Folded, event: Event) -> Folded:
             if not isinstance(change, records.SessionChange)
         ),
         records.SessionChange(session=session),
-        records.ItemChange(session=session.id, item=marker),
+        *added,
     )
     return Folded(replace(folded.fold, session=session), changes, folded.placed)
 
