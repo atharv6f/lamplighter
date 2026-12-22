@@ -1,6 +1,7 @@
 """The jobs file's reader: every refusal of the spec's table, and the defaults."""
 
 import json
+from collections.abc import Iterator
 
 import pytest
 
@@ -10,9 +11,11 @@ from lamplighter.ports import (
     JobLimits,
     JobsFile,
     ScheduledJob,
+    is_zone,
     job_from_json,
     job_hash,
     job_json,
+    jobs_file,
     read_jobs_file,
 )
 
@@ -983,3 +986,31 @@ def test_a_paused_job_keeps_when_it_was_paused_in_its_text() -> None:
     text = job_json(paused, "UTC")
     assert json.loads(text)["paused_at"] == "2026-12-17T07:30:00.000Z"
     assert job_from_json(text) == (paused, "UTC")
+
+
+@pytest.fixture
+def listings(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """Count each listing of the zone database, starting with none read."""
+    counted: list[str] = []
+
+    def listed() -> set[str]:
+        counted.append("listed")
+        return {"Pacific/Auckland", "UTC"}
+
+    monkeypatch.setattr(jobs_file, "available_timezones", listed)
+    jobs_file.zone_names.cache_clear()
+    yield counted
+    # The next test reads the real database again.
+    jobs_file.zone_names.cache_clear()
+
+
+def test_the_zone_database_is_listed_once_however_many_names_are_checked(
+    listings: list[str],
+) -> None:
+    assert [is_zone(name) for name in ("UTC", "Pacific/Auckland", "Mars/Olympus")] == [
+        True,
+        True,
+        False,
+    ]
+    assert is_zone("UTC")
+    assert listings == ["listed"]

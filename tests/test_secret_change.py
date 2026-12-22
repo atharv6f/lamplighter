@@ -81,8 +81,9 @@ def test_a_put_takes_the_place_of_the_value_there() -> None:
     assert revealed(store, "heartbeat") == PING
 
 
-def test_each_of_the_four_names_is_taken() -> None:
-    assert SECRET_NAMES == ("anthropic", "telegram", "heartbeat", "github_git")
+def test_each_of_the_names_is_taken() -> None:
+    providers = ("anthropic", "openai", "openrouter")
+    assert (*providers, "telegram", "heartbeat", "github_git") == SECRET_NAMES
     values = {"anthropic": KEY, "telegram": TOKEN, "heartbeat": PING}
     store = FakeSecrets({})
     for name in SECRET_NAMES:
@@ -97,7 +98,7 @@ def test_a_name_that_is_not_a_secret_is_refused_and_nothing_saved() -> None:
     assert (code, line["ok"], line["reason"]) == (1, False, "bad_name")
     assert line["message"] == (
         "That name is not one of the secrets: "
-        "anthropic, telegram, heartbeat, github_git."
+        "anthropic, openai, openrouter, telegram, heartbeat, github_git."
     )
     assert words == f"{line['message']}\n"
     assert store.saved == {}

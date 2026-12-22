@@ -101,7 +101,7 @@ def test_settings_with_no_routes_are_refused(tmp_path: Path) -> None:
         ('name = "frontier"\n', 'name = "front--ier"\n', r"models\[0\]\.name"),
         ('name = "frontier"\n', f'name = "{"a" * 41}"\n', r"models\[0\]\.name"),
         ('name = "frontier"\n', "name = 1\n", r"models\[0\]\.name"),
-        ('adapter = "anthropic"\n', 'adapter = "openai"\n', r"models\[0\]\.adapter"),
+        ('adapter = "anthropic"\n', 'adapter = "made-up"\n', r"models\[0\]\.adapter"),
         ('model = "made-up-1"\n', 'model = ""\n', r"models\[0\]\.model"),
         ('model = "made-up-1"\n', f'model = "{"m" * 201}"\n', r"models\[0\]\.model"),
         ('model = "made-up-1"\n', 'model = "made\\tup"\n', r"models\[0\]\.model"),
@@ -162,6 +162,22 @@ def test_a_label_that_breaks_its_rule_is_refused(
 ) -> None:
     text = BOTH.replace('name = "local"\n', f'name = "local"\nlabel = {label}\n', 1)
     refused(tmp_path, text, rf"models\[1\]\.label .*{message}")
+
+
+@pytest.mark.parametrize("provider", ["openai", "openrouter"])
+def test_a_model_of_each_other_provider_is_read(tmp_path: Path, provider: str) -> None:
+    text = GOOD.replace('adapter = "anthropic"', f'adapter = "{provider}"')
+    [entry] = load_config(
+        write(tmp_path, text.replace("cache_hints = 4", "cache_hints = 0"))
+    ).models
+    assert entry.profile.adapter == provider
+    assert not entry.profile.stays_on_mac
+    assert entry.local is None and entry.prices is not None
+    # These providers find what to cache by themselves, so they take no hint.
+    refused(tmp_path, text, r"models\[0\]\.cache_hints")
+    prices = text.index("[models.prices]")
+    placed = text[:prices] + 'base_url = "http://127.0.0.1:9931"\n' + text[prices:]
+    refused(tmp_path, placed, f"base_url is not a field of an {provider} model")
 
 
 def test_a_field_of_one_adapter_is_refused_on_the_other(tmp_path: Path) -> None:
