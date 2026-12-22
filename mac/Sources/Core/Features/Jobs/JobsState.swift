@@ -48,9 +48,12 @@ public struct JobsDraftRow: Sendable, Equatable {
 
 /// The list of jobs from `job.list`, how each stands from today's page of
 /// `job.runs`, and what needs the owner and what is working from the store.
+/// A job with a failure that waits says how its newest run went, from its
+/// own read of `job.runs` in `lastRan`.
 @MainActor public func jobsState(
     list: ReadState<JobListReturns>, today: ReadState<PagedList<JobRunsReturns>>,
-    store: Store, now: Date, zone: DrawingZone
+    store: Store, now: Date, zone: DrawingZone,
+    lastRan: [JobId: ReadState<PagedList<JobRunsReturns>>] = [:]
 ) -> JobsState {
     switch list {
     case .notAsked, .loading:
@@ -59,7 +62,8 @@ public struct JobsDraftRow: Sendable, Equatable {
         return JobsState(problem: nil, list: .failed(failure))
     case .loaded(let answer):
         let facts = JobsTodayFacts(
-            today: today, attention: store.attention, working: store.status?.working ?? [])
+            today: today, attention: store.attention, working: store.status?.working ?? [],
+            lastRan: lastRan)
         let rows = answer.jobs.map { job in
             JobsRow(
                 job: job.id, name: RecordText(job.id.rawValue),
