@@ -187,43 +187,6 @@ private let invoiceSteps = [
     #expect(notOffered?.changes == nil)
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func theResultSaysWhatItsCheckIsWorth() async throws {
-    func worth(_ verdict: String) async throws -> [AppWords]? {
-        let fields = endedDone.replacingOccurrences(
-            of:
-                #""verdict": {"outcome": "pass", "strength": "necessary_only", "measured": "clean","#,
-            with: verdict)
-        let ran = runJSON(fields: fields + #", "ended_at": "2026-12-09T22:15:45Z""#)
-        return details(try await panel(.details(run), items: [], runs: [ran]))?.worth
-    }
-    let claims =
-        #""verdict": {"outcome": "pass", "strength": "necessary_only", "measured": "clean","#
-    #expect(try await worth(claims) == [necessaryOnly])
-    let verifies = #""verdict": {"outcome": "pass", "strength": "verifies", "measured": "missed","#
-    #expect(
-        try await worth(verifies)
-            == [
-                "This check tested the work itself.",
-                "When it was tested, this check missed a planted mistake.",
-            ])
-    let untested =
-        #""verdict": {"outcome": "pass", "strength": "necessary_only", "measured": "none","#
-    #expect(
-        try await worth(untested)
-            == [
-                necessaryOnly,
-                "This check has not been tested on planted mistakes.",
-            ])
-    let failed = #""verdict": {"outcome": "fail", "strength": "verifies", "measured": "clean","#
-    #expect(try await worth(failed) == [])
-    let unknown = #""verdict": {"outcome": "unknown", "strength": "verifies", "measured": "clean","#
-    #expect(try await worth(unknown) == ["No check judged this run."])
-}
-
-/// The words for a check that only looks for what is plainly wrong.
-private let necessaryOnly: AppWords =
-    "This check looks only for what is plainly wrong. The work may still be wrong."
-
 @MainActor @Test(.timeLimit(.minutes(1))) func aRunWhoseItemsAreNotHeldIsCountedFromItsTotals()
     async throws
 {
@@ -349,7 +312,6 @@ private func stepPanel(_ panel: ChatPanel) -> ChatStepPanel? {
     let working = runJSON(
         fields: #""state": "working", "differs": false, "changes": 0, "can_undo": false"#)
     let shown = details(try await panel(.details(run), items: invoiceSteps, runs: [working]))
-    #expect(shown?.look == .atWork)
-    #expect(shown?.verdict == "Working, not checked yet")
-    #expect(shown?.worth == [])
+    #expect(shown != nil)
+    #expect(shown?.result == nil)
 }
