@@ -57,6 +57,13 @@ struct SearchView: View {
             guard let params else { return }
             await context.source.loader.holdUntilCancelled(Calls.searchFind, params)
         }
+        // Each chat found that the store does not hold is read, so its hit
+        // is named as everywhere else, not "Chat with no name".
+        .task(id: searchChatsToRead(answer, store: context.source.store)) {
+            let missing = searchChatsToRead(answer, store: context.source.store)
+            await context.source.loader.holdEachUntilCancelled(
+                Calls.sessionGet, missing.map { SessionGetParams(session: $0) })
+        }
     }
 
     private func pageRow(_ page: SearchPage) -> some View {
@@ -84,7 +91,6 @@ struct SearchView: View {
 /// and taller than a form's field, with the search mark inside.
 private struct SearchField: View {
     @Binding var text: String
-    @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: Space.blocks) {
@@ -95,7 +101,6 @@ private struct SearchField: View {
             .textFieldStyle(.plain)
             .textStyle(.reading)
             .foregroundStyle(Palette.ink)
-            .focused($focused)
         }
         .padding(.vertical, Space.blocks)
         .padding(.horizontal, Space.inCard)
@@ -104,10 +109,8 @@ private struct SearchField: View {
         .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Palette.line))
         .dropShadow(.card)
         // The field takes the keys as the page opens, so the owner can type
-        // at once. Asked for while the page appears, the focus was lost: the
-        // field was not yet in the window. A task runs once it is.
-        .defaultFocus($focused, true)
-        .task { focused = true }
+        // at once, also when Search is opened from another page.
+        .takesTheKeysAsItOpens()
     }
 }
 

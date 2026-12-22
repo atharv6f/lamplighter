@@ -279,7 +279,6 @@ struct ChatsInOrderNameField: View {
     let label: AppWords
     let save: () -> Void
     let cancel: () -> Void
-    @FocusState private var typing: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.inControl) {
@@ -295,7 +294,8 @@ struct ChatsInOrderNameField: View {
                     RoundedRectangle(cornerRadius: Radius.small)
                         .strokeBorder(Palette.ink, lineWidth: 1.5)
                 )
-                .focused($typing)
+                // The menu held the keyboard; the field takes it as it opens.
+                .takesTheKeysAsItOpens()
                 .accessibilityLabel(Text(verbatim: label.text))
                 .onSubmit(save)
                 .onExitCommand(perform: cancel)
@@ -304,7 +304,6 @@ struct ChatsInOrderNameField: View {
         }
         .padding(.vertical, Space.inControl)
         .padding(.horizontal, Space.inControl)
-        .onAppear { typing = true }
     }
 }
 

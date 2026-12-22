@@ -165,3 +165,20 @@ private func answer(_ hits: [SearchHit]) -> ReadState<SearchFindReturns> {
     // The pages are found while the service is still searching.
     #expect(search("phone", .loading).goTo.count == 2)
 }
+
+@MainActor @Test func theChatsFoundThatTheStoreDoesNotHoldAreReadEachOnce() {
+    let store = Store()
+    let held = MadeUp.session("ses_a", with: ["name": .string("Lisbon trip")])
+    store.sessions = [held.id: held]
+    let found = answer([
+        hit("session", "ses_a"),
+        hit("session", "ses_in_a_folder", item: "m1"),
+        hit("job", "j1"),
+        hit("session", "ses_in_a_folder", item: "m2"),
+        hit("session", "ses_other"),
+    ])
+    #expect(
+        searchChatsToRead(found, store: store)
+            == [SessionId(rawValue: "ses_in_a_folder"), SessionId(rawValue: "ses_other")])
+    #expect(searchChatsToRead(.loading, store: store).isEmpty)
+}
