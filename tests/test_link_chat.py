@@ -23,6 +23,7 @@ from lamplighter.app.link_chat import (
     ENDED,
     KEPT,
     LEAVE_CODE,
+    NO_SUCH_SESSION,
     NOT_A_ROOT,
     NOT_PRIVATE,
     NOT_REACHED,
@@ -858,13 +859,25 @@ def test_a_private_chat_on_a_session_that_is_not_private_is_refused(
     assert you.errors.getvalue() == NOT_PRIVATE.format(id=SESSION) + "\n"
 
 
-def test_a_session_not_there_is_refused_with_the_services_words(
+def test_a_session_not_there_is_refused_with_how_to_start_one(
     short_tmp: Path,
 ) -> None:
+    # A chat by itself starts a session under a new id, so the words must
+    # say that the service does not.
     gone = refusal("no_such", "There is no session s-made-up.")
     link, you = ScriptedLink(found=gone), at_terminal()
     assert chatting(short_tmp, link, you, nothing) == 1
-    assert you.errors.getvalue() == "There is no session s-made-up.\n"
+    assert you.errors.getvalue() == NO_SUCH_SESSION.format(id=SESSION) + "\n"
+    assert link.acts == []
+
+
+def test_another_refusal_of_the_session_is_said_in_the_services_words(
+    short_tmp: Path,
+) -> None:
+    unread = refusal("not_offered", "This service does not offer session.get.")
+    link, you = ScriptedLink(found=unread), at_terminal()
+    assert chatting(short_tmp, link, you, nothing) == 1
+    assert you.errors.getvalue() == "This service does not offer session.get.\n"
 
 
 def test_a_service_that_refuses_the_hello_is_said_so(short_tmp: Path) -> None:

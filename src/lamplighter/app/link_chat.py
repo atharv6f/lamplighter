@@ -42,6 +42,10 @@ PRIVATE_LINE = (
     " stop a web search or a page read."
 )
 ON_TELEGRAM = "This session is on Telegram. Carry it on there."
+NO_SUCH_SESSION = (
+    "The service has no session {id}, and it names each new session itself."
+    " Start one with: lamplighter chat"
+)
 NOT_PRIVATE = (
     "Session {id} is not private, and a session's privacy is set when it starts."
     " Carry it on without --private, or start a private one."
@@ -189,6 +193,10 @@ async def _session(link: OwnerSocketClient, session_id: str) -> records.Session 
     """Give the session a chat may carry on, or the words that say why not."""
     params = records.SessionGetParams(session=session_id)
     found = await link.read("session.get", owner_wire.to_wire(params))
+    if isinstance(found, Refusal) and found.reason == "no_such":
+        # A chat by itself starts a session under the id you give, but
+        # the service makes the id of every session it starts.
+        return NO_SUCH_SESSION.format(id=session_id)
     if isinstance(found, Refusal):
         return found.message.text
     got = owner_wire.read_result(records.SessionGetReturns, found)
