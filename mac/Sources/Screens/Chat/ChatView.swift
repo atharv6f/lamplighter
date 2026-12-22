@@ -210,8 +210,9 @@ struct ChatView: View {
                 }
                 .id(state.rows.first?.id)
             }
-            ForEach(state.rows) { row in
+            ForEach(Array(zip(state.rows, [nil] + state.rows)), id: \.0.id) { row, above in
                 ChatRowView(row: row, session: state.session, chat: chat, context: context)
+                    .padding(.top, row.tie(to: above).closer)
                     .onScreenWhenSent(row, in: sentOnScreen)
                     .environment(\.foundWord, row.id == state.stretch?.found ? word : nil)
             }
@@ -413,5 +414,18 @@ private struct ChatComposerView<Plugged: View>: View {
         guard canSend else { return }
         Task { await chat.send() }
         afterSend()
+    }
+}
+
+extension RowTie {
+    /// How much closer than two rows of a chat page the row stands to the
+    /// one above it: 12 points within an answer, and 4 where the line under
+    /// the steps reads as the next of them.
+    fileprivate var closer: CGFloat {
+        switch self {
+        case .apart: 0
+        case .sameAnswer: Space.blocks - Space.cards
+        case .nextStep: Space.inControl - Space.cards
+        }
     }
 }

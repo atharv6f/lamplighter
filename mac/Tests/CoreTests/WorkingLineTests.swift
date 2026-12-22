@@ -89,6 +89,20 @@ private let working = runJSON(
     #expect(try #require(workingLine(replied)).showsText == false)
 }
 
+@MainActor @Test func theLineOfARunAtWorkReadsAsItsNextStepUntilItWrites() throws {
+    let message = messageJSON("m1", "Tidy the made-up notes")
+    let started = try chatStore(
+        session: sessionJSON(state: "working"), items: [message], runs: [working])
+    #expect(ties(shownRows(started)) == [.apart, .apart])
+    let store = try chatStore(
+        session: sessionJSON(state: "working"),
+        items: [message, stepJSON("t1", step: 1, label: "read_file")], runs: [working])
+    #expect(ties(shownRows(store)) == [.apart, .apart, .nextStep])
+    store.applySignal(written("Made up", step: 2))
+    // The words being written are the answer's, not a step.
+    #expect(ties(shownRows(store)) == [.apart, .apart, .sameAnswer])
+}
+
 @MainActor @Test func aRunThatAsksOrEndedHasNoWorkingLine() throws {
     let message = messageJSON("m1", "Tidy the made-up notes")
     let asking = try chatStore(

@@ -262,7 +262,7 @@ public struct ChatPage<
     /// and laid the page out again on every turn of the main loop.
     private var talkColumn: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.parts) { talk }
+            VStack(alignment: .leading, spacing: Space.cards) { talk }
                 .scrollTargetLayout()
                 .frame(maxWidth: PageWidth.reading.rawValue, alignment: .leading)
                 .frame(maxWidth: .infinity)

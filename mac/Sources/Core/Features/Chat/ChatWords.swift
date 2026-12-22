@@ -94,14 +94,6 @@ public enum ChatWords {
     public static let raiseTheCap: AppWords = "Raise today's cap"
     /// Carries the run on with the model on this Mac, which has no price.
     public static let carryOnHere: AppWords = "Continue with the model on this Mac"
-    /// Under a private run that wrote files in the work folder, which other
-    /// chats can read.
-    public static func privateWrote(_ count: Int) -> AppWords {
-        let files: AppWords = count == 1 ? "file" : "\(countWords(count)) files"
-        return "Other chats can open the \(files) this one saved."
-    }
-    /// The link under it, to the page on what private covers.
-    public static let whatPrivateDoesNotCover: AppWords = "What Private covers"
 
     // A finished undo, as a line in the chat.
 

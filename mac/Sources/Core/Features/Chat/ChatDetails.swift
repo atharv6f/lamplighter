@@ -24,7 +24,7 @@ public struct ChatDetails: Sendable, Equatable {
     /// The files and pages it read, when it read any.
     public let sources: ChatSources?
     /// Where its time went.
-    public let timeline: RunTimeline
+    public let timeline: RunTimeline?
     /// Its tokens, once it called a model.
     public let tokens: RunTokens?
     /// The models it used, in order of first use.

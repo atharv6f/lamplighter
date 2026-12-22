@@ -34,8 +34,7 @@ struct ChatRowView: View {
         case .work(let work):
             WorkRowView(work: work, session: session, context: context)
         case .working(let working):
-            // Close to the steps it goes on from.
-            WorkingView(working: working, context: context).padding(.top, -Space.inCard)
+            WorkingView(working: working, context: context)
         case .divider(_, let words):
             ChatDivider {
                 MarkedTextView(
@@ -53,16 +52,6 @@ struct ChatRowView: View {
         case .handedOn(let item):
             PartsHost(kind: .chatItem, plugged: parts, context: context)
                 .environment(\.chatItem, item)
-        case .privateWrote(_, let words):
-            Notice {
-                Phrase(words, TextRole.notice.on(ground))
-            } actions: {
-                if context.opens(.settings(.limits)) {
-                    ChatLink(ChatWords.whatPrivateDoesNotCover) {
-                        context.navigation.open(.settings(.limits))
-                    }
-                }
-            }
         }
     }
 }
@@ -166,6 +155,9 @@ private struct WaitingLine: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // As far from the message as any other row, with the space the
+        // message already leaves above it.
+        .padding(.top, Space.cards - Space.related)
     }
 }
 
@@ -258,11 +250,11 @@ private struct RunLineView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.inControl) {
-            quietLine
+            // As high as a row of small controls, so what can be pressed has
+            // room and the line stands clear of the reply.
+            quietLine.frame(minHeight: 28)
             if let note = line.note { ResultReasonView(reason: note) }
         }
-        // The canvas draws the line closer to the reply above it.
-        .padding(.top, -14)
     }
 
     private var quietLine: some View {
@@ -281,7 +273,7 @@ private struct RunLineView: View {
             ForEach(line.skills, id: \.rawValue) { skill in
                 HStack(spacing: 0) {
                     Text(verbatim: ChatWords.used.text)
-                    ChatLink(record: RecordText(skill.rawValue)) {
+                    ChatLink(record: RecordText(skill.rawValue), role: .chatRunLink) {
                         context.navigation.open(.skill(skill))
                     }
                     .disabled(!context.opens(.skill(skill)))
@@ -291,12 +283,12 @@ private struct RunLineView: View {
                 ReplyCopy(reply: reply, forms: forms)
             }
             if context.opens(.runDetails(session, line.run)) {
-                ChatLink(ChatWords.details, icon: .details) {
+                ChatLink(ChatWords.details, icon: .details, role: .chatRunLink) {
                     context.navigation.openChatPanel(.runDetails(session, line.run))
                 }
             }
             if line.canUndo, context.opens(.undoPlan(session, line.run)) {
-                ChatLink(ChatWords.undo, icon: .undo) {
+                ChatLink(ChatWords.undo, icon: .undo, role: .chatRunLink) {
                     context.navigation.open(.undoPlan(session, line.run))
                 }
             }
@@ -331,7 +323,7 @@ private struct ReplyCopy: View {
 
     var body: some View {
         CopyButton(text: { plain }) { icon, words in
-            Phrase(words, TextRole.link.on(ground), icon: icon)
+            Phrase(words, TextRole.chatRunLink.on(ground), icon: icon)
         }
         .buttonStyle(.press(.link))
         .contextMenu {
@@ -363,7 +355,8 @@ private struct ChatDivider<Content: View>: View {
     var body: some View {
         HStack(spacing: Space.inCard) {
             rule
-            words.multilineTextAlignment(.center).frame(maxWidth: 520)
+            // The words take the room they need, and the rules what is left.
+            words.multilineTextAlignment(.center).layoutPriority(1)
             rule
         }
     }
@@ -372,7 +365,7 @@ private struct ChatDivider<Content: View>: View {
         Rectangle()
             .fill(ground == .night ? Palette.nline : Palette.line)
             .frame(height: 1)
-            .frame(maxWidth: .infinity)
+            .frame(minWidth: Space.page, maxWidth: .infinity)
     }
 }
 
@@ -395,28 +388,34 @@ private struct AskedRowView: View {
 struct ChatLink: View {
     private let label: ChatLinkLabel
     private let icon: Icon?
+    private let role: TextRole
     let action: () -> Void
     @Environment(\.ground) private var ground
 
     /// A link of the app's words, after an icon when one is given.
-    init(_ words: AppWords, icon: Icon? = nil, action: @escaping () -> Void) {
+    init(
+        _ words: AppWords, icon: Icon? = nil, role: TextRole = .link,
+        action: @escaping () -> Void
+    ) {
         label = .words(words)
         self.icon = icon
+        self.role = role
         self.action = action
     }
 
     /// A link of a record's name, such as a skill's.
-    init(record: RecordText, action: @escaping () -> Void) {
+    init(record: RecordText, role: TextRole = .link, action: @escaping () -> Void) {
         label = .record(record)
         icon = nil
+        self.role = role
         self.action = action
     }
 
     var body: some View {
         Button(action: action) {
             switch label {
-            case .words(let words): Phrase(words, TextRole.link.on(ground), icon: icon)
-            case .record(let record): RecordTextView(record, role: TextRole.link.on(ground))
+            case .words(let words): Phrase(words, role.on(ground), icon: icon)
+            case .record(let record): RecordTextView(record, role: role.on(ground))
             }
         }
         .buttonStyle(.press(.link))

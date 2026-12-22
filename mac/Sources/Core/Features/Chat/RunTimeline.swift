@@ -11,8 +11,7 @@ import Words
 public enum RunTimeline: Sendable, Equatable {
     /// One row for each stretch of it, oldest first.
     case shown([TimelineRow])
-    /// The run's steps are older than the chat has read, or it is not over:
-    /// only its counts.
+    /// The run's steps are older than the chat has read: only its counts.
     case counted(AppWords)
 }
 
@@ -52,13 +51,18 @@ public enum TimelineWorker: Sendable, Equatable {
 /// the time between two saved records and no one's work.
 private let leastSeconds = 0.05
 
-/// The run's timeline, or its counts when its steps are not held here.
-func runTimeline(_ run: Run, steps: [StepItem], repliedAt: Time?) -> RunTimeline {
+/// The run's timeline, or its counts when its steps are not held here. A run
+/// still at work has it up to the last step that ended, and nil before the
+/// first: the service counts a run's steps only at its end.
+func runTimeline(_ run: Run, steps held: [StepItem], repliedAt: Time?) -> RunTimeline? {
     let begun = run.startedAt.date
-    guard let ended = run.endedAt?.date, ended > begun, !steps.isEmpty || repliedAt != nil else {
-        return .counted(
-            ChatWords.stepsCounted(
-                steps: run.totals?.steps ?? 0, calls: run.totals?.toolCalls ?? 0))
+    let steps = run.endedAt == nil ? held.filter { $0.endedAt != nil } : held
+    guard let ended = (run.endedAt ?? steps.compactMap(\.endedAt).last)?.date, ended > begun,
+        !steps.isEmpty || repliedAt != nil
+    else {
+        return run.totals.map {
+            .counted(ChatWords.stepsCounted(steps: $0.steps, calls: $0.toolCalls))
+        }
     }
     let whole = ended.timeIntervalSince(begun)
     var rows: [TimelineRow] = []

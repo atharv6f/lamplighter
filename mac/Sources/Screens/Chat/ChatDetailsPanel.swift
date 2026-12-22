@@ -33,7 +33,9 @@ struct ChatDetailsPanel: View {
             if let sources = details.sources {
                 LabelledPart(ChatWords.sources) { sourcesPart(sources) }
             }
-            LabelledPart(ChatWords.timeline) { timelinePart }
+            if let timeline = details.timeline {
+                LabelledPart(ChatWords.timeline) { timelinePart(timeline) }
+            }
             if let tokens = details.tokens {
                 LabelledPart(ChatWords.tokens) { TokensView(tokens: tokens) }
             }
@@ -106,8 +108,8 @@ struct ChatDetailsPanel: View {
         }
     }
 
-    @ViewBuilder private var timelinePart: some View {
-        switch details.timeline {
+    @ViewBuilder private func timelinePart(_ timeline: RunTimeline) -> some View {
+        switch timeline {
         case .counted(let words):
             HStack(spacing: Space.blocks) {
                 Phrase(words, .chatDetailText)
@@ -190,7 +192,7 @@ struct ChatDetailsPanel: View {
     private var modelPart: some View {
         VStack(alignment: .leading, spacing: Space.related) {
             ForEach(Array(details.models.enumerated()), id: \.offset) { _, model in
-                DetailRow(icon: model.onThisMac ? .thisMac : .openOutside) {
+                DetailRow(icon: model.onThisMac ? .thisMac : .online) {
                     HStack(spacing: Space.related) {
                         RecordTextView(model.name, role: .detailValue)
                         Spacer(minLength: 0)

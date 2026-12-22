@@ -76,9 +76,6 @@ func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
             runLine(
                 run, steps: steps, undoInEnding: undoInEnding,
                 reply: lastReply(of: run.id, in: rows))))
-    if run.private, run.changes > 0 {
-        rows.append(.privateWrote(run.id, ChatWords.privateWrote(run.changes)))
-    }
     return rows
 }
 

@@ -269,16 +269,16 @@ private struct FixtureNotAChat: Error {}
     #expect(repeated)
 }
 
-@MainActor @Test func chatPrivateSaysItIsPrivateAndWhatItLeftInTheWorkFolder() throws {
+@MainActor @Test func chatPrivateSaysItIsPrivateAndEndsWithTheRunsLine() throws {
     let state = try chat("ChatPrivate")
     #expect(state.isPrivate)
     // The switch in the message box says that it is private.
     #expect(state.note == nil)
-    guard case .privateWrote(_, let words) = state.rows.last else {
-        Issue.record("no line on the file it wrote")
+    guard case .runLine(let line) = state.rows.last else {
+        Issue.record("a row stands under the run's line")
         return
     }
-    #expect(words == "Other chats can open the file this one saved.")
+    #expect(line.changed.map(\.words) == ["1 file written"])
 }
 
 @MainActor @Test func chatSkillNamesTheSkillAndTheCommandItRan() throws {
