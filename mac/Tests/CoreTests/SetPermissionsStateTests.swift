@@ -46,7 +46,7 @@ private func instructions(_ text: String) -> ReadState<InstructionsGetReturns> {
 @MainActor private func page(
     settings: ReadState<SettingsGetReturns> = settings,
     instructions: ReadState<InstructionsGetReturns> = instructions("Be brief"),
-    presses: SetPermissionsPresses = SetPermissionsPresses(acts: nil, ids: CountingIds())
+    presses: SetPermissionsPresses = SetPermissionsPresses(acts: nil)
 ) -> SetPermissionsState {
     setPermissionsState(
         SetPermissionsInputs(
@@ -93,7 +93,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
 @MainActor @Test(.timeLimit(.minutes(1))) func aChangedDecisionKeepsTheRulesPlace() async {
     let rig = ActRig(capabilities: ["link", "rules"])
     let farEnd = await rig.link.connect()
-    let presses = SetPermissionsPresses(acts: rig.runner, ids: CountingIds())
+    let presses = SetPermissionsPresses(acts: rig.runner)
     guard let first = listed(page(presses: presses))?.rules.first else {
         Issue.record("no rule")
         return
@@ -120,7 +120,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
 @MainActor @Test(.timeLimit(.minutes(1))) func aRemovalNamesTheRuleAndTheDraft() async {
     let rig = ActRig(capabilities: ["link", "rules"])
     let farEnd = await rig.link.connect()
-    let presses = SetPermissionsPresses(acts: rig.runner, ids: CountingIds())
+    let presses = SetPermissionsPresses(acts: rig.runner)
     guard let last = listed(page(presses: presses))?.rules.last else {
         Issue.record("no rule")
         return
@@ -145,7 +145,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(page(instructions: .loading).instructions.edit == .leftOut)
     let rig = ActRig(capabilities: ["link", "rules"])
     let farEnd = await rig.link.connect()
-    let presses = SetPermissionsPresses(acts: rig.runner, ids: CountingIds())
+    let presses = SetPermissionsPresses(acts: rig.runner)
     async let saved: Void = presses.saveInstructions(
         "Be brief. Say which file.", draftHash: draft, stillAsShown: { true })
     let sent = await sentCall(farEnd)
@@ -157,54 +157,56 @@ private func params(_ line: [String: Json]) -> [String: Json] {
 }
 
 @MainActor @Test func aNewRuleIsTriedUnderANewIdOnlyWhenItNamesSomething() {
-    let presses = SetPermissionsPresses(acts: nil, ids: CountingIds())
+    let presses = SetPermissionsPresses(acts: nil)
     var form = SettingsRuleForm()
     form.typed = "  "
     #expect(!form.canTry)
-    #expect(presses.tryRule(form) == nil)
+    #expect(presses.tryRule(form, taken: []) == nil)
     form.typed = " git  log "
     form.decision = .allow
-    let tried = presses.tryRule(form)
+    // A command's words go with the tool that runs commands: the service
+    // refuses them alone.
     #expect(
-        tried?.rule
+        presses.tryRule(form, taken: [])?.rule
             == Rule(
-                id: "rule_made_up_id_1", decision: .allow, command: ["git", "log"],
+                id: "allow_git_log", decision: .allow, tool: "shell", command: ["git", "log"],
                 shipped: false))
     form.kind = .tool
-    #expect(presses.tryRule(form) == nil)
+    #expect(presses.tryRule(form, taken: []) == nil)
     form.typed = "made_up_fetch"
-    #expect(presses.tryRule(form)?.rule.tool == "made_up_fetch")
+    #expect(presses.tryRule(form, taken: [])?.rule.tool == "made_up_fetch")
     form.kind = .kind
     form.actionClass = .externalMessage
-    #expect(presses.tryRule(form)?.rule.actionClass == .externalMessage)
+    #expect(presses.tryRule(form, taken: [])?.rule.actionClass == .externalMessage)
     let offered = listed(page())?.offered.first.flatMap { presses.tryOffered($0.ref) }
     #expect(offered?.rule.id == "made-up-web")
+    // The rule the page leaves out still holds its id.
+    #expect(listed(page())?.ids.contains("made-up-empty") == true)
 }
 
-/// Gives the one id it was made with, as this Mac's ids look.
-private struct OneId: IdSource {
-    let id: String
-    func newId() -> String { id }
-}
-
-@MainActor @Test func aNewRulesIdIsOneTheServiceTakes() {
+@MainActor @Test func aNewRulesIdIsItsOwnWordsInTheFormTheServiceTakes() {
     // The service's form for a rule id: a letter first, then a-z, 0-9 and
-    // _, 64 at most.
+    // _, 64 at most. A question the rule raises names it by this id.
     let serviceForm = /[a-z][a-z0-9_]{0,63}/
+    let presses = SetPermissionsPresses(acts: nil)
     var form = SettingsRuleForm()
-    form.typed = "git log"
-    for madeId in ["3F2504E0-4F89-11D3-9A0C-0305E82C3301", String(repeating: "a-", count: 40)] {
-        let presses = SetPermissionsPresses(acts: nil, ids: OneId(id: madeId))
-        let id = presses.tryRule(form)?.rule.id ?? ""
-        #expect(id.wholeMatch(of: serviceForm) != nil, "\(id)")
-    }
-    let presses = SetPermissionsPresses(
-        acts: nil, ids: OneId(id: "3F2504E0-4F89-11D3-9A0C-0305E82C3301"))
-    #expect(presses.tryRule(form)?.rule.id == "rule_3f2504e0_4f89_11d3_9a0c_0305e82c3301")
+    form.typed = "./made-up.sh --Fast"
+    #expect(presses.tryRule(form, taken: [])?.rule.id == "ask_made_up_sh_fast")
+    form.typed = String(repeating: "word ", count: 30)
+    let long = presses.tryRule(form, taken: [])?.rule.id ?? ""
+    #expect(long.wholeMatch(of: serviceForm) != nil, "\(long)")
+    // An id the table holds already is not given again.
+    form.typed = "date"
+    #expect(presses.tryRule(form, taken: ["ask_date"])?.rule.id == "ask_date_2")
+    #expect(presses.tryRule(form, taken: ["ask_date", "ask_date_2"])?.rule.id == "ask_date_3")
+    form.kind = .kind
+    form.actionClass = .externalMessage
+    let kind = presses.tryRule(form, taken: [])?.rule.id ?? ""
+    #expect(kind.wholeMatch(of: serviceForm) != nil, "\(kind)")
 }
 
 private let tried = SettingsRuleTried(
-    id: "made-up-new", decision: .allow, match: .command(["git", "log"]))
+    id: "made-up-new", decision: .allow, match: .command(["git", "log"], tool: "shell"))
 
 private func trial(refused: MarkedText? = nil) -> ReadState<RuleTryReturns> {
     .loaded(
@@ -283,7 +285,7 @@ private func trial(refused: MarkedText? = nil) -> ReadState<RuleTryReturns> {
             SetPermissionsInputs(
                 state: .serving, settings: settings, rules: rules,
                 instructions: instructions("Be brief"), facts: facts, ruleTryOpens: true),
-            presses: SetPermissionsPresses(acts: nil, ids: CountingIds())
+            presses: SetPermissionsPresses(acts: nil)
         ).strongerNote.text
     }
     #expect(
