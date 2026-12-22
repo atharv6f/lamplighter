@@ -14,11 +14,3 @@ import Words
 func aLengthOfTimeIsSaidInTheLeastRoom(seconds: Double, words: String) {
     #expect(ChatWords.shortTime(seconds: seconds).text == words)
 }
-
-@Test(arguments: [
-    (0.01, "It took under 0.1 seconds."), (0.6, "It took 0.6 seconds."),
-    (1.0, "It took 1 second."), (61.0, "It took 1 minute."),
-])
-func aStepsTimeIsSaidInASentence(seconds: Double, words: String) {
-    #expect(ChatWords.itTook(seconds: seconds).text == words)
-}

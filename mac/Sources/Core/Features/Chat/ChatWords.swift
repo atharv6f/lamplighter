@@ -13,20 +13,20 @@ public enum ChatWords {
     /// Beside the title while a run works, with its step.
     static func working(step: Int) -> AppWords { "Working, step \(step)" }
     /// Beside the title while the chat waits for a worker.
-    static let waiting: AppWords = "Waiting its turn"
+    static let waiting: AppWords = "Waiting"
     /// Beside the title of a private chat.
     static let privateChat: AppWords = "Private. Only the model on this Mac, and nothing leaves it."
     /// Beside the title of a chat whose model read text from outside.
     static let readOutside: AppWords = "Has read outside text"
     /// Beside the title of a chat begun on the phone.
-    static let beganOnPhone: AppWords = "Began on your phone"
+    static let beganOnPhone: AppWords = "Started on your phone"
     /// The words in an empty composer, by what the chat is doing.
     static let replyPrompt: AppWords = "Reply to Lamplighter"
     static let workingPrompt: AppWords = "Add to this while it works"
     static let waitingPrompt: AppWords = "Add to this while it waits"
 
     /// In place of the chat while its first read is on its way.
-    public static let reading: AppWords = "Reading this chat…"
+    public static let reading: AppWords = "Loading…"
 
     /// What VoiceOver calls the head's menu control.
     public static let more: AppWords = "More about this chat"
@@ -44,27 +44,25 @@ public enum ChatWords {
     /// Under a message the service answered for.
     public static let sent: AppWords = "sent"
     /// Under a message the service could not say it saved.
-    public static let notKnownWhetherSaved: AppWords = "It is not known whether this was saved"
+    public static let notKnownWhetherSaved: AppWords = "This may not have been saved"
     /// Under a message safe mode holds.
-    public static let kept: AppWords = "Waiting: Lamplighter is in safe mode. Nothing has run."
+    public static let kept: AppWords = "Waiting for Lamplighter to leave safe mode"
     /// Under a message the owner took back.
-    public static let takenBack: AppWords = "Taken back. It did not run."
+    public static let takenBack: AppWords = "Taken back"
     /// Under a waiting message when another session is ahead of it: a job,
     /// whose name goes between the first two parts, or other work.
-    public static let waitingBehindJob: AppWords =
-        "Waiting its turn. Lamplighter is finishing the job "
+    public static let waitingBehindJob: AppWords = "Waiting for the job "
     /// After the job's name.
-    public static let waitingBehindJobEnd: AppWords = " first."
+    public static let waitingBehindJobEnd: AppWords = " to finish"
     /// When the work ahead is no job's, or a private one's.
-    public static let waitingBehindOther: AppWords =
-        "Waiting its turn. Lamplighter is finishing other work first."
+    public static let waitingBehindOther: AppWords = "Waiting for other work to finish"
 
     // A reply.
 
     /// Above a reply the service cannot rule out was shown before.
-    public static let maybeRepeat: AppWords = "You may have seen this reply before the restart"
+    public static let maybeRepeat: AppWords = "You may have already seen this reply"
     /// Under a reply held back and not sent on.
-    public static let held: AppWords = "Kept on this Mac, not sent on"
+    public static let held: AppWords = "Kept on this Mac"
 
     // A run's line under its reply, and what ends a run.
 
@@ -75,30 +73,28 @@ public enum ChatWords {
     /// Before the skills a run used.
     public static let used: AppWords = "Used "
     /// The controls under a run the owner stopped.
-    public static let carryOn: AppWords = "Carry on"
+    public static let carryOn: AppWords = "Continue"
     /// Opens the plan to undo what the stopped run did.
     public static func undoThe(_ count: Int) -> AppWords { "Undo the \(countWords(count))" }
     /// Takes the controls away. Nothing is sent.
     public static let leaveIt: AppWords = "Leave it"
     /// Leaves a stretch read around a search hit for the chat's newest
     /// items.
-    public static let goToNewest: AppWords = "Go to the newest"
-    /// What "Carry on" sends, as the owner's own message.
-    public static let carryOnMessage: AppWords = "Carry on."
+    public static let goToNewest: AppWords = "Jump to latest"
+    /// What "Continue" sends, as the owner's own message.
+    public static let carryOnMessage: AppWords = "Continue."
     /// The controls under a run that stopped at the day's cap.
     public static let raiseTheCap: AppWords = "Raise today's cap"
     /// Carries the run on with the model on this Mac, which has no price.
-    public static let carryOnHere: AppWords = "Carry on with the model on this Mac"
+    public static let carryOnHere: AppWords = "Continue with the model on this Mac"
     /// Under a private run that wrote files in the work folder, which other
     /// chats can read.
     public static func privateWrote(_ count: Int) -> AppWords {
-        let files: AppWords = count == 1 ? "1 file" : "\(countWords(count)) files"
-        return "This chat wrote \(files) in the work folder. The work folder is shared: "
-            + "a chat that is not private can read that file later, and its model may not be "
-            + "on this Mac."
+        let files: AppWords = count == 1 ? "file" : "\(countWords(count)) files"
+        return "Other chats can open the \(files) this one saved."
     }
     /// The link under it, to the page on what private covers.
-    public static let whatPrivateDoesNotCover: AppWords = "What private does not cover"
+    public static let whatPrivateDoesNotCover: AppWords = "What Private covers"
 
     // A finished undo, as a line in the chat.
 
@@ -117,11 +113,11 @@ public enum ChatWords {
     // The list of a chat.
 
     /// The control back to the newest rows.
-    public static let goToTheNewest: AppWords = "Go to the newest"
+    public static let goToTheNewest: AppWords = "Jump to latest"
     /// Over the list when rows came below what the owner reads.
-    public static let newBelow: AppWords = "New below"
+    public static let newBelow: AppWords = "New messages"
     /// At the top of the list while an older page is read.
-    public static let readingOlder: AppWords = "Reading earlier messages"
+    public static let readingOlder: AppWords = "Loading earlier messages"
     /// On the home page, after the chat the shell showed was deleted.
     public static let deleted: AppWords = "The chat you had open was deleted."
 
@@ -164,19 +160,8 @@ public enum ChatWords {
     static let cost: AppWords = "Cost"
     static let costAtLeast: AppWords = "Cost, at least"
     static let cacheHitRate: AppWords = "Cache hit rate"
-    /// Under a model on this Mac.
-    public static let runsHere: AppWords = "Runs on this Mac."
-    /// Under any other model, which was sent the chat.
-    public static let runsElsewhere: AppWords =
-        "Does not run on this Mac. This chat was sent to it."
-    /// Nothing left this Mac.
-    static let nothingLeft: AppWords = "Nothing in this run left this Mac."
-    /// The steps that send, or may have sent.
-    static func outwardSteps(_ count: Int) -> AppWords {
-        count == 1
-            ? "1 step sent something off this Mac, or may have."
-            : "\(countWords(count)) steps sent something off this Mac, or may have."
-    }
+    /// At the end of a model's row, when it runs here.
+    public static let onThisMac: AppWords = "On this Mac"
     /// A length of time in the least room: "0.4 s", "39 s", "3 min 20 s",
     /// "2 h 5 min".
     static func shortTime(seconds: Double) -> AppWords {
@@ -194,21 +179,6 @@ public enum ChatWords {
     /// "0.4", or "3" when there is no tenth to say.
     private static func tenthsWords(_ tenths: Int) -> AppWords {
         tenths % 10 == 0 ? "\(tenths / 10)" : "\(tenths / 10).\(tenths % 10)"
-    }
-    /// A length of time: "under a second", "41 seconds", "3 minutes",
-    /// "2 hours". Whole units, rounded down, so a run never reads longer
-    /// than it was.
-    static func duration(seconds: Double) -> AppWords {
-        let whole = Int(max(seconds, 0))
-        switch whole {
-        case 0: return "under a second"
-        case 1: return "1 second"
-        case 2..<60: return "\(whole) seconds"
-        case 60..<120: return "1 minute"
-        case 120..<3_600: return "\(whole / 60) minutes"
-        case 3_600..<7_200: return "1 hour"
-        default: return "\(countWords(whole / 3_600)) hours"
-        }
     }
     /// After the first changes the panel names.
     public static func andMore(_ count: Int) -> AppWords { "and \(countWords(count)) more" }
@@ -229,16 +199,11 @@ public enum ChatWords {
     }
     /// When a call ran, and how long it took when its result is saved.
     static func ranAt(_ time: AppWords, seconds: Double?) -> AppWords {
-        guard let seconds else { return "At " + time + "." }
-        return "At " + time + ". It took " + duration(seconds: seconds) + "."
+        guard let seconds else { return "At " + time }
+        return "At " + time + ", took " + shortTime(seconds: seconds)
     }
     /// How long a step took, under it once it is opened.
-    static func itTook(seconds: Double) -> AppWords {
-        let tenths = Int((max(seconds, 0) * 10).rounded())
-        guard tenths < 100 else { return "It took " + duration(seconds: seconds) + "." }
-        if tenths == 0 { return "It took under 0.1 seconds." }
-        return "It took " + tenthsWords(tenths) + (tenths == 10 ? " second." : " seconds.")
-    }
+    static func took(seconds: Double) -> AppWords { "Took " + shortTime(seconds: seconds) }
     /// The control that shows the rest of a text, with its count of lines
     /// when that is known.
     static func showAll(lines: Int?) -> AppWords {
@@ -248,35 +213,34 @@ public enum ChatWords {
     /// Under a text whose hidden characters are left out.
     public static func hiddenLeftOut(_ count: Int) -> AppWords {
         count == 1
-            ? "1 hidden character was left out."
-            : "\(countWords(count)) hidden characters were left out."
+            ? "1 hidden character left out"
+            : "\(countWords(count)) hidden characters left out"
     }
     /// Shows the hidden characters, each by its name.
     public static let showHidden: AppWords = "Show them"
     /// Leaves them out again.
-    public static let leaveHiddenOut: AppWords = "Leave them out"
+    public static let leaveHiddenOut: AppWords = "Hide them"
     /// Opens the step's panel, with the record exactly as it was saved.
     public static let fullRecord: AppWords = "Full record"
-    /// The step panel's part with the saved call.
-    public static let callAsSaved: AppWords = "The call, as saved"
+    /// The step panel's part with the call as it was saved.
+    public static let input: AppWords = "Input"
     /// Its part on whether the owner was asked.
-    public static let wasItAsked: AppWords = "Was it asked?"
-    /// Its part with the saved result.
-    public static let resultAsSaved: AppWords = "Its result, as saved"
+    public static let wasItAsked: AppWords = "Permission"
+    /// Its part with the result as it was saved.
+    public static let output: AppWords = "Output"
     /// Its closed part with the model's own words.
-    public static let whatTheModelWrote: AppWords = "What the model wrote"
+    static let modelNote: AppWords = "Model's note"
     /// Whether the owner was asked, by what the rules decided.
     static let decision = WordTable<Decision>([
-        .allow: "No.",
-        .ask: "Yes.",
-        .deny: "No. It was refused.",
-        .skipped: "No. It did not run.",
+        .allow: "Not needed",
+        .ask: "Asked you",
+        .deny: "Blocked",
+        .skipped: "Didn't run",
     ])
-    /// Beside the model's words, which nothing checked.
-    static let ownWordsNotChecked: AppWords = "its own words, not checked"
-    static let summaryNotChecked: AppWords = "a summary of its thinking, not checked"
+    /// Its title when the words sum up what the model thought.
+    static let thinkingSummary: AppWords = "Thinking, summarized"
     /// Under a result the tool reported as a failure.
-    public static let toolFailed: AppWords = "The tool reported a failure."
+    public static let toolFailed: AppWords = "The tool failed"
     /// The control that opens the next call.
     static let nextCall: AppWords = "Next call"
     static func stepNumbered(_ step: Int) -> AppWords { "Step \(countWords(step))" }
@@ -293,42 +257,35 @@ public enum ChatWords {
 
     // The undo panel. Its title is the run line's link, "Undo".
 
-    /// Above the plan.
-    public static let readThePlan: AppWords =
-        "Read the plan first. Nothing changes until you agree."
     /// The plan's scope: the run's own changes.
     public static let thisRun: AppWords = "This run"
     /// The plan's groups.
     static let willBeUndone: AppWords = "Will be undone"
     static let leftAlone: AppWords = "Left alone"
-    static let cannotBeUndone: AppWords = "Cannot be undone"
+    static let cannotBeUndone: AppWords = "Can't be undone"
     /// The yes, with how many it puts back.
     static func undoChanges(_ count: Int) -> AppWords {
         count == 1 ? "Undo 1 change" : "Undo \(countWords(count)) changes"
     }
     /// The no, which closes the panel.
-    public static let keepEverything: AppWords = "Keep everything"
+    public static let keepEverything: AppWords = "Cancel"
     /// The link to the changes before and after.
-    public static let seeEachFile: AppWords = "See each file, before and after"
+    public static let seeEachFile: AppWords = "See before and after"
     /// Beside an action put right by a second action.
-    static let putRightBySecondAction: AppWords =
-        "Put right by a second action, not by restoring files."
+    static let putRightBySecondAction: AppWords = "Reversed with a new action"
     /// Beside an action whose earlier state is not known for sure.
-    static let notKnownForSure: AppWords = "What it was before is not known for sure."
+    static let notKnownForSure: AppWords = "May not go back exactly as it was"
     /// Over what the undo could not put back.
-    public static let notPutBack: AppWords = "Not put back"
+    public static let notPutBack: AppWords = "Couldn't be undone"
 
     // Before and after. Its title is the details' link, "Before and after".
 
-    /// Above the changes.
-    public static let changesFromRecord: AppWords =
-        "Each change this run made, from the record. A file's contents before and after are shown when asked."
     /// Under an action that did not plainly happen, by its state.
     static let effectState = WordTable<EffectState>([
-        .intended: "It may or may not have happened: Lamplighter stopped as it began.",
-        .failed: "It did not happen.",
-        .unknown: "It is not known whether it happened.",
-        .undone: "It happened, and an undo put it back.",
+        .intended: "May not have happened: Lamplighter stopped partway",
+        .failed: "Didn't happen",
+        .unknown: "May not have happened",
+        .undone: "Undone",
     ])
     /// What happened to a path.
     static func newPath(kind: String) -> AppWords {
@@ -346,7 +303,7 @@ public enum ChatWords {
     /// And after.
     public static let showAfter: AppWords = "Show after"
     /// In place of contents that are not text, or could not be read.
-    public static let notShown: AppWords = "These contents cannot be shown here."
+    public static let notShown: AppWords = "Can't show this file here"
     /// The control that shows the actions past the first.
     public static func showTheOther(_ count: Int) -> AppWords {
         "Show the other \(countWords(count))"

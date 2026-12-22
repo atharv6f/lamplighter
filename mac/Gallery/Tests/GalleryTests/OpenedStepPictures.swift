@@ -20,7 +20,7 @@ private func words(_ text: String, _ source: TextSource = .harness) -> MarkedTex
     OpenedStepContent(
         opened: OpenedStep(
             given: given, edit: edit, result: result, failed: false,
-            took: "It took under a second.", rule: words(rule))
+            took: "Took 0.4 s", rule: words(rule))
     ) { _ in
         nil
     } openRecord: {

@@ -85,7 +85,7 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
 @Test func aStepThatDidNotPlainlyHappenIsNeverSaidAsDone() {
     let states: [(StepState, String)] = [
         (.running, "Editing a.txt"), (.failed, "Editing a.txt (failed)"),
-        (.refused, "Editing a.txt (refused)"), (.skipped, "Editing a.txt (did not run)"),
+        (.refused, "Editing a.txt (blocked)"), (.skipped, "Editing a.txt (didn't run)"),
         (.unknown, "Editing a.txt (may not have happened)"),
         (StepState(rawValue: "made_up_state"), "Editing a.txt (may not have happened)"),
         (.undone, "Edited a.txt (undone)"),
@@ -110,7 +110,7 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
     ])
     #expect(
         lines(work) == [
-            "Read 2 files", "2 edits refused", "Read 3.txt", "Star message (2 times)", "?",
+            "Read 2 files", "2 edits blocked", "Read 3.txt", "Star message (2 times)", "?",
         ])
     #expect(work?.groups[0].steps.map { said($0.line) } == ["Read 1.txt", "Read 2.txt"])
     #expect(work?.holds(ItemId(rawValue: "b")) == true)
@@ -119,9 +119,10 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
 
 @Test func aStepTheOwnerWasAskedAboutSaysTheAnswerOnALineOfItsOwn() {
     let endings: [(QuestionEnding, StepState, String)] = [
-        (.yes, .done, "Ran ls (you said yes)"), (.no, .refused, "Running ls (you said no)"),
-        (.unexpected, .refused, "Running ls (you said no)"),
-        (.expired, .refused, "Running ls (no answer in time)"),
+        (.yes, .done, "Ran ls (you allowed it)"),
+        (.no, .refused, "Running ls (you didn't allow it)"),
+        (.unexpected, .refused, "Running ls (you didn't allow it)"),
+        (.expired, .refused, "Running ls (timed out)"),
         (.setAside, .refused, "Running ls (set aside for your message)"),
         (.runEnded, .skipped, "Running ls (not answered)"),
         // A yes does not hide that the step then failed.

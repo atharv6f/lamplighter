@@ -73,7 +73,7 @@ public func openedStep(_ answer: RunStepReturns) -> OpenedStep {
         result: edit.isEmpty || answer.resultFailed ? answer.result : nil,
         failed: answer.resultFailed,
         took: step.endedAt.map {
-            ChatWords.itTook(seconds: $0.date.timeIntervalSince(step.at.date))
+            ChatWords.took(seconds: $0.date.timeIntervalSince(step.at.date))
         },
         rule: step.ruleReason)
 }

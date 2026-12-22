@@ -89,7 +89,7 @@ private struct FixtureNotAChat: Error {}
 
 @MainActor @Test func chatWaitingSaysTheJobItWaitsBehind() throws {
     let state = try chat("ChatWaiting")
-    #expect(state.note == "Waiting its turn")
+    #expect(state.note == "Waiting")
     #expect(!state.isPrivate)
     guard case .message(let message) = state.rows.last else {
         Issue.record("no waiting message")
@@ -138,7 +138,6 @@ private struct FixtureNotAChat: Error {}
             .words("Read 12 files"), .words("Thinking"), .words("Made 9 edits"),
             .words("Response"),
         ])
-    #expect(details.sent == "Nothing in this run left this Mac.")
 }
 
 @MainActor @Test func theDetailsOfAnEverydayRunNameItsEventAndItsDraft() throws {
@@ -155,7 +154,6 @@ private struct FixtureNotAChat: Error {}
     }
     #expect(first.map(\.line.lead) == [.words("Added to Calendar:"), .words("Saved a draft:")])
     #expect(first.map(\.kind) == [.calendar, .mail])
-    #expect(details.sent == "2 steps sent something off this Mac, or may have.")
     #expect(details.tracePort == 6006)
 }
 
@@ -222,7 +220,7 @@ private struct FixtureNotAChat: Error {}
         return
     }
     #expect(line.result?.words == "Change failed")
-    #expect(line.changed.map(\.words) == ["6 of 40 edits did not happen"])
+    #expect(line.changed.map(\.words) == ["6 of 40 edits didn't happen"])
     #expect(line.changed.map(\.mark) == [.notDone])
     guard case .notice(let evidence) = state.rows.last else { return }
     #expect(evidence.text.text.hasPrefix("The reply above is the model's own account."))
@@ -254,10 +252,11 @@ private struct FixtureNotAChat: Error {}
     let state = try chat("ChatPrivate")
     #expect(state.isPrivate)
     #expect(state.note == "Private. Only the model on this Mac, and nothing leaves it.")
-    guard case .privateWrote = state.rows.last else {
+    guard case .privateWrote(_, let words) = state.rows.last else {
         Issue.record("no line on the file it wrote")
         return
     }
+    #expect(words == "Other chats can open the file this one saved.")
 }
 
 @MainActor @Test func chatSkillNamesTheSkillAndTheCommandItRan() throws {

@@ -29,9 +29,6 @@ public struct ChatDetails: Sendable, Equatable {
     public let tokens: RunTokens?
     /// The models it used, in order of first use.
     public let models: [RunModel]
-    /// What its steps sent off this Mac, or that nothing left it. Nil when
-    /// the steps held here cannot say.
-    public let sent: AppWords?
     /// Phoenix's port, or nil when this run's trace has no page to open.
     public let tracePort: Int?
 }
@@ -128,9 +125,6 @@ func chatDetails(_ run: Run, input: ChatDetailsInput) -> ChatDetails {
         canUndo: runOffersUndo(run), result: runResult(run), sources: sources(steps),
         timeline: runTimeline(run, steps: steps, repliedAt: replies.last),
         tokens: runTokens(run.totals), models: models,
-        sent: whatSteppedOff(
-            steps, allHere: !models.isEmpty && models.allSatisfy(\.onThisMac),
-            held: !steps.isEmpty || !replies.isEmpty),
         tracePort: input.tracePort)
 }
 
@@ -217,15 +211,4 @@ private func usedModels(_ used: [String], listed: [Model]) -> [RunModel] {
         return RunModel(
             name: RecordText(model?.label ?? name), onThisMac: model?.onThisMac ?? false)
     }
-}
-
-/// What the run's steps sent off this Mac, from the record. A call that
-/// failed, or that may or may not have run, may still have sent, so only one
-/// that never ran is left out. That nothing left is said only of a run whose
-/// steps are held here and whose models all run on this Mac.
-private func whatSteppedOff(_ steps: [StepItem], allHere: Bool, held: Bool) -> AppWords? {
-    let neverRan: Set<StepState> = [.refused, .skipped, .asking]
-    let outward = steps.filter { $0.outward && !neverRan.contains($0.state) }.count
-    if outward > 0 { return ChatWords.outwardSteps(outward) }
-    return allHere && held ? ChatWords.nothingLeft : nil
 }

@@ -102,7 +102,7 @@ import Observation
         draft = ""
     }
 
-    /// The owner pressed "Carry on" under a stopped run: the control's own
+    /// The owner pressed "Continue" under a stopped run: the control's own
     /// words go as the owner's message.
     public func carryOn() async {
         await sends?.send(ChatWords.carryOnMessage.text)

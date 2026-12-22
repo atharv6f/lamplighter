@@ -57,8 +57,6 @@ extension TextRole {
     static let chatCodeName = TextRole(.code, Palette.ink3)
     /// The title of a part that opens only when asked.
     static let chatClosedTitle = TextRole(.body.semibold, Palette.ink, oneLine: true)
-    /// The quiet words beside it, on what the part is.
-    static let chatClosedNote = TextRole(.small, Palette.ink3)
 }
 
 extension ReplyRoles {

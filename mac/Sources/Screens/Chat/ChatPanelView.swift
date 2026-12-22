@@ -154,7 +154,7 @@ private struct ChatStepPanelView: View {
                 ChatStepName(name: step.what, role: .chatStepTitle)
                 Phrase(step.when, .chatQuiet)
             }
-            LabelledPart(ChatWords.callAsSaved) {
+            LabelledPart(ChatWords.input) {
                 CodeBox {
                     RecordTextView(step.tool, role: .chatCodeTool)
                     Spacer().frame(height: 4)
@@ -183,7 +183,7 @@ private struct ChatStepPanelView: View {
                 }
             }
             if let result = whole ?? step.result {
-                LabelledPart(ChatWords.resultAsSaved) {
+                LabelledPart(ChatWords.output) {
                     CodeBox {
                         MarkedTextView(
                             result, role: .chatCode, outsideLabel: ShellWords.fromOutside)
@@ -196,8 +196,7 @@ private struct ChatStepPanelView: View {
             }
             if let words = step.modelWords {
                 ChatClosedPart(
-                    title: ChatWords.whatTheModelWrote, note: step.modelWordsAre,
-                    open: $wordsOpen
+                    title: step.modelWordsTitle, open: $wordsOpen
                 ) {
                     MarkedTextView(
                         words, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
@@ -223,11 +222,9 @@ private struct ChatStepPanelView: View {
     }
 }
 
-/// A part that opens only when asked: its title, a quiet word on what it
-/// is, and a chevron.
+/// A part that opens only when asked: a chevron and its title.
 private struct ChatClosedPart<Content: View>: View {
     let title: AppWords
-    let note: AppWords
     @Binding var open: Bool
     @ViewBuilder let content: Content
 
@@ -241,7 +238,7 @@ private struct ChatClosedPart<Content: View>: View {
                     IconView(.chev, size: .size12).foregroundStyle(Palette.ink3)
                         .rotationEffect(.degrees(open ? 90 : 0))
                     Phrase(title, .chatClosedTitle)
-                    Phrase(note, .chatClosedNote).frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.vertical, Space.inControl)
                 .contentShape(Rectangle())

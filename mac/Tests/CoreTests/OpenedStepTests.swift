@@ -40,7 +40,7 @@ private func answer(
     #expect(opened.given.map(\.name) == [RecordText("To"), RecordText("Reply body")])
     #expect(opened.given.map(\.value.text) == ["sam@example.invalid", "At 7?"])
     #expect(opened.result?.text == "made-up result")
-    #expect(opened.took == "It took 3 seconds.")
+    #expect(opened.took == "Took 3 s")
     #expect(opened.rule.text == "Made-up reason.")
 }
 

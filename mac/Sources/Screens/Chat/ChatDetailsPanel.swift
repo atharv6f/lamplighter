@@ -37,7 +37,7 @@ struct ChatDetailsPanel: View {
             if let tokens = details.tokens {
                 LabelledPart(ChatWords.tokens) { TokensView(tokens: tokens) }
             }
-            if !details.models.isEmpty || details.sent != nil {
+            if !details.models.isEmpty {
                 LabelledPart(ChatWords.model) { modelPart }
             }
         }
@@ -195,20 +195,16 @@ struct ChatDetailsPanel: View {
     }
 
     private var modelPart: some View {
-        VStack(alignment: .leading, spacing: Space.blocks) {
+        VStack(alignment: .leading, spacing: Space.related) {
             ForEach(Array(details.models.enumerated()), id: \.offset) { _, model in
-                HStack(alignment: .top, spacing: Space.related) {
-                    IconView(model.onThisMac ? .thisMac : .openOutside, size: .size14)
-                        .foregroundStyle(Palette.ink3)
-                    VStack(alignment: .leading, spacing: 0) {
+                DetailRow(icon: model.onThisMac ? .thisMac : .openOutside) {
+                    HStack(spacing: Space.related) {
                         RecordTextView(model.name, role: .detailValue)
-                        Phrase(
-                            model.onThisMac ? ChatWords.runsHere : ChatWords.runsElsewhere,
-                            .chatQuiet)
+                        Spacer(minLength: 0)
+                        if model.onThisMac { Phrase(ChatWords.onThisMac, .chatQuiet) }
                     }
                 }
             }
-            if let sent = details.sent { Phrase(sent, .chatQuiet) }
         }
     }
 }

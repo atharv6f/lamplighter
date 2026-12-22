@@ -111,10 +111,10 @@ private func counts(_ labels: String...) -> [StepCount] {
 }
 
 @Test func failedAndRefusedChangesAreCountedAsActsOfTheirLabel() {
-    #expect(StepWords.failed(6, of: 40, labels: ["edited_file"]) == "6 of 40 edits did not happen")
+    #expect(StepWords.failed(6, of: 40, labels: ["edited_file"]) == "6 of 40 edits didn't happen")
     #expect(
         StepWords.failed(1, of: 2, labels: ["edited_file", "wrote_file"])
-            == "1 of 2 changes did not happen")
-    #expect(StepWords.refused(14, labels: ["edited_file"]) == "14 edits refused")
-    #expect(StepWords.refused(1, labels: ["ran_command"]) == "1 command refused")
+            == "1 of 2 changes didn't happen")
+    #expect(StepWords.refused(14, labels: ["edited_file"]) == "14 edits blocked")
+    #expect(StepWords.refused(1, labels: ["ran_command"]) == "1 command blocked")
 }

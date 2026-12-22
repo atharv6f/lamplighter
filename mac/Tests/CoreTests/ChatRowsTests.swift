@@ -401,7 +401,7 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     let rows = shownRows(store)
     #expect(rows.map(\.id) == ["message:m1", "work:t1", "reply:y1", "run:r1"])
     guard case .work(let work) = rows[1] else { return }
-    #expect(work.groups.map(\.line.aside) == ["you said yes"])
+    #expect(work.groups.map(\.line.aside) == ["you allowed it"])
 }
 
 /// A question put for the step `t1`, to which the owner said yes.

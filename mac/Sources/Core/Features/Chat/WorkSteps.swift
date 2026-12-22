@@ -88,7 +88,7 @@ public struct StepLine: Sendable, Equatable {
     public let lead: StepName
     /// What it touched or asked for, as the service saved it.
     public var target: MarkedText? = nil
-    /// A quiet word after them: "failed", "you said yes", "3 times".
+    /// A quiet word after them: "failed", "you allowed it", "3 times".
     public var aside: AppWords? = nil
     /// Whether it is running now.
     public var atWork = false
@@ -193,7 +193,7 @@ func touched(_ target: MarkedText?, by tool: String) -> MarkedText? {
 }
 
 /// The line of several calls of one label that ended the same way: "Read 12
-/// files", or "14 edits refused".
+/// files", or "14 edits blocked".
 private func severalLine(_ calls: [StepItem]) -> StepLine {
     let first = calls[0]
     if let how = howItWent(first.state) {
@@ -218,8 +218,8 @@ private func howItWent(_ state: StepState) -> AppWords? {
     switch state {
     case .done, .undone, .running, .asking: nil
     case .failed: "failed"
-    case .refused: "refused"
-    case .skipped: "did not run"
+    case .refused: "blocked"
+    case .skipped: "didn't run"
     default: "may not have happened"
     }
 }
@@ -227,9 +227,9 @@ private func howItWent(_ state: StepState) -> AppWords? {
 /// How the question put for a step ended, in a few words after its line.
 private func answerWords(_ ending: QuestionEnding) -> AppWords {
     switch ending {
-    case .yes: "you said yes"
-    case .no, .unexpected: "you said no"
-    case .expired: "no answer in time"
+    case .yes: "you allowed it"
+    case .no, .unexpected: "you didn't allow it"
+    case .expired: "timed out"
     case .setAside: "set aside for your message"
     default: "not answered"
     }
@@ -298,10 +298,9 @@ public enum WorkWords {
 
     /// Beside a step whose text the detector flagged.
     public static let flagged: AppWords =
-        "Something it read is written like an instruction to Lamplighter. It was treated as text to read, and nothing in it was obeyed."
+        "Some text it read looks like instructions to Lamplighter. Check the reply before you rely on it."
     /// Opens the flagged step.
     public static let seeIt: AppWords = "See it"
     /// Under changes that Read only refused.
-    public static let readOnly: AppWords =
-        "This chat was in Read only, so changes were refused."
+    public static let readOnly: AppWords = "Changes were blocked because this chat is Read only"
 }

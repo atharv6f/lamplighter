@@ -158,15 +158,15 @@ public enum StepWords {
         return named
     }
 
-    /// "6 of 40 edits did not happen", for a run some of whose changes
+    /// "6 of 40 edits didn't happen", for a run some of whose changes
     /// failed.
     public static func failed(_ failed: Int, of total: Int, labels: Set<String>) -> AppWords {
-        "\(countWords(failed)) of " + counted(total, act(labels)) + " did not happen"
+        "\(countWords(failed)) of " + counted(total, act(labels)) + " didn't happen"
     }
 
-    /// "14 edits refused", for a run whose changes the mode refused.
+    /// "14 edits blocked", for a run whose changes the mode refused.
     public static func refused(_ refused: Int, labels: Set<String>) -> AppWords {
-        counted(refused, act(labels)) + " refused"
+        counted(refused, act(labels)) + " blocked"
     }
 
     /// One act of the labels, one and many: "edit" and "edits" for one

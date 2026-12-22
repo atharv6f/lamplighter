@@ -236,43 +236,10 @@ private let invoiceSteps = [
             answers: [modelList]))
     #expect(shown?.models.map(\.name) == [RecordText("Made-up 35B"), RecordText("made-up-paid")])
     #expect(shown?.models.map(\.onThisMac) == [true, false])
-    #expect(shown?.sent == nil)
     // Until the settings are read, where a model runs is not known.
     let notYet = details(
         try await panel(.details(run), items: invoiceSteps, runs: [endedRun(totals: both)]))
     #expect(notYet?.models == [])
-    #expect(notYet?.sent == nil)
-}
-
-@MainActor @Test(.timeLimit(.minutes(1))) func aStepThatMaySendIsNeverSaidToHaveStayed()
-    async throws
-{
-    func outward(_ id: String, state: String) -> String {
-        stepJSON(id, step: 1, label: "read_web_page", state: state)
-            .replacingOccurrences(of: #""outward": false"#, with: #""outward": true"#)
-    }
-    let modelList = try held("model.list", localModel)
-    let sent = details(
-        try await panel(
-            .details(run),
-            items: [
-                outward("o1", state: "done"), outward("o2", state: "failed"),
-                outward("o3", state: "refused"), outward("o4", state: "skipped"),
-            ],
-            runs: [endedRun(totals: totals())], answers: [modelList]))
-    // A failed call may have sent before it failed; a refused or skipped
-    // one never ran.
-    #expect(sent?.sent == "2 steps sent something off this Mac, or may have.")
-    let stayed = details(
-        try await panel(
-            .details(run), items: invoiceSteps, runs: [endedRun(totals: totals())],
-            answers: [modelList]))
-    #expect(stayed?.sent == "Nothing in this run left this Mac.")
-    // With no step held here, nothing can be said of them.
-    let notHeld = details(
-        try await panel(
-            .details(run), items: [], runs: [endedRun(totals: totals())], answers: [modelList]))
-    #expect(notHeld?.sent == nil)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func theSourcesAreTheFilesAndPagesItReadEachOnce()
@@ -389,7 +356,7 @@ private let invoiceSteps = [
             runs: [endedRun(totals: totals(steps: 3))]))
     #expect(
         timeline(shown).filter { $0.opens != nil }.map(\.name) == [
-            .words("1 write refused"), .words("1 of 2 edits did not happen"),
+            .words("1 write blocked"), .words("1 of 2 edits didn't happen"),
         ])
 }
 
@@ -432,10 +399,10 @@ private func stepPanel(_ panel: ChatPanel) -> ChatStepPanel? {
             answers: [try stepAnswer(invoiceSteps[0])]))
     #expect(first?.title == "Step 1 of 4")
     #expect(first?.what == .words("Searched files"))
-    #expect(first?.when == "At 14:15. It took under a second.")
-    #expect(first?.asked == .words("No."))
+    #expect(first?.when == "At 14:15, took under 0.1 s")
+    #expect(first?.asked == .words("Not needed"))
     #expect(first?.arguments.map(\.name) == [RecordText("path", look: .mono)])
-    #expect(first?.modelWordsAre == "its own words, not checked")
+    #expect(first?.modelWordsTitle == "Model's note")
     #expect(first?.next?.item == ItemId(rawValue: "st2"))
     #expect(first?.next?.words == "Step 2")
     // Within one model call the next is the next call; the last has none.
@@ -445,7 +412,7 @@ private func stepPanel(_ panel: ChatPanel) -> ChatStepPanel? {
             answers: [try stepAnswer(invoiceSteps[1], summary: true)]))
     #expect(second?.next?.item == ItemId(rawValue: "st3"))
     #expect(second?.next?.words == "Next call")
-    #expect(second?.modelWordsAre == "a summary of its thinking, not checked")
+    #expect(second?.modelWordsTitle == "Thinking, summarized")
     let last = stepPanel(
         try await panel(
             .step(run, ItemId(rawValue: "st4")), items: invoiceSteps, runs: runs,

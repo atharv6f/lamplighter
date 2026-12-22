@@ -23,7 +23,6 @@ struct ChatChangesPanel: View {
             ChatWords.beforeAndAfter, closeWords: ChatWords.closePanel,
             closeTip: ChatWords.closePanelTip, close: close
         ) {
-            Phrase(ChatWords.changesFromRecord, .chatDetailText)
             switch page {
             case .reading:
                 EmptyView()
