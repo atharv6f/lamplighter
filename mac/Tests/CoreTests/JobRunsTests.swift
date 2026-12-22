@@ -89,6 +89,25 @@ private func shown(_ rows: [JobRunRow]) -> [String] {
         ])
 }
 
+@Test func eachRowOfARunOpensItsChatWhileItWorksAndAfter() {
+    let rows = jobRunRows(
+        [
+            JobsMadeUp.occurrence(
+                "release-watch", due: "2026-12-09T13:00:00Z", state: "running",
+                session: "ses_now"),
+            JobsMadeUp.occurrence(
+                "release-watch", due: "2026-12-09T09:00:00Z", state: "ok", run: "r3",
+                session: "ses_r3"),
+            occurrence("2026-12-09T07:00:00Z", "skipped", reason: "nothing_new"),
+            occurrence("2026-12-08T21:00:00Z", "refused", reason: "local_model_down"),
+        ],
+        runs: [JobsMadeUp.run("r3", outcome: "pass", detail: "Larkspur 4.2 is out.")],
+        now: now, zone: london)
+    #expect(
+        rows.map(\.chat?.rawValue) == ["ses_now", "ses_r3", nil, nil],
+        "a working run, an ended one, a day's skipped times, a time not run")
+}
+
 @Test func aRunThatFailedSaysHowManyRepairsItHad() {
     let failed = occurrence("2026-12-09T09:00:00Z", "failed", run: "r1", tries: 3)
     #expect(jobRunOutcome(failed, run: nil) == JobsOutcome(.fail, "Failed, after 2 repairs"))
