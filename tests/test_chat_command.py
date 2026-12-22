@@ -911,7 +911,7 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
         config.policy,
         config.memory,
         config.sub_runs,
-        ("explore", "read_pages"),
+        ("explore", "research_web", "read_pages"),
         cast(JsonObject, to_plain(config.browser)),
         (),
         (),
@@ -940,13 +940,13 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
     assert without_browser.config_id != spec.config_id
 
 
-def test_a_run_is_offered_an_explorer_unless_no_sub_run_may_start(
+def test_a_run_is_offered_each_kind_of_helper_unless_no_sub_run_may_start(
     tmp_path: Path,
 ) -> None:
     config = config_in(tmp_path)
     tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
     spec = run_spec(config, tooling, REVISION, private=False)
-    assert spec.sub_runs == ("explore", "read_pages")
+    assert spec.sub_runs == ("explore", "research_web", "read_pages")
     assert spec.max_sub_runs == 4
     assert spec.sub_run_output_cap == config.tools.output_cap_chars
     none = dataclasses.replace(config, sub_runs=SubRunSettings(max_per_run=0))

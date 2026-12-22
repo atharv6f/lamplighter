@@ -8,6 +8,7 @@ import Testing
 
 @Test func lamplightersOwnToolsHaveTheAppsWords() {
     #expect(ToolNames.name("read_pages") == .words("Read web pages"))
+    #expect(ToolNames.name("research_web") == .words("Research on the web"))
     #expect(ToolNames.name("browser_open") == .words("Open a page"))
     #expect(ToolNames.name("shell") == .words("Run a command"))
 }

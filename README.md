@@ -78,7 +78,7 @@ The tools work in `~/lamplighter-work`, and commands get a home folder and a tem
 
 ## What the model is told
 
-Every run of a chat, a job or a bench trial sends the model the same system texts at every step, in this order. A text that would be empty is left out. A sub-run, such as the explorer or the page reader, gets only its own kind's text and the order of authority.
+Every run of a chat, a job or a bench trial sends the model the same system texts at every step, in this order. A text that would be empty is left out. A sub-run, such as the explorer, the researcher or the page reader, gets only its own kind's text and the order of authority.
 
 1. The system prompt, `run.system` in the settings.
 2. The order of authority: whose words count most. It comes with the code.

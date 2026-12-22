@@ -18,6 +18,9 @@ from lamplighter.core.harness_texts import (
     READ_PAGES_DESCRIPTION,
     READ_PAGES_SITES_DESCRIPTION,
     READER_SYSTEM,
+    RESEARCH_BRIEF_LINE,
+    RESEARCH_DESCRIPTION,
+    RESEARCH_SYSTEM,
     REVIEW_BRIEF_LINE,
     REVIEW_DESCRIPTION,
     REVIEW_SYSTEM,
@@ -26,12 +29,17 @@ from lamplighter.ports import JsonObject, ToolEntry, ToolSpec
 
 READ_PAGES = "read_pages"
 EXPLORE = "explore"
+# A child that searches the web and reads its pages, and has no browser.
+RESEARCH = "research_web"
 # A reviewer of a coding session's change, offered only in a copy.
 REVIEW = "review"
 # The tools of a child that only reads its parent's work folder. None of
 # them writes, and none sends anything off this Mac, so a blob it opens
 # with read_output can only come back to the parent, which could open it.
 READ_TOOLS = ("read_file", "read_only_shell", "read_output", "search_files")
+# The tools of a researcher. The first two send its query or an address off
+# this Mac, so the call that starts it is outward, as theirs are.
+RESEARCH_TOOLS = ("read_output", "web_fetch", "web_search")
 # What a sub-run's call touches, for the policy and the question: the kind
 # itself, since no provider holds its tool.
 _TARGET_PREFIX = "sub_run:"
@@ -77,6 +85,13 @@ _EXPLORE_TASK: JsonObject = {
     "maxLength": 3_000,
     "description": "What to find out, and everything the explorer needs to know.",
 }
+_RESEARCH_TASK: JsonObject = {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 3_000,
+    "description": "The question, today's date, what the answer is for, and"
+    " nothing private.",
+}
 
 KINDS: Mapping[str, SubRunKind] = {
     READ_PAGES: SubRunKind(
@@ -118,6 +133,26 @@ KINDS: Mapping[str, SubRunKind] = {
         max_seconds=300,
         max_tokens=400_000,
         max_micro_dollars=300_000,
+    ),
+    RESEARCH: SubRunKind(
+        name=RESEARCH,
+        tool="research_web",
+        description=RESEARCH_DESCRIPTION,
+        arguments_schema={
+            "type": "object",
+            "properties": {"task": _RESEARCH_TASK},
+            "required": ["task"],
+            "additionalProperties": False,
+        },
+        system=RESEARCH_SYSTEM,
+        brief_line=RESEARCH_BRIEF_LINE,
+        outward=True,
+        # A rule of yours may ask about a fetch, and then you are asked.
+        may_ask=True,
+        max_steps=30,
+        max_seconds=900,
+        max_tokens=800_000,
+        max_micro_dollars=600_000,
     ),
     REVIEW: SubRunKind(
         name=REVIEW,

@@ -417,9 +417,21 @@ def test_a_read_outside_a_reader_still_asks_once_tainted() -> None:
     assert found.rule_id == TAINTED_OUTWARD
 
 
-# A read of the web: a fetch, a search, or a reader's start.
+@pytest.mark.parametrize("mode", ["ask", "read_only", "auto"])
+def test_a_researcher_reads_the_web_without_asking_in_every_mode(
+    mode: PermissionMode,
+) -> None:
+    for tool in ("web_fetch", "web_search"):
+        researcher = dataclasses.replace(
+            TAINTED, sub_run_kind="research_web", mode=mode
+        )
+        found = decide(web_read(tool), researcher, every_tool_allowed(tool))
+        assert found == Decision("allow", "all", "rule all")
 
-WEB_TOOLS = ("web_fetch", "web_search", "read_pages")
+
+# A read of the web: a fetch, a search, or the start of a reader or researcher.
+
+WEB_TOOLS = ("web_fetch", "web_search", "read_pages", "research_web")
 
 
 def web_read(tool: str, action_class: ActionClass = "read") -> Action:
@@ -686,6 +698,7 @@ TOOLS = (
     "edit_file",
     "web_fetch",
     "read_pages",
+    "research_web",
     "propose_job",
     "made_up",
 )
@@ -752,7 +765,7 @@ def random_context(rng: random.Random, made: Action) -> PolicyContext:
         work_dir=WORK,
         protected=PROTECTED,
         standing=made.tool == "propose_job",
-        sub_run_kind=rng.choice((None, "read_pages")),
+        sub_run_kind=rng.choice((None, "explore", "read_pages", "research_web")),
         shadow=rng.random() < 0.2,
         mode=rng.choice(PERMISSION_MODE_VALUES),
     )
@@ -775,11 +788,11 @@ def check_laws(made: Action, context: PolicyContext, rules: Sequence[Rule]) -> N
     assert context.standing or decide(made, turned, rules) == found
     # The rule id is the table's or a reserved one.
     assert found.rule_id in {rule.id for rule in rules} | set(RESERVED_IDS)
-    # A reader's read, and a read of the web under Auto, are spared asking
-    # for taint; nothing else is.
+    # A reader's or a researcher's read, and a read of the web under Auto, are
+    # spared asking for taint; nothing else is.
     web_read = context.mode == "auto" and made.tool in WEB_TOOLS
     spared = made.action_class == "read" and (
-        context.sub_run_kind == "read_pages" or web_read
+        context.sub_run_kind in ("read_pages", "research_web") or web_read
     )
     # In a tainted session, a question about a call others see says why.
     if found.decision == "ask" and made.seen_by_others and context.tainted:
@@ -821,7 +834,7 @@ def check_mode_laws(
 def check_reader_laws(
     made: Action, context: PolicyContext, rules: Sequence[Rule], found: Decision
 ) -> None:
-    if context.sub_run_kind is None:
+    if context.sub_run_kind != "read_pages":
         return
     # A reader never runs a change without a yes.
     assert found.decision != "allow" or made.action_class == "read"

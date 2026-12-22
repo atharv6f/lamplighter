@@ -47,6 +47,7 @@ public enum ToolNames {
         "web_fetch": "Fetch a web page",
         "web_search": "Search the web",
         "read_pages": "Read web pages",
+        "research_web": "Research on the web",
         "explore": "Look into a question",
         "review_change": "Review the change",
         "run_tests": "Run the tests",
