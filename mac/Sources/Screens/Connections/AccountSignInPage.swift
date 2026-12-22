@@ -134,9 +134,11 @@ struct AccountSignInForm: View {
         HStack(alignment: .top, spacing: Space.inCard) {
             if typed == .clientId || typed == .clientIdAndSecret {
                 NamedField(AccountWords.clientId) {
-                    TextField(text: $clientId) { Text(verbatim: AccountWords.clientId.text) }
-                        .monoFieldLook()
-                        .accessibilityLabel(Text(verbatim: AccountWords.clientId.text))
+                    TextField(text: $clientId, prompt: Text(verbatim: "")) {
+                        Text(verbatim: AccountWords.clientId.text)
+                    }
+                    .monoFieldLook()
+                    .accessibilityLabel(Text(verbatim: AccountWords.clientId.text))
                 }
             }
             if typed == .clientIdAndSecret {

@@ -67,7 +67,9 @@ public struct SecretField: View {
 
     /// The Mac's own secure field, in the canvas's look.
     public var body: some View {
-        SecureField(text: $box.text) { Text(verbatim: name.text) }
+        // With no prompt of its own the field would show its name in the ink
+        // of typed text, as if a secret were in it.
+        SecureField(text: $box.text, prompt: Text(verbatim: "")) { Text(verbatim: name.text) }
             .fieldLook()
             .onDisappear { box.clear() }
     }
