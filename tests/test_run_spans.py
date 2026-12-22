@@ -1044,6 +1044,7 @@ def test_a_checked_run_has_a_check_span_from_the_reply_to_the_verdict() -> None:
         names.RUN_ID: "run-1",
         names.CONFIG_ID: CONFIG,
         names.LAYOUT: SPAN_LAYOUT,
+        names.OPENINFERENCE_KIND: "EVALUATOR",
         names.SEQ: verdict.seq,
         **CHECKED,
     }

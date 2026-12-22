@@ -19,7 +19,7 @@ from lamplighter.ports import CursorMark, canonical_json
 from tests.config_kit import put_in_use
 from tests.fake_clock import FakeClock
 from tests.phoenix_stand_in import stand_in
-from tests.redaction_kit import keychain_with_key
+from tests.redaction_kit import NO_SECRETS, keychain_with_key
 from tests.test_phoenix_sink import BATCH
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
@@ -100,7 +100,9 @@ def config_for(tmp_path: Path, phoenix_url: str, project: str = "made-up") -> Co
 
 
 def test_the_settings_in_the_repo_give_a_sink_that_stays_on_this_mac() -> None:
-    assert not trace_sink(load_config(SETTINGS), FakeClock()).leaves_this_mac
+    assert not trace_sink(
+        load_config(SETTINGS), FakeClock(), NO_SECRETS
+    ).leaves_this_mac
 
 
 def test_the_sink_takes_no_proxy_from_the_environment(
@@ -111,7 +113,7 @@ def test_the_sink_takes_no_proxy_from_the_environment(
     with stand_in() as proxy, stand_in() as server:
         for name in PROXIES:
             monkeypatch.setenv(name, proxy.url)
-        sink = trace_sink(config_for(tmp_path, server.url), FakeClock())
+        sink = trace_sink(config_for(tmp_path, server.url), FakeClock(), NO_SECRETS)
         result = asyncio.run(sink.export(BATCH))
         reached = (len(proxy.asked), len(server.posts()))
 

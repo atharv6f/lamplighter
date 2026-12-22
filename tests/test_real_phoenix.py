@@ -50,7 +50,14 @@ pytestmark = pytest.mark.phoenix
 
 ROOT = Path(__file__).parents[1]
 # Phoenix's own word for each kind of span.
-PHOENIX_KIND = {"run": "AGENT", "step": "CHAIN", "model": "LLM", "tool": "TOOL"}
+PHOENIX_KIND = {
+    "run": "AGENT",
+    "step": "CHAIN",
+    "model": "LLM",
+    "tool": "TOOL",
+    "check": "EVALUATOR",
+    "screen": "GUARDRAIL",
+}
 KILLS = 10
 
 
@@ -124,6 +131,26 @@ def test_a_kill_log_reads_back_from_phoenix_as_it_was_sent(tmp_path: Path) -> No
             attributes["gen_ai.conversation.id"] == attributes["session.id"] == session
         )
         assert (row["status_code"] == "ERROR") == (sent.error is not None)
+
+
+def test_phoenix_holds_the_words_of_each_span_where_it_shows_them(
+    tmp_path: Path,
+) -> None:
+    log = MadeUpLog()
+    run = log.run("sess-a", "run-1")
+    run.start(text="What is on my list?")
+    run.answered("Two made-up books.")
+    run.ready("Two made-up books.")
+    run.end()
+    with running_phoenix(tmp_path / "phoenix") as phoenix:
+        drained(phoenix.url, log.events, InMemoryTraceCursor())
+        rows = phoenix.spans("lamplighter")
+
+    [chat] = [row["attributes"] for row in rows if row["name"] == "chat message"]
+    assert chat["input.value"] == "What is on my list?"
+    assert chat["output.value"] == "Two made-up books."
+    [model] = [row["attributes"] for row in rows if row["span_kind"] == "LLM"]
+    assert model["output.value"] == "Two made-up books."
 
 
 def one_run(run_id: str) -> list[Event]:

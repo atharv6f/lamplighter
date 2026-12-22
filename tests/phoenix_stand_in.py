@@ -8,27 +8,40 @@ no answer at all.
 """
 
 import json
+import re
 import threading
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
     ExportTraceServiceRequest,
 )
 from opentelemetry.proto.trace.v1.trace_pb2 import Span as WireSpan
 
+QUESTIONS = "/graphql"
+_ASKED_ID = re.compile(r'getSpanByOtelId\(spanId: "([0-9a-f]{16})"\)')
+
 
 @dataclass
 class Asked:
-    """One request as it arrived: method, path, query and headers."""
+    """One request as it arrived: method, path, body and headers."""
 
     method: str
     path: str
-    query: dict[str, list[str]]
+    body: bytes
     headers: dict[str, str]
+
+    @property
+    def is_question(self) -> bool:
+        return self.path == QUESTIONS
+
+    @property
+    def ids(self) -> list[str]:
+        """The span ids a question asks for, in its order."""
+        return _ASKED_ID.findall(json.loads(self.body)["query"])
 
 
 @dataclass
@@ -36,15 +49,14 @@ class Script:
     """What the stand-in answers. Each list is used up from its front."""
 
     post_statuses: list[int] = field(default_factory=list[int])
-    get_statuses: list[int] = field(default_factory=list[int])
-    get_bodies: list[bytes] = field(default_factory=list[bytes])
-    # Questions answered before what was stored shows up. Until then the
-    # project is not there, and a question gets 404.
+    question_statuses: list[int] = field(default_factory=list[int])
+    question_bodies: list[bytes] = field(default_factory=list[bytes])
+    # Questions answered before what was stored shows up.
     hidden_for: int = 0
     never_shown: set[str] = field(default_factory=set[str])
     redirect_to: str | None = None
     hang_posts: bool = False
-    hang_gets: bool = False
+    hang_questions: bool = False
 
 
 class StandIn:
@@ -56,7 +68,7 @@ class StandIn:
         self.bodies: list[bytes] = []
         self.requests: list[ExportTraceServiceRequest] = []
         self.spans: dict[str, tuple[str, WireSpan]] = {}
-        self.questions = 0
+        self.answered = 0
         self.release = threading.Event()
         self.lock = threading.Lock()
         self.url = ""
@@ -71,10 +83,10 @@ class StandIn:
             }
 
     def posts(self) -> list[Asked]:
-        return [asked for asked in self.asked if asked.method == "POST"]
+        return [asked for asked in self.asked if asked.path == "/v1/traces"]
 
-    def gets(self) -> list[Asked]:
-        return [asked for asked in self.asked if asked.method == "GET"]
+    def questions(self) -> list[Asked]:
+        return [asked for asked in self.asked if asked.is_question]
 
 
 def _project_of(request: ExportTraceServiceRequest) -> str:
@@ -92,7 +104,14 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
-        state = self._noted()
+        asked = self._noted(body)
+        if asked.is_question:
+            self._question(asked)
+        else:
+            self._send(body)
+
+    def _send(self, body: bytes) -> None:
+        state = self.stand_in
         with state.lock:
             state.bodies.append(body)
             status = (
@@ -107,66 +126,57 @@ class _Handler(BaseHTTPRequestHandler):
             self._keep(body)
         self._answer(status, b"")
 
-    def do_GET(self) -> None:
-        state = self._noted()
-        if state.script.hang_gets:
+    def _question(self, asked: Asked) -> None:
+        state = self.stand_in
+        if state.script.hang_questions:
             state.release.wait()
             return
         if self._redirected():
             return
         with state.lock:
-            state.questions += 1
+            state.answered += 1
             status = (
-                state.script.get_statuses.pop(0) if state.script.get_statuses else 200
+                state.script.question_statuses.pop(0)
+                if state.script.question_statuses
+                else 200
             )
-            body = state.script.get_bodies.pop(0) if state.script.get_bodies else None
+            body = (
+                state.script.question_bodies.pop(0)
+                if state.script.question_bodies
+                else None
+            )
         if body is not None or status != 200:
             self._answer(status, body or b"{}")
             return
-        self._answer_spans()
+        self._answer_ids(asked.ids)
 
-    def _answer_spans(self) -> None:
+    def _answer_ids(self, ids: list[str]) -> None:
         state = self.stand_in
-        parts = urlsplit(self.path)
-        project = parts.path.split("/")[3]
-        query = parse_qs(parts.query)
-        asked = query.get("span_id", [])
-        limit = int(query.get("limit", ["100"])[0])
         with state.lock:
-            shown = state.questions > state.script.hidden_for
-            stored = {
-                key: span
-                for key, (where, span) in state.spans.items()
-                if where == project and key not in state.script.never_shown
+            shown = state.answered > state.script.hidden_for
+            held = {
+                f"s{place}": {
+                    "spanId": span_id,
+                    "project": {"name": state.spans[span_id][0]},
+                }
+                if shown
+                and span_id in state.spans
+                and span_id not in state.script.never_shown
+                else None
+                for place, span_id in enumerate(ids)
             }
-            # Phoenix makes a project as it stores its first span, so while
-            # nothing shows the project is not there.
-            known = shown and any(where == project for where, _ in state.spans.values())
-        if not known:
-            self._answer(404, b'{"detail":"not found"}')
-            return
-        rows = [
-            {"context": {"span_id": key, "trace_id": stored[key].trace_id.hex()}}
-            for key in (asked or list(stored))
-            if shown and key in stored
-        ]
-        self._answer(
-            200, json.dumps({"data": rows[:limit], "next_cursor": None}).encode()
-        )
+        self._answer(200, json.dumps({"data": held}).encode())
 
-    def _noted(self) -> StandIn:
-        state = self.stand_in
-        parts = urlsplit(self.path)
-        with state.lock:
-            state.asked.append(
-                Asked(
-                    method=self.command,
-                    path=parts.path,
-                    query=parse_qs(parts.query),
-                    headers={key.lower(): value for key, value in self.headers.items()},
-                )
-            )
-        return state
+    def _noted(self, body: bytes) -> Asked:
+        asked = Asked(
+            method=self.command,
+            path=urlsplit(self.path).path,
+            body=body,
+            headers={key.lower(): value for key, value in self.headers.items()},
+        )
+        with self.stand_in.lock:
+            self.stand_in.asked.append(asked)
+        return asked
 
     def _redirected(self) -> bool:
         target = self.stand_in.script.redirect_to
@@ -215,3 +225,16 @@ def stand_in() -> Generator[StandIn]:
         state.release.set()
         server.shutdown()
         server.server_close()
+
+
+def decoded_attributes(body: bytes) -> list[dict[str, str | int]]:
+    """Give the text and number attributes of each span of one send."""
+    request = ExportTraceServiceRequest()
+    request.ParseFromString(body)
+    return [
+        {
+            kept.key: kept.value.string_value or kept.value.int_value
+            for kept in span.attributes
+        }
+        for span in request.resource_spans[0].scope_spans[0].spans
+    ]

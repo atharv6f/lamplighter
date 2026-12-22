@@ -90,26 +90,37 @@ def test_the_send_is_one_post_of_protobuf_that_decodes_to_the_batch() -> None:
     assert [span.span_id.hex() for span in scope.spans] == [s.span_id for s in BATCH]
 
 
-def test_the_questions_name_the_project_and_at_most_100_ids_each() -> None:
-    spans = [made_span(number) for number in range(230)]
+def test_the_questions_ask_for_at_most_50_ids_each_and_for_nothing_else() -> None:
+    spans = [made_span(number) for number in range(130)]
     with stand_in() as server:
         sent = export(server.url, spans)
-        gets = server.gets()
+        questions = server.questions()
 
     assert sent.result is None
-    assert [get.path for get in gets] == ["/v1/projects/lamplighter/spans"] * 3
-    assert [len(get.query["span_id"]) for get in gets] == [100, 100, 30]
-    assert [get.query["limit"] for get in gets] == [["100"]] * 3
-    assert [i for get in gets for i in get.query["span_id"]] == [
+    assert [len(question.ids) for question in questions] == [50, 50, 30]
+    assert [i for question in questions for i in question.ids] == [
         s.span_id for s in spans
     ]
+    # A span's attributes hold whole prompts, so they are never asked back.
+    assert all(b"attributes" not in question.body for question in questions)
+
+
+def test_a_span_held_by_another_project_is_not_confirmed() -> None:
+    with stand_in() as server:
+        assert export(server.url, project="first").result is None
+        failed = failure_of(export(server.url, project="second"))
+
+    assert failed.message.startswith(
+        "The trace store took the batch but does not show 3 of its spans in"
+        " project second."
+    )
 
 
 def test_spans_never_shown_end_in_a_timeout_after_30_seconds() -> None:
     with stand_in() as server:
         server.script.never_shown = {BATCH[1].span_id, BATCH[2].span_id}
         sent = export(server.url)
-        asked = [get.query["span_id"] for get in server.gets()]
+        asked = [question.ids for question in server.questions()]
     failed = failure_of(sent)
 
     assert (failed.kind, failed.effect) == ("timeout", "unknown")
@@ -124,18 +135,23 @@ def test_spans_never_shown_end_in_a_timeout_after_30_seconds() -> None:
 
 
 def test_spans_that_show_up_on_the_third_question_are_confirmed() -> None:
-    first = {"data": [{"context": {"span_id": BATCH[0].span_id}}]}
+    held = {"spanId": BATCH[0].span_id, "project": {"name": "lamplighter"}}
+    first = {"data": {"s0": held, "s1": None, "s2": None}}
+    none = {"data": {"s0": None, "s1": None}}
     with stand_in() as server:
-        server.script.get_bodies = [json.dumps(first).encode(), b'{"data": []}']
+        server.script.question_bodies = [
+            json.dumps(first).encode(),
+            json.dumps(none).encode(),
+        ]
         sent = export(server.url)
-        asked = [get.query["span_id"] for get in server.gets()]
+        asked = [question.ids for question in server.questions()]
 
     assert sent.result is None
     assert sent.clock.slept == [0.05, 0.1]
     assert asked[1] == asked[2] == [BATCH[1].span_id, BATCH[2].span_id]
 
 
-def test_a_project_that_is_not_there_yet_means_none_is_stored_yet() -> None:
+def test_spans_not_stored_yet_are_asked_for_again() -> None:
     with stand_in() as server:
         server.script.hidden_for = 2
         sent = export(server.url)
@@ -164,18 +180,18 @@ def test_each_answer_to_the_send_gives_its_kind(
     with stand_in() as server:
         server.script.post_statuses = [status]
         failed = failure_of(export(server.url))
-        questions = len(server.gets())
+        questions = len(server.questions())
 
     assert (failed.kind, failed.effect) == (kind, effect)
     assert failed.message == f"The trace store answered {status}."
     assert questions == 0
 
 
-@pytest.mark.parametrize("status", [400, 429, 500, 503])
-def test_an_answer_to_a_question_but_200_or_404_may_pass(status: int) -> None:
+@pytest.mark.parametrize("status", [400, 404, 429, 500, 503])
+def test_an_answer_to_a_question_but_200_may_pass(status: int) -> None:
     with stand_in() as server:
-        server.script.get_statuses = [status]
-        server.script.get_bodies = [MARKER.encode()]
+        server.script.question_statuses = [status]
+        server.script.question_bodies = [MARKER.encode()]
         failed = failure_of(export(server.url))
 
     assert (failed.kind, failed.effect) == ("unavailable", "unknown")
@@ -188,23 +204,23 @@ def test_an_answer_to_a_question_but_200_or_404_may_pass(status: int) -> None:
         MARKER.encode(),
         b"\xff\xfe",
         b'{"rows": []}',
-        b'{"data": {}}',
-        b'{"data": [{"span_id": "0000000000000000"}]}',
-        b'{"data": [{"context": {"span_id": 7}}]}',
+        b'{"data": null, "errors": [{"message": "No."}]}',
+        b'{"data": []}',
+        b'{"data": {"s0": {"id": "0000000000000000"}}}',
+        b'{"data": {"s0": {"spanId": 7}}}',
+        b'{"data": {"s0": 7}}',
         b"[]",
-        b'{"data": [{"context": {"span_id": "0000000000000000", "n": '
-        + b"9" * 5000
-        + b"}}]}",
+        b'{"data": {"s0": {"spanId": "0000000000000000", "n": ' + b"9" * 5000 + b"}}}",
         b"[" * 100_000,
     ],
 )
-def test_a_list_of_spans_that_cannot_be_read_is_fatal(body: bytes) -> None:
+def test_an_answer_that_cannot_be_read_is_fatal(body: bytes) -> None:
     with stand_in() as server:
-        server.script.get_bodies = [body]
+        server.script.question_bodies = [body]
         failed = failure_of(export(server.url))
 
     assert (failed.kind, failed.effect) == ("fatal", "unknown")
-    assert failed.message == "The trace store's list of spans cannot be read."
+    assert failed.message == "The trace store's answer cannot be read."
 
 
 def test_no_trace_store_on_the_port_is_unavailable() -> None:
@@ -230,7 +246,7 @@ def test_an_answer_that_never_comes_is_a_timeout(where: str) -> None:
         if where == "send":
             server.script.hang_posts = True
         else:
-            server.script.hang_gets = True
+            server.script.hang_questions = True
         failed = failure_of(export(server.url, limit_s=0.3))
 
     assert (failed.kind, failed.effect) == ("timeout", "unknown")
@@ -290,15 +306,15 @@ async def cancelled_then_again(server: StandIn, hang: Callable[[], None]) -> Non
         hang()
         task = asyncio.create_task(sink.export(BATCH))
         for _ in range(200):
-            if server.asked and (server.asked[-1].method == "GET") == (
-                server.script.hang_gets
+            if server.asked and server.asked[-1].is_question == (
+                server.script.hang_questions
             ):
                 break
             await asyncio.sleep(0.01)
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
-        server.script.hang_posts = server.script.hang_gets = False
+        server.script.hang_posts = server.script.hang_questions = False
         assert await sink.export(BATCH) is None
 
 
@@ -310,7 +326,7 @@ def test_a_cancel_is_passed_on_and_the_next_export_works(where: str) -> None:
             if where == "send":
                 server.script.hang_posts = True
             else:
-                server.script.hang_gets = True
+                server.script.hang_questions = True
 
         asyncio.run(cancelled_then_again(server, hang))
         names = server.names()

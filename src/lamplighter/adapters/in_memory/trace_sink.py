@@ -8,6 +8,8 @@ from lamplighter.ports import Failure, Span
 class InMemoryTraceSink:
     """Keeps each span id's first copy, in the order it came. Satisfies TraceSink.
 
+    One that leaves this Mac keeps nothing, as the port promises.
+
     A test can make the next export fail with a failure of its choosing, and
     can read what is held and how many copies of each id arrived.
     """
@@ -46,6 +48,13 @@ class InMemoryTraceSink:
         """Keep each span whose id is new, or fail as the test asked."""
         if not spans:
             return None
+        if self._leaves_this_mac:
+            return Failure(
+                kind="denied",
+                effect="none",
+                message="This trace store is not on this Mac. Nothing was sent.",
+                source="TraceSink/in_memory",
+            )
         if self._next_failure is not None:
             failed, self._next_failure = self._next_failure, None
             return failed

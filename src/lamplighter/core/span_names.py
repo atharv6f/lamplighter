@@ -3,8 +3,9 @@
 Names that start with `gen_ai.` are the OpenTelemetry GenAI conventions at
 version 0.1.0. `error.type` is OpenTelemetry's general name for an error's
 kind. `openinference.span.kind` is the one name of Phoenix's own scheme,
-because the conventions have no step. Names that start with `lamp.` are
-this repo's. A name that changes here needs a new layout number.
+because the conventions have no step, check or screen. Names that start
+with `lamp.` are this repo's. A name that changes here needs a new layout
+number.
 """
 
 # A person finds a trace in a list by these names, so they say what happened
@@ -62,7 +63,7 @@ SCREEN_HITS = "lamp.screen.hits"
 SCREEN_UNSCREENED = "lamp.screen.unscreened"
 SCREEN_DURATION_MS = "lamp.screen.duration_ms"
 
-# On a step's span.
+# On a step's, a check's and a screening move's span.
 OPENINFERENCE_KIND = "openinference.span.kind"
 STEP = "lamp.step"
 
@@ -106,6 +107,8 @@ CHAT = "chat"
 EXECUTE_TOOL = "execute_tool"
 AGENT = "lamplighter"
 CHAIN = "CHAIN"
+EVALUATOR = "EVALUATOR"
+GUARDRAIL = "GUARDRAIL"
 FUNCTION = "function"
 FOR_A_STEP = "step"
 FOR_A_SUMMARY = "compaction"

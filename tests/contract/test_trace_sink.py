@@ -12,10 +12,12 @@ import pytest
 
 from lamplighter.adapters.in_memory import InMemoryTraceSink
 from lamplighter.adapters.phoenix import PhoenixSink
+from lamplighter.adapters.redacting import RedactingTraceSink
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.ports import Failure, Span, SpanKind, TraceSink
 from tests.phoenix_process import running_phoenix
 from tests.phoenix_stand_in import stand_in
+from tests.redaction_kit import NO_SECRETS
 
 # What the store holds: the name of each span, by its id.
 type Held = Callable[[], dict[str, str]]
@@ -28,6 +30,14 @@ def run[T](call: Coroutine[Any, Any, T]) -> T:
 def in_memory() -> Generator[tuple[TraceSink, Held]]:
     sink = InMemoryTraceSink()
     yield sink, lambda: {span.span_id: span.name for span in sink.held}
+
+
+def redacting() -> Generator[tuple[TraceSink, Held]]:
+    sink = InMemoryTraceSink()
+    yield (
+        RedactingTraceSink(sink, NO_SECRETS),
+        lambda: {span.span_id: span.name for span in sink.held},
+    )
 
 
 class _OnePhoenixClient:
@@ -66,6 +76,7 @@ def real_phoenix() -> Generator[tuple[TraceSink, Held]]:
 
 SINKS: list[Any] = [
     pytest.param(in_memory, id="in_memory"),
+    pytest.param(redacting, id="redacting"),
     pytest.param(phoenix, id="phoenix_stand_in"),
     # A real Phoenix is started for each test, so the default run leaves it out.
     pytest.param(real_phoenix, id="real_phoenix", marks=pytest.mark.phoenix),
@@ -99,9 +110,9 @@ def span(
     )
 
 
-ROOT = span("a" * 16, kind="run", name="invoke_agent lamplighter")
+ROOT = span("a" * 16, kind="run", name="chat message")
 STEP = span("b" * 16, parent=ROOT.span_id)
-MODEL = span("c" * 16, parent=STEP.span_id, kind="model", name="chat made-up-1")
+MODEL = span("c" * 16, parent=STEP.span_id, kind="model", name="model made-up-1")
 
 
 def test_an_empty_batch_returns_none_and_reaches_nobody(
@@ -159,3 +170,19 @@ def test_whether_it_leaves_this_mac_never_changes(made: tuple[TraceSink, Held]) 
 
     assert sink.leaves_this_mac == first
     assert not first
+
+
+def leaving() -> list[TraceSink]:
+    """Give each sink, set to send off this Mac."""
+    address = "http://192.0.2.1:6006"
+    phoenix = PhoenixSink(address, "lamplighter", httpx.AsyncClient(), SystemClock())
+    in_memory = InMemoryTraceSink(leaves_this_mac=True)
+    return [phoenix, in_memory, RedactingTraceSink(in_memory, NO_SECRETS)]
+
+
+def test_a_sink_that_leaves_this_mac_sends_nothing() -> None:
+    for sink in leaving():
+        assert sink.leaves_this_mac
+        failed = run(sink.export([ROOT]))
+        assert isinstance(failed, Failure)
+        assert (failed.kind, failed.effect) == ("denied", "none")

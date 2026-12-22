@@ -18,12 +18,14 @@ from lamplighter.adapters.in_memory import (
     InMemoryEffectLedger,
     InMemoryEventLog,
     InMemoryMemoryStore,
+    InMemoryTraceSink,
 )
 from lamplighter.adapters.redacting import (
     RedactingBlobStore,
     RedactingEffectLedger,
     RedactingEventLog,
     RedactingMemoryStore,
+    RedactingTraceSink,
     Redaction,
     ScrubbingFormatter,
     scrubbing_excepthook,
@@ -36,9 +38,18 @@ from lamplighter.ports import (
     EffectResult,
     Failure,
     JsonObject,
+    Message,
+    ModelContent,
     NewEvent,
     Outcome,
     Secret,
+    Span,
+    SpanEvent,
+    TextContent,
+    TextPart,
+    ToolResultPart,
+    ToolSpec,
+    to_plain,
 )
 from tests.fake_clock import FakeClock
 from tests.memory_kit import item
@@ -440,3 +451,48 @@ def test_an_added_secret_that_holds_another_is_replaced_whole() -> None:
     longer = MARKER + "-and-a-made-up-tail"
     scrub.add(Secret("longer", longer))
     assert scrub.text("event log", f"[{longer}]") == "[<secret longer>]"
+
+
+def test_every_text_of_a_span_is_scrubbed_before_it_is_sent() -> None:
+    said = f"The key is {MARKER}."
+    message = Message("user", (TextPart(said), ToolResultPart("c1", said, False)))
+    tool = ToolSpec("note", said, {"title": said})
+    span = Span(
+        trace_id="a" * 32,
+        span_id="b" * 16,
+        parent_id=None,
+        name=said,
+        kind="model",
+        start_ms=1,
+        duration_ms=1,
+        error=None,
+        attributes={"lamp.step": 1, "lamp.odd": [said]},
+        events=(SpanEvent(said, 1, {"lamp.odd": said}),),
+        content=ModelContent((said,), (message,), (tool,), message, said),
+        at_a_glance={"ended": said},
+    )
+    clean = dataclasses.replace(
+        span,
+        name="step 1",
+        attributes={},
+        events=(),
+        content=TextContent("In.", None),
+        at_a_glance={},
+    )
+    scrub, hits = redaction()
+    kept = InMemoryTraceSink()
+
+    async def send() -> None:
+        sink = RedactingTraceSink(kept, scrub)
+        assert await sink.export([span]) is None
+        assert await sink.export([dataclasses.replace(clean, span_id="c" * 16)]) is None
+
+    asyncio.run(send())
+
+    sent, untouched = kept.held
+    everything = json.dumps(to_plain(sent))
+    assert MARKER not in everything
+    # Each of the thirteen places the span held it, now with the placeholder.
+    assert everything.count(f"The key is {PLACEHOLDER}.") == 13
+    assert hits.calls == [("trace store", "anthropic")]
+    assert untouched == dataclasses.replace(clean, span_id="c" * 16)

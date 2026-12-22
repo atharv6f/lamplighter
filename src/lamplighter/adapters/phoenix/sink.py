@@ -26,8 +26,8 @@ REQUEST_LIMIT_S = 10.0
 CONFIRM_LIMIT_S = 30.0
 # The waits between two rounds of questions, in seconds. The last repeats.
 _WAITS = (0.05, 0.1, 0.2, 0.4, 0.8, 1.0)
-# Ids in one question, and rows asked for, so every answer is one page.
-_IDS_PER_QUESTION = 100
+# Phoenix refuses a question that names more than 50 things.
+_IDS_PER_QUESTION = 50
 
 
 class PhoenixSink:
@@ -119,25 +119,23 @@ class PhoenixSink:
 
     async def _ask(self, address: str, ids: Sequence[str]) -> set[str] | Failure:
         """Give the ids of the question that Phoenix holds."""
-        params = {"span_id": list(ids), "limit": _IDS_PER_QUESTION}
+        # Phoenix's plain list of spans gives each span whole, with every text
+        # just sent to it. This question gives the ids and nothing else.
         answer = await self._request(
             address,
-            self._http.get(
-                f"{address}/v1/projects/{self._project}/spans",
-                params=params,
+            self._http.post(
+                f"{address}/graphql",
+                json={"query": _question(ids)},
                 timeout=None,
                 follow_redirects=False,
             ),
         )
         if isinstance(answer, Failure):
             return answer
-        # Phoenix makes a project when it stores its first span.
-        if answer.status_code == 404:
-            return set()
         if answer.status_code != 200:
             message = f"The trace store answered {answer.status_code}."
             return _failure("unavailable", "unknown", message)
-        return _ids_in(answer.content)
+        return _ids_in(answer.content, self._project)
 
     async def _request(
         self, address: str, call: Awaitable[httpx.Response]
@@ -168,10 +166,20 @@ class PhoenixSink:
         )
 
 
-def _ids_in(body: bytes) -> set[str] | Failure:
-    """Give the span id of each row of an answer, or a failure if it is not a list."""
+def _question(ids: Sequence[str]) -> str:
+    # An id is 16 hex characters, so it needs no escape.
+    asked = " ".join(
+        f's{place}: getSpanByOtelId(spanId: "{span_id}")'
+        " { spanId project { name } }"
+        for place, span_id in enumerate(ids)
+    )
+    return f"{{ {asked} }}"
+
+
+def _ids_in(body: bytes, project: str) -> set[str] | Failure:
+    """Give the id of each span held in `project`, or a failure for no such answer."""
     unreadable = _failure(
-        "fatal", "unknown", "The trace store's list of spans cannot be read."
+        "fatal", "unknown", "The trace store's answer cannot be read."
     )
     try:
         data: object = json.loads(body)
@@ -179,15 +187,19 @@ def _ids_in(body: bytes) -> set[str] | Failure:
     # what deep nesting raises.
     except (ValueError, RecursionError):
         return unreadable
-    rows = _field(data, "data")
-    if not isinstance(rows, list):
+    answers = _field(data, "data")
+    if not isinstance(answers, dict):
         return unreadable
     found: set[str] = set()
-    for row in cast(list[object], rows):
-        span_id = _field(_field(row, "context"), "span_id")
+    for span in cast(dict[str, object], answers).values():
+        # A span it does not hold is null.
+        if span is None:
+            continue
+        span_id = _field(span, "spanId")
         if not isinstance(span_id, str):
             return unreadable
-        found.add(span_id)
+        if _field(_field(span, "project"), "name") == project:
+            found.add(span_id)
     return found
 
 

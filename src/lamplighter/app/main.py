@@ -118,6 +118,7 @@ from lamplighter.adapters.redacting import (
     RedactingInbox,
     RedactingMemoryStore,
     RedactingOperationStore,
+    RedactingTraceSink,
     Redaction,
     ScrubbingFormatter,
     scrubbing_excepthook,
@@ -536,24 +537,39 @@ def needs_key(config: Config) -> bool:
     return any(entry.local is None for entry in config.models)
 
 
-def trace_sink(config: Config, clock: Clock) -> PhoenixSink:
+def trace_sink(config: Config, clock: Clock, redaction: Redaction) -> TraceSink:
     """Build the sink for the trace store the settings name, on your port.
 
     The port is read from your owner file now, once: a command's sink
     lives no longer than the command.
     """
-    return trace_sinks(config, clock)(your_trace_url(config))
+    return trace_sinks(config, clock, redaction)(your_trace_url(config))
 
 
-def trace_sinks(config: Config, clock: Clock) -> Callable[[str], PhoenixSink]:
+def trace_sinks(
+    config: Config, clock: Clock, redaction: Redaction
+) -> Callable[[str], TraceSink]:
     """Give what builds the sink for a trace store's address, all on one client.
+
+    Spans hold the text of your chats, so each is scrubbed with `redaction`
+    just before it is sent.
 
     The client takes no proxy from the environment, so spans for an
     address on this Mac can never be routed through another machine.
     """
     http = httpx.AsyncClient(trust_env=False, follow_redirects=False)
     project = config.traces.project
-    return lambda address: PhoenixSink(address, project, http, clock)
+    return lambda address: RedactingTraceSink(
+        PhoenixSink(address, project, http, clock), redaction
+    )
+
+
+def _known_secrets(config: Config, secrets: SecretStore | None) -> Redaction:
+    # The scrub for a command that has read no secret of its own. One that
+    # cannot be read is passed over: what holds it was scrubbed as it was
+    # saved.
+    store = keychain_of(config) if secrets is None else secrets
+    return guarded(*(_read(store, name) for name in (KEY_NAME, TOKEN_NAME, PING_NAME)))
 
 
 def trace_cursor(config: Config) -> FileTraceCursor:
@@ -631,7 +647,7 @@ def _without_store(args: argparse.Namespace, config: Config) -> int | None:
         return _trace_viewer(config)
     # Refused before the cursor is touched, so none is ever kept for an
     # address off this Mac.
-    if trace_sink(config, SystemClock()).leaves_this_mac:
+    if local_address(your_trace_url(config)) is None:
         print(OFF_THIS_MAC, file=sys.stderr)
         return 1
     if args.action == "reset":
@@ -1134,7 +1150,7 @@ def _chat(
             each, builtin_tooling(each, clock, system_web(), work)(blobs)
         ),
         lambda each, blobs: builtin_tooling(each, clock, closed_web(), work)(blobs),
-        trace_sink(config, clock),
+        trace_sink(config, clock, redaction),
         trace_cursor(config),
         sys.stdin.fileno(),
         sys.stdout,
@@ -1802,7 +1818,7 @@ def service_parts(
         socket=socket,
         ping=_ping(held.ping_url),
         phoenix=_phoenix(config),
-        sink=trace_sinks(config, clock),
+        sink=trace_sinks(config, clock, redaction),
         restart_viewer=viewer_restart(config),
         cursor=trace_cursor(config),
         code_revision=revision,
@@ -3903,7 +3919,8 @@ async def _store_command(
         Path(config.store.dir) / "blobs", clock, config.store.max_blob_bytes
     )
     if args.command == "traces":
-        sink, cursor = trace_sink(config, clock), trace_cursor(config)
+        redaction = _known_secrets(config, secrets)
+        sink, cursor = trace_sink(config, clock, redaction), trace_cursor(config)
         return await export_spans(
             log, blobs, sink, cursor, clock, sys.stdout, sys.stderr
         )

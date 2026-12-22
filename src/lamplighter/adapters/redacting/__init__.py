@@ -1,4 +1,4 @@
-"""Stores that scrub the secrets in use out of every value before it is saved."""
+"""Scrubs the secrets in use out of every value before it is saved or sent."""
 
 from lamplighter.adapters.redacting.act_store import RedactingActStore
 from lamplighter.adapters.redacting.blob_store import RedactingBlobStore
@@ -12,6 +12,7 @@ from lamplighter.adapters.redacting.forms import (
 from lamplighter.adapters.redacting.inbox import RedactingInbox
 from lamplighter.adapters.redacting.memory_store import RedactingMemoryStore
 from lamplighter.adapters.redacting.operation_store import RedactingOperationStore
+from lamplighter.adapters.redacting.trace_sink import RedactingTraceSink
 
 __all__ = [
     "RedactingActStore",
@@ -21,6 +22,7 @@ __all__ = [
     "RedactingInbox",
     "RedactingMemoryStore",
     "RedactingOperationStore",
+    "RedactingTraceSink",
     "Redaction",
     "ScrubbingFormatter",
     "scrubbing_excepthook",

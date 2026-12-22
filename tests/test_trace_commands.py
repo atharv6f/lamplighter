@@ -40,6 +40,7 @@ from tests.fake_clock import FakeClock
 from tests.ledger_kit import audited
 from tests.phoenix_stand_in import stand_in
 from tests.projector_kit import DOWN, ListedLog, TroubledSink
+from tests.redaction_kit import MADE_UP_KEY, keychain_with_key
 from tests.span_checks import log_spans
 from tests.span_kit import MadeUpLog, tool_call
 from tests.test_connector_commands import reviewed
@@ -282,7 +283,8 @@ def test_an_export_from_the_entry_point_reaches_the_trace_store(
 ) -> None:
     saved(tmp_path, EVENTS)
     with stand_in() as server:
-        code = main(["--config", settings(tmp_path, server.url), "traces", "export"])
+        path = settings(tmp_path, server.url)
+        code = main(["--config", path, "traces", "export"], keychain_with_key())
         held = set(server.names("lamplighter"))
 
     assert code == 0
@@ -295,6 +297,25 @@ def test_an_export_from_the_entry_point_reaches_the_trace_store(
     assert written == canonical_json(
         {"cursors": {target: {"pos": EVENTS[-1].pos, "resets": 0}}, "v": 1}
     )
+
+
+def test_an_export_scrubs_a_key_the_store_was_saved_with(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    log = MadeUpLog()
+    run = log.run()
+    run.start(f"The key is {MADE_UP_KEY}.")
+    run.answered()
+    run.end()
+    saved(tmp_path, log.events)
+    with stand_in() as server:
+        path = settings(tmp_path, server.url)
+        code = main(["--config", path, "traces", "export"], keychain_with_key())
+        sent = b"".join(server.bodies)
+
+    assert code == 0, capsys.readouterr().err
+    assert b"The key is <secret anthropic>." in sent
+    assert MADE_UP_KEY.encode() not in sent
 
 
 def test_an_export_with_no_store_gives_the_store_commands_line(

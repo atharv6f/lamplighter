@@ -468,7 +468,11 @@ def _check_span(run: _RunFacts, events: Sequence[Event]) -> WholeSpan | None:
     if judged is None:
         return None
     start, end = _timed(_ms(verdict.at), None, _ms(judged.at))
-    attributes: dict[str, JsonValue] = {**run.common, names.SEQ: verdict.seq}
+    attributes: dict[str, JsonValue] = {
+        **run.common,
+        names.OPENINFERENCE_KIND: names.EVALUATOR,
+        names.SEQ: verdict.seq,
+    }
     attributes.update(_check_attributes(verdict))
     span = Span(
         trace_id=run.trace_id,
@@ -510,6 +514,7 @@ def _screen_span(run: _RunFacts, batch: Sequence[Event], pos: int) -> WholeSpan:
     outcomes = [_text(event.payload, "outcome") for event in batch]
     attributes: dict[str, JsonValue] = {
         **run.common,
+        names.OPENINFERENCE_KIND: names.GUARDRAIL,
         names.SEQ: first.seq,
         names.SCREEN_RESULTS: len(batch),
         names.SCREEN_WINDOWS: sum(_whole(e.payload, "windows") or 0 for e in batch),
