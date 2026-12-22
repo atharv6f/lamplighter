@@ -6,6 +6,7 @@ redirects `/redirects/traces/<id>` and `/redirects/spans/<id>`, so no id of
 the viewer's own is needed.
 """
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -27,11 +28,15 @@ from lamplighter.ports.owner_link import Refusal, refusal
 NO_RUN = "No run has that id."
 NO_CALL = "This run made no such call."
 ONE_CALL = "Give `step` or `item`, not both."
-TRACES_OFF = "Traces are off: the trace store's address is not on this Mac."
-NOT_SENT = "This is not sent to the trace viewer yet."
-GONE = "The trace viewer no longer holds this. It was deleted there."
-VIEWER_DOWN = "The trace viewer is not answering: {why}"
-CURSOR_UNREAD = "How far spans were sent could not be read: {why}"
+# The app shows these as they are, under the button that was pressed. The
+# reason behind a failure goes to the log.
+TRACES_OFF = "Tracing is off"
+NOT_SENT = "This isn't in Phoenix yet"
+GONE = "This was deleted from Phoenix"
+VIEWER_DOWN = "Phoenix isn't responding"
+NOT_CHECKED = "Couldn't check whether this is in Phoenix"
+
+_log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +74,8 @@ async def record_trace(
     # The cursor is a file of its own beside the store. One that cannot be
     # read leaves only this page without a trace, so it is said here.
     if isinstance(mark, Failure):
-        return _none(CURSOR_UNREAD.format(why=mark.message), head)
+        _log.warning("How far spans were sent could not be read: %s", mark.message)
+        return _none(NOT_CHECKED, head)
     page = _page_of(run, mark.pos, params)
     if isinstance(page, NoSuchCall):
         return refusal("no_such", NO_CALL)
@@ -132,7 +138,10 @@ def _call_asked_for(
 async def _why_not(viewer: TraceViewer, span_id: str) -> str | None:
     held = await viewer.holds(span_id)
     if isinstance(held, Failure):
-        return VIEWER_DOWN.format(why=held.message)
+        _log.warning(
+            "The trace viewer did not say if it holds a span: %s", held.message
+        )
+        return VIEWER_DOWN if held.kind == "unavailable" else NOT_CHECKED
     return None if held else GONE
 
 
