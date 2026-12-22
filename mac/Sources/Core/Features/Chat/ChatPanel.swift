@@ -103,8 +103,7 @@ public enum ChatPanel: Sendable, Equatable {
         ledger: store.facts?.offers("run_record") == true
             ? loader.state(Calls.runChanges, RunChangesParams(run: run.id)) : nil,
         models: loader.state(Calls.modelList, ModelListParams()).loaded?.models ?? [])
-    let kind = store.sessions[session]?.sessionKind ?? .chat
-    return .details(chatDetails(run, kind: kind, input: input))
+    return .details(chatDetails(run, input: input))
 }
 
 @MainActor private func stepPanel(

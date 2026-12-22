@@ -59,14 +59,14 @@ public func jobCheckFacts(_ check: Check, job: JobId) -> JobCheckFacts {
 private func jobCheckLead(_ check: Check) -> AppWords {
     guard let found = jobsPlantedLine(check.planted) else {
         return "It has not been tried on planted answers yet. Until it is, a pass from it reads"
-            + " \"Done, not verified\"."
+            + " \"Passed its check\"."
     }
     if check.strength == .verifies {
         return found + " A pass from it reads \"Verified\"."
     }
     return found
         + " Until it catches every wrong one and passes every right one, a pass from it reads"
-        + " \"Done, not verified\"."
+        + " \"Passed its check\"."
 }
 
 private func jobCheckCase(_ planted: PlantedCase, caught: AppWords, missed: AppWords)

@@ -126,13 +126,8 @@ private struct ChatDetailsPanel: View {
             ChatWords.details, closeWords: ChatWords.closePanel, closeTip: ChatWords.closePanelTip,
             close: close
         ) {
-            LabelledPart(ChatWords.result) {
-                Outcome(details.look.dot, details.verdict)
-                if let evidence = details.evidence {
-                    MarkedTextView(
-                        evidence, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
-                }
-                ForEach(details.worth, id: \.self) { Phrase($0, .chatDetailText) }
+            if let result = details.result {
+                LabelledPart(ChatWords.result) { resultPart(result) }
             }
             if let changes = details.changes {
                 LabelledPart(ChatWords.whatChanged) { changesPart(changes) }
@@ -146,6 +141,18 @@ private struct ChatDetailsPanel: View {
                     }
                 }
             }
+        }
+    }
+
+    @ViewBuilder private func resultPart(_ result: RunResult) -> some View {
+        Outcome(result.look.dot, result.words)
+        switch result.reason {
+        case .words(let words)?:
+            Phrase(words, .chatDetailText)
+        case .evidence(let evidence)?:
+            MarkedTextView(evidence, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
+        case nil:
+            EmptyView()
         }
     }
 
@@ -373,8 +380,7 @@ extension VerdictLook {
         case .light: .light
         case .fail: .fail
         case .unknown: .unknown
-        case .idle: .idle
-        case .atWork: .work
+        case .doubt: .needs
         }
     }
 }

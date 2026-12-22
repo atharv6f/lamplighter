@@ -77,34 +77,35 @@ public struct Reply<Content: View>: View {
     }
 }
 
-/// The quiet line under a reply: the verdict in a dot and a word, then what
-/// can be opened.
+/// The quiet line under a reply: how it came out, in a dot and a word when
+/// there is something to say, then what can be opened.
 public struct ProofLine<Rest: View>: View {
-    let kind: DotKind
-    let words: AppWords
+    let result: (kind: DotKind, words: AppWords)?
     let rest: Rest
     @Environment(\.ground) private var ground
 
-    /// The line: the verdict, then the rest the screen hands in.
-    public init(_ kind: DotKind, _ words: AppWords, @ViewBuilder rest: () -> Rest) {
-        self.kind = kind
-        self.words = words
+    /// The line: the result if there is one, then the rest the screen hands
+    /// in.
+    public init(_ result: (kind: DotKind, words: AppWords)?, @ViewBuilder rest: () -> Rest) {
+        self.result = result
         self.rest = rest()
     }
 
     /// The canvas draws the light ring in a paler line on the dark ground.
-    private var shownKind: DotKind {
+    private func shown(_ kind: DotKind) -> DotKind {
         ground == .night && kind == .light ? .nightLight : kind
     }
 
     /// The line, wrapping when it does not fit.
     public var body: some View {
         FlowRow(spacing: Space.inCard) {
-            HStack(spacing: Space.related) {
-                Dot(shownKind)
-                Text(verbatim: words.text)
-                    .textStyle(.small)
-                    .foregroundStyle(ground == .night ? Palette.ntext : Palette.ink2)
+            if let result {
+                HStack(spacing: Space.related) {
+                    Dot(shown(result.kind))
+                    Text(verbatim: result.words.text)
+                        .textStyle(.small)
+                        .foregroundStyle(ground == .night ? Palette.ntext : Palette.ink2)
+                }
             }
             rest
                 .textStyle(.small)
