@@ -34,8 +34,8 @@ struct ChatRowView: View {
         case .work(let work):
             WorkRowView(work: work, session: session, context: context)
         case .working(let working):
-            // Close to the steps it goes on from.
-            WorkingView(working: working, context: context).padding(.top, -Space.inCard)
+            WorkingView(working: working, context: context)
+                .padding(.top, working.followsSteps ? -Space.inCard : 0)
         case .divider(_, let words):
             ChatDivider {
                 MarkedTextView(
@@ -158,6 +158,8 @@ private struct WaitingLine: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // As far from the message as any other row.
+        .padding(.top, Space.cards)
     }
 }
 
@@ -346,7 +348,8 @@ private struct ChatDivider<Content: View>: View {
     var body: some View {
         HStack(spacing: Space.inCard) {
             rule
-            words.multilineTextAlignment(.center).frame(maxWidth: 520)
+            // The words take the room they need, and the rules what is left.
+            words.multilineTextAlignment(.center).layoutPriority(1)
             rule
         }
     }
@@ -355,7 +358,7 @@ private struct ChatDivider<Content: View>: View {
         Rectangle()
             .fill(ground == .night ? Palette.nline : Palette.line)
             .frame(height: 1)
-            .frame(maxWidth: .infinity)
+            .frame(minWidth: Space.page, maxWidth: .infinity)
     }
 }
 

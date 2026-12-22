@@ -51,8 +51,10 @@ func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
             guard case .reply(let reply) = item else { return false }
             return reply.run == run.id
         }
+        let followsSteps = if case .work = rows.last { true } else { false }
         let working = workingNow(
-            run, session: input.session, steps: steps, replied: replied, writing: input.writing)
+            run, session: input.session, steps: steps, replied: replied, writing: input.writing,
+            followsSteps: followsSteps)
         return working.map { rows + [.working($0)] } ?? rows
     }
     let ending = endingChoices(run, session: input.session, leftAlone: input.leftAlone)

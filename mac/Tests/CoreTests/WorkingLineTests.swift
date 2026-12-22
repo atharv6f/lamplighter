@@ -62,6 +62,7 @@ private let working = runJSON(
     #expect(line.since.text == "2026-12-09T22:15:04Z")
     // The theme follows the newest step.
     #expect(line.theme == .reading)
+    #expect(line.followsSteps)
     store.applySignal(written("Made up", step: 2))
     line = try #require(workingLine(store))
     #expect(line.showsText)
@@ -82,6 +83,8 @@ private let working = runJSON(
         session: sessionJSON(state: "working"), items: [message], runs: [working])
     store.applySignal(written("Made up", run: "r0"))
     #expect(try #require(workingLine(store)).showsText == false)
+    // It stands under the message, not under steps.
+    #expect(try #require(workingLine(store)).followsSteps == false)
     let replied = try chatStore(
         session: sessionJSON(state: "working"), items: [message, replyJSON("a1")],
         runs: [working])

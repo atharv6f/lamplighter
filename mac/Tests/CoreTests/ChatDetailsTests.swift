@@ -341,6 +341,25 @@ private let invoiceSteps = [
     #expect(shown?.timeline == .counted("4 steps, 3 tool calls"))
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aRunAtWorkShowsItsTimeUpToItsLastEndedStep()
+    async throws
+{
+    let working = runJSON(
+        fields: #""state": "working", "differs": false, "changes": 0, "can_undo": false"#)
+    let first = timed(
+        stepJSON("s1", step: 1, label: "searched_files"), from: "06", to: "08")
+    let running = stepJSON("s2", step: 2, label: "edited_file", state: "running")
+    let shown = details(
+        try await panel(.details(run), items: [first, running], runs: [working]))
+    #expect(
+        timeline(shown).map(\.name) == [
+            .words("Thinking"), .words("Searched files"),
+        ])
+    // Nothing has ended yet, and the service has no counts before the end.
+    let begun = details(try await panel(.details(run), items: [running], runs: [working]))
+    #expect(begun != nil && begun?.timeline == nil)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aRefusedOrFailedCallIsNeverNamedAsDone()
     async throws
 {
