@@ -19,8 +19,26 @@ public enum PlainName: Sendable, Equatable {
 public enum ToolNames {
     /// What a tool is called on an owner page: "Read a file", "Search mail".
     public static func name(_ tool: String) -> PlainName {
-        if let fixed = ownTools[tool] { return .words(fixed) }
+        if let fixed = ownWords(tool) { return .words(fixed) }
         return .named(RecordText(readable(tool)))
+    }
+
+    /// The app's words for one of Lamplighter's own tools; nil for any
+    /// other tool.
+    public static func ownWords(_ tool: String) -> AppWords? {
+        ownTools.first { $0.tool == tool }?.words
+    }
+
+    /// Lamplighter's own tools whose words hold each word typed, in the
+    /// table's order, so "fetch" finds "Fetch a web page". Nothing typed
+    /// finds none.
+    public static func ownTools(matching typed: String) -> [(tool: String, words: AppWords)] {
+        let wanted = typed.lowercased().split(whereSeparator: \.isWhitespace)
+        guard !wanted.isEmpty else { return [] }
+        return ownTools.filter { own in
+            let words = own.words.text.lowercased()
+            return wanted.allSatisfy { words.contains($0) }
+        }
     }
 
     /// A name from the code as words: its marks read as spaces, the first
@@ -35,36 +53,37 @@ public enum ToolNames {
         return first.uppercased() + words.dropFirst()
     }
 
-    /// Lamplighter's own tools, by the name the model sees.
-    private static let ownTools: [String: AppWords] = [
-        "read_file": "Read a file",
-        "search_files": "Search files",
-        "read_output": "Read a command's output",
-        "write_file": "Write a file",
-        "edit_file": "Edit a file",
-        "shell": "Run a command",
-        "read_only_shell": "Run a command that changes nothing",
-        "web_fetch": "Fetch a web page",
-        "read_pages": "Read web pages",
-        "explore": "Look into a question",
-        "review_change": "Review the change",
-        "run_tests": "Run the tests",
-        "push_branch": "Push the change to its branch",
-        "load_skill": "Use a skill",
-        "load_tools": "Load a connector's tools",
-        "remember": "Remember a fact",
-        "recall": "Look up a fact",
-        "forget": "Forget a fact",
-        "propose_change": "Suggest a change to how Lamplighter works",
-        "propose_job": "Set up a job",
-        "propose_skill": "Suggest a new skill",
-        "browser_open": "Open a page",
-        "browser_follow": "Follow a link",
-        "browser_back": "Go back a page",
-        "browser_look": "Look at the page",
-        "browser_find": "Find on the page",
-        "browser_type": "Type into the page",
-        "browser_press": "Press on the page",
+    /// Lamplighter's own tools, by the name the model sees, in the order a
+    /// list of them shows.
+    private static let ownTools: [(tool: String, words: AppWords)] = [
+        ("read_file", "Read a file"),
+        ("search_files", "Search files"),
+        ("read_output", "Read a command's output"),
+        ("write_file", "Write a file"),
+        ("edit_file", "Edit a file"),
+        ("shell", "Run a command"),
+        ("read_only_shell", "Run a command that changes nothing"),
+        ("web_fetch", "Fetch a web page"),
+        ("read_pages", "Read web pages"),
+        ("explore", "Look into a question"),
+        ("review_change", "Review the change"),
+        ("run_tests", "Run the tests"),
+        ("push_branch", "Push the change to its branch"),
+        ("load_skill", "Use a skill"),
+        ("load_tools", "Load a connector's tools"),
+        ("remember", "Remember a fact"),
+        ("recall", "Look up a fact"),
+        ("forget", "Forget a fact"),
+        ("propose_change", "Suggest a change to how Lamplighter works"),
+        ("propose_job", "Set up a job"),
+        ("propose_skill", "Suggest a new skill"),
+        ("browser_open", "Open a page"),
+        ("browser_follow", "Follow a link"),
+        ("browser_back", "Go back a page"),
+        ("browser_look", "Look at the page"),
+        ("browser_find", "Find on the page"),
+        ("browser_type", "Type into the page"),
+        ("browser_press", "Press on the page"),
     ]
 }
 

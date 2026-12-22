@@ -12,16 +12,16 @@ from lamplighter.adapters.git_remote import GIT_TOKEN_NAME
 from lamplighter.adapters.heartbeat_ping import PING_NAME, has_ping_form
 from lamplighter.adapters.telegram import has_token_form
 from lamplighter.app.json_line import failed, worked
-from lamplighter.app.secrets import KEY_NAME
+from lamplighter.app.model_settings import PROVIDERS
 from lamplighter.app.telegram_pair import TOKEN_NAME
 from lamplighter.ports import Failure, Secret, SecretStore
 
 # The secrets the product uses, by their names in the Keychain.
-SECRET_NAMES = (KEY_NAME, TOKEN_NAME, PING_NAME, GIT_TOKEN_NAME)
+SECRET_NAMES = (*PROVIDERS, TOKEN_NAME, PING_NAME, GIT_TOKEN_NAME)
 # Far past any key, token or URL these hold, so a value piped by mistake,
 # such as a whole file, is refused before it reaches the Keychain.
 MOST_BYTES = 4096
-# A name that is not one of the four is not shown back: a person who
+# A name that is not one of these is not shown back: a person who
 # pasted the value where the name goes would see it printed and logged.
 _BAD_NAME = f"That name is not one of the secrets: {', '.join(SECRET_NAMES)}."
 # The form each secret must have, where the product checks one before use.

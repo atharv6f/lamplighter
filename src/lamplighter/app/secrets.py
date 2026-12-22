@@ -11,7 +11,7 @@ KEY_NAME = "anthropic"
 ENV_KEY = "ANTHROPIC_API_KEY"
 # `-w` comes last, so the key is typed at its prompt and is in no shell
 # history or process list.
-ADD_KEY = "security add-generic-password -U -s lamplighter -a anthropic -w"
+_ADD_KEY = "security add-generic-password -U -s lamplighter -a {} -w"
 KEY_IN_SHELL = (
     "ANTHROPIC_API_KEY is set in this shell and is not used. The key is read from"
     " the Keychain. Take it out of .env and of your shell."
@@ -27,9 +27,14 @@ _MEMORY_ITEMS = Path("memory") / "items"
 type HasHit = Callable[[bytes], bool]
 
 
-def key_refusal(failure: Failure) -> str:
-    """Give the lines to print when the key cannot be read: why, and what to type."""
-    return f"{failure.message}\n{ADD_KEY}"
+def add_key(name: str) -> str:
+    """Give what to type to save the key `name` in the Keychain."""
+    return _ADD_KEY.format(name)
+
+
+def key_refusal(failure: Failure, name: str) -> str:
+    """Give the lines to print when the key `name` cannot be read, with what to type."""
+    return f"{failure.message}\n{add_key(name)}"
 
 
 def hit_line(store: str, name: str) -> str:
@@ -40,15 +45,17 @@ def hit_line(store: str, name: str) -> str:
     )
 
 
-def check_key(secrets: SecretStore, clock: Clock, out: TextIO, errors: TextIO) -> int:
-    """Read the key and say how long that took. Nothing of the key is shown."""
+def check_key(
+    secrets: SecretStore, name: str, clock: Clock, out: TextIO, errors: TextIO
+) -> int:
+    """Read the key `name` and say how long that took. Nothing of the key is shown."""
     start = clock.monotonic()
-    found = secrets.get(KEY_NAME)
+    found = secrets.get(name)
     took_ms = round((clock.monotonic() - start) * 1000)
     if isinstance(found, Failure):
-        print(key_refusal(found), file=errors)
+        print(key_refusal(found, name), file=errors)
         return 1
-    print(f"{KEY_NAME}: found, read in {took_ms} ms", file=out)
+    print(f"{name}: found, read in {took_ms} ms", file=out)
     return 0
 
 

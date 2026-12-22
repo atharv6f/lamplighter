@@ -31,6 +31,7 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.app import main as main_module
 from lamplighter.app import reader as reader_module
 from lamplighter.app.config import load_config
+from lamplighter.app.config_record import draft_now
 from lamplighter.app.link import (
     LinkContext,
     LinkService,
@@ -550,7 +551,9 @@ def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_pa
     assert _read_while(path, socket, hello_and_watch, monkeypatch) == 0
     # The settings' mark shows the draft and the version in use, as the
     # service's does.
-    versions = asyncio.run(versions_shown(Path(path), sources_rollout(tmp_path)))
+    versions = asyncio.run(
+        versions_shown(Path(path), sources_rollout(tmp_path), draft_now)
+    )
     owner = read_owner(tmp_path / "store")
     assert not isinstance(versions, Failure), versions
     assert not isinstance(owner, Failure), owner

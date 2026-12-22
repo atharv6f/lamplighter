@@ -33,7 +33,7 @@ from collections.abc import (
     Sequence,
 )
 from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import partial
@@ -119,6 +119,7 @@ from lamplighter.app.main import (
     rollout_ledger,
     stores_on,
 )
+from lamplighter.app.model_keys import held_keys
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import count_start
 from lamplighter.app.service import (
@@ -1266,7 +1267,10 @@ def _parts(
         counted = CountedExecutor(executor, counter)
         if world.folder is None:
             return Tooling(tools, counted, check=check)
-        on_folder = CountedTools(world.folder.tools(blobs, _nobody_arrives), counter)
+        # Its clock jumps past threads and commands alike, so nothing holds it.
+        on_folder = CountedTools(
+            world.folder.tools(blobs, _nobody_arrives, nullcontext), counter
+        )
         folder = open_work_folder(config.tools.work_dir)
         undoer = BuiltinUndoer(folder, blobs)
         return Tooling(
@@ -1293,7 +1297,7 @@ def _parts(
         clock=clock,
         ids=world.ids,
         open_stores=open_stores,
-        held=HeldSecrets(Held(None), Held(MadeUpToken()), Held(None)),
+        held=HeldSecrets(held_keys(), Held(MadeUpToken()), Held(None)),
         secrets=keychain_with_key() if world.phone else FakeSecrets({}),
         redaction=world.redaction,
         telegram=telegram,

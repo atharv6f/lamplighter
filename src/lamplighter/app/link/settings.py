@@ -10,6 +10,7 @@ import dataclasses
 import hashlib
 from collections.abc import Mapping
 
+from lamplighter.app.config_record import DraftReader
 from lamplighter.app.link.act_runner import ActRow, Plan, Written
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.settings_parts import SettingsParts
@@ -48,8 +49,10 @@ def settings_mark(owner: Owner, versions: JsonValue) -> str:
     return hashlib.sha256(canonical_json(kept).encode("utf-8")).hexdigest()
 
 
-async def _mark_of(parts: SettingsParts, owner: Owner) -> str | Failure:
-    versions = await parts.versions()
+async def _mark_of(
+    parts: SettingsParts, owner: Owner, read: DraftReader
+) -> str | Failure:
+    versions = await parts.versions(read)
     if isinstance(versions, Failure):
         return versions
     return settings_mark(owner, versions)
@@ -64,7 +67,7 @@ async def settings_get(
     if isinstance(at_pos, Failure):
         return at_pos
     owner = context.settings.held.get()
-    rev = await _mark_of(context.settings, owner)
+    rev = await _mark_of(context.settings, owner, context.draft)
     if isinstance(rev, Failure):
         return rev
     record = _record(context.settings, owner, await context.settings.viewer_up())
@@ -85,7 +88,7 @@ async def settings_set(
     if refused is not None:
         return refused
     was = parts.held.get()
-    state = await _mark_of(parts, was)
+    state = await _mark_of(parts, was, context.draft)
     if isinstance(state, Failure):
         return state
     now = _changed(parts.trace_setting, was, params)
@@ -253,7 +256,8 @@ ACTS: Mapping[str, ActRow] = {
 
 
 async def _settings_rev(context: LinkContext) -> str | Failure:
-    return await _mark_of(context.settings, context.settings.held.get())
+    settings = context.settings
+    return await _mark_of(settings, settings.held.get(), context.draft)
 
 
 MARKS: Mapping[CollectionName, MarkOf] = {"settings": _settings_rev}

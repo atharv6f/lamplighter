@@ -107,6 +107,9 @@ public enum MemoryInUse: Sendable, Equatable {
     case no(AppWords, reason: MarkedText?)
 }
 
+/// How long a held fact waits for the owner before it is discarded.
+let memoryHeldDays = 30
+
 /// How long a fact goes unconfirmed before it is offered for another look.
 let memoryLookAgainDays = 90
 
@@ -195,12 +198,43 @@ private func chatPiece(_ session: SessionId, _ sessions: [SessionId: Session]) -
 }
 
 private func inUse(_ fact: Fact) -> MemoryInUse {
+    // A reason in Lamplighter's own words, such as "expired", is a field's
+    // value: it picks the line and is never drawn. Other words, a chat's or
+    // the ones typed with a forget in Terminal, are drawn as they came.
+    let given = fact.reason.flatMap { $0.source == .harness ? nil : forgetWords($0) }
+    let own = fact.reason.flatMap { $0.source == .harness ? $0.text : nil }
     switch fact.status {
-    case .active: .yes
-    case .forgotten: .no("You forgot this fact. No chat sees it.", reason: fact.reason)
-    case .rejected: .no("You discarded this fact. No chat sees it.", reason: fact.reason)
-    case .replaced: .no("A newer fact replaced this one. No chat sees it.", reason: fact.reason)
+    case .active:
+        return .yes
+    case .forgotten where given != nil:
+        return .no("This fact was forgotten. No chat sees it.", reason: given)
+    case .forgotten where own?.hasPrefix("forgotten: session ") == true:
+        return .no(
+            "You forgot the chat it came from, and this fact with it. No chat sees it.", reason: nil
+        )
+    case .forgotten:
+        return .no("You forgot this fact. No chat sees it.", reason: nil)
+    case .rejected where own == "expired":
+        return .no(
+            "It waited \(memoryHeldDays) days for your OK, so it was discarded. No chat sees it.",
+            reason: nil)
+    case .rejected:
+        return .no("You discarded this fact. No chat sees it.", reason: given)
+    case .replaced:
+        return .no("A newer fact replaced this one. No chat sees it.", reason: given)
     // A status this app does not know is not taken for one in use.
-    default: .no("This fact is not in use.", reason: fact.reason)
+    default:
+        return .no("This fact is not in use.", reason: given)
     }
+}
+
+/// The words given with a forget, without the "forgotten: " the service
+/// puts before them. A text with characters a reader cannot see, or one cut
+/// short, is kept whole, since those are counted from its start.
+private func forgetWords(_ reason: MarkedText) -> MarkedText {
+    let lead = "forgotten: "
+    guard reason.text.hasPrefix(lead), reason.unseen.isEmpty, !reason.cut else { return reason }
+    return MarkedText(
+        text: String(reason.text.dropFirst(lead.count)), source: reason.source, unseen: [],
+        cut: false)
 }

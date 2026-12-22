@@ -173,7 +173,7 @@ async def start_run(
         NewEvent(
             type=USER_MESSAGE,
             v=READ_VERSION[USER_MESSAGE],
-            payload=user_message_payload(row.inbound),
+            payload=user_message_payload(row.inbound, deps.zone()),
             at=at,
             run_id=run_id,
             event_id=_event_id(row.inbound),
@@ -230,7 +230,7 @@ async def take_messages(
             view,
             at,
             USER_MESSAGE,
-            user_message_payload(row.inbound),
+            user_message_payload(row.inbound, deps.zone()),
             event_id=_event_id(row.inbound),
         )
         for row in messages

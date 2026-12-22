@@ -75,7 +75,7 @@ private func listed(_ state: SetPermissionsState) -> SetPermissionsListed? {
     #expect(
         shown?.rules.map(\.shown) == [
             .command(RecordText("git status", look: .mono)),
-            .tool(RecordText("made_up_fetch", look: .mono)),
+            .tool(.named(RecordText("Made up fetch"))),
             .kind(.words("An action that cannot be undone")),
         ])
     #expect(shown?.rules.map(\.decision) == [.words("Allow"), .words("Ask"), .words("Never")])
@@ -173,8 +173,8 @@ private func params(_ line: [String: Json]) -> [String: Json] {
                 shipped: false))
     form.kind = .tool
     #expect(presses.tryRule(form, taken: []) == nil)
-    form.typed = "made_up_fetch"
-    #expect(presses.tryRule(form, taken: [])?.rule.tool == "made_up_fetch")
+    form.typed = "made_up__fetch"
+    #expect(presses.tryRule(form, taken: [])?.rule.tool == "made_up__fetch")
     form.kind = .kind
     form.actionClass = .externalMessage
     #expect(presses.tryRule(form, taken: [])?.rule.actionClass == .externalMessage)
@@ -203,6 +203,32 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     form.actionClass = .externalMessage
     let kind = presses.tryRule(form, taken: [])?.rule.id ?? ""
     #expect(kind.wholeMatch(of: serviceForm) != nil, "\(kind)")
+}
+
+@MainActor @Test func aToolIsPickedFromTheOnesItsWordsFind() {
+    var form = SettingsRuleForm()
+    form.kind = .tool
+    form.typed = "fetch"
+    #expect(form.toolsFound.map(\.tool) == ["web_fetch"])
+    // Words alone name no tool: a rule for "fetch" would never match.
+    #expect(!form.canTry)
+    form.pick(tool: "web_fetch")
+    #expect(form.typed == "Fetch a web page")
+    #expect(form.toolsFound.isEmpty)
+    #expect(SetPermissionsPresses(acts: nil).tryRule(form, taken: [])?.rule.tool == "web_fetch")
+    // Typing over the picked tool's words lets the pick go.
+    form.typed = "Fetch a web"
+    #expect(!form.canTry)
+    #expect(form.toolsFound.map(\.tool) == ["web_fetch"])
+}
+
+@MainActor @Test func theToolsFoundAreFewEnoughToReadAtAGlance() {
+    var form = SettingsRuleForm()
+    form.kind = .tool
+    form.typed = "a"
+    #expect(form.toolsFound.count == 6)
+    form.typed = "  "
+    #expect(form.toolsFound.isEmpty)
 }
 
 private let tried = SettingsRuleTried(
