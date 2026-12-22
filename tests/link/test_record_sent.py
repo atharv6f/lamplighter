@@ -13,8 +13,6 @@ from lamplighter.app.link import LinkContext, OwnParts
 from lamplighter.app.link.record_sent import (
     BAD_STEP,
     NO_RUN,
-    NOT_KEPT,
-    NOT_THE_SAME,
     PARTS_BYTES,
     record_sent,
 )
@@ -23,6 +21,7 @@ from lamplighter.core import TurnEnd, harness_texts, run_turn
 from lamplighter.core.context_build import STUB_OVER_CHARS
 from lamplighter.core.job_runs import Repair, job_inbound, repair_inbound, settle
 from lamplighter.core.prompt_front import front_texts
+from lamplighter.core.rebuilt_request import NOT_KEPT, NOT_THE_SAME
 from lamplighter.core.token_estimate import front_bytes
 from lamplighter.ports import (
     Event,
