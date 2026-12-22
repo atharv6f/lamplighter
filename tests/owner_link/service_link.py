@@ -50,6 +50,8 @@ from tests.owner_link.fake import CODE_REVISION
 from tests.owner_link.own_parts import own_parts_on
 
 UP_SINCE = datetime(2026, 11, 26, 7, 0, tzinfo=UTC)
+# Where the service says it writes its log.
+SERVICE_LOG = "~/Library/Logs/Lamplighter/made-up/service.log"
 
 
 @dataclass
@@ -141,7 +143,9 @@ def service_link(world: ServiceWorld) -> LinkService:
     async def status() -> Status | Failure:
         now = dataclasses.replace(parts, jobs=world.jobs)
         keep_here = settings.held.get().keep_here
-        return await link_status(now, world.safe, reading=False, keep_here=keep_here)
+        return await link_status(
+            now, world.safe, reading=False, keep_here=keep_here, log=SERVICE_LOG
+        )
 
     facts = HelloFacts(
         role="service",

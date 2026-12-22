@@ -1007,6 +1007,11 @@
      "keep_here",
      "bool",
      "Whether \"Keep all work on this Mac\" is on. New to build."
+    ],
+    [
+     "log",
+     "string?",
+     "Where the service writes its log, with `~` for your home folder. Null from a service older than this field."
     ]
    ]
   },

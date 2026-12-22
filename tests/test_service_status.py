@@ -35,6 +35,9 @@ from tests.test_day_tally import FailingTail
 from tests.test_taken_back_lanes import TakingBack
 from tests.undo_kit import seed
 
+# Where the status says the log is.
+MADE_UP_LOG = "~/Library/Logs/Lamplighter/made-up/service.log"
+
 
 def no_channel(channel: str, session_id: str) -> Channel | None:
     del channel, session_id
@@ -200,7 +203,7 @@ def test_the_link_s_status_counts_the_replies_waiting_on_the_mac() -> None:
             )
             assert await parts.outbox.enqueue(out) is None
         status = await link_status(
-            parts, safe_mode=False, reading=False, keep_here=False
+            parts, safe_mode=False, reading=False, keep_here=False, log=MADE_UP_LOG
         )
         assert not isinstance(status, Failure), status
         return status.results_waiting
