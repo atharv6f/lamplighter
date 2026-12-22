@@ -70,7 +70,7 @@ private struct MessageRowView: View {
             if !message.images.isEmpty {
                 MessageImages(
                     images: message.images, box: CGSize(width: 320, height: 240),
-                    files: context.source.imageFiles)
+                    side: .trailing, files: context.source.imageFiles)
             }
             if message.hasWords {
                 OwnerMessage {

@@ -9,12 +9,13 @@ import SwiftUI
 import Words
 
 /// The box the owner types a message in.
-public struct Composer<Added: View, Controls: View, Send: View>: View {
+public struct Composer<Added: View, Note: View, Controls: View, Send: View>: View {
     let name: AppWords
     let prompt: AppWords
     @Binding var text: String
     let onReturn: () -> Void
     let added: Added
+    let note: Note
     let controls: Controls
     let send: Send
     @Environment(\.ground) private var ground
@@ -23,17 +24,19 @@ public struct Composer<Added: View, Controls: View, Send: View>: View {
     /// shown in it while it is empty, `text` the draft, and `onReturn` what
     /// Return in the field does, which is what the round button does.
     /// `added` sits over the field: what goes with the message, such as its
-    /// images.
+    /// images. `note` sits under it: what the owner must know before sending.
     public init(
         _ name: AppWords, prompt: AppWords, text: Binding<String>,
         onReturn: @escaping () -> Void, @ViewBuilder added: () -> Added,
-        @ViewBuilder controls: () -> Controls, @ViewBuilder send: () -> Send
+        @ViewBuilder note: () -> Note, @ViewBuilder controls: () -> Controls,
+        @ViewBuilder send: () -> Send
     ) {
         self.name = name
         self.prompt = prompt
         self._text = text
         self.onReturn = onReturn
         self.added = added()
+        self.note = note()
         self.controls = controls()
         self.send = send()
     }
@@ -43,6 +46,7 @@ public struct Composer<Added: View, Controls: View, Send: View>: View {
         VStack(alignment: .leading, spacing: Space.blocks) {
             added
             field
+            note
             HStack(spacing: Space.inCard) {
                 FlowRow(spacing: Space.inCard) { controls }
                 Spacer(minLength: 0)
@@ -87,8 +91,8 @@ public struct Composer<Added: View, Controls: View, Send: View>: View {
     }
 }
 
-extension Composer where Added == EmptyView {
-    /// A box with nothing over its field.
+extension Composer where Added == EmptyView, Note == EmptyView {
+    /// A box with nothing but its field and its controls.
     public init(
         _ name: AppWords, prompt: AppWords, text: Binding<String>,
         onReturn: @escaping () -> Void, @ViewBuilder controls: () -> Controls,
@@ -96,7 +100,7 @@ extension Composer where Added == EmptyView {
     ) {
         self.init(
             name, prompt: prompt, text: text, onReturn: onReturn, added: { EmptyView() },
-            controls: controls, send: send)
+            note: { EmptyView() }, controls: controls, send: send)
     }
 }
 

@@ -6,11 +6,12 @@ import Words
 
 /// What the line says.
 public enum ImagesNote: Sendable, Equatable {
-    /// An image did not come through, with the service's words when it said
-    /// why.
-    case notAdded(MarkedText?)
-    /// The model that would answer can't see images, by its name.
-    case unseen(model: RecordText)
+    /// An image did not come through: its file's name when it has one, and
+    /// the service's words when it said why.
+    case notAdded(name: RecordText?, why: MarkedText?)
+    /// No model that may answer sees images. It names the one that would, and
+    /// says where that runs.
+    case unseen(model: RecordText, onThisMac: Bool)
     /// More were added than one message may hold.
     case tooMany
 
@@ -20,20 +21,43 @@ public enum ImagesNote: Sendable, Equatable {
     }
 }
 
-/// The line for a draft's images, or nil when all is well. `models` are the
-/// ones in the settings, nil while they are read. A private chat is answered
-/// by one on this Mac.
-@MainActor public func imagesNote(
-    _ added: AddedImages, models: [Model]?, isPrivate: Bool
-) -> ImagesNote? {
+/// The line for a draft's images, or nil when all is well. `answering` are the
+/// models that may answer, the first choice first; none while they are read.
+@MainActor public func imagesNote(_ added: AddedImages, answering: [Model]) -> ImagesNote? {
+    if let failed = added.firstFailed, case .failed(let why) = failed.state {
+        return .notAdded(name: failed.name, why: why)
+    }
     guard !added.images.isEmpty else { return nil }
-    if case .failed(let why)? = added.firstFailed?.state { return .notAdded(why) }
-    let answering = (models ?? []).filter { !isPrivate || $0.onThisMac }
     // A model an older service says nothing of is taken to see.
     if let first = answering.first, answering.allSatisfy({ $0.images == false }) {
-        return .unseen(model: RecordText(first.label ?? first.name))
+        return .unseen(model: modelShown(first), onThisMac: first.onThisMac)
     }
     return added.someLeftOut ? .tooMany : nil
+}
+
+/// The models that may answer a chat's next message, in the order the service
+/// tries them. `session` is nil for a chat not started yet. A message with an
+/// image goes to the first of them that sees.
+func modelsAnswering(
+    _ session: Session?, isPrivate: Bool, _ models: ModelListReturns
+) -> [Model] {
+    let usable = models.models.filter { !isPrivate || $0.onThisMac }
+    let own = usable.first { $0.name == session?.model }
+    let first = own?.name ?? (isPrivate ? models.private : models.main)
+    // In a private chat the backup stands only behind the chat's own model.
+    let next = (isPrivate && own == nil) || models.backup == first ? nil : models.backup
+    return [first, next].compactMap { name in usable.first { $0.name == name } }
+}
+
+extension Source {
+    /// The models that may answer the next message of one of its chats, or of
+    /// a new chat. None while they are read.
+    public func modelsAnswering(_ chat: SessionId?, isPrivate: Bool) -> [Model] {
+        let read = loader.state(Calls.modelList, ModelListParams())
+        guard let models = read.answer else { return [] }
+        return Core.modelsAnswering(
+            chat.flatMap { store.sessions[$0] }, isPrivate: isPrivate, models)
+    }
 }
 
 /// The words of images in a chat.

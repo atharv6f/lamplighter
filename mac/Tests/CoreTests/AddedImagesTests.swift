@@ -113,12 +113,12 @@ private func answerPiece(
     await farEnd.write(refusalLine(callNumber(line), refusal))
     await adding
     #expect(!images.allReady)
-    let note = imagesNote(images, models: [], isPrivate: false)
-    #expect(note == .notAdded(refusal.message))
+    let note = imagesNote(images, answering: [])
+    #expect(note == .notAdded(name: RecordText("notes.png"), why: refusal.message))
     #expect(note?.holdsMessage == true)
     images.remove(images.images[0].id)
     #expect(images.allReady)
-    #expect(imagesNote(images, models: [], isPrivate: false) == nil)
+    #expect(imagesNote(images, answering: []) == nil)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func onlyAsManyAsAMessageHoldsAreTaken() async {
@@ -130,7 +130,7 @@ private func answerPiece(
     for number in 0..<Limits.messageImages { await openNext(farEnd, as: "b\(number)") }
     await adding
     #expect(images.images.count == Limits.messageImages)
-    let note = imagesNote(images, models: [], isPrivate: false)
+    let note = imagesNote(images, answering: [])
     #expect(note == .tooMany)
     #expect(note?.holdsMessage == false)
     images.remove(images.images[0].id)
@@ -141,21 +141,43 @@ private func answerPiece(
     let rig = ActRig(capabilities: withImages)
     let farEnd = await rig.link.connect()
     let images = rig.runner.addedImages()
-    func model(_ name: String, here: Bool, sees: Bool?) -> Model {
-        Model(name: name, onThisMac: here, priced: !here, images: sees)
-    }
-    let blind = model("made-up-local", here: true, sees: false)
-    let seeing = model("made-up-paid", here: false, sees: true)
-    #expect(imagesNote(images, models: [blind], isPrivate: false) == nil)
+    let blind = seeing("made-up-local", here: true, sees: false)
+    let sighted = seeing("made-up-paid", here: false, sees: true)
+    #expect(imagesNote(images, answering: [blind]) == nil)
     await add("b1", to: images, over: farEnd)
-    #expect(imagesNote(images, models: nil, isPrivate: false) == nil)
-    #expect(imagesNote(images, models: [blind, seeing], isPrivate: false) == nil)
-    let unseen = ImagesNote.unseen(model: RecordText("made-up-local"))
-    #expect(imagesNote(images, models: [blind], isPrivate: false) == unseen)
-    #expect(imagesNote(images, models: [blind, seeing], isPrivate: true) == unseen)
+    #expect(imagesNote(images, answering: []) == nil)
+    // The service gives the message to the one behind it, which sees.
+    #expect(imagesNote(images, answering: [blind, sighted]) == nil)
+    #expect(
+        imagesNote(images, answering: [blind])
+            == .unseen(model: RecordText("made-up-local"), onThisMac: true))
     // An older service says nothing of it.
-    let unsaid = model("made-up-local", here: true, sees: nil)
-    #expect(imagesNote(images, models: [unsaid], isPrivate: true) == nil)
+    #expect(imagesNote(images, answering: [seeing("made-up-local", here: true, sees: nil)]) == nil)
+}
+
+/// A made-up model that sees images, or not.
+private func seeing(_ name: String, here: Bool, sees: Bool?) -> Model {
+    Model(name: name, onThisMac: here, priced: !here, images: sees)
+}
+
+@Test func theModelsAnsweringAreTheChatsOwnOrTheMainOneThenTheBackup() {
+    let models = ModelsMadeUp.models(
+        [ModelsMadeUp.local, ModelsMadeUp.paid, ModelsMadeUp.other],
+        main: "paid", backup: "other", forPrivate: "local")
+    func names(_ own: String?, isPrivate: Bool) -> [String] {
+        let chat = MadeUp.session(
+            "sess-a", with: ["private": .bool(isPrivate), "model": own.map(Json.string) ?? .null])
+        return modelsAnswering(chat, isPrivate: isPrivate, models).map(\.name)
+    }
+    #expect(modelsAnswering(nil, isPrivate: false, models).map(\.name) == ["paid", "other"])
+    #expect(names(nil, isPrivate: false) == ["paid", "other"])
+    #expect(names("local", isPrivate: false) == ["local", "other"])
+    #expect(names("gone", isPrivate: false) == ["paid", "other"])
+    #expect(names(nil, isPrivate: true) == ["local"])
+    // A private chat takes its own model, and the backup behind it, only when
+    // they are on this Mac.
+    #expect(names("other", isPrivate: true) == ["other"])
+    #expect(names("paid", isPrivate: true) == ["local"])
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aServiceThatTakesNoImagesOffersNone() async {

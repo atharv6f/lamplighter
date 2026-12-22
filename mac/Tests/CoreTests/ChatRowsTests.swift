@@ -59,10 +59,10 @@ func stepJSON(
         """#
 }
 
-func runJSON(_ id: String = "r1", fields: String) -> String {
+func runJSON(_ id: String = "r1", isPrivate: Bool = false, fields: String) -> String {
     #"""
     {"id": "\#(id)", "session": "s1", "trigger": "message", "attempt": 1,
-     "started_at": "2026-12-09T22:15:04Z", "private": false, "mode": "auto",
+     "started_at": "2026-12-09T22:15:04Z", "private": \#(isPrivate), "mode": "auto",
      "config": "made-up-config", "code_revision": "made-up-revision", "second_look": [],
      "seen": false, \#(fields)}
     """#
@@ -75,11 +75,11 @@ let endedDone = #"""
                 "evidence": []}
     """#
 
-func sessionJSON(state: String = "idle", run: String? = "r1") -> String {
+func sessionJSON(state: String = "idle", run: String? = "r1", isPrivate: Bool = false) -> String {
     let runField = run.map { #""\#($0)""# } ?? "null"
     return #"""
         {"id": "s1", "session_kind": "chat", "began_on": "mac", "reply_place": "mac",
-         "private": false, "read_outside": false, "mode": "auto",
+         "private": \#(isPrivate), "read_outside": false, "mode": "auto",
          "started_at": "2026-12-09T22:15:04Z", "last_at": "2026-12-09T22:15:04Z",
          "state": "\#(state)", "run": \#(runField)}
         """#

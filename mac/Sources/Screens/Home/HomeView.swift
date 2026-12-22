@@ -161,7 +161,10 @@ private struct HomeComposer<Plugged: View>: View {
         let sends = home.composer.sends
         Composer(
             HomeWords.message, prompt: home.prompt, text: $start.draft, onReturn: send,
-            added: { DraftImages(added: start.images, note: note, context: context) },
+            added: { DraftImages(added: start.images, context: context) },
+            note: {
+                if let note { ImagesNoteLine(note: note, changeModel: context.openModels) }
+            },
             controls: {
                 AddImageButton(added: start.images)
                 plugged
@@ -177,7 +180,7 @@ private struct HomeComposer<Plugged: View>: View {
     }
 
     private var note: ImagesNote? {
-        context.imagesNote(start.images, isPrivate: start.isPrivate)
+        context.imagesNote(start.images, in: nil, isPrivate: start.isPrivate)
     }
 
     private func send() {

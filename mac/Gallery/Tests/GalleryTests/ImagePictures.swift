@@ -47,7 +47,8 @@ private func madeUpPicture(_ width: Int, _ height: Int) -> CGImage {
     return Composer(
         "Message", prompt: "Reply to Lamplighter", text: .constant("What is wrong here?"),
         onReturn: {},
-        added: { AddedImagesView(added: added, note: note, files: noImages) },
+        added: { AddedImagesView(added: added, files: noImages) },
+        note: { if let note { ImagesNoteLine(note: note, changeModel: {}) } },
         controls: {
             IconButton(.plus, ImageWords.add) {}
             Button("Auto") {}.buttonStyle(.modeControl)
@@ -58,9 +59,10 @@ private func madeUpPicture(_ width: Int, _ height: Int) -> CGImage {
 @Test @MainActor func theImagesBesideADraft() {
     let view = whitePage {
         draft([.ready(image("b1", 1288, 812)), .adding])
-        draft([.ready(image("b1", 1288, 812)), .failed(nil)], note: .notAdded(nil))
+        draft([.ready(image("b1", 1288, 812)), .failed(nil)], note: .notAdded(name: nil, why: nil))
         draft(
-            [.ready(image("b1", 1288, 812))], note: .unseen(model: RecordText("Made-up 7B")))
+            [.ready(image("b1", 1288, 812))],
+            note: .unseen(model: RecordText("Made-up 7B"), onThisMac: true))
         draft([.ready(image("b1", 1288, 812))], note: .tooMany)
         draft([]).overlay { DropHere() }.environment(\.imageIsOver, true)
     }

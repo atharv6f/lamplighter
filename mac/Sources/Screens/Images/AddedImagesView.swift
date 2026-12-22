@@ -1,5 +1,5 @@
 // The images beside a draft: a row of small squares over the composer's
-// field, each with a mark that takes it out, and the one line under them
+// field, each with a mark that takes it out, and the one line under the field
 // when something needs the owner first.
 //
 // It reads which models see images only while there is an image to send.
@@ -13,54 +13,43 @@ import Words
 /// The images beside a chat's draft, on a page with a source.
 struct DraftImages: View {
     let added: AddedImages?
-    let note: ImagesNote?
     let context: ScreenContext
 
     var body: some View {
         if let added, !added.images.isEmpty {
-            AddedImagesView(
-                added: added, note: note, files: context.source.imageFiles,
-                changeModel: changeModel
-            )
-            .holdingRead(Calls.modelList, ModelListParams(), in: context.source.loader)
+            AddedImagesView(added: added, files: context.source.imageFiles)
+                .holdingRead(Calls.modelList, ModelListParams(), in: context.source.loader)
         }
-    }
-
-    private var changeModel: (() -> Void)? {
-        guard context.opens(.settings(.models)) else { return nil }
-        return { context.navigation.open(.settings(.models)) }
     }
 }
 
 extension ScreenContext {
-    /// The line for a draft's images, from the models the settings hold.
-    @MainActor func imagesNote(_ added: AddedImages?, isPrivate: Bool) -> ImagesNote? {
-        guard let added else { return nil }
-        let models: [Model]? =
-            if case .loaded(let answer) = source.loader.state(Calls.modelList, ModelListParams()) {
-                answer.models
-            } else { nil }
-        return Core.imagesNote(added, models: models, isPrivate: isPrivate)
+    /// The line for the images beside a draft. `chat` is nil for a chat not
+    /// started yet.
+    @MainActor func imagesNote(
+        _ added: AddedImages?, in chat: SessionId?, isPrivate: Bool
+    ) -> ImagesNote? {
+        added.flatMap {
+            Core.imagesNote($0, answering: source.modelsAnswering(chat, isPrivate: isPrivate))
+        }
+    }
+
+    /// Opens the settings' models. Nil when they can't be opened.
+    @MainActor var openModels: (() -> Void)? {
+        guard opens(.settings(.models)) else { return nil }
+        return { navigation.open(.settings(.models)) }
     }
 }
 
-/// The row of images, and the line under it.
+/// The row of images.
 struct AddedImagesView: View {
     let added: AddedImages
-    let note: ImagesNote?
     let files: ImageFiles
-    /// Opens the settings' models. Nil when they can't be opened.
-    var changeModel: (() -> Void)?
     @Environment(\.openImages) private var openImages
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.blocks) {
-            FlowRow(spacing: Space.blocks) {
-                ForEach(added.images) { tile($0) }
-            }
-            if let note {
-                ImagesNoteLine(note: note, changeModel: changeModel)
-            }
+        FlowRow(spacing: Space.blocks) {
+            ForEach(added.images) { tile($0) }
         }
         .padding(.top, Space.inControl)
         .padding(.leading, Space.inControl)
@@ -80,7 +69,7 @@ struct AddedImagesView: View {
                 blank(ImageWords.adding) { ProgressView().controlSize(.small) }
             case .failed:
                 blank(ImageWords.notAdded) {
-                    IconView(.warning, size: .size16).foregroundStyle(Palette.ink3)
+                    IconView(.warning, size: .size16).foregroundStyle(Palette.amberInk)
                 }
             }
         }
@@ -126,33 +115,44 @@ private struct RemoveMark: View {
     }
 }
 
-/// The line under a draft's images.
-private struct ImagesNoteLine: View {
+/// The line under the draft, with a thin line over it.
+struct ImagesNoteLine: View {
     let note: ImagesNote
+    /// Opens the models to pick another. Nil when they can't be opened.
     let changeModel: (() -> Void)?
 
     var body: some View {
         HStack(spacing: Space.related) {
             switch note {
-            case .notAdded(let why):
-                IconView(.warning, size: .size14).foregroundStyle(Palette.ink3)
+            case .notAdded(let name, let why):
+                IconView(.warning, size: .size14).foregroundStyle(Palette.amberInk)
+                if let name {
+                    RecordTextView(name, role: .detailValue).lineLimit(1).layoutPriority(-1)
+                }
                 if let why {
-                    MarkedTextView(why, role: .note, outsideLabel: ShellWords.fromOutside)
+                    MarkedTextView(why, role: .notice, outsideLabel: ShellWords.fromOutside)
                 } else {
-                    Phrase(ImageWords.notAdded, .note)
+                    Phrase(ImageWords.notAdded, .notice)
                 }
-            case .unseen(let model):
-                IconView(.warning, size: .size14).foregroundStyle(Palette.ink3)
+            case .unseen(let model, let onThisMac):
+                IconView(onThisMac ? .thisMac : .online, size: .size14)
+                    .foregroundStyle(Palette.ink2)
                 HStack(spacing: 0) {
-                    RecordTextView(model, role: .note)
-                    Phrase(ImageWords.cannotSee, .note)
+                    RecordTextView(model, role: .notice)
+                    Phrase(ImageWords.cannotSee, .notice)
                 }
+                Spacer(minLength: Space.blocks)
                 if let changeModel {
-                    TextLink(ImageWords.changeModel, action: changeModel)
+                    Button(ImageWords.changeModel.text, action: changeModel)
+                        .buttonStyle(.canvas(.line, height: .small))
                 }
             case .tooMany:
-                Phrase(ImageWords.tooMany, .note)
+                Phrase(ImageWords.tooMany, .notice)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, Space.blocks)
+        .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: 1) }
+        .padding(.leading, Space.inControl)
     }
 }
