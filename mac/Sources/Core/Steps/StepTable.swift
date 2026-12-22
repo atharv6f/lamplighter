@@ -78,22 +78,38 @@ enum StepWord: Equatable {
     case checkoutFile(String)
 }
 
+/// Whether a step reads a secret on its standard input.
+enum StepSecret: Equatable {
+    /// It reads none.
+    case never
+    /// It reads one, and does nothing without it.
+    case always
+    /// It reads one only when it needs something from the owner, such as a
+    /// sign-in that asks for a client the first time and not after.
+    case sometimes
+
+    /// Whether a press that has a secret, or has none, fits the step.
+    func fits(hasSecret: Bool) -> Bool {
+        self == .sometimes || hasSecret == (self == .always)
+    }
+}
+
 /// What the app knows of one step.
 struct StepRow {
     let program: StepProgram
     let words: [StepWord]
     let form: StepForm
     /// Whether the step reads a secret on its standard input.
-    let takesSecret: Bool
+    let secret: StepSecret
 
     init(
         _ words: [StepWord], _ form: StepForm, program: StepProgram = .lamplighter,
-        takesSecret: Bool = false
+        secret: StepSecret = .never
     ) {
         self.program = program
         self.words = words
         self.form = form
-        self.takesSecret = takesSecret
+        self.secret = secret
     }
 
     /// The kinds of the arguments the step takes, in order.
@@ -135,13 +151,13 @@ extension Step {
         case .secretPut:
             StepRow(
                 words("secrets", "put") + [.argument(.name)], .short(seconds: 10),
-                takesSecret: true)
+                secret: .always)
         case .secretRemove:
             StepRow(words("secrets", "remove") + [.argument(.name)], .short(seconds: 10))
         case .connectorSignIn:
             StepRow(
                 words("connectors", "sign-in") + [.argument(.name)] + words("--json"),
-                .long(seconds: tenMinutes))
+                .long(seconds: tenMinutes), secret: .sometimes)
         case .siteSignIn:
             StepRow(
                 words("browser", "sign-in") + [.argument(.host)] + words("--json"),

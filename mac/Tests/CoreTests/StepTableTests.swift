@@ -132,7 +132,8 @@ private let contractSteps = [
 }
 
 @Test func onlyPuttingASecretReadsOne() {
-    #expect(Step.allCases.filter(\.row.takesSecret) == [.secretPut])
+    #expect(Step.allCases.filter { $0.row.secret == .always } == [.secretPut])
+    #expect(Step.allCases.filter { $0.row.secret == .sometimes } == [.connectorSignIn])
 }
 
 /// Whether a value fits a kind of slot.

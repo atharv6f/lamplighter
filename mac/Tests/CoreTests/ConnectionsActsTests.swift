@@ -246,3 +246,29 @@ func anApprovalTheServiceChallengesGoesOnceTheOwnerConfirms()
     #expect(failure.ending == .stopped)
     #expect(acts.signIn.telling?.act.state == .ready)
 }
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func whatIsTypedIsClearedAlsoWhenThePressStartsNothing() async {
+    let rig = ActRig(capabilities: capabilities)
+    let acts = connectorActs(rig, steps: nil)
+    let holder = SecretHolder(Array("made up".utf8))
+    await acts.signIn.signIn(
+        .connectorSignIn, .name("Notion", from: ["Notion"]), typed: holder,
+        tell: ConnectorCheckParams(server: "Notion"))
+    #expect(holder.isEmpty)
+    #expect(acts.signIn.stage == .idle)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func twoPressesAtOnceStartOneSignIn() async {
+    let rig = ActRig(capabilities: capabilities)
+    let (steps, commands) = madeUpSteps(.hangs, clock: rig.clock)
+    let acts = connectorActs(rig, steps: steps)
+    async let first: Void = acts.signInNow(listed: ["Notion"])
+    async let second: Void = acts.signInNow(listed: ["Notion"])
+    while acts.signIn.stage != .waiting, !Task.isCancelled { await Task.yield() }
+    // Lets a second start, if there is one, reach the made-up runner.
+    for _ in 0..<50 { await Task.yield() }
+    #expect(await commands.starts.count == 1)
+    await acts.signIn.stopWaiting()
+    _ = await (first, second)
+}
