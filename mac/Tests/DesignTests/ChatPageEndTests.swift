@@ -153,7 +153,7 @@ private struct MadeUpPage: View {
 /// Rows that come in while the ones before them are still moving, in a chat
 /// that outgrows its window on the way and in one that is taller from the
 /// start.
-@MainActor @Test(.serialized, arguments: [3, 40], [false, true])
+@MainActor @Test(arguments: [3, 40], [false, true])
 func theEndStaysInViewWhileRowsComeInOneAfterAnother(
     rows: Int, lineMoves: Bool
 ) async throws {
@@ -163,16 +163,11 @@ func theEndStaysInViewWhileRowsComeInOneAfterAnother(
     let move = Animation.easeOut(duration: 0.2)
     withAnimation(lineMoves ? move : nil) { page.chat.lineUnderComposer = true }
     try await page.settle()
-    print("PROBE case", rows, lineMoves)
     for _ in 0..<14 {
         withAnimation(move) { page.chat.rows += 1 }
         try await Task.sleep(for: .milliseconds(60))
     }
-    print("PROBE below at the last row", try page.below())
-    for _ in 0..<4 {
-        try await page.settle()
-        print("PROBE below", try page.below())
-    }
+    try await page.settle()
     #expect(try page.below() <= 1)
 }
 

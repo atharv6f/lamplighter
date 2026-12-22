@@ -5,7 +5,6 @@
 // centres its greeting and composer. The settings' pages are place pages
 // beside the settings' menu, so they need no frame of their own.
 
-import Foundation
 import SwiftUI
 import Words
 
@@ -312,6 +311,8 @@ private struct HeldAtItsEnd: ViewModifier {
     /// tell: a change of height moves the end out of view with no hand on the
     /// page.
     @State private var ownerIsAtTheEnd = true
+    /// The last look at the end, taken once no height changes any more.
+    @State private var lastLook: Task<Void, Never>?
 
     func body(content: Content) -> some View {
         content
@@ -319,25 +320,11 @@ private struct HeldAtItsEnd: ViewModifier {
             // changes the place, and would call for itself again.
             .onScrollGeometryChange(for: TalkHeights.self) {
                 TalkHeights($0)
-            } action: { was, now in
-                probe("heights \(was.talk) \(was.window) -> \(now.talk) \(now.window)")
+            } action: { _, _ in
                 follow()
-                if variant.contains("c") { followOnceStill() }
-            }
-            .onScrollGeometryChange(for: Bool.self) {
-                $0.showsTheEnd
-            } action: { _, shows in
-                probe("shows end \(shows)")
-                if variant.contains("b"), !shows { follow() }
-            }
-            .onScrollGeometryChange(for: CGFloat.self) {
-                $0.visibleRect.maxY
-            } action: { was, now in
-                probe("place \(was) -> \(now)")
+                followOnceStill()
             }
             .onScrollPhaseChange { before, now, page in
-                probe("phase \(before) -> \(now)")
-                if variant.contains("d"), now == .idle, !before.isTheOwners { follow() }
                 if now.isTheOwners {
                     // Nothing pulls the page from under the owner's hand.
                     ownerIsAtTheEnd = false
@@ -352,20 +339,20 @@ private struct HeldAtItsEnd: ViewModifier {
             }
     }
 
-    @State private var still: Task<Void, Never>?
-
-    private func followOnceStill() {
-        still?.cancel()
-        still = Task {
-            try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled else { return }
-            probe("still")
-            follow()
-        }
-    }
-
     private func follow() {
         if mayFollow, ownerIsAtTheEnd { goToEnd() }
+    }
+
+    /// Follows again after the last change of height. On macOS 27, a scroll
+    /// that comes while the page is still moving can stop the move where it
+    /// is and then not go anywhere itself, so the end stays below the window.
+    /// The wait is longer than the page takes to move.
+    private func followOnceStill() {
+        lastLook?.cancel()
+        lastLook = Task {
+            guard (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }
+            follow()
+        }
     }
 
     /// Goes once this update is over. A message just sent is laid out by
@@ -375,13 +362,6 @@ private struct HeldAtItsEnd: ViewModifier {
     private func goToEnd() {
         Task { scroll?.scrollTo(WholeTalk(), anchor: .bottom) }
     }
-}
-
-private let variant = ProcessInfo.processInfo.environment["LL_VARIANT"] ?? ""
-private let probeStart = Date()
-
-private func probe(_ words: String) {
-    print("PROBE", Int(Date().timeIntervalSince(probeStart) * 1000), words)
 }
 
 /// The height of the talk and of the window it is seen through.

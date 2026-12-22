@@ -12,13 +12,7 @@ jobs:
       - run: cd mac && swift build --build-tests
       - run: |
           cd mac
-          for v in none b c d bd none c; do
-            echo "=== VARIANT $v"
-            LL_VARIANT=$v swift test --skip-build --filter theEndStaysInViewWhileRowsComeIn || true
-          done
-      - run: |
-          cd mac
-          for v in none b c; do
-            echo "=== ALL $v"
-            LL_VARIANT=$v swift test --skip-build --filter DesignTests | grep -v PROBE || true
-          done
+          failed=0
+          for n in 1 2 3 4 5; do swift test --skip-build --filter theEndStaysInViewWhileRowsComeIn || failed=1; done
+          for n in 1 2 3; do swift test --skip-build --filter DesignTests || failed=1; done
+          exit $failed
