@@ -6,12 +6,14 @@ the folder before and after each `apply`. A command's change is that it
 ran, so it is seen when the executor started it, whatever it printed.
 """
 
+import asyncio
 import os
 import shutil
 import stat
 import tempfile
 import weakref
 from collections.abc import Awaitable, Callable, Mapping
+from contextlib import AbstractContextManager, ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -49,6 +51,8 @@ type Key = tuple[str, str]
 # Awaited with where the run is, so a message can arrive there.
 type Arrive = Callable[[str], Awaitable[None]]
 type Snapshot = dict[str, bytes]
+# Entered while real work runs that the test's clock must not jump past.
+type Hold = Callable[[], AbstractContextManager[None]]
 
 
 @dataclass
@@ -72,12 +76,13 @@ class RealFolder:
     def outside(self) -> Path:
         return self.root / "outside"
 
-    def tools(self, blobs: BlobStore, arrival: Arrive) -> "FolderTools":
+    def tools(self, blobs: BlobStore, arrival: Arrive, hold: Hold) -> "FolderTools":
         """Give a new process's tools, which note what they start and change.
 
         `arrival` is awaited with `command` right before each command starts.
+        `hold` is entered from a command's cancel until it has stopped.
         """
-        return FolderTools(self, blobs, arrival)
+        return FolderTools(self, blobs, arrival, hold)
 
     def release(self) -> None:
         """Close the handles on the work folder that a gone process left open.
@@ -175,11 +180,13 @@ def _happened(row: Effect) -> bool:
 class FolderTools:
     """The built-in tools on the folder, noting each start and each change."""
 
-    def __init__(self, folder: RealFolder, blobs: BlobStore, arrival: Arrive) -> None:
+    def __init__(
+        self, folder: RealFolder, blobs: BlobStore, arrival: Arrive, hold: Hold
+    ) -> None:
         self._folder = folder
         self._applying: Key | None = None
         executor = _StartsNoted(
-            DirectExecutor(folder.work, SystemClock()), self, arrival
+            DirectExecutor(folder.work, SystemClock()), self, arrival, hold
         )
         settings = settings_for(folder.work)
         # Never closed here: a gone process's handle is closed by `release`.
@@ -235,19 +242,48 @@ class FolderTools:
 
 
 class _StartsNoted:
-    """The direct executor, telling the tools each time a command was started."""
+    """The direct executor, telling the tools each time a command was started.
 
-    def __init__(self, inner: Executor, tools: FolderTools, arrival: Arrive) -> None:
+    A cancelled run kills its command and waits for it to be reaped, which
+    takes real time but little of it, as the work of a thread does. The
+    hold keeps the test's clock from jumping over that wait, as no time
+    limit would pass during it on a real machine.
+    """
+
+    def __init__(
+        self, inner: Executor, tools: FolderTools, arrival: Arrive, hold: Hold
+    ) -> None:
         self._inner = inner
         self._tools = tools
         self._arrival = arrival
+        self._hold = hold
 
     async def run(self, command: Command) -> ExecResult | Failure:
         await self._arrival("command")
-        ran = await self._inner.run(command)
+        ran = await self._stopped_in_hold(command)
         if isinstance(ran, ExecResult):
             self._tools.command_started()
         return ran
+
+    async def _stopped_in_hold(self, command: Command) -> ExecResult | Failure:
+        # As the executor's own run: a cancel asks the command to stop, and
+        # the run still gives the result. Only the loop's shutdown, which
+        # cancels the inner run too, ends it with no result.
+        running = asyncio.ensure_future(self._inner.run(command))
+        with ExitStack() as hold:
+            stopping = False
+            while True:
+                try:
+                    return await asyncio.shield(running)
+                except asyncio.CancelledError:
+                    if running.cancelled():
+                        raise
+                    # If the run ended in the same turn, the next wait gives
+                    # its result at once, so the cancel is dropped.
+                    running.cancel()
+                    if not stopping:
+                        hold.enter_context(self._hold())
+                        stopping = True
 
     def wall(self) -> JsonObject:
         return self._inner.wall()

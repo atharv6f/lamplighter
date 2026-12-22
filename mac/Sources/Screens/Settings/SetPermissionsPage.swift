@@ -112,10 +112,11 @@ private struct SetPermissionsRulesGroups: View {
     let rules: SetPermissionsRules
     let presses: SetPermissionsPresses
     let context: ScreenContext
-    @State private var adding = false
-    @State private var form = SettingsRuleForm()
 
     var body: some View {
+        // The form lives with the window, not this page, so it is still as
+        // typed when "Try a rule" goes back here.
+        @Bindable var window = SettingsWindow.of(context.navigation)
         switch rules {
         case .loading: EmptyView()
         case .couldNotRead:
@@ -135,21 +136,21 @@ private struct SetPermissionsRulesGroups: View {
                     // The form opens in place, so the arrow turns down while it is
                     // open, as a row that opens another page never does.
                     Button {
-                        adding.toggle()
+                        window.addingRule.toggle()
                     } label: {
                         SettingsRow(
                             title: { Phrase(SetPermissionsWords.addRule, .itemTitle) },
                             detail: { Phrase(SetPermissionsWords.addRuleDetail, .itemDetail) },
-                            control: { Chevron().rotationEffect(.degrees(adding ? 90 : 0)) }
+                            control: {
+                                Chevron().rotationEffect(.degrees(window.addingRule ? 90 : 0))
+                            }
                         )
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.press(.row))
-                    if adding {
-                        SetPermissionsRuleFormView(form: $form) {
-                            if let tried = presses.tryRule(form, taken: listed.ids) {
-                                adding = false
-                                form = SettingsRuleForm()
+                    if window.addingRule {
+                        SetPermissionsRuleFormView(form: $window.ruleForm) {
+                            if let tried = presses.tryRule(window.ruleForm, taken: listed.ids) {
                                 context.navigation.open(.settings(.ruleTry(tried)))
                             }
                         }
@@ -236,8 +237,8 @@ private struct SetPermissionsRuleRow: View {
             })
     }
 
-    /// What the rule is for, with a command's words and a tool's name drawn
-    /// as code.
+    /// What the rule is for, with a command's words drawn as code and a
+    /// tool by its plain name.
     @ViewBuilder private var what: some View {
         switch rule.shown {
         case .command(let words):
@@ -248,7 +249,7 @@ private struct SetPermissionsRuleRow: View {
         case .tool(let name):
             HStack(spacing: Space.inControl) {
                 Phrase(SettingsRuleWords.useTool, .itemTitle)
-                RecordTextView(name, role: .itemTitle)
+                PlainNameView(name, role: .itemTitle)
             }
         case .kind(let kind): SettingsShown(kind, role: .itemTitle)
         }
@@ -289,12 +290,16 @@ private struct SetPermissionsRuleFormView: View {
                     chosen: form.kind
                 ) { form.kind = $0 }
                 switch form.kind {
-                case .command, .tool:
+                case .command:
                     TextField(
                         (SettingsRuleWords.formKind[form.kind] ?? "").text, text: $form.typed
                     )
                     .fieldLook()
                     .frame(width: 220)
+                case .tool:
+                    TextField(SettingsRuleWords.findTool.text, text: $form.typed)
+                        .fieldLook()
+                        .frame(width: 220)
                 case .kind:
                     SettingsPicker(
                         shown: SettingsRuleWords.kind.shown(form.actionClass),
@@ -304,6 +309,9 @@ private struct SetPermissionsRuleFormView: View {
                 }
             }
             .zIndex(2)
+            if form.kind == .tool {
+                SetPermissionsToolsFound(form: $form)
+            }
             HStack(spacing: Space.blocks) {
                 Phrase(SetPermissionsWords.decides, .detailName)
                 SettingsPicker(
@@ -323,6 +331,25 @@ private struct SetPermissionsRuleFormView: View {
             EdgeInsets(
                 top: Space.blocks, leading: Space.inCard, bottom: Space.inCard,
                 trailing: Space.inCard))
+    }
+}
+
+/// The tools the typed words find, each pressed to pick it; or, when they
+/// find none, how a connector's tool is named.
+private struct SetPermissionsToolsFound: View {
+    @Binding var form: SettingsRuleForm
+
+    var body: some View {
+        let found = form.toolsFound
+        if !found.isEmpty {
+            VStack(alignment: .leading, spacing: Space.inControl) {
+                ForEach(found.indices, id: \.self) { index in
+                    TextLink(found[index].words) { form.pick(tool: found[index].tool) }
+                }
+            }
+        } else if !form.typed.isEmpty, !form.canTry {
+            Phrase(SettingsRuleWords.noToolFound, .note)
+        }
     }
 }
 
