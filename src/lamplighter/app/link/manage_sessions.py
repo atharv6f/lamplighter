@@ -338,7 +338,12 @@ ACTS: Mapping[str, ActRow] = {
     "session.rename": ActRow(handler=session_rename),
     "session.file": ActRow(handler=session_file),
     "session.export": ActRow(handler=session_export),
+    # A turn writes the session's rows as it goes, so a delete waits for
+    # both lanes to be quiet and holds them until its rows are gone.
     "session.delete": ActRow(
-        handler=session_delete, after_save=clear_deleted, on_repeat=delete_again
+        handler=session_delete,
+        after_save=clear_deleted,
+        on_repeat=delete_again,
+        quiet_lanes=True,
     ),
 }
