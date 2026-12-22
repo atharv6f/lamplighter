@@ -7,8 +7,9 @@ What a client then sees of the session is read back through the fold.
 import asyncio
 import dataclasses
 import os
+import shutil
 import sqlite3
-from collections.abc import Coroutine
+from collections.abc import Coroutine, Set
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -27,6 +28,7 @@ from lamplighter.adapters.sqlite import (
     SqliteOutbox,
     export_folder_name,
 )
+from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.link import ACTS, ActRunner, LinkContext, RunnerParts, SignalHub
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.manage_sessions import Exported, ManageSessionsParts
@@ -55,6 +57,7 @@ from lamplighter.ports import (
     Sender,
     service_session_id,
     side_log_id,
+    to_plain,
     utc_text,
 )
 from lamplighter.ports import owner_records as records
@@ -98,6 +101,8 @@ class Bench:
     runner: ActRunner
     context: LinkContext
     blobs: FileBlobStore
+    sweeping: FileSweep
+    swept: list[Set[str]]
     asked: list[int]
     connection: sqlite3.Connection
     runner_parts: RunnerParts
@@ -247,8 +252,19 @@ def bench(tmp_path: Path) -> Bench:
         opened=SimpleNamespace(stores=SimpleNamespace(blobs=blobs))
     )
     stores = SimpleNamespace(connection=connection)
+    swept: list[Set[str]] = []
+
+    async def sweep(deleted: Set[str]) -> bool | Failure:
+        swept.append(deleted)
+        return True
+
+    sweeping = FileSweep(sweep, clock)
     sources = SimpleNamespace(
-        clock=clock, stores=stores, service=running, folder=tmp_path
+        clock=clock,
+        stores=stores,
+        service=running,
+        folder=tmp_path,
+        built=OwnParts([sweeping]),
     )
     exports = wire_manage_sessions(cast(WireSources, sources))
     context = LinkContext(
@@ -277,7 +293,19 @@ def bench(tmp_path: Path) -> Bench:
         ids=CountingIds("op"),
     )
     runner = ActRunner(context, parts, ACTS, LEVELS)
-    return Bench(clock, log, inbox, runner, context, blobs, [0], connection, parts)
+    return Bench(
+        clock,
+        log,
+        inbox,
+        runner,
+        context,
+        blobs,
+        sweeping,
+        swept,
+        [0],
+        connection,
+        parts,
+    )
 
 
 def _at_pos(found: object, bench: Bench) -> None:
@@ -625,6 +653,26 @@ def test_a_repeat_clears_what_a_kill_after_the_save_left(
     packets.mkdir(parents=True)
     _exported(bench.delete(CHAT, tmp_path, expect=1, request_id="req-kill"))
     assert not packets.exists()
+
+
+def test_a_delete_has_its_files_swept_and_a_repeat_does_again(
+    bench: Bench, tmp_path: Path
+) -> None:
+    put = run(bench.blobs.put(b"a made-up image", "image/png"))
+    assert not isinstance(put, Failure), put
+    bench.started(CHAT)
+    bench.save(CHAT, "note", {"file": to_plain(put)})
+    _exported(bench.delete(CHAT, tmp_path, request_id="req-files"))
+    run(bench.sweeping(0.0))
+    # A kill before the sweep loses what it was told, so the repeat tells it.
+    _exported(bench.delete(CHAT, tmp_path, expect=1, request_id="req-files"))
+    run(bench.sweeping(0.0))
+    assert bench.swept == [{put.sha256}, {put.sha256}]
+    # A repeat after you moved the export has nothing to tell.
+    shutil.rmtree(tmp_path / export_folder_name(CHAT, "req-files"))
+    _exported(bench.delete(CHAT, tmp_path, expect=1, request_id="req-files"))
+    run(bench.sweeping(0.0))
+    assert len(bench.swept) == 2
 
 
 def test_a_session_that_moved_on_since_you_saw_it_is_not_deleted(

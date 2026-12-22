@@ -318,7 +318,9 @@ class ServiceParts:
     agents serving the configs in use, at each tick out of safe mode, or
     is None where there are none. `screen_sweep` sweeps the screen's
     datasets once a day, at a tick out of safe mode, or is None in a
-    service built without it. `restart_viewer` starts the trace viewer's
+    service built without it. `file_sweep` removes the saved files no chat
+    uses, at a tick out of safe mode, or is None in a service a test
+    builds. `restart_viewer` starts the trace viewer's
     agent again on the port in force, or is None for an instance that
     shares another's viewer. `wiring` builds each capability's own parts
     for the owner link (see `app/link/wiring.py`), or is None in a service
@@ -366,6 +368,7 @@ class ServiceParts:
     reader: Callable[[Config], OpenChild | None]
     screen_agents: Callable[[float], Awaitable[None]] | None = None
     screen_sweep: Callable[[float], Awaitable[None]] | None = None
+    file_sweep: Callable[[float], Awaitable[None]] | None = None
     restart_viewer: Callable[[], Awaitable[None]] | None = None
     wiring: LinkWiring | None = None
     loop_waits: Callable[[], bool] = lambda: False
@@ -1575,10 +1578,14 @@ class _Service:
         # is watched: the ping alone says the service is unwell. Nor is
         # anything swept: safe mode writes as little as it can.
         pinging = () if self._heartbeat is None else (self._heartbeat,)
-        screen = (self._parts.screen_agents, self._parts.screen_sweep)
+        given = (
+            self._parts.screen_agents,
+            self._parts.screen_sweep,
+            self._parts.file_sweep,
+        )
         serving = (
             self._link_sweep,
-            *(watch for watch in screen if watch is not None),
+            *(watch for watch in given if watch is not None),
         )
         # The feed's flag is raised at each tick too, so an event another
         # program saved reaches the watches within a tick.

@@ -121,6 +121,20 @@ class FileBlobStore:
             return _os_failure(error)
         return removed
 
+    def put_within(self, seconds: float) -> frozenset[str] | Failure:
+        """Give the hash of every blob put or renewed in the last `seconds`."""
+        if not self._folder.is_dir():
+            return frozenset()
+        since = self._clock.now().timestamp() - seconds
+        try:
+            return frozenset(
+                entry.name
+                for entry in os.scandir(self._folder)
+                if is_hash(entry.name) and entry.stat().st_mtime >= since
+            )
+        except OSError as error:
+            return _os_failure(error)
+
     def totals(self) -> BlobTotals | Failure:
         """Count the blobs in the folder and their bytes."""
         if not self._folder.is_dir():
