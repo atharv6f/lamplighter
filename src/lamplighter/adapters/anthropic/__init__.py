@@ -2,5 +2,6 @@
 
 from lamplighter.adapters.anthropic.blocks import ADAPTER
 from lamplighter.adapters.anthropic.client import AnthropicModel
+from lamplighter.adapters.anthropic.key_check import AnthropicKeyCheck
 
-__all__ = ["ADAPTER", "AnthropicModel"]
+__all__ = ["ADAPTER", "AnthropicKeyCheck", "AnthropicModel"]

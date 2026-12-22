@@ -23,6 +23,7 @@ from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE, PROBLEM_NOTICE
 from lamplighter.app.main import service_parts
+from lamplighter.app.model_keys import held_keys
 from lamplighter.app.service import run_service, session_toolings
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import UPCASTERS
@@ -420,7 +421,7 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
     built = service_parts(
         config,
         place_of(config),
-        None,
+        held_keys(),
         FakeSecrets({}),
         None,
         None,
