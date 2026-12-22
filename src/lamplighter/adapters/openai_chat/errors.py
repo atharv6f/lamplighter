@@ -26,14 +26,14 @@ _RETRIED: frozenset[FailureKind] = frozenset(
     {"transient", "throttled", "timeout", "unavailable"}
 )
 _MESSAGE_BY_KIND: dict[FailureKind, str] = {
-    "transient": "The local model server had a fault that may clear by itself.",
-    "throttled": "The local model server asked for a slower pace.",
-    "timeout": "The local model server did not answer in time.",
-    "unavailable": "The local model server could not be reached or is not ready.",
-    "invalid_input": "The local model server rejected the request as wrong.",
-    "too_large": "The request is larger than the local model's context window.",
-    "needs_user": "The local model server refused the request's access.",
-    "fatal": "The local model server answered in a way this adapter cannot use.",
+    "transient": "The local model had a problem and couldn't answer.",
+    "throttled": "The local model is getting too many requests.",
+    "timeout": "The local model didn't answer in time.",
+    "unavailable": "The local model isn't answering.",
+    "invalid_input": "The local model rejected the request.",
+    "too_large": "That's more text than the local model can take at once.",
+    "needs_user": "The local model didn't allow the request.",
+    "fatal": "The local model sent an answer Lamplighter can't read.",
 }
 
 

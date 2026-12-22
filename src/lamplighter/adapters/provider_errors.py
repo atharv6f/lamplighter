@@ -68,15 +68,15 @@ _RETRIED: frozenset[FailureKind] = frozenset(
 # The adapter writes these itself. A provider's own message may quote part of
 # a request, so it goes into `detail` and never into `message`.
 _MESSAGE_BY_KIND: dict[FailureKind, str] = {
-    "transient": "{} had a fault that may clear by itself.",
-    "throttled": "{} asked for a slower pace.",
-    "timeout": "{} did not answer in time.",
-    "unavailable": "{} could not be reached.",
-    "invalid_input": "{} rejected the request as wrong.",
-    "too_large": "The request is larger than the model at {} accepts.",
-    "needs_user": "{} refused this account or key.",
+    "transient": "{} had a problem and couldn't answer.",
+    "throttled": "{} is getting too many requests.",
+    "timeout": "{} didn't answer in time.",
+    "unavailable": "Couldn't get an answer from {}.",
+    "invalid_input": "{} rejected the request.",
+    "too_large": "That's more text than the model at {} can take at once.",
+    "needs_user": "{} rejected your account or key.",
     "out_of_credit": "You're out of {} credit.",
-    "fatal": "{} answered in a way this adapter cannot use.",
+    "fatal": "{} sent an answer Lamplighter can't read.",
 }
 
 

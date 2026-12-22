@@ -23,14 +23,14 @@ _RETRIED: frozenset[FailureKind] = frozenset(
     {"transient", "throttled", "timeout", "unavailable"}
 )
 _MESSAGE_BY_KIND: dict[FailureKind, str] = {
-    "transient": "Ollama had a fault that may clear by itself.",
-    "throttled": "Ollama asked for a slower pace.",
-    "timeout": "Ollama did not answer in time.",
-    "unavailable": "Ollama could not be reached or cannot run the model now.",
-    "invalid_input": "Ollama rejected the request as wrong.",
-    "too_large": "The request is larger than the model's context window.",
-    "needs_user": "Ollama refused the request's access.",
-    "fatal": "Ollama answered in a way this adapter cannot use.",
+    "transient": "Ollama had a problem and couldn't answer.",
+    "throttled": "Ollama is getting too many requests.",
+    "timeout": "Ollama didn't answer in time.",
+    "unavailable": "Ollama isn't running, or it can't run the model right now.",
+    "invalid_input": "Ollama rejected the request.",
+    "too_large": "That's more text than the model can take at once.",
+    "needs_user": "Ollama didn't allow the request.",
+    "fatal": "Ollama sent an answer Lamplighter can't read.",
 }
 
 

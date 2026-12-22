@@ -465,10 +465,7 @@ def test_a_model_past_its_own_deadline_with_run_time_left_is_a_failed_call() -> 
         assert isinstance(ended, TurnEnd) and ended.reason == "failed"
         events = await loop.events(SESSION)
         assert events[-2].payload == {
-            "text": (
-                "The run ended because the model call failed: The model did not"
-                " answer in the time it was given. Send a message to try again."
-            ),
+            "text": "The model didn't answer in time.",
             "kind": "notice",
             "run_reason": "failed",
             "run_detail": "model_timeout",

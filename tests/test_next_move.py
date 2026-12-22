@@ -19,7 +19,6 @@ from lamplighter.core.harness_texts import (
     compaction_failed_notice,
     context_too_large_notice,
     limit_notice,
-    model_failed_notice,
     repeated_call_notice,
     reply_cut_notice,
 )
@@ -394,7 +393,7 @@ def test_a_time_out_before_the_time_limit_is_a_failure() -> None:
     history = opened()
     history.request()
     history.reply(error=TIMEOUT, duration_ms=600_000)
-    notice = model_failed_notice("timeout", "Too slow.")
+    notice = "Too slow."
     assert move(history) == ended("failed", "model_timeout", notice)
 
 
@@ -412,7 +411,7 @@ def test_a_second_broken_reply_in_a_row_ends_the_run() -> None:
     history.reply(TextPart(text="Hal"), error=BROKEN)
     history.request()
     history.reply(TextPart(text="Hal"), error=BROKEN)
-    notice = model_failed_notice("transient", "Cut.")
+    notice = "Cut."
     assert move(history) == ended("failed", "model_transient", notice)
 
 
@@ -420,7 +419,7 @@ def test_a_failed_call_with_no_part_ends_the_run_at_once() -> None:
     history = opened()
     history.request()
     history.reply(error=BROKEN)
-    notice = model_failed_notice("transient", "Cut.")
+    notice = "Cut."
     assert move(history) == ended("failed", "model_transient", notice)
 
 
@@ -428,7 +427,7 @@ def test_a_failure_a_retry_cannot_fix_ends_the_run_even_after_a_part() -> None:
     history = opened()
     history.request()
     history.reply(TextPart(text="Hal"), error=DENIED)
-    notice = model_failed_notice("denied", "Refused key.")
+    notice = "Refused key."
     assert move(history) == ended("failed", "model_denied", notice)
 
 
@@ -446,7 +445,7 @@ def test_a_refused_key_on_the_last_allowed_step_is_the_failure_not_the_limit() -
     spec = dataclasses.replace(SPEC, max_steps=1)
     history.request()
     history.reply(error=DENIED)
-    notice = model_failed_notice("denied", "Refused key.")
+    notice = "Refused key."
     assert move(history, spec=spec) == ended("failed", "model_denied", notice)
 
 
@@ -936,9 +935,7 @@ def test_a_refusal_with_nothing_to_reduce_ends_as_the_refusal_would_have() -> No
     history.reply(error=TOO_LARGE)
     # The estimate fits, so only the server's refusal asked for a reduction.
     history.too_large(900, 49_536)
-    assert move(history) == ended(
-        "failed", "model_too_large", model_failed_notice("too_large", "Too long.")
-    )
+    assert move(history) == ended("failed", "model_too_large", "Too long.")
 
 
 def test_a_stop_comes_before_a_forced_compaction() -> None:

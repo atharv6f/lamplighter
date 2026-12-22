@@ -349,7 +349,7 @@
         "ended_at": "2026-12-09T14:02:00Z",
         "reason": "failed",
         "detail": {
-          "text": "No model on this Mac is answering: Qwen4 35B. Private is on, so no other model was used.",
+          "text": "The model on this Mac isn't answering. Private is on, so no other model was used.",
           "source": "harness",
           "unseen": [],
           "cut": false
