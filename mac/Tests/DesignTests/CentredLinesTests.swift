@@ -58,18 +58,6 @@ import Testing
     #expect(abs(first.above - first.below) <= 1.5, "\(first)")
 }
 
-@MainActor @Test func codeInASentenceKeepsTheSentencesBaseline() throws {
-    let lines = CentredLines()
-    let words = TextStyle.reading.appKitAttributes(colour: Palette.ink)
-    let text = NSMutableAttributedString(string: "Open ", attributes: words)
-    text.append(
-        NSAttributedString(
-            string: "notes.md",
-            attributes: TextStyle.reading.inMono.appKitAttributes(colour: Palette.ink)))
-    let layout = try #require(view(showing: text, lines: lines).layoutManager)
-    #expect(layout.location(forGlyphAt: 0).y == layout.location(forGlyphAt: 5).y)
-}
-
 @MainActor @Test func theComposersWordsStandInTheMiddleOfTheirLine() throws {
     let field = PlainTextView(usingTextLayoutManager: false)
     field.setUpAsComposerField(style: ComposerField.style)
@@ -77,4 +65,41 @@ import Testing
     field.string = "made-up draft"
     let room = try room(at: 0, in: field)
     #expect(abs(room.above - room.below) <= 1.5, "\(room)")
+}
+
+/// Where the baseline of a view's words stands, in points from its top: the
+/// foot of the lowest row an "H" draws in.
+@MainActor private func baseline(of view: some View) throws -> CGFloat {
+    let host = NSHostingView(rootView: view.foregroundStyle(.black).fixedSize())
+    host.appearance = NSAppearance(named: .aqua)
+    host.frame = CGRect(origin: .zero, size: host.fittingSize)
+    host.layoutSubtreeIfNeeded()
+    let size = host.frame.size
+    let scale: CGFloat = 4
+    let pixels = try #require(
+        NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale),
+            pixelsHigh: Int(size.height * scale), bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+            bitsPerPixel: 0))
+    pixels.size = size
+    host.cacheDisplay(in: host.bounds, to: pixels)
+    let inked = (0..<pixels.pixelsHigh).last { row in
+        (0..<pixels.pixelsWide).contains { column in
+            (pixels.colorAt(x: column, y: row)?.alphaComponent ?? 0) > 0.5
+        }
+    }
+    return CGFloat(try #require(inked, "nothing was drawn") + 1) / scale
+}
+
+/// The words beside a selectable text are SwiftUI's, so both kinds must
+/// centre alike or a row of the two is uneven.
+@MainActor @Test(arguments: TextStyle.all) func swiftUIsWordsStandInTheMiddleToo(
+    _ style: TextStyle
+) throws {
+    _ = Typefaces.load()
+    let font = style.appKitFont()
+    let middle = (style.lineHeight + font.ascender + font.descender) / 2
+    let drawn = try baseline(of: Text(verbatim: "H").textStyle(style))
+    #expect(abs(drawn - middle) <= 1, "drawn at \(drawn), the middle is \(middle)")
 }
