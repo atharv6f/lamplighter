@@ -43,7 +43,7 @@ from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.draft_act import DraftChange, draft_plan
 from lamplighter.app.link.recent_sessions import sessions_since
-from lamplighter.app.link.settings_edit import settings_edit
+from lamplighter.app.link.settings_edit import Edit, settings_edit
 from lamplighter.app.link.wire_models import ModelsParts
 from lamplighter.app.model_settings import ModelEntry, read_model_behaviour
 from lamplighter.core import ask_health
@@ -62,6 +62,7 @@ from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
     CollectionName,
     Model,
+    ModelAssignFromAppReturns,
     ModelAssignParams,
     ModelAssignReturns,
     ModelChooseParams,
@@ -92,8 +93,8 @@ async def model_list(
     if isinstance(now, Failure):
         return now
     parts = context.own.get(ModelsParts)
-    entries = _entries(now.active)
-    routes = _routes(now.active)
+    entries = entries_of(now.active)
+    routes = routes_of(now.active)
     in_use = models_in_use(routes)
     since = utc_text(stores.clock.now() - timedelta(days=MOVED_UP_DAYS))
     paid = frozenset(entry.name for entry in entries if not on_this_mac(entry))
@@ -135,16 +136,16 @@ async def model_choose(
     if isinstance(now, Failure):
         return now
     if isinstance(now.draft, str):
-        return _changed(f"Your draft does not load, so nothing changed: {now.draft}")
+        return changed(f"Your draft does not load, so nothing changed: {now.draft}")
     draft = now.draft
-    entries = _entries(draft.record)
+    entries = entries_of(draft.record)
     refused = _refused_choice(params.choice, entries, context.own.get(ModelsParts))
     if refused is not None:
         return refused
-    chosen = chosen_routes(_routes(draft.record), chosen_ladder(params.choice, entries))
-    asked = _Asked(
-        params.rev, _choice_line(params.choice), ModelChooseReturns(at_pos=0)
+    chosen = chosen_routes(
+        routes_of(draft.record), chosen_ladder(params.choice, entries)
     )
+    asked = Asked(params.rev, _choice_line(params.choice), ModelChooseReturns(at_pos=0))
     return _routes_plan(context, now, draft, chosen, asked)
 
 
@@ -157,31 +158,36 @@ async def model_assign(
     if isinstance(now, Failure):
         return now
     if isinstance(now.draft, str):
-        return _changed(f"Your draft does not load, so nothing changed: {now.draft}")
+        return changed(f"Your draft does not load, so nothing changed: {now.draft}")
     draft = now.draft
-    routes = _routes(draft.record)
+    routes = routes_of(draft.record)
+    entries = entries_of(draft.record)
     refused = _refused_use(
         params.use,
         params.model,
         models_in_use(routes).get("main"),
-        _entries(draft.record),
+        entries,
         context.own.get(ModelsParts),
     )
     if refused is not None:
         return refused
-    chosen = assigned_routes(routes, params.use, params.model)
-    line = _use_line(params.use, params.model, draft.labels)
-    asked = _Asked(params.rev, line, ModelAssignReturns(at_pos=0))
+    chosen = assigned_routes(routes, params.use, params.model, names_here(entries))
+    line = use_line(params.use, params.model, draft.labels)
+    asked = Asked(params.rev, line, ModelAssignReturns(at_pos=0))
     return _routes_plan(context, now, draft, chosen, asked)
 
 
 @dataclass(frozen=True, slots=True)
-class _Asked:
-    # What an act on the routes was asked with: the mark you saw, its line
-    # on a challenge, and the result it gives.
+class Asked:
+    """What an act on the models was asked with.
+
+    `rev` is the mark you saw, `line` the act's line on a challenge, and
+    `result` what it gives.
+    """
+
     rev: str
     line: str
-    result: ModelChooseReturns | ModelAssignReturns
+    result: ModelChooseReturns | ModelAssignReturns | ModelAssignFromAppReturns
 
 
 def _routes_plan(
@@ -189,29 +195,51 @@ def _routes_plan(
     now: VersionNow,
     draft: Draft,
     chosen: Sequence[JsonObject],
-    asked: _Asked,
+    asked: Asked,
 ) -> Plan | Unchanged | Refusal:
-    routes = _routes(draft.record)
+    def no_other_edit(text: str) -> str:
+        return text
+
+    return models_plan(context, now, draft, draft.record, chosen, no_other_edit, asked)
+
+
+def models_plan(
+    context: LinkContext,
+    now: VersionNow,
+    draft: Draft,
+    record: JsonObject,
+    chosen: Sequence[JsonObject],
+    edit_models: Edit,
+    asked: Asked,
+) -> Plan | Unchanged | Refusal:
+    """Plan writing the routes `chosen` and what `edit_models` does to the settings.
+
+    `record` is the draft's with its models as `edit_models` leaves them.
+    """
+    routes = routes_of(draft.record)
+    after = _with_routes(record, chosen)
     # Your draft and the config in use both hold the choice: nothing to
     # do, and any other change in your draft stays out of use.
-    if chosen == routes == _routes(now.active):
+    if after == draft.record and chosen == routes_of(now.active):
         return Unchanged(asked.result)
     if _mark(now) != asked.rev:
-        return _changed("Your models changed since you looked.")
-    after = _with_routes(draft.record, chosen)
+        return changed("Your models changed since you looked.")
     refused_after = refused_config(after)
     if refused_after is not None:
-        return _changed(
+        return changed(
             f"Your draft with this choice is refused: {refused_after.message}"
         )
+    change_routes = routes_edit(routes, chosen)
+
+    def edit(text: str) -> str | Failure:
+        with_models = edit_models(text)
+        if isinstance(with_models, Failure):
+            return with_models
+        return change_routes(with_models)
+
     change = DraftChange(
         after=after,
-        write=settings_edit(
-            version_stores(context).settings,
-            ROUTES,
-            routes,
-            routes_edit(routes, chosen),
-        ),
+        write=settings_edit(version_stores(context).settings, ROUTES, routes, edit),
         result=asked.result,
         lines=(marked(asked.line, "harness"),),
     )
@@ -233,8 +261,8 @@ def models_mark(models: Sequence[Model], routes: Sequence[JsonObject]) -> str:
 def _mark(now: VersionNow) -> str:
     labels = _labels(now)
     return models_mark(
-        [_model(entry, None, labels) for entry in _entries(now.active)],
-        _routes(now.active),
+        [_model(entry, None, labels) for entry in entries_of(now.active)],
+        routes_of(now.active),
     )
 
 
@@ -312,7 +340,7 @@ def _refused_use(
         return refusal("bad_request", "Only the backup model can be none.")
     entry = next((entry for entry in entries if entry.name == model), None)
     if entry is None:
-        return _changed("Your settings no longer name that model.")
+        return changed("Your settings no longer name that model.")
     if use == "backup" and model == main:
         return refusal("bad_request", "The backup model is your main model already.")
     if on_this_mac(entry):
@@ -322,12 +350,18 @@ def _refused_use(
     return None
 
 
+def names_here(entries: Sequence[ModelEntry]) -> frozenset[str]:
+    """Give the names of the entries' models that run on this Mac."""
+    return frozenset(entry.name for entry in entries if on_this_mac(entry))
+
+
 def _with_routes(record: JsonObject, routes: Sequence[JsonObject]) -> JsonObject:
     settings = cast(JsonObject, record["settings"])
     return {**record, "settings": {**settings, "routes": list(routes)}}
 
 
-def _entries(record: JsonObject | None) -> tuple[ModelEntry, ...]:
+def entries_of(record: JsonObject | None) -> tuple[ModelEntry, ...]:
+    """Give a config record's models, or none for no record."""
     # Nothing is in use before the first config is: no models to show.
     if record is None:
         return ()
@@ -335,7 +369,8 @@ def _entries(record: JsonObject | None) -> tuple[ModelEntry, ...]:
     return read_model_behaviour(settings["models"])
 
 
-def _routes(record: JsonObject | None) -> list[JsonObject]:
+def routes_of(record: JsonObject | None) -> list[JsonObject]:
+    """Give a config record's routes, or none for no record."""
     if record is None:
         return []
     settings = cast(JsonObject, record["settings"])
@@ -364,7 +399,8 @@ def _choice_line(choice: RouteChoice) -> str:
     return said[choice]
 
 
-def _use_line(use: ModelUse, model: str | None, labels: Mapping[str, str]) -> str:
+def use_line(use: ModelUse, model: str | None, labels: Mapping[str, str]) -> str:
+    """Say what setting `model` for `use` does, with the name each is shown by."""
     if model is None:
         return "No model takes over when your main model cannot finish."
     name = labels.get(model, model)
@@ -375,11 +411,13 @@ def _use_line(use: ModelUse, model: str | None, labels: Mapping[str, str]) -> st
     return said[use]
 
 
-def _changed(why: str) -> Refusal:
+def changed(why: str) -> Refusal:
+    """Give the refusal of an act on something that is no longer as you saw it."""
     return refusal("changed_since_shown", f"{why} Look again.")
 
 
-async def _models_rev(context: LinkContext) -> str | Failure:
+async def models_rev(context: LinkContext) -> str | Failure:
+    """Give the mark of the models page now."""
     stores = context.own.find(VersionStores)
     if stores is None:
         return models_mark((), ())
@@ -396,4 +434,4 @@ ACTS: Mapping[str, ActRow] = {
     "model.assign": ActRow(handler=model_assign),
 }
 
-MARKS: Mapping[CollectionName, MarkOf] = {"models": _models_rev}
+MARKS: Mapping[CollectionName, MarkOf] = {"models": models_rev}

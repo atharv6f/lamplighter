@@ -2,14 +2,14 @@
 
 A choice of a kind sets each route that is not private to every model of
 that kind, in the settings' order: the models on this Mac, the paid ones,
-or the first before the second. It never changes a private route: private
-work stays on this Mac whatever is chosen.
+or the first before the second. It never changes a private route.
 
 A model set for one use changes the route that always holds: the main
-model is its first, and the backup its second.
+model is its first, and the backup its second. A private route then holds
+those of the two that are on this Mac, and stays as it is with neither.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from typing import cast
 
 from lamplighter.adapters import TomlTable, with_entry
@@ -59,10 +59,14 @@ def models_in_use(routes: Sequence[JsonObject]) -> dict[ModelUse, str]:
 
 
 def assigned_routes(
-    routes: Sequence[JsonObject], use: ModelUse, model: str | None
+    routes: Sequence[JsonObject],
+    use: ModelUse,
+    model: str | None,
+    here: Collection[str],
 ) -> list[JsonObject]:
     """Give the routes with `model` set for `use`. None leaves no backup.
 
+    `here` names the models on this Mac.
     The route is written as the models the page shows for it, so a ladder
     you wrote longer by hand is cut to them. A main model that was the
     backup leaves no backup.
@@ -70,8 +74,15 @@ def assigned_routes(
     now = models_in_use(routes)
     main = model if use == "main" else now["main"]
     backup = model if use == "backup" else now.get("backup")
-    ladder = [name for name in (main, backup) if name is not None]
-    return chosen_routes(routes, list(dict.fromkeys(ladder)))
+    named = [name for name in (main, backup) if name is not None]
+    ladder = list(dict.fromkeys(named))
+    private = [name for name in ladder if name in here]
+    return [
+        {**route, "models": list(private)}
+        if route["when"] == PRIVATE and private
+        else route
+        for route in chosen_routes(routes, ladder)
+    ]
 
 
 def routes_edit(

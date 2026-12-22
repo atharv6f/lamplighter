@@ -39,6 +39,7 @@ from lamplighter.app.config import (
 )
 from lamplighter.app.hidden_text import hidden_in
 from lamplighter.app.model_settings import (
+    APP,
     ModelEntry,
     check_table,
     read_model_behaviour,
@@ -349,6 +350,9 @@ def _model_table(entry: ModelEntry) -> JsonObject:
     }
     if entry.prices is not None:
         table["prices"] = _plain(entry.prices)
+    if entry.yours is not None and profile.adapter == "openai_chat":
+        # Ollama's adapter names its server already.
+        table[APP] = entry.yours.kind
     if entry.local is not None:
         local = entry.local
         table["weights_sha256"] = local.weights_sha256
@@ -563,7 +567,7 @@ def _with_place[T](record_type: type[T], table: JsonValue, place: tuple[str, ...
 
 def _check_hosted_names(models: tuple[ModelEntry, ...]) -> None:
     for entry in models:
-        if entry.local is None and entry.profile.model.endswith(_MOVING_ALIAS):
+        if entry.prices is not None and entry.profile.model.endswith(_MOVING_ALIAS):
             raise _Refused(
                 f"model {entry.name} is named {entry.profile.model}, an alias that"
                 " moves to a newer model: name the model's own id"

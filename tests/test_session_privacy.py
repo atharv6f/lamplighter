@@ -37,8 +37,10 @@ def after(*steps: bool | dict[str, Any]) -> bool | Failure:
             else:
                 version = READ_VERSION[PRIVACY_CHANGED]
                 await add(side, NewEvent(PRIVACY_CHANGED, version, step, AT))
-        # Another act of yours after them changes nothing about it.
-        await add(side, NewEvent(MODE_CHANGED, 1, {"session": CHAT, "to": "ask"}, AT))
+        # Another act of yours after them changes nothing about it, even one
+        # that is saved in the same words.
+        for value in ("ask", True, False):
+            await add(side, NewEvent(MODE_CHANGED, 1, to(value), AT))
         events = await log.read(CHAT, 0)
         assert not isinstance(events, Failure), events
         return await private_now(CHAT, events, log)

@@ -148,6 +148,8 @@ READS: Mapping[str, frozenset[str]] = {
     "ProofCheck": frozenset({"signed"}),
     "Anchor": frozenset({"kind", "read"}),
     "KeyFile": frozenset({"read"}),
+    # Asks the provider for a page that costs nothing.
+    "KeyCheck": frozenset({"check"}),
     "ActStore": frozenset({"find"}),
     "FolderStore": frozenset({"all", "filed"}),
     "SessionSearch": frozenset({"names", "texts"}),
@@ -185,6 +187,7 @@ READS: Mapping[str, frozenset[str]] = {
     "IdSource": frozenset({"new_id"}),
     "SecretStore": frozenset({"get"}),
     "HealthCheck": frozenset({"health"}),
+    "ModelServers": frozenset({"look"}),
     "MemoryStore": frozenset({"get", "items", "recall"}),
     "ConfigStore": frozenset({"get", "ids"}),
     "RolloutLedger": frozenset({"rows"}),

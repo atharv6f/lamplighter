@@ -193,6 +193,26 @@
   "running": true,
   "what": "made-up text"
  },
+ "AppModel": {
+  "label": "made-up text",
+  "model": "made-up text",
+  "name": "made-up text",
+  "size_bytes": 7,
+  "unfit": "small_window"
+ },
+ "AppOnThisMac": {
+  "app": "llama_cpp",
+  "models": [
+   {
+    "label": "made-up text",
+    "model": "made-up text",
+    "name": "made-up text",
+    "size_bytes": 7,
+    "unfit": "small_window"
+   }
+  ],
+  "state": "unreadable"
+ },
  "Argument": {
   "name": "made-up text",
   "value": {
@@ -3986,6 +4006,15 @@
   "up": true,
   "weights_hash": "made-up Hash"
  },
+ "ModelAssignFromAppParams": {
+  "app": "llama_cpp",
+  "name": "made-up text",
+  "rev": "made-up Rev",
+  "use": "backup"
+ },
+ "ModelAssignFromAppReturns": {
+  "at_pos": 7
+ },
  "ModelAssignParams": {
   "model": "made-up text",
   "rev": "made-up Rev",
@@ -4141,6 +4170,23 @@
     "made-up text"
    ]
   }
+ },
+ "ModelOnAppsParams": {},
+ "ModelOnAppsReturns": {
+  "apps": [
+   {
+    "app": "llama_cpp",
+    "models": [
+     {
+      "label": "made-up text",
+      "name": "made-up text"
+     }
+    ],
+    "state": "unreadable"
+   }
+  ],
+  "at_pos": 7,
+  "rev": "made-up Rev"
  },
  "Move": {
   "approved": {

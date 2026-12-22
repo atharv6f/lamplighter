@@ -35,6 +35,8 @@ from tests.anthropic.fake_server import FakeServer, client_for, counted, refusal
 from tests.anthropic.wire_text import MODEL, stream_body
 from tests.anthropic.wire_text import own_reasoning as anthropic_reasoning
 from tests.model_samples import PROFILE, REASONING, TOOL
+from tests.ollama import fake_server as ollama
+from tests.ollama.wire_text import own_reasoning as ollama_reasoning
 from tests.openai_chat import fake_server as local
 from tests.openai_chat.wire_text import Dialect, own_reasoning
 from tests.responses import fake_server as responses
@@ -166,6 +168,11 @@ KINDS = {
         make=local_server("mlx_lm"), reasoning=own_reasoning("mlx_lm"), counts=False
     ),
     "vllm": ClientKind(make=local_server("vllm"), reasoning=own_reasoning("vllm")),
+    "ollama": ClientKind(
+        make=lambda turns: ollama.client_for(ollama.playing(turns)),
+        reasoning=ollama_reasoning(),
+        counts=False,
+    ),
     "openai": ClientKind(
         make=at_provider(OPENAI), reasoning=responses_reasoning(OPENAI)
     ),

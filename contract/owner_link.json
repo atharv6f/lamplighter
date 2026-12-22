@@ -578,6 +578,32 @@
     "backup": "Takes over a run that the main model cannot finish."
    }
   },
+  "ModelApp": {
+   "doc": "An app on this Mac that runs models. The owner starts and stops it.",
+   "values": {
+    "ollama": "Ollama.",
+    "lm_studio": "LM Studio.",
+    "llama_cpp": "A llama.cpp server the owner started."
+   }
+  },
+  "ModelAppState": {
+   "doc": "Whether an app that runs models can be asked now.",
+   "values": {
+    "ready": "It answers, and its models are listed.",
+    "loading": "It is up and not ready yet.",
+    "needs_token": "It asks for a token of its own, so its models are not known.",
+    "closed": "It is installed and is not serving now.",
+    "unreadable": "It answers in a way this version does not know."
+   }
+  },
+  "UnfitReason": {
+   "doc": "Why an app's model cannot be used.",
+   "values": {
+    "not_on_this_mac": "The app has it from another computer, or does not say where it runs.",
+    "no_tools": "It cannot call tools, or the app does not say that it can.",
+    "small_window": "It takes in too little text at once, or the app does not say how much."
+   }
+  },
   "OutwardKind": {
    "doc": "A way something leaves this Mac.",
    "values": {
@@ -4397,6 +4423,56 @@
      "key_set",
      "bool?",
      "For a paid model, whether its key is in the Keychain."
+    ]
+   ]
+  },
+  "AppModel": {
+   "doc": "One model that an app on this Mac offers.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "What the app calls it."
+    ],
+    [
+     "label",
+     "string",
+     "The name to show."
+    ],
+    [
+     "size_bytes",
+     "int?",
+     "Its size on the disk, if the app says."
+    ],
+    [
+     "unfit",
+     "UnfitReason?",
+     "Why it cannot be used, when it cannot."
+    ],
+    [
+     "model",
+     "string?",
+     "Its name in the settings, once it has been used."
+    ]
+   ]
+  },
+  "AppOnThisMac": {
+   "doc": "One app on this Mac that runs models, and what it offers.",
+   "fields": [
+    [
+     "app",
+     "ModelApp",
+     "The app."
+    ],
+    [
+     "state",
+     "ModelAppState",
+     "Whether it can be asked now."
+    ],
+    [
+     "models",
+     "[AppModel]",
+     "Its models. Empty in every state but `ready`."
     ]
    ]
   },
@@ -8833,6 +8909,57 @@
     "confirmation_needed",
     "changed_since_shown",
     "no_key"
+   ]
+  },
+  "model.on_apps": {
+   "kind": "read",
+   "needs": "models",
+   "doc": "The models that other apps on this Mac offer now. The apps are asked at each read. Nothing is loaded or started, and nothing leaves this Mac.",
+   "result": [
+    [
+     "apps",
+     "[AppOnThisMac]",
+     "The apps found, in a fixed order."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `models` collection."
+    ]
+   ]
+  },
+  "model.assign_from_app": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Set the main model or the backup to a model of an app on this Mac. The model is written into the settings first, if they do not name it. It is a change to the config in use.",
+   "params": [
+    [
+     "use",
+     "ModelUse",
+     "The use to set."
+    ],
+    [
+     "app",
+     "ModelApp",
+     "The app."
+    ],
+    [
+     "name",
+     "string",
+     "What the app calls the model."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The `models` mark the owner saw."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "The model runs on this Mac, so alone this is done at once. Other changes in the draft go in use with it, and ask as they would by themselves.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown"
    ]
   },
   "model.compare": {

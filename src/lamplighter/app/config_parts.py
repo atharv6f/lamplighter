@@ -92,28 +92,26 @@ def _part_name(part: Part) -> str:
 
 
 def models_on_this_mac(*records: JsonObject | None) -> list[JsonValue]:
-    """Give the names of the models that run on this Mac in every record given.
+    """Give the names of the models that run on this Mac in each record that has them.
 
-    A record whose models cannot be read gives none, so its routes are
-    read as sending everything off this Mac.
+    A name that is a model on this Mac in one record and a hosted one in
+    another is not given. With a record whose models cannot be read, none
+    is, so its routes are read as sending everything off this Mac.
     """
-    found: set[str] | None = None
+    here: set[str] = set()
+    away: set[str] = set()
     for record in records:
         if record is None:
             continue
-        here = _on_this_mac(record)
-        found = here if found is None else found & here
-    names: list[JsonValue] = [*sorted(found or set())]
+        settings = cast(Mapping[str, JsonValue], record["settings"])
+        try:
+            entries = read_model_behaviour(settings.get("models"))
+        except ValueError:
+            return []
+        for entry in entries:
+            (here if entry.profile.stays_on_mac else away).add(entry.name)
+    names: list[JsonValue] = [*sorted(here - away)]
     return names
-
-
-def _on_this_mac(record: JsonObject) -> set[str]:
-    settings = cast(Mapping[str, JsonValue], record["settings"])
-    try:
-        entries = read_model_behaviour(settings.get("models"))
-    except ValueError:
-        return set()
-    return {entry.name for entry in entries if entry.profile.stays_on_mac}
 
 
 def _settings_parts(old: JsonObject | None, new: JsonObject) -> list[Part]:

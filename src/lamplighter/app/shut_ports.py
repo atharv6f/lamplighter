@@ -29,7 +29,7 @@ def ports_named(config: Config, trace_port: int | None) -> frozenset[int]:
     # old one until its agent starts it again on yours.
     setting = config.traces.phoenix_url
     urls = [setting, trace_url(setting, trace_port)]
-    urls.extend(entry.local.base_url for entry in config.models if entry.local)
+    urls.extend(entry.base_url for entry in config.models if entry.base_url)
     ports = {port for url in urls if (port := _local_port(url)) is not None}
     return frozenset({*ports, *SCREEN_PORTS})
 

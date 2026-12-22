@@ -2,7 +2,7 @@
 
 import asyncio
 import os
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +14,11 @@ from lamplighter.adapters.model_servers.answers import (
     ollama_models,
 )
 from lamplighter.adapters.model_servers.listener import Listener
+from lamplighter.adapters.model_servers.programs import (
+    FindLinked,
+    FindListener,
+    is_kind,
+)
 from lamplighter.adapters.wire_json import Unreadable, parse_object
 from lamplighter.ports import FoundModel, FoundServer, ServerKind, ServerState
 
@@ -34,9 +39,6 @@ _LOOKUP_S = 3.0
 _ANSWER_S = 3.0
 _OK, _LOADING = 200, 503
 _REFUSED = (401, 403)
-
-type FindListener = Callable[[int, float], Listener | None]
-type FindLinked = Callable[[float], Mapping[str, bool] | None]
 
 
 class LocalServers:
@@ -85,7 +87,7 @@ class LocalServers:
 
     async def _at(self, kind: ServerKind, port: int) -> FoundServer | None:
         listener = await asyncio.to_thread(self._listener, port, _LOOKUP_S)
-        if listener is None or not _is_kind(kind, listener.program):
+        if listener is None or not is_kind(kind, listener.program):
             return None
         if listener.program.startswith(self._own):
             return None
@@ -135,11 +137,3 @@ class _OtherAnswer(Exception):
 
 def _address(port: int) -> str:
     return f"http://127.0.0.1:{port}"
-
-
-def _is_kind(kind: ServerKind, program: str) -> bool:
-    if kind == "lm_studio":
-        # Its window and its server without a window run from these folders.
-        return "/LM Studio.app/" in program or "/.lmstudio/" in program
-    name = os.path.basename(program)
-    return name == ("ollama" if kind == "ollama" else "llama-server")

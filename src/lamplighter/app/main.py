@@ -104,8 +104,18 @@ from lamplighter.adapters.mcp_stdio import StdioTransport
 from lamplighter.adapters.mcp_wire import SessionFailure
 from lamplighter.adapters.memory_files import FileMemoryStore, append_change
 from lamplighter.adapters.mlx_screen import MlxScreen, ScreenServerSpec
+from lamplighter.adapters.model_servers import (
+    INSTALLED,
+    LocalServers,
+    linked_models,
+    listener_on,
+    works_here,
+)
+from lamplighter.adapters.ollama import OllamaModel
 from lamplighter.adapters.openai_chat import (
+    LmStudioModel,
     OpenAIChatModel,
+    held_from,
     port_listener,
     port_owner,
 )
@@ -158,6 +168,7 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.adapters.telegram import PairingBot, TelegramChannel
 from lamplighter.adapters.test_runner import TestsWalls, WallTestRunner
 from lamplighter.app.active_config import active_config
+from lamplighter.app.app_models import AppModelsParts
 from lamplighter.app.audit import AuditParts, add_audit_parts, audit_report
 from lamplighter.app.audit_label import LabelParts, label_runs
 from lamplighter.app.bakeoff import BakeoffParts, rule_in
@@ -288,7 +299,13 @@ from lamplighter.app.model_keys import (
     providers_of,
 )
 from lamplighter.app.model_set import ModelSet
-from lamplighter.app.model_settings import PROVIDERS
+from lamplighter.app.model_settings import (
+    KNOWN_CALL_MARKERS,
+    MODELS_FOLDER,
+    PROVIDERS,
+    LocalServer,
+    YourServer,
+)
 from lamplighter.app.models_command import entry_field, list_models
 from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.open_url import open_in_browser
@@ -473,6 +490,10 @@ _NOTHING_NAMED = (
 _log = logging.getLogger(__name__)
 
 
+# The clients of a model on this Mac, each its own health check too.
+type LocalClient = OpenAIChatModel | LmStudioModel | OllamaModel
+
+
 def build_models(config: Config, key: Secret | None, clock: Clock) -> ModelSet:
     """Build a client for each model entry of the settings, by its name, with `key`.
 
@@ -497,24 +518,16 @@ def models_with_keys(config: Config, keys: ModelKeys, clock: Clock) -> ModelSet:
     http = httpx.AsyncClient(trust_env=False)
     hosted: dict[str, ModelClient] = {}
     key_of: dict[str, Callable[[], Secret | None]] = {}
-    local: dict[str, OpenAIChatModel] = {}
+    local: dict[str, LocalClient] = {}
     for entry in config.models:
-        if entry.local is None:
+        if entry.local is not None:
+            local[entry.name] = _own_server_model(entry.profile, entry.local, clock)
+        elif entry.yours is not None:
+            local[entry.name] = _your_server_model(entry.profile, entry.yours, clock)
+        else:
             key = keys[entry.profile.adapter].get
             hosted[entry.name] = _hosted_model(entry.profile, key, http, clock)
             key_of[entry.name] = key
-            continue
-        server = entry.local
-        local[entry.name] = OpenAIChatModel(
-            entry.profile,
-            server.base_url,
-            server.server_dir,
-            port_owner,
-            clock,
-            server_kind=server.kind,
-            count=server.count,
-            call_markers=server.call_markers,
-        )
     clients = KeyedClients({**local, **hosted}, key_of)
     screen = build_screen(config.screen, clock)
 
@@ -526,6 +539,44 @@ def models_with_keys(config: Config, keys: ModelKeys, clock: Clock) -> ModelSet:
             await screen.aclose()
 
     return ModelSet(clients, dict(local), close, screen, screen)
+
+
+def _own_server_model(
+    profile: ModelProfile, server: LocalServer, clock: Clock
+) -> LocalClient:
+    return OpenAIChatModel(
+        profile,
+        server.base_url,
+        held_from(server.server_dir),
+        clock,
+        server_kind=server.kind,
+        count=server.count,
+        call_markers=server.call_markers,
+    )
+
+
+def _your_server_model(
+    profile: ModelProfile, server: YourServer, clock: Clock
+) -> LocalClient:
+    linked = functools.partial(linked_models, Path.home())
+    here = works_here(server.kind, profile.model, listener_on, linked)
+    if server.kind == "llama_cpp":
+        return OpenAIChatModel(
+            profile,
+            server.base_url,
+            here,
+            clock,
+            server_kind="llama.cpp",
+            count="llama_cpp",
+            call_markers=KNOWN_CALL_MARKERS,
+        )
+    if server.kind == "lm_studio":
+        return LmStudioModel(
+            profile, server.base_url, here, clock, call_markers=KNOWN_CALL_MARKERS
+        )
+    return OllamaModel(
+        profile, server.base_url, here, clock, call_markers=KNOWN_CALL_MARKERS
+    )
 
 
 def _hosted_model(
@@ -548,6 +599,13 @@ def key_checks() -> KeyChecks:
         for provider in (OPENAI, OPENROUTER)
     }
     return KeyChecks({ANTHROPIC: AnthropicKeyCheck(http), **responses})
+
+
+def _app_models() -> AppModelsParts:
+    linked = functools.partial(linked_models, Path.home())
+    own = Path(os.path.expanduser(MODELS_FOLDER))
+    servers = LocalServers(own, INSTALLED, listener_on, linked)
+    return AppModelsParts(servers, physical_memory())
 
 
 def build_screen(settings: ScreenSettings, clock: Clock) -> MlxScreen | None:
@@ -1528,6 +1586,7 @@ def link_wired(
             book,
             check_running(config, clock, SystemIds()),
             key_checks(),
+            _app_models(),
         ]
     )
     wiring = LinkWiring(

@@ -4814,6 +4814,66 @@ public struct Model: Codable, Sendable, Equatable {
     }
 }
 
+/// One model that an app on this Mac offers.
+public struct AppModel: Codable, Sendable, Equatable {
+    /// What the app calls it.
+    public let name: String
+
+    /// The name to show.
+    public let label: String
+
+    /// Its size on the disk, if the app says.
+    public let sizeBytes: Int?
+
+    /// Why it cannot be used, when it cannot.
+    public let unfit: UnfitReason?
+
+    /// Its name in the settings, once it has been used.
+    public let model: String?
+
+    /// Makes the record from its fields.
+    public init(name: String, label: String, sizeBytes: Int? = nil, unfit: UnfitReason? = nil, model: String? = nil) {
+        self.name = name
+        self.label = label
+        self.sizeBytes = sizeBytes
+        self.unfit = unfit
+        self.model = model
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case label
+        case sizeBytes = "size_bytes"
+        case unfit
+        case model
+    }
+}
+
+/// One app on this Mac that runs models, and what it offers.
+public struct AppOnThisMac: Codable, Sendable, Equatable {
+    /// The app.
+    public let app: ModelApp
+
+    /// Whether it can be asked now.
+    public let state: ModelAppState
+
+    /// Its models. Empty in every state but `ready`.
+    public let models: [AppModel]
+
+    /// Makes the record from its fields.
+    public init(app: ModelApp, state: ModelAppState, models: [AppModel]) {
+        self.app = app
+        self.state = state
+        self.models = models
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case app
+        case state
+        case models
+    }
+}
+
 /// What comparing a model on this Mac with the one in use showed. The rule that decides is fixed
 /// before the comparison runs.
 public struct ModelComparison: Codable, Sendable, Equatable {

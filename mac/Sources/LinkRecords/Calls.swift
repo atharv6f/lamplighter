@@ -1379,6 +1379,30 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "no_key"]))
 
+    /// The models that other apps on this Mac offer now. The apps are asked at each read. Nothing
+    /// is loaded or started, and nothing leaves this Mac.
+    public static let modelOnApps =
+        Call<ModelOnAppsParams, ModelOnAppsReturns>(
+        row: CallRow(
+            name: "model.on_apps",
+            kind: CallKind.read,
+            capability: "models",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Set the main model or the backup to a model of an app on this Mac. The model is written into
+    /// the settings first, if they do not name it. It is a change to the config in use.
+    public static let modelAssignFromApp =
+        Call<ModelAssignFromAppParams, ModelAssignFromAppReturns>(
+        row: CallRow(
+            name: "model.assign_from_app",
+            kind: CallKind.act,
+            capability: "models",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown"]))
+
     /// Compare another model on this Mac with the one in use. It takes a long while and uses the
     /// Mac's memory.
     public static let modelCompare =
@@ -1898,6 +1922,8 @@ public enum Calls {
         modelList.row,
         modelChoose.row,
         modelAssign.row,
+        modelOnApps.row,
+        modelAssignFromApp.row,
         modelCompare.row,
         modelCompared.row,
         usageGet.row,

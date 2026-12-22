@@ -1353,6 +1353,81 @@ public struct ModelUse: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [ModelUse] = [ModelUse.main, ModelUse.backup]
 }
 
+/// An app on this Mac that runs models. The owner starts and stops it.
+public struct ModelApp: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Ollama.
+    public static let ollama = ModelApp(rawValue: "ollama")
+
+    /// LM Studio.
+    public static let lmStudio = ModelApp(rawValue: "lm_studio")
+
+    /// A llama.cpp server the owner started.
+    public static let llamaCpp = ModelApp(rawValue: "llama_cpp")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ModelApp] = [ModelApp.ollama, ModelApp.lmStudio, ModelApp.llamaCpp]
+}
+
+/// Whether an app that runs models can be asked now.
+public struct ModelAppState: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// It answers, and its models are listed.
+    public static let ready = ModelAppState(rawValue: "ready")
+
+    /// It is up and not ready yet.
+    public static let loading = ModelAppState(rawValue: "loading")
+
+    /// It asks for a token of its own, so its models are not known.
+    public static let needsToken = ModelAppState(rawValue: "needs_token")
+
+    /// It is installed and is not serving now.
+    public static let closed = ModelAppState(rawValue: "closed")
+
+    /// It answers in a way this version does not know.
+    public static let unreadable = ModelAppState(rawValue: "unreadable")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ModelAppState] = [ModelAppState.ready, ModelAppState.loading, ModelAppState.needsToken, ModelAppState.closed, ModelAppState.unreadable]
+}
+
+/// Why an app's model cannot be used.
+public struct UnfitReason: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The app has it from another computer, or does not say where it runs.
+    public static let notOnThisMac = UnfitReason(rawValue: "not_on_this_mac")
+
+    /// It cannot call tools, or the app does not say that it can.
+    public static let noTools = UnfitReason(rawValue: "no_tools")
+
+    /// It takes in too little text at once, or the app does not say how much.
+    public static let smallWindow = UnfitReason(rawValue: "small_window")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [UnfitReason] = [UnfitReason.notOnThisMac, UnfitReason.noTools, UnfitReason.smallWindow]
+}
+
 /// A way something leaves this Mac.
 public struct OutwardKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.

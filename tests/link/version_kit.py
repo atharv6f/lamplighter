@@ -50,6 +50,7 @@ from lamplighter.ports.owner_records import (
     ConfigUseDraftParams,
     Confirm,
     InstructionsSaveParams,
+    ModelAssignFromAppParams,
     ModelAssignParams,
     ModelChooseParams,
     PresenceProof,
@@ -91,6 +92,7 @@ PARAMS: dict[str, Any] = {
     "skill.remove": SkillRemoveParams,
     "model.choose": ModelChooseParams,
     "model.assign": ModelAssignParams,
+    "model.assign_from_app": ModelAssignFromAppParams,
     "usage.set_caps": UsageSetCapsParams,
     "privacy.set_keep_here": PrivacySetKeepHereParams,
 }
@@ -229,11 +231,13 @@ def version_link(
     stores: VersionStores | None = None,
     models: ModelsParts | None = None,
     settings: SettingsParts | None = None,
+    more: Sequence[object] = (),
 ) -> VersionLink:
     """Give a link on the version's stores in `folder`, or on `stores`.
 
     The link is the running service's, with its models' parts: `models`,
     or those of `models_running`, and your `settings`, or the defaults.
+    `more` are the parts of other capabilities a test needs.
     """
     clock = FakeClock()
     log = InMemoryEventLog({}, LIMIT)
@@ -255,6 +259,7 @@ def version_link(
                 models or models_running(),
                 usage_parts(log, stores),
                 PrivacyParts(jobs=InMemoryJobLedger(), alive_now=lambda: None),
+                *more,
             ]
         ),
     )

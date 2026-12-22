@@ -86,6 +86,8 @@ def _fields(entry: ModelEntry) -> dict[str, str | int | bool | tuple[str, ...]]:
             if server.thinking_cap is None
             else server.thinking_cap,
         }
+    if entry.yours is not None:
+        fields |= {"app": entry.yours.kind, "base_url": entry.yours.base_url}
     return fields
 
 

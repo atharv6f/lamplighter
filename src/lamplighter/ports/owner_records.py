@@ -703,6 +703,32 @@ MODEL_USE_VALUES: tuple[ModelUse, ...] = (
     "backup",
 )
 
+# An app on this Mac that runs models. The owner starts and stops it.
+type ModelApp = Literal["ollama", "lm_studio", "llama_cpp"]
+MODEL_APP_VALUES: tuple[ModelApp, ...] = (
+    "ollama",
+    "lm_studio",
+    "llama_cpp",
+)
+
+# Whether an app that runs models can be asked now.
+type ModelAppState = Literal["ready", "loading", "needs_token", "closed", "unreadable"]
+MODEL_APP_STATE_VALUES: tuple[ModelAppState, ...] = (
+    "ready",
+    "loading",
+    "needs_token",
+    "closed",
+    "unreadable",
+)
+
+# Why an app's model cannot be used.
+type UnfitReason = Literal["not_on_this_mac", "no_tools", "small_window"]
+UNFIT_REASON_VALUES: tuple[UnfitReason, ...] = (
+    "not_on_this_mac",
+    "no_tools",
+    "small_window",
+)
+
 # A way something leaves this Mac.
 type OutwardKind = Literal[
     "model_call",
@@ -3366,6 +3392,40 @@ class Model:
 
     # For a paid model, whether its key is in the Keychain.
     key_set: bool | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AppModel:
+    """One model that an app on this Mac offers."""
+
+    # What the app calls it.
+    name: str
+
+    # The name to show.
+    label: str
+
+    # Its size on the disk, if the app says.
+    size_bytes: int | None = None
+
+    # Why it cannot be used, when it cannot.
+    unfit: UnfitReason | None = None
+
+    # Its name in the settings, once it has been used.
+    model: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AppOnThisMac:
+    """One app on this Mac that runs models, and what it offers."""
+
+    # The app.
+    app: ModelApp
+
+    # Whether it can be asked now.
+    state: ModelAppState
+
+    # Its models. Empty in every state but `ready`.
+    models: tuple[AppModel, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -7333,6 +7393,66 @@ class ModelAssignReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ModelOnAppsParams:
+    """The models that other apps on this Mac offer now. The apps are asked at each
+    read. Nothing is loaded or started, and nothing leaves this Mac."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelOnAppsReturns:
+    """The models that other apps on this Mac offer now. The apps are asked at each
+    read. Nothing is loaded or started, and nothing leaves this Mac."""
+
+    # The apps found, in a fixed order.
+    apps: tuple[AppOnThisMac, ...]
+
+    # The mark of the `models` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelAssignFromAppParams:
+    """Set the main model or the backup to a model of an app on this Mac. The model
+    is written into the settings first, if they do not name it. It is a change to the
+    config in use."""
+
+    # The use to set.
+    use: ModelUse
+
+    # The app.
+    app: ModelApp
+
+    # What the app calls the model.
+    name: str
+
+    # The `models` mark the owner saw.
+    rev: Rev
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelAssignFromAppReturns:
+    """Set the main model or the backup to a model of an app on this Mac. The model
+    is written into the settings first, if they do not name it. It is a change to the
+    config in use."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ModelCompareParams:
     """Compare another model on this Mac with the one in use. It takes a long while
     and uses the Mac's memory."""
@@ -9650,6 +9770,29 @@ CALLS = {
             "no_key",
         ),
     ),
+    "model.on_apps": CallRow(
+        name="model.on_apps",
+        kind="read",
+        capability="models",
+        params=ModelOnAppsParams,
+        returns=ModelOnAppsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "model.assign_from_app": CallRow(
+        name="model.assign_from_app",
+        kind="act",
+        capability="models",
+        params=ModelAssignFromAppParams,
+        returns=ModelAssignFromAppReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+        ),
+    ),
     "model.compare": CallRow(
         name="model.compare",
         kind="act",
@@ -10317,6 +10460,8 @@ CAPABILITIES = {
             "model.list",
             "model.choose",
             "model.assign",
+            "model.on_apps",
+            "model.assign_from_app",
             "model.compare",
             "model.compared",
         ),

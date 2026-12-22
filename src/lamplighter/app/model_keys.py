@@ -45,4 +45,4 @@ def provider_needed(config: Config) -> str | None:
     ladder, or on no route at all, is skipped while there is no key for it.
     """
     first = config.default_model()
-    return first.profile.adapter if first.local is None else None
+    return None if first.profile.stays_on_mac else first.profile.adapter

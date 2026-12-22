@@ -13,6 +13,7 @@ from lamplighter.core.link.levels_draft import (
     DRAFT_ROW,
     HELD_CHANGES,
     INSTRUCTIONS,
+    MODELS,
     ON_THIS_MAC,
     POLICY,
     ROUTES,
@@ -153,7 +154,17 @@ def test_routes_that_are_not_one_ladder_are_strong(shared: list[JsonValue]) -> N
     assert level(ROUTES, odd, routes("local"), CLEAN) == "strong"
 
 
-def test_a_changed_private_route_is_strong() -> None:
+def test_a_private_route_that_stays_on_this_mac_is_done() -> None:
+    old = routes("frontier")
+    new = [{"id": "private", "when": "private", "models": ["other"]}, old[1]]
+    facts: JsonObject = {**CLEAN, ON_THIS_MAC: ["local", "other"]}
+    assert level(ROUTES, old, new, facts) == "none"
+    # Taken away or added, it is another table than the one you know.
+    assert level(ROUTES, old, new[1:], facts) == "strong"
+    assert level(ROUTES, old[1:], new, facts) == "strong"
+
+
+def test_a_private_route_with_a_model_not_on_this_mac_is_strong() -> None:
     old = routes("frontier")
     new = [
         {"id": "private", "when": "private", "models": ["local", "local-small"]},
@@ -224,5 +235,45 @@ def test_a_hand_edit_that_allows_makes_removing_a_skill_strong() -> None:
         assert level_of(LEVELS[act], differences, HAND_EDITED).level == "strong"
 
 
-def test_a_part_with_no_rule_such_as_the_models_table_is_strong() -> None:
-    assert level("settings/models", [], [{"name": "local"}], CLEAN) == "strong"
+def test_a_part_with_no_rule_is_strong() -> None:
+    assert level("settings/tools", {}, {"shell_max_seconds": 9}, CLEAN) == "strong"
+
+
+# The models: only one on this Mac may come in, or change, without a
+# stronger yes.
+
+PAID: JsonObject = {"name": "frontier", "model": "made-up"}
+HERE: JsonObject = {"name": "local", "model": "made-up"}
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [([PAID], [PAID, HERE]), ([PAID, HERE], [PAID, {**HERE, "window": 9}])],
+)
+def test_a_model_on_this_mac_is_added_or_changed_at_once(
+    before: list[JsonValue], after: list[JsonValue]
+) -> None:
+    assert level(MODELS, before, after, CLEAN) == "none"
+    assert level(MODELS, before, after, HAND_EDITED) == "press"
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ([HERE], [HERE, PAID]),
+        ([PAID], [{**PAID, "model": "other"}]),
+        ([PAID, HERE], [HERE]),
+        ([{**HERE, "weights_sha256": "0"}], [{**HERE, "weights_sha256": "1"}]),
+        ([{**HERE, "weights_sha256": "0"}], [HERE]),
+        (None, [HERE]),
+        ([HERE], "unreadable"),
+    ],
+)
+def test_any_other_change_of_the_models_is_strong(
+    before: JsonValue, after: JsonValue
+) -> None:
+    assert level(MODELS, before, after, CLEAN) == "strong"
+
+
+def test_models_whose_place_is_not_known_are_strong() -> None:
+    assert level(MODELS, [], [HERE], {HELD_CHANGES: False}) == "strong"

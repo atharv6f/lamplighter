@@ -7,7 +7,7 @@ from typing import Any, Literal
 from lamplighter.adapters.openai_chat.errors import failure, failure_for_error
 from lamplighter.adapters.openai_chat.parts import reasoning_part
 from lamplighter.adapters.sse import SseEvent
-from lamplighter.adapters.wire_calls import call_id, tool_call_part
+from lamplighter.adapters.wire_calls import call_id, tool_call_part, wrote_markup
 from lamplighter.adapters.wire_json import (
     Unreadable,
     as_object,
@@ -212,9 +212,7 @@ class ReplyAssembler:
 
     def _end(self) -> list[ModelEvent]:
         closed = self._close()
-        if self._wrote_markup():
-            # Shown as the answer, or kept as a summary, a call written in
-            # markup is text nobody can use.
+        if wrote_markup(self._reply.text, self._markers, self._has_tools):
             return self.fail(failure("transient", {"model_output": "call_markup"}))
         if self._reason == "tool_calls" and self._reply.calls == 0:
             # MLX drops a call it cannot parse and still says it made calls.
@@ -229,19 +227,6 @@ class ReplyAssembler:
             skipped=0,
         )
         return [*closed, *usage, stop]
-
-    def _wrote_markup(self) -> bool:
-        text = self._reply.text
-        if self._has_tools:
-            # The server parses every call it was offered tools for, so
-            # markup anywhere in the text is a call it could not parse.
-            return any(marker in text for marker in self._markers)
-        # With no tools offered the server parses nothing, and a model that
-        # carries the work on writes its next call as the template lays one
-        # out, from the start of a line. Markup inside a line is text about
-        # calls, as a summary of work on a chat template can hold.
-        starts = tuple(self._markers)
-        return any(line.lstrip().startswith(starts) for line in text.splitlines())
 
 
 class _StreamFault(Exception):

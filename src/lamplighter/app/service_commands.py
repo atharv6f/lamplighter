@@ -133,6 +133,8 @@ def local_model(
     entry = next((e for e in config.models if e.name == name), None)
     if entry is None:
         return f"The settings have no model entry named {name}."
+    if entry.yours is not None:
+        return f"{name} is on a model server you run yourself."
     if entry.local is None or not entry.profile.stays_on_mac:
         return f"{name} does not stay on this Mac."
     # Weights split over several files are given as their folder.

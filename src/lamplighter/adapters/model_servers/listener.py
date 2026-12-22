@@ -3,9 +3,6 @@
 import subprocess
 from dataclasses import dataclass
 
-# Full paths, so that no folder on the PATH can put another program first.
-_LSOF = "/usr/sbin/lsof"
-_PS = "/bin/ps"
 _HERE = ("127.", "[::1]", "localhost")
 
 
@@ -29,25 +26,42 @@ def listener_on(port: int, seconds: float) -> Listener | None:
     see does, or when the lookups take longer than `seconds` together.
     """
     each = seconds / 3
-    listening = _run([_LSOF, "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fpn"], each)
+    listening = _lsof([f"-iTCP:{port}", "-sTCP:LISTEN", "-Fpn"], each)
     process = _answering(listening or "", port)
     if process is None:
         return None
-    # The path alone, as a program's folder may have a space in its name.
-    program = (_run([_PS, "-o", "comm=", "-p", process], each) or "").strip()
+    program = (_program(process, each) or "").strip()
     if not program:
         return None
-    talking = _run(
-        [_LSOF, "-nP", "-a", "-p", process, "-iTCP", "-sTCP:ESTABLISHED", "-Fn"], each
-    )
+    talking = _lsof(["-a", "-p", process, "-iTCP", "-sTCP:ESTABLISHED", "-Fn"], each)
     return Listener(program, talking is None or _calls_out(talking, port))
 
 
-def _run(command: list[str], seconds: float) -> str | None:
-    # None is a command that took too long.
+def _lsof(words: list[str], seconds: float) -> str | None:
+    # None is a command that took too long. A full path, so that no folder
+    # on the PATH can put another program first.
     try:
         done = subprocess.run(
-            command, capture_output=True, text=True, timeout=seconds, check=False
+            ["/usr/sbin/lsof", "-nP", *words],
+            capture_output=True,
+            text=True,
+            timeout=seconds,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return None
+    return done.stdout
+
+
+def _program(process: str, seconds: float) -> str | None:
+    # The path alone, as a program's folder may have a space in its name.
+    try:
+        done = subprocess.run(
+            ["/bin/ps", "-o", "comm=", "-p", process],
+            capture_output=True,
+            text=True,
+            timeout=seconds,
+            check=False,
         )
     except subprocess.TimeoutExpired:
         return None

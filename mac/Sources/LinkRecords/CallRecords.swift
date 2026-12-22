@@ -4940,6 +4940,88 @@ public struct ModelAssignReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The models that other apps on this Mac offer now. The apps are asked at each read. Nothing is
+/// loaded or started, and nothing leaves this Mac.
+public struct ModelOnAppsParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// The models that other apps on this Mac offer now. The apps are asked at each read. Nothing is
+/// loaded or started, and nothing leaves this Mac.
+public struct ModelOnAppsReturns: Codable, Sendable, Equatable {
+    /// The apps found, in a fixed order.
+    public let apps: [AppOnThisMac]
+
+    /// The mark of the `models` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(apps: [AppOnThisMac], rev: Rev, atPos: Pos) {
+        self.apps = apps
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case apps
+        case rev
+        case atPos = "at_pos"
+    }
+}
+
+/// Set the main model or the backup to a model of an app on this Mac. The model is written into the
+/// settings first, if they do not name it. It is a change to the config in use.
+public struct ModelAssignFromAppParams: Codable, Sendable, Equatable {
+    /// The use to set.
+    public let use: ModelUse
+
+    /// The app.
+    public let app: ModelApp
+
+    /// What the app calls the model.
+    public let name: String
+
+    /// The `models` mark the owner saw.
+    public let rev: Rev
+
+    /// Makes the record from its fields.
+    public init(use: ModelUse, app: ModelApp, name: String, rev: Rev) {
+        self.use = use
+        self.app = app
+        self.name = name
+        self.rev = rev
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case use
+        case app
+        case name
+        case rev
+    }
+}
+
+/// Set the main model or the backup to a model of an app on this Mac. The model is written into the
+/// settings first, if they do not name it. It is a change to the config in use.
+public struct ModelAssignFromAppReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// Compare another model on this Mac with the one in use. It takes a long while and uses the Mac's
 /// memory.
 public struct ModelCompareParams: Codable, Sendable, Equatable {
