@@ -60,11 +60,12 @@ private struct LiveTextView: View {
 
     var body: some View {
         if !live.text.text.isEmpty {
-            // Plain until the reply is saved, which then takes its place
-            // drawn with its headings, lists and code.
+            // In its forms from its first words, as the saved reply that
+            // takes its place is drawn, so the page does not jump when a table
+            // or a heading would turn up only at the end.
             MarkedTextView(
-                live.text, role: TextRole.chatReply.on(ground),
-                outsideLabel: ShellWords.fromOutside)
+                reply: live.text, blocks: formattedReply(live.text),
+                roles: ReplyRoles.chatReply.on(ground), outsideLabel: ShellWords.fromOutside)
         }
     }
 }

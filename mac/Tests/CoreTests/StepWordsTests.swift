@@ -4,19 +4,15 @@
 
 import LinkRecords
 import Testing
+import Words
 
 @testable import Core
 
 /// The labels as a run's steps count them, one step for each time a label is
 /// given.
 private func counts(_ labels: String...) -> [StepCount] {
-    labels.reduce(into: []) { counts, label in
-        if let at = counts.firstIndex(where: { $0.label == label }) {
-            counts[at].count += 1
-        } else {
-            counts.append(StepCount(label: label, count: 1))
-        }
-    }
+    Set(labels).sorted { labels.firstIndex(of: $0)! < labels.firstIndex(of: $1)! }
+        .map { label in StepCount(label: label, count: labels.filter { $0 == label }.count) }
 }
 
 @Test func aDoneStepIsNamedByItsLabelAndItsCount() {
@@ -74,7 +70,6 @@ private func counts(_ labels: String...) -> [StepCount] {
 }
 
 @Test func aRunsChangesAreTheLedgersCountInTheWordsOfTheirLabel() {
-    #expect(StepWords.changed(9, kinds: counts("edited_file")).map(\.words) == ["9 files edited"])
     #expect(StepWords.changed(1, kinds: counts("wrote_file")).map(\.words) == ["1 file written"])
     #expect(StepWords.changed(3, kinds: counts("ran_command")).map(\.words) == ["Ran 3 commands"])
     #expect(
@@ -85,6 +80,19 @@ private func counts(_ labels: String...) -> [StepCount] {
     #expect(StepWords.changed(3, kinds: counts("ran_command")).map(\.kind) == [.run])
 }
 
+@Test func aFileEditedTwiceIsOneFile() {
+    func said(_ changes: Int, steps: Int, files: Int?) -> [AppWords] {
+        let edits = StepCount(label: "edited_file", count: steps, things: files)
+        return StepWords.changed(changes, kinds: [edits]).map(\.words)
+    }
+    #expect(said(2, steps: 2, files: 1) == ["1 file edited"])
+    #expect(said(2, steps: 2, files: 2) == ["2 files edited"])
+    #expect(said(1, steps: 1, files: nil) == ["1 file edited"])
+    // One step does not say its file, or is not held here.
+    #expect(said(2, steps: 2, files: nil) == ["Made 2 edits"])
+    #expect(said(3, steps: 2, files: 2) == ["Made 3 edits"])
+}
+
 @Test func changesOfSeveralKindsAreNamedWhenTheyAddUpToTheLedgersCount() {
     #expect(
         StepWords.changed(2, kinds: counts("added_event", "saved_email_draft")).map(\.words)
@@ -92,7 +100,7 @@ private func counts(_ labels: String...) -> [StepCount] {
     #expect(
         StepWords.changed(3, kinds: counts("added_event", "edited_file", "edited_file")).map(
             \.words)
-            == ["1 event added", "2 files edited"])
+            == ["1 event added", "Made 2 edits"])
     #expect(
         StepWords.changed(2, kinds: counts("added_event", "saved_email_draft")).map(\.kind)
             == [.calendar, .mail])

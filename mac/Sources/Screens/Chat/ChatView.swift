@@ -23,10 +23,13 @@ struct ChatView: View {
     @State private var asks = QuestionAsks()
     /// The rows the service sent that are on screen now.
     @State private var sentOnScreen: SentRowsOnScreen
-    /// The row of the waiting question whose answers the page keeps in
-    /// view, until the owner scrolls: its card can grow after it first
-    /// shows, as its parts are drawn.
-    @State private var keptInView: String?
+    /// How many questions came while the page was open. At each one the page
+    /// goes to its end, where the question's answers are.
+    @State private var questionsCame = 0
+
+    /// How many times the owner went from a stretch to the newest items. The
+    /// page is kept, with its place in the talk, so it is told to go there.
+    @State private var leftStretch = 0
 
     let panel: ChatPanelPlace?
     /// The item a search found, when the page is the stretch read around it.
@@ -91,6 +94,7 @@ struct ChatView: View {
             .holdingModels(in: context.source.loader)
             .task { await chat.timeline.open() }
             .onChange(of: chat.model.adding.isGiven) { Task { await chat.model.added() } }
+            .onChange(of: around) { if around == nil { leftStretch += 1 } }
             // Nothing is confirmed, or sent again, on a page the owner left.
             .onDisappear {
                 chat.close()
@@ -122,7 +126,7 @@ struct ChatView: View {
 
     private func shown(_ state: ChatState) -> some View {
         ScrollViewReader { proxy in
-            page(state, proxy: proxy)
+            page(state, scroll: proxy)
                 // A stretch shows the word the search found: the found
                 // row from its top, then, once a long reply is in its forms,
                 // the part of it that holds the word.
@@ -147,8 +151,7 @@ struct ChatView: View {
                 // above them.
                 .onChange(of: state.openQuestion, initial: true) { _, question in
                     guard state.stretch == nil else { return }
-                    keptInView = question
-                    if let question { proxy.scrollTo(question, anchor: .bottom) }
+                    if question != nil { questionsCame += 1 }
                 }
                 // An older page goes in above the rows the owner was
                 // reading, so the page stays on them rather than jumping to
@@ -161,19 +164,14 @@ struct ChatView: View {
         }
     }
 
-    /// Brings the foot of the waiting question's card back to the foot of
-    /// the chat each time the talk grows, as the card does while its parts
-    /// are drawn; once the owner scrolls, the page stays where they put it.
-    private func answersKept(_ proxy: ScrollViewProxy) -> TalkWatch {
-        TalkWatch(
-            grew: {
-                if let keptInView { proxy.scrollTo(keptInView, anchor: .bottom) }
-            },
-            scrolledByOwner: { keptInView = nil })
-    }
-
-    private func page(_ state: ChatState, proxy: ScrollViewProxy) -> some View {
-        ChatPage(watch: answersKept(proxy)) {
+    private func page(_ state: ChatState, scroll: ScrollViewProxy) -> some View {
+        // The page shows a stretch at the item found, so it does not give
+        // way to the talk's end.
+        ChatPage(
+            scroll: scroll,
+            toEnd: (chat.sends?.sends.count ?? 0) + leftStretch + questionsCame,
+            follows: state.stretch == nil
+        ) {
             HStack(spacing: Space.related) {
                 if state.isPrivate {
                     IconView(.lock, size: .size13)

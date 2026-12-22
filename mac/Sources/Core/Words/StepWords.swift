@@ -47,12 +47,16 @@ public struct StepCount: Sendable, Equatable {
     /// The label.
     public let label: String
     /// Its steps.
-    public var count: Int
+    public let count: Int
+    /// How many different things they were done to, or nil when a step does
+    /// not name what it was done to.
+    public let things: Int?
 
     /// The count of a label's steps.
-    public init(label: String, count: Int) {
+    public init(label: String, count: Int, things: Int? = nil) {
         self.label = label
         self.count = count
+        self.things = things
     }
 }
 
@@ -132,8 +136,8 @@ public enum StepWords {
         return "\(countWords(size)) found"
     }
 
-    /// What a run's changes come to: "9 files edited", "1 event added, 1
-    /// draft saved" or "14 changes".
+    /// What a run's changes come to: "9 files edited", "Made 9 edits", "1
+    /// event added, 1 draft saved" or "14 changes".
     ///
     /// The action ledger's count is the one that is right, and the steps
     /// only say what kind each change was. So the kinds are named only when
@@ -152,7 +156,13 @@ public enum StepWords {
             guard let phrase = stepPhrases[kind.label], let word = phrase.changedWord else {
                 return nil
             }
-            return (phrase.kind, counted(count, phrase.thing) + " " + word)
+            // The ledger counts acts, and one file may be edited twice.
+            let things = count == 1 ? 1 : kind.count == count ? kind.things : nil
+            if let things { return (phrase.kind, counted(things, phrase.thing) + " " + word) }
+            guard phrase.thing != phrase.manyCalls else {
+                return (phrase.kind, counted(count, phrase.thing) + " " + word)
+            }
+            return (phrase.kind, phrase.manyVerb + " " + counted(count, phrase.manyCalls))
         }
         guard !named.isEmpty, named.count == kinds.count, counts.reduce(0, +) == changes else {
             return [(.edit, counted(changes, ("change", "changes")))]

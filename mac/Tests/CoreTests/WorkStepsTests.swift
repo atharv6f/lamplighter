@@ -97,7 +97,17 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
         #expect(work?.groups[0].line.atWork == (state == .running))
     }
     // What it asked for follows the same words.
-    #expect(lines(row([step("a", "ran_command", .failed, asked: "ls")])) == ["Running ls (failed)"])
+    #expect(lines(row([step("a", "ran_command", .failed, asked: "ls")])) == ["Ran ls (failed)"])
+}
+
+@Test func aCommandThatFailedIsSaidAsRunSinceItRan() {
+    #expect(
+        lines(row([step("a", "ran_command", .failed, target: "ls notes")]))
+            == ["Ran ls notes (failed)"])
+    #expect(lines(row([step("a", "ran_tests", .failed)])) == ["Ran the tests (failed)"])
+    // One that was blocked never ran.
+    #expect(
+        lines(row([step("a", "ran_command", .refused, asked: "ls")])) == ["Running ls (blocked)"])
 }
 
 @Test func stepsOfOneKindInARowShareALineAndOpenToEach() {
@@ -127,7 +137,7 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
         (.setAside, .refused, "Running ls (set aside for your message)"),
         (.runEnded, .skipped, "Running ls (not answered)"),
         // A yes does not hide that the step then failed.
-        (.yes, .failed, "Running ls (failed)"),
+        (.yes, .failed, "Ran ls (failed)"),
     ]
     for (ending, state, line) in endings {
         let work = row(

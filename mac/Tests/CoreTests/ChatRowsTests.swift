@@ -87,9 +87,11 @@ func sessionJSON(state: String = "idle", run: String? = "r1", isPrivate: Bool = 
 
 /// A store holding the chat `s1`, its timeline of these items, and these
 /// runs.
-@MainActor func chatStore(session: String, items: [String], runs: [String]) throws -> Store {
+@MainActor func chatStore(
+    session: String, items: [String], runs: [String], status: Status = MadeUp.status()
+) throws -> Store {
     let store = Store()
-    store.applySnapshot(MadeUp.snapshot(head: 100))
+    store.applySnapshot(MadeUp.snapshot(head: 100, status: status))
     store.applyRead(SessionGetReturns(session: try chatRecord(session), atPos: 100))
     _ = store.openTimeline(of: SessionId(rawValue: "s1"))
     store.applyNewestPage(
@@ -135,8 +137,48 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     // is said by the count of changes and by nothing else.
     #expect(line.result == nil)
     // The count is the ledger's, the run's own, and never the steps held.
-    #expect(line.changed.map(\.words) == ["9 files edited"])
+    #expect(line.changed.map(\.words) == ["Made 9 edits"])
     #expect(line.canUndo)
+}
+
+@MainActor
+@Test(arguments: [
+    (["made-up.txt", "made-up.txt"], "1 file edited"), (["a.txt", "b.txt"], "2 files edited"),
+    (["a.txt", nil], "Made 2 edits"),
+])
+func aRunsLineCountsTheFilesItEditedAndNotTheEdits(files: [String?], said: String) throws {
+    let edits = files.enumerated().map { index, file in
+        stepJSON(
+            "t\(index)", step: index + 1, label: "edited_file", target: file,
+            actionClass: "reversible_write")
+    }
+    let store = try chatStore(
+        session: sessionJSON(), items: edits + [replyJSON("y1")],
+        runs: [
+            runJSON(
+                fields: endedDone.replacingOccurrences(of: #""changes": 9"#, with: #""changes": 2"#)
+            )
+        ])
+    #expect(try #require(runLineOf(shownRows(store))).changed.map(\.words.text) == [said])
+}
+
+@MainActor @Test func theFirstOutsideTextOfAChatPartsNoRunsSteps() throws {
+    let read = #"""
+        {"kind": "marker", "id": "k1", "run": "r1", "at": "2026-12-09T22:15:11Z",
+         "marker": "read_outside", "line": \#(madeUpWords("This session read outside text."))}
+        """#
+    let store = try chatStore(
+        session: sessionJSON(),
+        items: [
+            messageJSON("m1", "Which made-up ferry is first?"),
+            stepJSON("t1", step: 1, label: "searched_web"), read,
+            stepJSON("t2", step: 2, label: "read_web_page"), replyJSON("y1"),
+        ],
+        runs: [runJSON(fields: endedDone)])
+    let rows = shownRows(store)
+    #expect(rows.map(\.id) == ["message:m1", "work:t1", "reply:y1", "run:r1"])
+    guard case .work(let work) = rows[1] else { return }
+    #expect(work.summary.completed == "Completed 2 steps")
 }
 
 @MainActor @Test func aRunThatDidSeveralKindsOfThingNamesEachItDid() throws {
@@ -172,9 +214,11 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
         items: [
             messageJSON("m1", "Write two made-up notes"),
             stepJSON(
-                "t1", step: 1, label: "wrote_file", state: "undone",
+                "t1", step: 1, label: "wrote_file", state: "undone", target: "one.txt",
                 actionClass: "reversible_write"),
-            stepJSON("t2", step: 1, label: "wrote_file", actionClass: "reversible_write"),
+            stepJSON(
+                "t2", step: 1, label: "wrote_file", target: "two.txt",
+                actionClass: "reversible_write"),
             replyJSON("y1"),
         ],
         runs: [runJSON(fields: undone)])
@@ -287,7 +331,8 @@ func ties(_ rows: [ChatRow]) -> [RowTie] {
     #expect(rows.map(\.id) == ["message:m1", "reply:y1", "notice:ended:r1", "run:r1"])
     guard case .notice(let notice) = rows[2] else { return }
     #expect(notice.ending == .stopped(RunId(rawValue: "r1"), undo: 14))
-    #expect(runLineOf(rows)?.result?.words == "Stopped")
+    // The notice says it stopped, so the line under it does not say it again.
+    #expect(runLineOf(rows)?.result == nil)
     // Its choices offer the undo, so the run's line does not offer it again.
     #expect(runLineOf(rows)?.canUndo == false)
     let left = shownRows(store, leftAlone: [RunId(rawValue: "r1")])
@@ -299,6 +344,18 @@ func ties(_ rows: [ChatRow]) -> [RowTie] {
         session: sessionJSON(state: "working"), items: items, runs: [stopped])
     guard case .notice(let workingNotice) = shownRows(working)[2] else { return }
     #expect(workingNotice.ending == nil)
+}
+
+@MainActor @Test func aStoppedRunWithNoNoticeSaysSoOnItsLine() throws {
+    let stopped = runJSON(
+        fields: #"""
+            "state": "ended", "reason": "cancelled", "differs": false, "changes": 0,
+            "can_undo": false
+            """#)
+    let store = try chatStore(
+        session: sessionJSON(),
+        items: [messageJSON("m1", "Star the made-up mails"), replyJSON("y1")], runs: [stopped])
+    #expect(runLineOf(shownRows(store))?.result?.words == "Stopped")
 }
 
 @MainActor @Test func aRunAtTheDaysCapOffersTheCapsControlsOnItsNotice() throws {

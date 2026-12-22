@@ -67,9 +67,9 @@ import Testing
     #expect(abs(room.above - room.below) <= 1.5, "\(room)")
 }
 
-/// Where the baseline of a view's words stands, in points from its top: the
-/// foot of the lowest row an "H" draws in.
-@MainActor private func baseline(of view: some View) throws -> CGFloat {
+/// How far down the lowest row a view draws in stands, in points from its
+/// top. For an "H" it is the baseline.
+@MainActor private func lowestInk(of view: some View) throws -> CGFloat {
     let host = NSHostingView(rootView: view.foregroundStyle(.black).fixedSize())
     host.appearance = NSAppearance(named: .aqua)
     host.frame = CGRect(origin: .zero, size: host.fittingSize)
@@ -99,7 +99,7 @@ import Testing
     (TextStyle.reading, TextStyle.reading), (.code.inMono, .code), (.body.inMono, .body.inMono),
 ])
 func swiftUIsWordsAreMovedLevelWithTheOthers(_ own: TextStyle, _ beside: TextStyle) throws {
-    let drawn = try baseline(
+    let drawn = try lowestInk(
         of: Text(verbatim: "H").textStyle(own).level(own, with: beside))
     #expect(abs(drawn - beside.middleBaseline) <= 1, "drawn at \(drawn)")
     for lines in ["H", "H\nH"] {
@@ -112,8 +112,25 @@ func swiftUIsWordsAreMovedLevelWithTheOthers(_ own: TextStyle, _ beside: TextSty
 /// draws it, so it needs no move.
 @MainActor @Test(arguments: [TextStyle.title, .heading, .body, .small])
 func swiftUIsOtherWordsStandInTheMiddle(_ style: TextStyle) throws {
-    let drawn = try baseline(of: Text(verbatim: "H").textStyle(style))
+    let drawn = try lowestInk(of: Text(verbatim: "H").textStyle(style))
     #expect(abs(drawn - style.middleBaseline) <= 1, "drawn at \(drawn)")
+}
+
+/// A title's tails are drawn whole: a "g" reaches as far under the baseline as
+/// it does with room to spare, on one line and on the last of two.
+@MainActor @Test(arguments: [TextStyle.greeting, .pageTitle, .brand])
+func theTailsOfATitleAreNotCut(_ style: TextStyle) throws {
+    _ = Typefaces.load()
+    let font = style.appKitFont()
+    let roomy = { (letters: String) in
+        try lowestInk(of: Text(verbatim: letters).font(Font(font)).padding(20))
+    }
+    let tail = try roomy("g") - roomy("H")
+    for (letters, foot) in [("g", "H"), ("H\ng", "H\nH")] {
+        let drawn = try lowestInk(of: Text(verbatim: letters).textStyle(style))
+        let baseline = try lowestInk(of: Text(verbatim: foot).textStyle(style))
+        #expect(abs(drawn - baseline - tail) <= 0.5, "\(drawn - baseline) of \(tail)")
+    }
 }
 
 @MainActor private func height(of view: some View) -> CGFloat {
