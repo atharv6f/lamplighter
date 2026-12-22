@@ -353,7 +353,7 @@ def _no_line(line: str) -> None:
 def _changing(world: World, made: WorldTools, arrival: Arrival) -> ToolProvider:
     if world.folder is None:
         return made
-    return world.folder.tools(world.stores.blobs, arrival.now)
+    return world.folder.tools(world.stores.blobs, arrival.now, world.clock.holding)
 
 
 def run_process(

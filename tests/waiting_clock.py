@@ -3,8 +3,9 @@
 import asyncio
 import heapq
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -37,9 +38,23 @@ class WaitingClock:
     def __init__(self) -> None:
         self.seconds = 0.0
         self.wall_step = timedelta()
+        self.held = 0
         self._sleepers: list[tuple[float, int, asyncio.Future[None]]] = []
         self._wall_sleepers: list[tuple[datetime, int, asyncio.Future[None]]] = []
         self._made = 0
+
+    @contextmanager
+    def holding(self) -> Generator[None]:
+        """Mark real work under way that time must not jump past while it runs.
+
+        This clock moves only when the test moves it, so only a clock that
+        moves itself reads the mark.
+        """
+        self.held += 1
+        try:
+            yield
+        finally:
+            self.held -= 1
 
     def monotonic(self) -> float:
         return self.seconds
@@ -166,7 +181,9 @@ class JumpingPastThreadsClock(JumpingClock):
     Work in a thread, such as the walk of the folder before a command,
     takes real time but little of it, so on a real machine no time limit
     passes during it. Only a thread that ends is waited for: each one the
-    built-in tools start reads or writes one folder and ends.
+    built-in tools start reads or writes one folder and ends. Nor does it
+    jump while `holding` marks other such work, as the reaping of a
+    command that was killed.
     """
 
     def __init__(self) -> None:
@@ -185,8 +202,8 @@ class JumpingPastThreadsClock(JumpingClock):
         threads = self._count_threads()
         while True:
             await settle()
-            if threads.busy:
-                # A real wait, so the thread gets the time it needs.
+            if threads.busy or self.held:
+                # A real wait, so the work gets the time it needs.
                 await asyncio.sleep(0.001)
                 continue
             wake_at = self._earliest()
