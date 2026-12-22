@@ -1881,8 +1881,8 @@ class MessageItem:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MessageImage:
-    """An image of a message, as the model is shown it: shrunk only when it was too
-    large, and with nothing in the file but the picture."""
+    """An image of a message or of a tool's result, as the model is shown it: shrunk
+    only when it was too large, and with nothing in the file but the picture."""
 
     # The image's file. `record.blob` reads it.
     blob: BlobRef
@@ -5114,6 +5114,9 @@ class RunStepReturns:
 
     # Whether the tool reported a failure.
     result_failed: bool
+
+    # The images it gave, in order. Left out when it gave none.
+    images: tuple[MessageImage, ...] | None = None
 
     # What the model wrote beside this call, in its own words. Not checked. The app
     # shows it closed and labelled.

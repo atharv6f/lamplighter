@@ -1285,6 +1285,9 @@ public struct RunStepReturns: Codable, Sendable, Equatable {
     /// Whether the tool reported a failure.
     public let resultFailed: Bool
 
+    /// The images it gave, in order. Left out when it gave none.
+    public let images: [MessageImage]?
+
     /// What the model wrote beside this call, in its own words. Not checked. The app shows it
     /// closed and labelled.
     public let modelWords: MarkedText?
@@ -1302,11 +1305,12 @@ public struct RunStepReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(step: StepItem, arguments: [Argument], result: MarkedText? = nil, resultFailed: Bool, modelWords: MarkedText? = nil, wordsAreSummary: Bool, question: QuestionId? = nil, effect: EffectId? = nil, atPos: Pos) {
+    public init(step: StepItem, arguments: [Argument], result: MarkedText? = nil, resultFailed: Bool, images: [MessageImage]? = nil, modelWords: MarkedText? = nil, wordsAreSummary: Bool, question: QuestionId? = nil, effect: EffectId? = nil, atPos: Pos) {
         self.step = step
         self.arguments = arguments
         self.result = result
         self.resultFailed = resultFailed
+        self.images = images
         self.modelWords = modelWords
         self.wordsAreSummary = wordsAreSummary
         self.question = question
@@ -1319,6 +1323,7 @@ public struct RunStepReturns: Codable, Sendable, Equatable {
         case arguments
         case result
         case resultFailed = "result_failed"
+        case images
         case modelWords = "model_words"
         case wordsAreSummary = "words_are_summary"
         case question

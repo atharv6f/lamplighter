@@ -7031,6 +7031,17 @@
   ],
   "at_pos": 7,
   "effect": 7,
+  "images": [
+   {
+    "blob": {
+     "bytes": 7,
+     "id": "made-up text"
+    },
+    "height": 7,
+    "media_type": "made-up text",
+    "width": 7
+   }
+  ],
   "model_words": {
    "cut": true,
    "source": "outside",

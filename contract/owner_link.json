@@ -2161,7 +2161,7 @@
    ]
   },
   "MessageImage": {
-   "doc": "An image of a message, as the model is shown it: shrunk only when it was too large, and with nothing in the file but the picture.",
+   "doc": "An image of a message or of a tool's result, as the model is shown it: shrunk only when it was too large, and with nothing in the file but the picture.",
    "fields": [
     [
      "blob",
@@ -6884,6 +6884,11 @@
      "result_failed",
      "bool",
      "Whether the tool reported a failure."
+    ],
+    [
+     "images",
+     "[MessageImage]?",
+     "The images it gave, in order. Left out when it gave none."
     ],
     [
      "model_words",
