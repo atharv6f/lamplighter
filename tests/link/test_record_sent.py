@@ -13,8 +13,6 @@ from lamplighter.app.link import LinkContext, OwnParts
 from lamplighter.app.link.record_sent import (
     BAD_STEP,
     NO_RUN,
-    NOT_KEPT,
-    NOT_THE_SAME,
     PARTS_BYTES,
     record_sent,
 )
@@ -23,6 +21,7 @@ from lamplighter.core import TurnEnd, harness_texts, run_turn
 from lamplighter.core.context_build import STUB_OVER_CHARS
 from lamplighter.core.job_runs import Repair, job_inbound, repair_inbound, settle
 from lamplighter.core.prompt_front import front_texts
+from lamplighter.core.rebuilt_request import NOT_KEPT, NOT_THE_SAME
 from lamplighter.core.token_estimate import front_bytes
 from lamplighter.ports import (
     Event,
@@ -168,7 +167,7 @@ def test_what_was_cut_before_a_step_is_one_line_a_cut() -> None:
     assert all(line.source == "harness" for line in found.removed)
 
 
-def _two_steps(
+def two_steps(
     *messages: Inbound, usage: Usage | None = None, spec_texts: tuple[str, ...] = ()
 ) -> tuple[Loop, ModelByRequest]:
     # One call of a made-up tool, then an answer.
@@ -194,7 +193,7 @@ def test_each_part_is_marked_with_who_wrote_it() -> None:
     forwarded = dataclasses.replace(
         inbound("n2", "Made-up forwarded words."), outside=True
     )
-    loop, model = _two_steps(
+    loop, model = two_steps(
         inbound("n1", "What time is it?"), forwarded, spec_texts=texts
     )
     found = _found(_context(loop), _run_of(loop), 2)
@@ -217,7 +216,7 @@ def test_a_part_is_shown_as_cached_when_the_cache_read_reaches_its_end() -> None
     # the system text, and not the message after it.
     system = "You are a made-up helper." * 10
     usage = Usage(input_uncached=10, cache_read=1, cache_write=0, output=5)
-    loop, model = _two_steps(inbound("n1", "Hi."), usage=usage, spec_texts=(system,))
+    loop, model = two_steps(inbound("n1", "Hi."), usage=usage, spec_texts=(system,))
     first = next(e for e in _events(loop) if e.type == "model_request")
     size, estimate = first.payload["size_bytes"], first.payload["estimate"]
     assert isinstance(size, int) and isinstance(estimate, int)
@@ -227,20 +226,20 @@ def test_a_part_is_shown_as_cached_when_the_cache_read_reaches_its_end() -> None
     front = front_bytes(request.tools, request.system)
     tokens = -(-front * estimate // size)
     usage = Usage(input_uncached=10, cache_read=tokens, cache_write=0, output=5)
-    loop, model = _two_steps(inbound("n1", "Hi."), usage=usage, spec_texts=(system,))
+    loop, model = two_steps(inbound("n1", "Hi."), usage=usage, spec_texts=(system,))
     found = _found(_context(loop), _run_of(loop), 1)
     cached = [(part.role, part.cached) for part in found.parts]
     assert cached[0] == ("system", True)
     assert all(not flag for _, flag in cached[1:]), cached
     # A reply with no cache read marks nothing.
-    loop, model = _two_steps(inbound("n1", "Hi."))
+    loop, model = two_steps(inbound("n1", "Hi."))
     found = _found(_context(loop), _run_of(loop), 2)
     assert not any(part.cached for part in found.parts)
 
 
 def test_a_long_part_is_cut_and_the_answer_stays_inside_its_room() -> None:
     long = "x" * (TEXT_CHARS + 10)
-    loop, _ = _two_steps(inbound("n1", long))
+    loop, _ = two_steps(inbound("n1", long))
     found = _found(_context(loop), _run_of(loop), 1)
     message = found.parts[-1]
     assert message.text.cut and message.text.text == long[:TEXT_CHARS]
@@ -249,7 +248,7 @@ def test_a_long_part_is_cut_and_the_answer_stays_inside_its_room() -> None:
     # messages of them fill the answer's room, and the later ones are cut
     # to what room is left.
     many = [inbound(f"n{n}", f"{n}" + "\t" * (TEXT_CHARS - 1)) for n in range(1, 9)]
-    loop, _ = _two_steps(*many)
+    loop, _ = two_steps(*many)
     found = _found(_context(loop), _run_of(loop), 1)
     size = sum(len(saved_json(to_plain(part))) for part in found.parts)
     assert size <= PARTS_BYTES
@@ -259,7 +258,7 @@ def test_a_long_part_is_cut_and_the_answer_stays_inside_its_room() -> None:
 
 
 def test_a_step_out_of_range_or_an_unknown_run_is_refused() -> None:
-    loop, _ = _two_steps(inbound("n1", "Hi."))
+    loop, _ = two_steps(inbound("n1", "Hi."))
     context, run_id = _context(loop), _run_of(loop)
     assert _refused(context, run_id, 0).reason == "bad_request"
     assert _refused(context, run_id, 0).message.text == BAD_STEP
@@ -309,7 +308,7 @@ def _copied_each(
 
 
 def test_a_step_saved_before_requests_kept_their_front_says_so() -> None:
-    loop, _ = _two_steps(inbound("n1", "Hi."))
+    loop, _ = two_steps(inbound("n1", "Hi."))
     log = _copied(loop, {"blobs": []})
     refused = _refused(_context(loop, log), _run_of(loop), 1)
     assert (refused.reason, refused.message.text) == ("no_such", NOT_KEPT)
@@ -321,7 +320,7 @@ def test_a_step_saved_before_requests_kept_their_front_says_so() -> None:
 def test_a_step_whose_text_a_later_request_listed_is_built_again() -> None:
     # The first request's save of its text failed, and the second, under
     # the same hash, saved and listed it.
-    loop, _ = _two_steps(inbound("n1", "Hi."))
+    loop, _ = two_steps(inbound("n1", "Hi."))
     first = next(e for e in _events(loop) if e.type == "model_request")
     log = _copied_each(loop, [{"blobs": []}, {"blobs": first.payload["blobs"]}])
     found = _sent(_context(loop, log), _run_of(loop), 1)
@@ -329,14 +328,14 @@ def test_a_step_whose_text_a_later_request_listed_is_built_again() -> None:
 
 
 def test_a_step_built_again_to_another_size_is_not_given_as_sent() -> None:
-    loop, _ = _two_steps(inbound("n1", "Hi."))
+    loop, _ = two_steps(inbound("n1", "Hi."))
     log = _copied(loop, {"size_bytes": 7})
     refused = _refused(_context(loop, log), _run_of(loop), 1)
     assert (refused.reason, refused.message.text) == ("no_such", NOT_THE_SAME)
 
 
 def test_a_missing_front_blob_is_refused_and_the_service_goes_on() -> None:
-    loop, _ = _two_steps(inbound("n1", "Hi."))
+    loop, _ = two_steps(inbound("n1", "Hi."))
     context = _context(loop, blobs=InMemoryBlobStore(1_000_000))
     refused = _refused(context, _run_of(loop), 1)
     assert refused.reason == "no_such"
@@ -377,7 +376,7 @@ class _EarlyHead(InMemoryEventLog):
 
 
 def test_a_run_begun_after_the_place_read_at_is_not_known_yet() -> None:
-    loop, _ = _two_steps(inbound("n1", "Hi."))
+    loop, _ = two_steps(inbound("n1", "Hi."))
     log = _copied(loop, {}, _EarlyHead({}, 10_000_000))
     refused = _refused(_context(loop, log), _run_of(loop), 1)
     assert (refused.reason, refused.message.text) == ("no_such", NO_RUN)

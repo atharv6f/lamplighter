@@ -73,6 +73,7 @@ async def save_made(log: EventLog, *events: Event) -> None:
             payload=event.payload,
             at=event.at,
             run_id=event.run_id,
+            step=event.step,
             event_id=own_id,
             duration_ms=event.duration_ms,
         )

@@ -53,6 +53,10 @@ class SinkAtAddress:
         """Hand the store at the address in force a batch of spans."""
         return await self._built.now().export(spans)
 
+    async def forget(self, session_id: str) -> Failure | None:
+        """Have the store at the address in force delete a session's spans."""
+        return await self._built.now().forget(session_id)
+
 
 class HealthAtAddress:
     """The trace viewer's health, asked at the address in force. A HealthCheck."""

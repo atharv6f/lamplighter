@@ -95,6 +95,21 @@ To leave safe mode, read the log, fix the cause, and run `lamplighter service re
 
 `~/Library/Logs/Lamplighter/service.log`, kept to 5 MB with three old files. Every line is scrubbed of the API key, the bot's token and the ping URL. A line names a session, an occurrence or a kind of failure, never a message's text or a Telegram id. What Python itself writes when it crashes goes to `service.out.log` beside it.
 
+## Traces
+
+Every run is sent to Phoenix, the trace viewer, on this Mac as soon as its steps end, with nothing to switch on. `uv run lamplighter traces export` sends whatever is not there yet. Open the viewer from the app's Developer page, or at `traces.phoenix_url`.
+
+A run is one trace, named by what started it, such as `chat message` or `job`. Under it is each step with the model it asked and the tools it ran. A model call shows the exact messages it was sent, the tools it could use, and its reply. A tool call shows its input and its result. The Metadata card gives the cost, the tokens, and the share of tokens read from the cache, as `lamplighter report` counts them. Phoenix's own "Total Cost" is worked out from a price list of its own, and is $0 for a model that is not on it.
+
+A trace holds what you and the agent said, so:
+
+- It is sent only to `127.0.0.1`. With any other address set, nothing is sent.
+- It is scrubbed of the same secrets as the log before it is sent.
+- Deleting a chat deletes its traces the next time Phoenix answers. The export you made of the chat stays.
+- The viewer refuses a request made to any name but `127.0.0.1` or `localhost`, and its page may load nothing from other hosts.
+
+Text the store no longer holds cannot be shown. The span then says so in its place.
+
 ## Stopping it
 
 `lamplighter service stop service` stops the service politely: it stops taking messages, cancels the run in flight, and gives the sender 5 seconds. Everything it saved is safe after a kill too, so the next start carries on from where it was.

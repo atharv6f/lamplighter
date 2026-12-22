@@ -9414,12 +9414,22 @@
   "record.trace": {
    "kind": "read",
    "needs": "developer",
-   "doc": "The address of one run's trace in the trace viewer on this Mac. The app opens it; it draws no trace itself.",
+   "doc": "The address of one run's trace, or of one call in it, in the trace viewer on this Mac. The app opens it; it draws no trace itself.",
    "params": [
     [
      "run",
      "RunId",
      "Which."
+    ],
+    [
+     "step",
+     "int?",
+     "Which model call of the run, from 1, to open that call. Not with `item`."
+    ],
+    [
+     "item",
+     "ItemId?",
+     "The tool call's `StepItem`, to open that call. Not with `step`."
     ]
    ],
    "result": [
@@ -9431,7 +9441,7 @@
     [
      "why_not",
      "MarkedText?",
-     "Why there is none: traces are off, the viewer is down, or the run is not sent yet."
+     "Why there is none: traces are off, the viewer is down, or what was asked for is not sent yet or was deleted in the viewer."
     ]
    ]
   },

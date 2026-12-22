@@ -63,6 +63,7 @@ WRITES: tuple[Write, ...] = (
     Write("Executor", "run", "executor"),
     Write("Executor", "kill_all", "executor"),
     Write("TraceSink", "export", "trace"),
+    Write("TraceSink", "forget", "trace"),
     Write("TraceCursor", "move", "cursor"),
     Write("TraceCursor", "reset", "cursor", on_service_path=False),
     Write("JobLedger", "record_tick", "jobs"),

@@ -32,7 +32,7 @@ def events_of(tmp_path: Path, name: str) -> tuple[Event, ...]:
 
 
 # The first store was made before a run saved the id of its settings.
-NO_CONFIG = ["invoke_agent lamplighter lacks lamp.config_id"]
+NO_CONFIG = ["run lacks lamp.config_id"]
 
 
 @pytest.mark.parametrize(
@@ -65,4 +65,4 @@ def test_the_store_with_the_model_names_it_on_every_model_span(
     ]
 
     assert len(models) == 8
-    assert {span.name for span in models} == {"chat made-up-1"}
+    assert {span.name for span in models} == {"model made-up-1"}

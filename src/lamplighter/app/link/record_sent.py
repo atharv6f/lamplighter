@@ -12,7 +12,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from lamplighter.app.link.context import LinkContext
-from lamplighter.app.link.run_log import log_as_seen
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.core import harness_texts
 from lamplighter.core.context_build import HistoryRules
@@ -23,14 +22,15 @@ from lamplighter.core.event_types import (
     MODEL_RESPONSE,
 )
 from lamplighter.core.link import marked
+from lamplighter.core.log_as_seen import log_as_seen
+from lamplighter.core.rebuilt_request import NotRebuilt, rebuilt_request
 from lamplighter.core.reply import Reply
-from lamplighter.core.sent_request import SentRequest, read_shown_under, sent_request
+from lamplighter.core.sent_request import SentRequest
 from lamplighter.core.token_estimate import front_bytes, part_bytes
 from lamplighter.core.user_message import is_outside, shown_text
 from lamplighter.ports import (
     RUN_STARTED,
     USER_MESSAGE,
-    BlobHandle,
     Event,
     Failure,
     JsonObject,
@@ -39,9 +39,7 @@ from lamplighter.ports import (
     TextPart,
     ToolCallPart,
     ToolResultPart,
-    from_plain,
     from_stored,
-    is_hash,
     output_id,
     saved_json,
     to_plain,
@@ -56,16 +54,6 @@ PARTS_BYTES = FRAME_BYTES // 2
 NO_RUN = "No run has that id."
 BAD_STEP = "step: must be 1 or more."
 NO_STEP = "This run made {count} model calls."
-NOT_KEPT = (
-    "What this step was shown under was not kept: it was saved before"
-    " requests kept it, or keeping it failed. So it cannot be built again."
-)
-NOT_READ = "What this step was shown under could not be read: {why}"
-NOT_BUILT = "This step cannot be built again: {why}"
-NOT_THE_SAME = (
-    "This step cannot be built again as it was sent: built now, it has"
-    " another size, so the code that builds requests has changed since."
-)
 
 
 async def record_sent(
@@ -139,55 +127,11 @@ async def step_sent(
         return refusal("no_such", NO_RUN)
     if step > len(asked):
         return refusal("no_such", NO_STEP.format(count=len(asked)))
-    sent = await _sent_at(context, events, asked[step - 1])
-    if isinstance(sent, Refusal):
-        return sent
+    blobs = context.own.get(RunRecordParts).blobs
+    sent = await rebuilt_request(blobs, events, asked[step - 1])
+    if isinstance(sent, NotRebuilt):
+        return refusal("no_such", sent.why)
     return StepSent(events, asked[step - 1], sent, head)
-
-
-async def _sent_at(
-    context: LinkContext, events: Sequence[Event], asked: Event
-) -> SentRequest | Refusal:
-    before = [event for event in events if event.seq < asked.seq]
-    handle = _shown_handle(events, asked)
-    if handle is None:
-        return refusal("no_such", NOT_KEPT)
-    data = await context.own.get(RunRecordParts).blobs.get(handle)
-    # A blob that is missing or damaged is a fact about this store, not a
-    # fault of the service, so it is said and the service goes on.
-    if isinstance(data, Failure):
-        return refusal("no_such", NOT_READ.format(why=data.message))
-    shown = read_shown_under(data)
-    if shown is None:
-        return refusal("no_such", NOT_READ.format(why="it is not the text saved."))
-    sent = sent_request(before, asked, shown)
-    if isinstance(sent, Failure):
-        return refusal("no_such", NOT_BUILT.format(why=sent.message))
-    if sent is None:
-        return refusal("no_such", NOT_THE_SAME)
-    return sent
-
-
-def _shown_handle(events: Sequence[Event], asked: Event) -> BlobHandle | None:
-    # The first request of the session under a hash that saved its text
-    # lists the blob's handle. When an earlier save failed, that is a
-    # later request, so every event of the session is looked at: the blob
-    # is named by the hash, so any listing of it holds the same text.
-    under = asked.payload.get("built_under")
-    if not isinstance(under, str) or not is_hash(under):
-        return None
-    for event in events:
-        listed = event.payload.get("blobs")
-        if not isinstance(listed, list):
-            continue
-        for item in listed:
-            try:
-                handle = from_plain(BlobHandle, item)
-            except ValueError:
-                continue
-            if handle.sha256 == under:
-                return handle
-    return None
 
 
 def _model(payload: JsonObject) -> str:

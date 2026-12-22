@@ -5853,29 +5853,40 @@ public struct RecordDecisionsReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// The address of one run's trace in the trace viewer on this Mac. The app opens it; it draws no
-/// trace itself.
+/// The address of one run's trace, or of one call in it, in the trace viewer on this Mac. The app
+/// opens it; it draws no trace itself.
 public struct RecordTraceParams: Codable, Sendable, Equatable {
     /// Which.
     public let run: RunId
 
+    /// Which model call of the run, from 1, to open that call. Not with `item`.
+    public let step: Int?
+
+    /// The tool call's `StepItem`, to open that call. Not with `step`.
+    public let item: ItemId?
+
     /// Makes the record from its fields.
-    public init(run: RunId) {
+    public init(run: RunId, step: Int? = nil, item: ItemId? = nil) {
         self.run = run
+        self.step = step
+        self.item = item
     }
 
     private enum CodingKeys: String, CodingKey {
         case run
+        case step
+        case item
     }
 }
 
-/// The address of one run's trace in the trace viewer on this Mac. The app opens it; it draws no
-/// trace itself.
+/// The address of one run's trace, or of one call in it, in the trace viewer on this Mac. The app
+/// opens it; it draws no trace itself.
 public struct RecordTraceReturns: Codable, Sendable, Equatable {
     /// The address, always on 127.0.0.1. Null when there is none.
     public let address: String?
 
-    /// Why there is none: traces are off, the viewer is down, or the run is not sent yet.
+    /// Why there is none: traces are off, the viewer is down, or what was asked for is not sent yet
+    /// or was deleted in the viewer.
     public let whyNot: MarkedText?
 
     /// The place in the event log this answer was read at.
