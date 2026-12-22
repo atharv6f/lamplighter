@@ -39,6 +39,9 @@ public enum Icon: CaseIterable, Sendable {
     case web
     case mail
     case calendar
+    case thought
+    case response
+    case thisMac
     case tool
 }
 
@@ -80,6 +83,9 @@ extension Icon {
         case .web: "globe"
         case .mail: "envelope"
         case .calendar: "calendar"
+        case .thought: "lightbulb"
+        case .response: "text.bubble"
+        case .thisMac: "internaldrive"
         case .tool: "wrench.and.screwdriver"
         }
     }

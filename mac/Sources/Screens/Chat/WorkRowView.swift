@@ -160,11 +160,14 @@ private struct StepIcon: View {
     let atWork: Bool
 
     var body: some View {
-        IconView(icon).foregroundStyle(atWork ? Palette.ink : Palette.ink3)
+        IconView(kind.icon).foregroundStyle(atWork ? Palette.ink : Palette.ink3)
     }
+}
 
-    private var icon: Icon {
-        switch kind {
+extension StepKind {
+    /// The icon of the kind of work.
+    var icon: Icon {
+        switch self {
         case .search: .search
         case .read: .readText
         case .edit: .edit

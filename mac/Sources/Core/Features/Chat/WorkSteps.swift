@@ -126,9 +126,9 @@ private func grouped(_ steps: [StepItem], endings: [ItemId: QuestionEnding]) -> 
 /// One step's line: "Searched for invoice" or "Read inv-2026-04.txt", and
 /// "Editing inv-2026-04.txt" for one that is at work or did not happen, so
 /// neither is ever said as done.
-private func oneLine(_ step: StepItem, ending: QuestionEnding?) -> StepLine {
+func oneLine(_ step: StepItem, ending: QuestionEnding?) -> StepLine {
     let answered = ending.map(answerWords)
-    let target = touched(step)
+    let target = touched(step.target, by: step.tool)
     if didHappen(step.state) {
         // What the call asked for says more than where it looked, which
         // the step in full holds.
@@ -149,13 +149,12 @@ private func oneLine(_ step: StepItem, ending: QuestionEnding?) -> StepLine {
         atWork: step.state == .running)
 }
 
-/// What the step touched, where that says something. A call to an account
-/// touches what the rules know it by: its tool's own name, then ids, and the
-/// step in full has those.
-private func touched(_ step: StepItem) -> MarkedText? {
-    guard let target = step.target else { return nil }
-    let namesItsTool = target.text == step.tool || target.text.hasPrefix(step.tool + "/")
-    return namesItsTool ? nil : target
+/// What a call of the tool touched, where that says something. A call to an
+/// account touches what the rules know it by: its tool's own name, then ids,
+/// and the step in full has those.
+func touched(_ target: MarkedText?, by tool: String) -> MarkedText? {
+    guard let target, target.text != tool, !target.text.hasPrefix(tool + "/") else { return nil }
+    return target
 }
 
 /// The line of several calls of one label that ended the same way: "Read 12

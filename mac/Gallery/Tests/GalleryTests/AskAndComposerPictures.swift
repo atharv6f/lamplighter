@@ -46,17 +46,6 @@ import Testing
     expectPicture(of: view, named: "Question card", in: "blocks")
 }
 
-@Test @MainActor func theSteps() {
-    let view = whitePage {
-        VStack(spacing: 0) {
-            StepRow(1, what: { Text(verbatim: "Read invoices.md") }, size: { Text("2 KB") }) {}
-            StepRow(2, what: { Text(verbatim: "Searched the mail for invoices") }) {}
-            StepRow(3, what: { Text(verbatim: "Wrote totals.md") }, size: { Text("1 KB") }) {}
-        }
-    }
-    expectPicture(of: view, named: "Steps", in: "blocks")
-}
-
 @Test @MainActor func theMessages() {
     let view = whitePage { talk }
     expectPicture(of: view, named: "Messages", in: "blocks")

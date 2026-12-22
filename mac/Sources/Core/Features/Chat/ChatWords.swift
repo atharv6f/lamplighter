@@ -131,42 +131,63 @@ public enum ChatWords {
     /// title is the run line's link, "Details".
     public static let result: AppWords = "Result"
     /// The part on what the run changed.
-    public static let whatChanged: AppWords = "What changed"
-    /// The part that lists the run's steps.
-    public static let steps: AppWords = "Steps"
-    /// The part with the run's facts.
-    public static let runHeading: AppWords = "Run"
-    /// The fact of the models the run called.
+    public static let changes: AppWords = "Changes"
+    /// The part on the files and pages it read.
+    public static let sources: AppWords = "Sources"
+    /// The part on where its time went.
+    public static let timeline: AppWords = "Timeline"
+    /// The two colours of the timeline's bars.
+    public static let modelTime: AppWords = "Model"
+    public static let toolTime: AppWords = "Tools"
+    /// The model's stretches of the timeline.
+    static let thinking: AppWords = "Thinking"
+    static let response: AppWords = "Response"
+    /// The last stretch, when a check looked at the result.
+    static let checkedTheResult: AppWords = "Checked the result"
+    /// Beside a stretch that holds the time a question waited for its answer.
+    public static let waitedForYou: AppWords = "with your answer"
+    /// The part on its tokens, and its lines.
+    public static let tokens: AppWords = "Tokens"
+    public static let tokensInput: AppWords = "Input"
+    public static let tokensCached: AppWords = "Cached"
+    public static let tokensNotCached: AppWords = "Not cached"
+    public static let tokensOutput: AppWords = "Output"
+    /// The part on the models the run used.
     public static let model: AppWords = "Model"
-    /// The fact of the permission mode it ran under.
-    public static let mode: AppWords = "Mode"
-    /// The fact of how long it took.
-    public static let took: AppWords = "Took"
-    /// The fact of what it cost.
-    public static let cost: AppWords = "Cost"
-    /// The fact of what left this Mac.
-    public static let leftThisMac: AppWords = "Left this Mac"
-    /// The fact of the code that ran.
-    public static let version: AppWords = "Version"
-    /// The model on this Mac, by where it runs.
-    public static let onThisMac: AppWords = "On this Mac"
+    /// The figures at the top of the panel.
+    static let duration: AppWords = "Duration"
+    static let cost: AppWords = "Cost"
+    static let costAtLeast: AppWords = "Cost, at least"
+    static let cacheHitRate: AppWords = "Cache hit rate"
+    /// Where a model runs, and so what it saw.
+    public static let runsHere: AppWords = "Runs on this Mac."
+    public static let runsElsewhere: AppWords =
+        "Does not run on this Mac. This chat was sent to it."
     /// Nothing left this Mac.
-    public static let nothing: AppWords = "Nothing"
-    /// The cost of a run on the model on this Mac alone.
-    public static let noPriceHere: AppWords = "Nothing. The model on this Mac has no price"
-    /// The cost of a run that called a model with no price and a priced one.
-    static func atLeast(_ sum: Money) -> AppWords {
-        "At least \(moneyWords(sum)). The model on this Mac has no price"
-    }
-    /// What left this Mac: the paid model's calls, and steps that send.
-    static let paidModelCalls: AppWords = "Its calls to a paid model"
+    static let nothingLeft: AppWords = "Nothing in this run left this Mac."
+    /// The steps that send, or may have sent.
     static func outwardSteps(_ count: Int) -> AppWords {
         count == 1
-            ? "1 step that sends off this Mac" : "\(countWords(count)) steps that send off this Mac"
+            ? "1 step sent something off this Mac, or may have."
+            : "\(countWords(count)) steps sent something off this Mac, or may have."
     }
-    /// How long the run took, and its model calls.
-    static func took(seconds: Double, steps: Int) -> AppWords {
-        duration(seconds: seconds) + ", " + (steps == 1 ? "1 step" : "\(countWords(steps)) steps")
+    /// A length of time in the least room: "0.4 s", "39 s", "3 min 20 s",
+    /// "2 h 5 min".
+    static func shortTime(seconds: Double) -> AppWords {
+        let tenths = Int((max(seconds, 0) * 10).rounded())
+        let whole = Int(max(seconds, 0).rounded())
+        if tenths == 0 { return "under 0.1 s" }
+        if tenths < 100 { return tenthsWords(tenths) + " s" }
+        if whole < 60 { return "\(whole) s" }
+        if whole < 3_600 {
+            return "\(whole / 60) min" + (whole % 60 == 0 ? "" : " \(whole % 60) s")
+        }
+        let minutes = whole / 60 % 60
+        return "\(countWords(whole / 3_600)) h" + (minutes == 0 ? "" : " \(minutes) min")
+    }
+    /// "0.4", or "3" when there is no tenth to say.
+    private static func tenthsWords(_ tenths: Int) -> AppWords {
+        tenths % 10 == 0 ? "\(tenths / 10)" : "\(tenths / 10).\(tenths % 10)"
     }
     /// A length of time: "under a second", "41 seconds", "3 minutes",
     /// "2 hours". Whole units, rounded down, so a run never reads longer
@@ -187,8 +208,6 @@ public enum ChatWords {
     public static func andMore(_ count: Int) -> AppWords { "and \(countWords(count)) more" }
     /// The links under what changed.
     public static let beforeAndAfter: AppWords = "Before and after"
-    /// The last step of a run that replied.
-    static let wroteTheReply: AppWords = "Wrote the reply"
     /// When a run's items are older than the chat has read, the panel
     /// counts its steps instead of listing them.
     static func stepsCounted(steps: Int, calls: Int) -> AppWords {
@@ -209,7 +228,10 @@ public enum ChatWords {
     }
     /// How long a step took, under it once it is opened.
     static func itTook(seconds: Double) -> AppWords {
-        "It took " + duration(seconds: seconds) + "."
+        let tenths = Int((max(seconds, 0) * 10).rounded())
+        guard tenths < 100 else { return "It took " + duration(seconds: seconds) + "." }
+        if tenths == 0 { return "It took under 0.1 seconds." }
+        return "It took " + tenthsWords(tenths) + (tenths == 10 ? " second." : " seconds.")
     }
     /// The control that shows the rest of a text, with its count of lines
     /// when that is known.

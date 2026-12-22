@@ -122,17 +122,38 @@ private struct FixtureNotAChat: Error {}
     #expect(first.count == 3)
     #expect(more == 6)
     #expect(undone == nil)
-    guard case .listed(let steps) = details.steps else {
-        Issue.record("no steps")
+    #expect(first.map(\.kind) == [.edit, .edit, .edit])
+    #expect(details.figures.map(\.name) == ["Duration", "Cache hit rate"])
+    #expect(details.figures.map(\.value) == ["41 s", "71%"])
+    #expect(details.sources?.more == 9)
+    guard case .shown(let rows) = details.timeline else {
+        Issue.record("no timeline")
         return
     }
     #expect(
-        steps.map(\.what) == [
-            .words("Searched files"), .words("Read 12 files"), .words("Made 9 edits"),
-            .words("Wrote the reply"),
+        rows.map(\.name) == [
+            .words("Thinking"), .words("Searched files"), .words("Thinking"),
+            .words("Read 12 files"), .words("Thinking"), .words("Made 9 edits"),
+            .words("Response"),
         ])
+    #expect(details.sent == "Nothing in this run left this Mac.")
+}
+
+@MainActor @Test func theDetailsOfAnEverydayRunNameItsEventAndItsDraft() throws {
+    guard case .details(let details) = try panel("ChatDetails.accounts") else {
+        Issue.record("no details")
+        return
+    }
     #expect(
-        details.facts.map(\.name) == ["Model", "Mode", "Took", "Cost", "Left this Mac", "Version"])
+        details.figures.map { $0.value.text + " " + $0.name.text }
+            == ["16 s Duration", "$0.02 Cost", "94% Cache hit rate"])
+    guard case .shown(let first, _, _) = details.changes else {
+        Issue.record("no changes")
+        return
+    }
+    #expect(first.map(\.line.lead) == [.words("Added to Calendar:"), .words("Saved a draft:")])
+    #expect(first.map(\.kind) == [.calendar, .mail])
+    #expect(details.sent == "2 steps sent something off this Mac, or may have.")
 }
 
 @MainActor @Test func chatStepShowsTheCallAndItsResultAsSaved() throws {

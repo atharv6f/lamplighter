@@ -102,7 +102,7 @@ public enum ChatPanel: Sendable, Equatable {
         items: store.timelines[session]?.items ?? [],
         ledger: store.facts?.offers("run_record") == true
             ? loader.state(Calls.runChanges, RunChangesParams(run: run.id)) : nil,
-        models: loader.state(Calls.modelList, ModelListParams()).loaded?.models ?? [])
+        models: loader.state(Calls.modelList, ModelListParams()).loaded?.models)
     return .details(chatDetails(run, input: input))
 }
 
