@@ -405,11 +405,24 @@ def report_of(events: Sequence[Event]) -> _Report | None:
         "tainted": view.tainted,
     }
     return _Report(
-        text=without_footer(view.ending.text),
+        text=_without_notes(without_footer(view.ending.text), view.said_before),
         is_error=view.ending.run_reason != "done",
         plain=plain,
         ms=view.used_ms,
     )
+
+
+def _without_notes(text: str, said_before: Sequence[str]) -> str:
+    # A run's reply starts with what the model wrote beside its calls. In a
+    # child that is mostly notes to itself, such as "now I need the price",
+    # and its parent pays to read them. But a child may also write its report
+    # beside a last call and end with one line, so the notes go only when
+    # what follows them is longer.
+    notes = "\n\n".join(said_before)
+    if not notes or not text.startswith(notes):
+        return text
+    last = text.removeprefix(notes).lstrip("\n")
+    return last if len(last) > len(notes) else text
 
 
 async def _not_started(

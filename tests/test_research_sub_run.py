@@ -5,6 +5,8 @@ import dataclasses
 import json
 from pathlib import Path
 
+import pytest
+
 from lamplighter.adapters import FakeWebSearch, ScriptedReply
 from lamplighter.app.child_tools import ChildToolsMap
 from lamplighter.app.read_child import read_only_child
@@ -14,7 +16,14 @@ from lamplighter.core.harness_texts import (
     RESEARCH_BRIEF_LINE,
     RESEARCH_SYSTEM,
 )
-from lamplighter.ports import Event, Failure, ModelRequest, WebHit
+from lamplighter.ports import (
+    Event,
+    Failure,
+    ModelRequest,
+    TextPart,
+    ToolCallPart,
+    WebHit,
+)
 from tests.builtin_kit import tools_on
 from tests.loop_kit import Loop, in_memory
 from tests.model_by_request import ModelByRequest, assistant_turns, check_request
@@ -38,12 +47,14 @@ SPEC_WITH_RESEARCH = dataclasses.replace(
 )
 
 
-def _run(tmp_path: Path) -> tuple[Loop, list[Event]]:
+def _run(
+    tmp_path: Path, child: tuple[ScriptedReply, ...] = CHILD
+) -> tuple[Loop, list[Event]]:
     parent = (reads("research_web", {"task": TASK}), says(ANSWER))
 
     def choose(request: ModelRequest) -> ScriptedReply:
         check_request(request)
-        turns = CHILD if RESEARCH_SYSTEM in request.system else parent
+        turns = child if RESEARCH_SYSTEM in request.system else parent
         return turns[min(assistant_turns(request), len(turns) - 1)]
 
     net = Net(pages={SITE: page("<h1>Lamp Tower</h1><p>It is 90 m tall.</p>")})
@@ -100,3 +111,24 @@ def test_a_researcher_searches_reads_a_page_and_reports(tmp_path: Path) -> None:
         ]
     assert "A list of made-up towers." in str(child[1].messages[-1])
     assert "It is 90 m tall." in str(child[2].messages[-1])
+
+
+def _notes(text: str) -> ScriptedReply:
+    call = ToolCallPart("call_s", "web_search", {"query": QUERY})
+    return ScriptedReply((TextPart(text), call), "tool_calls")
+
+
+@pytest.mark.parametrize(
+    ("beside_the_call", "last", "reported"),
+    [
+        ("Now I need its height.", REPORT, REPORT),
+        (REPORT, "That is all.", f"{REPORT}\n\nThat is all."),
+    ],
+)
+def test_a_report_leaves_out_the_notes_on_the_way_and_never_the_findings(
+    tmp_path: Path, beside_the_call: str, last: str, reported: str
+) -> None:
+    _, events = _run(tmp_path, (_notes(beside_the_call), says(last)))
+    (result,) = [e for e in of_type(events, "tool_result") if "sub_run" in e.payload]
+    given = json.loads(str(result.payload["text"]))
+    assert given["outside_text"] == reported
