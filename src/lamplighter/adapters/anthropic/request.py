@@ -11,6 +11,7 @@ from lamplighter.adapters.anthropic.blocks import (
     made_under,
     to_block,
 )
+from lamplighter.adapters.request_images import LoadedImages
 from lamplighter.ports import (
     JsonValue,
     KeptFor,
@@ -23,7 +24,7 @@ from lamplighter.ports import (
 )
 
 
-def render_request(model: str, request: ModelRequest) -> bytes:
+def render_request(model: str, request: ModelRequest, images: LoadedImages) -> bytes:
     """Give the bytes of the body of a call for a streamed reply.
 
     The same request always gives the same bytes: keys are sorted, nothing is
@@ -31,19 +32,24 @@ def render_request(model: str, request: ModelRequest) -> bytes:
     The provider's cache matches on an exact prefix, so one moved key would
     make every later call pay full price.
     """
-    body = _prompt(model, request)
+    body = _prompt(model, request, images)
     body["max_tokens"] = request.max_output
     body["stream"] = True
     return _to_bytes(body)
 
 
-def render_count_request(model: str, request: ModelRequest) -> bytes:
+def render_count_request(
+    model: str, request: ModelRequest, images: LoadedImages
+) -> bytes:
     """Give the bytes of the body of a call that only counts the prompt's tokens."""
-    return _to_bytes(_prompt(model, request))
+    return _to_bytes(_prompt(model, request, images))
 
 
-def _prompt(model: str, request: ModelRequest) -> dict[str, JsonValue]:
-    body: dict[str, JsonValue] = {"model": model, "messages": _messages(model, request)}
+def _prompt(
+    model: str, request: ModelRequest, images: LoadedImages
+) -> dict[str, JsonValue]:
+    messages = _messages(model, request, images)
+    body: dict[str, JsonValue] = {"model": model, "messages": messages}
     if request.system:
         body["system"] = _system(request)
     if request.tools:
@@ -80,7 +86,9 @@ def front_of(model: str, request: ModelRequest) -> str:
     return hashlib.sha256(_to_bytes(front)).hexdigest()
 
 
-def _messages(model: str, request: ModelRequest) -> list[JsonValue]:
+def _messages(
+    model: str, request: ModelRequest, images: LoadedImages
+) -> list[JsonValue]:
     # The front changes within a session: a `load_tools` call adds tools, a
     # run may use another config, and the router may move to another model.
     # Reasoning made before the change is left out, and so is all reasoning
@@ -91,7 +99,7 @@ def _messages(model: str, request: ModelRequest) -> list[JsonValue]:
         _without_reasoning(message) if at <= stale else message
         for at, message in enumerate(request.messages)
     ]
-    contents = [_content(message) for message in sent]
+    contents = [_content(message, images) for message in sent]
     for hint in request.cache_hints:
         if hint.after == "message":
             _mark_last(contents[hint.index], hint.kept_for)
@@ -123,9 +131,9 @@ def _without_reasoning(message: Message) -> Message:
     return Message(message.role, tuple(kept))
 
 
-def _content(message: Message) -> list[Block]:
+def _content(message: Message, images: LoadedImages) -> list[Block]:
     parts = _texts_joined(message.parts) if message.role == "user" else message.parts
-    blocks = [to_block(part) for part in parts]
+    blocks = [to_block(part, images) for part in parts]
     return [block for block in blocks if block is not None]
 
 

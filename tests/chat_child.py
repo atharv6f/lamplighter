@@ -468,8 +468,6 @@ def main() -> int:
             )
         ),
         same_tooling(_tooling(config, acts, folder / STARTED)),
-        # No chat of these tests is private, and their tools reach no web.
-        same_tooling(_tooling(config, acts, folder / STARTED)),
         SpanFileSink(folder / SPANS_SENT),
         trace_cursor(config),
         sys.stdin.fileno(),

@@ -39,8 +39,8 @@ SECRETS = Guard(
 PRIVATE = Guard(
     "private",
     True,
-    "A private chat's model calls stay on this Mac, and every outward action"
-    " in it is refused.",
+    "Only a model on this Mac reads a private chat. Its tools work as in any"
+    " chat, so a search or a page read still goes out.",
 )
 TAINTED_OUTWARD = Guard(
     "tainted_outward",

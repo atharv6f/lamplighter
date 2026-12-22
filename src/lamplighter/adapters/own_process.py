@@ -43,15 +43,18 @@ async def run_own(
     stdin: bytes | None = None,
     cwd: str | None = None,
     pass_fds: Sequence[int] = (),
+    most_out: int | None = None,
 ) -> ProcessEnd | Failure:
     """Run `argv` to its end, and give how it ended.
 
     The program inherits the descriptors in `pass_fds`, and no other but
     its three streams. A program that cannot start, or runs past
     `seconds`, is `unavailable`, with `what` naming it and `source` the
-    adapter that ran it. A run past its time or cancelled is stopped
-    before the call returns or the cancel goes on, even when a second
-    cancel comes while it is stopped.
+    adapter that ran it. So is one that writes more than `most_out` bytes to
+    either stream, which keeps a program that opens files from outside from
+    filling this one's memory. A run past its time or cancelled is stopped
+    before the call returns or the cancel goes on, even when a second cancel
+    comes while it is stopped.
     """
     try:
         process = await asyncio.create_subprocess_exec(
@@ -66,8 +69,12 @@ async def run_own(
         )
     except OSError as error:
         return _unavailable(f"{what} could not be started: {error.strerror}.", source)
+    if most_out is None:
+        talk = process.communicate(stdin)
+    else:
+        talk = _bounded_talk(process, stdin, most_out)
     try:
-        out, err = await asyncio.wait_for(process.communicate(stdin), seconds)
+        out, err = await asyncio.wait_for(talk, seconds)
     except TimeoutError:
         await _stop_through_cancels(process)
         return _unavailable(f"{what} ran past {seconds} seconds.", source)
@@ -75,7 +82,49 @@ async def run_own(
         await _stop_through_cancels(process)
         raise
     assert process.returncode is not None
+    if most_out is not None and max(len(out), len(err)) > most_out:
+        return _unavailable(f"{what} wrote more than {most_out} bytes.", source)
     return ProcessEnd(process.returncode, out, err)
+
+
+async def _bounded_talk(
+    process: asyncio.subprocess.Process, stdin: bytes | None, most: int
+) -> tuple[bytes, bytes]:
+    """Do what `communicate` does, but kill a program that writes too much.
+
+    A stream that is too long comes back one byte longer than `most`.
+    """
+    assert process.stdout is not None and process.stderr is not None
+    _, out, err = await asyncio.gather(
+        _feed(process, stdin or b""),
+        _read_up_to(process, process.stdout, most),
+        _read_up_to(process, process.stderr, most),
+    )
+    await process.wait()
+    return out, err
+
+
+async def _feed(process: asyncio.subprocess.Process, data: bytes) -> None:
+    assert process.stdin is not None
+    # A program may end without reading its input, and its exit code says why.
+    with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+        process.stdin.write(data)
+        await process.stdin.drain()
+    process.stdin.close()
+
+
+async def _read_up_to(
+    process: asyncio.subprocess.Process, stream: asyncio.StreamReader, most: int
+) -> bytes:
+    held = bytearray()
+    while piece := await stream.read(64 * 1024):
+        held += piece
+        if len(held) > most:
+            # Killed at once: it holds no lock file, and its other stream ends
+            # with it, so nothing is left waiting.
+            _signal(process.pid, signal.SIGKILL)
+            break
+    return bytes(held[: most + 1])
 
 
 async def _stop_through_cancels(process: asyncio.subprocess.Process) -> None:

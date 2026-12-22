@@ -38,7 +38,8 @@ NOT_A_ROOT = (
     " Carry that one on with: lamplighter chat --session {root}"
 )
 PRIVATE_LINE = (
-    "This session is private: only models on this Mac are used, and web access is off."
+    "This session is private: only models on this Mac read it. Private does not"
+    " stop a web search or a page read."
 )
 ON_TELEGRAM = "This session is on Telegram. Carry it on there."
 NOT_PRIVATE = (

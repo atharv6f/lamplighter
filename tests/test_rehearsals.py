@@ -244,7 +244,6 @@ def test_the_skipped_actions_are_counted_and_a_wall_is_noted() -> None:
     # A read you said yes to under a wall's rule did not meet the wall.
     for rule, decision, denied in (
         ("protected_path", "deny", True),
-        ("private_outward", "deny", True),
         ("x", "deny", False),
         ("protected_path", "allow", False),
     ):

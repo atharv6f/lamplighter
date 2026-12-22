@@ -382,7 +382,14 @@ from lamplighter.core.status_text import (
     status_text,
     working_of,
 )
-from lamplighter.core.sub_run_kinds import EXPLORE, READ_PAGES, READ_TOOLS, REVIEW
+from lamplighter.core.sub_run_kinds import (
+    EXPLORE,
+    READ_PAGES,
+    READ_TOOLS,
+    RESEARCH,
+    RESEARCH_TOOLS,
+    REVIEW,
+)
 from lamplighter.core.sub_run_settings import (
     DEFAULT_SUB_RUNS,
     SubRunSettings,
@@ -499,6 +506,8 @@ __all__ = [
     "EXPLORE",
     "READ_PAGES",
     "READ_TOOLS",
+    "RESEARCH",
+    "RESEARCH_TOOLS",
     "REVIEW",
     "SubRunSettings",
     "offered_sub_runs",

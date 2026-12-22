@@ -698,6 +698,7 @@ ROUTE_CHOICE_VALUES: tuple[RouteChoice, ...] = (
 type OutwardKind = Literal[
     "model_call",
     "page_read",
+    "web_search",
     "connector_call",
     "phone_message",
     "heartbeat",
@@ -707,6 +708,7 @@ type OutwardKind = Literal[
 OUTWARD_KIND_VALUES: tuple[OutwardKind, ...] = (
     "model_call",
     "page_read",
+    "web_search",
     "connector_call",
     "phone_message",
     "heartbeat",
@@ -1787,6 +1789,27 @@ class MessageItem:
 
     # The skill the owner picked for it.
     skill: SkillName | None = None
+
+    # Its images, in order. Left out when it has none.
+    images: tuple[MessageImage, ...] | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MessageImage:
+    """An image of a message, as the model is shown it: shrunk only when it was too
+    large, and with nothing in the file but the picture."""
+
+    # The image's file. `record.blob` reads it.
+    blob: BlobRef
+
+    # `image/png` or `image/jpeg`.
+    media_type: str
+
+    # In pixels.
+    width: int
+
+    # In pixels.
+    height: int
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -3308,7 +3331,7 @@ class Rule:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class FixedRule:
-    """One of the three rules nobody can switch off. They are in the code. No call
+    """One of the two rules nobody can switch off. They are in the code. No call
     changes them."""
 
     # The rule's id in the code.
@@ -3369,6 +3392,9 @@ class Model:
 
     # For a paid model, whether its key is in the Keychain.
     key_set: bool | None = None
+
+    # Whether it sees images.
+    images: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4301,6 +4327,10 @@ class SessionStartParams:
     # A skill the owner picked for this message.
     skill: SkillName | None = None
 
+    # The ids of the images to send with it, in order, each as `image.add` gave it in
+    # `image.blob.id`.
+    images: tuple[str, ...] | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -4343,6 +4373,10 @@ class SessionSendParams:
     # A skill the owner picked for this message.
     skill: SkillName | None = None
 
+    # The ids of the images to send with it, in order, each as `image.add` gave it in
+    # `image.blob.id`.
+    images: tuple[str, ...] | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -4365,6 +4399,44 @@ class SessionSendReturns:
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ImageAddParams:
+    """Add an image, in pieces small enough for one line each. The last piece opens
+    it and makes the picture the model will see. Nothing else is changed: the image
+    is part of a chat only once a message names it. An image not sent within an hour
+    may have to be added again."""
+
+    # An id the client makes for this image, the same for each of its pieces.
+    upload: str
+
+    # The size of the whole file, in bytes.
+    size: int
+
+    # Where this piece starts, in bytes. The pieces are sent in order, and one at 0
+    # starts the image over.
+    offset: int
+
+    # The piece.
+    base64: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ImageAddReturns:
+    """Add an image, in pieces small enough for one line each. The last piece opens
+    it and makes the picture the model will see. Nothing else is changed: the image
+    is part of a chat only once a message names it. An image not sent within an hour
+    may have to be added again."""
+
+    # How many bytes of it are here now.
+    received: int
+
+    # The image, once every piece is here.
+    image: MessageImage | None = None
+
+    # The place in the event log this answer was read at.
     at_pos: Pos
 
 
@@ -6430,8 +6502,8 @@ class CodeStartParams:
     # The branch or commit to start from. Left out: its default branch.
     base: str | None = None
 
-    # Whether it is private. A private coding session cannot push, and one that is not
-    # private cannot be made private later.
+    # Whether it is private: only a model on this Mac reads it. One that is not private
+    # cannot be made private later.
     private: bool
 
     # The first message.
@@ -8466,6 +8538,16 @@ CALLS = {
             "session_gone",
         ),
     ),
+    "image.add": CallRow(
+        name="image.add",
+        kind="read",
+        capability="images",
+        params=ImageAddParams,
+        returns=ImageAddReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=("bad_image",),
+    ),
     "session.stop": CallRow(
         name="session.stop",
         kind="act",
@@ -9974,6 +10056,14 @@ CAPABILITIES = {
         ),
         ("watch",),
     ),
+    "images": CapabilityRow(
+        "images",
+        ("image.add",),
+        (
+            "sessions",
+            "run_record",
+        ),
+    ),
     "run_record": CapabilityRow(
         "run_record",
         (
@@ -10337,6 +10427,7 @@ REASONS = {
     "not_offered": ReasonRow("not_offered", "invalid_input", True),
     "bad_request": ReasonRow("bad_request", "invalid_input", True),
     "too_large": ReasonRow("too_large", "too_large", True),
+    "bad_image": ReasonRow("bad_image", "invalid_input", False),
     "private_stays": ReasonRow("private_stays", "denied", False),
     "fixed_rule": ReasonRow("fixed_rule", "denied", True),
     "same_request_differs": ReasonRow("same_request_differs", "conflict", True),

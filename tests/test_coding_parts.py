@@ -266,8 +266,7 @@ class CodingServed:
     """A service whose sessions ask for one copy, and the copy tools it made."""
 
     served: Served
-    shown: Builds
-    private: Builds
+    built: Builds
 
 
 async def no_runs_left() -> tuple[str, ...]:
@@ -324,26 +323,19 @@ CODE = CodeSettings(
 
 def coding_on(made: Served, copies: Path, git_said: str | None = None) -> CodingServed:
     """Give the service with coding on, its copies under `copies`."""
-    shown, private = Builds(made.clock), Builds(made.clock)
+    built = Builds(made.clock)
 
     def tooling(
         config: Config, blobs: BlobStore, handle: WorkspaceHandle
     ) -> CopyTooling:
         del blobs
-        return shown(config, handle)
-
-    def private_tooling(
-        config: Config, blobs: BlobStore, handle: WorkspaceHandle
-    ) -> CopyTooling:
-        del blobs
-        return private(config, handle)
+        return built(config, handle)
 
     coding = CodingBuild(
         workspace=InMemoryWorkspace(copies, REPOS, {"shop": CODE_RULES}),
         rules={"shop": CODE_RULES},
         limits=LIMITS,
         tooling=tooling,
-        private_tooling=private_tooling,
         git_problem=lambda: said(git_said),
         clear_test_runs=no_runs_left,
         # No review starts here: the remote has no pull request to fetch.
@@ -356,7 +348,7 @@ def coding_on(made: Served, copies: Path, git_said: str | None = None) -> Coding
         code=Held(made.config.code or CODE),
     )
     parts = dataclasses.replace(made.parts, coding=coding)
-    return CodingServed(dataclasses.replace(made, parts=parts), shown, private)
+    return CodingServed(dataclasses.replace(made, parts=parts), built)
 
 
 def test_the_service_runs_a_coding_session_on_its_copy_s_tools(
@@ -379,9 +371,8 @@ def test_the_service_runs_a_coding_session_on_its_copy_s_tools(
     assert asyncio.run(scene()) == 0
     # Both runs were in the one copy, on the tools made for it at the first,
     # which were kept between them and closed as the service stopped.
-    (tooling,) = coded.shown.made
-    assert coded.shown.closed == [tooling]
-    assert coded.private.made == []
+    (tooling,) = coded.built.made
+    assert coded.built.closed == [tooling]
     # Each run's wall is the copy's, as its executor records it.
     walls = [event.payload["wall"] for event in runs_started(made.folder)]
     assert walls == [tooling.executor.wall()] * 2
@@ -406,7 +397,7 @@ def test_code_on_telegram_starts_a_session_in_a_copy_of_the_repository(
     assert asked.request is not None
     assert asked.request.repo == "shop" and asked.request.mode == "code"
     assert asked.workspace_id == session_workspace_id(started.session_id)
-    (tooling,) = coded.shown.made
+    (tooling,) = coded.built.made
     assert started.payload["wall"] == tooling.executor.wall()
 
 
@@ -498,12 +489,12 @@ def test_runs_on_two_configs_in_one_copy_get_each_config_s_tools_and_models(
     assert asyncio.run(scene()) == 0
     assert started_on(made.folder) == [own_id(made), variant]
     # One set of tools in the copy for each config, each built on its own.
-    built_on = [config_record_id(config_record(c)) for c in coded.shown.configs]
+    built_on = [config_record_id(config_record(c)) for c in coded.built.configs]
     assert built_on == [own_id(made), variant]
     # The first config's were closed as the variant's were made, and the
     # variant's as the service stopped.
-    first, second = coded.shown.made
-    assert coded.shown.closed == [first, second]
+    first, second = coded.built.made
+    assert coded.built.closed == [first, second]
 
 
 def proposes_a_job(request: ModelRequest) -> ScriptedReply:
@@ -647,7 +638,7 @@ def runs_started(folder: Path) -> list[Event]:
     return [event for event in found if event.type == RUN_STARTED]
 
 
-def test_a_private_copy_runs_on_the_private_tools(
+def test_a_private_copy_has_every_tool_but_the_one_that_proposes_a_skill(
     short_tmp: Path, tmp_path: Path
 ) -> None:
     request = dataclasses.replace(code_request(), private=True)
@@ -659,13 +650,14 @@ def test_a_private_copy_runs_on_the_private_tools(
         made.api.message("Hello.")
         # A private session's replies are held from Telegram, so its run is
         # seen by the tools it was given.
-        await until(lambda: bool(coded.private.made), "make the private tools")
+        await until(lambda: bool(made.model.requests), "ask the model")
         stop_politely()
         return await ended(running)
 
     assert asyncio.run(scene()) == 0
-    assert coded.shown.made == []
-    assert len(coded.private.made) == 1
+    assert len(coded.built.made) == 1
+    names = {tool.name for tool in made.model.requests[0].tools}
+    assert "propose_job" in names and "propose_skill" not in names
 
 
 def test_a_git_without_the_fix_refuses_every_coding_session(
@@ -684,4 +676,4 @@ def test_a_git_without_the_fix_refuses_every_coding_session(
         return await ended(running)
 
     assert asyncio.run(scene()) == 0
-    assert coded.shown.made == coded.private.made == []
+    assert coded.built.made == []

@@ -16,6 +16,7 @@ from lamplighter.core.event_types import (
 from lamplighter.core.saved_facts import input_tokens
 from lamplighter.ports import (
     Event,
+    ImagePart,
     Message,
     Part,
     ReasoningPart,
@@ -23,12 +24,18 @@ from lamplighter.ports import (
     ToolCallPart,
     ToolResultPart,
     ToolSpec,
+    image_squares,
     saved_json,
 )
 
 # The two kinds of request, and the reply whose `cause` names each.
 _REQUESTS = (MODEL_REQUEST, COMPACTION_REQUEST)
 _REPLIES = (MODEL_RESPONSE, COMPACTION)
+
+# An image costs tokens by its size on screen, not by its bytes. Its tokens are
+# counted as this many bytes each, which is the settings' rate for text, so an
+# image comes out at its own count before the provider has counted anything.
+_BYTES_FOR_IMAGE_TOKEN = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,10 +95,13 @@ def part_bytes(part: Part) -> int:
 
     A tool call's arguments count as saved JSON, or as their raw text when
     they did not parse, and a reasoning part's opaque value as saved JSON.
+    An image counts as the bytes of text that take as many tokens as it does.
     """
     match part:
         case TextPart():
             return _utf8(part.text)
+        case ImagePart():
+            return image_squares(part.width, part.height) * _BYTES_FOR_IMAGE_TOKEN
         case ToolResultPart():
             return _utf8(part.text) + _utf8(part.call_id)
         case ToolCallPart():

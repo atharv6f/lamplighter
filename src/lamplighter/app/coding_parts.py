@@ -38,8 +38,7 @@ class CodingBuild:
     coding run's. `tooling(config, blobs, handle)` gives the tools of a
     run on `config` in the copy a handle names, working there behind the
     copy's wall, or `unavailable` when the copy's folder cannot be opened.
-    `private_tooling` is the same with the web closed and none of your
-    connectors. `git_problem()` says what is wrong with the git `[code]` names, or None
+    `git_problem()` says what is wrong with the git `[code]` names, or None
     when it will do. `clear_test_runs()` clears the tests' runs a stopped
     service left, and gives what could not be cleared. `review` is what a
     review's start fetches and tests with. `default_branches` gives each
@@ -55,9 +54,6 @@ class CodingBuild:
     rules: Mapping[str, TestRules]
     limits: CodingLimits
     tooling: Callable[[Config, BlobStore, WorkspaceHandle], CopyTooling | Failure]
-    private_tooling: Callable[
-        [Config, BlobStore, WorkspaceHandle], CopyTooling | Failure
-    ]
     git_problem: Callable[[], Awaitable[str | None]]
     clear_test_runs: Callable[[], Awaitable[tuple[str, ...]]]
     review: ReviewStartParts

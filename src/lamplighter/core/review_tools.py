@@ -14,7 +14,7 @@ def review_tools(head_is_own: bool) -> tuple[str, ...]:
     words and only read. A fork's branch is not given even the read-only
     shell, since a line of shell can run the fork's code.
     """
-    reads = (*READ_TOOLS, "web_fetch", "load_skill")
+    reads = (*READ_TOOLS, "web_fetch", "web_search", "load_skill")
     if head_is_own:
         return reads
     return tuple(name for name in reads if name != _SHELL)

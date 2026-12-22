@@ -104,6 +104,12 @@ def test_a_page_read_names_its_site_and_the_rule_that_allowed_it() -> None:
     assert left.entry.rule == "allow_read"
 
 
+def test_a_search_went_to_a_search_service_and_its_query_is_not_the_place() -> None:
+    history = History().start()
+    intent(history, "c1", "web_search", target="how tall is the made-up tower")
+    assert found(history) == [("web_search", "web search service")]
+
+
 def test_each_kind_is_told_by_the_tool_and_its_target() -> None:
     history = History().start()
     intent(history, "c1", "mail__search", target="mail__search/made-up")
@@ -158,6 +164,7 @@ def test_every_outward_tool_of_this_repo_is_counted_as_its_kind(
     kinds = dict(zip(names, (kind for kind, _ in found(history)), strict=True))
     assert kinds == {
         "web_fetch": "page_read",
+        "web_search": "web_search",
         "browser_back": "page_read",
         "browser_follow": "page_read",
         "browser_open": "page_read",

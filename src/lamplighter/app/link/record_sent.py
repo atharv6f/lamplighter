@@ -33,6 +33,7 @@ from lamplighter.ports import (
     BlobHandle,
     Event,
     Failure,
+    ImagePart,
     JsonObject,
     Part,
     ReasoningPart,
@@ -294,6 +295,9 @@ def _part_text(
     match part:
         case ToolResultPart():
             return ("tool", part.text, "outside")
+        case ImagePart():
+            size = f"{part.width} by {part.height} pixels"
+            return ("user", f"[image, {size}, sha256 {part.handle.sha256}]", "outside")
         case ToolCallPart():
             # Arguments that did not parse were sent as their raw text.
             given = part.raw_arguments if part.arguments is None else part.arguments
