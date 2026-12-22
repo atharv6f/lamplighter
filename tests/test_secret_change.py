@@ -212,17 +212,36 @@ def test_an_account_at_an_address_is_named_after_its_host() -> None:
         "at_models_example_com": OWN,
     }
     # Its key can be changed by its name from then on, and it stays where it is.
-    assert run("put", "at_models_example_com", b"new-key", store)[0] == 0
-    assert revealed(store, "at_models_example_com") == "new-key"
+    assert run("put", "at_models_example_com", b"made-up-key-2", store)[0] == 0
+    assert revealed(store, "at_models_example_com") == "made-up-key-2"
     assert read_accounts(store)["at_models_example_com"] == OWN
 
 
 def test_an_account_at_an_address_may_have_no_key() -> None:
     store = FakeSecrets({})
     assert run("put-at", OWN, b"\n", store)[0] == 0
-    assert revealed(store, "at_models_example_com") == "none"
+    assert revealed(store, "at_models_example_com") == "lamplighter-no-api-key"
     # Any other account must have one.
     assert run("put", "deepseek", b"\n", store)[1]["reason"] == "bad_value"
+
+
+@pytest.mark.parametrize("key", [b"none", b"ollama", b"not-needed", b"1234"])
+@pytest.mark.parametrize(("action", "name"), [("put", "deepseek"), ("put-at", OWN)])
+def test_a_key_that_is_a_word_is_refused_and_nothing_saved(
+    action: str, name: str, key: bytes
+) -> None:
+    # A saved value is scrubbed from every text, and a chat holds such words.
+    store = FakeSecrets({})
+    code, line, _ = run(action, name, key, store)
+    assert (code, line["reason"]) == (1, "bad_value")
+    assert store.saved == {}
+
+
+@pytest.mark.parametrize("key", ["sk-1234", "a-long-key-of-letters"])
+def test_the_key_of_your_own_server_may_be_short(key: str) -> None:
+    store = FakeSecrets({})
+    assert run("put-at", OWN, key.encode(), store)[0] == 0
+    assert revealed(store, "at_models_example_com") == key
 
 
 def test_an_address_that_will_not_do_is_refused_and_nothing_saved() -> None:
@@ -236,7 +255,9 @@ def test_an_address_that_will_not_do_is_refused_and_nothing_saved() -> None:
 
 def test_a_key_is_not_saved_where_its_address_cannot_be() -> None:
     store = MadeUpKeychain(refuse=frozenset({ACCOUNTS_NAME}))
-    assert run("put", "deepseek", b"key", store)[1]["reason"] == "keychain_refused"
+    assert (
+        run("put", "deepseek", KEY.encode(), store)[1]["reason"] == "keychain_refused"
+    )
     assert "deepseek" not in store.items
 
 

@@ -20,15 +20,13 @@ import Ports
     /// Whether the rule act pressed last was a removal: the page shows
     /// that act's state and card.
     private var removedLast = false
-    @ObservationIgnored private let ids: any IdSource
 
     /// The presses of a page drawn from a source with this act runner.
-    public init(acts: ActRunner?, ids: any IdSource) {
+    public init(acts: ActRunner?) {
         mode = acts?.control(for: Calls.settingsSet)
         put = acts?.control(for: Calls.rulePut)
         remove = acts?.control(for: Calls.ruleRemove)
         instructions = acts?.control(for: Calls.instructionsSave)
-        self.ids = ids
     }
 
     /// The owner picked the mode a new chat starts in, with the settings'
@@ -93,11 +91,13 @@ import Ports
     }
 
     /// The owner pressed "Try it" on a new rule: the rule "Try a rule" opens
-    /// with, under a new id. Nil while the form names nothing.
-    public func tryRule(_ form: SettingsRuleForm) -> SettingsRuleTried? {
+    /// with, under an id made from its words that no rule of the table
+    /// holds. Nil while the form names nothing.
+    public func tryRule(_ form: SettingsRuleForm, taken: Set<String>) -> SettingsRuleTried? {
         guard let match = form.match else { return nil }
         return SettingsRuleTried(
-            id: SettingsRuleTried.ruleId(from: ids.newId()), decision: form.decision, match: match)
+            id: SettingsRuleTried.ruleId(for: match, deciding: form.decision, taken: taken),
+            decision: form.decision, match: match)
     }
 
     /// The owner pressed a rule the service offers: "Try a rule" opens with

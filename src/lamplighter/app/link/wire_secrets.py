@@ -46,10 +46,13 @@ class SecretsParts:
 def wire_secrets(sources: WireSources) -> SecretsParts | None:
     """Build the secrets' parts in the service; the reader has none.
 
-    The secrets the service read at its start are set when it got
-    one. The git token is read at each push, so it is read once here to
-    say whether it is set. None of them has been checked yet. The reader
-    holds no secret and no scrubber, so it lists none.
+    A secret the service holds is set when it got one at its start. One
+    it holds none of, as the key on a copy with no paid model, which reads
+    it only when a model needs it, is looked for in the Keychain, as the
+    git token is, which is read at each push. A value found there is told
+    to the scrubber, so a scan looks for it too, but is not held: what
+    reads it reads it as before. None of them has been checked yet. The
+    reader holds no secret and no scrubber, so it lists none.
     """
     service = sources.service
     if service is None:
@@ -61,10 +64,8 @@ def wire_secrets(sources: WireSources) -> SecretsParts | None:
     for name in (*SECRET_NAMES, *keys.addresses):
         is_key = name in PROVIDERS or name in keys.addresses
         holder = keys[name] if is_key else held.get(name)
-        is_set = (
-            holder.get() is not None
-            if holder is not None
-            else _in_keychain(parts.secrets, name)
+        is_set = (holder is not None and holder.get() is not None) or _in_keychain(
+            parts.secrets, parts.redaction, name
         )
         found[name] = SecretRecord(name=name, set=is_set)
     return SecretsParts(
@@ -78,10 +79,12 @@ def wire_secrets(sources: WireSources) -> SecretsParts | None:
     )
 
 
-def _in_keychain(keychain: SecretStore, name: str) -> bool:
-    # Only whether it is there: the value is dropped at once.
+def _in_keychain(keychain: SecretStore, redaction: Redaction, name: str) -> bool:
+    # Whether it is there. The scrubber is told the value, so a scan can
+    # find it; nothing else keeps it.
     read = keychain.get(name)
     if isinstance(read, Failure):
         _log.info("The secret %s is not set: %s", name, read.message)
         return False
+    redaction.add(read)
     return True

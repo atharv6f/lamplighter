@@ -120,6 +120,12 @@ private func read(_ state: SetUsageState) -> SetUsageRead? {
         SetUsageTyped.runLimits(steps: "40", minutes: "20", tokens: "200000", cost: "1")
             == RunLimits(steps: 40, seconds: 1_200, tokens: 200_000, cost: 1_000_000))
     #expect(SetUsageTyped.runLimits(steps: "40", minutes: "", tokens: "1", cost: "1") == nil)
+    // A run's limit is often millions of tokens: the trial's is four million.
+    #expect(
+        SetUsageTyped.runLimits(steps: "40", minutes: "20", tokens: "4000000", cost: "1")?.tokens
+            == 4_000_000)
+    #expect(SetUsageTyped.tokens("1000000001") == nil)
+    #expect(SetUsageTyped.count("1000001") == nil)
 }
 
 /// A challenge to raise the day's cap, with the service's own lines.

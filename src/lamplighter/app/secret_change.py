@@ -32,8 +32,12 @@ SECRET_NAMES = (*PROVIDERS, TOKEN_NAME, PING_NAME, GIT_TOKEN_NAME)
 # Far past any key, token or URL these hold, so a value piped by mistake,
 # such as a whole file, is refused before it reaches the Keychain.
 MOST_BYTES = 4096
-# What is kept for an account that takes no key.
-NO_KEY = b"none"
+# What is kept for an account that takes no key. A saved value is scrubbed
+# from every text, so this is none that a text would hold by chance.
+NO_KEY = b"lamplighter-no-api-key"
+# A key with no digit is a word, such as `ollama`, unless it is this long.
+_LONGER_THAN_A_WORD = 16
+_SHORTEST_KEY = 6
 # A name that is not one of these is not shown back: a person who
 # pasted the value where the name goes would see it printed and logged.
 _BAD_NAME = (
@@ -79,7 +83,13 @@ def put_key_at(
     account = account_at(address)
     if isinstance(account, str):
         return _refused(out, err, "bad_address", account)
-    return _put(account.name, given.strip() or NO_KEY, secrets, out, err, account)
+    key = given.strip()
+    if key and _is_word(key):
+        why = (
+            "That's too short for an API key. Leave it empty if the server needs none."
+        )
+        return _refused(out, err, "bad_value", why)
+    return _put(account.name, key or NO_KEY, secrets, out, err, account)
 
 
 def put_secret(
@@ -94,7 +104,20 @@ def put_secret(
     account = _account(name, secrets)
     if account is None:
         return _refused(out, err, "bad_name", _BAD_NAME)
+    if _is_word(given.strip()):
+        return _refused(out, err, "bad_value", "That's too short for an API key.")
     return _put(name, given, secrets, out, err, account)
+
+
+def _is_word(key: bytes) -> bool:
+    """Say whether a key is too plain to save.
+
+    Every saved value is scrubbed from the chats and the logs, so a key of
+    `none` or `ollama`, as people type for a server that takes any, would take
+    that word out of all of them.
+    """
+    has_digit = any(byte in b"0123456789" for byte in key)
+    return len(key) < (_SHORTEST_KEY if has_digit else _LONGER_THAN_A_WORD)
 
 
 def _account(name: str, secrets: SecretStore) -> Account | None:

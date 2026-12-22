@@ -378,7 +378,7 @@ def _sources(folder: Path, service: object | None) -> WireSources:
     )
 
 
-def test_the_wire_reads_the_held_ones_and_asks_the_keychain_for_the_git_token(
+def test_the_wire_asks_the_keychain_for_each_secret_it_does_not_hold(
     tmp_path: Path,
 ) -> None:
     keychain = FakeSecrets({"github_git": KEY, "anthropic": NEW_KEY})
@@ -397,9 +397,10 @@ def test_the_wire_reads_the_held_ones_and_asks_the_keychain_for_the_git_token(
     wired = wire_secrets(sources)
     assert wired is not None
     assert wired.checks is checks
-    # The key the service read at its start is what counts, not the Keychain now.
+    # A copy with no paid model reads no key at its start: the Keychain says
+    # whether it has one, and the scrubber learns it, though nothing holds it.
     assert {name: s.set for name, s in wired.found.items()} == {
-        "anthropic": False,
+        "anthropic": True,
         "openai": False,
         "google": False,
         "openrouter": False,
@@ -408,6 +409,9 @@ def test_the_wire_reads_the_held_ones_and_asks_the_keychain_for_the_git_token(
         "heartbeat": False,
         "github_git": True,
     }
+    assert held.keys["anthropic"].get() is None
+    assert redaction.has_hit(f"a line with {NEW_KEY} in it".encode())
+    assert redaction.has_hit(f"a line with {KEY} in it".encode())
     assert wired.held["telegram"] is held.bot_token
     assert wired.keychain is keychain and wired.redaction is redaction
     assert wired.folder == tmp_path
