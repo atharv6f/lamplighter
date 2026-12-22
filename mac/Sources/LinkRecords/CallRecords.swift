@@ -4776,6 +4776,12 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
     /// Each route by its name, as the list of models it tries in order.
     public let routes: [String: [String]]
 
+    /// The name of the model that chats and jobs start on. Null while no config is in use.
+    public let main: String?
+
+    /// The name of the model that takes over when the main one cannot finish, if any.
+    public let backup: String?
+
     /// Runs that moved up to the paid model in the last 7 days.
     public let movedUp: Int
 
@@ -4786,10 +4792,12 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(models: [Model], choice: RouteChoice? = nil, routes: [String: [String]], movedUp: Int, rev: Rev, atPos: Pos) {
+    public init(models: [Model], choice: RouteChoice? = nil, routes: [String: [String]], main: String? = nil, backup: String? = nil, movedUp: Int, rev: Rev, atPos: Pos) {
         self.models = models
         self.choice = choice
         self.routes = routes
+        self.main = main
+        self.backup = backup
         self.movedUp = movedUp
         self.rev = rev
         self.atPos = atPos
@@ -4799,6 +4807,8 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
         case models
         case choice
         case routes
+        case main
+        case backup
         case movedUp = "moved_up"
         case rev
         case atPos = "at_pos"
@@ -4827,6 +4837,50 @@ public struct ModelChooseParams: Codable, Sendable, Equatable {
 
 /// Choose which model does the work that is not private. It is a change to the config in use.
 public struct ModelChooseReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Set the main model or the backup. It is a change to the config in use. A new main model that was
+/// the backup leaves no backup.
+public struct ModelAssignParams: Codable, Sendable, Equatable {
+    /// The use to set.
+    public let use: ModelUse
+
+    /// The model's name in the settings. Null only for `backup`, which then has none. The backup
+    /// may not be the main model: that is refused with `bad_request`.
+    public let model: String?
+
+    /// The `models` mark the owner saw.
+    public let rev: Rev
+
+    /// Makes the record from its fields.
+    public init(use: ModelUse, model: String? = nil, rev: Rev) {
+        self.use = use
+        self.model = model
+        self.rev = rev
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case use
+        case model
+        case rev
+    }
+}
+
+/// Set the main model or the backup. It is a change to the config in use. A new main model that was
+/// the backup leaves no backup.
+public struct ModelAssignReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos

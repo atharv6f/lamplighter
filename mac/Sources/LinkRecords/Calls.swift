@@ -1354,6 +1354,18 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "no_key", "no_local_model"]))
 
+    /// Set the main model or the backup. It is a change to the config in use. A new main model that
+    /// was the backup leaves no backup.
+    public static let modelAssign =
+        Call<ModelAssignParams, ModelAssignReturns>(
+        row: CallRow(
+            name: "model.assign",
+            kind: CallKind.act,
+            capability: "models",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "no_key"]))
+
     /// Compare another model on this Mac with the one in use. It takes a long while and uses the
     /// Mac's memory.
     public static let modelCompare =
@@ -1871,6 +1883,7 @@ public enum Calls {
         instructionsSave.row,
         modelList.row,
         modelChoose.row,
+        modelAssign.row,
         modelCompare.row,
         modelCompared.row,
         usageGet.row,

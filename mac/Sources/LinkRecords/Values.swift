@@ -1330,6 +1330,26 @@ public struct RouteChoice: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [RouteChoice] = [RouteChoice.thisMacOnly, RouteChoice.thisMacFirst, RouteChoice.paidOnly]
 }
 
+/// What a model is used for.
+public struct ModelUse: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Chats and jobs. Each run starts on it.
+    public static let main = ModelUse(rawValue: "main")
+
+    /// Takes over a run that the main model cannot finish.
+    public static let backup = ModelUse(rawValue: "backup")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ModelUse] = [ModelUse.main, ModelUse.backup]
+}
+
 /// A way something leaves this Mac.
 public struct OutwardKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.

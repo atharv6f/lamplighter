@@ -570,6 +570,13 @@
     "paid_only": "The paid model. This is how the settings ship."
    }
   },
+  "ModelUse": {
+   "doc": "What a model is used for.",
+   "values": {
+    "main": "Chats and jobs. Each run starts on it.",
+    "backup": "Takes over a run that the main model cannot finish."
+   }
+  },
   "OutwardKind": {
    "doc": "A way something leaves this Mac.",
    "values": {
@@ -8714,6 +8721,16 @@
      "Each route by its name, as the list of models it tries in order."
     ],
     [
+     "main",
+     "string?",
+     "The name of the model that chats and jobs start on. Null while no config is in use."
+    ],
+    [
+     "backup",
+     "string?",
+     "The name of the model that takes over when the main one cannot finish, if any."
+    ],
+    [
      "moved_up",
      "int",
      "Runs that moved up to the paid model in the last 7 days."
@@ -8749,6 +8766,36 @@
     "changed_since_shown",
     "no_key",
     "no_local_model"
+   ]
+  },
+  "model.assign": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Set the main model or the backup. It is a change to the config in use. A new main model that was the backup leaves no backup.",
+   "params": [
+    [
+     "use",
+     "ModelUse",
+     "The use to set."
+    ],
+    [
+     "model",
+     "string?",
+     "The model's name in the settings. Null only for `backup`, which then has none. The backup may not be the main model: that is refused with `bad_request`."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The `models` mark the owner saw."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "A main or backup model that sends work off this Mac which stayed on it adds power. Any other change is a press.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown",
+    "no_key"
    ]
   },
   "model.compare": {

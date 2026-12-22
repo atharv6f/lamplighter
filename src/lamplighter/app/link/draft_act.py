@@ -1,7 +1,7 @@
 """An act that changes your draft and puts the whole draft in use, in one step.
 
 Rules, routes, instructions and skills are parts of the version in use.
-Seven acts change one of them: each changes your draft and puts the draft
+Eight acts change one of them: each changes your draft and puts the draft
 in use, so a change made through the link is in use at the next run. The
 draft may hold edits you made by hand that are not in use yet, and they
 go in use too. So the plan's differences are every part in which the

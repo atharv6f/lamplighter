@@ -73,8 +73,9 @@ call_markers = ["<tool_call>", "<function="]
 thinking_cap = 8_192
 
 # The rule table. The first route whose `when` holds is the run's, and the
-# last must hold always. Each route lists its models weakest first: a run
-# starts as low as it can and moves up only when the model struggles.
+# last must hold always. Each route lists its main model first and
+# then its backups: a run starts on the first that is up, and moves to the
+# next only when the model struggles.
 # A private session's calls stay on this Mac. If no model here can take
 # one, the run stops and says so; it never moves to the frontier model.
 [[routes]]
@@ -122,8 +123,8 @@ model_deadline_ms = 600_000
 model_retries = 2
 # How long a model call or a tool call that is being cut short gets to stop.
 cancel_bound_ms = 800
-# The share, in thousandths, of the steps and seconds a model below the top
-# of its ladder may use before the run moves up. A run moves up when its model
+# The share, in thousandths, of the steps and seconds a model on this Mac
+# below the top of its ladder may use before the run moves up. A run moves up when its model
 # fails, and one that keeps working without finishing never fails, so without
 # a share the model above would never be tried. 1_000 turns the share off.
 ladder_share_permille = 500

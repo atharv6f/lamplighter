@@ -1,9 +1,12 @@
-"""The routes a choice of which models do the work that is not private gives.
+"""The routes that your choice of models gives, and the edit that writes them.
 
-A choice sets each route that is not private to every model of its kind,
-in the settings' order: the models on this Mac, the paid ones, or the
-first before the second. A private route is never changed: private work
-stays on this Mac whatever is chosen.
+A choice of a kind sets each route that is not private to every model of
+that kind, in the settings' order: the models on this Mac, the paid ones,
+or the first before the second. It never changes a private route: private
+work stays on this Mac whatever is chosen.
+
+A model set for one use changes the route that always holds: the main
+model is its first, and the backup its second.
 """
 
 from collections.abc import Callable, Sequence
@@ -12,7 +15,7 @@ from typing import cast
 from lamplighter.adapters import TomlTable, with_entry
 from lamplighter.app.model_settings import ModelEntry
 from lamplighter.ports import Failure, JsonObject
-from lamplighter.ports.owner_records import RouteChoice
+from lamplighter.ports.owner_records import ModelUse, RouteChoice
 
 PRIVATE = "private"
 ROUTES = ("routes",)
@@ -40,6 +43,35 @@ def chosen_routes(routes: Sequence[JsonObject], ladder: list[str]) -> list[JsonO
         route if route["when"] == PRIVATE else {**route, "models": list(ladder)}
         for route in routes
     ]
+
+
+def models_in_use(routes: Sequence[JsonObject]) -> dict[ModelUse, str]:
+    """Give the model of each use that has one, by the use."""
+    found: dict[ModelUse, str] = {}
+    for route in routes:
+        if route["when"] == PRIVATE:
+            continue
+        ladder = cast(list[str], route["models"])
+        found["main"] = ladder[0]
+        if len(ladder) > 1:
+            found["backup"] = ladder[1]
+    return found
+
+
+def assigned_routes(
+    routes: Sequence[JsonObject], use: ModelUse, model: str | None
+) -> list[JsonObject]:
+    """Give the routes with `model` set for `use`. None leaves no backup.
+
+    The route is written as the models the page shows for it, so a ladder
+    you wrote longer by hand is cut to them. A main model that was the
+    backup leaves no backup.
+    """
+    now = models_in_use(routes)
+    main = model if use == "main" else now["main"]
+    backup = model if use == "backup" else now.get("backup")
+    ladder = [name for name in (main, backup) if name is not None]
+    return chosen_routes(routes, list(dict.fromkeys(ladder)))
 
 
 def routes_edit(

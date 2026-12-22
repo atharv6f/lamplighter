@@ -15,16 +15,13 @@ from collections.abc import Sequence
 
 from lamplighter.ports.owner_records import RouteChoice
 
-# The choices in the order they send more work off this Mac.
-CHOICE_ORDER: tuple[RouteChoice, ...] = ("this_mac_only", "this_mac_first", "paid_only")
-
 
 def route_choice(
     ladders: Sequence[Sequence[str]], on_this_mac: frozenset[str]
 ) -> RouteChoice | None:
     """Give the choice the ladders of the routes that are not private amount to.
 
-    `ladders` are those routes' lists of models, weakest first, and
+    `ladders` are those routes' lists of models, main model first, and
     `on_this_mac` the names of the models that run on this Mac. None when
     the ladders are none of the three, or disagree, or there are none.
     """
@@ -55,6 +52,19 @@ def _ladder_choice(
     return None
 
 
-def sends_more_off_this_mac(before: RouteChoice, after: RouteChoice) -> bool:
-    """Say whether moving from one choice to the other sends more work off this Mac."""
-    return CHOICE_ORDER.index(after) > CHOICE_ORDER.index(before)
+def sends_more_off_this_mac(
+    before: Sequence[str], after: Sequence[str], on_this_mac: frozenset[str]
+) -> bool:
+    """Say whether moving from one ladder to the other sends more work off this Mac.
+
+    A ladder all on this Mac sends the least, one that starts on it sends
+    less than one that starts off it, and what follows a start off this
+    Mac adds nothing.
+    """
+    return _sent_off(after, on_this_mac) > _sent_off(before, on_this_mac)
+
+
+def _sent_off(ladder: Sequence[str], on_this_mac: frozenset[str]) -> int:
+    if all(name in on_this_mac for name in ladder):
+        return 0
+    return 1 if ladder[0] in on_this_mac else 2

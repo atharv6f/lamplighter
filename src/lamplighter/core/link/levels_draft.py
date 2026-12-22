@@ -1,4 +1,4 @@
-"""The level row of the seven acts that put your whole draft in use.
+"""The level row of the eight acts that put your whole draft in use.
 
 Rules, routes, instructions and skills are parts of the version in use.
 An act that changes one of them changes your draft and puts the whole
@@ -22,7 +22,7 @@ from collections.abc import Mapping
 from typing import cast
 
 from lamplighter.core.link.confirm_level import Difference, FieldRule, LevelRow
-from lamplighter.core.link.route_choice import route_choice, sends_more_off_this_mac
+from lamplighter.core.link.route_choice import sends_more_off_this_mac
 from lamplighter.core.link.rule_table_change import table_loosens
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import ConfirmLevel
@@ -89,8 +89,8 @@ def routes_send_more(before: JsonValue, after: JsonValue, facts: JsonObject) -> 
     """Say whether the routes `after` may send work off this Mac that `before` kept.
 
     Each is a list of routes as a stored config holds them. A change of a
-    private route, routes that are none of the three choices, or models
-    whose place is not known, all count as sending more.
+    private route, routes that are not one ladder for all other work, or
+    models whose place is not known, all count as sending more.
     """
     here = facts.get(ON_THIS_MAC)
     if not isinstance(here, list):
@@ -101,11 +101,10 @@ def routes_send_more(before: JsonValue, after: JsonValue, facts: JsonObject) -> 
         return True
     if _private(old) != _private(new):
         return True
-    old_choice = route_choice(_shared(old), on_this_mac)
-    new_choice = route_choice(_shared(new), on_this_mac)
-    if old_choice is None or new_choice is None:
+    old_shared, new_shared = _ladders(_shared(old)), _ladders(_shared(new))
+    if len(old_shared) != 1 or len(new_shared) != 1:
         return old != new
-    return sends_more_off_this_mac(old_choice, new_choice)
+    return sends_more_off_this_mac(old_shared[0], new_shared[0], on_this_mac)
 
 
 def run_limits_raised(before: JsonValue, after: JsonValue) -> bool:
@@ -133,15 +132,19 @@ def _private(routes: list[Mapping[str, JsonValue]]) -> list[Mapping[str, JsonVal
     return [route for route in routes if route.get("when") == _PRIVATE]
 
 
-def _shared(routes: list[Mapping[str, JsonValue]]) -> list[list[str]]:
-    # The ladders of the routes every run that is not private may take.
+def _shared(routes: list[Mapping[str, JsonValue]]) -> list[Mapping[str, JsonValue]]:
+    # The routes every run that is not private may take.
+    return [route for route in routes if route.get("when") != _PRIVATE]
+
+
+def _ladders(routes: list[Mapping[str, JsonValue]]) -> list[list[str]]:
     ladders: list[list[str]] = []
     for route in routes:
-        if route.get("when") == _PRIVATE:
-            continue
         models = route.get("models")
         names = models if isinstance(models, list) else []
-        ladders.append([name for name in names if isinstance(name, str)])
+        ladder = [name for name in names if isinstance(name, str)]
+        if ladder:
+            ladders.append(ladder)
     return ladders
 
 
@@ -155,7 +158,7 @@ DRAFT_ROW: Mapping[str, FieldRule] = {
 }
 
 # The acts whose level the service decides and that put the draft in use.
-# `config.use_draft` is the eighth: the contract makes it strong whatever
+# `config.use_draft` is the ninth: the contract makes it strong whatever
 # it holds.
 DRAFT_ACTS = (
     "rule.put",
@@ -165,6 +168,7 @@ DRAFT_ACTS = (
     "skill.go_back",
     "skill.remove",
     "model.choose",
+    "model.assign",
 )
 
 DRAFT_LEVELS: Mapping[str, LevelRow] = dict.fromkeys(DRAFT_ACTS, DRAFT_ROW)

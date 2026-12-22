@@ -50,6 +50,7 @@ from lamplighter.ports.owner_records import (
     ConfigUseDraftParams,
     Confirm,
     InstructionsSaveParams,
+    ModelAssignParams,
     ModelChooseParams,
     PresenceProof,
     PrivacySetKeepHereParams,
@@ -89,6 +90,7 @@ PARAMS: dict[str, Any] = {
     "skill.go_back": SkillGoBackParams,
     "skill.remove": SkillRemoveParams,
     "model.choose": ModelChooseParams,
+    "model.assign": ModelAssignParams,
     "usage.set_caps": UsageSetCapsParams,
     "privacy.set_keep_here": PrivacySetKeepHereParams,
 }

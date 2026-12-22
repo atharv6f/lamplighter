@@ -57,7 +57,7 @@ def level(field: str, before: JsonValue, after: JsonValue, facts: JsonObject) ->
     return level_of(DRAFT_ROW, (Difference(field, before, after),), facts).level
 
 
-def test_the_seven_acts_whose_level_the_service_decides_share_the_row() -> None:
+def test_the_eight_acts_whose_level_the_service_decides_share_the_row() -> None:
     assert set(DRAFT_ACTS) == {
         name for name, row in CALLS.items() if row.name in DRAFT_LEVELS
     }
@@ -133,10 +133,24 @@ def test_routes_toward_the_paid_model_are_strong(
     assert level(ROUTES, routes(*before), routes(*after), CLEAN) == found
 
 
-def test_routes_that_are_none_of_the_three_choices_are_strong() -> None:
+# model.assign: "A main or backup model that sends work off this Mac which
+# stayed on it adds power. Any other change is a press."
+
+
+def test_a_backup_on_this_mac_for_a_paid_model_is_done_at_once() -> None:
     assert (
-        level(ROUTES, routes("local"), routes("frontier", "local"), CLEAN) == "strong"
+        level(ROUTES, routes("frontier"), routes("frontier", "local"), CLEAN) == "none"
     )
+
+
+@pytest.mark.parametrize("shared", [[], [["local"], ["local"]], [[]]])
+def test_routes_that_are_not_one_ladder_are_strong(shared: list[JsonValue]) -> None:
+    odd: list[JsonValue] = [
+        routes("local")[0],
+        *({"id": "x", "when": "always", "models": each} for each in shared),
+    ]
+    assert level(ROUTES, routes("local"), odd, CLEAN) == "strong"
+    assert level(ROUTES, odd, routes("local"), CLEAN) == "strong"
 
 
 def test_a_changed_private_route_is_strong() -> None:

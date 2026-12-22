@@ -3986,6 +3986,14 @@
   "up": true,
   "weights_hash": "made-up Hash"
  },
+ "ModelAssignParams": {
+  "model": "made-up text",
+  "rev": "made-up Rev",
+  "use": "backup"
+ },
+ "ModelAssignReturns": {
+  "at_pos": 7
+ },
  "ModelChooseParams": {
   "choice": "paid_only",
   "rev": "made-up Rev"
@@ -4111,7 +4119,9 @@
  "ModelListParams": {},
  "ModelListReturns": {
   "at_pos": 7,
+  "backup": "made-up text",
   "choice": "paid_only",
+  "main": "made-up text",
   "models": [
    {
     "down_since": "2026-12-09T22:15:04Z",

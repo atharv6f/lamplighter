@@ -44,13 +44,13 @@ from tests.ladder_kit import (
     FRONTIER,
     LADDER,
     LOCAL,
+    LOCAL_PROFILE,
     PRIVATE_ROUTE,
     SteeredHealth,
     private,
 )
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import Choose, ModelByRequest
-from tests.model_samples import PROFILE
 from tests.run_history import PRICES, SESSION, inbound, stop
 from tests.test_run_turn import FailingLog
 
@@ -510,14 +510,27 @@ def test_a_lower_model_moves_up_once_it_has_used_its_share_of_the_seconds() -> N
     asyncio.run(scenario())
 
 
+def test_a_model_off_this_mac_has_no_share_and_keeps_a_run_from_its_backup() -> None:
+    async def scenario() -> None:
+        spec = dataclasses.replace(
+            FOUR_STEPS,
+            routes=(PRIVATE_ROUTE, Route("default", "always", (FRONTIER, LOCAL))),
+        )
+        ladder = Ladder(in_order(DONE), waits(3))
+        ended = await ladder.ask(spec)
+        assert isinstance(ended, TurnEnd) and ended.reason == "done"
+        assert await ladder.reasons() == ["start"]
+        assert (len(ladder.local.requests), len(ladder.frontier.requests)) == (0, 4)
+
+    asyncio.run(scenario())
+
+
 MIDDLE = "middle"
 
 
 def three_rungs(spec: RunSpec) -> RunSpec:
-    """Give the settings with a middle model between the local and frontier ones."""
-    middle = NamedModel(
-        MIDDLE, dataclasses.replace(PROFILE, model="made-up-middle"), PRICES
-    )
+    """Give the settings with a second model on this Mac before the frontier one."""
+    middle = NamedModel(MIDDLE, LOCAL_PROFILE, PRICES)
     ladder = Route("default", "always", (LOCAL, MIDDLE, FRONTIER))
     return dataclasses.replace(
         spec, models=(*spec.models, middle), routes=(PRIVATE_ROUTE, ladder)

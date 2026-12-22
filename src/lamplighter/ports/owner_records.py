@@ -694,6 +694,13 @@ ROUTE_CHOICE_VALUES: tuple[RouteChoice, ...] = (
     "paid_only",
 )
 
+# What a model is used for.
+type ModelUse = Literal["main", "backup"]
+MODEL_USE_VALUES: tuple[ModelUse, ...] = (
+    "main",
+    "backup",
+)
+
 # A way something leaves this Mac.
 type OutwardKind = Literal[
     "model_call",
@@ -7210,6 +7217,13 @@ class ModelListReturns:
     # Each route by its name, as the list of models it tries in order.
     routes: Mapping[str, tuple[str, ...]]
 
+    # The name of the model that chats and jobs start on. Null while no config is in
+    # use.
+    main: str | None = None
+
+    # The name of the model that takes over when the main one cannot finish, if any.
+    backup: str | None = None
+
     # Runs that moved up to the paid model in the last 7 days.
     moved_up: int
 
@@ -7243,6 +7257,39 @@ class ModelChooseParams:
 class ModelChooseReturns:
     """Choose which model does the work that is not private. It is a change to the
     config in use."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelAssignParams:
+    """Set the main model or the backup. It is a change to the config in use. A new
+    main model that was the backup leaves no backup."""
+
+    # The use to set.
+    use: ModelUse
+
+    # The model's name in the settings. Null only for `backup`, which then has none. The
+    # backup may not be the main model: that is refused with `bad_request`.
+    model: str | None = None
+
+    # The `models` mark the owner saw.
+    rev: Rev
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelAssignReturns:
+    """Set the main model or the backup. It is a change to the config in use. A new
+    main model that was the backup leaves no backup."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -9540,6 +9587,20 @@ CALLS = {
             "no_local_model",
         ),
     ),
+    "model.assign": CallRow(
+        name="model.assign",
+        kind="act",
+        capability="models",
+        params=ModelAssignParams,
+        returns=ModelAssignReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+            "no_key",
+        ),
+    ),
     "model.compare": CallRow(
         name="model.compare",
         kind="act",
@@ -10203,6 +10264,7 @@ CAPABILITIES = {
         (
             "model.list",
             "model.choose",
+            "model.assign",
             "model.compare",
             "model.compared",
         ),

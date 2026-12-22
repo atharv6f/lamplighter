@@ -28,8 +28,9 @@ class NamedModel:
 class Route:
     """One row of the rule table: when it holds, and its ladder of model names.
 
-    `models` is the ladder, weakest first. A run starts as low on it as it
-    can and only ever moves up.
+    `models` is the ladder: the main model, and then its backups in the
+    order they are tried. A run starts as low on it as it can and only
+    ever moves up.
     """
 
     id: str
