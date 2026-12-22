@@ -2,7 +2,7 @@
 // start on a folder of fixtures steps from one to the next with Command-]
 // and back with Command-[, the window's title naming the one shown, and the
 // Window Size menu sets the window to a size of the deep UI test, stopping at
-// the window's least size.
+// the window's least size. The window opens no smaller than that least size.
 
 import XCTest
 
@@ -47,6 +47,15 @@ final class FixtureStepperUITests: XCTestCase {
 
         choose("1000 × 640: the least size", in: app)
         XCTAssertEqual(window.frame.width, 1000)
+    }
+
+    @MainActor func testTheWindowOpensNoSmallerThanTheLeastSize() {
+        let app = launched()
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: drawn))
+        // The least size the Window Size menu names: 1000 × 640.
+        XCTAssertGreaterThanOrEqual(window.frame.width, 1000)
+        XCTAssertGreaterThanOrEqual(window.frame.height, 640)
     }
 
     @MainActor private func launched() -> XCUIApplication {
