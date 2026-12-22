@@ -181,12 +181,7 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     if context.shadow and (action.action_class != "read" or action.outward):
         return _rehearsal_skip(action)
     if context.standing and not _marks_match(action, context):
-        return Decision(
-            "deny",
-            STANDING_FLAGS,
-            "a proposed job or skill must carry this session's private and outside"
-            " marks",
-        )
+        return Decision("deny", STANDING_FLAGS, _marks_reason(context))
     table = table_decision(action.tool, action.action_class, action.args, rules)
     found = _moded(table, action, context.mode)
     if found.decision == "deny":
@@ -238,6 +233,18 @@ def _marks_match(action: Action, context: PolicyContext) -> bool:
     return (
         action.args.get("private") is context.private
         and action.args.get("outside") is context.tainted
+    )
+
+
+def _marks_reason(context: PolicyContext) -> str:
+    # Names the marks the session has, so a model that guessed them can
+    # propose again with the right ones, and need not ask you for them.
+    private, outside = (
+        str(mark).lower() for mark in (context.private, context.tainted)
+    )
+    return (
+        "a proposed job or skill must carry this session's marks, which are"
+        f" private: {private} and outside: {outside}"
     )
 
 

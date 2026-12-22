@@ -59,8 +59,14 @@ import Observation
         let session = session
         let answer = await loader.client.read(
             Calls.sessionTimeline, SessionTimelineParams(session: session, before: earlier)
-        ) { [weak store = loader.store] page in
+        ) { [weak self, weak store = loader.store] page in
+            // The page's items and the end of its read come in one step. A
+            // screen drawn between the two would show the line above the
+            // new items as still reading, and the line asks for the next
+            // page only as it comes into view: in view already, it would
+            // never ask.
             store?.applyOlderPage(page, of: session)
+            self?.older = .none
         }
         older = ReadFailure(answer).map { .failed($0) } ?? .none
     }

@@ -21,6 +21,7 @@ from lamplighter.core.event_types import (
     CHECK_VERDICT,
     COMPACTION,
     COMPACTION_REQUEST,
+    CONTEXT_TRIMMED,
     EFFECTS_UNDONE,
     LIMIT_HIT,
     MESSAGE_TAKEN_BACK,
@@ -42,6 +43,7 @@ from lamplighter.core.event_types import (
     UNDO_PLANNED,
 )
 from lamplighter.core.link import (
+    project_context,
     project_message,
     project_notice,
     project_owner,
@@ -82,7 +84,8 @@ OWN_CASES: Mapping[str, Case] = {
     RUN_STARTED: project_run.run_started,
     MODEL_RESPONSE: project_run.model_response,
     ROUTE_DECIDED: project_run.route_decided,
-    COMPACTION: project_run.totals_moved,
+    COMPACTION: project_context.compaction,
+    CONTEXT_TRIMMED: project_context.context_trimmed,
     LIMIT_HIT: project_run.limit_hit,
     CANCELLED: project_run.cancelled,
     CHECK_VERDICT: project_run.check_verdict,

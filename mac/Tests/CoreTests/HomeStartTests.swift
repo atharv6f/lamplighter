@@ -1,8 +1,9 @@
 // Starting a chat from the home page: the draft goes as the first message,
 // private or not, and the new chat opens once it is saved. A draft that did
-// not go stays, an empty one sends nothing, and the reader has no act. A
-// start of another kind gets the new chat once, before it opens. A skill
-// picked from the list a "/" opens goes with the first message.
+// not go stays, one saved though its run cannot start empties the box, an
+// empty one sends nothing, and the reader has no act. A start of another
+// kind gets the new chat once, before it opens. A skill picked from the list
+// a "/" opens goes with the first message.
 
 import Foundation
 import LinkRecords
@@ -73,6 +74,31 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     await sent
     #expect(navigation.current == .home)
     #expect(start.draft == "Plan the made-up trip")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aStartSavedThoughItsRunCannotStartEmptiesTheBox()
+    async
+{
+    for (reason, kind) in [("cap_reached", FailureKind.denied), ("local_model_down", .unavailable)]
+    {
+        let rig = ActRig()
+        let farEnd = await rig.link.connect()
+        let navigation = Navigation()
+        let start = HomeStart(acts: rig.runner, navigation: navigation)
+        start.draft = "Plan the made-up trip"
+        start.isPrivate = true
+        async let sent: Void = start.send()
+        let line = await sentCall(farEnd)
+        // The chat and its message are saved; only its run ends at once.
+        let refused = madeUpRefusal(reason, kind: kind, effect: .done)
+        await farEnd.write(refusalLine(callNumber(line), refused))
+        await sent
+        #expect(start.draft.isEmpty, "a second press would start a second chat: \(reason)")
+        #expect(!start.isPrivate)
+        #expect(!start.hasMessage)
+        // The refusal names no chat, so the page stays, its line saying why.
+        #expect(navigation.current == .home)
+    }
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aDraftOfOnlySpacesSendsNothing() async {

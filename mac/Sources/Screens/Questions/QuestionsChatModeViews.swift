@@ -50,6 +50,10 @@ struct QuestionsChatMode: View {
                         }
                     )
                     .frame(width: questionsModeCardWidth, alignment: .leading)
+                    // An overlay offers the chip's own height, which cut the
+                    // card's reason to one line; the card takes the height
+                    // its lines need and grows up from the chip.
+                    .fixedSize(horizontal: false, vertical: true)
                     .offset(y: -questionsModeListLift)
                 }
             }

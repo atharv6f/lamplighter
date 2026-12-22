@@ -95,18 +95,29 @@ import Words
     }
 
     /// Once the service saved the new chat: empties the box, lets an area do
-    /// its work with the chat, then opens it.
+    /// its work with the chat, then opens it. A refusal that says it saved
+    /// the chat anyway, at the day's cap or with the model on this Mac down,
+    /// names no chat to open, so it only empties the box: a second press
+    /// would start a second chat.
     private func openIfStarted() async {
+        if case .refused(let refused) = control?.state, refused.refusal?.effect == .done {
+            emptyTheBox()
+            return
+        }
         guard let started = control?.result else { return }
-        draft = ""
-        isPrivate = false
-        mode = nil
-        pickedSkill = nil
+        emptyTheBox()
         let session = started.session.id
         let work = afterStart
         afterStart = nil
         await work?(session)
         navigation.open(.chat(session))
+    }
+
+    private func emptyTheBox() {
+        draft = ""
+        isPrivate = false
+        mode = nil
+        pickedSkill = nil
     }
 }
 

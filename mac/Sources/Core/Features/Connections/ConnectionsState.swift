@@ -206,6 +206,14 @@ private func copiesLine(_ read: ReadState<CopyListReturns>) -> AppWords {
     }
 }
 
+/// The connectors folder of the service a page draws, by its settings'
+/// own_dir as Lamplighter ships them: the trial copy has its own, so a
+/// connector copied for it never reaches the owner's real service. The
+/// service does not say which folder it reads.
+public func connectorsFolder(of role: LinkRole) -> AppWords {
+    role == .trial ? "~/.config/lamplighter-trial/connectors" : "~/.config/lamplighter/connectors"
+}
+
 /// The servers `connector.list` gave, the only names a connector's sign-in
 /// may pass to its command.
 public func listedServers(_ read: ReadState<ConnectorListReturns>) -> [String] {
