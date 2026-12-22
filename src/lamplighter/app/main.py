@@ -1318,6 +1318,11 @@ def loop_built(
     in `secrets`, as `lamplighter loop try` builds it.
     """
     store_dir = config.store.dir
+    # A book keeps the rows it has parsed, so each is built once and kept:
+    # one built at each call parsed every row again, at every status.
+    rollout = rollout_ledger(store_dir)
+    configs = config_store(store_dir)
+    ledgers: dict[Path, FileLedger] = {}
 
     def read() -> LoopRead | Failure:
         bench = load_bench_settings(BENCH / "bench.toml", Path.home())
@@ -1325,10 +1330,10 @@ def loop_built(
             return bench
         folder = Path(bench.dir)
         # A book is read in its folder, and reading it makes no folder.
-        ledger = FileLedger(folder / "ledger.jsonl") if folder.is_dir() else None
+        ledger = _kept_ledger(ledgers, folder) if folder.is_dir() else None
         return LoopRead(
-            rollout=rollout_ledger(store_dir),
-            configs=config_store(store_dir),
+            rollout=rollout,
+            configs=configs,
             ledger=ledger,
             rule_file=REPO_ROOT / ROLLOUT_RULE,
             settings_file=settings,
@@ -1355,6 +1360,15 @@ def loop_built(
         )
 
     return LoopBuilt(read, folder, SystemIds(), trying)
+
+
+def _kept_ledger(ledgers: dict[Path, FileLedger], folder: Path) -> FileLedger:
+    # The bench's folder is read from its settings at each call, so a
+    # moved folder gets a book of its own.
+    path = folder / "ledger.jsonl"
+    if path not in ledgers:
+        ledgers[path] = FileLedger(path)
+    return ledgers[path]
 
 
 def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
