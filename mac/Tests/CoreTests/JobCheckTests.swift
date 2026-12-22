@@ -46,7 +46,7 @@ private let caughtAll = JobsMadeUp.check(
         facts.lead.text
             == "It caught 1 of 2 planted wrong answers and passed 1 of 1 right ones. Until it"
             + " catches every wrong one and passes every right one, a pass from it reads"
-            + " \"Passed its check\".")
+            + " \"Check passed\".")
 }
 
 @Test func aCheckThatVerifiesSaysSoAndAnUntriedOneSaysItIsNot() {
@@ -58,7 +58,7 @@ private let caughtAll = JobsMadeUp.check(
         planted: [(name: "No amount in the reminder", wrong: true, caught: true)])
     #expect(
         jobCheckFacts(tooFew, job: job).lead.text.hasSuffix(
-            " a pass from it reads \"Passed its check\"."))
+            " a pass from it reads \"Check passed\"."))
     let untried = jobCheckFacts(JobsMadeUp.check("check-bills", measured: "none"), job: job)
     #expect(untried.lead.text.hasPrefix("It has not been tried on planted answers yet."))
     #expect(untried.wrongNote == nil)

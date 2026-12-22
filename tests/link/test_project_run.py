@@ -312,20 +312,28 @@ def _copy_saved(log: Log, tree: str | None) -> Event:
     return log.in_run(WORKSPACE_SAVED, {"tree": tree})
 
 
-@pytest.mark.parametrize("outcome", ["pass", "fail", "unknown"])
+@pytest.mark.parametrize(
+    ("outcome", "said"),
+    [
+        ("pass", "Changed lines no test ran: notes/search.py 41-44."),
+        # The lines no test ran are not why the tests did not pass.
+        ("fail", None),
+        ("unknown", None),
+    ],
+)
 def test_the_tests_a_run_ran_on_the_copy_it_leaves_are_on_the_run(
-    outcome: CheckOutcome,
+    outcome: CheckOutcome, said: str | None
 ) -> None:
     log = Log()
     events = [log.started(), log.run(), *_tested(log, "t1", outcome)]
     saved = fold(_fold_all(events).fold, _copy_saved(log, "t1"))
     tests = _run(saved).tests
-    assert tests is not None and tests.said is not None
-    assert tests.outcome == outcome
-    assert (tests.said.text, tests.said.source) == (
-        "Changed lines no test ran: notes/search.py 41-44.",
-        "harness",
-    )
+    assert tests is not None and tests.outcome == outcome
+    if said is None:
+        assert tests.said is None
+    else:
+        assert tests.said is not None
+        assert (tests.said.text, tests.said.source) == (said, "harness")
     assert RunChange(run=_run(saved)) in saved.changes
 
 

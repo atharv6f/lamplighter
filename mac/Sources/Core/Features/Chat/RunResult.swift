@@ -61,12 +61,15 @@ func runResult(_ run: Run) -> RunResult? {
     case .done?:
         if let verdict, verdict.outcome == .unknown { return unknownResult(verdict) }
         if run.differs { return differsResult(changes: run.changes) }
-        return verdict.flatMap(passedResult)
+        if let tests = run.tests, tests.outcome != .pass { return testsResult(tests) }
+        // A pass of the run's own check is about the work that was asked
+        // for, so it is said before a pass of the repository's tests.
+        return verdict.flatMap(passedResult) ?? run.tests.map(testsResult)
     case .cancelled?: return RunResult(look: .unknown, words: "Stopped", reason: nil)
-    case .limit?: return RunResult(look: .unknown, words: "Stopped at a limit", reason: nil)
+    case .limit?: return RunResult(look: .unknown, words: "Limit reached", reason: nil)
     case .failed?: return RunResult(look: .fail, words: "Did not finish", reason: nil)
     // An end this app does not know is never passed over as a good one.
-    default: return RunResult(look: .unknown, words: "Not known how it ended", reason: nil)
+    default: return RunResult(look: .unknown, words: "Unknown result", reason: nil)
     }
 }
 
@@ -79,18 +82,19 @@ private func passedResult(_ verdict: Verdict) -> RunResult? {
         return RunResult(look: .pass, words: "Verified", reason: firstEvidence(verdict))
     }
     if verdict.check.hasPrefix(testsCheck) {
-        return RunResult(look: .pass, words: "Tests passed", reason: firstEvidence(verdict))
+        return RunResult(
+            look: .pass, words: ResultWords.testsPassed, reason: firstEvidence(verdict))
     }
     return RunResult(
-        look: .light, words: ResultWords.passedItsCheck, reason: .words(ResultWords.plainMistakes))
+        look: .light, words: ResultWords.checkPassed, reason: .words(ResultWords.plainMistakes))
 }
 
 private func failedResult(_ verdict: Verdict) -> RunResult {
     let words: AppWords =
         switch verdict.check {
-        case builtInCheck: "A change failed"
-        case let check where check.hasPrefix(testsCheck): "Tests failed"
-        default: "Failed its check"
+        case builtInCheck: "Change failed"
+        case let check where check.hasPrefix(testsCheck): ResultWords.testsFailed
+        default: "Check failed"
         }
     return RunResult(look: .fail, words: words, reason: firstEvidence(verdict))
 }
@@ -98,11 +102,22 @@ private func failedResult(_ verdict: Verdict) -> RunResult {
 private func unknownResult(_ verdict: Verdict) -> RunResult {
     let words: AppWords =
         switch verdict.check {
-        case builtInCheck: "A change may not have happened"
-        case let check where check.hasPrefix(testsCheck): "Tests did not finish"
-        default: "Its check could not tell"
+        case builtInCheck: "Change not confirmed"
+        case let check where check.hasPrefix(testsCheck): ResultWords.testsUnfinished
+        default: "Check inconclusive"
         }
     return RunResult(look: .doubt, words: words, reason: firstEvidence(verdict))
+}
+
+/// What the tests a coding chat's run ran itself said of the files as it
+/// left them.
+private func testsResult(_ tests: TestsResult) -> RunResult {
+    let reason = tests.said.map { ResultReason.evidence($0) }
+    switch tests.outcome {
+    case .pass: return RunResult(look: .pass, words: ResultWords.testsPassed, reason: reason)
+    case .fail: return RunResult(look: .fail, words: ResultWords.testsFailed, reason: reason)
+    default: return RunResult(look: .doubt, words: ResultWords.testsUnfinished, reason: reason)
+    }
 }
 
 /// The reply's own account of what it did is not what the record holds.
@@ -122,8 +137,14 @@ private func firstEvidence(_ verdict: Verdict) -> ResultReason? {
 enum ResultWords {
     /// A pass from a job's own check, before that check has caught every
     /// planted mistake.
-    static let passedItsCheck: AppWords = "Passed its check"
-    /// What such a pass is worth.
+    static let checkPassed: AppWords = "Check passed"
+    /// The repository's own tests passed.
+    static let testsPassed: AppWords = "Tests passed"
+    /// They failed, or a change they do not allow kept them from running.
+    static let testsFailed: AppWords = "Tests failed"
+    /// They were cut short, so nothing says how they came out.
+    static let testsUnfinished: AppWords = "Tests did not finish"
+    /// What a pass from such a job's check is worth.
     static let plainMistakes: AppWords =
         "This check rules out plain mistakes. It does not show the work is right."
     /// Why "Nothing was changed" is said.

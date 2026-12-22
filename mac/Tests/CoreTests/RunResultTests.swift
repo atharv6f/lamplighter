@@ -10,7 +10,7 @@ import Testing
 private func ended(
     _ reason: String = "done", outcome: String? = "pass", check: String = "claims",
     strength: String = "necessary_only", changes: Int = 0, differs: Bool = false,
-    evidence: String? = nil
+    evidence: String? = nil, tests: String = "null"
 ) throws -> Run {
     let seen = evidence.map {
         #"{"evidence_kind": "note", "text": \#(madeUpWords($0)), "ref": null}"#
@@ -27,7 +27,8 @@ private func ended(
         runJSON(
             fields: #"""
                 "state": "ended", "reason": "\#(reason)", "differs": \#(differs),
-                "changes": \#(changes), "can_undo": false, "verdict": \#(verdict)
+                "changes": \#(changes), "can_undo": false, "verdict": \#(verdict),
+                "tests": \#(tests)
                 """#))
 }
 
@@ -60,7 +61,7 @@ private func ended(
     #expect(evidence.text == "Found 12 of 12.")
     let weak = runResult(try ended(check: "bills"))
     #expect(weak?.look == .light)
-    #expect(weak?.words == "Passed its check")
+    #expect(weak?.words == "Check passed")
     #expect(
         weak?.reason
             == .words("This check rules out plain mistakes. It does not show the work is right."))
@@ -68,9 +69,9 @@ private func ended(
 }
 
 @Test(arguments: [
-    ("claims", "A change failed", "A change may not have happened"),
+    ("claims", "Change failed", "Change not confirmed"),
     ("tests:made-up-repo", "Tests failed", "Tests did not finish"),
-    ("bills", "Failed its check", "Its check could not tell"),
+    ("bills", "Check failed", "Check inconclusive"),
 ]) func aFailAndAnUnknownNameWhatWentWrong(check: String, failed: String, unknown: String) throws {
     let fail = runResult(try ended(outcome: "fail", check: check, evidence: "Made-up evidence."))
     #expect(fail?.look == .fail)
@@ -79,6 +80,39 @@ private func ended(
     let doubt = runResult(try ended(outcome: "unknown", check: check))
     #expect(doubt?.look == .doubt)
     #expect(doubt?.words.text == unknown)
+}
+
+/// What the tests a run ran itself said, as the service sends it.
+private func ran(_ outcome: String, said: String? = nil) -> String {
+    #"{"outcome": "\#(outcome)", "said": \#(said.map { madeUpWords($0) } ?? "null")}"#
+}
+
+@Test(arguments: [
+    ("pass", VerdictLook.pass, "Tests passed"), ("fail", .fail, "Tests failed"),
+    ("unknown", .doubt, "Tests did not finish"),
+]) func aCodingChatsOwnTestsAreSaid(outcome: String, look: VerdictLook, words: String) throws {
+    let result = runResult(try ended(changes: 2, tests: ran(outcome)))
+    #expect(result?.look == look)
+    #expect(result?.words.text == words)
+    #expect(result?.reason == nil)
+    let missed = "Changed lines no test ran: made-up/search.py 41-44."
+    let told = runResult(try ended(changes: 2, tests: ran(outcome, said: missed)))
+    guard case .evidence(let said)? = told?.reason else {
+        Issue.record("no sentence")
+        return
+    }
+    #expect(said.text == missed)
+}
+
+@Test func testsAreWeighedAgainstTheRunsOwnCheck() throws {
+    let passed = { (tests: String) in
+        runResult(try ended(check: "bills", strength: "verifies", changes: 2, tests: tests))
+    }
+    #expect(try passed(ran("pass"))?.words == "Verified")
+    #expect(try passed(ran("fail"))?.words == "Tests failed")
+    // A change that failed is said before what the tests made of the rest.
+    let failed = runResult(try ended(outcome: "fail", changes: 2, tests: ran("pass")))
+    #expect(failed?.words == "Change failed")
 }
 
 @Test func aReplyThatClaimsAChangeTheRecordDoesNotHoldIsSaid() throws {
@@ -100,7 +134,7 @@ private func ended(
     }
     #expect(
         endings.map { $0?.words.text } == [
-            "Stopped", "Stopped at a limit", "Did not finish", "Not known how it ended",
+            "Stopped", "Limit reached", "Did not finish", "Unknown result",
         ])
     #expect(endings.map { $0?.look } == [.unknown, .unknown, .fail, .unknown])
 }

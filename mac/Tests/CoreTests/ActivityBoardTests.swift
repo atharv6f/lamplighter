@@ -170,7 +170,7 @@ private let now = Date(timeIntervalSince1970: 1_796_825_764)
     let done = cards(.done, columns(ActivityMadeUp.board(done: runs)))
     #expect(
         done.map(\.line) == [
-            .words("Verified"), .words("Passed its check"), .words("Failed"),
+            .words("Verified"), .words("Check passed"), .words("Failed"),
             .words("Not checked"), .words("Not checked. Seen by you"),
         ])
     #expect(done.map(\.mark) == [.pass, .light, .fail, .unknown, .unknown])

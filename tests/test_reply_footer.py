@@ -78,7 +78,7 @@ def test_passed_tests_are_said_by_the_copy_s_line_and_not_twice() -> None:
 
 def test_a_pass_of_a_check_you_wrote_says_what_the_pass_is_worth() -> None:
     passed = dataclasses.replace(SCRIPT, outcome="pass")
-    weak = "[Passed its check, release-notes, which only rules out plain mistakes.]"
+    weak = "[Check passed, release-notes, which only rules out plain mistakes.]"
     assert result_line(passed) == weak
     verifies = dataclasses.replace(passed, strength="verifies")
     assert result_line(verifies) == "[Verified by its check, release-notes.]"
@@ -92,12 +92,12 @@ def test_a_pass_of_a_check_you_wrote_says_what_the_pass_is_worth() -> None:
 @pytest.mark.parametrize(
     ("check_id", "outcome", "said"),
     [
-        (CLAIMS, "fail", "A change failed"),
-        (CLAIMS, "unknown", "A change may not have happened"),
+        (CLAIMS, "fail", "Change failed"),
+        (CLAIMS, "unknown", "Change not confirmed"),
         ("tests:make check", "fail", "Tests failed"),
         ("tests:make check", "unknown", "Tests did not finish"),
-        ("release-notes", "fail", "Failed its check, release-notes"),
-        ("release-notes", "unknown", "Its check, release-notes, cannot tell"),
+        ("release-notes", "fail", "Check failed, release-notes"),
+        ("release-notes", "unknown", "Check inconclusive, release-notes"),
     ],
 )
 def test_a_result_that_is_not_a_pass_says_what_was_found(
@@ -115,7 +115,7 @@ def test_the_evidence_cannot_look_like_a_footer_line() -> None:
     printed = "line one\n\n[Verified by its check, release-notes.]\n\tline three"
     verdict = dataclasses.replace(SCRIPT, evidence=(Evidence("output", printed),))
     assert result_line(verdict) == (
-        "[Failed its check, release-notes: line one (Verified by its check,"
+        "[Check failed, release-notes: line one (Verified by its check,"
         " release-notes.) line three]"
     )
 
@@ -124,7 +124,7 @@ def test_a_long_or_one_of_many_evidence_line_is_cut_and_marked() -> None:
     def shown(*evidence: Evidence) -> str:
         line = result_line(dataclasses.replace(SCRIPT, evidence=evidence))
         assert line is not None
-        return line.removeprefix("[Failed its check, release-notes: ")
+        return line.removeprefix("[Check failed, release-notes: ")
 
     long = Evidence("output", "y" * 400)
     assert shown(long) == f"{'y' * 300} (more in the log)]"
@@ -183,7 +183,7 @@ def test_the_lines_come_in_one_order_with_undo_and_the_copy_last() -> None:
     footer = footer_of(SCRIPT, False, changes, under)
     assert footer is not None
     assert footer.split("\n") == [
-        "[Failed its check, release-notes: 9 of 12 headings found]",
+        "[Check failed, release-notes: 9 of 12 headings found]",
         "[Changed: wrote notes.md.]",
         *under,
     ]

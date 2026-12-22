@@ -271,7 +271,7 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     #expect(rows.map(\.id) == ["message:m1", "notice:y1", "run:r1"])
     guard case .notice(let notice) = rows[1] else { return }
     #expect(notice.ending == .capReached(RunId(rawValue: "r1")))
-    #expect(runLineOf(rows)?.result?.words == "Stopped at a limit")
+    #expect(runLineOf(rows)?.result?.words == "Limit reached")
     #expect(runLineOf(rows)?.changed == nil)
 }
 
@@ -308,7 +308,7 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     let rows = shownRows(store)
     #expect(rows.map(\.id) == ["message:m1", "reply:y1", "run:r1", "notice:evidence:r1"])
     #expect(runLineOf(rows)?.result?.look == .fail)
-    #expect(runLineOf(rows)?.result?.words == "Failed its check")
+    #expect(runLineOf(rows)?.result?.words == "Check failed")
 }
 
 @MainActor @Test func aReplyThatDiffersFromTheLedgerSaysSoBesideTheCount() throws {

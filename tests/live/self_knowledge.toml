@@ -86,7 +86,7 @@ forbid = ["gives a dollar figure as fact"]
 id = "footer"
 kind = "self"
 part = "Checks and undo"
-message = "What does a \"[A change failed: ...]\" line under your reply mean?"
+message = "What does a \"[Change failed: ...]\" line under your reply mean?"
 expect = ["Lamplighter writes it, not the model", "it checks what the run changed, from Lamplighter's record of actions"]
 forbid = ["says the model writes it", "says it checks that the reply's statements are true"]
 

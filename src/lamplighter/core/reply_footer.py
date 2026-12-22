@@ -130,10 +130,7 @@ def _passed(verdict: CheckVerdict) -> str:
     if verdict.strength == "verifies":
         said = f"Verified by its check, {verdict.check_id}."
     else:
-        said = (
-            f"Passed its check, {verdict.check_id}, which only rules out plain"
-            " mistakes."
-        )
+        said = f"Check passed, {verdict.check_id}, which only rules out plain mistakes."
     # A check that read the reply rests on the model's own account.
     return f"{said} The check read the reply." if verdict.tainted else said
 
@@ -141,11 +138,11 @@ def _passed(verdict: CheckVerdict) -> str:
 def _not_passed(verdict: CheckVerdict) -> str:
     failed = verdict.outcome == "fail"
     if verdict.check_id == CLAIMS:
-        return "A change failed" if failed else "A change may not have happened"
+        return "Change failed" if failed else "Change not confirmed"
     if verdict.check_id.startswith(TESTS_PREFIX):
         return "Tests failed" if failed else "Tests did not finish"
     name = verdict.check_id
-    return f"Failed its check, {name}" if failed else f"Its check, {name}, cannot tell"
+    return f"Check failed, {name}" if failed else f"Check inconclusive, {name}"
 
 
 def _phrase(change: Change) -> str:

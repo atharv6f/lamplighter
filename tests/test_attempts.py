@@ -48,7 +48,7 @@ def attempt_run(
     )
     repair = trigger != "message"
     history.ready(
-        "Try.\n\n[Failed its check, notes-tidy: made up.]", held=held, repair=repair
+        "Try.\n\n[Check failed, notes-tidy: made up.]", held=held, repair=repair
     )
     # Its own text is the reply without the footer under it.
     ready = history.events[-1]

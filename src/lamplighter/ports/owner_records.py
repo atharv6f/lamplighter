@@ -1526,8 +1526,8 @@ class TestsResult:
     # `unknown` when they did not finish.
     outcome: CheckOutcome
 
-    # The harness's sentence on the changed lines no test ran, or on why no test ran.
-    # Its source is `harness`.
+    # The harness's sentence on the changed lines no test ran, when the tests passed, or
+    # on why no test ran. Its source is `harness`.
     said: MarkedText | None = None
 
 

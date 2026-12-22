@@ -111,7 +111,7 @@ def test_a_repair_s_footer_covers_every_attempt_with_one_undo(tmp_path: Path) ->
     assert ready.payload["text"] == (
         "Second try.\n\n[Earlier attempts of this job:]"
         "\n[First attempt: fail. Made up.]\n[Changed: ran 1 command.]"
-        "\n\n[Passed its check, notes-tidy, which only rules out plain mistakes.]"
+        "\n\n[Check passed, notes-tidy, which only rules out plain mistakes.]"
         "\n[Changed: ran 2 commands.]"
         f"\n[Undo at the Mac: lamplighter undo {SESSION} 2 --and-later]"
     )
@@ -164,7 +164,7 @@ def test_what_only_an_earlier_attempt_changed_is_in_the_footer(tmp_path: Path) -
     text = ready.payload["text"]
     assert isinstance(text, str)
     assert text.endswith(
-        "\n\n[Passed its check, notes-tidy, which only rules out plain mistakes.]"
+        "\n\n[Check passed, notes-tidy, which only rules out plain mistakes.]"
         "\n[Changed: ran 1 command.]"
         f"\n[Undo at the Mac: lamplighter undo {SESSION} 2 --and-later]"
     )

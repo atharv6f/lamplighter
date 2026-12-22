@@ -1482,8 +1482,8 @@ public struct TestsResult: Codable, Sendable, Equatable {
     /// they did not finish.
     public let outcome: CheckOutcome
 
-    /// The harness's sentence on the changed lines no test ran, or on why no test ran. Its source
-    /// is `harness`.
+    /// The harness's sentence on the changed lines no test ran, when the tests passed, or on why no
+    /// test ran. Its source is `harness`.
     public let said: MarkedText?
 
     /// Makes the record from its fields.

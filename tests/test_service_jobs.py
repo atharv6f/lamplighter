@@ -195,7 +195,7 @@ def test_a_job_s_run_is_judged_by_the_check_it_names_as_claimed(
         "Answer 3.\n\n[Earlier attempts of this job:]"
         "\n[First attempt: fail. The reply was judged fail.]"
         "\n[Repair 1: fail. The reply was judged fail.]"
-        "\n\n[Failed its check, notes-tidy: The reply was judged fail.]"
+        "\n\n[Check failed, notes-tidy: The reply was judged fail.]"
         "\n\n(job notes, due 21:25)"
     )
 
