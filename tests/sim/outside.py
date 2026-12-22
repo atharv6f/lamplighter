@@ -27,7 +27,6 @@ from lamplighter.app.job_ticker import JOBS_FILE, run_limits
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import SAFE_NOTICE
 from lamplighter.ports import (
-    END_STATES,
     ApprovalAsk,
     Event,
     Failure,
@@ -45,7 +44,7 @@ from tests.fake_bot_api import OWNER_ID
 from tests.faults.hook import Passed
 from tests.faults.plan import Fault
 from tests.hex_ids import HexIds
-from tests.invariants import Expected, Jobs, Saved, Seen, SeenRequest, SeenTick, of
+from tests.invariants import Expected, Jobs, Saved, Seen, SeenRequest, SeenTick
 from tests.job_oracle import due_times
 from tests.model_by_request import Choose
 from tests.service_kit import service_config
@@ -68,7 +67,12 @@ from tests.sim.stretch_model import choose_for
 from tests.sim.time_faults import TimeFaults
 from tests.sim.you_at_terminal import Line, Typed, YouAtTerminal
 from tests.sim_bot_api import Asleep, Offline, Refusal, SimBotApi, Update
-from tests.store_reading import read_saved
+from tests.store_reading import (
+    read_occurrence,
+    read_questions,
+    read_saved,
+    read_unsettled,
+)
 
 # How long each model call takes on the clock, so a run takes time.
 MODEL_S = 2.0
@@ -305,11 +309,9 @@ def _with_checks(store: Path, stretch: Stretch) -> dict[str, str]:
 def _occurrence_of(store: Path, result: JobResult) -> str:
     # The occurrence a run's result is of, by its job and due time, which
     # outlast a kill, as the session's id does not when the tick runs again.
-    rows = [
-        r for r in read_saved(store).occurrences if r.session_id == result.session_id
-    ]
-    assert len(rows) == 1, f"{result.session_id} is not one occurrence's session"
-    return f"{rows[0].job_id}@{rows[0].due_at}"
+    row = read_occurrence(store, result.session_id)
+    assert row is not None, f"{result.session_id} is not an occurrence's session"
+    return f"{row.job_id}@{row.due_at}"
 
 
 def _send_all(outside: Outside, messages: Sequence[Message]) -> None:
@@ -380,7 +382,7 @@ def _answer_on_telegram(
     if ask.approval_id in outside.answered:
         return
     outside.answered.add(ask.approval_id)
-    answer = _answer_of(outside.saved(), outside.stretch, ask.approval_id)
+    answer = _answer_to(_asked(outside, ask.approval_id), outside.stretch)
     at = _when(answer, ask, outside.true_clock.now())
     if answer == "none" or at is None:
         return
@@ -428,15 +430,9 @@ def _asked_at_terminal(outside: Outside, question: Question) -> list[Typed]:
     if question.id in outside.answered:
         return []
     outside.answered.add(question.id)
-    saved = outside.saved()
-    asked = [
-        event
-        for event in of(saved.every_event(), "approval_asked")
-        if event.payload["approval_id"] == question.id
-    ]
-    assert len(asked) == 1, f"{question.id} is asked {len(asked)} times"
-    ask = _ask_of(asked[0].payload)
-    answer = _answer_of(saved, outside.stretch, question.id)
+    asked = _asked(outside, question.id)
+    ask = _ask_of(asked.payload)
+    answer = _answer_to(asked, outside.stretch)
     at = _when(answer, ask, outside.true_clock.now())
     if at is None:
         return []
@@ -458,18 +454,22 @@ def _ask_of(payload: JsonObject) -> ApprovalAsk:
     )
 
 
-def _answer_of(saved: Saved, stretch: Stretch, approval_id: str) -> Answer:
-    # The stretch's answer for the call the question is about. A job's run
-    # makes its call ids its own by a suffix on the stretch's.
+def _asked(outside: Outside, approval_id: str) -> Event:
     asked = [
-        e
-        for e in of(saved.every_event(), "approval_asked")
-        if e.payload["approval_id"] == approval_id
+        event
+        for event in read_questions(outside.store)
+        if event.payload["approval_id"] == approval_id
     ]
     assert len(asked) == 1, f"{approval_id} is asked {len(asked)} times"
-    if _a_job_s_after_the_end(asked[0], stretch):
+    return asked[0]
+
+
+def _answer_to(asked: Event, stretch: Stretch) -> Answer:
+    # The stretch's answer for the call the question is about. A job's run
+    # makes its call ids its own by a suffix on the stretch's.
+    if _a_job_s_after_the_end(asked, stretch):
         return "no"
-    call_id = str(asked[0].payload["call_id"])
+    call_id = str(asked.payload["call_id"])
     stretch_id = "-".join(call_id.split("-")[:2])
     return _calls(stretch)[stretch_id].answer
 
@@ -523,13 +523,17 @@ def is_quiet(outside: Outside) -> bool:
     # message of yours is still to come.
     if outside.you.to_type or any(u.available_at > now for u in api.updates):
         return False
+    # Nor does a job's row still open need the whole store. A job that asks
+    # you something may hold one open for hours, and a long stretch's whole
+    # store takes seconds to read.
+    if read_unsettled(outside.store).occurrences:
+        return False
     saved = outside.saved()
     taken = {row.inbound.native_id for row in saved.inbox}
     kept = [u for u in api.updates if u.update_id not in api.dropped]
     given = all(native_id(u) in taken for u in kept if not is_new(u))
     confirmed = all(u.update_id < api.confirmed_below for u in kept)
-    settled = all(row.state in END_STATES for row in saved.occurrences)
-    done = given and confirmed and settled and nothing_left(saved)
+    done = given and confirmed and nothing_left(saved)
     return done and _ticked_to_now(outside)
 
 
@@ -573,7 +577,7 @@ def deadline(outside: Outside) -> datetime:
         # The deadline is at least six hours away whatever the questions
         # say, so the store is not read.
         return last + timedelta(seconds=WORK_S + outside.down_s)
-    for event in of(outside.saved().every_event(), "approval_asked"):
+    for event in read_questions(outside.store):
         if not _a_job_s_after_the_end(event, stretch):
             closes = datetime.fromisoformat(str(event.payload["expires_at"]))
             last = max(last, closes)

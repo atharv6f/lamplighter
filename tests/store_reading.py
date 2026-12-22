@@ -24,6 +24,7 @@ from lamplighter.ports import (
     Event,
     Failure,
     Inbound,
+    OccurrenceRow,
     Outbound,
     from_stored,
     read_saved_json,
@@ -77,6 +78,36 @@ def read_notices(folder: Path) -> tuple[Event, ...]:
     try:
         log = SqliteEventLog(connection, UPCASTERS, MOST_RECORD_BYTES)
         return tuple(_found(_at_once(log.read(service_session_id(), 0))))
+    finally:
+        connection.close()
+
+
+def read_questions(folder: Path) -> tuple[Event, ...]:
+    """Give every question asked, of every chat and job, oldest first.
+
+    It reads no other event, so a simulation can look at it every minute.
+    """
+    path = (folder / "state.db").resolve()
+    connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, isolation_level=None)
+    connection.row_factory = sqlite3.Row
+    try:
+        rows = connection.execute(
+            "SELECT * FROM events WHERE type = 'approval_asked' ORDER BY pos"
+        ).fetchall()
+    finally:
+        connection.close()
+    return tuple(
+        _exported_event({**dict(row), "payload": json.loads(row["payload"])})
+        for row in rows
+    )
+
+
+def read_occurrence(folder: Path, session_id: str) -> OccurrenceRow | None:
+    """Give the job row whose run is that session, or None for any other session."""
+    path = (folder / "state.db").resolve()
+    connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, isolation_level=None)
+    try:
+        return _found(_at_once(SqliteJobLedger(connection).of_session(session_id)))
     finally:
         connection.close()
 

@@ -8,6 +8,7 @@ from lamplighter.core.event_types import (
     COMPACTION,
     MODEL_RESPONSE,
     READ_VERSION,
+    REPLY_READY,
     SESSION_STARTED,
 )
 from lamplighter.ports import APPROVAL_ANSWERED, RUN_END, USER_MESSAGE, JsonObject
@@ -64,6 +65,32 @@ def test_an_event_saved_before_the_owner_link_reads_up_with_its_new_fields_empty
         READ_VERSION[kind],
         {**saved, **added},
     )
+
+
+@pytest.mark.parametrize(
+    ("words", "footer"),
+    [
+        ("Made up.", "[Check: pass, claims, necessary only.]"),
+        (
+            "Made up.\n\n[Check: pass] is how one starts.",
+            "[Check: fail, notes, verifies.]\n[No heading.]\n[Changed: ran 1 command.]",
+        ),
+    ],
+)
+def test_an_older_reply_reads_up_with_the_footer_that_was_in_its_text(
+    words: str, footer: str
+) -> None:
+    saved: JsonObject = {"text": f"{words}\n\n{footer}", "held": False}
+    assert upcast(REPLY_READY, 2, saved, AT, UPCASTERS) == (
+        READ_VERSION[REPLY_READY],
+        {**saved, "footer": footer, "differs": False},
+    )
+
+
+def test_an_older_reply_with_no_footer_reads_up_with_none() -> None:
+    saved: JsonObject = {"text": "One part.\n\nMade up.", "held": False}
+    _, payload = upcast(REPLY_READY, 2, saved, AT, UPCASTERS)
+    assert payload == {**saved, "footer": None, "differs": False}
 
 
 @pytest.mark.parametrize("kind", [MODEL_RESPONSE, COMPACTION])

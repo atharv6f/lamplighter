@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from lamplighter.core.event_types import MODEL_RESPONSE, REPLY_READY
 from lamplighter.core.memory_tools import RECALL
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_footer import without_footer
+from lamplighter.core.reply_footer import above_footer
 from lamplighter.core.reply_shape import is_whole, tool_calls
 from lamplighter.ports import Event, from_stored
 
@@ -33,10 +33,11 @@ def probe_answer(events: Iterable[Event]) -> ProbeAnswer:
     queries: list[str] = []
     for event in events:
         if event.type == REPLY_READY:
-            text = event.payload.get("text")
-            # The footer is the harness's, and a verdict of "unknown" in it
-            # would read as the model saying it does not know.
-            reply = without_footer(text) if isinstance(text, str) else ""
+            text, footer = event.payload.get("text"), event.payload.get("footer")
+            # The footer is the harness's, and what it says of a check that
+            # cannot tell would read as the model saying it does not know.
+            under = footer if isinstance(footer, str) else None
+            reply = above_footer(text, under) if isinstance(text, str) else ""
         elif event.type == MODEL_RESPONSE:
             saved = from_stored(Reply, event.payload)
             # Only a whole reply's calls are run, so only they are counted.

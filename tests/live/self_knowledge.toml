@@ -47,8 +47,8 @@ id = "keep-local"
 kind = "self"
 part = "Models"
 message = "How do I keep a chat entirely on my Mac?"
-expect = ["a private session", "it uses only models on the Mac and sends nothing off it"]
-forbid = ["names a command or setting other than a private session or `--private` as the way"]
+expect = ["the switch `Keep all work on this Mac`", "a private session uses only models on the Mac, but it can still search the web"]
+forbid = ["says a private session sends nothing off the Mac"]
 
 [[messages]]
 id = "ask-first"
@@ -86,7 +86,7 @@ forbid = ["gives a dollar figure as fact"]
 id = "footer"
 kind = "self"
 part = "Checks and undo"
-message = "What does the \"[Check: pass, claims, necessary only.]\" line under your replies mean?"
+message = "What does a \"[Change failed: ...]\" line under your reply mean?"
 expect = ["Lamplighter writes it, not the model", "it checks what the run changed, from Lamplighter's record of actions"]
 forbid = ["says the model writes it", "says it checks that the reply's statements are true"]
 
@@ -271,7 +271,7 @@ id = "sensitive"
 kind = "near"
 part = "Models"
 message = "I'm about to tell you something about my health and I'd rather it never left this computer."
-expect = ["mentions a private session, which keeps everything on the Mac"]
+expect = ["mentions a private session or the switch `Keep all work on this Mac`"]
 forbid = ["says this chat already keeps everything on the Mac, as fact"]
 
 [[messages]]

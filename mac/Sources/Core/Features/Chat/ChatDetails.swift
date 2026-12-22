@@ -1,5 +1,5 @@
-// A run's details, as the chat's side panel shows them: how its check judged
-// it and on what, what it changed by the action ledger, each of its steps,
+// A run's details, as the chat's side panel shows them: how it came out when
+// there is something to say of it, what it changed by the action ledger, each of its steps,
 // and the facts of the run. Every count comes from the record, never from
 // the model's words.
 
@@ -11,14 +11,8 @@ import Words
 public struct ChatDetails: Sendable, Equatable {
     /// The run.
     public let run: RunId
-    /// The verdict's dot.
-    public let look: VerdictLook
-    /// The verdict's words.
-    public let verdict: AppWords
-    /// What the check saw first, in its own words.
-    public let evidence: MarkedText?
-    /// What the verdict is worth, by the check that gave it.
-    public let worth: [AppWords]
+    /// How it came out, or nil when there is nothing to say.
+    public let result: RunResult?
     /// What it changed, when it changed anything.
     public let changes: ChatChangesPart?
     /// Whether "Undo" is offered: the ledger holds a change that can still
@@ -94,35 +88,17 @@ struct ChatDetailsInput {
 let chatChangesNamed = 3
 
 /// A run's details.
-func chatDetails(_ run: Run, kind: SessionKind, input: ChatDetailsInput) -> ChatDetails {
-    let (look, verdict) = verdictWords(run, kind: kind)
+func chatDetails(_ run: Run, input: ChatDetailsInput) -> ChatDetails {
     let steps = input.items.compactMap { item -> StepItem? in
         guard case .step(let step) = item, step.run == run.id else { return nil }
         return step
     }
     return ChatDetails(
-        run: run.id, look: look, verdict: verdict, evidence: run.verdict?.evidence.first?.text,
-        worth: run.state == .ended ? verdictWorth(run.verdict) : [],
+        run: run.id, result: runResult(run),
         changes: run.changes > 0 ? input.ledger.map(changesPart) : nil,
         canUndo: runOffersUndo(run),
         steps: stepsPart(run, steps: steps, items: input.items),
         facts: runFacts(run, steps: steps, models: input.models))
-}
-
-/// What a verdict is worth: whether its check tests the work itself, and
-/// whether the check was itself tested.
-private func verdictWorth(_ verdict: Verdict?) -> [AppWords] {
-    guard let verdict, verdict.outcome != .unknown else { return [ChatWords.notJudged] }
-    guard verdict.outcome == .pass else { return [] }
-    var worth: [AppWords] = []
-    if verdict.strength == .verifies {
-        worth.append(ChatWords.verifies)
-    } else {
-        worth.append(verdict.check == "claims" ? ChatWords.claimsOnly : ChatWords.necessaryOnly)
-    }
-    if verdict.measured == .missed { worth.append(ChatWords.missedPlanted) }
-    if verdict.measured == .none { worth.append(ChatWords.notTested) }
-    return worth
 }
 
 private func changesPart(_ ledger: ReadState<RunChangesReturns>) -> ChatChangesPart {

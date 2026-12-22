@@ -48,7 +48,6 @@ from lamplighter.ports import (
     from_plain,
     output_id,
 )
-from tests.footer_kit import not_run_footed, passed
 from tests.kill_kit import Killed
 from tests.ladder_kit import FRONTIER, LADDER, LOCAL, private
 from tests.loop_kit import Loop, in_memory, stop_now
@@ -209,7 +208,7 @@ def test_a_session_past_its_limit_trims_then_compacts_and_ends_well() -> None:
         # Every page was read once, in order, and the answer came last.
         pages = [e.payload["text"] for e in events if e.type == "tool_result"]
         assert pages == [page_text(n) for n in range(1, 25)]
-        assert [r.text for r in await loop.due()] == [passed("Read them all.")]
+        assert [r.text for r in await loop.due()] == ["Read them all."]
 
     asyncio.run(scenario())
 
@@ -274,7 +273,7 @@ def test_a_request_whose_shown_text_cannot_be_saved_is_sent_listing_none() -> No
         # The run still read every page and sent every request; the
         # request names the hash it was built under, with no blob for it.
         assert len(sent) == len(model.requests)
-        assert [r.text for r in await loop.due()] == [passed("Read them all.")]
+        assert [r.text for r in await loop.due()] == ["Read them all."]
         for event in sent:
             assert isinstance(event.payload["built_under"], str)
             assert SHOWN_UNDER not in {h.media_type for h in listed(event)}
@@ -514,10 +513,7 @@ def test_a_failed_summary_ends_the_run_with_its_notice_and_runs_no_tool(
         ]
         assert events[-1].payload["detail"] == "compaction_failed"
         assert [r.text for r in await loop.due()] == [
-            not_run_footed(
-                harness_texts.compaction_failed_notice(why),
-                "summing up its older parts failed",
-            )
+            harness_texts.compaction_failed_notice(why)
         ]
         # The pages read before it, each once, and not the summary's call.
         read = sum(e.type == "tool_result" for e in events)

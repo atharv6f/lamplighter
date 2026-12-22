@@ -297,6 +297,8 @@ class MadeUpRun:
                 "held": False,
                 "repair": False,
                 "own_text": None,
+                "footer": None,
+                "differs": False,
             },
         )
 

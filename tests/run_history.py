@@ -405,6 +405,8 @@ class History:
                 "held": held,
                 "repair": repair,
                 "own_text": text if repair else None,
+                "footer": None,
+                "differs": False,
             },
         )
 
