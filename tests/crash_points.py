@@ -63,6 +63,7 @@ WRITES: tuple[Write, ...] = (
     Write("Executor", "run", "executor"),
     Write("Executor", "kill_all", "executor"),
     Write("TraceSink", "export", "trace"),
+    Write("TraceSink", "forget", "trace"),
     Write("TraceCursor", "move", "cursor"),
     Write("TraceCursor", "reset", "cursor", on_service_path=False),
     Write("JobLedger", "record_tick", "jobs"),
@@ -146,6 +147,8 @@ READS: Mapping[str, frozenset[str]] = {
     ),
     "Conversations": frozenset({"current"}),
     "ProofCheck": frozenset({"signed"}),
+    # Opens an image in a program that ends with the call, and saves nothing.
+    "ImagePreparer": frozenset({"prepare"}),
     "Anchor": frozenset({"kind", "read"}),
     "KeyFile": frozenset({"read"}),
     # Asks the provider for a page that costs nothing.
@@ -154,6 +157,7 @@ READS: Mapping[str, frozenset[str]] = {
     "FolderStore": frozenset({"all", "filed"}),
     "SessionSearch": frozenset({"names", "texts"}),
     "MissedRunSearch": frozenset({"missed"}),
+    "WebSearch": frozenset({"search"}),
     "OperationStore": frozenset({"get", "all"}),
     "Channel": frozenset({"capabilities"}),
     "ModelClient": frozenset({"profile", "count_tokens"}),
@@ -161,6 +165,7 @@ READS: Mapping[str, frozenset[str]] = {
     "Executor": frozenset({"wall"}),
     "TraceSink": frozenset({"leaves_this_mac"}),
     "TraceCursor": frozenset({"read"}),
+    "TraceViewer": frozenset({"holds"}),
     "JobLedger": frozenset(
         {
             "horizons",
@@ -302,6 +307,7 @@ _SHORTS = {write.port: write.short for write in WRITES} | {
     "FolderStore": "folders",
     "SessionSearch": "search",
     "MissedRunSearch": "missed",
+    "WebSearch": "web_search",
     "ProofCheck": "proofs",
     "Anchor": "anchor",
 }

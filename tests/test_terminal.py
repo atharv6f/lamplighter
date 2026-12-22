@@ -190,9 +190,9 @@ def test_a_notice_is_printed_in_square_brackets() -> None:
 
 
 def test_each_line_of_a_notice_is_in_brackets_once_and_a_blank_line_stays() -> None:
-    footed = "Stopped.\nSend a message.\n\n[Check: unknown, claims, necessary only.]"
+    footed = "Stopped.\nSend a message.\n\n[Changed: wrote notes.md.]"
     assert shown(out(footed, "notice")) == (
-        "[Stopped.]\n[Send a message.]\n\n[Check: unknown, claims, necessary only.]\n"
+        "[Stopped.]\n[Send a message.]\n\n[Changed: wrote notes.md.]\n"
     )
 
 

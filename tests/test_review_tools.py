@@ -14,6 +14,7 @@ def test_a_review_of_your_branch_reads_its_copy_the_web_and_your_skills() -> Non
         "read_output",
         "search_files",
         "web_fetch",
+        "web_search",
     }
 
 

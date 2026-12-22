@@ -3,7 +3,9 @@
 import json
 from typing import cast
 
+from lamplighter.adapters.request_images import LoadedImages
 from lamplighter.ports import (
+    ImagePart,
     JsonObject,
     JsonValue,
     Part,
@@ -18,15 +20,24 @@ ADAPTER = "anthropic"
 type Block = dict[str, JsonValue]
 
 
-def to_block(part: Part) -> Block | None:
+def to_block(part: Part, images: LoadedImages) -> Block | None:
     """Give the content block for a part, or None for a part that cannot be sent.
 
     Reasoning made by another adapter cannot be sent, because its opaque data
-    means nothing to this API.
+    means nothing to this API. `images` holds the bytes of every image part.
     """
     match part:
         case TextPart():
             return {"type": "text", "text": part.text}
+        case ImagePart():
+            return {
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": part.handle.media_type,
+                    "data": images[part.handle.sha256],
+                },
+            }
         case ToolCallPart():
             # The API takes only an object here. Arguments that did not parse
             # have no object form, and the tool result that follows carries

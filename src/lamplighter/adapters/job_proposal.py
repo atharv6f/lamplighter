@@ -148,7 +148,7 @@ _SCHEMA: JsonObject = {
         "wake_on_change": {
             "type": "array",
             "description": "1 to 5 https:// pages: the job runs only when one"
-            " changed since its last good run. Not with private.",
+            " changed since its last good run.",
         },
     },
     "required": ["id", "brief", "private", "outside"],

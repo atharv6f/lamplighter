@@ -33,6 +33,7 @@ Only the account in `owner.toml` is answered. Messages from anyone else are drop
 | You send | What happens |
 |---|---|
 | A message | It goes to your current session, or to the session of the message you reply to |
+| A photo, or an image sent as a file | It goes to the session a message would, with its caption as your words. An album is one message. A caption is never read as a command. An image of more than 20 MB is not read, as Telegram gives a bot no larger file. When one cannot be opened, or has not downloaded after four tries, you are told, and none of that message is read |
 | `/new` | A new session, from your next message on |
 | `/code <repo> <task>` | A new coding session, as `/new` makes one, whose first message is the task, in a copy of the repository named `<repo>` in your code settings. Your next messages go to it. With no code settings, or a name not in them, it is refused and takes no more messages: each message after is answered that it was not read, until `/new`, another `/code` or a `/review` |
 | `/review <repo> <number>` | A new review session, as `/new` makes one, for that pull request of the repository named `<repo>` in your code settings, against the repository's default branch. The service fetches the pull request, makes a copy at its head that the review only reads, runs its tests when the branch is the repository's own and not a fork's, and starts the review with the change, each hidden character shown. The review is its reply, and it asks you before it writes or comments on a pending review on GitHub. Your next messages go to it. A repository with no remote or no GitHub name is refused, and the session takes no more messages, as a refused `/code` does. Words of another shape, or a name not in your code settings, are answered with why, and leave your current session as it was |
@@ -94,6 +95,21 @@ To leave safe mode, read the log, fix the cause, and run `lamplighter service re
 ## The log
 
 `~/Library/Logs/Lamplighter/service.log`, kept to 5 MB with three old files. Every line is scrubbed of the API key, the bot's token and the ping URL. A line names a session, an occurrence or a kind of failure, never a message's text or a Telegram id. What Python itself writes when it crashes goes to `service.out.log` beside it.
+
+## Traces
+
+Every run is sent to Phoenix, the trace viewer, on this Mac as soon as its steps end, with nothing to switch on. `uv run lamplighter traces export` sends whatever is not there yet. Open the viewer from the app's Developer page, or at `traces.phoenix_url`.
+
+A run is one trace, named by what started it, such as `chat message` or `job`. Under it is each step with the model it asked and the tools it ran. A model call shows the exact messages it was sent, the tools it could use, and its reply. A tool call shows its input and its result. The Metadata card gives the cost, the tokens, and the share of tokens read from the cache, as `lamplighter report` counts them. Phoenix's own "Total Cost" is worked out from a price list of its own, and is $0 for a model that is not on it.
+
+A trace holds what you and the agent said, so:
+
+- It is sent only to `127.0.0.1`. With any other address set, nothing is sent.
+- It is scrubbed of the same secrets as the log before it is sent.
+- Deleting a chat deletes its traces the next time Phoenix answers. The export you made of the chat stays.
+- The viewer refuses a request made to any name but `127.0.0.1` or `localhost`, and its page may load nothing from other hosts.
+
+Text the store no longer holds cannot be shown. The span then says so in its place.
 
 ## Stopping it
 

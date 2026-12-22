@@ -10,7 +10,7 @@ from pathlib import Path
 
 import httpx
 
-from lamplighter.adapters import ScriptedReply
+from lamplighter.adapters import FakeWebSearch, ScriptedReply
 from lamplighter.adapters.builtin_tools import WebAccess
 from lamplighter.core import TurnEnd, Waiting, run_turn
 from lamplighter.core.run_spec import RunSpec
@@ -60,7 +60,7 @@ class MadeUpWeb:
                 stream=httpx.ByteStream(HIDDEN.encode()),
             )
 
-        return WebAccess(resolve, lambda: httpx.MockTransport(answer))
+        return WebAccess(resolve, lambda: httpx.MockTransport(answer), FakeWebSearch())
 
 
 def calls(*parts: ToolCallPart) -> ScriptedReply:

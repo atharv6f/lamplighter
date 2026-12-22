@@ -392,11 +392,11 @@ def test_with_only_refusals_the_question_lines_are_left_out() -> None:
     log = MadeUpLog()
     run = log.run()
     run.start()
-    refused(run, "c1", "private_outward")
+    refused(run, "c1", "protected_path")
     run.end()
     assert section(report(log.events)) == [
         "Questions and refusals:",
-        "  Refused by rule: private_outward 1",
+        "  Refused by rule: protected_path 1",
     ]
 
 

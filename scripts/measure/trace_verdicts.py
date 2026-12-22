@@ -27,7 +27,7 @@ from typing import Any
 
 import httpx
 
-from lamplighter.adapters.in_memory import InMemoryTraceCursor
+from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryTraceCursor
 from lamplighter.adapters.phoenix import PhoenixSink
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.core import TraceProjector
@@ -58,7 +58,12 @@ def sent(url: str, events: Sequence[Event]) -> None:
     async def passes() -> None:
         async with httpx.AsyncClient(trust_env=False) as http:
             sink = PhoenixSink(url, PROJECT, http, SystemClock())
-            projector = TraceProjector(ListedLog(events), sink, InMemoryTraceCursor())
+            projector = TraceProjector(
+                ListedLog(events),
+                InMemoryBlobStore(1_000_000),
+                sink,
+                InMemoryTraceCursor(),
+            )
             while True:
                 done = await projector.run_pass()
                 if isinstance(done, Failure):

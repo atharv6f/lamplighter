@@ -9,9 +9,10 @@ arrived must equal its first, and the cursor must be at the log's end.
 
 import asyncio
 import contextlib
+import dataclasses
 from collections.abc import Awaitable, Callable, Sequence
 
-from lamplighter.adapters.in_memory import InMemoryTraceCursor
+from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryTraceCursor
 from lamplighter.core.trace_projector import EVENTS_PER_PASS, PassDone, TraceProjector
 from lamplighter.ports import CursorMark, Event, Failure
 from tests.projector_kit import BUSY, ListedLog, TroubledSink
@@ -26,6 +27,11 @@ def _idle_at(pos: int) -> PassDone:
     return PassDone(events=0, spans=0, pos=pos)
 
 
+def _with_no_front(event: Event) -> Event:
+    payload = {k: v for k, v in event.payload.items() if k != "built_under"}
+    return dataclasses.replace(event, payload=payload)
+
+
 class _Killed(Exception):
     """The projector's process died here. Nothing catches it but the check."""
 
@@ -34,17 +40,23 @@ class _Projection:
     """One log, the spans it promises, and a sink and a cursor to project into."""
 
     def __init__(self, events: Sequence[Event]) -> None:
+        # These checks count each read of a session, to show that the memory
+        # of a run is used. Building a request again reads the session too,
+        # so no request here names what it was built under. The projector's
+        # own tests cover the requests.
+        events = [_with_no_front(event) for event in events]
         self.events = events
         whole = log_spans(events)
         self.truth = {made.span.span_id: made.span for made in whole}
         self.whole_at = {made.span.span_id: made.pos for made in whole}
         self.end = events[-1].pos if events else 0
         self.log = ListedLog(events)
+        self.blobs = InMemoryBlobStore(1_000_000)
         self.sink = TroubledSink()
         self.cursor = InMemoryTraceCursor()
 
     def projector(self, per_pass: int = EVENTS_PER_PASS) -> TraceProjector:
-        return TraceProjector(self.log, self.sink, self.cursor, per_pass)
+        return TraceProjector(self.log, self.blobs, self.sink, self.cursor, per_pass)
 
     async def wrong(self, label: str) -> list[str]:
         """Give each way the sink and the cursor differ from the truth."""

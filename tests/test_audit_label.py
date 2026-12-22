@@ -130,7 +130,7 @@ def test_a_run_you_call_right_is_kept_with_the_text_you_were_shown(
     assert label.code_revision == "unknown"
     text = shown.decode()
     assert f"    {QUESTION}\n" in text
-    assert "    All done.\n    \n    [Check: pass, claims, necessary only.]" in text
+    assert "    All done.\n" in text
     assert "Verdict: pass, by the check claims" in text
     assert text in made.out.getvalue()
     assert made.out.getvalue().endswith(

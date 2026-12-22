@@ -116,6 +116,15 @@
     "session": "made-up SessionId",
     "started_at": "2026-12-09T22:15:04Z",
     "state": "ended",
+    "tests": {
+     "outcome": "unknown",
+     "said": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
     "totals": {
      "cost": 7,
      "cost_at_least": 7,
@@ -123,6 +132,7 @@
      "moved_up": true,
      "skills": [],
      "steps": 7,
+     "tokens_cached": 7,
      "tokens_in": 7,
      "tokens_out": 7,
      "tool_calls": 7
@@ -427,6 +437,19 @@
    "session": "made-up SessionId",
    "started_at": "2026-12-09T22:15:04Z",
    "state": "ended",
+   "tests": {
+    "outcome": "unknown",
+    "said": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "totals": {
     "cost": 7,
     "cost_at_least": 7,
@@ -438,6 +461,7 @@
      "made-up SkillName"
     ],
     "steps": 7,
+    "tokens_cached": 7,
     "tokens_in": 7,
     "tokens_out": 7,
     "tool_calls": 7
@@ -535,6 +559,9 @@
      "session": "made-up SessionId",
      "started_at": "2026-12-09T22:15:04Z",
      "state": "ended",
+     "tests": {
+      "outcome": "unknown"
+     },
      "totals": {
       "cost_at_least": 7,
       "models": [],
@@ -2190,6 +2217,25 @@
    }
   }
  },
+ "ImageAddParams": {
+  "base64": "made-up text",
+  "offset": 7,
+  "size": 7,
+  "upload": "made-up text"
+ },
+ "ImageAddReturns": {
+  "at_pos": 7,
+  "image": {
+   "blob": {
+    "bytes": 7,
+    "id": "made-up text"
+   },
+   "height": 7,
+   "media_type": "made-up text",
+   "width": 7
+  },
+  "received": 7
+ },
  "ImprovementGetParams": {},
  "ImprovementGetReturns": {
   "active": "made-up ConfigId",
@@ -2309,6 +2355,17 @@
   "item": {
    "at": "2026-12-09T22:15:04Z",
    "id": "made-up ItemId",
+   "images": [
+    {
+     "blob": {
+      "bytes": 7,
+      "id": "made-up text"
+     },
+     "height": 7,
+     "media_type": "made-up text",
+     "width": 7
+    }
+   ],
    "kept": true,
    "kind": "message",
    "run": "made-up RunId",
@@ -3151,6 +3208,15 @@
     "session": "made-up SessionId",
     "started_at": "2026-12-09T22:15:04Z",
     "state": "ended",
+    "tests": {
+     "outcome": "unknown",
+     "said": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
     "totals": {
      "cost": 7,
      "cost_at_least": 7,
@@ -3158,6 +3224,7 @@
      "moved_up": true,
      "skills": [],
      "steps": 7,
+     "tokens_cached": 7,
      "tokens_in": 7,
      "tokens_out": 7,
      "tool_calls": 7
@@ -3950,9 +4017,29 @@
    "state": "cancelled"
   }
  },
+ "MessageImage": {
+  "blob": {
+   "bytes": 7,
+   "id": "made-up text"
+  },
+  "height": 7,
+  "media_type": "made-up text",
+  "width": 7
+ },
  "MessageItem": {
   "at": "2026-12-09T22:15:04Z",
   "id": "made-up ItemId",
+  "images": [
+   {
+    "blob": {
+     "bytes": 7,
+     "id": "made-up text"
+    },
+    "height": 7,
+    "media_type": "made-up text",
+    "width": 7
+   }
+  ],
   "kept": true,
   "kind": "message",
   "run": "made-up RunId",
@@ -3978,6 +4065,7 @@
  },
  "Model": {
   "down_since": "2026-12-09T22:15:04Z",
+  "images": true,
   "key_set": true,
   "label": "made-up text",
   "name": "made-up text",
@@ -4115,6 +4203,7 @@
   "models": [
    {
     "down_since": "2026-12-09T22:15:04Z",
+    "images": true,
     "key_set": true,
     "label": "made-up text",
     "name": "made-up text",
@@ -5581,6 +5670,15 @@
     "session": "made-up SessionId",
     "started_at": "2026-12-09T22:15:04Z",
     "state": "ended",
+    "tests": {
+     "outcome": "unknown",
+     "said": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
     "totals": {
      "cost": 7,
      "cost_at_least": 7,
@@ -5588,6 +5686,7 @@
      "moved_up": true,
      "skills": [],
      "steps": 7,
+     "tokens_cached": 7,
      "tokens_in": 7,
      "tokens_out": 7,
      "tool_calls": 7
@@ -5723,7 +5822,9 @@
   ]
  },
  "RecordTraceParams": {
-  "run": "made-up RunId"
+  "item": "made-up ItemId",
+  "run": "made-up RunId",
+  "step": 7
  },
  "RecordTraceReturns": {
   "address": "made-up text",
@@ -5804,6 +5905,19 @@
    "session": "made-up SessionId",
    "started_at": "2026-12-09T22:15:04Z",
    "state": "ended",
+   "tests": {
+    "outcome": "unknown",
+    "said": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "totals": {
     "cost": 7,
     "cost_at_least": 7,
@@ -5815,6 +5929,7 @@
      "made-up SkillName"
     ],
     "steps": 7,
+    "tokens_cached": 7,
     "tokens_in": 7,
     "tokens_out": 7,
     "tool_calls": 7
@@ -6342,6 +6457,25 @@
   "session": "made-up SessionId",
   "started_at": "2026-12-09T22:15:04Z",
   "state": "ended",
+  "tests": {
+   "outcome": "unknown",
+   "said": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   }
+  },
   "totals": {
    "cost": 7,
    "cost_at_least": 7,
@@ -6353,6 +6487,7 @@
     "made-up SkillName"
    ],
    "steps": 7,
+   "tokens_cached": 7,
    "tokens_in": 7,
    "tokens_out": 7,
    "tool_calls": 7
@@ -6447,6 +6582,19 @@
    "session": "made-up SessionId",
    "started_at": "2026-12-09T22:15:04Z",
    "state": "ended",
+   "tests": {
+    "outcome": "unknown",
+    "said": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "totals": {
     "cost": 7,
     "cost_at_least": 7,
@@ -6458,6 +6606,7 @@
      "made-up SkillName"
     ],
     "steps": 7,
+    "tokens_cached": 7,
     "tokens_in": 7,
     "tokens_out": 7,
     "tool_calls": 7
@@ -6678,6 +6827,19 @@
    "session": "made-up SessionId",
    "started_at": "2026-12-09T22:15:04Z",
    "state": "ended",
+   "tests": {
+    "outcome": "unknown",
+    "said": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "totals": {
     "cost": 7,
     "cost_at_least": 7,
@@ -6689,6 +6851,7 @@
      "made-up SkillName"
     ],
     "steps": 7,
+    "tokens_cached": 7,
     "tokens_in": 7,
     "tokens_out": 7,
     "tool_calls": 7
@@ -6788,6 +6951,22 @@
   "result_failed": true,
   "step": {
    "action_class": "external_message",
+   "asked_for": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
    "at": "2026-12-09T22:15:04Z",
    "decision": "skipped",
    "ended_at": "2026-12-09T22:15:04Z",
@@ -6850,6 +7029,7 @@
    "made-up SkillName"
   ],
   "steps": 7,
+  "tokens_cached": 7,
   "tokens_in": 7,
   "tokens_out": 7,
   "tool_calls": 7
@@ -7629,6 +7809,9 @@
   "at_pos": 7
  },
  "SessionSendParams": {
+  "images": [
+   "made-up text"
+  ],
   "session": "made-up SessionId",
   "skill": "made-up SkillName",
   "text": "made-up text"
@@ -7707,6 +7890,9 @@
  },
  "SessionStartParams": {
   "folder": "made-up FolderId",
+  "images": [
+   "made-up text"
+  ],
   "mode": "auto",
   "private": true,
   "skill": "made-up SkillName",
@@ -7805,6 +7991,17 @@
    {
     "at": "2026-12-09T22:15:04Z",
     "id": "made-up ItemId",
+    "images": [
+     {
+      "blob": {
+       "bytes": 7,
+       "id": "made-up text"
+      },
+      "height": 7,
+      "media_type": "made-up text",
+      "width": 7
+     }
+    ],
     "kept": true,
     "kind": "message",
     "run": "made-up RunId",
@@ -7874,6 +8071,15 @@
     "session": "made-up SessionId",
     "started_at": "2026-12-09T22:15:04Z",
     "state": "ended",
+    "tests": {
+     "outcome": "unknown",
+     "said": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
     "totals": {
      "cost": 7,
      "cost_at_least": 7,
@@ -7881,6 +8087,7 @@
      "moved_up": true,
      "skills": [],
      "steps": 7,
+     "tokens_cached": 7,
      "tokens_in": 7,
      "tokens_out": 7,
      "tool_calls": 7
@@ -7907,6 +8114,7 @@
     "message": {
      "at": "2026-12-09T22:15:04Z",
      "id": "made-up ItemId",
+     "images": [],
      "kept": true,
      "kind": "message",
      "run": "made-up RunId",
@@ -8660,6 +8868,22 @@
  },
  "StepItem": {
   "action_class": "external_message",
+  "asked_for": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "at": "2026-12-09T22:15:04Z",
   "decision": "skipped",
   "ended_at": "2026-12-09T22:15:04Z",
@@ -8746,6 +8970,25 @@
   "passed": 7,
   "ran": 7,
   "seconds": 2.5
+ },
+ "TestsResult": {
+  "outcome": "unknown",
+  "said": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
  },
  "UndoApplyParams": {
   "plan_hash": "made-up Hash",
@@ -9161,6 +9404,17 @@
   "message": {
    "at": "2026-12-09T22:15:04Z",
    "id": "made-up ItemId",
+   "images": [
+    {
+     "blob": {
+      "bytes": 7,
+      "id": "made-up text"
+     },
+     "height": 7,
+     "media_type": "made-up text",
+     "width": 7
+    }
+   ],
    "kept": true,
    "kind": "message",
    "run": "made-up RunId",
@@ -9252,6 +9506,7 @@
     "message": {
      "at": "2026-12-09T22:15:04Z",
      "id": "made-up ItemId",
+     "images": [],
      "kept": true,
      "kind": "message",
      "run": "made-up RunId",
@@ -9656,6 +9911,7 @@
     "message": {
      "at": "2026-12-09T22:15:04Z",
      "id": "made-up ItemId",
+     "images": [],
      "kept": true,
      "kind": "message",
      "run": "made-up RunId",

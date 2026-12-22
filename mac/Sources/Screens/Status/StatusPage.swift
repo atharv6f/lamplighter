@@ -248,7 +248,8 @@ private struct StatusNoticeRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.inCard) {
-            NoticeWhen(notice.when)
+            // Wide enough for a date with its time.
+            When(notice.when, width: 128)
             MarkedTextView(notice.text, role: .noticeText, outsideLabel: ShellWords.fromOutside)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

@@ -1,8 +1,7 @@
 // A reply's link, pressed. The press opens nothing by itself: it shows a
 // card with the host and the whole address, as the browser would get it,
 // and the owner chooses there. "Copy address" copies it. "Open in browser"
-// hands it to the opener, and only outside a private chat: a private chat
-// sends nothing off this Mac, and an address can carry words out.
+// hands it to the opener.
 
 import AppKit
 import Core
@@ -41,8 +40,6 @@ struct LinkCard: View {
     let address: String
     /// What opens the address, or nil when the card offers only its copy.
     let opener: WebPageOpener?
-    /// Whether the link is in a private chat, which opens nothing.
-    let isPrivate: Bool
     /// Closes the card.
     let close: @MainActor () -> Void
     /// Whether the opener is being asked, so a second press waits for it.
@@ -60,7 +57,7 @@ struct LinkCard: View {
                     IconWords(icon: icon, words: words)
                 }
                 .buttonStyle(.canvas(.line, height: .small))
-                if let opener, !isPrivate {
+                if let opener {
                     Button {
                         open(with: opener)
                     } label: {
@@ -69,10 +66,6 @@ struct LinkCard: View {
                     .buttonStyle(.canvas(.ink, height: .small))
                     .disabled(opening)
                 }
-            }
-            if isPrivate {
-                Phrase(TextWords.privateOpensNothing, .note)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             if notOpened {
                 Phrase(TextWords.notOpened, .note)
@@ -115,8 +108,7 @@ extension SelectableTextView {
         popover.behavior = .transient
         popover.contentViewController = NSHostingController(
             rootView: LinkCard(
-                host: checked.host, address: checked.text, opener: webPageOpener,
-                isPrivate: inPrivateChat
+                host: checked.host, address: checked.text, opener: webPageOpener
             ) { [weak popover] in popover?.close() })
         popover.show(relativeTo: place, of: self, preferredEdge: .maxY)
     }

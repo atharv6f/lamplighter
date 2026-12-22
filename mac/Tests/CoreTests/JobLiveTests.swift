@@ -94,7 +94,7 @@ private func lines(_ facts: JobLiveFacts) -> [String] {
 }
 
 /// The made-up status with these runs at work.
-private func status(working: [Working]) -> Status {
+func status(working: [Working]) -> Status {
     var fields = try! JSONDecoder().decode(
         [String: Json].self, from: JSONEncoder().encode(MadeUp.status()))
     fields["working"] = try! JSONDecoder().decode(Json.self, from: JSONEncoder().encode(working))

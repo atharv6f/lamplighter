@@ -698,6 +698,7 @@ ROUTE_CHOICE_VALUES: tuple[RouteChoice, ...] = (
 type OutwardKind = Literal[
     "model_call",
     "page_read",
+    "web_search",
     "connector_call",
     "phone_message",
     "heartbeat",
@@ -707,6 +708,7 @@ type OutwardKind = Literal[
 OUTWARD_KIND_VALUES: tuple[OutwardKind, ...] = (
     "model_call",
     "page_read",
+    "web_search",
     "connector_call",
     "phone_message",
     "heartbeat",
@@ -1523,6 +1525,19 @@ class Verdict:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class TestsResult:
+    """What a repository's own tests said of a coding session's copy."""
+
+    # `pass` when they passed, `fail` when they failed or could not be trusted,
+    # `unknown` when they did not finish.
+    outcome: CheckOutcome
+
+    # The harness's sentence on the changed lines no test ran, when the tests passed, or
+    # on why no test ran. Its source is `harness`.
+    said: MarkedText | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class LimitHit:
     """The limit a run stopped at."""
 
@@ -1552,6 +1567,10 @@ class RunTotals:
 
     # Tokens sent, cached or not.
     tokens_in: int
+
+    # Of those, read from the model's cache of an earlier call. Null from a service that
+    # does not say.
+    tokens_cached: int | None = None
 
     # Tokens received.
     tokens_out: int
@@ -1627,8 +1646,12 @@ class Run:
     # `unknown`.
     verdict: Verdict | None = None
 
-    # True when the reply's own account of what it did does not match the record. New to
-    # build as a stated fact; today both are shown.
+    # What the tests the run itself ran said of the copy, as the run left it. Null when
+    # it ran none, or changed the copy after them.
+    tests: TestsResult | None = None
+
+    # True when the reply says it changed something and the record of the run holds no
+    # change. False says only that no such claim was found, not that the reply is right.
     differs: bool
 
     # Whether it was private.
@@ -1780,6 +1803,27 @@ class MessageItem:
     # The skill the owner picked for it.
     skill: SkillName | None = None
 
+    # Its images, in order. Left out when it has none.
+    images: tuple[MessageImage, ...] | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MessageImage:
+    """An image of a message, as the model is shown it: shrunk only when it was too
+    large, and with nothing in the file but the picture."""
+
+    # The image's file. `record.blob` reads it.
+    blob: BlobRef
+
+    # `image/png` or `image/jpeg`.
+    media_type: str
+
+    # In pixels.
+    width: int
+
+    # In pixels.
+    height: int
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class StepItem:
@@ -1814,6 +1858,11 @@ class StepItem:
 
     # What it touched.
     target: MarkedText | None = None
+
+    # What the call asked for, when `target` does not say it: a command, or the words
+    # searched for. Its first 200 characters, as the model wrote them. Null when nothing
+    # more can be said.
+    asked_for: MarkedText | None = None
 
     # The size of its result: matches found, lines read, bytes written.
     size: int | None = None
@@ -1869,9 +1918,10 @@ class ReplyItem:
     # the footer.
     text: MarkedText
 
-    # The harness's lines under a reply, as the terminal and the phone show them: its
-    # check, what it changed, and how to undo it. Its source is `harness`. A client that
-    # draws these from the run record leaves it out.
+    # The harness's lines under a reply, as the terminal and the phone show them: what
+    # its check found when that tells the owner something, what the run changed, and how
+    # to undo it. Null when there is nothing to say, as under a plain answer. Its source
+    # is `harness`. A client that draws these from the run record leaves it out.
     footer: MarkedText | None = None
 
     # True when the reply was held back and not sent on, for example because it is
@@ -3300,7 +3350,7 @@ class Rule:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class FixedRule:
-    """One of the three rules nobody can switch off. They are in the code. No call
+    """One of the two rules nobody can switch off. They are in the code. No call
     changes them."""
 
     # The rule's id in the code.
@@ -3361,6 +3411,9 @@ class Model:
 
     # For a paid model, whether its key is in the Keychain.
     key_set: bool | None = None
+
+    # Whether it sees images.
+    images: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4293,6 +4346,10 @@ class SessionStartParams:
     # A skill the owner picked for this message.
     skill: SkillName | None = None
 
+    # The ids of the images to send with it, in order, each as `image.add` gave it in
+    # `image.blob.id`.
+    images: tuple[str, ...] | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -4335,6 +4392,10 @@ class SessionSendParams:
     # A skill the owner picked for this message.
     skill: SkillName | None = None
 
+    # The ids of the images to send with it, in order, each as `image.add` gave it in
+    # `image.blob.id`.
+    images: tuple[str, ...] | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -4357,6 +4418,44 @@ class SessionSendReturns:
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ImageAddParams:
+    """Add an image, in pieces small enough for one line each. The last piece opens
+    it and makes the picture the model will see. Nothing else is changed: the image
+    is part of a chat only once a message names it. An image not sent within an hour
+    may have to be added again."""
+
+    # An id the client makes for this image, the same for each of its pieces.
+    upload: str
+
+    # The size of the whole file, in bytes.
+    size: int
+
+    # Where this piece starts, in bytes. The pieces are sent in order, and one at 0
+    # starts the image over.
+    offset: int
+
+    # The piece.
+    base64: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ImageAddReturns:
+    """Add an image, in pieces small enough for one line each. The last piece opens
+    it and makes the picture the model will see. Nothing else is changed: the image
+    is part of a chat only once a message names it. An image not sent within an hour
+    may have to be added again."""
+
+    # How many bytes of it are here now.
+    received: int
+
+    # The image, once every piece is here.
+    image: MessageImage | None = None
+
+    # The place in the event log this answer was read at.
     at_pos: Pos
 
 
@@ -6422,8 +6521,8 @@ class CodeStartParams:
     # The branch or commit to start from. Left out: its default branch.
     base: str | None = None
 
-    # Whether it is private. A private coding session cannot push, and one that is not
-    # private cannot be made private later.
+    # Whether it is private: only a model on this Mac reads it. One that is not private
+    # cannot be made private later.
     private: bool
 
     # The first message.
@@ -7969,22 +8068,29 @@ class RecordDecisionsReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RecordTraceParams:
-    """The address of one run's trace in the trace viewer on this Mac. The app opens
-    it; it draws no trace itself."""
+    """The address of one run's trace, or of one call in it, in the trace viewer on
+    this Mac. The app opens it; it draws no trace itself."""
 
     # Which.
     run: RunId
 
+    # Which model call of the run, from 1, to open that call. Not with `item`.
+    step: int | None = None
+
+    # The tool call's `StepItem`, to open that call. Not with `step`.
+    item: ItemId | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RecordTraceReturns:
-    """The address of one run's trace in the trace viewer on this Mac. The app opens
-    it; it draws no trace itself."""
+    """The address of one run's trace, or of one call in it, in the trace viewer on
+    this Mac. The app opens it; it draws no trace itself."""
 
     # The address, always on 127.0.0.1. Null when there is none.
     address: str | None = None
 
-    # Why there is none: traces are off, the viewer is down, or the run is not sent yet.
+    # Why there is none: traces are off, the viewer is down, or what was asked for is
+    # not sent yet or was deleted in the viewer.
     why_not: MarkedText | None = None
 
     # The place in the event log this answer was read at.
@@ -8457,6 +8563,16 @@ CALLS = {
             "cap_reached",
             "session_gone",
         ),
+    ),
+    "image.add": CallRow(
+        name="image.add",
+        kind="read",
+        capability="images",
+        params=ImageAddParams,
+        returns=ImageAddReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=("bad_image",),
     ),
     "session.stop": CallRow(
         name="session.stop",
@@ -9966,6 +10082,14 @@ CAPABILITIES = {
         ),
         ("watch",),
     ),
+    "images": CapabilityRow(
+        "images",
+        ("image.add",),
+        (
+            "sessions",
+            "run_record",
+        ),
+    ),
     "run_record": CapabilityRow(
         "run_record",
         (
@@ -10329,6 +10453,7 @@ REASONS = {
     "not_offered": ReasonRow("not_offered", "invalid_input", True),
     "bad_request": ReasonRow("bad_request", "invalid_input", True),
     "too_large": ReasonRow("too_large", "too_large", True),
+    "bad_image": ReasonRow("bad_image", "invalid_input", False),
     "private_stays": ReasonRow("private_stays", "denied", False),
     "fixed_rule": ReasonRow("fixed_rule", "denied", True),
     "same_request_differs": ReasonRow("same_request_differs", "conflict", True),

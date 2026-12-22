@@ -13,12 +13,17 @@ import json
 from collections import Counter, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any
 
 import httpx
 
-from lamplighter.ports import Secret
+from lamplighter.adapters.fake_images import FakeImagePreparer
+from lamplighter.adapters.in_memory import InMemoryBlobStore
+from lamplighter.core.kept_image import keep_image
+from lamplighter.ports import MOST_PREPARED_BYTES, Secret
 from tests.fake_clock import FakeClock
+from tests.made_up_images import png
 
 # Made-up ids and a made-up token, in the form Telegram gives them.
 OWNER_ID = 5_550_123
@@ -26,6 +31,9 @@ STRANGER_ID = 5_550_999
 GROUP_ID = -1_005_550_777
 TOKEN = "4242424242:made-up-token-AAAAAAAAAAAAAAAAAAAAAAA"
 BOT_NAME = "made_up_lamp_bot"
+PICTURE = png(560, 280)
+# Prepares and keeps an image, for a channel whose test reads none back.
+KEEP = partial(keep_image, FakeImagePreparer(), InMemoryBlobStore(MOST_PREPARED_BYTES))
 
 
 class MadeUpToken(Secret):
@@ -79,6 +87,8 @@ class FakeBotApi:
         self.per_chat: Counter[int] = Counter()
         self.transport = httpx.MockTransport(self._handle)
         self._token = token
+        # What you sent, by its file id.
+        self.files: dict[str, bytes] = {}
         self._planned: dict[str, deque[Planned]] = {}
         self._next_update = 801
         self._next_message = 61
@@ -112,6 +122,23 @@ class FakeBotApi:
         if text is not None:
             message["text"] = text
         return self._queue({"message": message})
+
+    def photo(
+        self, caption: str | None = None, data: bytes = PICTURE, **more: Any
+    ) -> dict[str, Any]:
+        """Queue a photo from you, in the sizes Telegram makes of it."""
+        sizes = [
+            {"file_id": "small", "file_size": 900, "width": 90, "height": 45},
+            {"file_id": self.holds(data), "width": 560, "height": 280},
+        ]
+        words = {} if caption is None else {"caption": caption}
+        return self.message(None, photo=sizes, **words, **more)
+
+    def holds(self, data: bytes) -> str:
+        """Keep a file as if you had sent it, and give its id."""
+        file_id = f"file-{len(self.files) + 1}"
+        self.files[file_id] = data
+        return file_id
 
     def press(
         self,
@@ -207,6 +234,11 @@ class FakeBotApi:
         if content_type.startswith("application/json"):
             body = json.loads(content)
         self.calls.append(Call(method, body, content, content_type, self.clock.seconds))
+        if prefix == f"/file/bot{self._token}/photos":
+            planned = self._planned.get("download")
+            if planned:
+                return await self._planned_answer(planned.popleft())
+            return httpx.Response(200, content=self.files[method])
         if prefix != f"/bot{self._token}":
             return _refusal(404, "Not Found")
         planned = self._planned.get(method)
@@ -239,6 +271,8 @@ class FakeBotApi:
             return _result(self._updates(body))
         if method in ("sendMessage", "sendDocument"):
             return _result(self._sent(body))
+        if method == "getFile":
+            return _result({"file_path": f"photos/{body['file_id']}"})
         return _result(True)
 
     def _updates(self, body: dict[str, Any]) -> list[dict[str, Any]]:

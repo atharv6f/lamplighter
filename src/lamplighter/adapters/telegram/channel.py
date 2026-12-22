@@ -18,6 +18,15 @@ from lamplighter.adapters.telegram.api import (
     check_bot,
     update_list,
 )
+from lamplighter.adapters.telegram.images import (
+    KeepImage,
+    OneMessage,
+    album_of,
+    as_one,
+    by_message,
+    fetched,
+    why_not_read,
+)
 from lamplighter.adapters.telegram.text import (
     FILE_NAME,
     parts_of,
@@ -26,7 +35,6 @@ from lamplighter.adapters.telegram.text import (
     with_repeat_line,
 )
 from lamplighter.adapters.telegram.updates import (
-    ONLY_TEXT,
     Arrived,
     Skipped,
     native_message_id,
@@ -72,6 +80,12 @@ TAKEN_WAIT_S = 10.0
 # After this long of nothing but "another program is reading", the bot is
 # taken, and you are told once.
 TAKEN_AFTER_S = 600.0
+# An album comes as one update for each image, and a poll that waits gives the
+# first as soon as it arrives. So the poll is made again after this long,
+# until no more of the album comes.
+ALBUM_WAIT_S = 1.0
+# How often an image is asked for before you are told to send it again.
+MOST_IMAGE_TRIES = 4
 # Telegram allows about one message a second in one chat.
 SEND_GAP_S = 1.0
 PROGRESS_LIMIT_S = 10.0
@@ -109,14 +123,21 @@ class TelegramChannel:
         owner_id: int,
         zone: Callable[[], ZoneInfo],
         clock: Clock,
+        keep_image: KeepImage,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        """Talk to the bot of `token` through a client that ignores proxy settings."""
+        """Talk to the bot of `token` through a client that ignores proxy settings.
+
+        `keep_image` prepares an image you sent and keeps its file.
+        """
         self._http = httpx.AsyncClient(trust_env=False, transport=transport)
         self._api = BotApi(token, self._http)
         self._owner = owner_id
         self._zone = zone
         self._clock = clock
+        self._keep_image = keep_image
+        # The tries at the images of the message that is next, one after another.
+        self._image_tries = 0
         self._offset: int | None = None
         self._waiting: _Waiting | None = None
         self._backoff_s = FIRST_BACKOFF_S
@@ -163,8 +184,13 @@ class TelegramChannel:
                 await self._wait_after(found)
                 continue
             self._polled_well(self._clock.monotonic() - sent)
-            for update in found:
-                inbound = await self._read(update)
+            for updates in by_message(await self._with_whole_album(found)):
+                inbound = await self._read(updates)
+                if isinstance(inbound, Failure):
+                    # Its images may come at the next try, and Telegram gives
+                    # the message again.
+                    await self._wait_for_image(inbound)
+                    break
                 if inbound is None:
                     continue
                 yield inbound
@@ -308,15 +334,15 @@ class TelegramChannel:
             "link_preview_options": _NO_PREVIEW,
         }
 
-    async def _poll(self) -> list[Any] | Failure:
+    async def _poll(self, hold_s: int = POLL_S) -> list[Any] | Failure:
         body: dict[str, JsonValue] = {
-            "timeout": POLL_S,
+            "timeout": hold_s,
             "allowed_updates": list(_UPDATES),
         }
         if self._offset is not None:
             body["offset"] = self._offset
         task = asyncio.create_task(
-            self._api.call("getUpdates", body, POLL_S + 10, "none")
+            self._api.call("getUpdates", body, hold_s + 10, "none")
         )
         started = self._clock.monotonic()
         try:
@@ -332,35 +358,90 @@ class TelegramChannel:
             return found
         return update_list(found)
 
-    async def _read(self, update: Any) -> Inbound | None:
-        at = utc_text(self._clock.now())
-        found = read_update(update, self._owner, at, self.pairing_code)
-        if isinstance(found, Skipped):
-            await self._skip(found)
-            return None
-        return self._hold(found)
+    async def _with_whole_album(self, found: list[Any]) -> list[Any]:
+        # The place in the queue has not moved, so each poll gives the same
+        # updates again, with those that came since.
+        while found and album_of(found[-1]) is not None:
+            await self._wait(ALBUM_WAIT_S)
+            again = await self._poll(hold_s=0)
+            if isinstance(again, Failure) or len(again) <= len(found):
+                break
+            found = again
+        return found
 
-    def _hold(self, arrived: Arrived) -> Inbound:
-        inbound = arrived.inbound
+    async def _read(self, updates: list[Any]) -> Inbound | Failure | None:
+        # None when it was moved past, and a Failure when it is to be read again.
+        at = utc_text(self._clock.now())
+        found = [
+            read_update(update, self._owner, at, self.pairing_code)
+            for update in updates
+        ]
+        arrived = [one for one in found if isinstance(one, Arrived)]
+        skipped = [one for one in found if isinstance(one, Skipped)]
+        if not arrived:
+            await self._skip(skipped)
+            return None
+        message = as_one(arrived, found[-1].update_id)
+        images = await fetched(self._api, self._keep_image, message.file_ids)
+        if isinstance(images, Failure):
+            return await self._without_images(message, images)
+        self._image_tries = 0
+        # An album may hold a video, which is not read.
+        await self._tell_skipped(skipped)
+        inbound = dataclasses.replace(message.inbound, images=images)
+        return self._hold(message.last_update_id, inbound)
+
+    async def _without_images(
+        self, message: OneMessage, failure: Failure
+    ) -> Failure | None:
+        # The words are not sent on alone: they are about an image that is not
+        # there. The message is moved past only once you were told.
+        self._image_tries += 1
+        for_good = failure.kind in ("invalid_input", "too_large")
+        if not for_good and self._image_tries < MOST_IMAGE_TRIES:
+            return failure
+        if not await self._best_effort(
+            "sendMessage", self._message_body(why_not_read(failure))
+        ):
+            return failure
+        self._image_tries = 0
+        self._offset = message.last_update_id + 1
+        return None
+
+    async def _wait_for_image(self, failure: Failure) -> None:
+        _log.warning("An image from Telegram was not read: %s", failure.message)
+        if failure.kind == "throttled":
+            await self._wait((failure.retry_after_ms or 1000) / 1000)
+            return
+        longest = FIRST_BACKOFF_S * 2**MOST_IMAGE_TRIES
+        await self._wait(min(longest, FIRST_BACKOFF_S * 2 ** (self._image_tries - 1)))
+
+    def _hold(self, update_id: int, inbound: Inbound) -> Inbound:
         if not inbound.sender.verified:
             self.from_others += 1
         press_id = inbound.native_id[2:] if inbound.kind == "approval_answer" else None
         self._waiting = _Waiting(
-            update_id=arrived.update_id,
+            update_id=update_id,
             native_id=inbound.native_id,
             press_id=press_id,
             pressed=_pressed(inbound),
         )
         return inbound
 
-    async def _skip(self, skipped: Skipped) -> None:
-        self._offset = skipped.update_id + 1
-        if skipped.tell_chat is not None:
-            await self._best_effort("sendMessage", self._message_body(ONLY_TEXT))
-        if skipped.answer is not None:
-            await self._best_effort(
-                "answerCallbackQuery", {"callback_query_id": skipped.answer}
-            )
+    async def _skip(self, skipped: list[Skipped]) -> None:
+        self._offset = skipped[-1].update_id + 1
+        await self._tell_skipped(skipped)
+        for one in skipped:
+            if one.answer is not None:
+                await self._best_effort(
+                    "answerCallbackQuery", {"callback_query_id": one.answer}
+                )
+
+    async def _tell_skipped(self, skipped: list[Skipped]) -> None:
+        # Each text once, however many of an album it is about.
+        for text in dict.fromkeys(one.tell for one in skipped):
+            if text is not None:
+                await self._best_effort("sendMessage", self._message_body(text))
 
     async def _best_effort(self, method: str, body: dict[str, JsonValue]) -> bool:
         # True when Telegram took the call. A failure is logged, not raised.

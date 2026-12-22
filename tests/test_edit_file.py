@@ -1,4 +1,4 @@
-"""edit_file: one exact match replaced, and each refusal with its text."""
+"""edit_file: an exact match replaced, and each refusal with its text."""
 
 from pathlib import Path
 
@@ -81,18 +81,27 @@ NOT_FOUND = (
         ("one\r\ntwo\r\n", "three\nfour", "x", NOT_FOUND),
         ("a\r\r\nb", "a\r\nb", "x", NOT_FOUND),
         (
+            "tea\n    pour:\n        cup\n",
+            "  pour:\n    cup\n",
+            "x",
+            NOT_FOUND + " Lines 2 to 3 are the same but for the spaces at their"
+            " start or end.",
+        ),
+        ("tea\n\ncup\n", "  \n", "x", NOT_FOUND),
+        ("tea\n cup", "tea\ncup\npot", "x", NOT_FOUND),
+        (
             "tea, tea\n",
             "tea",
             "x",
             "old_text occurs 2 times in a.txt. Add more of the text around it, so"
-            " that it occurs once.",
+            " that it occurs once, or give replace_all.",
         ),
         (
             "aaa",
             "aa",
             "b",
             "old_text occurs 2 times in a.txt. Add more of the text around it, so"
-            " that it occurs once.",
+            " that it occurs once, or give replace_all.",
         ),
         (
             "one\n",
@@ -143,3 +152,41 @@ def test_a_name_this_tool_keeps_and_a_bad_new_text_are_refused(work: Path) -> No
         tools, "edit_file", path="a.txt", old_text="one", new_text="\ud800"
     ) == error("new_text holds a character that cannot be saved as UTF-8.")
     assert refused(tools, "edit_file", path="a.txt", old_text="", new_text="y").is_error
+
+
+def test_replace_all_changes_every_place_it_occurs(work: Path) -> None:
+    (work / "a.txt").write_text("tea, tea and Tea\n")
+    result = made(
+        tools_on(work), "edit_file",
+        path="a.txt", old_text="tea", new_text="milk", replace_all=True,
+    )  # fmt: skip
+    assert result == ToolResult(
+        "Edited a.txt: replaced 3 characters with 4, at every place.", False, "done"
+    )
+    assert (work / "a.txt").read_text() == "milk, milk and Tea\n"
+
+
+def test_replace_all_still_needs_the_text_and_true_or_false(work: Path) -> None:
+    (work / "a.txt").write_text("tea\n")
+
+    def edit(old_text: str, everywhere: object) -> ToolResult:
+        return refused(
+            tools_on(work), "edit_file",
+            path="a.txt", old_text=old_text, new_text="x", replace_all=everywhere,
+        )  # fmt: skip
+
+    assert edit("cup", True) == error(NOT_FOUND)
+    assert edit("tea", "yes").text.endswith("replace_all is true or false.")
+
+
+def test_a_file_that_replace_all_would_make_too_large_is_left(work: Path) -> None:
+    (work / "a.txt").write_text("x" * 1_000)
+    result = refused(
+        tools_on(work), "edit_file",
+        path="a.txt", old_text="x", new_text="y" * 1_049, replace_all=True,
+    )  # fmt: skip
+    assert result == error(
+        "a.txt would grow to 1049000 characters. edit_file makes files of up to"
+        " 1048576."
+    )
+    assert (work / "a.txt").read_text() == "x" * 1_000

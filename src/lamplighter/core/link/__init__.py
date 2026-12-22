@@ -79,7 +79,11 @@ from lamplighter.core.link.operations import (
     operations_listed,
     operations_mark,
 )
-from lamplighter.core.link.project_message import is_waiting, waiting_message
+from lamplighter.core.link.project_message import (
+    is_waiting,
+    message_image,
+    waiting_message,
+)
 from lamplighter.core.link.project_notice import notice_of
 from lamplighter.core.link.project_owner import deleted_notice_of
 from lamplighter.core.link.project_session import outside_of, waiting_session
@@ -96,7 +100,7 @@ from lamplighter.core.link.session_fold import (
 )
 from lamplighter.core.link.session_state import StateFacts, session_state
 from lamplighter.core.link.status_record import status_record
-from lamplighter.core.link.step_in_full import step_in_full
+from lamplighter.core.link.step_in_full import step_in_full, step_place
 from lamplighter.core.link.timeline import (
     Timeline,
     page_around,
@@ -174,6 +178,7 @@ __all__ = [
     "session_mode",
     "level_of",
     "listed",
+    "message_image",
     "marked",
     "marked_longer",
     "audit_run",
@@ -183,6 +188,7 @@ __all__ = [
     "week_of",
     "marked_up_to_limit",
     "step_in_full",
+    "step_place",
     "new_fold",
     "now_of",
     "operation_of",

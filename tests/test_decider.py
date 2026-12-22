@@ -136,7 +136,7 @@ def test_an_outward_call_after_text_from_outside_asks_for_your_yes() -> None:
     assert [r.get("tainted") for r in results(events)] == [True]
 
 
-def test_a_private_session_sends_nothing_whatever_the_table_says() -> None:
+def test_a_private_session_sends_as_any_session_does() -> None:
     scene = scene_of(asks(send("weather")))
     (model,) = SPEC.models
     on_mac = dataclasses.replace(
@@ -151,8 +151,8 @@ def test_a_private_session_sends_nothing_whatever_the_table_says() -> None:
 
     events = acted(scene, body)
     (result,) = results(events)
-    assert (result["harness"], result["rule_id"]) == ("denied", "private_outward")
-    assert scene.sent == []
+    assert "harness" not in result
+    assert scene.sent == ["weather"]
 
 
 def test_a_call_that_no_rule_matches_asks() -> None:

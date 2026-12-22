@@ -41,6 +41,7 @@ struct QuestionsChatMode: View {
                 openPermissions: questionsOpener(.settings(.permissions), context: context)
             )
             .disabled(control == nil)
+            .onChange(of: chat.chat.modeAsks) { isOpen = true }
             .overlay(alignment: .bottomLeading) {
                 if let control {
                     QuestionsModeAfter(

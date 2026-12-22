@@ -1,4 +1,4 @@
-"""The edit_file tool: replace one exact piece of a text file in the work folder."""
+"""The edit_file tool: replace an exact piece of a text file in the work folder."""
 
 import asyncio
 from collections.abc import Callable
@@ -21,7 +21,8 @@ SPEC = ToolSpec(
         "Change a text file in the work folder by replacing old_text with"
         " new_text. old_text must match the file exactly, with its spaces and"
         " line breaks, and must occur exactly once: add text around it until"
-        " it does. A path is relative to the work folder. Read the file"
+        " it does, or give replace_all to change every place it occurs, as for a"
+        " new name. A path is relative to the work folder. Read the file"
         " first, and copy old_text from it."
     ),
     arguments_schema={
@@ -30,6 +31,7 @@ SPEC = ToolSpec(
             "path": {"type": "string", "minLength": 1, "maxLength": 4_096},
             "old_text": {"type": "string", "minLength": 1},
             "new_text": {"type": "string"},
+            "replace_all": {"type": "boolean"},
         },
         "required": ["path", "old_text", "new_text"],
         "additionalProperties": False,
@@ -42,11 +44,13 @@ class _Edit:
     path: str
     old_text: str
     new_text: str
+    everywhere: bool
 
     def applied(self, old: bytes | None) -> bytes:
         if old is None:
             raise ValueError("an edit is planned only for a file that is there")
-        return old.decode("utf-8").replace(self.old_text, self.new_text, 1).encode()
+        # One place, unless replace_all was given: `_refusal` saw to that.
+        return old.decode("utf-8").replace(self.old_text, self.new_text).encode()
 
 
 async def plan_edit(
@@ -77,7 +81,7 @@ def edit_job(
         return edit
     done = (
         f"Edited {edit.path}: replaced {len(edit.old_text)} characters"
-        f" with {len(edit.new_text)}."
+        f" with {len(edit.new_text)}{', at every place' if edit.everywhere else ''}."
     )
     return lambda: replace_file(work, edit.path, probe, edit.applied, done)
 
@@ -101,12 +105,27 @@ def _refusal(edit: _Edit, seen: Seen) -> ToolResult | None:
     found = _occurrences(text, edit.old_text)
     if found == 0:
         return _error(_not_found(text, edit))
+    if edit.everywhere:
+        return _too_much(text, edit)
     if found > 1:
         return _error(
             f"old_text occurs {found} times in {path}. Add more of the text"
-            " around it, so that it occurs once."
+            " around it, so that it occurs once, or give replace_all."
         )
     return None
+
+
+def _too_much(text: str, edit: _Edit) -> ToolResult | None:
+    # Worked out before the text is made: a long new_text put at each letter
+    # of a file would not fit in memory.
+    each = len(edit.new_text) - len(edit.old_text)
+    size = len(text) + text.count(edit.old_text) * each
+    if size <= MOST_EDIT_BYTES:
+        return None
+    return _error(
+        f"{edit.path} would grow to {size} characters. edit_file makes files of up"
+        f" to {MOST_EDIT_BYTES}."
+    )
 
 
 def _not_found(text: str, edit: _Edit) -> str:
@@ -121,7 +140,32 @@ def _not_found(text: str, edit: _Edit) -> str:
             " The file's lines end in a carriage return and a line feed, and"
             " old_text's do not."
         )
+        return said
+    alike = _alike(text.splitlines(), edit.old_text.splitlines())
+    if alike is not None:
+        first, last = alike
+        said += (
+            f" Lines {first} to {last} are the same but for the spaces at their"
+            " start or end."
+        )
     return said
+
+
+def _alike(lines: list[str], wanted: list[str]) -> tuple[int, int] | None:
+    """Give the first lines that hold the wanted ones but for the spaces around them.
+
+    A model that copies text from memory most often gets the indent wrong,
+    and the numbers tell it which few lines to read again.
+    """
+    looked_for = [line.strip() for line in wanted]
+    if not any(looked_for):
+        return None
+    held = [line.strip() for line in lines]
+    many = len(looked_for)
+    for start in range(len(held) - many + 1):
+        if held[start : start + many] == looked_for:
+            return start + 1, start + many
+    return None
 
 
 def _occurrences(text: str, part: str) -> int:
@@ -136,20 +180,23 @@ def _occurrences(text: str, part: str) -> int:
 def _arguments(arguments: JsonObject) -> _Edit | ToolResult:
     path = arguments.get("path")
     old_text, new_text = arguments.get("old_text"), arguments.get("new_text")
+    everywhere = arguments.get("replace_all", False)
     if not (
         isinstance(path, str)
         and isinstance(old_text, str)
         and isinstance(new_text, str)
         and old_text
+        and isinstance(everywhere, bool)
     ):
         return _error(
-            "edit_file needs a path, an old_text that is not empty and a new_text."
+            "edit_file needs a path, an old_text that is not empty and a new_text,"
+            " and replace_all is true or false."
         )
     try:
         new_text.encode("utf-8")
     except UnicodeEncodeError:
         return _error("new_text holds a character that cannot be saved as UTF-8.")
-    return _Edit(path, old_text, new_text)
+    return _Edit(path, old_text, new_text, everywhere)
 
 
 def _error(text: str) -> ToolResult:

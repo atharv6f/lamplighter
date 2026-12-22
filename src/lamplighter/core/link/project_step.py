@@ -23,19 +23,76 @@ from lamplighter.ports.json_value import JsonValue
 # rule decided it, and the tool's own words are in its result.
 REFUSED_BY_ITS_TOOL = "Its tool refused it before you were asked. Its result says why."
 
-# The fixed name of what a call of each built-in tool did, which a client
-# turns into its own words. A tool with no name of its own gets `used_tool`,
-# and a client that knows no name shows the tool.
+# The fixed name of what a call of each tool did, which a client turns into
+# its own words: the built-in tools, and those of the mail, calendar, notes
+# and message accounts, by the names their connector files give them. A tool
+# with no name of its own gets `used_tool`, and a client that knows no name
+# shows the tool.
 LABELS = {
     "search_files": "searched_files",
     "read_file": "read_file",
     "edit_file": "edited_file",
     "write_file": "wrote_file",
     "web_fetch": "read_web_page",
+    "web_search": "searched_web",
+    "research_web": "researched_web",
+    "search_chats": "searched_chats",
     "shell": "ran_command",
+    "read_only_shell": "ran_command",
+    "read_output": "read_output",
+    "read_pages": "read_web_pages",
+    "explore": "looked_into",
+    "review_change": "reviewed_change",
+    "run_tests": "ran_tests",
+    "push_branch": "pushed_branch",
+    "load_skill": "loaded_skill",
+    "load_tools": "loaded_tools",
+    "remember": "remembered_fact",
+    "recall": "recalled_facts",
+    "forget": "forgot_fact",
     "browser_press": "pressed_on_page",
+    "gmail__search_threads": "searched_mail",
+    "gmail__get_thread": "read_email",
+    "gmail__get_message": "read_email",
+    "gmail__create_draft": "saved_email_draft",
+    "gmail__star": "starred_email",
+    "calendar__list_events": "checked_calendar",
+    "calendar__get_event": "checked_calendar",
+    "calendar__suggest_time": "checked_calendar",
+    "calendar__add_event": "added_event",
+    "notion__search": "searched_notion",
+    "notion__fetch": "read_notion_page",
+    "notion__create_page": "added_notion_page",
+    "slack__search": "searched_slack",
+    "slack__read_channel": "read_slack",
+    "slack__read_thread": "read_slack",
+    "slack__save_draft": "saved_slack_draft",
+    "slack__send_message": "sent_slack_message",
 }
 OTHER_LABEL = "used_tool"
+# The argument that says what a call asked for, for a tool whose target does
+# not say it.
+_ASKED_FOR = {
+    "search_files": "pattern",
+    "shell": "command",
+    "read_only_shell": "command",
+    "read_pages": "task",
+    "explore": "task",
+    "web_search": "query",
+    "research_web": "task",
+    "search_chats": "words",
+    "browser_press": "element",
+    "load_skill": "name",
+    "remember": "text",
+    "recall": "query",
+    "gmail__search_threads": "query",
+    "gmail__create_draft": "subject",
+    "calendar__add_event": "summary",
+    "notion__search": "query",
+    "slack__search": "query",
+}
+# Enough for a step's one line. The step in full holds every argument whole.
+_ASKED_FOR_CHARS = 200
 # The target of a call that names nothing in particular, as a command does:
 # it works in the work folder.
 _NAMES_NOTHING = "."
@@ -231,6 +288,7 @@ def _new_step(
         step=steps_in(fold.run_events),
         tool=tool,
         label=step_label(tool),
+        asked_for=_asked_for(fold, step_id, tool),
         action_class=action_class,
         outward=False,
         decision="skipped",
@@ -302,6 +360,21 @@ def step_target(target: JsonValue) -> records.MarkedText | None:
     if not isinstance(target, str) or target == _NAMES_NOTHING:
         return None
     return marked(target, "model")
+
+
+def _asked_for(fold: SessionFold, step_id: str, tool: str) -> records.MarkedText | None:
+    # The start of the one argument that says what the call asked for. The
+    # model wrote it, so it is marked as the model's words.
+    argument = _ASKED_FOR.get(tool)
+    if argument is None or fold.reply is None:
+        return None
+    call = fold.reply.calls[int(step_id.rsplit("/", 1)[1])]
+    text = (call.arguments or {}).get(argument)
+    if not isinstance(text, str) or not text:
+        return None
+    return replace(
+        marked(text[:_ASKED_FOR_CHARS], "model"), cut=len(text) > _ASKED_FOR_CHARS
+    )
 
 
 def _helper(sub_run: JsonValue) -> str | None:

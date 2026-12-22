@@ -13,7 +13,11 @@ from unittest.mock import patch
 import pytest
 
 from lamplighter.adapters import CountingIds
-from lamplighter.adapters.in_memory import InMemoryLedger, InMemoryTraceSink
+from lamplighter.adapters.in_memory import (
+    InMemoryLedger,
+    InMemoryTraceSink,
+    InMemoryTraceViewer,
+)
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.adapters.sqlite import SqliteActStore, open_database
@@ -34,6 +38,7 @@ from lamplighter.app.link.reply_place import ReplyPlaceParts
 from lamplighter.app.link.search import SearchParts
 from lamplighter.app.link.settings import settings_mark
 from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.link.wire_developer import DeveloperParts
 from lamplighter.app.link.wire_improvement import ImprovementParts, LoopBuilt, OwnFolder
 from lamplighter.app.link.wire_privacy import wire_privacy
 from lamplighter.app.link.wiring import WIRES
@@ -930,6 +935,39 @@ def test_the_folders_and_search_wires_read_the_service_s_database(
         assert asyncio.run(scene()) == ((), (), (), 0)
     [context] = contexts
     assert context.own.get(FolderParts).ids is parts.ids
+
+
+def test_a_trace_is_looked_for_in_the_viewer_the_service_was_given(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    contexts: list[LinkContext] = []
+    viewer = InMemoryTraceViewer()
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", WIRES)
+
+    def viewer_at(address: str) -> InMemoryTraceViewer:
+        del address
+        return viewer
+
+    parts = dataclasses.replace(made.parts, wiring=wiring, trace_viewer=viewer_at)
+
+    def linked(context: LinkContext, *rest: Any) -> LinkService:
+        contexts.append(context)
+        return LinkService(context, *rest)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        client, _ = await _hello(made)
+        await client.close()
+        stop_politely()
+        return await ended(running)
+
+    with patch.object(service, "LinkService", linked):
+        assert asyncio.run(scene()) == 0
+    [context] = contexts
+    traces = context.own.get(DeveloperParts).traces
+    assert traces is not None and traces.parts.viewer is not None
+    assert traces.parts.viewer("http://127.0.0.1:6006") is viewer
 
 
 def test_the_move_s_wire_reads_the_paired_phone_at_each_move(

@@ -25,8 +25,13 @@ public struct Notice<Content: View, Actions: View>: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
             words
-            if Actions.self != EmptyView.self {
-                HStack(spacing: Space.related) { actions }
+            // Asked of the views made, not of their type: a screen whose
+            // choices come and go may make none, and an empty row would
+            // still take its space under the words.
+            Group(subviews: actions) { made in
+                if !made.isEmpty {
+                    HStack(spacing: Space.related) { made }
+                }
             }
         }
         .padding(.vertical, Space.inControl)
@@ -46,21 +51,20 @@ extension Notice where Content == Phrase {
 
 /// Text that came from outside: always shown as data, in a dashed box, under
 /// a line that says where it came from.
-public struct OutsideBox<Header: View, Content: View>: View {
-    let header: Header
+public struct OutsideBox<Content: View>: View {
+    let source: AppWords
     let content: Content
 
-    /// The box, under a line the screen draws: where it came from, when that
-    /// is itself record text, set in the role `outsideSource`.
-    public init(@ViewBuilder header: () -> Header, @ViewBuilder content: () -> Content) {
-        self.header = header()
+    /// The box, under the app's words for where its text came from.
+    public init(from source: AppWords, @ViewBuilder content: () -> Content) {
+        self.source = source
         self.content = content()
     }
 
     /// The box.
     public var body: some View {
         VStack(alignment: .leading, spacing: Space.related) {
-            header
+            Phrase(source, .outsideSource)
             content
         }
         .padding(.vertical, Space.blocks)
@@ -73,10 +77,29 @@ public struct OutsideBox<Header: View, Content: View>: View {
     }
 }
 
-extension OutsideBox where Header == Phrase {
+/// What the web gave, such as a page's words: light, under a globe and a line
+/// that says where it came from, so it never reads as Lamplighter's own.
+public struct WebBox<Content: View>: View {
+    let source: AppWords
+    let content: Content
+
     /// The box, under the app's words for where its text came from.
     public init(from source: AppWords, @ViewBuilder content: () -> Content) {
-        self.init(header: { Phrase(source, .outsideSource) }, content: content)
+        self.source = source
+        self.content = content()
+    }
+
+    /// The box.
+    public var body: some View {
+        VStack(alignment: .leading, spacing: Space.related) {
+            Phrase(source, .outsideSource, icon: .web)
+            content
+        }
+        .padding(Space.blocks)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.side))
+        .overlay(
+            RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Palette.line, lineWidth: 1))
     }
 }
 
