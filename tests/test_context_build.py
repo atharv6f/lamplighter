@@ -75,6 +75,19 @@ def test_with_no_reduction_the_messages_are_the_rebuilt_history() -> None:
     assert built.messages == rebuild_messages(events)
 
 
+def test_a_stopped_reply_goes_back_as_its_text_alone() -> None:
+    history = History().start("What time is it?")
+    history.request()
+    stopped = Failure(kind="cancelled", effect="none", message="Stopped.", source="m")
+    history.reply(
+        TextPart(text="It is"), TextPart(text=" "), call("call_a"), error=stopped
+    )
+    built = build_request(history.events, FRONT, CONTEXT, MODEL, LIMIT)
+    assert not isinstance(built, Failure), built
+    assert built.messages == rebuild_messages(history.events)
+    assert built.messages[-1] == Message("assistant", (TextPart(text="It is"),))
+
+
 def test_an_undo_s_note_is_in_the_request_as_in_the_rebuilt_history() -> None:
     history = History()
     history.start().answered()

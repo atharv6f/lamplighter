@@ -14,7 +14,14 @@ from lamplighter.core.harness_texts import (
     run_end_note,
 )
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import as_sent_back, is_cut, is_empty, is_whole
+from lamplighter.core.reply_shape import (
+    as_sent_back,
+    is_cut,
+    is_empty,
+    is_stopped,
+    is_whole,
+    text_sent_back,
+)
 from lamplighter.core.undo_note import undone_note
 from lamplighter.core.user_message import image_numbers, shown_message, shown_text
 from lamplighter.ports import (
@@ -106,6 +113,9 @@ def _read(event: Event, numbers: Mapping[int, int]) -> tuple[_Added, ...]:
 def _from_reply(reply: Reply) -> tuple[_Added, ...]:
     # A cut reply is followed by its note, since the model is asked again.
     cut = (TextPart(text=CUT_REPLY_NOTE),) if is_cut(reply) else ()
+    if is_stopped(reply):
+        # So the model can go on from the words you read, if you ask it to.
+        return (text_sent_back(reply.message),)
     if is_whole(reply):
         return (as_sent_back(reply.message), *cut)
     if is_empty(reply):
