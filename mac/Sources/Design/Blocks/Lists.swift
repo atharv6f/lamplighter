@@ -108,11 +108,13 @@ public struct SettingsGroup<Rows: View>: View {
         self.rows = rows()
     }
 
-    /// The label, the card, then the note.
+    /// The label, the card, then the note. The card is drawn over the
+    /// note, so a menu a row opens stands over the note, and a press on the
+    /// menu reaches it, not the note.
     public var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
             if let label { Phrase(label, .label) }
-            SettingsCard { rows }
+            SettingsCard { rows }.zIndex(1)
             if let note { Phrase(note, .note) }
         }
     }

@@ -503,14 +503,14 @@ def test_a_model_on_this_mac_gets_its_own_client_and_a_health_check(
         asyncio.run(closed(models))
 
 
-def test_only_settings_with_a_model_on_anthropic_need_the_key(tmp_path: Path) -> None:
+def test_the_key_is_needed_when_an_ordinary_run_starts_on_anthropic(
+    tmp_path: Path,
+) -> None:
     both = load_config(write(tmp_path, with_local()))
     assert needs_key(both)
-    local_only = dataclasses.replace(
-        both,
-        models=tuple(entry for entry in both.models if entry.local is not None),
-    )
-    assert not needs_key(local_only)
+    # The paid model stays in the settings, above the one on this Mac.
+    here_first = (*both.routes[:-1], Route("default", "always", ("local", "frontier")))
+    assert not needs_key(dataclasses.replace(both, routes=here_first))
 
 
 def test_the_context_settings_are_read_with_the_home_folder_filled_in(
