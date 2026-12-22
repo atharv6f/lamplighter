@@ -15,24 +15,24 @@ from lamplighter.app.trace_address import trace_url
 from lamplighter.ports import (
     ExperimentLedger,
     Failure,
-    HealthCheck,
     JobLedger,
     MemoryStore,
     TraceCursor,
+    TraceViewer,
 )
 
 
 @dataclass(frozen=True)
 class TraceParts:
-    """How far spans were sent, and how the trace viewer is asked if it is up.
+    """How far spans were sent, and how the trace viewer is asked for a span.
 
-    `health` gives the check of the viewer at an address, or is None where
-    the settings put the trace store off this Mac. `app/main.py` builds
+    `viewer` gives the viewer at an address, or is None where the settings
+    put the trace store off this Mac. `app/main.py` builds
     these for the reader; the service has its own.
     """
 
     cursor: TraceCursor
-    health: Callable[[str], HealthCheck] | None
+    viewer: Callable[[str], TraceViewer] | None
 
 
 @dataclass(frozen=True)
@@ -116,7 +116,7 @@ def wire_developer(sources: WireSources) -> DeveloperParts:
             else TraceView(reader_address(setting, sources.folder), built),
             machinery=machinery,
         )
-    parts = TraceParts(service.parts.cursor, service.parts.phoenix)
+    parts = TraceParts(service.parts.cursor, service.parts.trace_viewer)
     return DeveloperParts(
         memory=service.opened.stores.memory,
         jobs=sources.stores.jobs,

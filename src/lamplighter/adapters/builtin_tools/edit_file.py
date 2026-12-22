@@ -52,6 +52,14 @@ class _Edit:
         # One place, unless replace_all was given: `_refusal` saw to that.
         return old.decode("utf-8").replace(self.old_text, self.new_text).encode()
 
+    def done(self, old: bytes | None) -> str:
+        if old is None:
+            raise ValueError("an edit is planned only for a file that is there")
+        # The number the model passes on when you ask how much it changed.
+        places = old.decode("utf-8").count(self.old_text)
+        where = "1 place" if places == 1 else f"{places} places"
+        return f"Edited {self.path}: replaced old_text in {where}."
+
 
 async def plan_edit(
     work: WorkFolder, blobs: BlobStore, arguments: JsonObject
@@ -79,11 +87,7 @@ def edit_job(
     edit = _arguments(arguments)
     if isinstance(edit, ToolResult):
         return edit
-    done = (
-        f"Edited {edit.path}: replaced {len(edit.old_text)} characters"
-        f" with {len(edit.new_text)}{', at every place' if edit.everywhere else ''}."
-    )
-    return lambda: replace_file(work, edit.path, probe, edit.applied, done)
+    return lambda: replace_file(work, edit.path, probe, edit.applied, edit.done)
 
 
 def _refusal(edit: _Edit, seen: Seen) -> ToolResult | None:

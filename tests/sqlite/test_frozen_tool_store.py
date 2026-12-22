@@ -1,4 +1,4 @@
-"""Nineteen frozen stores of tool calls, as the loop wrote them, read the same now.
+"""The frozen stores of tool calls, as the loop wrote them, read the same now.
 
 Each holds every event the loop writes for reads and changes, and an effect
 row in each state the ledger can reach, as `tests/frozen_tool_samples.py`
@@ -23,9 +23,11 @@ whether others can see a call, and reads as this code would write it with
 that left out. The nineteenth was made after all of them, at layout
 version 6, and reads up as this code would write it. The twentieth was made
 at layout version 7, once sessions, messages, answers and run ends saved
-what the owner link needs, and is compared with what this code writes
-today. No store saved a request's output allowance or cache marks, so
-those are left out of what this code writes before comparing.
+what the owner link needs. None of these saved a request's output allowance
+or cache marks, or a reply's footer apart from its text, so those are left
+out before comparing. The last was made at layout version 9, once a reply
+saved both, and is compared with what this code writes today. No store saved
+what a reply would have cost with no cache, so that is left out for each.
 """
 
 import dataclasses
@@ -58,6 +60,7 @@ from lamplighter.core.event_types import (
     REPLY_READY,
     SESSION_STARTED,
 )
+from lamplighter.core.reply_footer import above_footer
 from lamplighter.ports import (
     APPROVAL_ANSWERED,
     CLAIMS,
@@ -102,6 +105,7 @@ WITH_SEEN = STORES / "version_5_seen_by_others.sql"
 WITH_ALL = STORES / "version_6_first_text_verdicts_stamps_and_built_under.sql"
 WITH_ALL_AND_SEEN = STORES / "version_6_seen_by_others.sql"
 WITH_OWNER_LINK = STORES / "version_7_owner_link.sql"
+WITH_FOOTER_APART = STORES / "version_9_footer_apart.sql"
 # What the upcasters add to each event type, from each version it was saved at.
 ADDED: dict[tuple[str, int], dict[str, object]] = {
     (RUN_STARTED, 1): {"private": False},
@@ -113,12 +117,16 @@ ADDED: dict[tuple[str, int], dict[str, object]] = {
     (USER_MESSAGE, 1): {"outside": False, "job_id": None},
     (USER_MESSAGE, 2): {"repair": None},
     (REPLY_READY, 1): {"held": False, "repair": False, "own_text": None},
+    (REPLY_READY, 2): {"differs": False},
     (CHECK_VERDICT, 1): {"tests": None},
     (SESSION_STARTED, 1): {"mode": None},
     (USER_MESSAGE, 3): {"channel": None, "skill": None},
     (APPROVAL_ANSWERED, 1): {"channel": None, "unexpected": False, "proof": None},
     (RUN_END, 1): {"second_look": []},
 }
+# The replies of the frozen stores with verdicts end with a footer, which
+# the upcaster gives apart; the first line of each starts like this.
+OLD_FOOTER = "\n\n[Check: "
 # The fields an upcaster takes from the event's own time, by the same key.
 FROM_AT = {(USER_MESSAGE, 1): ("sent_at", "received_at")}
 LIMIT = 4_194_304
@@ -289,9 +297,10 @@ def test_the_frozen_tool_store_with_routes_reads_back_what_its_rows_hold(
         (WITH_FIRST_TEXT_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4 + 4 + 3 + 4 + 8),
         (WITH_SEEN, 5 + 8 + 5 + 4 + 4 + 3 + 4 + 8),
         # Its four verdicts were saved before a verdict said what a
-        # repository's tests found, and its five messages before a message
-        # saved its channel and skill.
-        (WITH_VERDICTS_STAMPS_AND_HASH, 4 + 3 + 4 + 5 + 8),
+        # repository's tests found, its five messages before a message saved
+        # its channel and skill, and its four replies before one saved its
+        # footer apart.
+        (WITH_VERDICTS_STAMPS_AND_HASH, 4 + 3 + 4 + 5 + 4 + 8),
     ],
     ids=[
         "first",
@@ -343,9 +352,11 @@ def test_an_older_store_reads_up_with_only_the_fields_each_upcaster_adds(
                 extra.update(
                     dict.fromkeys(FROM_AT.get((row.type, version), ()), row.at)
                 )
+            if row.type == REPLY_READY:
+                extra["footer"] = old_footer(str(row.payload["text"]))
             if row.type == MODEL_RESPONSE:
                 usage = cast(dict[str, object], row.payload["usage"])
-                extra = {"usage": {**usage, "cache_write_hour": 0}}
+                extra["usage"] = {**usage, "cache_write_hour": 0}
             assert event.payload == {**row.payload, **extra}
             assert dataclasses.replace(event, v=row.v, payload=row.payload) == row
     assert found == raised
@@ -399,6 +410,41 @@ def test_the_frozen_tool_store_with_decisions_reads_back_what_its_rows_hold(
         assert "check_verdict" not in {event.type for event in read}
         ended += sum(event.type == "run_end" for event in read)
     assert ended == 4
+
+
+def old_footer(text: str) -> str | None:
+    """Give the footer in an older reply's text, or None when it has none."""
+    _, found, rest = text.partition(OLD_FOOTER)
+    return f"{found}{rest}".removeprefix("\n\n") if found else None
+
+
+def without_footers(parts: Sequence[object]) -> list[object]:
+    """Give what was read with each reply's own words, and no footer.
+
+    The first four parts are the sessions' events and the tail, and the last
+    is the outbox. A reply's footer reads otherwise since it was first saved
+    apart, so the two are compared without it.
+    """
+    words: dict[str, str] = {}
+
+    def bare(event: Event) -> Event:
+        if event.type != REPLY_READY:
+            return event
+        text, footer = str(event.payload["text"]), event.payload["footer"]
+        assert footer is None or isinstance(footer, str)
+        words[text] = above_footer(text, footer)
+        payload = {**event.payload, "text": words[text], "footer": None}
+        return dataclasses.replace(event, payload=payload)
+
+    events = [
+        tuple(bare(event) for event in cast(tuple[Event, ...], part))
+        for part in parts[:4]
+    ]
+    sent = tuple(
+        dataclasses.replace(out, text=words[out.text])
+        for out in cast(tuple[Outbound, ...], parts[-1])
+    )
+    return [*events, *parts[4:-1], sent]
 
 
 def before_seen_by_others(expected: Sequence[object]) -> list[object]:
@@ -523,26 +569,44 @@ def _old_words(text: str) -> str:
 def before_whole_requests(expected: Sequence[object]) -> list[object]:
     """Give what this code writes, as it was before a request saved all of itself.
 
-    The first four parts are the sessions' events and the tail. No frozen
-    store's request saved its output allowance or its cache marks, which
-    this code saves so the request can be sent again exactly.
+    A request of that time saved neither its output allowance nor its cache
+    marks, which this code saves so the request can be sent again exactly.
     """
+    of_requests = ("model_request", "compaction_request")
+    return _without(
+        before_cost_with_no_cache(expected), of_requests, ("max_output", "cache_hints")
+    )
+
+
+def before_cost_with_no_cache(expected: Sequence[object]) -> list[object]:
+    """Give what this code writes, as it was before a reply saved that cost.
+
+    A reply saved before does not say what it would have cost with no cache,
+    and nobody can say it later.
+    """
+    of_replies = ("model_response", "compaction")
+    return _without(expected, of_replies, ("cost_with_no_cache",))
+
+
+def _without(
+    expected: Sequence[object], types: Sequence[str], fields: Sequence[str]
+) -> list[object]:
+    """Leave these fields out of the events of these types.
+
+    The first four parts are the sessions' events and the tail.
+    """
+
+    def bare(event: Event) -> Event:
+        if event.type not in types:
+            return event
+        kept = {key: value for key, value in event.payload.items() if key not in fields}
+        return dataclasses.replace(event, payload=kept)
+
     events = [
-        tuple(_before_whole(event) for event in cast(tuple[Event, ...], part))
+        tuple(bare(event) for event in cast(tuple[Event, ...], part))
         for part in expected[:4]
     ]
     return [*events, *expected[4:]]
-
-
-def _before_whole(event: Event) -> Event:
-    if event.type not in ("model_request", "compaction_request"):
-        return event
-    kept = {
-        key: value
-        for key, value in event.payload.items()
-        if key not in ("max_output", "cache_hints")
-    }
-    return dataclasses.replace(event, payload=kept)
 
 
 def before_read_targets(expected: Sequence[object]) -> list[object]:
@@ -709,7 +773,8 @@ def test_the_frozen_tool_store_with_all_reads_as_this_code_would_write_it(
             )
         )
     )
-    assert list(read_through_this_code(connection, actions)) == expected
+    read = read_through_this_code(connection, actions)
+    assert without_footers(read) == without_footers(expected)
     saved = [
         json.loads(action)
         for (action,) in connection.execute("SELECT action FROM effects")
@@ -727,7 +792,8 @@ def test_the_frozen_tool_store_with_seen_by_others_reads_as_this_code_would_writ
             before_shown_saved(before_read_targets(before_modes_saved(written)))
         )
     )
-    assert list(read_through_this_code(connection, actions)) == expected
+    read = read_through_this_code(connection, actions)
+    assert without_footers(read) == without_footers(expected)
 
 
 def test_the_frozen_tool_store_of_layout_7_reads_as_this_code_writes_it(
@@ -740,19 +806,27 @@ def test_the_frozen_tool_store_of_layout_7_reads_as_this_code_writes_it(
             before_shown_saved(before_read_targets(before_modes_saved(written)))
         )
     )
+    read = read_through_this_code(connection, actions)
+    assert without_footers(read) == without_footers(expected)
+
+
+def test_the_newest_frozen_tool_store_reads_as_this_code_writes_it(
+    tmp_path: Path,
+) -> None:
+    connection = frozen(tmp_path, WITH_FOOTER_APART)
+    written, actions = fakes()
+    expected = before_cost_with_no_cache(written)
     assert list(read_through_this_code(connection, actions)) == expected
-    # Every event but a reply was saved at the version read today, so only
-    # the replies' upcaster runs.
+    # Every event was saved at the version read today, so no upcaster runs.
     for session in SESSIONS:
         for event in rows_as_events(connection, session):
-            older = 1 if event.type == MODEL_RESPONSE else 0
-            assert event.v == READ_VERSION[event.type] - older, event.type
+            assert event.v == READ_VERSION[event.type], (event.type, event.v)
 
 
 @pytest.mark.parametrize(
     "text",
-    [WITH_SEEN, WITH_ALL_AND_SEEN, WITH_OWNER_LINK],
-    ids=["seen", "all_and_seen", "owner_link"],
+    [WITH_SEEN, WITH_ALL_AND_SEEN, WITH_OWNER_LINK, WITH_FOOTER_APART],
+    ids=["seen", "all_and_seen", "owner_link", "footer_apart"],
 )
 def test_a_store_with_seen_by_others_saves_it_on_each_intent_and_action(
     tmp_path: Path, text: Path
@@ -829,6 +903,7 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
         WITH_ALL,
         WITH_ALL_AND_SEEN,
         WITH_OWNER_LINK,
+        WITH_FOOTER_APART,
     ],
     ids=[
         "first",
@@ -851,6 +926,7 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
         "with_all",
         "with_all_and_seen",
         "with_owner_link",
+        "with_footer_apart",
     ],
 )
 def test_it_holds_every_tool_payload_and_an_effect_in_each_state(
@@ -918,6 +994,7 @@ def test_the_seventh_store_saves_the_decision_and_its_rule_on_each_intent(
         WITH_ALL,
         WITH_ALL_AND_SEEN,
         WITH_OWNER_LINK,
+        WITH_FOOTER_APART,
     ],
     ids=[
         "verdicts",
@@ -928,6 +1005,7 @@ def test_the_seventh_store_saves_the_decision_and_its_rule_on_each_intent(
         "all",
         "all_and_seen",
         "owner_link",
+        "footer_apart",
     ],
 )
 def test_a_store_with_verdicts_saves_one_before_each_reply_with_its_footer(
@@ -942,8 +1020,8 @@ def test_a_store_with_verdicts_saves_one_before_each_reply_with_its_footer(
             assert of_run.count("check_verdict") == 1
             assert of_run[-3:] == ["check_verdict", "reply_ready", "run_end"]
         for event in events:
-            if event.type == "reply_ready":
-                assert "\n\n[Check: " in str(event.payload["text"])
+            if event.type == "reply_ready" and "footer" not in event.payload:
+                assert OLD_FOOTER in str(event.payload["text"])
 
 
 @pytest.mark.parametrize(
@@ -958,6 +1036,7 @@ def test_a_store_with_verdicts_saves_one_before_each_reply_with_its_footer(
         WITH_ALL,
         WITH_ALL_AND_SEEN,
         WITH_OWNER_LINK,
+        WITH_FOOTER_APART,
     ],
     ids=[
         "stamps",
@@ -969,6 +1048,7 @@ def test_a_store_with_verdicts_saves_one_before_each_reply_with_its_footer(
         "all",
         "all_and_seen",
         "owner_link",
+        "footer_apart",
     ],
 )
 def test_a_store_with_stamps_stamps_each_reply_and_no_notice(
@@ -1006,6 +1086,7 @@ def test_the_ninth_store_saves_the_decision_and_the_hash(tmp_path: Path) -> None
         WITH_ALL,
         WITH_ALL_AND_SEEN,
         WITH_OWNER_LINK,
+        WITH_FOOTER_APART,
     ],
     ids=[
         "stamps_and_hash",
@@ -1013,6 +1094,7 @@ def test_the_ninth_store_saves_the_decision_and_the_hash(tmp_path: Path) -> None
         "all",
         "all_and_seen",
         "owner_link",
+        "footer_apart",
     ],
 )
 def test_a_store_with_the_hash_saves_it_on_each_request(
@@ -1037,6 +1119,7 @@ def test_a_store_with_the_hash_saves_it_on_each_request(
         WITH_ALL,
         WITH_ALL_AND_SEEN,
         WITH_OWNER_LINK,
+        WITH_FOOTER_APART,
     ],
     ids=[
         "first_text",
@@ -1044,6 +1127,7 @@ def test_a_store_with_the_hash_saves_it_on_each_request(
         "all",
         "all_and_seen",
         "owner_link",
+        "footer_apart",
     ],
 )
 def test_a_store_with_first_text_saves_it_on_each_text_reply(

@@ -135,3 +135,11 @@ private func asked(_ fields: [String: Json]) -> Question {
             == "It sends something off this Mac. An undo can put it back, so one press is enough."
             + " No answer by 14:41 means no.")
 }
+
+@Test func theRulesAChatMeetsMostAreGivenInTheAppsOwnWords() {
+    #expect(QuestionWords.askedBecause(rule: "mode_ask") == "Asked because this chat's mode is Ask")
+    #expect(
+        QuestionWords.askedBecause(rule: "standing_change")
+            == "Asked because a job or a skill outlasts this chat")
+    #expect(QuestionWords.askedBecause(rule: "outside_text") == nil)
+}

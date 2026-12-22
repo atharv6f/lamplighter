@@ -1,8 +1,6 @@
 // The rows of a chat, worked out from its timeline: the owner's messages,
-// the replies, the service's notices, the line under each run that ended,
-// the steps of a run at work, the one-line rows of what was allowed or
-// asked, and the items other areas draw. A step is never a row of its own
-// but in those places: the list of a run's steps opens in its details.
+// the replies, the service's notices, the steps of a run's work, the line
+// under each run, and the items other areas draw.
 
 import LinkRecords
 import Words
@@ -17,21 +15,22 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     case notice(NoticeRow)
     /// The quiet line under a run that ended.
     case runLine(RunLine)
-    /// The steps of a run at work.
-    case stepsAtWork(RunId, StepsAtWork)
+    /// The steps a run made one after another.
+    case work(WorkRow)
+    /// The line that says a run is at work, with the reply as it is written.
+    case working(WorkingNow)
     /// A line across the chat, in the service's words: the run carried on
     /// after a restart, the mode changed.
     case divider(ItemId, MarkedText)
     /// An undo that was done.
     case undone(ItemId, AppWords)
-    /// One line for something that was allowed or asked and is over.
+    /// One line for a question that ended and whose step the chat does not
+    /// hold. Any other says how it ended on its step's line.
     case asked(AskedRow)
     /// A question open now, drawn with the ask card.
     case question(Question)
     /// An item another area draws, such as a saved copy.
     case handedOn(Item)
-    /// Under a private run that wrote files where other chats can read them.
-    case privateWrote(RunId, AppWords)
 
     /// The row's id, from the id of what it shows.
     public var id: String {
@@ -40,12 +39,12 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .reply(let row): "reply:" + row.id.rawValue
         case .notice(let row): "notice:" + row.id
         case .runLine(let line): "run:" + line.run.rawValue
-        case .stepsAtWork(let run, _): "steps:" + run.rawValue
+        case .work(let row): "work:" + row.id.rawValue
+        case .working(let working): "working:" + working.run.rawValue
         case .divider(let id, _), .undone(let id, _): "line:" + id.rawValue
         case .asked(let row): "asked:" + row.id.rawValue
         case .question(let question): "question:" + question.id.rawValue
         case .handedOn(let item): "item:" + (item.idText ?? "")
-        case .privateWrote(let run, _): "private:" + run.rawValue
         }
     }
 
@@ -59,7 +58,8 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .asked(let row): row.id == item
         case .question(let question): question.id.rawValue == item.rawValue
         case .handedOn(let shown): shown.idText == item.rawValue
-        case .runLine, .stepsAtWork, .privateWrote: false
+        case .work(let row): row.holds(item)
+        case .runLine, .working: false
         }
     }
 
@@ -70,6 +70,33 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .reply(let row): row.outId
         case .notice(let row): row.outId
         default: nil
+        }
+    }
+}
+
+/// How close a row of a chat stands to the row above it.
+public enum RowTie: Sendable {
+    /// They are two things, such as a question and its answer.
+    case apart
+    /// They are parts of one answer: its steps, its words, the line under it.
+    case sameAnswer
+    /// The line of a run at work right under the run's steps, where it reads
+    /// as the next step.
+    case nextStep
+}
+
+extension ChatRow {
+    /// How close the row stands to the one above it. Only an answer's own
+    /// parts stand closer: whatever a run ended with, the next row starts
+    /// something new.
+    public func tie(to above: ChatRow?) -> RowTie {
+        switch (above, self) {
+        case (.work, .working(let working)) where !working.showsText: .nextStep
+        case (.work, .work), (.work, .reply), (.work, .notice), (.work, .runLine),
+            (.work, .working), (.reply, .work), (.reply, .reply), (.reply, .notice),
+            (.reply, .runLine), (.reply, .working), (.notice, .runLine):
+            .sameAnswer
+        default: .apart
         }
     }
 }
@@ -114,31 +141,14 @@ public enum EndingChoices: Sendable, Equatable {
     case capReached(RunId)
 }
 
-/// One line for something over: a command Auto let go ahead, or a question
-/// that ended.
+/// One line for a question that ended.
 public struct AskedRow: Sendable, Equatable {
-    /// The step's id, or the question's.
+    /// The question's id.
     public let id: ItemId
-    /// What was done or asked.
-    public let title: AskedTitle
-    /// How it went, in the service's words or the app's.
-    public let how: AskedHow
-}
-
-/// What an asked row is about.
-public enum AskedTitle: Sendable, Equatable {
-    /// A step, in the app's words for its label, and what it touched.
-    case step(StepLine)
-    /// A question's heading.
-    case question(QuestionHeading)
-}
-
-/// How an asked row went.
-public enum AskedHow: Sendable, Equatable {
-    /// The rule's reason, in the service's words.
-    case rule(MarkedText)
-    /// How a question ended, in the app's words.
-    case ended(AppWords)
+    /// The question's heading.
+    public let title: QuestionHeading
+    /// How it ended, in the app's words.
+    public let how: AppWords
 }
 
 /// What one chat's rows are worked out from.
@@ -165,26 +175,82 @@ struct ChatRowsInput: Sendable {
 }
 
 /// The chat's rows, oldest first: its timeline, then its messages in the
-/// inbox, then the sends on their way. What follows a run (the line under
-/// it, the steps at work) is placed after the run's last item.
+/// inbox, then the sends on their way. Steps with nothing the owner reads
+/// between them are one row. What follows a run (the line under it, the
+/// line that says it is at work) is placed after the run's last item.
 func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     var lastOfRun: [RunId: Int] = [:]
     for (index, item) in input.items.enumerated() {
         if let run = item.run { lastOfRun[run] = index }
     }
     let opensReview = opensWithReview(input)
+    let endings = endingsOnSteps(input.items)
+    let thought = thoughtBefore(input.items, runs: input.runs)
     var rows: [ChatRow] = []
+    var steps: [StepItem] = []
+    /// Ends the steps gathered so far, as a row; `atWork` when the run is
+    /// still at them.
+    func endSteps(atWork: Bool = false) {
+        if let row = workRow(steps, endings: endings, thought: thought, atWork: atWork) {
+            rows.append(.work(row))
+        }
+        steps = []
+    }
     for (index, item) in input.items.enumerated() {
-        rows += index == 0 && opensReview ? [.handedOn(item)] : itemRows(item, ahead: input.ahead)
+        if case .step(let step) = item {
+            if let last = steps.last, last.run != step.run { endSteps() }
+            steps.append(step)
+        } else if !item.saysItsEnding(in: endings), !item.saysOutsideTextWasRead {
+            endSteps()
+            rows +=
+                index == 0 && opensReview ? [.handedOn(item)] : itemRows(item, ahead: input.ahead)
+        }
         if let id = item.run, lastOfRun[id] == index, let run = input.runs[id] {
+            endSteps(atWork: run.state != .ended)
             rows = afterRun(run, rows: rows, input: input)
         }
     }
+    endSteps()
     let drawn = Set(input.items.compactMap(\.idText))
     for message in input.waiting where !drawn.contains(message.id.rawValue) {
         rows.append(.message(MessageRow(saved: message, ahead: input.ahead)))
     }
     return rows + input.sends.map { .message($0) }
+}
+
+/// How the ended questions whose steps the chat holds ended, by their step.
+private func endingsOnSteps(_ items: [Item]) -> [ItemId: QuestionEnding] {
+    let steps = Set(
+        items.compactMap { item -> ItemId? in
+            if case .step(let step) = item { step.id } else { nil }
+        })
+    var endings: [ItemId: QuestionEnding] = [:]
+    for item in items {
+        if case .question(let question) = item, let ending = question.ending,
+            steps.contains(question.step)
+        {
+            endings[question.step] = ending
+        }
+    }
+    return endings
+}
+
+extension Item {
+    /// Whether this is a question whose ending its step's line says.
+    fileprivate func saysItsEnding(in endings: [ItemId: QuestionEnding]) -> Bool {
+        guard case .question(let question) = self else { return false }
+        return question.ending != nil && endings[question.step] != nil
+    }
+}
+
+extension Item {
+    /// Whether this is the line for the first outside text the chat read. The
+    /// chat draws none: the note beside its name says it, and the first web
+    /// search of every chat would part a run's steps with it.
+    fileprivate var saysOutsideTextWasRead: Bool {
+        guard case .marker(let marker) = self else { return false }
+        return marker.marker == .readOutside
+    }
 }
 
 /// Whether the first item held is a review's first message. The service
@@ -214,15 +280,13 @@ private func itemRows(_ item: Item, ahead: WorkAhead?) -> [ChatRow] {
                     id: reply.id, text: reply.text, maybeRepeat: reply.maybeRepeat,
                     held: reply.held, outId: reply.outId, run: reply.run))
         ]
-    case .step(let step):
-        return stepRows(step, item: item)
     case .question(let question):
         guard let ending = question.ending else { return [.question(question)] }
         return [
             .asked(
                 AskedRow(
-                    id: ItemId(rawValue: question.id.rawValue), title: .question(question.heading),
-                    how: .ended(endingWords(ending))))
+                    id: ItemId(rawValue: question.id.rawValue), title: question.heading,
+                    how: endingWords(ending)))
         ]
     case .undo(let undo):
         guard undo.finished else { return [.undone(undo.id, ChatWords.undoing)] }
@@ -231,29 +295,9 @@ private func itemRows(_ item: Item, ahead: WorkAhead?) -> [ChatRow] {
         return [.divider(marker.id, marker.line)]
     case .copySaved, .fact:
         return [.handedOn(item)]
-    case .unknown:
+    case .step, .unknown:
         return []
     }
-}
-
-/// A step is a row of its own only when it is over and would ask in
-/// another mode: a command, or anything that cannot simply be put back,
-/// that a rule let go ahead. A step with a mark another area draws is
-/// handed on.
-private func stepRows(_ step: StepItem, item: Item) -> [ChatRow] {
-    if step.flagged || step.readOutside || step.state == .refused {
-        return [.handedOn(item)]
-    }
-    let asksElsewhere: Set<ActionClass> = [.compensable, .irreversible, .externalMessage]
-    guard step.decision == .allow, step.state == .done, asksElsewhere.contains(step.actionClass)
-    else { return [] }
-    let lead = StepWords.done(label: step.label, tool: step.tool)
-    return [
-        .asked(
-            AskedRow(
-                id: step.id, title: .step(StepLine(lead: lead, target: step.target, tail: nil)),
-                how: .rule(step.ruleReason)))
-    ]
 }
 
 private func endingWords(_ ending: QuestionEnding) -> AppWords {

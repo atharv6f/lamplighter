@@ -29,7 +29,6 @@ from lamplighter.ports import (
 )
 from tests.fake_bot_api import (
     BOT_NAME,
-    KEEP,
     OWNER_ID,
     STRANGER_ID,
     TOKEN,
@@ -38,6 +37,7 @@ from tests.fake_bot_api import (
     MadeUpToken,
 )
 from tests.fake_clock import START, FakeClock
+from tests.kept_images import KEEP
 
 ZONE = ZoneInfo("Pacific/Chatham")
 APPROVAL = "0123456789abcdef"

@@ -12,14 +12,14 @@ from typing import Any, cast
 
 from lamplighter.core.context_build import Built
 from lamplighter.core.context_plan import Compact
-from lamplighter.core.cost import Prices, cost_micro_dollars
+from lamplighter.core.cost import Prices, cost_micro_dollars, cost_with_no_cache
 from lamplighter.core.event_types import (
     COMPACTION,
     COMPACTION_REQUEST,
     MODEL_REQUEST,
     MODEL_RESPONSE,
 )
-from lamplighter.core.harness_texts import MODEL_OUT_OF_TIME
+from lamplighter.core.harness_texts import MODEL_OUT_OF_TIME, MODEL_STOPPED
 from lamplighter.core.interruptible import CutShort, Finished, NotStarted, interruptible
 from lamplighter.core.limits import time_left_ms
 from lamplighter.core.observers import (
@@ -31,6 +31,7 @@ from lamplighter.core.observers import (
 )
 from lamplighter.core.prompt_limit import own_output
 from lamplighter.core.reply import Reply, fold_reply
+from lamplighter.core.reply_shape import final_text, is_stopped
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import elapsed_ms, in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
@@ -66,6 +67,17 @@ _OUT_OF_TIME = ErrorEvent(
 )
 
 
+# How a reply that your stop cut short ends. It is saved only when some of
+# its text had arrived.
+_STOPPED = ErrorEvent(
+    failure=Failure(
+        kind="cancelled", effect="none", message=MODEL_STOPPED, source=_SOURCE
+    ),
+    model_reported=None,
+    skipped=0,
+)
+
+
 @dataclass(frozen=True, slots=True)
 class _Kinds:
     # The event types a call saves before it and after it, whether its
@@ -73,7 +85,7 @@ class _Kinds:
     # observers as it comes. A summary's is not asked to reason: a model
     # that reasons on a summary request tends to carry on the task in its
     # head instead of writing the summary. Nor is its text told, since it
-    # is no reply to the owner.
+    # is no reply to the owner. A stop keeps only a text that was told.
     asked: str
     answered: str
     reasoning_allowed: bool
@@ -106,7 +118,8 @@ async def call_model(
     It is saved first, so a call lost to a kill still counts as a step. Its
     deadline is the smaller of the setting and the time the run has left,
     which is at least 1 ms because the time limit is checked before this
-    move is picked. A stop cuts the call short and nothing more is saved. A
+    move is picked. A stop cuts the call short: the text that had arrived is
+    saved as a `cancelled` reply, and nothing is saved when there was none. A
     call still running one cancel bound after its deadline is cut, and
     saved as a `timeout` failure with what had arrived.
     """
@@ -204,7 +217,7 @@ async def _exchange(
         session_id, deps.models[named.name], request, first_text, written, spec, deps
     )
     duration_ms = elapsed_ms(start, deps.clock.monotonic())
-    if reply is None:
+    if reply is None or (is_stopped(reply) and not kinds.told_as_written):
         # Nothing more is saved. The request stays, and counts as a step.
         return None
     # A reply with no text, such as one of only tool calls, has no time.
@@ -236,7 +249,8 @@ async def _ask(
     spec: RunSpec,
     deps: Deps,
 ) -> Reply | None:
-    # None when a stop kept the call from starting or cut it short.
+    # None when a stop kept the call from starting, or cut it short before
+    # any text you could read had arrived.
     got: list[ModelEvent] = []
     raced = await interruptible(
         _read_stream(model, request, got, first_text, written, deps.clock),
@@ -248,8 +262,11 @@ async def _ask(
         bound_s=spec.cancel_bound_ms / 1000,
     )
     match raced:
-        case NotStarted() | CutShort(reason="stop"):
+        case NotStarted():
             return None
+        case CutShort(reason="stop"):
+            so_far = fold_reply([*got, _STOPPED])
+            return so_far if final_text(so_far) else None
         case CutShort():
             return fold_reply([*got, _OUT_OF_TIME])
         case Finished():
@@ -309,4 +326,9 @@ def _reply_payload(reply: Reply, prices: Prices | None) -> JsonObject:
         cost = cost_micro_dollars(reply.usage or _NO_COUNTS, prices)
         if cost is not None:
             payload["cost_micro_dollars"] = cost
+        # Saved with the reply, since the prices may be others by the time
+        # someone asks what the cache saved.
+        with_no_cache = cost_with_no_cache(reply.usage or _NO_COUNTS, prices)
+        if with_no_cache is not None:
+            payload["cost_with_no_cache"] = with_no_cache
     return payload

@@ -157,7 +157,10 @@ def test_every_outward_tool_of_this_repo_is_counted_as_its_kind(
 ) -> None:
     # The tools' own lists, so a new outward tool cannot be left out unseen.
     history = History().start()
-    tools = (*builtin_entries(settings_for(tmp_path), ()), *open_reader(BROWSER, None))
+    tools = (
+        *builtin_entries(settings_for(tmp_path), (), True),
+        *open_reader(BROWSER, None),
+    )
     names = [entry.spec.name for entry in tools if entry.outward] + [PUSH_BRANCH]
     for place, name in enumerate(names):
         intent(history, f"c{place}", name, target="made-up")

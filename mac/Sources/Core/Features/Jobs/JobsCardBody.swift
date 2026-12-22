@@ -70,6 +70,18 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
         JobsCardText.allCases.allSatisfy { text($0)?.cut != true }
     }
 
+    /// What the call gives that the job's lines say, or its two scripts. A
+    /// limit the call sets is not among them, so the card lists it.
+    /// `outside` is the chat's own mark, which the service holds the call to,
+    /// and the card's reason says it.
+    public var argumentsItShows: Set<String> {
+        guard draft != nil else { return [] }
+        return [
+            "id", "brief", "times", "days", "every_minutes", "once", "catch_up_hours",
+            "channel", "private", "outside", "check", "wake_test", "wake_on_change",
+        ]
+    }
+
     /// The question was replaced: its job is drawn from its start again.
     public func recordChanged(to question: Question) {
         draft = question.proposesJob

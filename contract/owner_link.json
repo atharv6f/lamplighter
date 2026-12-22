@@ -939,6 +939,11 @@
      "keep_here",
      "bool",
      "Whether \"Keep all work on this Mac\" is on. New to build."
+    ],
+    [
+     "log",
+     "string?",
+     "Where the service writes its log, with `~` for your home folder. Null from a service older than this field."
     ]
    ]
   },
@@ -1682,6 +1687,21 @@
     ]
    ]
   },
+  "TestsResult": {
+   "doc": "What a repository's own tests said of a coding session's copy.",
+   "fields": [
+    [
+     "outcome",
+     "CheckOutcome",
+     "`pass` when they passed, `fail` when they failed or could not be trusted, `unknown` when they did not finish."
+    ],
+    [
+     "said",
+     "MarkedText?",
+     "The harness's sentence on the changed lines no test ran, when the tests passed, or on why no test ran. Its source is `harness`."
+    ]
+   ]
+  },
   "LimitHit": {
    "doc": "The limit a run stopped at.",
    "fields": [
@@ -1726,6 +1746,16 @@
      "Tokens sent, cached or not."
     ],
     [
+     "tokens_cached",
+     "int?",
+     "Of those, read from the model's cache of an earlier call. Null from a service that does not say."
+    ],
+    [
+     "tokens_cache_written",
+     "int?",
+     "Of the tokens sent, stored in the model's cache for a later call. Null from a service that does not say."
+    ],
+    [
      "tokens_out",
      "int",
      "Tokens received."
@@ -1739,6 +1769,11 @@
      "cost_at_least",
      "Money",
      "The sum of the priced calls."
+    ],
+    [
+     "cache_saved",
+     "Money?",
+     "What it would have cost with no cache, less what it cost. Below zero when it stored more than it reused. Null with no price, or when the run cost nothing."
     ],
     [
      "models",
@@ -1841,9 +1876,14 @@
      "The check's verdict. Null while it runs. A run with no check has outcome `unknown`."
     ],
     [
+     "tests",
+     "TestsResult?",
+     "What the tests the run itself ran said of the copy, as the run left it. Null when it ran none, or changed the copy after them."
+    ],
+    [
      "differs",
      "bool",
-     "True when the reply's own account of what it did does not match the record. New to build as a stated fact; today both are shown."
+     "True when the reply says it changed something and the record of the run holds no change. False says only that no such claim was found, not that the reply is right."
     ],
     [
      "private",
@@ -2078,7 +2118,7 @@
    ]
   },
   "MessageImage": {
-   "doc": "An image of a message, as the model is shown it: shrunk only when it was too large, and with nothing in the file but the picture.",
+   "doc": "An image of a message or of a tool's result, as the model is shown it: shrunk only when it was too large, and with nothing in the file but the picture.",
    "fields": [
     [
      "blob",
@@ -2149,6 +2189,11 @@
      "target",
      "MarkedText?",
      "What it touched."
+    ],
+    [
+     "asked_for",
+     "MarkedText?",
+     "What the call asked for, when `target` does not say it: a command, or the words searched for. Its first 200 characters, as the model wrote them. Null when nothing more can be said."
     ],
     [
      "size",
@@ -2238,7 +2283,7 @@
     [
      "footer",
      "MarkedText?",
-     "The harness's lines under a reply, as the terminal and the phone show them: its check, what it changed, and how to undo it. Its source is `harness`. A client that draws these from the run record leaves it out."
+     "The harness's lines under a reply, as the terminal and the phone show them: what its check found when that tells the owner something, what the run changed, and how to undo it. Null when there is nothing to say, as under a plain answer. Its source is `harness`. A client that draws these from the run record leaves it out."
     ],
     [
      "held",
@@ -6512,6 +6557,11 @@
      "Whether the tool reported a failure."
     ],
     [
+     "images",
+     "[MessageImage]?",
+     "The images it gave, in order. Left out when it gave none."
+    ],
+    [
      "model_words",
      "MarkedText?",
      "What the model wrote beside this call, in its own words. Not checked. The app shows it closed and labelled."
@@ -8170,6 +8220,11 @@
      "mode",
      "PermissionMode?",
      "Its permission mode."
+    ],
+    [
+     "images",
+     "[string]?",
+     "The ids of the images to send with it, in order, each as `image.add` gave it in `image.blob.id`."
     ]
    ],
    "result": [
@@ -9580,12 +9635,22 @@
   "record.trace": {
    "kind": "read",
    "needs": "developer",
-   "doc": "The address of one run's trace in the trace viewer on this Mac. The app opens it; it draws no trace itself.",
+   "doc": "The address of one run's trace, or of one call in it, in the trace viewer on this Mac. The app opens it; it draws no trace itself.",
    "params": [
     [
      "run",
      "RunId",
      "Which."
+    ],
+    [
+     "step",
+     "int?",
+     "Which model call of the run, from 1, to open that call. Not with `item`."
+    ],
+    [
+     "item",
+     "ItemId?",
+     "The tool call's `StepItem`, to open that call. Not with `step`."
     ]
    ],
    "result": [
@@ -9597,7 +9662,7 @@
     [
      "why_not",
      "MarkedText?",
-     "Why there is none: traces are off, the viewer is down, or the run is not sent yet."
+     "Why there is none: traces are off, the viewer is down, or what was asked for is not sent yet or was deleted in the viewer."
     ]
    ]
   },

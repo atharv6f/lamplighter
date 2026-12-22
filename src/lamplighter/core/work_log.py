@@ -54,7 +54,16 @@ def _line(role: str, part: Part, names: dict[str, str]) -> dict[str, JsonValue] 
             return {"from": role, "call": part.name, "arguments": _arguments(part)}
         case ToolResultPart():
             outcome = "error" if part.is_error else "result"
-            return {"from": names[part.call_id], outcome: part.text}
+            line: dict[str, JsonValue] = {
+                "from": names[part.call_id],
+                outcome: part.text,
+            }
+            labels = [
+                shown.text for shown in part.images if isinstance(shown, TextPart)
+            ]
+            # The model that sums up reads that there was an image, never
+            # the image.
+            return {**line, "images": "\n".join(labels)} if labels else line
         case ReasoningPart():
             return None
 

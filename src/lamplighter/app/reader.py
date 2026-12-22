@@ -102,7 +102,8 @@ class ReaderFacts:
     which the status shows beside the day's use. `code_revision` is the
     code the reader runs, and `other_version` the sentence a client of
     another version is refused with. `versions` gives what the settings
-    page shows of your draft and of the version in use.
+    page shows of your draft and of the version in use. `log` is where the
+    service of the same instance writes its log, which the status names.
     """
 
     owner: Owner
@@ -111,6 +112,7 @@ class ReaderFacts:
     code_revision: str
     other_version: str
     trace_setting: str
+    log: str
     versions: Callable[[DraftReader], Awaitable[JsonValue | Failure]]
 
 
@@ -169,7 +171,7 @@ async def reader_link(
     context = LinkContext(
         log=stores.log,
         status=lambda: reader_status(
-            _StatusParts(caps, stores.outbox, places, clock, started, owner)
+            _StatusParts(caps, stores.outbox, places, clock, started, owner, facts.log)
         ),
         inbox=stores.inbox,
         feed=feed,
@@ -211,6 +213,7 @@ class _StatusParts:
     clock: Clock
     started: datetime
     owner: Owner
+    log: str
 
 
 async def reader_status(parts: _StatusParts) -> Status | Failure:
@@ -253,7 +256,7 @@ async def reader_status(parts: _StatusParts) -> Status | Failure:
     )
     keep_here = parts.owner.keep_here
     record = status_record(facts, False, results_waiting=waiting, keep_here=keep_here)
-    return dataclasses.replace(record, state="not_running")
+    return dataclasses.replace(record, state="not_running", log=parts.log)
 
 
 async def _outside(
@@ -296,24 +299,42 @@ async def serve_reader(
 
     The line of JSON on `out` says the socket is open, or why it is not.
     """
+    loop = asyncio.get_running_loop()
+    stopping = asyncio.Event()
+    # The socket file is there before the line says the socket is open, and
+    # a client that sees either may stop the reader at once. So a stop
+    # signal is heard from before the socket opens. Else it could end the
+    # reader before it cleans up, and leave the socket file behind. It is
+    # heard until the socket is closed, so a second stop cannot cut that
+    # short either.
+    for signal_number in _STOP_SIGNALS:
+        loop.add_signal_handler(signal_number, stopping.set)
+    try:
+        return await _serve_until_stopped(socket, path, out, ended, stopping)
+    finally:
+        for signal_number in _STOP_SIGNALS:
+            loop.remove_signal_handler(signal_number)
+
+
+async def _serve_until_stopped(
+    socket: OwnerSocketServer,
+    path: Path,
+    out: TextIO,
+    ended: Awaitable[None],
+    stopping: asyncio.Event,
+) -> int:
     opened = await socket.open()
     if opened is not None:
         out.write(failed(SOCKET_FAILED, opened.message))
         return 1
     out.write(worked({"socket": str(path)}))
     out.flush()
-    loop = asyncio.get_running_loop()
-    stopping = asyncio.Event()
-    for signal_number in _STOP_SIGNALS:
-        loop.add_signal_handler(signal_number, stopping.set)
     waits = (asyncio.ensure_future(ended), asyncio.ensure_future(stopping.wait()))
     try:
         await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
     finally:
         for wait in waits:
             wait.cancel()
-        for signal_number in _STOP_SIGNALS:
-            loop.remove_signal_handler(signal_number)
         await socket.close()
     return 0
 

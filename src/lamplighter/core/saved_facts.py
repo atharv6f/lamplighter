@@ -56,6 +56,18 @@ def saved_cost(reply: JsonObject) -> int | None:
     return _whole(reply, "cost_micro_dollars")
 
 
+def saved_by_cache(reply: JsonObject) -> int | None:
+    """Give what the cache saved on a reply, in micro-dollars, or None.
+
+    Below zero for a reply that stored more than it reused. None for a reply
+    saved before what it would have cost with no cache was.
+    """
+    cost, with_no_cache = saved_cost(reply), _whole(reply, "cost_with_no_cache")
+    if cost is None or with_no_cache is None:
+        return None
+    return with_no_cache - cost
+
+
 def reply_failure(reply: JsonObject) -> str | None:
     """Give the failure kind of a reply that ended in an error, or None."""
     end = _object(reply, "end")

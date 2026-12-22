@@ -443,7 +443,62 @@
           "tool": "propose_job",
           "label": "used_tool",
           "action_class": "reversible_write",
-          "arguments": [],
+          "arguments": [
+            {
+              "name": "brief",
+              "value": {
+                "source": "model",
+                "text": "Read the notes folder and list what was left open today",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "channel",
+              "value": {
+                "source": "model",
+                "text": "telegram",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "id",
+              "value": {
+                "source": "model",
+                "text": "evening-notes",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "outside",
+              "value": {
+                "source": "model",
+                "text": "false",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "private",
+              "value": {
+                "source": "model",
+                "text": "false",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "times",
+              "value": {
+                "source": "model",
+                "text": "[\"21:00\"]",
+                "cut": false,
+                "unseen": []
+              }
+            }
+          ],
           "can_undo": true,
           "outward": false,
           "rule": "rule_made_up_jobs",
@@ -539,7 +594,62 @@
         "tool": "propose_job",
         "label": "used_tool",
         "action_class": "reversible_write",
-        "arguments": [],
+        "arguments": [
+          {
+            "name": "brief",
+            "value": {
+              "source": "model",
+              "text": "Read the notes folder and list what was left open today",
+              "cut": false,
+              "unseen": []
+            }
+          },
+          {
+            "name": "channel",
+            "value": {
+              "source": "model",
+              "text": "telegram",
+              "cut": false,
+              "unseen": []
+            }
+          },
+          {
+            "name": "id",
+            "value": {
+              "source": "model",
+              "text": "evening-notes",
+              "cut": false,
+              "unseen": []
+            }
+          },
+          {
+            "name": "outside",
+            "value": {
+              "source": "model",
+              "text": "false",
+              "cut": false,
+              "unseen": []
+            }
+          },
+          {
+            "name": "private",
+            "value": {
+              "source": "model",
+              "text": "false",
+              "cut": false,
+              "unseen": []
+            }
+          },
+          {
+            "name": "times",
+            "value": {
+              "source": "model",
+              "text": "[\"21:00\"]",
+              "cut": false,
+              "unseen": []
+            }
+          }
+        ],
         "can_undo": true,
         "outward": false,
         "rule": "rule_made_up_jobs",
@@ -643,7 +753,62 @@
             "tool": "propose_job",
             "label": "used_tool",
             "action_class": "reversible_write",
-            "arguments": [],
+            "arguments": [
+              {
+                "name": "brief",
+                "value": {
+                  "source": "model",
+                  "text": "Read the notes folder and list what was left open today",
+                  "cut": false,
+                  "unseen": []
+                }
+              },
+              {
+                "name": "channel",
+                "value": {
+                  "source": "model",
+                  "text": "telegram",
+                  "cut": false,
+                  "unseen": []
+                }
+              },
+              {
+                "name": "id",
+                "value": {
+                  "source": "model",
+                  "text": "evening-notes",
+                  "cut": false,
+                  "unseen": []
+                }
+              },
+              {
+                "name": "outside",
+                "value": {
+                  "source": "model",
+                  "text": "false",
+                  "cut": false,
+                  "unseen": []
+                }
+              },
+              {
+                "name": "private",
+                "value": {
+                  "source": "model",
+                  "text": "false",
+                  "cut": false,
+                  "unseen": []
+                }
+              },
+              {
+                "name": "times",
+                "value": {
+                  "source": "model",
+                  "text": "[\"21:00\"]",
+                  "cut": false,
+                  "unseen": []
+                }
+              }
+            ],
             "can_undo": true,
             "outward": false,
             "rule": "rule_made_up_jobs",
@@ -749,7 +914,62 @@
                   "tool": "propose_job",
                   "label": "used_tool",
                   "action_class": "reversible_write",
-                  "arguments": [],
+                  "arguments": [
+                    {
+                      "name": "brief",
+                      "value": {
+                        "source": "model",
+                        "text": "Read the notes folder and list what was left open today",
+                        "cut": false,
+                        "unseen": []
+                      }
+                    },
+                    {
+                      "name": "channel",
+                      "value": {
+                        "source": "model",
+                        "text": "telegram",
+                        "cut": false,
+                        "unseen": []
+                      }
+                    },
+                    {
+                      "name": "id",
+                      "value": {
+                        "source": "model",
+                        "text": "evening-notes",
+                        "cut": false,
+                        "unseen": []
+                      }
+                    },
+                    {
+                      "name": "outside",
+                      "value": {
+                        "source": "model",
+                        "text": "false",
+                        "cut": false,
+                        "unseen": []
+                      }
+                    },
+                    {
+                      "name": "private",
+                      "value": {
+                        "source": "model",
+                        "text": "false",
+                        "cut": false,
+                        "unseen": []
+                      }
+                    },
+                    {
+                      "name": "times",
+                      "value": {
+                        "source": "model",
+                        "text": "[\"21:00\"]",
+                        "cut": false,
+                        "unseen": []
+                      }
+                    }
+                  ],
                   "can_undo": true,
                   "outward": false,
                   "rule": "rule_made_up_jobs",

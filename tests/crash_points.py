@@ -63,6 +63,7 @@ WRITES: tuple[Write, ...] = (
     Write("Executor", "run", "executor"),
     Write("Executor", "kill_all", "executor"),
     Write("TraceSink", "export", "trace"),
+    Write("TraceSink", "forget", "trace"),
     Write("TraceCursor", "move", "cursor"),
     Write("TraceCursor", "reset", "cursor", on_service_path=False),
     Write("JobLedger", "record_tick", "jobs"),
@@ -147,7 +148,7 @@ READS: Mapping[str, frozenset[str]] = {
     "Conversations": frozenset({"current"}),
     "ProofCheck": frozenset({"signed"}),
     # Opens an image in a program that ends with the call, and saves nothing.
-    "ImagePreparer": frozenset({"prepare"}),
+    "ImagePreparer": frozenset({"prepare", "prepare_part"}),
     "Anchor": frozenset({"kind", "read"}),
     "KeyFile": frozenset({"read"}),
     # Asks the provider for a page that costs nothing.
@@ -164,6 +165,7 @@ READS: Mapping[str, frozenset[str]] = {
     "Executor": frozenset({"wall"}),
     "TraceSink": frozenset({"leaves_this_mac"}),
     "TraceCursor": frozenset({"read"}),
+    "TraceViewer": frozenset({"holds"}),
     "JobLedger": frozenset(
         {
             "horizons",

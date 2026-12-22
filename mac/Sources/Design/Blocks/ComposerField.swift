@@ -25,7 +25,9 @@ struct ComposerField: NSViewRepresentable {
     /// The text view inside a scroll view, so a draft longer than the
     /// field's eight lines scrolls and keeps the cursor's line in view.
     func makeNSView(context: Context) -> NSScrollView {
-        let view = PlainTextView(frame: .zero)
+        // TextKit 1, whose layout lets the words stand in the middle of their
+        // line, level with the prompt they replace.
+        let view = PlainTextView(usingTextLayoutManager: false)
         view.setUpAsComposerField(style: Self.style)
         view.delegate = context.coordinator
         view.setAccessibilityLabel(name.text)
@@ -42,6 +44,7 @@ struct ComposerField: NSViewRepresentable {
         guard let view = scroll.documentView as? PlainTextView else { return }
         context.coordinator.text = $text
         view.onReturn = onReturn
+        view.imagePaste = context.environment.composerImagePaste
         view.isEditable = context.environment.isEnabled
         view.isSelectable = context.environment.isEnabled
         view.textColor = Palette.forAppKit(colour)
@@ -82,9 +85,37 @@ struct ComposerField: NSViewRepresentable {
     }
 }
 
+/// How a composer takes a pasted image. The field itself takes only plain
+/// text, so a screen whose messages may hold images hands this in.
+public struct ComposerImagePaste {
+    /// Whether what was copied is an image rather than words.
+    let holdsImage: @MainActor (NSPasteboard) -> Bool
+    /// Takes it.
+    let take: @MainActor (NSPasteboard) -> Void
+
+    /// Makes it from its two parts.
+    public init(
+        holdsImage: @escaping @MainActor (NSPasteboard) -> Bool,
+        take: @escaping @MainActor (NSPasteboard) -> Void
+    ) {
+        self.holdsImage = holdsImage
+        self.take = take
+    }
+}
+
+extension EnvironmentValues {
+    /// How the composers inside take a pasted image. Nil: they take none.
+    @Entry public var composerImagePaste: ComposerImagePaste? = nil
+}
+
 /// AppKit's text view, taking plain text only and sending on Return.
 final class PlainTextView: NSTextView {
     var onReturn: () -> Void = {}
+    var imagePaste: ComposerImagePaste?
+    /// What was copied. A test sets its own.
+    var copied: NSPasteboard = .general
+    /// Centres the words in their lines.
+    private let centredLines = CentredLines()
     /// The keys held with the key just pressed. A test sets its own.
     var heldKeys: @MainActor () -> NSEvent.ModifierFlags = {
         NSApp.currentEvent?.modifierFlags ?? []
@@ -95,6 +126,26 @@ final class PlainTextView: NSTextView {
 
     /// A paste takes only the plain text of what was copied.
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
+
+    /// A copied image goes beside the draft. Words go into it.
+    override func paste(_ sender: Any?) {
+        if let imagePaste, imagePaste.holdsImage(copied) {
+            imagePaste.take(copied)
+        } else {
+            super.paste(sender)
+        }
+    }
+
+    /// "Paste" can be picked for a copied image too, which AppKit would
+    /// leave grey, as the field reads only text.
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(paste(_:)), isEditable, let imagePaste,
+            imagePaste.holdsImage(copied)
+        {
+            return true
+        }
+        return super.validateUserInterfaceItem(item)
+    }
 
     /// Return sends. Shift-Return makes a new line, as in most chat apps on
     /// the Mac; Option-Return already does, by its own command.
@@ -143,6 +194,7 @@ final class PlainTextView: NSTextView {
         self.font = font
         defaultParagraphStyle = lines
         typingAttributes = [.font: font, .paragraphStyle: lines]
+        layoutManager?.delegate = centredLines
     }
 
     /// How many lines the words take at a width, measured on the words

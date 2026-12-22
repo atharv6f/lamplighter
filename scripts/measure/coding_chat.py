@@ -59,7 +59,8 @@ REPLY_S = TEST_SECONDS + RUN_SECONDS + 600.0
 READY_S = 120.0
 # Each read of the screen waits this long before looking for a question.
 LOOK_S = 5.0
-FOOTER = "[Check: "
+# The line of the session's copy, which ends every reply of a coding run.
+FOOTER = "[Workspace "
 # Every question, yours or a sub-run's, has this sentence in its text.
 QUESTION = "Type yes to run it once, or no."
 WORKSPACE_LINE = re.compile(

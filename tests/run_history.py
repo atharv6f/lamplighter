@@ -19,6 +19,7 @@ from lamplighter.ports import (
     ErrorEvent,
     Event,
     Failure,
+    ImagePart,
     Inbound,
     InboxEntry,
     JobResult,
@@ -364,8 +365,11 @@ class History:
         text: str = "Waited 1 seconds.",
         duration_ms: int | None = 10,
         harness: str | None = None,
+        images: tuple[ImagePart, ...] = (),
     ) -> Event:
         payload: dict[str, Any] = {"call_id": made.id, "text": text, "is_error": False}
+        if images:
+            payload["images"] = [to_plain(image) for image in images]
         if harness is not None:
             payload["harness"] = harness
             payload["is_error"] = True
@@ -401,6 +405,8 @@ class History:
                 "held": held,
                 "repair": repair,
                 "own_text": text if repair else None,
+                "footer": None,
+                "differs": False,
             },
         )
 

@@ -18,6 +18,7 @@ from lamplighter.ports import (
     Inbound,
     InboxEntry,
     JsonObject,
+    Message,
     ModelEvent,
     ModelProfile,
     ModelRequest,
@@ -26,10 +27,10 @@ from lamplighter.ports import (
     SessionState,
     StopEvent,
     TextEvent,
+    TextPart,
     ToolResult,
     Usage,
 )
-from tests.footer_kit import not_run_footed, passed
 from tests.loop_kit import NOTE_SPEC, Loop, in_memory, in_order, stop_now
 from tests.model_by_request import ModelByRequest
 from tests.model_samples import PROFILE
@@ -40,13 +41,15 @@ from tests.waiting_clock import JumpingClock, WaitingClock, settle
 USAGE = Usage(input_uncached=100, cache_read=0, cache_write=0, output=20)
 STOPPED_TAIL = ["cancelled", "check_verdict", "reply_ready", "run_end"]
 STOPPED_READY = {
-    "text": not_run_footed("Stopped.", "you stopped it"),
+    "text": "Stopped.",
     "kind": "notice",
     "run_reason": "cancelled",
     "run_detail": "",
     "held": False,
     "repair": False,
     "own_text": None,
+    "footer": None,
+    "differs": False,
 }
 
 
@@ -282,7 +285,7 @@ def test_a_final_reply_then_a_stop_ends_done_and_uses_the_stop_up() -> None:
         loop.log = StopDuringAppend(loop.log, loop, "model_response")
         ended = await (await start(loop))
         assert isinstance(ended, TurnEnd) and ended.reason == "done"
-        assert [out.text for out in await loop.due()] == [passed("All done.")]
+        assert [out.text for out in await loop.due()] == ["All done."]
         assert await loop.pending() == ()
 
     asyncio.run(scenario())
@@ -464,10 +467,9 @@ def test_a_model_past_its_own_deadline_with_run_time_left_is_a_failed_call() -> 
         assert isinstance(ended, TurnEnd) and ended.reason == "failed"
         events = await loop.events(SESSION)
         assert events[-2].payload == {
-            "text": not_run_footed(
+            "text": (
                 "The run ended because the model call failed: The model did not"
-                " answer in the time it was given. Send a message to try again.",
-                "the model did not answer",
+                " answer in the time it was given. Send a message to try again."
             ),
             "kind": "notice",
             "run_reason": "failed",
@@ -475,6 +477,8 @@ def test_a_model_past_its_own_deadline_with_run_time_left_is_a_failed_call() -> 
             "held": False,
             "repair": False,
             "own_text": None,
+            "footer": None,
+            "differs": False,
         }
         assert clock.seconds == pytest.approx(100.8)
 
@@ -526,5 +530,50 @@ def test_a_reply_cut_at_its_deadline_keeps_what_arrived_and_is_asked_again() -> 
         assert len(model.requests) == 2
         assert model.requests[1].messages == model.requests[0].messages
         assert model.requests[1].deadline_ms == 100_000
+
+    asyncio.run(scenario())
+
+
+def test_a_stop_keeps_the_words_that_had_arrived_and_the_next_run_reads_them() -> None:
+    async def scenario() -> None:
+        clock = WaitingClock()
+        model = HalfThenHang(clock)
+        loop = in_memory(model, clock, ScriptedTools([long_note(1)]))
+        task = await start(loop)
+        await stop_now(loop, "s1")
+        await settle()
+        ended = task.result()
+        assert isinstance(ended, TurnEnd) and ended.reason == "cancelled"
+        events = await loop.events(SESSION)
+        assert types(events)[-6:] == ["model_request", "model_response", *STOPPED_TAIL]
+        assert events[-2].payload == {
+            **STOPPED_READY,
+            "text": f"Half a\n\n{harness_texts.STOPPED_LINE}",
+            "kind": "reply",
+            "footer": harness_texts.STOPPED_LINE,
+        }
+        assert await loop.pending() == ()
+        await loop.inbox.accept(inbound("n2", "Continue."))
+        await run_turn(SESSION, SPEC, loop.deps)
+        words, after = model.requests[1].messages[-2:]
+        assert words == Message(role="assistant", parts=(TextPart(text="Half a"),))
+        note = harness_texts.run_end_note("cancelled")
+        assert after.parts == (TextPart(text=note or ""), TextPart(text="Continue."))
+
+    asyncio.run(scenario())
+
+
+def test_a_stop_during_a_tool_keeps_what_was_said_before_the_call() -> None:
+    async def scenario() -> None:
+        said = calls(TextPart(text="Let me note it."), note("c1"))
+        loop, _, _ = loop_with(long_note(600), said)
+        task = await start(loop)
+        await CLOCKS[-1].advance(10)
+        await stop_now(loop, "s1")
+        await settle()
+        assert task.done()
+        ready = (await loop.events(SESSION))[-2].payload
+        assert ready["kind"] == "reply"
+        assert ready["text"] == f"Let me note it.\n\n{harness_texts.STOPPED_LINE}"
 
     asyncio.run(scenario())

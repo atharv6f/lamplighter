@@ -1,6 +1,7 @@
 """The sum of a session's newest run, which agrees with the day report."""
 
 import re
+from typing import Any, cast
 
 from lamplighter.core import DayReport, TokenCounts, run_summary
 from lamplighter.ports import Event, Failure, TextPart, ToolCallPart, Usage
@@ -312,3 +313,32 @@ def test_a_result_counts_only_for_a_call_of_the_newest_whole_reply() -> None:
     run.end("failed", "made_up")
     summary = run_summary(log.events)
     assert summary is not None and summary.skills_loaded == ()
+
+
+def _saved(*replies: dict[str, int]) -> int | None:
+    """Give what the cache saved on a run of replies saved with these costs."""
+    log = MadeUpLog()
+    run = log.run()
+    run.start()
+    for costs in replies:
+        run.request()
+        reply = run.reply(TextPart(text="Made up."), cost=None)
+        cast(dict[str, Any], reply.payload).update(costs)
+    run.end()
+    summary = run_summary(log.events)
+    assert summary is not None
+    return summary.cache_saved
+
+
+def test_what_the_cache_saved_is_summed_over_the_replies() -> None:
+    # The first call stores more than it reuses, so it costs more than it would.
+    first = {"cost_micro_dollars": 120, "cost_with_no_cache": 100}
+    second = {"cost_micro_dollars": 30, "cost_with_no_cache": 200}
+    assert _saved(first) == -20
+    assert _saved(first, second) == 150
+
+
+def test_a_reply_saved_before_leaves_what_the_cache_saved_unknown() -> None:
+    known = {"cost_micro_dollars": 30, "cost_with_no_cache": 200}
+    assert _saved(known, {"cost_micro_dollars": 30}) is None
+    assert _saved(known, {"cost_with_no_cache": 200}) is None

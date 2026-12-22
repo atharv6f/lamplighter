@@ -65,7 +65,8 @@ A job's runs may call only the connector tools it names in `connector_tools`, an
 
 In a chat you can ask Lamplighter to set up a job, and it may propose one with its `propose_job` tool. That always asks for your yes, whatever the rules in `lamplighter.toml` say, and on Telegram the yes needs the question's code. A job can do things later with nobody watching, so it is never left to a rule or a slip of the thumb.
 
-- The job carries the session's marks. A job from a private session is private, and one from a session that has read text from outside starts its runs as having read outside text, so its questions ask as that session's would.
+- The job carries the session's marks, which the service puts in and the model is never asked for. A job from a private session is private, and one from a session that has read text from outside starts its runs as having read outside text, so its questions ask as that session's would.
+- Its replies go to your phone when one is paired, and to this Mac when none is or the session is private, unless the job says where.
 - An id is never used twice, even after its job is taken out of the file, so a new job never mixes with an old job's rows.
 - The brief can be about 3,300 characters, since it is shown whole in the question. Write a longer one in `jobs.toml` by hand, which takes 4,000.
 - The bench never says yes to a job.
@@ -95,6 +96,21 @@ To leave safe mode, read the log, fix the cause, and run `lamplighter service re
 ## The log
 
 `~/Library/Logs/Lamplighter/service.log`, kept to 5 MB with three old files. Every line is scrubbed of the API key, the bot's token and the ping URL. A line names a session, an occurrence or a kind of failure, never a message's text or a Telegram id. What Python itself writes when it crashes goes to `service.out.log` beside it.
+
+## Traces
+
+Every run is sent to Phoenix, the trace viewer, on this Mac as soon as its steps end, with nothing to switch on. `uv run lamplighter traces export` sends whatever is not there yet. Open the viewer from the app's Developer page, or at `traces.phoenix_url`.
+
+A run is one trace, named by what started it, such as `chat message` or `job`. Under it is each step with the model it asked and the tools it ran. A model call shows the exact messages it was sent, the tools it could use, and its reply. A tool call shows its input and its result. The Metadata card gives the cost, the tokens, and the share of tokens read from the cache, as `lamplighter report` counts them. Phoenix's own "Total Cost" is worked out from a price list of its own, and is $0 for a model that is not on it.
+
+A trace holds what you and the agent said, so:
+
+- It is sent only to `127.0.0.1`. With any other address set, nothing is sent.
+- It is scrubbed of the same secrets as the log before it is sent.
+- Deleting a chat deletes its traces the next time Phoenix answers. The export you made of the chat stays.
+- The viewer refuses a request made to any name but `127.0.0.1` or `localhost`, and its page may load nothing from other hosts.
+
+Text the store no longer holds cannot be shown. The span then says so in its place.
 
 ## Stopping it
 

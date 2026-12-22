@@ -433,7 +433,7 @@ async def _served(
         terminal.show_line,
     )
     first = runs.start_on(config, tooling)
-    projector = TraceProjector(stores.log, parts.sink, parts.cursor)
+    projector = TraceProjector(stores.log, stores.blobs, parts.sink, parts.cursor)
     try:
         failed = await _talk(
             session_id, first.deps, runs, terminal, runs.kill_all, projector
@@ -800,7 +800,7 @@ def listed(tools: ToolProvider, config: Config) -> dict[str, ToolEntry]:
     Memory's tools and each offered sub-run's are with them. Raises
     ValueError when two of them share a name.
     """
-    offers = offers_of(config.sub_runs, config.browser)
+    offers = offers_of(config.sub_runs, config.browser, config.models)
     entries = run_tools(
         tools.list_tools(),
         config.memory,
@@ -853,7 +853,7 @@ def run_spec(
     tools = tooling.tools.list_tools()
     tool_settings = dataclasses.asdict(config.tools)
     own = config.own
-    offers = offers_of(config.sub_runs, config.browser)
+    offers = offers_of(config.sub_runs, config.browser, config.models)
     browser = (
         None if config.browser is None else cast(JsonObject, to_plain(config.browser))
     )

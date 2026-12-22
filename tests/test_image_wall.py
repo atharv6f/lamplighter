@@ -6,11 +6,12 @@ from pathlib import Path
 
 from lamplighter.adapters.seatbelt import image_wall
 from lamplighter.adapters.seatbelt.profile import (
-    IMAGE_PROGRAM,
     PROFILES,
     TERMINALS_SHUT,
     image_program_text,
 )
+
+IMAGE_PROGRAM = image_program_text(0)
 
 
 def test_the_image_program_reads_python_and_itself_and_writes_nothing() -> None:
@@ -65,6 +66,18 @@ def test_the_words_name_each_place_by_its_real_path(tmp_path: Path) -> None:
         f"-DPROTECTED_0={resolved}",
         "--",
     )
-    assert (
-        image_program_text(1).splitlines()[-1] == '  (subpath (param "PROTECTED_0")))'
-    )
+
+
+def test_a_protected_checkout_is_closed_before_the_program_in_it_opens() -> None:
+    lines = image_program_text(2).splitlines()
+    # The last rule that matches decides. The other way round, the checkout's
+    # own Python could not start, so no image could be opened.
+    closed = lines.index('  (subpath (param "PROTECTED_1")))')
+    assert lines.index("(allow file-read*)") < closed
+    for opened in (
+        "(allow file-read-metadata (vnode-type DIRECTORY))",
+        '  (subpath (param "PACKAGES"))',
+        '  (literal (param "PROGRAM")))',
+    ):
+        assert lines.index(opened, closed) > closed
+    assert lines[-1] == '(deny file-read* file-write* (subpath (param "STATE")))'

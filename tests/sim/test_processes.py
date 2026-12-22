@@ -1,5 +1,6 @@
 """A stretch's processes, each ended by a kill, a polite stop or safe mode."""
 
+import dataclasses
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
 from pathlib import Path
@@ -81,6 +82,30 @@ def test_a_kill_ends_its_process_at_its_write(
     assert outside.passed[number - 1].call == calls[number - 1]
     assert len(outside.passed) > number
     assert outside.down_s == DELAY_S
+
+
+def test_a_reply_drawn_before_its_outbox_row_is_shown_and_ends_quiet(
+    root: Path,
+) -> None:
+    # The process dies once the terminal's reply is saved and before its
+    # outbox row is. The next one first ends the Telegram run it finds
+    # open, so the terminal draws the reply while it still has no row.
+    stretch = asking([("telegram", "book", "yes"), ("terminal", "book", "yes")])
+    phone, terminal = stretch.messages
+    close = (
+        dataclasses.replace(phone, at_s=2 * HOUR_S + 3),
+        dataclasses.replace(terminal, at_s=2 * HOUR_S),
+    )
+    stretch = dataclasses.replace(stretch, messages=close)
+    calm = new_outside(stretch, root / "calm")
+    run_calm(calm)
+    call = "log.append reply_ready"
+    number = [passed.call for passed in calm.passed].index(call) + 1
+    outside = new_outside(stretch, root / "faults")
+    kill = Fault("kill", number, "after", call, DELAY_S)
+    simulate.simulate(outside, FaultPlan(1, (kill,)))
+    assert stretch_problems(outside) == []
+    assert outside.endings == ["killed", "quiet"]
 
 
 def test_a_polite_stop_ends_its_process_at_its_time(root: Path) -> None:

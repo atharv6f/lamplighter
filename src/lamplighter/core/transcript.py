@@ -1,6 +1,7 @@
 """Rebuilds the conversation the model sees from the saved events of a session."""
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 
 from lamplighter.core.event_types import (
     EFFECTS_UNDONE,
@@ -14,9 +15,17 @@ from lamplighter.core.harness_texts import (
     run_end_note,
 )
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import as_sent_back, is_cut, is_empty, is_whole
+from lamplighter.core.reply_shape import (
+    as_sent_back,
+    is_cut,
+    is_empty,
+    is_stopped,
+    is_whole,
+    text_sent_back,
+)
+from lamplighter.core.session_images import image_numbers, shown_result_images
 from lamplighter.core.undo_note import undone_note
-from lamplighter.core.user_message import image_numbers, shown_message, shown_text
+from lamplighter.core.user_message import shown_message, shown_text
 from lamplighter.ports import (
     RUN_END,
     USER_MESSAGE,
@@ -89,7 +98,9 @@ def _read(event: Event, numbers: Mapping[int, int]) -> tuple[_Added, ...]:
         text = shown_text(event.payload)
         return shown_message(event.payload, text, numbers[event.seq])
     if event.type == TOOL_RESULT:
-        return (from_stored(ToolResultPart, event.payload),)
+        part = from_stored(ToolResultPart, event.payload)
+        images = shown_result_images(event.payload, numbers[event.seq])
+        return (replace(part, images=images),)
     if event.type == MODEL_RESPONSE:
         return _from_reply(from_stored(Reply, event.payload))
     if event.type == RUN_END:
@@ -106,6 +117,9 @@ def _read(event: Event, numbers: Mapping[int, int]) -> tuple[_Added, ...]:
 def _from_reply(reply: Reply) -> tuple[_Added, ...]:
     # A cut reply is followed by its note, since the model is asked again.
     cut = (TextPart(text=CUT_REPLY_NOTE),) if is_cut(reply) else ()
+    if is_stopped(reply):
+        # So the model can go on from the words you read, if you ask it to.
+        return (text_sent_back(reply.message),)
     if is_whole(reply):
         return (as_sent_back(reply.message), *cut)
     if is_empty(reply):

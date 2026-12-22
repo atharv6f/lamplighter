@@ -54,7 +54,6 @@ from lamplighter.ports import (
     ToolSpec,
 )
 from tests.fake_clock import FakeClock
-from tests.footer_kit import passed
 from tests.kill_kit import TOLD_TIME
 from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
@@ -136,7 +135,7 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     assert all("search_chats" in names for names in offered)
     # Chatham, the owner's zone, is 13 hours and 45 minutes ahead in summer.
     (reply,) = sent_starting(made.api, "Answer 1.")
-    assert reply == passed("Answer 1.") + "\n\n(job notes, due 21:25)"
+    assert reply == "Answer 1.\n\n(job notes, due 21:25)"
     (row,) = ledger_rows(made.folder)
     assert (row.key, row.state, row.mode) == (
         "notes@2026-11-26T07:40:00Z",
@@ -208,8 +207,8 @@ def test_a_job_s_run_is_judged_by_the_check_it_names_as_claimed(
         "Answer 3.\n\n[Earlier attempts of this job:]"
         "\n[First attempt: fail. The reply was judged fail.]"
         "\n[Repair 1: fail. The reply was judged fail.]"
-        "\n\n[Check: fail, notes-tidy, necessary only, not measured,"
-        " read the reply.]\n[The reply was judged fail.]\n\n(job notes, due 21:25)"
+        "\n\n[Check failed, notes-tidy: The reply was judged fail.]"
+        "\n\n(job notes, due 21:25)"
     )
 
 
@@ -390,15 +389,17 @@ def test_at_start_the_last_good_jobs_are_in_force_and_telegram_names_none(
     ]
 
 
-def _job_tool_given(folder: Path, paired: bool) -> tuple[JobLedger, str | None]:
+def _job_tool_given(folder: Path, paired: bool) -> tuple[JobLedger, str | None, bool]:
     """Start the service, and return what its job tool was built from."""
     made = served(folder, paired=paired)
-    given: list[tuple[JobLedger, str | None]] = []
+    given: list[tuple[JobLedger, str | None, bool]] = []
     build = made.parts.job_tools
 
-    def recorded(ledger: JobLedger, zone: Callable[[], str | None]) -> ToolProvider:
-        given.append((ledger, zone()))
-        return build(ledger, zone)
+    def recorded(
+        ledger: JobLedger, zone: Callable[[], str | None], phone: Callable[[], bool]
+    ) -> ToolProvider:
+        given.append((ledger, zone(), phone()))
+        return build(ledger, zone, phone)
 
     parts = dataclasses.replace(made.parts, job_tools=recorded)
 
@@ -413,13 +414,13 @@ def _job_tool_given(folder: Path, paired: bool) -> tuple[JobLedger, str | None]:
     return only
 
 
-def test_the_job_tool_gets_the_store_s_ledger_and_your_zone_or_none(
+def test_the_job_tool_gets_the_store_s_ledger_your_zone_and_your_phone(
     short_tmp: Path,
 ) -> None:
-    ledger, zone = _job_tool_given(short_tmp / "paired", paired=True)
-    assert isinstance(ledger, SqliteJobLedger) and zone == ZONE
-    ledger, zone = _job_tool_given(short_tmp / "alone", paired=False)
-    assert isinstance(ledger, SqliteJobLedger) and zone is None
+    ledger, zone, phone = _job_tool_given(short_tmp / "paired", paired=True)
+    assert isinstance(ledger, SqliteJobLedger) and (zone, phone) == (ZONE, True)
+    ledger, zone, phone = _job_tool_given(short_tmp / "alone", paired=False)
+    assert isinstance(ledger, SqliteJobLedger) and (zone, phone) == (None, False)
 
 
 def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
@@ -437,7 +438,9 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
         FakeClock(),
         no_reader,
     )
-    jobs = built.job_tools(InMemoryJobLedger(), lambda: "Pacific/Auckland")
+    jobs = built.job_tools(
+        InMemoryJobLedger(), lambda: "Pacific/Auckland", lambda: True
+    )
     store = Path(config.store.dir)
     store.mkdir(parents=True, exist_ok=True)
     arguments: JsonObject = {
@@ -468,7 +471,7 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
     assert make_tool_folders(made.config.tools) is None
     opened = made.parts.open_stores(made.folder)
     assert not isinstance(opened, Failure), opened
-    on_store = store_tools(made.parts, opened, lambda: "UTC")
+    on_store = store_tools(made.parts, opened, lambda: "UTC", lambda: True)
     blobs = opened.stores.blobs
     return opened, *session_toolings(made.parts, made.config, blobs, on_store)
 

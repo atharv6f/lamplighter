@@ -21,12 +21,15 @@ private let allowedImports: [String: Set<String>] = [
     // CoreText registers the typefaces the app carries: AppKit has no call
     // that loads a typeface from a file.
     "Design": ["Words", "SwiftUI", "AppKit", "CoreText", "Foundation"],
+    // ImageIO opens a saved image no larger than it is drawn, and turns a
+    // photo in the iPhone's format into a JPEG, neither of which AppKit does.
+    // UniformTypeIdentifiers names the kinds of file a drop may bring.
     // JavaScriptCore runs the code highlighter the app carries, on the code
     // of a reply only, with nothing to reach. WebKit draws a reply's
     // diagrams in a hidden page that may load nothing.
     "Screens": [
         "Core", "Design", "LinkRecords", "Words", "SwiftUI", "AppKit", "Observation", "Foundation",
-        "JavaScriptCore", "WebKit",
+        "ImageIO", "JavaScriptCore", "UniformTypeIdentifiers", "WebKit",
     ],
 ]
 

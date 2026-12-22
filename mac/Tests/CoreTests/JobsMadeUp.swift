@@ -34,7 +34,8 @@ enum JobsMadeUp {
 
     /// A run that ended with a check's verdict.
     static func run(
-        _ id: String, outcome: String, strength: String = "verifies", detail: String? = nil
+        _ id: String, outcome: String, strength: String = "verifies",
+        check: String = "made-up-check", detail: String? = nil
     ) -> Run {
         MadeUp.run(
             id, session: "ses_\(id)",
@@ -43,7 +44,7 @@ enum JobsMadeUp {
                 "state": .string("ended"), "reason": .string("done"),
                 "verdict": .object([
                     "outcome": .string(outcome), "strength": .string(strength),
-                    "measured": .string("clean"), "check": .string("made-up-check"),
+                    "measured": .string("clean"), "check": .string(check),
                     "check_hash": .string("made-up-hash"), "read_outside": .bool(false),
                     "evidence": .array([]),
                 ]),
@@ -71,7 +72,8 @@ enum JobsMadeUp {
     /// A draft of a job, with its check drafted or not.
     static func draft(
         _ id: String, job: String, checkDrafted: Bool, jobFields: [String: Json] = [:],
-        planted: [(wrong: Bool, caught: Bool)] = [], replaces: String? = nil
+        planted: [(wrong: Bool, caught: Bool)] = [], replaces: String? = nil,
+        fromChat: String? = nil
     ) -> JobDraft {
         let check: Json =
             checkDrafted
@@ -84,6 +86,7 @@ enum JobsMadeUp {
             [
                 "draft": .string(id), "check_text": check,
                 "replaces": replaces.map(Json.string) ?? .null,
+                "from_chat": fromChat.map(Json.string) ?? .null,
                 "job": encoded(Self.job(job, jobFields)),
                 "planted": .array(
                     planted.enumerated().map { index, planted in

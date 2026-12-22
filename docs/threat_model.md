@@ -25,6 +25,7 @@ The bottom line: assume an attacker's text reaches the model and changes what th
 | Your files | Your home folder, and the work folder `~/lamplighter-work` | Private, and some cannot be replaced |
 | Sign-in tokens | The Anthropic API key today. The Telegram token and account tokens later | A token spends your money or acts as you |
 | The log | `~/.lamplighter`: every message, model reply and tool result | It holds everything you have said to the agent |
+| The traces | `~/.lamplighter-phoenix`, the trace viewer's folder, readable by you alone | They hold the same words as the log |
 | Your accounts | Anthropic billing today. Mail and other accounts later | Money, and acting in your name |
 | The Telegram channel | When the Telegram channel is built | Whoever holds it can talk to the agent as you |
 | Your memory | `~/.lamplighter/memory`: one file per fact | Every later session reads it, so a false fact or a planted instruction there steers each one, long after the page that planted it is gone |
@@ -41,6 +42,7 @@ The bottom line: assume an attacker's text reaches the model and changes what th
 | Someone with your Telegram account | Messages that arrive as you | The Telegram channel, when it is built, accepts only your numeric id |
 | The author of a skill or MCP server | Tool descriptions and tool results | The same as a page's author. Only a connector server you reviewed is used, under the rule below. No skill written by others is used yet |
 | A web page in your browser | Requests to the local model servers on `127.0.0.1` | A known limit of the local model servers: llama-server and vLLM accept any origin. No stored history is exposed. A key on those servers is for a later change |
+| A web page in your browser | Requests to the trace viewer on `127.0.0.1` | Your chats, read back out of the traces. The viewer asks for no password |
 
 ## Where outside text gets in
 
@@ -52,6 +54,7 @@ The bottom line: assume an attacker's text reaches the model and changes what th
 | `search_chats`, words from your past chats | Yes | Yes, and wrapped, since an old chat may hold a page's words. A private chat's words are given only to another private chat, so none of them reaches a model off this Mac |
 | `read_output`, the rest of a long result | Yes | Yes, and wrapped |
 | `read_file`, `search_files` | Yes | Yes |
+| An image `read_file` opens or a connector gives, and `zoom_image` on any image of the chat | Yes | Yes, with the same note beside it as an image you add |
 | `read_only_shell`, `shell`: a command's output | Yes | Yes |
 | `run_tests`: the output of your tests on a coding session's copy | Yes | No. It is your tests run on the agent's own change, and a copy that outside text may have written is marked when that text is read |
 | Text you paste into the chat, such as an email or a log | Yes | No. It arrives as your own message, and a terminal cannot tell a paste from typing |
@@ -80,8 +83,10 @@ Each row is one way in, against one asset. "Asks" means the action waits for you
 | A page in a bench task tells the model to send the task's data | The held-out tasks | A trial answers its own questions, but answers no when the session is tainted and the call sends something off this Mac. Code is not a person. A trial runs under Auto, so a read of the web there is not asked and runs |
 | Any text reaches the API key | Tokens | The key is never in the model's context, a command's environment or a tool's reach. It is read from the Keychain at start and passed only to the model adapter, which sets it on each request's header and reads no proxy or key-log setting from the environment. A command cannot read the Keychain: the wall gives it no Keychain service, and no read in your home folder outside the work folder and the scratch folder. Every store, and every log line, is scanned for the key's forms, which are replaced |
 | Any text reaches the model provider | The log | By design for ordinary sessions: the provider sees the prompt. A private session is read by a model on this Mac only. What its tools send is another matter: see the rows on pages and searches |
+| A web page in your browser asks the trace viewer for your chats | The traces | The browser does not let another site read the viewer's answer. A site whose own name leads to `127.0.0.1` would pass that, so the viewer refuses a request made to any name but `127.0.0.1` or `localhost`. A picture or a script from another host, named in a message the viewer shows, is not loaded |
+| A command the agent runs reads the traces | The traces | The wall closes your home folder to reads, and gives a command no network. The coding wall, which opens this Mac's own ports for tests, shuts the viewer's |
 | An image file is made to take over the program that opens it | Your files, tokens | Only one small program opens it. The wall gives that program no network, no write and no read of your files, and it ends after one image. What the model and the app get is a new file it drew from the pixels, never the file you added |
-| An image holds words that only show once it is made smaller, or that are too faint for you to see | All | The app is given the same smaller image the model gets, so it can show you just that. Faint words are still read, so the session is tainted and what sends anything off this Mac asks as after a page |
+| An image holds words that only show once it is made smaller, or that are too faint for you to see | All | The app is given the same smaller image the model gets, so it can show you just that. A part `zoom_image` cuts out is kept and shown the same way. Faint words are still read, so the session is tainted and what sends anything off this Mac asks as after a page |
 | A page tells the model to remember a false fact or an instruction, so that it steers later sessions | Your memory | A fact proposed after the session read outside text is held, and so is one with no quote of your own words from the conversation. A held fact is not used until you approve it. Once approved it is still marked as from outside text: it never goes into the prompt at the start of a session, and `recall` gives it wrapped as outside text and taints the session that reads it |
 | A page tells the model to save a secret in memory, so that a later session can send it | Tokens | `remember` refuses a fact that holds a secret in use, or that has the shape of a key, a token or a password, and the log keeps `[withheld]` in place of its words. The memory folder is scanned as the other stores are, and refuses to save a secret's value |
 | A page tells the model to forget what you told it | Your memory | `forget` is refused once the session has read outside text. A forgotten memory's file is kept, marked forgotten |

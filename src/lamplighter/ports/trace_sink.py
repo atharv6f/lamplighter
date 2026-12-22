@@ -1,13 +1,18 @@
 """The port the projector hands finished spans to, and the span record."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 from lamplighter.ports.failure import Failure
-from lamplighter.ports.json_value import JsonObject
+from lamplighter.ports.json_value import JsonObject, JsonValue
+from lamplighter.ports.model import Message, ToolSpec
 
-# Which of the four boxes of a run's tree a span is.
+# The attribute that names the session a span belongs to. It is the
+# OpenTelemetry GenAI conventions' name for a conversation.
+SESSION_ATTRIBUTE = "gen_ai.conversation.id"
+
+# Which box of a run's tree a span is.
 type SpanKind = Literal["run", "step", "model", "tool", "check", "screen"]
 
 
@@ -25,6 +30,36 @@ class SpanEvent:
 
 
 @dataclass(frozen=True, slots=True)
+class TextContent:
+    """What a span was given and what came out of it, each as one text.
+
+    None says there was none, or that it was not saved.
+    """
+
+    given: str | None
+    gave: str | None
+    kind: Literal["text"] = "text"
+
+
+@dataclass(frozen=True, slots=True)
+class ModelContent:
+    """What a model was sent, part by part, and what it replied.
+
+    `not_shown` is None when `system`, `messages` and `tools` are exactly
+    what was sent. Otherwise it says why the request is not here, in words
+    for a reader, and those three are empty. `reply` is None when there was
+    none or it cannot be read.
+    """
+
+    system: tuple[str, ...]
+    messages: tuple[Message, ...]
+    tools: tuple[ToolSpec, ...]
+    reply: Message | None
+    not_shown: str | None
+    kind: Literal["model"] = "model"
+
+
+@dataclass(frozen=True, slots=True)
 class Span:
     """One timed box of a trace: a run, a step, a model call or a tool call.
 
@@ -32,10 +67,16 @@ class Span:
     one run, and `span_id` is 16. `parent_id` is None for the run's span.
     Times are whole milliseconds since 1970 in UTC, and `duration_ms` is
     never negative. `error` is None, or one word from a fixed list of this
-    repo. An attribute value is a string, a whole number, true or false, or
-    a list of strings. A fact that is not known is left out, never sent as
-    null, zero or an empty string. `events` are the moments inside it, in
-    the order they happened.
+    repo. `went_well` is true only when the log says that it did, so a run
+    you stopped has neither an error nor this. A step has no result of its
+    own, so it never has it either. An attribute value is a string, a whole
+    number, true or false, or a list of strings. A fact that is not known is
+    left out, never sent as null, zero or an empty string. `events` are the
+    moments inside it, in the order they happened.
+
+    `content` is the text of the chat itself: what the box was given and what
+    came out of it. No other field holds any of it. `at_a_glance` says the
+    facts a person looks for first, under names a person can read.
     """
 
     trace_id: str
@@ -48,6 +89,9 @@ class Span:
     error: str | None
     attributes: JsonObject
     events: tuple[SpanEvent, ...] = ()
+    content: TextContent | ModelContent | None = None
+    at_a_glance: JsonObject = field(default_factory=dict[str, JsonValue])
+    went_well: bool = False
 
 
 class TraceSink(Protocol):
@@ -72,7 +116,16 @@ class TraceSink(Protocol):
        batch, some of it or none.
     8. `leaves_this_mac` is set when the sink is built and never changes. It
        is false only when everything the sink sends goes to a loopback
-       address, one that reaches only this Mac.
+       address, one that reaches only this Mac. A sink for which it is true
+       sends nothing: spans hold the text of your chats.
+    9. `forget` returns None only when the store holds no span of that
+       session, in any of its projects. A span's session is its
+       `SESSION_ATTRIBUTE`. A store that held none also gives None, so it
+       may be asked again any number of times. Its failures mean what a
+       failure of `export` means, and a sink that leaves this Mac asks
+       nobody. Spans of that session exported later are kept as any other:
+       a session's id may be used again after a delete. Spans of an export
+       that failed or was cancelled may still arrive, as 7 says.
 
     A sink calls nothing else in this repo: it never reads the log and
     never moves the cursor.
@@ -85,4 +138,8 @@ class TraceSink(Protocol):
 
     async def export(self, spans: Sequence[Span]) -> Failure | None:
         """Hand the store a batch of spans, and say whether it holds them all."""
+        ...
+
+    async def forget(self, session_id: str) -> Failure | None:
+        """Have the store delete every span of a session, with all it holds."""
         ...

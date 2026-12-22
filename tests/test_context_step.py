@@ -39,6 +39,7 @@ from lamplighter.ports import (
     ModelEvent,
     ModelProfile,
     ModelRequest,
+    TextEvent,
     TextPart,
     ToolCallPart,
     ToolResult,
@@ -48,7 +49,6 @@ from lamplighter.ports import (
     from_plain,
     output_id,
 )
-from tests.footer_kit import not_run_footed, passed
 from tests.kill_kit import Killed
 from tests.ladder_kit import FRONTIER, LADDER, LOCAL, private
 from tests.loop_kit import Loop, in_memory, stop_now
@@ -209,7 +209,7 @@ def test_a_session_past_its_limit_trims_then_compacts_and_ends_well() -> None:
         # Every page was read once, in order, and the answer came last.
         pages = [e.payload["text"] for e in events if e.type == "tool_result"]
         assert pages == [page_text(n) for n in range(1, 25)]
-        assert [r.text for r in await loop.due()] == [passed("Read them all.")]
+        assert [r.text for r in await loop.due()] == ["Read them all."]
 
     asyncio.run(scenario())
 
@@ -274,7 +274,7 @@ def test_a_request_whose_shown_text_cannot_be_saved_is_sent_listing_none() -> No
         # The run still read every page and sent every request; the
         # request names the hash it was built under, with no blob for it.
         assert len(sent) == len(model.requests)
-        assert [r.text for r in await loop.due()] == [passed("Read them all.")]
+        assert [r.text for r in await loop.due()] == ["Read them all."]
         for event in sent:
             assert isinstance(event.payload["built_under"], str)
             assert SHOWN_UNDER not in {h.media_type for h in listed(event)}
@@ -436,8 +436,8 @@ def test_a_kill_at_any_write_leaves_a_log_that_ends_as_with_no_kill() -> None:
 class StopDuringSummary:
     """A model that, asked for a summary, gets a stop and then waits for ever."""
 
-    def __init__(self, inner: ModelByRequest, loop: Loop) -> None:
-        self.inner, self.loop = inner, loop
+    def __init__(self, inner: ModelByRequest, loop: Loop, begun: str) -> None:
+        self.inner, self.loop, self.begun = inner, loop, begun
         self.summaries = 0
 
     @property
@@ -447,6 +447,8 @@ class StopDuringSummary:
     async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
         if is_summary(request):
             self.summaries += 1
+            if self.begun:
+                yield TextEvent(index=0, text=self.begun)
             await stop_now(self.loop, "s1")
             await asyncio.Event().wait()
         async for event in self.inner.stream(request):
@@ -456,11 +458,14 @@ class StopDuringSummary:
         return await self.inner.count_tokens(request)
 
 
-def test_a_stop_during_the_summary_call_saves_nothing_more_and_ends_cancelled() -> None:
+@pytest.mark.parametrize("begun", ["", "Half a sum"])
+def test_a_stop_during_the_summary_call_saves_nothing_more_and_ends_cancelled(
+    begun: str,
+) -> None:
     async def scenario() -> None:
         inner = ModelByRequest(Reader(24))
         loop = reading(inner)
-        model = StopDuringSummary(inner, loop)
+        model = StopDuringSummary(inner, loop, begun)
         loop = dataclasses.replace(loop, model=model)
         ended = await asked(loop)
         assert isinstance(ended, TurnEnd) and ended.reason == "cancelled", ended
@@ -514,10 +519,7 @@ def test_a_failed_summary_ends_the_run_with_its_notice_and_runs_no_tool(
         ]
         assert events[-1].payload["detail"] == "compaction_failed"
         assert [r.text for r in await loop.due()] == [
-            not_run_footed(
-                harness_texts.compaction_failed_notice(why),
-                "summing up its older parts failed",
-            )
+            harness_texts.compaction_failed_notice(why)
         ]
         # The pages read before it, each once, and not the summary's call.
         read = sum(e.type == "tool_result" for e in events)

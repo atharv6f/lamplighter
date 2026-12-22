@@ -92,16 +92,16 @@ struct AskCardView: View {
     }
 
     /// The tool by its plain name, then each argument's name and its value
-    /// whole or to its cut, then the body of each field the question carries.
-    /// The tool's name from the code is for Developer pages only.
+    /// whole or to its cut, an edit's lines, then the body of each field the
+    /// question carries. Names from the code are for Developer pages only.
     private var exactBox: some View {
         ExactBox {
             switch ToolNames.name(question.tool) {
             case .words(let words): Phrase(words, .exactName)
             case .named(let name): RecordTextView(name, role: .exactName)
             }
-            ForEach(Array(card.arguments.enumerated()), id: \.offset) { index, argument in
-                RecordTextView(RecordText(argument.name, look: .mono), role: .exactName)
+            ForEach(card.named, id: \.index) { index, argument in
+                RecordTextView(ToolNames.argument(argument.name), role: .exactName)
                 MarkedTextView(argument.value, role: .exact, outsideLabel: ShellWords.fromOutside)
                 if argument.value.cut {
                     FlowRow(spacing: Space.inCard) {
@@ -112,14 +112,20 @@ struct AskCardView: View {
                     }
                 }
             }
+            if !card.edit.isEmpty { DiffLinesView(lines: card.edit) }
             ForEach(CardField.allCases.filter { bodies[$0] != nil }, id: \.self) { field in
                 bodies[field]
             }
         }
     }
 
-    private var ruleLine: some View {
-        MarkedTextView(question.ruleReason, role: .askRule, outsideLabel: ShellWords.fromOutside)
+    @ViewBuilder private var ruleLine: some View {
+        if let words = QuestionWords.askedBecause(rule: question.rule) {
+            Phrase(words, .askRule)
+        } else {
+            MarkedTextView(
+                question.ruleReason, role: .askRule, outsideLabel: ShellWords.fromOutside)
+        }
     }
 
     @ViewBuilder

@@ -4,7 +4,6 @@ import dataclasses
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from lamplighter.app.link.run_log import log_as_seen
 from lamplighter.core import TurnEnd, run_turn
 from lamplighter.core.from_step import (
     Fork,
@@ -15,6 +14,7 @@ from lamplighter.core.from_step import (
     own_start_seq,
 )
 from lamplighter.core.from_step_turn import NotStarted, RunParts, from_step_parts
+from lamplighter.core.log_as_seen import log_as_seen
 from lamplighter.core.run_compare import calls_saved
 from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_deps import Deps

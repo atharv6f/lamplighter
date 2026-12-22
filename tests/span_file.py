@@ -6,21 +6,12 @@ reaches the operating system at once. A test reads the file back and
 checks it against the spans of the log.
 """
 
-import dataclasses
 import json
 import os
 from collections.abc import Sequence
 from pathlib import Path
-from typing import cast
 
-from lamplighter.ports import (
-    Failure,
-    JsonObject,
-    Span,
-    SpanEvent,
-    SpanKind,
-    canonical_json,
-)
+from lamplighter.ports import Failure, Span, from_plain, to_plain
 
 SPANS_SENT = "spans_sent.jsonl"
 
@@ -38,41 +29,32 @@ class SpanFileSink:
     async def export(self, spans: Sequence[Span]) -> Failure | None:
         if not spans:
             return None
-        lines = "".join(canonical_json(dataclasses.asdict(s)) + "\n" for s in spans)
+        lines = "".join(json.dumps(to_plain(span)) + "\n" for span in spans)
         held = os.open(self._path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         try:
-            os.write(held, lines.encode())
+            # A line of its own first, in case a kill tore the last one.
+            os.write(held, b"\n" + lines.encode())
         finally:
             os.close(held)
         return None
 
+    async def forget(self, session_id: str) -> Failure | None:
+        raise AssertionError("a killed chat never deletes a session")
+
 
 def spans_in(path: Path) -> list[Span]:
-    """Give every span the file holds, copies too, in the order they came."""
+    """Give every span the file holds, copies too, in the order they came.
+
+    A kill inside a write leaves the start of a line. The sink never
+    answered for that batch, so the torn line is passed over.
+    """
     if not path.exists():
         return []
     spans: list[Span] = []
-    for line in path.read_text().splitlines():
-        data = cast(JsonObject, json.loads(line))
-        spans.append(
-            Span(
-                trace_id=str(data["trace_id"]),
-                span_id=str(data["span_id"]),
-                parent_id=cast(str | None, data["parent_id"]),
-                name=str(data["name"]),
-                kind=cast(SpanKind, data["kind"]),
-                start_ms=cast(int, data["start_ms"]),
-                duration_ms=cast(int, data["duration_ms"]),
-                error=cast(str | None, data["error"]),
-                attributes=cast(JsonObject, data["attributes"]),
-                events=tuple(
-                    SpanEvent(
-                        name=str(event["name"]),
-                        time_ms=cast(int, event["time_ms"]),
-                        attributes=cast(JsonObject, event["attributes"]),
-                    )
-                    for event in cast(list[JsonObject], data.get("events", []))
-                ),
-            )
-        )
+    for line in path.read_text(errors="replace").splitlines():
+        try:
+            data = json.loads(line)
+        except ValueError:
+            continue
+        spans.append(from_plain(Span, data))
     return spans

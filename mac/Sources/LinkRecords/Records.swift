@@ -420,8 +420,12 @@ public struct Status: Codable, Sendable, Equatable {
     /// Whether "Keep all work on this Mac" is on. New to build.
     public let keepHere: Bool
 
+    /// Where the service writes its log, with `~` for your home folder. Null from a service older
+    /// than this field.
+    public let log: String?
+
     /// Makes the record from its fields.
-    public init(state: ServiceState, now: Time, upSince: Time, safeMode: SafeModeFacts? = nil, working: [Working], asking: [Asking], today: DayUse, phone: PhoneFacts, heartbeat: HeartbeatFacts, programs: [Program], nextJobs: [NextJob], jobsProblem: MarkedText? = nil, unusedCopies: Int? = nil, resultsWaiting: Int, keepHere: Bool) {
+    public init(state: ServiceState, now: Time, upSince: Time, safeMode: SafeModeFacts? = nil, working: [Working], asking: [Asking], today: DayUse, phone: PhoneFacts, heartbeat: HeartbeatFacts, programs: [Program], nextJobs: [NextJob], jobsProblem: MarkedText? = nil, unusedCopies: Int? = nil, resultsWaiting: Int, keepHere: Bool, log: String? = nil) {
         self.state = state
         self.now = now
         self.upSince = upSince
@@ -437,6 +441,7 @@ public struct Status: Codable, Sendable, Equatable {
         self.unusedCopies = unusedCopies
         self.resultsWaiting = resultsWaiting
         self.keepHere = keepHere
+        self.log = log
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -455,6 +460,7 @@ public struct Status: Codable, Sendable, Equatable {
         case unusedCopies = "unused_copies"
         case resultsWaiting = "results_waiting"
         case keepHere = "keep_here"
+        case log
     }
 }
 
@@ -1476,6 +1482,28 @@ public struct Verdict: Codable, Sendable, Equatable {
     }
 }
 
+/// What a repository's own tests said of a coding session's copy.
+public struct TestsResult: Codable, Sendable, Equatable {
+    /// `pass` when they passed, `fail` when they failed or could not be trusted, `unknown` when
+    /// they did not finish.
+    public let outcome: CheckOutcome
+
+    /// The harness's sentence on the changed lines no test ran, when the tests passed, or on why no
+    /// test ran. Its source is `harness`.
+    public let said: MarkedText?
+
+    /// Makes the record from its fields.
+    public init(outcome: CheckOutcome, said: MarkedText? = nil) {
+        self.outcome = outcome
+        self.said = said
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case outcome
+        case said
+    }
+}
+
 /// The limit a run stopped at.
 public struct LimitHit: Codable, Sendable, Equatable {
     /// Which limit: steps, seconds, tokens or money of the run, or the day's cap in dollars or
@@ -1518,6 +1546,14 @@ public struct RunTotals: Codable, Sendable, Equatable {
     /// Tokens sent, cached or not.
     public let tokensIn: Int
 
+    /// Of those, read from the model's cache of an earlier call. Null from a service that does not
+    /// say.
+    public let tokensCached: Int?
+
+    /// Of the tokens sent, stored in the model's cache for a later call. Null from a service that
+    /// does not say.
+    public let tokensCacheWritten: Int?
+
     /// Tokens received.
     public let tokensOut: Int
 
@@ -1526,6 +1562,10 @@ public struct RunTotals: Codable, Sendable, Equatable {
 
     /// The sum of the priced calls.
     public let costAtLeast: Money
+
+    /// What it would have cost with no cache, less what it cost. Below zero when it stored more
+    /// than it reused. Null with no price, or when the run cost nothing.
+    public let cacheSaved: Money?
 
     /// The models it called, in order of first use.
     public let models: [String]
@@ -1537,13 +1577,16 @@ public struct RunTotals: Codable, Sendable, Equatable {
     public let skills: [SkillName]
 
     /// Makes the record from its fields.
-    public init(steps: Int, toolCalls: Int, tokensIn: Int, tokensOut: Int, cost: Money? = nil, costAtLeast: Money, models: [String], movedUp: Bool, skills: [SkillName]) {
+    public init(steps: Int, toolCalls: Int, tokensIn: Int, tokensCached: Int? = nil, tokensCacheWritten: Int? = nil, tokensOut: Int, cost: Money? = nil, costAtLeast: Money, cacheSaved: Money? = nil, models: [String], movedUp: Bool, skills: [SkillName]) {
         self.steps = steps
         self.toolCalls = toolCalls
         self.tokensIn = tokensIn
+        self.tokensCached = tokensCached
+        self.tokensCacheWritten = tokensCacheWritten
         self.tokensOut = tokensOut
         self.cost = cost
         self.costAtLeast = costAtLeast
+        self.cacheSaved = cacheSaved
         self.models = models
         self.movedUp = movedUp
         self.skills = skills
@@ -1553,9 +1596,12 @@ public struct RunTotals: Codable, Sendable, Equatable {
         case steps
         case toolCalls = "tool_calls"
         case tokensIn = "tokens_in"
+        case tokensCached = "tokens_cached"
+        case tokensCacheWritten = "tokens_cache_written"
         case tokensOut = "tokens_out"
         case cost
         case costAtLeast = "cost_at_least"
+        case cacheSaved = "cache_saved"
         case models
         case movedUp = "moved_up"
         case skills
@@ -1625,8 +1671,12 @@ public struct Run: Codable, Sendable, Equatable {
     /// The check's verdict. Null while it runs. A run with no check has outcome `unknown`.
     public let verdict: Verdict?
 
-    /// True when the reply's own account of what it did does not match the record. New to build as
-    /// a stated fact; today both are shown.
+    /// What the tests the run itself ran said of the copy, as the run left it. Null when it ran
+    /// none, or changed the copy after them.
+    public let tests: TestsResult?
+
+    /// True when the reply says it changed something and the record of the run holds no change.
+    /// False says only that no such claim was found, not that the reply is right.
     public let differs: Bool
 
     /// Whether it was private.
@@ -1670,7 +1720,7 @@ public struct Run: Codable, Sendable, Equatable {
     public let trace: String?
 
     /// Makes the record from its fields.
-    public init(id: RunId, session: SessionId, trigger: RunTrigger, attempt: Int, state: RunState, startedAt: Time, endedAt: Time? = nil, reason: RunReason? = nil, detail: MarkedText? = nil, limit: LimitHit? = nil, check: String? = nil, verdict: Verdict? = nil, differs: Bool, `private`: Bool, mode: PermissionMode, config: ConfigId, codeRevision: String, totals: RunTotals? = nil, changes: Int, canUndo: Bool, secondLook: [SecondLook], seen: Bool, label: String? = nil, job: JobName? = nil, trace: String? = nil) {
+    public init(id: RunId, session: SessionId, trigger: RunTrigger, attempt: Int, state: RunState, startedAt: Time, endedAt: Time? = nil, reason: RunReason? = nil, detail: MarkedText? = nil, limit: LimitHit? = nil, check: String? = nil, verdict: Verdict? = nil, tests: TestsResult? = nil, differs: Bool, `private`: Bool, mode: PermissionMode, config: ConfigId, codeRevision: String, totals: RunTotals? = nil, changes: Int, canUndo: Bool, secondLook: [SecondLook], seen: Bool, label: String? = nil, job: JobName? = nil, trace: String? = nil) {
         self.id = id
         self.session = session
         self.trigger = trigger
@@ -1683,6 +1733,7 @@ public struct Run: Codable, Sendable, Equatable {
         self.limit = limit
         self.check = check
         self.verdict = verdict
+        self.tests = tests
         self.differs = differs
         self.`private` = `private`
         self.mode = mode
@@ -1711,6 +1762,7 @@ public struct Run: Codable, Sendable, Equatable {
         case limit
         case check
         case verdict
+        case tests
         case differs
         case `private`
         case mode
@@ -1947,8 +1999,8 @@ public struct MessageItem: Codable, Sendable, Equatable {
     }
 }
 
-/// An image of a message, as the model is shown it: shrunk only when it was too large, and with
-/// nothing in the file but the picture.
+/// An image of a message or of a tool's result, as the model is shown it: shrunk only when it was
+/// too large, and with nothing in the file but the picture.
 public struct MessageImage: Codable, Sendable, Equatable {
     /// The image's file. `record.blob` reads it.
     public let blob: BlobRef
@@ -2006,6 +2058,10 @@ public struct StepItem: Codable, Sendable, Equatable {
     /// What it touched.
     public let target: MarkedText?
 
+    /// What the call asked for, when `target` does not say it: a command, or the words searched
+    /// for. Its first 200 characters, as the model wrote them. Null when nothing more can be said.
+    public let askedFor: MarkedText?
+
     /// The size of its result: matches found, lines read, bytes written.
     public let size: Int?
 
@@ -2037,7 +2093,7 @@ public struct StepItem: Codable, Sendable, Equatable {
     public let helper: SessionId?
 
     /// Makes the record from its fields.
-    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil) {
+    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, askedFor: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil) {
         self.id = id
         self.run = run
         self.at = at
@@ -2046,6 +2102,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.tool = tool
         self.label = label
         self.target = target
+        self.askedFor = askedFor
         self.size = size
         self.actionClass = actionClass
         self.outward = outward
@@ -2068,6 +2125,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         case tool
         case label
         case target
+        case askedFor = "asked_for"
         case size
         case actionClass = "action_class"
         case outward
@@ -2091,6 +2149,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.tool = try container.decode(String.self, forKey: .tool)
         self.label = try container.decode(String.self, forKey: .label)
         self.target = try container.decodeIfPresent(MarkedText.self, forKey: .target)
+        self.askedFor = try container.decodeIfPresent(MarkedText.self, forKey: .askedFor)
         self.size = try container.decodeIfPresent(Int.self, forKey: .size)
         self.actionClass = try container.decode(ActionClass.self, forKey: .actionClass)
         self.outward = try container.decode(Bool.self, forKey: .outward)
@@ -2115,6 +2174,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         try container.encode(tool, forKey: .tool)
         try container.encode(label, forKey: .label)
         try container.encodeIfPresent(target, forKey: .target)
+        try container.encodeIfPresent(askedFor, forKey: .askedFor)
         try container.encodeIfPresent(size, forKey: .size)
         try container.encode(actionClass, forKey: .actionClass)
         try container.encode(outward, forKey: .outward)
@@ -2145,9 +2205,10 @@ public struct ReplyItem: Codable, Sendable, Equatable {
     /// The text. A reply has the source `model`; a notice has `harness`. It never holds the footer.
     public let text: MarkedText
 
-    /// The harness's lines under a reply, as the terminal and the phone show them: its check, what
-    /// it changed, and how to undo it. Its source is `harness`. A client that draws these from the
-    /// run record leaves it out.
+    /// The harness's lines under a reply, as the terminal and the phone show them: what its check
+    /// found when that tells the owner something, what the run changed, and how to undo it. Null
+    /// when there is nothing to say, as under a plain answer. Its source is `harness`. A client
+    /// that draws these from the run record leaves it out.
     public let footer: MarkedText?
 
     /// True when the reply was held back and not sent on, for example because it is private and its

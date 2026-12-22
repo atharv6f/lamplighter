@@ -23,8 +23,8 @@ private let working = runJSON(
 
 /// The line under the run at work, as the chat's rows hold it.
 @MainActor private func workingLine(_ store: Store) -> WorkingNow? {
-    guard case .stepsAtWork(_, let steps) = shownRows(store).last else { return nil }
-    return steps.working
+    guard case .working(let working) = shownRows(store).last else { return nil }
+    return working
 }
 
 @MainActor @Test func eachWritingSignalReplacesTheSessionsTextAndCall() throws {
@@ -89,6 +89,20 @@ private let working = runJSON(
     #expect(try #require(workingLine(replied)).showsText == false)
 }
 
+@MainActor @Test func theLineOfARunAtWorkReadsAsItsNextStepUntilItWrites() throws {
+    let message = messageJSON("m1", "Tidy the made-up notes")
+    let started = try chatStore(
+        session: sessionJSON(state: "working"), items: [message], runs: [working])
+    #expect(ties(shownRows(started)) == [.apart, .apart])
+    let store = try chatStore(
+        session: sessionJSON(state: "working"),
+        items: [message, stepJSON("t1", step: 1, label: "read_file")], runs: [working])
+    #expect(ties(shownRows(store)) == [.apart, .apart, .nextStep])
+    store.applySignal(written("Made up", step: 2))
+    // The words being written are the answer's, not a step.
+    #expect(ties(shownRows(store)) == [.apart, .apart, .sameAnswer])
+}
+
 @MainActor @Test func aRunThatAsksOrEndedHasNoWorkingLine() throws {
     let message = messageJSON("m1", "Tidy the made-up notes")
     let asking = try chatStore(
@@ -98,20 +112,18 @@ private let working = runJSON(
                 fields: #""state": "asking", "differs": false, "changes": 0, "can_undo": false"#)
         ])
     asking.applySignal(written("Made up"))
-    guard case .stepsAtWork(_, let steps) = shownRows(asking).last else {
-        Issue.record("no steps at work")
-        return
-    }
-    #expect(steps.working == nil)
+    #expect(shownRows(asking).map(\.id) == ["message:m1"])
     let ended = try chatStore(
         session: sessionJSON(), items: [message, replyJSON("a1")],
         runs: [runJSON(fields: endedDone)])
-    #expect(!shownRows(ended).contains { if case .stepsAtWork = $0 { true } else { false } })
+    #expect(shownRows(ended).map(\.id) == ["message:m1", "reply:a1", "run:r1"])
 }
 
 @Test func theThemeIsTheStepsWhenKnownElseTheSessions() {
     #expect(WorkingTheme(label: "searched_files") == .searching)
     #expect(WorkingTheme(label: "wrote_file") == .editing)
+    #expect(WorkingTheme(label: "searched_web") == .searching)
+    #expect(WorkingTheme(label: "researched_web") == .browsing)
     #expect(WorkingTheme(label: "made_up_label") == nil)
 }
 
@@ -138,4 +150,23 @@ private let working = runJSON(
     #expect(WorkingWords.elapsed(seconds: 8) == "8s")
     #expect(WorkingWords.elapsed(seconds: 125) == "2m 05s")
     #expect(WorkingWords.elapsed(seconds: 3_780) == "1h 03m")
+}
+
+@MainActor
+@Test(arguments: [(0, "Working, step 1"), (1, "Working, step 1"), (4, "Working, step 4")])
+func aRunBeforeItsFirstModelCallIsAtStepOne(counted: Int, note: AppWords) throws {
+    let session = SessionId(rawValue: "s1")
+    let atWork = Working(
+        session: session, step: counted, since: Time(text: "2026-12-09T22:15:04Z")!)
+    let store = try chatStore(
+        session: sessionJSON(state: "working"), items: [], runs: [working],
+        status: status(working: [atWork]))
+    let inputs = ChatInputs(
+        session: session, sessionRead: .loaded(InTheStore()), timelineRead: .loaded(InTheStore()),
+        sends: [], leftAlone: [])
+    guard case .shown(let state) = chatPage(inputs, store: store) else {
+        Issue.record("the chat is not shown")
+        return
+    }
+    #expect(state.note == note)
 }

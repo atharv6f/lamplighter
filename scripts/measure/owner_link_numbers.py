@@ -12,6 +12,8 @@ starts the reader as the app does, through the real command, and gives:
 - how long `status.get` takes, the slowest tenth of 100 calls, through
   the reader and through the running service's own socket when it is up;
 - how long one tick of the watcher's marks takes;
+- how long `search.find` takes to its end, for a word in most chats and
+  for one in none, which reads every saved message;
 - that every read answers, every act is refused, and no saved file of
   the copy changes by a byte.
 
@@ -54,8 +56,10 @@ from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.main import config_store, rollout_ledger
 from lamplighter.app.owner import Owner, read_owner
 from lamplighter.app.reader import ReaderFacts, reader_link
+from lamplighter.app.service_log import log_shown
 from lamplighter.core import UPCASTERS
-from lamplighter.ports import Failure, owner_records
+from lamplighter.core.event_types import REPLY_READY
+from lamplighter.ports import USER_MESSAGE, Failure, owner_records
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import FRAME_BYTES, Refusal
 from lamplighter.ports.owner_records import (
@@ -76,6 +80,13 @@ STATUS_MS = 20.0
 MARKS_MS = 50.0
 STATUS_CALLS = 100
 MARK_TICKS = 20
+# Past this a search needs an index: a second copy of every chat's text.
+SEARCH_MS = 300.0
+SEARCH_CALLS = 20
+# Made-up words that cost a search the most. A word in most English chats
+# fills a page of hits; a word in none finds nothing, so the search reads
+# every saved message and reply before it ends.
+SEARCH_WORDS = ("the", "zqxjvkwph")
 # The reads the link offers today, each with params that fit it.
 READS: dict[str, JsonObject] = {
     "status.get": {},
@@ -186,6 +197,41 @@ async def status_times(socket: Path) -> list[float]:
     return times
 
 
+async def search_times(socket: Path, words: str) -> tuple[list[float], int]:
+    """Time `search.find` for `words` through the socket; give the times and hits."""
+    link = await _greeted(socket)
+    times: list[float] = []
+    hits = 0
+    try:
+        for _ in range(SEARCH_CALLS):
+            start = time.perf_counter()
+            found = await link.read("search.find", {"words": words})
+            times.append((time.perf_counter() - start) * 1000)
+            if isinstance(found, Refusal):
+                raise SystemExit(f"search.find was refused: {found}")
+            found_hits = found["hits"]
+            assert isinstance(found_hits, list)
+            hits = len(found_hits)
+    finally:
+        await link.close()
+    return times, hits
+
+
+def searched_texts(store: Path) -> int:
+    """Count the saved messages and replies a search reads, on the copy."""
+    connection = open_read_only(store / "state.db", 5.0)
+    if isinstance(connection, Failure):
+        raise SystemExit(connection.message)
+    try:
+        row = connection.execute(
+            "SELECT count(*) FROM events WHERE type IN (?, ?)",
+            (USER_MESSAGE, REPLY_READY),
+        ).fetchone()
+    finally:
+        connection.close()
+    return int(row[0])
+
+
 async def _answer_to(socket: Path, content_bytes: int) -> bytes:
     # A hello, then a status.get whose line holds `content_bytes` before its
     # line feed. The padding is a param the call does not take, so a line
@@ -286,6 +332,7 @@ async def mark_times(settings: Path, store: Path) -> list[float]:
         code_revision="measure",
         other_version="measure",
         trace_setting=config.traces.phoenix_url,
+        log=log_shown(config.service.instance),
         versions=functools.partial(versions_shown, settings, rollout),
     )
     try:
@@ -346,6 +393,20 @@ async def _on_the_reader(socket: Path, numbers: Numbers) -> None:
     times = await status_times(socket)
     _judge_status("the reader", times, numbers)
     await reader_law(socket, numbers)
+    await _search(socket, "the reader", numbers)
+
+
+async def _search(socket: Path, where: str, numbers: Numbers) -> None:
+    for words in SEARCH_WORDS:
+        times, hits = await search_times(socket, words)
+        tenth = slowest_tenth(times)
+        numbers.say(
+            f"search.find through {where} for {words!r}, {hits} hits:"
+            f" slowest tenth from {tenth:.1f} ms, slowest {max(times):.1f} ms,"
+            f" of {len(times)} calls."
+        )
+        if tenth > SEARCH_MS:
+            numbers.too_slow(f"search.find through {where} is over {SEARCH_MS} ms")
 
 
 def _judge_status(where: str, times: Sequence[float], numbers: Numbers) -> None:
@@ -364,6 +425,7 @@ def measure(source: Path, root: Path) -> Numbers:
     own = own_settings(root)
     copy_store(source, own.store)
     before = saved_files(own.store)
+    numbers.say(f"The copy holds {searched_texts(own.store)} messages and replies.")
     socket = root / "r.sock"
     reader = start_reader(own.settings, socket)
     try:
@@ -390,6 +452,7 @@ def measure(source: Path, root: Path) -> Numbers:
     service = source / SOCKET_FILE
     if asyncio.run(_answers(service)):
         _judge_status("the service", asyncio.run(status_times(service)), numbers)
+        asyncio.run(_search(service, "the service", numbers))
     else:
         numbers.say("The service does not answer: its status was not timed.")
     return numbers

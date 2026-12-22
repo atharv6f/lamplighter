@@ -90,8 +90,6 @@ public struct TextRole: Sendable {
     public static let askedHow = TextRole(.body, Palette.ink3)
     /// The rule that asked, in a question card's foot.
     public static let askRule = TextRole(.small, Palette.ink3)
-    /// A step's words in the chat's list of steps.
-    public static let step = TextRole(.body, Palette.ink)
     /// A step's number or size, quieter.
     public static let stepAside = TextRole(.body, Palette.ink3, oneLine: true)
     /// A link inside a page.

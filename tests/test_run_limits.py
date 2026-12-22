@@ -15,7 +15,6 @@ from lamplighter.ports import (
     ToolResultPart,
     Usage,
 )
-from tests.footer_kit import not_run_footed
 from tests.loop_kit import NOTE_SPEC, Loop, in_memory, in_order, note_tools
 from tests.model_by_request import ModelByRequest, assistant_turns
 from tests.run_history import SESSION, SPEC, inbound
@@ -367,16 +366,15 @@ def test_a_run_open_under_other_settings_ends_after_its_started_call_is_answered
         assert results[0].cause == events[-6].event_id
         assert results[0].payload["text"] == harness_texts.interrupted("note")
         assert events[-2].payload == {
-            "text": not_run_footed(
-                harness_texts.CONFIG_CHANGED_NOTICE,
-                "the settings in use changed while it ran",
-            ),
+            "text": harness_texts.CONFIG_CHANGED_NOTICE,
             "kind": "notice",
             "run_reason": "failed",
             "run_detail": "config_changed",
             "held": False,
             "repair": False,
             "own_text": None,
+            "footer": None,
+            "differs": False,
         }
         assert len(tools.started) == 1
 

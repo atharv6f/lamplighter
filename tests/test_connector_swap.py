@@ -27,7 +27,7 @@ HELD_BACK = (
 
 def joined(connectors: ProcessConnectors, config: Config) -> Tooling:
     plain = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
-    return connectors.joined(config, plain)
+    return connectors.joined(config, InMemoryBlobStore(10), plain)
 
 
 async def closed(tooling: Tooling) -> None:

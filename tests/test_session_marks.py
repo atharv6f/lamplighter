@@ -1,0 +1,123 @@
+"""The marks a job or a skill takes from its session, which no model is asked for."""
+
+import asyncio
+import dataclasses
+from pathlib import Path
+
+import pytest
+
+from lamplighter.adapters import JobProposals
+from lamplighter.adapters.in_memory import InMemoryJobLedger
+from lamplighter.adapters.job_proposal import PROPOSE_JOB
+from lamplighter.app.joined_tools import JoinedTools
+from lamplighter.app.skill_proposal import PROPOSE_SKILL
+from lamplighter.core import NamedModel, TurnEnd, Waiting, run_turn
+from lamplighter.core.arguments_check import problems
+from lamplighter.ports import (
+    Event,
+    Failure,
+    JobLimits,
+    JsonObject,
+    ToolCallPart,
+    ToolProvider,
+    read_jobs_file,
+    utc_text,
+)
+from tests.ladder_kit import LOCAL_PROFILE
+from tests.loop_kit import in_memory, in_order
+from tests.model_by_request import ModelByRequest
+from tests.question_kit import DONE, asks, of_type, results, typed
+from tests.run_history import PRICES, SESSION, SPEC, inbound
+from tests.stub_tools import StubTools
+from tests.test_skill_proposal import kit_of
+from tests.waiting_clock import JumpingClock
+
+LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
+JOB: JsonObject = {
+    "id": "evening-walk",
+    "times": ["18:00"],
+    "brief": "Remind me to walk.",
+}
+SKILL: JsonObject = {
+    "name": "whole-log",
+    "description": "Read a made-up log whole before writing about it.",
+    "body": "When a made-up log is named, read all of it first.\n",
+}
+# A private session is read only by a model on this Mac.
+ON_THIS_MAC = dataclasses.replace(
+    SPEC, models=(NamedModel(SPEC.models[0].name, LOCAL_PROFILE, PRICES),)
+)
+EVERY_SESSION = [(False, False), (False, True), (True, False), (True, True)]
+
+
+def job_tool(store: Path) -> JobProposals:
+    ledger = InMemoryJobLedger()
+    return JobProposals(store, lambda: "UTC", lambda: True, LIMITS, ledger)
+
+
+def run_to_a_yes(
+    tool: ToolProvider, call: ToolCallPart, private: bool, outside: bool
+) -> tuple[Event, ...]:
+    """Propose in a session of these marks, say yes, and give the events."""
+    clock = JumpingClock()
+    played = in_order(asks(call), DONE, DONE)
+    tools = JoinedTools(StubTools(clock), tool)
+    loop = in_memory(ModelByRequest(played), clock, tools)
+    spec = dataclasses.replace(ON_THIS_MAC, private=private)
+    first = dataclasses.replace(inbound("m1", "Set that up."), outside=outside)
+
+    async def body() -> tuple[Event, ...]:
+        accepted = await loop.inbox.accept(first)
+        assert not isinstance(accepted, Failure), accepted
+        assert isinstance(await run_turn(SESSION, spec, loop.deps), Waiting)
+        yes = typed("m2", "yes", utc_text(clock.now()))
+        accepted = await loop.inbox.accept(yes)
+        assert not isinstance(accepted, Failure), accepted
+        assert isinstance(await run_turn(SESSION, spec, loop.deps), TurnEnd)
+        return await loop.events(SESSION)
+
+    return asyncio.run(body())
+
+
+def check_question(events: tuple[Event, ...], private: bool, outside: bool) -> None:
+    (asked,) = of_type(events, "approval_asked")
+    rule = "tainted_standing" if outside else "standing_change"
+    assert asked.payload["rule_id"] == rule
+    # You are shown the marks, though the model never gave them.
+    summary = str(asked.payload["summary"])
+    assert f"private: {str(private).lower()}" in summary
+    assert f"outside: {str(outside).lower()}" in summary
+
+
+@pytest.mark.parametrize(("private", "outside"), EVERY_SESSION)
+def test_a_job_takes_its_session_s_marks(
+    tmp_path: Path, private: bool, outside: bool
+) -> None:
+    call = ToolCallPart(id="j1", name=PROPOSE_JOB, arguments=JOB)
+    events = run_to_a_yes(job_tool(tmp_path), call, private, outside)
+    check_question(events, private, outside)
+    found = read_jobs_file((tmp_path / "jobs.toml").read_bytes(), LIMITS)
+    assert not isinstance(found, Failure), found
+    (job,) = found.jobs
+    assert (job.private, job.outside) == (private, outside)
+    assert not results(events)[-1]["is_error"]
+
+
+@pytest.mark.parametrize("outside", [False, True])
+def test_a_skill_takes_its_session_s_outside_mark(
+    tmp_path: Path, outside: bool
+) -> None:
+    kit = kit_of(tmp_path)
+    call = ToolCallPart(id="k1", name=PROPOSE_SKILL, arguments=SKILL)
+    events = run_to_a_yes(kit.tool, call, False, outside)
+    check_question(events, False, outside)
+    (row,) = kit.candidates()
+    assert row.body.from_outside is outside
+
+
+def test_a_model_may_give_neither_mark(tmp_path: Path) -> None:
+    for tool, given in ((job_tool(tmp_path), JOB), (kit_of(tmp_path).tool, SKILL)):
+        (entry,) = tool.list_tools()
+        assert problems(entry.spec.arguments_schema, given) == ()
+        for mark in ("private", "outside"):
+            assert problems(entry.spec.arguments_schema, {**given, mark: False})

@@ -31,6 +31,11 @@ def log_folder(instance: Instance) -> Path:
     return LOG_FOLDER if instance == "main" else LOG_FOLDER / instance
 
 
+def log_shown(instance: Instance) -> str:
+    """Give where an instance's log is, as you would type it: `~/` then the path."""
+    return f"~/{log_folder(instance) / LOG_FILE}"
+
+
 def log_to_file(folder: Path, redaction: Redaction) -> str | None:
     """Send every log line to the service's file in `folder`, or say why it cannot.
 

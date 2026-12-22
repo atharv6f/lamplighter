@@ -9,11 +9,13 @@ import SwiftUI
 import Words
 
 /// The box the owner types a message in.
-public struct Composer<Controls: View, Send: View>: View {
+public struct Composer<Added: View, Note: View, Controls: View, Send: View>: View {
     let name: AppWords
     let prompt: AppWords
     @Binding var text: String
     let onReturn: () -> Void
+    let added: Added
+    let note: Note
     let controls: Controls
     let send: Send
     @Environment(\.ground) private var ground
@@ -21,15 +23,20 @@ public struct Composer<Controls: View, Send: View>: View {
     /// The box: `name` is what VoiceOver calls the field, `prompt` the words
     /// shown in it while it is empty, `text` the draft, and `onReturn` what
     /// Return in the field does, which is what the round button does.
+    /// `added` sits over the field: what goes with the message, such as its
+    /// images. `note` sits under it: what the owner must know before sending.
     public init(
         _ name: AppWords, prompt: AppWords, text: Binding<String>,
-        onReturn: @escaping () -> Void,
-        @ViewBuilder controls: () -> Controls, @ViewBuilder send: () -> Send
+        onReturn: @escaping () -> Void, @ViewBuilder added: () -> Added,
+        @ViewBuilder note: () -> Note, @ViewBuilder controls: () -> Controls,
+        @ViewBuilder send: () -> Send
     ) {
         self.name = name
         self.prompt = prompt
         self._text = text
         self.onReturn = onReturn
+        self.added = added()
+        self.note = note()
         self.controls = controls()
         self.send = send()
     }
@@ -37,7 +44,9 @@ public struct Composer<Controls: View, Send: View>: View {
     /// The field, then the row of controls with the round button at its end.
     public var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
+            added
             field
+            note
             HStack(spacing: Space.inCard) {
                 FlowRow(spacing: Space.inCard) { controls }
                 Spacer(minLength: 0)
@@ -70,6 +79,8 @@ public struct Composer<Controls: View, Send: View>: View {
             if text.isEmpty {
                 Text(verbatim: prompt.text)
                     .textStyle(ComposerField.style)
+                    // Where the first word typed will stand.
+                    .level(ComposerField.style, with: ComposerField.style)
                     .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
                     .lineLimit(1)
                     .accessibilityHidden(true)
@@ -77,6 +88,19 @@ public struct Composer<Controls: View, Send: View>: View {
         }
         .padding(.vertical, Space.inControl)
         .padding(.horizontal, Space.inControl)
+    }
+}
+
+extension Composer where Added == EmptyView, Note == EmptyView {
+    /// A box with nothing but its field and its controls.
+    public init(
+        _ name: AppWords, prompt: AppWords, text: Binding<String>,
+        onReturn: @escaping () -> Void, @ViewBuilder controls: () -> Controls,
+        @ViewBuilder send: () -> Send
+    ) {
+        self.init(
+            name, prompt: prompt, text: text, onReturn: onReturn, added: { EmptyView() },
+            note: { EmptyView() }, controls: controls, send: send)
     }
 }
 

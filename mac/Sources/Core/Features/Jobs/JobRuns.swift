@@ -94,9 +94,12 @@ private func jobRunPassed(_ verdict: Verdict?, repairs: AppWords) -> JobsOutcome
     guard let verdict, verdict.outcome == .pass else {
         return JobsOutcome(.unknown, "Could not be checked")
     }
-    return verdict.strength == .verifies
-        ? JobsOutcome(.pass, "Verified" + repairs)
-        : JobsOutcome(.light, "Done, not verified" + repairs)
+    if verdict.strength == .verifies { return JobsOutcome(.pass, "Verified" + repairs) }
+    // The check a job gets when it has none of its own says nothing of the
+    // work, so its pass is not called one.
+    return verdict.check == builtInCheck
+        ? JobsOutcome(.light, "Done" + repairs)
+        : JobsOutcome(.light, ResultWords.checkPassed + repairs)
 }
 
 /// ", after 1 repair" when a run took more than one try. A failed check

@@ -2,7 +2,11 @@
 
 from typing import Any
 
-from lamplighter.adapters.request_images import LoadedImages, words_and_images
+from lamplighter.adapters.request_images import (
+    LoadedImages,
+    result_words,
+    words_and_images,
+)
 from lamplighter.adapters.responses.provider import Provider
 from lamplighter.adapters.wire_calls import arguments_text, to_bytes
 from lamplighter.adapters.wire_json import as_object, list_or_empty, text_in
@@ -123,7 +127,7 @@ def _user_items(message: Message, images: LoadedImages) -> list[JsonValue]:
         {
             "type": "function_call_output",
             "call_id": part.call_id,
-            "output": part.text,
+            "output": result_words(part),
         }
         for part in message.parts
         if isinstance(part, ToolResultPart)

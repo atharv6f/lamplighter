@@ -15,19 +15,19 @@ from dataclasses import dataclass
 from lamplighter.core import harness_texts
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.child_spec import child_spec
-from lamplighter.core.event_types import TOOL_RESULT
+from lamplighter.core.event_types import TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.hold_step import Holding
 from lamplighter.core.next_move import CarryChild
 from lamplighter.core.not_taken import late_notice
 from lamplighter.core.observers import ToolCallEnded, notify
-from lamplighter.core.reply_footer import without_footer
+from lamplighter.core.reply_footer import above_footer
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_events import in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView, view_of
 from lamplighter.core.sub_run_brief import SubRunBrief, brief_of
-from lamplighter.core.sub_run_kinds import KINDS, sub_run_entries
+from lamplighter.core.sub_run_kinds import KINDS, RESEARCH, sub_run_entries
 from lamplighter.core.sub_run_start import PARENT_SENDER, brief_row
 from lamplighter.core.tool_step import harness_result, tool_payload
 from lamplighter.core.tools_gone import ToolsGone
@@ -303,6 +303,9 @@ async def _save_report(
     report = await _with_cause(session_id, call, report, deps)
     if isinstance(report, Failure):
         return report
+    if brief.kind == RESEARCH and not report.is_error and not _read_a_page(events):
+        text = f"{harness_texts.RESEARCH_READ_NO_PAGE}\n\n{report.text}"
+        report = dataclasses.replace(report, text=text)
     routed = (brief.child, events[-1].seq)
     used = await _use_up_rows(brief.child, session_id, routed, events, deps)
     if used is not None:
@@ -405,10 +408,25 @@ def report_of(events: Sequence[Event]) -> _Report | None:
         "tainted": view.tainted,
     }
     return _Report(
-        text=_without_notes(without_footer(view.ending.text), view.said_before),
+        text=_without_notes(
+            above_footer(view.ending.text, view.ending.footer), view.said_before
+        ),
         is_error=view.ending.run_reason != "done",
         plain=plain,
         ms=view.used_ms,
+    )
+
+
+def _read_a_page(events: Sequence[Event]) -> bool:
+    fetches = {
+        event.event_id
+        for event in events
+        if event.type == TOOL_INTENT and event.payload.get("name") == "web_fetch"
+    }
+    return any(
+        event.cause in fetches and event.payload.get("is_error") is False
+        for event in events
+        if event.type == TOOL_RESULT
     )
 
 

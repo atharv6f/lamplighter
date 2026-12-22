@@ -24,6 +24,7 @@ from opentelemetry.proto.trace.v1.trace_pb2 import (
     Span as WireSpan,
 )
 
+from lamplighter.adapters.phoenix.shown import shown_attributes
 from lamplighter.ports import JsonValue, Span
 
 _SERVICE = "lamplighter"
@@ -67,7 +68,10 @@ def _wire(span: Span) -> WireSpan:
         ),
         start_time_unix_nano=span.start_ms * _NS_PER_MS,
         end_time_unix_nano=(span.start_ms + span.duration_ms) * _NS_PER_MS,
-        attributes=[_attribute(key, value) for key, value in span.attributes.items()],
+        attributes=[
+            _attribute(key, value)
+            for key, value in {**span.attributes, **shown_attributes(span)}.items()
+        ],
         events=[
             WireSpan.Event(
                 time_unix_nano=event.time_ms * _NS_PER_MS,
@@ -79,9 +83,11 @@ def _wire(span: Span) -> WireSpan:
             for event in span.events
         ],
     )
-    # With no error the status is left as it is made: unset. OK is never sent.
+    # With neither, the status is left as it is made: unset.
     if span.error is not None:
         made.status.CopyFrom(Status(code=Status.StatusCode.STATUS_CODE_ERROR))
+    elif span.went_well:
+        made.status.CopyFrom(Status(code=Status.StatusCode.STATUS_CODE_OK))
     return made
 
 

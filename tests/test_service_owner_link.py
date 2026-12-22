@@ -13,7 +13,11 @@ from unittest.mock import patch
 import pytest
 
 from lamplighter.adapters import CountingIds
-from lamplighter.adapters.in_memory import InMemoryLedger, InMemoryTraceSink
+from lamplighter.adapters.in_memory import (
+    InMemoryLedger,
+    InMemoryTraceSink,
+    InMemoryTraceViewer,
+)
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.adapters.sqlite import SqliteActStore, open_database
@@ -34,6 +38,7 @@ from lamplighter.app.link.reply_place import ReplyPlaceParts
 from lamplighter.app.link.search import SearchParts
 from lamplighter.app.link.settings import settings_mark
 from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.link.wire_developer import DeveloperParts
 from lamplighter.app.link.wire_improvement import ImprovementParts, LoopBuilt, OwnFolder
 from lamplighter.app.link.wire_privacy import wire_privacy
 from lamplighter.app.link.wiring import WIRES
@@ -46,6 +51,7 @@ from lamplighter.app.service import (
     RunningService,
     run_service,
 )
+from lamplighter.app.service_log import log_shown
 from lamplighter.app.ticker import TICK_S
 from lamplighter.app.worker_lanes import WorkerLanes
 from lamplighter.core import MAC_CHANNEL, DayCaps
@@ -453,6 +459,22 @@ def test_a_mark_moved_by_no_call_is_heard_within_a_tick(
     assert code == 0
     assert shown == "first"
     assert heard == CollectionSignal(name="jobs", rev="second")
+
+
+def test_the_status_names_where_the_service_writes_its_log(short_tmp: Path) -> None:
+    made = served(short_tmp, paired=False)
+
+    async def scene() -> StatusGetReturns:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        client, _ = await _hello(made)
+        status = await _status(client)
+        await client.close()
+        stop_politely()
+        assert await ended(running) == 0
+        return status
+
+    status = asyncio.run(scene())
+    assert status.status.log == log_shown(made.config.service.instance)
 
 
 def test_in_safe_mode_the_status_says_so(short_tmp: Path) -> None:
@@ -913,6 +935,39 @@ def test_the_folders_and_search_wires_read_the_service_s_database(
         assert asyncio.run(scene()) == ((), (), (), 0)
     [context] = contexts
     assert context.own.get(FolderParts).ids is parts.ids
+
+
+def test_a_trace_is_looked_for_in_the_viewer_the_service_was_given(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    contexts: list[LinkContext] = []
+    viewer = InMemoryTraceViewer()
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", WIRES)
+
+    def viewer_at(address: str) -> InMemoryTraceViewer:
+        del address
+        return viewer
+
+    parts = dataclasses.replace(made.parts, wiring=wiring, trace_viewer=viewer_at)
+
+    def linked(context: LinkContext, *rest: Any) -> LinkService:
+        contexts.append(context)
+        return LinkService(context, *rest)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        client, _ = await _hello(made)
+        await client.close()
+        stop_politely()
+        return await ended(running)
+
+    with patch.object(service, "LinkService", linked):
+        assert asyncio.run(scene()) == 0
+    [context] = contexts
+    traces = context.own.get(DeveloperParts).traces
+    assert traces is not None and traces.parts.viewer is not None
+    assert traces.parts.viewer("http://127.0.0.1:6006") is viewer
 
 
 def test_the_move_s_wire_reads_the_paired_phone_at_each_move(

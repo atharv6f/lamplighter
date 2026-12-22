@@ -14,8 +14,8 @@ from lamplighter.core.link.project_session import (
     waiting_session,
 )
 from lamplighter.core.link.session_fold import Folded, SessionFold
-from lamplighter.core.reply_footer import split_footer
-from lamplighter.core.user_message import images_of
+from lamplighter.core.reply_footer import above_footer
+from lamplighter.core.session_images import images_of
 from lamplighter.ports import (
     Event,
     ImagePart,
@@ -58,7 +58,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         kept=False,
         taken_back=False,
         skill=skill,
-        images=_images(images),
+        images=image_records(images),
     )
     changes: list[records.Change] = [
         records.ItemChange(session=session.id, item=message)
@@ -80,7 +80,12 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
     """
     session, run = fold.session, fold.run
     text, kind, held = (event.payload.get(key) for key in ("text", "kind", "held"))
+    footer, differs = event.payload.get("footer"), event.payload.get("differs")
     if session is None or not isinstance(text, str) or not isinstance(held, bool):
+        return None
+    if footer is not None and not isinstance(footer, str):
+        return None
+    if not isinstance(differs, bool):
         return None
     if kind not in records.REPLY_KIND_VALUES:
         return None
@@ -88,7 +93,7 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
     unsent = held or session.parent is not None or rehearsal
     # The footer is the harness's lines, built from the saved verdict and
     # changes, so it never passes as the model's words.
-    words, footer = split_footer(text)
+    words = above_footer(text, footer)
     reply = records.ReplyItem(
         id=event.event_id,
         run=event.run_id,
@@ -100,13 +105,18 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
         out_id=None if unsent else out_id_for(session.id, event.seq),
         maybe_repeat=False,
     )
-    change = records.ItemChange(session=session.id, item=reply)
-    return Folded(fold, (change,), True)
+    changes: list[records.Change] = [records.ItemChange(session=session.id, item=reply)]
+    if differs and run is not None:
+        run = replace(run, differs=True)
+        fold = replace(fold, run=run)
+        changes.append(records.RunChange(run=run))
+    return Folded(fold, tuple(changes), True)
 
 
-def _images(
+def image_records(
     images: Sequence[ImagePart],
 ) -> tuple[records.MessageImage, ...] | None:
+    """Give the records of a message's or a result's images, or None for none."""
     shown = tuple(message_image(image) for image in images)
     return shown or None
 
@@ -149,6 +159,6 @@ def waiting_message(
         kept=False,
         taken_back=False,
         skill=row.skill,
-        images=_images(row.images),
+        images=image_records(row.images),
     )
     return records.WaitingMessage(session=session, message=message)

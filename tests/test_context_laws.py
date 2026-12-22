@@ -35,8 +35,8 @@ from lamplighter.core.reductions import reductions_in_force
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import as_sent_back, is_whole
 from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.session_images import images_of
 from lamplighter.core.transcript import rebuild_messages
-from lamplighter.core.user_message import images_of
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -112,7 +112,8 @@ def part_texts(part: Part) -> list[str]:
             # Two bytes stand for each of its tokens.
             return ["xx" * image_squares(part.width, part.height)]
         case ToolResultPart():
-            return [part.text, part.call_id]
+            images = [text for shown in part.images for text in part_texts(shown)]
+            return [part.text, part.call_id, *images]
         case ToolCallPart():
             arguments = part.raw_arguments or "" if part.arguments is None else ""
             if part.arguments is not None:
@@ -149,7 +150,21 @@ async def fetch(arguments: JsonObject) -> ToolResult:
     kind, size, seed = arguments["kind"], arguments["size"], arguments["seed"]
     assert isinstance(kind, str) and isinstance(size, int) and isinstance(seed, int)
     text = made_up_text(random.Random(seed), kind, size)
-    return ToolResult(text=text, is_error=False, effect="none")
+    images = made_up_images(random.Random(seed))
+    return ToolResult(text=text, is_error=False, effect="none", images=images)
+
+
+def made_up_images(rng: random.Random) -> tuple[ImagePart, ...]:
+    """Give no images to most messages and results, and one to three to the others."""
+    if rng.random() < 0.6:
+        return ()
+    found: list[ImagePart] = []
+    for _ in range(rng.randint(1, 3)):
+        sha256 = hashlib.sha256(rng.randbytes(8)).hexdigest()
+        handle = BlobHandle(sha256, rng.randint(1_000, 10**6), "image/png")
+        width, height = (28 * rng.randint(1, 45) for _ in range(2))
+        found.append(ImagePart(handle, width, height))
+    return tuple(found)
 
 
 def asked_words(request: ModelRequest) -> int:
@@ -306,18 +321,6 @@ class Session:
         tools = ScriptedTools([ScriptedTool(FETCH, fetch, output_cap=40_000)])
         self.loop = dataclasses.replace(loop, tools=tools)
 
-    def made_up_images(self) -> tuple[ImagePart, ...]:
-        """Give no images to most messages, and one to three to the others."""
-        if self.rng.random() < 0.6:
-            return ()
-        found: list[ImagePart] = []
-        for _ in range(self.rng.randint(1, 3)):
-            sha256 = hashlib.sha256(self.rng.randbytes(8)).hexdigest()
-            handle = BlobHandle(sha256, self.rng.randint(1_000, 10**6), "image/png")
-            width, height = (28 * self.rng.randint(1, 45) for _ in range(2))
-            found.append(ImagePart(handle, width, height))
-        return tuple(found)
-
     async def play(self, runs: int) -> None:
         spec = self.machine.spec()
         for number in range(runs):
@@ -330,7 +333,7 @@ class Session:
             else:
                 text = made_up_text(self.rng, "prose", self.rng.randint(10, 400))
             self.writer.steps = self.rng.randint(1, 10)
-            images = () if after_too_large else self.made_up_images()
+            images = () if after_too_large else made_up_images(self.rng)
             made = dataclasses.replace(inbound(f"m{number}", text), images=images)
             accepted = await self.loop.inbox.accept(made)
             assert not isinstance(accepted, Failure), accepted
@@ -436,26 +439,53 @@ def check_images(
     session: Session, events: Sequence[Event], request: ModelRequest
 ) -> None:
     # 12. Every image comes after its own label and before a text, under the
-    # one number it has in the whole session. Those saved since the newest
-    # cut are all there.
+    # one number it has in the whole session. Those of your messages since
+    # the newest cut are all there, and so is a line on each of a tool's.
+    results = all_result_images(request)
     named: dict[str, ImagePart] = {}
     cut = reductions_in_force(events).cut
     since: list[ImagePart] = []
     for event in events:
-        for image in images_of(event.payload) if event.type == USER_MESSAGE else ():
+        if event.type not in (USER_MESSAGE, "tool_result"):
+            continue
+        for image in images_of(event.payload):
             label = harness_texts.image_label(len(named) + 1, image.width, image.height)
             named[label] = image
-            since += [image] if event.seq >= cut else []
+            if event.seq >= cut and event.type == USER_MESSAGE:
+                since.append(image)
+            elif event.seq >= cut:
+                assert f"[Image {len(named)}, " in results, session.seed
     shown: list[ImagePart] = []
     for message in request.messages:
-        for place, part in enumerate(message.parts):
-            if isinstance(part, ImagePart):
-                label, after = message.parts[place - 1], message.parts[place + 1]
-                assert isinstance(label, TextPart), session.seed
-                assert named[label.text] == part, session.seed
-                assert isinstance(after, TextPart), session.seed
-                shown.append(part)
+        shown += in_order_with_labels(message.parts, named)
+        for part in message.parts:
+            if isinstance(part, ToolResultPart):
+                in_order_with_labels(part.images, named)
     assert shown[len(shown) - len(since) :] == since, session.seed
+
+
+def in_order_with_labels(
+    parts: Sequence[Part], named: dict[str, ImagePart]
+) -> list[ImagePart]:
+    shown: list[ImagePart] = []
+    for place, part in enumerate(parts):
+        if isinstance(part, ImagePart):
+            label, after = parts[place - 1], parts[place + 1]
+            assert isinstance(label, TextPart) and named[label.text] == part
+            assert isinstance(after, TextPart)
+            shown.append(part)
+    return shown
+
+
+def all_result_images(request: ModelRequest) -> str:
+    return "\n".join(
+        shown.text
+        for message in request.messages
+        for part in message.parts
+        if isinstance(part, ToolResultPart)
+        for shown in part.images
+        if isinstance(shown, TextPart)
+    )
 
 
 def thought_seq(events: Sequence[Event], part: ReasoningPart) -> int:

@@ -24,7 +24,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from lamplighter.adapters.in_memory import InMemoryTraceCursor
+from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryTraceCursor
 from lamplighter.adapters.phoenix import PhoenixSink
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.app.main import main
@@ -50,7 +50,14 @@ pytestmark = pytest.mark.phoenix
 
 ROOT = Path(__file__).parents[1]
 # Phoenix's own word for each kind of span.
-PHOENIX_KIND = {"run": "AGENT", "step": "CHAIN", "model": "LLM", "tool": "TOOL"}
+PHOENIX_KIND = {
+    "run": "AGENT",
+    "step": "CHAIN",
+    "model": "LLM",
+    "tool": "TOOL",
+    "check": "EVALUATOR",
+    "screen": "GUARDRAIL",
+}
 KILLS = 10
 
 
@@ -69,7 +76,9 @@ def drained(
     async def passes() -> list[object]:
         async with httpx.AsyncClient(trust_env=False, event_hooks=hooks) as http:
             sink = PhoenixSink(url, "lamplighter", http, SystemClock())
-            projector = TraceProjector(ListedLog(events), sink, cursor)
+            projector = TraceProjector(
+                ListedLog(events), InMemoryBlobStore(1_000_000), sink, cursor
+            )
             done: list[object] = []
             while True:
                 done.append(await projector.run_pass())
@@ -122,6 +131,27 @@ def test_a_kill_log_reads_back_from_phoenix_as_it_was_sent(tmp_path: Path) -> No
             attributes["gen_ai.conversation.id"] == attributes["session.id"] == session
         )
         assert (row["status_code"] == "ERROR") == (sent.error is not None)
+        assert (row["status_code"] == "OK") == sent.went_well
+
+
+def test_phoenix_holds_the_words_of_each_span_where_it_shows_them(
+    tmp_path: Path,
+) -> None:
+    log = MadeUpLog()
+    run = log.run("sess-a", "run-1")
+    run.start(text="What is on my list?")
+    run.answered("Two made-up books.")
+    run.ready("Two made-up books.")
+    run.end()
+    with running_phoenix(tmp_path / "phoenix") as phoenix:
+        drained(phoenix.url, log.events, InMemoryTraceCursor())
+        rows = phoenix.spans("lamplighter")
+
+    [chat] = [row["attributes"] for row in rows if row["name"] == "chat message"]
+    assert chat["input.value"] == "What is on my list?"
+    assert chat["output.value"] == "Two made-up books."
+    [model] = [row["attributes"] for row in rows if row["span_kind"] == "LLM"]
+    assert model["output.value"] == "Two made-up books."
 
 
 def one_run(run_id: str) -> list[Event]:
@@ -133,7 +163,7 @@ def one_run(run_id: str) -> list[Event]:
     return log.events
 
 
-def test_a_session_used_again_after_a_delete_gives_a_second_trace(
+def test_a_session_used_again_after_a_delete_shows_its_new_trace_only(
     tmp_path: Path,
 ) -> None:
     # After the delete the new run's events have the same ids as the old
@@ -153,9 +183,8 @@ def test_a_session_used_again_after_a_delete_gives_a_second_trace(
         assert main(["--config", path, "traces", "export"]) == 0
         rows = phoenix.spans("lamplighter")
 
-    assert len(rows) == 6
-    assert len({row["context"]["trace_id"] for row in rows}) == 2
-    assert {row["attributes"]["lamp.run_id"] for row in rows} == {"run-1", "run-2"}
+    assert len(rows) == 3
+    assert {row["attributes"]["lamp.run_id"] for row in rows} == {"run-2"}
 
 
 def test_an_export_after_a_reset_keeps_the_same_count(
@@ -317,6 +346,25 @@ def test_phoenix_has_no_assistant_and_no_shell_to_run(tmp_path: Path) -> None:
     for setting in ("Agent assistant", "Server-side bash"):
         [line] = [line for line in banner if line.strip().startswith(setting)]
         assert line.rstrip().endswith("Disabled"), line
+
+
+def test_phoenix_answers_no_other_name_and_its_page_loads_nothing_from_outside(
+    tmp_path: Path,
+) -> None:
+    with running_phoenix(tmp_path / "phoenix") as phoenix:
+        page = httpx.get(phoenix.url, trust_env=False)
+        question = {"query": "{ projects { edges { node { name } } } }"}
+        asked = httpx.post(
+            f"{phoenix.url}/graphql",
+            json=question,
+            headers={"Host": f"site.example:{phoenix.port}"},
+            trust_env=False,
+        )
+
+    assert page.status_code == 200
+    assert "default-src 'self'" in page.headers["Content-Security-Policy"]
+    assert asked.status_code == 403
+    assert "projects" not in asked.text
 
 
 def test_a_hostile_environment_changes_nothing_phoenix_does(tmp_path: Path) -> None:

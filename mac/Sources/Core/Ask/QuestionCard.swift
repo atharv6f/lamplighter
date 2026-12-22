@@ -28,11 +28,19 @@ public enum CardField: Sendable, Hashable, CaseIterable {
     /// Whether a cut text the part shows could not be read whole, so the
     /// question cannot be answered yes in the app.
     var cannotReadWhole: Bool { get }
+    /// The names of the call's arguments that the part shows in words of its
+    /// own, so the card does not list them a second time.
+    var argumentsItShows: Set<String> { get }
     /// The stream brought the question with a new mark of what was shown.
     /// The part draws the new record from its start: a text it read whole for
     /// the old one no longer counts, and `cannotReadWhole` is false again, so
     /// a failed read never refuses the yes on the record that replaced it.
     func recordChanged(to question: Question)
+}
+
+extension CardPart {
+    /// Most parts show what the call's arguments do not say.
+    public var argumentsItShows: Set<String> { [] }
 }
 
 /// The state of one question's card.
@@ -111,6 +119,31 @@ public enum CardField: Sendable, Hashable, CaseIterable {
     public var isOpen: Bool {
         client.store.openQuestions[question.id] != nil && question.answerWaiting == nil
             && question.ending == nil
+    }
+
+    /// For an edit of a file, the lines it takes out and puts in, all of them.
+    /// Empty for any other call, and while a text of it is cut: the texts then
+    /// stand among the arguments, each with the way to the rest of it.
+    public var edit: [DiffLine] {
+        guard !arguments.contains(where: \.value.cut) else { return [] }
+        return editedLines(label: question.label, arguments: arguments)
+    }
+
+    /// The arguments drawn by name: all but those a part shows, the two texts
+    /// `edit` draws, and an edit's "replace all" when it is off, as it is
+    /// unless the call says so.
+    public var named: [(index: Int, argument: Argument)] {
+        let isEdit = !edit.isEmpty
+        let drawn = shownByParts.union(isEdit ? ["old_text", "new_text"] : [])
+        return arguments.enumerated().filter { _, argument in
+            let isOff = argument.name == "replace_all" && argument.value.text == "false"
+            return !drawn.contains(argument.name) && !(isEdit && isOff)
+        }
+        .map { (index: $0.offset, argument: $0.element) }
+    }
+
+    private var shownByParts: Set<String> {
+        parts.values.reduce(into: []) { $0.formUnion($1.argumentsItShows) }
     }
 
     /// The stream brought the question again. A question whose mark of what
@@ -239,7 +272,8 @@ public enum CardField: Sendable, Hashable, CaseIterable {
         if cannotReadWhole || parts.values.contains(where: \.cannotReadWhole) {
             return .cannotReadWhole
         }
-        if arguments.contains(where: \.value.cut) { return .notWhole }
+        // A part answers below for the texts it shows.
+        if named.contains(where: \.argument.value.cut) { return .notWhole }
         if !fieldsNotShown.isEmpty { return .fieldNotShown }
         if parts.values.contains(where: { !$0.isWhole }) { return .notWhole }
         switch question.level {
