@@ -87,7 +87,7 @@ private struct SiteRowView: View {
                     .disabled(context.steps == nil || acts.signIns[row.host]?.stage == .waiting)
                 }
             }
-            MemoryAfter(control: acts.signOuts[row.host])
+            MemoryAfter(control: acts.signOuts[row.host], zone: context.zone)
             if let step = acts.signIns[row.host] {
                 SignInStageView(step: step)
             }

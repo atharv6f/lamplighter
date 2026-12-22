@@ -38,6 +38,21 @@ import Testing
     #expect(store.sessions[second.id] == second)
 }
 
+@MainActor @Test func aWaitingSignalBringsASessionReadAheadOfTheStream() {
+    let store = Store()
+    store.applySnapshot(MadeUp.snapshot(head: 5))
+    // The chat was opened while another chat's run filled the log: its read
+    // answered from place 9, and the stream has applied only place 5.
+    let idle = MadeUp.session("s2", with: ["state": .string("idle")])
+    store.applyRead(SessionGetReturns(session: idle, atPos: 9))
+    let waits = MadeUp.session("s2", with: ["state": .string("waiting")])
+    store.applySignal(.waiting(WaitingSignal(messages: [MadeUp.waiting("m2", session: waits)])))
+    #expect(store.sessions[idle.id]?.state == .waiting)
+    // A read sent after the signal answers from a newer place still.
+    store.applyRead(SessionGetReturns(session: idle, atPos: 10))
+    #expect(store.sessions[idle.id]?.state == .idle)
+}
+
 @MainActor @Test func aDroppedSignalReadsAgainWhatAMissedSignalCouldHaveTold() {
     let store = Store()
     #expect(

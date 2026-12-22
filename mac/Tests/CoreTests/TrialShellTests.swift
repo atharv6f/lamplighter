@@ -1,6 +1,7 @@
 // The trial app's core: its launch arguments, a fixture's shell with the
-// fixture's source, state and route, and the trial copy drawn as itself and
-// linked again when it comes back.
+// fixture's source, state and route, the trial copy drawn as itself and
+// linked again when it comes back, and a chat the trial copy deletes taking
+// the shell home.
 
 @testable import Core
 import Foundation
@@ -261,4 +262,31 @@ private func fixture(source: String, watcher: String, route: String = #""home""#
     #expect(lines.first?.hasPrefix(#"{"from": "client", "line": {"#) == true)
     #expect(lines.first?.contains(#""method":"link.hello""#) == true)
     #expect(lines.dropFirst().first?.hasPrefix(#"{"from": "service""#) == true)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aChatTheTrialCopyDeletesTakesTheShellHome() async {
+    let socket = "/made-up/trial.sock"
+    let transport = PipeTransport(listeningOn: [socket])
+    let shell = TrialShell(
+        transport: transport,
+        clock: HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504)),
+        ids: CountingIds(), log: LogList(), presence: ScriptedPresence(), signer: KeysInMemory())
+    async let linked = shell.source.client.connect(path: socket)
+    let farEnd = await transport.nextFarEnd()
+    let hello = await sentCall(farEnd)
+    await farEnd.write(
+        resultLine(callNumber(hello), MadeUp.hello(["link", "watch"], role: "trial")))
+    let open = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(open), MadeUp.snapshot(head: 1)))
+    _ = await linked
+    let chat = SessionId(rawValue: "s1")
+    shell.navigation.open(.chat(chat))
+    let deleted = WatchChangesParams(
+        pos: 2, at: Time(Date(timeIntervalSince1970: 1_796_854_504)),
+        changes: [.sessionDeleted(SessionDeleted(session: chat))])
+    await farEnd.write(
+        Array(#"{"jsonrpc":"2.0","method":"watch.changes","params":\#(json(deleted))}"#.utf8)
+            + [10])
+    while shell.navigation.current != .home, !Task.isCancelled { await Task.yield() }
+    #expect(shell.navigation.leftADeletedChat)
 }

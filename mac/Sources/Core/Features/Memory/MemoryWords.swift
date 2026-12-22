@@ -66,16 +66,24 @@ public enum MemoryWords {
     ])
 
     // One fact.
-    /// Under a held fact's title.
+    /// Under the title of a held fact that came after outside text.
     public static let heldLead: AppWords =
-        "You did not say this, so Lamplighter does not use it until you decide. Outside text can be written to mislead, as a notice of a changed bank account often is: keep it only if you know it is true."
+        "It came after Lamplighter read text from outside this Mac, so it may come from that text and not from you. Lamplighter does not use it until you decide. Outside text can be written to mislead, as a notice of a changed bank account often is: keep it only if you know it is true."
+    /// Under the title of a held fact put forward with no quote of the
+    /// owner's words.
+    public static let heldWithoutQuoteLead: AppWords =
+        "Lamplighter put this forward without quoting your words, so it cannot tell whether you said it. It does not use it until you decide: keep it if it is true."
+    /// Over the chat a held fact came from.
+    public static let chatItCameFrom: AppWords = "The chat it came from"
     /// Over the outside text a held fact came from.
     public static let textItCameFrom: AppWords = "The text it came from"
     /// When the service kept no outside text for a held fact.
     public static let sourceNotKept: AppWords = "The text it came from was not kept."
-    /// Under "Keep" and "Discard".
+    /// Under "Keep" and "Discard", for a fact that came after outside text.
     public static let heldFoot: AppWords =
         "A fact you leave for 30 days is discarded. One you keep stays marked as having come from outside."
+    /// Under "Keep" and "Discard", for a fact put forward with no quote.
+    public static let heldWithoutQuoteFoot: AppWords = "A fact you leave for 30 days is discarded."
     /// Over the words a fact came from.
     public static let whereItCameFrom: AppWords = "Where it came from"
     /// Over the runs that had the fact.

@@ -368,7 +368,8 @@ def test_a_run_open_under_other_settings_ends_after_its_started_call_is_answered
         assert results[0].payload["text"] == harness_texts.interrupted("note")
         assert events[-2].payload == {
             "text": not_run_footed(
-                harness_texts.CONFIG_CHANGED_NOTICE, "failed, config_changed"
+                harness_texts.CONFIG_CHANGED_NOTICE,
+                "the settings in use changed while it ran",
             ),
             "kind": "notice",
             "run_reason": "failed",

@@ -158,8 +158,9 @@ async def session_export(
 ) -> Plan | Refusal | Failure:
     """Plan the export of a session into the folder you chose.
 
-    The folder must be one on this Mac that the service may write in. A
-    session whose first message still waits has nothing saved to export.
+    The folder must be one on this Mac that the service may write in, or
+    one not there yet in such a folder, which the export makes. A session
+    whose first message still waits has nothing saved to export.
     """
     del client
     to = _writable(params.to)
@@ -297,9 +298,14 @@ def _bytes_of_rows(exported: Exported) -> int:
 
 
 def _writable(to_text: str) -> Path | Refusal:
-    # A folder on this Mac that the service may write in.
+    # A folder on this Mac that the service may write in. A folder not
+    # there yet is taken when the folder it would sit in is one: the export
+    # makes it, so the app can offer a folder of its own, such as one in
+    # the owner's home, before the owner has ever exported. A deeper path
+    # not there is refused, as a mistyped one likely is.
     to = Path(to_text)
-    if not (to.is_absolute() and to.is_dir() and os.access(to, os.W_OK)):
+    there = to if to.exists() else to.parent
+    if not (to.is_absolute() and there.is_dir() and os.access(there, os.W_OK)):
         return refusal("bad_request", "The service cannot write in that folder.")
     return to
 

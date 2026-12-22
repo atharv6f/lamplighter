@@ -266,6 +266,10 @@ def test_the_request_is_sent_again_as_it_was_and_answered_the_same_way(
     )
     assert found.same and found.calls == ("page",)
     assert found.reply.source == "model"
+    # Beside it, what the saved reply asked for and wrote: a call, no words.
+    assert found.first_calls == ("page",)
+    assert found.first_reply is not None and found.first_reply.text == ""
+    assert found.first_reply.source == "model"
     # The set of clients is closed after, and a model on this Mac notes no spend.
     assert b.closed == [True, True]
     assert b.notes() == []
@@ -293,6 +297,10 @@ def test_a_reply_that_asks_for_other_calls_is_not_the_same(tmp_path: Path) -> No
     found = asked_again(worked(b.plan(3)))
     assert not found.same
     assert found.calls == ("page",)
+    # The first time, step 3 asked for nothing and wrote its answer.
+    assert found.first_calls == ()
+    assert found.first_reply is not None
+    assert found.first_reply.text == "Read them all."
 
 
 def test_a_private_run_or_keeping_work_here_asks_no_paid_model(tmp_path: Path) -> None:
@@ -409,6 +417,7 @@ def test_a_step_with_no_saved_reply_is_never_the_same(tmp_path: Path) -> None:
     b = bench(tmp_path, HERE, saved=StoppedAtSecondCall())
     found = asked_again(worked(b.plan(2)))
     assert found.calls == ("page",) and not found.same
+    assert found.first_reply is None and found.first_calls is None
 
 
 class Waiting:

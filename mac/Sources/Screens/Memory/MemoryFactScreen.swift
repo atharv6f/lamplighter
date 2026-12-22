@@ -74,7 +74,8 @@ private struct MemoryFactFrame<Title: View, Content: View>: View {
     }
 }
 
-/// A held fact: the text it came from, "Keep" and "Discard".
+/// A held fact: why it is held, the chat it came from, the outside text it
+/// came after when it did, "Keep" and "Discard".
 private struct MemoryHeldView: View {
     let page: MemoryHeldPage
     let acts: MemoryFactActs
@@ -85,14 +86,28 @@ private struct MemoryHeldView: View {
         MemoryFactFrame(context: context) {
             MarkedTextView(page.text, role: .pageTitle, outsideLabel: ShellWords.fromOutside)
         } content: {
-            Phrase(MemoryWords.heldLead, .lead)
-            LabelledPart(MemoryWords.textItCameFrom) {
-                if let source = page.source {
-                    // Drawn in the box for outside text whatever its source
-                    // says: this is the text the fact came after.
-                    MarkedTextView(boxed: source, role: .pairValue, outsideLabel: page.sourceLabel)
-                } else {
-                    Phrase(MemoryWords.sourceNotKept, .note)
+            Phrase(page.lead, .lead)
+            if let chat = page.chat {
+                LabelledPart(MemoryWords.chatItCameFrom) {
+                    ListRow {
+                        MemoryLineText(chat.title, role: .itemTitle)
+                    } trailing: {
+                        TextLink(MemoryWords.open) {
+                            context.navigation.open(.chat(chat.session))
+                        }
+                    }
+                }
+            }
+            if page.cameAfterOutside {
+                LabelledPart(MemoryWords.textItCameFrom) {
+                    if let source = page.source {
+                        // Drawn in the box for outside text whatever its
+                        // source says: this is the text the fact came after.
+                        MarkedTextView(
+                            boxed: source, role: .pairValue, outsideLabel: page.sourceLabel)
+                    } else {
+                        Phrase(MemoryWords.sourceNotKept, .note)
+                    }
                 }
             }
             VStack(alignment: .leading, spacing: Space.inCard) {
@@ -107,8 +122,8 @@ private struct MemoryHeldView: View {
                         Task { await acts.decide(page, keep: true) }
                     }
                 }
-                MemoryAfter(control: acts.decide)
-                Phrase(MemoryWords.heldFoot, .note)
+                MemoryAfter(control: acts.decide, zone: context.zone)
+                Phrase(page.foot, .note)
             }
         }
     }
@@ -206,19 +221,35 @@ private struct MemoryFactControls: View {
                         ) { Task { await acts.forgetIt() } }
                     }
                 }
-                MemoryAfter(control: acts.forget)
-                MemoryAfter(control: acts.confirm)
+                MemoryAfter(control: acts.forget, zone: context.zone)
+                MemoryAfter(control: acts.confirm, zone: context.zone)
                 Phrase(MemoryWords.factFoot, .note)
             }
         }
     }
 }
 
-/// The lines under a control once its act is past its press.
+/// Under a control once its act is past its press: the card of the
+/// service's challenge, where it asks the owner to confirm, then the lines
+/// after the act.
 struct MemoryAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View {
     let control: ActControl<Params, Returns>?
+    let zone: DrawingZone
+    /// The card's confirming press, where the page does more once it is
+    /// confirmed; else the control's own.
+    var confirm: (@MainActor () async -> Void)? = nil
 
     var body: some View {
+        if let control, let card = control.card {
+            ChallengeCardView(
+                card: card, state: control.state, zone: zone,
+                confirm: {
+                    Task {
+                        if let confirm { await confirm() } else { await control.pressConfirming() }
+                    }
+                },
+                cancel: { control.cancel() })
+        }
         if let control,
             let after = actAfter(
                 control.state, canTryAgain: control.canTryAgain,

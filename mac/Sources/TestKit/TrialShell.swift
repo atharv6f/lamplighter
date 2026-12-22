@@ -150,6 +150,7 @@ public func trialCopySocket(files: any FileFacts) -> String {
             client: source.client, ids: ids, clock: clock, log: log, presence: presence,
             signer: signer,
             maySend: { act in state().maySend(act, offered: source.store.facts).sends })
+        source.sessionDeleted = { [navigation] session in navigation.sessionDeleted(session) }
     }
 
     /// Links to the source, and keeps the trial copy linked for the app's

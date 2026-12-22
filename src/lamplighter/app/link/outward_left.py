@@ -28,6 +28,9 @@ from lamplighter.ports.owner_records import OutwardEntry, OutwardKind
 # browser sends what it carries to the site, so it counts as "other".
 _PAGE_READS = frozenset({"web_fetch", "browser_open", "browser_follow", "browser_back"})
 _PUSHES = frozenset({"push_branch"})
+# Where a model call went, when its request was saved before requests
+# named their provider.
+PROVIDER_NOT_RECORDED = "provider not recorded"
 
 
 @dataclass(frozen=True)
@@ -84,8 +87,12 @@ def _call_of(event: Event) -> tuple[str, str]:
 
 
 def _model_call(event: Event) -> Left | None:
-    provider = str(event.payload["provider"])
-    if adapter_stays_on_mac(provider):
+    provider = event.payload.get("provider")
+    if not isinstance(provider, str):
+        # A request saved before requests named their provider may have
+        # left: nothing says it stayed, so it is counted, said as unknown.
+        provider = PROVIDER_NOT_RECORDED
+    elif adapter_stays_on_mac(provider):
         return None
     # A request saved before requests were sized has no size.
     size = event.payload.get("size_bytes")
