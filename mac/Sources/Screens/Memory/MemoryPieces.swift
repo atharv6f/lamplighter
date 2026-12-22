@@ -84,9 +84,11 @@ struct MemoryActButton: View {
         if maySend != .leftOut {
             ActButton(
                 words, kind: kind, height: height,
-                state: (state?.isAtAnEnd ?? true) ? .ready : .sending, action: action
+                state: memoryActIsOnItsWay(state) ? .sending : .ready, action: action
             )
-            .disabled(!maySend.sends)
+            // Not at an end without being on its way: no answer came, and
+            // the lines under the control offer to try again.
+            .disabled(!maySend.sends || !(state?.isAtAnEnd ?? true))
             .help(Text(verbatim: offWords?.text ?? ""))
         }
     }
