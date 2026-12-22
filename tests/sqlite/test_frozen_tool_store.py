@@ -24,9 +24,10 @@ that left out. The nineteenth was made after all of them, at layout
 version 6, and reads up as this code would write it. The twentieth was made
 at layout version 7, once sessions, messages, answers and run ends saved
 what the owner link needs. None of these saved a request's output allowance
-or cache marks, or a reply's footer apart from its text, so those are left
-out before comparing. The last was made at layout version 9, once a reply
-saved both, and is compared with what this code writes today.
+or cache marks, a reply's footer apart from its text, or what a reply would
+have cost with no cache, so those are left out before comparing. The last was
+made at layout version 9, once a reply saved both its text and footer, and is
+compared with what this code writes today.
 """
 
 import dataclasses
@@ -570,7 +571,8 @@ def before_whole_requests(expected: Sequence[object]) -> list[object]:
 
     The first four parts are the sessions' events and the tail. No frozen
     store's request saved its output allowance or its cache marks, which
-    this code saves so the request can be sent again exactly.
+    this code saves so the request can be sent again exactly. No reply saved
+    what it would have cost with no cache, and nobody can say it later.
     """
     events = [
         tuple(_before_whole(event) for event in cast(tuple[Event, ...], part))
@@ -580,12 +582,17 @@ def before_whole_requests(expected: Sequence[object]) -> list[object]:
 
 
 def _before_whole(event: Event) -> Event:
-    if event.type not in ("model_request", "compaction_request"):
+    if event.type not in (
+        "model_request",
+        "compaction_request",
+        "model_response",
+        "compaction",
+    ):
         return event
     kept = {
         key: value
         for key, value in event.payload.items()
-        if key not in ("max_output", "cache_hints")
+        if key not in ("max_output", "cache_hints", "cost_with_no_cache")
     }
     return dataclasses.replace(event, payload=kept)
 
@@ -796,7 +803,9 @@ def test_the_newest_frozen_tool_store_reads_as_this_code_writes_it(
 ) -> None:
     connection = frozen(tmp_path, WITH_FOOTER_APART)
     written, actions = fakes()
-    assert read_through_this_code(connection, actions) == written
+    read = read_through_this_code(connection, actions)
+    # It was made before a reply saved what it would have cost with no cache.
+    assert before_whole_requests(read) == before_whole_requests(written)
     # Every event was saved at the version read today, so no upcaster runs.
     for session in SESSIONS:
         for event in rows_as_events(connection, session):

@@ -126,12 +126,14 @@
      }
     },
     "totals": {
+     "cache_saved": 7,
      "cost": 7,
      "cost_at_least": 7,
      "models": [],
      "moved_up": true,
      "skills": [],
      "steps": 7,
+     "tokens_cache_written": 7,
      "tokens_cached": 7,
      "tokens_in": 7,
      "tokens_out": 7,
@@ -475,6 +477,7 @@
     }
    },
    "totals": {
+    "cache_saved": 7,
     "cost": 7,
     "cost_at_least": 7,
     "models": [
@@ -485,6 +488,7 @@
      "made-up SkillName"
     ],
     "steps": 7,
+    "tokens_cache_written": 7,
     "tokens_cached": 7,
     "tokens_in": 7,
     "tokens_out": 7,
@@ -3285,12 +3289,14 @@
      }
     },
     "totals": {
+     "cache_saved": 7,
      "cost": 7,
      "cost_at_least": 7,
      "models": [],
      "moved_up": true,
      "skills": [],
      "steps": 7,
+     "tokens_cache_written": 7,
      "tokens_cached": 7,
      "tokens_in": 7,
      "tokens_out": 7,
@@ -5949,12 +5955,14 @@
      }
     },
     "totals": {
+     "cache_saved": 7,
      "cost": 7,
      "cost_at_least": 7,
      "models": [],
      "moved_up": true,
      "skills": [],
      "steps": 7,
+     "tokens_cache_written": 7,
      "tokens_cached": 7,
      "tokens_in": 7,
      "tokens_out": 7,
@@ -6190,6 +6198,7 @@
     }
    },
    "totals": {
+    "cache_saved": 7,
     "cost": 7,
     "cost_at_least": 7,
     "models": [
@@ -6200,6 +6209,7 @@
      "made-up SkillName"
     ],
     "steps": 7,
+    "tokens_cache_written": 7,
     "tokens_cached": 7,
     "tokens_in": 7,
     "tokens_out": 7,
@@ -6698,6 +6708,7 @@
    }
   },
   "totals": {
+   "cache_saved": 7,
    "cost": 7,
    "cost_at_least": 7,
    "models": [
@@ -6708,6 +6719,7 @@
     "made-up SkillName"
    ],
    "steps": 7,
+   "tokens_cache_written": 7,
    "tokens_cached": 7,
    "tokens_in": 7,
    "tokens_out": 7,
@@ -6819,6 +6831,7 @@
     }
    },
    "totals": {
+    "cache_saved": 7,
     "cost": 7,
     "cost_at_least": 7,
     "models": [
@@ -6829,6 +6842,7 @@
      "made-up SkillName"
     ],
     "steps": 7,
+    "tokens_cache_written": 7,
     "tokens_cached": 7,
     "tokens_in": 7,
     "tokens_out": 7,
@@ -7066,6 +7080,7 @@
     }
    },
    "totals": {
+    "cache_saved": 7,
     "cost": 7,
     "cost_at_least": 7,
     "models": [
@@ -7076,6 +7091,7 @@
      "made-up SkillName"
     ],
     "steps": 7,
+    "tokens_cache_written": 7,
     "tokens_cached": 7,
     "tokens_in": 7,
     "tokens_out": 7,
@@ -7257,6 +7273,7 @@
   "words_are_summary": true
  },
  "RunTotals": {
+  "cache_saved": 7,
   "cost": 7,
   "cost_at_least": 7,
   "models": [
@@ -7267,6 +7284,7 @@
    "made-up SkillName"
   ],
   "steps": 7,
+  "tokens_cache_written": 7,
   "tokens_cached": 7,
   "tokens_in": 7,
   "tokens_out": 7,
@@ -8463,12 +8481,14 @@
      }
     },
     "totals": {
+     "cache_saved": 7,
      "cost": 7,
      "cost_at_least": 7,
      "models": [],
      "moved_up": true,
      "skills": [],
      "steps": 7,
+     "tokens_cache_written": 7,
      "tokens_cached": 7,
      "tokens_in": 7,
      "tokens_out": 7,

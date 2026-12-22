@@ -177,6 +177,7 @@ def test_the_totals_are_the_day_reports_own_sums() -> None:
         10,
     )
     assert totals.tokens_cached == summary.tokens.read > 0
+    assert totals.tokens_cache_written == summary.tokens.written > 0
     assert (totals.cost, totals.cost_at_least) == (60, 60)
     assert (
         totals.models
@@ -187,6 +188,28 @@ def test_the_totals_are_the_day_reports_own_sums() -> None:
         )
     )
     assert folded.changes == (RunChange(run=_run(folded)),)
+
+
+def _cache_saved(cost: int, with_no_cache: int) -> int | None:
+    log = Log()
+    reply = log.replied(cost=cost)
+    reply = replace(
+        reply, payload={**reply.payload, "cost_with_no_cache": with_no_cache}
+    )
+    totals = _run(_fold_all([log.started(), log.run(), reply])).totals
+    assert totals is not None
+    return totals.cache_saved
+
+
+def test_the_totals_say_what_the_cache_saved() -> None:
+    assert _cache_saved(30, 200) == 170
+    # A first message stores more than it reuses.
+    assert _cache_saved(30, 25) == -5
+
+
+def test_a_run_that_cost_nothing_saved_nothing_to_tell() -> None:
+    # The model on this Mac is free, so there is no saving to show.
+    assert _cache_saved(0, 0) is None
 
 
 def test_a_reply_with_no_price_leaves_the_cost_unknown() -> None:
