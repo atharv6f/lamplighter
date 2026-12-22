@@ -40,7 +40,7 @@ private func answer(
             asked: "Dinner"))
     #expect(opened.given.map(\.name) == [RecordText("To"), RecordText("Reply body")])
     #expect(opened.given.map(\.value.text) == ["sam@example.invalid", "At 7?"])
-    #expect(opened.result?.text == "made-up result")
+    #expect(opened.result?.saved.text == "made-up result")
     #expect(opened.took == "Took 3 s")
 }
 
@@ -56,7 +56,7 @@ func onlyAStepTheRulesStoppedSaysWhy(decision: Decision, why: String?) {
     let opened = openedStep(
         answer("searched_mail", [("query", "dinner"), ("limit", "10")], actionClass: .read))
     #expect(opened.given.isEmpty)
-    #expect(opened.result?.text == "made-up result")
+    #expect(opened.result?.saved.text == "made-up result")
 }
 
 @Test func aStepAtWorkHasNoTimeYet() {
@@ -83,7 +83,7 @@ private let edit = [
 
 @Test func anEditThatFailedShowsWhy() {
     let opened = openedStep(answer("edited_file", edit, failed: true))
-    #expect(opened.result?.text == "made-up result")
+    #expect(opened.result?.saved.text == "made-up result")
     #expect(opened.failed)
 }
 
@@ -111,10 +111,10 @@ private let edit = [
 
 @Test func aLongTextShowsItsFirstLinesUntilAllAreAskedFor() {
     let long = words((1...40).map(String.init).joined(separator: "\n"))
-    let first = openedText(long, all: false, withHidden: false)
+    let first = openedText(StepText(exact: long), all: false, withHidden: false)
     #expect(first.text.text.hasSuffix("\n12"))
     #expect(first.showAll == "Show all 40 lines")
-    let all = openedText(long, all: true, withHidden: false)
+    let all = openedText(StepText(exact: long), all: true, withHidden: false)
     #expect(all.text == long)
     #expect(all.showAll == nil)
 }
@@ -123,18 +123,18 @@ private let edit = [
     // The lines held here are not all there are, so their count would be
     // wrong.
     let cut = MarkedText(text: "one\ntwo", source: .harness, unseen: [], cut: true)
-    #expect(openedText(cut, all: false, withHidden: false).showAll == "Show all")
-    #expect(openedText(cut, all: true, withHidden: false).showAll == "Show all")
+    #expect(openedText(StepText(exact: cut), all: false, withHidden: false).showAll == "Show all")
+    #expect(openedText(StepText(exact: cut), all: true, withHidden: false).showAll == "Show all")
 }
 
 @Test func hiddenCharactersAreLeftOutAndCountedUntilAskedFor() {
     let text = MarkedText(
         text: "pay\u{200B} now", source: .outside,
         unseen: [Unseen(start: 3, end: 4, name: "ZERO WIDTH SPACE")], cut: false)
-    let clean = openedText(text, all: false, withHidden: false)
+    let clean = openedText(StepText(exact: text), all: false, withHidden: false)
     #expect(clean.text.text == "pay now")
     #expect(clean.hidden == 1)
-    let exact = openedText(text, all: false, withHidden: true)
+    let exact = openedText(StepText(exact: text), all: false, withHidden: true)
     #expect(exact.text == text)
     #expect(exact.hidden == 1)
 }
@@ -182,12 +182,63 @@ private let edit = [
         """
     let opened = openedStep(answer("searched_web", [], actionClass: .read, result: found))
     #expect(opened.sites.isEmpty)
-    #expect(opened.result?.text == found)
+    #expect(opened.result?.saved.text == found)
 }
 
 @Test func onlyASearchOfTheWebIsReadForSites() {
     let page = "1. Ferry times\n   URL: https://ferries.example.org/"
     let opened = openedStep(answer("read_file", [], actionClass: .read, result: page))
     #expect(opened.sites.isEmpty)
-    #expect(opened.result?.text == page)
+    #expect(opened.result?.saved.text == page)
+}
+
+private let fetched = """
+    URL: https://ferries.example.org/times
+    Status: 200
+    Type: text/html
+    Title: Ferry times
+
+    ## Winter
+
+    Boats leave at **9** and at [noon](https://ferries.example.org/noon).
+
+    ---
+
+    - [Buy a ticket](/tickets)
+    """
+
+@Test func aWebPageIsReadForItsWords() {
+    let opened = openedStep(answer("read_web_page", [], actionClass: .read, result: fetched))
+    let page = opened.result.map { openedText($0, all: false, withHidden: false) }
+    #expect(
+        page?.text.text
+            == "Ferry times\n\nWinter\n\nBoats leave at 9 and at noon.\n\n\u{2022} Buy a ticket")
+    #expect(opened.result?.isPage == true)
+}
+
+@Test func aWebPageIsStillThereAsItWasSaved() {
+    let opened = openedStep(answer("read_web_page", [], actionClass: .read, result: fetched))
+    let exact = opened.result.map { openedText($0, all: true, withHidden: true) }
+    #expect(exact?.text.text == fetched)
+}
+
+@Test func aWebPageKeepsWhoWroteIt() {
+    let page = StepText(
+        page: MarkedText(text: "*Hello*", source: .outside, unseen: [], cut: true))
+    let shown = openedText(page, all: false, withHidden: false)
+    #expect(shown.text == MarkedText(text: "Hello", source: .outside, unseen: [], cut: true))
+    #expect(shown.showAll == "Show all")
+}
+
+@Test func aLongWebPageOffersTheRestWithoutACountOfItsParagraphs() {
+    let page = StepText(page: words((1...40).map { "Line \($0)" }.joined(separator: "\n\n")))
+    #expect(openedText(page, all: false, withHidden: false).showAll == "Show all")
+    #expect(openedText(page, all: true, withHidden: false).showAll == nil)
+}
+
+@Test func aPageThatCouldNotBeReadSaysWhyInTheToolsLines() {
+    let failed = "URL: https://ferries.example.org/\nStatus: 404\nType: text/html\n\nNot here"
+    let opened = openedStep(
+        answer("read_web_page", [], actionClass: .read, result: failed, failed: true))
+    #expect(opened.result.map { openedText($0, all: false, withHidden: false).text.text } == failed)
 }

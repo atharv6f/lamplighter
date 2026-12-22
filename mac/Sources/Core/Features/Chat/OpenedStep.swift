@@ -17,7 +17,7 @@ public struct OpenedStep: Sendable, Equatable {
     /// What the tool gave back. Nil while it runs, for an edit that worked,
     /// which has nothing to say but that it did, and for a search whose
     /// sites are listed.
-    public let result: MarkedText?
+    public let result: StepText?
     /// The sites a search of the web found.
     public let sites: [FoundSite]
     /// The tool reported a failure.
@@ -30,7 +30,7 @@ public struct OpenedStep: Sendable, Equatable {
 
     /// Makes the step from its parts.
     public init(
-        given: [OpenedArgument], edit: [DiffLine], result: MarkedText?,
+        given: [OpenedArgument], edit: [DiffLine], result: StepText?,
         sites: [FoundSite] = [], failed: Bool, took: AppWords?, blocked: MarkedText? = nil
     ) {
         self.given = given
@@ -57,6 +57,46 @@ public struct OpenedArgument: Sendable, Equatable {
     }
 }
 
+/// A text of an opened step: as it was saved, and as it is read first.
+public struct StepText: Sendable, Equatable {
+    /// The text as it was saved.
+    public let saved: MarkedText
+    /// The text as it is read first: without its hidden characters, and for a
+    /// web page only its words.
+    let read: MarkedText
+    /// How many hidden characters `read` leaves out.
+    let hidden: Int
+    /// Whether it is a web page, or a report on some.
+    public let isPage: Bool
+
+    /// A text read as it was saved, such as a command's output.
+    public init(exact saved: MarkedText) {
+        let clean = cleaned(saved)
+        self.saved = saved
+        read = clean.text
+        hidden = clean.takenOut
+        isPage = false
+    }
+
+    /// A web page, or a report on some, read for its words.
+    public init(page saved: MarkedText) {
+        let clean = cleaned(saved)
+        self.saved = saved
+        read = pageWords(clean.text)
+        hidden = clean.takenOut
+        isPage = true
+    }
+
+    /// The same kind of text from all of what was saved, in place of its
+    /// start.
+    public func ofWhole(_ whole: MarkedText) -> StepText {
+        isPage ? StepText(page: whole) : StepText(exact: whole)
+    }
+}
+
+/// The steps that give what a web page says, or a report on several.
+private let pageLabels: Set<String> = ["read_web_page", "read_web_pages", "researched_web"]
+
 /// How many lines, and how many characters, of a text are shown before
 /// "Show all".
 private let linesShown = 12
@@ -71,12 +111,15 @@ public func openedStep(_ answer: RunStepReturns) -> OpenedStep {
     let given = answer.arguments.filter {
         step.actionClass != .read && edit.isEmpty && !inItsLine.contains($0.value.text)
     }
+    let shown = (edit.isEmpty && sites.isEmpty) || answer.resultFailed ? answer.result : nil
+    // Why a page could not be read is said in the tool's own lines.
+    let isPage = pageLabels.contains(step.label) && !answer.resultFailed
     return OpenedStep(
         given: given.map {
             OpenedArgument(name: RecordText(ToolNames.readable($0.name)), value: $0.value)
         },
         edit: edit,
-        result: (edit.isEmpty && sites.isEmpty) || answer.resultFailed ? answer.result : nil,
+        result: shown.map { isPage ? StepText(page: $0) : StepText(exact: $0) },
         sites: sites,
         failed: answer.resultFailed,
         took: step.endedAt.map {
@@ -131,16 +174,18 @@ public struct OpenedText: Sendable, Equatable {
 }
 
 /// The text as the owner asked to see it: its first lines without their
-/// hidden characters, unless they asked for all of it or for the hidden
-/// characters too.
-public func openedText(_ text: MarkedText, all: Bool, withHidden: Bool) -> OpenedText {
-    let clean = cleaned(text)
-    let drawn = withHidden ? text : clean.text
+/// hidden characters, unless they asked for all of it, or for it exactly as
+/// it was saved.
+public func openedText(_ text: StepText, all: Bool, withHidden: Bool) -> OpenedText {
+    let drawn = withHidden ? text.saved : text.read
     let start = opening(of: drawn, lines: linesShown, characters: charactersShown)
     // All that is held here may still be only the start of what is saved.
-    let more = text.cut || (start.hasMore && !all)
+    let more = drawn.cut || (start.hasMore && !all)
+    // A page's lines are as long as its paragraphs, so their count says
+    // little of how much is left.
+    let counted = drawn.cut || text.isPage ? nil : start.lines
     return OpenedText(
         text: all ? drawn : start.text,
-        showAll: more ? ChatWords.showAll(lines: text.cut ? nil : start.lines) : nil,
-        hidden: clean.takenOut)
+        showAll: more ? ChatWords.showAll(lines: counted) : nil,
+        hidden: text.hidden)
 }

@@ -15,7 +15,7 @@ private func words(_ text: String, _ source: TextSource = .harness) -> MarkedTex
 }
 
 @MainActor private func opened(
-    given: [OpenedArgument] = [], edit: [DiffLine] = [], result: MarkedText? = nil,
+    given: [OpenedArgument] = [], edit: [DiffLine] = [], result: StepText? = nil,
     sites: [FoundSite] = []
 ) -> some View {
     OpenedStepContent(
@@ -32,7 +32,7 @@ private func words(_ text: String, _ source: TextSource = .harness) -> MarkedTex
     let commits = (1...20).map { "4f1c2a\($0)  Made-up commit \($0)" }
     let view = whitePage {
         opened(
-            result: words(commits.joined(separator: "\n")))
+            result: StepText(exact: words(commits.joined(separator: "\n"))))
     }
     expectPicture(of: view, named: "StepCommand", in: "blocks")
 }
@@ -65,11 +65,12 @@ private func words(_ text: String, _ source: TextSource = .harness) -> MarkedTex
 
 @Test @MainActor func aPageFromOutsideOpened() {
     let page = MarkedText(
-        text: "Release 4.\u{200B}\u{200B} Saved filters are on for everyone.",
-        source: .outside, unseen: [Unseen(start: 10, end: 12, name: "ZERO WIDTH SPACE")],
+        text:
+            "## Release 4\u{200B}\u{200B}\n\n**Saved filters** are on for everyone. The old export format is gone. Files exported before October [still open](https://larkspur.example.org/old).\n\n- Notes for maintainers",
+        source: .outside, unseen: [Unseen(start: 12, end: 14, name: "ZERO WIDTH SPACE")],
         cut: false)
     let view = whitePage {
-        opened(result: page)
+        opened(result: StepText(page: page))
     }
     expectPicture(of: view, named: "StepPage", in: "blocks")
 }

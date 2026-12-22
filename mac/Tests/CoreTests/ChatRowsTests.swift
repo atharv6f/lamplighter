@@ -133,8 +133,48 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     // is said by the count of changes and by nothing else.
     #expect(line.result == nil)
     // The count is the ledger's, the run's own, and never the steps held.
-    #expect(line.changed.map(\.words) == ["9 files edited"])
+    #expect(line.changed.map(\.words) == ["Made 9 edits"])
     #expect(line.canUndo)
+}
+
+@MainActor
+@Test(arguments: [
+    (["made-up.txt", "made-up.txt"], "1 file edited"), (["a.txt", "b.txt"], "2 files edited"),
+    (["a.txt", nil], "Made 2 edits"),
+])
+func aRunsLineCountsTheFilesItEditedAndNotTheEdits(files: [String?], said: String) throws {
+    let edits = files.enumerated().map { index, file in
+        stepJSON(
+            "t\(index)", step: index + 1, label: "edited_file", target: file,
+            actionClass: "reversible_write")
+    }
+    let store = try chatStore(
+        session: sessionJSON(), items: edits + [replyJSON("y1")],
+        runs: [
+            runJSON(
+                fields: endedDone.replacingOccurrences(of: #""changes": 9"#, with: #""changes": 2"#)
+            )
+        ])
+    #expect(try #require(runLineOf(shownRows(store))).changed.map(\.words.text) == [said])
+}
+
+@MainActor @Test func theFirstOutsideTextOfAChatPartsNoRunsSteps() throws {
+    let read = #"""
+        {"kind": "marker", "id": "k1", "run": "r1", "at": "2026-12-09T22:15:11Z",
+         "marker": "read_outside", "line": \#(madeUpWords("This session read outside text."))}
+        """#
+    let store = try chatStore(
+        session: sessionJSON(),
+        items: [
+            messageJSON("m1", "Which made-up ferry is first?"),
+            stepJSON("t1", step: 1, label: "searched_web"), read,
+            stepJSON("t2", step: 2, label: "read_web_page"), replyJSON("y1"),
+        ],
+        runs: [runJSON(fields: endedDone)])
+    let rows = shownRows(store)
+    #expect(rows.map(\.id) == ["message:m1", "work:t1", "reply:y1", "run:r1"])
+    guard case .work(let work) = rows[1] else { return }
+    #expect(work.summary.completed == "Completed 2 steps")
 }
 
 @MainActor @Test func aRunThatDidSeveralKindsOfThingNamesEachItDid() throws {
@@ -170,9 +210,11 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
         items: [
             messageJSON("m1", "Write two made-up notes"),
             stepJSON(
-                "t1", step: 1, label: "wrote_file", state: "undone",
+                "t1", step: 1, label: "wrote_file", state: "undone", target: "one.txt",
                 actionClass: "reversible_write"),
-            stepJSON("t2", step: 1, label: "wrote_file", actionClass: "reversible_write"),
+            stepJSON(
+                "t2", step: 1, label: "wrote_file", target: "two.txt",
+                actionClass: "reversible_write"),
             replyJSON("y1"),
         ],
         runs: [runJSON(fields: undone)])

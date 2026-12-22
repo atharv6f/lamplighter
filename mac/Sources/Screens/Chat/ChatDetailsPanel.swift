@@ -34,7 +34,11 @@ struct ChatDetailsPanel: View {
                 LabelledPart(ChatWords.sources) { sourcesPart(sources) }
             }
             if let timeline = details.timeline {
-                LabelledPart(ChatWords.timeline) { timelinePart(timeline) }
+                LabelledPart(ChatWords.timeline) {
+                    openTrace
+                } content: {
+                    timelinePart(timeline)
+                }
             }
             if let tokens = details.tokens {
                 LabelledPart(ChatWords.tokens) { TokensView(tokens: tokens) }
@@ -111,17 +115,11 @@ struct ChatDetailsPanel: View {
     @ViewBuilder private func timelinePart(_ timeline: RunTimeline) -> some View {
         switch timeline {
         case .counted(let words):
-            HStack(spacing: Space.blocks) {
-                Phrase(words, .chatDetailText)
-                Spacer(minLength: 0)
-                openTrace
-            }
+            Phrase(words, .chatDetailText)
         case .shown(let rows):
             HStack(spacing: Space.blocks) {
                 ColourKey(colour: Palette.teal, words: ChatWords.modelTime)
                 ColourKey(colour: Palette.soft, words: ChatWords.toolTime)
-                Spacer(minLength: 0)
-                openTrace
             }
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in timelineRow(row) }
@@ -161,8 +159,9 @@ struct ChatDetailsPanel: View {
 
     @ViewBuilder private var openTrace: some View {
         if tracePort != nil {
-            TextLink(
-                traces.opening ? TracePressWords.opening : TracePressWords.open, icon: .openOutside
+            ChatLink(
+                traces.opening ? TracePressWords.opening : TracePressWords.open,
+                icon: .openOutside, role: .openTrace
             ) { open(.run) }
             .disabled(traces.opening)
         }
@@ -295,7 +294,7 @@ private struct TokensView: View {
                     HStack(spacing: 0) {
                         Rectangle().fill(Palette.teal)
                             .frame(width: room.size.width * min(max(cache.share, 0), 1))
-                        Rectangle().fill(Palette.soft)
+                        Rectangle().fill(Palette.tan)
                     }
                     .clipShape(Capsule())
                 }
@@ -309,7 +308,7 @@ private struct TokensView: View {
                         ChatWords.tokensCached, cache.cached, cache.cachedPercent, Palette.teal)
                     part(
                         ChatWords.tokensNotCached, cache.notCached, cache.notCachedPercent,
-                        Palette.soft)
+                        Palette.tan)
                 }
                 total(ChatWords.tokensOutput, tokens.output)
             }

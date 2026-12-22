@@ -84,41 +84,47 @@ struct OpenedStepContent: View {
             ForEach(Array(opened.given.enumerated()), id: \.offset) { _, given in
                 VStack(alignment: .leading, spacing: Space.inControl) {
                     RecordTextView(given.name, role: .chatQuiet)
-                    OpenedTextView(saved: given.value, readWhole: readWhole)
+                    OpenedTextView(text: StepText(exact: given.value), readWhole: readWhole)
                 }
             }
             if !opened.edit.isEmpty { OpenedEditView(edit: opened.edit) }
             if !opened.sites.isEmpty { FoundSitesView(sites: opened.sites) }
-            if let result = opened.result { OpenedTextView(saved: result, readWhole: readWhole) }
+            if let result = opened.result { OpenedTextView(text: result, readWhole: readWhole) }
             if opened.failed { Phrase(ChatWords.toolFailed, .chatQuiet) }
-            VStack(alignment: .leading, spacing: Space.inControl) {
+            if let blocked = opened.blocked {
+                MarkedTextView(blocked, role: .chatQuiet, outsideLabel: ShellWords.fromOutside)
+            }
+            HStack(spacing: Space.blocks) {
                 if let took = opened.took { Phrase(took, .chatQuiet) }
-                if let blocked = opened.blocked {
-                    MarkedTextView(blocked, role: .chatQuiet, outsideLabel: ShellWords.fromOutside)
-                }
-                TextLink(ChatWords.fullRecord, action: openRecord)
+                ChatLink(ChatWords.fullRecord, role: .chatRunLink, action: openRecord)
             }
         }
     }
 }
 
-/// A saved text in a box: its first lines, without its hidden characters.
+/// A text in a box: its first lines, without its hidden characters.
 private struct OpenedTextView: View {
-    let saved: MarkedText
+    let text: StepText
     let readWhole: @MainActor (MarkedText) async -> MarkedText?
     /// The whole text, once the owner asked for the rest of a cut one.
-    @State private var whole: MarkedText?
+    @State private var whole: StepText?
     @State private var showsAll = false
     @State private var showsHidden = false
 
     var body: some View {
-        let shown = openedText(whole ?? saved, all: showsAll, withHidden: showsHidden)
+        let shown = openedText(whole ?? text, all: showsAll, withHidden: showsHidden)
         VStack(alignment: .leading, spacing: Space.related) {
-            if MarkedTextView.isOwnersOrAgents(saved.source) {
-                CodeBox { text(shown.text) }
+            if text.isPage {
+                WebBox(from: ChatWords.fromTheWeb) {
+                    // As it was saved, it is no longer only words.
+                    MarkedTextView(
+                        inBox: shown.text, role: showsHidden ? .chatCode : .chatPageWords)
+                }
+            } else if MarkedTextView.isOwnersOrAgents(text.saved.source) {
+                CodeBox { exact(shown.text) }
             } else {
                 // It draws the box for outside text itself.
-                text(shown.text)
+                exact(shown.text)
             }
             if let words = shown.showAll { TextLink(words) { Task { await showAll() } } }
             if shown.hidden > 0 {
@@ -132,23 +138,28 @@ private struct OpenedTextView: View {
         }
     }
 
-    private func text(_ text: MarkedText) -> some View {
+    private func exact(_ text: MarkedText) -> some View {
         MarkedTextView(text, role: .chatCode, outsideLabel: ShellWords.fromOutside)
     }
 
     private func showAll() async {
-        if saved.cut, whole == nil { whole = await readWhole(saved) }
+        if text.saved.cut, whole == nil, let read = await readWhole(text.saved) {
+            // A whole page takes long enough to read for its words to hold
+            // the window up.
+            let start = text
+            whole = await Task.detached { start.ofWhole(read) }.value
+        }
         showsAll = true
     }
 }
 
 /// The sites a search found. Their titles are the pages' own words, so they
-/// stand in the box for text from outside.
+/// stand in the box for what the web gave.
 private struct FoundSitesView: View {
     let sites: [FoundSite]
 
     var body: some View {
-        OutsideBox(from: ShellWords.fromOutside) {
+        WebBox(from: ChatWords.fromTheWeb) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(sites.enumerated()), id: \.offset) { _, site in
                     FoundSiteRow(site: site)

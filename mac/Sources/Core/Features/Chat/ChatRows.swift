@@ -200,7 +200,7 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
         if case .step(let step) = item {
             if let last = steps.last, last.run != step.run { endSteps() }
             steps.append(step)
-        } else if !item.saysItsEnding(in: endings) {
+        } else if !item.saysItsEnding(in: endings), !item.saysOutsideTextWasRead {
             endSteps()
             rows +=
                 index == 0 && opensReview ? [.handedOn(item)] : itemRows(item, ahead: input.ahead)
@@ -240,6 +240,16 @@ extension Item {
     fileprivate func saysItsEnding(in endings: [ItemId: QuestionEnding]) -> Bool {
         guard case .question(let question) = self else { return false }
         return question.ending != nil && endings[question.step] != nil
+    }
+}
+
+extension Item {
+    /// Whether this is the line for the first outside text the chat read. The
+    /// chat draws none: the note beside its name says it, and the first web
+    /// search of every chat would part a run's steps with it.
+    fileprivate var saysOutsideTextWasRead: Bool {
+        guard case .marker(let marker) = self else { return false }
+        return marker.marker == .readOutside
     }
 }
 

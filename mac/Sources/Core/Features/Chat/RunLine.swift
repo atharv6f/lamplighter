@@ -145,12 +145,14 @@ private func whatChanged(_ run: Run, steps: [StepItem]) -> [WorkPart] {
 
 /// The steps counted by label, in the order each label first came.
 private func kinds(_ steps: [StepItem]) -> [StepCount] {
-    steps.reduce(into: []) { kinds, step in
-        if let at = kinds.firstIndex(where: { $0.label == step.label }) {
-            kinds[at].count += 1
-        } else {
-            kinds.append(StepCount(label: step.label, count: 1))
-        }
+    var labels: [String] = []
+    for step in steps where !labels.contains(step.label) { labels.append(step.label) }
+    return labels.map { label in
+        let ofLabel = steps.filter { $0.label == label }
+        let targets = ofLabel.compactMap { touched($0.target, by: $0.tool)?.text }
+        return StepCount(
+            label: label, count: ofLabel.count,
+            things: targets.count == ofLabel.count ? Set(targets).count : nil)
     }
 }
 

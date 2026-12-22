@@ -134,7 +134,10 @@ func thoughtBefore(_ items: [Item], runs: [RunId: Run]) -> [ItemId: Double] {
     var wrote: Set<RunId> = []
     for item in items {
         if case .reply(let reply) = item, let run = reply.run { wrote.insert(run) }
-        if case .marker(let marker) = item, let run = marker.run { reached[run] = nil }
+        // Outside text read for the first time stopped nothing.
+        if case .marker(let marker) = item, marker.marker != .readOutside, let run = marker.run {
+            reached[run] = nil
+        }
         guard case .step(let step) = item else { continue }
         let wroteFirst = wrote.remove(step.run) != nil
         var before = reached[step.run]
