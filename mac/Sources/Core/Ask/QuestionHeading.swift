@@ -25,6 +25,10 @@ extension Question {
     /// title. The line the Mac's prompt shows never uses it, since its target
     /// is the model's text.
     public var heading: QuestionHeading {
+        if proposesJob != nil {
+            // The call names the job, and its card draws the rest of it.
+            return .asks("Set up this job?", target: arguments.first { $0.name == "id" }?.value)
+        }
         guard let asks = QuestionWords.asks(label: label) else { return .harness(title) }
         guard label == questionsPressLabel else { return .asks(asks, target: target) }
         return .asks(asks, target: arguments.first { $0.name == "element" }?.value)
