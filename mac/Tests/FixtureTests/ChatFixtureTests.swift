@@ -227,7 +227,7 @@ private struct FixtureNotAChat: Error {}
     }
     #expect(notice.ending == .stopped(RunId(rawValue: "run_made_up_9"), undo: 14))
     guard case .runLine(let line) = state.rows.last else { return }
-    #expect(line.result?.words == "Stopped")
+    #expect(line.result == nil)
     #expect(line.changed.map(\.words) == ["14 changes"])
 }
 

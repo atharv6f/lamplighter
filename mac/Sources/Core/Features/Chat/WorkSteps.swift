@@ -213,22 +213,28 @@ private func grouped(
     }
 }
 
+/// The steps that run a program, which fails by what it says at its end.
+private let ranLabels: Set<String> = ["ran_command", "ran_tests"]
+
 /// One step's line: "Searched for invoice" or "Read inv-2026-04.txt", and
 /// "Editing inv-2026-04.txt" for one that is at work or did not happen, so
-/// neither is ever said as done.
+/// neither is ever said as done. A command that failed did run: "Ran pytest",
+/// then "failed".
 func oneLine(_ step: StepItem, ending: QuestionEnding?) -> StepLine {
     let answered = ending.map(answerWords)
     let target = touched(step.target, by: step.tool)
-    if didHappen(step.state) {
+    let ranAndFailed = step.state == .failed && ranLabels.contains(step.label)
+    if didHappen(step.state) || ranAndFailed {
+        let aside = ranAndFailed ? howItWent(step.state) : answered
         // What the call asked for says more than where it looked, which
         // the step in full holds.
         if let asked = step.askedFor, let before = StepWords.beforeAsked(label: step.label) {
-            return StepLine(lead: .words(before), target: asked, aside: answered)
+            return StepLine(lead: .words(before), target: asked, aside: aside)
         }
         let lead = target.flatMap { _ in StepWords.verb(label: step.label) }
         return StepLine(
             lead: lead.map(StepName.words) ?? StepWords.done(label: step.label, tool: step.tool),
-            target: target, aside: step.state == .undone ? "undone" : answered)
+            target: target, aside: step.state == .undone ? "undone" : aside)
     }
     let asked = step.askedFor.flatMap { _ in StepWords.atWorkOnAsked(label: step.label) }
     let refused = step.state == .refused || step.state == .skipped
@@ -362,6 +368,8 @@ public enum WorkWords {
         "Some text it read looks like instructions to Lamplighter. Check the reply before you rely on it."
     /// Opens the flagged step.
     public static let seeIt: AppWords = "See it"
-    /// Under changes that Read only refused.
+    /// Beside `readOnly`: it opens the list of the chat's modes.
+    public static let changeMode: AppWords = "Change"
+    /// Under steps the mode blocked.
     public static let readOnly: AppWords = "Changes were blocked because this chat is Read only"
 }
