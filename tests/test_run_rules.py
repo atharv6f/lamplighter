@@ -351,8 +351,7 @@ def test_a_second_failure_in_a_row_ends_the_run() -> None:
         ran,
         "failed",
         "model_transient",
-        "The run ended because the model call failed: It broke. Send a message to"
-        " try again.",
+        "It broke.",
     )
 
 
@@ -366,8 +365,7 @@ def test_a_call_that_failed_with_nothing_arrived_ends_the_run_at_once(
         ran,
         "failed",
         f"model_{kind}",
-        "The run ended because the model call failed: It broke. Send a message to"
-        " try again.",
+        "It broke.",
     )
 
 
@@ -378,7 +376,7 @@ def test_a_failure_that_asking_again_cannot_fix_ends_the_run_even_with_a_part() 
         ran,
         "failed",
         "model_denied",
-        "The run ended because the model call failed: The key is refused.",
+        "The key is refused.",
     )
 
 
@@ -393,7 +391,7 @@ def test_a_refused_key_on_the_last_step_is_the_failure_and_not_the_limit() -> No
         ran,
         "failed",
         "model_denied",
-        "The run ended because the model call failed: The key is refused.",
+        "The key is refused.",
     )
 
 
@@ -415,8 +413,7 @@ def test_a_time_out_with_time_left_is_the_failure() -> None:
         ran,
         "failed",
         "model_timeout",
-        "The run ended because the model call failed: It broke. Send a message to"
-        " try again.",
+        "It broke.",
     )
 
 

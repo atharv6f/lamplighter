@@ -17,7 +17,8 @@ public struct NoAnswer: Sendable, Equatable {
     let isPrivateChat: Bool
 }
 
-/// What the owner can do about it.
+/// What the owner can do about it, besides trying again: a model that was down
+/// may be up by now, and a key or credit may be there.
 public struct NoAnswerOffers: Sendable, Equatable {
     /// The page where the model's company takes a payment, or shows how much
     /// of the owner's plan is used.
@@ -31,8 +32,6 @@ public struct NoAnswerOffers: Sendable, Equatable {
     public let standard: RecordText?
     /// Whether the models page is offered, to pick a model or add a key.
     public let changeModel: Bool
-    /// Whether the same message can be tried again.
-    public let tryAgain: Bool
 }
 
 /// The run as one that got no answer. None for one that ended for any other
@@ -51,10 +50,9 @@ func noAnswerOffers(_ ended: NoAnswer, _ sources: ModelSources, in session: Sess
     -> NoAnswerOffers
 {
     if ended.isPrivateChat, let paid = privateOffer(sources.used(by: session))?.whenOff {
-        // A model that was down may be up again by now.
         return NoAnswerOffers(
             creditPage: nil, creditWords: NoAnswerWords.addCredit, paid: paid,
-            standard: nil, changeModel: false, tryAgain: true)
+            standard: nil, changeModel: false)
     }
     // The models page sets the main model, which does not answer here.
     let menu = chatModelMenu(session, sources)
@@ -65,7 +63,7 @@ func noAnswerOffers(_ ended: NoAnswer, _ sources: ModelSources, in session: Sess
     return NoAnswerOffers(
         creditPage: ended.trouble == .outOfCredit ? account?.creditPage : nil,
         creditWords: account?.isPlan == true ? PlanWords.usage : NoAnswerWords.addCredit, paid: nil,
-        standard: standard, changeModel: standard == nil, tryAgain: ended.trouble != .noModel)
+        standard: standard, changeModel: standard == nil)
 }
 
 extension Source {

@@ -54,15 +54,15 @@ _NO_CREDIT_WORDS = "Your credit balance is too low"
 # The adapter writes these itself. A provider's own message may quote part of
 # a request, so it goes into `detail` and never into `message`.
 _MESSAGE_BY_KIND: dict[FailureKind, str] = {
-    "transient": "Anthropic's API had a fault that may clear by itself.",
-    "throttled": "Anthropic's API asked for a slower pace.",
-    "timeout": "Anthropic's API did not answer in time.",
-    "unavailable": "Anthropic's API could not be reached.",
-    "invalid_input": "Anthropic's API rejected the request as wrong.",
-    "too_large": "The request is larger than Anthropic's API accepts.",
-    "needs_user": "Anthropic's API refused this account or key.",
+    "transient": "Anthropic had a problem and couldn't answer.",
+    "throttled": "Anthropic is getting too many requests.",
+    "timeout": "Anthropic didn't answer in time.",
+    "unavailable": "Couldn't get an answer from Anthropic.",
+    "invalid_input": "Anthropic rejected the request.",
+    "too_large": "That's more text than the model at Anthropic can take at once.",
+    "needs_user": "Anthropic rejected your account or key.",
     "out_of_credit": "You're out of Anthropic credit.",
-    "fatal": "Anthropic's API answered in a way this adapter cannot use.",
+    "fatal": "Anthropic sent an answer Lamplighter can't read.",
 }
 
 

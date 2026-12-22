@@ -66,10 +66,10 @@ def test_a_provider_on_the_list_is_not_asked_for_its_models() -> None:
 
 
 def test_a_model_nobody_knows_is_given_modest_numbers_and_no_price() -> None:
-    desk = Desk([OfferedModel("made-up-9", None), OfferedModel("made-up-8", 10_000)])
+    desk = Desk([OfferedModel("made-up-9", None), OfferedModel("made-up-8", 40_000)])
     assert desk.models() == (
         CatalogModel("made-up-9", "made-up-9", 32_768, 8_192, False, None),
-        CatalogModel("made-up-8", "made-up-8", 10_000, 5_000, False, None),
+        CatalogModel("made-up-8", "made-up-8", 40_000, 8_192, False, None),
     )
 
 
@@ -79,6 +79,9 @@ def test_a_model_the_list_knows_gets_its_name_and_numbers_but_no_price() -> None
     [model] = desk.models()
     assert (model.id, model.label) == (f"openai/{known.id}", known.label)
     assert (model.window, model.max_output) == (known.window, known.max_output)
+    # One that this account runs with a smaller window writes less at once.
+    [small] = Desk([OfferedModel(known.id, 40_000)]).models()
+    assert (small.window, small.max_output) == (40_000, 10_000)
     # What the account asks for it may be another price.
     assert model.prices is None
 
@@ -188,6 +191,12 @@ def test_a_model_that_calls_the_tool_can_be_used() -> None:
 )
 def test_a_model_that_calls_no_tool_cannot(part: TextPart | ToolCallPart) -> None:
     assert tried(ScriptedReply((part,), "end"))[0] == "Made Up 9 can't use tools."
+
+
+def test_a_model_with_too_small_a_window_is_not_tried() -> None:
+    model = CatalogModel("made-up-9", "Made Up 9", 32_767, 8_191, False, None)
+    why = asyncio.run(Desk().found.tried(OWN, model))
+    assert why == "Made Up 9's context window is too small."
 
 
 def test_a_try_that_fails_says_what_the_account_said() -> None:

@@ -166,6 +166,8 @@ struct SetModelsUses: View {
                     row(.backup, SetModelsWords.backup, detail: SetModelsWords.backupDetail, backup)
                 }
             }
+            // An open list covers what is said below it.
+            .zIndex(1)
             if case .disabled(let state) = listed.choose {
                 Phrase(state.controlsOffWords, .note)
             }

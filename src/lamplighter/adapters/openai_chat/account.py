@@ -20,11 +20,13 @@ _MOST_MODELS = 2_000
 _LONGEST_ID = 200
 # A question no model can answer. A provider looks at the key first, and says
 # what is wrong with the rest only to a key it knows. Google looks at the
-# model's name before the key, so there is one, of no model.
-_NO_QUESTION = '{"model": "no-such-model", "messages": []}'
-# What the provider says of the question once the key is good: it is wrong,
-# it needs credit, or it names no model.
-_KEY_IS_GOOD = frozenset({400, 402, 404, 422})
+# model's name before the key, so there is one, of no model. A server that
+# runs one model, such as llama.cpp's, answers whatever the name, so the
+# question asks for one token, or it would write for a minute.
+_NO_QUESTION = '{"model": "no-such-model", "messages": [], "max_tokens": 1}'
+# What the provider says of the question once the key is good: an answer, or
+# that it is wrong, needs credit, or names no model.
+_KEY_IS_GOOD = frozenset({200, 400, 402, 404, 422})
 # Google refuses a wrong key with a 400, in these words.
 _WRONG_KEY = b"pass a valid API key"
 # The names servers have for the size of a model's window: vLLM's, then the

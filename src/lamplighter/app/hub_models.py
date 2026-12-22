@@ -34,7 +34,7 @@ _POPULAR_BY = "lmstudio-community"
 _POPULAR = 20
 _FOUND = 10
 # What each model of a list is given with, beside its name.
-_FACTS = ["gguf", "gated"]
+_FACTS = ["gguf", "gated", "pipeline_tag"]
 # A model's address, or one of its files, as copied from the site.
 _LINK = re.compile(
     r"(?:(?:https?://)?(?:www\.)?(?:huggingface\.co|hf\.co)/)?"
@@ -48,6 +48,10 @@ _SIZES = ("Q4_K_M", "Q4", "FP4", "Q5", "Q6", "Q8", "Q3")
 # Files beside a model that are none: what reads its pictures, and what a
 # smaller one was made with.
 _NO_MODEL = re.compile(r"mmproj|imatrix", re.IGNORECASE)
+# What a model that only reads text for a search is marked as, or named where
+# nobody marked it. Many have the chat template of the model they come from.
+_SEARCH_JOBS = ("feature-extraction", "sentence-similarity", "text-ranking")
+_SEARCH_NAME = re.compile(r"embed|rerank", re.IGNORECASE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,7 +60,7 @@ class HubModel:
 
     `files` are its files, the first of them first. `window` is the most
     tokens it takes, or None when Hugging Face does not say. `tools` says
-    whether its chat template has words for a tool call. `needs_account`
+    whether it chats and its chat template has words for a tool call. `needs_account`
     is one whose owner gives it only to accounts they let in.
     """
 
@@ -165,8 +169,15 @@ async def _model(
         revision=revision,
         files=files,
         window=window if isinstance(window, int) else None,
-        tools="tools" in template,
+        tools="tools" in template and not _is_for_search(repo, info),
         needs_account=info.get("gated", False) is not False,
+    )
+
+
+def _is_for_search(repo: str, info: JsonObject) -> bool:
+    return (
+        info.get("pipeline_tag") in _SEARCH_JOBS
+        or _SEARCH_NAME.search(repo) is not None
     )
 
 

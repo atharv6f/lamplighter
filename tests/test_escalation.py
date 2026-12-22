@@ -334,7 +334,7 @@ def test_a_private_run_whose_local_model_is_down_calls_nothing() -> None:
         assert await ladder.end() == ("failed", "no_model")
         assert await ladder.reasons() == []
         assert (ladder.local.requests, ladder.frontier.requests) == ([], [])
-        assert await ladder.said() == [private_no_model_notice((LOCAL,))]
+        assert await ladder.said() == [private_no_model_notice(1)]
 
     asyncio.run(scenario())
 
@@ -379,7 +379,7 @@ def test_an_ordinary_run_with_no_model_up_says_so_and_calls_nothing() -> None:
         assert isinstance(ended, TurnEnd) and ended.reason == "failed"
         assert await ladder.end() == ("failed", "no_model")
         assert ladder.local.requests == []
-        assert await ladder.said() == [no_model_notice((LOCAL,))]
+        assert await ladder.said() == [no_model_notice(1)]
 
     asyncio.run(scenario())
 
@@ -387,8 +387,8 @@ def test_an_ordinary_run_with_no_model_up_says_so_and_calls_nothing() -> None:
 @pytest.mark.parametrize(
     ("ladder_names", "detail", "notice"),
     [
-        ((FRONTIER,), "no_key", no_key_notice((FRONTIER,))),
-        ((LOCAL, FRONTIER), "no_model", no_model_notice((LOCAL, FRONTIER))),
+        ((FRONTIER,), "no_key", no_key_notice(1)),
+        ((LOCAL, FRONTIER), "no_model", no_model_notice(2)),
     ],
 )
 def test_a_run_whose_only_model_has_no_key_asks_for_the_key(

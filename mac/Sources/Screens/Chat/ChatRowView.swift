@@ -229,9 +229,7 @@ private struct NoticeRowView: View {
                     .buttonStyle(.canvas(.line, height: .small))
                     .disabled(!again.state.isAtAnEnd)
                 }
-            case .noAnswer(let ended)?:
-                NoAnswerActions(ended: ended, chat: chat, context: context)
-            case nil:
+            case .noAnswer?, nil:
                 EmptyView()
             }
         }

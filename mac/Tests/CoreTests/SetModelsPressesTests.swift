@@ -167,6 +167,17 @@ import Testing
     #expect(rig.presses.added == nil)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func anAccountAddedAgainSaysNothingOfItsRemoval() async {
+    let rig = PressRig()
+    rig.presses.askRemove("openai")
+    _ = await rig.sent(
+        answering: SecretTookReturns(secret: Secret(name: "openai", set: false), atPos: 5)
+    ) { await $0.removeAccount("openai") }
+    #expect(rig.presses.account("openai").remove.stage != .atRest)
+    rig.presses.accountAdded("openai")
+    #expect(rig.presses.account("openai").remove.stage == .atRest)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func removingOneAccountKeepsTheQuestionAboutAnother()
     async
 {

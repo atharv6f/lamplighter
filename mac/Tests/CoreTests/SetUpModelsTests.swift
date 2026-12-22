@@ -51,8 +51,7 @@ private func appModel(_ name: String, unfit: UnfitReason? = nil) -> AppModel {
             == SetUpModelState(
                 title: SetUpWords.model, companies: SettingsSecret.modelKeys,
                 offersPlan: false, offersKey: true, offersThisMac: true, isReady: true,
-                waiting: nil,
-                wayOut: .notNow))
+                waiting: nil, isNotRead: false, hasMain: false, wayOut: .notNow))
 }
 
 @MainActor @Test func aChatGptPlanIsOfferedUntilItIsThere() {
@@ -77,6 +76,9 @@ private func appModel(_ name: String, unfit: UnfitReason? = nil) -> AppModel {
     #expect(starting.wayOut == .notNow)
     // Linked, only the first answer is on its way.
     #expect(setUpModelState(.loading, state: .serving).waiting == nil)
+    // Nothing can be read before the service is there, so only the wait is said.
+    #expect(!setUpModelState(.couldNotRead, state: .starting).isNotRead)
+    #expect(setUpModelState(.couldNotRead, state: .serving).isNotRead)
     // The install ended well and the service never ran: back to the press.
     let never = setUpModelState(.loading, state: .notSetUp(.neverRan))
     #expect(never.wayOut == .back(.welcome))
@@ -89,6 +91,7 @@ private func appModel(_ name: String, unfit: UnfitReason? = nil) -> AppModel {
     #expect(more.companies == [.anthropic, .google, .openrouter])
     #expect(!more.offersThisMac)
     #expect(more.wayOut == .back(.ready))
+    #expect(more.hasMain)
     let every = SettingsSecret.modelKeys.map { Secret(name: $0.rawValue, set: true, works: true) }
     let onlySearch = setUpModelState(models(listed, secrets: every), state: .serving)
     #expect(onlySearch.offersKey && onlySearch.companies.isEmpty)
@@ -313,6 +316,26 @@ private func offering(_ models: [ProviderModel]) -> ModelProvidersReturns {
     await added
     #expect(!rig.presses.isSearching)
     #expect(rig.presses.picked == .onThisMac(.lamplighter, "/kept/made.gguf"))
+}
+
+@MainActor @Test func aModelThatAnswersAlreadyEndsTheChoice() {
+    let rig = ModelsRig()
+    // Not under a key the owner is typing.
+    rig.presses.openKey([.openai])
+    rig.presses.modelFound()
+    #expect(rig.navigation.current == .setUp(.model))
+    rig.presses.leaveThisMac()
+    rig.presses.leave(.back(.model))
+    rig.presses.modelFound()
+    #expect(rig.navigation.current == .setUp(.ready))
+    // Nor when one more account is what they came for.
+    rig.presses.addAnother()
+    rig.presses.modelFound()
+    #expect(rig.navigation.current == .setUp(.model))
+    rig.presses.leave(.back(.ready))
+    rig.presses.leaveThisMac()
+    rig.presses.modelFound()
+    #expect(rig.navigation.current == .setUp(.ready))
 }
 
 @MainActor @Test func eachOtherPressOpensItsPage() {

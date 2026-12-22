@@ -121,7 +121,7 @@ def test_a_reached_spend_limit_needs_a_person_and_is_not_a_wrong_request() -> No
     assert failure.kind == "needs_user"
     assert not may_retry(failure, None)
     assert failure.detail["provider_message"] == SPEND_LIMIT
-    assert failure.message == "Anthropic's API refused this account or key."
+    assert failure.message == "Anthropic rejected your account or key."
 
 
 NO_CREDIT = "Your credit balance is too low. Made up."

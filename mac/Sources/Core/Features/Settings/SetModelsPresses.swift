@@ -85,8 +85,9 @@ import Observation
         await give(use, pick, shownRev, stillAsShown)
     }
 
-    /// An account was added.
+    /// An account was added. What its row said of an earlier removal goes.
     public func accountAdded(_ name: String) {
+        accounts[name] = nil
         added = name
     }
 

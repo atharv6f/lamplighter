@@ -94,6 +94,21 @@ import Testing
     #expect(names(modelPickList(for: .main, from: failed, typed: "")) == [["Made-Up Local 9B"]])
 }
 
+@Test func twoModelsOfOneNameSayWhereEachIsFrom() throws {
+    let twin = "Made-Up Local 9B"
+    let sources = ModelsMadeUp.sources(
+        ModelsMadeUp.models([ModelsMadeUp.local, ModelsMadeUp.other], main: "other"),
+        apps: [
+            AppOnThisMac(
+                app: .lamplighter, state: .ready,
+                models: [AppModel(name: "/made/up/9b.gguf", label: twin, canDelete: true)])
+        ])
+    #expect(
+        names(modelPickList(for: .main, from: sources, typed: "")) == [
+            [twin + " (Downloaded)", twin + " (local)", "Made-Up Other 4B"]
+        ])
+}
+
 @Test func aNewAccountsNewestModelIsOfferedUnlessItIsTheMainOneAlready() {
     let offered = [
         ProviderModel(name: "made-up-new", label: "Made-Up New", model: "paid"),

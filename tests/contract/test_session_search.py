@@ -172,6 +172,7 @@ def test_a_hit_carries_its_session_time_and_whole_text(world: World) -> None:
             text="Water the plants",
             source="you",
             private=False,
+            once_private=False,
         ),
     )
 
@@ -204,6 +205,21 @@ def test_what_you_last_set_private_to_is_what_a_hit_says(world: World) -> None:
     expected = {"sess-a": False, "sess-b": True, "sess-c": False, "sess-d": True}
     assert {hit.session_id: hit.private for hit in world.texts("budget")} == expected
     assert {hit.session_id: hit.private for hit in world.names("budget")} == expected
+
+
+def test_a_hit_says_whether_its_chat_was_ever_private(world: World) -> None:
+    for session, was in (("sess-a", True), ("sess-b", False), ("sess-c", False)):
+        world.said(session, f"the budget of {session}")
+        world.save(session, RUN_STARTED, {"private": was})
+    world.set_private("sess-a", False)
+    world.set_private("sess-c", True)
+    found = {hit.session_id: hit for hit in world.texts("budget")}
+    assert not found["sess-a"].private
+    assert {session: hit.once_private for session, hit in found.items()} == {
+        "sess-a": True,
+        "sess-b": False,
+        "sess-c": True,
+    }
 
 
 def test_other_events_are_not_searched(world: World) -> None:

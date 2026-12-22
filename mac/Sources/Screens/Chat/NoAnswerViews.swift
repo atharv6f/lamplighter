@@ -1,6 +1,5 @@
-// What a chat says when a model gives no answer: under the service's words,
-// what the owner can do about it, and above the message box, the model that
-// is still downloading.
+// What a chat says over the message box when a model gives no answer: why, with
+// what the owner can do about it, or the model that is still downloading.
 
 import Core
 import Design
@@ -15,45 +14,50 @@ extension ChatViews {
     }
 }
 
-/// The controls under a run that got no answer.
-struct NoAnswerActions: View {
+/// Over the message box when the newest run got no answer: why, and what the
+/// owner can do about it.
+struct NoAnswerCard: View {
+    let notice: NoticeRow
     let ended: NoAnswer
     let chat: OpenChat
     let context: ScreenContext
     @State private var notOpened = false
     @Environment(\.webPageOpener) private var opener
-    @Environment(\.ground) private var ground
 
     var body: some View {
-        if let offers = context.source.offers(for: ended, in: chat.session) {
-            VStack(alignment: .leading, spacing: Space.blocks) {
-                if let paid = offers.paid {
-                    sentOut(paid)
-                    HStack(spacing: Space.related) {
-                        press(NoAnswerWords.notNow) { chat.leave(ended.run) }
-                        tryAgain
-                        use(paid.model) { await chat.privacy.usePaidModel(for: ended.run) }
-                            .disabled(chat.privacy.set == nil)
-                    }
-                } else {
-                    HStack(spacing: Space.related) {
-                        if let page = offers.creditPage { addCredit(page, offers.creditWords) }
-                        if offers.changeModel, context.opens(.settings(.models)) {
-                            press(NoAnswerWords.changeModel) {
-                                context.navigation.open(.settings(.models))
-                            }
-                        }
-                        if offers.tryAgain { tryAgain }
-                        if let standard = offers.standard {
-                            use(standard) {
-                                await chat.privacy.useStandardModel(
-                                    of: chat.model, for: ended.run)
-                            }
-                            .disabled(chat.model.set == nil)
-                        }
-                    }
+        let offers = context.source.offers(for: ended, in: chat.session)
+        ComposerNote {
+            HStack(alignment: .firstTextBaseline, spacing: Space.related) {
+                Dot(.needs)
+                MarkedTextView(
+                    notice.text, role: .itemTitle, outsideLabel: ShellWords.fromOutside)
+            }
+            if let paid = offers?.paid { sentOut(paid) }
+            if notOpened { Phrase(NoAnswerWords.notOpened, .note) }
+        } actions: {
+            if let offers { presses(offers) }
+        }
+    }
+
+    @ViewBuilder private func presses(_ offers: NoAnswerOffers) -> some View {
+        if let paid = offers.paid {
+            press(NoAnswerWords.notNow) { chat.leave(ended.run) }
+            tryAgain
+            use(paid.model) { await chat.privacy.usePaidModel(for: ended.run) }
+                .disabled(chat.privacy.set == nil)
+        } else {
+            if let page = offers.creditPage { addCredit(page, offers.creditWords) }
+            if offers.changeModel, context.opens(.settings(.models)) {
+                press(NoAnswerWords.changeModel) {
+                    context.navigation.open(.settings(.models))
                 }
-                if notOpened { Phrase(NoAnswerWords.notOpened, TextRole.note.on(ground)) }
+            }
+            tryAgain
+            if let standard = offers.standard {
+                use(standard) {
+                    await chat.privacy.useStandardModel(of: chat.model, for: ended.run)
+                }
+                .disabled(chat.model.set == nil)
             }
         }
     }
@@ -92,11 +96,10 @@ struct NoAnswerActions: View {
     }
 
     private func sentOut(_ paid: PrivateOff) -> some View {
-        let role = TextRole.notice.on(ground)
-        return HStack(spacing: 0) {
-            Phrase(NoAnswerWords.ifYouUse, role)
-            RecordTextView(paid.model, role: role)
-            AccountLineView(NoAnswerWords.isSent(to: paid.account), role: role)
+        HStack(spacing: 0) {
+            Phrase(NoAnswerWords.ifYouUse, .note)
+            RecordTextView(paid.model, role: .note)
+            AccountLineView(NoAnswerWords.isSent(to: paid.account), role: .note)
         }
     }
 }

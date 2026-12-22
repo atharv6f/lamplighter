@@ -105,11 +105,18 @@ func sessionJSON(state: String = "idle", run: String? = "r1", isPrivate: Bool = 
 @MainActor func shownRows(_ store: Store, sends: [MessageRow] = [], leftAlone: Set<RunId> = [])
     -> [ChatRow]
 {
+    shownChat(store, sends: sends, leftAlone: leftAlone)?.rows ?? []
+}
+
+/// The chat as its page draws it, once it is read.
+@MainActor func shownChat(_ store: Store, sends: [MessageRow] = [], leftAlone: Set<RunId> = [])
+    -> ChatState?
+{
     let inputs = ChatInputs(
         session: SessionId(rawValue: "s1"), sessionRead: .loaded(InTheStore()),
         timelineRead: .loaded(InTheStore()), sends: sends, leftAlone: leftAlone)
-    guard case .shown(let state) = chatPage(inputs, store: store) else { return [] }
-    return state.rows
+    guard case .shown(let state) = chatPage(inputs, store: store) else { return nil }
+    return state
 }
 
 /// The run's line among the rows.

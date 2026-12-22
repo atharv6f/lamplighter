@@ -115,11 +115,16 @@ def test_a_model_with_no_price_is_kept_without_one() -> None:
     assert row["models"] == [["made-up-9", "Made Up 9", 200_000, 32_000, True]]
 
 
-@pytest.mark.parametrize("output", [200_000, 0])
-def test_the_most_output_leaves_room_for_a_prompt(output: int) -> None:
-    model = listed(limit={"context": 200_000, "output": output})
+@pytest.mark.parametrize(
+    ("window", "output", "most"),
+    [(200_000, 200_000, 100_000), (200_000, 0, 100_000), (40_000, 30_000, 10_000)],
+)
+def test_the_most_output_leaves_room_for_a_prompt(
+    window: int, output: int, most: int
+) -> None:
+    model = listed(limit={"context": window, "output": output})
     [row] = rows_of(made_up=provider(models={"made-up-9": model}))
-    assert row["models"][0][2:4] == [200_000, 100_000]
+    assert row["models"][0][2:4] == [window, most]
 
 
 def test_the_newest_models_come_first_and_providers_by_their_label() -> None:

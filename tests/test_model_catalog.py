@@ -122,8 +122,9 @@ def test_a_price_for_longer_prompts_counts_only_when_a_prompt_can_be_so_long(
         {"modalities": {"input": ["text"], "output": ["text", "image"]}},
         {"status": "deprecated"},
         {"cost": {"input": 1}},
-        {"limit": {"context": 8_000, "output": 0}},
-        {"limit": {"context": 8_000, "output": 8_000}},
+        {"limit": {"context": 80_000, "output": 0}},
+        {"limit": {"context": 80_000, "output": 80_000}},
+        {"limit": {"context": 32_767, "output": 4_000}},
         {"id": "made-up-9:free"},
         {"id": "~made-up"},
         {"id": "made-up-latest"},
@@ -132,6 +133,17 @@ def test_a_price_for_longer_prompts_counts_only_when_a_prompt_can_be_so_long(
 )
 def test_a_model_no_chat_could_use_is_left_out(more: dict[str, Any]) -> None:
     assert row_of(listed(**more))["models"] == []
+
+
+@pytest.mark.parametrize(
+    ("window", "most"), [(32_768, 8_192), (60_000, 15_000), (64_000, 32_000)]
+)
+def test_a_small_window_keeps_most_of_itself_for_the_prompt(
+    window: int, most: int
+) -> None:
+    limit = {"context": window, "output": 32_000}
+    [model] = row_of(listed(limit=limit))["models"]
+    assert (model["window"], model["max_output"]) == (window, most)
 
 
 def test_a_model_named_with_its_date_is_left_out_beside_its_twin() -> None:

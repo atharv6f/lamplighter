@@ -409,16 +409,16 @@ async def _model_move(
 def _no_model_end(view: RunView, spec: RunSpec, deps: Deps, answer: NoModel) -> EndRun:
     # A private session says so first: it stays private whatever the switch.
     if is_private(view, spec):
-        notice = private_no_model_notice(answer.ladder)
+        notice = private_no_model_notice(len(answer.ladder))
         return EndRun("failed", "no_model", "notice", notice)
     if deps.keep_here():
-        notice = kept_here_no_model_notice(answer.ladder)
+        notice = kept_here_no_model_notice(len(answer.ladder))
         return EndRun("failed", "no_model", "notice", notice)
     # Only a hosted model ever has no client, and only for want of its key.
     keyless = [name for name in answer.ladder if name not in deps.models]
     if keyless and len(keyless) == len(answer.ladder):
-        return EndRun("failed", "no_key", "notice", no_key_notice(keyless))
-    return EndRun("failed", "no_model", "notice", no_model_notice(answer.ladder))
+        return EndRun("failed", "no_key", "notice", no_key_notice(len(keyless)))
+    return EndRun("failed", "no_model", "notice", no_model_notice(len(answer.ladder)))
 
 
 async def _escalate(

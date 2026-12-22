@@ -285,7 +285,8 @@ def test_googles_errors_come_in_a_list_and_tell_by_their_words(
         (422, b"", None),
         (400, b"Please pass a valid API key", "needs_user"),
         (401, b"", "needs_user"),
-        (200, b"", "unavailable"),
+        # A server that runs one model answers whatever model is named.
+        (200, b"{}", None),
         (403, b"", "unavailable"),
         (429, b"", "unavailable"),
         (500, b"", "unavailable"),
@@ -299,6 +300,7 @@ def test_what_an_answer_says_of_the_key(
     account = ChatAccount("Made Up AI", ADDRESS, http)
     why = asyncio.run(account.check(Secret("made_up", KEY)))
     assert (None if why is None else why.kind) == kind
-    # The question can be answered by no model, so it costs nothing.
+    # No company has the model, so it costs nothing. A server that answers all
+    # the same writes one token, and not for a minute.
     question = json.loads(server.requests[0].content)
-    assert question == {"model": "no-such-model", "messages": []}
+    assert question == {"model": "no-such-model", "messages": [], "max_tokens": 1}

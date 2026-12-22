@@ -126,6 +126,20 @@ def test_a_model_without_tools_or_behind_an_account_is_given_as_such() -> None:
 
 
 @pytest.mark.parametrize(
+    ("name", "job"),
+    [
+        ("a/made-up-one", "feature-extraction"),
+        ("a/made-up-one", "text-ranking"),
+        ("a/Made-Up-Embedding-GGUF", "text-generation"),
+        ("a/made-up-reranker", "text-generation"),
+    ],
+)
+def test_a_model_for_search_is_given_as_one_without_tools(name: str, job: str) -> None:
+    [model] = found(MadeUpHub({name: Repo({"m.gguf": b"m"}, job=job)}), "made-up")
+    assert not model.tools
+
+
+@pytest.mark.parametrize(
     "link",
     [
         GEMMA,

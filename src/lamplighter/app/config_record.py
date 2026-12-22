@@ -223,6 +223,19 @@ def refused_config(record: JsonObject) -> Failure | None:
     stored record never turns into one that is refused when the code
     loses a tool.
     """
+    refused = why_refused(record)
+    if refused is None:
+        return None
+    return Failure(
+        kind="invalid_input",
+        effect="none",
+        message=f"The config is refused: {refused}.",
+        source=SOURCE,
+    )
+
+
+def why_refused(record: JsonObject) -> str | None:
+    """Give why `refused_config` refuses the record, or None when it does not."""
     try:
         _check_shape(record)
         settings = cast(JsonObject, record["settings"])
@@ -235,12 +248,7 @@ def refused_config(record: JsonObject) -> Failure | None:
         _check_instructions_size(folder, behaviour.context)
         _check_rules(behaviour, _checked_front(folder, behaviour))
     except _Refused as refused:
-        return Failure(
-            kind="invalid_input",
-            effect="none",
-            message=f"The config is refused: {refused}.",
-            source=SOURCE,
-        )
+        return str(refused)
     return None
 
 

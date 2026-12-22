@@ -208,9 +208,12 @@ private func localModels(_ sources: ModelSources) -> [SetModelsLocal] {
                 pick: model.unfit == nil ? model.pick(in: app.app) : nil)
         }
     }
+    // The others have where they are from at the right of their row.
+    let names = NamesOnThisMac(sources)
     let others = namedOnly(sources).map { model in
         SetModelsLocal(
-            name: modelShown(model), place: model.up == false ? SetModelsWords.notRunning : nil,
+            name: RecordText(names.ofSettings(model)),
+            place: model.up == false ? SetModelsWords.notRunning : nil,
             why: nil, act: nil, pick: .named(model.name))
     }
     return found + others + sources.downloads.map(coming)
@@ -268,5 +271,5 @@ extension ReadState {
 extension WordTable {
     /// The app's words for a value, or nil for a value this app does not
     /// know: beside a name that is there to read, its code says nothing.
-    fileprivate func known(_ value: Value) -> AppWords? { words[value] }
+    func known(_ value: Value) -> AppWords? { words[value] }
 }

@@ -20,6 +20,10 @@ public enum AccountAddStage: Sendable, Equatable {
     case checking
     /// The provider refused the key.
     case rejected
+    /// The address takes no question without a key, and none was typed.
+    case keyNeeded
+    /// What is typed as an address cannot be one.
+    case notAnAddress
     /// The address the owner typed gave no list of models.
     case noModels
     /// The key could not be saved, with why when the step says.
@@ -95,6 +99,7 @@ public enum AccountAddStage: Sendable, Equatable {
     /// They are held for the step alone and cleared once it ends.
     public func connect(_ typed: [UInt8]) async {
         let holder = SecretHolder(typed)
+        let hasKey = !typed.isEmpty
         guard stage != .checking, let picked else {
             holder.clear()
             return
@@ -107,6 +112,10 @@ public enum AccountAddStage: Sendable, Equatable {
             stage = .ready
             return
         }
+        if picked == .address, outcome == .notRun(.argumentDoesNotFit) {
+            stage = .notAnAddress
+            return
+        }
         guard case .done(let fields) = outcome, let saved = savedAs(picked, fields) else {
             stage = .notSaved(outcome)
             return
@@ -114,6 +123,7 @@ public enum AccountAddStage: Sendable, Equatable {
         name = saved
         await tell?.stepEnded(outcome, tell: SecretTookParams(name: saved))
         await checked()
+        if stage == .rejected, !hasKey { stage = .keyNeeded }
     }
 
     /// The account's name. The command makes the one of an address, and says
@@ -218,6 +228,11 @@ public enum AccountAddWords {
     public static let keyOptional: AppWords = "API key (optional)"
     /// The address gave no list of models.
     public static let noModels: AppWords = "Couldn't find any models at this URL."
+
+    /// The address needs a key, and none was typed.
+    public static let keyNeeded: AppWords = "This URL needs an API key."
+    /// What is typed cannot be an address.
+    public static let notAnAddress: AppWords = "This isn't a valid URL."
 
     /// The provider refused the key.
     public static func rejected(_ choice: AccountChoice?) -> AppWords {

@@ -20,6 +20,7 @@ from lamplighter.app.model_catalog import CatalogModel, hosted_entry, model_cata
 from lamplighter.app.model_keys import KeyChecks, ModelKeys
 from lamplighter.app.model_settings import read_models
 from lamplighter.app.other_providers import other_providers
+from lamplighter.app.window_share import LEAST_WINDOW, reply_share
 from lamplighter.core import fold_reply
 from lamplighter.ports import (
     ErrorEvent,
@@ -135,6 +136,8 @@ class AccountModels:
         """
         if not is_by_address(account.name):
             return None
+        if model.window < LEAST_WINDOW:
+            return f"{model.label}'s context window is too small."
         [entry] = read_models([hosted_entry(account.name, model, "tried")])
         client = self._clients.client(entry.profile, self._keys)
         reply = fold_reply([event async for event in client.stream(_TRY)])
@@ -169,7 +172,7 @@ def _model(offered: OfferedModel, known: CatalogModel | None) -> CatalogModel:
         id=offered.id,
         label=known.label if known else offered.label or offered.id,
         window=window,
-        max_output=min(most, max(1, window // 2)),
+        max_output=reply_share(window, min(most, max(1, window // 2))),
         images=bool(known and known.images) if said is None else said,
         prices=None,
     )

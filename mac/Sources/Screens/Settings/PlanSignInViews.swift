@@ -120,6 +120,7 @@ private struct PlanInUsePart: View {
                 Phrase(PlanWords.using, TextRole.note.on(ground))
                 UsageLink(page: page)
             }
+            .frame(maxWidth: .infinity)
         }
     }
 }

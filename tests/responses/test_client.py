@@ -63,7 +63,7 @@ def test_a_call_with_no_key_is_sent_without_one_and_needs_the_user() -> None:
     why = the_failure(events)
     assert (why.kind, why.message) == (
         "needs_user",
-        "OpenAI refused this account or key.",
+        "OpenAI rejected your account or key.",
     )
 
 

@@ -21,6 +21,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
 
+from lamplighter.app.window_share import reply_share
 from scripts.model_catalog import KEY_PAGES, Table, model_row, sees, takes_a_chat, twin
 
 LIST = Path("src/lamplighter/app/other_providers.json")
@@ -104,7 +105,7 @@ def _model(model: Table) -> list[object]:
     """
     window, most = model["limit"]["context"], model["limit"]["output"]
     # Some give the window itself as the most output. A prompt needs room too.
-    most = most if 0 < most < window else window // 2
+    most = reply_share(window, most if 0 < most < window else window // 2)
     row: list[object] = [model["id"], model["name"], window, most, sees(model)]
     if {"input", "output"} <= model.get("cost", {}).keys():
         prices = model_row(model, None)["prices"]

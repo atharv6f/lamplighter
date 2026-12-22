@@ -76,7 +76,7 @@ def account_at(typed: str) -> Account | str:
         parts = urlsplit(typed.strip())
         port = parts.port
     except ValueError:
-        return "That is not a web address."
+        return "This isn't a valid URL."
     wrong = _wrong(parts)
     if wrong is not None:
         return wrong
@@ -89,7 +89,7 @@ def account_at(typed: str) -> Account | str:
     # Nearly every one of these is under /v1, and a person leaves it out.
     address = f"{parts.scheme}://{place}{path or '/v1'}"
     if len(address) > _LONGEST_ADDRESS or not _PLAIN.fullmatch(address):
-        return "That is not a web address."
+        return "This isn't a valid URL."
     for known in other_providers().values():
         if known.address in (address, f"{parts.scheme}://{place}{path}"):
             return Account(known.name, known.label, known.address)
@@ -108,11 +108,11 @@ def _name_at(place: str) -> str:
 
 def _wrong(parts: SplitResult) -> str | None:
     if parts.scheme not in ("http", "https") or not parts.hostname:
-        return "The address must start with https://."
+        return "The URL must start with https://."
     if parts.username or parts.password or parts.query or parts.fragment:
-        return "The address must have no sign-in and nothing after a ? or a #."
+        return "The URL must have no sign-in and nothing after a ? or a #."
     if parts.scheme == "http" and not _is_near(parts.hostname):
-        return "The address must start with https://, or your key could be read."
+        return "The URL must start with https://, or your key could be read."
     return None
 
 

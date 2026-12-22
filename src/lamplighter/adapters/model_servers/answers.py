@@ -1,8 +1,10 @@
 """Reads what each kind of model server says about its models."""
 
 from collections.abc import Mapping
+from pathlib import PurePath
 from typing import Any
 
+from lamplighter.adapters.model_file_names import SUFFIX, named
 from lamplighter.adapters.wire_json import (
     as_object,
     list_or_empty,
@@ -74,21 +76,24 @@ def llama_cpp_models(
     """Read `GET /v1/models` and `GET /props`.
 
     The window is fixed when llama.cpp starts, so it is what the server
-    runs with now and not the most the model could take. One started on a
-    folder of models tells of no model its window or what it can do.
+    runs with now and not the most the model could take. The name to show
+    is its file's: the one in a request can be any word the server was
+    started with, such as `local`. One started on a folder of models tells
+    of no model its file, its window or what it can do.
     """
     of_one = props.get("role") != "router"
     settings = object_or_empty(props.get("default_generation_settings"))
     caps = object_or_empty(props.get("chat_template_caps"))
     tools = _flag(caps, "supports_tool_calls")
     images = _flag(object_or_empty(props.get("modalities")), "vision")
+    file = props.get("model_path") if of_one else None
     models: list[FoundModel] = []
     for entry in map(as_object, list_or_empty(listed.get("data"))):
         name = text_in(entry, "id")
         models.append(
             FoundModel(
                 name=name,
-                label=name.rsplit("/", 1)[-1].removesuffix(".gguf"),
+                label=_shown(name if file is None else str(file)),
                 size_bytes=whole_or_none(object_or_empty(entry.get("meta")), "size"),
                 window=whole_or_none(settings, "n_ctx") if of_one else None,
                 tools=tools if of_one else None,
@@ -98,6 +103,13 @@ def llama_cpp_models(
             )
         )
     return tuple(models)
+
+
+def _shown(called: str) -> str:
+    # A name that is no file's may hold a dot of its own, as in `Qwen2.5-7B`.
+    if called.endswith(SUFFIX):
+        return named(PurePath(called))[0]
+    return called.rsplit("/", 1)[-1]
 
 
 def _flag(said: dict[str, Any], name: str) -> bool | None:

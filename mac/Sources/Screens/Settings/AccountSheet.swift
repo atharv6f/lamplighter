@@ -228,6 +228,8 @@ private struct AccountKey: View {
         switch presses.stage {
         case .ready, .checking, .added: Phrase(AccountAddWords.kept, .itemDetail)
         case .rejected: Outcome(.fail, AccountAddWords.rejected(presses.picked))
+        case .keyNeeded: Outcome(.fail, AccountAddWords.keyNeeded)
+        case .notAnAddress: Outcome(.fail, AccountAddWords.notAnAddress)
         case .noModels: Outcome(.fail, AccountAddWords.noModels)
         case .notSaved(let outcome):
             switch outcome.saying {

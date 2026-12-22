@@ -24,9 +24,9 @@ private let typed = Array("sk-made-up".utf8)
 
     /// Connects while the service answers each time it is told, with what
     /// its check found.
-    func connect(found: [Secret]) async {
+    func connect(found: [Secret], key: [UInt8] = typed) async {
         let farEnd = await acts.link.connect()
-        async let connected: Void = presses.connect(typed)
+        async let connected: Void = presses.connect(key)
         for secret in found {
             let line = await sentCall(farEnd)
             #expect(line["method"] == .string("secret.took"))
@@ -185,6 +185,29 @@ private let savedAt = output(#"{"ok": true, "name": "models__example"}"#)
     ])
     #expect(rig.presses.stage == .noModels)
     #expect(await rig.steps.argumentLists.last == ["secrets", "remove", "models__example"])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anAddressThatNeedsAKeySaysSoWhenNoneWasTyped()
+    async throws
+{
+    let rig = try AddRig(savedAt)
+    rig.presses.pick(.address)
+    rig.presses.address = "https://models.example/v1"
+    await rig.connect(
+        found: [
+            Secret(name: "models__example", set: true, works: false),
+            Secret(name: "models__example", set: false),
+        ], key: [])
+    #expect(rig.presses.stage == .keyNeeded)
+}
+
+@MainActor @Test func whatCannotBeAnAddressIsNotRun() async throws {
+    let rig = try AddRig(savedAt)
+    rig.presses.pick(.address)
+    rig.presses.address = "not an address"
+    await rig.presses.connect(typed)
+    #expect(rig.presses.stage == .notAnAddress)
+    #expect(await rig.steps.argumentLists.isEmpty)
 }
 
 @MainActor @Test func aCommandThatNamesNoAccountSavedNothingTheAppCanShow() async throws {

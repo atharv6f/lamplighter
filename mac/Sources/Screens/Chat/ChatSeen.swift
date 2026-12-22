@@ -49,6 +49,19 @@ extension View {
     func onScreenWhenSent(_ row: ChatRow, in onScreen: SentRowsOnScreen) -> some View {
         modifier(SentRowWatched(row: row, onScreen: onScreen))
     }
+
+    /// The same for a row drawn over the message box: nothing scrolls it out
+    /// of sight, so it is on screen for as long as it is drawn.
+    @ViewBuilder func onScreenOverTheBox(_ row: ChatRow, in onScreen: SentRowsOnScreen)
+        -> some View
+    {
+        if let outId = row.outId {
+            onAppear { onScreen.row(row.id, sent: outId, shown: true) }
+                .onDisappear { onScreen.row(row.id, sent: outId, shown: false) }
+        } else {
+            self
+        }
+    }
 }
 
 /// A row the service sent, watched while it is on screen.

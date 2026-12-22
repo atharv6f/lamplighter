@@ -8,6 +8,7 @@ is under the MIT license, kept beside it in `model_catalog_license.txt`.
 
 A model is left out when no chat could use it, or not as well as its twin:
 - it cannot call tools, takes no text or gives anything but text;
+- its window is too small for the instructions and the tools;
 - its provider has marked it as going away;
 - it has no price, since the service could not count what it costs;
 - its name is another model's with a date at its end;
@@ -23,6 +24,8 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, cast
+
+from lamplighter.app.window_share import LEAST_WINDOW, reply_share
 
 CATALOG = Path("src/lamplighter/app/model_catalog.json")
 # Each provider's name in both lists, and the page where you make a key.
@@ -96,7 +99,7 @@ def takes_a_chat(model: Table) -> bool:
         and "text" in kinds.get("input", ())
         and kinds.get("output") == ["text"]
         and model.get("status") != "deprecated"
-        and model["limit"]["context"] > 0
+        and model["limit"]["context"] >= LEAST_WINDOW
         and not model["id"].startswith("~")
         and not model["id"].endswith(("-latest", ":free", "-healthcare"))
     )
@@ -117,15 +120,15 @@ def model_row(model: Table, hour: int | None) -> Table:
 
     `hour` is how many times the input price a token kept for an hour costs.
     """
-    cost = _cost(model["cost"])
+    cost, window = _cost(model["cost"]), model["limit"]["context"]
     # With no price of its own, a cached token costs what any other does.
     read = cost.get("cache_read", cost["input"])
     write = cost.get("cache_write", cost["input"])
     return {
         "id": model["id"],
         "label": model["name"],
-        "window": model["limit"]["context"],
-        "max_output": model["limit"]["output"],
+        "window": window,
+        "max_output": reply_share(window, model["limit"]["output"]),
         "images": sees(model),
         "prices": {
             "input_uncached": _micro(cost["input"]),
