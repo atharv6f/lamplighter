@@ -40,12 +40,21 @@ public enum SkillsRoutes {
     ]
     /// Its part lines.
     public static let parts: [PartLine] = [
-        newSkillStart, pickList, picked, cardBodyPart, byTheCard,
+        newSkillStart, pickList, picked, homePickList, homePicked, cardBodyPart, byTheCard,
     ]
 
     /// The list of skills over a chat's composer, opened by "/".
     public static let pickList = PartLine(
         into: .chat, kind: .chatComposerList, screens: ["ChatSkillPick"], needs: "skills")
+
+    /// The same list over the home page's composer, so a chat's first
+    /// message can go with a skill too.
+    public static let homePickList = PartLine(
+        into: .home, kind: .homeComposerList, screens: [], needs: "skills")
+
+    /// In the home page's composer, the skill picked for the first message.
+    public static let homePicked = PartLine(
+        into: .home, kind: .homeComposer, screens: [], needs: "skills")
 
     /// In the composer, the skill picked for the next message.
     public static let picked = PartLine(

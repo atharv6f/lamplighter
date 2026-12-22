@@ -238,6 +238,7 @@ from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.json_line import failed, step_line, worked
 from lamplighter.app.keep_awake import keep_awake
+from lamplighter.app.keyed_clients import KeyedClients
 from lamplighter.app.launch_agents import LaunchAgents
 from lamplighter.app.launchd import (
     AGENT_NAMES,
@@ -462,10 +463,10 @@ def build_models(config: Config, key: Secret | None, clock: Clock) -> ModelSet:
     """Build a client for each model entry of the settings, by its name, with `key`.
 
     The Anthropic models share one HTTP client, which reads no proxy, no
-    `.netrc` and no key-log setting from the environment. With no key they
-    are left out: a command that calls none of them needs none. Each model
-    on this Mac builds its own client, which reads no proxy either, and is
-    also its health check.
+    `.netrc` and no key-log setting from the environment. With no key the
+    set holds none of them: a command that calls none of them needs none.
+    Each model on this Mac builds its own client, which reads no proxy
+    either, and is also its health check.
     """
     return models_with_held_key(config, Held(key), clock)
 
@@ -475,18 +476,15 @@ def models_with_held_key(
 ) -> ModelSet:
     """Build the models as `build_models` does, each reading the held key per call.
 
-    A new key put in `key` is used by the next request. The Anthropic
-    models are left out when `key` holds none as they are built.
+    The set holds the Anthropic models only while `key` holds one, so a
+    key put in it later is used by the next run (see `KeyedClients`).
     """
     http = httpx.AsyncClient(trust_env=False)
-    clients: dict[str, ModelClient] = {}
+    hosted: dict[str, ModelClient] = {}
     local: dict[str, OpenAIChatModel] = {}
     for entry in config.models:
         if entry.local is None:
-            if key.get() is not None:
-                clients[entry.name] = AnthropicModel(
-                    entry.profile, key.get, http, clock
-                )
+            hosted[entry.name] = AnthropicModel(entry.profile, key.get, http, clock)
             continue
         server = entry.local
         local[entry.name] = OpenAIChatModel(
@@ -499,7 +497,7 @@ def models_with_held_key(
             count=server.count,
             call_markers=server.call_markers,
         )
-    clients.update(local)
+    clients = KeyedClients(local, hosted, key.get)
     screen = build_screen(config.screen, clock)
 
     async def close() -> None:
@@ -533,6 +531,15 @@ def build_screen(settings: ScreenSettings, clock: Clock) -> MlxScreen | None:
 
 
 def needs_key(config: Config) -> bool:
+    """Say whether an ordinary run starts on Anthropic's API, so it needs the key.
+
+    A paid model named only higher on the ladder, or on no route at all, is
+    skipped while there is no key for it.
+    """
+    return config.default_model().local is None
+
+
+def names_hosted(config: Config) -> bool:
     """Say whether any model of the settings is on Anthropic's API."""
     return any(entry.local is None for entry in config.models)
 
@@ -1127,10 +1134,11 @@ def _chat(
 ) -> int:
     key: Secret | None = None
     if needs_key(config):
-        found = _key(secrets)
-        if found is None:
+        key = _key(secrets)
+        if key is None:
             return 1
-        key = found
+    elif names_hosted(config):
+        key = _read(secrets, KEY_NAME)
     _notices(config, key_in_shell)
     redaction = guarded(key)
     clock = SystemClock()
@@ -1345,14 +1353,15 @@ def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
     clock = bench.clock
 
     def models(config: Config) -> ModelSet | Failure:
-        key: Secret | None = None
+        if not names_hosted(config):
+            return build_models(config, None, clock)
+        found = bench.secrets.get(KEY_NAME)
+        if not isinstance(found, Failure):
+            guarded(found)
+            return build_models(config, found, clock)
         if needs_key(config):
-            found = bench.secrets.get(KEY_NAME)
-            if isinstance(found, Failure):
-                return dataclasses.replace(found, message=key_refusal(found))
-            key = found
-        guarded(key)
-        return build_models(config, key, clock)
+            return dataclasses.replace(found, message=key_refusal(found))
+        return build_models(config, None, clock)
 
     async def read_log(session_id: str) -> Sequence[Event] | Failure:
         # Read only and without the store's lock, beside the service.
@@ -1452,11 +1461,9 @@ def _service(
     secrets: SecretStore,
     key_in_shell: bool,
 ) -> int:
-    key: Secret | None = None
-    if needs_key(config):
-        key = _key(secrets)
-        if key is None:
-            return 1
+    # Each of the three may be missing: the service starts, so the app can
+    # tell you which one it needs, and takes it up once you add it.
+    key = _read(secrets, KEY_NAME)
     token = _read(secrets, TOKEN_NAME)
     ping_url = _read(secrets, PING_NAME)
     # Before any file is made, the log's among them.
@@ -1742,9 +1749,9 @@ def service_parts(
 ) -> ServiceParts:
     """Build the service on the SQLite store, Telegram and the tools.
 
-    Each config's models are built with `key`, and with none their API
-    models are left out. The clients are not closed: the process ends as
-    the service does, as a chat's does. Its chats that are not private get
+    Each config's models ask with `key`, or with the one you add later.
+    The clients are not closed: the process ends as the service does, as a
+    chat's does. Its chats that are not private get
     your reviewed connectors too, whose sign-ins the broker reads from
     `secrets`. `readers` builds each config's reader tools, and gives
     None for a config with no browser.
@@ -1831,7 +1838,6 @@ def service_parts(
         reader=readers,
         swap_connectors=connectors.swap,
         connector_swaps=connectors.swaps,
-        has_key=key is not None,
         signing=_signing_keys(config),
     )
 
