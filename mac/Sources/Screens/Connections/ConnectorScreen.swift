@@ -91,7 +91,8 @@ struct AccountFrame<Content: View>: View {
         PlacePage {
             if let head { title(head) }
         } back: {
-            BackLink(ConnectionsWords.title) { context.navigation.back() }
+            // To the page it names, also when a new chat opened this one.
+            BackLink(ConnectionsWords.title) { context.navigation.openTop(.connections) }
         } content: {
             VStack(alignment: .leading, spacing: Space.cards) { content }
         }
