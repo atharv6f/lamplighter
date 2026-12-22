@@ -18,6 +18,7 @@ from lamplighter.core.event_types import (
     TOOL_INTENT,
     TOOL_RESULT,
 )
+from lamplighter.core.harness_texts import without_repeat_warning
 from lamplighter.core.link.marked_text import marked_up_to_limit
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import tool_calls
@@ -132,17 +133,31 @@ def _as_text(value: JsonValue) -> str:
 
 
 def _result_text(result: Event, step: records.StepItem) -> records.MarkedText:
-    # The text is what the model was given. A cut result names the blob
-    # its whole output was kept in. A result read from outside is marked
-    # so; any other came from the tool, which the harness ran.
-    text = result.payload.get("text")
+    # The text is what the tool gave. A cut result names the blob its whole
+    # output was kept in. A result read from outside is marked so; any other
+    # came from the tool, which the harness ran.
+    saved = result.payload.get("text")
+    text = saved if isinstance(saved, str) else ""
+    if result.payload.get("outside") is True:
+        text = _outside_words(text)
     source: records.TextSource = "outside" if step.read_outside else "harness"
-    shown = marked_up_to_limit(
-        text if isinstance(text, str) else "", source, _whole_of(result)
-    )
+    shown = marked_up_to_limit(text, source, _whole_of(result))
     if step.tool != _READ_FILE:
         return shown
     return replace(shown, unseen=_without_number_tabs(shown))
+
+
+def _outside_words(saved: str) -> str:
+    # Text from outside is saved wrapped for the model, as one JSON object
+    # that names its writer. The owner is told that in the text's source, so
+    # they read the words alone: a line break as one, and a hidden character
+    # as itself, so that it is marked, where the wrapper spells it as `\u0007`.
+    try:
+        wrapper: JsonValue = json.loads(without_repeat_warning(saved))
+    except ValueError:
+        return saved
+    words = wrapper.get("outside_text") if isinstance(wrapper, dict) else None
+    return words if isinstance(words, str) else saved
 
 
 def _without_number_tabs(shown: records.MarkedText) -> tuple[records.Unseen, ...]:

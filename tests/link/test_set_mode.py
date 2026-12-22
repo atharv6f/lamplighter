@@ -287,7 +287,7 @@ def test_a_looser_mode_asks_for_a_press_first(bench: Bench) -> None:
     bench.started(CHAT, "read_only")
     refused = _refused(bench.set_mode(CHAT, "ask"), "confirmation_needed")
     assert refused.challenge is not None and refused.challenge.level == "press"
-    assert _lines(refused) == ["Change this session's mode from read only to ask."]
+    assert _lines(refused) == ["Change this session's mode from Read only to Ask."]
     assert bench.changes(CHAT) == []
     pressed = Confirm(challenge=refused.challenge.id)
     assert _session(bench.set_mode(CHAT, "ask", pressed))["mode"] == "ask"
@@ -359,7 +359,7 @@ def test_a_second_change_of_a_waiting_session_starts_from_the_first(
     bench.waiting(CHAT)
     bench.set_mode(CHAT, "read_only")
     refused = _refused(bench.set_mode(CHAT, "ask"), "confirmation_needed")
-    assert _lines(refused) == ["Change this session's mode from read only to ask."]
+    assert _lines(refused) == ["Change this session's mode from Read only to Ask."]
 
 
 def test_the_change_names_the_client_that_greeted_the_link(bench: Bench) -> None:
@@ -430,8 +430,8 @@ def test_a_helper_that_read_outside_text_makes_auto_strong(bench: Bench) -> None
     refused = _refused(bench.set_mode(CHAT, "auto"), "confirmation_needed")
     assert refused.challenge is not None and refused.challenge.level == "strong"
     assert _lines(refused) == [
-        "Change this session's mode from ask to auto.",
-        "1 helper at work changes to auto too.",
+        "Change this session's mode from Ask to Auto.",
+        "1 helper at work changes to Auto too.",
     ]
 
 
