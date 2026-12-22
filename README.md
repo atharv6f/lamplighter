@@ -74,6 +74,14 @@ One process at a time can use a store. At start, any other session with work wai
 
 The tools work in `~/lamplighter-work`, and commands get a home folder and a temp folder in `~/Library/Caches/Lamplighter`. Both are made at start if they are missing. A folder reached through a symbolic link is refused: write its real path in the settings. If the sandbox cannot be put up, the chat says so and starts anyway: commands and searches then fail, and the file tools and `web_fetch` still work.
 
+### Images in a message
+
+A message can hold up to 10 images, of up to 50 MB each. The Mac app sends one in pieces with `image.add`, and names it when it sends the message. PNG, JPEG, WebP and GIF can be opened, and the first frame of a moving one is used.
+
+Each image is prepared once, before the message is saved. A small program behind the sandbox's wall opens it, turns it upright, leaves out everything but the pixels, makes it at most 2,576 pixels on its long side, and writes a new file. The history keeps that file's name, and the model gets the same bytes at every later step, so what a provider cached stays good.
+
+Whether a model sees images is `images` in its `[[models]]` entry. Left out, it is true for `anthropic` and `openai` and false for the others. A chat with an image starts each run on the first model of its route that sees images and has the room. When none does, the model is told that an image was there and that it could not see it. A private chat never moves to a model outside this Mac for an image.
+
 ## What the model is told
 
 Every run of a chat, a job or a bench trial sends the model the same system texts at every step, in this order. A text that would be empty is left out. A sub-run, such as the explorer or the page reader, gets only its own kind's text and the order of authority.

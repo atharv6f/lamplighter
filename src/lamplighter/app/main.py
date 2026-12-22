@@ -111,6 +111,7 @@ from lamplighter.adapters.openai_chat import (
 )
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
 from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink
+from lamplighter.adapters.pillow_images import CHILD, PillowImagePreparer
 from lamplighter.adapters.redacting import (
     RedactingActStore,
     RedactingBlobStore,
@@ -133,6 +134,7 @@ from lamplighter.adapters.script_check import CheckWall, ScriptCheck
 from lamplighter.adapters.seatbelt import (
     SeatbeltExecutor,
     SeatbeltWallProcesses,
+    image_wall,
     server_wall,
 )
 from lamplighter.adapters.sqlite import (
@@ -266,6 +268,7 @@ from lamplighter.app.link.checks_parts import CheckRunning
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_connectors import ConnectorSources
 from lamplighter.app.link.wire_developer import TraceParts
+from lamplighter.app.link.wire_images import ImageSource
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
 from lamplighter.app.link.wire_self_tests import SelfTestPlace
 from lamplighter.app.link.wire_sites import SiteSecrets
@@ -1505,6 +1508,11 @@ def _service(
     return serve(config, with_screen_jobs(wired, place, settings, clock))
 
 
+def _image_source(config: Config) -> ImageSource:
+    wall = image_wall(str(CHILD), config.store.dir, config.protected)
+    return ImageSource(PillowImagePreparer(wall))
+
+
 def link_wired(
     parts: ServiceParts,
     config: Config,
@@ -1534,6 +1542,7 @@ def link_wired(
             book,
             check_running(config, clock, SystemIds()),
             key_checks(),
+            _image_source(config),
         ]
     )
     wiring = LinkWiring(

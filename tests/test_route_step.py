@@ -14,6 +14,7 @@ from lamplighter.core.model_choice import Choice, Keep, NoModel, Signal
 from lamplighter.core.route_step import route_step
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView, view_of
+from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import Event, Failure, HealthCheck, NewEvent, TextPart, Usage
 from tests.ladder_kit import (
     DEFAULT_ROUTE,
@@ -27,8 +28,20 @@ from tests.ladder_kit import (
 )
 from tests.loop_kit import MAX_RECORD_BYTES, in_memory
 from tests.model_by_request import ModelByRequest
-from tests.run_history import SESSION, History, call
+from tests.run_history import SESSION, History, call, inbound
+from tests.store_samples import PHOTO
 
+# The ladder, where only the model on the API sees images.
+SEEING = dataclasses.replace(
+    LADDER,
+    models=tuple(
+        dataclasses.replace(
+            entry,
+            profile=dataclasses.replace(entry.profile, images=entry.name == FRONTIER),
+        )
+        for entry in LADDER.models
+    ),
+)
 NOW = "2026-11-26T07:35:12.345Z"
 
 
@@ -158,6 +171,17 @@ def test_a_session_too_large_for_the_local_window_starts_above_it() -> None:
     saved = Saved(history)
     assert saved.step() == Choice("default", FRONTIER, 1, "skipped")
     assert saved.choices()[-1]["size"] == 65_000
+
+
+def test_a_session_with_an_image_starts_on_a_model_that_sees_it() -> None:
+    history = started()
+    photo = dataclasses.replace(inbound("m9", "What is this?"), images=(PHOTO,))
+    history.add("user_message", user_message_payload(photo))
+    history.end()
+    # The run after it too: its message may ask about the image again.
+    history.start(native_id="m2", run_id="run-2")
+    assert Saved(history).step(SEEING) == Choice("default", FRONTIER, 1, "skipped")
+    assert Saved(started()).step(SEEING) == Choice("default", LOCAL, 0, "start")
 
 
 def test_with_a_choice_made_and_no_signal_nothing_is_asked_or_saved() -> None:

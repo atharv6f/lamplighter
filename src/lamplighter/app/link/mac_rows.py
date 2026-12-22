@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Callable
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.core.link import cap_ends_its_run
-from lamplighter.ports import Failure, Inbound, Sender
+from lamplighter.ports import Failure, ImagePart, Inbound, Sender
 from lamplighter.ports.inbox_check import check_accept
 from lamplighter.ports.owner_link import Refusal, refusal
 
@@ -42,6 +42,7 @@ def mac_message(
     text: str,
     skill: str | None,
     now: str,
+    images: tuple[ImagePart, ...] = (),
 ) -> Inbound:
     """Give your message to a session as its inbox row on `mac`.
 
@@ -59,6 +60,7 @@ def mac_message(
         received_at=now,
         private=private,
         skill=skill,
+        images=images,
     )
 
 

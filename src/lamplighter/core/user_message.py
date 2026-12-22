@@ -106,6 +106,14 @@ def images_of(payload: JsonObject) -> tuple[ImagePart, ...]:
     return tuple(from_stored(ImagePart, image) for image in saved)
 
 
+def has_images(events: Sequence[Event]) -> bool:
+    """Say whether any message of a session holds an image."""
+    return any(
+        event.type == USER_MESSAGE and bool(images_of(event.payload))
+        for event in events
+    )
+
+
 def image_numbers(events: Sequence[Event]) -> Mapping[int, int]:
     """Give the number of the first image of each message, by the message's seq.
 
