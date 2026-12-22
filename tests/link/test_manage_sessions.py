@@ -31,9 +31,11 @@ from lamplighter.app.link import ACTS, ActRunner, LinkContext, RunnerParts, Sign
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.manage_sessions import Exported, ManageSessionsParts
 from lamplighter.app.link.own_parts import OwnParts, WireSources
+from lamplighter.app.link.quiet_lanes import QuietLanes
 from lamplighter.app.link.session_now import session_now
 from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
-from lamplighter.core import JobSessions, ReplyPlaces
+from lamplighter.app.worker_lanes import WorkerLanes
+from lamplighter.core import JobSessions, ReplyPlaces, Worker
 from lamplighter.core.deleted_session import deleted_notice
 from lamplighter.core.event_types import (
     READ_VERSION,
@@ -70,6 +72,7 @@ from tests.fake_clock import FakeClock
 from tests.link.feeds import quiet_feed
 from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
+from tests.link.test_quiet_lanes import Lane
 from tests.sqlite.helpers import opened
 
 LIMIT = 200_000
@@ -101,8 +104,16 @@ class Bench:
 
     def with_parts(self, parts: ManageSessionsParts) -> None:
         """Run the acts from now on with these parts for whole sessions."""
+        self._with_own(parts, self.context.own.get(QuietLanes))
+
+    def with_lanes(self, lanes: QuietLanes) -> None:
+        """Run the acts from now on beside these lanes."""
+        self._with_own(self.context.own.get(ManageSessionsParts), lanes)
+
+    def _with_own(self, parts: ManageSessionsParts, lanes: QuietLanes) -> None:
         folders = self.context.own.get(FolderParts)
-        self.context = dataclasses.replace(self.context, own=OwnParts([folders, parts]))
+        own = OwnParts([folders, parts, lanes])
+        self.context = dataclasses.replace(self.context, own=own)
         self.runner = ActRunner(self.context, self.runner_parts, ACTS, LEVELS)
 
     def started(self, session_id: str) -> None:
@@ -252,7 +263,8 @@ def bench(tmp_path: Path) -> Bench:
         clock=clock,
         settings=settings_parts(),
         operations=no_long_work(hub),
-        own=OwnParts([folders, exports]),
+        # With no lanes, as in a test with no worker, a delete runs at once.
+        own=OwnParts([folders, exports, QuietLanes(lambda: None, tuple, clock)]),
     )
     parts = RunnerParts(
         acts=SqliteActStore(connection, clock, LIMIT),
@@ -650,6 +662,28 @@ def test_a_session_with_a_run_going_on_is_not_deleted(
     _run_started(bench, CHAT)
     _refused(bench.delete(CHAT, tmp_path), "run_open")
     assert list(tmp_path.glob("sess-cha-*")) == []
+
+
+def test_a_turn_going_on_too_long_deletes_nothing(bench: Bench, tmp_path: Path) -> None:
+    bench.started(CHAT)
+    chat, code = Lane(), Lane()
+    lanes = WorkerLanes(chat=cast(Worker, chat), code=cast(Worker, code))
+    bench.with_lanes(QuietLanes(lambda: lanes, lambda: (), bench.clock))
+    seen = bench.shown(CHAT).newest_pos or 0
+    params = SessionDeleteParams(
+        session=CHAT, export_to=str(tmp_path), expect=seen, request_id="del-1"
+    )
+
+    async def scene() -> object:
+        async with chat.turn:
+            return await bench.runner.run("session.delete", params, CLIENT)
+
+    _refused(asyncio.run(scene()), "work_going_on")
+    assert list(tmp_path.glob("sess-cha-*")) == []
+    assert bench.rows_of(CHAT)["events"] > 0
+    # With the lanes quiet, the same request deletes the session.
+    _exported(bench.act("session.delete", params))
+    assert bench.rows_of(CHAT) == {}
 
 
 def test_a_session_whose_message_still_waits_is_not_deleted(
