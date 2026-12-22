@@ -74,7 +74,8 @@ private struct MemoryFactFrame<Title: View, Content: View>: View {
     }
 }
 
-/// A held fact: the text it came from, "Keep" and "Discard".
+/// A held fact: why it is held, the chat it came from, the outside text it
+/// came after when it did, "Keep" and "Discard".
 private struct MemoryHeldView: View {
     let page: MemoryHeldPage
     let acts: MemoryFactActs
@@ -85,14 +86,28 @@ private struct MemoryHeldView: View {
         MemoryFactFrame(context: context) {
             MarkedTextView(page.text, role: .pageTitle, outsideLabel: ShellWords.fromOutside)
         } content: {
-            Phrase(MemoryWords.heldLead, .lead)
-            LabelledPart(MemoryWords.textItCameFrom) {
-                if let source = page.source {
-                    // Drawn in the box for outside text whatever its source
-                    // says: this is the text the fact came after.
-                    MarkedTextView(boxed: source, role: .pairValue, outsideLabel: page.sourceLabel)
-                } else {
-                    Phrase(MemoryWords.sourceNotKept, .note)
+            Phrase(page.lead, .lead)
+            if let chat = page.chat {
+                LabelledPart(MemoryWords.chatItCameFrom) {
+                    ListRow {
+                        MemoryLineText(chat.title, role: .itemTitle)
+                    } trailing: {
+                        TextLink(MemoryWords.open) {
+                            context.navigation.open(.chat(chat.session))
+                        }
+                    }
+                }
+            }
+            if page.cameAfterOutside {
+                LabelledPart(MemoryWords.textItCameFrom) {
+                    if let source = page.source {
+                        // Drawn in the box for outside text whatever its
+                        // source says: this is the text the fact came after.
+                        MarkedTextView(
+                            boxed: source, role: .pairValue, outsideLabel: page.sourceLabel)
+                    } else {
+                        Phrase(MemoryWords.sourceNotKept, .note)
+                    }
                 }
             }
             VStack(alignment: .leading, spacing: Space.inCard) {
@@ -108,7 +123,7 @@ private struct MemoryHeldView: View {
                     }
                 }
                 MemoryAfter(control: acts.decide, zone: context.zone)
-                Phrase(MemoryWords.heldFoot, .note)
+                Phrase(page.foot, .note)
             }
         }
     }
