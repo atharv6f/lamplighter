@@ -8,8 +8,7 @@ with `lamp.` are this repo's. A name that changes here needs a new layout
 number.
 """
 
-# The port names the attribute a session's spans are forgotten by.
-from lamplighter.ports import SESSION_ATTRIBUTE as CONVERSATION_ID
+from lamplighter import ports
 
 # A person finds a trace in a list by these names, so they say what happened
 # in plain words. The conventions' own words are in `gen_ai.operation.name`.
@@ -29,7 +28,8 @@ TOOL_SPAN = "tool"
 CHECK_SPAN = "check"
 SCREEN_SPAN = "screen"
 
-# On every span, beside the conversation id.
+# On every span. The sink forgets a session's spans by the first.
+CONVERSATION_ID = ports.SESSION_ATTRIBUTE
 RUN_ID = "lamp.run_id"
 CONFIG_ID = "lamp.config_id"
 LAYOUT = "lamp.layout"
