@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from lamplighter.core.event_types import REPLY_READY
 from lamplighter.core.rebuilt_request import NOT_KEPT
 from lamplighter.core.reply import Reply
-from lamplighter.core.user_message import images_of
+from lamplighter.core.session_images import images_of
 from lamplighter.ports import (
     USER_MESSAGE,
     Event,
