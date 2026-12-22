@@ -78,6 +78,8 @@ public enum ChatWords {
     public static let details: AppWords = "Details"
     /// Before the skills a run used.
     public static let used: AppWords = "Used "
+    /// How a run the owner stopped ended.
+    public static let stopped: AppWords = "Stopped"
     /// The controls under a run the owner stopped.
     public static let carryOn: AppWords = "Continue"
     /// Opens the plan to undo what the stopped run did.
