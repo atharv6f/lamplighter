@@ -135,9 +135,7 @@ class BuiltinTools:
             return load_skill.load_skill(self._skills, arguments)
         if name == "read_file":
             cap = self._settings.output_cap_chars
-            return await asyncio.to_thread(
-                read_file.read_file, self._work, arguments, cap
-            )
+            return await read_file.read_file(self._work, arguments, cap)
         if name == "search_files":
             return await search_files.search_files(
                 self._settings, self._executor, arguments

@@ -10,6 +10,8 @@ break, that one record is garbled.
 """
 
 import asyncio
+import re
+from dataclasses import dataclass
 
 from lamplighter.adapters.builtin_tools.settings import ToolSettings, command_env
 from lamplighter.adapters.builtin_tools.work_paths import Refused, path_parts
@@ -26,6 +28,10 @@ from lamplighter.ports import (
 SEARCH_SECONDS = 30
 CAPTURE_BYTES = 8_388_608
 MOST_MATCH_CHARS = 500
+MOST_AROUND = 10
+_NUMBERED = re.compile(rb"(\d+)([:-])")
+# Folders a tool made, whose thousands of files hide the ones you wrote.
+_SKIPPED = (".git", "node_modules", ".venv", "__pycache__")
 
 SPEC = ToolSpec(
     name="search_files",
@@ -35,7 +41,9 @@ SPEC = ToolSpec(
         " file and line number. With target names, gives each file whose name"
         " matches pattern, a shell pattern such as *.md. path narrows the"
         " search to a file or folder, and glob, such as *.py, narrows a content"
-        " search to the files it matches. Skips .git and binary files."
+        " search to the files it matches. around gives that many lines before and"
+        " after each match. Skips binary files, and the folders .git,"
+        " node_modules, .venv and __pycache__ unless path names one."
     ),
     arguments_schema={
         "type": "object",
@@ -44,6 +52,7 @@ SPEC = ToolSpec(
             "target": {"type": "string", "enum": ["content", "names"]},
             "path": {"type": "string", "minLength": 1, "maxLength": 4_096},
             "glob": {"type": "string", "minLength": 1, "maxLength": 1_000},
+            "around": {"type": "integer", "minimum": 0, "maximum": MOST_AROUND},
         },
         "required": ["pattern"],
         "additionalProperties": False,
@@ -89,7 +98,7 @@ async def search_files(
         return ToolResult(_TIMED_OUT, True, "none")
     if arguments.get("target", "content") == "names":
         return _names(ran)
-    return _content(ran)
+    return _content(ran, grouped=arguments.get("around", 0) != 0)
 
 
 def _argv(
@@ -97,6 +106,7 @@ def _argv(
 ) -> tuple[str, ...] | ToolResult:
     pattern, target = arguments.get("pattern"), arguments.get("target", "content")
     path, glob = arguments.get("path", "."), arguments.get("glob")
+    around = arguments.get("around", 0)
     if not (
         isinstance(pattern, str)
         and pattern
@@ -105,40 +115,71 @@ def _argv(
         and (glob is None or isinstance(glob, str))
     ):
         return _error("search_files needs a pattern, and text for path and glob.")
-    if glob is not None and target == "names":
+    if type(around) is not int or not 0 <= around <= MOST_AROUND:
+        return _error(f"around is a whole number from 0 to {MOST_AROUND}.")
+    if target == "names" and (glob is not None or around):
         return _error(
-            "glob is for the target content only. Put the name pattern in pattern."
+            "glob and around are for the target content only. Put the name pattern"
+            " in pattern."
         )
     parts = path_parts(path, settings.work_dir)
     if isinstance(parts, Refused):
         return _error(parts.text)
     where = "/".join((".", *parts))
+    skipped = [name for name in _SKIPPED if name not in parts]
     if target == "names":
-        return (
-            "/usr/bin/find", where, "-name", ".git", "-prune", "-o",
-            "-type", "f", "-name", pattern, "-print",
-        )  # fmt: skip
+        return _find(where, skipped, pattern)
     include = () if glob is None else (f"--include={glob}",)
+    lines = () if around == 0 else (f"-C{around}",)
     return (
-        "/usr/bin/grep", "-rnHIE", "--null", "--exclude-dir=.git", *include,
+        "/usr/bin/grep", "-rnHIE", "--null", *lines,
+        *(f"--exclude-dir={name}" for name in skipped), *include,
         "-e", pattern, "--", where,
     )  # fmt: skip
 
 
-def _content(ran: ExecResult) -> ToolResult:
-    matches, messages = _records(ran.output, whole_only=ran.overflowed)
-    if not matches:
+def _find(where: str, skipped: list[str], pattern: str) -> tuple[str, ...]:
+    pruned = [part for name in skipped for part in ("-name", name, "-prune", "-o")]
+    return (
+        "/usr/bin/find", where, *pruned, "-type", "f", "-name", pattern, "-print",
+    )  # fmt: skip
+
+
+@dataclass(frozen=True, order=True, slots=True)
+class _Line:
+    path: str
+    number: int
+    text: str
+    matched: bool
+
+
+def _content(ran: ExecResult, grouped: bool) -> ToolResult:
+    found, messages = _records(ran.output, whole_only=ran.overflowed)
+    if not found:
         if ran.exit_code == 1 and not ran.output:
             return ToolResult("No matches.", False, "none")
         if ran.exit_code != 0 or ran.signal is not None:
             return _failed(messages)
-    matches.sort(key=lambda match: (match[0], match[1]))
-    files = len({path for path, _, _ in matches})
+    found.sort()
+    matches = [line for line in found if line.matched]
+    files = len({line.path for line in matches})
     lines = [f"{len(matches)} matching lines in {files} files."]
-    lines += [
-        f"{path}:{number}: {text[:MOST_MATCH_CHARS]}" for path, number, text in matches
-    ]
+    before: _Line | None = None
+    for line in found:
+        if grouped and not _follows(line, before):
+            lines.append("")
+        mark = ":" if line.matched else "-"
+        text = line.text[:MOST_MATCH_CHARS]
+        lines.append(f"{line.path}{mark}{line.number}{mark} {text}")
+        before = line
     return _with_last_line(lines, ran)
+
+
+def _follows(line: _Line, before: _Line | None) -> bool:
+    return before is not None and (line.path, line.number) == (
+        before.path,
+        before.number + 1,
+    )
 
 
 def _names(ran: ExecResult) -> ToolResult:
@@ -159,14 +200,13 @@ def _names(ran: ExecResult) -> ToolResult:
     return _with_last_line([f"{len(paths)} files.", *paths], ran)
 
 
-def _records(
-    output: bytes, whole_only: bool
-) -> tuple[list[tuple[str, int, str]], list[str]]:
+def _records(output: bytes, whole_only: bool) -> tuple[list[_Line], list[str]]:
     # A record is a path, a zero byte, a line number, a colon, the line and a
-    # line break. The zero byte tells a file named a:b.txt from its number.
-    # A line with no zero byte in it is a message. `whole_only` drops a
-    # record that the capture limit cut.
-    matches: list[tuple[str, int, str]] = []
+    # line break. A line that only stands near a match has a dash for the
+    # colon. The zero byte tells a file named a:b.txt from its number. A line
+    # with no zero byte in it is a message, or the "--" between two groups.
+    # `whole_only` drops a record that the capture limit cut.
+    found: list[_Line] = []
     messages: list[str] = []
     at = 0
     while at < len(output):
@@ -178,12 +218,13 @@ def _records(
         end = len(output) if newline == -1 else newline
         if (newline == -1 and whole_only) or zero == -1:
             break
-        number, colon, line = output[zero + 1 : end].partition(b":")
-        if colon and number.isdigit():
+        read = _NUMBERED.match(output, zero + 1, end)
+        if read is not None:
             path = _text(output[at:zero]).removeprefix("./")
-            matches.append((path, int(number), _text(line)))
+            text = _text(output[read.end() : end])
+            found.append(_Line(path, int(read[1]), text, read[2] == b":"))
         at = end + 1
-    return matches, messages
+    return found, messages
 
 
 def _with_last_line(lines: list[str], ran: ExecResult) -> ToolResult:
