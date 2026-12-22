@@ -1,5 +1,6 @@
 """The owner link's measurement, run here on a store the service table left."""
 
+import re
 import shutil
 from pathlib import Path
 
@@ -33,6 +34,11 @@ def test_on_a_store_the_service_left_every_answer_is_the_link_s(
     assert "Every act of the contract (" in said
     assert "No saved file changed" in said
     assert "The service does not answer" in said
+    # A search reads the saved messages, and a word in none of them finds none.
+    held = re.search(r"The copy holds (\d+) messages and replies.", said)
+    assert held is not None and int(held[1]) > 0
+    assert "search.find through the reader for 'the', " in said
+    assert "search.find through the reader for 'zqxjvkwph', 0 hits:" in said
     # The store copied from is left as it was.
     assert sorted(path.name for path in left_store.iterdir()) == before
 
