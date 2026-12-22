@@ -14,6 +14,7 @@ from lamplighter.core.link.session_fold import (
 )
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import tool_calls
+from lamplighter.core.run_end_words import why_it_ended
 from lamplighter.core.run_summary import run_summary
 from lamplighter.ports import CheckVerdict, Event, from_stored
 from lamplighter.ports import owner_records as records
@@ -194,7 +195,7 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
         state="ended",
         ended_at=event.at,
         reason=reason,
-        detail=marked(detail, "harness") if detail else None,
+        detail=_end_words(reason, detail),
         totals=_totals(fold),
         second_look=_second_looks(event.payload.get("second_look"), run.attempt),
         can_undo=can_undo(fold, run.id),
@@ -208,6 +209,15 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
     else:
         changes.append(records.SessionChange(session=session))
     return Folded(ended, tuple(changes), True)
+
+
+def _end_words(reason: records.RunReason, detail: str) -> records.MarkedText | None:
+    # The harness saves why a run ended as a code, such as `daily_cap`,
+    # which the owner reads as a sentence. A run that ends done saves no
+    # detail: its reply says how it ended.
+    if reason == "done" or not detail:
+        return None
+    return marked(f"The run ended because {why_it_ended(reason, detail)}.", "harness")
 
 
 def _second_looks(saved: JsonValue, attempt: int) -> tuple[records.SecondLook, ...]:

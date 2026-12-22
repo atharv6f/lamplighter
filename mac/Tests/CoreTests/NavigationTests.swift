@@ -79,3 +79,19 @@ private let run = RunId(rawValue: "made-up-run")
     }
     #expect(Route.home.session == nil)
 }
+
+@MainActor @Test func aPageOpenedFromASettingsPageKeepsTheSettingsAndNamesIt() {
+    let navigation = Navigation(top: .settings(.privacy))
+    #expect(navigation.settingsOpenedFrom == nil)
+    navigation.open(.keepHere)
+    #expect(navigation.settingsOpenedFrom == .privacy)
+    #expect(navigation.settingsOpenedFrom?.entry.words == "Privacy")
+    // A settings page opened from another is a settings page itself.
+    navigation.back()
+    navigation.open(.settings(.secrets))
+    #expect(navigation.settingsOpenedFrom == nil)
+    // Opened from the status page, it is not under the settings.
+    let fromStatus = Navigation(top: .status)
+    fromStatus.open(.keepHere)
+    #expect(fromStatus.settingsOpenedFrom == nil)
+}

@@ -297,9 +297,7 @@ class ServiceParts:
     your connectors again after you changed one, and gives them as the
     next tools built hold them, or None when no tools hold them yet;
     `connector_swaps()` counts the swaps. A service a test builds has
-    connectors that never change. `has_key` says the key of the paid
-    model was read at the start, which every paid model's client of this
-    process is built with. `memory_probe` builds the memory test's
+    connectors that never change. `memory_probe` builds the memory test's
     throwaway runs, or is None in a service a test builds, which then
     offers no memory test. `signing` is where your signing keys are read
     from, or None in a service a test builds without them, which takes a
@@ -338,7 +336,6 @@ class ServiceParts:
     loop_waits: Callable[[], bool] = lambda: False
     swap_connectors: Callable[[], Awaitable[Connectors | None]] = _no_swap
     connector_swaps: Callable[[], int] = lambda: 0
-    has_key: bool = False
     memory_probe: ProbeParts | None = None
     signing: KeySources | None = None
 
