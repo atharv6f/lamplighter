@@ -85,9 +85,11 @@ func sessionJSON(state: String = "idle", run: String? = "r1") -> String {
 
 /// A store holding the chat `s1`, its timeline of these items, and these
 /// runs.
-@MainActor func chatStore(session: String, items: [String], runs: [String]) throws -> Store {
+@MainActor func chatStore(
+    session: String, items: [String], runs: [String], status: Status = MadeUp.status()
+) throws -> Store {
     let store = Store()
-    store.applySnapshot(MadeUp.snapshot(head: 100))
+    store.applySnapshot(MadeUp.snapshot(head: 100, status: status))
     store.applyRead(SessionGetReturns(session: try chatRecord(session), atPos: 100))
     _ = store.openTimeline(of: SessionId(rawValue: "s1"))
     store.applyNewestPage(
