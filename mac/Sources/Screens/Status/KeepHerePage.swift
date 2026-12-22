@@ -37,8 +37,10 @@ struct KeepHerePage: View {
         PlacePage(
             KeepHereWords.title,
             back: {
-                BackLink(StatusWords.status) {
-                    // The status page it came from, or that page anew when
+                // Named for the page it came from: the status page, or the
+                // settings page it was opened from, as Privacy.
+                BackLink(navigation.settingsOpenedFrom?.entry.words ?? StatusWords.status) {
+                    // The page it came from, or the status page anew when
                     // this one was opened some other way.
                     if navigation.canGoBack {
                         navigation.back()
