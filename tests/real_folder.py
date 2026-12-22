@@ -13,7 +13,7 @@ import stat
 import tempfile
 import weakref
 from collections.abc import Awaitable, Callable, Mapping
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -270,17 +270,20 @@ class _StartsNoted:
         # the run still gives the result. Only the loop's shutdown, which
         # cancels the inner run too, ends it with no result.
         running = asyncio.ensure_future(self._inner.run(command))
-        try:
-            return await asyncio.shield(running)
-        except asyncio.CancelledError:
-            if running.cancelled():
-                raise
-            if running.done():
-                # It ended in the same turn as the cancel: the result stands.
-                return running.result()
-            running.cancel()
-        with self._hold():
-            return await running
+        with ExitStack() as hold:
+            stopping = False
+            while True:
+                try:
+                    return await asyncio.shield(running)
+                except asyncio.CancelledError:
+                    if running.cancelled():
+                        raise
+                    # If the run ended in the same turn, the next wait gives
+                    # its result at once, so the cancel is dropped.
+                    running.cancel()
+                    if not stopping:
+                        hold.enter_context(self._hold())
+                        stopping = True
 
     def wall(self) -> JsonObject:
         return self._inner.wall()

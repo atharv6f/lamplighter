@@ -38,7 +38,7 @@ class WaitingClock:
     def __init__(self) -> None:
         self.seconds = 0.0
         self.wall_step = timedelta()
-        self.held = 0
+        self._held = 0
         self._sleepers: list[tuple[float, int, asyncio.Future[None]]] = []
         self._wall_sleepers: list[tuple[datetime, int, asyncio.Future[None]]] = []
         self._made = 0
@@ -47,14 +47,14 @@ class WaitingClock:
     def holding(self) -> Generator[None]:
         """Mark real work under way that time must not jump past while it runs.
 
-        This clock moves only when the test moves it, so only a clock that
-        moves itself reads the mark.
+        Only the clock that jumps past threads reads the mark: the others
+        move when the test moves them, or jump past any real work.
         """
-        self.held += 1
+        self._held += 1
         try:
             yield
         finally:
-            self.held -= 1
+            self._held -= 1
 
     def monotonic(self) -> float:
         return self.seconds
@@ -202,7 +202,7 @@ class JumpingPastThreadsClock(JumpingClock):
         threads = self._count_threads()
         while True:
             await settle()
-            if threads.busy or self.held:
+            if threads.busy or self._held:
                 # A real wait, so the work gets the time it needs.
                 await asyncio.sleep(0.001)
                 continue
