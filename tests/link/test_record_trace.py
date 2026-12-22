@@ -21,6 +21,7 @@ from lamplighter.app.link.record_trace import (
     ONE_CALL,
     TRACES_OFF,
     VIEWER_DOWN,
+    VIEWER_SLOW,
     record_trace,
 )
 from lamplighter.app.link.wire_developer import (
@@ -222,12 +223,17 @@ def test_what_was_deleted_in_the_viewer_is_said_to_be_gone() -> None:
     assert _why(_context(viewers=Viewers())) == GONE
 
 
-def test_a_viewer_that_does_not_answer_is_said_and_the_reason_is_logged(
+def test_a_viewer_that_is_not_running_is_said_and_the_reason_is_logged(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     down = Failure("unavailable", "none", "made-up reason", "made-up")
     assert _why(_context(viewers=Viewers(down=down))) == VIEWER_DOWN
     assert "made-up reason" in caplog.text
+
+
+def test_a_viewer_that_is_only_slow_is_not_said_to_be_off() -> None:
+    slow = Failure("timeout", "none", "made-up reason", "made-up")
+    assert _why(_context(viewers=Viewers(down=slow))) == VIEWER_SLOW
 
 
 def test_a_viewer_whose_answer_cannot_be_read_is_not_said_to_be_down() -> None:
