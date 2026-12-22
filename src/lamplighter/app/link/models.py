@@ -200,6 +200,8 @@ def _routes_plan(
     def no_other_edit(text: str) -> str:
         return text
 
+    if holds_already(now, draft, draft.record, chosen):
+        return Unchanged(asked.result)
     return models_plan(context, now, draft, draft.record, chosen, no_other_edit, asked)
 
 
@@ -211,17 +213,13 @@ def models_plan(
     chosen: Sequence[JsonObject],
     edit_models: Edit,
     asked: Asked,
-) -> Plan | Unchanged | Refusal:
+) -> Plan | Refusal:
     """Plan writing the routes `chosen` and what `edit_models` does to the settings.
 
     `record` is the draft's with its models as `edit_models` leaves them.
     """
     routes = routes_of(draft.record)
     after = _with_routes(record, chosen)
-    # Your draft and the config in use both hold the choice: nothing to
-    # do, and any other change in your draft stays out of use.
-    if after == draft.record and chosen == routes_of(now.active):
-        return Unchanged(asked.result)
     if _mark(now) != asked.rev:
         return changed("Your models changed since you looked.")
     refused_after = refused_config(after)
@@ -244,6 +242,18 @@ def models_plan(
         lines=(marked(asked.line, "harness"),),
     )
     return draft_plan(context, now, draft, None, change)
+
+
+def holds_already(
+    now: VersionNow, draft: Draft, record: JsonObject, chosen: Sequence[JsonObject]
+) -> bool:
+    """Say whether your draft and the config in use both hold the choice.
+
+    There is nothing to do then, and any other change in your draft stays
+    out of use.
+    """
+    after = _with_routes(record, chosen)
+    return after == draft.record and chosen == routes_of(now.active)
 
 
 def models_mark(models: Sequence[Model], routes: Sequence[JsonObject]) -> str:

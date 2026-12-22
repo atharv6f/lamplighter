@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import atexit
 import contextlib
 import dataclasses
 import functools
@@ -104,6 +105,11 @@ from lamplighter.adapters.mcp_stdio import StdioTransport
 from lamplighter.adapters.mcp_wire import SessionFailure
 from lamplighter.adapters.memory_files import FileMemoryStore, append_change
 from lamplighter.adapters.mlx_screen import MlxScreen, ScreenServerSpec
+from lamplighter.adapters.model_files import (
+    LM_STUDIO_FOLDERS,
+    MODEL_FOLDERS,
+    model_files,
+)
 from lamplighter.adapters.model_servers import (
     INSTALLED,
     LocalServers,
@@ -113,6 +119,7 @@ from lamplighter.adapters.model_servers import (
 )
 from lamplighter.adapters.ollama import OllamaModel
 from lamplighter.adapters.openai_chat import (
+    FileModel,
     LmStudioModel,
     OpenAIChatModel,
     held_from,
@@ -225,7 +232,13 @@ from lamplighter.app.code_copies import code_workspace, copy_executor, copy_path
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.code_settings import CodeSettings, rules_of_repo
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling
-from lamplighter.app.config import Config, Place, load_config, read_place
+from lamplighter.app.config import (
+    Config,
+    Place,
+    load_config,
+    read_place,
+    servers_now,
+)
 from lamplighter.app.config_commands import (
     ConfigParts,
     add_config_parts,
@@ -247,6 +260,12 @@ from lamplighter.app.connector_states import states_needing_you
 from lamplighter.app.current_compensator import CurrentCompensator
 from lamplighter.app.daily_sweep import DailySweep
 from lamplighter.app.draft_in_use import VersionStores
+from lamplighter.app.file_server import (
+    FileServer,
+    FileServerParts,
+    ServedFile,
+    installed_llama_server,
+)
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.held_secrets import HeldSecrets
@@ -491,7 +510,7 @@ _log = logging.getLogger(__name__)
 
 
 # The clients of a model on this Mac, each its own health check too.
-type LocalClient = OpenAIChatModel | LmStudioModel | OllamaModel
+type LocalClient = OpenAIChatModel | LmStudioModel | OllamaModel | FileModel
 
 
 def build_models(config: Config, key: Secret | None, clock: Clock) -> ModelSet:
@@ -574,9 +593,47 @@ def _your_server_model(
         return LmStudioModel(
             profile, server.base_url, here, clock, call_markers=KNOWN_CALL_MARKERS
         )
+    if server.kind == "lamplighter":
+        return _file_model(profile, Path(server.file), clock)
     return OllamaModel(
         profile, server.base_url, here, clock, call_markers=KNOWN_CALL_MARKERS
     )
+
+
+def _file_model(profile: ModelProfile, path: Path, clock: Clock) -> FileModel:
+    server = file_server()
+    file = ServedFile(path, profile.model, profile.window)
+    return FileModel(
+        profile,
+        functools.partial(server.serving, file),
+        functools.partial(server.ready, file),
+        clock,
+        call_markers=KNOWN_CALL_MARKERS,
+    )
+
+
+@functools.cache
+def file_server() -> FileServer:
+    """Give the one server of model files this process has.
+
+    A service holds the clients of more than one config at a time, and two
+    servers would each hold a model in memory.
+    """
+    home = Path.home()
+    server = FileServer(
+        FileServerParts(
+            program=functools.partial(installed_llama_server, home),
+            # Its path is short enough for a socket's, also on a Mac.
+            folder=lambda: Path(tempfile.mkdtemp(prefix="lamplighter-")),
+            log=home / "lamplighter-models" / "logs" / "model-file.log",
+            home=home,
+            clock=SystemClock(),
+        )
+    )
+    # launchd ends the server with the service, and nothing else would end
+    # one that a command in your terminal started.
+    atexit.register(server.end)
+    return server
 
 
 def _hosted_model(
@@ -605,7 +662,13 @@ def _app_models() -> AppModelsParts:
     linked = functools.partial(linked_models, Path.home())
     own = Path(os.path.expanduser(MODELS_FOLDER))
     servers = LocalServers(own, INSTALLED, listener_on, linked)
-    return AppModelsParts(servers, physical_memory())
+    home = Path.home()
+    return AppModelsParts(
+        servers,
+        files=functools.partial(model_files, home, MODEL_FOLDERS),
+        of_lm_studio=tuple(home / folder for folder in LM_STUDIO_FOLDERS),
+        memory_bytes=physical_memory(),
+    )
 
 
 def build_screen(settings: ScreenSettings, clock: Clock) -> MlxScreen | None:
@@ -1608,7 +1671,11 @@ def link_wired(
         clock,
     )
     return dataclasses.replace(
-        parts, wiring=wiring, loop_waits=loop_waits, memory_probe=probe
+        parts,
+        wiring=wiring,
+        loop_waits=loop_waits,
+        servers_now=functools.partial(servers_now, settings),
+        memory_probe=probe,
     )
 
 

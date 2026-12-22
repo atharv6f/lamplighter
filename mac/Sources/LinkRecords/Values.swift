@@ -1353,7 +1353,7 @@ public struct ModelUse: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [ModelUse] = [ModelUse.main, ModelUse.backup]
 }
 
-/// An app on this Mac that runs models. The owner starts and stops it.
+/// What runs a model on this Mac. The owner starts and stops their own apps.
 public struct ModelApp: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
     public let rawValue: String
@@ -1372,8 +1372,11 @@ public struct ModelApp: RawRepresentable, Codable, Sendable, Hashable {
     /// A llama.cpp server the owner started.
     public static let llamaCpp = ModelApp(rawValue: "llama_cpp")
 
+    /// No app of the owner's: the model files already on this Mac, which Lamplighter runs itself.
+    public static let lamplighter = ModelApp(rawValue: "lamplighter")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [ModelApp] = [ModelApp.ollama, ModelApp.lmStudio, ModelApp.llamaCpp]
+    public static let known: [ModelApp] = [ModelApp.ollama, ModelApp.lmStudio, ModelApp.llamaCpp, ModelApp.lamplighter]
 }
 
 /// Whether an app that runs models can be asked now.
@@ -1424,8 +1427,11 @@ public struct UnfitReason: RawRepresentable, Codable, Sendable, Hashable {
     /// It takes in too little text at once, or the app does not say how much.
     public static let smallWindow = UnfitReason(rawValue: "small_window")
 
+    /// It needs more memory than this Mac can give it.
+    public static let tooBig = UnfitReason(rawValue: "too_big")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [UnfitReason] = [UnfitReason.notOnThisMac, UnfitReason.noTools, UnfitReason.smallWindow]
+    public static let known: [UnfitReason] = [UnfitReason.notOnThisMac, UnfitReason.noTools, UnfitReason.smallWindow, UnfitReason.tooBig]
 }
 
 /// A way something leaves this Mac.

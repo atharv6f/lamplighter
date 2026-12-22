@@ -41,6 +41,7 @@ from lamplighter.app.hidden_text import hidden_in
 from lamplighter.app.model_settings import (
     APP,
     ModelEntry,
+    YourServer,
     check_table,
     read_model_behaviour,
     read_routes,
@@ -147,12 +148,16 @@ class Draft:
     """Your draft's record, and each line of what reading your own folder left out.
 
     `labels` gives the plain name the settings file gives each model that
-    has one, by the model's name. The record leaves them out.
+    has one, by the model's name, and `yours` what runs each model you put
+    on this Mac yourself, with where that is. The record leaves both out.
     """
 
     record: JsonObject
     left_out: tuple[str, ...]
     labels: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
+    yours: Mapping[str, YourServer] = dataclasses.field(
+        default_factory=dict[str, YourServer]
+    )
 
 
 def read_draft(settings: Path) -> Draft | str:
@@ -167,7 +172,8 @@ def read_draft(settings: Path) -> Draft | str:
     except ValueError as error:
         return str(error)
     labels = {e.name: e.label for e in config.models if e.label is not None}
-    return Draft(config_record(config), tuple(config.own.refused), labels)
+    yours = {e.name: e.yours for e in config.models if e.yours is not None}
+    return Draft(config_record(config), tuple(config.own.refused), labels, yours)
 
 
 def refused_config(record: JsonObject) -> Failure | None:

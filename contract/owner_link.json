@@ -579,11 +579,12 @@
    }
   },
   "ModelApp": {
-   "doc": "An app on this Mac that runs models. The owner starts and stops it.",
+   "doc": "What runs a model on this Mac. The owner starts and stops their own apps.",
    "values": {
     "ollama": "Ollama.",
     "lm_studio": "LM Studio.",
-    "llama_cpp": "A llama.cpp server the owner started."
+    "llama_cpp": "A llama.cpp server the owner started.",
+    "lamplighter": "No app of the owner's: the model files already on this Mac, which Lamplighter runs itself."
    }
   },
   "ModelAppState": {
@@ -601,7 +602,8 @@
    "values": {
     "not_on_this_mac": "The app has it from another computer, or does not say where it runs.",
     "no_tools": "It cannot call tools, or the app does not say that it can.",
-    "small_window": "It takes in too little text at once, or the app does not say how much."
+    "small_window": "It takes in too little text at once, or the app does not say how much.",
+    "too_big": "It needs more memory than this Mac can give it."
    }
   },
   "OutwardKind": {
@@ -8946,7 +8948,7 @@
     [
      "name",
      "string",
-     "What the app calls the model."
+     "What the app calls the model, or the path of its file."
     ],
     [
      "rev",

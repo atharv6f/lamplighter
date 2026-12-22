@@ -100,6 +100,7 @@ modules = [
     "lamplighter.adapters.in_memory",
     "lamplighter.adapters.mcp",
     "lamplighter.adapters.mlx_screen",
+    "lamplighter.adapters.model_files",
     "lamplighter.adapters.model_servers",
     "lamplighter.adapters.ollama",
     "lamplighter.adapters.openai_chat",

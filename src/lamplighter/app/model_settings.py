@@ -60,11 +60,13 @@ _ONLY_FOR: dict[Adapter, frozenset[str]] = {
     "ollama": frozenset(),
     "openai_chat": frozenset({"weights_sha256", "server", "count", "call_markers"}),
 }
-# The field that says a model is served by a program you run yourself, in
-# place of the fields of a server this repo's scripts start. Ollama has an
-# adapter of its own, which says it already.
+# The field that says which app runs a model, in place of the fields of a
+# server this repo's scripts start: one you run yourself, or Lamplighter
+# itself from a file. Ollama has an adapter of its own, which says it already.
 APP = "app"
-_APPS: tuple[YourServerKind, ...] = ("lm_studio", "llama_cpp")
+_APPS: tuple[YourServerKind, ...] = ("lm_studio", "llama_cpp", "lamplighter")
+# The field with the file of a model that Lamplighter itself runs.
+MODEL_FILE = "model_file"
 # What a call looks like in the markup of the models people run most, for a
 # model whose own markup nobody wrote down.
 KNOWN_CALL_MARKERS = ("<tool_call>", "<function=", "<|tool_call", "[TOOL_CALLS]")
@@ -76,9 +78,10 @@ _OPTIONAL: dict[Adapter, frozenset[str]] = {
     "ollama": frozenset(),
     "openai_chat": frozenset({"thinking_cap"}),
 }
-# The two fields of a local model that say where its server is on this Mac,
-# not how the model behaves. A stored config leaves them out.
-PLACE = frozenset({"base_url", "server_dir"})
+# The fields of a local model that say where its server or its file is on
+# this Mac, not how the model behaves. A stored config leaves them out.
+PLACE = frozenset({"base_url", "server_dir", MODEL_FILE})
+_SERVER_PLACE = PLACE - {MODEL_FILE}
 # The field that says how the app shows a model, such as "Qwen4 35B". It
 # changes nothing a run does, so a stored config leaves it out, and
 # renaming a model on the page makes no new config.
@@ -129,15 +132,18 @@ class LocalServer:
 
 @dataclass(frozen=True, slots=True)
 class YourServer:
-    """The model server you run yourself that a model entry names.
+    """The app that runs a model entry's model, one you put on this Mac yourself.
 
-    Nothing here starts it or stops it, and what weights it runs is its own
-    business, so an entry holds no hash of them. `base_url` is as in
-    `LocalServer`, and empty in a stored config's entry.
+    For an app of your own, nothing here starts it or stops it, and
+    `base_url` is as in `LocalServer`. For `lamplighter` it is empty, and
+    `file` is the path of the GGUF file, which this product runs while the
+    model is in use. What the weights are is your business, so an entry
+    holds no hash of them. Both are empty in a stored config's entry.
     """
 
     kind: YourServerKind
     base_url: str
+    file: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,9 +153,9 @@ class ModelEntry:
     `prices` is set for a hosted model and None for a local one, which
     has no prices in the file; `named` gives the core prices of 0 for it.
     `local` is set for one on a server that this repo's scripts start, and
-    `yours` for one on a server you run yourself. `label` is the plain name the app
-    shows for it, when the settings file gives one; an entry read from a
-    stored config has none.
+    `yours` for one you put on this Mac yourself. `label` is the plain name
+    the app shows for it, when the settings file gives one; an entry read
+    from a stored config has none.
     """
 
     name: str
@@ -161,9 +167,13 @@ class ModelEntry:
 
     @property
     def base_url(self) -> str | None:
-        """Give the address of the model's server on this Mac, or None when hosted."""
+        """Give the address of the model's server, or None when it has none.
+
+        A hosted model has none, and nor has one that Lamplighter runs from
+        a file, which is reached through a socket of its own.
+        """
         server = self.local or self.yours
-        return None if server is None else server.base_url
+        return None if server is None else server.base_url or None
 
     def named(self) -> NamedModel:
         """Give the entry as the core reads it.
@@ -192,25 +202,26 @@ def read_models(tables: object) -> tuple[ModelEntry, ...]:
 
 @dataclass(frozen=True, slots=True)
 class ServerPlace:
-    """Where one local model's server is on this Mac: its address and its folder.
+    """Where one local model is on this Mac: its server's address and folder.
 
     `weights` is where its weights are fetched from and kept, or None when
     the entry does not say. `server_dir` is empty for a server you run
-    yourself.
+    yourself. A model that Lamplighter runs from a file has only `file`.
     """
 
     base_url: str
     server_dir: str
     weights: WeightsSource | None = None
+    file: str = ""
 
 
 def read_server_places(tables: object) -> dict[str, ServerPlace]:
     """Read where each local model's server is, by the model's name.
 
-    Only `name`, `adapter`, `base_url`, `server_dir` and the two weights
-    fields are read from the `[[models]]` list, each checked as
-    `read_models` checks it, so two tables of one name are refused and a
-    local model needs both places.
+    Only `name`, `adapter`, `app`, the places and the two weights fields
+    are read from the `[[models]]` list, each checked as `read_models`
+    checks it, so two tables of one name are refused and a local model
+    needs its places.
     A hosted model gives nothing, and so does a missing list: the
     config that runs may use hosted models only. Raises ValueError that
     names the field.
@@ -249,7 +260,9 @@ def with_server_place(
             " does not say where its server is"
         )
     if entry.yours is not None:
-        yours = dataclasses.replace(entry.yours, base_url=place.base_url)
+        yours = dataclasses.replace(
+            entry.yours, base_url=place.base_url, file=place.file
+        )
         return dataclasses.replace(entry, yours=yours)
     assert entry.local is not None, "a model on this Mac names one server"
     local = dataclasses.replace(
@@ -407,7 +420,9 @@ def _server_place(where: str, fields: Mapping[str, Any]) -> ServerPlace | None:
         return None
     if _is_yours(adapter, fields):
         return _your_place(where, fields)
-    missing = sorted(PLACE - fields.keys())
+    if MODEL_FILE in fields:
+        raise ValueError(f"{where}.{MODEL_FILE} is only for a model with app")
+    missing = sorted(_SERVER_PLACE - fields.keys())
     if missing:
         raise ValueError(f"{where}.{missing[0]} is missing")
     return ServerPlace(
@@ -422,15 +437,31 @@ def _is_yours(adapter: Adapter, fields: Mapping[str, Any]) -> bool:
 
 
 def _your_place(where: str, fields: Mapping[str, Any]) -> ServerPlace:
-    # Where a server you run yourself is installed is not asked for.
-    placed = sorted(((PLACE | WEIGHTS_PLACE) - {"base_url"}) & fields.keys())
+    # Where a server you run yourself is installed is not asked for, and a
+    # model run from a file has no server but the one made for it.
+    app = fields.get(APP, "ollama")
+    needed = MODEL_FILE if app == "lamplighter" else "base_url"
+    placed = sorted(((PLACE | WEIGHTS_PLACE) - {needed}) & fields.keys())
     if placed:
-        raise ValueError(
-            f"{where}.{placed[0]} is not a field of a model on a server you run"
-        )
-    if "base_url" not in fields:
-        raise ValueError(f"{where}.base_url is missing")
+        raise ValueError(f"{where}.{placed[0]} is not a field of a model run by {app}")
+    if needed not in fields:
+        raise ValueError(f"{where}.{needed} is missing")
+    if needed == MODEL_FILE:
+        file = _model_file(f"{where}.{MODEL_FILE}", fields[MODEL_FILE])
+        return ServerPlace(base_url="", server_dir="", file=file)
     return ServerPlace(base_url=_base_url(where, fields["base_url"]), server_dir="")
+
+
+def _model_file(where: str, value: object) -> str:
+    text = _text(where, value)
+    if (
+        not text.startswith("/")
+        or not text.endswith(".gguf")
+        or not text.isprintable()
+        or ".." in text.split("/")
+    ):
+        raise ValueError(f"{where} must be the full path of a .gguf file")
+    return text
 
 
 def _your_server(where: str, adapter: Adapter, fields: Mapping[str, Any]) -> YourServer:

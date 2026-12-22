@@ -1,4 +1,7 @@
-"""The models of other apps on this Mac: listed, and one set as the main or backup.
+"""The models already on this Mac: listed, and one set as the main or backup.
+
+They are those of the apps that run models, and the model files in the
+folders where such apps keep them, which Lamplighter runs itself.
 
 A model is used by writing it into the settings file and giving it its
 place in the routes, both in one act, which then puts the draft in use as
@@ -20,7 +23,9 @@ from typing import Any, cast
 from lamplighter.adapters import TomlTable, with_entry
 from lamplighter.app.app_models import (
     AppModelsParts,
+    called,
     entry_fields,
+    found_here,
     free_name,
     label_of,
     unfit,
@@ -35,13 +40,14 @@ from lamplighter.app.link.models import (
     Asked,
     changed,
     entries_of,
+    holds_already,
     models_plan,
     models_rev,
     names_here,
     routes_of,
     use_line,
 )
-from lamplighter.app.model_settings import LABEL, ModelEntry
+from lamplighter.app.model_settings import LABEL, MODEL_FILE, ModelEntry, YourServer
 from lamplighter.ports import Failure, FoundModel, FoundServer, JsonObject, ServerKind
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
@@ -58,6 +64,7 @@ _WHY: Mapping[UnfitReason, str] = {
     "not_on_this_mac": "That model does not run on this Mac.",
     "no_tools": "That model can't use tools.",
     "small_window": "That model takes in too little text at once.",
+    "too_big": "That model is too big for this Mac.",
 }
 _MODELS = ("models",)
 
@@ -74,13 +81,14 @@ async def model_on_apps(
     if isinstance(now, Failure):
         return now
     parts = context.own.find(AppModelsParts)
-    found = () if parts is None else await parts.servers.look()
+    entries = entries_of(now.active)
+    memory = 0 if parts is None else parts.memory_bytes
+    found = () if parts is None else await found_here(parts, _files_in(entries))
     rev = await models_rev(context)
     if isinstance(rev, Failure):
         return rev
-    entries = entries_of(now.active)
     return ModelOnAppsReturns(
-        apps=tuple(_shown(server, entries) for server in found),
+        apps=tuple(_shown(server, entries, memory) for server in found),
         rev=rev,
         at_pos=at_pos,
     )
@@ -99,35 +107,57 @@ async def model_assign_from_app(
     parts = context.own.find(AppModelsParts)
     if parts is None:
         return refusal("not_ready", "This link cannot ask the apps on this Mac.")
-    found = _find(await parts.servers.look(), params.app, params.name)
+    draft = now.draft
+    entries = entries_of(draft.record)
+    here = await found_here(parts, _files_in(entries))
+    found = _find(here, params.app, params.name)
     if found is None:
         return changed("That app no longer offers that model.")
     server, model = found
-    why = unfit(model)
+    why = unfit(server.kind, model, parts.memory_bytes)
     if why is not None:
         return refusal("bad_request", _WHY[why])
-    draft = now.draft
-    entries = entries_of(draft.record)
     name = _name_of(entries, server.kind, model)
     routes = routes_of(draft.record)
     if params.use == "backup" and models_in_use(routes).get("main") == name:
         return refusal("bad_request", "The backup model is your main model already.")
     fields = entry_fields(server.kind, model, name, parts.memory_bytes)
-    place = {LABEL: label_of(model), "base_url": server.address}
+    label = label_of(model)
+    place = _place(server, model)
     asked = Asked(
         params.rev,
-        use_line(params.use, name, {**draft.labels, name: place[LABEL]}),
+        use_line(params.use, name, {**draft.labels, name: label}),
         ModelAssignFromAppReturns(at_pos=0),
     )
-    return models_plan(
-        context,
-        now,
-        draft,
-        _with_model(draft, fields),
-        assigned_routes(routes, params.use, name, names_here(entries) | {name}),
-        _entry_edit({**fields, **place}),
-        asked,
-    )
+    record = _with_model(draft, fields)
+    chosen = assigned_routes(routes, params.use, name, names_here(entries) | {name})
+    # The record does not say where the model is, so an app or a file that
+    # only moved is a change of the settings file alone.
+    moved = draft.yours.get(name) != place
+    if not moved and holds_already(now, draft, record, chosen):
+        return Unchanged(asked.result)
+    edit = _entry_edit({**fields, LABEL: label, **_place_fields(place)})
+    return models_plan(context, now, draft, record, chosen, edit, asked)
+
+
+def _place(server: FoundServer, model: FoundModel) -> YourServer:
+    file = model.name if server.kind == "lamplighter" else ""
+    return YourServer(server.kind, server.address, file)
+
+
+def _place_fields(place: YourServer) -> dict[str, str]:
+    if place.kind == "lamplighter":
+        return {MODEL_FILE: place.file}
+    return {"base_url": place.base_url}
+
+
+def _files_in(entries: Sequence[ModelEntry]) -> set[str]:
+    """Give what requests call the models that the settings run from a file."""
+    return {
+        entry.profile.model
+        for entry in entries
+        if entry.yours is not None and entry.yours.kind == "lamplighter"
+    }
 
 
 def _find(
@@ -149,7 +179,7 @@ def _entry_for(
             for entry in entries
             if entry.yours is not None
             and entry.yours.kind == app
-            and entry.profile.model == model.name
+            and entry.profile.model == called(app, model)
         ),
         None,
     )
@@ -162,7 +192,9 @@ def _name_of(entries: Sequence[ModelEntry], app: ServerKind, model: FoundModel) 
     return free_name(model.label, {entry.name for entry in entries})
 
 
-def _shown(server: FoundServer, entries: Sequence[ModelEntry]) -> AppOnThisMac:
+def _shown(
+    server: FoundServer, entries: Sequence[ModelEntry], memory_bytes: int
+) -> AppOnThisMac:
     models: list[AppModel] = []
     for model in server.models:
         entry = _entry_for(entries, server.kind, model)
@@ -171,7 +203,7 @@ def _shown(server: FoundServer, entries: Sequence[ModelEntry]) -> AppOnThisMac:
                 name=model.name,
                 label=label_of(model),
                 size_bytes=model.size_bytes,
-                unfit=unfit(model),
+                unfit=unfit(server.kind, model, memory_bytes),
                 model=None if entry is None else entry.name,
             )
         )

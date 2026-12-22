@@ -1,11 +1,13 @@
-"""Turns a model that another app on this Mac offers into an entry of the settings."""
+"""Turns a model that is on this Mac already into an entry of the settings."""
 
+import asyncio
 import re
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
+from pathlib import Path
 
 from lamplighter.app.model_settings import APP
-from lamplighter.ports import FoundModel, ModelServers, ServerKind
+from lamplighter.ports import FoundModel, FoundServer, ModelServers, ServerKind
 from lamplighter.ports.owner_records import UnfitReason
 
 _GIB = 1024**3
@@ -16,19 +18,55 @@ _MUCH_MEMORY = 48 * _GIB
 _WIDE, _NARROW = 65_536, 32_768
 # Below this the instructions and the tools leave too little for the work.
 _LEAST_WINDOW = 16_384
+# The most of the Mac's memory a model's weights may take, in percent. The
+# rest is for its window, for macOS and for what else is open: 41 GB of
+# weights on a Mac of 64 GB, where this repo's own limit for a whole model
+# server is 44.
+_MOST_PERCENT = 60
 _LONGEST_NAME = 40
 _LONGEST_LABEL = 60
+_LONGEST_CALLED = 200
 
 
 @dataclass(frozen=True)
 class AppModelsParts:
-    """What finds the models of other apps, and the Mac's memory in bytes."""
+    """What finds the models on this Mac, and the Mac's memory in bytes.
+
+    `files` gives the model files in the folders where apps keep them, and
+    `of_lm_studio` is which of those folders are LM Studio's.
+    """
 
     servers: ModelServers
+    files: Callable[[], tuple[FoundModel, ...]]
+    of_lm_studio: tuple[Path, ...]
     memory_bytes: int
 
 
-def unfit(model: FoundModel) -> UnfitReason | None:
+async def found_here(
+    parts: AppModelsParts, in_use: Collection[str]
+) -> tuple[FoundServer, ...]:
+    """Give each app's models, then the files, which stand as an app of their own.
+
+    A file that is there twice is given once: the settings name a model by
+    its file's name, without the folder. While LM Studio lists its models
+    itself, their files are left out too, but for one that is `in_use`.
+    """
+    servers, files = await asyncio.gather(
+        parts.servers.look(), asyncio.to_thread(parts.files)
+    )
+    listed = any(s.kind == "lm_studio" and s.state == "ready" for s in servers)
+    twice = parts.of_lm_studio if listed else ()
+    kept: dict[str, FoundModel] = {}
+    for file in files:
+        name = called("lamplighter", file)
+        if name in in_use or not any(map(Path(file.name).is_relative_to, twice)):
+            kept.setdefault(name, file)
+    if not kept:
+        return servers
+    return (*servers, FoundServer("lamplighter", "", "ready", tuple(kept.values())))
+
+
+def unfit(kind: ServerKind, model: FoundModel, memory_bytes: int) -> UnfitReason | None:
     """Give why a model cannot be used, or None for one that can."""
     if not model.on_this_mac:
         return "not_on_this_mac"
@@ -36,7 +74,16 @@ def unfit(model: FoundModel) -> UnfitReason | None:
         return "no_tools"
     if model.window is None or model.window < _LEAST_WINDOW:
         return "small_window"
+    # A llama.cpp server of yours has its model in memory already.
+    if kind != "llama_cpp" and _too_big(model.size_bytes, memory_bytes):
+        return "too_big"
     return None
+
+
+def _too_big(size_bytes: int | None, memory_bytes: int) -> bool:
+    if size_bytes is None:
+        return False
+    return size_bytes * 100 > memory_bytes * _MOST_PERCENT
 
 
 def window_for(kind: ServerKind, most: int, memory_bytes: int) -> int:
@@ -61,7 +108,7 @@ def entry_fields(
     return {
         "name": name,
         **served,
-        "model": model.name,
+        "model": called(kind, model),
         "window": window,
         # The rest of the window is for what the model reads.
         "max_output": min(16_000, window // 4),
@@ -71,6 +118,16 @@ def entry_fields(
         # One at a time: each more needs a window's memory of its own.
         "concurrent_requests": 1,
     }
+
+
+def called(kind: ServerKind, model: FoundModel) -> str:
+    """Give what a request calls the model: for a file, its name without the folder.
+
+    llama.cpp reads a comma in the name it is given as the start of another.
+    """
+    if kind != "lamplighter":
+        return model.name
+    return re.sub(r"[^\w.-]+", "-", Path(model.name).stem)[:_LONGEST_CALLED]
 
 
 def label_of(model: FoundModel) -> str:

@@ -4,7 +4,7 @@ import asyncio
 import dataclasses
 import io
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
@@ -26,6 +26,7 @@ from lamplighter.adapters.file_ledger import FileLedger
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.app import main as main_module
+from lamplighter.app.built_configs import no_servers_read
 from lamplighter.app.chat import ChatParts, listed, run_spec
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild, OpenedChild, by_kind
 from lamplighter.app.children import session_children
@@ -47,7 +48,7 @@ from lamplighter.app.main import (
 )
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_keys import KeyChecks, held_keys
-from lamplighter.app.model_settings import PROVIDERS
+from lamplighter.app.model_settings import PROVIDERS, ServerPlace
 from lamplighter.app.run_offers import Offers, offers_of
 from lamplighter.core import Held, SubRunSettings
 from lamplighter.ports import ChildStart, Failure, Secret, ToolResult
@@ -56,6 +57,7 @@ from tests.fake_docker import calls, fake_docker
 from tests.redaction_kit import keychain_with_key
 from tests.settings_text import BROWSER, GOOD, with_browser, without_browser
 from tests.stub_tools import StubTools
+from tests.test_your_servers import OLLAMA
 from tests.tooling_kit import tooling_for
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
@@ -448,6 +450,7 @@ class _MadeUpParts:
         default_factory=lambda: HeldSecrets(held_keys(), Held(None), Held(None))
     )
     memory_probe: ProbeParts | None = None
+    servers_now: Callable[[], Mapping[str, ServerPlace]] = no_servers_read
 
 
 @pytest.mark.parametrize(
@@ -532,6 +535,10 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     text = settings.read_text()
     settings.write_text(text.replace("wait = false", "wait = true"))
     assert given.loop_waits()
+    # And where each model on this Mac is: one you add is found at once.
+    assert "added" not in given.servers_now()
+    settings.write_text(settings.read_text() + OLLAMA.replace("yours", "added"))
+    assert given.servers_now()["added"].base_url == "http://127.0.0.1:11434"
     # Its models ask with the key held now, not the one read at the start.
     asyncio.run(_paid_models_with(given.memory_probe, config, given.held))
 

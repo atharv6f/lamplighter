@@ -1,4 +1,4 @@
-"""The models of other apps through the link: listed, and one put in use."""
+"""The models already on this Mac through the link: listed, and one put in use."""
 
 import asyncio
 import dataclasses
@@ -32,6 +32,7 @@ from tests.link.version_kit import (
 from tests.settings_text import GOOD, with_local
 
 DONE = {"at_pos": 0}
+STUDIO = Path("/studio")
 GEMMA = FoundModel(
     name="made-up:31b",
     label="Made Up 31B",
@@ -46,11 +47,14 @@ CLOSED = FoundServer("lm_studio", "http://127.0.0.1:1234", "closed", ())
 
 
 def link_on(
-    folder: Path, text: str = GOOD, servers: tuple[FoundServer, ...] = (OLLAMA, CLOSED)
+    folder: Path,
+    text: str = GOOD,
+    servers: tuple[FoundServer, ...] = (OLLAMA, CLOSED),
+    files: tuple[FoundModel, ...] = (),
 ) -> tuple[VersionLink, FakeModelServers]:
     apps = FakeModelServers(servers)
     stores = version_stores(folder, text)
-    parts = AppModelsParts(apps, 64 * 1024**3)
+    parts = AppModelsParts(apps, lambda: files, (STUDIO,), 64 * 1024**3)
     link = version_link(folder, stores=stores, more=[parts])
     link.draft_put_in_use()
     return link, apps
@@ -160,9 +164,10 @@ def test_private_chats_then_use_it_too(tmp_path: Path, use: str) -> None:
 def test_the_same_again_changes_nothing(tmp_path: Path) -> None:
     link, _ = link_on(tmp_path)
     assign(link)
-    before = link.stores.settings.read_text()
+    before = link.stores.settings.stat()
     assert assign(link) == DONE
-    assert link.stores.settings.read_text() == before
+    # Not even the same words are written again.
+    assert link.stores.settings.stat() == before
 
 
 def test_an_app_that_moved_is_followed_under_the_same_name(tmp_path: Path) -> None:
@@ -177,6 +182,57 @@ def test_an_app_that_moved_is_followed_under_the_same_name(tmp_path: Path) -> No
     [_, model] = file_models(link)
     assert (model["name"], model["window"]) == ("made-up-31b", 40_000)
     assert model["base_url"] == "http://127.0.0.1:9931"
+
+
+def test_an_app_that_only_moved_is_followed_too(tmp_path: Path) -> None:
+    server = FoundServer("llama_cpp", "http://127.0.0.1:8080", "ready", (GEMMA,))
+    link, apps = link_on(tmp_path, servers=(server,))
+    assert assign(link, app="llama_cpp") == DONE
+    # The config is the same one: only the settings file says where it is.
+    apps.there = (dataclasses.replace(server, address="http://127.0.0.1:9931"),)
+    assert assign(link, app="llama_cpp") == DONE
+    assert file_models(link)[1]["base_url"] == "http://127.0.0.1:9931"
+    assert listed(link).main == "made-up-31b"
+
+
+def test_a_downloaded_file_is_listed_and_put_in_use(tmp_path: Path) -> None:
+    file = dataclasses.replace(GEMMA, name="/hub/Made-Up-31B-Q4_K_M.gguf")
+    link, _ = link_on(tmp_path, servers=(), files=(file,))
+    [app] = shown(link).apps
+    assert (app.app, app.state) == ("lamplighter", "ready")
+    assert assign(link, app="lamplighter", name=file.name) == DONE
+    _, added = file_models(link)
+    assert (added["app"], added["model"]) == ("lamplighter", "Made-Up-31B-Q4_K_M")
+    assert added["model_file"] == file.name
+    assert "base_url" not in added
+    [model] = shown(link).apps[0].models
+    assert (model.name, model.model) == (file.name, "made-up-31b")
+
+
+def test_a_model_of_another_app_keeps_no_file_of_lm_studio_listed(
+    tmp_path: Path,
+) -> None:
+    same = dataclasses.replace(GEMMA, name="same", label="Same")
+    link, apps = link_on(
+        tmp_path,
+        servers=(dataclasses.replace(OLLAMA, models=(same,)),),
+        files=(dataclasses.replace(GEMMA, name=f"{STUDIO}/same.gguf"),),
+    )
+    assert assign(link, name="same") == DONE
+    apps.there = (dataclasses.replace(CLOSED, state="ready", models=(GEMMA,)),)
+    assert [app.app for app in shown(link).apps] == ["lm_studio"]
+
+
+def test_one_name_in_two_apps_is_two_models(tmp_path: Path) -> None:
+    servers = (
+        dataclasses.replace(OLLAMA, models=(GEMMA,)),
+        FoundServer("llama_cpp", "http://127.0.0.1:9931", "ready", (GEMMA,)),
+    )
+    link, _ = link_on(tmp_path, servers=servers)
+    assign(link)
+    ollama, llama_cpp = shown(link).apps
+    assert ollama.models[0].model == "made-up-31b"
+    assert llama_cpp.models[0].model is None
 
 
 def test_a_name_another_model_has_is_not_taken(tmp_path: Path) -> None:
@@ -219,6 +275,14 @@ def test_what_cannot_be_put_in_use_is_refused_and_writes_nothing(
     assert link.stores.settings.read_text() == before
 
 
+def test_a_model_too_big_for_the_mac_is_listed_and_refused(tmp_path: Path) -> None:
+    giant = dataclasses.replace(GEMMA, size_bytes=50 * 1024**3)
+    link, _ = link_on(tmp_path, servers=(dataclasses.replace(OLLAMA, models=(giant,)),))
+    assert shown(link).apps[0].models[0].unfit == "too_big"
+    refused(assign(link), "bad_request")
+    assert len(file_models(link)) == 1
+
+
 def test_the_main_model_is_not_its_own_backup(tmp_path: Path) -> None:
     link, _ = link_on(tmp_path)
     assign(link)
@@ -237,7 +301,7 @@ def test_a_draft_that_does_not_load_is_refused(tmp_path: Path) -> None:
 
 
 def test_only_the_service_asks_the_apps() -> None:
-    parts = AppModelsParts(FakeModelServers([]), 1)
+    parts = AppModelsParts(FakeModelServers([]), tuple, (), 1)
     built = OwnParts([parts])
     for service, given in ((SimpleNamespace(), parts), (None, None)):
         sources = SimpleNamespace(service=service, built=built)

@@ -3,7 +3,9 @@
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-type ServerKind = Literal["ollama", "lm_studio", "llama_cpp"]
+# `lamplighter` stands for the model files already on this Mac, each of which
+# this product runs itself. No server of that kind is ever looked for.
+type ServerKind = Literal["ollama", "lm_studio", "llama_cpp", "lamplighter"]
 # `loading` is up and not ready yet. `needs_token` asks for a token of its
 # own. `closed` is an app that is installed and serves nothing now.
 # `unreadable` answered in a way this repo does not know.

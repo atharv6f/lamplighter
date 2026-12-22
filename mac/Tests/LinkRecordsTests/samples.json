@@ -198,17 +198,17 @@
   "model": "made-up text",
   "name": "made-up text",
   "size_bytes": 7,
-  "unfit": "small_window"
+  "unfit": "too_big"
  },
  "AppOnThisMac": {
-  "app": "llama_cpp",
+  "app": "lamplighter",
   "models": [
    {
     "label": "made-up text",
     "model": "made-up text",
     "name": "made-up text",
     "size_bytes": 7,
-    "unfit": "small_window"
+    "unfit": "too_big"
    }
   ],
   "state": "unreadable"
@@ -4007,7 +4007,7 @@
   "weights_hash": "made-up Hash"
  },
  "ModelAssignFromAppParams": {
-  "app": "llama_cpp",
+  "app": "lamplighter",
   "name": "made-up text",
   "rev": "made-up Rev",
   "use": "backup"
@@ -4175,7 +4175,7 @@
  "ModelOnAppsReturns": {
   "apps": [
    {
-    "app": "llama_cpp",
+    "app": "lamplighter",
     "models": [
      {
       "label": "made-up text",

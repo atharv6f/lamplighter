@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from typing import TextIO
 
 from lamplighter.app.config import Config
-from lamplighter.app.model_settings import ModelEntry
+from lamplighter.app.model_settings import MODEL_FILE, ModelEntry
 from lamplighter.core import ask_health
 from lamplighter.ports import Failure, HealthCheck
 
@@ -87,7 +87,9 @@ def _fields(entry: ModelEntry) -> dict[str, str | int | bool | tuple[str, ...]]:
             else server.thinking_cap,
         }
     if entry.yours is not None:
-        fields |= {"app": entry.yours.kind, "base_url": entry.yours.base_url}
+        fields["app"] = entry.yours.kind
+        place = {"base_url": entry.yours.base_url, MODEL_FILE: entry.yours.file}
+        fields |= {name: value for name, value in place.items() if value}
     return fields
 
 

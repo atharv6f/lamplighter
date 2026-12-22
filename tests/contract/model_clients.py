@@ -4,6 +4,7 @@ A test writes the turns it wants as scripted turns. Each kind here turns
 that script into a client that will play it.
 """
 
+import contextlib
 import random
 import tempfile
 from collections.abc import AsyncGenerator, Callable, Sequence
@@ -20,6 +21,7 @@ from lamplighter.adapters import (
     ScriptedReply,
 )
 from lamplighter.adapters.anthropic.request import front_of
+from lamplighter.adapters.openai_chat import FileModel
 from lamplighter.adapters.responses import OPENAI, OPENROUTER, Provider
 from lamplighter.ports import (
     Failure,
@@ -34,6 +36,7 @@ from lamplighter.ports import (
 from tests.anthropic.fake_server import FakeServer, client_for, counted, refusal, reply
 from tests.anthropic.wire_text import MODEL, stream_body
 from tests.anthropic.wire_text import own_reasoning as anthropic_reasoning
+from tests.fake_clock import FakeClock
 from tests.model_samples import PROFILE, REASONING, TOOL
 from tests.ollama import fake_server as ollama
 from tests.ollama.wire_text import own_reasoning as ollama_reasoning
@@ -148,6 +151,24 @@ def local_server(dialect: Dialect) -> Callable[[Sequence[Turn]], ModelClient]:
     return make
 
 
+def from_a_file(turns: Sequence[Turn]) -> ModelClient:
+    """Give the client of a model file, whose made-up server is always up."""
+    serve, _ = local.serving("llama_cpp", turns)
+
+    @contextlib.asynccontextmanager
+    async def always_up(seconds: float) -> AsyncGenerator[Path | Failure]:
+        yield Path("/made-up/model.sock")
+
+    return FileModel(
+        local.profile_for("llama_cpp"),
+        always_up,
+        lambda: None,
+        FakeClock(),
+        call_markers=local.MARKERS,
+        transport=lambda socket: httpx.MockTransport(serve),
+    )
+
+
 def at_provider(provider: Provider) -> Callable[[Sequence[Turn]], ModelClient]:
     """Give a maker of the Responses API client, talking to a made-up provider."""
     return lambda turns: responses.client_for(responses.playing(turns), provider)
@@ -164,6 +185,7 @@ KINDS = {
     "llama_cpp": ClientKind(
         make=local_server("llama_cpp"), reasoning=own_reasoning("llama_cpp")
     ),
+    "model file": ClientKind(make=from_a_file, reasoning=own_reasoning("llama_cpp")),
     "mlx_lm": ClientKind(
         make=local_server("mlx_lm"), reasoning=own_reasoning("mlx_lm"), counts=False
     ),

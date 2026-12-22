@@ -15,6 +15,7 @@ from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.job_ticker import JOBS_FILE
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.model_settings import ModelEntry, ServerPlace, YourServer
 from lamplighter.app.service import EXIT_STORE, run_service
 from lamplighter.core import UPCASTERS
 from lamplighter.core.harness_texts import CONFIG_REVERTED_NOTICE
@@ -83,6 +84,16 @@ def variant_of(config: Config) -> Config:
     return dataclasses.replace(config, models=models, run=run)
 
 
+def with_a_model_of_ollama(config: Config) -> Config:
+    """Give the config with one more model, which Ollama runs."""
+    profile = dataclasses.replace(
+        config.models[0].profile, adapter="ollama", cache_hints=0, stays_on_mac=True
+    )
+    yours = YourServer("ollama", "http://127.0.0.1:11434")
+    added = ModelEntry("added", profile, None, None, yours=yours)
+    return dataclasses.replace(config, models=(*config.models, added))
+
+
 def stored_variant(made: Served) -> str:
     """Store a variant of the service's config, and give its id."""
     variant = variant_of(made.config)
@@ -139,6 +150,21 @@ def test_a_run_starts_on_the_config_made_active_after_the_service_started(
     assert started_on(made.folder) == [variant, variant]
     # Each config's parts are built once, the service's own at its start.
     assert built == [own_id(made), variant]
+
+
+def test_a_run_starts_on_a_local_model_added_after_the_service_started(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    variant = with_a_model_of_ollama(variant_of(made.config))
+    stored = asyncio.run(made.parts.configs.put(config_record(variant)))
+    assert isinstance(stored, str), stored
+    append(made, override(stored, own_id(made)))
+    place = ServerPlace(base_url="http://127.0.0.1:11434", server_dir="")
+    parts = dataclasses.replace(made.parts, servers_now=lambda: {"added": place})
+    made = dataclasses.replace(made, parts=parts)
+    assert asyncio.run(answered(made)) == 0
+    assert started_on(made.folder) == [stored]
 
 
 def test_after_a_revert_the_next_run_starts_on_the_config_reverted_to(

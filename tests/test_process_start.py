@@ -44,6 +44,9 @@ SET_PROGRAMS = {
     # Not a setting either: LM Studio's own command, at its place in your
     # home folder.
     "adapters/model_servers/link_check.py": "str(home / _COMMAND)",
+    # Not a setting: llama.cpp's own server, which is looked for where this
+    # product or Homebrew puts it.
+    "app/file_server.py": "str(program)",
     # The `[code] git`, to look at a folder you may add as a repository.
     "app/repo_look.py": "git",
     # Not a setting: the Python the service itself runs under, which runs

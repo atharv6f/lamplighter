@@ -703,12 +703,13 @@ MODEL_USE_VALUES: tuple[ModelUse, ...] = (
     "backup",
 )
 
-# An app on this Mac that runs models. The owner starts and stops it.
-type ModelApp = Literal["ollama", "lm_studio", "llama_cpp"]
+# What runs a model on this Mac. The owner starts and stops their own apps.
+type ModelApp = Literal["ollama", "lm_studio", "llama_cpp", "lamplighter"]
 MODEL_APP_VALUES: tuple[ModelApp, ...] = (
     "ollama",
     "lm_studio",
     "llama_cpp",
+    "lamplighter",
 )
 
 # Whether an app that runs models can be asked now.
@@ -722,11 +723,12 @@ MODEL_APP_STATE_VALUES: tuple[ModelAppState, ...] = (
 )
 
 # Why an app's model cannot be used.
-type UnfitReason = Literal["not_on_this_mac", "no_tools", "small_window"]
+type UnfitReason = Literal["not_on_this_mac", "no_tools", "small_window", "too_big"]
 UNFIT_REASON_VALUES: tuple[UnfitReason, ...] = (
     "not_on_this_mac",
     "no_tools",
     "small_window",
+    "too_big",
 )
 
 # A way something leaves this Mac.
@@ -7427,7 +7429,7 @@ class ModelAssignFromAppParams:
     # The app.
     app: ModelApp
 
-    # What the app calls the model.
+    # What the app calls the model, or the path of its file.
     name: str
 
     # The `models` mark the owner saw.

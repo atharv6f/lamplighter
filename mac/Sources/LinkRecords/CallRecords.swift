@@ -4983,7 +4983,7 @@ public struct ModelAssignFromAppParams: Codable, Sendable, Equatable {
     /// The app.
     public let app: ModelApp
 
-    /// What the app calls the model.
+    /// What the app calls the model, or the path of its file.
     public let name: String
 
     /// The `models` mark the owner saw.

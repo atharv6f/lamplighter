@@ -17,7 +17,7 @@ from lamplighter.adapters.heartbeat_ping import HeartbeatPing
 from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.telegram import TelegramChannel, has_token_form
-from lamplighter.app.built_configs import BuiltConfigs
+from lamplighter.app.built_configs import BuiltConfigs, no_servers_read
 from lamplighter.app.chat import (
     Connectors,
     Stores,
@@ -80,6 +80,7 @@ from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.other_version import other_version
 from lamplighter.app.owner import Owner, day_zone, read_owner, write_owner, zone_in_use
 from lamplighter.app.phone_desk import PhoneDesk, PhoneParts
@@ -286,7 +287,10 @@ class ServiceParts:
     for the owner link (see `app/link/wiring.py`), or is None in a service
     a test builds, whose link holds no such parts. `loop_waits()` says
     whether the settings switch the rollout's wait on now; a service a test
-    builds with no settings file has it off. `swap_connectors()` builds
+    builds with no settings file has it off. `servers_now()` reads where
+    the settings say each local model is, before each run, and gives none
+    in such a service, whose models stay where `place` says.
+    `swap_connectors()` builds
     your connectors again after you changed one, and gives them as the
     next tools built hold them, or None when no tools hold them yet;
     `connector_swaps()` counts the swaps. A service a test builds has
@@ -327,6 +331,7 @@ class ServiceParts:
     restart_viewer: Callable[[], Awaitable[None]] | None = None
     wiring: LinkWiring | None = None
     loop_waits: Callable[[], bool] = lambda: False
+    servers_now: Callable[[], Mapping[str, ServerPlace]] = no_servers_read
     swap_connectors: Callable[[], Awaitable[Connectors | None]] = _no_swap
     connector_swaps: Callable[[], int] = lambda: 0
     memory_probe: ProbeParts | None = None
@@ -1226,7 +1231,8 @@ class _Service:
         def build(config: Config) -> ConfigRunParts:
             return self._config_parts(config, self._parts.models(config))
 
-        built = BuiltConfigs(build, self._parts.configs, self._parts.place)
+        parts = self._parts
+        built = BuiltConfigs(build, parts.configs, parts.place, parts.servers_now)
         built.keep(first.spec(False).portable_config_id, first)
         self._config_parts_of = built
 
