@@ -24,8 +24,9 @@ that left out. The nineteenth was made after all of them, at layout
 version 6, and reads up as this code would write it. The twentieth was made
 at layout version 7, once sessions, messages, answers and run ends saved
 what the owner link needs, and is compared with what this code writes
-today. No store saved a request's output allowance or cache marks, so
-those are left out of what this code writes before comparing.
+today. No store saved a request's output allowance or cache marks, or what
+a reply would have cost with no cache, so those are left out of what this
+code writes before comparing.
 """
 
 import dataclasses
@@ -525,7 +526,8 @@ def before_whole_requests(expected: Sequence[object]) -> list[object]:
 
     The first four parts are the sessions' events and the tail. No frozen
     store's request saved its output allowance or its cache marks, which
-    this code saves so the request can be sent again exactly.
+    this code saves so the request can be sent again exactly. No reply saved
+    what it would have cost with no cache, and nobody can say it later.
     """
     events = [
         tuple(_before_whole(event) for event in cast(tuple[Event, ...], part))
@@ -535,12 +537,17 @@ def before_whole_requests(expected: Sequence[object]) -> list[object]:
 
 
 def _before_whole(event: Event) -> Event:
-    if event.type not in ("model_request", "compaction_request"):
+    if event.type not in (
+        "model_request",
+        "compaction_request",
+        "model_response",
+        "compaction",
+    ):
         return event
     kept = {
         key: value
         for key, value in event.payload.items()
-        if key not in ("max_output", "cache_hints")
+        if key not in ("max_output", "cache_hints", "cost_with_no_cache")
     }
     return dataclasses.replace(event, payload=kept)
 
