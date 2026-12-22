@@ -69,6 +69,7 @@ from tests.run_history import (
 TIMEOUT = Failure(kind="timeout", effect="none", message="Too slow.", source="m")
 BROKEN = Failure(kind="transient", effect="none", message="Cut.", source="m")
 DENIED = Failure(kind="denied", effect="none", message="Refused key.", source="m")
+STOPPED_CALL = Failure(kind="cancelled", effect="none", message="Stopped.", source="m")
 TOO_LARGE = Failure(kind="too_large", effect="none", message="Too long.", source="m")
 
 
@@ -403,6 +404,14 @@ def test_a_call_that_broke_after_a_part_arrived_is_asked_once_more(kind: str) ->
     history.request()
     history.reply(TextPart(text="Hal"), error=dataclasses.replace(BROKEN, kind=kind))  # type: ignore[arg-type]
     assert move(history) == CallModel()
+
+
+def test_a_call_a_stop_cut_ends_the_run_stopped_after_a_kill_too() -> None:
+    # The kill came after the reply was saved and its stop used up.
+    history = opened()
+    history.request()
+    history.reply(TextPart(text="Half a"), error=STOPPED_CALL)
+    assert move(history) == EndRun("cancelled", "", "reply", "Half a")
 
 
 def test_a_second_broken_reply_in_a_row_ends_the_run() -> None:
