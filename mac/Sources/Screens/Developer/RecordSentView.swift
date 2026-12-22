@@ -9,6 +9,29 @@ import LinkRecords
 import SwiftUI
 import Words
 
+/// The run's trace in the viewer: the link, or why there is none now.
+private struct RecordSentTraceView: View {
+    let trace: RecordSentTrace
+    let context: ScreenContext
+
+    var body: some View {
+        RowGroup(RecordSentWords.trace) {
+            switch trace {
+            case .link(let link):
+                ListRow {
+                    Text(verbatim: RecordSentWords.traceDetail.text)
+                } trailing: {
+                    TraceLink(state: link, context: context)
+                }
+            case .none(let why):
+                ListRow {
+                    MarkedTextView(why, role: .itemTitle, outsideLabel: ShellWords.fromOutside)
+                }
+            }
+        }
+    }
+}
+
 /// What the model was sent.
 struct RecordSentPage: View {
     let run: RunId
@@ -21,6 +44,7 @@ struct RecordSentPage: View {
         let step = picked ?? firstStep
         let runParams = RunGetParams(run: run)
         let sentParams = RecordSentParams(run: run, step: step)
+        let traceParams = RecordTraceParams(run: run)
         PlacePage(
             RecordSentWords.title,
             back: { DeveloperBack(navigation: context.navigation) }
@@ -40,9 +64,20 @@ struct RecordSentPage: View {
                 }
                 controls(state)
             }
+            Held({
+                recordSentTrace(
+                    loader.state(Calls.recordTrace, traceParams),
+                    settings: loader.state(Calls.settingsGet, SettingsGetParams()))
+            }) { trace in
+                if let trace {
+                    RecordSentTraceView(trace: trace, context: context)
+                }
+            }
         }
         .holdingRead(Calls.runGet, runParams, in: loader)
         .holdingRead(Calls.recordSent, sentParams, in: loader)
+        .holdingRead(Calls.recordTrace, traceParams, in: loader)
+        .holdingRead(Calls.settingsGet, SettingsGetParams(), in: loader)
     }
 
     /// The call a picture names in its fixture, else the first.
@@ -185,6 +220,8 @@ private struct RecordSentPartView: View {
 /// The page's words.
 private enum RecordSentWords {
     static let title: AppWords = "What the model was sent"
+    static let trace: AppWords = "Its trace"
+    static let traceDetail: AppWords = "The whole run, step by step, in the trace viewer"
     static let theRun: AppWords = "The run"
     static let atStep: AppWords = "at model call"
     static let step: AppWords = "Model call"
