@@ -14,9 +14,9 @@ from lamplighter.adapters.in_memory import (
 )
 from lamplighter.app.link import LinkContext, OwnParts
 from lamplighter.app.link.record_trace import (
-    CURSOR_UNREAD,
     GONE,
     NO_CALL,
+    NOT_CHECKED,
     NOT_SENT,
     ONE_CALL,
     TRACES_OFF,
@@ -222,19 +222,26 @@ def test_what_was_deleted_in_the_viewer_is_said_to_be_gone() -> None:
     assert _why(_context(viewers=Viewers())) == GONE
 
 
-def test_a_viewer_that_does_not_answer_is_said() -> None:
-    down = Failure("unavailable", "none", "Phoenix did not answer.", "made-up")
-    assert _why(_context(viewers=Viewers(down=down))) == VIEWER_DOWN.format(
-        why="Phoenix did not answer."
-    )
+def test_a_viewer_that_does_not_answer_is_said_and_the_reason_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    down = Failure("unavailable", "none", "made-up reason", "made-up")
+    assert _why(_context(viewers=Viewers(down=down))) == VIEWER_DOWN
+    assert "made-up reason" in caplog.text
 
 
-def test_a_cursor_that_cannot_be_read_is_said_and_is_no_fault() -> None:
+def test_a_viewer_whose_answer_cannot_be_read_is_not_said_to_be_down() -> None:
+    odd = Failure("fatal", "none", "made-up reason", "made-up")
+    assert _why(_context(viewers=Viewers(down=odd))) == NOT_CHECKED
+
+
+def test_a_cursor_that_cannot_be_read_is_said_and_is_no_fault(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     cursor = _sent_to(END)
     cursor.fail_next(Failure("unavailable", "none", "made-up cursor fault", "made-up"))
-    assert _why(_context(cursor=cursor)) == CURSOR_UNREAD.format(
-        why="made-up cursor fault"
-    )
+    assert _why(_context(cursor=cursor)) == NOT_CHECKED
+    assert "made-up cursor fault" in caplog.text
 
 
 def test_a_run_never_saved_is_no_such() -> None:
