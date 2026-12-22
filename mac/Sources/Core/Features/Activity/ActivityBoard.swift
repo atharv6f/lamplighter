@@ -291,7 +291,7 @@ public func activityCheck(_ run: Run) -> (ActivityMark, AppWords) {
         // That check saw only that each change happened, so the card says
         // what the run did and nothing of a check.
         return (.light, whatItDid(run))
-    case (.pass, _): return (.light, ResultWords.passedItsCheck)
+    case (.pass, _): return (.light, ResultWords.checkPassed)
     case (.fail, _): return (.fail, ActivityWords.failed)
     default:
         return (.unknown, run.seen ? ActivityWords.notCheckedSeen : ActivityWords.notChecked)

@@ -99,7 +99,7 @@ private func jobRunPassed(_ verdict: Verdict?, repairs: AppWords) -> JobsOutcome
     // work, so its pass is not called one.
     return verdict.check == builtInCheck
         ? JobsOutcome(.light, "Done" + repairs)
-        : JobsOutcome(.light, ResultWords.passedItsCheck + repairs)
+        : JobsOutcome(.light, ResultWords.checkPassed + repairs)
 }
 
 /// ", after 1 repair" when a run took more than one try. A failed check

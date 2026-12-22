@@ -127,7 +127,6 @@ from lamplighter.ports import (
 from lamplighter.ports.owner_link import refusal
 from tests.closed_at_end import close_at_end
 from tests.config_kit import put_in_use
-from tests.footer_kit import not_run_footed, passed
 from tests.model_by_request import (
     Choose,
     ModelByRequest,
@@ -296,9 +295,9 @@ def test_a_first_chat_keeps_its_store_private_and_answers_each_line(
         # answer of its own.
         if screen.wait_for("> "):
             keyboard.type(b"Hello.\n")
-        if screen.wait_for(f"{passed('Answer 1.')}\n> "):
+        if screen.wait_for("Answer 1.\n> "):
             keyboard.type(b"Again.\n")
-            screen.wait_for(f"{passed('Answer 2.')}\n> ")
+            screen.wait_for("Answer 2.\n> ")
         keyboard.close()
 
     code, screen, errors = chat_with(tmp_path, keyboard, person=person)
@@ -309,8 +308,8 @@ def test_a_first_chat_keeps_its_store_private_and_answers_each_line(
     session = screen.splitlines()[0].removeprefix("Session ")
     assert screen == (
         f"Session {session}\n"
-        f"> [model call 1]\n{passed('Answer 1.')}\n> "
-        f"[model call 1]\n{passed('Answer 2.')}\n> "
+        f"> [model call 1]\nAnswer 1.\n> "
+        f"[model call 1]\nAnswer 2.\n> "
     )
 
 
@@ -857,7 +856,7 @@ def test_ctrl_c_during_a_tool_call_stops_the_run_and_the_prompt_comes_back(
         keyboard.type(b"Wait a minute.\n")
         if screen.wait_for("[tool wait]"):
             press_ctrl_c()
-            stopped = not_run_footed("[Stopped.]", "you stopped it")
+            stopped = "[Stopped.]"
             seen.append(screen.wait_for(f"{stopped}\n> "))
         keyboard.close()
 
@@ -1381,7 +1380,7 @@ def test_the_chat_keeps_the_count_of_the_day_s_runs(
         # the load on the machine.
         if screen.wait_for("> "):
             keyboard.type(b"Hello.\n")
-        if screen.wait_for(f"{passed('Answer 1.')}\n> "):
+        if screen.wait_for("Answer 1.\n> "):
             keyboard.type(b"Again.\n")
             screen.wait_for("daily_cap.]\n> ")
         keyboard.close()
@@ -1389,14 +1388,11 @@ def test_the_chat_keeps_the_count_of_the_day_s_runs(
     code, screen, errors = chat_with(tmp_path, keyboard, person=person, config=config)
     assert (code, errors) == (0, "")
     session = screen.splitlines()[0].removeprefix("Session ")
-    capped = not_run_footed(
+    capped = (
         "[Today's runs have reached the cap of 1 set in your settings, so this"
-        f" run did not start. {resets}]",
-        "the day's cap on use was reached",
+        f" run did not start. {resets}]"
     )
-    assert screen == (
-        f"Session {session}\n> [model call 1]\n{passed('Answer 1.')}\n> {capped}\n> "
-    )
+    assert screen == (f"Session {session}\n> [model call 1]\nAnswer 1.\n> {capped}\n> ")
 
 
 def test_a_socket_file_with_no_service_behind_it_leaves_the_chat_to_itself(

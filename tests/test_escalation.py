@@ -4,6 +4,8 @@ import asyncio
 import dataclasses
 from collections.abc import AsyncGenerator, Mapping
 
+import pytest
+
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
 from lamplighter.core import (
     ROUTE_DECIDED,
@@ -15,6 +17,7 @@ from lamplighter.core import (
     run_turn,
 )
 from lamplighter.core.harness_texts import (
+    no_key_notice,
     no_model_notice,
     private_no_model_notice,
     with_repeat_warning,
@@ -35,7 +38,6 @@ from lamplighter.ports import (
     ToolCallPart,
     Usage,
 )
-from tests.footer_kit import above_the_footer
 from tests.ladder_kit import (
     DOWN,
     FRONTIER,
@@ -150,7 +152,7 @@ class Ladder:
 
     async def said(self) -> list[str]:
         """Give what was sent to you, each above the footer it must have."""
-        return [above_the_footer(row.text) for row in await self.loop.due()]
+        return [row.text for row in await self.loop.due()]
 
 
 def test_two_empty_replies_move_the_run_up_and_the_new_model_gets_its_retry() -> None:
@@ -383,6 +385,31 @@ def test_an_ordinary_run_with_no_model_up_says_so_and_calls_nothing() -> None:
         assert await ladder.end() == ("failed", "no_model")
         assert ladder.local.requests == []
         assert await ladder.said() == [no_model_notice((LOCAL,))]
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("ladder_names", "notice"),
+    [
+        ((FRONTIER,), no_key_notice((FRONTIER,))),
+        ((LOCAL, FRONTIER), no_model_notice((LOCAL, FRONTIER))),
+    ],
+)
+def test_a_run_whose_only_model_has_no_key_asks_for_the_key(
+    ladder_names: tuple[str, ...], notice: str
+) -> None:
+    async def scenario() -> None:
+        spec = dataclasses.replace(
+            LADDER, routes=(Route("default", "always", ladder_names),)
+        )
+        down = {LOCAL: SteeredHealth(DOWN)}
+        ladder = Ladder(in_order(DONE), in_order(DONE), down)
+        del ladder.clients[FRONTIER]
+        ended = await ladder.ask(spec)
+        assert isinstance(ended, TurnEnd) and ended.reason == "failed"
+        assert ladder.frontier.requests == []
+        assert await ladder.said() == [notice]
 
     asyncio.run(scenario())
 

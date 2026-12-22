@@ -218,7 +218,7 @@ private struct FixtureNotAChat: Error {}
         Issue.record("no run line")
         return
     }
-    #expect(line.result?.words == "A change failed")
+    #expect(line.result?.words == "Change failed")
     #expect(line.changed == "6 of 40 edits did not happen")
     guard case .notice(let evidence) = state.rows.last else { return }
     #expect(evidence.text.text.hasPrefix("The reply above is the model's own account."))
@@ -232,7 +232,7 @@ private struct FixtureNotAChat: Error {}
     }
     #expect(notice.ending == .capReached(RunId(rawValue: "run_made_up_6")))
     guard case .runLine(let line) = state.rows.last else { return }
-    #expect(line.result?.words == "Stopped at a limit")
+    #expect(line.result?.words == "Limit reached")
     #expect(line.changed == nil)
 }
 

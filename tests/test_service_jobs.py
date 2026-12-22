@@ -46,7 +46,6 @@ from lamplighter.ports import (
     ToolSpec,
 )
 from tests.fake_clock import FakeClock
-from tests.footer_kit import passed
 from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import (
@@ -126,7 +125,7 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     assert all("propose_skill" in names for names in offered)
     # Chatham, the owner's zone, is 13 hours and 45 minutes ahead in summer.
     (reply,) = sent_starting(made.api, "Answer 1.")
-    assert reply == passed("Answer 1.") + "\n\n(job notes, due 21:25)"
+    assert reply == "Answer 1.\n\n(job notes, due 21:25)"
     (row,) = ledger_rows(made.folder)
     assert (row.key, row.state, row.mode) == (
         "notes@2026-11-26T07:40:00Z",
@@ -196,8 +195,8 @@ def test_a_job_s_run_is_judged_by_the_check_it_names_as_claimed(
         "Answer 3.\n\n[Earlier attempts of this job:]"
         "\n[First attempt: fail. The reply was judged fail.]"
         "\n[Repair 1: fail. The reply was judged fail.]"
-        "\n\n[Check: fail, notes-tidy, necessary only, not measured,"
-        " read the reply.]\n[The reply was judged fail.]\n\n(job notes, due 21:25)"
+        "\n\n[Check failed, notes-tidy: The reply was judged fail.]"
+        "\n\n(job notes, due 21:25)"
     )
 
 
