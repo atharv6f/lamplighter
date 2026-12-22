@@ -34,7 +34,7 @@ def test_one_match_is_replaced(work: Path) -> None:
         tools, "edit_file", plan, path="a.txt", old_text="one", new_text="two"
     )
     assert result == ToolResult(
-        "Edited a.txt: replaced 3 characters with 3.", False, "done"
+        "Edited a.txt: replaced old_text in 1 place.", False, "done"
     )
     assert (work / "a.txt").read_text() == "two\n"
 
@@ -161,7 +161,7 @@ def test_replace_all_changes_every_place_it_occurs(work: Path) -> None:
         path="a.txt", old_text="tea", new_text="milk", replace_all=True,
     )  # fmt: skip
     assert result == ToolResult(
-        "Edited a.txt: replaced 3 characters with 4, at every place.", False, "done"
+        "Edited a.txt: replaced old_text in 2 places.", False, "done"
     )
     assert (work / "a.txt").read_text() == "milk, milk and Tea\n"
 
