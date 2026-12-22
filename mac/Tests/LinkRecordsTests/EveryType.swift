@@ -176,6 +176,8 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
     "SessionSetModeReturns": { try JSONEncoder().encode(try JSONDecoder().decode(SessionSetModeReturns.self, from: $0)) },
     "SessionMoveParams": { try JSONEncoder().encode(try JSONDecoder().decode(SessionMoveParams.self, from: $0)) },
     "SessionMoveReturns": { try JSONEncoder().encode(try JSONDecoder().decode(SessionMoveReturns.self, from: $0)) },
+    "SessionSetPrivateParams": { try JSONEncoder().encode(try JSONDecoder().decode(SessionSetPrivateParams.self, from: $0)) },
+    "SessionSetPrivateReturns": { try JSONEncoder().encode(try JSONDecoder().decode(SessionSetPrivateReturns.self, from: $0)) },
     "SessionRenameParams": { try JSONEncoder().encode(try JSONDecoder().decode(SessionRenameParams.self, from: $0)) },
     "SessionRenameReturns": { try JSONEncoder().encode(try JSONDecoder().decode(SessionRenameReturns.self, from: $0)) },
     "SessionFileParams": { try JSONEncoder().encode(try JSONDecoder().decode(SessionFileParams.self, from: $0)) },

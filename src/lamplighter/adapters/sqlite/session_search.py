@@ -5,7 +5,11 @@ from collections.abc import Sequence
 
 from lamplighter.adapters.sqlite.casefold import add_casefold, holds_every
 from lamplighter.adapters.sqlite.transaction import read
-from lamplighter.core.event_types import REPLY_READY, SESSION_NAMED
+from lamplighter.core.event_types import (
+    PRIVACY_CHANGED,
+    REPLY_READY,
+    SESSION_NAMED,
+)
 from lamplighter.ports import (
     RUN_STARTED,
     USER_MESSAGE,
@@ -17,17 +21,36 @@ from lamplighter.ports import (
 
 _SOURCE = "SessionSearch/sqlite"
 
-# Whether any run of the session was private. A run's privacy makes its
-# session private for good, as the fold says.
-_PRIVATE = """EXISTS (
-  SELECT 1 FROM events AS r
-  WHERE r.session_id = {session} AND r.type = '{run}'
-    AND json_extract(r.payload, '$.private') = 1
+# What you last set Private to for each chat you set it for. In a query with
+# one `max`, SQLite takes the other columns from the row that has it.
+_SET = """
+WITH set_private AS MATERIALIZED (
+  SELECT json_extract(payload, '$.session') AS session,
+    json_extract(payload, '$.to') AS private, max(pos) AS pos
+  FROM events WHERE type = '{changed}' GROUP BY session_id
+)
+"""
+
+# Whether the session is private now, as the fold says: you last set it to
+# private, or a run of it was private since, or ever if you never set it.
+_PRIVATE = """(
+  EXISTS (
+    SELECT 1 FROM set_private AS p WHERE p.session = {session} AND p.private = 1
+  ) OR EXISTS (
+    SELECT 1 FROM events AS r
+    WHERE r.session_id = {session} AND r.type = '{run}'
+      AND json_extract(r.payload, '$.private') = 1
+      AND r.pos > coalesce(
+        (SELECT p.pos FROM set_private AS p WHERE p.session = {session}), 0
+      )
+  )
 )"""
 
 # Each side log's newest `session_named` that has a `name` key, the side
 # log's own rows naming their session in the payload.
-_NAMES = """
+_NAMES = (
+    _SET
+    + """
 SELECT json_extract(e.payload, '$.session'), json_extract(e.payload, '$.name'), e.at,
   {private}
 FROM events AS e
@@ -41,8 +64,11 @@ WHERE e.type = '{named}' AND json_type(e.payload, '$.name') = 'text'
 ORDER BY e.pos DESC
 LIMIT ?
 """
+)
 
-_TEXTS = """
+_TEXTS = (
+    _SET
+    + """
 SELECT e.session_id, e.event_id, e.at, json_extract(e.payload, '$.text'), e.type,
   json_extract(e.payload, '$.outside'), json_extract(e.payload, '$.kind'), {private}
 FROM events AS e
@@ -51,6 +77,7 @@ WHERE e.type IN ('{message}', '{reply}') AND json_type(e.payload, '$.text') = 't
 ORDER BY e.pos DESC
 LIMIT ?
 """
+)
 
 
 class SqliteSessionSearch:
@@ -70,6 +97,7 @@ class SqliteSessionSearch:
                 session="json_extract(e.payload, '$.session')", run=RUN_STARTED
             ),
             named=SESSION_NAMED,
+            changed=PRIVACY_CHANGED,
             holds=holds_every("json_extract(e.payload, '$.name')", len(words)),
         )
         rows = read(
@@ -90,6 +118,7 @@ class SqliteSessionSearch:
         """Give the messages and replies that hold every word, newest first."""
         sql = _TEXTS.format(
             private=_PRIVATE.format(session="e.session_id", run=RUN_STARTED),
+            changed=PRIVACY_CHANGED,
             message=USER_MESSAGE,
             reply=REPLY_READY,
             holds=holds_every("json_extract(e.payload, '$.text')", len(words)),

@@ -364,31 +364,23 @@ def test_a_choice_whose_position_is_not_a_whole_number_is_refused() -> None:
     assert made.kind == "fatal"
 
 
-def test_a_session_is_private_once_any_of_its_runs_was() -> None:
+def test_a_run_is_private_as_it_was_started_whatever_a_run_before_it_was() -> None:
     history = History().start(private=True)
+    assert view(history).private
     history.answered()
+    assert not view(history).private
     history.start(native_id="m2", run_id="run-2", private=False)
-    assert view(history).session_private
-    history.answered()
-    assert view(history).session_private
+    assert not view(history).private
 
 
 def test_a_run_kept_on_this_mac_says_so_and_only_while_it_is_open() -> None:
     history = History().start(on_this_mac=True)
     assert view(history).on_this_mac
-    assert not view(history).session_private
+    assert not view(history).private
     history.answered()
     assert not view(history).on_this_mac
     history.start(native_id="m2", run_id="run-2")
     assert not view(history).on_this_mac
-
-
-def test_a_session_with_only_ordinary_runs_is_not_private() -> None:
-    history = History().start()
-    history.answered()
-    history.start(native_id="m2", run_id="run-2")
-    assert not view(history).session_private
-    assert not view(History()).session_private
 
 
 def test_the_session_size_is_the_last_reply_with_a_split_prompt_plus_its_output() -> (

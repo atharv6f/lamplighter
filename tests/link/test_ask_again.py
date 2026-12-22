@@ -7,6 +7,8 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import pytest
+
 from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.adapters.sqlite import SqliteActStore, SqliteEventLog
 from lamplighter.app.link import (
@@ -491,24 +493,27 @@ def test_a_summary_step_is_asked_again_as_a_summary_with_no_reasoning(
     assert dataclasses.replace(request, retries=sent.retries) == sent
 
 
-def test_a_session_another_run_made_private_asks_no_paid_model(
-    tmp_path: Path,
+@pytest.mark.parametrize("was_private", [True, False])
+def test_a_step_is_private_as_its_own_run_was_whatever_runs_came_after(
+    tmp_path: Path, was_private: bool
 ) -> None:
-    # A session private once stays private, whichever run made it so.
-    b = bench(tmp_path)
+    b = bench(tmp_path, saved=private) if was_private else bench(tmp_path)
     events = asyncio.run(b.loop.log.read(SESSION, 0))
     assert not isinstance(events, Failure), events
     started = next(event for event in events if event.type == RUN_STARTED)
     later = NewEvent(
         RUN_STARTED,
         started.v,
-        {**started.payload, "private": True},
+        {**started.payload, "private": not was_private},
         started.at,
         "run-later",
     )
     appended = asyncio.run(b.loop.log.append(SESSION, [later], len(events)))
     assert not isinstance(appended, Failure), appended
-    refused(b.plan(), "private_stays")
+    if was_private:
+        refused(b.plan(), "private_stays")
+    else:
+        assert isinstance(b.plan(), Plan)
 
 
 def test_a_step_with_no_saved_reply_is_not_the_same_even_with_no_calls(

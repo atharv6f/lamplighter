@@ -5,6 +5,7 @@ import dataclasses
 
 from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryInbox
 from lamplighter.app.session_kind import SessionKind, session_kind
+from lamplighter.core.event_types import PRIVACY_CHANGED, READ_VERSION
 from lamplighter.ports import (
     RUN_STARTED,
     Failure,
@@ -12,6 +13,7 @@ from lamplighter.ports import (
     JsonObject,
     NewEvent,
     WorkspaceAsk,
+    side_log_id,
     to_plain,
 )
 from tests.run_history import AT, inbound
@@ -71,3 +73,20 @@ def test_a_first_line_routed_during_the_read_is_found_in_the_events() -> None:
     # the two reads is in the events.
     assert kind_of_a_first_line(False) == SessionKind(coding=True, private=False)
     assert kind_of_a_first_line(True) == SessionKind(coding=True, private=True)
+
+
+def test_a_chat_is_private_as_you_last_set_it() -> None:
+    log = InMemoryEventLog({}, MAX_RECORD_BYTES)
+    inbox = InMemoryInbox(MAX_RECORD_BYTES)
+
+    async def read() -> SessionKind | Failure:
+        ran = NewEvent(
+            type=RUN_STARTED, v=1, payload={"private": True}, at=AT, run_id="r-1"
+        )
+        assert await log.append("sess-chat", [ran], 0) == 1
+        payload: JsonObject = {"session": "sess-chat", "to": False, "client": "Made-up"}
+        off = NewEvent(PRIVACY_CHANGED, READ_VERSION[PRIVACY_CHANGED], payload, AT)
+        assert await log.append(side_log_id("sess-chat"), [off], 0) == 1
+        return await session_kind(log, inbox, "sess-chat")
+
+    assert asyncio.run(read()) == SessionKind(coding=False, private=False)

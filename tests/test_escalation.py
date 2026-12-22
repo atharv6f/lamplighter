@@ -415,7 +415,7 @@ def test_a_run_whose_only_model_has_no_key_asks_for_the_key(
     asyncio.run(scenario())
 
 
-def test_a_later_run_of_a_private_session_stays_on_this_mac() -> None:
+def test_the_run_after_private_is_turned_off_may_use_a_paid_model() -> None:
     async def scenario() -> None:
         local = SteeredHealth()
         ladder = Ladder(in_order(DONE, DONE), in_order(DONE), {LOCAL: local})
@@ -425,11 +425,8 @@ def test_a_later_run_of_a_private_session_stays_on_this_mac() -> None:
         accepted = await ladder.loop.inbox.accept(inbound("n2", "Again."))
         assert not isinstance(accepted, Failure)
         second = await ladder.run(LADDER)
-        assert isinstance(second, TurnEnd) and second.reason == "failed"
-        assert await ladder.end() == ("failed", "no_model")
-        assert ladder.frontier.requests == []
-        said = await ladder.said()
-        assert said[-1] == private_no_model_notice((LOCAL,))
+        assert isinstance(second, TurnEnd) and second.reason == "done"
+        assert len(ladder.frontier.requests) == 1
 
     asyncio.run(scenario())
 

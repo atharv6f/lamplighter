@@ -126,7 +126,7 @@ async def run_memory_call(
     start = deps.clock.monotonic()
     ran = not deps.running.signal_for(session_id).known()
     if ran:
-        private = spec.private or view.session_private
+        private = spec.private or view.private
         tainted = tainted_at(view.tainted_from, call.reply_seq)
         work = _Call(
             session_id, call, part.arguments, private, tainted, spec.memory, deps

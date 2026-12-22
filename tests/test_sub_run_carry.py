@@ -5,6 +5,8 @@ import dataclasses
 import json
 from pathlib import Path
 
+import pytest
+
 from lamplighter.adapters import MadeUpWorld
 from lamplighter.adapters.in_memory import InMemoryWorkspace
 from lamplighter.core import RunSpec, TurnEnd
@@ -16,8 +18,9 @@ from lamplighter.core.harness_texts import (
     READER_SYSTEM,
 )
 from lamplighter.core.memory_settings import MemorySettings
-from lamplighter.core.run_view import SavedIntent
+from lamplighter.core.run_view import RunView, SavedIntent, view_of
 from lamplighter.core.sub_run_brief import SubRunBrief, brief_of
+from lamplighter.core.sub_run_start import brief_row
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -27,13 +30,14 @@ from lamplighter.ports import (
     FrozenPath,
     Inbound,
     Sender,
+    SubRunOrigin,
     event_id_for,
     sub_session_id,
     utc_text,
 )
 from tests.loop_kit import Loop, in_memory, stop_now
 from tests.model_by_request import ModelByRequest
-from tests.run_history import SESSION
+from tests.run_history import AT, SESSION, History
 from tests.sub_run_kit import (
     ANSWER,
     CHILD_TURNS,
@@ -387,6 +391,17 @@ def test_a_child_spec_is_the_same_for_the_same_parent_and_brief() -> None:
     frozen = (FrozenPath("file", "/made-up/copy/tests/test_notes.py"),)
     coding = dataclasses.replace(PARENT_SPEC, frozen=frozen)
     assert child_spec(coding, brief).frozen == frozen
+
+
+@pytest.mark.parametrize("by_settings", [True, False])
+def test_a_child_of_a_private_run_or_of_private_settings_is_private(
+    by_settings: bool,
+) -> None:
+    view = view_of(History().start(private=not by_settings).events)
+    assert isinstance(view, RunView)
+    spec = dataclasses.replace(PARENT_SPEC, private=by_settings)
+    origin = SubRunOrigin(SESSION, "run-1", 3, "read_pages", 1)
+    assert brief_row("child", origin, _brief(), view, spec, AT).private is True
 
 
 def test_a_child_has_no_memory_even_when_its_parent_does() -> None:

@@ -22,17 +22,16 @@ from lamplighter.app.spend_note import spend_noted
 from lamplighter.core import (
     cost_micro_dollars,
     service_session_started,
-    session_is_private,
 )
 from lamplighter.core.ask_once import Stopped, ask_once
 from lamplighter.core.event_types import COMPACTION, MODEL_REQUEST, MODEL_RESPONSE
+from lamplighter.core.from_step import stays_on_this_mac
 from lamplighter.core.link import Difference, marked, marked_up_to_limit
 from lamplighter.core.link.levels_reruns import MODEL, PAID
 from lamplighter.core.reply import Reply
 from lamplighter.core.run_compare import call_key
 from lamplighter.core.vetted_name import reply_tool_calls
 from lamplighter.ports import (
-    RUN_STARTED,
     ActChange,
     CacheHint,
     ErrorEvent,
@@ -96,7 +95,7 @@ async def rerun_ask_again(
     if request is None:
         return refusal("no_such", NOT_WHOLE)
     here = on_this_mac(entry)
-    held = await _held(asker, entry, here, _private(found.events, params.run))
+    held = await _held(asker, entry, here, stays_on_this_mac(found.events, params.run))
     if held is not None:
         return held
     if not await _has_client(asker, entry):
@@ -153,21 +152,6 @@ async def _held(
     if reached.micro_dollars is not None or reached.runs is not None:
         return refusal("cap_reached", CAP)
     return None
-
-
-def _private(events: Sequence[Event], run_id: str) -> bool:
-    # As the run loop reads it: a private session, a run that was private,
-    # or one asked to use only the model on this Mac. Read strictly: a run
-    # whose start does not say it was not private is.
-    if session_is_private(events):
-        return True
-    for event in events:
-        if event.type == RUN_STARTED and event.run_id == run_id:
-            started = event.payload
-            return started.get("private") is not False or bool(
-                started.get("on_this_mac")
-            )
-    return True
 
 
 def _reply_of(events: Sequence[Event], asked: Event) -> Event | None:

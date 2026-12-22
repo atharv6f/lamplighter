@@ -12,6 +12,7 @@ from lamplighter.app.link import (
     candidate_moves,
     candidate_try,
     candidates,
+    chat_privacy,
     checks,
     coding,
     compare_act,
@@ -115,6 +116,7 @@ READS: Mapping[str, ReadHandler] = {
 
 ACTS: Mapping[str, ActRow] = {
     **audit.ACTS,
+    **chat_privacy.ACTS,
     **checks.ACTS,
     **candidate_moves.ACTS,
     **candidate_try.ACTS,

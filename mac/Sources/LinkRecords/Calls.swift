@@ -278,6 +278,19 @@ public enum Calls {
             safeMode: "works",
             reasons: ["private_stays", "phone_not_paired"]))
 
+    /// Turn Private on or off for a chat, from its next message on. Once it is off, the next
+    /// message sends the whole chat to the main model, which may be a paid one, so a control that
+    /// turns it off says so first.
+    public static let sessionSetPrivate =
+        Call<SessionSetPrivateParams, SessionSetPrivateReturns>(
+        row: CallRow(
+            name: "session.set_private",
+            kind: CallKind.act,
+            capability: "chat_privacy",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["run_open", "private_stays"]))
+
     /// Give a session a name, or take its name away.
     public static let sessionRename =
         Call<SessionRenameParams, SessionRenameReturns>(
@@ -1790,6 +1803,7 @@ public enum Calls {
         sessionTakeBack.row,
         sessionSetMode.row,
         sessionMove.row,
+        sessionSetPrivate.row,
         sessionRename.row,
         sessionFile.row,
         sessionExport.row,

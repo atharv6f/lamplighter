@@ -1,10 +1,17 @@
-"""The memory index one session receives, saved once as its `memory_snapshot`. Pure."""
+"""The memory index a session's runs receive, saved as its `memory_snapshot`. Pure.
+
+A session has one index for its private runs and one for its others, each
+saved at the first run that needs it, since a private one may list facts
+that only a private chat may see.
+"""
 
 import hashlib
+from collections.abc import Sequence
 
+from lamplighter.core.event_types import MEMORY_SNAPSHOT
 from lamplighter.core.memory_index import IndexText, memory_index
 from lamplighter.core.memory_settings import MemorySettings
-from lamplighter.ports import Failure, JsonObject, StoredItems
+from lamplighter.ports import RUN_STARTED, Event, Failure, JsonObject, StoredItems
 
 
 def snapshot_payload(
@@ -38,3 +45,32 @@ def snapshot_payload(
     if isinstance(stored, Failure):
         payload["failed"] = stored.kind
     return payload
+
+
+def saved_indexes(events: Sequence[Event]) -> frozenset[bool]:
+    """Say which runs the session has an index for: True is private runs.
+
+    Raises ValueError for a snapshot with no text, which is a broken log.
+    """
+    snapshots = [event for event in events if event.type == MEMORY_SNAPSHOT]
+    if any(not isinstance(event.payload.get("text"), str) for event in snapshots):
+        raise ValueError("a memory_snapshot has no text")
+    return frozenset(_for_private(event) for event in snapshots)
+
+
+def index_of_newest_run(events: Sequence[Event]) -> Event | None:
+    """Give the `memory_snapshot` the session's newest run was given, if any."""
+    newest = next((e for e in reversed(events) if e.type == RUN_STARTED), None)
+    private = newest is not None and newest.payload.get("private") is True
+    return next(
+        (
+            event
+            for event in events
+            if event.type == MEMORY_SNAPSHOT and _for_private(event) == private
+        ),
+        None,
+    )
+
+
+def _for_private(snapshot: Event) -> bool:
+    return snapshot.payload.get("private") is True

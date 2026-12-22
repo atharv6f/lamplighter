@@ -802,10 +802,8 @@ def test_a_private_run_has_nothing_above_its_model_on_this_mac() -> None:
     assert move(history, spec=only_default) == REFUSED_ENDING
 
 
-def test_a_session_private_from_an_earlier_run_has_nothing_above_either() -> None:
+def test_a_run_started_private_has_nothing_above_under_a_spec_that_is_not() -> None:
     history = History().start(private=True)
-    history.answered()
-    history.start(native_id="m2", run_id="run-2")
     history.chose(LOCAL, 0, route_id="private")
     history.request()
     history.reply(TextPart(text="No."), reason="refused")

@@ -16,7 +16,12 @@ from lamplighter.core.coding_start import (
     CopyParts,
     NoCoding,
 )
-from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED, USER_MESSAGE
+from lamplighter.core.event_types import (
+    PRIVACY_CHANGED,
+    READ_VERSION,
+    SESSION_STARTED,
+    USER_MESSAGE,
+)
 from lamplighter.core.from_step import FromStep, from_step_inbound, from_step_key
 from lamplighter.core.job_runs import job_inbound
 from lamplighter.core.job_sessions import JobSessions
@@ -43,6 +48,7 @@ from lamplighter.ports import (
     Failure,
     Inbound,
     InboxEntry,
+    JsonObject,
     NewEvent,
     OccurrenceRow,
     Outbound,
@@ -51,6 +57,7 @@ from lamplighter.ports import (
     inbound_event_id,
     rehearsal_session_id,
     shadow_session_id,
+    side_log_id,
     utc_text,
 )
 from tests.footer_kit import passed
@@ -355,6 +362,35 @@ def test_a_private_message_runs_its_session_with_the_private_parts() -> None:
     asyncio.run(scenario())
     assert made.specs == [True, False]
     assert [out.text for out in made.screen.sent] == [
+        passed("Done, privately."),
+        passed("Done."),
+    ]
+
+
+def test_what_you_set_private_to_decides_the_next_run() -> None:
+    made = service()
+
+    async def set_private(to: bool, place: int) -> None:
+        payload: JsonObject = {"session": "sess-a", "to": to, "client": "Made-up"}
+        event = NewEvent(PRIVACY_CHANGED, READ_VERSION[PRIVACY_CHANGED], payload, AT_2)
+        saved = await made.loop.log.append(side_log_id("sess-a"), [event], place)
+        assert not isinstance(saved, Failure), saved
+
+    async def answered(native_id: str, replies: int) -> None:
+        await made.say(chat(native_id, "sess-a", SCREEN_CHANNEL, AT_1))
+        await made.work_until(lambda: len(made.screen.sent) == replies)
+
+    async def scenario() -> None:
+        await answered("n1", 1)
+        await set_private(True, 0)
+        await answered("n2", 2)
+        await set_private(False, 1)
+        await answered("n3", 3)
+
+    asyncio.run(scenario())
+    assert made.specs == [False, True, False]
+    assert [out.text for out in made.screen.sent] == [
+        passed("Done."),
         passed("Done, privately."),
         passed("Done."),
     ]

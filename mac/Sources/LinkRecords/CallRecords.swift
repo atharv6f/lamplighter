@@ -559,7 +559,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     /// The first message.
     public let text: String
 
-    /// Whether the session is private. It cannot be changed later.
+    /// Whether the session is private. `session.set_private` changes it later.
     public let `private`: Bool
 
     /// Its permission mode. Left out: the owner's default.
@@ -851,6 +851,51 @@ public struct SessionMoveParams: Codable, Sendable, Equatable {
 /// Move where a session's replies and questions are pushed: "Carry this on here". The move is
 /// saved, so it survives a restart.
 public struct SessionMoveReturns: Codable, Sendable, Equatable {
+    /// The session as it now is.
+    public let session: Session
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(session: Session, atPos: Pos) {
+        self.session = session
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case atPos = "at_pos"
+    }
+}
+
+/// Turn Private on or off for a chat, from its next message on. Once it is off, the next message
+/// sends the whole chat to the main model, which may be a paid one, so a control that turns it off
+/// says so first.
+public struct SessionSetPrivateParams: Codable, Sendable, Equatable {
+    /// Which. Only a chat: a job and a coding session keep what they began with.
+    public let session: SessionId
+
+    /// True to use only a model on this Mac.
+    public let `private`: Bool
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, `private`: Bool) {
+        self.session = session
+        self.`private` = `private`
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case `private`
+    }
+}
+
+/// Turn Private on or off for a chat, from its next message on. Once it is off, the next message
+/// sends the whole chat to the main model, which may be a paid one, so a control that turns it off
+/// says so first.
+public struct SessionSetPrivateReturns: Codable, Sendable, Equatable {
     /// The session as it now is.
     public let session: Session
 

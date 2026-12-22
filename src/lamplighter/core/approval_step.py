@@ -299,7 +299,7 @@ def _decided(
 ) -> Decision:
     context = PolicyContext(
         tainted=view.tainted,
-        private=spec.private or view.session_private,
+        private=spec.private or view.private,
         work_dir=spec.work_dir,
         protected=spec.protected,
         standing=entry.standing,

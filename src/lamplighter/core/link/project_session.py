@@ -1,4 +1,4 @@
-"""The fold's cases for a session itself: its start, its mode, outside text, a hold.
+"""The fold's cases for a session itself: its start, its mode, Private, outside text.
 
 A session waiting for its first event, which has only an inbox row and a
 side log, is built here too, so the two kinds of `Session` agree.
@@ -20,6 +20,7 @@ from lamplighter.core.link.session_fold import (
     session_mode,
 )
 from lamplighter.core.mode_in_force import mode_change
+from lamplighter.core.session_privacy import privacy_change
 from lamplighter.core.status_text import job_name_of
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import JOBS_CHANNEL, Event, Inbound
@@ -102,6 +103,30 @@ def mode_changed(fold: SessionFold, event: Event) -> Folded | None:
         )
         changes.append(records.ItemChange(session=fold.session_id, item=marker))
     return Folded(replace(changed, session=session), tuple(changes), True)
+
+
+def privacy_changed(fold: SessionFold, event: Event) -> Folded | None:
+    """Turn Private on or off for the session, and mark it in its timeline.
+
+    You change it only once the session has begun, so one before that
+    cannot be placed.
+    """
+    to = privacy_change(event.payload, fold.session_id)
+    if to is None or fold.session is None:
+        return None
+    session = replace(fold.session, private=to)
+    line = harness_texts.PRIVATE_ON if to else harness_texts.PRIVATE_OFF
+    marker = records.MarkerItem(
+        id=event.event_id,
+        at=event.at,
+        marker="privacy_changed",
+        line=marked(line, "harness"),
+    )
+    changes = (
+        records.SessionChange(session=session),
+        records.ItemChange(session=session.id, item=marker),
+    )
+    return Folded(replace(fold, session=session), changes, True)
 
 
 def read_outside(folded: Folded, event: Event) -> Folded:

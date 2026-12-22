@@ -843,6 +843,11 @@ MOVED_WHEN_UNPAIRED = (
 )
 
 
+# A chat's timeline, when you turned Private on or off.
+PRIVATE_ON = "Private turned on. Replies come from a model on this Mac."
+PRIVATE_OFF = "Private turned off."
+
+
 # How a session's timeline names each permission mode.
 _MODE_WORDS = {"read_only": "read only", "ask": "ask", "auto": "auto"}
 

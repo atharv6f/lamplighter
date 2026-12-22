@@ -37,10 +37,10 @@ _LATE = Failure(
 def is_private(view: RunView, spec: RunSpec) -> bool:
     """Say whether the run's calls must stay on this Mac.
 
-    They must in a private session, and in a run asked to use only the
-    model on this Mac.
+    They must in a private run, and in one asked to use only the model on
+    this Mac.
     """
-    return spec.private or view.session_private or view.on_this_mac
+    return spec.private or view.private or view.on_this_mac
 
 
 def _still_fits(

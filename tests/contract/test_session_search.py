@@ -19,6 +19,7 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.adapters.sqlite.retention import export_session
 from lamplighter.core.event_types import (
+    PRIVACY_CHANGED,
     READ_VERSION,
     REPLY_READY,
     SESSION_NAMED,
@@ -84,6 +85,13 @@ class World:
             {"session": session, **keys},
             AT,
         )
+        change = ActChange(side_logs=(SideLogEvents(session, (event,)),))
+        assert not isinstance(run(self.acts.save(None, change)), Failure)
+
+    def set_private(self, session: str, to: bool) -> None:
+        """Save your turning Private on or off in the session's side log."""
+        payload: JsonObject = {"session": session, "to": to, "client": "Made-up"}
+        event = NewEvent(PRIVACY_CHANGED, READ_VERSION[PRIVACY_CHANGED], payload, AT)
         change = ActChange(side_logs=(SideLogEvents(session, (event,)),))
         assert not isinstance(run(self.acts.save(None, change)), Failure)
 
@@ -175,6 +183,27 @@ def test_a_session_with_a_private_run_is_private(world: World) -> None:
     world.save("sess-b", RUN_STARTED, {"private": False})
     found = {hit.session_id: hit.private for hit in world.texts("budget")}
     assert found == {"sess-a": True, "sess-b": False}
+
+
+def test_what_you_last_set_private_to_is_what_a_hit_says(world: World) -> None:
+    for session, was, *sets in (
+        ("sess-a", True, False),
+        ("sess-b", False, False, True),
+        ("sess-c", False, True, False),
+    ):
+        world.said(session, f"the budget of {session}")
+        world.save(session, RUN_STARTED, {"private": was})
+        world.named(session, name="Budget")
+        for to in sets:
+            world.set_private(session, to)
+    # A run you ask to be private makes the chat private again.
+    world.said("sess-d", "the budget of sess-d")
+    world.set_private("sess-d", False)
+    world.save("sess-d", RUN_STARTED, {"private": True})
+    world.named("sess-d", name="Budget")
+    expected = {"sess-a": False, "sess-b": True, "sess-c": False, "sess-d": True}
+    assert {hit.session_id: hit.private for hit in world.texts("budget")} == expected
+    assert {hit.session_id: hit.private for hit in world.names("budget")} == expected
 
 
 def test_other_events_are_not_searched(world: World) -> None:

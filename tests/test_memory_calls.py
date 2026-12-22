@@ -36,6 +36,7 @@ from lamplighter.ports import (
     utc_text,
 )
 from tests.kill_kit import Killed
+from tests.ladder_kit import on_this_mac
 from tests.loop_kit import Loop, in_memory, in_order, note_tools, stop_now
 from tests.memory_kit import item
 from tests.model_by_request import ModelByRequest
@@ -49,7 +50,7 @@ from tests.question_kit import (
     typed,
     with_rules,
 )
-from tests.run_history import ALLOW_ALL, SESSION, SPEC, inbound
+from tests.run_history import ALLOW_ALL, SESSION, SPEC, inbound, open_run
 from tests.waiting_clock import JumpingClock
 
 USAGE = Usage(input_uncached=100, cache_read=0, cache_write=0, output=20)
@@ -423,6 +424,23 @@ def test_a_session_that_is_not_private_never_recalls_a_private_item() -> None:
     assert only_result(events)["text"] == (
         "No memory matches. Try other words for the same thing."
     )
+
+
+@pytest.mark.parametrize("by_settings", [True, False])
+def test_a_private_run_or_private_settings_recall_a_private_item(
+    by_settings: bool,
+) -> None:
+    letter = item("m-4d4d4d4d4d4d", "Sam's dentist letter came.", private=True)
+
+    async def scene() -> tuple[Event, ...]:
+        loop = await loop_of((DONE,), (letter,))
+        saved = open_run(recall("dentist letter"), private=not by_settings)
+        await loop.log.append(SESSION, saved, 0)
+        spec = on_this_mac(ON, private=by_settings)
+        assert isinstance(await run_turn(SESSION, spec, loop.deps), TurnEnd)
+        return await loop.events(SESSION)
+
+    assert "dentist letter came" in str(only_result(asyncio.run(scene()))["text"])
 
 
 # forget

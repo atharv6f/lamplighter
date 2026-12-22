@@ -528,6 +528,7 @@ ANSWER_VALUES: tuple[Answer, ...] = (
 type MarkerKind = Literal[
     "moved",
     "mode_changed",
+    "privacy_changed",
     "context_shortened",
     "context_too_large",
     "carried_on",
@@ -538,6 +539,7 @@ type MarkerKind = Literal[
 MARKER_KIND_VALUES: tuple[MarkerKind, ...] = (
     "moved",
     "mode_changed",
+    "privacy_changed",
     "context_shortened",
     "context_too_large",
     "carried_on",
@@ -4284,7 +4286,7 @@ class SessionStartParams:
     # The first message.
     text: str
 
-    # Whether the session is private. It cannot be changed later.
+    # Whether the session is private. `session.set_private` changes it later.
     private: bool
 
     # Its permission mode. Left out: the owner's default.
@@ -4504,6 +4506,40 @@ class SessionMoveParams:
 class SessionMoveReturns:
     """Move where a session's replies and questions are pushed: "Carry this on here".
     The move is saved, so it survives a restart."""
+
+    # The session as it now is.
+    session: Session
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionSetPrivateParams:
+    """Turn Private on or off for a chat, from its next message on. Once it is off,
+    the next message sends the whole chat to the main model, which may be a paid one,
+    so a control that turns it off says so first."""
+
+    # Which. Only a chat: a job and a coding session keep what they began with.
+    session: SessionId
+
+    # True to use only a model on this Mac.
+    private: bool
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionSetPrivateReturns:
+    """Turn Private on or off for a chat, from its next message on. Once it is off,
+    the next message sends the whole chat to the main model, which may be a paid one,
+    so a control that turns it off says so first."""
 
     # The session as it now is.
     session: Session
@@ -8554,6 +8590,19 @@ CALLS = {
             "phone_not_paired",
         ),
     ),
+    "session.set_private": CallRow(
+        name="session.set_private",
+        kind="act",
+        capability="chat_privacy",
+        params=SessionSetPrivateParams,
+        returns=SessionSetPrivateReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(
+            "run_open",
+            "private_stays",
+        ),
+    ),
     "session.rename": CallRow(
         name="session.rename",
         kind="act",
@@ -10054,6 +10103,9 @@ CAPABILITIES = {
         ("sessions",),
     ),
     "modes": CapabilityRow("modes", ("session.set_mode",), ("sessions",)),
+    "chat_privacy": CapabilityRow(
+        "chat_privacy", ("session.set_private",), ("sessions",)
+    ),
     "safe_mode_messages": CapabilityRow(
         "safe_mode_messages",
         (

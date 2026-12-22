@@ -43,7 +43,7 @@ from lamplighter.core.run_turn import run_turn
 from lamplighter.core.run_view import view_of
 from lamplighter.core.sender import Sender
 from lamplighter.core.session_lanes import Lane, SessionLanes
-from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.session_privacy import private_now
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.worker_queue import (
     SHADOW,
@@ -458,8 +458,7 @@ class Worker:
         waiting = entries
         entries = [entry for entry in entries if not entry.taken_back]
         rows = [entry.inbound for entry in entries]
-        private = session_is_private(events) or any(row.private for row in rows)
-        turn = await parts.run_parts(events, job, private)
+        turn = await self._turn_parts(session_id, events, job, rows)
         if isinstance(turn, Failure):
             return await self._not_started(session_id, events, waiting, job, turn)
         coding = await self._coding.turn_of(
@@ -490,6 +489,19 @@ class Worker:
         if failed is not None or job is None:
             return failed
         return await parts.settled(job)
+
+    async def _turn_parts(
+        self,
+        session_id: str,
+        events: Sequence[Event],
+        job: OccurrenceRow | None,
+        rows: Sequence[Inbound],
+    ) -> TurnParts | Failure:
+        private = await private_now(session_id, events, self._parts.deps.log)
+        if isinstance(private, Failure):
+            return private
+        private = private or any(row.private for row in rows)
+        return await self._parts.run_parts(events, job, private)
 
     async def _not_started(
         self,

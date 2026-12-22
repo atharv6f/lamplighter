@@ -29,6 +29,7 @@ from lamplighter.core.event_types import (
     MODEL_REQUEST,
     MODEL_RESPONSE,
     NOTICE_SAVED,
+    PRIVACY_CHANGED,
     READ_VERSION,
     REPLY_READY,
     ROUTE_DECIDED,
@@ -70,6 +71,7 @@ SIDE_LOG_TYPES = frozenset(
         SESSION_NAMED,
         SESSION_MOVED,
         MODE_CHANGED,
+        PRIVACY_CHANGED,
         RUN_SEEN,
         MESSAGE_TAKEN_BACK,
         ANSWER_SAVED,
@@ -123,6 +125,7 @@ SUMMED_TYPES = frozenset(
 # The case of each type a side log holds.
 SIDE_CASES: Mapping[str, Case] = {
     MODE_CHANGED: project_session.mode_changed,
+    PRIVACY_CHANGED: project_session.privacy_changed,
     ANSWER_SAVED: project_question.answer_saved,
     SESSION_NAMED: project_owner.session_named,
     SESSION_MOVED: project_owner.session_moved,

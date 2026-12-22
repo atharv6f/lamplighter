@@ -347,7 +347,7 @@ from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_copy import asked_workspace
 from lamplighter.core.session_front import session_front
 from lamplighter.core.session_lanes import CHAT_LANE, CODE_LANE, Lane, SessionLanes
-from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.session_privacy import private_now, session_is_private
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.shadow_actions import WantedAction, wanted_actions
 from lamplighter.core.shadow_report import (
@@ -732,6 +732,7 @@ __all__ = [
     "ask_health",
     "project_while_open",
     "rebuild_messages",
+    "private_now",
     "session_is_private",
     "asked_workspace",
     "route_for",

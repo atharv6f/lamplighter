@@ -430,6 +430,7 @@
    "values": {
     "moved": "The reply place moved.",
     "mode_changed": "The permission mode changed.",
+    "privacy_changed": "Private was turned on or off.",
     "context_shortened": "Older parts of the conversation were summarised or dropped to fit the model.",
     "context_too_large": "The conversation could not be made to fit the model.",
     "carried_on": "The service carried this run on after a restart.",
@@ -5217,6 +5218,12 @@
     "sessions"
    ]
   },
+  "chat_privacy": {
+   "doc": "Turn Private on or off for a chat that has begun.",
+   "after": [
+    "sessions"
+   ]
+  },
   "safe_mode_messages": {
    "doc": "See the messages safe mode has kept, take one back, and leave safe mode.",
    "after": [
@@ -5981,7 +5988,7 @@
     [
      "private",
      "bool",
-     "Whether the session is private. It cannot be changed later."
+     "Whether the session is private. `session.set_private` changes it later."
     ],
     [
      "mode",
@@ -6182,6 +6189,36 @@
    "reasons": [
     "private_stays",
     "phone_not_paired"
+   ]
+  },
+  "session.set_private": {
+   "kind": "act",
+   "needs": "chat_privacy",
+   "doc": "Turn Private on or off for a chat, from its next message on. Once it is off, the next message sends the whole chat to the main model, which may be a paid one, so a control that turns it off says so first.",
+   "params": [
+    [
+     "session",
+     "SessionId",
+     "Which. Only a chat: a job and a coding session keep what they began with."
+    ],
+    [
+     "private",
+     "bool",
+     "True to use only a model on this Mac."
+    ]
+   ],
+   "result": [
+    [
+     "session",
+     "Session",
+     "The session as it now is."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works",
+   "reasons": [
+    "run_open",
+    "private_stays"
    ]
   },
   "session.rename": {
@@ -9995,6 +10032,14 @@
   },
   "mode_changed": {
    "doc": "A session's permission mode changed. It names who changed it.",
+   "gives": [
+    "session",
+    "item",
+    "marker"
+   ]
+  },
+  "privacy_changed": {
+   "doc": "Private was turned on or off for a chat.",
    "gives": [
     "session",
     "item",

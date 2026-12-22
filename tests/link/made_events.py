@@ -7,6 +7,7 @@ from lamplighter.core.event_types import (
     MODE_CHANGED,
     MODEL_REQUEST,
     MODEL_RESPONSE,
+    PRIVACY_CHANGED,
     READ_VERSION,
     SESSION_STARTED,
 )
@@ -71,6 +72,15 @@ class Log:
             "client": "made-up client",
         }
         return self.side(MODE_CHANGED, payload)
+
+    def private(self, to: bool) -> Event:
+        """Give a `privacy_changed` in the side log."""
+        payload: JsonObject = {
+            "session": self.session,
+            "to": to,
+            "client": "made-up client",
+        }
+        return self.side(PRIVACY_CHANGED, payload)
 
     def message(self, text: str, outside: bool = False) -> Event:
         """Give a `user_message` of a run, in the session's own stream."""

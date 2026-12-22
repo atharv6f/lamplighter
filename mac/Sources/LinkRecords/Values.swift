@@ -922,6 +922,9 @@ public struct MarkerKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The permission mode changed.
     public static let modeChanged = MarkerKind(rawValue: "mode_changed")
 
+    /// Private was turned on or off.
+    public static let privacyChanged = MarkerKind(rawValue: "privacy_changed")
+
     /// Older parts of the conversation were summarised or dropped to fit the model.
     public static let contextShortened = MarkerKind(rawValue: "context_shortened")
 
@@ -942,7 +945,7 @@ public struct MarkerKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let answerNotTaken = MarkerKind(rawValue: "answer_not_taken")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [MarkerKind] = [MarkerKind.moved, MarkerKind.modeChanged, MarkerKind.contextShortened, MarkerKind.contextTooLarge, MarkerKind.carriedOn, MarkerKind.markedPrivate, MarkerKind.readOutside, MarkerKind.answerNotTaken]
+    public static let known: [MarkerKind] = [MarkerKind.moved, MarkerKind.modeChanged, MarkerKind.privacyChanged, MarkerKind.contextShortened, MarkerKind.contextTooLarge, MarkerKind.carriedOn, MarkerKind.markedPrivate, MarkerKind.readOutside, MarkerKind.answerNotTaken]
 }
 
 /// What an undo does with one action.
