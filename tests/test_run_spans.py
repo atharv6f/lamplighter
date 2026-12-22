@@ -11,6 +11,7 @@ from lamplighter.ports import (
     Failure,
     JsonValue,
     Span,
+    StopReason,
     TextPart,
     ToolCallPart,
     Usage,
@@ -483,6 +484,9 @@ def test_each_failed_call_has_the_word_from_its_own_events() -> None:
     assert [span.error for span in of_kind(run, "model")] == [None, "timeout"]
     assert [span.error for span in of_kind(run, "step")] == [None, None]
     assert one(run, "run").error == "model_error"
+    assert [span.went_well for span in tools] == [False, False, False, True]
+    assert [span.went_well for span in of_kind(run, "model")] == [True, False]
+    assert [span.went_well for span in of_kind(run, "step")] == [False, False]
     no_marker(run)
 
 
@@ -525,6 +529,31 @@ def test_a_run_has_an_error_only_when_it_failed_or_hit_a_limit(
     assert span.attributes.get(names.ERROR_TYPE) == error
     assert span.attributes[names.RUN_END_REASON] == reason
     assert span.attributes.get(names.RUN_END_DETAIL) == (detail or None)
+    assert span.went_well == (reason == "done")
+
+
+@pytest.mark.parametrize(
+    ("reason", "went_well"),
+    [
+        ("end", True),
+        ("tool_calls", True),
+        ("max_output", False),
+        ("refused", False),
+        ("other", False),
+    ],
+)
+def test_a_model_call_went_well_only_when_its_reply_is_whole(
+    reason: StopReason, went_well: bool
+) -> None:
+    run = MadeUpLog().run()
+    run.start()
+    run.request()
+    run.reply(TextPart(text="A made-up answer."), reason=reason)
+    run.end()
+    model = one(run, "model")
+
+    assert model.error is None
+    assert model.went_well == went_well
 
 
 # The times.
@@ -606,6 +635,7 @@ def test_a_request_and_then_the_end_is_a_call_with_no_reply() -> None:
     ]
     model = whole[0].span
     assert model.error == "no_reply"
+    assert not model.went_well
     assert ends(model) == (at(4), at(5))
     assert names.TOOL_CALLS not in model.attributes
     assert whole[2].span.attributes[names.RUN_CALLS_WITHOUT_REPLY] == 1

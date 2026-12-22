@@ -18,7 +18,11 @@ START = 1_795_678_512_100
 
 
 def span(
-    kind: SpanKind, number: int, parent: str | None, error: str | None = None
+    kind: SpanKind,
+    number: int,
+    parent: str | None,
+    error: str | None = None,
+    went_well: bool = False,
 ) -> Span:
     return Span(
         trace_id=TRACE,
@@ -35,13 +39,14 @@ def span(
             "gen_ai.request.model": "made-up-1",
             "gen_ai.response.finish_reasons": ["end"],
         },
+        went_well=went_well,
     )
 
 
 RUN = span("run", 1, None, error="limit_steps")
 STEP = span("step", 2, RUN.span_id)
 MODEL = span("model", 3, STEP.span_id, error="timeout")
-TOOL = span("tool", 4, STEP.span_id)
+TOOL = span("tool", 4, STEP.span_id, went_well=True)
 
 
 def decoded(
@@ -96,7 +101,7 @@ def test_one_span_of_each_kind_arrives_field_by_field() -> None:
         Status.StatusCode.STATUS_CODE_ERROR,
         Status.StatusCode.STATUS_CODE_UNSET,
         Status.StatusCode.STATUS_CODE_ERROR,
-        Status.StatusCode.STATUS_CODE_UNSET,
+        Status.StatusCode.STATUS_CODE_OK,
     ]
     assert all(wire.status.message == "" for wire in scope.spans)
 
