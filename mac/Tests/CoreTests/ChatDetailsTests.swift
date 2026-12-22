@@ -162,7 +162,8 @@ private let invoiceSteps = [
         return #"""
             {"effect": \#(number), "step": "st4", "tool": "edit_file",
              "action_class": "reversible_write", "target": \#(target),
-             "state": "done", "outward": false, "seen_by_others": false, "paths": 1}
+             "state": "\#(number % 3 == 2 ? "undone" : "done")", "outward": false,
+             "seen_by_others": false, "paths": 1}
             """#
     }
     let ledger = try held(
@@ -170,12 +171,15 @@ private let invoiceSteps = [
         #"{"changes": ["# + (1...9).map(row).joined(separator: ",") + #"], "at_pos": 1}"#)
     let runs = [endedRun(totals: totals())]
     let shown = details(try await panel(.details(run), items: [], runs: runs, answers: [ledger]))
-    guard case .shown(let first, let more) = shown?.changes else {
+    guard case .shown(let first, let more, let undone) = shown?.changes else {
         Issue.record("no changes shown: \(String(describing: shown?.changes))")
         return
     }
     #expect(first.map(\.text) == ["f1.txt", "f2.txt", "f3.txt"])
     #expect(more == 6)
+    // An undo put back three of the nine, the ledger's 2, 5 and 8.
+    #expect(undone == "3 of 9 undone")
+    #expect(shown?.canUndo == true)
     // While the ledger is read the part says so; a service that does not
     // offer the record names no change at all.
     let reading = details(try await panel(.details(run), items: [], runs: runs))
@@ -185,6 +189,16 @@ private let invoiceSteps = [
             .details(run), items: [], runs: runs, answers: [ledger],
             capabilities: ["link", "sessions"]))
     #expect(notOffered?.changes == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aRunWithNothingLeftToPutBackOffersNoUndo()
+    async throws
+{
+    let putBack = endedDone.replacingOccurrences(
+        of: #""can_undo": true"#, with: #""can_undo": false"#)
+    let runs = [runJSON(fields: putBack + #", "ended_at": "2026-12-09T22:15:45Z""#)]
+    let shown = details(try await panel(.details(run), items: [], runs: runs))
+    #expect(shown?.canUndo == false)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func theResultSaysWhatItsCheckIsWorth() async throws {

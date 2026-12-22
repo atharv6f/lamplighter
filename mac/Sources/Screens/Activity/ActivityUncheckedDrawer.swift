@@ -123,7 +123,7 @@ private struct ActivityUncheckedActs: View {
             case .wrong: ActivityActLines(control: label, zone: zone) { press(.wrong) }
             case nil: EmptyView()
             }
-            Phrase(ActivityWords.uncheckedNote, .note)
+            Phrase(facts.note, .note)
         }
         // Nothing is confirmed, or sent again, from a drawer the owner closed.
         .onDisappear {

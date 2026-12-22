@@ -72,6 +72,10 @@ struct HomeView: View {
                 NeedsYouLine(pieces.map(linePart))
             }
             PartsHost(kind: .homeAttention, plugged: parts, context: context)
+            // The shell came home because the chat it showed was deleted.
+            if context.navigation.leftADeletedChat {
+                Phrase(ChatWords.deleted, .note)
+            }
             // What a message sent now meets takes the place of the quiet
             // line: in safe mode, or with the only model down, it is what
             // the owner needs before sending.
@@ -85,6 +89,9 @@ struct HomeView: View {
         if home.composer != .leftOut {
             HomeComposer(start: start, home: home) {
                 PartsHost(kind: .homeComposer, plugged: parts, context: context)
+            }
+            .overlay(alignment: .topLeading) {
+                PartsHost(kind: .homeComposerList, plugged: parts, context: context)
             }
             // The starts of a chat of another kind, side by side under
             // the composer. With none plugged in there is no row: an

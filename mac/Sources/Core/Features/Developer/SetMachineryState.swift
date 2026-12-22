@@ -45,7 +45,7 @@ public struct SetMachineryState: Sendable, Equatable {
 
 /// One model's share of the period.
 public struct SetMachineryModel: Sendable, Equatable {
-    /// Whether it has no price, which is the model on this Mac.
+    /// Whether it runs on this Mac.
     public let onThisMac: Bool
     /// The model's name, as the service gives it.
     public let name: RecordText
@@ -70,9 +70,20 @@ public struct SetMachineryFirstWord: Sendable, Equatable {
     public let atFirst: AppWords?
 }
 
-/// The page, from the read's answer.
-public func setMachineryState(_ answer: MachineryGetReturns) -> SetMachineryState {
-    let models = answer.models.map(setMachineryModel)
+/// The page, from the read's answer and the models the settings list. A
+/// model the list names is on this Mac as the list says; one it does not
+/// name, or any while the list is not read, is on this Mac when its calls
+/// had no price.
+public func setMachineryState(
+    _ answer: MachineryGetReturns, listed: ReadState<ModelListReturns> = .notAsked
+) -> SetMachineryState {
+    var onThisMac: [String: Bool] = [:]
+    if case .loaded(let list) = listed {
+        for model in list.models { onThisMac[model.name] = model.onThisMac }
+    }
+    let models = answer.models.map { model in
+        setMachineryModel(model, onThisMac: onThisMac[model.model] ?? (model.cost == nil))
+    }
     return SetMachineryState(
         models: models.filter(\.onThisMac) + models.filter { !$0.onThisMac },
         firstWord: answer.firstWordSeconds.map { now in
@@ -85,9 +96,8 @@ public func setMachineryState(_ answer: MachineryGetReturns) -> SetMachineryStat
         repeats: countWords(answer.repeats), cuts: countWords(answer.cuts))
 }
 
-private func setMachineryModel(_ model: ModelDay) -> SetMachineryModel {
-    let onThisMac = model.cost == nil
-    return SetMachineryModel(
+private func setMachineryModel(_ model: ModelDay, onThisMac: Bool) -> SetMachineryModel {
+    SetMachineryModel(
         onThisMac: onThisMac, name: RecordText(model.model),
         calls: countWords(model.calls) + (model.calls == 1 ? " call" : " calls"),
         waited: developerDuration(model.seconds),

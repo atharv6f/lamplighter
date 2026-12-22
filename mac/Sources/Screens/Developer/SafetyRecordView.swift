@@ -187,11 +187,7 @@ private struct SafetyRecordWhatView: View {
                 }
             case .modeChange(let chat, let mode):
                 Phrase(SafetyRecordWords.modeOf, .itemTitle)
-                if let chat {
-                    RecordTextView(chat, role: .itemTitle)
-                } else {
-                    Phrase(SafetyRecordWords.unnamed, .itemTitle)
-                }
+                DeveloperChatName(name: chat, role: .itemTitle, unnamed: SafetyRecordWords.unnamed)
                 Phrase(SafetyRecordWords.setTo, .itemTitle)
                 DeveloperShownValueView(value: mode, role: .itemTitle)
             }
@@ -211,11 +207,7 @@ private struct SafetyRecordPlaceView: View {
         case .chat(let name, let isPrivate):
             Phrase(
                 isPrivate ? SafetyRecordWords.inPrivateChat : SafetyRecordWords.inChat, .itemTitle)
-            if let name {
-                RecordTextView(name, role: .itemTitle)
-            } else {
-                Phrase(SafetyRecordWords.unnamed, .itemTitle)
-            }
+            DeveloperChatName(name: name, role: .itemTitle, unnamed: SafetyRecordWords.unnamed)
         }
     }
 }

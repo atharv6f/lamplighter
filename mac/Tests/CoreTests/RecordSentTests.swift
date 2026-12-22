@@ -61,3 +61,27 @@ private func sent() throws -> RecordSentReturns {
     #expect(state(2, .loading).run == nil)
     #expect(state(2, .loaded(run)).run?.when == "today 09:00")
 }
+
+@Test func theRunsTraceIsALinkOnceItsAddressPassesAndTheWhyNotOtherwise() throws {
+    let settings: SettingsGetReturns = try developerRecord(
+        #"{"settings": {"day_follows_zone": true, "default_mode": "auto","#
+            + #" "notices_to_phone": false, "trace_port": 6006, "trace_viewer_up": true},"#
+            + #" "rev": "r1", "at_pos": 3}"#)
+    let found = RecordTraceReturns(address: "http://127.0.0.1:6006/projects/made-up", atPos: 3)
+    guard case .link(let link) = recordSentTrace(.loaded(found), settings: .loaded(settings))
+    else {
+        Issue.record("no link")
+        return
+    }
+    #expect(link.checked != nil)
+    // The viewer is down: the service's words say why there is no trace.
+    let why = MarkedText(
+        text: "The viewer does not answer.", source: .harness, unseen: [], cut: false)
+    #expect(
+        recordSentTrace(
+            .loaded(RecordTraceReturns(whyNot: why, atPos: 3)), settings: .loaded(settings))
+            == .none(why))
+    // Until both reads are in, nothing is offered.
+    #expect(recordSentTrace(.loading, settings: .loaded(settings)) == nil)
+    #expect(recordSentTrace(.loaded(found), settings: .loading) == nil)
+}

@@ -68,15 +68,15 @@ public enum SafetyRecordWhat: Sendable, Equatable {
     /// A tool's call, in a chat or a job when the store knows which.
     case call(tool: RecordText, place: SafetyRecordPlace?)
     /// A chat's mode was changed to this one.
-    case modeChange(chat: RecordText?, to: ShownValue)
+    case modeChange(chat: SideChatName, to: ShownValue)
 }
 
 /// Where a call was made.
 public enum SafetyRecordPlace: Sendable, Equatable {
     /// In a job's run.
     case job(RecordText)
-    /// In a chat, private or not. A chat with no name yet is nil.
-    case chat(RecordText?, isPrivate: Bool)
+    /// In a chat, private or not, named as the side menu names it.
+    case chat(SideChatName, isPrivate: Bool)
 }
 
 /// The safety record, from its list's pages and the chats the store holds.
@@ -114,8 +114,8 @@ private func safetyRecordMark(_ row: DecisionRow) -> SafetyRecordMark {
 }
 
 private func safetyRecordWhat(_ row: DecisionRow, session: Session?) -> SafetyRecordWhat {
-    let name = session?.name.map { RecordText($0) }
     if let mode = row.modeTo {
+        let name = session.map(chatName) ?? .unnamed
         return .modeChange(chat: name, to: SharedWords.permissionMode.shown(mode))
     }
     return .call(tool: RecordText(row.tool ?? "", look: .mono), place: place(of: session))
@@ -126,7 +126,7 @@ private func place(of session: Session?) -> SafetyRecordPlace? {
     if let job = session.job {
         return .job(RecordText(job.job.rawValue))
     }
-    return .chat(session.name.map { RecordText($0) }, isPrivate: session.private)
+    return .chat(chatName(session), isPrivate: session.private)
 }
 
 /// The decision in the code's own terms. A rule that decided names itself

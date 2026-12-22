@@ -79,6 +79,7 @@ private struct JobFormView: View {
             back: { BackLink(JobsWords.jobs) { context.navigation.back() } },
             lead: { Phrase(JobFormWords.lead, .lead) }
         ) {
+            JobFormNameField(name: $flow.values.name)
             JobFormFields(flow: flow) {
                 SettingsRow(
                     title: { Text(verbatim: JobFormWords.limits.text) },
@@ -93,6 +94,32 @@ private struct JobFormView: View {
                 Button(JobFormWords.cancel.text) { Task { await flow.cancel() } }
                     .buttonStyle(.canvas(.line))
                     .keyboardShortcut(.cancelAction)
+            }
+        }
+    }
+}
+
+/// A new job's name, which its id is made from. A change keeps its id, so
+/// only the new job's form has it.
+private struct JobFormNameField: View {
+    @Binding var name: String
+
+    var body: some View {
+        LabelledPart(JobFormWords.name) {
+            VStack(alignment: .leading, spacing: Space.related) {
+                TextField(text: $name, prompt: Text(verbatim: "")) {
+                    Text(verbatim: JobFormWords.name.text)
+                }
+                .accessibilityLabel(Text(verbatim: JobFormWords.name.text))
+                .fieldLook()
+                .emptyWords(JobFormWords.nameExample, isEmpty: name.isEmpty)
+                // Typed but with nothing an id is made from, say so here,
+                // beside the field, as well as on the button.
+                if !name.isEmpty, !jobsNameMakesAnId(name) {
+                    Phrase(JobsWords.nameItFirst, .note)
+                } else {
+                    Phrase(JobFormWords.nameNote, .note)
+                }
             }
         }
     }
@@ -302,6 +329,10 @@ private struct JobFormScheduleControl: View {
 enum JobFormWords {
     static let lead: AppWords =
         "Every setting a job has, on one page, the same as Edit. After you fill it in, Lamplighter drafts the job's check, and nothing is saved until you have read it."
+    static let name: AppWords = "Name"
+    static let nameExample: AppWords = "Invoices due this week"
+    static let nameNote: AppWords =
+        "The job is listed by it, written like invoices-due-this-week. A change to the job keeps it."
     static let whatToDo: AppWords = "What to do"
     static let whatToDoExample: AppWords =
         "For example: list the new invoices in my Downloads folder and say which are due this week."

@@ -175,15 +175,14 @@ private func memoryRow(_ fact: Fact, looksAgain: Bool, zone: DrawingZone) -> Mem
 
 private func heldCard(_ fact: Fact, now: Date, zone: DrawingZone) -> MemoryHeldCard {
     let when = MemoryDays.onNear(fact.createdAt.date, now: now, in: zone)
-    let came: AppWords =
+    // The service holds a fact for one of two reasons, and knows neither
+    // way that the owner did not say it: only that outside text came first,
+    // or that no quote of their words was found.
+    let line: AppWords =
         fact.readOutside
-        ? "It came after outside text Lamplighter read \(when)."
-        : "Lamplighter put it forward \(when)."
-    return MemoryHeldCard(
-        id: fact.id, text: fact.text,
-        line:
-            "You did not say this. \(came) Keep it only if you know it is true. It is not used until you decide.",
-        shown: fact.factRev)
+        ? "It came after outside text Lamplighter read \(when), so it may come from that text and not from you. Keep it only if you know it is true. It is not used until you decide."
+        : "Lamplighter put it forward \(when) without quoting your words, so it cannot tell whether you said it. Keep it if it is true. It is not used until you decide."
+    return MemoryHeldCard(id: fact.id, text: fact.text, line: line, shown: fact.factRev)
 }
 
 private func memoryFound(_ read: ReadState<SearchFindReturns>) -> MemoryFound {

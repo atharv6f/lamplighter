@@ -87,7 +87,7 @@ private func asked(_ fields: [String: Json]) -> Question {
     #expect(words.yes.text == "Allow, with Touch ID")
     #expect(
         words.sentence.text
-            == "This lets Lamplighter do more than it could, so this yes needs the stronger"
+            == "This changes what Lamplighter may do from now on, so this yes needs the stronger"
             + " confirmation. No answer by 14:41 means no.")
 }
 

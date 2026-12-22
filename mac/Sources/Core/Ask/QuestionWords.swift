@@ -116,7 +116,7 @@ private func strongWords(_ question: Question, kind: AskKind) -> AppWords {
         default: return "This outlasts this chat, " + needs
         }
     case .addsPower?:
-        return "This lets Lamplighter do more than it could, " + needs
+        return ChallengeWords.addsPower + needs
     default:
         return "This yes needs the stronger confirmation."
     }

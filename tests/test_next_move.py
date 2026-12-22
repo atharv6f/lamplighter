@@ -958,11 +958,11 @@ def test_a_stop_comes_before_a_forced_compaction() -> None:
 SPENT = CapsReached(micro_dollars=3_000_000, runs=None, half_spent=True)
 TOO_MANY = CapsReached(micro_dollars=None, runs=100, half_spent=False)
 SPEND_NOTICE = (
-    "Today's spend has reached the cap of $3.00 set in lamplighter.toml, so the run"
+    "Today's spend has reached the cap of $3.00 set in your settings, so the run"
     " stopped before its next model call. It resets at 00:00 UTC."
 )
 RUNS_NOTICE = (
-    "Today's runs have reached the cap of 100 set in lamplighter.toml, so this run"
+    "Today's runs have reached the cap of 100 set in your settings, so this run"
     " did not start. It resets at 00:00 UTC."
 )
 

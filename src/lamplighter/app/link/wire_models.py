@@ -14,23 +14,28 @@ class ModelsParts:
 
     `health` checks each model on this Mac, by its name, of the config the
     service started on. `down` gives each of those that has not answered
-    for a while, with since when. `has_key` says the paid model's key was
-    read at the start: the paid model's client of this process is built
-    with it, so a key added since is used only after a restart.
+    for a while, with since when. `has_key` says whether the service holds
+    the paid models' key now. It gives None where no key was looked for.
     """
 
     health: Mapping[str, HealthCheck]
     down: Callable[[], Mapping[str, datetime]]
-    has_key: bool
+    has_key: Callable[[], bool | None]
 
 
-def wire_models(sources: WireSources) -> ModelsParts | None:
-    """Give the models' parts in the running service, and none in the reader."""
+def wire_models(sources: WireSources) -> ModelsParts:
+    """Give the models' parts in the running service, or in the reader.
+
+    The reader asks no model on this Mac how it is and reads no Keychain,
+    as the service is stopped, so it gives their empty forms: no readings,
+    none down, and the key not known.
+    """
     service = sources.service
     if service is None:
-        return None
+        return ModelsParts(health={}, down=lambda: {}, has_key=lambda: None)
+    key = service.parts.held.key
     return ModelsParts(
         health=service.model_health,
         down=service.models_down,
-        has_key=service.parts.has_key,
+        has_key=lambda: key.get() is not None,
     )

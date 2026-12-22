@@ -6,6 +6,8 @@ opening and typing are changes that ask, and there is no follow or back,
 whose question could show only a ref.
 """
 
+import dataclasses
+
 from lamplighter.adapters.browser.settings import BrowserSettings, Site
 from lamplighter.ports import ActionClass, JsonObject, JsonValue, ToolEntry, ToolSpec
 
@@ -156,9 +158,13 @@ def _press(cap: int) -> ToolEntry:
         "fields": {"type": "array", "items": field, "maxItems": MOST_FIELDS},
     }
     schema = _schema(properties)
-    return _entry(
+    entry = _entry(
         PRESS, _DESCRIPTIONS[PRESS], schema, "external_message", cap, sent=True
     )
+    # Checked against the page before its question, so a question is put
+    # only for a press whose part, name and row the page holds, and it
+    # names the part by the page's own words.
+    return dataclasses.replace(entry, checked_first=True)
 
 
 def _opening(descriptions: dict[str, str], site: Site | None) -> str:

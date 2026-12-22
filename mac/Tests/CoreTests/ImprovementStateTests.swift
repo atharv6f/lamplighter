@@ -111,13 +111,27 @@ private func page(
 }
 
 @Test func withOnlyTheModelOnThisMacTimeTakesTheirPlaceOfMoney() throws {
-    let shown = try page([], onlyThisMac: true)
+    let unspent = LoopLimits(
+        monthCost: 20_000_000, monthSpent: 0, heldOutUses: 4, heldOutUsed: 1, machineHours: 12,
+        machineHoursUsed: 3, onlyIdleOnPower: true)
+    let shown = try page([], loop: loop(limits: unspent), onlyThisMac: true)
     #expect(
         shown.limits.map(\.title) == ["Held-back tasks", "Time on this Mac", "When trials run"])
     #expect(shown.limits[1].detail == "3 hours of the 12 you allow")
     #expect(shown.limits[1].control == .changeHours)
     #expect(shown.limits[2].control == .said("On power, idle"))
     #expect(shown.limitsNote != nil)
+}
+
+@Test func moneySpentThisMonthStaysShownWithOnlyTheModelOnThisMac() throws {
+    // Trials earlier in the month ran on a paid model; the month's limit on
+    // money still holds the next one back.
+    let shown = try page([], onlyThisMac: true)
+    #expect(
+        shown.limits.map(\.title)
+            == ["Money", "Held-back tasks", "Time on this Mac", "When trials run"])
+    #expect(shown.limits[0].detail == "Trials for changes have cost $3.10 of the $20.00 you allow.")
+    #expect(shown.limitsNote?.text.hasPrefix("No money is spent") == false)
 }
 
 @Test func theWaitSaysItsRulesOwnNumbers() throws {

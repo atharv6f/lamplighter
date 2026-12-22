@@ -12,14 +12,31 @@ import Words
 /// What the Developer page draws beyond its fixed rows.
 public struct DeveloperPageState: Sendable, Equatable {
     /// The trace viewer's own page on this Mac, for "Open Phoenix". Nil while
-    /// the settings give no trace port, so the control opens nothing.
-    public let phoenix: TraceAddress?
+    /// the settings give no trace port, so there is no control.
+    public let phoenix: TraceLinkState?
     /// The newest run of today, which "What the model was sent" and "Run
-    /// again from a step" open on. Nil while no run is known, so those rows
-    /// say there is none yet.
-    public let newestRun: RunId?
+    /// again from a step" open on, or why those rows open nothing.
+    public let newestRun: DeveloperNewestRun
     /// The trial copy's row.
     public let trial: DeveloperTrialRow
+}
+
+/// Today's newest run, as the rows about one run need it.
+public enum DeveloperNewestRun: Sendable, Equatable {
+    /// Today's runs are being read: the rows wait, and say nothing false.
+    case looking
+    /// Today has no run yet.
+    case none
+    /// Today's runs could not be read.
+    case notRead
+    /// The run the rows open on.
+    case run(RunId)
+
+    /// The run, when there is one.
+    public var run: RunId? {
+        if case .run(let id) = self { return id }
+        return nil
+    }
 }
 
 /// The trial copy's row, as the trial copy's state makes it.
@@ -70,17 +87,24 @@ public func developerPageState(
 
 /// The viewer's own page, at the trace port the settings give. It passes the
 /// same check as any trace address, so it can only be on this Mac.
-private func phoenixAddress(_ settings: ReadState<SettingsGetReturns>) -> TraceAddress? {
+private func phoenixAddress(_ settings: ReadState<SettingsGetReturns>) -> TraceLinkState? {
     guard case .loaded(let answer) = settings, let port = answer.settings.tracePort else {
         return nil
     }
-    return checkedTraceAddress("http://127.0.0.1:\(port)/", tracePort: port)
+    return TraceLinkState(address: "http://127.0.0.1:\(port)/", tracePort: port)
 }
 
 /// The run of the report that began last.
-private func newestRun(_ day: ReadState<RecordDayReturns>) -> RunId? {
-    guard case .loaded(let answer) = day else { return nil }
-    return answer.runs.max { $0.startedAt < $1.startedAt }?.id
+private func newestRun(_ day: ReadState<RecordDayReturns>) -> DeveloperNewestRun {
+    switch day {
+    case .notAsked, .loading: return .looking
+    case .failed: return .notRead
+    case .loaded(let answer):
+        guard let newest = answer.runs.max(by: { $0.startedAt < $1.startedAt }) else {
+            return .none
+        }
+        return .run(newest.id)
+    }
 }
 
 /// The row for the trial copy's state. Once it is linked the shell is drawn
