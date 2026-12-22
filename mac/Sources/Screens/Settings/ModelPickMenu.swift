@@ -54,7 +54,7 @@ struct ModelPickMenu: View {
 
     @ViewBuilder private func models(of group: ModelPickGroup) -> some View {
         if let title = group.title {
-            Phrase(title, .label)
+            AccountTitleView(title, role: .label)
                 .padding(.horizontal, Space.blocks)
                 .frame(height: Self.titleHeight, alignment: .bottomLeading)
         }

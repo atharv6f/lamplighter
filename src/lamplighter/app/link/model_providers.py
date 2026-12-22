@@ -96,7 +96,10 @@ async def model_providers(
                 _shown(provider, parts.has_key(provider.name), entries, labels)
                 for provider in model_catalog()
             ),
-            *(_shown(provider, True, entries, labels) for provider in added),
+            *(
+                _shown(provider, parts.has_key(provider.name), entries, labels)
+                for provider in added
+            ),
         ),
         rev=rev,
         at_pos=at_pos,

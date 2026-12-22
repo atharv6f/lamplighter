@@ -124,6 +124,14 @@
               "models": []
             },
             {
+              "name": "google",
+              "label": "Google",
+              "key_page": "https://aistudio.google.com/api-keys",
+              "credit_page": "https://aistudio.google.com/billing",
+              "key_set": false,
+              "models": []
+            },
+            {
               "name": "openrouter",
               "label": "OpenRouter",
               "key_page": "https://openrouter.ai/settings/keys",
@@ -148,6 +156,10 @@
             },
             {
               "name": "openai",
+              "set": false
+            },
+            {
+              "name": "google",
               "set": false
             },
             {
@@ -188,6 +200,52 @@
         "result": {
           "downloads": [],
           "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.other_providers",
+      "answer": {
+        "result": {
+          "providers": [
+            {
+              "name": "mistral",
+              "label": "Mistral",
+              "address": "https://api.mistral.ai/v1",
+              "page": "https://docs.mistral.ai/getting-started/models/"
+            },
+            {
+              "name": "deepseek",
+              "label": "DeepSeek",
+              "address": "https://api.deepseek.com",
+              "page": "https://api-docs.deepseek.com/"
+            },
+            {
+              "name": "groq",
+              "label": "Groq",
+              "address": "https://api.groq.com/openai/v1",
+              "page": "https://console.groq.com/docs/models"
+            },
+            {
+              "name": "xai",
+              "label": "xAI",
+              "address": "https://api.x.ai/v1",
+              "page": "https://docs.x.ai/docs/models"
+            },
+            {
+              "name": "zai",
+              "label": "Z.AI",
+              "address": "https://api.z.ai/api/paas/v4",
+              "page": "https://docs.z.ai/"
+            },
+            {
+              "name": "example_cloud",
+              "label": "Example Cloud",
+              "address": "https://models.example/v1",
+              "page": "https://models.example/docs"
+            }
+          ],
           "at_pos": 120
         }
       }

@@ -14,7 +14,8 @@ private let account = Secret(name: "openai", set: true, works: true)
 
 @MainActor private func models(
     _ models: ModelListReturns, secrets: [Secret] = [],
-    apps: ReadState<ModelOnAppsReturns> = .loading, watcher: WatcherState = .serving
+    apps: ReadState<ModelOnAppsReturns> = .loading, watcher: WatcherState = .serving,
+    source: StepSource = .main
 ) -> SetModelsState {
     setModelsState(
         SetModelsInputs(
@@ -23,7 +24,7 @@ private let account = Secret(name: "openai", set: true, works: true)
                 ModelProvidersReturns(providers: [], rev: ModelsMadeUp.rev, atPos: 2)),
             secrets: .loaded(SecretListReturns(secrets: secrets, rev: ModelsMadeUp.rev, atPos: 2)),
             apps: apps, downloads: noDownloads),
-        presses: SetModelsPresses(acts: nil, steps: nil, source: .main))
+        presses: SetModelsPresses(acts: nil, steps: nil, source: source))
 }
 
 private let noDownloads = ReadState<ModelDownloadsReturns>.loaded(
@@ -48,7 +49,7 @@ private func appModel(_ name: String, unfit: UnfitReason? = nil) -> AppModel {
     #expect(
         state
             == SetUpModelState(
-                title: SetUpWords.model, companies: [.anthropic, .openai, .openrouter],
+                title: SetUpWords.model, companies: SettingsSecret.modelKeys,
                 offersKey: true, offersThisMac: true, isReady: true, waiting: nil,
                 wayOut: .notNow))
 }
@@ -70,11 +71,18 @@ private func appModel(_ name: String, unfit: UnfitReason? = nil) -> AppModel {
     let listed = ModelsMadeUp.models([ModelsMadeUp.paid], main: "paid")
     let more = setUpModelState(models(listed, secrets: [account]), state: .serving)
     #expect(more.title == AccountAddWords.title)
-    #expect(more.companies == [.anthropic, .openrouter])
+    #expect(more.companies == [.anthropic, .google, .openrouter])
     #expect(!more.offersThisMac)
     #expect(more.wayOut == .back(.ready))
     let every = SettingsSecret.modelKeys.map { Secret(name: $0.rawValue, set: true, works: true) }
-    #expect(!setUpModelState(models(listed, secrets: every), state: .serving).offersKey)
+    let onlySearch = setUpModelState(models(listed, secrets: every), state: .serving)
+    #expect(onlySearch.offersKey && onlySearch.companies.isEmpty)
+}
+
+@MainActor @Test func theTrialCopyAsksForNoKey() {
+    let listed = ModelsMadeUp.models([absent], main: "local")
+    let trial = setUpModelState(models(listed, source: .trial), state: .serving)
+    #expect(!trial.offersKey && trial.offersThisMac)
 }
 
 @Test func theWayOutSaysWhereItGoes() {
@@ -169,7 +177,7 @@ private func offering(_ models: [ProviderModel]) -> ModelProvidersReturns {
     await rig.shows(Calls.modelProviders, ModelProvidersParams(), offering([]), on: farEnd)
     rig.presses.openKey([.openai])
     #expect(rig.presses.account?.choices == [.openai])
-    async let added: Void = rig.presses.accountAdded(.openai)
+    async let added: Void = rig.presses.accountAdded("openai")
     // Read before there was a key, so both are read again.
     await rig.answers(before, on: farEnd)
     await rig.answers(offering(ModelsMadeUp.priced(2)), on: farEnd)
@@ -191,7 +199,7 @@ private func offering(_ models: [ProviderModel]) -> ModelProvidersReturns {
     let now = ModelsMadeUp.models([ModelsMadeUp.paid], main: "paid")
     await rig.shows(Calls.modelList, ModelListParams(), now, on: farEnd)
     await rig.shows(Calls.modelProviders, ModelProvidersParams(), offering([]), on: farEnd)
-    async let added: Void = rig.presses.accountAdded(.openai)
+    async let added: Void = rig.presses.accountAdded("openai")
     await rig.answers(now, on: farEnd)
     await rig.answers(offering(ModelsMadeUp.priced(2)), on: farEnd)
     await added

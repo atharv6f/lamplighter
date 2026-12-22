@@ -33,8 +33,9 @@ private func anthropic(_ model: String) -> ModelProvider {
     #expect(
         offer.whenOff
             == PrivateOff(
-                model: RecordText("Made-Up Paid 2"), company: "Anthropic", onlyAsBackup: false))
-    #expect(PrivateWords.sent(offer.whenOff) == "The whole chat will be sent to Anthropic.")
+                model: RecordText("Made-Up Paid 2"), account: .words("Anthropic"),
+                onlyAsBackup: false))
+    #expect(said(PrivateWords.sent(offer.whenOff)) == "The whole chat will be sent to Anthropic.")
 }
 
 @Test func withOnlyModelsOnThisMacPrivateChangesNothing() {
@@ -58,7 +59,7 @@ private func anthropic(_ model: String) -> ModelProvider {
                 providers: [anthropic("paid")])))
     #expect(offer.whenOff.onlyAsBackup)
     #expect(
-        PrivateWords.sent(offer.whenOff)
+        said(PrivateWords.sent(offer.whenOff))
             == "If the main model can't finish, the whole chat will be sent to Anthropic.")
 }
 
@@ -68,10 +69,10 @@ private func anthropic(_ model: String) -> ModelProvider {
     // The first that can be used, and not the one without tools.
     #expect(offer.model == RecordText("Found 12B"))
     #expect(offer.toSet == .onThisMac(.ollama, "found"))
-    // Its company is not known, as for an account this app has no name for.
-    #expect(offer.whenOff.company == nil)
+    // No account lists it, as for a model written into the settings by hand.
+    #expect(offer.whenOff.account == nil)
     #expect(
-        PrivateWords.sent(offer.whenOff)
+        said(PrivateWords.sent(offer.whenOff))
             == "The whole chat will be sent to the paid model's company.")
 }
 

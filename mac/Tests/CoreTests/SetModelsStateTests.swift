@@ -54,10 +54,10 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
     #expect(alone.main == SetModelsUse(name: RecordText("Made-Up Local 9B"), progress: nil))
     #expect(alone.backup == nil)
     #expect(alone.accounts.isEmpty)
-    #expect(alone.canAdd == [.anthropic, .openai, .openrouter])
+    #expect(alone.canAdd == SettingsSecret.modelKeys)
     let withAccount = try listed(state(models, secrets: [account]))
     #expect(withAccount.backup == SetModelsUse(name: nil, progress: nil))
-    #expect(withAccount.canAdd == [.openai, .openrouter])
+    #expect(withAccount.canAdd == [.openai, .google, .openrouter])
     let kept = try listed(
         state(ModelsMadeUp.models([ModelsMadeUp.local], main: nil, backup: "local")))
     #expect(kept.backup?.name == RecordText("Made-Up Local 9B"))
@@ -88,10 +88,25 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
                 Secret(name: "anthropic", set: true), Secret(name: "openrouter", set: false),
                 Secret(name: "telegram", set: true),
             ]))
-    #expect(page.accounts.map(\.key) == [.anthropic, .openai])
-    #expect(page.accounts.map(\.company) == ["Anthropic", "OpenAI"])
+    #expect(page.accounts.map(\.name) == ["anthropic", "openai"])
+    #expect(page.accounts.map(\.title) == [.words("Anthropic"), .words("OpenAI")])
     #expect(page.accounts.map(\.isRejected) == [false, true])
     #expect(page.accounts.map(\.remove) == [.drawn(.atRest), .drawn(.atRest)])
+}
+
+@MainActor @Test func anAccountTheAppHasNoNameForIsNamedByTheService() throws {
+    let every = SettingsSecret.modelKeys.map { Secret(name: $0.rawValue, set: true) }
+    let added = Secret(name: "made_up_models", set: true, works: false)
+    let page = try listed(
+        state(
+            ModelsMadeUp.models([ModelsMadeUp.local], main: "local"),
+            secrets: every + [added],
+            providers: [ModelsMadeUp.provider("made_up_models", ModelsMadeUp.priced(1))]))
+    #expect(page.accounts.last?.name == "made_up_models")
+    #expect(page.accounts.last?.title == .record(RecordText("made_up_models")))
+    #expect(page.accounts.last?.isRejected == true)
+    // The search is there after every company was added.
+    #expect(page.canAdd.isEmpty && page.addAccount)
 }
 
 @MainActor @Test func theTrialCopyAddsNoAccount() throws {
@@ -100,7 +115,7 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
         state(
             ModelsMadeUp.models([ModelsMadeUp.local], main: "local"), secrets: [account],
             presses: trial))
-    #expect(page.canAdd.isEmpty)
+    #expect(!page.addAccount)
     #expect(page.accounts.map(\.remove) == [.leftOut])
 }
 
@@ -197,7 +212,7 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
     let models = ModelsMadeUp.models([ModelsMadeUp.local], main: "local")
     let providers = [ModelsMadeUp.provider("anthropic", ModelsMadeUp.priced(2))]
     #expect(try listed(state(models, providers: providers, presses: presses)).newest == nil)
-    presses.accountAdded(.anthropic)
+    presses.accountAdded("anthropic")
     #expect(
         try listed(state(models, providers: providers, presses: presses)).newest?.name
             == RecordText("Made-Up 1"))
@@ -209,7 +224,7 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
             ModelsMadeUp.models([ModelsMadeUp.local], main: "local"), secrets: [account],
             watcher: .catchingUp))
     #expect(page.choose == .disabled(.catchingUp))
-    #expect(page.canAdd.isEmpty)
+    #expect(!page.addAccount)
     #expect(!page.addModel)
 }
 

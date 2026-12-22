@@ -18,6 +18,7 @@ public enum Step: String, CaseIterable, Sendable {
     case serviceUpdate = "service_update"
     case setupSettings = "setup_settings"
     case secretPut = "secret_put"
+    case secretPutAt = "secret_put_at"
     case secretRemove = "secret_remove"
     case connectorSignIn = "connector_sign_in"
     case siteSignIn = "site_sign_in"
@@ -34,6 +35,8 @@ public enum ArgumentKind: Sendable, Equatable {
     case name
     /// A web site's host that `site.list` gave.
     case host
+    /// The address of an account, as the owner typed it.
+    case address
     /// A name in the Mac's own list of time zones.
     case zone
     /// One of these words.
@@ -71,22 +74,41 @@ enum StepWord: Equatable {
     case checkoutFile(String)
 }
 
+/// Whether a step reads a secret on its standard input.
+enum StepSecret: Sendable, Equatable {
+    case none
+    /// It does nothing without one.
+    case needed
+    /// It reads the one it is given: a server of the owner's own may take no
+    /// key.
+    case optional
+
+    /// Whether the step may run with a secret, or with none.
+    func fits(hasSecret: Bool) -> Bool {
+        switch self {
+        case .none: !hasSecret
+        case .needed: hasSecret
+        case .optional: true
+        }
+    }
+}
+
 /// What the app knows of one step.
 struct StepRow {
     let program: StepProgram
     let words: [StepWord]
     let form: StepForm
     /// Whether the step reads a secret on its standard input.
-    let takesSecret: Bool
+    let secret: StepSecret
 
     init(
         _ words: [StepWord], _ form: StepForm, program: StepProgram = .lamplighter,
-        takesSecret: Bool = false
+        secret: StepSecret = .none
     ) {
         self.program = program
         self.words = words
         self.form = form
-        self.takesSecret = takesSecret
+        self.secret = secret
     }
 
     /// The kinds of the arguments the step takes, in order.
@@ -128,7 +150,11 @@ extension Step {
         case .secretPut:
             StepRow(
                 words("secrets", "put") + [.argument(.name)], .short(seconds: 10),
-                takesSecret: true)
+                secret: .needed)
+        case .secretPutAt:
+            StepRow(
+                words("secrets", "put-at") + [.argument(.address)], .short(seconds: 10),
+                secret: .optional)
         case .secretRemove:
             StepRow(words("secrets", "remove") + [.argument(.name)], .short(seconds: 10))
         case .connectorSignIn:

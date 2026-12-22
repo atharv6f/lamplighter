@@ -11,6 +11,8 @@ public enum SettingsSecret: String, Sendable, CaseIterable {
     case anthropic
     /// The key of an OpenAI account.
     case openai
+    /// The key of a Google account.
+    case google
     /// The key of an OpenRouter account.
     case openrouter
     /// The bot's token, to reach the paired phone.
@@ -25,6 +27,7 @@ public enum SettingsSecret: String, Sendable, CaseIterable {
         switch self {
         case .anthropic: "Anthropic API key"
         case .openai: "OpenAI API key"
+        case .google: "Google API key"
         case .openrouter: "OpenRouter API key"
         case .telegram: "Token for the phone"
         case .heartbeat: "Address for the heartbeat"
@@ -36,7 +39,7 @@ public enum SettingsSecret: String, Sendable, CaseIterable {
     /// has none.
     public var use: AppWords? {
         switch self {
-        case .anthropic, .openai, .openrouter: nil
+        case .anthropic, .openai, .google, .openrouter: nil
         case .telegram: "Used to reach your paired phone"
         case .heartbeat: "Used to tell the outside service that this Mac is alive"
         case .githubGit: "Used to push a branch of a repository, after your yes"
@@ -52,13 +55,16 @@ public enum SettingsSecret: String, Sendable, CaseIterable {
 extension SettingsSecret {
     /// The keys of the companies whose models can be used, in the order the
     /// app offers them.
-    public static let modelKeys: [SettingsSecret] = [.anthropic, .openai, .openrouter]
+    public static let modelKeys: [SettingsSecret] = [
+        .anthropic, .openai, .google, .openrouter,
+    ]
 
     /// The company the key is of, or nil for a secret that is no model key.
     public var company: AppWords? {
         switch self {
         case .anthropic: "Anthropic"
         case .openai: "OpenAI"
+        case .google: "Google"
         case .openrouter: "OpenRouter"
         case .telegram, .heartbeat, .githubGit: nil
         }
@@ -70,6 +76,7 @@ extension SettingsSecret {
     public static func modelKey(startingAs starts: (String) -> Bool) -> SettingsSecret? {
         let known: [(String, SettingsSecret)] = [
             ("sk-ant-", .anthropic), ("sk-or-", .openrouter), ("sk-", .openai),
+            ("AIza", .google),
         ]
         return known.first { starts($0.0) }?.1
     }

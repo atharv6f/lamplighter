@@ -740,6 +740,14 @@
               ]
             },
             {
+              "name": "google",
+              "label": "Google",
+              "key_page": "https://aistudio.google.com/api-keys",
+              "credit_page": "https://aistudio.google.com/billing",
+              "key_set": false,
+              "models": []
+            },
+            {
               "name": "openrouter",
               "label": "OpenRouter",
               "key_page": "https://openrouter.ai/settings/keys",

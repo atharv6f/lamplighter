@@ -129,7 +129,7 @@ private enum Prepared {
         guard step.mayRun(from: source, notSetUp: notSetUp()) else {
             return .refused(.notFromThisSource)
         }
-        guard hasSecret == step.row.takesSecret else { return .refused(.secretDoesNotFit) }
+        guard step.row.secret.fits(hasSecret: hasSecret) else { return .refused(.secretDoesNotFit) }
         let context = ArgumentContext(userNumber: files.userNumber())
         guard
             let list = step.argumentList(

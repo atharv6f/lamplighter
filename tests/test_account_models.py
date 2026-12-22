@@ -3,7 +3,7 @@
 import asyncio
 import dataclasses
 import random
-from collections.abc import Sequence
+from collections.abc import AsyncGenerator, Sequence
 
 import pytest
 
@@ -16,7 +16,9 @@ from lamplighter.app.model_keys import KeyChecks, ModelKeys, held_keys
 from lamplighter.app.other_providers import other_providers
 from lamplighter.ports import (
     Failure,
+    ModelEvent,
     ModelProfile,
+    ModelRequest,
     OfferedModel,
     Secret,
     TextPart,
@@ -48,12 +50,9 @@ class Desk:
         return asyncio.run(self.found.models(OWN))
 
 
-def test_an_account_is_listed_while_a_key_is_held_for_it() -> None:
+def test_an_account_is_listed_with_its_key_held_or_not() -> None:
     desk = Desk()
-    assert desk.found.accounts() == [OWN]
     desk.keys.addresses[DEEPSEEK.name] = DEEPSEEK.address
-    assert desk.found.accounts() == [OWN]
-    desk.keys[DEEPSEEK.name].put(Secret(DEEPSEEK.name, KEY))
     assert desk.found.accounts() == [OWN, DEEPSEEK]
 
 
@@ -160,6 +159,26 @@ def test_a_model_that_calls_no_tool_cannot(part: TextPart | ToolCallPart) -> Non
 def test_a_try_that_fails_says_what_the_account_said() -> None:
     said = Failure("needs_user", "none", "You have no credit.", "Model/made-up")
     assert tried(ScriptedBreak((), said))[0] == said.message
+
+
+def test_a_try_ends_before_the_app_stops_waiting() -> None:
+    asked: list[ModelRequest] = []
+
+    class Asked(ScriptedModel):
+        def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
+            asked.append(request)
+            return super().stream(request)
+
+    turn = ScriptedReply((CALL,), "tool_calls")
+    desk = Desk()
+    found = desk.with_clients(
+        HostedClients(lambda profile, keys: Asked(profile, [turn], random.Random(7)))
+    )
+    model = CatalogModel("made-up-9", "Made Up 9", 32_768, 8_192, None)
+    asyncio.run(found.tried(OWN, model))
+    [request] = asked
+    # The app gives up on any answer after 30 seconds.
+    assert request.deadline_ms * (1 + request.retries) < 30_000
 
 
 def test_a_model_of_the_list_is_not_tried() -> None:

@@ -57,7 +57,7 @@ import Testing
     ofAccount.presses.flipList(of: .backup)
     let third = await ofAccount.sent(answering: ModelAssignFromProviderReturns(atPos: 4)) {
         await $0.pick(
-            .ofAccount(.openai, "made-up-1"), shownRev: ModelsMadeUp.rev, stillAsShown: { true })
+            .ofAccount("openai", "made-up-1"), shownRev: ModelsMadeUp.rev, stillAsShown: { true })
     }
     #expect(third.method == .string("model.assign_from_provider"))
     #expect(third.params["use"] == .string("backup"))
@@ -97,10 +97,10 @@ import Testing
     async
 {
     let rig = PressRig()
-    rig.presses.accountAdded(.openai)
+    rig.presses.accountAdded("openai")
     let sent = await rig.sent(answering: ModelAssignFromProviderReturns(atPos: 4)) {
         await $0.answerNewest(
-            .ofAccount(.openai, "made-up-1"), shownRev: ModelsMadeUp.rev, stillAsShown: { true })
+            .ofAccount("openai", "made-up-1"), shownRev: ModelsMadeUp.rev, stillAsShown: { true })
     }
     #expect(sent.params["use"] == .string("main"))
     #expect(rig.presses.added == nil)
@@ -108,7 +108,7 @@ import Testing
 
 @MainActor @Test func notNowSendsNothing() async {
     let rig = PressRig()
-    rig.presses.accountAdded(.openai)
+    rig.presses.accountAdded("openai")
     await rig.presses.answerNewest(nil, shownRev: ModelsMadeUp.rev, stillAsShown: { true })
     #expect(rig.presses.added == nil)
     #expect(rig.presses.last == nil)
@@ -151,13 +151,13 @@ import Testing
 
 @MainActor @Test(.timeLimit(.minutes(1))) func anAccountIsRemovedOnlyFromItsCardAndTold() async {
     let rig = PressRig()
-    rig.presses.accountAdded(.openai)
-    await rig.presses.removeAccount(.openai)
+    rig.presses.accountAdded("openai")
+    await rig.presses.removeAccount("openai")
     #expect(await rig.steps.argumentLists.isEmpty)
-    rig.presses.askRemove(.openai)
+    rig.presses.askRemove("openai")
     let sent = await rig.sent(
         answering: SecretTookReturns(secret: Secret(name: "openai", set: false), atPos: 5)
-    ) { await $0.removeAccount(.openai) }
+    ) { await $0.removeAccount("openai") }
     #expect(await rig.steps.argumentLists == [["secrets", "remove", "openai"]])
     #expect(sent.method == .string("secret.took"))
     #expect(sent.params["name"] == .string("openai"))
@@ -165,11 +165,23 @@ import Testing
     #expect(rig.presses.added == nil)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func removingOneAccountKeepsTheQuestionAboutAnother()
+    async
+{
+    let rig = PressRig()
+    rig.presses.accountAdded("openai")
+    rig.presses.askRemove("anthropic")
+    _ = await rig.sent(
+        answering: SecretTookReturns(secret: Secret(name: "anthropic", set: false), atPos: 5)
+    ) { await $0.removeAccount("anthropic") }
+    #expect(rig.presses.added == "openai")
+}
+
 @MainActor @Test func anAccountsCardClosesWithTheAccountKept() {
     let rig = PressRig()
-    rig.presses.askRemove(.openai)
-    #expect(rig.presses.account(.openai).remove.stage == .asking)
-    #expect(rig.presses.account(.anthropic).remove.stage == .atRest)
-    rig.presses.keepAccount(.openai)
-    #expect(rig.presses.account(.openai).remove.stage == .atRest)
+    rig.presses.askRemove("openai")
+    #expect(rig.presses.account("openai").remove.stage == .asking)
+    #expect(rig.presses.account("anthropic").remove.stage == .atRest)
+    rig.presses.keepAccount("openai")
+    #expect(rig.presses.account("openai").remove.stage == .atRest)
 }

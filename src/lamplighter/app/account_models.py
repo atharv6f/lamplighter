@@ -37,7 +37,8 @@ _WAIT_S = 3.0
 # long chat be summed up sooner; too large makes it fail.
 _WINDOW = 32_768
 _MOST_OUTPUT = 8_192
-_TRY_MS = 60_000
+# The app waits 30 seconds for any answer.
+_TRY_MS = 20_000
 _TRY = ModelRequest(
     system=(),
     messages=(Message("user", (TextPart("Look up the time in Lisbon."),)),),
@@ -55,7 +56,7 @@ _TRY = ModelRequest(
     max_output=2_000,
     cache_hints=(),
     deadline_ms=_TRY_MS,
-    retries=1,
+    retries=0,
 )
 
 
@@ -81,9 +82,13 @@ class AccountModels:
         self._said: dict[Account, tuple[Secret, tuple[CatalogModel, ...]]] = {}
 
     def accounts(self) -> list[Account]:
-        """Give the accounts you added that a key is held for."""
+        """Give the accounts you added, each with a key held for it or not.
+
+        A key its provider refused is not held, and the account stays listed
+        so you can put another.
+        """
         found = [self._keys.account(name) for name in list(self._keys.addresses)]
-        return [at for at in found if at and self._keys[at.name].get() is not None]
+        return [account for account in found if account is not None]
 
     async def models(self, account: Account) -> tuple[CatalogModel, ...]:
         """Give the models the account offers, or none while it does not say."""

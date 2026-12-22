@@ -41,7 +41,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         #expect(frame.navigation.current == .setUp(.model))
         let page = setUpModelState(models, state: frame.state)
         #expect(page.isReady && page.offersKey && page.offersThisMac)
-        #expect(page.companies == [.anthropic, .openai, .openrouter])
+        #expect(page.companies == SettingsSecret.modelKeys)
         #expect(page.wayOut == .notNow)
     }
 }
@@ -69,5 +69,5 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     }
     #expect(listed.main.name == RecordText("Claude Opus 5.6"))
     #expect(listed.backup != nil && listed.backup?.name == nil)
-    #expect(listed.canAdd == [.openai, .openrouter])
+    #expect(listed.canAdd == [.openai, .google, .openrouter])
 }

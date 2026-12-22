@@ -14,7 +14,7 @@ import Testing
         ModelsMadeUp.models([ModelsMadeUp.paid], main: "paid"),
         providers: [ModelsMadeUp.provider("anthropic", offered)])
     let list = modelPickList(for: .main, from: sources, typed: "")
-    #expect(list.groups.map(\.title) == ["Anthropic"])
+    #expect(list.groups.map(\.title) == [.words("Anthropic")])
     #expect(
         names(list) == [
             ["Made-Up 1", "Made-Up 2", "Made-Up 3", "Made-Up 4", "Made-Up 5", "Made-Up 8"]
@@ -39,7 +39,7 @@ import Testing
         ])
     // The words may be in the model's name or its company's, in any order.
     let one = modelPickList(for: .main, from: sources, typed: "7 openai")
-    #expect(one.groups.map(\.title) == ["OpenAI"])
+    #expect(one.groups.map(\.title) == [.words("OpenAI")])
     #expect(names(one) == [["Made-Up 7"]])
     #expect(modelPickList(for: .main, from: sources, typed: "nothing like it").groups.isEmpty)
     // The backup's "None" is no model, so it is not among what was looked for.
@@ -81,7 +81,7 @@ import Testing
                 ])
         ], downloads: [ModelsMadeUp.download(.downloading)])
     let list = modelPickList(for: .main, from: sources, typed: "")
-    #expect(list.groups.map(\.title) == ["On this Mac"])
+    #expect(list.groups.map(\.title) == [.words("On this Mac")])
     #expect(names(list) == [["Fits 7B", "Known 9B", "Made-Up Coming 35B"]])
     #expect(
         list.groups[0].rows.map(\.pick) == [
@@ -101,7 +101,7 @@ import Testing
     ]
     func newest(main: String?) -> ModelPickRow? {
         newestModel(
-            of: .openai,
+            of: "openai",
             ModelsMadeUp.sources(
                 ModelsMadeUp.models([ModelsMadeUp.paid], main: main),
                 providers: [
@@ -114,9 +114,11 @@ import Testing
     #expect(newest(main: "paid") == nil)
 }
 
-@Test func anAccountThisAppDoesNotKnowIsLeftOut() {
+@Test func anAccountTheAppHasNoNameForIsAGroupUnderTheServicesName() {
     let sources = ModelsMadeUp.sources(
         ModelsMadeUp.models([]),
         providers: [ModelsMadeUp.provider("made-up-company", ModelsMadeUp.priced(2))])
-    #expect(modelPickList(for: .main, from: sources, typed: "").groups.isEmpty)
+    let groups = modelPickList(for: .main, from: sources, typed: "").groups
+    #expect(groups.map(\.title) == [.record(RecordText("made-up-company"))])
+    #expect(groups.first?.rows.first?.pick == .ofAccount("made-up-company", "made-up-1"))
 }

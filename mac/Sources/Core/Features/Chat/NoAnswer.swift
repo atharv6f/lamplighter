@@ -85,7 +85,9 @@ public enum NoAnswerWords {
     public static let ifYouUse: AppWords = "If you use "
 
     /// After its name: whom the chat is sent to.
-    public static func isSent(to company: AppWords?) -> AppWords {
-        ", the whole chat is sent to \(company ?? PrivateWords.someCompany)."
+    public static func isSent(to account: AccountTitle?) -> AccountLine {
+        AccountLine(
+            before: ", the whole chat is sent to ", account: account ?? PrivateWords.someCompany,
+            after: ".")
     }
 }

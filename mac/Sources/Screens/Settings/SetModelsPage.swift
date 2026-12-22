@@ -31,9 +31,17 @@ struct SetModelsPage: View {
         case .string("backup"): presses.flipList(of: .backup)
         case .string("account"):
             _account = State(initialValue: Self.accountPresses(SettingsSecret.modelKeys, context))
+        case .string("search"):
+            let account = Self.accountPresses(SettingsSecret.modelKeys, context)
+            account.search = "ai"
+            _account = State(initialValue: account)
+        case .string("custom"):
+            let account = Self.accountPresses(SettingsSecret.modelKeys, context)
+            account.pick(.address)
+            _account = State(initialValue: account)
         case .string("model"):
             _model = State(initialValue: ModelAddPresses(acts: context.acts))
-        case .string("added"): presses.accountAdded(.anthropic)
+        case .string("added"): presses.accountAdded(SettingsSecret.anthropic.rawValue)
         default: break
         }
         _presses = State(initialValue: presses)
@@ -79,9 +87,9 @@ struct SetModelsPage: View {
         .windowSheet(account) { adding in
             AccountSheet(
                 presses: adding, context: context,
-                added: { key in
+                added: { name in
                     account = nil
-                    presses.accountAdded(key)
+                    presses.accountAdded(name)
                 },
                 close: { account = nil })
         }
@@ -94,7 +102,7 @@ struct SetModelsPage: View {
     }
 
     private static func accountPresses(_ choices: [SettingsSecret], _ context: ScreenContext)
-        -> AccountAddPresses?
+        -> AccountAddPresses
     {
         AccountAddPresses(
             choices: choices, acts: context.acts, steps: context.steps,
@@ -206,9 +214,24 @@ struct ModelUseAfter: View {
         -> some View
     {
         if let control {
+            if control.state == .sending { CheckingNote() }
             SettingsActAfter(
                 control: control, zone: zone, confirm: { await control.pressConfirming() })
         }
+    }
+}
+
+/// Said once an answer takes more than a second: an account's model is tried
+/// before it is used, which can take twenty.
+private struct CheckingNote: View {
+    @State private var isLong = false
+
+    var body: some View {
+        // A stack, since a group with nothing in it runs no task.
+        HStack(spacing: 0) {
+            if isLong { Phrase(AccountAddWords.checking, .note) }
+        }
+        .task { isLong = (try? await Task.sleep(for: .seconds(1))) != nil }
     }
 }
 
@@ -221,16 +244,16 @@ private struct SetModelsAccounts: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
-            if !listed.accounts.isEmpty || !listed.canAdd.isEmpty {
+            if !listed.accounts.isEmpty || listed.addAccount {
                 SettingsGroup(SetModelsWords.accounts) {
-                    ForEach(listed.accounts, id: \.key) { account in
+                    ForEach(listed.accounts, id: \.name) { account in
                         row(account)
                         if case .drawn(let stage) = account.remove, stage != .atRest {
                             card(account, stage)
                         }
-                        if account.notTold { notTold(account.key) }
+                        if account.notTold { notTold(account.name) }
                     }
-                    if !listed.canAdd.isEmpty {
+                    if listed.addAccount {
                         AddRow(SetModelsWords.addAccount, action: add)
                     }
                 }
@@ -242,7 +265,7 @@ private struct SetModelsAccounts: View {
     private func row(_ account: SetModelsAccount) -> some View {
         HStack(spacing: Space.blocks) {
             IconView(.key, size: .size16).foregroundStyle(Palette.ink3)
-            Phrase(account.company, .itemTitle)
+            AccountTitleView(account.title, role: .itemTitle)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if account.isRejected {
                 Outcome(.fail, SetModelsWords.rejected)
@@ -250,9 +273,9 @@ private struct SetModelsAccounts: View {
                 Phrase(SetModelsWords.apiKey, .said)
             }
             if case .drawn(let stage) = account.remove {
-                TextLink(SetModelsWords.remove) { presses.askRemove(account.key) }
+                TextLink(SetModelsWords.remove) { presses.askRemove(account.name) }
                     .disabled(stage == .asking || stage == .running)
-                    .accessibilityHint(Text(verbatim: account.company.text))
+                    .accessibilityHint(Text(AccountTitleView.drawn(account.title)))
             }
         }
     }
@@ -261,16 +284,16 @@ private struct SetModelsAccounts: View {
         SettingsStepAfter(
             stage: stage,
             words: SettingsStepWords(
-                card: SetModelsWords.removeCard(account.company), confirm: SetModelsWords.remove,
+                card: SetModelsWords.removeCard(account.title), confirm: SetModelsWords.remove,
                 running: SetModelsWords.removing, done: SetSecretsWords.removed),
-            confirm: { await presses.removeAccount(account.key) },
-            cancel: { presses.keepAccount(account.key) })
+            confirm: { await presses.removeAccount(account.name) },
+            cancel: { presses.keepAccount(account.name) })
     }
 
-    private func notTold(_ key: SettingsSecret) -> some View {
+    private func notTold(_ name: String) -> some View {
         HStack(spacing: Space.blocks) {
             Phrase(SetSecretsWords.notTold, .note)
-            TextLink(SetSecretsWords.tellNow) { Task { await presses.tellNow(key) } }
+            TextLink(SetSecretsWords.tellNow) { Task { await presses.tellNow(name) } }
                 .disabled(!listed.choose.sends)
         }
     }

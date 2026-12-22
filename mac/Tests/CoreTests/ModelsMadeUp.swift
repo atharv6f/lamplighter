@@ -61,8 +61,24 @@ enum ModelsMadeUp {
 func names(_ list: ModelPickList) -> [[String]] {
     list.groups.map { group in
         group.rows.map { row in
-            guard case .shown(let name)? = row.name?.drawnPieces.first else { return "None" }
-            return name
+            row.name.map(characters) ?? "None"
         }
     }
+}
+
+/// What a line that names an account reads as.
+func said(_ line: AccountLine) -> String {
+    let account =
+        switch line.account {
+        case .words(let words): words.text
+        case .record(let text): characters(text)
+        }
+    return line.before.text + account + line.after.text
+}
+
+/// A record's text as it is read, where every character can be seen.
+private func characters(_ text: RecordText) -> String {
+    text.drawnPieces.map { piece in
+        if case .shown(let shown) = piece { shown } else { "?" }
+    }.joined()
 }

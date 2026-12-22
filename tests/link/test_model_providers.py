@@ -28,7 +28,7 @@ from lamplighter.ports.owner_records import (
     ModelProvidersReturns,
     ProviderModel,
 )
-from tests.account_kit import MadeUpAccount
+from tests.account_kit import MadeUpAccount, no_checks, no_client
 from tests.link.test_models import file_routes, listed
 from tests.link.version_kit import (
     VersionLink,
@@ -311,6 +311,18 @@ def test_an_account_you_added_is_listed_last_with_its_models(tmp_path: Path) -> 
     own = shown(account_link(tmp_path / "own", OWN))[OWN.name]
     assert (own.label, own.key_page) == ("models.example.com", None)
     assert own.models == (ProviderModel(name="made-up-9", label="made-up-9"),)
+
+
+def test_an_account_whose_key_is_refused_stays_listed_and_offers_nothing(
+    tmp_path: Path,
+) -> None:
+    keys = held_keys(addresses={"deepseek": DEEPSEEK.address})
+    accounts = AccountModels(keys, no_checks(), HostedClients(no_client))
+    link = link_on(tmp_path, GOOD, "anthropic", accounts=accounts)
+    deepseek = shown(link)["deepseek"]
+    assert (deepseek.key_set, deepseek.models) == (False, ())
+    model = other_providers()["deepseek"].models()[0].id
+    refused(assign(link, "deepseek", name=model), "no_key")
 
 
 def test_a_model_of_a_provider_on_the_list_is_used_without_a_try(

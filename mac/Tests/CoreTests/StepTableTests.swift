@@ -9,11 +9,12 @@ private let checkout = "/Users/made-up/Lamplighter"
 private let context = ArgumentContext(userNumber: 501)
 private let secretNames = ["anthropic_key", "telegram_token", "made_up_secret", "phone_code"]
 
-/// The contract's twenty steps, written out from its list of Mac steps,
+/// The contract's twenty-one steps, written out from its list of Mac steps,
 /// which the public schema does not carry.
 private let contractSteps = [
     "service_state", "service_install", "service_uninstall", "service_start", "service_stop",
-    "service_restart", "service_update", "setup_settings", "secret_put", "secret_remove",
+    "service_restart", "service_update", "setup_settings", "secret_put", "secret_put_at",
+    "secret_remove",
     "connector_sign_in", "site_sign_in", "model_start", "model_download", "reader_start",
     "trial_start", "trial_stop", "app_update", "key_make", "key_anchor",
 ]
@@ -21,7 +22,7 @@ private let contractSteps = [
 @Test func theStepsAreTheContractsButTheThreeThatAreNoCommand() {
     let commands = Step.allCases.map(\.rawValue)
     #expect(Set(commands).union(["app_update", "key_make", "key_anchor"]) == Set(contractSteps))
-    #expect(commands.count == 17)
+    #expect(commands.count == 18)
 }
 
 @Test func eachStepBuildsTheArgumentListWrittenOutByHand() {
@@ -41,6 +42,10 @@ private let contractSteps = [
         (
             .secretPut, [.name("made_up_secret", from: secretNames)],
             ["secrets", "put", "made_up_secret"]
+        ),
+        (
+            .secretPutAt, [.address("https://models.example/v1")],
+            ["secrets", "put-at", "https://models.example/v1"]
         ),
         (
             .secretRemove, [.name("made_up_secret", from: secretNames)],
@@ -109,7 +114,7 @@ private let contractSteps = [
         .serviceInstall, .serviceUninstall, .serviceStart, .serviceStop, .serviceRestart,
         .modelStart, .trialStart, .trialStop,
     ]
-    let short10: Set<Step> = [.setupSettings, .secretPut, .secretRemove]
+    let short10: Set<Step> = [.setupSettings, .secretPut, .secretPutAt, .secretRemove]
     let long600: Set<Step> = [.serviceUpdate, .connectorSignIn, .siteSignIn]
     for step in Step.allCases {
         let expected: StepForm =
@@ -128,7 +133,8 @@ private let contractSteps = [
 }
 
 @Test func onlyPuttingASecretReadsOne() {
-    #expect(Step.allCases.filter(\.row.takesSecret) == [.secretPut])
+    #expect(Step.allCases.filter { $0.row.secret == .needed } == [.secretPut])
+    #expect(Step.allCases.filter { $0.row.secret == .optional } == [.secretPutAt])
 }
 
 /// Whether a value fits a kind of slot.
@@ -154,6 +160,20 @@ private func fits(_ argument: StepArgument, _ kind: ArgumentKind) -> Bool {
     #expect(!fits(.host("-x.org", from: ["-x.org"]), .host))
     let long = String(repeating: "a", count: 254)
     #expect(!fits(.host(long, from: [long]), .host))
+}
+
+@Test func anAddressIsOneWordThatShowsAndIsNoOption() {
+    #expect(fits(.address("http://localhost:8080/v1"), .address))
+    #expect(!fits(.address("--name"), .address))
+    #expect(!fits(.address("https://a.example /v1"), .address))
+    #expect(!fits(.address("https://\u{0430}.example"), .address))
+    #expect(!fits(.address("https://a.example\n"), .address))
+    #expect(!fits(.address(""), .address))
+    let start = "https://a.example/"
+    let most = Limits.commandAddressCharacters
+    let longest = start.padding(toLength: most, withPad: "a", startingAt: 0)
+    #expect(fits(.address(longest), .address))
+    #expect(!fits(.address(longest + "a"), .address))
 }
 
 @Test func aZoneMustBeTheMacs() {
@@ -185,6 +205,7 @@ private func fits(_ argument: StepArgument, _ kind: ArgumentKind) -> Bool {
     #expect(!fits(.name("Europe/London", from: ["Europe/London"]), .zone))
     #expect(!fits(.choice("org.made-up.model"), .launchdTarget))
     #expect(!fits(.launchdLabel("x"), .appPath))
+    #expect(!fits(.address("made_up_secret"), .name))
     #expect(
         Step.secretPut.argumentList([], checkoutFolder: checkout, context: context) == nil)
     #expect(

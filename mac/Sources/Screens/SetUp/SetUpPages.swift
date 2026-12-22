@@ -137,8 +137,8 @@ private struct FirstModel: View {
     private func keyForm(_ account: AccountAddPresses) -> some View {
         VStack(alignment: .leading, spacing: Space.inCard) {
             Phrase(SetUpWords.enterKey, .setUpRow)
-            AccountForm(presses: account, context: context) { key in
-                Task { await presses.accountAdded(key) }
+            AccountForm(presses: account, context: context) { name in
+                Task { await presses.accountAdded(name) }
             }
         }
         .padding(Space.cards)

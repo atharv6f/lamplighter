@@ -87,10 +87,10 @@ private let paidMain = ModelsMadeUp.sources(
     let offers = noAnswerOffers(
         failed(.modelFailed, model: "local", isPrivateChat: true), paidMain)
     #expect(offers.paid?.model == RecordText("Made-Up Paid 2"))
-    #expect(offers.paid?.company == "Anthropic")
+    #expect(offers.paid?.account == .words("Anthropic"))
     #expect(offers.tryAgain && !offers.changeModel)
     #expect(
-        NoAnswerWords.isSent(to: offers.paid?.company)
+        said(NoAnswerWords.isSent(to: offers.paid?.account))
             == ", the whole chat is sent to Anthropic.")
     // With no paid model there is none to offer.
     let onlyHere = ModelsMadeUp.sources(

@@ -217,6 +217,14 @@ def test_an_account_at_an_address_is_named_after_its_host() -> None:
     assert read_accounts(store)["at_models_example_com"] == OWN
 
 
+def test_an_account_at_an_address_may_have_no_key() -> None:
+    store = FakeSecrets({})
+    assert run("put-at", OWN, b"\n", store)[0] == 0
+    assert revealed(store, "at_models_example_com") == "none"
+    # Any other account must have one.
+    assert run("put", "deepseek", b"\n", store)[1]["reason"] == "bad_value"
+
+
 def test_an_address_that_will_not_do_is_refused_and_nothing_saved() -> None:
     store = FakeSecrets({})
     code, line, words = run("put-at", "http://models.example.com", b"key", store)

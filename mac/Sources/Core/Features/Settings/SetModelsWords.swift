@@ -34,9 +34,12 @@ public enum SetModelsWords {
     public static let addAccount: AppWords = "Add an account"
     /// Takes an account's key out of the Keychain.
     public static let remove: AppWords = "Remove"
-    /// The card before a removal, by the account's company.
-    public static func removeCard(_ company: AppWords) -> AppWords {
-        "Remove your \(company) key from the Keychain?"
+    /// The card before a removal, under the account's own row.
+    public static func removeCard(_ account: AccountTitle) -> AppWords {
+        switch account {
+        case .words(let company): "Remove your \(company) key from the Keychain?"
+        case .record: "Remove this key from the Keychain?"
+        }
     }
     /// While the removal runs.
     public static let removing: AppWords = "Removing…"

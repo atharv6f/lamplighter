@@ -51,8 +51,8 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     #expect(frame.navigation.current == .settings(.models))
     #expect(listed.main.name == RecordText("Claude Opus 5.6"))
     #expect(listed.backup?.name == RecordText("Qwen4 35B"))
-    #expect(listed.accounts.map(\.key) == [.anthropic, .openai])
-    #expect(listed.canAdd == [.openrouter])
+    #expect(listed.accounts.map(\.name) == ["anthropic", "openai"])
+    #expect(listed.canAdd == [.google, .openrouter])
     #expect(
         listed.onThisMac.map(\.name) == [
             RecordText("Gemma 4 31B"), RecordText("Example Embed 1B"), RecordText("Qwen4 35B"),
@@ -66,6 +66,18 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     #expect(listed.main.name == RecordText("Qwen4 35B"))
     #expect(listed.backup == nil)
     #expect(listed.accounts.isEmpty)
+}
+
+@MainActor @Test func theAddAnAccountSheetsPictureHasProvidersToFind() throws {
+    let frame = try frame("SetModels.findingProvider")
+    let read = frame.source.loader.state(
+        Calls.modelOtherProviders, ModelOtherProvidersParams())
+    guard case .loaded(let answer) = read else {
+        Issue.record("the providers read as \(read)")
+        return
+    }
+    // What the picture has in the search box.
+    #expect(providersFound("ai", in: answer.providers).map(\.label) == ["Mistral", "xAI", "Z.AI"])
 }
 
 @MainActor @Test func theAddAModelSheetsPictureHasWhatASearchFound() throws {

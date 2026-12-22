@@ -8,9 +8,9 @@ import Words
 public struct SetUpModelState: Sendable, Equatable {
     /// The page's title.
     public let title: AppWords
-    /// The companies whose key can be added. Empty until the service runs.
+    /// The companies whose key is not there yet. Empty until the service runs.
     public let companies: [SettingsSecret]
-    /// Whether "Enter an API key" is drawn: not when every company has one.
+    /// Whether "Enter an API key" is drawn: not where no key can be saved.
     public let offersKey: Bool
     /// Whether "Use a model on this Mac" is drawn: not when one more account
     /// is all that was asked for.
@@ -48,7 +48,7 @@ public func setUpModelState(_ models: SetModelsState, state: WatcherState) -> Se
     return SetUpModelState(
         title: hasMain ? AccountAddWords.title : SetUpWords.model,
         companies: listed?.canAdd ?? [],
-        offersKey: !isReady || listed?.canAdd.isEmpty == false,
+        offersKey: !isReady || listed?.addAccount == true,
         offersThisMac: !hasMain, isReady: isReady,
         // Once linked, what is missing is only the first answer.
         waiting: isReady || state == .serving ? nil : state.controlsOffWords,

@@ -302,7 +302,7 @@ private struct FixtureNotAChat: Error {}
     #expect(credit.paid == nil)
     let stuck = try #require(try offers("ChatPrivate.noAnswer"))
     #expect(stuck.paid?.model == RecordText("Claude Opus 5.6"))
-    #expect(stuck.paid?.company == "Anthropic")
+    #expect(stuck.paid?.account == .words("Anthropic"))
 }
 
 @MainActor @Test func aChatNamesTheModelItWaitsForAndTheOneThatSteppedIn() throws {

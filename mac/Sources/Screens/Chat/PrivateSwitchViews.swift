@@ -125,7 +125,7 @@ private struct PrivateCardPart: View {
             if privacy.isAsking, let off = context.source.loader.privateOffer?.whenOff {
                 ComposerNote {
                     Phrase(PrivateWords.turnOffTitle, .itemTitle)
-                    Phrase(PrivateWords.sent(off), .note)
+                    AccountLineView(PrivateWords.sent(off), role: .note)
                 } actions: {
                     Button(PrivateWords.cancel.text) { privacy.keep() }
                         .buttonStyle(.canvas(.line, height: .small))

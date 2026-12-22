@@ -32,6 +32,8 @@ SECRET_NAMES = (*PROVIDERS, TOKEN_NAME, PING_NAME, GIT_TOKEN_NAME)
 # Far past any key, token or URL these hold, so a value piped by mistake,
 # such as a whole file, is refused before it reaches the Keychain.
 MOST_BYTES = 4096
+# What is kept for an account that takes no key.
+NO_KEY = b"none"
 # A name that is not one of these is not shown back: a person who
 # pasted the value where the name goes would see it printed and logged.
 _BAD_NAME = (
@@ -69,11 +71,15 @@ def change_secret(
 def put_key_at(
     address: str, given: bytes, secrets: SecretStore, out: TextIO, err: TextIO
 ) -> int:
-    """Save the key of the account at `address`, and print the name it got."""
+    """Save the key of the account at `address`, and print the name it got.
+
+    A server of your own may take no key, so none may be given. The Keychain
+    keeps no empty value, and `NO_KEY` stands for it.
+    """
     account = account_at(address)
     if isinstance(account, str):
         return _refused(out, err, "bad_address", account)
-    return _put(account.name, given, secrets, out, err, account)
+    return _put(account.name, given.strip() or NO_KEY, secrets, out, err, account)
 
 
 def put_secret(

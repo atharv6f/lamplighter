@@ -24,10 +24,14 @@ public struct SetModelsListed: Sendable, Equatable {
     public let backup: SetModelsUse?
     /// The list of the use the owner opened, while it is open.
     public let list: ModelPickList?
-    /// The accounts, one for each key in the Keychain.
+    /// The accounts, one for each key in the Keychain, then those at another
+    /// provider or address.
     public let accounts: [SetModelsAccount]
-    /// The accounts that can be added.
+    /// The companies whose account is not there yet. Any other provider can
+    /// always be added.
     public let canAdd: [SettingsSecret]
+    /// Whether "Add an account" is drawn.
+    public let addAccount: Bool
     /// The newest model of the account just added, to make the main one.
     public let newest: ModelPickRow?
     /// The models on this Mac, and those on their way to it.
@@ -50,10 +54,10 @@ public struct SetModelsUse: Sendable, Equatable {
 
 /// One account.
 public struct SetModelsAccount: Sendable, Equatable {
-    /// Which account, by its key.
-    public let key: SettingsSecret
-    /// Its company.
-    public let company: AppWords
+    /// Which account, by its name in the Keychain.
+    public let name: String
+    /// What it is called.
+    public let title: AccountTitle
     /// Whether the company refused the key when it was last checked.
     public let isRejected: Bool
     /// "Remove", after its card.
@@ -139,20 +143,28 @@ extension SetModelsInputs {
     _ sources: ModelSources, _ secrets: [Secret], _ inputs: SetModelsInputs,
     _ presses: SetModelsPresses
 ) -> SetModelsListed {
-    let set = SettingsSecret.modelKeys.compactMap { key in
-        secrets.first { $0.name == key.rawValue && $0.set }.map { (key: key, secret: $0) }
+    let kept = SettingsSecret.modelKeys.filter { key in
+        secrets.contains { $0.name == key.rawValue && $0.set }
     }
+    let known = kept.map { (name: $0.rawValue, title: AccountTitle.words($0.company ?? $0.words)) }
+    let added = sources.providers.filter(\.isAdded).map { (name: $0.name, title: $0.title) }
+    let accounts = known + added
     let mayPut = Step.secretPut.mayRun(from: presses.source, notSetUp: inputs.state.isNotSetUp)
-    let kept = set.map(\.key)
     let choose = inputs.state.maySend(Calls.modelAssign.row, offered: inputs.facts)
     return SetModelsListed(
         main: use(sources.models.main, sources),
-        backup: set.isEmpty && sources.models.backup == nil
+        backup: accounts.isEmpty && sources.models.backup == nil
             ? nil : use(sources.models.backup, sources),
         list: presses.picking.map { modelPickList(for: $0, from: sources, typed: presses.typed) },
-        accounts: set.map { account($0.key, $0.secret, inputs, presses) },
-        canAdd: mayPut && choose.sends
-            ? SettingsSecret.modelKeys.filter { !kept.contains($0) } : [],
+        accounts: accounts.map { account in
+            let row = presses.account(account.name)
+            return SetModelsAccount(
+                name: account.name, title: account.title,
+                isRejected: secrets.contains { $0.name == account.name && $0.works == false },
+                remove: row.remove.control(inputs.state), notTold: row.tell?.notToldYet == true)
+        },
+        canAdd: SettingsSecret.modelKeys.filter { !kept.contains($0) },
+        addAccount: mayPut && choose.sends,
         newest: presses.added.flatMap { newestModel(of: $0, sources) },
         onThisMac: localModels(sources),
         macNotRead: inputs.apps.hasFailed || inputs.downloads.hasFailed,
@@ -167,16 +179,6 @@ private func use(_ name: String?, _ sources: ModelSources) -> SetModelsUse {
     return SetModelsUse(
         name: model.flatMap { $0.canAnswer ? modelShown($0) : nil },
         progress: coming.flatMap { $0.state == .failed ? nil : progress($0) })
-}
-
-@MainActor private func account(
-    _ key: SettingsSecret, _ secret: Secret, _ inputs: SetModelsInputs,
-    _ presses: SetModelsPresses
-) -> SetModelsAccount {
-    let row = presses.account(key)
-    return SetModelsAccount(
-        key: key, company: key.company ?? key.words, isRejected: secret.works == false,
-        remove: row.remove.control(inputs.state), notTold: row.tell?.notToldYet == true)
 }
 
 private func localModels(_ sources: ModelSources) -> [SetModelsLocal] {

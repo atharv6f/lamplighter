@@ -89,7 +89,7 @@ struct NoAnswerActions: View {
         return HStack(spacing: 0) {
             Phrase(NoAnswerWords.ifYouUse, role)
             RecordTextView(paid.model, role: role)
-            Phrase(NoAnswerWords.isSent(to: paid.company), role)
+            AccountLineView(NoAnswerWords.isSent(to: paid.account), role: role)
         }
     }
 }

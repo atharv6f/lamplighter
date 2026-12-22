@@ -49,7 +49,7 @@ import Observation
 
     /// The key was saved and its company took it. With no main model yet, the
     /// company's newest becomes it.
-    public func accountAdded(_ key: SettingsSecret) async {
+    public func accountAdded(_ name: String) async {
         account = nil
         // What the page holds was read before there was a key.
         await loader.tryAgain(Calls.modelList, ModelListParams())
@@ -58,7 +58,7 @@ import Observation
             models.mainModel == nil,
             let providers = loader.state(Calls.modelProviders, ModelProvidersParams()).answer,
             let newest = newestModel(
-                of: key,
+                of: name,
                 ModelSources(
                     models: models, providers: providers.providers, apps: [], downloads: []))
         else {

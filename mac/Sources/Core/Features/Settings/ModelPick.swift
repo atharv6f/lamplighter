@@ -16,8 +16,8 @@ public enum ModelPick: Sendable, Hashable {
     case named(String)
     /// A model of an app on this Mac, or a file on it.
     case onThisMac(ModelApp, String)
-    /// A model of an account.
-    case ofAccount(SettingsSecret, String)
+    /// A model of an account: the account's name, then the model's.
+    case ofAccount(String, String)
     /// No model, which only the backup may have.
     case none
 }
@@ -39,7 +39,7 @@ public struct ModelPickRow: Sendable, Hashable {
 /// The models of one account, or those on this Mac.
 public struct ModelPickGroup: Sendable, Hashable {
     /// The account's company, or "On this Mac". None over "None".
-    public let title: AppWords?
+    public let title: AccountTitle?
     /// Its models, newest first.
     public let rows: [ModelPickRow]
 }
@@ -71,7 +71,7 @@ func modelPickList(for use: ModelUse, from sources: ModelSources, typed: String)
     let accounts = use == .private ? [] : accountGroups(sources)
     let groups = (accounts + [onThisMacGroup(sources)]).map { group in
         Offers(
-            title: group.title, account: group.account,
+            title: group.title, text: group.text, account: group.account,
             models: group.models.filter { $0.inSettings == nil || $0.inSettings != left })
     }
     let words = typed.lowercased().split(separator: " ")
@@ -86,7 +86,7 @@ func modelPickList(for use: ModelUse, from sources: ModelSources, typed: String)
 
 /// The model an account's owner is asked about once the account is added: its
 /// newest, unless that is the main model already.
-func newestModel(of account: SettingsSecret, _ sources: ModelSources) -> ModelPickRow? {
+func newestModel(of account: String, _ sources: ModelSources) -> ModelPickRow? {
     let offers = accountGroups(sources).first { $0.account == account }
     guard let newest = offers?.models.first,
         newest.inSettings == nil || newest.inSettings != sources.models.main
@@ -123,8 +123,11 @@ private struct Offer {
 
 /// The models of one account or of this Mac.
 private struct Offers {
-    let title: AppWords
-    var account: SettingsSecret?
+    let title: AccountTitle
+    /// The title, to look through.
+    let text: String
+    /// The account's name. Nil for this Mac.
+    var account: String?
     let models: [Offer]
 
     /// What is drawn of them: every one that holds each word typed, or, with
@@ -139,7 +142,7 @@ private struct Offers {
             }.map(\.element)
         } else {
             shown = models.filter { model in
-                let text = "\(model.label) \(title.text)".lowercased()
+                let text = "\(model.label) \(self.text)".lowercased()
                 return words.allSatisfy(text.contains)
             }
         }
@@ -149,16 +152,14 @@ private struct Offers {
 }
 
 private func accountGroups(_ sources: ModelSources) -> [Offers] {
-    sources.providers.compactMap { provider in
-        guard let account = SettingsSecret(rawValue: provider.name), let company = account.company
-        else { return nil }
-        return Offers(
-            title: company, account: account,
+    sources.providers.map { provider in
+        Offers(
+            title: provider.title, text: provider.label, account: provider.name,
             models: provider.models.map { model in
                 Offer(
                     label: model.label, inSettings: model.model, input: model.inputPrice,
                     output: model.outputPrice,
-                    pick: model.model.map(ModelPick.named) ?? .ofAccount(account, model.name))
+                    pick: model.model.map(ModelPick.named) ?? .ofAccount(provider.name, model.name))
             })
     }
 }
@@ -182,7 +183,9 @@ private func onThisMacGroup(_ sources: ModelSources) -> Offers {
             label: model.label ?? model.name, inSettings: model.name, input: nil, output: nil,
             pick: .named(model.name))
     }
-    return Offers(title: ModelPickWords.onThisMac, models: found + others + coming)
+    return Offers(
+        title: .words(ModelPickWords.onThisMac), text: ModelPickWords.onThisMac.text,
+        models: found + others + coming)
 }
 
 extension AppModel {

@@ -14,9 +14,9 @@ import Observation
     public private(set) var picking: ModelUse?
     /// What is typed in the open list's search box.
     public var typed = ""
-    /// The account just added, until the owner says whether its newest model
+    /// The name of the account just added, until the owner says whether its newest model
     /// becomes the main one.
-    public private(set) var added: SettingsSecret?
+    public private(set) var added: String?
 
     /// The act that gives a use a model the settings name. Each of these acts
     /// is none on a source that takes no act.
@@ -37,7 +37,8 @@ import Observation
     public private(set) var last: SetModelsAct?
     /// The model whose Delete asks for its second press.
     public private(set) var deleting: String?
-    @ObservationIgnored private let accounts: [SettingsSecret: ModelAccountPresses]
+    @ObservationIgnored private var accounts: [String: ModelAccountPresses] = [:]
+    @ObservationIgnored private let newAccount: () -> ModelAccountPresses
 
     /// The presses of a page drawn from a source with this act runner and
     /// this step runner.
@@ -49,16 +50,16 @@ import Observation
         download = acts?.control(for: Calls.modelDownload)
         cancelDownload = acts?.control(for: Calls.modelCancelDownload)
         deleteFile = acts?.control(for: Calls.modelDeleteFile)
-        accounts = Dictionary(
-            uniqueKeysWithValues: SettingsSecret.modelKeys.map {
-                ($0, ModelAccountPresses(acts: acts, steps: steps, source: source))
-            })
+        newAccount = { ModelAccountPresses(acts: acts, steps: steps, source: source) }
     }
 
-    /// The controls of one account's row.
-    func account(_ key: SettingsSecret) -> ModelAccountPresses {
-        // Every model key this app knows has its row's controls.
-        accounts[key]!
+    /// The controls of one account's row, by its name. They are made when the
+    /// row is first drawn, and kept.
+    func account(_ name: String) -> ModelAccountPresses {
+        if let made = accounts[name] { return made }
+        let made = newAccount()
+        accounts[name] = made
+        return made
     }
 
     /// The owner pressed "Change" or "Choose": the use's list opens, or
@@ -85,8 +86,8 @@ import Observation
     }
 
     /// An account was added.
-    public func accountAdded(_ key: SettingsSecret) {
-        added = key
+    public func accountAdded(_ name: String) {
+        added = name
     }
 
     /// The owner answered whether the added account's newest model becomes
@@ -122,7 +123,7 @@ import Observation
             last = .assignFromAccount
             await assignFromAccount?.press(
                 ModelAssignFromProviderParams(
-                    use: use, provider: account.rawValue, name: name, rev: rev),
+                    use: use, provider: account, name: name, rev: rev),
                 stillAsShown: stillAsShown)
         }
     }
@@ -170,29 +171,29 @@ import Observation
 
     /// The owner pressed "Remove" on an account: its card asks for the second
     /// press.
-    public func askRemove(_ key: SettingsSecret) {
-        account(key).remove.ask()
+    public func askRemove(_ name: String) {
+        account(name).remove.ask()
     }
 
     /// The card's other control: the account stays.
-    public func keepAccount(_ key: SettingsSecret) {
-        account(key).remove.cancel()
+    public func keepAccount(_ name: String) {
+        account(name).remove.cancel()
     }
 
     /// The card's second press: the key is taken out of the Keychain, then
     /// the service is told, by name.
-    public func removeAccount(_ key: SettingsSecret) async {
-        let row = account(key)
-        await row.remove.confirm([key.argument])
+    public func removeAccount(_ name: String) async {
+        let row = account(name)
+        await row.remove.confirm([.name(name, from: [name])])
         guard case .ended(let outcome) = row.remove.stage else { return }
-        await row.tell?.stepEnded(outcome, tell: SecretTookParams(name: key.rawValue))
-        if case .done = outcome, added == key { added = nil }
+        await row.tell?.stepEnded(outcome, tell: SecretTookParams(name: name))
+        if case .done = outcome, added == name { added = nil }
     }
 
     /// The owner pressed the control that tells the service of a removal it
     /// was not told of.
-    public func tellNow(_ key: SettingsSecret) async {
-        await account(key).tell?.tellNow()
+    public func tellNow(_ name: String) async {
+        await account(name).tell?.tellNow()
     }
 
     /// The owner left the page.

@@ -26,8 +26,8 @@ public struct PrivateOffer: Sendable, Equatable {
 public struct PrivateOff: Sendable, Equatable {
     /// The paid model that may answer then.
     public let model: RecordText
-    /// Its company, when the app knows it.
-    public let company: AppWords?
+    /// The account it is in, when the service lists it.
+    public let account: AccountTitle?
     /// Whether it answers only when the main model, which is on this Mac,
     /// cannot finish.
     public let onlyAsBackup: Bool
@@ -43,7 +43,7 @@ func privateOffer(_ sources: ModelSources) -> PrivateOffer? {
     }
     guard let paid = uses.first(where: { !$0.onThisMac }) else { return nil }
     let off = PrivateOff(
-        model: modelShown(paid), company: company(of: paid.name, sources.providers),
+        model: modelShown(paid), account: account(of: paid.name, sources.providers),
         onlyAsBackup: uses.first?.onThisMac == true)
     if let set = models.models.first(where: { $0.name == models.private && $0.canAnswer }) {
         return PrivateOffer(model: modelShown(set), toSet: nil, whenOff: off)
@@ -52,11 +52,9 @@ func privateOffer(_ sources: ModelSources) -> PrivateOffer? {
     return PrivateOffer(model: found?.name, toSet: found?.pick, whenOff: off)
 }
 
-/// The company of a model of the settings, by the account it is listed
-/// under.
-func company(of model: String, _ providers: [ModelProvider]) -> AppWords? {
-    let provider = providers.first { $0.models.contains { $0.model == model } }
-    return provider.flatMap { SettingsSecret(rawValue: $0.name)?.company }
+/// The account a model of the settings is in.
+func account(of model: String, _ providers: [ModelProvider]) -> AccountTitle? {
+    providers.first { $0.models.contains { $0.model == model } }?.title
 }
 
 /// The Private switch in a chat's message box.
@@ -132,14 +130,15 @@ public enum PrivateWords {
     /// After it.
     public static let onThisMac: AppWords = " on this Mac"
 
-    /// In place of a company this app has no name for.
-    static let someCompany: AppWords = "the paid model's company"
+    /// In place of an account the service does not list.
+    static let someCompany = AccountTitle.words("the paid model's company")
 
     /// What turning it off sends out, and to whom.
-    public static func sent(_ off: PrivateOff) -> AppWords {
-        let company = off.company ?? someCompany
-        return off.onlyAsBackup
-            ? "If the main model can't finish, the whole chat will be sent to \(company)."
-            : "The whole chat will be sent to \(company)."
+    public static func sent(_ off: PrivateOff) -> AccountLine {
+        AccountLine(
+            before: off.onlyAsBackup
+                ? "If the main model can't finish, the whole chat will be sent to "
+                : "The whole chat will be sent to ",
+            account: off.account ?? someCompany, after: ".")
     }
 }
