@@ -47,25 +47,32 @@ class Acts:
         self.bench = bench
         self.requests = 0
 
-    def approve(self, tools_hash: str, confirm: Confirm | None = None) -> object:
+    def approve(
+        self,
+        tools_hash: str,
+        confirm: Confirm | None = None,
+        off: tuple[str, ...] | None = None,
+    ) -> object:
         params = ConnectorApproveParams(
             server="notes",
             tools_hash=tools_hash,
+            off=off,
             request_id=self._request(),
             confirm=confirm,
         )
         return self.bench.link.act("connector.approve", params)
 
-    def approved(self) -> object:
+    def approved(self, off: tuple[str, ...] | None = None) -> object:
         # The yes as the app gives it: read, asked, and confirmed present.
         tools_hash = self.bench.got().connector.tools_hash
         params = ConnectorApproveParams(
-            server="notes", tools_hash=tools_hash, request_id=self._request()
+            server="notes", tools_hash=tools_hash, off=off, request_id=self._request()
         )
         confirm, _ = asked(self.bench.link.act("connector.approve", params), "strong")
         again = ConnectorApproveParams(
             server="notes",
             tools_hash=tools_hash,
+            off=off,
             request_id=params.request_id,
             confirm=present(confirm),
         )
@@ -104,13 +111,19 @@ def test_an_approval_asks_strongly_naming_each_new_tool(bench: Bench) -> None:
     _, lines = asked(found, "strong")
     challenge = refused(found, "confirmation_needed").challenge
     assert challenge is not None and challenge.why == "adds_power"
-    assert lines[0] == ("Approve the tools of notes as you were shown them.", "harness")
-    assert ("notes__list_notes is new.", "harness") in lines
-    assert ("notes__add_note is new.", "harness") in lines
-    assert lines[-1] == (
-        "This is its first approval, so each tool is saved on.",
-        "harness",
-    )
+    assert lines == [
+        ("Let your chats use notes, with the tools you were shown?", "harness"),
+        (
+            "A private chat never uses it, and a job only the tools its brief names.",
+            "harness",
+        ),
+        ("It looks things up by itself: list notes.", "harness"),
+        (
+            "It asks you before each of these, unless a rule of yours allows it:"
+            " add note (others see it).",
+            "harness",
+        ),
+    ]
     # Nothing is written before the yes.
     assert not copy_path(_store(bench), "notes").exists()
 
@@ -128,6 +141,43 @@ def test_a_first_approval_writes_the_copy_with_every_tool_on(bench: Bench) -> No
     assert [each.state for each in bench.listed()] == ["ready"]
     # The service builds its connectors again, for the runs from now on.
     assert bench.rebuilt == ["built again"]
+
+
+def test_a_first_approval_saves_off_what_you_left_off(bench: Bench) -> None:
+    acts = Acts(bench)
+    tools_hash = bench.got().connector.tools_hash
+    _, lines = asked(acts.approve(tools_hash, off=("notes__add_note",)), "strong")
+    assert lines[2:] == [
+        ("It looks things up by itself: list notes.", "harness"),
+        ("Off: add note.", "harness"),
+    ]
+    assert _done(acts.approved(off=("notes__add_note",)))
+    assert read_switched_off(_store(bench), "notes") == {"notes__add_note"}
+    assert [each.state for each in bench.listed()] == ["ready"]
+
+
+def test_an_approval_with_the_tools_left_off_switches_the_others_on(
+    bench: Bench,
+) -> None:
+    acts = Acts(bench)
+    acts.approved(off=("notes__add_note", "notes__list_notes"))
+    bench.review.write(HTTP_FILE + ADDED)
+    tools_hash = bench.got().connector.tools_hash
+    _, lines = asked(acts.approve(tools_hash, off=("notes__add_note",)), "strong")
+    said = [text for text, _ in lines if " is " in text.split(",")[0]]
+    assert "notes__list_notes is switched on." in said
+    assert "notes__list_again is new." in said
+    # What stays off, as you left it, is not named.
+    assert not any("notes__add_note" in text for text, _ in lines)
+    acts.approved(off=("notes__add_note",))
+    assert read_switched_off(_store(bench), "notes") == {"notes__add_note"}
+
+
+def test_an_approval_naming_a_tool_that_is_not_there_is_refused(bench: Bench) -> None:
+    tools_hash = bench.got().connector.tools_hash
+    found = refused(Acts(bench).approve(tools_hash, off=("notes__gone",)), "no_such")
+    assert found.message.text == "notes has no tool named notes__gone."
+    assert not copy_path(_store(bench), "notes").exists()
 
 
 def test_a_row_new_since_the_copy_is_saved_off(bench: Bench) -> None:

@@ -82,3 +82,19 @@ def test_google_s_page_makes_a_client_for_an_app_on_this_mac(
 
 def test_notion_opens_no_page(tmp_path: Path) -> None:
     assert pages("notion", tmp_path) == []
+
+
+@pytest.mark.parametrize("server", [offer.server for offer in OFFERS])
+@pytest.mark.parametrize("client_known", [False, True])
+def test_the_steps_end_with_the_sign_in_after_what_it_needs(
+    server: str, client_known: bool, tmp_path: Path
+) -> None:
+    offer = offer_named(server)
+    assert offer is not None
+    sign_in = offered_file(offer, limits(tmp_path)).sign_in
+    needs = sign_in_needs(sign_in, client_known)
+    steps = set_up_steps(server, sign_in, needs)
+    assert steps[-1].title in ("Sign in", "Connect")
+    # First a page to make it on, then where you give it, then the sign-in.
+    pages = [step.page is not None for step in steps]
+    assert pages == ([False] if needs == "nothing" else [True, False, False])

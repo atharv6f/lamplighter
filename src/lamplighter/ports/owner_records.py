@@ -3200,9 +3200,12 @@ class Connector:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SetUpStep:
-    """One thing the owner does outside Lamplighter before they sign in."""
+    """One step of connecting an account, done by the owner."""
 
-    # What to do, in plain words.
+    # What the step is, in a few words.
+    title: str
+
+    # How it is done, in plain words.
     say: str
 
     # The web page to do it on, filled in where the service allows it.
@@ -3229,7 +3232,8 @@ class OfferedConnector:
     # What the owner gives to sign in, as things stand now.
     needs: SignInNeeds
 
-    # What the owner does before they sign in, in order.
+    # What the owner does, in order. The last is the sign-in. When `needs` is not
+    # `nothing`, the one before it is where the owner gives it.
     steps: tuple[SetUpStep, ...]
 
 
@@ -6843,6 +6847,10 @@ class ConnectorApproveParams:
 
     # The tools as the owner saw them.
     tools_hash: Hash
+
+    # The tools the owner leaves off, and every other is on. When it is left out, each
+    # tool stays as it is, and one that is new since an earlier approval is off.
+    off: tuple[str, ...] | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.

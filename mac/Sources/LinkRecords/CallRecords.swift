@@ -4221,15 +4221,21 @@ public struct ConnectorApproveParams: Codable, Sendable, Equatable {
     /// The tools as the owner saw them.
     public let toolsHash: Hash
 
+    /// The tools the owner leaves off, and every other is on. When it is left out, each tool stays
+    /// as it is, and one that is new since an earlier approval is off.
+    public let off: [String]?
+
     /// Makes the record from its fields.
-    public init(server: String, toolsHash: Hash) {
+    public init(server: String, toolsHash: Hash, off: [String]? = nil) {
         self.server = server
         self.toolsHash = toolsHash
+        self.off = off
     }
 
     private enum CodingKeys: String, CodingKey {
         case server
         case toolsHash = "tools_hash"
+        case off
     }
 }
 

@@ -1401,6 +1401,9 @@
   "at_pos": 7
  },
  "ConnectorApproveParams": {
+  "off": [
+   "made-up text"
+  ],
   "server": "made-up text",
   "tools_hash": "made-up Hash"
  },
@@ -1516,7 +1519,8 @@
     "server": "made-up text",
     "steps": [
      {
-      "say": "made-up text"
+      "say": "made-up text",
+      "title": "made-up text"
      }
     ],
     "title": "made-up text"
@@ -4262,7 +4266,8 @@
   "steps": [
    {
     "page": "made-up text",
-    "say": "made-up text"
+    "say": "made-up text",
+    "title": "made-up text"
    }
   ],
   "title": "made-up text"
@@ -7984,7 +7989,8 @@
  },
  "SetUpStep": {
   "page": "made-up text",
-  "say": "made-up text"
+  "say": "made-up text",
+  "title": "made-up text"
  },
  "SettingsGetParams": {},
  "SettingsGetReturns": {

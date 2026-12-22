@@ -4527,21 +4527,26 @@ public struct Connector: Codable, Sendable, Equatable {
     }
 }
 
-/// One thing the owner does outside Lamplighter before they sign in.
+/// One step of connecting an account, done by the owner.
 public struct SetUpStep: Codable, Sendable, Equatable {
-    /// What to do, in plain words.
+    /// What the step is, in a few words.
+    public let title: String
+
+    /// How it is done, in plain words.
     public let say: String
 
     /// The web page to do it on, filled in where the service allows it.
     public let page: String?
 
     /// Makes the record from its fields.
-    public init(say: String, page: String? = nil) {
+    public init(title: String, say: String, page: String? = nil) {
+        self.title = title
         self.say = say
         self.page = page
     }
 
     private enum CodingKeys: String, CodingKey {
+        case title
         case say
         case page
     }
@@ -4564,7 +4569,8 @@ public struct OfferedConnector: Codable, Sendable, Equatable {
     /// What the owner gives to sign in, as things stand now.
     public let needs: SignInNeeds
 
-    /// What the owner does before they sign in, in order.
+    /// What the owner does, in order. The last is the sign-in. When `needs` is not `nothing`, the
+    /// one before it is where the owner gives it.
     public let steps: [SetUpStep]
 
     /// Makes the record from its fields.

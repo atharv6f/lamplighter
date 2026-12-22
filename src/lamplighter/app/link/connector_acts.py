@@ -80,7 +80,8 @@ async def connector_approve(
 
     The server is never called here: the copy holds the definitions the
     service kept for the hash you were shown. A row new since the copy you
-    approved before is saved off.
+    approved before is saved off, but where `off` says which rows are: then
+    each of the others is on.
     """
     del client
     parts = context.own.get(ConnectorParts)
@@ -94,18 +95,26 @@ async def connector_approve(
     usable = _usable(files)
     if isinstance(usable, Refusal):
         return usable
-    mapping = usable[0]
+    mapping, were_off = usable
+    unknown = set(params.off or ()) - {row.model_name for row in mapping.rows}
+    if unknown:
+        return refusal(
+            "no_such", f"{files.server} has no tool named {escaped(min(unknown))}."
+        )
     fits = approved(mapping, read.definitions)
     if isinstance(fits, str):
         return refusal("bad_request", fits)
-    new_rows = rows_new_since(files.copy, mapping, limits)
+    before = were_off | rows_new_since(files.copy, mapping, limits)
+    off = before if params.off is None else frozenset(params.off)
     tools = tool_records(files, read.definitions, limits)
     return Plan(
-        way=Written(_approved(context, parts, files, read, new_rows)),
-        state=params.tools_hash,
-        statement=_approve_lines(
-            files.server, tools, new_rows, first=files.copy is None
+        way=Written(
+            _approved(context, parts, files, read, off if off != were_off else None)
         ),
+        state=params.tools_hash,
+        statement=_first_lines(files.server, tools, off)
+        if files.copy is None
+        else _approve_lines(files.server, tools, before, off),
         why="adds_power",
     )
 
@@ -242,11 +251,15 @@ def _approved(
     parts: ConnectorParts,
     files: ServerFiles,
     read: LiveRead,
-    new_rows: frozenset[str],
+    off: frozenset[str] | None,
 ) -> Callable[[], Awaitable[object]]:
     async def write() -> object:
         assert files.text is not None, "a usable file has bytes"
         approved_at = utc_text(context.clock.now())
+        if off is not None:
+            # Before the copy, as a kill between the two must not leave a tool
+            # in use that you left off.
+            write_switched_off(parts.store_dir, files.server, off)
         unsaved = save_approval(
             parts.store_dir,
             files.server,
@@ -254,7 +267,7 @@ def _approved(
             read.revision,
             read.definitions,
             approved_at,
-            new_rows,
+            new_rows=frozenset(),
         )
         if unsaved is not None:
             return refusal("bad_request", escaped(unsaved))
@@ -304,25 +317,71 @@ async def _sign_out(parts: ConnectorParts, files: ServerFiles) -> Refusal | None
     return None
 
 
-def _approve_lines(
-    server: str, tools: tuple[ConnectorTool, ...], new_rows: frozenset[str], first: bool
+def _first_lines(
+    server: str, tools: tuple[ConnectorTool, ...], off: frozenset[str]
 ) -> tuple[MarkedText, ...]:
+    # Every tool is new, so they are named by what a run does with them, and
+    # not in a line or two each, which nobody reads to the end.
+    offer = offer_named(server)
+    title = server if offer is None else offer.title
+    given = [tool for tool in tools if tool.name not in off]
+    reads = [tool for tool in given if tool.action_class == "read"]
+    changes = [tool for tool in given if tool.action_class != "read"]
+    lines = [
+        f"Let your chats use {title}, with the tools you were shown?",
+        "A private chat never uses it, and a job only the tools its brief names.",
+    ]
+    if reads:
+        lines.append(f"It looks things up by itself: {_named(server, reads)}.")
+    if changes:
+        lines.append(
+            "It asks you before each of these, unless a rule of yours allows it:"
+            f" {', '.join(_with_who_sees(server, tool) for tool in changes)}."
+        )
+    left = [tool for tool in tools if tool.name in off]
+    if left:
+        lines.append(f"Off: {_named(server, left)}.")
+    return tuple(marked(line, "harness") for line in lines)
+
+
+def _named(server: str, tools: list[ConnectorTool]) -> str:
+    return ", ".join(_plain_name(server, tool) for tool in tools)
+
+
+def _plain_name(server: str, tool: ConnectorTool) -> str:
+    return tool.name.removeprefix(f"{server}__").replace("_", " ")
+
+
+def _with_who_sees(server: str, tool: ConnectorTool) -> str:
+    seen = " (others see it)" if tool.seen_by_others else ""
+    return _plain_name(server, tool) + seen
+
+
+def _approve_lines(
+    server: str,
+    tools: tuple[ConnectorTool, ...],
+    before: frozenset[str],
+    off: frozenset[str],
+) -> tuple[MarkedText, ...]:
+    # `before` is what would be off had you said nothing: the tools off now
+    # and the new ones.
     lines = [
         marked(f"Approve the tools of {server} as you were shown them.", "harness")
     ]
     for tool in tools:
-        if tool.change == "same":
+        if tool.change == "same" and tool.name not in before - off:
             continue
-        said = "new" if tool.change == "new" else "changed"
-        kept = ", and stays off until you switch it on" if tool.name in new_rows else ""
-        lines.append(marked(f"{tool.name} is {said}{kept}.", "harness"))
+        lines.append(marked(f"{tool.name} {_what_of(tool, off)}.", "harness"))
         if tool.allows is not None:
             lines.append(tool.allows)
-    if first:
-        lines.append(
-            marked("This is its first approval, so each tool is saved on.", "harness")
-        )
     return tuple(lines)
+
+
+def _what_of(tool: ConnectorTool, off: frozenset[str]) -> str:
+    if tool.change == "same":
+        return "is switched on"
+    said = "is new" if tool.change == "new" else "is changed"
+    return said + (", and stays off until you switch it on" if tool.name in off else "")
 
 
 def _switch_lines(server: str, row: MappedRow) -> tuple[MarkedText, ...]:

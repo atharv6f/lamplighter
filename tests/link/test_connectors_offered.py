@@ -41,7 +41,7 @@ def test_each_account_is_offered_with_what_it_needs_first(bench: Bench) -> None:
         "slack": ("client_id", False),
         "github": ("token", False),
     }
-    assert [len(each.steps) for each in found.values()] == [2, 2, 0, 2, 1]
+    assert [len(each.steps) for each in found.values()] == [3, 3, 1, 3, 3]
 
 
 def test_a_google_sign_in_leaves_the_other_nothing_to_set_up(bench: Bench) -> None:
@@ -71,4 +71,16 @@ def test_a_file_you_changed_says_what_it_needs(bench: Bench) -> None:
     add(
         bench, "calendar", text.replace("client_secret = true", "client_secret = false")
     )
-    assert offered(bench)["calendar"].needs == "client_id"
+    calendar = offered(bench)["calendar"]
+    assert calendar.needs == "client_id"
+    # No page made for the shipped file is given for a changed one.
+    assert [step.page for step in calendar.steps] == [None, None]
+
+
+def test_a_file_you_changed_to_need_nothing_has_the_sign_in_too(bench: Bench) -> None:
+    # Any file whose service registers an app by itself will do. Its tools
+    # are in the set of its server's name.
+    text = (FILES / "notion.toml").read_text()
+    add(bench, "github", text.replace('name = "notion"', 'name = "github"'))
+    github = offered(bench)["github"]
+    assert (github.needs, len(github.steps)) == ("nothing", 1)
