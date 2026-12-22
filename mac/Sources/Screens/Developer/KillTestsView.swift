@@ -1,6 +1,6 @@
-// The kill tests' page: what the long form showed, what is checked after
+// The kill tests' page: when the long form runs, what is checked after
 // every kill, and a short run on the trial copy started from here, followed
-// as long work.
+// as long work. The newest short run is shown, wherever it was started.
 
 import Core
 import Design
@@ -18,13 +18,11 @@ struct KillTestsPage: View {
             back: { DeveloperBack(navigation: context.navigation) },
             lead: { Phrase(KillTestsWords.lead, .lead) }
         ) {
-            RowGroup(KillTestsWords.shown) {
+            RowGroup(KillTestsWords.onEveryChange) {
                 ListRow {
                     Text(verbatim: KillTestsWords.longForm.text)
                 } detail: {
                     Text(verbatim: KillTestsWords.longFormDetail.text)
-                } trailing: {
-                    Outcome(.pass, KillTestsWords.longFormOutcome)
                 }
             }
             RowGroup(KillTestsWords.checked) {
@@ -106,11 +104,13 @@ private enum KillTestsWords {
     static let lead: AppWords =
         "A test kills the real chat and the running service at each write they make. After every"
         + " kill the saved state must be whole, with no action done twice."
-    static let shown: AppWords = "What was shown"
+    static let onEveryChange: AppWords = "On every change"
     static let longForm: AppWords = "The long form"
+    // The app holds no result of the long form, so it says when the form
+    // runs and what a change needs from it, and claims no outcome.
     static let longFormDetail: AppWords =
-        "The real chat and the running service, killed at every write of their tables."
-    static let longFormOutcome: AppWords = "Nothing lost, nothing twice"
+        "The real chat and the running service, killed at every write of their tables. It runs"
+        + " on GitHub for each change to their code, and a change is merged only once it passes."
     static let checked: AppWords = "What is checked after every kill"
     static let checks: [AppWords] = [
         "Each run has ended, once",

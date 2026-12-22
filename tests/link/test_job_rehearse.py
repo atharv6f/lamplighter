@@ -188,8 +188,12 @@ def scene(test: Callable[[], Awaitable[None]]) -> None:
     asyncio.run(asyncio.wait_for(test(), WAIT_S * 2))
 
 
-def rehearsed_run(*results: str) -> History:
-    """The rehearsal's run, with one skipped call for each rule given."""
+def rehearsed_run(*results: str, given_up: int = 0) -> History:
+    """The rehearsal's run, with one skipped call for each rule given.
+
+    Then `given_up` outward calls held while all work is kept on this Mac,
+    which a rehearsal gives up at once.
+    """
     history = History(SESSION)
     history.start(trigger="shadow")
     # As the worker saves it: with the code the run is on.
@@ -209,6 +213,18 @@ def rehearsed_run(*results: str) -> History:
                 "harness": "shadow_skipped",
                 "decision": "skipped",
                 "rule_id": rule,
+            },
+        )
+    for place in range(given_up):
+        held = call(f"h{place}", "web_fetch")
+        history.step_with(held)
+        history.add(
+            "tool_result",
+            {
+                "call_id": held.id,
+                "text": "web_fetch was not run: all work is kept on this Mac.",
+                "is_error": True,
+                "harness": "lapsed",
             },
         )
     history.step_with()
@@ -265,6 +281,22 @@ def test_a_rehearsal_that_read_nothing_off_this_mac_saw_what_it_needed(
         await made.worked(rehearsed_run(SHADOW_RUN))
         shown = cast(dict[str, Any], (await made.ended(operation)).result)
         assert (shown["refused"], shown["saw_nothing"]) == (1, False)
+
+    scene(test)
+
+
+def test_an_outward_call_held_while_work_is_kept_here_counts_as_refused(
+    tmp_path: Path,
+) -> None:
+    # While all work is kept on this Mac, an outward call is held before
+    # the rehearsal's own rule sees it, and a rehearsal gives it up at once.
+    made = rehearsing(tmp_path)
+
+    async def test() -> None:
+        operation = await made.started()
+        await made.worked(rehearsed_run(SHADOW_RUN, given_up=1))
+        shown = cast(dict[str, Any], (await made.ended(operation)).result)
+        assert shown["refused"] == 2
 
     scene(test)
 

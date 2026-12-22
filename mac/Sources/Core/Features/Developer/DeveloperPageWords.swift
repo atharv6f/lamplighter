@@ -37,6 +37,8 @@ extension DeveloperWords {
             + " action repeated"
         /// Said on the rows about one run when today has no run to open them on.
         public static let noRunYet: AppWords = "No run today yet"
+        /// Said on those rows when today's runs could not be read.
+        public static let runsNotRead: AppWords = "Today's runs could not be read"
         /// The heading of the evidence rows.
         public static let evidence: AppWords = "Evidence"
         /// The safety record row's name.

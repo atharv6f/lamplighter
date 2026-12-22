@@ -32,7 +32,12 @@ if TYPE_CHECKING:
 JOB = "made-up-job"
 _AT = "2026-12-09T14:15:04.000Z"
 ANSWER = AskedAgain(
-    reply=marked("Made-up answer, as before.", "model"), calls=(), same=True, cost=0
+    reply=marked("Made-up answer, as before.", "model"),
+    calls=(),
+    same=True,
+    cost=0,
+    first_reply=marked("Made-up answer, as before.", "model"),
+    first_calls=(),
 )
 FAILED_UNDER = "f" * 64
 PASSED_UNDER = "e" * 64

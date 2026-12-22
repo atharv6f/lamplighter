@@ -18,6 +18,7 @@ import pytest
 
 from lamplighter.app import config, main
 from tests.closed_at_end import close_all
+from tests.open_files import open_files_raised
 from tests.own_folder_guard import guarded_own_context
 from tests.short_folder import short_folder
 
@@ -61,6 +62,12 @@ def in_split(split: str, test_id: str) -> bool:
     if not (place.isdecimal() and count.isdecimal() and int(place) < int(count)):
         raise pytest.UsageError(f"--split {split} names no part: i must be 0 to n - 1")
     return zlib.crc32(test_id.encode()) % int(count) == int(place)
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Give the run room for the open files it needs, before any test starts."""
+    del config
+    open_files_raised()
 
 
 # Last, so the parts are of the tests the marks chose, and each test of
