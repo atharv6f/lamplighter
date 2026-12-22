@@ -23,8 +23,9 @@ public struct ChatState: Sendable, Equatable {
     public let title: SideChatName
     /// The quiet words beside the title.
     public let note: AppWords?
-    /// Drawn in the night colours: a private chat.
-    public let night: Bool
+    /// Whether it is a private chat, which a lock beside its name says, and
+    /// whose links open nothing.
+    public let isPrivate: Bool
     /// The rows, oldest first.
     public let rows: [ChatRow]
     /// Whether older items can be read above the first row.
@@ -48,8 +49,8 @@ public struct ChatState: Sendable, Equatable {
 /// A stretch of a chat read around one of its items, as a search hit opens
 /// it. The stream adds nothing to it: live items go to the newest stretch.
 public struct ChatStretch: Sendable, Equatable {
-    /// The row that shows the item found, to bring into view; for a step,
-    /// the line under its run. Nil when no row shows it.
+    /// The row that shows the item found, to bring into view. Nil when no
+    /// row shows it.
     public let found: String?
 }
 
@@ -133,8 +134,9 @@ public struct ChatInputs: Sendable, Equatable {
     return .shown(
         ChatState(
             session: session.id, title: chatName(session),
-            note: headNote(session, store: store, items: timeline.items), night: session.private,
-            rows: rows, earlier: timeline.earlier != nil, composer: composer(session)))
+            note: headNote(session, store: store, items: timeline.items),
+            isPrivate: session.private, rows: rows, earlier: timeline.earlier != nil,
+            composer: composer(session)))
 }
 
 /// The chat page as a stretch read around one item. It is drawn once the
@@ -160,27 +162,19 @@ public struct ChatInputs: Sendable, Equatable {
     var state = ChatState(
         session: session.id, title: chatName(session),
         note: headNote(session, store: store, items: store.timelines[session.id]?.items ?? []),
-        night: session.private, rows: rows, earlier: false, composer: composer(session))
-    state.stretch = ChatStretch(found: foundRow(item, items: page.items, rows: rows))
+        isPrivate: session.private, rows: rows, earlier: false, composer: composer(session))
+    state.stretch = ChatStretch(found: rows.first { $0.shows(item) }?.id)
     return .shown(state)
 }
 
-/// The id of the row that shows the item: the item's own row, or for a
-/// step, which is never a row of its own, the line under its run.
-private func foundRow(_ item: ItemId, items: [Item], rows: [ChatRow]) -> String? {
-    if let row = rows.first(where: { $0.shows(item) }) { return row.id }
-    guard case .step(let step) = items.first(where: { $0.idText == item.rawValue }) else {
-        return nil
-    }
-    return rows.first { row in
-        if case .runLine(let line) = row { line.run == step.run } else { false }
-    }?.id
-}
-
-/// The one note beside the title, the first that holds: the run at work,
-/// the wait for a worker, outside text read, begun on the phone.
+/// The one note beside the title, the first that holds: the run held to
+/// keep all work on this Mac, the run at work, the wait for a worker,
+/// outside text read, begun on the phone. The switch in the message box
+/// says that a chat is private.
 @MainActor private func headNote(_ session: Session, store: Store, items: [Item]) -> AppWords? {
     switch session.state {
+    case .working where session.held != nil:
+        return ChatWords.onHold
     case .working, .asking:
         return ChatWords.working(step: workingStep(session, store: store, items: items))
     case .waiting:

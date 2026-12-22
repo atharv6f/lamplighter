@@ -1,7 +1,8 @@
 // What a chat shows under a run at work: the reply as the model writes it,
 // then a turning star, an emoji line for the kind of work, and how long the
-// run has worked. Everything moves on the app's own clock, so a picture of
-// the page, taken at a set time, always looks the same.
+// run has worked. A held run says what it waits for instead. Everything moves
+// on the app's own clock, so a picture of the page, taken at a set time,
+// always looks the same.
 
 import Core
 import Design
@@ -20,7 +21,33 @@ struct WorkingView: View {
             {
                 LiveTextView(live: live)
             }
-            WorkingLineView(working: working, now: context.now)
+            if let held = working.held {
+                HeldRunView(held: held, context: context)
+            } else {
+                WorkingLineView(working: working, now: context.now)
+            }
+        }
+    }
+}
+
+/// In the working line's place while the run is held: the step it waits at,
+/// why, and the way to the switch that lets it go on.
+private struct HeldRunView: View {
+    let held: StepLine
+    let context: ScreenContext
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Space.blocks) {
+            IconView(.onHold).foregroundStyle(Palette.ink)
+                .frame(width: StepLayout.iconWidth)
+                .padding(.top, Space.related)
+            VStack(alignment: .leading, spacing: Space.inControl) {
+                StepLineView(line: held).frame(minHeight: StepLayout.lineHeight)
+                Phrase(ChatWords.onHoldWhy, .chatQuiet)
+                if context.opens(.keepHere) {
+                    TextLink(ChatWords.changeKeepHere) { context.navigation.open(.keepHere) }
+                }
+            }
         }
     }
 }
@@ -54,18 +81,19 @@ private struct WorkingLineView: View {
         TimelineView(.periodic(from: .distantPast, by: 0.125)) { _ in
             let elapsed = now().timeIntervalSince(working.since.date)
             let seconds = Int(elapsed.rounded(.down))
-            HStack(spacing: Space.related) {
+            HStack(spacing: Space.blocks) {
                 Text(verbatim: star(elapsed))
                     .role(TextRole.workingStar.on(ground))
-                    .frame(width: 16)
+                    .frame(width: StepLayout.iconWidth)
                     .accessibilityHidden(true)
                 Phrase(
                     WorkingWords.line(working.theme, run: working.run.rawValue, second: seconds)
                         + "…",
                     TextRole.chatStepNow.on(ground))
-                Phrase(WorkingWords.elapsed(seconds: seconds), TextRole.chatStepDone.on(ground))
+                Phrase(WorkingWords.elapsed(seconds: seconds), TextRole.chatStepAside.on(ground))
                     .monospacedDigit()
             }
+            .frame(minHeight: StepLayout.lineHeight)
             .accessibilityElement(children: .combine)
         }
     }

@@ -1,8 +1,8 @@
 // One row of a chat: the owner's message with where it is, the reply, the
 // service's notice with what the owner can do about how a run ended, the
-// quiet line under a run, the steps of a run at work, a line across the
-// chat, and the one-line rows of what was allowed or asked. An item another
-// area draws goes to that area's part.
+// quiet line under a run, a run's steps, the line of a run at work, a line
+// across the chat, and a question that ended. An item another area draws
+// goes to that area's part.
 
 import AppKit
 import Core
@@ -31,8 +31,11 @@ struct ChatRowView: View {
             NoticeRowView(notice: notice, session: session, chat: chat, context: context)
         case .runLine(let line):
             RunLineView(line: line, session: session, forms: chat.replyForms, context: context)
-        case .stepsAtWork(_, let steps):
-            StepsAtWorkView(steps: steps, context: context)
+        case .work(let work):
+            WorkRowView(work: work, session: session, context: context)
+        case .working(let working):
+            // Close to the steps it goes on from.
+            WorkingView(working: working, context: context).padding(.top, -Space.inCard)
         case .divider(_, let words):
             ChatDivider {
                 MarkedTextView(
@@ -237,7 +240,7 @@ private struct NoticeRowView: View {
 
 /// The quiet line under a run that ended: its verdict, what it changed, the
 /// skills it used, then what can be done with it: copy its reply, open its
-/// details, undo it.
+/// details, undo it. Under it, why, when the owner should look.
 private struct RunLineView: View {
     let line: RunLine
     let session: SessionId
@@ -246,14 +249,19 @@ private struct RunLineView: View {
     @Environment(\.ground) private var ground
 
     var body: some View {
-        ProofLine(dot, line.verdict) {
-            ForEach(line.facts.indices, id: \.self) { index in
-                let fact = line.facts[index]
-                if fact.standsOut {
-                    Phrase(fact.words, TextRole.chatWarning.on(ground))
-                } else {
-                    Text(verbatim: fact.words.text)
-                }
+        VStack(alignment: .leading, spacing: Space.inControl) {
+            quietLine
+            if let note = line.note { ResultReasonView(reason: note) }
+        }
+        // The canvas draws the line closer to the reply above it.
+        .padding(.top, -14)
+    }
+
+    private var quietLine: some View {
+        ProofLine(line.result.map { (kind: $0.look.dot, words: $0.words) }) {
+            WorkPartsView(parts: line.changed, role: .chatChanged)
+            if let undone = line.undone {
+                Text(verbatim: undone.text)
             }
             if let model = line.tookOver {
                 HStack(spacing: 0) {
@@ -275,19 +283,34 @@ private struct RunLineView: View {
                 ReplyCopy(reply: reply, forms: forms)
             }
             if context.opens(.runDetails(session, line.run)) {
-                ChatLink(ChatWords.details) {
+                ChatLink(ChatWords.details, icon: .details) {
                     context.navigation.openChatPanel(.runDetails(session, line.run))
                 }
             }
             if line.canUndo, context.opens(.undoPlan(session, line.run)) {
-                ChatLink(ChatWords.undo) { context.navigation.open(.undoPlan(session, line.run)) }
+                ChatLink(ChatWords.undo, icon: .undo) {
+                    context.navigation.open(.undoPlan(session, line.run))
+                }
             }
         }
-        // The canvas draws the line closer to the reply above it.
-        .padding(.top, -14)
     }
+}
 
-    private var dot: DotKind { line.look.dot }
+/// Why a run's result reads as it does: the app's own sentence, or what the
+/// check saw first.
+struct ResultReasonView: View {
+    let reason: ResultReason
+    @Environment(\.ground) private var ground
+
+    var body: some View {
+        let role = TextRole.chatDetailText.on(ground)
+        switch reason {
+        case .words(let words):
+            Phrase(words, role)
+        case .evidence(let evidence):
+            MarkedTextView(evidence, role: role, outsideLabel: ShellWords.fromOutside)
+        }
+    }
 }
 
 /// "Copy" for the reply above the line: the reply as plain text, its marks
@@ -323,62 +346,6 @@ private struct ReplyCopy: View {
     }
 }
 
-/// The steps of a run at work: the model calls done, quiet, and the one at
-/// work with its halo.
-private struct StepsAtWorkView: View {
-    let steps: StepsAtWork
-    let context: ScreenContext
-    @Environment(\.ground) private var ground
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.related) {
-            ForEach(steps.done.indices, id: \.self) { index in
-                HStack(spacing: Space.blocks) {
-                    Dot(.idle, size: .size6)
-                    StepLineView(line: steps.done[index], role: TextRole.chatStepDone.on(ground))
-                }
-            }
-            if let now = steps.now {
-                HStack(spacing: Space.blocks) {
-                    Circle()
-                        .fill(ground == .night ? Palette.ntext : Palette.ink)
-                        .frame(width: 6, height: 6)
-                        .background { Circle().fill(Palette.nowHalo).frame(width: 14, height: 14) }
-                        .accessibilityHidden(true)
-                    StepLineView(line: now, role: TextRole.chatStepNow.on(ground))
-                }
-            }
-            if let working = steps.working {
-                WorkingView(working: working, context: context)
-            }
-        }
-    }
-}
-
-/// One line of a list of steps: its words, what it touched, and what came
-/// of it.
-struct StepLineView: View {
-    let line: StepLine
-    let role: TextRole
-
-    var body: some View {
-        HStack(spacing: 0) {
-            switch line.lead {
-            case .words(let words): Phrase(words, role)
-            case .tool(let tool): RecordTextView(tool, role: role)
-            }
-            if let target = line.target {
-                Phrase(" ", role)
-                MarkedTextView(inRow: target, role: role, outsideLabel: ShellWords.fromOutside)
-            }
-            if let tail = line.tail {
-                Phrase(tail, role)
-            }
-        }
-        .lineLimit(1)
-    }
-}
-
 /// A line across the chat, with the service's or the app's words in the
 /// middle.
 private struct ChatDivider<Content: View>: View {
@@ -401,27 +368,17 @@ private struct ChatDivider<Content: View>: View {
     }
 }
 
-/// One line for what was allowed or asked and is over.
+/// One line for a question that ended.
 private struct AskedRowView: View {
     let asked: AskedRow
     @Environment(\.ground) private var ground
 
     var body: some View {
         AskedLine {
-            switch asked.title {
-            case .step(let line): StepLineView(line: line, role: TextRole.askedTitle.on(ground))
-            case .question(let heading):
-                QuestionHeadingView(
-                    heading: heading, role: TextRole.askedTitle.on(ground), inRow: true)
-            }
+            QuestionHeadingView(
+                heading: asked.title, role: TextRole.askedTitle.on(ground), inRow: true)
         } how: {
-            switch asked.how {
-            case .rule(let reason):
-                MarkedTextView(
-                    inRow: reason, role: TextRole.askedHow.on(ground),
-                    outsideLabel: ShellWords.fromOutside)
-            case .ended(let words): Phrase(words, TextRole.askedHow.on(ground))
-            }
+            Phrase(asked.how, TextRole.askedHow.on(ground))
         }
     }
 }
@@ -429,25 +386,28 @@ private struct AskedRowView: View {
 /// A link in a chat, in the night colours on the dark ground.
 struct ChatLink: View {
     private let label: ChatLinkLabel
+    private let icon: Icon?
     let action: () -> Void
     @Environment(\.ground) private var ground
 
-    /// A link of the app's words.
-    init(_ words: AppWords, action: @escaping () -> Void) {
+    /// A link of the app's words, after an icon when one is given.
+    init(_ words: AppWords, icon: Icon? = nil, action: @escaping () -> Void) {
         label = .words(words)
+        self.icon = icon
         self.action = action
     }
 
     /// A link of a record's name, such as a skill's.
     init(record: RecordText, action: @escaping () -> Void) {
         label = .record(record)
+        icon = nil
         self.action = action
     }
 
     var body: some View {
         Button(action: action) {
             switch label {
-            case .words(let words): Phrase(words, TextRole.link.on(ground))
+            case .words(let words): Phrase(words, TextRole.link.on(ground), icon: icon)
             case .record(let record): RecordTextView(record, role: TextRole.link.on(ground))
             }
         }

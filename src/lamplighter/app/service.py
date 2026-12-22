@@ -178,6 +178,7 @@ from lamplighter.ports import (
     ToolProvider,
     TraceCursor,
     TraceSink,
+    TraceViewer,
     WorkspaceHandle,
     WorkspaceInfo,
     rollout_state,
@@ -324,7 +325,10 @@ class ServiceParts:
     throwaway runs, or is None in a service a test builds, which then
     offers no memory test. `signing` is where your signing keys are read
     from, or None in a service a test builds without them, which takes a
-    strong yes as a service with no key does.
+    strong yes as a service with no key does. `trace_viewer` builds what
+    asks the trace viewer at an address for a span, or is None when traces
+    go nowhere, and in a service a test builds, whose link then gives no
+    trace.
     """
 
     models: Callable[[Config], ModelSet]
@@ -365,6 +369,7 @@ class ServiceParts:
     signing: KeySources | None = None
     coming: Callable[[], frozenset[str]] = none_coming
     not_fetched: Callable[[], frozenset[str]] = none_coming
+    trace_viewer: Callable[[str], TraceViewer] | None = None
 
 
 @dataclass(frozen=True)
@@ -1554,7 +1559,8 @@ class _Service:
     ) -> dict[str, asyncio.Task[Failure | None]]:
         parts = self._parts
         sink = SinkAtAddress(self._trace_url, parts.sink)
-        projector = TraceProjector(self._opened.stores.log, sink, parts.cursor)
+        stores = self._opened.stores
+        projector = TraceProjector(stores.log, stores.blobs, sink, parts.cursor)
         tasks: dict[str, asyncio.Task[Failure | None]] = {
             "sender": asyncio.ensure_future(self._sender.run()),
             "chat worker": asyncio.ensure_future(_failure_of(workers.chat.run)),

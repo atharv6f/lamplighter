@@ -30,6 +30,7 @@ from lamplighter.core.coding_start import (
 )
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.core.harness_texts import SUB_RUN_TOOLS_GONE
+from lamplighter.core.link import Outside, fold, new_fold
 from lamplighter.core.next_move import EndRun
 from lamplighter.core.review_start import ReviewStartParts
 from lamplighter.core.run_deps import Deps
@@ -69,7 +70,7 @@ from lamplighter.ports import (
     utc_text,
     workspace_notice_out_id,
 )
-from tests.footer_kit import passed, passed_in_copy
+from tests.footer_kit import passed_in_copy
 from tests.loop_kit import Loop, in_memory, in_order, note_tools
 from tests.model_by_request import ModelByRequest
 from tests.question_kit import (
@@ -334,7 +335,7 @@ def test_a_session_that_asks_for_no_copy_runs_as_before(tmp_path: Path) -> None:
         await made.work_until(lambda: bool(made.phone.sent))
 
     asyncio.run(scenario())
-    assert [out.text for out in made.phone.sent] == [passed("Done.")]
+    assert [out.text for out in made.phone.sent] == ["Done."]
     assert shown.asked == []
     assert _listed(workspace) == ()
     assert workspace.processes_ended == []
@@ -1396,6 +1397,12 @@ def test_a_run_its_copy_turned_away_names_the_tests_on_its_last_save(
     assert text.endswith(
         f"[Workspace {ONE}: 0 files, +0 -0. Tests: pass on this snapshot.]"
     )
+    # What the app is told of the run holds the same result.
+    folded = new_fold("sess-a", Outside())
+    for event in events:
+        folded = fold(folded, event).fold
+    assert folded.run is not None and folded.run.tests is not None
+    assert folded.run.tests.outcome == "pass"
 
 
 def test_a_turn_that_found_nothing_to_run_frees_its_copy(tmp_path: Path) -> None:

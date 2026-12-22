@@ -18,7 +18,6 @@ from lamplighter.ports import (
     SessionState,
     TextPart,
 )
-from tests.footer_kit import not_run_footed
 from tests.loop_kit import in_memory, in_order, note_tools
 from tests.model_by_request import ModelByRequest
 from tests.run_history import SESSION, SPEC, inbound, stop
@@ -66,8 +65,8 @@ def not_run(ran: Ran, why: str) -> None:
             "ref": None,
         }
     ]
-    text = ran.ready["text"]
-    assert text.endswith(not_run_footed("", why))
+    # The notice says why the run ended, so no line of the check is under it.
+    assert ran.ready["footer"] is None
 
 
 def test_a_run_that_ends_done_is_checked_once_and_its_reply_carries_the_verdict() -> (
@@ -76,7 +75,7 @@ def test_a_run_that_ends_done_is_checked_once_and_its_reply_carries_the_verdict(
     ran = run(calls(note("c1")), DONE)
     verdict = one_verdict_before_the_reply(ran)
     assert verdict.payload["outcome"] == "pass"
-    assert ran.ready["text"] == "All done.\n\n[Check: pass, claims, necessary only.]"
+    assert ran.ready["text"] == "All done."
     # The verdict comes right after the reply it judges.
     (reply,) = [e for e in ran.of_type("model_response") if e.seq == verdict.seq - 1]
     assert verdict.cause == reply.event_id

@@ -1610,6 +1610,19 @@ class Verdict:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class TestsResult:
+    """What a repository's own tests said of a coding session's copy."""
+
+    # `pass` when they passed, `fail` when they failed or could not be trusted,
+    # `unknown` when they did not finish.
+    outcome: CheckOutcome
+
+    # The harness's sentence on the changed lines no test ran, when the tests passed, or
+    # on why no test ran. Its source is `harness`.
+    said: MarkedText | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class LimitHit:
     """The limit a run stopped at."""
 
@@ -1639,6 +1652,10 @@ class RunTotals:
 
     # Tokens sent, cached or not.
     tokens_in: int
+
+    # Of those, read from the model's cache of an earlier call. Null from a service that
+    # does not say.
+    tokens_cached: int | None = None
 
     # Tokens received.
     tokens_out: int
@@ -1722,8 +1739,12 @@ class Run:
     # `unknown`.
     verdict: Verdict | None = None
 
-    # True when the reply's own account of what it did does not match the record. New to
-    # build as a stated fact; today both are shown.
+    # What the tests the run itself ran said of the copy, as the run left it. Null when
+    # it ran none, or changed the copy after them.
+    tests: TestsResult | None = None
+
+    # True when the reply says it changed something and the record of the run holds no
+    # change. False says only that no such claim was found, not that the reply is right.
     differs: bool
 
     # Whether it was private.
@@ -1931,6 +1952,11 @@ class StepItem:
     # What it touched.
     target: MarkedText | None = None
 
+    # What the call asked for, when `target` does not say it: a command, or the words
+    # searched for. Its first 200 characters, as the model wrote them. Null when nothing
+    # more can be said.
+    asked_for: MarkedText | None = None
+
     # The size of its result: matches found, lines read, bytes written.
     size: int | None = None
 
@@ -1985,9 +2011,10 @@ class ReplyItem:
     # the footer.
     text: MarkedText
 
-    # The harness's lines under a reply, as the terminal and the phone show them: its
-    # check, what it changed, and how to undo it. Its source is `harness`. A client that
-    # draws these from the run record leaves it out.
+    # The harness's lines under a reply, as the terminal and the phone show them: what
+    # its check found when that tells the owner something, what the run changed, and how
+    # to undo it. Null when there is nothing to say, as under a plain answer. Its source
+    # is `harness`. A client that draws these from the run record leaves it out.
     footer: MarkedText | None = None
 
     # True when the reply was held back and not sent on, for example because it is
@@ -8716,22 +8743,29 @@ class RecordDecisionsReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RecordTraceParams:
-    """The address of one run's trace in the trace viewer on this Mac. The app opens
-    it; it draws no trace itself."""
+    """The address of one run's trace, or of one call in it, in the trace viewer on
+    this Mac. The app opens it; it draws no trace itself."""
 
     # Which.
     run: RunId
 
+    # Which model call of the run, from 1, to open that call. Not with `item`.
+    step: int | None = None
+
+    # The tool call's `StepItem`, to open that call. Not with `step`.
+    item: ItemId | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RecordTraceReturns:
-    """The address of one run's trace in the trace viewer on this Mac. The app opens
-    it; it draws no trace itself."""
+    """The address of one run's trace, or of one call in it, in the trace viewer on
+    this Mac. The app opens it; it draws no trace itself."""
 
     # The address, always on 127.0.0.1. Null when there is none.
     address: str | None = None
 
-    # Why there is none: traces are off, the viewer is down, or the run is not sent yet.
+    # Why there is none: traces are off, the viewer is down, or what was asked for is
+    # not sent yet or was deleted in the viewer.
     why_not: MarkedText | None = None
 
     # The place in the event log this answer was read at.

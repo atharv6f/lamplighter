@@ -18,7 +18,7 @@ from lamplighter.core.event_types import TOOL_RESULT
 from lamplighter.core.next_move import CarryChild
 from lamplighter.core.not_taken import late_notice
 from lamplighter.core.observers import ToolCallEnded, notify
-from lamplighter.core.reply_footer import without_footer
+from lamplighter.core.reply_footer import above_footer
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
@@ -401,7 +401,9 @@ def report_of(events: Sequence[Event]) -> _Report | None:
         "tainted": view.tainted,
     }
     return _Report(
-        text=_without_notes(without_footer(view.ending.text), view.said_before),
+        text=_without_notes(
+            above_footer(view.ending.text, view.ending.footer), view.said_before
+        ),
         is_error=view.ending.run_reason != "done",
         plain=plain,
         ms=view.used_ms,

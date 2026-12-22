@@ -49,6 +49,18 @@ def lines_no_test_ran(
     return _missed_words(tests)
 
 
+def tests_said(tests: TestsOnTree) -> str | None:
+    """Give the sentence beside a tests outcome, or None when there is none.
+
+    It names the changed lines no test ran, or says why no test ran at all.
+    Tests that did not pass get no sentence on those lines: it would stand
+    where the reason belongs, and it is not the reason.
+    """
+    if not tests.started:
+        return f"{RULE_BROKEN[0].upper()}{RULE_BROKEN[1:]}"
+    return _missed_words(tests) if tests.outcome == "pass" else None
+
+
 def _on_this_save(
     saved: SavedCopy, tests: TestsOnTree | None, rules: TestRules | None
 ) -> bool:

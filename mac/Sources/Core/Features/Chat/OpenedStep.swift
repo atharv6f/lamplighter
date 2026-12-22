@@ -1,0 +1,140 @@
+// What a step shows when it opens under its line in a chat: what it wrote or
+// was given, what came back, how long it took and why it was blocked. The
+// record in full, exactly as it was saved, stays in the step's own panel.
+
+import Foundation
+import LinkRecords
+import Words
+
+/// A step, opened under its line.
+public struct OpenedStep: Sendable, Equatable {
+    /// What the call was given that its line does not say. Only for a call
+    /// that changes something: a draft's words are worth reading before
+    /// they are sent, and a search's settings are not.
+    public let given: [OpenedArgument]
+    /// For an edit of a file, the lines it took out and put in.
+    public let edit: [DiffLine]
+    /// What the tool gave back. Nil while it runs, and for an edit that
+    /// worked, which has nothing to say but that it did.
+    public let result: MarkedText?
+    /// The tool reported a failure.
+    public let failed: Bool
+    /// How long it took, once it is over.
+    public let took: AppWords?
+    /// Why the rules kept it from running, when they did. Why they let one
+    /// run is in its full record.
+    public let blocked: MarkedText?
+
+    /// Makes the step from its parts.
+    public init(
+        given: [OpenedArgument], edit: [DiffLine], result: MarkedText?, failed: Bool,
+        took: AppWords?, blocked: MarkedText? = nil
+    ) {
+        self.given = given
+        self.edit = edit
+        self.result = result
+        self.failed = failed
+        self.took = took
+        self.blocked = blocked
+    }
+}
+
+/// One thing a call was given.
+public struct OpenedArgument: Sendable, Equatable {
+    /// Its name as words: "Subject".
+    public let name: RecordText
+    /// Its value.
+    public let value: MarkedText
+
+    /// Makes the argument from its name and its value.
+    public init(name: RecordText, value: MarkedText) {
+        self.name = name
+        self.value = value
+    }
+}
+
+/// How many lines, and how many characters, of a text are shown before
+/// "Show all".
+private let linesShown = 12
+private let charactersShown = 1_200
+
+/// The step opened, from `run.step`'s answer.
+public func openedStep(_ answer: RunStepReturns) -> OpenedStep {
+    let step = answer.step
+    let edit = editedLines(answer)
+    let inItsLine = [step.askedFor?.text, step.target?.text]
+    let given = answer.arguments.filter {
+        step.actionClass != .read && edit.isEmpty && !inItsLine.contains($0.value.text)
+    }
+    return OpenedStep(
+        given: given.map {
+            OpenedArgument(name: RecordText(ToolNames.readable($0.name)), value: $0.value)
+        },
+        edit: edit,
+        result: edit.isEmpty || answer.resultFailed ? answer.result : nil,
+        failed: answer.resultFailed,
+        took: step.endedAt.map {
+            ChatWords.took(seconds: $0.date.timeIntervalSince(step.at.date))
+        },
+        blocked: step.decision == .deny || step.decision == .skipped ? step.ruleReason : nil)
+}
+
+/// An edit's lines: those it took out, then those it put in, with the lines
+/// both begin and end with drawn once as kept.
+private func editedLines(_ answer: RunStepReturns) -> [DiffLine] {
+    // A tab is drawn as space. Any other hidden character stays named in
+    // its line, since nothing here counts it.
+    func argument(_ name: String) -> MarkedText? {
+        answer.arguments.first { $0.name == name }.map { argument in
+            let clean = cleaned(argument.value)
+            return clean.takenOut == 0 ? clean.text : argument.value
+        }
+    }
+    guard answer.step.label == "edited_file", let old = argument("old_text"),
+        let new = argument("new_text")
+    else { return [] }
+    let before = linesOfPieces(of: old)
+    let after = new.text.isEmpty ? [] : linesOfPieces(of: new)
+    let start = zip(before, after).prefix { $0 == $1 }.count
+    let end = zip(before.dropFirst(start).reversed(), after.dropFirst(start).reversed())
+        .prefix { $0 == $1 }.count
+    func lines(_ lines: some Sequence<[TextPiece]>, _ kind: DiffLineKind) -> [DiffLine] {
+        lines.map { DiffLine(kind: kind, pieces: $0) }
+    }
+    return lines(before.prefix(start), .kept)
+        + lines(before.dropFirst(start).dropLast(end), .removed)
+        + lines(after.dropFirst(start).dropLast(end), .added)
+        + lines(before.suffix(end), .kept)
+}
+
+/// The lines of an edit drawn before the owner asks for all of them.
+public func openedEdit(_ lines: [DiffLine], all: Bool) -> (lines: [DiffLine], showAll: AppWords?) {
+    guard !all, lines.count > linesShown else { return (lines, nil) }
+    return (Array(lines.prefix(linesShown)), ChatWords.showAll(lines: lines.count))
+}
+
+/// A text of an opened step as it is drawn now.
+public struct OpenedText: Sendable, Equatable {
+    /// What is drawn.
+    public let text: MarkedText
+    /// The words on the control that shows the rest: "Show all 212 lines".
+    /// Nil when all of it is drawn.
+    public let showAll: AppWords?
+    /// How many hidden characters the clean view leaves out.
+    public let hidden: Int
+}
+
+/// The text as the owner asked to see it: its first lines without their
+/// hidden characters, unless they asked for all of it or for the hidden
+/// characters too.
+public func openedText(_ text: MarkedText, all: Bool, withHidden: Bool) -> OpenedText {
+    let clean = cleaned(text)
+    let drawn = withHidden ? text : clean.text
+    let start = opening(of: drawn, lines: linesShown, characters: charactersShown)
+    // All that is held here may still be only the start of what is saved.
+    let more = text.cut || (start.hasMore && !all)
+    return OpenedText(
+        text: all ? drawn : start.text,
+        showAll: more ? ChatWords.showAll(lines: text.cut ? nil : start.lines) : nil,
+        hidden: clean.takenOut)
+}

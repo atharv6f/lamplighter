@@ -492,7 +492,16 @@ from lamplighter.ports.tool_provider import (
     question_hash,
 )
 from lamplighter.ports.trace_cursor import CursorMark, TraceCursor
-from lamplighter.ports.trace_sink import Span, SpanEvent, SpanKind, TraceSink
+from lamplighter.ports.trace_sink import (
+    SESSION_ATTRIBUTE,
+    ModelContent,
+    Span,
+    SpanEvent,
+    SpanKind,
+    TextContent,
+    TraceSink,
+)
+from lamplighter.ports.trace_viewer import TraceViewer
 from lamplighter.ports.undoer import (
     OWNER_BITS,
     ChangeSet,
@@ -568,6 +577,7 @@ from lamplighter.ports.workspace_rules import (
 )
 
 __all__ = [
+    "SESSION_ATTRIBUTE",
     "FolderRow",
     "FolderStore",
     "OperationEnd",
@@ -875,8 +885,11 @@ __all__ = [
     "Span",
     "SpanEvent",
     "SpanKind",
+    "ModelContent",
+    "TextContent",
     "TraceCursor",
     "TraceSink",
+    "TraceViewer",
     "span_id_for",
     "trace_id_for",
     "unknown_outbound",

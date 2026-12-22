@@ -19,6 +19,7 @@ from lamplighter.adapters.in_memory.rollout_ledger import InMemoryRolloutLedger
 from lamplighter.adapters.in_memory.test_runner import InMemoryTestRunner
 from lamplighter.adapters.in_memory.trace_cursor import InMemoryTraceCursor
 from lamplighter.adapters.in_memory.trace_sink import InMemoryTraceSink
+from lamplighter.adapters.in_memory.trace_viewer import InMemoryTraceViewer
 from lamplighter.adapters.in_memory.workspace import (
     InMemoryWorkspace,
     MadeUpRepo,
@@ -41,6 +42,7 @@ __all__ = [
     "InMemoryOutbox",
     "InMemoryTraceCursor",
     "InMemoryTraceSink",
+    "InMemoryTraceViewer",
     "InMemoryTestRunner",
     "InMemoryWorkspace",
     "MadeUpRepo",

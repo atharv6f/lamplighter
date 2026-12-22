@@ -35,16 +35,26 @@ from lamplighter.core.saved_facts import (
     token_counts,
     tool_error,
 )
+from lamplighter.core.span_content import (
+    check_content,
+    model_content,
+    run_content,
+    step_content,
+    tool_content,
+)
+from lamplighter.core.span_glance import model_at_a_glance, run_at_a_glance
 from lamplighter.core.vetted_name import reply_tool_calls, vetted_tool_name
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
+    USER_MESSAGE,
     Event,
     JsonObject,
     JsonValue,
     Span,
     SpanEvent,
     SpanKind,
+    is_job_id,
     span_id_for,
     trace_id_for,
 )
@@ -52,7 +62,7 @@ from lamplighter.ports import (
 # The number of the rules in this file: which spans a run gives and what
 # each holds. A change to them needs a new number, so that new spans never
 # meet old ones in a store that keeps the first copy of an id.
-SPAN_LAYOUT = 4
+SPAN_LAYOUT = 5
 
 # A model name as a provider writes one. It keeps out a sentence, a line
 # break and the control characters a terminal acts on.
@@ -65,10 +75,15 @@ _STEP_TYPES = (*_REQUESTS, *_REPLIES, TOOL_INTENT, TOOL_RESULT)
 
 @dataclass(frozen=True, slots=True)
 class WholeSpan:
-    """A span, and the log position of the event that made it whole."""
+    """A span, and the log position of the event that made it whole.
+
+    `asked` is the request event of a model call's span, and None on any
+    other: what was sent is built again from it.
+    """
 
     span: Span
     pos: int
+    asked: Event | None = None
 
 
 def spans_of_run(events: Sequence[Event]) -> tuple[WholeSpan, ...]:
@@ -258,7 +273,6 @@ def _model_span(
         return None
     duration = reply.duration_ms if reply is not None else None
     start, end = _timed(_ms(ender.at), duration, _ms(request.at))
-    model = _text(request.payload, "model")
     attributes = {**run.common, **_model_attributes(step)}
     attributes[names.SEQ] = request.seq
     error = _model_error(reply)
@@ -267,14 +281,23 @@ def _model_span(
         trace_id=run.trace_id,
         span_id=run.span_for("model", request),
         parent_id=step_id,
-        name=names.MODEL_SPAN if model is None else f"{names.MODEL_SPAN} {model}",
+        name=_model_span_name(request),
         kind="model",
         start_ms=start,
         duration_ms=end - start,
         error=error,
         attributes=attributes,
+        content=model_content(reply),
+        at_a_glance=model_at_a_glance(attributes),
     )
-    return WholeSpan(span, ender.pos)
+    return WholeSpan(span, ender.pos, request)
+
+
+def _model_span_name(request: Event) -> str:
+    asked_for = (
+        names.SUMMARY_SPAN if request.type == COMPACTION_REQUEST else names.MODEL_SPAN
+    )
+    return _named(asked_for, _text(request.payload, "model"))
 
 
 def _model_attributes(step: _Step) -> dict[str, JsonValue]:
@@ -298,6 +321,7 @@ def _model_attributes(step: _Step) -> dict[str, JsonValue]:
         attributes[names.FINISH_REASONS] = [reason]
     attributes.update(_usage_attributes(_object(reply, "usage")))
     _put(attributes, names.COST, saved_cost(reply))
+    _put(attributes, names.FIRST_TEXT_MS, _whole(reply, "first_text_ms"))
     attributes[names.TOOL_CALLS] = len(reply_tool_calls(step.reply))
     return attributes
 
@@ -336,12 +360,13 @@ def _tool_span(run: _RunFacts, step: _Step, call: _Call, step_id: str) -> WholeS
         trace_id=run.trace_id,
         span_id=run.span_for("tool", result),
         parent_id=step_id,
-        name=names.TOOL_SPAN if tool is None else f"{names.TOOL_SPAN} {tool}",
+        name=_named(names.TOOL_SPAN, tool),
         kind="tool",
         start_ms=start,
         duration_ms=end - start,
         error=error,
         attributes=attributes,
+        content=tool_content(result, step.reply),
     )
     return WholeSpan(span, result.pos)
 
@@ -405,15 +430,29 @@ def _step_span(
         trace_id=run.trace_id,
         span_id=run.span_for("step", request),
         parent_id=run.span_id,
-        name=f"{names.STEP_SPAN} {step.number}",
+        name=_step_name(step),
         kind="step",
         start_ms=start,
         duration_ms=end - start,
         error=None,
         attributes=attributes,
         events=marks.get(request.event_id, ()),
+        content=step_content(step.reply),
     )
     return WholeSpan(span, ender.pos)
+
+
+def _step_name(step: _Step) -> str:
+    """Name a step by its number and the tools it called, each tool once.
+
+    Only a name the harness looked up is in it, never one the model made up.
+    """
+    number = f"{names.STEP_SPAN} {step.number}"
+    called = [
+        vetted_tool_name(call.intents, call.result, step.reply) for call in _calls(step)
+    ]
+    tools = list(dict.fromkeys(tool for tool in called if tool is not None))
+    return f"{number}: {', '.join(tools)}" if tools else number
 
 
 def _check_span(run: _RunFacts, events: Sequence[Event]) -> WholeSpan | None:
@@ -429,7 +468,11 @@ def _check_span(run: _RunFacts, events: Sequence[Event]) -> WholeSpan | None:
     if judged is None:
         return None
     start, end = _timed(_ms(verdict.at), None, _ms(judged.at))
-    attributes: dict[str, JsonValue] = {**run.common, names.SEQ: verdict.seq}
+    attributes: dict[str, JsonValue] = {
+        **run.common,
+        names.OPENINFERENCE_KIND: names.EVALUATOR,
+        names.SEQ: verdict.seq,
+    }
     attributes.update(_check_attributes(verdict))
     span = Span(
         trace_id=run.trace_id,
@@ -441,6 +484,7 @@ def _check_span(run: _RunFacts, events: Sequence[Event]) -> WholeSpan | None:
         duration_ms=end - start,
         error=None,
         attributes=attributes,
+        content=check_content(verdict),
     )
     return WholeSpan(span, verdict.pos)
 
@@ -470,6 +514,7 @@ def _screen_span(run: _RunFacts, batch: Sequence[Event], pos: int) -> WholeSpan:
     outcomes = [_text(event.payload, "outcome") for event in batch]
     attributes: dict[str, JsonValue] = {
         **run.common,
+        names.OPENINFERENCE_KIND: names.GUARDRAIL,
         names.SEQ: first.seq,
         names.SCREEN_RESULTS: len(batch),
         names.SCREEN_WINDOWS: sum(_whole(e.payload, "windows") or 0 for e in batch),
@@ -533,15 +578,28 @@ def _run_span(
         trace_id=run.trace_id,
         span_id=run.span_id,
         parent_id=None,
-        name=names.RUN_SPAN,
+        name=_run_name(events, run.started),
         kind="run",
         start_ms=start,
         duration_ms=end - start,
         error=error,
         attributes=attributes,
         events=marks.get(None, ()),
+        content=run_content(events),
+        at_a_glance=run_at_a_glance(attributes),
     )
     return WholeSpan(span, ended.pos)
+
+
+def _run_name(events: Sequence[Event], started: Event) -> str:
+    """Name a run by what started it, and a job's by the job's id too."""
+    trigger = _text(started.payload, "trigger")
+    name = names.RUN_SPANS.get(trigger or "", names.RUN_SPAN)
+    if trigger != "job":
+        return name
+    brief = next((event for event in events if event.type == USER_MESSAGE), None)
+    job_id = None if brief is None else _text(brief.payload, "job_id")
+    return _named(name, job_id if job_id and is_job_id(job_id) else None)
 
 
 def _run_error(reason: str | None, detail: str) -> str | None:
@@ -629,6 +687,10 @@ def _put(attributes: dict[str, JsonValue], name: str, value: JsonValue) -> None:
 def _text(payload: JsonObject, key: str) -> str | None:
     value = payload.get(key)
     return value if isinstance(value, str) else None
+
+
+def _named(what: str, name: str | None) -> str:
+    return what if name is None else f"{what} {name}"
 
 
 def _whole(payload: JsonObject, key: str) -> int | None:

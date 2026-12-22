@@ -2,9 +2,22 @@
 // with the tool's own name for a label this app does not know, and a run's
 // changes from the action ledger's count.
 
-import Core
 import LinkRecords
 import Testing
+
+@testable import Core
+
+/// The labels as a run's steps count them, one step for each time a label is
+/// given.
+private func counts(_ labels: String...) -> [StepCount] {
+    labels.reduce(into: []) { counts, label in
+        if let at = counts.firstIndex(where: { $0.label == label }) {
+            counts[at].count += 1
+        } else {
+            counts.append(StepCount(label: label, count: 1))
+        }
+    }
+}
 
 @Test func aDoneStepIsNamedByItsLabelAndItsCount() {
     #expect(StepWords.done(label: "searched_files", tool: "find") == .words("Searched files"))
@@ -51,19 +64,57 @@ import Testing
 }
 
 @Test func aRunsChangesAreTheLedgersCountInTheWordsOfTheirLabel() {
-    #expect(StepWords.changed(9, labels: ["edited_file"]) == "9 files edited")
-    #expect(StepWords.changed(1, labels: ["wrote_file"]) == "1 file written")
-    #expect(StepWords.changed(3, labels: ["ran_command"]) == "Ran 3 commands")
-    #expect(StepWords.changed(14, labels: ["edited_file", "ran_command"]) == "14 changes")
-    #expect(StepWords.changed(2, labels: ["made_up_label"]) == "2 changes")
-    #expect(StepWords.changed(0, labels: ["edited_file"]) == "Nothing changed")
+    #expect(StepWords.changed(9, kinds: counts("edited_file")).map(\.words) == ["9 files edited"])
+    #expect(StepWords.changed(1, kinds: counts("wrote_file")).map(\.words) == ["1 file written"])
+    #expect(StepWords.changed(3, kinds: counts("ran_command")).map(\.words) == ["Ran 3 commands"])
+    #expect(
+        StepWords.changed(14, kinds: counts("edited_file", "ran_command")).map(\.words) == [
+            "14 changes"
+        ])
+    #expect(StepWords.changed(2, kinds: counts("made_up_label")).map(\.words) == ["2 changes"])
+    #expect(StepWords.changed(3, kinds: counts("ran_command")).map(\.kind) == [.run])
+}
+
+@Test func changesOfSeveralKindsAreNamedWhenTheyAddUpToTheLedgersCount() {
+    #expect(
+        StepWords.changed(2, kinds: counts("added_event", "saved_email_draft")).map(\.words)
+            == ["1 event added", "1 draft saved"])
+    #expect(
+        StepWords.changed(3, kinds: counts("added_event", "edited_file", "edited_file")).map(
+            \.words)
+            == ["1 event added", "2 files edited"])
+    #expect(
+        StepWords.changed(2, kinds: counts("added_event", "saved_email_draft")).map(\.kind)
+            == [.calendar, .mail])
+    // One change has no step here to say what it was.
+    #expect(
+        StepWords.changed(3, kinds: counts("added_event", "saved_email_draft")).map(\.words) == [
+            "3 changes"
+        ])
+    #expect(
+        StepWords.changed(2, kinds: counts("added_event", "made_up_label")).map(\.words) == [
+            "2 changes"
+        ])
+}
+
+@Test func stepsInTheOwnersAccountsAreSaidInPlainWords() {
+    #expect(
+        StepWords.done(label: "read_email", tool: "gmail__get_thread", calls: 2)
+            == .words("Read 2 emails"))
+    #expect(StepWords.beforeAsked(label: "searched_mail") == "Searched Gmail for")
+    #expect(
+        StepWords.atWork(label: "checked_calendar", tool: "calendar__list_events")
+            == .words("Checking Calendar"))
+    #expect(StepWords.kind(label: "saved_email_draft") == .mail)
+    #expect(StepWords.kind(label: "added_event") == .calendar)
+    #expect(StepWords.kind(label: "sent_slack_message") == .account)
 }
 
 @Test func failedAndRefusedChangesAreCountedAsActsOfTheirLabel() {
-    #expect(StepWords.failed(6, of: 40, labels: ["edited_file"]) == "6 of 40 edits did not happen")
+    #expect(StepWords.failed(6, of: 40, labels: ["edited_file"]) == "6 of 40 edits didn't happen")
     #expect(
         StepWords.failed(1, of: 2, labels: ["edited_file", "wrote_file"])
-            == "1 of 2 changes did not happen")
-    #expect(StepWords.refused(14, labels: ["edited_file"]) == "14 edits refused")
-    #expect(StepWords.refused(1, labels: ["ran_command"]) == "1 command refused")
+            == "1 of 2 changes didn't happen")
+    #expect(StepWords.refused(14, labels: ["edited_file"]) == "14 edits blocked")
+    #expect(StepWords.refused(1, labels: ["ran_command"]) == "1 command blocked")
 }

@@ -7,13 +7,12 @@ and only then says the batch is stored.
 
 import asyncio
 import itertools
-import json
 from collections.abc import Awaitable, Sequence
-from typing import cast
 
 import httpx
 
 from lamplighter.adapters.loopback_address import local_address
+from lamplighter.adapters.phoenix.graphql import answered, field
 from lamplighter.adapters.phoenix.otlp import encoded
 from lamplighter.ports import Clock, Failure, FailureEffect, FailureKind, Span
 
@@ -26,15 +25,21 @@ REQUEST_LIMIT_S = 10.0
 CONFIRM_LIMIT_S = 30.0
 # The waits between two rounds of questions, in seconds. The last repeats.
 _WAITS = (0.05, 0.1, 0.2, 0.4, 0.8, 1.0)
-# Ids in one question, and rows asked for, so every answer is one page.
-_IDS_PER_QUESTION = 100
+# Phoenix refuses a question that names more than 50 things.
+_IDS_PER_QUESTION = 50
+_NOT_HERE = Failure(
+    kind="denied",
+    effect="none",
+    message="The trace store's address is not on this Mac. Nothing was sent.",
+    source=_SOURCE,
+)
 
 
 class PhoenixSink:
     """A trace store that is a Phoenix on this Mac. Satisfies TraceSink.
 
     An address that is not exactly `http://127.0.0.1:` and a port is never
-    sent to: every export then answers `denied`. The client must take no
+    sent to: every call then answers `denied`. The client must take no
     proxy from the environment and follow no redirect.
     """
 
@@ -62,16 +67,31 @@ class PhoenixSink:
         if not spans:
             return None
         if self._address is None:
-            return _failure(
-                "denied",
-                "none",
-                "The trace store's address is not on this Mac. Nothing was sent.",
-            )
+            return _NOT_HERE
         sent = await self._send(self._address, encoded(spans, self._project))
         if sent is not None:
             return sent
         ids = list(dict.fromkeys(span.span_id for span in spans))
         return await self._confirm(self._address, ids)
+
+    async def forget(self, session_id: str) -> Failure | None:
+        """Have Phoenix delete the session, which takes its traces with it."""
+        if self._address is None:
+            return _NOT_HERE
+        answer = await self._request(
+            self._address,
+            self._http.delete(
+                f"{self._address}/v1/sessions/{session_id}",
+                timeout=None,
+                follow_redirects=False,
+            ),
+        )
+        if isinstance(answer, Failure):
+            return answer
+        # Phoenix answers 404 when it holds no span of the session.
+        if answer.status_code in (204, 404):
+            return None
+        return _refused(answer.status_code)
 
     async def _send(self, address: str, body: bytes) -> Failure | None:
         answer = await self._request(
@@ -86,15 +106,7 @@ class PhoenixSink:
         )
         if isinstance(answer, Failure):
             return answer
-        status = answer.status_code
-        if status == 200:
-            return None
-        message = f"The trace store answered {status}."
-        if status in _TRY_AGAIN:
-            return _failure("unavailable", "unknown", message)
-        if 400 <= status <= 499:
-            return _failure("invalid_input", "none", message)
-        return _failure("fatal", "unknown", message)
+        return None if answer.status_code == 200 else _refused(answer.status_code)
 
     async def _confirm(self, address: str, ids: list[str]) -> Failure | None:
         """Ask for the ids until none is missing or the time to confirm is over."""
@@ -119,25 +131,23 @@ class PhoenixSink:
 
     async def _ask(self, address: str, ids: Sequence[str]) -> set[str] | Failure:
         """Give the ids of the question that Phoenix holds."""
-        params = {"span_id": list(ids), "limit": _IDS_PER_QUESTION}
+        # Phoenix's plain list of spans gives each span whole, with every text
+        # just sent to it. This question gives the ids and nothing else.
         answer = await self._request(
             address,
-            self._http.get(
-                f"{address}/v1/projects/{self._project}/spans",
-                params=params,
+            self._http.post(
+                f"{address}/graphql",
+                json={"query": _question(ids)},
                 timeout=None,
                 follow_redirects=False,
             ),
         )
         if isinstance(answer, Failure):
             return answer
-        # Phoenix makes a project when it stores its first span.
-        if answer.status_code == 404:
-            return set()
         if answer.status_code != 200:
             message = f"The trace store answered {answer.status_code}."
             return _failure("unavailable", "unknown", message)
-        return _ids_in(answer.content)
+        return _ids_in(answer.content, self._project)
 
     async def _request(
         self, address: str, call: Awaitable[httpx.Response]
@@ -168,33 +178,45 @@ class PhoenixSink:
         )
 
 
-def _ids_in(body: bytes) -> set[str] | Failure:
-    """Give the span id of each row of an answer, or a failure if it is not a list."""
-    unreadable = _failure(
-        "fatal", "unknown", "The trace store's list of spans cannot be read."
+def _refused(status: int) -> Failure:
+    """Give what an answer that did not do as asked means to the caller."""
+    message = f"The trace store answered {status}."
+    if status in _TRY_AGAIN:
+        return _failure("unavailable", "unknown", message)
+    if 400 <= status <= 499:
+        return _failure("invalid_input", "none", message)
+    return _failure("fatal", "unknown", message)
+
+
+def _question(ids: Sequence[str]) -> str:
+    # An id is 16 hex characters, so it needs no escape.
+    asked = " ".join(
+        f's{place}: getSpanByOtelId(spanId: "{span_id}")'
+        " { spanId project { name } }"
+        for place, span_id in enumerate(ids)
     )
-    try:
-        data: object = json.loads(body)
-    # ValueError also covers a number too long to convert; RecursionError is
-    # what deep nesting raises.
-    except (ValueError, RecursionError):
-        return unreadable
-    rows = _field(data, "data")
-    if not isinstance(rows, list):
+    return f"{{ {asked} }}"
+
+
+def _ids_in(body: bytes, project: str) -> set[str] | Failure:
+    """Give the id of each span held in `project`, or a failure for no such answer."""
+    unreadable = _failure(
+        "fatal", "unknown", "The trace store's answer cannot be read."
+    )
+    answers = answered(body)
+    if answers is None:
         return unreadable
     found: set[str] = set()
-    for row in cast(list[object], rows):
-        span_id = _field(_field(row, "context"), "span_id")
+    for span in answers.values():
+        # A span it does not hold is null.
+        if span is None:
+            continue
+        span_id = field(span, "spanId")
         if not isinstance(span_id, str):
             return unreadable
-        found.add(span_id)
+        if field(field(span, "project"), "name") == project:
+            found.add(span_id)
     return found
-
-
-def _field(value: object, key: str) -> object:
-    if not isinstance(value, dict):
-        return None
-    return cast(dict[str, object], value).get(key)
 
 
 def _failure(kind: FailureKind, effect: FailureEffect, message: str) -> Failure:

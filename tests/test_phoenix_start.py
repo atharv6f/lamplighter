@@ -53,7 +53,7 @@ def started(
     return given, arguments, Path(f"{record}.pwd").read_text().strip()
 
 
-def test_uv_gets_path_home_and_the_nine_settings_and_nothing_else(
+def test_uv_gets_path_home_and_the_ten_settings_and_nothing_else(
     tmp_path: Path,
 ) -> None:
     folder = tmp_path / "phoenix"
@@ -72,6 +72,7 @@ def test_uv_gets_path_home_and_the_nine_settings_and_nothing_else(
         "PHOENIX_DISABLE_AGENT_ASSISTANT": "true",
         "PHOENIX_AGENTS_DISABLE_BASH": "true",
         "PHOENIX_ENABLE_MCP_SERVER": "false",
+        "PHOENIX_FASTAPI_MIDDLEWARE_PATHS": "own_page_only.py:OwnPageOnly",
     }
     assert arguments == ["run", "--frozen", "phoenix", "serve"]
     assert Path(where).resolve() == START.parent.resolve()
@@ -101,9 +102,11 @@ def test_a_relative_folder_is_taken_from_where_the_caller_is(tmp_path: Path) -> 
 
 
 @pytest.mark.parametrize(
-    "name", ["pyproject.toml", "uv.lock", "start.sh"], ids=["project", "lock", "script"]
+    "name",
+    ["pyproject.toml", "uv.lock", "start.sh", "own_page_only.py"],
+    ids=["project", "lock", "script", "gate"],
 )
-def test_the_phoenix_folder_holds_the_three_files(name: str) -> None:
+def test_the_phoenix_folder_holds_the_four_files(name: str) -> None:
     made = START.parent / name
     assert made.is_file()
     if name == "start.sh":

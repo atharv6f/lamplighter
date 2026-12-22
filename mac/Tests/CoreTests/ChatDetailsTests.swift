@@ -65,8 +65,24 @@ private func details(_ panel: ChatPanel) -> ChatDetails? {
     return details
 }
 
-private func fact(_ details: ChatDetails?, _ name: AppWords) -> [ChatFactValue]? {
-    details?.facts.first { $0.name == name }?.value
+/// The figures at the top as they read: "41 s Duration".
+private func figures(_ details: ChatDetails?) -> [String] {
+    details?.figures.map { $0.value.text + " " + $0.name.text } ?? []
+}
+
+/// A step that began and ended at these seconds of the run's first minute.
+private func timed(_ step: String, from start: String, to end: String) -> String {
+    step.replacingOccurrences(
+        of: #""at": "2026-12-09T22:15:10Z""#,
+        with: #""at": "2026-12-09T22:15:\#(start)Z", "ended_at": "2026-12-09T22:15:\#(end)Z""#)
+}
+
+private func timeline(_ details: ChatDetails?) -> [TimelineRow] {
+    guard case .shown(let rows)? = details?.timeline else {
+        Issue.record("no timeline: \(String(describing: details?.timeline))")
+        return []
+    }
+    return rows
 }
 
 private let invoiceSteps = [
@@ -77,81 +93,173 @@ private let invoiceSteps = [
         "st4", step: 3, label: "edited_file", target: "a.txt", actionClass: "reversible_write"),
 ]
 
-@MainActor @Test(.timeLimit(.minutes(1))) func theDetailsListEachModelCallAndTheReplyLast()
+@MainActor @Test(.timeLimit(.minutes(1))) func theTimelineSharesTheRunBetweenTheModelAndItsTools()
     async throws
 {
-    let modelList = try held("model.list", localModel)
-    let shown = details(
-        try await panel(
-            .details(run), items: invoiceSteps + [replyJSON("rp1")],
-            runs: [endedRun(totals: totals(steps: 4))], answers: [modelList]))
-    guard case .listed(let rows) = shown?.steps else {
-        Issue.record("the steps are not listed")
-        return
-    }
-    #expect(rows.map(\.number) == [1, 2, 3, 4])
-    #expect(
-        rows.map(\.what) == [
-            .words("Searched files"), .words("Read 2 files"), .words("Edited 1 file"),
-            .words("Wrote the reply"),
-        ])
-    #expect(rows.map(\.size) == ["12 found", nil, nil, nil])
-    // A row opens the first call its model call made; the reply has none.
-    #expect(rows.map(\.opens?.rawValue) == ["st1", "st2", "st4", nil])
-    #expect(fact(shown, "Model") == [ChatFactValue.words("On this Mac")])
-    #expect(fact(shown, "Mode") == [ChatFactValue.words("Auto")])
-    #expect(fact(shown, "Took") == [ChatFactValue.words("41 seconds, 4 steps")])
-    #expect(
-        fact(shown, "Cost") == [ChatFactValue.words("Nothing. The model on this Mac has no price")])
-    #expect(fact(shown, "Left this Mac") == [ChatFactValue.words("Nothing")])
-    #expect(fact(shown, "Version") == [.record(RecordText("made-up-revi", look: .mono))])
-}
-
-@MainActor @Test(.timeLimit(.minutes(1))) func aCostWithNoPriceBesideAPricedOneIsAtLeastThePriced()
-    async throws
-{
-    let modelList = try held("model.list", localModel)
-    let both = #"["local", "made-up-paid"]"#
-    let partly = totals(models: both).replacingOccurrences(
-        of: #""cost_at_least": 0"#, with: #""cost_at_least": 400000"#)
-    let shown = details(
-        try await panel(
-            .details(run), items: invoiceSteps, runs: [endedRun(totals: partly)],
-            answers: [modelList]))
-    #expect(
-        fact(shown, "Cost") == [
-            ChatFactValue.words("At least $0.40. The model on this Mac has no price")
-        ])
-    #expect(
-        fact(shown, "Model") == [
-            ChatFactValue.words("On this Mac"), .record(RecordText("made-up-paid")),
-        ])
-    #expect(fact(shown, "Left this Mac") == [ChatFactValue.words("Its calls to a paid model")])
-    let priced = details(
-        try await panel(
-            .details(run), items: [], runs: [endedRun(totals: totals(cost: "1200000"))],
-            answers: [modelList]))
-    #expect(fact(priced, "Cost") == [ChatFactValue.words("$1.20")])
-}
-
-@MainActor @Test(.timeLimit(.minutes(1))) func aStepThatMaySendCountsAsLeavingThisMac()
-    async throws
-{
-    func outward(_ id: String, state: String) -> String {
-        stepJSON(id, step: 1, label: "read_web_page", state: state)
-            .replacingOccurrences(of: #""outward": false"#, with: #""outward": true"#)
-    }
     let shown = details(
         try await panel(
             .details(run),
             items: [
-                outward("o1", state: "done"), outward("o2", state: "failed"),
-                outward("o3", state: "refused"), outward("o4", state: "skipped"),
-            ],
-            runs: [endedRun(totals: totals())], answers: [try held("model.list", localModel)]))
-    // A failed call may have sent before it failed; a refused or skipped
-    // one never ran.
-    #expect(fact(shown, "Left this Mac") == [ChatFactValue.words("2 steps that send off this Mac")])
+                timed(invoiceSteps[0], from: "08.000", to: "08.400"),
+                timed(invoiceSteps[1], from: "20.000", to: "21.000"),
+                timed(invoiceSteps[2], from: "20.000", to: "22.000"),
+                replyJSON("rp1").replacingOccurrences(of: "22:16:04Z", with: "22:15:40Z"),
+            ], runs: [endedRun(totals: totals(steps: 3))]))
+    let rows = timeline(shown)
+    #expect(
+        rows.map(\.name) == [
+            .words("Thinking"), .words("Searched files"), .words("Thinking"),
+            .words("Read 2 files"), .words("Response"), .words("Checked the result"),
+        ])
+    #expect(rows.map(\.took) == ["4 s", "0.4 s", "12 s", "2 s", "18 s", "5 s"])
+    #expect(rows.map(\.worker)[1] == .tool(.search))
+    // A tool's row opens its first call; the model's own have none.
+    #expect(rows.map(\.opens?.rawValue) == [nil, "st1", nil, "st2", nil, nil])
+    // In Phoenix each row opens the call it stands for. The response is the
+    // run's last model call, and the check is seen on the run itself.
+    #expect(
+        rows.map(\.trace) == [
+            .modelCall(1), .toolCall(ItemId(rawValue: "st1")), .modelCall(2),
+            .toolCall(ItemId(rawValue: "st2")), .modelCall(3), .run,
+        ])
+    // The run took 41 seconds from its start, four before the first call.
+    #expect(rows[0].start == 0)
+    #expect(abs(rows[1].start - 4.0 / 41) < 0.001)
+    #expect(abs(rows[4].length - 18.0 / 41) < 0.001)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func differentToolsOfOneModelCallHaveRowsOfTheirOwn()
+    async throws
+{
+    let shown = details(
+        try await panel(
+            .details(run),
+            items: [
+                stepJSON("a", step: 1, label: "read_file"),
+                stepJSON("b", step: 1, label: "read_file"),
+                stepJSON("c", step: 1, label: "ran_command"),
+            ], runs: [endedRun(totals: totals())]))
+    #expect(
+        timeline(shown).filter { $0.opens != nil }.map(\.name) == [
+            .words("Read 2 files"), .words("Ran 1 command"),
+        ])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aQuestionsWaitIsSaidBesideItsStep() async throws {
+    let asked = timed(invoiceSteps[3], from: "08.000", to: "38.000")
+        .replacingOccurrences(of: #""decision": "allow""#, with: #""decision": "ask""#)
+    let shown = details(
+        try await panel(.details(run), items: [asked], runs: [endedRun(totals: totals())]))
+    #expect(timeline(shown).map(\.waitedForYou) == [false, true, false])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func phoenixIsOfferedOnlyWhereATraceCanOpen()
+    async throws
+{
+    func port(_ tracePort: String, capabilities: [String]) async throws -> Int? {
+        let settings = try held(
+            "settings.get",
+            #"""
+            {"settings": {"default_mode": "auto", "notices_to_phone": true,
+                          "trace_port": \#(tracePort), "trace_viewer_up": false,
+                          "day_follows_zone": false}, "rev": "v", "at_pos": 1}
+            """#)
+        return details(
+            try await panel(
+                .details(run), items: [], runs: [endedRun(totals: totals())],
+                answers: [settings], capabilities: capabilities))?.tracePort
+    }
+    let developer = ["link", "sessions", "run_record", "developer"]
+    #expect(try await port("6006", capabilities: developer) == 6006)
+    // Traces are off, or the service cannot say where a trace is.
+    #expect(try await port("null", capabilities: developer) == nil)
+    #expect(try await port("6006", capabilities: ["link", "sessions", "run_record"]) == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theFiguresAreTheOnesTheRecordHas() async throws {
+    let modelList = try held("model.list", localModel)
+    let cached = totals().replacingOccurrences(
+        of: #""tokens_in": 100"#, with: #""tokens_in": 36700, "tokens_cached": 34400"#)
+    let here = details(
+        try await panel(
+            .details(run), items: invoiceSteps, runs: [endedRun(totals: cached)],
+            answers: [modelList]))
+    // The model on this Mac costs nothing for each use.
+    #expect(figures(here) == ["41 s Duration", "94% Cache hit rate"])
+    #expect(here?.tokens?.input == "36,700")
+    #expect(here?.tokens?.cache?.cached == "34,400")
+    #expect(here?.tokens?.cache?.notCached == "2,300")
+    #expect(here?.tokens?.cache?.notCachedPercent == "6%")
+    #expect(here?.tokens?.output == "10")
+    // A service that does not say how much was cached gives no rate.
+    let paid = details(
+        try await panel(
+            .details(run), items: [],
+            runs: [endedRun(totals: totals(models: #"["made-up-paid"]"#, cost: "1200000"))],
+            answers: [modelList]))
+    #expect(figures(paid) == ["41 s Duration", "$1.20 Cost"])
+    #expect(paid?.tokens?.cache == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aSumThatLeavesACallOutSaysSo() async throws {
+    func partly(_ models: String) -> String {
+        totals(models: models).replacingOccurrences(
+            of: #""cost_at_least": 0"#, with: #""cost_at_least": 400000"#)
+    }
+    let modelList = try held("model.list", localModel)
+    // The model on this Mac has no price because it costs nothing, so the
+    // sum of the paid calls is the whole cost.
+    let both = details(
+        try await panel(
+            .details(run), items: [],
+            runs: [endedRun(totals: partly(#"["local", "made-up-paid"]"#))], answers: [modelList]))
+    #expect(figures(both) == ["41 s Duration", "$0.40 Cost"])
+    let unpriced = details(
+        try await panel(
+            .details(run), items: [],
+            runs: [endedRun(totals: partly(#"["made-up-paid", "no-longer-listed"]"#))],
+            answers: [modelList]))
+    #expect(figures(unpriced) == ["41 s Duration", "$0.40 Cost, at least"])
+    // A model that is no longer in the settings is not said to be here.
+    #expect(unpriced?.models.map(\.onThisMac) == [false, false])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func eachModelIsNamedWithWhereItRuns() async throws {
+    let modelList = try held(
+        "model.list",
+        localModel.replacingOccurrences(
+            of: #""name": "local""#, with: #""name": "local", "label": "Made-up 35B""#))
+    let both = totals(models: #"["local", "made-up-paid"]"#)
+    let shown = details(
+        try await panel(
+            .details(run), items: invoiceSteps, runs: [endedRun(totals: both)],
+            answers: [modelList]))
+    #expect(shown?.models.map(\.name) == [RecordText("Made-up 35B"), RecordText("made-up-paid")])
+    #expect(shown?.models.map(\.onThisMac) == [true, false])
+    // Until the settings are read, where a model runs is not known.
+    let notYet = details(
+        try await panel(.details(run), items: invoiceSteps, runs: [endedRun(totals: both)]))
+    #expect(notYet?.models == [])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theSourcesAreTheFilesAndPagesItReadEachOnce()
+    async throws
+{
+    let shown = details(
+        try await panel(
+            .details(run),
+            items: [
+                stepJSON("a", step: 1, label: "read_file", target: "a.txt"),
+                stepJSON("b", step: 1, label: "read_file", target: "a.txt"),
+                stepJSON("c", step: 1, label: "read_file", state: "failed", target: "gone.txt"),
+                stepJSON("d", step: 1, label: "read_web_page", target: "made-up.example/one"),
+                stepJSON("e", step: 1, label: "read_file", target: "b.txt"),
+                stepJSON("f", step: 1, label: "read_file", target: "c.txt"),
+                stepJSON("g", step: 1, label: "searched_files", target: "work"),
+            ], runs: [endedRun(totals: totals())]))
+    #expect(shown?.sources?.first.map(\.name.text) == ["a.txt", "made-up.example/one", "b.txt"])
+    #expect(shown?.sources?.first.map(\.kind) == [.read, .web, .read])
+    #expect(shown?.sources?.more == 1)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func whatChangedNamesTheFirstThreeFromTheLedger()
@@ -175,7 +283,9 @@ private let invoiceSteps = [
         Issue.record("no changes shown: \(String(describing: shown?.changes))")
         return
     }
-    #expect(first.map(\.text) == ["f1.txt", "f2.txt", "f3.txt"])
+    // The step is not held here, so a change is named by its tool.
+    #expect(first.map(\.line.lead) == Array(repeating: .words("Edit a file"), count: 3))
+    #expect(first.map(\.line.target?.text) == ["f1.txt", "f2.txt", "f3.txt"])
     #expect(more == 6)
     // An undo put back three of the nine, the ledger's 2, 5 and 8.
     #expect(undone == "3 of 9 undone")
@@ -191,6 +301,28 @@ private let invoiceSteps = [
     #expect(notOffered?.changes == nil)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aChangeIsSaidInTheWordsOfItsStep() async throws {
+    let ledger = try held(
+        "run.changes",
+        #"""
+        {"changes": [{"effect": 1, "step": "ev", "tool": "calendar__add_event",
+         "action_class": "irreversible", "target": \#(madeUpWords("calendar__add_event")),
+         "state": "done", "outward": true, "seen_by_others": false, "paths": 0}], "at_pos": 1}
+        """#)
+    let shown = details(
+        try await panel(
+            .details(run),
+            items: [stepJSON("ev", step: 1, label: "added_event", actionClass: "irreversible")],
+            runs: [endedRun(totals: totals())], answers: [ledger]))
+    guard case .shown(let first, _, _)? = shown?.changes else {
+        Issue.record("no changes shown")
+        return
+    }
+    #expect(first.map(\.line.lead) == [.words("Added 1 event")])
+    #expect(first.map(\.kind) == [.calendar])
+    #expect(first.map(\.step.rawValue) == ["ev"])
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aRunWithNothingLeftToPutBackOffersNoUndo()
     async throws
 {
@@ -201,49 +333,12 @@ private let invoiceSteps = [
     #expect(shown?.canUndo == false)
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func theResultSaysWhatItsCheckIsWorth() async throws {
-    func worth(_ verdict: String) async throws -> [AppWords]? {
-        let fields = endedDone.replacingOccurrences(
-            of:
-                #""verdict": {"outcome": "pass", "strength": "necessary_only", "measured": "clean","#,
-            with: verdict)
-        let ran = runJSON(fields: fields + #", "ended_at": "2026-12-09T22:15:45Z""#)
-        return details(try await panel(.details(run), items: [], runs: [ran]))?.worth
-    }
-    let claims =
-        #""verdict": {"outcome": "pass", "strength": "necessary_only", "measured": "clean","#
-    #expect(try await worth(claims) == [necessaryOnly])
-    let verifies = #""verdict": {"outcome": "pass", "strength": "verifies", "measured": "missed","#
-    #expect(
-        try await worth(verifies)
-            == [
-                "This check tested the work itself.",
-                "When it was tested, this check missed a planted mistake.",
-            ])
-    let untested =
-        #""verdict": {"outcome": "pass", "strength": "necessary_only", "measured": "none","#
-    #expect(
-        try await worth(untested)
-            == [
-                necessaryOnly,
-                "This check has not been tested on planted mistakes.",
-            ])
-    let failed = #""verdict": {"outcome": "fail", "strength": "verifies", "measured": "clean","#
-    #expect(try await worth(failed) == [])
-    let unknown = #""verdict": {"outcome": "unknown", "strength": "verifies", "measured": "clean","#
-    #expect(try await worth(unknown) == ["No check judged this run."])
-}
-
-/// The words for a check that only looks for what is plainly wrong.
-private let necessaryOnly: AppWords =
-    "This check looks only for what is plainly wrong. The work may still be wrong."
-
 @MainActor @Test(.timeLimit(.minutes(1))) func aRunWhoseItemsAreNotHeldIsCountedFromItsTotals()
     async throws
 {
     let shown = details(
         try await panel(.details(run), items: [], runs: [endedRun(totals: totals(steps: 4))]))
-    #expect(shown?.steps == .counted("4 steps, 3 tool calls"))
+    #expect(shown?.timeline == .counted("4 steps, 3 tool calls"))
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aRefusedOrFailedCallIsNeverNamedAsDone()
@@ -259,14 +354,9 @@ private let necessaryOnly: AppWords =
                 replyJSON("rp1"),
             ],
             runs: [endedRun(totals: totals(steps: 3))]))
-    guard case .listed(let rows) = shown?.steps else {
-        Issue.record("the steps are not listed")
-        return
-    }
     #expect(
-        rows.map(\.what) == [
-            .words("1 write refused"), .words("1 of 2 edits did not happen"),
-            .words("Wrote the reply"),
+        timeline(shown).filter { $0.opens != nil }.map(\.name) == [
+            .words("1 write blocked"), .words("1 of 2 edits didn't happen"),
         ])
 }
 
@@ -276,7 +366,7 @@ private let necessaryOnly: AppWords =
         try await panel(
             .details(run), items: [replyJSON("n1", kind: "notice")],
             runs: [endedRun(totals: totals(steps: 0))]))
-    #expect(shown?.steps == .counted("0 steps, 3 tool calls"))
+    #expect(shown?.timeline == .counted("0 steps, 3 tool calls"))
 }
 
 /// `run.step`'s answer for a step of these items.
@@ -309,10 +399,10 @@ private func stepPanel(_ panel: ChatPanel) -> ChatStepPanel? {
             answers: [try stepAnswer(invoiceSteps[0])]))
     #expect(first?.title == "Step 1 of 4")
     #expect(first?.what == .words("Searched files"))
-    #expect(first?.when == "At 14:15. It took under a second.")
-    #expect(first?.asked == .words("No."))
+    #expect(first?.when == "At 14:15, took under 0.1 s")
+    #expect(first?.asked == .words("Not needed"))
     #expect(first?.arguments.map(\.name) == [RecordText("path", look: .mono)])
-    #expect(first?.modelWordsAre == "its own words, not checked")
+    #expect(first?.modelWordsTitle == "Model's note")
     #expect(first?.next?.item == ItemId(rawValue: "st2"))
     #expect(first?.next?.words == "Step 2")
     // Within one model call the next is the next call; the last has none.
@@ -322,7 +412,7 @@ private func stepPanel(_ panel: ChatPanel) -> ChatStepPanel? {
             answers: [try stepAnswer(invoiceSteps[1], summary: true)]))
     #expect(second?.next?.item == ItemId(rawValue: "st3"))
     #expect(second?.next?.words == "Next call")
-    #expect(second?.modelWordsAre == "a summary of its thinking, not checked")
+    #expect(second?.modelWordsTitle == "Thinking, summarized")
     let last = stepPanel(
         try await panel(
             .step(run, ItemId(rawValue: "st4")), items: invoiceSteps, runs: runs,
@@ -363,7 +453,6 @@ private func stepPanel(_ panel: ChatPanel) -> ChatStepPanel? {
     let working = runJSON(
         fields: #""state": "working", "differs": false, "changes": 0, "can_undo": false"#)
     let shown = details(try await panel(.details(run), items: invoiceSteps, runs: [working]))
-    #expect(shown?.look == .atWork)
-    #expect(shown?.verdict == "Working, not checked yet")
-    #expect(shown?.worth == [])
+    #expect(shown != nil)
+    #expect(shown?.result == nil)
 }

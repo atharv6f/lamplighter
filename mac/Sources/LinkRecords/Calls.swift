@@ -1802,8 +1802,8 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
-    /// The address of one run's trace in the trace viewer on this Mac. The app opens it; it draws
-    /// no trace itself.
+    /// The address of one run's trace, or of one call in it, in the trace viewer on this Mac. The
+    /// app opens it; it draws no trace itself.
     public static let recordTrace =
         Call<RecordTraceParams, RecordTraceReturns>(
         row: CallRow(

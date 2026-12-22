@@ -37,7 +37,6 @@ from lamplighter.ports import (
     ToolCallPart,
     Usage,
 )
-from tests.footer_kit import above_the_footer
 from tests.ladder_kit import (
     DOWN,
     FRONTIER,
@@ -148,7 +147,7 @@ class Ladder:
 
     async def said(self) -> list[str]:
         """Give what was sent to you, each above the footer it must have."""
-        return [above_the_footer(row.text) for row in await self.loop.due()]
+        return [row.text for row in await self.loop.due()]
 
 
 def test_two_empty_replies_move_the_run_up_and_the_new_model_gets_its_retry() -> None:

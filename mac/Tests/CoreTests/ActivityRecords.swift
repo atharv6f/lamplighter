@@ -52,11 +52,11 @@ enum ActivityMadeUp {
 
     static func run(
         _ id: String, session: String, outcome: String?, strength: String = "verifies",
-        fields: String = ""
+        check: String = "made-up", fields: String = ""
     ) -> String {
         let verdict =
             outcome.map {
-                #"{"outcome": "\#($0)", "strength": "\#(strength)", "measured": "clean", "check": "made-up", "check_hash": "made-up", "read_outside": false, "evidence": []}"#
+                #"{"outcome": "\#($0)", "strength": "\#(strength)", "measured": "clean", "check": "\#(check)", "check_hash": "made-up", "read_outside": false, "evidence": []}"#
             } ?? "null"
         // The fields given come first: of two fields with one name, the
         // decoder keeps the first.

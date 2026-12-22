@@ -47,6 +47,14 @@ public enum Icon: CaseIterable, Sendable {
     case drive
     case talk
     case other
+    case readText
+    case command
+    case thought
+    case response
+    case thisMac
+    case details
+    case onHold
+    case tool
 }
 
 extension Icon {
@@ -95,6 +103,14 @@ extension Icon {
         case .drive: "internaldrive"
         case .talk: "bubble.left"
         case .other: "puzzlepiece.extension"
+        case .readText: "doc.text"
+        case .command: "terminal"
+        case .thought: "lightbulb"
+        case .response: "text.bubble"
+        case .thisMac: "internaldrive"
+        case .details: "info.circle"
+        case .onHold: "pause.fill"
+        case .tool: "wrench.and.screwdriver"
         }
     }
 }

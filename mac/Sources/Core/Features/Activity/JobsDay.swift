@@ -88,7 +88,9 @@ func jobsDayHow(_ occurrence: Occurrence, run: Run?, zone: DrawingZone)
             ? "Ran late, at "
                 + activityMoment(occurrence.claimedAt.date, now: occurrence.dueAt.date, in: zone)
                 + "." : nil
-        let words = [late, check?.1].compactMap { $0 }
+        // "Ran late" already says that it ran.
+        let how = late != nil && check?.1 == ActivityWords.ran ? nil : check?.1
+        let words = [late, how].compactMap { $0 }
         return (
             check?.0 ?? .idle,
             .words(words.isEmpty ? ActivityWords.ran : AppWords.joined(words, separator: " "))

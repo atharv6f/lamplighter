@@ -21,9 +21,6 @@ enum TextWords {
     static let copyAddress: AppWords = "Copy address"
     /// A link card's control that opens the address in the owner's browser.
     static let openInBrowser: AppWords = "Open in browser"
-    /// A link card's line in a private chat, in place of opening.
-    static let privateOpensNothing: AppWords =
-        "A private chat opens nothing outside this Mac. Copy the address to open it yourself."
 
     /// A link card's line when the Mac did not open the address.
     static let notOpened: AppWords =

@@ -23,6 +23,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from lamplighter.adapters.file_blob_store import FileBlobStore
 from lamplighter.adapters.sqlite import (
     SqliteEventLog,
     SqliteInbox,
@@ -47,7 +48,7 @@ from tests.chat_kit import Outcome
 from tests.crash.folder_checks import folder_wrong
 from tests.group_kill import kill_group
 from tests.kill_kit import broken_rules
-from tests.span_checks import log_spans
+from tests.span_checks import log_spans, spans_with_requests
 from tests.span_count import promised_spans
 from tests.span_file import SPANS_SENT, SpanFileSink, spans_in
 
@@ -186,7 +187,7 @@ async def _spans_wrong(store: Path) -> list[str]:
     and every copy sent must equal the span the log gives.
     """
     events, pos = await _log_and_mark(store)
-    return _copies_wrong(events, pos, store / SPANS_SENT)
+    return await _copies_wrong(events, pos, store)
 
 
 async def _spans_wrong_at_the_end(store: Path) -> list[str]:
@@ -199,15 +200,16 @@ async def _spans_wrong_at_the_end(store: Path) -> list[str]:
     assert not isinstance(connection, Failure), connection
     try:
         log = SqliteEventLog(connection, {}, 200_000)
+        blobs = FileBlobStore(store / "blobs", SystemClock(), 200_000)
         cursor, sink = span_cursor(store), SpanFileSink(store / SPANS_SENT)
-        wrong = await _sent_to_the_end(TraceProjector(log, sink, cursor))
+        wrong = await _sent_to_the_end(TraceProjector(log, blobs, sink, cursor))
     finally:
         connection.close()
     if wrong:
         return wrong
     events, pos = await _log_and_mark(store)
-    sent = store / SPANS_SENT
-    return _copies_wrong(events, pos, sent) + _not_all_sent(events, pos, sent)
+    wrong = await _copies_wrong(events, pos, store)
+    return wrong + _not_all_sent(events, pos, store / SPANS_SENT)
 
 
 async def _log_and_mark(store: Path) -> tuple[Sequence[Event], int]:
@@ -233,11 +235,13 @@ async def _sent_to_the_end(projector: TraceProjector) -> list[str]:
     return ["the last projector never finished"]
 
 
-def _copies_wrong(events: Sequence[Event], pos: int, sent_file: Path) -> list[str]:
+async def _copies_wrong(events: Sequence[Event], pos: int, store: Path) -> list[str]:
     whole = log_spans(events)
-    truth = {made.span.span_id: made.span for made in whole}
+    # Each request is built again here too, so a copy sent before a kill
+    # must hold the same request as one built from the log the kill left.
+    truth = await spans_with_requests(events, store)
     passed = {made.span.span_id for made in whole if made.pos <= pos}
-    sent = spans_in(sent_file)
+    sent = spans_in(store / SPANS_SENT)
     held = {span.span_id for span in sent}
     wrong = [
         f"a copy of {span.name} differs from the log's"

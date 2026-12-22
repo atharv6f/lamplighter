@@ -30,6 +30,7 @@ from lamplighter.core.event_types import MODE_CHANGED, NOTICE_SAVED, SESSION_MOV
 from lamplighter.core.policy import MODE_READ_ONLY
 from lamplighter.core.undo_plan import UNDO_TOOL
 from lamplighter.ports import (
+    SESSION_ATTRIBUTE,
     Effect,
     Event,
     Failure,
@@ -139,7 +140,7 @@ def _apps_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
     if world.placer is not None:
         apps += world.placer.wrong + placed_wrong(world.placer, saved)
     if world.deleter is not None:
-        apps += world.deleter.wrong
+        apps += world.deleter.wrong + _still_traced(world, world.deleter.chat)
     if world.resumer is not None:
         apps += world.resumer.wrong + taken_back_ran(world.resumer.taken, saved)
     if world.phone is not None:
@@ -147,6 +148,16 @@ def _apps_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
     if world.signer is not None:
         apps += signed_wrong(world.signer, world.store)
     return apps + _rerun_wrong(world, saved) + _jobs_wrong(world, saved)
+
+
+def _still_traced(world: ServiceWorld, chat: str | None) -> list[str]:
+    # The chat you deleted must be gone from the trace store too.
+    held = [
+        span.name
+        for span in world.sink.held
+        if span.attributes[SESSION_ATTRIBUTE] == chat
+    ]
+    return [f"the deleted chat is still traced: {held}"] if held else []
 
 
 def _rerun_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
