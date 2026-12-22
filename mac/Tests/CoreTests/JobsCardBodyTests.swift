@@ -22,7 +22,9 @@ private func cutText(_ text: String) -> Json {
 
 /// A question that proposes a job, a minute after the rig's clock starts,
 /// with the draft's fields given in place of its own.
-private func proposing(_ draftFields: [String: Json], shown: String = "made-up-shown") -> Question {
+private func proposing(
+    _ draftFields: [String: Json], shown: String = "made-up-shown", arguments: [Json] = []
+) -> Question {
     var fields = fieldsOf(JobsMadeUp.draft("draft_1", job: "inbox-digest", checkDrafted: true))
     fields.merge(draftFields) { _, given in given }
     return MadeUp.question(
@@ -30,6 +32,7 @@ private func proposing(_ draftFields: [String: Json], shown: String = "made-up-s
         with: [
             "expires_at": .string("2026-12-09T22:16:04Z"), "level": .string("press"),
             "proposes_job": .object(fields), "shown": .string(shown),
+            "arguments": .array(arguments),
         ])
 }
 
@@ -149,4 +152,40 @@ private let wholeCheck = MarkedText(
     #expect(body.isWhole)
     #expect(card.fieldsNotShown.isEmpty)
     #expect(card.controls(.yes, pick: nil, now: beforeItCloses).yes == .enabled)
+}
+
+/// An argument of the call that proposes the job.
+private func argument(_ name: String, _ value: Json) -> Json {
+    .object(["name": .string(name), "value": value])
+}
+
+private func text(_ words: String) -> Json {
+    .object([
+        "text": .string(words), "source": .string("model"), "unseen": .array([]),
+        "cut": .bool(false),
+    ])
+}
+
+@MainActor @Test func aProposedJobIsNamedInItsHeadingAndSaidOnceByItsCard() async {
+    // The job's lines say what the call gives, so the card lists only what
+    // they leave out: a limit of the job's own. The call's brief is cut here,
+    // and the yes needs only the brief the card draws.
+    let rig = ActRig()
+    let question = proposing(
+        [:],
+        arguments: [
+            argument("brief", cutText("Sum up the made-up inbox")),
+            argument("id", text("inbox-digest")), argument("max_dollars", text("2")),
+            argument("outside", text("true")), argument("private", text("false")),
+            argument("times", text("[\"14:15\"]")),
+        ])
+    let body = JobsCardBody(question: question, client: rig.link.client)
+    let card = rig.card(question, parts: [.job: body])
+    #expect(card.named.map(\.argument.name) == ["max_dollars"])
+    #expect(question.heading == .asks("Set up this job?", target: question.arguments[1].value))
+    _ = await rig.link.connect()
+    await rig.arm(card)
+    #expect(card.controls(.yes, pick: nil, now: beforeItCloses).yes == .enabled)
+    // With no part to draw the job, the card lists all the call gives.
+    #expect(rig.card(question).named.count == 6)
 }
