@@ -110,6 +110,31 @@ def test_the_list_gives_your_rules_the_fixed_ones_and_the_draft_s_mark(
     assert found.draft_hash == draft_mark(now)
 
 
+def test_the_list_gives_the_rules_in_force_not_a_hand_edit_of_your_draft(
+    tmp_path: Path,
+) -> None:
+    link = in_use_link(tmp_path)
+    link.edit('\n[[policy.rules]]\nid = "by_hand"\ndecision = "deny"\ntool = "shell"\n')
+    # The draft holds it, but it is not in force until the draft is in use.
+    assert [rule.id for rule in listed(link).rules] == ["reads", "file_changes"]
+    link.draft_put_in_use()
+    assert [rule.id for rule in listed(link).rules] == [
+        "reads",
+        "file_changes",
+        "by_hand",
+    ]
+
+
+def test_before_any_version_is_in_use_the_list_gives_your_draft(tmp_path: Path) -> None:
+    link = version_link(tmp_path)
+    link.edit('\n[[policy.rules]]\nid = "by_hand"\ndecision = "deny"\ntool = "shell"\n')
+    assert [rule.id for rule in listed(link).rules] == [
+        "reads",
+        "file_changes",
+        "by_hand",
+    ]
+
+
 def test_a_shipped_rule_you_changed_is_yours(tmp_path: Path) -> None:
     link = in_use_link(tmp_path)
     put(link, Rule(id="reads", decision="ask", action_class="read", shipped=True))
@@ -131,7 +156,7 @@ def test_a_rule_that_asks_is_in_use_at_once_with_no_yes(tmp_path: Path) -> None:
 def test_a_rule_that_allows_takes_your_presence(tmp_path: Path) -> None:
     link = in_use_link(tmp_path)
     confirm, lines = asked(put(link, ALLOW_SHELL), "strong")
-    assert lines[0] == "The rule all_shell is added: allow the tool shell."
+    assert lines[0] == "A rule is added: allow the tool shell."
     assert file_rules(link) == ["reads", "file_changes"]
     assert put(link, ALLOW_SHELL, confirm=confirm) == {"at_pos": 0}
     assert in_use_rules(link)[-1] == "all_shell"
@@ -185,6 +210,18 @@ def test_removing_a_rule_that_allows_is_done_at_once(tmp_path: Path) -> None:
     assert file_rules(link) == in_use_rules(link) == ["reads"]
 
 
+def test_a_rule_s_card_says_what_it_decides_and_not_its_id(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    _, lines = asked(put(link, ALLOW_SHELL), "strong")
+    assert lines[0] == "A rule is added: allow the tool shell."
+    assert put(link, ASK_PUSH) == {"at_pos": 0}
+    shown = listed(link).draft_hash
+    found = link.act("rule.remove", id="ask_push", draft_hash=shown)
+    # Taking away a rule that asks gives power back, so it asks for more.
+    _, lines = asked(found, "strong")
+    assert lines[0] == "A rule is removed: ask you before the tool shell."
+
+
 def test_removing_a_rule_neither_your_draft_nor_the_one_in_use_holds_is_refused(
     tmp_path: Path,
 ) -> None:
@@ -205,7 +242,7 @@ def test_other_changes_in_your_draft_are_named_and_go_in_use_too(
     )
     assert lines[1:3] == [
         "Your draft goes in use whole, with:",
-        "The settings table policy changes.",
+        "Your rules change.",
     ]
     put(
         link,
@@ -271,6 +308,15 @@ def test_instructions_saved_are_in_use_at_once(tmp_path: Path) -> None:
     assert isinstance(got, InstructionsGetReturns), got
     assert (got.text.text, got.text.source) == (text, "you")
     assert draft_in_use(link)
+
+
+def test_the_instructions_are_the_ones_in_force_not_a_hand_edit(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    link.stores.own_dir.mkdir(parents=True, exist_ok=True)
+    (link.stores.own_dir / "AGENTS.md").write_text("Made-up words by hand.\n")
+    got = asyncio.run(instructions_get(link.context, InstructionsGetParams()))
+    assert isinstance(got, InstructionsGetReturns), got
+    assert got.text.text == ""
 
 
 def test_empty_instructions_remove_the_file(tmp_path: Path) -> None:
@@ -447,7 +493,7 @@ def test_a_repeat_of_a_remove_after_a_kill_before_the_override_puts_it_in_use(
     # Your draft differs from the one in use, so a press shows what goes in.
     confirm, lines = asked(found, "press")
     assert lines[:2] == [
-        "The rule file_changes is removed.",
+        "A rule is removed: allow a reversible write.",
         "Your draft goes in use whole, with:",
     ]
     found = after_kill.act(
@@ -489,4 +535,4 @@ def test_a_repeat_after_a_kill_says_the_rule_is_added_as_the_first_try_did(
         '\n[[policy.rules]]\nid = "all_shell"\ndecision = "allow"\ntool = "shell"\n'
     )
     _, lines = asked(put(link, ALLOW_SHELL, mark=shown), "strong")
-    assert lines[0] == "The rule all_shell is added: allow the tool shell."
+    assert lines[0] == "A rule is added: allow the tool shell."

@@ -69,26 +69,51 @@ def parts_between(old: JsonObject | None, new: JsonObject) -> tuple[Part, ...]:
     )
 
 
+# The settings' tables in your words, for a line that says one changes.
+# Each is plural, as "Your instructions" is. A table this list does not
+# name is named as the settings file names it.
+_TABLE_WORDS = {
+    "policy": "Your rules",
+    "models": "Your models",
+    "routes": "Your routes for each kind of work",
+    "run": "Your limits on a run",
+    "tools": "Your tool settings",
+    "checks": "Your check settings",
+    "context": "Your settings for what a model reads",
+    "memory": "Your memory settings",
+    "sub_runs": "Your settings for helper runs",
+    "browser": "Your browser settings",
+    "service": "Your service settings",
+    "traces": "Your trace settings",
+    "loop": "Your settings for getting better",
+    "store": "Your store settings",
+}
+
+
 def part_line(part: Part) -> str:
     """Say in one line what happens to one part that goes in use."""
-    what = _part_name(part)
+    what, plural = _part_name(part)
     if part.before is None:
-        return f"{what} is new."
+        return f"{what} {'are' if plural else 'is'} new."
     if part.after is None:
-        return f"{what} is removed."
-    return f"{what} changes."
+        return f"{what} {'are' if plural else 'is'} removed."
+    return f"{what} {'change' if plural else 'changes'}."
 
 
-def _part_name(part: Part) -> str:
+def _part_name(part: Part) -> tuple[str, bool]:
+    # The name, and whether it takes a plural verb.
     match part.surface:
         case "instructions":
-            return "Your instructions"
+            return "Your instructions", True
         case "skill":
-            return f"The skill {part.target}"
+            return f"The skill {part.target}", False
         case "tool_description":
-            return f"The description of the tool {part.target}"
+            return f"The description of the tool {part.target}", False
         case "settings":
-            return f"The settings table {part.target}"
+            words = _TABLE_WORDS.get(part.target)
+            if words is None:
+                return f"The settings table {part.target}", False
+            return words, True
 
 
 def models_on_this_mac(*records: JsonObject | None) -> list[JsonValue]:
