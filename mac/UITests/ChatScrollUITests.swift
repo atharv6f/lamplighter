@@ -1,9 +1,10 @@
 // The chat's scrolling measurement: a chat of 5,000 made-up items, made from
 // the chat's fixture into a folder of its own, is opened in the trial app,
-// scrolled with the wheel from the newest item to the oldest, and the app's
-// own record of the time between its window's frames is read while the
-// wheel turns. Nine frames in ten must take at most 16.7 ms, and none over
-// 100 ms. It stops after six minutes, reached or not.
+// scrolled with the trial app's own wheel from the newest item to the
+// oldest, and the app's own record of the time between its window's frames
+// is read while the wheel turns. Nine frames in ten must take at most
+// 16.7 ms, and none over 100 ms. It stops after six minutes, reached or
+// not.
 //
 // It measures the Mac it runs on, so it runs only when asked: on the
 // owner's Mac, with `TEST_RUNNER_LAMPLIGHTER_MEASURE_SCROLL=1` set for
@@ -12,7 +13,6 @@
 // reads older pages as the owner scrolls up. So does a chat of five pages
 // turned with the measurement's own wheel, which notes each batch.
 
-import CoreGraphics
 import XCTest
 
 /// The fixtures' folder in the checkout, beside this test's folder.
@@ -33,14 +33,10 @@ final class ChatScrollUITests: XCTestCase {
     /// How long the measurement may scroll before it stops: the owner's Mac
     /// is held while it runs.
     private let scrollingAtMost: TimeInterval = 6 * 60
-    /// One turn of the wheel, in points.
-    private let pixelsPerStep: Int32 = 120
-    /// The wheel's turns between two looks at whether the oldest item shows.
-    /// A look walks every row drawn, which takes longer as the chat grows,
-    /// so looks are few.
-    private let stepsBetweenLooks = 600
-    /// The time between two turns of the wheel: sixty a second.
-    private let stepGap: TimeInterval = 1.0 / 60
+    /// The wheel's time between two looks at whether the oldest item
+    /// shows. A look walks every row drawn, which takes longer as the chat
+    /// grows, so looks are few.
+    private let turningBetweenLooks: TimeInterval = 10
     /// The trial app writes its record of frames once a second.
     private let recordWritten: TimeInterval = 1.5
 
@@ -56,7 +52,7 @@ final class ChatScrollUITests: XCTestCase {
 
         let app = XCUIApplication()
         app.launchArguments = [
-            "--fixture", fixture.path, "--frame-times", frames.path,
+            "--fixture", fixture.path, "--frame-times", frames.path, "--turn-wheel",
             "-ApplePersistenceIgnoreState", "YES",
         ]
         app.launch()
@@ -163,8 +159,8 @@ final class ChatScrollUITests: XCTestCase {
             first, "A page that came in with the line above it in view did not ask for the next")
     }
 
-    /// A chat of five pages, scrolled with the wheel as the measurement
-    /// scrolls it, reads each older page as the line above its first row
+    /// A chat of five pages, scrolled with the app's wheel as the
+    /// measurement scrolls it, reads each older page as the line above its first row
     /// comes into view, up to the first message. It runs everywhere, so the
     /// way the measurement turns the wheel is checked on GitHub's Macs too.
     @MainActor func testTheWheelReadsEachOlderPageUpToTheFirstMessage() throws {
@@ -175,7 +171,9 @@ final class ChatScrollUITests: XCTestCase {
         let fixture = try longChat(of: fivePages, in: folder)
 
         let app = XCUIApplication()
-        app.launchArguments = ["--fixture", fixture.path, "-ApplePersistenceIgnoreState", "YES"]
+        app.launchArguments = [
+            "--fixture", fixture.path, "--turn-wheel", "-ApplePersistenceIgnoreState", "YES",
+        ]
         app.launch()
         let newest = app.showing("Made-up reply number \(fivePages / 2).")
         XCTAssertTrue(newest.waitForExistence(timeout: drawn))
@@ -202,13 +200,12 @@ final class ChatScrollUITests: XCTestCase {
         var frames: [Double] = []
     }
 
-    /// Turns the wheel over the chat, a batch at a time, until its first
-    /// message shows or the time is up. After each batch it notes which way
-    /// the wheel turned, the pages drawn, and whether the newest reply and
-    /// the line above the first row are in view, so a run that stops short
-    /// says where it stopped. Only the frames while the wheel turns are
-    /// kept: a look at the app's views holds its main thread for the test's
-    /// sake.
+    /// Lets the app's wheel turn over the chat, a batch of time at a time,
+    /// until its first message shows or the time is up. After each batch it
+    /// notes the pages drawn, and where the newest reply and the line above
+    /// the first row are, so a run that stops short says where it stopped.
+    /// Only the frames while the wheel turns are kept: a look at the app's
+    /// views holds its main thread for the test's sake.
     @MainActor private func wheelToOldest(
         in app: XCUIApplication, newest: XCUIElement, messages: Int, frames: URL?,
         for seconds: TimeInterval
@@ -216,54 +213,36 @@ final class ChatScrollUITests: XCTestCase {
         // The period ends the number, so message 10 is not message 1.
         let oldest = app.showing("Made-up message number 1.")
         let line = app.showing("Reading earlier messages")
-        // The pointer rests on the chat, where the wheel scrolls it, and
-        // each turn is sent to that point.
-        newest.hover()
-        let point = CGPoint(x: newest.frame.midX, y: newest.frame.midY)
         var turned = WheelTurned()
-        // A test runner the Mac does not let post events turns no wheel at
-        // all, and says nothing: the log says which it is.
-        turned.log.append("events may be posted: \(CGPreflightPostEventAccess())")
-        var everMoved = false
-        var pixels = pixelsPerStep
         var pages = pagesDrawn(in: app, messages: messages)
+        var newestAt = newest.frame.minY
         let window = app.windows.firstMatch.frame
         let stop = Date().addingTimeInterval(seconds)
         while !turned.reached, Date() < stop {
-            let newestWasAt = newest.frame.minY
             if frames != nil { Thread.sleep(forTimeInterval: recordWritten) }
             let before = frames.map { frameTimes(in: $0).count } ?? 0
-            for _ in 0..<stepsBetweenLooks {
-                scrollUp(by: pixels, at: point)
-                Thread.sleep(forTimeInterval: stepGap)
-            }
+            Thread.sleep(forTimeInterval: turningBetweenLooks)
             if let frames {
                 Thread.sleep(forTimeInterval: recordWritten)
                 turned.frames += frameTimes(in: frames).dropFirst(before)
             }
             let pagesBefore = pages
+            let newestWasAt = newestAt
             pages = pagesDrawn(in: app, messages: messages)
-            let newestAt = newest.frame
+            newestAt = newest.frame.minY
+            turned.batches += 1
             turned.log.append(
-                "batch \(turned.batches + 1): wheel \(pixels > 0 ? "up" : "down"),"
-                    + " \(pages) pages,"
-                    + " newest at y \(Int(newestAt.minY)) in a window to y \(Int(window.maxY)),"
+                "batch \(turned.batches): \(pages) pages,"
+                    + " newest at y \(Int(newestAt)) in a window to y \(Int(window.maxY)),"
                     + " line \(line.exists ? (line.isHittable ? "in view" : "out of view") : "gone")"
             )
-            // A Mac set to natural scrolling turns a wheel the other way.
-            // The first batch went up when it brought a page in or moved the
-            // newest reply down; whether the newest is hittable does not
-            // tell, since a page coming in can leave it so.
-            let wentUp = pages > pagesBefore || newestAt.minY > newestWasAt
-            if turned.batches == 0, !wentUp { pixels = -pixels }
-            everMoved = everMoved || wentUp || newestAt.minY != newestWasAt
-            turned.batches += 1
-            // Neither way moved the chat, so more turns would not either.
-            if turned.batches == 2, !everMoved {
-                turned.log.append("the wheel moved nothing either way")
+            turned.reached = oldest.exists && oldest.isHittable
+            // A batch that read no page and left the newest reply where it
+            // was scrolled nothing, and more time would not either.
+            if !turned.reached, pages == pagesBefore, newestAt == newestWasAt {
+                turned.log.append("the wheel moved nothing")
                 break
             }
-            turned.reached = oldest.exists && oldest.isHittable
         }
         turned.pages = pagesDrawn(in: app, messages: messages)
         return turned
@@ -287,18 +266,6 @@ final class ChatScrollUITests: XCTestCase {
             if drawn(middle) { least = middle } else { most = middle - 1 }
         }
         return drawn(least) ? least + 1 : 0
-    }
-
-    /// Turns the wheel at a point on the screen, toward the top for a
-    /// positive number. An event straight to the window server, as a mouse
-    /// sends: an XCTest scroll looks the app's views over first, which holds
-    /// its main thread and would be measured as the app's own slowness.
-    private func scrollUp(by pixels: Int32, at point: CGPoint) {
-        let turn = CGEvent(
-            scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: pixels,
-            wheel2: 0, wheel3: 0)
-        turn?.location = point
-        turn?.post(tap: .cghidEventTap)
     }
 
     /// The times between frames the trial app wrote, in milliseconds.

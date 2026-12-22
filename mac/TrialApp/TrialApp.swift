@@ -26,6 +26,7 @@ struct TrialApp: App {
     private static let launch = trialLaunch(CommandLine.arguments)
     private static let frameTimes = frameTimesFile(CommandLine.arguments)
     private static let pressCount = pressCountFile(CommandLine.arguments)
+    private static let turnsTheWheel = CommandLine.arguments.contains("--turn-wheel")
     private static let firstStepper = makeStepper()
     @State private var stepper = Self.firstStepper
     @State private var shell = Self.makeShell()
@@ -53,6 +54,9 @@ struct TrialApp: App {
                 }
                 if let path = Self.pressCount {
                     PressCountProbe(file: URL(fileURLWithPath: path))
+                }
+                if Self.turnsTheWheel {
+                    WheelTurner()
                 }
             }
             .task(id: ObjectIdentifier(shell)) {
