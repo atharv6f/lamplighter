@@ -217,11 +217,22 @@ private func sideChats(_ sessions: [Session]) -> [SideChat] {
 }
 
 /// A chat's name as the app shows it: the owner's name for it, else the
-/// start of its first message, else none.
+/// start of its first message up to a whole word, else none.
 public func chatName(_ session: Session) -> SideChatName {
     if let name = session.name { return .named(RecordText(name)) }
-    if let words = session.firstWords { return .firstWords(words) }
+    if let words = session.firstWords { return .firstWords(endedAtAWord(words)) }
     return .unnamed
+}
+
+/// The start of a longer text without the word it was cut in, and "…" after
+/// it. A text that is not cut, or that is one long word, keeps all of it.
+private func endedAtAWord(_ text: MarkedText) -> MarkedText {
+    guard text.cut else { return text }
+    let words = text.text.lastIndex(of: " ").map { text.text[..<$0] } ?? text.text[...]
+    let length = words.unicodeScalars.count
+    return MarkedText(
+        text: words + "…", source: text.source, unseen: text.unseen.filter { $0.end <= length },
+        cut: true, whole: text.whole)
 }
 
 /// The folder shown open: the one whose page is shown, or the one that holds

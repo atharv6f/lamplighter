@@ -247,8 +247,10 @@ func oneLine(_ step: StepItem, ending: QuestionEnding?) -> StepLine {
 
 /// What a call of the tool touched, where that says something. A call to an
 /// account touches what the rules know it by: its tool's own name, then ids,
-/// and the step in full has those.
+/// and the step in full has those. One that reads the rest of a long output
+/// touches it by the code it was saved under.
 func touched(_ target: MarkedText?, by tool: String) -> MarkedText? {
+    guard tool != "read_output" else { return nil }
     guard let target, target.text != tool, !target.text.hasPrefix(tool + "/") else { return nil }
     return target
 }

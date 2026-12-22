@@ -247,12 +247,15 @@ public struct ChatPage<
                 .textStyle(.body.semibold)
                 .foregroundStyle(ground == .night ? Palette.ntext : Palette.ink)
                 .lineLimit(1)
+            // A long title gives way, so the page is never wider than its
+            // window. The note and the controls keep their width.
             note
                 .textStyle(.body)
                 .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
                 .lineLimit(1)
+                .layoutPriority(1)
             Spacer(minLength: 0)
-            controls
+            controls.layoutPriority(1)
         }
         .frame(minHeight: 30)
         .padding(.top, Space.inCard)

@@ -6,7 +6,7 @@ import SwiftUI
 
 extension TextRole {
     /// A chat's name, in its page's head.
-    static let chatTitle = TextRole(.body.semibold, Palette.ink, oneLine: true)
+    static let chatTitle = TextRole(.body.semibold, Palette.ink)
     /// A message the owner wrote, in its bubble in a chat.
     static let chatMessage = TextRole(.reading, Palette.ink)
     /// Lamplighter's reply in a chat.
