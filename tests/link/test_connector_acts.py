@@ -398,3 +398,15 @@ def test_what_was_held_of_a_file_deleted_by_hand_is_dropped(bench: Bench) -> Non
     acts.add("notion")
     shown = {each.server: each.state for each in bench.listed()}
     assert shown["notion"] == "sign_in_needed"
+
+
+def test_an_approval_of_a_file_deleted_by_hand_does_not_count(bench: Bench) -> None:
+    acts = Acts(bench)
+    acts.add("notion")
+    # A copy approved before, whose file you then deleted yourself.
+    copy = copy_path(_store(bench), "notion")
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    copy.write_text("{}")
+    mapping_path(str(bench.review.own), "notion").unlink()
+    assert _done(acts.add("notion"))
+    assert not copy.exists()

@@ -188,6 +188,8 @@ async def connector_add(
         return Unchanged(ConnectorAddReturns(at_pos=0))
 
     async def write() -> object:
+        # An approval left by a file you deleted by hand is not one of this.
+        drop_approval(parts.store_dir, offer.server)
         add_mapping(parts.own_dir, offer.server, offered_bytes(offer))
         # What was held is of a file of this name from before.
         parts.forget(offer.server)
