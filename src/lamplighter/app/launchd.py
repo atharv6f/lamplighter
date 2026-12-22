@@ -26,6 +26,9 @@ EXIT_TIMEOUT_S = 30
 THROTTLE_S = 10
 # Octal 077: what the agents make is yours only.
 UMASK = 0o077
+# The open files an agent may hold. Well under the cap macOS puts on one
+# program (kern.maxfilesperproc), which launchd would refuse to pass.
+OPEN_FILES = 10_240
 _STATE = re.compile(r"^\s*state = (\S+)\s*$", re.MULTILINE)
 
 
@@ -182,6 +185,10 @@ def agent_plist(
         # would slow a run's CPU and disk.
         "ProcessType": "Interactive",
         "Umask": UMASK,
+        # launchd starts an agent with 256 open files at most, which one
+        # run of the kill tests uses up. The hard limit launchd gives is
+        # none, so only the soft one is raised.
+        "SoftResourceLimits": {"NumberOfFiles": OPEN_FILES},
         "StandardInPath": "/dev/null",
         "StandardOutPath": log,
         "StandardErrorPath": log,

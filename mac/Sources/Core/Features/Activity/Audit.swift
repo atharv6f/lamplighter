@@ -69,20 +69,24 @@ public struct AuditRateRow: Sendable, Equatable, Identifiable {
 }
 
 /// The audit page for `audit.sample`'s answer, with the runs the owner
-/// skipped on this visit.
+/// skipped on this visit and those labelled on it. A label moves no mark the
+/// sample follows, so the answer read before it still shows the run as
+/// unlabelled until the page reads it again.
 @MainActor public func auditState(
-    _ answer: AuditSampleReturns, skipped: Set<RunId>, store: Store, now: Date,
-    zone: DrawingZone
+    _ answer: AuditSampleReturns, skipped: Set<RunId>, labelled: Set<RunId>, store: Store,
+    now: Date, zone: DrawingZone
 ) -> AuditState {
-    let runs = answer.runs
-    let index = runs.firstIndex { $0.label == nil && !skipped.contains($0.run.id) }
+    let runs = answer.runs.map { sampled in
+        (sampled: sampled, isLabelled: sampled.label != nil || labelled.contains(sampled.run.id))
+    }
+    let index = runs.firstIndex { !$0.isLabelled && !skipped.contains($0.sampled.run.id) }
     let shown: AuditShown
     if let index {
-        shown = .run(auditFacts(runs[index], store: store, now: now, zone: zone))
+        shown = .run(auditFacts(runs[index].sampled, store: store, now: now, zone: zone))
     } else if runs.isEmpty {
         shown = .empty
     } else {
-        let left = runs.filter { $0.label == nil }.count
+        let left = runs.filter { !$0.isLabelled }.count
         shown = left > 0 ? .skippedLeft(left) : .allLabelled
     }
     var lead = ActivityWords.auditLead

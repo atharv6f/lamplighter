@@ -40,6 +40,24 @@ import Words
     #expect(rows[2].line[3] == .words(" Not on GitHub, so it cannot be reviewed."))
 }
 
+@Test func thePushTokensRowSaysWhatTheServiceKnowsOfIt() {
+    func listed(_ secrets: [Secret]) -> ReadState<SecretListReturns> {
+        .loaded(SecretListReturns(secrets: secrets, rev: Rev(rawValue: "s-1"), atPos: 2))
+    }
+    #expect(
+        pushTokenLine(listed([Secret(name: "github_git", set: true)]))
+            == ConnectionsWords.pushTokenKept)
+    // Another secret being set says nothing of the push token.
+    #expect(
+        pushTokenLine(
+            listed([Secret(name: "anthropic", set: true), Secret(name: "github_git", set: false)]))
+            == ConnectionsWords.pushTokenNotKept)
+    #expect(pushTokenLine(listed([])) == ConnectionsWords.pushTokenNotKept)
+    #expect(pushTokenLine(nil) == ConnectionsWords.pushTokenNotKnown)
+    #expect(pushTokenLine(.loading) == "Loading")
+    #expect(pushTokenLine(.failed(.noAnswer)) == ReadWords.couldNotRead)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aPickedFolderIsReadAndFillsWhatWasNotTyped()
     async
 {

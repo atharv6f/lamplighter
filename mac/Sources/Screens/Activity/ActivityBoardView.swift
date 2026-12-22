@@ -357,8 +357,8 @@ struct ActivityNameView: View {
     }
 }
 
-/// A line the app says, with any value it does not know in mono, or a line
-/// the service wrote.
+/// A line the app says, with any value it does not know in mono, a line the
+/// service wrote, or a question as its card asks it.
 struct ActivityLineView: View {
     let line: ActivityLine
     let role: TextRole
@@ -367,6 +367,8 @@ struct ActivityLineView: View {
         switch line {
         case .marked(let text):
             MarkedTextView(inRow: text, role: role, outsideLabel: ShellWords.fromOutside)
+        case .question(let heading):
+            QuestionHeadingView(heading: heading, role: role, inRow: true)
         case .said(let pieces):
             if pieces.count == 1, case .words(let words) = pieces[0] {
                 Phrase(words, role)

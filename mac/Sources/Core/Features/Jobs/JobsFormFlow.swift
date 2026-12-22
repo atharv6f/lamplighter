@@ -175,6 +175,15 @@ public enum JobsReviewCard {
         values.job = draft.replaces == nil ? nil : draft.job.id
     }
 
+    /// Fills the form in from a job a chat proposed, as a new job of its
+    /// own: the owner changes the details and drafts its check here, while
+    /// the chat's question stays for its own yes or no.
+    public func fill(fromProposal draft: JobDraft) {
+        guard let filled = JobsFormValues(draft.job) else { return }
+        values = filled
+        values.job = nil
+    }
+
     /// Fills the form in from the job to change, the first time it is read.
     public func startEditing(_ job: Job) {
         guard editing == nil else { return }
