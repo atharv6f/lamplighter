@@ -120,7 +120,8 @@ struct AccountSwitch: View {
     let flip: @MainActor (Bool) -> Void
 
     var body: some View {
-        Toggle(isOn: Binding(get: { isOn }, set: flip)) {
+        // `set: flip` stops the Mac's compiler with an error of its own.
+        Toggle(isOn: Binding(get: { isOn }, set: { flip($0) })) {
             Text(MemoryLineText.drawn([plainNamePiece(name)]))
         }
         .toggleStyle(.canvasSwitch)
