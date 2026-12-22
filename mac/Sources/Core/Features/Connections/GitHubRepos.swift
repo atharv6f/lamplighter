@@ -91,6 +91,4 @@ public enum GitHubReposWords {
     public static let most: AppWords = "A chat can use up to \(mostRepos) repositories"
     /// The account to connect.
     public static let gitHub: AppWords = "GitHub"
-    /// Under the composer of a private chat with a repository picked.
-    public static let privateCannotPush: AppWords = "Private chats can't push to GitHub"
 }

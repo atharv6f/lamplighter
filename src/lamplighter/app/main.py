@@ -2632,9 +2632,9 @@ def coding_build(
 
     The git the settings name is asked for its version by the service, once,
     at its start: a git without the fix refuses every coding session. The
-    shown tools in a copy have your connectors, as a config's shown tools
-    do, and the private ones do not. Every fetch, push and list of your
-    repositories signs in with your GitHub connection.
+    tools in a copy have your connectors, as a config's tools do. Every
+    fetch, push and list of your repositories signs in with your GitHub
+    connection.
     """
     code = config.code
     if code is None:

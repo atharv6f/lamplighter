@@ -105,9 +105,6 @@ struct HomeView: View {
             }
             // The list a chip opens hangs over what is under the composer.
             .zIndex(1)
-            if start.isPrivate, !start.repos.isEmpty {
-                Phrase(GitHubReposWords.privateCannotPush, .note)
-            }
             // The starts of a chat of another kind, side by side under
             // the composer. With none plugged in there is no row: an
             // empty one would still take the page's space between parts.
