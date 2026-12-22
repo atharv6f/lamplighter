@@ -66,20 +66,38 @@ struct MemoryCorrectionForm: View {
     }
 }
 
-/// The field the owner types a fact in.
+/// The field the owner types a fact in. It takes the keyboard when it
+/// opens: the press that opened it was to type a fact.
 private struct MemoryFactField: View {
     let words: AppWords
     @Binding var text: String
+    @FocusState private var typing: Bool
 
     var body: some View {
         TextField(text: $text, prompt: Text(verbatim: "")) {
             Text(verbatim: words.text)
         }
+        .focused($typing)
+        // Open with the window, the field is its first focus.
+        .defaultFocus($typing, true)
+        .task { await askForTheKeyboard() }
         // A plain field on the Mac does not take its name from the label
         // view; VoiceOver and the UI test find it by this one.
         .accessibilityLabel(Text(verbatim: words.text))
         .fieldLook()
         .emptyWords(MemoryWords.factPrompt, isEmpty: text.isEmpty)
+    }
+
+    /// Opened by a press, the field asks for the keyboard for a short while,
+    /// until it has it. Asked for once as it appeared, the keyboard stayed
+    /// where it was on the Mac the UI test runs on: the window gives it only
+    /// to a field it already holds, and the field may not be there yet.
+    private func askForTheKeyboard() async {
+        for _ in 0..<20 where !typing {
+            typing = true
+            // Cancelled, the field has left the window.
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+        }
     }
 }
 
@@ -113,12 +131,14 @@ private struct MemoryFormButtons: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
             HStack(spacing: Space.blocks) {
+                // With no answer yet, a press would go nowhere: the lines
+                // under the buttons offer to try the same act again.
                 ActButton(
                     saveWords, kind: .ink,
-                    state: (adding.control?.state.isAtAnEnd ?? true) ? .ready : .sending,
+                    state: memoryActIsOnItsWay(adding.control?.state) ? .sending : .ready,
                     action: save
                 )
-                .disabled(!adding.hasFact)
+                .disabled(!adding.hasFact || !(adding.control?.state.isAtAnEnd ?? true))
                 Button {
                     adding.cancel()
                 } label: {
