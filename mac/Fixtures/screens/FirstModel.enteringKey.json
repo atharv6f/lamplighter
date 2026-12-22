@@ -138,6 +138,13 @@
               "credit_page": "https://openrouter.ai/settings/credits",
               "key_set": false,
               "models": []
+            },
+            {
+              "name": "chatgpt",
+              "label": "ChatGPT",
+              "credit_page": "https://chatgpt.com/settings/usage",
+              "key_set": false,
+              "models": []
             }
           ],
           "rev": "made-up-models-rev",
@@ -164,6 +171,10 @@
             },
             {
               "name": "openrouter",
+              "set": false
+            },
+            {
+              "name": "chatgpt",
               "set": false
             },
             {

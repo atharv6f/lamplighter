@@ -31,6 +31,18 @@ enum ModelsMadeUp {
             models: models)
     }
 
+    static let usagePage = "https://chatgpt.example/usage"
+
+    /// The owner's ChatGPT plan, with one model, which is `model` in the
+    /// settings. Its models have no prices.
+    static func plan(isSignedIn: Bool = true, model: String? = nil) -> ModelProvider {
+        ModelProvider(
+            name: "chatgpt", label: "ChatGPT plan", keyPage: usagePage, creditPage: usagePage,
+            keySet: isSignedIn,
+            models: isSignedIn
+                ? [ProviderModel(name: "plan-1", label: "Made-Up Plan 1", model: model)] : [])
+    }
+
     /// Models named "made-up-1" and on, the newest first.
     static func priced(_ count: Int) -> [ProviderModel] {
         (1...count).map {

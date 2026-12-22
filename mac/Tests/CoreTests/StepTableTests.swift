@@ -9,12 +9,12 @@ private let checkout = "/Users/made-up/Lamplighter"
 private let context = ArgumentContext(userNumber: 501)
 private let secretNames = ["anthropic_key", "telegram_token", "made_up_secret", "phone_code"]
 
-/// The contract's twenty-one steps, written out from its list of Mac steps,
+/// The contract's twenty-three steps, written out from its list of Mac steps,
 /// which the public schema does not carry.
 private let contractSteps = [
     "service_state", "service_install", "service_uninstall", "service_start", "service_stop",
     "service_restart", "service_update", "setup_settings", "secret_put", "secret_put_at",
-    "secret_remove",
+    "secret_remove", "chatgpt_sign_in", "chatgpt_sign_out",
     "connector_sign_in", "site_sign_in", "model_start", "model_download", "reader_start",
     "trial_start", "trial_stop", "app_update", "key_make", "key_anchor",
 ]
@@ -22,7 +22,7 @@ private let contractSteps = [
 @Test func theStepsAreTheContractsButTheThreeThatAreNoCommand() {
     let commands = Step.allCases.map(\.rawValue)
     #expect(Set(commands).union(["app_update", "key_make", "key_anchor"]) == Set(contractSteps))
-    #expect(commands.count == 18)
+    #expect(commands.count == 20)
 }
 
 @Test func eachStepBuildsTheArgumentListWrittenOutByHand() {
@@ -51,6 +51,8 @@ private let contractSteps = [
             .secretRemove, [.name("made_up_secret", from: secretNames)],
             ["secrets", "remove", "made_up_secret"]
         ),
+        (.chatGptSignIn, [], ["chatgpt", "sign-in"]),
+        (.chatGptSignOut, [], ["chatgpt", "sign-out"]),
         (
             .connectorSignIn, [.name("made-up-mail", from: ["made-up-mail"])],
             ["connectors", "sign-in", "made-up-mail", "--json"]
@@ -115,7 +117,7 @@ private let contractSteps = [
         .modelStart, .trialStart, .trialStop,
     ]
     let short10: Set<Step> = [.setupSettings, .secretPut, .secretPutAt, .secretRemove]
-    let long600: Set<Step> = [.serviceUpdate, .connectorSignIn, .siteSignIn]
+    let long600: Set<Step> = [.serviceUpdate, .connectorSignIn, .siteSignIn, .chatGptSignIn]
     for step in Step.allCases {
         let expected: StepForm =
             short5.contains(step)
@@ -124,9 +126,11 @@ private let contractSteps = [
                 ? .short(seconds: 30)
                 : short10.contains(step)
                     ? .short(seconds: 10)
-                    : long600.contains(step)
-                        ? .long(seconds: 600)
-                        : step == .modelDownload ? .long(seconds: 21_600) : .long(seconds: nil)
+                    : step == .chatGptSignOut
+                        ? .short(seconds: 60)
+                        : long600.contains(step)
+                            ? .long(seconds: 600)
+                            : step == .modelDownload ? .long(seconds: 21_600) : .long(seconds: nil)
         #expect(step.form == expected, "\(step)")
     }
     #expect(Step.readerStart.form == .long(seconds: nil))

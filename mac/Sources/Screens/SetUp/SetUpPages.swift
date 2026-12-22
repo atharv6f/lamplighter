@@ -66,7 +66,8 @@ private struct SetUpModelPages: View {
         self.context = context
         let presses = SetUpModels(
             acts: context.acts, steps: context.steps, source: context.stepSource,
-            loader: context.source.loader, navigation: context.navigation)
+            loader: context.source.loader, navigation: context.navigation,
+            switches: context.switches, planStage: context.planStage)
         // A picture's fixture says whether the key's form is open.
         if context.local["setUp.key_open"] == .bool(true) {
             presses.openKey(SettingsSecret.modelKeys)
@@ -102,7 +103,10 @@ private struct SetUpModelPages: View {
         .onChange(of: presses.uses.isGiven) { _, given in
             if given, page != .ready { presses.given() }
         }
-        .onDisappear { presses.uses.leave() }
+        .onDisappear {
+            presses.uses.leave()
+            Task { await presses.plan.cancel() }
+        }
     }
 }
 
@@ -116,10 +120,26 @@ private struct FirstModel: View {
         let state = setUpModelState(models, state: context.state)
         SetUpFrame(state.title) {
             VStack(alignment: .leading, spacing: Space.blocks) {
+                if presses.plan.stage == .welcome {
+                    PlanWelcome(usagePage: context.source.loader.planUsagePage) {
+                        presses.plan.gotIt()
+                        Task { await presses.planAdded() }
+                    }
+                } else if state.offersPlan {
+                    PlanSignInRow(
+                        presses: presses.plan,
+                        signIn: { await presses.signInToPlan() },
+                        tellNow: {
+                            await presses.plan.tellNow()
+                            await presses.planAdded()
+                        }
+                    )
+                    .disabled(!state.isReady)
+                }
                 if let account = presses.account {
                     keyForm(account)
                 } else if state.offersKey {
-                    SetUpRow(.key, SetUpWords.enterKey) { presses.openKey(state.companies) }
+                    SetUpRow(.key, AccountAddWords.enterKey) { presses.openKey(state.companies) }
                         .disabled(!state.isReady)
                 }
                 if state.offersThisMac {
@@ -136,7 +156,7 @@ private struct FirstModel: View {
 
     private func keyForm(_ account: AccountAddPresses) -> some View {
         VStack(alignment: .leading, spacing: Space.inCard) {
-            Phrase(SetUpWords.enterKey, .setUpRow)
+            Phrase(AccountAddWords.enterKey, .setUpRow)
             AccountForm(presses: account, context: context) { name in
                 Task { await presses.accountAdded(name) }
             }
@@ -248,7 +268,7 @@ private struct FirstReady: View {
                 SetModelsUses(listed: listed, presses: presses.uses, context: context)
                     // Its list opens over the rows below.
                     .zIndex(1)
-                if !listed.canAdd.isEmpty {
+                if !listed.canAdd.isEmpty || listed.offersPlan {
                     SettingsCard { AddRow(SetUpWords.addAnother) { presses.addAnother() } }
                 }
             }

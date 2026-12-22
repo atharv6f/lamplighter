@@ -18,8 +18,6 @@ public enum SetUpWords {
 
     /// The page that asks for a first model.
     public static let model: AppWords = "Choose a model"
-    /// The row that takes a key.
-    public static let enterKey: AppWords = "Enter an API key"
     /// The row that lists the models on this Mac.
     public static let useThisMac: AppWords = "Use a model on this Mac"
     /// The way back.

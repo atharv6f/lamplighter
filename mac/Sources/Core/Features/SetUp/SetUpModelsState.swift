@@ -10,6 +10,8 @@ public struct SetUpModelState: Sendable, Equatable {
     public let title: AppWords
     /// The companies whose key is not there yet. Empty until the service runs.
     public let companies: [SettingsSecret]
+    /// Whether "Continue with ChatGPT" is drawn: not once the plan is there.
+    public let offersPlan: Bool
     /// Whether "Enter an API key" is drawn: not where no key can be saved.
     public let offersKey: Bool
     /// Whether "Use a model on this Mac" is drawn: not when one more account
@@ -48,6 +50,7 @@ public func setUpModelState(_ models: SetModelsState, state: WatcherState) -> Se
     return SetUpModelState(
         title: hasMain ? AccountAddWords.title : SetUpWords.model,
         companies: listed?.canAdd ?? [],
+        offersPlan: !isReady || listed?.offersPlan == true,
         offersKey: !isReady || listed?.addAccount == true,
         offersThisMac: !hasMain, isReady: isReady,
         // Once linked, what is missing is only the first answer.

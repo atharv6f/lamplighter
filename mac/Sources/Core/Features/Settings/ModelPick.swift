@@ -154,7 +154,9 @@ private struct Offers {
 private func accountGroups(_ sources: ModelSources) -> [Offers] {
     sources.providers.map { provider in
         Offers(
-            title: provider.title, text: provider.label, account: provider.name,
+            title: provider.isPlan ? .words(ModelPickWords.plan) : provider.title,
+            text: "\(provider.label) \(provider.isPlan ? ChatGptPlan.company.text : "")",
+            account: provider.name,
             models: provider.models.map { model in
                 Offer(
                     label: model.label, inSettings: model.model, input: model.inputPrice,
@@ -215,6 +217,8 @@ func namedOnly(_ sources: ModelSources) -> [Model] {
 public enum ModelPickWords {
     /// Over the models on this Mac.
     public static let onThisMac: AppWords = "On this Mac"
+    /// Over the models of the owner's ChatGPT plan, which have no prices.
+    public static let plan: AppWords = "OpenAI (ChatGPT plan)"
     /// The backup's first choice.
     public static let none: AppWords = "None"
     /// Over the prices.

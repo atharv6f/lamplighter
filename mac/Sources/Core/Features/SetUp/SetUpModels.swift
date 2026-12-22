@@ -12,6 +12,8 @@ import Observation
 @MainActor @Observable public final class SetUpModels {
     /// The presses that give a use its model, as on the models page.
     public let uses: SetModelsPresses
+    /// The sign-in to the owner's ChatGPT plan.
+    public let plan: PlanSignInPresses
     /// The form that takes a key, while it is open.
     public private(set) var account: AccountAddPresses?
     /// The search that finds a model to download.
@@ -31,8 +33,10 @@ import Observation
     /// runner and this step runner.
     public init(
         acts: ActRunner?, steps: StepRunner?, source: StepSource, loader: ReadLoader,
-        navigation: Navigation
+        navigation: Navigation, switches: AppSwitches, planStage: PlanSignInStage = .ready
     ) {
+        plan = PlanSignInPresses(
+            acts: acts, steps: steps, source: source, switches: switches, stage: planStage)
         uses = SetModelsPresses(acts: acts, steps: steps, source: source)
         search = ModelAddPresses(acts: acts)
         self.acts = acts
@@ -47,8 +51,20 @@ import Observation
         account = AccountAddPresses(choices: choices, acts: acts, steps: steps, source: source)
     }
 
-    /// The key was saved and its company took it. With no main model yet, the
-    /// company's newest becomes it.
+    /// "Continue with ChatGPT", and what follows once the owner is signed in.
+    public func signInToPlan() async {
+        account = nil
+        await plan.signIn()
+        await planAdded()
+    }
+
+    /// The plan's account may be there now: it is used as any other is.
+    public func planAdded() async {
+        if plan.stage == .added { await accountAdded(ChatGptPlan.name) }
+    }
+
+    /// The account is there. With no main model yet, its newest model becomes
+    /// it.
     public func accountAdded(_ name: String) async {
         account = nil
         // What the page holds was read before there was a key.

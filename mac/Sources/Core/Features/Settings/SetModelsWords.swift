@@ -28,6 +28,12 @@ public enum SetModelsWords {
     public static let accounts: AppWords = "Accounts"
     /// How an account is used.
     public static let apiKey: AppWords = "API key"
+    /// How the owner's ChatGPT plan is used.
+    public static let plan: AppWords = "ChatGPT plan"
+    /// In its place, once that sign-in has ended.
+    public static let signedOut: AppWords = "Signed out"
+    /// Opens the sheet that signs in to it again.
+    public static let signIn: AppWords = "Sign in"
     /// In its place, for a key the company refuses.
     public static let rejected: AppWords = "Key rejected"
     /// Opens the sheet that adds an account.
@@ -43,6 +49,12 @@ public enum SetModelsWords {
     }
     /// While the removal runs.
     public static let removing: AppWords = "Removing…"
+    /// The card before the sign-in to a ChatGPT plan is ended.
+    public static let signOutCard: AppWords = "Sign out of ChatGPT?"
+    /// Its yes.
+    public static let signOut: AppWords = "Sign out"
+    /// While that runs.
+    public static let signingOut: AppWords = "Signing out…"
     /// Before the name of the newest model of an account just added.
     public static let useBefore: AppWords = "Use"
     /// After it.

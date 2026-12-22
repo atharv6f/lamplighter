@@ -15,6 +15,15 @@ public enum AccountTitle: Sendable, Hashable {
     case record(RecordText)
 }
 
+/// The owner's ChatGPT plan among the accounts. It has a sign-in in the
+/// browser where the others have a key.
+public enum ChatGptPlan {
+    /// What the service and the Keychain call it.
+    public static let name = "chatgpt"
+    /// Whose models it gives, which the accounts are called by.
+    static let company: AppWords = "OpenAI"
+}
+
 /// A line that names an account, for a view to draw as one text.
 public struct AccountLine: Sendable, Equatable {
     /// What is before the name.
@@ -48,14 +57,18 @@ extension OtherProvider {
 }
 
 extension ModelProvider {
+    /// Whether it is the owner's ChatGPT plan.
+    var isPlan: Bool { name == ChatGptPlan.name }
+
     /// What it is called on a page.
     var title: AccountTitle {
-        SettingsSecret(rawValue: name)?.company.map(AccountTitle.words)
+        if isPlan { return .words(ChatGptPlan.company) }
+        return SettingsSecret(rawValue: name)?.company.map(AccountTitle.words)
             ?? .record(RecordText(label))
     }
 
     /// Whether the owner added it, beside the companies the app knows.
-    var isAdded: Bool { SettingsSecret(rawValue: name) == nil }
+    var isAdded: Bool { !isPlan && SettingsSecret(rawValue: name) == nil }
 }
 
 /// The providers whose name or host holds each word typed, those whose name

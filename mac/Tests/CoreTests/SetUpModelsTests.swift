@@ -15,13 +15,13 @@ private let account = Secret(name: "openai", set: true, works: true)
 @MainActor private func models(
     _ models: ModelListReturns, secrets: [Secret] = [],
     apps: ReadState<ModelOnAppsReturns> = .loading, watcher: WatcherState = .serving,
-    source: StepSource = .main
+    providers: [ModelProvider] = [], source: StepSource = .main
 ) -> SetModelsState {
     setModelsState(
         SetModelsInputs(
             state: watcher, facts: ModelsMadeUp.facts, models: .loaded(models),
             providers: .loaded(
-                ModelProvidersReturns(providers: [], rev: ModelsMadeUp.rev, atPos: 2)),
+                ModelProvidersReturns(providers: providers, rev: ModelsMadeUp.rev, atPos: 2)),
             secrets: .loaded(SecretListReturns(secrets: secrets, rev: ModelsMadeUp.rev, atPos: 2)),
             apps: apps, downloads: noDownloads),
         presses: SetModelsPresses(acts: nil, steps: nil, source: source))
@@ -50,8 +50,23 @@ private func appModel(_ name: String, unfit: UnfitReason? = nil) -> AppModel {
         state
             == SetUpModelState(
                 title: SetUpWords.model, companies: SettingsSecret.modelKeys,
-                offersKey: true, offersThisMac: true, isReady: true, waiting: nil,
+                offersPlan: false, offersKey: true, offersThisMac: true, isReady: true,
+                waiting: nil,
                 wayOut: .notNow))
+}
+
+@MainActor @Test func aChatGptPlanIsOfferedUntilItIsThere() {
+    func page(isSignedIn: Bool) -> SetUpModelState {
+        setUpModelState(
+            models(
+                ModelsMadeUp.models([absent], main: "local"),
+                secrets: [Secret(name: "chatgpt", set: isSignedIn)],
+                providers: [ModelsMadeUp.plan(isSignedIn: isSignedIn)]), state: .serving)
+    }
+    #expect(page(isSignedIn: false).offersPlan)
+    #expect(!page(isSignedIn: true).offersPlan)
+    // Its row waits with the others while the service starts.
+    #expect(setUpModelState(.loading, state: .starting).offersPlan)
 }
 
 @MainActor @Test func whileTheServiceStartsTheRowsWaitAndSayWhy() {
@@ -139,9 +154,13 @@ private func appModel(_ name: String, unfit: UnfitReason? = nil) -> AppModel {
 @MainActor private final class ModelsRig {
     let acts = ActRig(capabilities: ["link", "models", "secrets"])
     let navigation = Navigation(top: .setUp(.model))
+    let switches = AppSwitches(settings: SettingsTable())
+    let steps: SettingsStepRig?
     lazy var presses = SetUpModels(
-        acts: acts.runner, steps: nil, source: .main, loader: acts.link.loader,
-        navigation: navigation)
+        acts: acts.runner, steps: steps?.runner, source: .main, loader: acts.link.loader,
+        navigation: navigation, switches: switches)
+
+    init(steps: SettingsStepRig? = nil) { self.steps = steps }
 
     /// Holds a read as an open page does.
     func shows<Params: Codable & Sendable, Returns: Codable & Sendable>(
@@ -190,6 +209,39 @@ private func offering(_ models: [ProviderModel]) -> ModelProvidersReturns {
     await farEnd.write(resultLine(callNumber(line), ModelAssignFromProviderReturns(atPos: 4)))
     await added
     #expect(rig.presses.account == nil)
+    #expect(rig.navigation.current == .setUp(.ready))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func thePlansNewestModelIsUsedOnceItIsAdded() async {
+    let rig = ModelsRig(steps: SettingsStepRig(output(#"{"ok": true}"# + "\n")))
+    let farEnd = await rig.acts.link.connect()
+    rig.presses.openKey([.openai])
+    async let signedIn: Void = rig.presses.signInToPlan()
+    let told = SecretTookReturns(
+        secret: Secret(name: "chatgpt", set: true, works: true), atPos: 3)
+    #expect(await rig.answers(told, on: farEnd) == .string("secret.took"))
+    await signedIn
+    // The key's form is closed, and the note about the plan is read first.
+    #expect(rig.presses.account == nil)
+    #expect(rig.presses.plan.stage == .welcome)
+    #expect(rig.navigation.current == .setUp(.model))
+    await rig.shows(Calls.modelList, ModelListParams(), before, on: farEnd)
+    await rig.shows(
+        Calls.modelProviders, ModelProvidersParams(),
+        ModelProvidersReturns(
+            providers: [ModelsMadeUp.plan()], rev: ModelsMadeUp.rev, atPos: 3), on: farEnd)
+    rig.presses.plan.gotIt()
+    async let added: Void = rig.presses.planAdded()
+    await rig.answers(before, on: farEnd)
+    await rig.answers(
+        ModelProvidersReturns(
+            providers: [ModelsMadeUp.plan()], rev: ModelsMadeUp.rev, atPos: 3), on: farEnd)
+    let line = await sentCall(farEnd)
+    guard case .object(let params) = line["params"] else { return }
+    #expect(params["provider"] == .string("chatgpt"))
+    #expect(params["name"] == .string("plan-1"))
+    await farEnd.write(resultLine(callNumber(line), ModelAssignFromProviderReturns(atPos: 4)))
+    await added
     #expect(rig.navigation.current == .setUp(.ready))
 }
 

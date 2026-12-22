@@ -70,11 +70,22 @@ private let paidMain = ModelsMadeUp.sources(
     #expect(
         noAnswerOffers(failed(.outOfCredit), paidMain)
             == NoAnswerOffers(
-                creditPage: "https://anthropic.example/credit", paid: nil, changeModel: true,
+                creditPage: "https://anthropic.example/credit",
+                creditWords: NoAnswerWords.addCredit, paid: nil, changeModel: true,
                 tryAgain: true))
     // A model of no account has no such page.
     #expect(noAnswerOffers(failed(.outOfCredit, model: nil), paidMain).creditPage == nil)
     #expect(noAnswerOffers(failed(.keyRefused), paidMain).creditPage == nil)
+}
+
+@Test func aPlanAtItsLimitOpensThePageAboutItsUsage() {
+    // A plan takes no payment there: the page says when the limit ends.
+    let onPlan = ModelsMadeUp.sources(
+        ModelsMadeUp.models([ModelsMadeUp.paid], main: "paid"),
+        providers: [ModelsMadeUp.plan(model: "paid")])
+    let offers = noAnswerOffers(failed(.outOfCredit), onPlan)
+    #expect(offers.creditPage == ModelsMadeUp.usagePage)
+    #expect(offers.creditWords == PlanWords.usage)
 }
 
 @Test func withNoModelThereIsNothingToTryAgain() {
@@ -92,6 +103,13 @@ private let paidMain = ModelsMadeUp.sources(
     #expect(
         said(NoAnswerWords.isSent(to: offers.paid?.account))
             == ", the whole chat is sent to Anthropic.")
+    // A plan's account is named by its company, as the others are.
+    let onPlan = ModelsMadeUp.sources(
+        ModelsMadeUp.models(
+            [ModelsMadeUp.paid, ModelsMadeUp.local], main: "paid", forPrivate: "local"),
+        providers: [ModelsMadeUp.plan(model: "paid")])
+    let ended = failed(.modelFailed, model: "local", isPrivateChat: true)
+    #expect(noAnswerOffers(ended, onPlan).paid?.account == .words("OpenAI"))
     // With no paid model there is none to offer.
     let onlyHere = ModelsMadeUp.sources(
         ModelsMadeUp.models([ModelsMadeUp.local], main: "local", forPrivate: "local"))

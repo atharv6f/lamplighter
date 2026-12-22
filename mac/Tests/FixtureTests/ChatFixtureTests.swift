@@ -300,9 +300,24 @@ private struct FixtureNotAChat: Error {}
     let credit = try #require(try offers("ChatFailed.outOfCredit"))
     #expect(credit.creditPage == "https://platform.claude.com/settings/billing")
     #expect(credit.paid == nil)
+    let limit = try #require(try offers("ChatFailed.planLimit"))
+    #expect(limit.creditPage == "https://chatgpt.com/settings/usage")
+    #expect(limit.creditWords == PlanWords.usage)
     let stuck = try #require(try offers("ChatPrivate.noAnswer"))
     #expect(stuck.paid?.model == RecordText("Claude Opus 5.6"))
     #expect(stuck.paid?.account == .words("Anthropic"))
+}
+
+@MainActor @Test func aChatThatUsesAChatGptPlanHasThePageAboutItsUsage() throws {
+    let (source, session) = try chatSource("Chat.usingPlan")
+    #expect(source.planUsagePage(of: session) == "https://chatgpt.com/settings/usage")
+    // Once Private is on, a model on this Mac answers.
+    source.store.applyRead(
+        SessionGetReturns(
+            session: MadeUp.session(session.rawValue, with: ["private": .bool(true)]), atPos: 900))
+    #expect(source.planUsagePage(of: session) == nil)
+    let (byKey, other) = try chatSource("Chat")
+    #expect(byKey.planUsagePage(of: other) == nil)
 }
 
 @MainActor @Test func aChatNamesTheModelItWaitsForAndTheOneThatSteppedIn() throws {

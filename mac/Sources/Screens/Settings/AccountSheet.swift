@@ -1,5 +1,6 @@
-// The sheet that adds an account: whose key it is, and the key. The key goes
-// from the field's own box to the Keychain, and the app never shows it again.
+// The sheet that adds an account: the sign-in to a ChatGPT plan, or whose key
+// it is, and the key. The key goes from the field's own box to the Keychain,
+// and the app never shows it again.
 
 import Core
 import Design
@@ -10,15 +11,67 @@ import Words
 /// "Add an account".
 struct AccountSheet: View {
     let presses: AccountAddPresses
+    /// The sign-in to the owner's ChatGPT plan. None when it is there.
+    let plan: PlanSignInPresses?
     let context: ScreenContext
     /// The account is there, by its name.
     let added: (String) -> Void
     let close: () -> Void
+    /// Whether the key's form is open. With no plan to sign in to there is
+    /// nothing else to pick, so it is.
+    @State private var isKeyOpen: Bool
+
+    init(
+        presses: AccountAddPresses, plan: PlanSignInPresses?, isKeyOpen: Bool = false,
+        context: ScreenContext, added: @escaping (String) -> Void, close: @escaping () -> Void
+    ) {
+        self.presses = presses
+        self.plan = plan
+        self.context = context
+        self.added = added
+        self.close = close
+        _isKeyOpen = State(initialValue: isKeyOpen || plan == nil)
+    }
 
     var body: some View {
-        PageSheet(AccountAddWords.title, cancel: AccountAddWords.cancel, action: close) {
-            AccountForm(presses: presses, context: context, added: added)
+        PageSheet(AccountAddWords.title, cancel: AccountAddWords.cancel, action: leave) {
+            if let plan, plan.stage == .welcome {
+                PlanWelcome(usagePage: context.source.loader.planUsagePage, gotIt: leave)
+            } else {
+                VStack(alignment: .leading, spacing: Space.inCard) {
+                    if let plan {
+                        PlanSignInRow(
+                            presses: plan,
+                            signIn: {
+                                await plan.signIn()
+                                closeOnceAdded()
+                            },
+                            tellNow: {
+                                await plan.tellNow()
+                                closeOnceAdded()
+                            })
+                    }
+                    if isKeyOpen {
+                        AccountForm(presses: presses, context: context, added: added)
+                    } else {
+                        SetUpRow(.key, AccountAddWords.enterKey) { isKeyOpen = true }
+                    }
+                }
+            }
         }
+        // However the sheet goes away, the browser is waited for no longer.
+        .onDisappear { Task { await plan?.cancel() } }
+    }
+
+    /// The owner closed the sheet: with nothing added, or with the plan,
+    /// which is there once its welcome is.
+    private func leave() {
+        plan?.gotIt()
+        if plan?.stage == .added { closeOnceAdded() } else { close() }
+    }
+
+    private func closeOnceAdded() {
+        if plan?.stage == .added { added(ChatGptPlan.name) }
     }
 }
 

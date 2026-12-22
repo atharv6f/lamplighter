@@ -109,6 +109,39 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
     #expect(page.canAdd.isEmpty && page.addAccount)
 }
 
+@MainActor @Test func aChatGptPlanIsAnAccountOnceSignedInAndOfferedUntilThen() throws {
+    let models = ModelsMadeUp.models([ModelsMadeUp.local], main: "local")
+    let kept = Secret(name: "chatgpt", set: true, works: true)
+    let before = try listed(
+        state(
+            models, secrets: [Secret(name: "chatgpt", set: false)],
+            providers: [ModelsMadeUp.plan(isSignedIn: false)]))
+    #expect(before.accounts.isEmpty && before.offersPlan)
+    let signedIn = try listed(
+        state(models, secrets: [kept, account], providers: [ModelsMadeUp.plan()]))
+    #expect(!signedIn.offersPlan)
+    #expect(signedIn.accounts.map(\.name) == ["anthropic", "chatgpt"])
+    #expect(signedIn.accounts.map(\.isPlan) == [false, true])
+    #expect(signedIn.accounts[1].title == .words("OpenAI"))
+    #expect(!signedIn.accounts[1].isRejected)
+    // The sign-in is still in the Keychain, and OpenAI has ended it.
+    let ended = try listed(
+        state(models, secrets: [kept], providers: [ModelsMadeUp.plan(isSignedIn: false)]))
+    #expect(ended.accounts.map(\.isRejected) == [true])
+    #expect(ended.offersPlan)
+}
+
+@MainActor @Test func aServiceThatKnowsNoPlanOffersNone() throws {
+    let models = ModelsMadeUp.models([ModelsMadeUp.local], main: "local")
+    let page = try listed(state(models, secrets: [Secret(name: "chatgpt", set: true)]))
+    #expect(!page.offersPlan && page.accounts.isEmpty)
+    let trial = try listed(
+        state(
+            models, providers: [ModelsMadeUp.plan(isSignedIn: false)],
+            presses: SetModelsPresses(acts: nil, steps: nil, source: .trial)))
+    #expect(!trial.offersPlan)
+}
+
 @MainActor @Test func theTrialCopyAddsNoAccount() throws {
     let trial = SetModelsPresses(acts: nil, steps: nil, source: .trial)
     let page = try listed(

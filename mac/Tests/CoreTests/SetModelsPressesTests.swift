@@ -177,6 +177,17 @@ import Testing
     #expect(rig.presses.added == "openai")
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aPlansAccountIsSignedOutOf() async {
+    let rig = PressRig()
+    rig.presses.askRemove("chatgpt")
+    let sent = await rig.sent(
+        answering: SecretTookReturns(secret: Secret(name: "chatgpt", set: false), atPos: 5)
+    ) { await $0.removeAccount("chatgpt") }
+    #expect(await rig.steps.argumentLists == [["chatgpt", "sign-out"]])
+    #expect(sent.method == .string("secret.took"))
+    #expect(sent.params["name"] == .string("chatgpt"))
+}
+
 @MainActor @Test func anAccountsCardClosesWithTheAccountKept() {
     let rig = PressRig()
     rig.presses.askRemove("openai")

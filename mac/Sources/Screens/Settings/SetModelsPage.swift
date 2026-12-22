@@ -14,6 +14,8 @@ struct SetModelsPage: View {
     let context: ScreenContext
     @State private var presses: SetModelsPresses
     @State private var account: AccountAddPresses?
+    /// The sign-in to a ChatGPT plan, while the sheet offers it.
+    @State private var plan: PlanSignInPresses?
     @State private var model: ModelAddPresses?
 
     /// The route's view line.
@@ -26,10 +28,14 @@ struct SetModelsPage: View {
         self.context = context
         let presses = SetModelsPresses(
             acts: context.acts, steps: context.steps, source: context.stepSource)
+        let plan = PlanSignInPresses(
+            acts: context.acts, steps: context.steps, source: context.stepSource,
+            switches: context.switches, stage: context.planStage)
         switch context.local[Self.open] {
         case .string("main"): presses.flipList(of: .main)
         case .string("backup"): presses.flipList(of: .backup)
         case .string("account"):
+            _plan = State(initialValue: plan)
             _account = State(initialValue: Self.accountPresses(SettingsSecret.modelKeys, context))
         case .string("search"):
             let account = Self.accountPresses(SettingsSecret.modelKeys, context)
@@ -68,7 +74,14 @@ struct SetModelsPage: View {
                 .zIndex(1)
                 SetModelsAccounts(
                     listed: listed, presses: presses, context: context,
-                    add: { account = Self.accountPresses(listed.canAdd, context) })
+                    add: {
+                        plan =
+                            listed.offersPlan
+                            ? PlanSignInPresses(
+                                acts: context.acts, steps: context.steps,
+                                source: context.stepSource, switches: context.switches) : nil
+                        account = Self.accountPresses(listed.canAdd, context)
+                    })
                 SetModelsOnThisMac(
                     listed: listed, presses: presses, context: context,
                     add: { model = ModelAddPresses(acts: context.acts) },
@@ -86,7 +99,7 @@ struct SetModelsPage: View {
         }
         .windowSheet(account) { adding in
             AccountSheet(
-                presses: adding, context: context,
+                presses: adding, plan: plan, context: context,
                 added: { name in
                     account = nil
                     presses.accountAdded(name)
@@ -264,13 +277,16 @@ private struct SetModelsAccounts: View {
 
     private func row(_ account: SetModelsAccount) -> some View {
         HStack(spacing: Space.blocks) {
-            IconView(.key, size: .size16).foregroundStyle(Palette.ink3)
+            IconView(account.isPlan ? .talk : .key, size: .size16).foregroundStyle(Palette.ink3)
             AccountTitleView(account.title, role: .itemTitle)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if account.isRejected {
-                Outcome(.fail, SetModelsWords.rejected)
+            if !account.isRejected {
+                Phrase(account.isPlan ? SetModelsWords.plan : SetModelsWords.apiKey, .said)
+            } else if account.isPlan {
+                Outcome(.fail, SetModelsWords.signedOut)
+                if listed.offersPlan { TextLink(SetModelsWords.signIn, action: add) }
             } else {
-                Phrase(SetModelsWords.apiKey, .said)
+                Outcome(.fail, SetModelsWords.rejected)
             }
             if case .drawn(let stage) = account.remove {
                 TextLink(SetModelsWords.remove) { presses.askRemove(account.name) }
@@ -283,9 +299,14 @@ private struct SetModelsAccounts: View {
     private func card(_ account: SetModelsAccount, _ stage: SettingsStepStage) -> some View {
         SettingsStepAfter(
             stage: stage,
-            words: SettingsStepWords(
-                card: SetModelsWords.removeCard(account.title), confirm: SetModelsWords.remove,
-                running: SetModelsWords.removing, done: SetSecretsWords.removed),
+            words: account.isPlan
+                ? SettingsStepWords(
+                    card: SetModelsWords.signOutCard, confirm: SetModelsWords.signOut,
+                    running: SetModelsWords.signingOut, done: SetSecretsWords.removed)
+                : SettingsStepWords(
+                    card: SetModelsWords.removeCard(account.title),
+                    confirm: SetModelsWords.remove, running: SetModelsWords.removing,
+                    done: SetSecretsWords.removed),
             confirm: { await presses.removeAccount(account.name) },
             cancel: { presses.keepAccount(account.name) })
     }

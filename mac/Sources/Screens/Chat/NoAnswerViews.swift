@@ -36,7 +36,7 @@ struct NoAnswerActions: View {
                     }
                 } else {
                     HStack(spacing: Space.related) {
-                        if let page = offers.creditPage { addCredit(page) }
+                        if let page = offers.creditPage { addCredit(page, offers.creditWords) }
                         if offers.changeModel, context.opens(.settings(.models)) {
                             press(NoAnswerWords.changeModel) {
                                 context.navigation.open(.settings(.models))
@@ -59,8 +59,8 @@ struct NoAnswerActions: View {
             .disabled(chat.privacy.again == nil)
     }
 
-    private func addCredit(_ page: String) -> some View {
-        Button(NoAnswerWords.addCredit.text) {
+    private func addCredit(_ page: String, _ words: AppWords) -> some View {
+        Button(words.text) {
             // A picture has no opener: there the press does nothing.
             guard let opener else { return }
             Task { notOpened = await !opener.open(page) }

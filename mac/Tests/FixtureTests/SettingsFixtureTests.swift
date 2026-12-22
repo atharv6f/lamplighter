@@ -51,7 +51,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     #expect(frame.navigation.current == .settings(.models))
     #expect(listed.main.name == RecordText("Claude Opus 5.6"))
     #expect(listed.backup?.name == RecordText("Qwen4 35B"))
-    #expect(listed.accounts.map(\.name) == ["anthropic", "openai"])
+    #expect(listed.accounts.map(\.name) == ["anthropic", "openai", "chatgpt"])
     #expect(listed.canAdd == [.google, .openrouter])
     #expect(
         listed.onThisMac.map(\.name) == [
@@ -66,6 +66,13 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     #expect(listed.main.name == RecordText("Qwen4 35B"))
     #expect(listed.backup == nil)
     #expect(listed.accounts.isEmpty)
+}
+
+@MainActor @Test func theModelsPageHasThePlanSignedInAndTheSheetOffersIt() throws {
+    let (signedIn, _) = try models("SetModels")
+    #expect(signedIn.accounts.last(where: \.isPlan)?.isRejected == false)
+    #expect(!signedIn.offersPlan)
+    #expect(try models("SetModels.addingAccount").0.offersPlan)
 }
 
 @MainActor @Test func theAddAnAccountSheetsPictureHasProvidersToFind() throws {

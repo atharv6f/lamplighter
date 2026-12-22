@@ -30,6 +30,9 @@ public struct SetModelsListed: Sendable, Equatable {
     /// The companies whose account is not there yet. Any other provider can
     /// always be added.
     public let canAdd: [SettingsSecret]
+    /// Whether the owner's ChatGPT plan can be signed in to: it is not there
+    /// yet, or its sign-in has ended.
+    public let offersPlan: Bool
     /// Whether "Add an account" is drawn.
     public let addAccount: Bool
     /// The newest model of the account just added, to make the main one.
@@ -58,7 +61,10 @@ public struct SetModelsAccount: Sendable, Equatable {
     public let name: String
     /// What it is called.
     public let title: AccountTitle
-    /// Whether the company refused the key when it was last checked.
+    /// Whether it is the owner's ChatGPT plan, with a sign-in and no key.
+    public let isPlan: Bool
+    /// Whether the company refused the key when it was last checked, or the
+    /// sign-in has ended.
     public let isRejected: Bool
     /// "Remove", after its card.
     public let remove: SettingsStepControl
@@ -148,7 +154,11 @@ extension SetModelsInputs {
     }
     let known = kept.map { (name: $0.rawValue, title: AccountTitle.words($0.company ?? $0.words)) }
     let added = sources.providers.filter(\.isAdded).map { (name: $0.name, title: $0.title) }
-    let accounts = known + added
+    let plan = sources.providers.first(where: \.isPlan)
+    let isPlanKept = plan != nil && secrets.contains { $0.name == ChatGptPlan.name && $0.set }
+    let signedIn =
+        isPlanKept ? [(name: ChatGptPlan.name, title: AccountTitle.words(ChatGptPlan.company))] : []
+    let accounts = known + signedIn + added
     let mayPut = Step.secretPut.mayRun(from: presses.source, notSetUp: inputs.state.isNotSetUp)
     let choose = inputs.state.maySend(Calls.modelAssign.row, offered: inputs.facts)
     return SetModelsListed(
@@ -158,12 +168,17 @@ extension SetModelsInputs {
         list: presses.picking.map { modelPickList(for: $0, from: sources, typed: presses.typed) },
         accounts: accounts.map { account in
             let row = presses.account(account.name)
+            let isPlan = account.name == ChatGptPlan.name
             return SetModelsAccount(
-                name: account.name, title: account.title,
-                isRejected: secrets.contains { $0.name == account.name && $0.works == false },
+                name: account.name, title: account.title, isPlan: isPlan,
+                // The service lets go of a sign-in that has ended.
+                isRejected: isPlan
+                    ? plan?.keySet == false
+                    : secrets.contains { $0.name == account.name && $0.works == false },
                 remove: row.remove.control(inputs.state), notTold: row.tell?.notToldYet == true)
         },
         canAdd: SettingsSecret.modelKeys.filter { !kept.contains($0) },
+        offersPlan: plan?.keySet == false && mayPut && choose.sends,
         addAccount: mayPut && choose.sends,
         newest: presses.added.flatMap { newestModel(of: $0, sources) },
         onThisMac: localModels(sources),

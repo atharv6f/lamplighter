@@ -20,6 +20,8 @@ public enum Step: String, CaseIterable, Sendable {
     case secretPut = "secret_put"
     case secretPutAt = "secret_put_at"
     case secretRemove = "secret_remove"
+    case chatGptSignIn = "chatgpt_sign_in"
+    case chatGptSignOut = "chatgpt_sign_out"
     case connectorSignIn = "connector_sign_in"
     case siteSignIn = "site_sign_in"
     case modelStart = "model_start"
@@ -157,6 +159,10 @@ extension Step {
                 secret: .optional)
         case .secretRemove:
             StepRow(words("secrets", "remove") + [.argument(.name)], .short(seconds: 10))
+        case .chatGptSignIn: StepRow(words("chatgpt", "sign-in"), .long(seconds: tenMinutes))
+        case .chatGptSignOut:
+            // It may wait for a renewal of the sign-in to end, then for OpenAI.
+            StepRow(words("chatgpt", "sign-out"), .short(seconds: 60))
         case .connectorSignIn:
             StepRow(
                 words("connectors", "sign-in") + [.argument(.name)] + words("--json"),

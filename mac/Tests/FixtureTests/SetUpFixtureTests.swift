@@ -36,11 +36,11 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
 }
 
 @MainActor @Test func theFirstModelPageOffersBothWays() throws {
-    for screen in ["FirstModel", "FirstModel.enteringKey"] {
+    for screen in ["FirstModel", "FirstModel.enteringKey", "FirstModel.signingIn"] {
         let (models, frame) = try drawn(screen)
         #expect(frame.navigation.current == .setUp(.model))
         let page = setUpModelState(models, state: frame.state)
-        #expect(page.isReady && page.offersKey && page.offersThisMac)
+        #expect(page.isReady && page.offersPlan && page.offersKey && page.offersThisMac)
         #expect(page.companies == SettingsSecret.modelKeys)
         #expect(page.wayOut == .notNow)
     }

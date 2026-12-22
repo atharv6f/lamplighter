@@ -177,6 +177,8 @@ public enum AccountAddStage: Sendable, Equatable {
 public enum AccountAddWords {
     /// The sheet's title.
     public static let title: AppWords = "Add an account"
+    /// Opens the key's form.
+    public static let enterKey: AppWords = "Enter an API key"
     /// Closes the sheet with nothing added.
     public static let cancel: AppWords = "Cancel"
     /// The choice of whose key it is, for a reader of the screen.

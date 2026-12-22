@@ -38,7 +38,7 @@ import Observation
     /// The model whose Delete asks for its second press.
     public private(set) var deleting: String?
     @ObservationIgnored private var accounts: [String: ModelAccountPresses] = [:]
-    @ObservationIgnored private let newAccount: () -> ModelAccountPresses
+    @ObservationIgnored private let newAccount: (Step) -> ModelAccountPresses
 
     /// The presses of a page drawn from a source with this act runner and
     /// this step runner.
@@ -50,14 +50,14 @@ import Observation
         download = acts?.control(for: Calls.modelDownload)
         cancelDownload = acts?.control(for: Calls.modelCancelDownload)
         deleteFile = acts?.control(for: Calls.modelDeleteFile)
-        newAccount = { ModelAccountPresses(acts: acts, steps: steps, source: source) }
+        newAccount = { ModelAccountPresses($0, acts: acts, steps: steps, source: source) }
     }
 
     /// The controls of one account's row, by its name. They are made when the
     /// row is first drawn, and kept.
     func account(_ name: String) -> ModelAccountPresses {
         if let made = accounts[name] { return made }
-        let made = newAccount()
+        let made = newAccount(name == ChatGptPlan.name ? .chatGptSignOut : .secretRemove)
         accounts[name] = made
         return made
     }
@@ -180,11 +180,12 @@ import Observation
         account(name).remove.cancel()
     }
 
-    /// The card's second press: the key is taken out of the Keychain, then
-    /// the service is told, by name.
+    /// The card's second press: the key or the sign-in is taken out of the
+    /// Keychain, then the service is told, by name.
     public func removeAccount(_ name: String) async {
         let row = account(name)
-        await row.remove.confirm([.name(name, from: [name])])
+        await row.remove.confirm(
+            name == ChatGptPlan.name ? [] : [.name(name, from: [name])])
         guard case .ended(let outcome) = row.remove.stage else { return }
         await row.tell?.stepEnded(outcome, tell: SecretTookParams(name: name))
         if case .done = outcome, added == name { added = nil }
@@ -252,8 +253,9 @@ public enum SetModelsAct: Sendable, Equatable {
     /// Telling the service after the removal.
     let tell: TellAfterStep<SecretTookParams, SecretTookReturns>?
 
-    init(acts: ActRunner?, steps: StepRunner?, source: StepSource) {
-        remove = SettingsStepPress(.secretRemove, steps: steps, from: source)
+    /// `step` takes the account out.
+    init(_ step: Step, acts: ActRunner?, steps: StepRunner?, source: StepSource) {
+        remove = SettingsStepPress(step, steps: steps, from: source)
         tell = acts.map { TellAfterStep(runner: $0, call: Calls.secretTook) }
     }
 }

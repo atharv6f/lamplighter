@@ -29,16 +29,22 @@ public enum ChatRoutes {
             route: .runChanges, screens: ["ChatChanges"],
             needs: ["link", "watch", "sessions", "run_record"]),
     ]
-    /// Its part lines: the Private switch in the message box, the model it
-    /// uses under the box, and above it the card that asks before the switch
-    /// is turned off and the note on a model that is still downloading.
-    public static let parts = [privateSwitch, privateModel, privateCard, modelWait, homePrivate]
+    /// Its part lines: the Private switch in the message box. Under the box,
+    /// the model of a private chat, or that a ChatGPT plan is in use. Above
+    /// it, the card that asks before the switch is turned off and the note on
+    /// a model that is still downloading. And the switch of a new chat.
+    public static let parts = [
+        privateSwitch, privateModel, planInUse, privateCard, modelWait, homePrivate,
+    ]
 
     /// The Private switch in a chat.
     public static let privateSwitch = PartLine(
         into: .chat, kind: .chatComposer, screens: [], needs: "chat_privacy")
     /// The model that answers a private chat.
     public static let privateModel = PartLine(
+        into: .chat, kind: .chatBelowComposer, screens: [], needs: "models")
+    /// That a chat uses the owner's ChatGPT plan.
+    public static let planInUse = PartLine(
         into: .chat, kind: .chatBelowComposer, screens: [], needs: "models")
     /// The card before Private is turned off.
     public static let privateCard = PartLine(

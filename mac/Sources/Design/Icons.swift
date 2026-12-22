@@ -37,6 +37,7 @@ public enum Icon: CaseIterable, Sendable {
     case add
     case key
     case drive
+    case talk
 }
 
 extension Icon {
@@ -74,6 +75,7 @@ extension Icon {
         case .edit: "pencil"
         case .add: "plus"
         case .key: "key"
+        case .talk: "bubble.left"
         case .drive: "internaldrive"
         }
     }

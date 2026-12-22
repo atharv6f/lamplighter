@@ -19,8 +19,11 @@ public struct NoAnswer: Sendable, Equatable {
 
 /// What the owner can do about it.
 public struct NoAnswerOffers: Sendable, Equatable {
-    /// The page where the model's company takes a payment.
+    /// The page where the model's company takes a payment, or shows how much
+    /// of the owner's plan is used.
     public let creditPage: String?
+    /// What opens it says.
+    public let creditWords: AppWords
     /// The paid model a private chat can go to, once the owner says so.
     public let paid: PrivateOff?
     /// Whether the models page is offered, to pick a model or add a key.
@@ -44,13 +47,16 @@ func noAnswer(_ run: Run, session: Session) -> NoAnswer? {
 func noAnswerOffers(_ ended: NoAnswer, _ sources: ModelSources) -> NoAnswerOffers {
     if ended.isPrivateChat, let paid = privateOffer(sources)?.whenOff {
         // A model that was down may be up again by now.
-        return NoAnswerOffers(creditPage: nil, paid: paid, changeModel: false, tryAgain: true)
+        return NoAnswerOffers(
+            creditPage: nil, creditWords: NoAnswerWords.addCredit, paid: paid,
+            changeModel: false, tryAgain: true)
     }
     let account = sources.providers.first { provider in
         provider.models.contains { $0.model != nil && $0.model == ended.model }
     }
     return NoAnswerOffers(
-        creditPage: ended.trouble == .outOfCredit ? account?.creditPage : nil, paid: nil,
+        creditPage: ended.trouble == .outOfCredit ? account?.creditPage : nil,
+        creditWords: account?.isPlan == true ? PlanWords.usage : NoAnswerWords.addCredit, paid: nil,
         changeModel: true, tryAgain: ended.trouble != .noModel)
 }
 
