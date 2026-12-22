@@ -13,8 +13,9 @@ class HeldSecrets:
     Each holds None when the Keychain had none at the start. A new value
     put in one is taken up where it is read: `key` at each model request,
     `ping_url` at each heartbeat ping, and `bot_token` when the Telegram
-    channel starts. A hosted model or the ping that was off at the start,
-    as its secret was missing, stays off until a config change or restart.
+    channel starts. The hosted models are chosen by no run while `key`
+    holds none. The ping that was off at the start, as its secret was
+    missing, stays off until a restart.
     A value put must have passed the same form checks as one read at start.
     """
 
