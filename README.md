@@ -405,3 +405,11 @@ uv run pytest -m live -s
 ```
 
 Each test prints the token counts and the cost of its calls, and how many stream events it did not know and skipped.
+
+## License
+
+Lamplighter is under the [Apache License 2.0](LICENSE). The files it takes from other projects keep their own license, which is beside them:
+
+- The list of models and providers, from models.dev: [MIT](src/lamplighter/app/model_catalog_license.txt).
+- Highlight and Mermaid, which draw code and diagrams in the Mac app: [BSD](mac/Sources/Screens/Resources/Highlight/LICENSE) and [MIT](mac/Sources/Screens/Resources/Mermaid/LICENSE).
+- Newsreader, a font of the Mac app: [SIL Open Font License](mac/Sources/Design/Resources/Fonts/Newsreader-OFL.txt).
