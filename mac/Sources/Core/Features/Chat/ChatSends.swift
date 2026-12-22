@@ -44,15 +44,17 @@ import Observation
 
     /// The owner pressed Return with this text. It returns once the send has
     /// an answer, or none.
-    public func send(_ text: String, skill: SkillName? = nil) async {
+    public func send(_ text: String, skill: SkillName? = nil, images: [AddedImage] = []) async {
         pressed += 1
         refused = nil
         let send = ChatSend(
-            number: pressed, text: text, skill: skill,
+            number: pressed, text: text, skill: skill, images: images,
             control: acts.control(for: Calls.sessionSend),
             drawnAtPress: messageIds(in: store, of: session))
         sends.append(send)
-        await send.control.press(SessionSendParams(session: session, text: text, skill: skill))
+        await send.control.press(
+            SessionSendParams(
+                session: session, text: text, skill: skill, images: imageIds(of: images)))
         await settle(send)
     }
 
@@ -91,7 +93,7 @@ import Observation
     private func settle(_ send: ChatSend) async {
         guard case .refused(let refused) = send.control.state else {
             if send.control.state == .ended(.notSent) {
-                givenBack = GivenBack(text: send.text, skill: send.skill, refusal: nil)
+                givenBack = GivenBack(send, refusal: nil)
             }
             return
         }
@@ -105,8 +107,7 @@ import Observation
             send.unknown = true
             await readAgain()
         default:
-            givenBack = GivenBack(
-                text: send.text, skill: send.skill, refusal: refused.refusal?.message)
+            givenBack = GivenBack(send, refusal: refused.refusal?.message)
         }
     }
 }
@@ -119,6 +120,8 @@ import Observation
     /// The text as typed.
     let text: String
     let skill: SkillName?
+    /// The images that go with it.
+    let images: [AddedImage]
     /// The act.
     public let control: ActControl<SessionSendParams, SessionSendReturns>
     /// The ids of the chat's messages drawn at the press. A message that
@@ -129,12 +132,13 @@ import Observation
     var unknown = false
 
     init(
-        number: Int, text: String, skill: SkillName?,
+        number: Int, text: String, skill: SkillName?, images: [AddedImage],
         control: ActControl<SessionSendParams, SessionSendReturns>, drawnAtPress: Set<String>
     ) {
         self.number = number
         self.text = text
         self.skill = skill
+        self.images = images
         self.control = control
         self.drawnAtPress = drawnAtPress
     }
@@ -146,15 +150,25 @@ public struct GivenBack: Sendable, Equatable {
     public let text: String
     /// The skill the owner had picked for it.
     public let skill: SkillName?
+    /// The images the owner had added to it.
+    public let images: [AddedImage]
     /// Why it was not saved, in the service's words.
     public let refusal: MarkedText?
+
+    @MainActor init(_ send: ChatSend, refusal: MarkedText?) {
+        text = send.text
+        skill = send.skill
+        images = send.images
+        self.refusal = refusal
+    }
 }
 
 /// A message the service holds of a chat, as a send's row is matched
-/// against: its id, its text, and where it was typed.
+/// against: its id, its text, its images' ids, and where it was typed.
 struct HeldMessage: Equatable {
     let id: String
     let text: String
+    let images: [String]
     let sentFrom: Place
 }
 
@@ -168,7 +182,9 @@ struct HeldMessage: Equatable {
     }
     let waiting = store.waiting.filter { $0.session.id == session }.map(\.message)
     return (saved + waiting).map {
-        HeldMessage(id: $0.id.rawValue, text: $0.text.text, sentFrom: $0.sentFrom)
+        HeldMessage(
+            id: $0.id.rawValue, text: $0.text.text, images: ($0.images ?? []).map(\.blob.id),
+            sentFrom: $0.sentFrom)
     }
 }
 
@@ -197,7 +213,8 @@ struct HeldMessage: Equatable {
         let id = send.control.result?.message.rawValue ?? "sending:\(send.number)"
         rows.append(
             MessageRow(
-                id: id, text: .typed(RecordText(send.text)), moment: moment, skill: send.skill,
+                id: id, text: .typed(RecordText(send.text)),
+                images: send.images.compactMap(\.image), moment: moment, skill: send.skill,
                 send: send.number))
     }
     return rows
@@ -223,13 +240,14 @@ struct HeldMessage: Equatable {
     }
 }
 
-/// The first message typed on this Mac with the send's text that arrived
-/// after the press and is no other send's.
+/// The first message typed on this Mac with the send's text and images that
+/// arrived after the press and is no other send's.
 private func firstMatch(of send: ChatSend, in held: [HeldMessage], claimed: Set<String>)
     -> String?
 {
     held.first { message in
         message.sentFrom == .mac && message.text == send.text
+            && message.images == imageIds(of: send.images) ?? []
             && !send.drawnAtPress.contains(message.id) && !claimed.contains(message.id)
     }?.id
 }
