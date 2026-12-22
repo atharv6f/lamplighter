@@ -67,18 +67,26 @@ private struct MessageRowView: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: Space.related) {
-            OwnerMessage {
-                switch message.text {
-                case .saved(let text):
-                    MarkedTextView(
-                        text, role: TextRole.chatMessage.on(ground),
-                        outsideLabel: ShellWords.fromOutside)
-                case .typed(let text):
-                    RecordTextView(text, role: TextRole.chatMessage.on(ground))
+            if !message.images.isEmpty {
+                MessageImages(
+                    images: message.images, box: CGSize(width: 320, height: 240),
+                    side: .trailing, files: context.source.imageFiles)
+            }
+            if message.hasWords {
+                OwnerMessage {
+                    switch message.text {
+                    case .saved(let text):
+                        MarkedTextView(
+                            text, role: TextRole.chatMessage.on(ground),
+                            outsideLabel: ShellWords.fromOutside)
+                    case .typed(let text):
+                        RecordTextView(text, role: TextRole.chatMessage.on(ground))
+                    }
                 }
             }
             moment
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     @ViewBuilder private var moment: some View {
