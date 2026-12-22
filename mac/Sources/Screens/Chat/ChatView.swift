@@ -146,7 +146,12 @@ struct ChatView: View {
     }
 
     private func page(_ state: ChatState, scroll: ScrollViewProxy) -> some View {
-        ChatPage(scroll: scroll, sent: chat.sends?.sends.count ?? 0) {
+        // The page shows an open question from its title, and a stretch at
+        // the item found, so neither gives way to the talk's end.
+        ChatPage(
+            scroll: scroll, sent: chat.sends?.sends.count ?? 0,
+            follows: state.openQuestion == nil && state.stretch == nil
+        ) {
             HStack(spacing: Space.related) {
                 if state.isPrivate {
                     IconView(.lock, size: .size13)
