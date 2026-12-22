@@ -57,3 +57,20 @@ def cost_micro_dollars(usage: Usage, prices: Prices) -> int | None:
         total += count * price
     # Rounded to the nearest micro-dollar, with a half going up.
     return (total + _TOKENS_PER_PRICE // 2) // _TOKENS_PER_PRICE
+
+
+def cost_with_no_cache(usage: Usage, prices: Prices) -> int | None:
+    """Give what the same call would have cost with every input token read new.
+
+    What a call cost, taken from this, is what the provider's cache saved. It
+    may be below zero for one call, since storing a token costs more than
+    reading it once. None when a count is missing.
+    """
+    counts = (usage.input_uncached, usage.cache_read, usage.cache_write)
+    known = [count for count in counts if count is not None]
+    if len(known) < len(counts):
+        return None
+    all_new = Usage(
+        input_uncached=sum(known), cache_read=0, cache_write=0, output=usage.output
+    )
+    return cost_micro_dollars(all_new, prices)

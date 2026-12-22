@@ -115,6 +115,8 @@ def reply_payload(*parts: TextPart | ToolCallPart, reason: Any) -> dict[str, Any
     )
     payload = cast(dict[str, Any], to_plain(reply))
     payload["cost_micro_dollars"] = COST
+    # Nothing came from the cache, so it would have cost the same without one.
+    payload["cost_with_no_cache"] = COST
     return payload
 
 

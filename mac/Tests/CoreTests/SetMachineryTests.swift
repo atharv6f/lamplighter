@@ -20,7 +20,7 @@ private let paid =
     + #" "tokens_cached": 36400, "tokens_out": 1800, "cost": 310000}"#
 private let local =
     #"{"model": "made-up-local", "calls": 58, "seconds": 212, "tokens_in": 120000,"#
-    + #" "tokens_cached": 0, "tokens_out": 6572}"#
+    + #" "tokens_cached": 114000, "tokens_out": 6572}"#
 
 @Test func theModelOnThisMacComesFirstWithItsSpeed() throws {
     let state = setMachineryState(try machinery(models: paid + ", " + local))
@@ -30,8 +30,8 @@ private let local =
     #expect(mine.calls == "58 calls")
     #expect(mine.waited == "3 min 32 s")
     #expect(mine.speed == "31 tokens a second")
-    // The model on this Mac has no cache price, so no share is shown.
-    #expect(mine.cached == nil)
+    // It costs nothing, and its share says how little it had to read again.
+    #expect(mine.cached == "95%")
     let theirs = state.models[1]
     #expect(theirs.calls == "1 call")
     #expect(theirs.cached == "91%")

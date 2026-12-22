@@ -1721,6 +1721,11 @@
      "Of those, read from the model's cache of an earlier call. Null from a service that does not say."
     ],
     [
+     "tokens_cache_written",
+     "int?",
+     "Of the tokens sent, stored in the model's cache for a later call. Null from a service that does not say."
+    ],
+    [
      "tokens_out",
      "int",
      "Tokens received."
@@ -1734,6 +1739,11 @@
      "cost_at_least",
      "Money",
      "The sum of the priced calls."
+    ],
+    [
+     "cache_saved",
+     "Money?",
+     "What it would have cost with no cache, less what it cost. Below zero when it stored more than it reused. Null with no price, or when the run cost nothing."
     ],
     [
      "models",
