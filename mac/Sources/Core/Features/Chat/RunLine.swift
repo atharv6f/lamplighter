@@ -155,13 +155,26 @@ func runLine(
         facts.append(
             RunFact(words: StepWords.changed(run.changes, labels: labels), standsOut: false))
     }
+    // Put back by an undo: the steps of its changes say so one by one.
+    let undone = changing.filter { $0.state == .undone }.count
+    if undone > 0 {
+        facts.append(
+            RunFact(words: ChatWords.undone(undone, of: run.changes), standsOut: false))
+    }
     if run.private {
         facts.append(RunFact(words: ChatWords.nothingLeftThisMac, standsOut: false))
     }
     return RunLine(
         run: run.id, look: look, verdict: verdict, facts: facts, differs: run.differs,
-        skills: run.totals?.skills ?? [], canUndo: run.canUndo && run.changes > 0 && !undoInEnding,
+        skills: run.totals?.skills ?? [], canUndo: runOffersUndo(run) && !undoInEnding,
         reply: reply)
+}
+
+/// Whether an undo of the run is offered: the ledger holds a change of it
+/// that can still be put back, as the service says. Once an undo put every
+/// change back, nothing is left to offer.
+public func runOffersUndo(_ run: Run) -> Bool {
+    run.canUndo && run.changes > 0
 }
 
 /// The verdict in a dot and words, from how the run ended and what its

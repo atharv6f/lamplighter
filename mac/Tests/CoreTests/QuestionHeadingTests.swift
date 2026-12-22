@@ -7,7 +7,9 @@ import LinkRecords
 import TestKit
 import Testing
 
-private func question(label: String?, target: String?) -> Question {
+private func question(
+    label: String?, target: String?, arguments: [(String, String)] = [("path", "a.txt")]
+) -> Question {
     let marked = { (text: String, source: String) -> Json in
         .object([
             "text": .string(text), "source": .string(source), "unseen": .array([]),
@@ -20,9 +22,9 @@ private func question(label: String?, target: String?) -> Question {
             "label": label.map { .string($0) } ?? .null,
             "target": target.map { marked($0, "model") } ?? .null,
             "summary": marked("write_file asks for your yes.\n  path: a.txt", "harness"),
-            "arguments": .array([
-                .object(["name": .string("path"), "value": marked("a.txt", "model")])
-            ]),
+            "arguments": .array(
+                arguments.map { .object(["name": .string($0.0), "value": marked($0.1, "model")]) }
+            ),
         ])
 }
 
@@ -48,6 +50,21 @@ private func question(label: String?, target: String?) -> Question {
                 "Save this file?", "Change this file?", "Read this file?", "Search these files?",
                 "Read this web page?", "Run this command?",
             ].map { QuestionHeading.asks($0, target: nil) })
+}
+
+@Test func aPressOnAPageIsNamedByThePartItPresses() {
+    // The target names only the page, which the box shows with the rest.
+    let press = question(
+        label: "pressed_on_page", target: "press:https://made-up.example/form",
+        arguments: [
+            ("element", "Submit order"), ("page", "https://made-up.example/form"),
+            ("ref", "e44"),
+        ])
+    let element = MarkedText(text: "Submit order", source: .model, unseen: [], cut: false)
+    #expect(press.heading == .asks("Press this on the page?", target: element))
+    #expect(
+        question(label: "pressed_on_page", target: nil, arguments: []).heading
+            == .asks("Press this on the page?", target: nil))
 }
 
 @Test func anUnknownLabelKeepsTheHarnesssTitle() {

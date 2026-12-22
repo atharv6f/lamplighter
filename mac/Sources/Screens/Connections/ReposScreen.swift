@@ -121,7 +121,7 @@ private struct RepoRowView: View {
                     }
                 }
             }
-            MemoryAfter(control: acts.removals[row.name])
+            MemoryAfter(control: acts.removals[row.name], zone: context.zone)
         }
     }
 }

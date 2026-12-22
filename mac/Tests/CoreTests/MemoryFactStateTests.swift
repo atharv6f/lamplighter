@@ -45,6 +45,43 @@ private func inUsePage(_ state: MemoryFactState) -> MemoryFactPage? {
     #expect(held.source == email)
     #expect(held.shown == Rev(rawValue: "rev-held"))
     #expect(held.sourceLabel == "From outside: read before this fact was made, Tuesday 14:15")
+    #expect(held.cameAfterOutside)
+    #expect(held.lead == MemoryWords.heldLead)
+    #expect(held.foot == MemoryWords.heldFoot)
+    #expect(held.chat == nil)
+}
+
+@Test func aFactHeldForWantOfAQuoteNamesItsChatAndWarnsOfNoOutsideText() throws {
+    let state = page(
+        memoryFact(
+            "m-cat", status: .quarantined, saidBy: "agent", session: "ses-porto",
+            made: memoryDaysAgo(4), rev: "rev-cat"),
+        source: memoryWords("Ignored: nothing outside came first.", source: .outside))
+    guard case .held(let held) = state else {
+        Issue.record("A held fact is drawn as held")
+        return
+    }
+    #expect(
+        held.chat
+            == MemoryChat(
+                session: SessionId(rawValue: "ses-porto"),
+                title: [
+                    .chat(.named(RecordText("Flights to Porto"))), .words(", Tuesday 14:15"),
+                ]))
+    #expect(!held.cameAfterOutside)
+    #expect(held.source == nil)
+    #expect(held.lead == MemoryWords.heldWithoutQuoteLead)
+    #expect(held.foot == MemoryWords.heldWithoutQuoteFoot)
+    // A chat this app has not read is named by its id, and still opens.
+    let unread = page(
+        memoryFact("m-cat", status: .quarantined, saidBy: "agent", session: "ses-gone"),
+        sessions: [:])
+    guard case .held(let unreadHeld) = unread else {
+        Issue.record("A held fact is drawn as held")
+        return
+    }
+    #expect(unreadHeld.chat?.session == SessionId(rawValue: "ses-gone"))
+    #expect(unreadHeld.chat?.title.first == .record(RecordText("ses-gone", look: .mono)))
 }
 
 @Test func aFactSaysWhoSaidItInWhichChatAndThatNothingOutsideCameFirst() throws {

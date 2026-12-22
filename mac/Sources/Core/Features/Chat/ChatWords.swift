@@ -114,6 +114,11 @@ public enum ChatWords {
             : "Undid \(countWords(undone)) of \(countWords(planned)) changes"
     }
     static let undoing: AppWords = "Undoing"
+    /// On a run's line and in its details, once an undo put back some of
+    /// what it changed.
+    static func undone(_ undone: Int, of changes: Int) -> AppWords {
+        undone >= changes ? "Undone" : "\(countWords(undone)) of \(countWords(changes)) undone"
+    }
 
     // The list of a chat.
 
@@ -123,6 +128,8 @@ public enum ChatWords {
     public static let newBelow: AppWords = "New below"
     /// At the top of the list while an older page is read.
     public static let readingOlder: AppWords = "Reading earlier messages"
+    /// On the home page, after the chat the shell showed was deleted.
+    public static let deleted: AppWords = "The chat you had open was deleted."
 
     // The details panel.
 
@@ -286,6 +293,7 @@ public enum ChatWords {
         .intended: "It may or may not have happened: Lamplighter stopped as it began.",
         .failed: "It did not happen.",
         .unknown: "It is not known whether it happened.",
+        .undone: "It happened, and an undo put it back.",
     ])
     /// What happened to a path.
     static func newPath(kind: String) -> AppWords {

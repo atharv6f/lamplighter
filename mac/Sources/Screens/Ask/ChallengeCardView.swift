@@ -50,7 +50,7 @@ struct ChallengeCardView: View {
                     }
                     .disabled(!isConfirming)
                     ActButton(
-                        ChallengeWords.confirm, kind: .ink, height: .small,
+                        ChallengeWords.confirm(card.challenge), kind: .ink, height: .small,
                         state: isConfirming ? .ready : .sending
                     ) {
                         guard control == .enabled else { return }

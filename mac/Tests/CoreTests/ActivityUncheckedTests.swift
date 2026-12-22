@@ -94,6 +94,41 @@ private func read(_ fields: String = "") -> ReadState<RunGetReturns> {
     #expect(failed.run == .failed)
 }
 
+@MainActor @Test func aRemovedJobsFailedRunOffersOnlyMarkAsSeenAndItsChat() {
+    let entry: AttentionEntry = ActivityMadeUp.decoded(
+        ActivityMadeUp.entry(
+            "att_bills", kind: "failed_run", since: "2026-12-08T21:00:00Z",
+            fields: #", "session": "ses_bills", "run": "run_bills", "job": "bills-reminder""#))
+    let detail =
+        #"{"source": "harness", "text": "The model did not answer.", "cut": false, "unseen": []}"#
+    func drawer(_ fields: String, outcome: String) -> ActivityUncheckedState {
+        let run = ActivityMadeUp.run(
+            "run_bills", session: "ses_bills", outcome: outcome, fields: fields)
+        return activityUncheckedState(
+            entry, run: .loaded(ActivityMadeUp.decoded(#"{"run": \#(run), "at_pos": 1}"#)),
+            store: auditStore(), now: now, zone: london)
+    }
+    let failed = drawer(#""detail": \#(detail),"#, outcome: "fail")
+    guard case .read(let facts) = failed.run else {
+        Issue.record("the run was read")
+        return
+    }
+    #expect(facts.mark == .fail && facts.check == ActivityWords.failed)
+    #expect(facts.detail?.text == "The model did not answer.")
+    #expect(facts.acts == [.markSeen])
+    #expect(!facts.labels)
+    #expect(facts.note == ActivityWords.removedJobsRunNote)
+    #expect(
+        failed.opens
+            == ActivityLink(
+                route: .chat(SessionId(rawValue: "ses_bills")), words: ActivityWords.openChat))
+    guard case .read(let seen) = drawer(#""seen": true,"#, outcome: "fail").run else {
+        Issue.record("the run was read")
+        return
+    }
+    #expect(seen.acts.isEmpty)
+}
+
 @MainActor @Test func theRunsDrawerStaysOnlyWhileNeedsYouHoldsIt() {
     let opened = activityOpened(.object(["unchecked": .string("run_watch")]))
     #expect(opened == .unchecked(RunId(rawValue: "run_watch")))
@@ -107,12 +142,18 @@ private func read(_ fields: String = "") -> ReadState<RunGetReturns> {
     // Marked as seen, run again or labelled: the board moves it, and the
     // drawer closes.
     #expect(opened.flatMap { activityDrawer($0, on: ActivityMadeUp.board()) } == nil)
-    // A failed run of the same id is not this drawer's.
-    let failed = ActivityMadeUp.board(needsYou: [
-        ActivityMadeUp.entry(
-            "att_watch", kind: "failed_run", fields: #", "run": "run_watch""#)
+    // A failed run opens here only once its job was removed, and the drawer
+    // stays while Needs you holds it.
+    let failedEntry = ActivityMadeUp.entry(
+        "att_watch", kind: "failed_run", fields: #", "run": "run_watch""#)
+    let failed = ActivityMadeUp.board(needsYou: [failedEntry])
+    #expect(
+        opened.flatMap { activityDrawer($0, on: failed) }
+            == .unchecked(ActivityMadeUp.decoded(failedEntry), RunId(rawValue: "run_watch")))
+    let other = ActivityMadeUp.board(needsYou: [
+        ActivityMadeUp.entry("att_other", kind: "question", fields: #", "run": "run_watch""#)
     ])
-    #expect(opened.flatMap { activityDrawer($0, on: failed) } == nil)
+    #expect(opened.flatMap { activityDrawer($0, on: other) } == nil)
     guard
         case .columns(let columns) = activityBoardState(
             .loaded(board), store: Store(), now: now, zone: london)

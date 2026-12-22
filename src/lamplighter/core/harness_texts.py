@@ -325,7 +325,7 @@ def daily_dollars_notice(micro_dollars: int, zone: str) -> str:
     """Tell you the day's spend reached its cap, which ended the run."""
     return (
         f"Today's spend has reached the cap of ${dollars(micro_dollars)} set in"
-        " lamplighter.toml, so the run stopped before its next model call."
+        " your settings, so the run stopped before its next model call."
         f" {_resets(zone)}"
     )
 
@@ -334,14 +334,14 @@ def daily_dollars_notice(micro_dollars: int, zone: str) -> str:
 # notice, so this is read only in its saved events.
 SHADOW_BUDGET_NOTICE = (
     "The rehearsal stopped before its next model call: today's spend has reached"
-    " half of the cap set in lamplighter.toml, and the rest is kept for real runs."
+    " half of the cap set in your settings, and the rest is kept for real runs."
 )
 
 
 def daily_runs_notice(runs: int, zone: str) -> str:
     """Tell you the day's count of runs went over its cap, so the run never began."""
     return (
-        f"Today's runs have reached the cap of {runs} set in lamplighter.toml,"
+        f"Today's runs have reached the cap of {runs} set in your settings,"
         f" so this run did not start. {_resets(zone)}"
     )
 
@@ -392,6 +392,14 @@ def no_model_notice(names: Sequence[str]) -> str:
     return (
         f"No model in the settings is answering: {_listed(names)}. Check that the"
         " model servers are running and send your message again."
+    )
+
+
+def no_key_notice(names: Sequence[str]) -> str:
+    """Tell you the models a run may use have no API key, so nothing was called."""
+    return (
+        f"There is no API key for {_listed(names)}. Add the key in Settings,"
+        " under Models, and send your message again."
     )
 
 

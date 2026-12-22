@@ -184,6 +184,27 @@ def test_a_result_from_outside_is_marked_and_names_its_whole_output() -> None:
     assert found.result.whole == records.BlobRef(id="9" * 64, bytes=40_000)
 
 
+def test_read_file_s_own_tab_after_a_line_number_is_not_the_file_s() -> None:
+    # The file's own tab, in its second line, is still named. The edit's
+    # result is not read_file's, so its tabs are all named.
+    text = "     1\tFirst line.\n     2\tA\ttab.\n[Lines 1 to 2 of 2.]"
+    log = Log()
+    events = [*_started(log, _READ, _EDIT), _intent(log, _READ)]
+    events += [_result(log, _READ, text=text), _intent(log, _EDIT)]
+    events.append(_result(log, _EDIT, text=text))
+    read = _found(_context(events), _step_id(4)).result
+    assert read is not None and read.text == text
+    # Each line break is still named, as every result's is.
+    assert [(u.start, u.name) for u in read.unseen] == [
+        (18, "U+000A"),
+        (27, "U+0009"),
+        (32, "U+000A"),
+    ]
+    edit = _found(_context(events), _step_id(4, 1)).result
+    assert edit is not None
+    assert [u.start for u in edit.unseen] == [6, 18, 25, 27, 32]
+
+
 def test_a_long_argument_is_cut() -> None:
     call = ToolCallPart(
         id="call-1", name="write_file", arguments={"text": "y" * 20_000}

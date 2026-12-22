@@ -5,8 +5,8 @@
 // the watcher and both runners; the receipts of each source that takes acts,
 // the switches as the Mac keeps them, and the notifications told of the
 // place in front and bringing the window forward where a click points; the
-// set-up's presses, kept for the run; and the services each screen is
-// handed.
+// set-up's presses, kept for the run; the services each screen is handed;
+// and a chat a source deletes taking the shell home.
 
 @testable import Core
 import Foundation
@@ -459,4 +459,26 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
     while !condition(), !Task.isCancelled {
         await Task.yield()
     }
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aChatTheServiceDeletesTakesTheShellHome() async {
+    let rig = AppRig()
+    async let opened: Void = rig.app.trial.open()
+    let farEnd = await rig.transport.nextFarEnd()
+    let hello = await sentCall(farEnd)
+    await farEnd.write(
+        resultLine(callNumber(hello), MadeUp.hello(["link", "watch"], role: "trial")))
+    let open = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(open), MadeUp.snapshot(head: 1)))
+    await opened
+    let chat = SessionId(rawValue: "s1")
+    rig.app.navigation.open(.chat(chat))
+    let deleted = WatchChangesParams(
+        pos: 2, at: Time(Date(timeIntervalSince1970: 1_796_854_504)),
+        changes: [.sessionDeleted(SessionDeleted(session: chat))])
+    await farEnd.write(
+        Array(#"{"jsonrpc":"2.0","method":"watch.changes","params":\#(encodedJSON(deleted))}"#.utf8)
+            + [10])
+    while rig.app.navigation.current != .home, !Task.isCancelled { await Task.yield() }
+    #expect(rig.app.navigation.leftADeletedChat)
 }

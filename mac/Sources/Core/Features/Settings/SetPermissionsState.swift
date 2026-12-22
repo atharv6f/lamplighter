@@ -56,6 +56,9 @@ public struct SetPermissionsListed: Sendable, Equatable {
     /// Whether "Add a rule" is drawn: "Try a rule" opens and its read may
     /// be sent.
     public let addRule: Bool
+    /// The id of every rule in the table, those the page leaves out
+    /// included, so a new rule is given one of its own.
+    public let ids: Set<String>
 }
 
 /// One rule as its row draws it.
@@ -188,7 +191,8 @@ private func strongerNote(_ facts: LinkFacts?) -> AppWords {
                 fixed: answer.fixed.map(\.line),
                 change: inputs.state.maySend(Calls.rulePut.row, offered: inputs.facts),
                 act: presses.ruleAct,
-                addRule: inputs.ruleTryOpens && tryOffered != .leftOut))
+                addRule: inputs.ruleTryOpens && tryOffered != .leftOut,
+                ids: Set(answer.rules.map(\.id))))
     }
 }
 

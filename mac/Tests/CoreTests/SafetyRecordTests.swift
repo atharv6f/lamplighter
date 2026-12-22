@@ -99,7 +99,7 @@ private func page(_ rows: [DecisionRow], rules: [String: Int]) -> RecordDecision
         other.what
             == .call(
                 tool: RecordText("read_file", look: .mono),
-                place: .chat(RecordText("Tax papers"), isPrivate: true)))
+                place: .chat(.named(RecordText("Tax papers")), isPrivate: true)))
     // A decision outside a step opens nothing.
     #expect(other.opens == nil)
 }
@@ -112,7 +112,35 @@ private func page(_ rows: [DecisionRow], rules: [String: Int]) -> RecordDecision
     #expect(
         row.what
             == .modeChange(
-                chat: RecordText("Evening notes"),
+                chat: .named(RecordText("Evening notes")),
+                to: SharedWords.permissionMode.shown(PermissionMode.readOnly)))
+}
+
+@Test func aChatWithNoNameIsNamedByItsFirstWordsAsTheSideMenuNamesIt() throws {
+    let words = MarkedText(text: "Plan the made-up trip", source: .you, unseen: [], cut: false)
+    let chat = MadeUp.session(
+        "s1",
+        with: [
+            "first_words": .object([
+                "text": .string(words.text), "source": .string("you"), "unseen": .array([]),
+                "cut": .bool(false),
+            ])
+        ])
+    let call = safetyRecordRow(
+        try decision(#""decision": "allow", "tool": "read_file""#), session: chat,
+        now: developerNow, zone: developerZone)
+    #expect(
+        call.what
+            == .call(
+                tool: RecordText("read_file", look: .mono),
+                place: .chat(.firstWords(words), isPrivate: false)))
+    let mode = safetyRecordRow(
+        try decision(#""mode_to": "read_only""#), session: chat, now: developerNow,
+        zone: developerZone)
+    #expect(
+        mode.what
+            == .modeChange(
+                chat: .firstWords(words),
                 to: SharedWords.permissionMode.shown(PermissionMode.readOnly)))
 }
 
