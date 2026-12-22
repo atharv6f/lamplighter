@@ -109,7 +109,7 @@ from lamplighter.adapters.openai_chat import (
     port_owner,
 )
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
-from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink
+from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink, PhoenixViewer
 from lamplighter.adapters.redacting import (
     RedactingActStore,
     RedactingBlobStore,
@@ -1727,6 +1727,13 @@ def _phoenix(config: Config) -> Callable[[str], PhoenixHealth] | None:
     return lambda address: PhoenixHealth(address, http)
 
 
+def _phoenix_viewer(config: Config) -> Callable[[str], PhoenixViewer] | None:
+    if local_address(config.traces.phoenix_url) is None:
+        return None
+    http = httpx.AsyncClient(trust_env=False, follow_redirects=False)
+    return lambda address: PhoenixViewer(address, http)
+
+
 def _read(secrets: SecretStore, name: str) -> Secret | None:
     # A secret the service can run without: a missing one turns its part off.
     found = secrets.get(name)
@@ -1825,6 +1832,7 @@ def service_parts(
         socket=socket,
         ping=_ping(held.ping_url),
         phoenix=_phoenix(config),
+        trace_viewer=_phoenix_viewer(config),
         sink=trace_sinks(config, clock, redaction),
         restart_viewer=viewer_restart(config),
         cursor=trace_cursor(config),
@@ -3727,8 +3735,8 @@ async def _read_until_closed(
     # tools when asked. A sign-in it reads is never logged.
     connectors = connector_sources(config, keychain, lambda secret: None)
     # It finds a run's trace as the service does: how far spans were sent,
-    # and whether the viewer answers.
-    traces = TraceParts(trace_cursor(config), _phoenix(config))
+    # and whether the viewer holds the trace.
+    traces = TraceParts(trace_cursor(config), _phoenix_viewer(config))
     agents = _launch_agents(config)
     # It lists the connection points as the service does.
     place = _self_test_place()

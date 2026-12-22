@@ -7,13 +7,12 @@ and only then says the batch is stored.
 
 import asyncio
 import itertools
-import json
 from collections.abc import Awaitable, Sequence
-from typing import cast
 
 import httpx
 
 from lamplighter.adapters.loopback_address import local_address
+from lamplighter.adapters.phoenix.graphql import answered, field
 from lamplighter.adapters.phoenix.otlp import encoded
 from lamplighter.ports import Clock, Failure, FailureEffect, FailureKind, Span
 
@@ -204,32 +203,20 @@ def _ids_in(body: bytes, project: str) -> set[str] | Failure:
     unreadable = _failure(
         "fatal", "unknown", "The trace store's answer cannot be read."
     )
-    try:
-        data: object = json.loads(body)
-    # ValueError also covers a number too long to convert; RecursionError is
-    # what deep nesting raises.
-    except (ValueError, RecursionError):
-        return unreadable
-    answers = _field(data, "data")
-    if not isinstance(answers, dict):
+    answers = answered(body)
+    if answers is None:
         return unreadable
     found: set[str] = set()
-    for span in cast(dict[str, object], answers).values():
+    for span in answers.values():
         # A span it does not hold is null.
         if span is None:
             continue
-        span_id = _field(span, "spanId")
+        span_id = field(span, "spanId")
         if not isinstance(span_id, str):
             return unreadable
-        if _field(_field(span, "project"), "name") == project:
+        if field(field(span, "project"), "name") == project:
             found.add(span_id)
     return found
-
-
-def _field(value: object, key: str) -> object:
-    if not isinstance(value, dict):
-        return None
-    return cast(dict[str, object], value).get(key)
 
 
 def _failure(kind: FailureKind, effect: FailureEffect, message: str) -> Failure:

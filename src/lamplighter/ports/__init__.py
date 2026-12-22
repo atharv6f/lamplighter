@@ -458,6 +458,7 @@ from lamplighter.ports.trace_sink import (
     TextContent,
     TraceSink,
 )
+from lamplighter.ports.trace_viewer import TraceViewer
 from lamplighter.ports.undoer import (
     OWNER_BITS,
     ChangeSet,
@@ -836,6 +837,7 @@ __all__ = [
     "TextContent",
     "TraceCursor",
     "TraceSink",
+    "TraceViewer",
     "span_id_for",
     "trace_id_for",
     "unknown_outbound",

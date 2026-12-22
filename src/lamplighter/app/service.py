@@ -172,6 +172,7 @@ from lamplighter.ports import (
     ToolProvider,
     TraceCursor,
     TraceSink,
+    TraceViewer,
     WorkspaceHandle,
     WorkspaceInfo,
     rollout_state,
@@ -294,7 +295,10 @@ class ServiceParts:
     throwaway runs, or is None in a service a test builds, which then
     offers no memory test. `signing` is where your signing keys are read
     from, or None in a service a test builds without them, which takes a
-    strong yes as a service with no key does.
+    strong yes as a service with no key does. `trace_viewer` builds what
+    asks the trace viewer at an address for a span, or is None when traces
+    go nowhere, and in a service a test builds, whose link then gives no
+    trace.
     """
 
     models: Callable[[Config], ModelSet]
@@ -331,6 +335,7 @@ class ServiceParts:
     connector_swaps: Callable[[], int] = lambda: 0
     memory_probe: ProbeParts | None = None
     signing: KeySources | None = None
+    trace_viewer: Callable[[str], TraceViewer] | None = None
 
 
 @dataclass(frozen=True)
