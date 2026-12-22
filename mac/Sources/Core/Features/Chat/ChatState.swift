@@ -139,8 +139,8 @@ public struct ChatInputs: Sendable, Equatable {
         ChatState(
             session: session.id, title: chatName(session),
             note: headNote(session, store: store, items: timeline.items),
-            isPrivate: session.private, rows: rows, stuck: stuck, earlier: timeline.earlier != nil,
-            composer: composer(session)))
+            isPrivate: session.private, rows: rows, stuck: stuck,
+            earlier: timeline.earlier != nil, composer: composer(session)))
 }
 
 /// Takes the notice of a run that got no answer out of the rows. Only the
@@ -186,8 +186,7 @@ private func takeStuck(from rows: inout [ChatRow]) -> NoticeRow? {
 
 /// The one note beside the title, the first that holds: the run held to
 /// keep all work on this Mac, the run at work, the wait for a worker,
-/// outside text read, begun on the phone. The switch in the message box
-/// says that a chat is private.
+/// outside text read, begun on the phone.
 @MainActor private func headNote(_ session: Session, store: Store, items: [Item]) -> AppWords? {
     switch session.state {
     case .working where session.held != nil:

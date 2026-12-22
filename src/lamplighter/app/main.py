@@ -4469,9 +4469,7 @@ async def _store_command(
 ) -> int:
     clock = SystemClock()
     log = SqliteEventLog(connection, UPCASTERS, config.store.max_record_bytes)
-    blobs = FileBlobStore(
-        Path(config.store.dir) / "blobs", clock, config.store.max_blob_bytes
-    )
+    blobs = _kept_blobs(config.store, clock)
     if args.command == "traces":
         # An event saved before a secret was known still holds it.
         redaction = _guarded_all(keychain_of(config) if secrets is None else secrets)
