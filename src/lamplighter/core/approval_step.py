@@ -133,7 +133,7 @@ async def decide_and_run(
     if request is not None:
         refused = _refused_after_yes(action, (entry, view, spec), request, mode)
         if refused is not None:
-            return await deny(session_id, view, call, refused, deps)
+            return await deny(session_id, view, (call, action.target), refused, deps)
         fields: JsonObject = {
             "decision": "allow",
             "rule_id": request.rule_id,
@@ -158,7 +158,7 @@ async def decide_and_run(
             fields = {"decision": "allow", "rule_id": decision.rule_id}
             return await _run(session_id, view, call, entry, spec, deps, fields)
         case "deny":
-            return await deny(session_id, view, call, decision, deps)
+            return await deny(session_id, view, (call, action.target), decision, deps)
         case "skipped":
             return await skip(session_id, view, call, decision, deps)
         case "ask":
@@ -357,15 +357,27 @@ def _is_memory(call: OpenCall, spec: RunSpec) -> bool:
 
 
 async def deny(
-    session_id: str, view: RunView, call: OpenCall, decision: Decision, deps: Deps
+    session_id: str,
+    view: RunView,
+    refused: tuple[OpenCall, str],
+    decision: Decision,
+    deps: Deps,
 ) -> Failure | None:
-    """Save the `denied` result of a call, with its rule and reason. Nothing runs."""
+    """Save the `denied` result of a call, with its rule and reason. Nothing runs.
+
+    `refused` is the call and what it would have touched, as the rules read
+    it, which the result keeps so a client can name what was refused: no
+    intent is saved for a refused call, and the target is not in its
+    arguments' words.
+    """
+    call, target = refused
     text = harness_texts.denied(call.call.name, decision.reason)
     payload = {
         **harness_result(call, "denied", warned_if_repeated(view, call, text)),
         "decision": "deny",
         "rule_id": decision.rule_id,
         "reason": decision.reason,
+        "target": target,
     }
     return await _append(session_id, view, (_result(view, call, payload, deps),), deps)
 
@@ -456,7 +468,7 @@ async def ask(
         summary = f"{summary}\n{server_lines(server_asked.question)}"
     if len(summary) > MOST_SUMMARY_CHARS:
         too_long = Decision("deny", TOO_LONG_TO_SHOW, harness_texts.TOO_LONG_TO_READ)
-        return await deny(session_id, view, call, too_long, deps)
+        return await deny(session_id, view, (call, action.target), too_long, deps)
     now = deps.clock.now()
     at = utc_text(now)
     approval_id = deps.ids.new_id()

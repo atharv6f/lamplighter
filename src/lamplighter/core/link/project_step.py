@@ -248,7 +248,8 @@ def _refused_step(
     # The step of a call answered with no question and no intent: refused
     # by a rule, never reached, or refused by its own tool before any
     # question. Its kind of change is not saved, so it is shown as the
-    # most careful.
+    # most careful. A refusal keeps what the call would have touched; a
+    # result saved before it did has none.
     payload = event.payload
     decision, rule, reason = (
         payload.get(key) for key in ("decision", "rule_id", "reason")
@@ -265,6 +266,7 @@ def _refused_step(
         decision="skipped" if decision is None else decision,
         rule=rule if isinstance(rule, str) else "",
         rule_reason=marked(reason if isinstance(reason, str) else "", "harness"),
+        target=step_target(payload.get("target")),
     )
 
 
