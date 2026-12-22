@@ -51,6 +51,8 @@ private func sent(_ farEnd: PipeFarEnd) async -> [String: Json] {
 @MainActor private final class StreamRig {
     let store = Store()
     let transport = PipeTransport(listeningOn: [socket])
+    let clock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
+    let log = LogList()
     let client: LinkClient
     let role: LinkRole
     var toldScreens: [StoreFollowUp] = []
@@ -61,8 +63,7 @@ private func sent(_ farEnd: PipeFarEnd) async -> [String: Json] {
         self.role = LinkRole(rawValue: role)
         client = LinkClient(
             store: store, transport: transport,
-            clock: HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504)),
-            log: LogList(),
+            clock: clock, log: log,
             role: self.role, appVersion: "0.0.1")
         client.screensMustKnow = { [weak self] in self?.toldScreens.append($0) }
         client.arrived = { [weak self] in self?.arrivals.append($0.map(words)) }
@@ -120,6 +121,68 @@ private func sent(_ farEnd: PipeFarEnd) async -> [String: Json] {
     #expect(rig.store.sessions[SessionId(rawValue: "s1")] == MadeUp.session("s1"))
     #expect(rig.store.caughtUp)
     #expect(rig.store.placesInLine == [SessionId(rawValue: "s1"): 1])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theLogSaysWhenTheLinkOpensCatchesUpAndEnds() async {
+    let rig = StreamRig()
+    let (_, farEnd, _) = await rig.connect(MadeUp.snapshot(head: 10))
+    rig.clock.advance(by: 2)
+    await rig.write(message("watch.caught_up", WatchCaughtUpParams(pos: 10)), to: farEnd)
+    rig.clock.advance(by: 3)
+    await farEnd.close()
+    #expect(await rig.client.waitForEnd() == .closed)
+    #expect(
+        rig.log.events == [
+            LogEvent("link_opened"),
+            LogEvent("caught_up", [LogField("took", .seconds(2))]),
+            LogEvent(
+                "link_ended", [LogField("why", .word("closed")), LogField("open_for", .seconds(5))]),
+        ])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aCatchUpStillGoingWhenTheLinkEndsSaysForHowLong()
+    async
+{
+    let rig = StreamRig()
+    let (_, farEnd, _) = await rig.connect(MadeUp.snapshot(head: 10))
+    rig.clock.advance(by: 4)
+    await farEnd.close()
+    #expect(await rig.client.waitForEnd() == .closed)
+    #expect(
+        rig.log.events.last
+            == LogEvent(
+                "link_ended",
+                [
+                    LogField("why", .word("closed")), LogField("open_for", .seconds(4)),
+                    LogField("catching_up_for", .seconds(4)),
+                ]))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aCaughtUpRightBehindTheSnapshotEndsTheCatchUp()
+    async
+{
+    let rig = StreamRig()
+    async let connecting = rig.client.connect(path: socket)
+    let farEnd = await rig.transport.nextFarEnd()
+    let helloCall = await sent(farEnd)
+    await farEnd.write(answer(callId(helloCall), hello(everything, role: rig.role)))
+    let openCall = await sent(farEnd)
+    await farEnd.write(
+        answer(callId(openCall), MadeUp.snapshot(head: 10))
+            + message("watch.caught_up", WatchCaughtUpParams(pos: 10)))
+    #expect(await connecting == .linked)
+    await farEnd.close()
+    #expect(await rig.client.waitForEnd() == .closed)
+    #expect(
+        rig.log.events.last
+            == LogEvent(
+                "link_ended", [LogField("why", .word("closed")), LogField("open_for", .seconds(0))]
+            ))
+}
+
+private func callId(_ call: [String: Json]) -> Int {
+    guard case .int(let id) = call["id"] else { return -1 }
+    return id
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aNewConnectionOpensTheStreamFromThePlaceApplied()

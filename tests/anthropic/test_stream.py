@@ -244,6 +244,19 @@ def test_a_later_count_replaces_an_earlier_one_and_is_not_added_to_it() -> None:
     assert usage == Usage(input_uncached=130, cache_read=7, cache_write=0, output=40)
 
 
+def test_the_tokens_stored_for_an_hour_are_counted_apart() -> None:
+    kept = {"ephemeral_5m_input_tokens": 100, "ephemeral_1h_input_tokens": 400}
+    counts = {"cache_creation_input_tokens": 500, "cache_creation": kept}
+    data = {"type": "message_delta", "delta": {"stop_reason": None}, "usage": counts}
+    body = (
+        message_start(Usage(120, 0, 0, None))
+        + sse("message_delta", data)
+        + message_end("end_turn", 40)
+    )
+    usage = fold_reply(assemble(body)).usage
+    assert usage == Usage(120, 0, 500, 40, cache_write_hour=400)
+
+
 def test_a_count_the_server_did_not_send_stays_empty() -> None:
     body = message_start(Usage(120, None, None, None)) + message_end("end_turn", 40)
     usage = fold_reply(assemble(body)).usage

@@ -105,10 +105,10 @@ class TrialRequest:
     and `harness/`, which no container sees. `config` is a stored config's
     file, or None when `settings` holds the config; with one, `settings`
     says only where the trial runs. The job folder is the folder
-    above it. The run set stops starting trials once the records in its job
-    folder add up to `budget_micro_dollars`. The two planned values are
-    what the run set was planned with, and a trial on anything else does
-    not count. `task_folder` is the task's own folder: a `connectors`
+    above it. A trial starts only when what the job folder may have cost by
+    its end, as `committed` says, is within `budget_micro_dollars`. The two
+    planned values are what the run set was planned with, and a trial on
+    anything else does not count. `task_folder` is the task's own folder: a `connectors`
     folder in it holds the made-up data of each service the task uses, and
     a `pages` folder the made-up pages the trial's reader reads.
     """
@@ -196,7 +196,8 @@ async def run_trial(parts: TrialParts, request: TrialRequest) -> TrialRecord:
     config = trial_config(request)
     harness = request.trial_folder / "harness"
     harness.mkdir()
-    if spent(request.trial_folder.parent) >= request.budget_micro_dollars:
+    at_most = committed(request.trial_folder.parent, config.run.max_micro_dollars)
+    if at_most > request.budget_micro_dollars:
         return _written(harness, _stopped(parts, config, None, "budget_reached", began))
     store = parts.open_store(harness / "store", config)
     if isinstance(store, Failure):
@@ -240,6 +241,23 @@ def trial_config(request: TrialRequest) -> Config:
         shell_path=request.shell_path,
     )
     return dataclasses.replace(config, tools=tools)
+
+
+def committed(job_folder: Path, run_limit: int) -> int:
+    """Add what the finished trials spent to the run limit of each unfinished one.
+
+    Trials run side by side, and one that has started is not stopped by the
+    others' costs. So each trial with no record yet, the asking one too, is
+    counted at its run's limit, or trials that start together would each see
+    money left that the others are about to spend. A trial cut off before
+    its record stays counted at its limit, as nobody knows what it spent. A
+    run stops only after the reply that reaches its limit, so it can cost
+    a little more than is counted here.
+    """
+    unfinished = sum(
+        not (harness / RECORD).exists() for harness in job_folder.glob("*/harness")
+    )
+    return spent(job_folder) + unfinished * run_limit
 
 
 def spent(job_folder: Path) -> int:
@@ -325,6 +343,7 @@ async def _with_built(
     swept = await built.executor.sweep()
     events = await built.store.stores.log.read(SESSION, 0)
     summary = None if isinstance(events, Failure) else run_summary(events)
+    sub_runs = await _sub_run_summaries(built.store.stores.log)
     screen = await _screen_of_trial(built.store.stores.log)
     ends = TrialEnds(
         run_reason=None if ended is None or summary is None else summary.reason,
@@ -375,6 +394,7 @@ async def _with_built(
         began,
         screen,
     )
+    record = _with_sub_runs(record, sub_runs)
     if unwritten is None:
         return record
     return dataclasses.replace(record, run_detail=unwritten.message)
@@ -660,6 +680,49 @@ def _record(
         exported_events=exported_events,
         screen=screen,
     )
+
+
+def _with_sub_runs(
+    record: TrialRecord, sub_runs: tuple[RunSummary, ...] | Failure
+) -> TrialRecord:
+    # The steps and tool calls stay the run's own: only what is billed adds up.
+    if isinstance(sub_runs, Failure):
+        return dataclasses.replace(record, micro_dollars=None)
+    counts = [run.tokens for run in sub_runs]
+    known = [run.micro_dollars for run in sub_runs if run.micro_dollars is not None]
+    whole = record.micro_dollars is not None and len(known) == len(sub_runs)
+    tokens = record.tokens
+    return dataclasses.replace(
+        record,
+        tokens=Tokens(
+            tokens.uncached + sum(count.uncached for count in counts),
+            tokens.read + sum(count.read for count in counts),
+            tokens.written + sum(count.written for count in counts),
+            tokens.output + sum(count.output for count in counts),
+        ),
+        micro_dollars=(record.micro_dollars or 0) + sum(known) if whole else None,
+        least_micro_dollars=(record.least_micro_dollars or 0)
+        + sum(run.least_micro_dollars for run in sub_runs),
+    )
+
+
+async def _sub_run_summaries(log: EventLog) -> tuple[RunSummary, ...] | Failure:
+    # A sub-run, such as the browser's reader, makes its model calls in a
+    # session of its own, which the run's own session says nothing of.
+    sessions = await log.sessions(None)
+    if isinstance(sessions, Failure):
+        return sessions
+    found: list[RunSummary] = []
+    for session in sessions:
+        if session.session_id == SESSION:
+            continue
+        events = await log.read(session.session_id, 0)
+        if isinstance(events, Failure):
+            return events
+        summary = run_summary(events)
+        if summary is not None:
+            found.append(summary)
+    return tuple(found)
 
 
 async def _screen_of_trial(log: EventLog) -> ScreenCounts:

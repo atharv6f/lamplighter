@@ -84,15 +84,21 @@ private func answer(_ hits: [SearchHit]) -> ReadState<SearchFindReturns> {
 }
 
 @MainActor @Test func aChatHitNamesTheStretchAroundItsItem() {
-    let state = search("made-up", answer([hit("session", "ses_a", item: "itm_7")]))
+    let state = search("Made-up words", answer([hit("session", "ses_a", item: "itm_7")]))
     guard case .groups(let groups) = state.found else {
         Issue.record("no groups: \(state.found)")
         return
     }
     let opening = groups[0].hits[0].opens
-    #expect(opening == .chat(SessionId(rawValue: "ses_a"), around: ItemId(rawValue: "itm_7")))
+    // The word is the one the service looked for in the item: the first typed.
     #expect(
-        opening.route == .chatAround(SessionId(rawValue: "ses_a"), ItemId(rawValue: "itm_7")))
+        opening
+            == .chat(
+                SessionId(rawValue: "ses_a"), around: ItemId(rawValue: "itm_7"), word: "made-up"))
+    #expect(
+        opening.route
+            == .chatAround(SessionId(rawValue: "ses_a"), ItemId(rawValue: "itm_7"), word: "made-up")
+    )
     #expect(
         SearchOpening.chat(SessionId(rawValue: "ses_a"), around: nil).route
             == .chat(SessionId(rawValue: "ses_a")))

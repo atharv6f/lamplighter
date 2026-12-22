@@ -251,6 +251,7 @@ from lamplighter.ports.json_text import (
 )
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.key_anchor import Anchor, AnchoredKeys, key_id_of
+from lamplighter.ports.key_check import KeyCheck
 from lamplighter.ports.key_file import EnrolledKey, KeyFile
 from lamplighter.ports.ledger_check import (
     AUDIT_FOLDER,
@@ -286,6 +287,7 @@ from lamplighter.ports.missed_run_search import FoundMissed, MissedRunSearch
 from lamplighter.ports.model import (
     CacheHint,
     ErrorEvent,
+    KeptFor,
     Message,
     ModelClient,
     ModelEvent,
@@ -878,6 +880,7 @@ __all__ = [
     "Secret",
     "SecretStore",
     "CacheHint",
+    "KeptFor",
     "ChildStart",
     "ChildTools",
     "Clock",
@@ -893,6 +896,7 @@ __all__ = [
     "AnchoredKeys",
     "key_id_of",
     "EnrolledKey",
+    "KeyCheck",
     "KeyFile",
     "EffectState",
     "ErrorEvent",

@@ -42,6 +42,7 @@ from lamplighter.app.link import LinkWiring, SignalHub
 from lamplighter.app.link.wire_version import wire_version
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.main import act_store_on, operation_store_on, stores_on
+from lamplighter.app.model_keys import held_keys
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
@@ -212,7 +213,7 @@ def service_parts(
         clock=clock,
         ids=outside.ids,
         open_stores=open_stores,
-        held=HeldSecrets(Held(None), Held(MadeUpToken()), Held(None)),
+        held=HeldSecrets(held_keys(), Held(MadeUpToken()), Held(None)),
         secrets=FakeSecrets({}),
         redaction=NO_SECRETS,
         telegram=telegram,

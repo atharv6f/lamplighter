@@ -98,9 +98,11 @@ class TrialRecord:
     skills the run loaded; a record written before they were kept reads
     as no model named, no escalation and no skill loaded. So is
     `least_micro_dollars`, which reads as None from such a record.
-    `screen` counts the screen results of the trial's run and of its
-    sub-runs; it is None exactly in a record of the first version,
-    written before they were counted.
+    `tokens` and the two costs add the trial's sub-runs, such as the
+    browser's reader, to its run; `steps` and `tool_calls` are the run's
+    own. `screen` counts the screen results of the run and of its sub-runs;
+    it is None exactly in a record of the first version, written before
+    they were counted.
     """
 
     portable_config_id: str | None

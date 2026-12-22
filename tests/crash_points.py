@@ -150,6 +150,8 @@ READS: Mapping[str, frozenset[str]] = {
     "ImagePreparer": frozenset({"prepare"}),
     "Anchor": frozenset({"kind", "read"}),
     "KeyFile": frozenset({"read"}),
+    # Asks the provider for a page that costs nothing.
+    "KeyCheck": frozenset({"check"}),
     "ActStore": frozenset({"find"}),
     "FolderStore": frozenset({"all", "filed"}),
     "SessionSearch": frozenset({"names", "texts"}),

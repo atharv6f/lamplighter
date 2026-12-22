@@ -33,7 +33,7 @@ from lamplighter.app.loop_commands import (
 from lamplighter.app.loop_propose import propose
 from lamplighter.app.main import BENCH, bench_parts, loop_parts, main
 from lamplighter.app.model_set import ModelSet
-from lamplighter.app.secrets import ADD_KEY, KEY_NAME
+from lamplighter.app.secrets import KEY_NAME, add_key
 from lamplighter.app.task_files import GATE
 from lamplighter.bench import HARNESS, RULES_FILE
 from lamplighter.core.harness_texts import PROPOSER_SYSTEM
@@ -924,7 +924,7 @@ def test_the_loops_models_read_the_key_from_the_store_given(tmp_path: Path) -> N
     missing = loop_parts(settings, bench_parts(bench, VERSION, FakeSecrets({})))
     found = missing.models(config)
     assert isinstance(found, Failure)
-    assert found.message.endswith(ADD_KEY)
+    assert found.message.endswith(add_key(KEY_NAME))
     keyed = loop_parts(
         settings, bench_parts(bench, VERSION, FakeSecrets({KEY_NAME: "made-up-key"}))
     )

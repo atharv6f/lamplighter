@@ -20,6 +20,7 @@ from lamplighter.adapters import (
     ScriptedReply,
 )
 from lamplighter.adapters.anthropic.request import front_of
+from lamplighter.adapters.responses import OPENAI, OPENROUTER, Provider
 from lamplighter.ports import (
     Failure,
     Message,
@@ -36,6 +37,8 @@ from tests.anthropic.wire_text import own_reasoning as anthropic_reasoning
 from tests.model_samples import PROFILE, REASONING, TOOL
 from tests.openai_chat import fake_server as local
 from tests.openai_chat.wire_text import Dialect, own_reasoning
+from tests.responses import fake_server as responses
+from tests.responses.wire_text import own_reasoning as responses_reasoning
 
 type Turn = ScriptedReply | ScriptedBreak
 
@@ -143,6 +146,11 @@ def local_server(dialect: Dialect) -> Callable[[Sequence[Turn]], ModelClient]:
     return make
 
 
+def at_provider(provider: Provider) -> Callable[[Sequence[Turn]], ModelClient]:
+    """Give a maker of the Responses API client, talking to a made-up provider."""
+    return lambda turns: responses.client_for(responses.playing(turns), provider)
+
+
 KINDS = {
     "scripted": ClientKind(make=scripted, reasoning=REASONING),
     # The Anthropic client stamps its reasoning with the fingerprint of the
@@ -158,4 +166,12 @@ KINDS = {
         make=local_server("mlx_lm"), reasoning=own_reasoning("mlx_lm"), counts=False
     ),
     "vllm": ClientKind(make=local_server("vllm"), reasoning=own_reasoning("vllm")),
+    "openai": ClientKind(
+        make=at_provider(OPENAI), reasoning=responses_reasoning(OPENAI)
+    ),
+    "openrouter": ClientKind(
+        make=at_provider(OPENROUTER),
+        reasoning=responses_reasoning(OPENROUTER),
+        counts=False,
+    ),
 }
