@@ -23,7 +23,7 @@ private struct MadeUpPage: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ChatPage(scroll: proxy, sent: chat.sent, follows: chat.follows) {
+            ChatPage(scroll: proxy, toEnd: chat.sent, follows: chat.follows) {
                 Text(verbatim: "Made-up chat")
             } controls: {
                 EmptyView()
