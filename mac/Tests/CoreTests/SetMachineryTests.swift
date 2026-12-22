@@ -49,7 +49,8 @@ private let local =
         routes: [:], movedUp: 0, rev: Rev(rawValue: "a"), atPos: 3)
     let state = setMachineryState(try machinery(models: freeLocal), listed: .loaded(listed))
     #expect(state.models.map(\.onThisMac) == [true])
-    #expect(state.models[0].cached == nil)
+    // It read all of it new, and that is said for this model too.
+    #expect(state.models[0].cached == "0%")
     // With the list not read, its price is all there is to go by.
     #expect(setMachineryState(try machinery(models: freeLocal)).models[0].onThisMac == false)
 }
