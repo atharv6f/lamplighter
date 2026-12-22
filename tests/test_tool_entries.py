@@ -37,6 +37,7 @@ def test_the_list_holds_every_built_in_tool(tmp_path: Path) -> None:
         "search_files",
         "shell",
         "web_fetch",
+        "web_search",
         "write_file",
     ]
 

@@ -9,6 +9,7 @@ dependencies = [
     "httpx>=0.28.1,<1",
     "opentelemetry-proto==1.45.2",
     "pillow>=13.0.0,<14",
+    "pypdf>=7.4.2,<8",
 ]
 
 [project.scripts]
@@ -111,6 +112,7 @@ modules = [
     "lamplighter.adapters.sqlite",
     "lamplighter.adapters.telegram",
     "lamplighter.adapters.test_runner",
+    "lamplighter.adapters.web_search",
 ]
 
 [[tool.importlinter.contracts]]

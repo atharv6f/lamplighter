@@ -698,6 +698,7 @@ ROUTE_CHOICE_VALUES: tuple[RouteChoice, ...] = (
 type OutwardKind = Literal[
     "model_call",
     "page_read",
+    "web_search",
     "connector_call",
     "phone_message",
     "heartbeat",
@@ -707,6 +708,7 @@ type OutwardKind = Literal[
 OUTWARD_KIND_VALUES: tuple[OutwardKind, ...] = (
     "model_call",
     "page_read",
+    "web_search",
     "connector_call",
     "phone_message",
     "heartbeat",
@@ -3317,7 +3319,7 @@ class Rule:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class FixedRule:
-    """One of the three rules nobody can switch off. They are in the code. No call
+    """One of the two rules nobody can switch off. They are in the code. No call
     changes them."""
 
     # The rule's id in the code.
@@ -6488,8 +6490,8 @@ class CodeStartParams:
     # The branch or commit to start from. Left out: its default branch.
     base: str | None = None
 
-    # Whether it is private. A private coding session cannot push, and one that is not
-    # private cannot be made private later.
+    # Whether it is private: only a model on this Mac reads it. One that is not private
+    # cannot be made private later.
     private: bool
 
     # The first message.

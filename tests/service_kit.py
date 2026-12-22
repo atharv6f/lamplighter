@@ -13,11 +13,14 @@ from typing import cast
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import (
+    ChatSearch,
     CountingIds,
     JobProposals,
     NotifyingInbox,
     NotifyingLog,
     ScriptedReply,
+    any_chat,
+    not_private,
 )
 from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.fake_images import FakeImagePreparer
@@ -33,6 +36,7 @@ from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteJobLedger,
+    SqliteSessionSearch,
     open_database,
 )
 from lamplighter.adapters.telegram import TelegramChannel
@@ -267,6 +271,8 @@ def served(
             flag,
             signals,
             connection,
+            ChatSearch(SqliteSessionSearch(connection), not_private),
+            ChatSearch(SqliteSessionSearch(connection), any_chat),
         )
 
     def telegram(
@@ -286,9 +292,6 @@ def served(
     parts = ServiceParts(
         models=lambda each: model_set(each, model),
         tooling=lambda each, blobs: undoing_tooling_for(each, StubTools(clock))(blobs),
-        private_tooling=lambda each, blobs: undoing_tooling_for(each, StubTools(clock))(
-            blobs
-        ),
         job_tools=lambda ledger, zone: JobProposals(
             folder, zone, run_limits(config), ledger
         ),

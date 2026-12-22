@@ -35,6 +35,7 @@ import httpx
 
 from lamplighter.adapters import (
     AdminKeyFolder,
+    ChatSearch,
     EcdsaProofs,
     FakeBroker,
     FileBlobStore,
@@ -49,11 +50,14 @@ from lamplighter.adapters import (
     NotifyingLog,
     ScriptedModel,
     ScriptedReply,
+    SearchInTurn,
     StoreKeyFolder,
     SystemClock,
     SystemIds,
     TerminalChannel,
+    any_chat,
     local_address,
+    not_private,
 )
 from lamplighter.adapters.anthropic import ADAPTER as ANTHROPIC
 from lamplighter.adapters.anthropic import AnthropicKeyCheck, AnthropicModel
@@ -148,6 +152,7 @@ from lamplighter.adapters.sqlite import (
     SqliteJobLedger,
     SqliteOperationStore,
     SqliteOutbox,
+    SqliteSessionSearch,
     delete_session,
     export_session,
     hashes_in_copies,
@@ -159,6 +164,7 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.adapters.telegram import PairingBot, TelegramChannel
 from lamplighter.adapters.test_runner import TestsWalls, WallTestRunner
+from lamplighter.adapters.web_search import KeenableSearch, ParallelSearch
 from lamplighter.app.active_config import active_config
 from lamplighter.app.audit import AuditParts, add_audit_parts, audit_report
 from lamplighter.app.audit_label import LabelParts, label_runs
@@ -702,7 +708,7 @@ def _parser() -> argparse.ArgumentParser:
     talk.add_argument(
         "--private",
         action="store_true",
-        help="use only models on this Mac, with web access off, from now on",
+        help="use only models on this Mac, from now on",
     )
     coding = commands.add_parser(
         "code", help="change a repository of yours, in a copy, through the service"
@@ -731,7 +737,7 @@ def _parser() -> argparse.ArgumentParser:
     coding.add_argument(
         "--private",
         action="store_true",
-        help="use only models on this Mac, with web access off",
+        help="use only models on this Mac",
     )
     reviewing = commands.add_parser(
         "review", help="review a pull request of a repository of yours"
@@ -1169,12 +1175,9 @@ def _chat(
         config,
         place,
         lambda each: models_with_keys(each, keys, clock),
-        # A private session is never given a connector: what it reads must
-        # not leave this Mac.
         lambda each, blobs: connectors.joined(
-            each, builtin_tooling(each, clock, system_web(), work)(blobs)
+            each, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
-        lambda each, blobs: builtin_tooling(each, clock, closed_web(), work)(blobs),
         trace_sink(config, clock),
         trace_cursor(config),
         sys.stdin.fileno(),
@@ -1818,6 +1821,8 @@ def service_parts(
             feed_flag,
             signals,
             connection,
+            ChatSearch(SqliteSessionSearch(connection), not_private),
+            ChatSearch(SqliteSessionSearch(connection), any_chat),
         )
 
     def telegram(
@@ -1843,11 +1848,8 @@ def service_parts(
         # Each request reads the key as it is then: a new one is used at once.
         models=lambda each: models_with_keys(each, keys, clock),
         tooling=lambda each, blobs: connectors.joined(
-            each, builtin_tooling(each, clock, system_web(), work)(blobs)
+            each, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
-        private_tooling=lambda each, blobs: builtin_tooling(
-            each, clock, closed_web(), work
-        )(blobs),
         job_tools=lambda ledger, zone: JobProposals(
             Path(config.store.dir), zone, run_limits(config), ledger
         ),
@@ -2174,12 +2176,24 @@ def reached(store: str, name: str) -> None:
     print(hit_line(store, name), file=sys.stderr)
 
 
+def open_web() -> WebAccess:
+    """Give the web of a session that may reach it: any public page, and a search.
+
+    The search needs no account and no key, so it works from the first
+    start and beside any model, one on this Mac included.
+    """
+    version = importlib.metadata.version("lamplighter")
+    # A free service refuses past a limit it does not say, so a second one
+    # stands behind the first.
+    return system_web(SearchInTurn(ParallelSearch(version), KeenableSearch(version)))
+
+
 def builtin_tooling(
     config: Config, clock: Clock, web: WebAccess, work: SharedWorkFolder
 ) -> Callable[[BlobStore], Tooling]:
     """Build the built-in tools behind the wall, once their folders are made.
 
-    `web` is how `web_fetch` reaches the web, or the closed access that
+    `web` is how the web tools reach the web, or the closed access that
     reaches nothing. A job's check runs on the same work folder, behind
     the check's own wall. The copies, the tools and the undoer all reach
     the work folder through the one handle `work` shares, and the
@@ -2220,10 +2234,9 @@ def coding_build(
 
     The git the settings name is asked for its version by the service, once,
     at its start: a git without the fix refuses every coding session. The
-    shown tools in a copy have your connectors, as a config's shown tools
-    do, and the private ones do not. A review's start fetches from each
-    repository's remote with the token `secrets` hold, which
-    `on_new_secret` hears of first.
+    tools in a copy have your connectors, as a config's tools do. A
+    review's start fetches from each repository's remote with the token
+    `secrets` hold, which `on_new_secret` hears of first.
     """
     code = config.code
     if code is None:
@@ -2237,7 +2250,7 @@ def coding_build(
     runner = tests_runner(config, code, clock, workspace)
     remote = code_remote(held, secrets, on_new_secret)
     pushes = functools.partial(pushing_of, held, workspace, remote, rules)
-    shown = copy_tooling(clock, system_web(), workspace, runner, rules, pushes)
+    shown = copy_tooling(clock, open_web(), workspace, runner, rules, pushes)
 
     def joined(
         each: Config, blobs: BlobStore, handle: WorkspaceHandle
@@ -2252,8 +2265,6 @@ def coding_build(
         rules,
         limits,
         joined,
-        # A private session sends nothing off this Mac, so it has no push.
-        copy_tooling(clock, closed_web(), workspace, runner, rules, _no_pushes),
         functools.partial(git_problem, code.git),
         runner.clear_left,
         ReviewStartParts(remote, runner, ReposNow(held, lambda repo, _: repo.github)),
@@ -2285,10 +2296,6 @@ def pushing_of(
         repo.name, repo.remote, handle.workspace_id, handle.base, code.author
     )
     return Pushing(workspace, remote, rules[repo.name], place)
-
-
-def _no_pushes(handle: WorkspaceHandle) -> None:
-    del handle
 
 
 def code_remote(
@@ -2695,7 +2702,6 @@ def chat_parts(
     place: Place,
     models: Callable[[Config], ModelSet],
     tooling: Callable[[Config, BlobStore], Tooling],
-    private_tooling: Callable[[Config, BlobStore], Tooling],
     sink: TraceSink,
     cursor: TraceCursor,
     reader: int,
@@ -2708,8 +2714,7 @@ def chat_parts(
     """Build a chat on the SQLite store and a terminal that reads `reader`.
 
     The chat sends the spans of its log to `sink`, and keeps how far it got
-    in `cursor`. Every run saves `revision` as the code that made it. A
-    private session's tools are built by `private_tooling`. The stores
+    in `cursor`. Every run saves `revision` as the code that made it. The stores
     scrub the forms of `redaction` out of every value they save. A run on
     a stored config builds that config's models and tools with `models`
     and `tooling`, on this Mac's `place`.
@@ -2728,7 +2733,6 @@ def chat_parts(
     return ChatParts(
         models=models,
         tooling=tooling,
-        private_tooling=private_tooling,
         clock=clock,
         ids=ids,
         open_stores=open_stores,
@@ -3599,9 +3603,9 @@ def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
         )
     found: set[str] = set()
     with contextlib.closing(SharedWorkFolder(config.tools.work_dir)) as work:
-        for web, private in ((system_web(), False), (closed_web(), True)):
-            blobs = InMemoryBlobStore(config.store.max_blob_bytes)
-            tooling = builtin_tooling(config, clock, web, work)(blobs)
+        blobs = InMemoryBlobStore(config.store.max_blob_bytes)
+        tooling = builtin_tooling(config, clock, open_web(), work)(blobs)
+        for private in (False, True):
             found.add(run_spec(config, tooling, "", private).config_id)
     return frozenset(found)
 

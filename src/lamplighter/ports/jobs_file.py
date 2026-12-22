@@ -365,14 +365,8 @@ def _between_fields(item: Mapping[str, object]) -> str | None:
         return "days is only allowed with times"
     if item.get("private") is True and item.get("channel") not in ("mac", "terminal"):
         return 'private = true needs channel = "mac" or "terminal"'
-    if item.get("private") is True and item.get("connector_tools"):
-        # What a private run reads must not leave this Mac.
-        return "a private job may not name connector_tools"
     if "wake_test" in item and "wake_on_change" in item:
         return "wake_test and wake_on_change cannot both be set"
-    if item.get("private") is True and "wake_on_change" in item:
-        # A private job sends nothing off this Mac, and a page is fetched.
-        return "wake_on_change is not allowed with private = true"
     if "base" in item and "code" not in item:
         return "base is only allowed with code"
     if "paused_at" in item and item.get("enabled") is not False:
