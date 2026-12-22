@@ -22,6 +22,9 @@ import Ports
     /// The app's clock the source's link and reads wait on. A question's
     /// card drawn from the source waits on it too.
     public let clock: any Clock
+    /// Told when the service deleted a session, so a shell showing it can
+    /// go home: the store only drops what it held of it.
+    public var sessionDeleted: @MainActor (SessionId) -> Void = { _ in }
     private var linkedBefore = false
 
     /// Makes a source of the role, with a store of its own.
@@ -41,6 +44,14 @@ import Ports
         self.loader = loader
         client.arrived = { arrivals in
             Task { await loader.take(arrivals) }
+        }
+        // Every screen is read again only while the link opens its stream,
+        // and `linked()` sends every held read again then, so only a deleted
+        // session is left for the source to pass on.
+        client.screensMustKnow = { [weak self] followUp in
+            if case .sessionDeleted(let session) = followUp {
+                self?.sessionDeleted(session)
+            }
         }
     }
 
