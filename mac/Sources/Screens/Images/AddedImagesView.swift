@@ -42,7 +42,7 @@ extension ScreenContext {
 struct AddedImagesView: View {
     let added: AddedImages
     let files: ImageFiles
-    @Environment(\.openImages) private var openImages
+    @Environment(\.openedImages) private var openedImages
 
     var body: some View {
         FlowRow(spacing: Space.blocks) {
@@ -88,7 +88,7 @@ struct AddedImagesView: View {
     private func open(_ id: AddedImage.ID) {
         let ready = added.images.filter { $0.image != nil }
         guard let index = ready.firstIndex(where: { $0.id == id }) else { return }
-        openImages(OpenedImages(images: ready.compactMap(\.image), index: index))
+        openedImages?.wrappedValue = OpenedImages(images: ready.compactMap(\.image), index: index)
     }
 }
 

@@ -17,8 +17,10 @@ struct OpenedImages: Equatable {
 }
 
 extension EnvironmentValues {
-    /// Opens images over the page.
-    @Entry var openImages: @MainActor (OpenedImages) -> Void = { _ in }
+    /// The images open over the page. Setting them opens them. Nil where
+    /// nothing around shows them. It is a binding and not a closure, since
+    /// SwiftUI can't tell two closures apart and would draw every image again.
+    @Entry var openedImages: Binding<OpenedImages?>? = nil
 }
 
 extension View {
@@ -34,7 +36,7 @@ private struct OpensImages: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .environment(\.openImages, { opened = $0 })
+            .environment(\.openedImages, $opened)
             .overlay {
                 if let shown = opened {
                     ImageViewer(
