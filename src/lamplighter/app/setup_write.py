@@ -4,9 +4,8 @@ The app runs it once, at set-up, so it prints one line of JSON
 (`app/json_line.py`). It writes three things, in this order:
 
 1. The routes of the settings file: which models do the work that is
-   not private, as `model.choose` writes them later. With no key for the
-   paid model in the Keychain, the paid models' tables go too, since the
-   service will not start with a paid model and no key.
+   not private, as `model.choose` writes them later. The paid models stay
+   listed with no key too: they wait there until you add one.
 2. Your draft, put in use, so the first chat has a config to run.
 3. The owner file, with your zone.
 
@@ -23,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO, cast
 
-from lamplighter.adapters import replace_flushed, without_entry
+from lamplighter.adapters import replace_flushed
 from lamplighter.app.chosen_routes import (
     chosen_ladder,
     chosen_routes,
@@ -130,14 +129,11 @@ def _first_settings(
         return refused
     routes = cast(list[JsonObject], _settings(record)["routes"])
     chosen = chosen_routes(routes, chosen_ladder(route, entries))
-    # With no key the service does not start while a paid model is named
-    # at all, so "this Mac only" leaves the paid models out.
-    dropped = [] if has_key else _paid_places(entries)
-    after = _with(record, chosen, dropped)
+    after = _with(record, chosen)
     refused_after = refused_config(after)
     if refused_after is not None:
         return _Refused("bad_draft", refused_after.message)
-    return _edit(routes, chosen, dropped)
+    return routes_edit(routes, chosen)
 
 
 def _refused_choice(
@@ -156,36 +152,8 @@ def _refused_choice(
     return None
 
 
-def _paid_places(entries: Sequence[ModelEntry]) -> list[int]:
-    # Each paid model's place in the settings' list of models.
-    return [index for index, entry in enumerate(entries) if not on_this_mac(entry)]
-
-
-def _with(
-    record: JsonObject, routes: Sequence[JsonObject], dropped: Sequence[int]
-) -> JsonObject:
-    settings = _settings(record)
-    models = cast(list[JsonObject], settings["models"])
-    kept = [model for index, model in enumerate(models) if index not in dropped]
-    changed = {**settings, "routes": list(routes), "models": kept}
-    return {**record, "settings": changed}
-
-
-def _edit(
-    routes: Sequence[JsonObject], chosen: Sequence[JsonObject], dropped: Sequence[int]
-) -> _Edit:
-    write_routes = routes_edit(routes, chosen)
-
-    def edit(text: str) -> str | Failure:
-        changed = write_routes(text)
-        # From the last, so each place still names the same model.
-        for index in reversed(dropped):
-            if isinstance(changed, Failure):
-                return changed
-            changed = without_entry(changed, _MODELS, index)
-        return changed
-
-    return edit
+def _with(record: JsonObject, routes: Sequence[JsonObject]) -> JsonObject:
+    return {**record, "settings": {**_settings(record), "routes": list(routes)}}
 
 
 def _write_settings(settings: Path, edit: _Edit) -> _Refused | None:

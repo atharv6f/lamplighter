@@ -112,7 +112,9 @@ def test_a_paid_model_is_listed_with_its_key_and_the_routes(tmp_path: Path) -> N
 
 
 def test_a_model_on_this_mac_shows_whether_it_answers(tmp_path: Path) -> None:
-    parts = ModelsParts(health={"local": Answers(None)}, down=lambda: {}, has_key=False)
+    parts = ModelsParts(
+        health={"local": Answers(None)}, down=lambda: {}, has_key=lambda: False
+    )
     found = listed(link_on(tmp_path, with_local(), parts))
     frontier, local = found.models
     assert (local.name, local.on_this_mac, local.priced) == ("local", True, False)
@@ -128,7 +130,7 @@ def test_a_model_on_this_mac_that_is_down_says_since_when(tmp_path: Path) -> Non
     parts = ModelsParts(
         health={"local": Answers(GONE)},
         down=lambda: {"local": DOWN_AT},
-        has_key=True,
+        has_key=lambda: True,
     )
     (_, local) = listed(link_on(tmp_path, with_local(), parts)).models
     assert local.up is False
@@ -140,7 +142,9 @@ def test_each_model_shows_the_label_your_settings_file_gives_it(
 ) -> None:
     text = labelled(with_local(), "local", "Made-up Local")
     # The local model's label stays beside its live reading.
-    parts = ModelsParts(health={"local": Answers(None)}, down=lambda: {}, has_key=True)
+    parts = ModelsParts(
+        health={"local": Answers(None)}, down=lambda: {}, has_key=lambda: True
+    )
     frontier, local = listed(link_on(tmp_path, text, parts)).models
     assert (frontier.name, frontier.label) == ("frontier", None)
     assert (local.name, local.label, local.up) == ("local", "Made-up Local", True)
@@ -195,7 +199,7 @@ def test_the_mark_leaves_out_what_the_service_reads_live(tmp_path: Path) -> None
         ModelsParts(
             health={"local": Answers(GONE)},
             down=lambda: {"local": DOWN_AT},
-            has_key=False,
+            has_key=lambda: False,
         ),
     )
     assert listed(up).rev == listed(down).rev
@@ -259,12 +263,19 @@ def test_a_paid_choice_with_no_paid_model_is_refused(tmp_path: Path) -> None:
     assert "no paid model" in found.message.text
 
 
-def test_a_paid_choice_with_no_key_read_is_refused(tmp_path: Path) -> None:
-    link = link_on(tmp_path, with_local(), models_running(has_key=False))
+def test_a_paid_choice_is_refused_until_there_is_a_key(tmp_path: Path) -> None:
+    keys: list[str] = []
+    parts = ModelsParts(health={}, down=lambda: {}, has_key=lambda: bool(keys))
+    link = link_on(tmp_path, with_local(), parts)
     choose(link, "this_mac_only")
     for choice in ("this_mac_first", "paid_only"):
         found = refused(choose(link, choice), "no_key")
-        assert "start the service again" in found.message.text
+        assert "Add its key first" in found.message.text
+    assert listed(link).models[0].key_set is False
+    # Added while the service runs, the key counts at once.
+    keys.append("made up")
+    assert listed(link).models[0].key_set is True
+    asked(choose(link, "paid_only"), "strong")
 
 
 def test_a_choice_the_settings_would_refuse_changes_nothing(tmp_path: Path) -> None:
