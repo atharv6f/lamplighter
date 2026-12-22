@@ -7,6 +7,7 @@ import signal
 import time
 from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import cast
 from zoneinfo import ZoneInfo
@@ -22,6 +23,7 @@ from lamplighter.adapters import (
     not_private,
 )
 from lamplighter.adapters.browser import BrowserSettings
+from lamplighter.adapters.fake_images import FakeImagePreparer
 from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.in_memory import (
     InMemoryConfigStore,
@@ -54,8 +56,10 @@ from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import NO_CODE_SETTINGS, Held, NoCoding, Wake
+from lamplighter.core.kept_image import keep_image
 from lamplighter.ports import (
     Accepted,
+    BlobStore,
     Failure,
     Inbound,
     Inbox,
@@ -272,9 +276,10 @@ def served(
         )
 
     def telegram(
-        secret: Secret, user_id: int, zone: Callable[[], ZoneInfo]
+        secret: Secret, user_id: int, zone: Callable[[], ZoneInfo], blobs: BlobStore
     ) -> TelegramChannel:
-        return TelegramChannel(secret, user_id, zone, clock, api.transport)
+        keep = partial(keep_image, FakeImagePreparer(), blobs)
+        return TelegramChannel(secret, user_id, zone, clock, keep, api.transport)
 
     ids = CountingIds()
 

@@ -13,6 +13,7 @@ import dataclasses
 import sqlite3
 from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -26,6 +27,7 @@ from lamplighter.adapters import (
     any_chat,
     not_private,
 )
+from lamplighter.adapters.fake_images import FakeImagePreparer
 from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.in_memory import InMemoryConfigStore
 from lamplighter.adapters.owner_socket_server import OwnerSocketServer
@@ -51,6 +53,7 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import NO_CODE_SETTINGS, Held, NoCoding, Wake
+from lamplighter.core.kept_image import keep_image
 from lamplighter.ports import (
     BlobStore,
     ErrorEvent,
@@ -183,10 +186,13 @@ def service_parts(
         return built
 
     def telegram(
-        secret: Secret, user_id: int, zone: Callable[[], ZoneInfo]
+        secret: Secret, user_id: int, zone: Callable[[], ZoneInfo], blobs: BlobStore
     ) -> TelegramChannel:
         transport = outside.api.transport(outside.true_clock, alive)
-        channel = CountedTelegram(secret, user_id, zone, clock, transport, counter)
+        keep = partial(keep_image, FakeImagePreparer(), blobs)
+        channel = CountedTelegram(
+            secret, user_id, zone, clock, keep, transport, counter
+        )
         held.append(channel)
         return channel
 
