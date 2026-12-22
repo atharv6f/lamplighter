@@ -56,6 +56,10 @@ NOT_WRITABLE = (
 ADDED_SINCE = (
     "A check named {name} was added after this was proposed. Nothing was saved."
 )
+NO_PHONE = "No phone is paired, so a job can only reply on this Mac. Leave out channel."
+PRIVATE_STAYS = (
+    "This chat is private, so its job can only reply on this Mac. Leave out channel."
+)
 SAME_NAME = "The check and the wake test need names of their own."
 _JOBS_FILE = "jobs.toml"
 _CHECKS_FOLDER = "checks"
@@ -65,7 +69,8 @@ _SCRIPT_KEYS = ("check", "wake_test")
 _PROBE_KIND = "job_in_file"
 # A result is short, so this is room enough.
 _OUTPUT_CAP = 2_000
-# The keys of a job you may give, in the order of the file's table.
+# The keys of a job the tool writes, in the order of the file's table. The
+# harness puts in `private` and `outside`, the marks of the session.
 _KEYS = (
     "id",
     "times",
@@ -108,15 +113,11 @@ _SCHEMA: JsonObject = {
         "every_minutes": {**_WHOLE, "description": "Divides 1440, at least 5."},
         "once": {"type": "string", "description": "YYYY-MM-DD HH:MM, local."},
         "brief": {"type": "string", "description": "What the run is to do."},
-        "channel": {"type": "string", "enum": ["telegram", "terminal"]},
-        "private": {
-            "type": "boolean",
-            "description": "This session's own private mark. True needs the"
-            " terminal channel.",
-        },
-        "outside": {
-            "type": "boolean",
-            "description": "True when this session has read text from outside.",
+        "channel": {
+            "type": "string",
+            "enum": ["telegram", "terminal"],
+            "description": "Where its replies go: telegram is their phone,"
+            " terminal this Mac. Left out, the phone if it can get them.",
         },
         "catch_up_hours": _WHOLE,
         "wait_hours": _WHOLE,
@@ -151,7 +152,7 @@ _SCHEMA: JsonObject = {
             " changed since its last good run.",
         },
     },
-    "required": ["id", "brief", "private", "outside"],
+    "required": ["id", "brief"],
     "additionalProperties": False,
 }
 _SPEC = ToolSpec(
@@ -167,13 +168,15 @@ class JobProposals:
 
     `store` is the store's folder, which holds jobs.toml. `zone` gives the
     zone that starts a file that does not exist yet, as you set it now,
-    and None means no zone is known.
+    and None means no zone is known. `phone_paired` says whether a job's
+    replies can go to your phone.
     """
 
     def __init__(
         self,
         store: Path,
         zone: Callable[[], str | None],
+        phone_paired: Callable[[], bool],
         limits: JobLimits,
         ledger: JobLedger,
     ) -> None:
@@ -182,6 +185,7 @@ class JobProposals:
         self._checks = store / _CHECKS_FOLDER
         self._lock = store / f"{_JOBS_FILE}.lock"
         self._zone = zone
+        self._phone_paired = phone_paired
         self._limits = limits
         self._ledger = ledger
         # The ids whose apply has started and not ended, which `check`
@@ -220,13 +224,17 @@ class JobProposals:
     ) -> Plan | ToolResult | Failure:
         """Give the job's target, and a probe that finds its id in the file.
 
-        A script that was not shown as itself, or whose name another
-        script has, is refused here, before anything is written.
+        Replies to a phone that cannot get them, a script that was not
+        shown as itself, and one whose name another script has are refused
+        here, before anything is written.
         """
         if _name_of(arguments, "check") == _name_of(arguments, "wake_test") != "":
             # One name is one file, which the job would name twice. The
             # same script as both is refused too: no job needs it.
             return _refused(SAME_NAME)
+        nowhere = self._phone_problem(arguments)
+        if nowhere is not None:
+            return _refused(nowhere)
         for key in _SCRIPT_KEYS:
             if key in arguments:
                 problem = self._script_problem(key, arguments[key])
@@ -255,7 +263,7 @@ class JobProposals:
         old = self._old_text()
         if isinstance(old, ToolResult):
             return None
-        new = _with_job(old, _fields_of(arguments))
+        new = _with_job(old, self._fields_of(arguments))
         if new is None:
             return None
         read = read_jobs_file(new.encode("utf-8"), self._limits)
@@ -268,6 +276,27 @@ class JobProposals:
             "check": _script_text(arguments, "check"),
             "first_look": _script_text(arguments, "wake_test"),
         }
+
+    def _phone_problem(self, arguments: JsonObject) -> str | None:
+        # Why the job cannot reply on the phone it asks for, or None.
+        if arguments.get("channel") != "telegram":
+            return None
+        if arguments.get("private") is True:
+            return PRIVATE_STAYS
+        return None if self._phone_paired() else NO_PHONE
+
+    def _fields_of(self, arguments: JsonObject) -> JsonObject:
+        # The job as the file holds it: each script by its name alone. A job
+        # with no channel replies on the phone, so this Mac is written down
+        # when the phone cannot get its replies.
+        fields = {
+            key: _script_of(value)[0] if key in _SCRIPT_KEYS else value
+            for key, value in arguments.items()
+        }
+        on_this_mac = arguments.get("private") is True or not self._phone_paired()
+        if on_this_mac and "channel" not in fields:
+            fields["channel"] = "terminal"
+        return fields
 
     async def apply(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
@@ -341,7 +370,7 @@ class JobProposals:
             # An id is never used again, so a new job never takes an old
             # one's rows in the ledger.
             return _refused(f"The id {job_id} was used before. Pick a new one.")
-        fields = _fields_of(arguments)
+        fields = self._fields_of(arguments)
         new = _with_job(old, fields)
         if new is None:
             return _refused(NOT_WRITABLE)
@@ -514,14 +543,6 @@ def _script_text(arguments: JsonObject, key: str) -> str | None:
 def _name_of(arguments: JsonObject, key: str) -> str:
     # The script's name under this key, or "" when the job has none.
     return _script_of(arguments[key])[0] if key in arguments else ""
-
-
-def _fields_of(arguments: JsonObject) -> JsonObject:
-    # The job as the file holds it: each script by its name alone.
-    return {
-        key: _script_of(value)[0] if key in _SCRIPT_KEYS else value
-        for key, value in arguments.items()
-    }
 
 
 def _with_job(old: str, arguments: JsonObject) -> str | None:

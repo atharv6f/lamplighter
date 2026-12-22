@@ -224,7 +224,8 @@ CANCEL_BOUND_S = 5.0
 CLOSE_BOUND_S = 5.0
 _OFF_FOR = timedelta(hours=24)
 # The status goes to the owner link's clients every this many ticks of 15
-# seconds, about once a minute, when nothing else changed it.
+# seconds, about once a minute, when nothing else changed it. A program
+# that goes down or comes back sends it at once.
 STATUS_TICKS = 4
 _STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
 _log = logging.getLogger(__name__)
@@ -277,6 +278,13 @@ async def _no_swap() -> Connectors | None:
     return None
 
 
+# Builds the tool that proposes a job, from the store's ledger, your zone and
+# whether a phone is paired.
+type JobTools = Callable[
+    [JobLedger, Callable[[], str | None], Callable[[], bool]], ToolProvider
+]
+
+
 @dataclass(frozen=True)
 class ServiceParts:
     """What the service is built from beside the settings. A test gives its own.
@@ -285,10 +293,11 @@ class ServiceParts:
     `tooling(config, blobs)` build a config's models and tools, once for
     each config a run takes. `configs` holds the stored configs, each
     built to run where `place` says.
-    `job_tools(ledger, zone)` gives the tool that proposes a job, on the
-    store's ledger and a reader of your zone, which gives None when none
-    is set. `skill_tools` is the tool that proposes a skill. `open_stores`
-    opens the stores once the folder is locked. `held` holds the model
+    `job_tools(ledger, zone, phone_paired)` gives the tool that proposes a
+    job, on the store's ledger, a reader of your zone, which gives None when
+    none is set, and one that says whether a phone is paired. `skill_tools`
+    is the tool that proposes a skill. `open_stores` opens the stores once
+    the folder is locked. `held` holds the model
     key, the bot's token and the ping URL from the Keychain (see
     `HeldSecrets` for when each is read), `secrets` is the Keychain store
     itself, and `redaction` the scrubber every store and log line was
@@ -339,7 +348,7 @@ class ServiceParts:
 
     models: Callable[[Config], ModelSet]
     tooling: Callable[[Config, BlobStore], Tooling]
-    job_tools: Callable[[JobLedger, Callable[[], str | None]], ToolProvider]
+    job_tools: JobTools
     skill_tools: ToolProvider
     clock: Clock
     ids: IdSource
@@ -597,10 +606,13 @@ def _telegram(
 
 
 def store_tools(
-    parts: ServiceParts, opened: ServiceStores, zone: Callable[[], str | None]
+    parts: ServiceParts,
+    opened: ServiceStores,
+    zone: Callable[[], str | None],
+    phone_paired: Callable[[], bool],
 ) -> StoreTools:
     """Give the tools on the store, which are the same whatever the config."""
-    jobs = parts.job_tools(opened.jobs, zone)
+    jobs = parts.job_tools(opened.jobs, zone, phone_paired)
     return StoreTools(
         (jobs, opened.chat_search, parts.skill_tools),
         (jobs, opened.private_chat_search),
@@ -1358,7 +1370,9 @@ class _Service:
         # tools as a session's tools have them, but a review's, so a run in
         # a copy can call each tool its spec lists.
         blobs = self._opened.stores.blobs
-        on_store = store_tools(self._parts, self._opened, self._zone_named)
+        on_store = store_tools(
+            self._parts, self._opened, self._zone_named, self._phone_paired
+        )
 
         def with_store(
             build: Callable[
@@ -1478,7 +1492,9 @@ class _Service:
             parts,
             config,
             stores.blobs,
-            store_tools(self._parts, self._opened, self._zone_named),
+            store_tools(
+                self._parts, self._opened, self._zone_named, self._phone_paired
+            ),
         )
         # The private one has the same tools but the store's, so its commands
         # end and its folder closes with this one's.
@@ -1636,17 +1652,26 @@ class _Service:
             up_at=self._up_at,
             safe_mode=safe,
             woken=self._woken,
-            watchers=always if safe else (*always, self._health, *serving),
+            watchers=always if safe else (*always, self._health_ticked, *serving),
             jobs=None if safe else self._tick,
         )
 
     async def _feed_ticked(self, at: float) -> None:
         self._opened.feed_flag.wake()
 
+    async def _health_ticked(self, at: float) -> Failure | None:
+        # A program that goes down or comes back changes the status. Told
+        # at once, the app shows it within a tick, not up to a minute late.
+        before = self._health.states()
+        failed = await self._health(at)
+        if self._health.states() != before:
+            self._opened.signals.status_changed()
+        return failed
+
     async def _status_ticked(self, at: float) -> None:
-        # The day's use and the programs the service watches change with no
-        # call to say so, so the status is gathered again about once a
-        # minute. The hub tells the clients only if it differs.
+        # The day's use and other parts change with no call to say so, so
+        # the status is gathered again about once a minute. The hub tells
+        # the clients only if it differs.
         self._ticks += 1
         if self._ticks % STATUS_TICKS == 0:
             self._opened.signals.status_changed()
@@ -1715,10 +1740,12 @@ class _Service:
         # A proposed job's first file needs a zone you set, never a guess.
         return self._settings.get().zone
 
+    def _phone_paired(self) -> bool:
+        return self._settings.get().telegram_user_id is not None
+
     def _owner_facts(self) -> OwnerFacts:
-        owner = self._settings.get()
         return OwnerFacts(
-            zone=owner.zone, phone_paired=owner.telegram_user_id is not None
+            zone=self._settings.get().zone, phone_paired=self._phone_paired()
         )
 
     def _unwell(self) -> bool:

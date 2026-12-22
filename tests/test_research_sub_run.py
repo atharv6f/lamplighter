@@ -14,6 +14,7 @@ from lamplighter.core import TurnEnd, run_turn
 from lamplighter.core.harness_texts import (
     AUTHORITY_ORDER,
     RESEARCH_BRIEF_LINE,
+    RESEARCH_READ_NO_PAGE,
     RESEARCH_SYSTEM,
 )
 from lamplighter.core.limits import must_report
@@ -125,7 +126,7 @@ def test_a_researcher_searches_reads_a_page_and_reports(tmp_path: Path) -> None:
 
 
 def _notes(text: str) -> ScriptedReply:
-    call = ToolCallPart("call_s", "web_search", {"query": QUERY})
+    call = ToolCallPart("call_f", "web_fetch", {"url": SITE})
     return ScriptedReply((TextPart(text), call), "tool_calls")
 
 
@@ -145,6 +146,24 @@ def test_a_report_leaves_out_the_notes_on_the_way_and_never_the_findings(
     assert given["outside_text"] == reported
 
 
+@pytest.mark.parametrize(
+    "on_the_way",
+    [
+        (),
+        (reads("web_search", {"query": QUERY}, "call_s"),),
+        (reads("web_fetch", {"url": "https://example.test/gone"}, "call_f"),),
+    ],
+)
+def test_a_report_of_a_researcher_that_read_no_page_says_so_first(
+    tmp_path: Path, on_the_way: tuple[ScriptedReply, ...]
+) -> None:
+    claims = "All of this is from the official pages."
+    _, events = _run(tmp_path, _in_order((*on_the_way, says(claims))))
+    (result,) = [e for e in of_type(events, "tool_result") if "sub_run" in e.payload]
+    given = json.loads(str(result.payload["text"]))
+    assert given["outside_text"] == f"{RESEARCH_READ_NO_PAGE}\n\n{claims}"
+
+
 def test_a_researcher_near_its_limit_loses_its_tools_and_still_reports(
     tmp_path: Path,
 ) -> None:
@@ -156,7 +175,7 @@ def test_a_researcher_near_its_limit_loses_its_tools_and_still_reports(
 
     loop, events = _run(tmp_path, never_done)
     (result,) = [e for e in of_type(events, "tool_result") if "sub_run" in e.payload]
-    assert json.loads(str(result.payload["text"]))["outside_text"] == REPORT
+    assert str(json.loads(str(result.payload["text"]))["outside_text"]).endswith(REPORT)
     child = result.payload["sub_run"]
     assert isinstance(child, dict)
     # Of its 30 model calls, the 28th asked for a search and got the word.

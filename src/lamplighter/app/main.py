@@ -967,7 +967,10 @@ def _parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(dest="command")
     talk = commands.add_parser("chat", help="talk to one session in the terminal")
-    talk.add_argument("--session", help="carry on this session, or start it")
+    talk.add_argument(
+        "--session",
+        help="carry on this session; with the service down, a new id starts it",
+    )
     talk.add_argument(
         "--private",
         action="store_true",
@@ -2180,8 +2183,8 @@ def service_parts(
         tooling=lambda each, blobs: connectors.joined(
             each, blobs, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
-        job_tools=lambda ledger, zone: JobProposals(
-            Path(config.store.dir), zone, run_limits(config), ledger
+        job_tools=lambda ledger, zone, phone: JobProposals(
+            Path(config.store.dir), zone, phone, run_limits(config), ledger
         ),
         skill_tools=skills,
         clock=clock,

@@ -80,4 +80,8 @@ private func plain(_ line: JobsLine) -> String {
 @Test func aCheckNotDraftedYetSaysSo() {
     let draft = JobsMadeUp.draft("draft_1", job: "inbox-digest", checkDrafted: false)
     #expect(jobsCardCheck(draft) == "Being drafted")
+    // A chat's proposal gets no check later, so it is not said to wait for one.
+    let proposed = JobsMadeUp.draft(
+        "draft_1", job: "inbox-digest", checkDrafted: false, fromChat: "made-up-session")
+    #expect(jobsCardCheck(proposed) == "None")
 }

@@ -83,9 +83,11 @@ def _wire(span: Span) -> WireSpan:
             for event in span.events
         ],
     )
-    # With no error the status is left as it is made: unset. OK is never sent.
+    # With neither, the status is left as it is made: unset.
     if span.error is not None:
         made.status.CopyFrom(Status(code=Status.StatusCode.STATUS_CODE_ERROR))
+    elif span.went_well:
+        made.status.CopyFrom(Status(code=Status.StatusCode.STATUS_CODE_OK))
     return made
 
 

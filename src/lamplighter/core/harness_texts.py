@@ -319,6 +319,9 @@ def undo_note(scope: str, put_back: int, left: int) -> str:
 
 STOPPED_NOTICE = "Stopped."
 
+# The line under the words a stopped run had already written.
+STOPPED_LINE = "[You stopped it here.]"
+
 # How the evidence of a run that ended before its check begins. The daily
 # report counts these unknowns apart from the ones the check gave.
 CHECK_NOT_RUN = "The check did not run"
@@ -387,6 +390,9 @@ def daily_runs_notice(runs: int, zone: str) -> str:
 
 # The failure the loop saves for a model call it had to cut at its deadline.
 MODEL_OUT_OF_TIME = "The model didn't answer in time."
+
+# The failure the loop saves for a model call your stop cut short.
+MODEL_STOPPED = "You stopped the run while the model was writing."
 
 EMPTY_REPLY_NOTICE = (
     "The run ended because the model sent an empty reply, and asking again did not"
@@ -837,6 +843,14 @@ the full address of the page you read it on, and its date when known.
 Say where sources disagree and what you could not find. Report only what
 you read, never what you remember. The report is all the other run
 receives, so write it whole in your last reply."""
+
+# Put before a researcher's report by the harness, which counts the pages. A
+# small model may write that it read its sources when it read none.
+RESEARCH_READ_NO_PAGE = (
+    "[Lamplighter: this researcher opened no page. Its report rests at most on"
+    " the short passages a search shows. Say so in your answer, or read a page"
+    " yourself first.]"
+)
 
 READ_PAGES_DESCRIPTION = (
     "Start a reader: a separate run with a real browser, which reads web pages"

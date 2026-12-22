@@ -497,6 +497,87 @@ def test_a_check_refused_once_is_drafted_again_with_why(tmp_path: Path) -> None:
     scene(test)
 
 
+# Passes a total of 7, so it lets one wrong case through and fails both
+# right ones.
+SEVEN = TOTAL.replace(b"= 6", b"= 7")
+GOT_WRONG = (
+    "Refused: Tried on its planted cases, the check did not fail the wrong"
+    " cases off-by-one and did not pass the right cases right-again, right-total."
+)
+
+
+def _got_wrong(planted: list[dict[str, Any]]) -> list[str]:
+    return [case["name"] for case in planted if not case["caught"]]
+
+
+def test_a_check_that_gets_a_planted_case_wrong_is_drafted_again_with_which(
+    tmp_path: Path,
+) -> None:
+    def reply(request: ModelRequest) -> ScriptedReply:
+        seven = drafted_arguments(SEVEN)
+        return draft_reply(seven if len(request.messages) == 1 else None)
+
+    made = drafting(tmp_path, reply)
+
+    async def test() -> None:
+        result = await made.drafted()
+        assert _got_wrong(result["planted"]) == []
+        _, second = made.model.requests
+        (told,) = second.messages[2].parts
+        assert isinstance(told, ToolResultPart)
+        assert told.text.startswith(GOT_WRONG)
+        assert len(made.noted()) == 2
+        # The draft keeps the second check only.
+        checks = draft_checks(made.store, result["draft"])
+        assert sorted(path.name for path in checks.glob("*.sh")) == [f"{CHECK}.sh"]
+
+    scene(test)
+
+
+def test_a_check_still_wrong_when_drafted_again_is_shown_with_what_it_got_wrong(
+    tmp_path: Path,
+) -> None:
+    # Both drafts are the same check, so the second takes the first's name.
+    made = drafting(tmp_path, lambda request: draft_reply(drafted_arguments(SEVEN)))
+    seven = drafted_check_name("tidy-desk", SEVEN.decode())
+
+    async def test() -> None:
+        result = await made.drafted()
+        assert _got_wrong(result["planted"]) == [
+            "off-by-one",
+            "right-again",
+            "right-total",
+        ]
+        assert len(made.model.requests) == 2
+        checks = draft_checks(made.store, result["draft"])
+        assert (checks / f"{seven}.sh").read_bytes() == SEVEN
+        assert measured_path(checks, seven).is_file()
+
+    scene(test)
+
+
+def test_a_check_got_wrong_stays_when_its_second_draft_is_refused(
+    tmp_path: Path,
+) -> None:
+    too_few = drafted_arguments(cases=drafted_cases()[:3])
+
+    def reply(request: ModelRequest) -> ScriptedReply:
+        first = drafted_arguments(SEVEN)
+        return draft_reply(first if len(request.messages) == 1 else too_few)
+
+    made = drafting(tmp_path, reply)
+    seven = drafted_check_name("tidy-desk", SEVEN.decode())
+
+    async def test() -> None:
+        result = await made.drafted()
+        assert len(_got_wrong(result["planted"])) == 3
+        assert len(made.model.requests) == 2
+        checks = draft_checks(made.store, result["draft"])
+        assert (checks / f"{seven}.sh").read_bytes() == SEVEN
+
+    scene(test)
+
+
 def test_a_drafted_check_whose_cases_cannot_be_judged_keeps_nothing(
     tmp_path: Path,
 ) -> None:

@@ -66,7 +66,7 @@ def write_job(
         done = f"Created {path} with {len(new)} bytes."
     else:
         done = f"Wrote {len(new)} bytes to {path}."
-    return lambda: replace_file(work, path, probe, lambda old: new, done)
+    return lambda: replace_file(work, path, probe, lambda old: new, lambda old: done)
 
 
 def _arguments(arguments: JsonObject) -> tuple[str, bytes | ToolResult]:

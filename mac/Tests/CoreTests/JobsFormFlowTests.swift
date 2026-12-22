@@ -17,9 +17,11 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     return params
 }
 
-private func work(_ state: String, result: JobDraft? = nil) -> LinkOperation {
+private func work(_ state: String, result: JobDraft? = nil, id: String = "op_draft")
+    -> LinkOperation
+{
     let fields: [String: Json] = [
-        "id": .string("op_draft"), "started_by": .string("job.draft"), "state": .string(state),
+        "id": .string(id), "started_by": .string("job.draft"), "state": .string(state),
         "started_at": .string("2026-12-09T14:00:00Z"),
         "result": result.map {
             try! JSONDecoder().decode(Json.self, from: JSONEncoder().encode($0))
@@ -36,9 +38,9 @@ private let drafted = JobsMadeUp.draft(
 
 /// A flow whose form was sent and whose drafting is done, so it shows the
 /// review.
-@MainActor private func reviewing(_ rig: ActRig, _ farEnd: PipeFarEnd) async -> (
-    JobsFormFlow, Navigation
-) {
+@MainActor private func reviewing(
+    _ rig: ActRig, _ farEnd: PipeFarEnd, of draft: JobDraft = drafted
+) async -> (JobsFormFlow, Navigation) {
     let navigation = Navigation(top: .jobForm(draft: nil))
     let flow = JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: navigation)
     flow.values.name = "Garden water"
@@ -56,8 +58,8 @@ private let drafted = JobsMadeUp.draft(
         resultLine(callNumber(line), JobDraftReturns(operation: work("running"), atPos: 2)))
     await sent
     #expect(flow.stage == .drafting(work("running")))
-    rig.link.store.operations[OperationId(rawValue: "op_draft")] = work("done", result: drafted)
-    #expect(flow.stage == .review(drafted))
+    rig.link.store.operations[OperationId(rawValue: "op_draft")] = work("done", result: draft)
+    #expect(flow.stage == .review(draft))
     return (flow, navigation)
 }
 
@@ -104,6 +106,51 @@ func backToTheFormThrowsTheDraftAwayAndKeepsWhatWasTyped() async {
     #expect(flow.stage == .filling)
     #expect(flow.values == typed)
     #expect(navigation.current == .jobForm(draft: nil))
+}
+
+@Test func theCardSaysWhatACheckGotWrongOnItsPlantedAnswers() {
+    let planted = { (cases: [(wrong: Bool, caught: Bool)]) in
+        JobsMadeUp.draft("draft_1", job: "garden-water", checkDrafted: true, planted: cases)
+            .planted
+    }
+    #expect(jobsCheckGotWrong(planted([(true, true), (false, true)])) == nil)
+    #expect(
+        jobsCheckGotWrong(planted([(true, true), (false, false), (false, false)]))
+            == "The check failed 2 right answers.")
+    #expect(
+        jobsCheckGotWrong(planted([(true, false), (false, false), (false, true)]))
+            == "The check failed 1 right answer and missed 1 wrong answer.")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func draftItAgainThrowsTheDraftAwayAndSendsTheSameForm() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let failsRightAnswers = JobsMadeUp.draft(
+        "draft_1", job: "garden-water", checkDrafted: true,
+        planted: [(wrong: true, caught: true), (wrong: false, caught: false)])
+    let (flow, _) = await reviewing(rig, farEnd, of: failsRightAnswers)
+    #expect(flow.reviewGotWrong == "The check failed 1 right answer.")
+    async let again: Void = flow.draftAgain()
+    let discard = await sentCall(farEnd)
+    #expect(discard["method"] == .string("job.discard_draft"))
+    #expect(params(discard)["draft"] == .string("draft_1"))
+    await farEnd.write(resultLine(callNumber(discard), JobDiscardDraftReturns(atPos: 3)))
+    let sent = await sentCall(farEnd)
+    #expect(sent["method"] == .string("job.draft"))
+    guard case .object(let form) = params(sent)["form"] else {
+        Issue.record("job.draft was sent again with no form")
+        return
+    }
+    #expect(form["name"] == .string("Garden water"))
+    #expect(form["brief"] == .string("Made-up words of a job."))
+    await farEnd.write(
+        resultLine(
+            callNumber(sent), JobDraftReturns(operation: work("running", id: "op_again"), atPos: 4))
+    )
+    await again
+    #expect(flow.isDrafting)
+    #expect(flow.reviewGotWrong == nil)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
