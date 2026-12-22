@@ -114,7 +114,8 @@ import Words
         if pressedForCode {
             await codeControl?.press(
                 CodeStartParams(
-                    repos: repos, private: isPrivate, text: draft, mode: mode, skill: pickedSkill))
+                    repos: repos, private: isPrivate, text: draft, mode: mode, skill: pickedSkill,
+                    images: imageIds(of: images?.images ?? [])))
         } else {
             await control?.press(
                 SessionStartParams(
