@@ -1,11 +1,14 @@
-"""Maps what a provider of the Responses API reports as wrong to failure kinds."""
+"""Maps what a provider of OpenAI's formats reports as wrong to failure kinds."""
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Protocol
 
-from lamplighter.adapters.responses.provider import Provider
 from lamplighter.adapters.retry_after import retry_after_ms
-from lamplighter.adapters.wire_json import Unreadable, object_or_empty, parse_object
+from lamplighter.adapters.wire_json import (
+    Unreadable,
+    object_or_empty,
+    parse_object,
+)
 from lamplighter.ports import Failure, FailureKind, JsonValue
 
 _KIND_BY_STATUS: dict[int, FailureKind] = {
@@ -34,8 +37,14 @@ _KIND_BY_CODE: dict[str, FailureKind] = {
     "bio_policy": "invalid_input",
     "misalignment_policy_violation": "invalid_input",
 }
-# OpenRouter reports a prompt over the window with no code, in these words.
-_TOO_LARGE_WORDS = "maximum context length"
+# What a message says where neither the code nor the status tells. In order:
+# a prompt over the window at OpenRouter, vLLM and DeepSeek, then at Google;
+# and a wrong key at Google, which answers one with a 400.
+_KIND_BY_WORDS: tuple[tuple[str, FailureKind], ...] = (
+    ("maximum context length", "too_large"),
+    ("exceeds the maximum number of tokens", "too_large"),
+    ("pass a valid api key", "needs_user"),
+)
 _RETRIED: frozenset[FailureKind] = frozenset(
     {"transient", "throttled", "timeout", "unavailable"}
 )
@@ -54,8 +63,26 @@ _MESSAGE_BY_KIND: dict[FailureKind, str] = {
 }
 
 
+class Named(Protocol):
+    """A provider, as its failures name it.
+
+    `name` is the adapter's name in a profile, and `label` the name a
+    person knows the provider by.
+    """
+
+    @property
+    def name(self) -> str:
+        """Give the adapter's name."""
+        ...
+
+    @property
+    def label(self) -> str:
+        """Give the name a person knows."""
+        ...
+
+
 def failure(
-    provider: Provider,
+    provider: Named,
     kind: FailureKind,
     detail: dict[str, JsonValue],
     wait_ms: int | None = None,
@@ -71,7 +98,7 @@ def failure(
     )
 
 
-def failure_in_stream(provider: Provider, error: dict[str, Any]) -> Failure:
+def failure_in_stream(provider: Named, error: dict[str, Any]) -> Failure:
     """Give the Failure for an error that arrived inside a stream.
 
     An error this adapter has never seen is treated as a fault that may
@@ -85,7 +112,7 @@ def failure_in_stream(provider: Provider, error: dict[str, Any]) -> Failure:
 
 
 def failure_for_response(
-    provider: Provider, status: int, headers: Mapping[str, str], body: bytes
+    provider: Named, status: int, headers: Mapping[str, str], body: bytes
 ) -> Failure:
     """Give the Failure for a response whose status is not 200.
 
@@ -113,8 +140,10 @@ def _kind(status: int | None, error: dict[str, Any]) -> FailureKind | None:
     code = str(error.get("code"))
     if code in _KIND_BY_CODE:
         return _KIND_BY_CODE[code]
-    if _TOO_LARGE_WORDS in str(error.get("message")):
-        return "too_large"
+    said = str(error.get("message")).lower()
+    for words, kind in _KIND_BY_WORDS:
+        if words in said:
+            return kind
     return None if status is None else _KIND_BY_STATUS.get(status)
 
 
@@ -135,8 +164,11 @@ def _detail(error: dict[str, Any]) -> dict[str, JsonValue]:
 
 def _error_in(body: bytes) -> dict[str, Any]:
     try:
-        whole = parse_object(body.decode("utf-8", errors="replace"))
-        return object_or_empty(whole.get("error"))
+        text = body.decode("utf-8", errors="replace").strip()
+        # Google sends the error of a streamed call inside a list of one.
+        if text.startswith("["):
+            text = text.removeprefix("[").removesuffix("]")
+        return object_or_empty(parse_object(text).get("error"))
     except Unreadable:
         # A gateway in between may answer with a page that is not the API's JSON.
         return {}

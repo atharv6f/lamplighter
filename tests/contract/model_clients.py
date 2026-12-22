@@ -21,7 +21,7 @@ from lamplighter.adapters import (
     ScriptedReply,
 )
 from lamplighter.adapters.anthropic.request import front_of
-from lamplighter.adapters.openai_chat import FileModel
+from lamplighter.adapters.openai_chat import GOOGLE, FileModel
 from lamplighter.adapters.responses import OPENAI, OPENROUTER, Provider
 from lamplighter.ports import (
     Failure,
@@ -41,6 +41,7 @@ from tests.model_samples import PROFILE, REASONING, TOOL
 from tests.ollama import fake_server as ollama
 from tests.ollama.wire_text import own_reasoning as ollama_reasoning
 from tests.openai_chat import fake_server as local
+from tests.openai_chat import hosted_server as hosted
 from tests.openai_chat.wire_text import Dialect, own_reasoning
 from tests.responses import fake_server as responses
 from tests.responses.wire_text import own_reasoning as responses_reasoning
@@ -193,6 +194,11 @@ KINDS = {
     "ollama": ClientKind(
         make=lambda turns: ollama.client_for(ollama.playing(turns)),
         reasoning=ollama_reasoning(),
+        counts=False,
+    ),
+    "google": ClientKind(
+        make=lambda turns: hosted.client_for(hosted.playing(turns), GOOGLE),
+        reasoning=hosted.own_reasoning(GOOGLE),
         counts=False,
     ),
     "openai": ClientKind(

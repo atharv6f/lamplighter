@@ -302,14 +302,45 @@ def test_a_piece_for_a_closed_call_is_a_stream_fault(dialect: Dialect) -> None:
     }
 
 
-def test_a_piece_with_no_index_is_a_stream_fault(dialect: Dialect) -> None:
+def test_a_piece_with_no_index_and_no_id_is_a_stream_fault(dialect: Dialect) -> None:
     body = stream_of(
-        call_piece(None, id="c1", function={"name": "read_file", "arguments": "{}"}),
+        call_piece(None, function={"name": "read_file", "arguments": "{}"}),
         ended("tool_calls"),
     )
     end = last(play(dialect, body))
     assert isinstance(end, ErrorEvent)
     assert end.failure.detail == {"stream_fault": "a tool call piece had no index"}
+
+
+@pytest.mark.parametrize("index", [0, None])
+def test_an_id_of_its_own_starts_a_new_call_whatever_the_index(
+    dialect: Dialect, index: int | None
+) -> None:
+    read = {"name": "read_file", "arguments": '{"path": "a"}'}
+    list_all = {"name": "list_files", "arguments": "{}"}
+    body = stream_of(
+        call_piece(index, id="c1", function=read),
+        call_piece(index, id="c2", function=list_all),
+        ended("tool_calls"),
+    )
+    assert calls_in(play(dialect, body)) == [
+        ToolCallPart(id="c1", name="read_file", arguments={"path": "a"}),
+        ToolCallPart(id="c2", name="list_files", arguments={}),
+    ]
+
+
+def test_a_finished_call_that_goes_on_is_a_stream_fault(dialect: Dialect) -> None:
+    body = stream_of(
+        call_piece(0, id="c1", function={"name": "read_file", "arguments": "{"}),
+        call_piece(1, id="c2", function={"name": "read_file", "arguments": "{}"}),
+        call_piece(0, id="c1", function={"arguments": "}"}),
+        ended("tool_calls"),
+    )
+    end = last(play(dialect, body))
+    assert isinstance(end, ErrorEvent)
+    assert end.failure.detail == {
+        "stream_fault": "a tool call came in pieces split by another part"
+    }
 
 
 def test_an_id_and_a_name_sent_on_every_piece_are_not_doubled(

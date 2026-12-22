@@ -294,6 +294,7 @@ from lamplighter.ports.model import (
     Usage,
     UsageEvent,
 )
+from lamplighter.ports.model_list import ModelList, OfferedModel
 from lamplighter.ports.model_servers import (
     FoundModel,
     FoundServer,
@@ -890,6 +891,8 @@ __all__ = [
     "key_id_of",
     "EnrolledKey",
     "KeyCheck",
+    "ModelList",
+    "OfferedModel",
     "FoundModel",
     "FoundServer",
     "ModelServers",

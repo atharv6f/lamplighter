@@ -3,8 +3,8 @@ import dataclasses
 import httpx
 import pytest
 
+from lamplighter.adapters.provider_errors import failure_for_response
 from lamplighter.adapters.responses import OPENAI, OPENROUTER, Provider
-from lamplighter.adapters.responses.errors import failure_for_response
 from lamplighter.ports import ErrorEvent, Failure, ModelEvent, Secret, StopEvent
 from tests.anthropic.fake_server import FakeServer
 from tests.contract.model_clients import ask

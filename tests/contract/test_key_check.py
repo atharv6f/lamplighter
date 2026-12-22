@@ -9,6 +9,7 @@ import pytest
 
 from lamplighter.adapters import FakeKeyCheck
 from lamplighter.adapters.anthropic import AnthropicKeyCheck
+from lamplighter.adapters.openai_chat import GOOGLE_ADDRESS, ChatAccount
 from lamplighter.adapters.responses import (
     OPENAI,
     OPENROUTER,
@@ -61,6 +62,15 @@ def at(provider: Provider) -> Kind:
     )
 
 
+def chat_answer(request: httpx.Request) -> httpx.Response:
+    """Answer as a chat completions provider: a good key is told of no such model."""
+    if (request.method, request.url.path[-17:]) != ("POST", "/chat/completions"):
+        # Its list of models is open to anyone.
+        return httpx.Response(200, json={"data": []})
+    good = request.headers.get("authorization") == f"Bearer {GOOD}"
+    return httpx.Response(404 if good else 401, json={})
+
+
 def _fake_away() -> KeyCheck:
     check = FakeKeyCheck([GOOD])
     check.away = True
@@ -74,6 +84,10 @@ KINDS = {
     ),
     "openai": at(OPENAI),
     "openrouter": at(OPENROUTER),
+    "google": Kind(
+        lambda: ChatAccount("Google", GOOGLE_ADDRESS, client(chat_answer)),
+        lambda: ChatAccount("Google", GOOGLE_ADDRESS, client(gone)),
+    ),
     "fake": Kind(lambda: FakeKeyCheck([GOOD]), _fake_away),
 }
 

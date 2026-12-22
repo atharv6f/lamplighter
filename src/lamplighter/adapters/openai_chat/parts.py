@@ -1,10 +1,14 @@
 """Translates between message parts and the messages of the chat completions format."""
 
+from typing import TypeIs
+
 from lamplighter.adapters.wire_calls import arguments_text, to_bytes
 from lamplighter.ports import (
+    JsonObject,
     JsonValue,
     Message,
     ModelRequest,
+    Part,
     ReasoningPart,
     TextPart,
     ToolCallPart,
@@ -12,25 +16,48 @@ from lamplighter.ports import (
 )
 
 ADAPTER = "openai_chat"
+# The field Mistral has its thinking in: a kind of piece inside `content`.
+THINKING = "thinking"
 
 
 def render_request(model: str, request: ModelRequest) -> bytes:
     """Give the bytes of a streamed chat completions call. Same request, same bytes."""
-    body = prompt(model, request)
-    body["max_tokens"] = request.max_output
-    body["stream"] = True
-    body["stream_options"] = {"include_usage": True}
-    return to_bytes(body)
+    return to_bytes(prompt(model, request) | streamed(request.max_output))
+
+
+def streamed(max_output: int) -> dict[str, JsonValue]:
+    """Give the fields that ask for a stream, with its token counts at the end."""
+    return {
+        "max_tokens": max_output,
+        "stream": True,
+        "stream_options": {"include_usage": True},
+    }
 
 
 def prompt(model: str, request: ModelRequest) -> dict[str, JsonValue]:
-    """Give the model, the messages and the tools of a request, as the wire has them."""
+    """Give the prompt of a request to a server on this Mac."""
+    body = conversation(model, request, ADAPTER)
+    if not request.reasoning_allowed:
+        # The chat template reads this per request; Qwen's then writes an
+        # empty thinking block and the reply starts with its text. A
+        # template that has no such switch leaves it unread.
+        body["chat_template_kwargs"] = {"enable_thinking": False}
+    return body
+
+
+def conversation(
+    model: str, request: ModelRequest, made_by: str
+) -> dict[str, JsonValue]:
+    """Give the model, the messages and the tools of a request, as the wire has them.
+
+    Only the reasoning that `made_by` made goes in.
+    """
     messages: list[JsonValue] = []
     if request.system:
         # Many chat templates take one system message, and only first.
         messages.append({"role": "system", "content": "\n\n".join(request.system)})
     for message in request.messages:
-        messages += _messages(message)
+        messages += _messages(message, model, made_by)
     body: dict[str, JsonValue] = {"model": model, "messages": messages}
     if request.tools:
         body["tools"] = [
@@ -44,24 +71,22 @@ def prompt(model: str, request: ModelRequest) -> dict[str, JsonValue]:
             }
             for tool in request.tools
         ]
-    if not request.reasoning_allowed:
-        # The chat template reads this per request; Qwen's then writes an
-        # empty thinking block and the reply starts with its text. A
-        # template that has no such switch leaves it unread.
-        body["chat_template_kwargs"] = {"enable_thinking": False}
     return body
 
 
-def _messages(message: Message) -> list[JsonValue]:
+def _messages(message: Message, model: str, made_by: str) -> list[JsonValue]:
     if message.role == "user":
         return _user_messages(message)
     text = "".join(p.text for p in message.parts if isinstance(p, TextPart))
     out: dict[str, JsonValue] = {"role": "assistant", "content": text}
+    own = [p for p in message.parts if _is_reasoning_of(p, made_by)]
+    signed = _signatures(own, model)
     calls: list[JsonValue] = [
         {
             "id": p.id,
             "type": "function",
             "function": {"name": p.name, "arguments": arguments_text(p)},
+            **signed.get(p.id, {}),
         }
         for p in message.parts
         if isinstance(p, ToolCallPart)
@@ -72,12 +97,40 @@ def _messages(message: Message) -> list[JsonValue]:
     # A reply that thought again between its calls has a part for each
     # stretch, and they go back joined in order, as the text parts do.
     reasoning: dict[str, str] = {}
-    for part in message.parts:
-        if isinstance(part, ReasoningPart) and part.made_by == ADAPTER:
+    for part in own:
+        if "field" in part.opaque:
             field = str(part.opaque["field"])
             reasoning[field] = reasoning.get(field, "") + part.text
+    thinking = reasoning.pop(THINKING, None)
+    if thinking is not None:
+        out["content"] = _with_thinking(thinking, text)
     out.update(reasoning)
     return [out]
+
+
+def _is_reasoning_of(part: Part, made_by: str) -> TypeIs[ReasoningPart]:
+    return isinstance(part, ReasoningPart) and part.made_by == made_by
+
+
+def _signatures(own: list[ReasoningPart], model: str) -> dict[str, JsonObject]:
+    """Give what the server signed each call with, by the call's id.
+
+    A signature opens only for the model that made it.
+    """
+    return {
+        str(part.opaque["call_id"]): {"extra_content": part.opaque["extra_content"]}
+        for part in own
+        if "extra_content" in part.opaque and part.opaque["model"] == model
+    }
+
+
+def _with_thinking(thinking: str, text: str) -> list[JsonValue]:
+    pieces: list[JsonValue] = [
+        {"type": "thinking", "thinking": [{"type": "text", "text": thinking}]}
+    ]
+    if text:
+        pieces.append({"type": "text", "text": text})
+    return pieces
 
 
 def _user_messages(message: Message) -> list[JsonValue]:
@@ -95,6 +148,17 @@ def _user_messages(message: Message) -> list[JsonValue]:
     return out
 
 
-def reasoning_part(text: str, field: str) -> ReasoningPart:
+def reasoning_part(made_by: str, text: str, field: str) -> ReasoningPart:
     """Wrap reasoning text, noting which field it came in."""
-    return ReasoningPart(text=text, made_by=ADAPTER, opaque={"field": field})
+    return ReasoningPart(text=text, made_by=made_by, opaque={"field": field})
+
+
+def signature_part(
+    made_by: str, model: str, call_id: str, extra: JsonObject
+) -> ReasoningPart:
+    """Wrap what the server signed a call with, which it wants back with that call."""
+    return ReasoningPart(
+        text="",
+        made_by=made_by,
+        opaque={"call_id": call_id, "extra_content": extra, "model": model},
+    )

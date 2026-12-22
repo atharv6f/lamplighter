@@ -14,7 +14,7 @@ from lamplighter.adapters.openai_chat.errors import (
     may_retry,
 )
 from lamplighter.adapters.openai_chat.parts import ADAPTER, render_request
-from lamplighter.adapters.openai_chat.stream import ReplyAssembler
+from lamplighter.adapters.openai_chat.stream import ReplyAssembler, local_reading
 from lamplighter.adapters.port_holder import HoldsPort, wrong_holder
 from lamplighter.adapters.streamed_http import FailureWords, StreamedHttp
 from lamplighter.adapters.wire_json import (
@@ -78,6 +78,7 @@ class LmStudioModel:
         if base is None:
             raise ValueError(f"the address {base_url!r} might not stay on this Mac")
         self._profile = profile
+        self._reading = local_reading(profile.model)
         self._base = base
         self._port = int(base.rsplit(":", 1)[1])
         self._holds_port = holds_port
@@ -122,7 +123,7 @@ class LmStudioModel:
         events = self._calls.stream(
             self._base + _CHAT_PATH,
             body,
-            lambda: ReplyAssembler(body, has_tools, self._markers),
+            lambda: ReplyAssembler(self._reading, body, has_tools, self._markers),
             request.retries,
             deadline,
         )
