@@ -4,6 +4,7 @@
 // many were completed and what they came to. Every word is made from the saved call
 // and the app's own names for it, never from what the model said it did.
 
+import Foundation
 import LinkRecords
 import Words
 
@@ -68,9 +69,19 @@ public struct StepGroup: Sendable, Equatable, Identifiable {
     let happened: Bool
     /// Its steps, oldest first. There is always one.
     public let steps: [WorkStep]
+    /// What the model thought before the first of them, on a line above.
+    public let thought: Thought?
 
     /// The line's id, from its first step.
     public var id: ItemId { steps[0].id }
+}
+
+/// The model thinking before a step.
+public struct Thought: Sendable, Equatable {
+    /// "Thought for 4 s".
+    public let words: AppWords
+    /// The step it led to, whose record holds what the model wrote.
+    public let step: ItemId
 }
 
 /// One step, as a line of its own.
@@ -107,18 +118,48 @@ public enum WorkNote: Sendable, Equatable {
 /// It gives it only to a step it refused.
 private let readOnlyRule = "mode_read_only"
 
+/// A shorter thought than this is not worth a line.
+private let leastThought = 1.0
+
+/// How long the model thought before each step that began a model call: the
+/// time since the step before it ended, or since the run started. Nothing is
+/// said of a call whose start is not held here, or of the first one after a
+/// mark in the run, such as a restart, whose time was not all thinking.
+func thoughtBefore(_ items: [Item], runs: [RunId: Run]) -> [ItemId: Double] {
+    var thought: [ItemId: Double] = [:]
+    /// The model call each run is at, and the time it has reached.
+    var reached: [RunId: (call: Int, at: Date)] = [:]
+    for item in items {
+        if case .marker(let marker) = item, let run = marker.run { reached[run] = nil }
+        guard case .step(let step) = item else { continue }
+        var before = reached[step.run]
+        if before == nil, step.step == 1 { before = runs[step.run].map { (0, $0.startedAt.date) } }
+        if let before, before.call != step.step {
+            let seconds = step.at.date.timeIntervalSince(before.at)
+            if seconds >= leastThought { thought[step.id] = seconds }
+        }
+        let ended = (step.endedAt ?? step.at).date
+        reached[step.run] = (step.step, max(ended, before?.at ?? ended))
+    }
+    return thought
+}
+
 /// How many lines a run at work keeps in view.
 let linesInViewAtWork = 6
 
 /// The row of steps that follow one another, or nil when none has a line. A
 /// step that waits on the owner has none: its question's card stands below.
 ///
-/// `endings` holds how the questions put for the steps ended, and `atWork`
-/// says that the run is still at these steps.
-func workRow(_ steps: [StepItem], endings: [ItemId: QuestionEnding], atWork: Bool) -> WorkRow? {
+/// `endings` holds how the questions put for the steps ended, `thought` the
+/// seconds the model thought before a step, and `atWork` says that the run is
+/// still at these steps.
+func workRow(
+    _ steps: [StepItem], endings: [ItemId: QuestionEnding], thought: [ItemId: Double],
+    atWork: Bool
+) -> WorkRow? {
     let shown = steps.filter { $0.state != .asking }
     guard let first = shown.first else { return nil }
-    let groups = grouped(shown, endings: endings)
+    let groups = grouped(shown, endings: endings, thought: thought)
     // A single line is its own summary. What is still running stays in view.
     let over = atWork ? groups.prefix { !$0.line.atWork }.count : groups.count
     let folded = atWork ? min(over, max(0, groups.count - linesInViewAtWork)) : over
@@ -135,8 +176,11 @@ func workRow(_ steps: [StepItem], endings: [ItemId: QuestionEnding], atWork: Boo
 
 /// The steps as lines: those beside each other of one label that ended the
 /// same way share a line. One at work, or one the owner was asked about,
-/// keeps a line of its own.
-private func grouped(_ steps: [StepItem], endings: [ItemId: QuestionEnding]) -> [StepGroup] {
+/// keeps a line of its own. What the model thought between steps that share a
+/// line is left out: it would part them again.
+private func grouped(
+    _ steps: [StepItem], endings: [ItemId: QuestionEnding], thought: [ItemId: Double]
+) -> [StepGroup] {
     func share(_ one: StepItem, _ other: StepItem) -> Bool {
         one.label == other.label && one.tool == other.tool && one.state == other.state
             && one.state != .running && endings[one.id] == nil && endings[other.id] == nil
@@ -154,7 +198,10 @@ private func grouped(_ steps: [StepItem], endings: [ItemId: QuestionEnding]) -> 
         return StepGroup(
             line: calls.count == 1 ? each[0].line : severalLine(calls),
             kind: StepWords.kind(label: calls[0].label), happened: didHappen(calls[0].state),
-            steps: each)
+            steps: each,
+            thought: thought[calls[0].id].map {
+                Thought(words: WorkWords.thought(seconds: $0), step: calls[0].id)
+            })
     }
 }
 
@@ -289,6 +336,12 @@ private func workParts(_ steps: [StepItem]) -> [WorkPart] {
 
 /// The words of a row's notes.
 public enum WorkWords {
+    /// The model thinking before a step.
+    static func thought(seconds: Double) -> AppWords {
+        "Thought for " + ChatWords.shortTime(seconds: seconds)
+    }
+    /// In place of a thought the model sent no words for.
+    public static let noThought: AppWords = "The model didn't show its thinking"
     /// Over a run's folded steps: how many of them happened.
     static func completed(_ count: Int, of all: Int) -> AppWords {
         let steps: AppWords = all == 1 ? "step" : "steps"

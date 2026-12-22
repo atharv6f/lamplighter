@@ -161,12 +161,15 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     }
     let opensReview = opensWithReview(input)
     let endings = endingsOnSteps(input.items)
+    let thought = thoughtBefore(input.items, runs: input.runs)
     var rows: [ChatRow] = []
     var steps: [StepItem] = []
     /// Ends the steps gathered so far, as a row; `atWork` when the run is
     /// still at them.
     func endSteps(atWork: Bool = false) {
-        if let row = workRow(steps, endings: endings, atWork: atWork) { rows.append(.work(row)) }
+        if let row = workRow(steps, endings: endings, thought: thought, atWork: atWork) {
+            rows.append(.work(row))
+        }
         steps = []
     }
     for (index, item) in input.items.enumerated() {

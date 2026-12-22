@@ -25,9 +25,10 @@ private func step(
 }
 
 private func row(
-    _ steps: [StepItem], endings: [ItemId: QuestionEnding] = [:], atWork: Bool = false
+    _ steps: [StepItem], endings: [ItemId: QuestionEnding] = [:],
+    thought: [ItemId: Double] = [:], atWork: Bool = false
 ) -> WorkRow? {
-    workRow(steps, endings: endings, atWork: atWork)
+    workRow(steps, endings: endings, thought: thought, atWork: atWork)
 }
 
 /// A line as it reads, for a target or a tool's name drawn as they are.
@@ -210,4 +211,59 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
     ])
     #expect(work?.notes == [.flagged(ItemId(rawValue: "b")), .readOnly])
     #expect(row([step("a", "edited_file", .refused)])?.notes == [])
+}
+
+/// A step of a model call that ran between these seconds after 22:15, or that
+/// still runs. The made-up run started at 22:15:04.
+private func timed(_ id: String, call: Int, from start: String, to end: String?) throws -> Item {
+    let ended = end.map { #", "ended_at": "2026-12-09T22:15:\#($0)Z""# } ?? ""
+    return try chatRecord(
+        stepJSON(id, step: call, label: "read_file").replacingOccurrences(
+            of: #""at": "2026-12-09T22:15:10Z""#,
+            with: #""at": "2026-12-09T22:15:\#(start)Z""# + ended))
+}
+
+@Test func aThoughtIsTheTimeBeforeTheFirstStepOfAModelCall() throws {
+    let run: Run = try chatRecord(runJSON(fields: endedDone))
+    let items = [
+        try timed("a", call: 1, from: "07", to: "08"),
+        // In the same model call, so no thought came before it.
+        try timed("b", call: 1, from: "12", to: "20"),
+        // Beside the one before, and over sooner.
+        try timed("b2", call: 1, from: "13", to: "14"),
+        try timed("c", call: 2, from: "28", to: "29"),
+        // Too short to say.
+        try timed("d", call: 3, from: "29.5", to: nil),
+    ]
+    #expect(
+        thoughtBefore(items, runs: [run.id: run])
+            == [ItemId(rawValue: "a"): 3, ItemId(rawValue: "c"): 8])
+    // With the start of the run, or its earlier steps, not held here, how
+    // long the first of these took is not known.
+    #expect(thoughtBefore(items, runs: [:]) == [ItemId(rawValue: "c"): 8])
+    #expect(thoughtBefore(Array(items.dropFirst(3)), runs: [run.id: run]) == [:])
+    // A restart in between was not thinking.
+    let restart: Item = try chatRecord(
+        #"""
+        {"kind": "marker", "id": "m1", "run": "r1", "at": "2026-12-09T22:15:22Z",
+         "marker": "resumed", "line": \#(madeUpWords("Made up."))}
+        """#)
+    var restarted = items
+    restarted.insert(restart, at: 3)
+    #expect(
+        thoughtBefore(restarted, runs: [run.id: run]) == [ItemId(rawValue: "a"): 3])
+}
+
+@Test func aThoughtStandsAboveTheStepItLedTo() {
+    let steps = [
+        step("a", "searched_files"), step("b", "read_file", target: "1.txt"),
+        step("c", "read_file", target: "2.txt"),
+    ]
+    let ids = steps.map(\.id)
+    let work = row(steps, thought: [ids[0]: 3.2, ids[2]: 8])
+    // One between steps that share a line does not part them.
+    #expect(lines(work) == ["Searched files", "Read 2 files"])
+    #expect(
+        work?.groups.map(\.thought) == [Thought(words: "Thought for 3.2 s", step: ids[0]), nil])
+    #expect(work?.summary.completed == "Completed 2 steps")
 }

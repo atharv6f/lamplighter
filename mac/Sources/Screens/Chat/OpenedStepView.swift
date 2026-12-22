@@ -9,10 +9,45 @@ import LinkRecords
 import SwiftUI
 import Words
 
-/// An opened step. It holds the read of its record while it is open.
+/// An opened step.
 struct OpenedStepView: View {
     let step: ItemId
     let place: StepPlace
+
+    var body: some View {
+        StepRecord(step: step, place: place) { answer in
+            let client = place.context.source.client
+            OpenedStepContent(opened: openedStep(answer)) {
+                await chatWholeText($0, client: client)
+            } openRecord: {
+                place.openRecord(of: step)
+            }
+        }
+    }
+}
+
+/// What the model wrote before a step, opened.
+struct OpenedThoughtView: View {
+    let step: ItemId
+    let place: StepPlace
+
+    var body: some View {
+        StepRecord(step: step, place: place) { answer in
+            if let words = answer.modelWords {
+                MarkedTextView(
+                    words, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
+            } else {
+                Phrase(WorkWords.noThought, .chatQuiet)
+            }
+        }
+    }
+}
+
+/// A step's record under its line. It holds the read while it is open.
+private struct StepRecord<Content: View>: View {
+    let step: ItemId
+    let place: StepPlace
+    @ViewBuilder let content: (RunStepReturns) -> Content
 
     var body: some View {
         let loader = place.context.source.loader
@@ -27,12 +62,7 @@ struct OpenedStepView: View {
                     Task { await loader.tryAgain(Calls.runStep, params) }
                 }
             case .loaded(let answer):
-                let client = place.context.source.client
-                OpenedStepContent(opened: openedStep(answer)) {
-                    await chatWholeText($0, client: client)
-                } openRecord: {
-                    place.openRecord(of: step)
-                }
+                content(answer)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

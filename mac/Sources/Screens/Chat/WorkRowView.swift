@@ -1,7 +1,8 @@
 // The steps of a run's work in a chat: one short line for each step, or for
 // several of one kind, with an icon for the kind of work. The lines of work
-// that is over fold to how many were completed, which opens them. A line of several steps
-// opens to them, and a step opens under its line.
+// that is over fold to how many were completed, which opens them. A line of
+// several steps opens to them, and a step opens under its line. What the model
+// thought before a step stands on a line above it.
 
 import Core
 import Design
@@ -32,9 +33,11 @@ struct WorkRowView: View {
                 WorkSummaryView(summary: work.summary, open: $opened)
             }
             ForEach(shown) { group in
-                StepGroupView(
-                    group: group, last: group.id == shown.last?.id,
-                    place: StepPlace(session: session, run: work.run, context: context))
+                let place = StepPlace(session: session, run: work.run, context: context)
+                if let thought = group.thought {
+                    ThoughtView(thought: thought, place: place)
+                }
+                StepGroupView(group: group, last: group.id == shown.last?.id, place: place)
             }
             ForEach(work.notes.indices, id: \.self) { index in
                 noteView(work.notes[index]).padding(.top, Space.related)
@@ -126,19 +129,20 @@ struct StepPlace {
     }
 }
 
-/// One line of the row: a step, or several that open under it. A thin line
-/// joins its icon to the next one's, so the steps read as one piece of work.
-private struct StepGroupView: View {
-    let group: StepGroup
+/// One line of the row. A thin line joins its icon to the next one's, so the
+/// steps read as one piece of work.
+private struct JoinedLine<Content: View>: View {
+    let icon: Icon
+    /// Whether the work goes on, which draws the icon darker.
+    var atWork = false
     /// Whether it is the row's last line, which joins to nothing.
-    let last: Bool
-    let place: StepPlace
-    @State private var opened = false
+    var last = false
+    @ViewBuilder let content: Content
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.blocks) {
             VStack(spacing: Space.inControl) {
-                StepIcon(kind: group.kind, atWork: group.line.atWork)
+                IconView(icon).foregroundStyle(atWork ? Palette.ink : Palette.ink3)
                 if !last {
                     Rectangle().fill(Palette.line2)
                         .frame(width: 1)
@@ -148,21 +152,51 @@ private struct StepGroupView: View {
             .frame(width: StepLayout.iconWidth)
             .padding(.top, Space.related)
             .padding(.bottom, -Space.inControl)
-            VStack(alignment: .leading, spacing: 0) {
-                if group.steps.count == 1 {
-                    StepView(line: group.line, step: group.id, place: place)
-                } else {
-                    FoldLine(open: $opened) { StepLineView(line: group.line) }
-                    if opened {
-                        ForEach(group.steps) { step in
-                            StepView(line: step.line, step: step.id, place: place)
-                        }
+            VStack(alignment: .leading, spacing: 0) { content }
+        }
+        // The thin line is then as long as the words beside it are high.
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A step, or several that open under one line.
+private struct StepGroupView: View {
+    let group: StepGroup
+    let last: Bool
+    let place: StepPlace
+    @State private var opened = false
+
+    var body: some View {
+        JoinedLine(icon: group.kind.icon, atWork: group.line.atWork, last: last) {
+            if group.steps.count == 1 {
+                StepView(line: group.line, step: group.id, place: place)
+            } else {
+                FoldLine(open: $opened) { StepLineView(line: group.line) }
+                if opened {
+                    ForEach(group.steps) { step in
+                        StepView(line: step.line, step: step.id, place: place)
                     }
                 }
             }
         }
-        // The thin line is then as long as the words beside it are high.
-        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// How long the model thought before a step, which opens to what it wrote.
+private struct ThoughtView: View {
+    let thought: Thought
+    let place: StepPlace
+    @State private var opened = false
+
+    var body: some View {
+        JoinedLine(icon: .thought) {
+            if place.opens(thought.step) {
+                FoldLine(open: $opened) { Phrase(thought.words, .chatStep) }
+                if opened { OpenedThoughtView(step: thought.step, place: place) }
+            } else {
+                Phrase(thought.words, .chatStep).frame(minHeight: StepLayout.lineHeight)
+            }
+        }
     }
 }
 
@@ -203,16 +237,6 @@ private struct StepView: View {
         } else {
             StepLineView(line: line).frame(minHeight: StepLayout.lineHeight)
         }
-    }
-}
-
-/// The icon of a kind of work, darker while the work goes on.
-private struct StepIcon: View {
-    let kind: StepKind
-    let atWork: Bool
-
-    var body: some View {
-        IconView(kind.icon).foregroundStyle(atWork ? Palette.ink : Palette.ink3)
     }
 }
 

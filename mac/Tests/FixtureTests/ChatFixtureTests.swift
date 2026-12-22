@@ -76,12 +76,19 @@ private struct FixtureNotAChat: Error {}
             .words("Searched Gmail for"), .words("Read 2 emails"), .words("Checked Calendar"),
             .words("Saving a draft:"),
         ])
+    #expect(
+        work.groups.map(\.thought?.words) == [
+            "Thought for 4 s", "Thought for 2 s", "Thought for 3 s", "Thought for 5 s",
+        ])
     let ended = try chat("Chat.accounts")
     guard case .runLine(let line) = ended.rows.last, case .work(let done) = ended.rows[1] else {
         Issue.record("no steps, or no line for the run")
         return
     }
     #expect(done.summary.completed == "Completed 3 steps")
+    #expect(
+        done.groups.map(\.thought?.words)
+            == ["Thought for 4 s", "Thought for 5 s", "Thought for 5 s"])
     #expect(
         done.summary.parts.map(\.words) == ["Checked Calendar", "Added 1 event", "Saved 1 draft"])
     #expect(line.changed.map(\.words) == ["1 event added", "1 draft saved"])
