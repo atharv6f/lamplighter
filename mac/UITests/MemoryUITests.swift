@@ -1,6 +1,7 @@
 // The memory page's UI test: the trial app started on the page's fixture,
 // driven as the owner would drive it. "Add a fact" opens the form, whose
-// field VoiceOver finds by its name, and "Add" waits for a fact. Typing in
+// field VoiceOver finds by its name and which has the keyboard, and "Add"
+// waits for a fact. A fault on the add is said under it. Typing in
 // the field is not driven here: on the Mac the UI test runs on, a click put
 // the keyboard in no plain field at all, on this page or any other, while
 // the same fields take typing by hand.
@@ -30,6 +31,34 @@ final class MemoryUITests: XCTestCase {
         XCTAssertTrue(app.textFields["Search what Lamplighter remembers"].exists)
     }
 
+    @MainActor func testTheFactFieldTakesTheKeyboardWhenTheFormOpens() throws {
+        let app = launched(on: "Memory")
+        let addAFact = app.buttons["Add a fact"]
+        XCTAssertTrue(addAFact.waitForExistence(timeout: drawn))
+        addAFact.click()
+        let fact = app.textFields["The fact"]
+        XCTAssertTrue(fact.waitForExistence(timeout: drawn))
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        let typing = XCTNSPredicateExpectation(predicate: focused, object: fact)
+        let took = XCTWaiter.wait(for: [typing], timeout: 5) == .completed
+        keepAPicture(of: app, named: "memory_form_focus")
+        XCTAssertTrue(took, "The fact field does not have the keyboard when the form opens")
+    }
+
+    @MainActor func testAFaultOnAddIsSaidUnderAdd() throws {
+        // The fixture's form is open with a fact typed, and its link answers
+        // the add with the service's fault.
+        let app = launched(on: "Memory.adding")
+        let add = app.buttons["Add"]
+        XCTAssertTrue(add.waitForExistence(timeout: drawn))
+        add.click()
+        let said = waitForText(startingWith: "Lamplighter hit a fault.", in: app)
+        keepAPicture(of: app, named: "memory_add_fault")
+        let line = try XCTUnwrap(said, "No line under Add says the service hit a fault")
+        XCTAssertTrue(line.isHittable, "The fault line is out of view")
+        XCTAssertNotNil(text(startingWith: "The service hit a fault while saving.", in: app))
+    }
+
     @MainActor func testTheCorrectionFieldIsNamed() throws {
         let app = launched(on: "MemoryFact")
         let correctIt = app.buttons["Correct it"]
@@ -47,6 +76,28 @@ final class MemoryUITests: XCTestCase {
         ]
         app.launch()
         return app
+    }
+
+    /// The text on the window whose value starts with the words, once it is
+    /// drawn. A text's value can be styled text, which a query's predicate
+    /// cannot search, so each text is read here.
+    @MainActor private func waitForText(startingWith words: String, in app: XCUIApplication)
+        -> XCUIElement?
+    {
+        let until = Date().addingTimeInterval(drawn)
+        while Date() < until {
+            if let found = text(startingWith: words, in: app) { return found }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        return nil
+    }
+
+    @MainActor private func text(startingWith words: String, in app: XCUIApplication)
+        -> XCUIElement?
+    {
+        app.staticTexts.allElementsBoundByIndex.first {
+            String(describing: $0.value ?? "").hasPrefix(words)
+        }
     }
 
     /// Keeps a picture of the window, so a failure shows what was drawn.
