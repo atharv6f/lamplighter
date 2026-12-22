@@ -23,6 +23,9 @@ import Observation
     /// The model on this Mac the owner picked. None until they pick one.
     public private(set) var picked: ModelPick?
 
+    /// Whether the owner asked for one more account, with a model there
+    /// already.
+    @ObservationIgnored private var isAddingAnother = false
     @ObservationIgnored private let loader: ReadLoader
     @ObservationIgnored private let navigation: Navigation
     @ObservationIgnored private let acts: ActRunner?
@@ -132,6 +135,14 @@ import Observation
         open(.ready)
     }
 
+    /// A model can answer, though nothing was picked on this page, as when one
+    /// runs on this Mac: there is nothing left to choose, so the last page says
+    /// which it is. What the owner has begun stays open.
+    public func modelFound() {
+        guard !isAddingAnother, account == nil, plan.stage == .ready else { return }
+        open(.ready)
+    }
+
     /// The owner took the way out of the page that asks for a model.
     public func leave(_ way: SetUpWayOut) {
         account = nil
@@ -148,6 +159,7 @@ import Observation
 
     /// "Add another account".
     public func addAnother() {
+        isAddingAnother = true
         open(.model)
     }
 
@@ -157,6 +169,7 @@ import Observation
     }
 
     private func open(_ page: SetUpPage) {
+        if page == .ready { isAddingAnother = false }
         guard navigation.current != .setUp(page) else { return }
         navigation.openTop(.setUp(page))
     }

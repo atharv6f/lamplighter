@@ -21,6 +21,12 @@ public struct SetUpModelState: Sendable, Equatable {
     public let isReady: Bool
     /// Why they cannot, when they cannot.
     public let waiting: AppWords?
+    /// Whether to say that the models could not be read. Not while the
+    /// service is on its way: nothing can be read yet, and they are read once
+    /// it is there.
+    public let isNotRead: Bool
+    /// Whether a model can answer already, as when one runs on this Mac.
+    public let hasMain: Bool
     /// The way out.
     public let wayOut: SetUpWayOut
 }
@@ -47,14 +53,16 @@ public func setUpModelState(_ models: SetModelsState, state: WatcherState) -> Se
     if case .listed(let read) = models { listed = read }
     let hasMain = listed?.main.name != nil
     let isReady = listed?.choose.sends == true
+    // Once linked, what is missing is only the first answer.
+    let waiting = isReady || state == .serving ? nil : state.controlsOffWords
     return SetUpModelState(
         title: hasMain ? AccountAddWords.title : SetUpWords.model,
         companies: listed?.canAdd ?? [],
         offersPlan: !isReady || listed?.offersPlan == true,
         offersKey: !isReady || listed?.addAccount == true,
         offersThisMac: !hasMain, isReady: isReady,
-        // Once linked, what is missing is only the first answer.
-        waiting: isReady || state == .serving ? nil : state.controlsOffWords,
+        waiting: waiting, isNotRead: models == .couldNotRead && waiting == nil,
+        hasMain: hasMain,
         wayOut: hasMain ? .back(.ready) : state.isNotSetUp ? .back(.welcome) : .notNow)
 }
 

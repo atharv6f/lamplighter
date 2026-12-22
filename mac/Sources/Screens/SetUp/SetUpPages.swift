@@ -147,10 +147,13 @@ private struct FirstModel: View {
                         .disabled(!state.isReady)
                 }
                 if let waiting = state.waiting { Phrase(waiting, .note) }
-                if models == .couldNotRead { SetUpNotRead(context: context) }
+                if state.isNotRead { SetUpNotRead(context: context) }
                 ModelUseAfter(presses: presses.uses, zone: context.zone)
             }
             TextLink(state.wayOut.words) { presses.leave(state.wayOut) }
+        }
+        .onChange(of: state.hasMain, initial: true) { _, hasMain in
+            if hasMain { presses.modelFound() }
         }
     }
 
