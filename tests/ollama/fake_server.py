@@ -7,7 +7,7 @@ import httpx
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.ollama import OllamaModel
-from lamplighter.ports import ModelProfile
+from lamplighter.ports import MOST_PREPARED_BYTES, BlobStore, ModelProfile
 from tests.anthropic.fake_server import FakeServer, Handler
 from tests.fake_clock import FakeClock
 from tests.ollama.wire_text import MODEL, error_body, stream_body
@@ -40,14 +40,16 @@ def client_for(
     server: Handler,
     clock: FakeClock | None = None,
     holds_port: Callable[[int, float], bool] = its_own,
+    profile: ModelProfile = PROFILE,
+    blobs: BlobStore | None = None,
 ) -> OllamaModel:
     """Give a client whose calls all go to the made-up server."""
     return OllamaModel(
-        PROFILE,
+        profile,
         BASE_URL,
         holds_port,
         clock or FakeClock(),
-        InMemoryBlobStore(1),
+        blobs or InMemoryBlobStore(MOST_PREPARED_BYTES),
         call_markers=MARKERS,
         transport=httpx.MockTransport(server),
     )

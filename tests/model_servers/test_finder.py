@@ -38,9 +38,9 @@ def test_ollama_tells_what_each_model_can_do_and_where_it_runs() -> None:
         OLLAMA,
         "ready",
         (
-            FoundModel("tiny:latest", "tiny", 305043, 8192, True, True),
-            FoundModel("talker:4b", "talker:4b", 2000, 4096, False, True),
-            FoundModel("far:cloud", "far:cloud", None, 262144, True, False),
+            FoundModel("tiny:latest", "tiny", 305043, 8192, True, True, True),
+            FoundModel("talker:4b", "talker:4b", 2000, 4096, False, True, False),
+            FoundModel("far:cloud", "far:cloud", None, 262144, True, False, False),
         ),
     )
 
@@ -53,7 +53,7 @@ def test_either_sign_of_a_cloud_model_is_enough(field: str) -> None:
     assert not model.on_this_mac
 
 
-def test_an_old_ollama_says_nothing_of_tools_or_window() -> None:
+def test_an_old_ollama_says_nothing_of_what_a_model_can_do() -> None:
     mac = MadeUpMac()
     mac.pages[f"{OLLAMA}/api/tags"] = {"models": [{"name": "old:1b", "size": 7}]}
     assert look(mac)[OLLAMA].models == (
@@ -63,8 +63,8 @@ def test_an_old_ollama_says_nothing_of_tools_or_window() -> None:
 
 def test_a_linked_lm_studio_model_is_not_on_this_mac() -> None:
     assert look(MadeUpMac())[LM_STUDIO].models == (
-        FoundModel("maker/here-8b", "Here 8B", 5000, 131072, True, True),
-        FoundModel("maker/there-70b", "There 70B", 9000, 131072, True, False),
+        FoundModel("maker/here-8b", "Here 8B", 5000, 131072, True, True, True),
+        FoundModel("maker/there-70b", "There 70B", 9000, 131072, True, False, False),
     )
 
 
@@ -84,7 +84,7 @@ def test_an_lm_studio_model_nothing_vouches_for_is_not_on_this_mac(
 
 def test_llama_cpp_gives_the_window_it_runs_with() -> None:
     assert look(MadeUpMac())[LLAMA_CPP].models == (
-        FoundModel("folder/tiny.gguf", "tiny", 297216, 4096, True, True),
+        FoundModel("folder/tiny.gguf", "tiny", 297216, 4096, True, True, True),
     )
 
 
@@ -101,6 +101,7 @@ def test_llama_cpp_on_a_folder_of_models_leaves_window_and_tools_open() -> None:
     mac.pages[f"{LLAMA_CPP}/props"] = {
         "role": "router",
         "default_generation_settings": {"n_ctx": 0},
+        "modalities": {"vision": False},
     }
     assert look(mac)[LLAMA_CPP].models == (
         FoundModel("a", "a", None, None, None, True),

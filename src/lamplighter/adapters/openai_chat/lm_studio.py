@@ -123,8 +123,8 @@ class LmStudioModel:
             yield ErrorEvent(failure=problem, model_reported=None, skipped=0)
             return
         # Cache hints have no field in this format, so they are not sent.
-        request, images = await with_images(self._blobs, self._profile, request)
-        body = render_request(self._profile.model, request, images)
+        sent, images = await with_images(self._blobs, self._profile, request)
+        body = render_request(self._profile.model, sent, images)
         has_tools = bool(request.tools)
         events = self._calls.stream(
             self._base + _CHAT_PATH,

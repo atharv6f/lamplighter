@@ -102,6 +102,11 @@ def takes_a_chat(model: Table) -> bool:
     )
 
 
+def sees(model: Table) -> bool:
+    """Say whether the model takes images."""
+    return "image" in model["modalities"]["input"]
+
+
 def twin(name: str, models: Mapping[str, Table]) -> bool:
     """Say whether a name is another model's with a date at its end."""
     return _DATED.sub("", name) != name and _DATED.sub("", name) in models
@@ -121,6 +126,7 @@ def model_row(model: Table, hour: int | None) -> Table:
         "label": model["name"],
         "window": model["limit"]["context"],
         "max_output": model["limit"]["output"],
+        "images": sees(model),
         "prices": {
             "input_uncached": _micro(cost["input"]),
             "cache_read": _micro(read),

@@ -105,7 +105,12 @@ def test_a_count_says_there_is_none_and_asks_nothing() -> None:
 
 def build(profile: ModelProfile, address: str) -> OllamaModel:
     return OllamaModel(
-        profile, address, its_own, FakeClock(), InMemoryBlobStore(1), call_markers=()
+        profile,
+        address,
+        its_own,
+        FakeClock(),
+        InMemoryBlobStore(1),
+        call_markers=(),
     )
 
 

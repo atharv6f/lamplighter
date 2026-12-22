@@ -5,6 +5,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import Any, cast
 
 import httpx
 
@@ -323,5 +324,13 @@ def _listed(body: object) -> tuple[OfferedModel, ...]:
         slug, label = row.get("slug"), row.get("display_name")
         if row.get("visibility") == "list" and isinstance(slug, str) and slug:
             name = label if isinstance(label, str) and label else None
-            models.setdefault(slug, OfferedModel(slug, None, name))
+            models.setdefault(slug, OfferedModel(slug, None, name, _sees(row)))
     return tuple(models.values())
+
+
+def _sees(row: dict[str, Any]) -> bool:
+    # ChatGPT's own programs read a model that says nothing of what it takes
+    # as one that takes text and images:
+    # https://github.com/openai/codex/blob/main/codex-rs/protocol/src/openai_models.rs
+    takes = row.get("input_modalities")
+    return not isinstance(takes, list) or "image" in cast(list[object], takes)

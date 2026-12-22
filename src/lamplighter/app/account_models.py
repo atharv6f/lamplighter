@@ -164,10 +164,12 @@ def _model(offered: OfferedModel, known: CatalogModel | None) -> CatalogModel:
     """
     window = offered.window or (known.window if known else _WINDOW)
     most = known.max_output if known else _MOST_OUTPUT
+    said = offered.images
     return CatalogModel(
         id=offered.id,
         label=known.label if known else offered.label or offered.id,
         window=window,
         max_output=min(most, max(1, window // 2)),
+        images=bool(known and known.images) if said is None else said,
         prices=None,
     )

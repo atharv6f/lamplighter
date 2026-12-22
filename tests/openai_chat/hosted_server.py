@@ -8,7 +8,13 @@ import httpx
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.openai_chat import ChatProvider, HostedChatModel
-from lamplighter.ports import ModelProfile, ReasoningPart, Secret
+from lamplighter.ports import (
+    MOST_PREPARED_BYTES,
+    BlobStore,
+    ModelProfile,
+    ReasoningPart,
+    Secret,
+)
 from tests.anthropic.fake_server import FakeServer, Handler
 from tests.fake_clock import FakeClock
 from tests.openai_chat.wire_text import MODEL, WIRE_STATUS, stream_body
@@ -52,6 +58,7 @@ def client_for(
     address: Callable[[], str | None] = lambda: ADDRESS,
     profile: ModelProfile | None = None,
     key: Callable[[], Secret | None] = held_key,
+    blobs: BlobStore | None = None,
 ) -> HostedChatModel:
     """Give a client whose calls all go to the made-up server."""
     return HostedChatModel(
@@ -61,7 +68,7 @@ def client_for(
         key,
         httpx.AsyncClient(transport=httpx.MockTransport(server), trust_env=False),
         FakeClock(),
-        InMemoryBlobStore(1),
+        blobs or InMemoryBlobStore(MOST_PREPARED_BYTES),
     )
 
 
