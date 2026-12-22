@@ -1,0 +1,115 @@
+"""The real wall around the image program on macOS: what it may and may not reach.
+
+These run under the `sandbox` marker, on a Mac and in the macOS job. Each
+probe is run without the wall too, where it must succeed, so a probe that
+could never work proves nothing by failing. Every file is one the test wrote.
+"""
+
+import asyncio
+import os
+import shutil
+import socket
+import subprocess
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from lamplighter.adapters.pillow_images import CHILD, PillowImagePreparer
+from lamplighter.adapters.seatbelt import image_wall
+from lamplighter.ports import PreparedImage
+from tests.made_up_images import png, two_halves, written
+
+pytestmark = pytest.mark.sandbox
+
+RUN_SECONDS = 30
+
+
+@pytest.fixture
+def home_folder() -> Iterator[Path]:
+    root = Path.home() / f"lamplighter-image-wall-test-{os.getpid()}"
+    (root / "state").mkdir(parents=True)
+    try:
+        yield root
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def wall_for(root: Path) -> tuple[str, ...]:
+    return image_wall(str(CHILD), str(root / "state"), ())
+
+
+def ends_well(wall: tuple[str, ...], code: str) -> bool:
+    """Say whether a line of Python runs to its end in the image program's place."""
+    ended = subprocess.run(
+        [*wall, sys.executable, "-I", "-c", code],
+        env={},
+        cwd="/",
+        capture_output=True,
+        timeout=RUN_SECONDS,
+        check=False,
+    )
+    return ended.returncode == 0
+
+
+@pytest.mark.parametrize("form", ["PNG", "JPEG", "WEBP", "GIF"])
+def test_an_image_of_each_format_is_prepared_behind_the_wall(
+    home_folder: Path, form: str
+) -> None:
+    preparer = PillowImagePreparer(wall_for(home_folder))
+    data = written(two_halves(3000, 2000), form)
+    found = asyncio.run(preparer.prepare(data))
+    assert isinstance(found, PreparedImage), found
+    assert found.width < 3000
+
+
+def test_the_same_image_comes_out_with_and_without_the_wall(home_folder: Path) -> None:
+    data = png(3000, 2000)
+    walled = asyncio.run(PillowImagePreparer(wall_for(home_folder)).prepare(data))
+    assert walled == asyncio.run(PillowImagePreparer(()).prepare(data))
+
+
+def test_python_itself_starts_behind_the_wall(home_folder: Path) -> None:
+    # Without this, every refusal below could be Python failing to start.
+    assert ends_well(wall_for(home_folder), "import PIL.Image")
+
+
+def test_the_image_program_reads_no_file_of_yours(home_folder: Path) -> None:
+    for place in (home_folder / "note.txt", home_folder / "state" / "store.txt"):
+        place.write_text("made-up decoy text")
+        code = f"open({str(place)!r}).read()"
+        assert ends_well((), code)
+        assert not ends_well(wall_for(home_folder), code)
+
+
+def test_the_image_program_writes_no_file(home_folder: Path, tmp_path: Path) -> None:
+    for place in (home_folder / "made", tmp_path / "made", Path("/tmp") / "made-up"):
+        code = (
+            f"import os; open({str(place)!r}, 'w').close(); os.remove({str(place)!r})"
+        )
+        assert ends_well((), code)
+        assert not ends_well(wall_for(home_folder), code)
+
+
+def test_the_image_program_connects_to_nothing(home_folder: Path) -> None:
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        address = listener.getsockname()
+        code = f"import socket; socket.create_connection({address!r}, 5)"
+        assert ends_well((), code)
+        assert not ends_well(wall_for(home_folder), code)
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "import os; os.fork() or os._exit(0)",
+        "import os; os.execv('/bin/echo', ['echo'])",
+        "import subprocess; subprocess.run(['/bin/echo'], check=True)",
+    ],
+)
+def test_the_image_program_starts_no_other_program(
+    home_folder: Path, code: str
+) -> None:
+    assert ends_well((), code)
+    assert not ends_well(wall_for(home_folder), code)
