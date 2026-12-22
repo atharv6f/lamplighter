@@ -1,7 +1,7 @@
 """The images of your messages: which updates are one message, and their files."""
 
 import dataclasses
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import groupby
 from typing import Any
@@ -9,10 +9,7 @@ from typing import Any
 from lamplighter.adapters.telegram.api import BotApi
 from lamplighter.adapters.telegram.updates import FILE_TOO_LARGE, Arrived
 from lamplighter.adapters.wire_json import Unreadable, as_object, whole_in
-from lamplighter.ports import Failure, ImagePart, Inbound
-
-# Prepares an image's bytes and keeps its file, for a message to name.
-type KeepImage = Callable[[bytes], Awaitable[ImagePart | Failure]]
+from lamplighter.ports import Failure, ImagePart, Inbound, KeepImage
 
 NOT_OPENED = "An image in your message can't be opened. Send it again as a PNG or JPEG."
 NOT_DOWNLOADED = "An image in your message didn't download. Send it again."

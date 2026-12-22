@@ -9,13 +9,13 @@ from collections.abc import Sequence
 
 from lamplighter.core import harness_texts
 from lamplighter.core.event_types import TOOL_INTENT, TOOL_RESULT
-from lamplighter.core.token_estimate import Rate, part_bytes, tokens_at
-from lamplighter.core.user_message import (
+from lamplighter.core.session_images import (
     image_numbers,
     images_of,
     shown_images,
-    shown_text,
 )
+from lamplighter.core.token_estimate import Rate, part_bytes, tokens_at
+from lamplighter.core.user_message import shown_text
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -89,7 +89,7 @@ def pinned_images(
     messages = [e for e in events if e.seq < cut and e.type == USER_MESSAGE]
     chosen = _chosen(messages, _open_run_start(events), most_user_tokens, fixed)
     left = most_user_tokens - sum(_tokens(event, fixed) for event in chosen)
-    numbers = image_numbers(messages)
+    numbers = image_numbers(events)
     parts: tuple[Part, ...] = ()
     for event in reversed(chosen):
         shown = shown_images(event.payload, numbers[event.seq])

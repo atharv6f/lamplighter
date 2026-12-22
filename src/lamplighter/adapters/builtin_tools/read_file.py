@@ -1,8 +1,11 @@
-"""The read_file tool: numbered lines of a text file or a PDF in the work folder."""
+"""The read_file tool: a text file's or a PDF's numbered lines, or an image."""
 
 import asyncio
 import os
+import re
+from dataclasses import replace
 
+from lamplighter.adapters.builtin_tools.image_use import ImageUse
 from lamplighter.adapters.builtin_tools.pdf_text import pdf_text
 from lamplighter.adapters.builtin_tools.work_paths import (
     MOST_BYTES,
@@ -12,7 +15,13 @@ from lamplighter.adapters.builtin_tools.work_paths import (
     path_parts,
     read_up_to,
 )
-from lamplighter.ports import Failure, JsonObject, ToolResult, ToolSpec
+from lamplighter.ports import (
+    MOST_IMAGE_BYTES,
+    Failure,
+    JsonObject,
+    ToolResult,
+    ToolSpec,
+)
 
 MOST_LINES = 2_000
 MOST_LINE_CHARS = 2_000
@@ -23,15 +32,23 @@ _ROOM = 500
 _TEXT_TEST_BYTES = 8_192
 _PDF_START = b"%PDF-"
 _PDF_SECONDS = 30
+# How a PNG, a JPEG, a GIF and a WebP file begin. Dots stand for any byte.
+_IMAGE_STARTS = re.compile(rb"\x89PNG|\xff\xd8\xff|GIF8[79]a|RIFF....WEBP", re.DOTALL)
+_START_BYTES = 12
 
+_HOW_TO_READ = (
+    " A path is relative to the work folder. Use offset to start at a later line"
+    f" and limit to give fewer lines. Gives at most {MOST_LINES} lines, and at most"
+    f" {MOST_LINE_CHARS} characters of a line."
+)
+
+# With no model that sees images.
 SPEC = ToolSpec(
     name="read_file",
     description=(
         "Read a text file or a PDF in the work folder. Gives its lines with their"
         " numbers, and a last line that says which lines these are and how"
-        " to read on. A path is relative to the work folder. Use offset to"
-        f" start at a later line and limit to give fewer lines. Gives at most"
-        f" {MOST_LINES} lines, and at most {MOST_LINE_CHARS} characters of a line."
+        f" to read on.{_HOW_TO_READ}"
     ),
     arguments_schema={
         "type": "object",
@@ -45,11 +62,23 @@ SPEC = ToolSpec(
     },
 )
 
+SPEC_WITH_IMAGES = replace(
+    SPEC,
+    description=(
+        "Read a text file, a PDF or an image in the work folder. Text comes as"
+        " lines with their numbers, and a last line that says which lines these"
+        f" are and how to read on.{_HOW_TO_READ}"
+    ),
+)
 
-async def read_file(work: WorkFolder, arguments: JsonObject, cap: int) -> ToolResult:
+
+async def read_file(
+    work: WorkFolder, arguments: JsonObject, cap: int, images: ImageUse | None
+) -> ToolResult:
     """Give the lines the arguments ask for, or an error result.
 
-    `cap` is the tool's output cap. A PDF's lines are those of its text.
+    `cap` is the tool's output cap. A PDF's lines are those of its text. An
+    image is given as itself, unless `images` is None.
     """
     path, offset, limit = (
         arguments.get("path"),
@@ -70,6 +99,8 @@ async def read_file(work: WorkFolder, arguments: JsonObject, cap: int) -> ToolRe
     data = await asyncio.to_thread(_bytes_of, work, path)
     if isinstance(data, ToolResult):
         return data
+    if _IMAGE_STARTS.match(data):
+        return await _image(path, data, images)
     if data.startswith(_PDF_START):
         read = await pdf_text(data, MOST_PDF_CHARS, _PDF_SECONDS)
         if isinstance(read, Failure):
@@ -79,7 +110,8 @@ async def read_file(work: WorkFolder, arguments: JsonObject, cap: int) -> ToolRe
         cut = f"\n[The text after {MOST_PDF_CHARS} characters is left out.]"
         data = (read.text + (cut if read.cut else "")).encode()
     elif b"\0" in data[:_TEXT_TEST_BYTES]:
-        return _error(f"{path} is not a text file. read_file reads text and PDFs.")
+        reads = "text and PDFs" if images is None else "text, PDFs and images"
+        return _error(f"{path} is not a text file. read_file reads {reads}.")
     if not data:
         return ToolResult(f"{path} is empty.", False, "none")
     return _lines(path, data, offset, limit, cap)
@@ -95,14 +127,27 @@ def _bytes_of(work: WorkFolder, path: str) -> bytes | ToolResult:
     if found is None:
         return _error(f"There is no file at {path}.")
     size = os.fstat(found).st_size
-    data = read_up_to(found, MOST_BYTES)
-    if len(data) > MOST_BYTES:
+    is_image = _IMAGE_STARTS.match(os.pread(found, _START_BYTES, 0)) is not None
+    most = MOST_IMAGE_BYTES if is_image else MOST_BYTES
+    data = read_up_to(found, most)
+    if len(data) > most and is_image:
+        return _error(f"{path} is an image of over {most} bytes, too large to open.")
+    if len(data) > most:
         return _error(
             f"{path} is {max(size, len(data))} bytes. read_file reads files of up to"
-            f" {MOST_BYTES} bytes. Search it with search_files, or read part of it"
+            f" {most} bytes. Search it with search_files, or read part of it"
             " with a command."
         )
     return data
+
+
+async def _image(path: str, data: bytes, images: ImageUse | None) -> ToolResult:
+    if images is None:
+        return _error(f"{path} is an image, and your model can't see images.")
+    kept = await images.keep(data)
+    if isinstance(kept, Failure):
+        return _error(f"{path}: {kept.message}")
+    return ToolResult(f"{path} is an image.", False, "none", images=(kept,))
 
 
 def _lines(path: str, data: bytes, offset: int, limit: int, cap: int) -> ToolResult:

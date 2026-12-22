@@ -17,6 +17,7 @@ from lamplighter.ports import (
     Failure,
     FailureEffect,
     FailureKind,
+    ImagePart,
     JsonObject,
     JsonValue,
     ToolResult,
@@ -38,12 +39,14 @@ def answer(
     server: str,
     sent: JsonObject,
     got: Mapping[str, Any] | SessionFailure,
+    images: Mapping[int, ImagePart],
 ) -> ToolResult | Failure:
     """Give the port's answer to a call whose session gave this.
 
     `got` is the result object, or the failure left after the provider's
     one new try for a sign-in or a broken connection. `sent` is the call's
     arguments with the row's fixed values in, which an undo may need.
+    `images` are the images of `got` that were kept, by their blocks' places.
     """
     if isinstance(got, SessionFailure):
         if got.kind == "protocol_error" and got.code == _INVALID_PARAMS:
@@ -52,12 +55,12 @@ def answer(
     if not _well_formed(got):
         unreadable = SessionFailure("bad_reply", "The result had no known shape.")
         return _failed(row, server, unreadable)
-    text = result_text(got)
+    text, seen = result_text(got, images), tuple(images.values())
     read = row.action_class == "read"
     if got.get("isError") is True:
         if read:
             # The model reads the server's words and may try again.
-            return ToolResult(text, is_error=True, effect="none")
+            return ToolResult(text, is_error=True, effect="none", images=seen)
         return _failure(
             "unavailable",
             "unknown",
@@ -66,9 +69,9 @@ def answer(
             {"server_text": text[:_DETAIL_CHARS]},
         )
     if read:
-        return ToolResult(text, is_error=False, effect="none")
+        return ToolResult(text, is_error=False, effect="none", images=seen)
     undo = None if row.undo is None else recipe(server, row.undo, sent, got)
-    return ToolResult(text, is_error=False, effect="done", undo=undo)
+    return ToolResult(text, is_error=False, effect="done", undo=undo, images=seen)
 
 
 def _arguments_refused(server: str, got: SessionFailure) -> ToolResult:

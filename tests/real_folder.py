@@ -199,6 +199,7 @@ class FolderTools:
             served_page(),
             work=work,
             copies=FolderCopies(work, blobs),
+            images=None,
         )
 
     def list_tools(self) -> tuple[ToolEntry, ...]:

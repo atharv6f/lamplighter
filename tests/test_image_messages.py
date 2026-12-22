@@ -5,9 +5,10 @@ from typing import Any, cast
 
 from lamplighter.core import harness_texts, rebuild_messages
 from lamplighter.core.pinned import pinned_images, pinned_text
+from lamplighter.core.session_images import images_of
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.core.token_estimate import fixed_rate
-from lamplighter.core.user_message import images_of, user_message_payload
+from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
     BlobHandle,
     Failure,

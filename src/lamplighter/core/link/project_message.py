@@ -15,7 +15,7 @@ from lamplighter.core.link.project_session import (
 )
 from lamplighter.core.link.session_fold import Folded, SessionFold
 from lamplighter.core.reply_footer import split_footer
-from lamplighter.core.user_message import images_of
+from lamplighter.core.session_images import images_of
 from lamplighter.ports import (
     Event,
     ImagePart,

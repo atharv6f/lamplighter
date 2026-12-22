@@ -181,6 +181,7 @@ class Probing:
                     (),
                     work=folder,
                     copies=None,
+                    images=None,
                 )
                 self.tools_open += 1
 

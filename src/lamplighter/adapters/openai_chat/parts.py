@@ -1,6 +1,10 @@
 """Translates between message parts and the messages of the chat completions format."""
 
-from lamplighter.adapters.request_images import LoadedImages, words_and_images
+from lamplighter.adapters.request_images import (
+    LoadedImages,
+    result_words,
+    words_and_images,
+)
 from lamplighter.adapters.wire_calls import arguments_text, to_bytes
 from lamplighter.ports import (
     ImagePart,
@@ -86,7 +90,7 @@ def _messages(message: Message, images: LoadedImages) -> list[JsonValue]:
 
 def _user_messages(message: Message, images: LoadedImages) -> list[JsonValue]:
     out: list[JsonValue] = [
-        {"role": "tool", "tool_call_id": part.call_id, "content": part.text}
+        {"role": "tool", "tool_call_id": part.call_id, "content": result_words(part)}
         for part in message.parts
         if isinstance(part, ToolResultPart)
     ]

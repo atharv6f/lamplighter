@@ -289,15 +289,22 @@ def _your_texts(before: Sequence[Event]) -> frozenset[str]:
     return frozenset(found)
 
 
+def _shown_words(shown: TextPart | ImagePart) -> str:
+    if isinstance(shown, TextPart):
+        return shown.text
+    size = f"{shown.width} by {shown.height} pixels"
+    return f"[image, {size}, sha256 {shown.handle.sha256}]"
+
+
 def _part_text(
     role: str, part: Part, yours: frozenset[str]
 ) -> tuple[str, str, records.TextSource]:
     match part:
         case ToolResultPart():
-            return ("tool", part.text, "outside")
+            texts = [part.text, *(_shown_words(shown) for shown in part.images)]
+            return ("tool", "\n".join(texts), "outside")
         case ImagePart():
-            size = f"{part.width} by {part.height} pixels"
-            return ("user", f"[image, {size}, sha256 {part.handle.sha256}]", "outside")
+            return ("user", _shown_words(part), "outside")
         case ToolCallPart():
             # Arguments that did not parse were sent as their raw text.
             given = part.raw_arguments if part.arguments is None else part.arguments

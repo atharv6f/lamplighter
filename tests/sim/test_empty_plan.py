@@ -15,8 +15,7 @@ from zoneinfo import ZoneInfo
 import httpx
 import pytest
 
-from lamplighter.adapters.telegram import KeepImage
-from lamplighter.ports import Clock, Secret
+from lamplighter.ports import Clock, KeepImage, Secret
 from tests.service_table.counted_telegram import RowTelegram
 from tests.sim import service_parts
 from tests.sim.digest import first_difference, run_lines

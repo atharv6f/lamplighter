@@ -107,6 +107,7 @@ def built_in(settings: ToolSettings) -> Callable[[BlobStore], Tooling]:
             (),
             work=folder,
             copies=copies,
+            images=None,
         )
         return Tooling(tools, executor, close=folder.close)
 

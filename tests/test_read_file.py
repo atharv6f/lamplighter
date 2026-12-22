@@ -10,6 +10,7 @@ from lamplighter.adapters.builtin_tools import read_file
 from lamplighter.ports import JsonObject, ToolResult
 from tests.builtin_kit import CAP, tools_on
 from tests.made_pdf import made_pdf
+from tests.made_up_images import png
 
 
 @pytest.fixture
@@ -111,7 +112,7 @@ def test_each_error_has_its_text(work: Path) -> None:
     (work / "two.txt").write_text("a\nb\n")
     assert read(work, path="none.txt") == said("There is no file at none.txt.", True)
     assert read(work, path="bin") == said(
-        "bin is not a text file. read_file reads text and PDFs.", True
+        "bin is not a text file. read_file reads text, PDFs and images.", True
     )
     assert read(work, path="big") == said(
         "big is 8388609 bytes. read_file reads files of up to 8388608 bytes. Search"
@@ -192,3 +193,62 @@ def test_a_pdf_with_too_much_text_says_that_some_is_left_out(
     text = read(work, path="menu.pdf").text
     assert "\t[The text after 12 characters is left out.]\n" in text
     assert "Black" not in text
+
+
+def test_an_image_is_given_as_itself(work: Path) -> None:
+    (work / "chart.png").write_bytes(png(640, 480))
+    found = read(work, path="chart.png")
+    assert (found.text, found.is_error) == ("chart.png is an image.", False)
+    (image,) = found.images
+    assert (image.width, image.height, image.original) == (640, 480, None)
+
+
+def test_an_image_s_name_does_not_matter_and_its_size_has_its_own_limit(
+    work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A photo of a phone is past what text is read up to.
+    monkeypatch.setattr(read_file, "MOST_BYTES", 100)
+    (work / "notes.txt").write_bytes(png(640, 480))
+    assert len(read(work, path="notes.txt").images) == 1
+    monkeypatch.setattr(read_file, "MOST_IMAGE_BYTES", 200)
+    refused = read(work, path="notes.txt")
+    assert refused == said(
+        "notes.txt is an image of over 200 bytes, too large to open.", is_error=True
+    )
+
+
+@pytest.mark.parametrize(
+    "start", [b"\x89PNG", b"\xff\xd8\xff", b"GIF89a", b"RIFF\0\n\0\0WEBP"]
+)
+def test_each_kind_of_image_is_known_by_how_it_begins(work: Path, start: bytes) -> None:
+    (work / "file").write_bytes(start + b"\0 made up")
+    found = read(work, path="file")
+    # The fake opens whole PNGs alone, so what it says shows it was asked.
+    assert found.is_error and "The fake can't open this image" in found.text
+
+
+def test_with_no_model_that_sees_an_image_is_refused_in_words(work: Path) -> None:
+    (work / "chart.png").write_bytes(png(640, 480))
+    tools = tools_on(work, sees=False)
+    found = asyncio.run(tools.call("read_file", {"path": "chart.png"}))
+    assert found == said(
+        "chart.png is an image, and your model can't see images.", is_error=True
+    )
+    assert "zoom_image" not in [entry.spec.name for entry in tools.list_tools()]
+
+
+def test_a_refused_file_is_told_what_can_be_read_with_and_without_images(
+    work: Path,
+) -> None:
+    (work / "bin").write_bytes(b"ab\0cd")
+    asked: JsonObject = {"path": "bin"}
+    found = asyncio.run(tools_on(work, sees=False).call("read_file", asked))
+    assert found == said(
+        "bin is not a text file. read_file reads text and PDFs.", is_error=True
+    )
+
+
+def test_text_that_starts_like_an_image_is_still_text(work: Path) -> None:
+    (work / "notes.txt").write_text("GIF8 is how the old notes began.\n")
+    found = read(work, path="notes.txt")
+    assert "GIF8 is how the old notes began." in found.text and not found.is_error

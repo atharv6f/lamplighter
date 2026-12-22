@@ -162,7 +162,7 @@ def test_a_result_share_under_a_thousand_tokens_stops_everything(
     with pytest.raises(ValueError, match="one result 7.. tokens .* under the least"):
         loaded(
             tmp_path,
-            ("max_prompt_tokens = 100_000", "max_prompt_tokens = 20_000"),
+            ("max_prompt_tokens = 100_000", "max_prompt_tokens = 21_000"),
             ("result_permille = 250", "result_permille = 50"),
         )
 
