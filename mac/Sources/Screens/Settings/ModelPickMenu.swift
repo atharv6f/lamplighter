@@ -99,12 +99,10 @@ struct ModelPickRows: View {
                 Phrase(output, .itemDetail).modifier(PriceColumn())
             }
             if let away = model.away { Phrase(away, .itemDetail) }
-            Group {
-                if model.isChosen {
-                    IconView(.check, size: .size14).foregroundStyle(Palette.ink)
-                }
-            }
-            .frame(width: Self.tick)
+            // Every row keeps the tick's place, so the prices stand in line.
+            IconView(.check, size: .size14).foregroundStyle(Palette.ink)
+                .opacity(model.isChosen ? 1 : 0)
+                .frame(width: Self.tick)
         }
         .padding(.horizontal, Space.blocks)
         .frame(height: Self.rowHeight)

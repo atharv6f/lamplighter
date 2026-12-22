@@ -97,11 +97,12 @@ struct NoAnswerCard: View {
     }
 
     private func sentOut(_ paid: PrivateOff) -> some View {
-        HStack(spacing: 0) {
-            Phrase(NoAnswerWords.ifYouUse, .note)
-            RecordTextView(paid.model, role: .note)
-            AccountLineView(NoAnswerWords.isSent(to: paid.account), role: .note)
-        }
+        // One text, so it wraps as one.
+        Text(
+            AttributedString(NoAnswerWords.ifYouUse.text) + RecordTextView.drawn(paid.model)
+                + AccountLineView.drawn(NoAnswerWords.isSent(to: paid.account))
+        )
+        .role(.note)
     }
 }
 

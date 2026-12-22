@@ -22,6 +22,8 @@ public struct OpenedStep: Sendable, Equatable {
     public let images: [MessageImage]
     /// The sites a search of the web found.
     public let sites: [FoundSite]
+    /// The images the tool gave, in order.
+    public let images: [MessageImage]
     /// The tool reported a failure.
     public let failed: Bool
     /// How long it took, once it is over.
@@ -41,6 +43,7 @@ public struct OpenedStep: Sendable, Equatable {
         self.result = result
         self.images = images
         self.sites = sites
+        self.images = images
         self.failed = failed
         self.took = took
         self.blocked = blocked
@@ -126,6 +129,7 @@ public func openedStep(_ answer: RunStepReturns) -> OpenedStep {
         result: shown.map { isPage ? StepText(page: $0) : StepText(exact: $0) },
         images: answer.images ?? [],
         sites: sites,
+        images: answer.images ?? [],
         failed: answer.resultFailed,
         took: step.endedAt.map {
             ChatWords.took(seconds: $0.date.timeIntervalSince(step.at.date))

@@ -47,7 +47,7 @@ struct SetModelsPage: View {
             _account = State(initialValue: account)
         case .string("model"):
             _model = State(initialValue: Self.modelPresses(context))
-        case .string("added"): presses.accountAdded(SettingsSecret.anthropic.rawValue)
+        case .string("added"): presses.accountAdded(SettingsSecret.openai.rawValue)
         default: break
         }
         _presses = State(initialValue: presses)

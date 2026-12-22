@@ -10,13 +10,14 @@ import Words
 /// A sheet: its title with "Cancel" at the right, then its parts.
 public struct PageSheet<Content: View>: View {
     let title: AppWords
-    let cancelWords: AppWords
+    let cancelWords: AppWords?
     let cancel: () -> Void
     let content: Content
 
-    /// The sheet, what its way out says and does, and its parts.
+    /// The sheet, what its way out says and does, and its parts. With no
+    /// words there is no way out at the title: the parts have their own.
     public init(
-        _ title: AppWords, cancel cancelWords: AppWords, action: @escaping () -> Void,
+        _ title: AppWords, cancel cancelWords: AppWords?, action: @escaping () -> Void,
         @ViewBuilder content: () -> Content
     ) {
         self.title = title
@@ -50,8 +51,10 @@ public struct PageSheet<Content: View>: View {
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                TextLink(cancelWords, action: cancel)
-                    .keyboardShortcut(.cancelAction)
+                if let cancelWords {
+                    TextLink(cancelWords, action: cancel)
+                        .keyboardShortcut(.cancelAction)
+                }
             }
             content
         }

@@ -63,7 +63,7 @@ public struct SecretField: View {
     let name: AppWords
     @Bindable var box: SecretBox
 
-    /// The field, called `name` by VoiceOver, holding what is typed in `box`.
+    /// The field, which says `name` while it is empty and to VoiceOver, holding what is typed in `box`.
     public init(_ name: AppWords, box: SecretBox) {
         self.name = name
         self.box = box
@@ -71,10 +71,10 @@ public struct SecretField: View {
 
     /// The Mac's own secure field, in the canvas's look.
     public var body: some View {
-        // With no prompt of its own the field would show its name in the ink
-        // of typed text, as if a secret were in it.
         SecureField(text: $box.text, prompt: Text(verbatim: "")) { Text(verbatim: name.text) }
+            .accessibilityLabel(Text(verbatim: name.text))
             .fieldLook()
+            .emptyWords(name, isEmpty: box.isEmpty)
             .onDisappear { box.clear() }
     }
 }

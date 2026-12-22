@@ -59,7 +59,9 @@ private func madeUpPicture(_ width: Int, _ height: Int) -> CGImage {
 @Test @MainActor func theImagesBesideADraft() {
     let view = whitePage {
         draft([.ready(image("b1", 1288, 812)), .adding])
-        draft([.ready(image("b1", 1288, 812)), .failed(nil)], note: .notAdded(name: nil, why: nil))
+        draft(
+            [.ready(image("b1", 1288, 812)), .failed(nil)],
+            note: .notAdded(name: RecordText("scan-004.jpg"), why: nil))
         draft(
             [.ready(image("b1", 1288, 812))],
             note: .unseen(model: RecordText("Made-up 7B"), onThisMac: true))
@@ -80,7 +82,7 @@ private func madeUpPicture(_ width: Int, _ height: Int) -> CGImage {
         }
         MessageImages(
             images: [image("b1", 1288, 812), image("b2", 400, 900)],
-            box: CGSize(width: 320, height: 240), files: noImages)
+            box: CGSize(width: 320, height: 240), side: .trailing, files: noImages)
         MessageImages(
             images: [image("b1", 1288, 812)], box: CGSize(width: 320, height: 240),
             files: noImages)

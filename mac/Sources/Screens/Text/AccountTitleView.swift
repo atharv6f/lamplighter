@@ -44,10 +44,12 @@ struct AccountLineView: View {
     }
 
     var body: some View {
-        Text(
-            AttributedString(line.before.text) + AccountTitleView.drawn(line.account)
-                + AttributedString(line.after.text)
-        )
-        .role(role)
+        Text(Self.drawn(line)).role(role)
+    }
+
+    /// The line as SwiftUI's text, for a longer one it ends.
+    static func drawn(_ line: AccountLine) -> AttributedString {
+        AttributedString(line.before.text) + AccountTitleView.drawn(line.account)
+            + AttributedString(line.after.text)
     }
 }
