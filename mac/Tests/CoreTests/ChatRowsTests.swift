@@ -329,6 +329,7 @@ func ties(_ rows: [ChatRow]) -> [RowTie] {
     #expect(rows.map(\.id) == ["message:m1", "reply:y1", "notice:ended:r1", "run:r1"])
     guard case .notice(let notice) = rows[2] else { return }
     #expect(notice.ending == .stopped(RunId(rawValue: "r1"), undo: 14))
+    #expect(notice.text.text == "Stopped at step 15.")
     // The notice says it stopped, so the line under it does not say it again.
     #expect(runLineOf(rows)?.result == nil)
     // Its choices offer the undo, so the run's line does not offer it again.
