@@ -51,10 +51,8 @@ func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
             guard case .reply(let reply) = item else { return false }
             return reply.run == run.id
         }
-        let followsSteps = if case .work = rows.last { true } else { false }
         let working = workingNow(
-            run, session: input.session, steps: steps, replied: replied, writing: input.writing,
-            followsSteps: followsSteps)
+            run, session: input.session, steps: steps, replied: replied, writing: input.writing)
         return working.map { rows + [.working($0)] } ?? rows
     }
     let ending = endingChoices(run, session: input.session, leftAlone: input.leftAlone)
@@ -75,9 +73,6 @@ func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
             runLine(
                 run, steps: steps, undoInEnding: undoInEnding,
                 reply: lastReply(of: run.id, in: rows))))
-    if run.private, run.changes > 0 {
-        rows.append(.privateWrote(run.id, ChatWords.privateWrote(run.changes)))
-    }
     return rows
 }
 

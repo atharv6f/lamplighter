@@ -62,7 +62,6 @@ private let working = runJSON(
     #expect(line.since.text == "2026-12-09T22:15:04Z")
     // The theme follows the newest step.
     #expect(line.theme == .reading)
-    #expect(line.followsSteps)
     store.applySignal(written("Made up", step: 2))
     line = try #require(workingLine(store))
     #expect(line.showsText)
@@ -83,13 +82,25 @@ private let working = runJSON(
         session: sessionJSON(state: "working"), items: [message], runs: [working])
     store.applySignal(written("Made up", run: "r0"))
     #expect(try #require(workingLine(store)).showsText == false)
-    // It stands under the message, not under steps.
-    #expect(try #require(workingLine(store)).followsSteps == false)
     let replied = try chatStore(
         session: sessionJSON(state: "working"), items: [message, replyJSON("a1")],
         runs: [working])
     replied.applySignal(written("Made up"))
     #expect(try #require(workingLine(replied)).showsText == false)
+}
+
+@MainActor @Test func theLineOfARunAtWorkReadsAsItsNextStepUntilItWrites() throws {
+    let message = messageJSON("m1", "Tidy the made-up notes")
+    let started = try chatStore(
+        session: sessionJSON(state: "working"), items: [message], runs: [working])
+    #expect(ties(shownRows(started)) == [.apart, .apart])
+    let store = try chatStore(
+        session: sessionJSON(state: "working"),
+        items: [message, stepJSON("t1", step: 1, label: "read_file")], runs: [working])
+    #expect(ties(shownRows(store)) == [.apart, .apart, .nextStep])
+    store.applySignal(written("Made up", step: 2))
+    // The words being written are the answer's, not a step.
+    #expect(ties(shownRows(store)) == [.apart, .apart, .sameAnswer])
 }
 
 @MainActor @Test func aRunThatAsksOrEndedHasNoWorkingLine() throws {

@@ -21,9 +21,6 @@ public struct WorkingNow: Sendable, Equatable {
     /// The step it waits at, when it is held to keep all work on this Mac.
     /// Then nothing works, and no line says that something does.
     public let held: StepLine?
-    /// Whether the run's own steps are right above it, so it stands close to
-    /// them.
-    public let followsSteps: Bool
 }
 
 /// The step items of one model call, in the order they were saved.
@@ -50,8 +47,7 @@ func modelCalls(of steps: [StepItem]) -> [ModelCall] {
 /// The live text is this run's only while no step item of its call, or of a
 /// later one, is saved, and no reply: those take its place.
 func workingNow(
-    _ run: Run, session: Session, steps: [StepItem], replied: Bool, writing: WritingCall?,
-    followsSteps: Bool
+    _ run: Run, session: Session, steps: [StepItem], replied: Bool, writing: WritingCall?
 ) -> WorkingNow? {
     guard run.state == .working else { return nil }
     let showsText =
@@ -61,7 +57,7 @@ func workingNow(
     return WorkingNow(
         run: run.id, session: session.id, since: run.startedAt,
         theme: workingTheme(steps, kind: session.sessionKind), showsText: showsText,
-        held: session.held.map(heldLine), followsSteps: followsSteps)
+        held: session.held.map(heldLine))
 }
 
 /// The kind of work: that of the step at work or the newest step, when the

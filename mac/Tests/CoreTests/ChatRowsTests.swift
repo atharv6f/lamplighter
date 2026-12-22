@@ -57,10 +57,10 @@ func stepJSON(
         """#
 }
 
-func runJSON(_ id: String = "r1", isPrivate: Bool = false, fields: String) -> String {
+func runJSON(_ id: String = "r1", fields: String) -> String {
     #"""
     {"id": "\#(id)", "session": "s1", "trigger": "message", "attempt": 1,
-     "started_at": "2026-12-09T22:15:04Z", "private": \#(isPrivate), "mode": "auto",
+     "started_at": "2026-12-09T22:15:04Z", "private": false, "mode": "auto",
      "config": "made-up-config", "code_revision": "made-up-revision", "second_look": [],
      "seen": false, \#(fields)}
     """#
@@ -73,11 +73,11 @@ let endedDone = #"""
                 "evidence": []}
     """#
 
-func sessionJSON(state: String = "idle", run: String? = "r1", isPrivate: Bool = false) -> String {
+func sessionJSON(state: String = "idle", run: String? = "r1") -> String {
     let runField = run.map { #""\#($0)""# } ?? "null"
     return #"""
         {"id": "s1", "session_kind": "chat", "began_on": "mac", "reply_place": "mac",
-         "private": \#(isPrivate), "read_outside": false, "mode": "auto",
+         "private": false, "read_outside": false, "mode": "auto",
          "started_at": "2026-12-09T22:15:04Z", "last_at": "2026-12-09T22:15:04Z",
          "state": "\#(state)", "run": \#(runField)}
         """#
@@ -234,6 +234,28 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
         ])
 }
 
+/// How close each row stands to the one above it.
+func ties(_ rows: [ChatRow]) -> [RowTie] {
+    zip(rows, [nil] + rows).map { row, above in row.tie(to: above) }
+}
+
+@MainActor @Test func theStepsTheReplyAndTheLineUnderItStandAsOneAnswer() throws {
+    let ended = runJSON(
+        fields:
+            #""state": "ended", "reason": "done", "differs": false, "changes": 0, "can_undo": false"#
+    )
+    let store = try chatStore(
+        session: sessionJSON(),
+        items: [
+            messageJSON("m1", "Read the made-up notes"),
+            stepJSON("t1", step: 1, label: "read_file"), replyJSON("a1"),
+            messageJSON("m2", "And now?", run: "r2"),
+        ], runs: [ended])
+    let rows = shownRows(store)
+    #expect(rows.map(\.id) == ["message:m1", "work:t1", "reply:a1", "run:r1", "message:m2"])
+    #expect(ties(rows) == [.apart, .apart, .sameAnswer, .sameAnswer, .apart])
+}
+
 @MainActor @Test func aMessageIsDrawnAtItsMomentFromItsRecord() throws {
     let store = try chatStore(
         session: sessionJSON(state: "waiting", run: nil),
@@ -377,24 +399,6 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     let line = try #require(runLineOf(shownRows(store)))
     #expect(line.result?.words == "The reply and the record differ")
     #expect(line.changed.map(\.words) == ["9 changes"])
-}
-
-@MainActor @Test func aPrivateRunThatWroteFilesSaysOtherChatsCanReadThem() throws {
-    let wrote = runJSON(
-        isPrivate: true,
-        fields:
-            #""state": "ended", "reason": "done", "differs": false, "changes": 1, "can_undo": true"#
-    )
-    let store = try chatStore(
-        session: sessionJSON(isPrivate: true),
-        items: [
-            messageJSON("m1", "Write a made-up note"),
-            stepJSON("t1", step: 1, label: "wrote_file", actionClass: "reversible_write"),
-            replyJSON("y1"),
-        ], runs: [wrote])
-    let rows = shownRows(store)
-    #expect(rows.map(\.id) == ["message:m1", "work:t1", "reply:y1", "run:r1", "private:r1"])
-    #expect(runLineOf(rows)?.changed.map(\.words) == ["1 file written"])
 }
 
 @MainActor @Test func whatTheOwnerReadsStandsBetweenTheStepsAroundIt() throws {

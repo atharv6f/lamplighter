@@ -31,8 +31,6 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
     case question(Question)
     /// An item another area draws, such as a saved copy.
     case handedOn(Item)
-    /// Under a private run that wrote files where other chats can read them.
-    case privateWrote(RunId, AppWords)
 
     /// The row's id, from the id of what it shows.
     public var id: String {
@@ -47,7 +45,6 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .asked(let row): "asked:" + row.id.rawValue
         case .question(let question): "question:" + question.id.rawValue
         case .handedOn(let item): "item:" + (item.idText ?? "")
-        case .privateWrote(let run, _): "private:" + run.rawValue
         }
     }
 
@@ -62,7 +59,7 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .question(let question): question.id.rawValue == item.rawValue
         case .handedOn(let shown): shown.idText == item.rawValue
         case .work(let row): row.holds(item)
-        case .runLine, .working, .privateWrote: false
+        case .runLine, .working: false
         }
     }
 
@@ -73,6 +70,33 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .reply(let row): row.outId
         case .notice(let row): row.outId
         default: nil
+        }
+    }
+}
+
+/// How close a row of a chat stands to the row above it.
+public enum RowTie: Sendable {
+    /// They are two things, such as a question and its answer.
+    case apart
+    /// They are parts of one answer: its steps, its words, the line under it.
+    case sameAnswer
+    /// The line of a run at work right under the run's steps, where it reads
+    /// as the next step.
+    case nextStep
+}
+
+extension ChatRow {
+    /// How close the row stands to the one above it. Only an answer's own
+    /// parts stand closer: whatever a run ended with, the next row starts
+    /// something new.
+    public func tie(to above: ChatRow?) -> RowTie {
+        switch (above, self) {
+        case (.work, .working(let working)) where !working.showsText: .nextStep
+        case (.work, .work), (.work, .reply), (.work, .notice), (.work, .runLine),
+            (.work, .working), (.reply, .work), (.reply, .reply), (.reply, .notice),
+            (.reply, .runLine), (.reply, .working), (.notice, .runLine):
+            .sameAnswer
+        default: .apart
         }
     }
 }
