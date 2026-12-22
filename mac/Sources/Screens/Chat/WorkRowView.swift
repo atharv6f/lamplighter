@@ -25,6 +25,7 @@ struct WorkRowView: View {
     let context: ScreenContext
     /// Whether the owner opened the folded lines.
     @State private var opened = false
+    @Environment(\.chatPart) private var chat
 
     var body: some View {
         let shown = opened ? work.groups : Array(work.groups.dropFirst(work.folded))
@@ -55,7 +56,14 @@ struct WorkRowView: View {
                 }
             }
         case .readOnly:
-            WorkNoteLine(icon: .lock, words: WorkWords.readOnly) {}
+            WorkNoteLine(icon: .lock, words: WorkWords.readOnly) {
+                // An older run's line stays once the mode was changed.
+                if let chat, context.acts != nil,
+                    context.source.store.sessions[session]?.mode == .readOnly
+                {
+                    TextLink(WorkWords.changeMode) { chat.chat.askForModes() }
+                }
+            }
         }
     }
 }

@@ -6,7 +6,7 @@ import SwiftUI
 
 extension TextRole {
     /// A chat's name, in its page's head.
-    static let chatTitle = TextRole(.body.semibold, Palette.ink, oneLine: true)
+    static let chatTitle = TextRole(.body.semibold, Palette.ink)
     /// A message the owner wrote, in its bubble in a chat.
     static let chatMessage = TextRole(.reading, Palette.ink)
     /// Lamplighter's reply in a chat.
@@ -40,6 +40,8 @@ extension TextRole {
     static let chatStepNow = TextRole(.body.semibold, Palette.ink)
     /// A figure at the top of a run's details: its duration, its cost.
     static let detailFigure = TextRole(.title, Palette.ink, oneLine: true)
+    /// The press that opens the run in Phoenix.
+    static let openTrace = TextRole(.body.semibold, Palette.teal, oneLine: true)
     /// A stretch of the run in its timeline, and the time it took.
     static let timelineName = TextRole(.body, Palette.ink, oneLine: true)
     static let timelineTime = TextRole(.small, Palette.ink3, oneLine: true)
@@ -52,6 +54,8 @@ extension TextRole {
     static let chatStepTitle = TextRole(.heading, Palette.ink, heading: true)
     /// When a step ran, and a quiet note in its panel.
     static let chatQuiet = TextRole(.small, Palette.ink3)
+    /// What a web page says, in an opened step.
+    static let chatPageWords = TextRole(.body, Palette.ink)
     /// A saved line in a code box: a call, an argument, a result.
     static let chatCode = TextRole(.code, Palette.ink)
     /// The tool's name at the top of a saved call.

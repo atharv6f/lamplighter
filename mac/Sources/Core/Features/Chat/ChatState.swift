@@ -189,7 +189,8 @@ public struct ChatInputs: Sendable, Equatable {
 /// works, else the model calls its timeline holds.
 @MainActor private func workingStep(_ session: Session, store: Store, items: [Item]) -> Int {
     if let working = store.status?.working.first(where: { $0.session == session.id }) {
-        return working.step
+        // It counts from 0, before the first model call is saved.
+        return max(1, working.step)
     }
     let steps = items.compactMap { item -> StepItem? in
         guard case .step(let step) = item, step.run == session.run else { return nil }

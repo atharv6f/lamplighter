@@ -24,6 +24,10 @@ struct ChatView: View {
     /// The rows the service sent that are on screen now.
     @State private var sentOnScreen: SentRowsOnScreen
 
+    /// How many times the owner went from a stretch to the newest items. The
+    /// page is kept, with its place in the talk, so it is told to go there.
+    @State private var leftStretch = 0
+
     let panel: ChatPanelPlace?
     /// The item a search found, when the page is the stretch read around it.
     let around: ItemId?
@@ -81,6 +85,7 @@ struct ChatView: View {
             )
             .modifier(StretchRead(session: chat.session, around: around, context: context))
             .task { await chat.timeline.open() }
+            .onChange(of: around) { if around == nil { leftStretch += 1 } }
             // Nothing is confirmed, or sent again, on a page the owner left.
             .onDisappear {
                 chat.close()
@@ -149,7 +154,7 @@ struct ChatView: View {
         // The page shows an open question from its title, and a stretch at
         // the item found, so neither gives way to the talk's end.
         ChatPage(
-            scroll: scroll, sent: chat.sends?.sends.count ?? 0,
+            scroll: scroll, toEnd: (chat.sends?.sends.count ?? 0) + leftStretch,
             follows: state.openQuestion == nil && state.stretch == nil
         ) {
             HStack(spacing: Space.related) {

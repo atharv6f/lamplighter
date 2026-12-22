@@ -55,6 +55,7 @@ func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
             run, session: input.session, steps: steps, replied: replied, writing: input.writing)
         return working.map { rows + [.working($0)] } ?? rows
     }
+    var saysItStopped = run.reason == .cancelled
     let ending = endingChoices(run, session: input.session, leftAlone: input.leftAlone)
     if let at = rows.lastIndex(where: { $0.isNotice(of: run.id, in: input.items) }) {
         if case .notice(var notice) = rows[at] {
@@ -64,6 +65,8 @@ func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
     } else if run.reason != .done, let detail = run.detail {
         rows.append(
             .notice(NoticeRow(id: "ended:" + run.id.rawValue, text: detail, ending: ending)))
+    } else {
+        saysItStopped = false
     }
     // A stopped run's choices offer its undo already, and one undo is
     // enough under one run.
@@ -71,7 +74,8 @@ func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
     rows.append(
         .runLine(
             runLine(
-                run, steps: steps, undoInEnding: undoInEnding,
+                run, result: saysItStopped ? nil : runResult(run), steps: steps,
+                undoInEnding: undoInEnding,
                 reply: lastReply(of: run.id, in: rows))))
     return rows
 }
@@ -103,15 +107,15 @@ private func lastReply(of run: RunId, in rows: [ChatRow]) -> ReplyRow? {
     return nil
 }
 
-/// The run's line: how it came out and what it changed, "Undo" unless the
-/// run's ending choices above it offer the undo, and the reply its "Copy"
-/// copies.
-private func runLine(_ run: Run, steps: [StepItem], undoInEnding: Bool, reply: ReplyRow?)
-    -> RunLine
-{
+/// The run's line: how it came out unless the notice above it says so, what
+/// it changed, "Undo" unless the run's ending choices above it offer the undo,
+/// and the reply its "Copy" copies.
+private func runLine(
+    _ run: Run, result: RunResult?, steps: [StepItem], undoInEnding: Bool, reply: ReplyRow?
+) -> RunLine {
     let undone = steps.filter { $0.actionClass != .read && $0.state == .undone }.count
     return RunLine(
-        run: run.id, result: runResult(run), changed: whatChanged(run, steps: steps),
+        run: run.id, result: result, changed: whatChanged(run, steps: steps),
         undone: undone > 0 ? ChatWords.undone(undone, of: run.changes) : nil,
         skills: run.totals?.skills ?? [], canUndo: runOffersUndo(run) && !undoInEnding,
         reply: reply)
@@ -145,12 +149,14 @@ private func whatChanged(_ run: Run, steps: [StepItem]) -> [WorkPart] {
 
 /// The steps counted by label, in the order each label first came.
 private func kinds(_ steps: [StepItem]) -> [StepCount] {
-    steps.reduce(into: []) { kinds, step in
-        if let at = kinds.firstIndex(where: { $0.label == step.label }) {
-            kinds[at].count += 1
-        } else {
-            kinds.append(StepCount(label: step.label, count: 1))
-        }
+    var labels: [String] = []
+    for step in steps where !labels.contains(step.label) { labels.append(step.label) }
+    return labels.map { label in
+        let ofLabel = steps.filter { $0.label == label }
+        let targets = ofLabel.compactMap { touched($0.target, by: $0.tool)?.text }
+        return StepCount(
+            label: label, count: ofLabel.count,
+            things: targets.count == ofLabel.count ? Set(targets).count : nil)
     }
 }
 

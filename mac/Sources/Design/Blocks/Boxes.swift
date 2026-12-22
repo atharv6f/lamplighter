@@ -77,6 +77,32 @@ public struct OutsideBox<Content: View>: View {
     }
 }
 
+/// What the web gave, such as a page's words: light, under a globe and a line
+/// that says where it came from, so it never reads as Lamplighter's own.
+public struct WebBox<Content: View>: View {
+    let source: AppWords
+    let content: Content
+
+    /// The box, under the app's words for where its text came from.
+    public init(from source: AppWords, @ViewBuilder content: () -> Content) {
+        self.source = source
+        self.content = content()
+    }
+
+    /// The box.
+    public var body: some View {
+        VStack(alignment: .leading, spacing: Space.related) {
+            Phrase(source, .outsideSource, icon: .web)
+            content
+        }
+        .padding(Space.blocks)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.side))
+        .overlay(
+            RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Palette.line, lineWidth: 1))
+    }
+}
+
 /// An action exactly as it will be done, on a soft ground.
 public struct ExactBox<Content: View>: View {
     let content: Content

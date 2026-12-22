@@ -134,7 +134,10 @@ func thoughtBefore(_ items: [Item], runs: [RunId: Run]) -> [ItemId: Double] {
     var wrote: Set<RunId> = []
     for item in items {
         if case .reply(let reply) = item, let run = reply.run { wrote.insert(run) }
-        if case .marker(let marker) = item, let run = marker.run { reached[run] = nil }
+        // Outside text read for the first time stopped nothing.
+        if case .marker(let marker) = item, marker.marker != .readOutside, let run = marker.run {
+            reached[run] = nil
+        }
         guard case .step(let step) = item else { continue }
         let wroteFirst = wrote.remove(step.run) != nil
         var before = reached[step.run]
@@ -210,22 +213,28 @@ private func grouped(
     }
 }
 
+/// The steps that run a program, which fails by what it says at its end.
+private let ranLabels: Set<String> = ["ran_command", "ran_tests"]
+
 /// One step's line: "Searched for invoice" or "Read inv-2026-04.txt", and
 /// "Editing inv-2026-04.txt" for one that is at work or did not happen, so
-/// neither is ever said as done.
+/// neither is ever said as done. A command that failed did run: "Ran pytest",
+/// then "failed".
 func oneLine(_ step: StepItem, ending: QuestionEnding?) -> StepLine {
     let answered = ending.map(answerWords)
     let target = touched(step.target, by: step.tool)
-    if didHappen(step.state) {
+    let ranAndFailed = step.state == .failed && ranLabels.contains(step.label)
+    if didHappen(step.state) || ranAndFailed {
+        let aside = ranAndFailed ? howItWent(step.state) : answered
         // What the call asked for says more than where it looked, which
         // the step in full holds.
         if let asked = step.askedFor, let before = StepWords.beforeAsked(label: step.label) {
-            return StepLine(lead: .words(before), target: asked, aside: answered)
+            return StepLine(lead: .words(before), target: asked, aside: aside)
         }
         let lead = target.flatMap { _ in StepWords.verb(label: step.label) }
         return StepLine(
             lead: lead.map(StepName.words) ?? StepWords.done(label: step.label, tool: step.tool),
-            target: target, aside: step.state == .undone ? "undone" : answered)
+            target: target, aside: step.state == .undone ? "undone" : aside)
     }
     let asked = step.askedFor.flatMap { _ in StepWords.atWorkOnAsked(label: step.label) }
     let refused = step.state == .refused || step.state == .skipped
@@ -238,8 +247,10 @@ func oneLine(_ step: StepItem, ending: QuestionEnding?) -> StepLine {
 
 /// What a call of the tool touched, where that says something. A call to an
 /// account touches what the rules know it by: its tool's own name, then ids,
-/// and the step in full has those.
+/// and the step in full has those. One that reads the rest of a long output
+/// touches it by the code it was saved under.
 func touched(_ target: MarkedText?, by tool: String) -> MarkedText? {
+    guard tool != "read_output" else { return nil }
     guard let target, target.text != tool, !target.text.hasPrefix(tool + "/") else { return nil }
     return target
 }
@@ -359,6 +370,8 @@ public enum WorkWords {
         "Some text it read looks like instructions to Lamplighter. Check the reply before you rely on it."
     /// Opens the flagged step.
     public static let seeIt: AppWords = "See it"
-    /// Under changes that Read only refused.
+    /// Beside `readOnly`: it opens the list of the chat's modes.
+    public static let changeMode: AppWords = "Change"
+    /// Under steps the mode blocked.
     public static let readOnly: AppWords = "Changes were blocked because this chat is Read only"
 }

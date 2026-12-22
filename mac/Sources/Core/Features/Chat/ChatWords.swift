@@ -218,6 +218,8 @@ public enum ChatWords {
     public static let showHidden: AppWords = "Show them"
     /// Leaves them out again.
     public static let leaveHiddenOut: AppWords = "Hide them"
+    /// Over what a web page says, and over the sites a search found.
+    public static let fromTheWeb: AppWords = "From the web"
     /// Opens the step's panel, with the record exactly as it was saved.
     public static let fullRecord: AppWords = "Full record"
     /// The step panel's part with the call as it was saved.
