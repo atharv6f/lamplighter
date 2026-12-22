@@ -43,6 +43,10 @@ enum Family: Sendable {
     case code
 }
 
+/// How far under the baseline Newsreader's longest tails reach, as a part of
+/// the size: its g and its y end 530 of the em's 2,000 units below.
+private let newsreaderTails: CGFloat = 0.265
+
 /// One way the app sets text: a typeface at a weight, a size, a line height
 /// and a tracking.
 public struct TextStyle: Sendable, Equatable {
@@ -98,6 +102,16 @@ public struct TextStyle: Sendable, Equatable {
     public static let all: [TextStyle] = [
         .greeting, .pageTitle, .title, .heading, .reading, .body, .small, .code, .brand,
     ]
+
+    /// How far a title's letters are raised so that the tails of its g, p and
+    /// y are drawn whole. SwiftUI stands a line's letters at the typeface's
+    /// size below the line's top and cuts what reaches under the line, and
+    /// Newsreader's tails need more room than its big lines leave. The other
+    /// typefaces' fit.
+    var lift: CGFloat {
+        guard family == .titles else { return 0 }
+        return max(0, newsreaderTails * size - (lineHeight - size))
+    }
 
     /// The same style in semibold: a row's name, a group's label, the
     /// model's own bold in a reply.
@@ -260,6 +274,7 @@ private struct TextStyleLook: ViewModifier {
             .font(style.font(scale: scale))
             .lineHeight(.exact(points: style.lineHeight * scale))
             .tracking(style.tracking * style.size * scale)
+            .baselineOffset(style.lift * scale)
     }
 }
 
