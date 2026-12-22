@@ -3,6 +3,7 @@ import dataclasses
 import pytest
 
 from lamplighter.core import Prices, cost_micro_dollars
+from lamplighter.core.cost import cost_with_no_cache
 from lamplighter.ports import Usage
 
 PRICES = Prices(
@@ -104,3 +105,28 @@ def test_a_missing_count_at_a_price_of_zero_leaves_the_others_charged() -> None:
     )
     usage = Usage(input_uncached=None, cache_read=None, cache_write=None, output=7)
     assert cost_micro_dollars(usage, output_only) == 7
+
+
+def test_with_no_cache_every_input_token_is_charged_as_new() -> None:
+    # 40,000 input tokens at $4 a million, and the same 16,000 for the output.
+    assert cost_with_no_cache(USAGE, PRICES) == 160_000 + 16_000
+    # Those kept an hour are part of the written ones, and not counted twice.
+    hour = dataclasses.replace(USAGE, cache_write_hour=1_000)
+    assert cost_with_no_cache(hour, PRICES) == 176_000
+
+
+@pytest.mark.parametrize(
+    "field", ["input_uncached", "cache_read", "cache_write", "output"]
+)
+def test_with_a_count_missing_the_cost_with_no_cache_is_not_known(field: str) -> None:
+    usage = dataclasses.replace(USAGE, **{field: None})
+    assert cost_with_no_cache(usage, PRICES) is None
+
+
+def test_a_model_that_stores_for_free_need_not_count_what_it_stored() -> None:
+    prices = dataclasses.replace(PRICES, cache_write=0)
+    usage = Usage(input_uncached=1_000, cache_read=9_000, cache_write=None, output=0)
+    # All 10,000 input tokens at $4 a million.
+    assert cost_with_no_cache(usage, prices) == 40_000
+    counted = dataclasses.replace(usage, input_uncached=500, cache_write=500)
+    assert cost_with_no_cache(counted, prices) == 40_000

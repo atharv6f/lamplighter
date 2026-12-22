@@ -1568,6 +1568,10 @@ class RunTotals:
     # does not say.
     tokens_cached: int | None = None
 
+    # Of the tokens sent, stored in the model's cache for a later call. Null from a
+    # service that does not say.
+    tokens_cache_written: int | None = None
+
     # Tokens received.
     tokens_out: int
 
@@ -1576,6 +1580,10 @@ class RunTotals:
 
     # The sum of the priced calls.
     cost_at_least: Money
+
+    # What it would have cost with no cache, less what it cost. Below zero when it
+    # stored more than it reused. Null with no price, or when the run cost nothing.
+    cache_saved: Money | None = None
 
     # The models it called, in order of first use.
     models: tuple[str, ...]

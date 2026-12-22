@@ -143,10 +143,10 @@ private enum SetMachineryWords {
     static let paid: AppWords = "The paid model"
     static let model: AppWords = "Model"
     static let speed: AppWords = "Speed"
-    static let cached: AppWords = "Text it had read just before"
+    static let cached: AppWords = "Cache hit rate"
     static let cachedDetail: AppWords =
-        "A paid model charges less for text it has read recently. This is the share of each"
-        + " request that was such text."
+        "The share of the text it was sent that it had read before. A paid model charges less"
+        + " for it, and the model on this Mac answers sooner."
     static let timeSpent: AppWords = "Time spent in it"
     static let firstWord: AppWords = "First word after a cold start"
     static let runs: AppWords = "Runs"
