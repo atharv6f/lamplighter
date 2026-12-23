@@ -48,16 +48,17 @@ import Testing
     return (window, composer, other)
 }
 
-@MainActor private func openMenu(in window: NSWindow) -> MenuWatchView {
-    let menu = MenuWatchView(frame: CGRect(x: 100, y: 100, width: 200, height: 150))
+/// What stands behind a menu to hold the keyboard while it is open.
+@MainActor private func openMenu(in window: NSWindow) -> KeyboardFromComposerView {
+    let menu = KeyboardFromComposerView(frame: CGRect(x: 100, y: 100, width: 200, height: 150))
     window.contentView?.addSubview(menu)
     return menu
 }
 
 @MainActor @Test func escapeClosesAMenuWhereverTheKeyboardIs() {
     let (window, composer, _) = composerWindow()
-    let menu = openMenu(in: window)
-    window.makeFirstResponder(composer)
+    let menu = MenuWatchView(frame: CGRect(x: 100, y: 100, width: 200, height: 150))
+    window.contentView?.addSubview(menu)
     let number = window.windowNumber
     #expect(menu.isEscape(MenuWatchView.escape, inWindow: number))
     #expect(!menu.isEscape(MenuWatchView.escape, inWindow: number + 1))

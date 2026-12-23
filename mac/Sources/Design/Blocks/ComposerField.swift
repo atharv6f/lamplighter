@@ -31,6 +31,7 @@ struct ComposerField: NSViewRepresentable {
         view.setUpAsComposerField(style: Self.style)
         view.delegate = context.coordinator
         view.setAccessibilityLabel(name.text)
+        view.awaitsKeyboard = context.environment.composerTakesTheKeyboard
         let scroll = NSScrollView()
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
@@ -54,6 +55,7 @@ struct ComposerField: NSViewRepresentable {
         if view.string != text {
             view.string = text
         }
+        if view.awaitsKeyboard { view.takeAwaitedKeyboard() }
     }
 
     /// As tall as its lines, from one line up to eight.
@@ -106,12 +108,26 @@ public struct ComposerImagePaste {
 extension EnvironmentValues {
     /// How the composers inside take a pasted image. Nil: they take none.
     @Entry public var composerImagePaste: ComposerImagePaste? = nil
+
+    /// Whether the composers inside take the keyboard as they open.
+    @Entry fileprivate var composerTakesTheKeyboard = false
+}
+
+extension View {
+    /// The owner types in this page's composer as soon as it opens, with no
+    /// click into it first. For a page opened to write on, and not for one
+    /// that only has a composer under what the owner came to read.
+    public func composerTakesTheKeyboard() -> some View {
+        environment(\.composerTakesTheKeyboard, true)
+    }
 }
 
 /// AppKit's text view, taking plain text only and sending on Return.
 final class PlainTextView: NSTextView {
     var onReturn: () -> Void = {}
     var imagePaste: ComposerImagePaste?
+    /// Whether the field still has to take the keyboard, which it does once.
+    var awaitsKeyboard = false
     /// What was copied. A test sets its own.
     var copied: NSPasteboard = .general
     /// Centres the words in their lines.
@@ -119,6 +135,27 @@ final class PlainTextView: NSTextView {
     /// The keys held with the key just pressed. A test sets its own.
     var heldKeys: @MainActor () -> NSEvent.ModifierFlags = {
         NSApp.currentEvent?.modifierFlags ?? []
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if awaitsKeyboard { takeAwaitedKeyboard() }
+    }
+
+    /// Takes the keyboard once the page around the field has settled: as the
+    /// page opens, a field of the page before it, such as a search the owner
+    /// typed in, can still be in the window. A field that is off, as while the
+    /// service starts, waits until it is on.
+    func takeAwaitedKeyboard() {
+        Task {
+            guard awaitsKeyboard, isEditable, let window else { return }
+            awaitsKeyboard = false
+            // The owner is typing in another field, such as a chat's new name.
+            if window.firstResponder is NSTextView { return }
+            window.makeFirstResponder(self)
+            // After the words of a message they had begun.
+            setSelectedRange(NSRange(location: string.utf16.count, length: 0))
+        }
     }
 
     /// No file, picture or text is taken by dropping it here.
