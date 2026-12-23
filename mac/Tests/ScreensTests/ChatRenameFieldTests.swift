@@ -50,9 +50,9 @@ private struct TitlePart: View {
 }
 
 /// The rename whose field `shell` draws in the chat's title, with a name
-/// half typed. Its field leaves the keyboard alone: where the keyboard goes
-/// as a window opens differs between Macs, and a field that lost it before a
-/// name was typed would close.
+/// half typed. Its field leaves the keyboard alone. A field that loses it
+/// with the name as it was closes, and with many tests opening windows at
+/// once it could lose it before the test typed.
 @MainActor private func renameHalfTyped(in shell: ShellWindow) throws -> ChatRename {
     let rename = try #require(shell.context.rename(inTitleOf: chat))
     rename.tookTheKeyboard()
@@ -100,9 +100,7 @@ private struct NeverHeld: Error, CustomStringConvertible {
         }
     }
 
-    func lays() { host.layoutSubtreeIfNeeded() }
-
-    func seen(_ rename: ChatRename) -> String {
+    private func seen(_ rename: ChatRename) -> String {
         let keyboard = window.firstResponder.map { String(describing: type(of: $0)) }
         return "typed \(rename.typed), \(rename.control.state), over \(rename.isOver), "
             + "\(fields.count) fields, keyboard in \(keyboard ?? "nothing")"
@@ -165,31 +163,4 @@ private struct NeverHeld: Error, CustomStringConvertible {
     #expect(rename.control.state == .ready)
     #expect(rename.typed == "Tax inv")
     #expect(!rename.isOver)
-}
-
-/// Prints what the field does as the window opens with the keyboard asked
-/// for, to find why the wait never ended on GitHub's Mac. Not for main.
-@MainActor @Test(.timeLimit(.minutes(2))) func whatTheKeyboardDoesAsTheWindowOpens() async throws {
-    let frame = try renamingFrame()
-    let shell = ShellWindow.picture(of: frame)
-    let rename = try #require(shell.context.rename(inTitleOf: chat))
-    let window = ShownWindow(shell)
-    defer { window.close() }
-    let start = ContinuousClock.now
-    var last = ""
-    func look(until holds: () -> Bool) async throws {
-        let end = ContinuousClock.now + .seconds(20)
-        while !holds(), ContinuousClock.now < end {
-            window.lays()
-            let now = window.seen(rename) + ", asks \(rename.takesTheKeyboard)"
-            if now != last { print("RENAME WINDOW \(ContinuousClock.now - start): \(now)") }
-            last = now
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        print("RENAME WINDOW \(ContinuousClock.now - start): held \(holds())")
-    }
-    try await look(until: { !window.fields.isEmpty })
-    rename.typed = "Taxes"
-    frame.navigation.openTop(.home)
-    try await look(until: { rename.control.state == .ended(.notSent) })
 }
