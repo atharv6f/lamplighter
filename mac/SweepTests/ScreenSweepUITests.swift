@@ -240,7 +240,8 @@ final class ScreenSweepUITests: XCTestCase {
     /// Every text, button and link under `node`, each cut down to the part
     /// the scroll views around it leave in sight: `sight` is what the scroll
     /// views above `node` show. One with no part in sight is left out.
-    private func inSight(_ node: XCUIElementSnapshot, within sight: CGRect) -> [InSight] {
+    @MainActor private func inSight(_ node: XCUIElementSnapshot, within sight: CGRect) -> [InSight]
+    {
         var found: [InSight] = []
         if laidOut.contains(node.elementType) {
             let part = node.frame.intersection(sight)
