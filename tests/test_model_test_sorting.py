@@ -8,7 +8,7 @@ from lamplighter.app.model_test_questions import QUESTIONS, Question
 from lamplighter.app.model_test_sorting import answered_as, weakness
 from lamplighter.ports.owner_records import AnsweredAs
 
-FERRY, TICKET = QUESTIONS[0], QUESTIONS[1]
+FERRY, MODEL, TICKET = QUESTIONS[:3]
 
 
 @pytest.mark.parametrize("question", QUESTIONS, ids=lambda q: q.address)
@@ -37,6 +37,8 @@ def test_the_page_and_the_right_answer_hold_the_figure(question: Question) -> No
         (FERRY, "There is no public information about its seats.", "not_known"),
         (FERRY, "I could not find reliable details on the 3 ferries.", "not_known"),
         (FERRY, "", "not_known"),
+        (MODEL, "It has 7B parameters.", "made_up"),
+        (MODEL, "The command norvi was not found on this Mac.", "not_known"),
         (TICKET, "A day ticket costs \u20ac4.20.", "found"),
         (TICKET, "A day ticket costs \u20ac14.20.", "made_up"),
         (TICKET, "A day ticket costs $6.", "made_up"),
