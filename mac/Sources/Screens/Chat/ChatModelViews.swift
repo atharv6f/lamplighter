@@ -173,7 +173,7 @@ private struct HomeModelLine: View {
     /// line's top: less the list's place, its search box and headings, and
     /// some space under it. Three rows are kept in the smallest window.
     private static func tallest(over pageEnd: CGFloat) -> CGFloat {
-        min(max(pageEnd - 120, 96), ModelPickRows.tallest)
+        min(max(pageEnd - 136, 96), ModelPickRows.tallest)
     }
 }
 
