@@ -459,6 +459,7 @@ private struct ChatComposerView<Plugged: View>: View {
                 }
             }
         )
+        .composerTakesTheKeyboard()
         .disabled(context.acts == nil)
         .overlay { DropHere() }
     }
