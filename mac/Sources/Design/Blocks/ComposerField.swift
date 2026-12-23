@@ -163,7 +163,6 @@ final class PlainTextView: NSTextView {
             // The owner is typing in another field, such as a chat's new name.
             // A reply's text can have the keyboard too, as AppKit hands it on
             // when a menu that had it closes, but nobody types there.
-            if let other = window.firstResponder as? NSTextView, other.isEditable { return }
             window.makeFirstResponder(self)
         }
     }

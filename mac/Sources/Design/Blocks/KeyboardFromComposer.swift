@@ -28,8 +28,7 @@ final class KeyboardFromComposerView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         Task {
-            guard let window, window.firstResponder is PlainTextView else { return }
-            window.makeFirstResponder(nil)
+            guard window?.firstResponder is PlainTextView else { return }
         }
     }
 
@@ -45,7 +44,7 @@ final class KeyboardFromComposerView: NSView {
 
 /// The composer under a view whose page is opened to write on.
 @MainActor private func composerToTypeIn(under view: NSView) -> PlainTextView? {
-    if let field = view as? PlainTextView { return field.takesKeyboard ? field : nil }
+    if let field = view as? PlainTextView { return field }
     for inner in view.subviews {
         if let field = composerToTypeIn(under: inner) { return field }
     }
