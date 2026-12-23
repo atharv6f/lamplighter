@@ -159,20 +159,14 @@ private struct QuestionsReviewForm: View {
         }
         .buttonStyle(.pick)
         .accessibilityLabel(Text(verbatim: QuestionsStartWords.repository.text))
-        .overlay(alignment: .topTrailing) {
-            if repoListOpen {
-                QuestionsRepoList(
-                    repos: repos, picked: repo.name,
-                    pick: { name in
-                        repoListOpen = false
-                        review.pickRepo(name)
-                    }, close: { repoListOpen = false }
-                )
-                .fixedSize()
-                .offset(y: 42)
-            }
+        .menuOverPage(isOpen: repoListOpen) {
+            QuestionsRepoList(
+                repos: repos, picked: repo.name,
+                pick: { name in
+                    repoListOpen = false
+                    review.pickRepo(name)
+                }, close: { repoListOpen = false })
         }
-        .zIndex(1)
     }
 
     private var againstPick: some View {
@@ -184,21 +178,15 @@ private struct QuestionsReviewForm: View {
         }
         .buttonStyle(.pick)
         .accessibilityLabel(Text(verbatim: QuestionsStartWords.against.text))
-        .overlay(alignment: .topTrailing) {
-            if againstOpen {
-                QuestionsBranchList(
-                    heading: QuestionsStartWords.compareWith, defaultBranch: repo.defaultBranch,
-                    chosen: review.against,
-                    pick: { branch in
-                        againstOpen = false
-                        review.against = branch
-                    }, close: { againstOpen = false }
-                )
-                .fixedSize()
-                .offset(y: 42)
-            }
+        .menuOverPage(isOpen: againstOpen) {
+            QuestionsBranchList(
+                heading: QuestionsStartWords.compareWith, defaultBranch: repo.defaultBranch,
+                chosen: review.against,
+                pick: { branch in
+                    againstOpen = false
+                    review.against = branch
+                }, close: { againstOpen = false })
         }
-        .zIndex(1)
     }
 
     private func start() {
