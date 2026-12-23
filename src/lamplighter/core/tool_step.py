@@ -14,7 +14,7 @@ from lamplighter.core.arguments_check import problems
 from lamplighter.core.event_types import TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.harness_texts import HarnessKind, with_repeat_warning
 from lamplighter.core.interruptible import CutShort, Finished, NotStarted, interruptible
-from lamplighter.core.limits import time_left_ms
+from lamplighter.core.limits import MOST_CALLS_OF_A_REPLY, time_left_ms
 from lamplighter.core.observers import ToolCallEnded, ToolCallStarted, notify
 from lamplighter.core.repeat_rule import deserves_warning
 from lamplighter.core.result_fit import fit
@@ -338,6 +338,8 @@ def _harness_text(
             return harness_texts.arguments_unparsed(name, call.call.parse_error or "")
         case "unknown_tool":
             return harness_texts.unknown_tool(name, [tool.name for tool in tools])
+        case "over_the_most":
+            return harness_texts.over_the_most(MOST_CALLS_OF_A_REPLY)
         case "arguments_invalid":
             (schema,) = [t.arguments_schema for t in tools if t.name == name]
             found = problems(schema, call.call.arguments or {})

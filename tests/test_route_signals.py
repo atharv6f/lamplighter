@@ -7,7 +7,12 @@ from lamplighter.core.route_signals import ending_signal, standing_signal
 from lamplighter.ports import Event, TextPart
 from tests.run_history import History, call
 
-WRONG_KINDS = ("arguments_unparsed", "arguments_invalid", "unknown_tool")
+WRONG_KINDS = (
+    "arguments_unparsed",
+    "arguments_invalid",
+    "unknown_tool",
+    "over_the_most",
+)
 
 
 def wrong(history: History, kind: str = "unknown_tool") -> Event:

@@ -14,7 +14,7 @@ from lamplighter.ports import Event
 
 # The results the harness writes for a call the model got wrong.
 _INVALID_CALL_KINDS = frozenset(
-    {"arguments_unparsed", "arguments_invalid", "unknown_tool"}
+    {"arguments_unparsed", "arguments_invalid", "unknown_tool", "over_the_most"}
 )
 # How a run would end, by its detail, for the four signals of the move.
 _ENDING_SIGNALS: dict[str, Signal] = {
