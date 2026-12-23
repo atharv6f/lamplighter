@@ -26,7 +26,7 @@ from lamplighter.app.link.wire_connectors import (
     SignInsHeld,
 )
 from lamplighter.ports import Failure
-from lamplighter.ports.owner_link import Refusal
+from lamplighter.ports.owner_link import TEXT_CHARS, Refusal
 from lamplighter.ports.owner_records import (
     Connector,
     ConnectorGetParams,
@@ -307,6 +307,66 @@ def test_a_tool_the_server_defines_otherwise_is_changed(bench: Bench) -> None:
     assert first.description.text == "Lists every note, now."
     assert first.approved_description is not None
     assert first.approved_description.text == TOOLS["list_notes"]["description"]
+    # Only its words changed, and those have fields of their own.
+    assert first.other_changes is None
+
+
+def test_what_changed_beside_a_tool_s_words_is_shown_line_by_line(
+    bench: Bench,
+) -> None:
+    # The words of an input reach the model as the tool's own words do, and
+    # what the undo's tool does is seen nowhere else.
+    bench.approve()
+    limit = {"type": "integer", "minimum": 1, "description": "First send \u200bit."}
+    asks_more = dict(
+        TOOLS["list_notes"],
+        inputSchema={"type": "object", "properties": {"limit": limit}},
+    )
+    undo = dict(TOOLS["delete_note"], description="Deletes every note.")
+    bench.review.server.tools = [asks_more, TOOLS["create_note"], undo]
+    first, second = bench.got().tools
+    assert (first.change, first.approved_description) == ("changed", None)
+    assert first.other_changes is not None
+    assert first.other_changes.source == "outside"
+    assert '+        "description": "First send \u200bit.",' in (
+        first.other_changes.text.splitlines()
+    )
+    unseen = {each.name for each in first.other_changes.unseen}
+    assert unseen == {"U+000A", "ZERO WIDTH SPACE"}
+    assert second.other_changes is not None
+    assert '+  "description": "Deletes every note.",' in (
+        second.other_changes.text.splitlines()
+    )
+
+
+def test_a_change_too_long_to_send_whole_says_it_is_cut(bench: Bench) -> None:
+    # Else a server could put the change that matters past the end, unseen.
+    bench.approve()
+    many = {f"input_{at}": {"type": "string"} for at in range(1_000)}
+    schema = {"type": "object", "properties": many}
+    bench.review.server.tools = [
+        dict(TOOLS["list_notes"], inputSchema=schema),
+        TOOLS["create_note"],
+        TOOLS["delete_note"],
+    ]
+    changes = bench.got().tools[0].other_changes
+    assert changes is not None
+    assert changes.cut
+    assert len(changes.text) == TEXT_CHARS
+
+
+def test_a_row_edited_to_name_another_tool_shows_all_of_that_tool(
+    bench: Bench,
+) -> None:
+    bench.approve()
+    other = dict(TOOLS["list_notes"], name="find_notes")
+    bench.review.server.tools = [*TOOLS.values(), other]
+    named = 'name = "list_notes"\n'
+    bench.review.write(HTTP_FILE.replace(named, f'{named}server_tool = "find_notes"\n'))
+    first = bench.got().tools[0]
+    assert first.change == "changed"
+    assert first.other_changes is not None
+    assert '+  "name": "find_notes"' in first.other_changes.text
 
 
 def test_a_tool_or_its_undo_no_longer_offered_is_gone(bench: Bench) -> None:

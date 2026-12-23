@@ -36,6 +36,10 @@ public enum ConnectionsWords {
     public static let approvedWording: AppWords = "The description you allowed"
     /// The words of a tool as the server gives them now.
     public static let wordingNow: AppWords = "The description now"
+    /// What the server changed in a tool beside its description.
+    public static let otherChanges: AppWords = "What else changed"
+    /// Over a change the service sent only the start of.
+    public static let changesCut: AppWords = "Too much changed to show all of it"
 
     // A sign-in.
     /// While a web site's sign-in window is open. Closing it is what saves

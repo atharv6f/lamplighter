@@ -105,6 +105,14 @@ public struct ReviewRow: Sendable, Equatable, Identifiable {
     public let detail: AppWords?
     /// The words the owner approved, for a changed tool whose words changed.
     public let approved: MarkedText?
+    /// What else the server changed in it, such as its inputs, as the lines
+    /// of a diff.
+    public let otherChanges: MarkedText?
+    /// Said when only the start of those changes is here: a server could
+    /// put the one that matters past the end.
+    public var changesNote: AppWords? {
+        otherChanges?.cut == true ? ConnectionsWords.changesCut : nil
+    }
 
     /// The tool's name names the row.
     public var id: String { tool.name }
@@ -210,5 +218,6 @@ private func reviewRow(_ tool: ConnectorTool) -> ReviewRow {
     }
     return ReviewRow(
         tool: toolRow(tool), change: tool.change, label: label, detail: toolDetail(tool),
-        approved: tool.change == .changed ? tool.approvedDescription : nil)
+        approved: tool.change == .changed ? tool.approvedDescription : nil,
+        otherChanges: tool.otherChanges)
 }

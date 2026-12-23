@@ -23,14 +23,16 @@ func madeUpConnector(
 func madeUpTool(
     _ name: String, _ actionClass: ActionClass = .read, change: ToolChange = .same,
     on: Bool = true, seenByOthers: Bool = false, canUndo: Bool = false, allows: String? = nil,
-    description: String = "Made-up words from the server.", approved: String? = nil
+    description: String = "Made-up words from the server.", approved: String? = nil,
+    otherChanges: String? = nil
 ) -> ConnectorTool {
     ConnectorTool(
         name: name, serverTool: name, actionClass: actionClass, seenByOthers: seenByOthers,
         canUndo: canUndo, on: on, change: change,
         allows: allows.map { memoryWords($0, source: .harness) },
         description: memoryWords(description, source: .outside),
-        approvedDescription: approved.map { memoryWords($0, source: .outside) })
+        approvedDescription: approved.map { memoryWords($0, source: .outside) },
+        otherChanges: otherChanges.map { memoryWords($0, source: .outside) })
 }
 
 /// A connector's read, answered with its tools.
