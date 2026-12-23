@@ -49,6 +49,22 @@ private struct TitlePart: View {
     }
 }
 
+/// The rename whose field `shell` draws in the chat's title, with a name
+/// half typed. Its field leaves the keyboard alone: where the keyboard goes
+/// as a window opens differs between Macs, and a field that lost it before a
+/// name was typed would close.
+@MainActor private func renameHalfTyped(in shell: ShellWindow) throws -> ChatRename {
+    let rename = try #require(shell.context.rename(inTitleOf: chat))
+    rename.tookTheKeyboard()
+    rename.typed = "Taxes"
+    return rename
+}
+
+/// What a wait saw when it gave up.
+private struct NeverHeld: Error, CustomStringConvertible {
+    let description: String
+}
+
 /// A view in a window far off every screen.
 @MainActor private final class ShownWindow {
     private let window: NSWindow
@@ -73,13 +89,21 @@ private struct TitlePart: View {
     }
 
     /// Lets the view draw until it holds. A busy Mac, running every test at
-    /// once, may take many seconds to draw, so only the test's own time limit
-    /// ends the wait.
-    func draws(until holds: () -> Bool) async throws {
+    /// once, may take many seconds to draw. A wait that gives up says what it
+    /// saw, since a test's time limit would say nothing.
+    func draws(_ rename: ChatRename, until holds: () -> Bool) async throws {
+        let end = ContinuousClock.now + .seconds(50)
         while !holds() {
+            guard ContinuousClock.now < end else { throw NeverHeld(description: seen(rename)) }
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(20))
         }
+    }
+
+    private func seen(_ rename: ChatRename) -> String {
+        let keyboard = window.firstResponder.map { String(describing: type(of: $0)) }
+        return "typed \(rename.typed), \(rename.control.state), over \(rename.isOver), "
+            + "\(fields.count) fields, keyboard in \(keyboard ?? "nothing")"
     }
 
     func close() {
@@ -90,49 +114,50 @@ private struct TitlePart: View {
 @MainActor @Test(.timeLimit(.minutes(2))) func goingToAnotherPageSavesTheNameTyped() async throws {
     let frame = try renamingFrame()
     let shell = ShellWindow.picture(of: frame)
+    let rename = try renameHalfTyped(in: shell)
     let window = ShownWindow(shell)
     defer { window.close() }
-    try await window.draws(until: { !window.fields.isEmpty })
-    let rename = try #require(shell.context.rename(inTitleOf: chat))
-    rename.typed = "Taxes"
+    try await window.draws(rename, until: { !window.fields.isEmpty })
+    #expect(rename.control.state == .ready)
     frame.navigation.openTop(.home)
-    try await window.draws(until: { rename.control.state == .ended(.notSent) })
+    try await window.draws(rename, until: { rename.control.state == .ended(.notSent) })
     #expect(rename.typed == "Taxes")
 }
 
 @MainActor @Test(.timeLimit(.minutes(2))) func theSettingsSaveTheNameTypedInARow() async throws {
     let frame = try renamingFrame()
     let shell = ShellWindow.picture(of: frame)
+    let rename = try renameHalfTyped(in: shell)
+    shell.context.beginRenaming(chat, in: .row)
+    rename.tookTheKeyboard()
     let window = ShownWindow(shell)
     defer { window.close() }
-    try await window.draws(until: { !window.fields.isEmpty })
-    shell.context.beginRenaming(chat, in: .row)
-    let rename = try #require(shell.context.rename(inRowOf: chat, pageIsOpen: true))
-    rename.typed = "Taxes"
+    try await window.draws(rename, until: { !window.fields.isEmpty })
+    #expect(rename.control.state == .ready)
     // Their side menu takes the place of the one with the chats.
     frame.navigation.openTop(.settings(.general))
-    try await window.draws(until: { rename.control.state == .ended(.notSent) })
+    try await window.draws(rename, until: { rename.control.state == .ended(.notSent) })
     #expect(rename.typed == "Taxes")
 }
 
 @MainActor @Test(.timeLimit(.minutes(2))) func aFieldThatGoesByItselfSavesNothing() async throws {
     let context = ShellWindow.picture(of: try renamingFrame()).context
     let place = TitlePlace()
+    let rename = try #require(context.rename(inTitleOf: chat))
     let window = ShownWindow(TitlePart(context: context, place: place))
     defer { window.close() }
-    try await window.draws(until: { !window.fields.isEmpty })
-    let rename = try #require(context.rename(inTitleOf: chat))
+    try await window.draws(rename, until: { !window.fields.isEmpty })
     rename.typed = "Tax inv"
 
     // To another place on the page, as a row goes to another folder.
     let first = try #require(window.fields.first)
     place.isBelow = true
-    try await window.draws(until: { window.fields.contains { $0 !== first } })
+    try await window.draws(rename, until: { window.fields.contains { $0 !== first } })
     #expect(rename.control.state == .ready)
 
     // With its record, while the service's chats are read again.
     context.source.store.dropEverything()
-    try await window.draws(until: { window.fields.isEmpty })
+    try await window.draws(rename, until: { window.fields.isEmpty })
     // As long as a save takes to start, and longer.
     try await Task.sleep(for: .milliseconds(200))
     #expect(rename.control.state == .ready)
