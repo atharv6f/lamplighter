@@ -163,6 +163,7 @@ READS: Mapping[str, frozenset[str]] = {
     "SessionSearch": frozenset({"names", "texts"}),
     "MissedRunSearch": frozenset({"missed"}),
     "WebSearch": frozenset({"search"}),
+    "NameFinder": frozenset({"people_in"}),
     "OperationStore": frozenset({"get", "all"}),
     "Channel": frozenset({"capabilities"}),
     "ModelClient": frozenset({"profile", "count_tokens"}),
@@ -320,6 +321,7 @@ _SHORTS = {write.port: write.short for write in WRITES} | {
     "SessionSearch": "search",
     "MissedRunSearch": "missed",
     "WebSearch": "web_search",
+    "NameFinder": "names",
     "ProofCheck": "proofs",
     "Anchor": "anchor",
 }

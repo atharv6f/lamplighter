@@ -15,6 +15,20 @@ extension ReadLoader {
         close(call, params)
     }
 
+    /// Opens the read with each of the params in turn, holds them all until
+    /// the task that asked is cancelled, then closes each.
+    public func holdEachUntilCancelled<Params, Returns>(
+        _ call: Call<Params, Returns>, _ each: [Params]
+    ) async {
+        for params in each {
+            await open(call, params)
+        }
+        await untilCancelled()
+        for params in each {
+            close(call, params)
+        }
+    }
+
     /// Sends a read an open screen holds again and again, until the task that
     /// asked is cancelled. It is for what changes with nothing to tell of it,
     /// such as another app the owner opens.
