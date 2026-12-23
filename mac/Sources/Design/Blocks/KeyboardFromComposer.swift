@@ -1,8 +1,9 @@
 // What opens beside a composer for a while, such as a menu, an open image or
-// the field for a chat's new name, takes the keyboard from the composer's field while it is there. SwiftUI's
-// own focus did not always move it off that AppKit view, so what was typed
-// for a menu went into the message. Once it closes, the page is as it opened:
-// a composer that took the keyboard then takes it again.
+// the field for a chat's new name, takes the keyboard from the composer's
+// field while it is there. SwiftUI's own focus did not always move it off that
+// AppKit view, so what was typed for a menu went into the message. Once it
+// closes, the page is as it opened: a composer that took the keyboard then
+// takes it again.
 
 import AppKit
 import SwiftUI
