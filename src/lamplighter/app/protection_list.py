@@ -79,6 +79,14 @@ RULES = Guard(
     "Your rule table refuses or asks about the commands it names. A rule does"
     " not match another spelling of the same command.",
 )
+PRIVATE_DETAILS = Guard(
+    "private_details",
+    False,
+    "Before a search or a page read goes out, the code looks for an email"
+    " address, a phone number or a street address that came from your files,"
+    " mail or saved facts, and holds the call back. It never sends a card"
+    " number or a key. It does not know names or what a sentence means.",
+)
 
 WALLS = (
     SANDBOX,
@@ -90,7 +98,7 @@ WALLS = (
     HELD_MEMORY,
 )
 # The detector is listed only while the screen is on, so it stands apart.
-NETS = (SCAN, RULES)
+NETS = (SCAN, RULES, PRIVATE_DETAILS)
 
 NOT_STOPPED = (
     "A wrong action that is allowed. The model can still write a wrong file in"
@@ -123,4 +131,9 @@ NOT_STOPPED = (
     "The key in a form the scan does not know, such as base64 wrapped into"
     " lines, or split across two events. The scan is a net. The wall is that no"
     " tool and no model sees the key.",
+    "A private detail with no fixed shape. A search can still send a name, an"
+    " illness or a plan that the model read in your files, because the check"
+    " knows only addresses, numbers and keys. A page that steers the model can"
+    " have it write a detail in another form, such as base64, which the check"
+    " does not know either.",
 )

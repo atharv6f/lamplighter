@@ -101,8 +101,15 @@ public struct ShellWindow: View {
             }
         }
         .overlayPreferenceValue(WindowSheetKey.self) { sheet in sheet?.view }
+        .onChange(of: frame.navigation.current) {
+            context.leaveRenames(listsChats: settingsPage == nil && !drawsPageAlone)
+        }
+        .onChange(of: ObjectIdentifier(frame.source)) { context.leaveOtherSourcesRenames() }
+        // The window closed.
+        .onDisappear { context.leaveRenames(listsChats: false) }
         .deadLinks()
         .environment(\.webPageOpener, frame.services.opener.map(WebPageOpener.init))
+        .environment(\.accountPictures, frame.services.icons.map(AccountPictures.init))
     }
 
     /// Whether the page fills the window with no side menu or bands: a
@@ -149,7 +156,7 @@ public struct ShellWindow: View {
                             Calls.sessionList, SessionListParams())),
                     lamp: frame.lamp, live: frame.live,
                     route: frame.navigation.lightsAs, showsDeveloper: showsDeveloper,
-                    opens: opens),
+                    staying: context.chatsKeptListed, opens: opens),
                 navigation: frame.navigation, parts: lines.sideMenuParts(offered: offered),
                 context: context,
                 readChatsAgain: { [source = frame.source] in

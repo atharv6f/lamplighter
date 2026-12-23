@@ -1,8 +1,7 @@
-// The connections page: each connector with a line that says whether it can
-// be used, a connector waiting for the owner's look first, and the rows
-// under "Also within reach" for web sites, repositories and working copies,
-// each drawn only when the service offers it. Built from `connector.list`,
-// `site.list`, `repo.list` and `copy.list`.
+// The connections page: the owner's accounts, the ones waiting for the owner
+// first and each with a line only when it can't be used, then the accounts
+// that can be added, then the web sites the browser can be signed in to.
+// Built from `connector.list` and `site.list`.
 
 import Foundation
 import LinkRecords
@@ -10,62 +9,66 @@ import Words
 
 /// What the connections page shows.
 public struct ConnectionsState: Sendable, Equatable {
-    /// The connectors, or why they are not shown.
-    public let connectors: ConnectionsList
-    /// The rows under "Also within reach", in the canvas's order. Each is
-    /// there only when the service offers what it opens.
-    public let reach: [ReachRow]
+    /// The accounts, or why they are not shown.
+    public let accounts: AccountsList
+    /// The web sites, when it offers them.
+    public let sites: SitesState?
 }
 
-/// The connectors, as the page shows them.
-public enum ConnectionsList: Sendable, Equatable {
+/// The accounts, as the page shows them.
+public enum AccountsList: Sendable, Equatable {
     /// The list has not come.
     case loading
     /// It could not be read.
     case failed(ReadFailure)
-    /// The connectors, the ones waiting for the owner first.
-    case rows([ConnectorRow])
+    /// The owner's accounts, the ones waiting for them first, and the ones
+    /// they can add.
+    case accounts(yours: [AccountRow], add: [AccountRow])
 }
 
-/// One connector's row.
-public struct ConnectorRow: Sendable, Equatable, Identifiable {
-    /// The connector's server, which opens its page.
-    public let server: String
-    /// Its name, as the service writes it.
-    public let name: RecordText
-    /// What its state means for the owner.
-    public let line: AppWords
-    /// The control at its right.
-    public let control: ConnectorControl
-    /// Whether the row waits for the owner, with the dot the side menu
-    /// counts.
-    public let waits: Bool
+/// One account's row. Pressing it opens the account's page.
+public struct AccountRow: Sendable, Equatable, Identifiable {
+    /// The account.
+    public let head: AccountHead
+    /// Why it can't be used, when its button does not say it.
+    public let line: AppWords?
+    /// What is at its right.
+    public let control: AccountControl
 
     /// The server names the row.
-    public var id: String { server }
+    public var id: String { head.server }
+    /// Whether the row waits for the owner, which draws a dot beside it.
+    public var waits: Bool {
+        switch control {
+        case .review, .finish, .signIn: true
+        case .connect, .open: false
+        }
+    }
 }
 
-/// The control at the right of a connector's row.
-public enum ConnectorControl: Sendable, Equatable {
-    /// "Review": its tools wait for the owner's look.
+/// What is at the right of an account's row.
+public enum AccountControl: Sendable, Equatable {
+    /// "Review": its tools changed.
     case review
-    /// "Connect": it is not signed in.
+    /// "Finish setup": it is signed in, and nothing is allowed yet.
+    case finish
+    /// "Sign in": it was connected, and its sign-in ended.
+    case signIn
+    /// "Connect": it is not connected.
     case connect
-    /// The row opens the connector's page.
+    /// Nothing but the way in.
     case open
-}
 
-/// A row under "Also within reach".
-public struct ReachRow: Sendable, Equatable, Identifiable {
-    /// The route it opens.
-    public let route: Route
-    /// Its title.
-    public let title: AppWords
-    /// What is there, or how its read stands.
-    public let line: AppWords
-
-    /// The route names the row.
-    public var id: RouteName { route.name }
+    /// The words of its button, for one that has a button.
+    public var button: AppWords? {
+        switch self {
+        case .review: "Review"
+        case .finish: "Finish setup"
+        case .signIn: "Sign in"
+        case .connect: "Connect"
+        case .open: nil
+        }
+    }
 }
 
 /// The reads the connections page draws from. A read the service does not
@@ -75,148 +78,82 @@ public struct ConnectionsReads: Sendable {
     public let connectors: ReadState<ConnectorListReturns>
     /// `site.list`, when the service offers sites.
     public let sites: ReadState<SiteListReturns>?
-    /// `repo.list`, when it offers coding.
-    public let repos: ReadState<RepoListReturns>?
-    /// `copy.list`, when it offers coding.
-    public let copies: ReadState<CopyListReturns>?
 
     /// Gathers the reads.
     public init(
-        connectors: ReadState<ConnectorListReturns>, sites: ReadState<SiteListReturns>?,
-        repos: ReadState<RepoListReturns>?, copies: ReadState<CopyListReturns>?
+        connectors: ReadState<ConnectorListReturns>, sites: ReadState<SiteListReturns>?
     ) {
         self.connectors = connectors
         self.sites = sites
-        self.repos = repos
-        self.copies = copies
     }
 }
 
 /// Builds the connections page.
 public func connectionsState(_ reads: ConnectionsReads, zone: DrawingZone) -> ConnectionsState {
-    var reach: [ReachRow] = []
-    if let sites = reads.sites {
-        reach.append(ReachRow(route: .sites, title: "Web sites", line: sitesLine(sites)))
-    }
-    if let repos = reads.repos {
-        reach.append(ReachRow(route: .repos, title: "Repositories", line: reposLine(repos)))
-    }
-    if let copies = reads.copies {
-        reach.append(
-            ReachRow(route: .copies, title: "Working copies", line: copiesLine(copies)))
-    }
-    return ConnectionsState(connectors: connectorList(reads.connectors, zone: zone), reach: reach)
+    ConnectionsState(
+        accounts: accountsList(reads.connectors, zone: zone),
+        sites: reads.sites.map(sitesState))
 }
 
-private func connectorList(_ read: ReadState<ConnectorListReturns>, zone: DrawingZone)
-    -> ConnectionsList
+private func accountsList(_ read: ReadState<ConnectorListReturns>, zone: DrawingZone)
+    -> AccountsList
 {
     switch read {
     case .notAsked, .loading: return .loading
     case .failed(let failure): return .failed(failure)
     case .loaded(let answer):
-        let rows = answer.connectors.map { connectorRow($0, zone: zone) }
-        // The ones waiting for the owner come first, as the canvas draws
-        // them; the service's order is kept within each.
-        return .rows(rows.filter(\.waits) + rows.filter { !$0.waits })
+        let offered = answer.offered ?? []
+        // One that was added and never signed in to is still one to add, so
+        // stopping halfway leaves no row to clean up.
+        let begun = answer.connectors.filter { connector in
+            isUnused(connector) && offered.contains { $0.server == connector.server }
+        }
+        let notYours = Set(begun.map(\.server))
+        let yours = answer.connectors.filter { !notYours.contains($0.server) }.map { connector in
+            accountRow(
+                connector, offered.first { $0.server == connector.server }, zone: zone)
+        }
+        let connected = Set(yours.map(\.id))
+        let add = offered.filter { !connected.contains($0.server) }.map { offer in
+            AccountRow(
+                head: AccountHead(offer.server, offer), line: nil,
+                control: .connect)
+        }
+        // The service's order is kept within each.
+        return .accounts(yours: yours.filter(\.waits) + yours.filter { !$0.waits }, add: add)
     }
 }
 
-/// One connector's row, from its state.
-func connectorRow(_ connector: Connector, zone: DrawingZone) -> ConnectorRow {
-    let name = RecordText(connector.server)
+private func isUnused(_ connector: Connector) -> Bool {
+    connector.state == .signInNeeded && connector.approvedAt == nil
+}
+
+/// One connected account's row, from its state.
+private func accountRow(_ connector: Connector, _ offered: OfferedConnector?, zone: DrawingZone)
+    -> AccountRow
+{
+    let line: AppWords?
+    let control: AccountControl
     switch connector.state {
-    case .heldBack:
-        return ConnectorRow(
-            server: connector.server, name: name,
-            line:
-                "Its tools changed since you approved it. Lamplighter cannot use it until you look.",
-            control: .review, waits: true)
-    case .notApproved:
-        return ConnectorRow(
-            server: connector.server, name: name,
-            line: "Its tools have not been approved. Lamplighter cannot use it until you look.",
-            control: .review, waits: true)
-    case .signInNeeded:
-        return ConnectorRow(
-            server: connector.server, name: name, line: "Not connected", control: .connect,
-            waits: false)
-    case .down:
-        return ConnectorRow(
-            server: connector.server, name: name, line: "Its server does not answer.",
-            control: .open, waits: false)
-    case .ready:
-        return ConnectorRow(
-            server: connector.server, name: name, line: readyLine(connector, zone: zone),
-            control: .open, waits: false)
-    default:
-        // A state this app does not know is not taken for ready.
-        return ConnectorRow(
-            server: connector.server, name: name, line: "In a state this app does not know",
-            control: .open, waits: false)
+    case .heldBack: (line, control) = ("Its tools have changed", .review)
+    case .notApproved: (line, control) = (nil, .finish)
+    case .signInNeeded: (line, control) = (expired(connector, zone: zone), .signIn)
+    case .down: (line, control) = (AccountWords.notAnswering, .open)
+    case .ready: (line, control) = (nil, .open)
+    // A state this app does not know is not taken for ready.
+    default: (line, control) = (AccountWords.unknownState, .open)
     }
+    return AccountRow(
+        head: AccountHead(connector.server, offered), line: line, control: control)
 }
 
-/// A ready connector's line: how many tools it has and when they were
-/// approved. The record names neither what each tool does nor how many are
-/// on, so the line says only what it knows.
-private func readyLine(_ connector: Connector, zone: DrawingZone) -> AppWords {
-    let tools: AppWords = connector.tools == 1 ? "1 tool" : "\(connector.tools) tools"
-    guard let approved = connector.approvedAt else { return tools + "." }
-    return tools + ", approved on \(MemoryDays.day(approved.date, in: zone))."
+private func expired(_ connector: Connector, zone: DrawingZone) -> AppWords? {
+    connector.signInEnds.map { "Sign-in expired on \(MemoryDays.day($0.date, in: zone))" }
 }
 
-private func sitesLine(_ read: ReadState<SiteListReturns>) -> AppWords {
-    switch read {
-    case .notAsked, .loading: return "Loading"
-    case .failed: return ReadWords.couldNotRead
-    case .loaded(let answer):
-        let count = answer.sites.count
-        let sites: AppWords =
-            count == 1 ? "1 site the browser may read." : "\(count) sites the browser may read."
-        let signedIn = answer.sites.filter(\.signedIn).count
-        guard signedIn > 0 else { return sites }
-        return count == 1
-            ? sites + " On it, it reads as you."
-            : sites + " On \(signedIn) of them it reads as you."
-    }
-}
-
-private func reposLine(_ read: ReadState<RepoListReturns>) -> AppWords {
-    switch read {
-    case .notAsked, .loading: return "Loading"
-    case .failed: return ReadWords.couldNotRead
-    case .loaded(let answer):
-        let count = answer.repos.count
-        return count == 1
-            ? "1 repository Lamplighter may code in and review"
-            : "\(count) repositories Lamplighter may code in and review"
-    }
-}
-
-private func copiesLine(_ read: ReadState<CopyListReturns>) -> AppWords {
-    switch read {
-    case .notAsked, .loading: return "Loading"
-    case .failed: return ReadWords.couldNotRead
-    case .loaded(let answer):
-        let count = answer.copies.count
-        return count == 1
-            ? "1 copy of your repositories, where coding happens"
-            : "\(count) copies of your repositories, where coding happens"
-    }
-}
-
-/// The connectors folder of the service a page draws, by its settings'
-/// own_dir as Lamplighter ships them: the trial copy has its own, so a
-/// connector copied for it never reaches the owner's real service. The
-/// service does not say which folder it reads.
-public func connectorsFolder(of role: LinkRole) -> AppWords {
-    role == .trial ? "~/.config/lamplighter-trial/connectors" : "~/.config/lamplighter/connectors"
-}
-
-/// The servers `connector.list` gave, the only names a connector's sign-in
-/// may pass to its command.
+/// The names a sign-in may pass to its command: the ones `connector.list`
+/// gave, connected or on offer.
 public func listedServers(_ read: ReadState<ConnectorListReturns>) -> [String] {
     guard case .loaded(let answer) = read else { return [] }
-    return answer.connectors.map(\.server)
+    return answer.connectors.map(\.server) + (answer.offered ?? []).map(\.server)
 }

@@ -29,6 +29,7 @@ from tests.broker_world import (
     SIGN_IN,
     STATIC_TOKEN,
     TOKEN_URL,
+    StandingClock,
     World,
     granted,
     oauth_item,
@@ -154,6 +155,7 @@ def test_two_callers_at_once_make_one_refresh(tmp_path: Path) -> None:
 
 def test_a_second_process_uses_the_first_s_saved_token(tmp_path: Path) -> None:
     world = World(tmp_path, oauth_item())
+    world.clock = StandingClock()
 
     async def scenario() -> list[Secret | Failure]:
         one, two = world.broker(), world.broker()

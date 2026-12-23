@@ -35,7 +35,7 @@ def test_every_app_s_folder_is_looked_in_and_no_other(tmp_path: Path) -> None:
     for number, folder in enumerate(MODEL_FOLDERS):
         write(tmp_path / folder / f"made-{number}.gguf")
     write(tmp_path / "Downloads" / "elsewhere.gguf")
-    assert list(found(tmp_path)) == [f"made {n}" for n in range(len(MODEL_FOLDERS))]
+    assert list(found(tmp_path)) == [f"Made {n}" for n in range(len(MODEL_FOLDERS))]
 
 
 def test_a_file_that_two_revisions_link_to_is_given_once(tmp_path: Path) -> None:
@@ -54,7 +54,7 @@ def test_a_model_in_parts_is_one_model_of_their_whole_size(tmp_path: Path) -> No
     folder = tmp_path / MODEL_FOLDERS[0]
     parts = [write(folder / f"big-UD-Q4_K_M-0000{n}-of-00002.gguf") for n in (1, 2)]
     [model] = model_files(tmp_path, MODEL_FOLDERS)
-    assert (model.name, model.label) == (str(parts[0]), "big")
+    assert (model.name, model.label) == (str(parts[0]), "Big")
     assert model.size_bytes == 2 * parts[0].stat().st_size
     # Half a model cannot be run.
     parts[1].unlink()
@@ -63,7 +63,7 @@ def test_a_model_in_parts_is_one_model_of_their_whole_size(tmp_path: Path) -> No
 
 def test_the_label_leaves_out_which_part_a_file_is(tmp_path: Path) -> None:
     write(tmp_path / MODEL_FOLDERS[0] / "made-up-00001-of-00001.gguf")
-    assert list(found(tmp_path)) == ["made up"]
+    assert list(found(tmp_path)) == ["Made Up"]
 
 
 def test_two_sizes_of_one_model_are_told_apart(tmp_path: Path) -> None:
@@ -72,15 +72,15 @@ def test_two_sizes_of_one_model_are_told_apart(tmp_path: Path) -> None:
     assert list(found(tmp_path)) == [
         "Made Up 8B Q4_K_M",
         "Made Up 8B UD-Q8_K_XL",
-        "other 9b",
-        "plain",
+        "Other 9B",
+        "Plain",
     ]
 
 
 def test_a_model_whose_template_has_no_tools_cannot_call_them(tmp_path: Path) -> None:
     folder = tmp_path / MODEL_FOLDERS[0]
     write(folder / "talker.gguf", {"tokenizer.chat_template": "{{ messages }}"})
-    assert found(tmp_path)["talker"].tools is False
+    assert found(tmp_path)["Talker"].tools is False
 
 
 def test_what_is_no_chat_model_is_left_out(tmp_path: Path) -> None:
@@ -90,3 +90,11 @@ def test_what_is_no_chat_model_is_left_out(tmp_path: Path) -> None:
     (folder / "broken.gguf").write_bytes(b"GGUF")
     (folder / "link.gguf").symlink_to(folder / "gone.gguf")
     assert model_files(tmp_path, MODEL_FOLDERS) == ()
+
+
+def test_a_helper_beside_a_model_is_passed_over(tmp_path: Path) -> None:
+    # Its header is that of the whole model, so only its name tells.
+    folder = tmp_path / HUB / "snapshots" / "r1"
+    write(folder / "MTP" / "mtp-Made-Up-8B-Q4_0.gguf")
+    write(folder / "Made-Up-8B-MTP-Q4_K_M.gguf")
+    assert list(found(tmp_path)) == ["Made Up 8B MTP"]

@@ -2108,8 +2108,13 @@ public struct StepItem: Codable, Sendable, Equatable {
     /// The helper session it started, when it started one.
     public let helper: SessionId?
 
+    /// What the model wrote before the calls of this step's model call. Only the first of those
+    /// calls to become a step has it, so a client draws it once, above that step. Null when the
+    /// model wrote nothing.
+    public let said: MarkedText?
+
     /// Makes the record from its fields.
-    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, askedFor: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil) {
+    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, askedFor: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil, said: MarkedText? = nil) {
         self.id = id
         self.run = run
         self.at = at
@@ -2129,6 +2134,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.readOutside = readOutside
         self.flagged = flagged
         self.helper = helper
+        self.said = said
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -2152,6 +2158,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         case readOutside = "read_outside"
         case flagged
         case helper
+        case said
     }
 
     /// Reads the record. The tagged record that holds it read its tag.
@@ -2176,6 +2183,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.readOutside = try container.decode(Bool.self, forKey: .readOutside)
         self.flagged = try container.decode(Bool.self, forKey: .flagged)
         self.helper = try container.decodeIfPresent(SessionId.self, forKey: .helper)
+        self.said = try container.decodeIfPresent(MarkedText.self, forKey: .said)
     }
 
     /// Writes the record with its fixed tag.
@@ -2201,6 +2209,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         try container.encode(readOutside, forKey: .readOutside)
         try container.encode(flagged, forKey: .flagged)
         try container.encodeIfPresent(helper, forKey: .helper)
+        try container.encodeIfPresent(said, forKey: .said)
     }
 }
 
@@ -2237,8 +2246,13 @@ public struct ReplyItem: Codable, Sendable, Equatable {
     /// True when the service cannot rule out that it was shown before a kill.
     public let maybeRepeat: Bool
 
+    /// What `text` holds after the words its run's steps have in `said`, for a client that draws
+    /// those with their steps. Empty when nothing follows them. Null when `text` begins with none
+    /// of them.
+    public let answer: MarkedText?
+
     /// Makes the record from its fields.
-    public init(id: ItemId, run: RunId? = nil, at: Time, replyKind: ReplyKind, text: MarkedText, footer: MarkedText? = nil, held: Bool, outId: OutId? = nil, maybeRepeat: Bool) {
+    public init(id: ItemId, run: RunId? = nil, at: Time, replyKind: ReplyKind, text: MarkedText, footer: MarkedText? = nil, held: Bool, outId: OutId? = nil, maybeRepeat: Bool, answer: MarkedText? = nil) {
         self.id = id
         self.run = run
         self.at = at
@@ -2248,6 +2262,7 @@ public struct ReplyItem: Codable, Sendable, Equatable {
         self.held = held
         self.outId = outId
         self.maybeRepeat = maybeRepeat
+        self.answer = answer
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -2261,6 +2276,7 @@ public struct ReplyItem: Codable, Sendable, Equatable {
         case held
         case outId = "out_id"
         case maybeRepeat = "maybe_repeat"
+        case answer
     }
 
     /// Reads the record. The tagged record that holds it read its tag.
@@ -2275,6 +2291,7 @@ public struct ReplyItem: Codable, Sendable, Equatable {
         self.held = try container.decode(Bool.self, forKey: .held)
         self.outId = try container.decodeIfPresent(OutId.self, forKey: .outId)
         self.maybeRepeat = try container.decode(Bool.self, forKey: .maybeRepeat)
+        self.answer = try container.decodeIfPresent(MarkedText.self, forKey: .answer)
     }
 
     /// Writes the record with its fixed tag.
@@ -2290,6 +2307,7 @@ public struct ReplyItem: Codable, Sendable, Equatable {
         try container.encode(held, forKey: .held)
         try container.encodeIfPresent(outId, forKey: .outId)
         try container.encode(maybeRepeat, forKey: .maybeRepeat)
+        try container.encodeIfPresent(answer, forKey: .answer)
     }
 }
 
@@ -4441,8 +4459,8 @@ public struct Copy: Codable, Sendable, Equatable {
     /// Its id, which is also the name the owner types to discard it.
     public let id: WorkspaceId
 
-    /// The repository it copies.
-    public let repo: String
+    /// The repositories it copies, one or several.
+    public let repos: [String]
 
     /// Where it stands.
     public let state: CopyState
@@ -4475,9 +4493,9 @@ public struct Copy: Codable, Sendable, Equatable {
     public let sessions: [SessionId]
 
     /// Makes the record from its fields.
-    public init(id: WorkspaceId, repo: String, state: CopyState, forReview: Bool, base: String? = nil, tip: String? = nil, createdAt: Time? = nil, readOutside: Bool, `private`: Bool, job: JobId? = nil, heldBy: SessionId? = nil, sessions: [SessionId]) {
+    public init(id: WorkspaceId, repos: [String], state: CopyState, forReview: Bool, base: String? = nil, tip: String? = nil, createdAt: Time? = nil, readOutside: Bool, `private`: Bool, job: JobId? = nil, heldBy: SessionId? = nil, sessions: [SessionId]) {
         self.id = id
-        self.repo = repo
+        self.repos = repos
         self.state = state
         self.forReview = forReview
         self.base = base
@@ -4492,7 +4510,7 @@ public struct Copy: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id
-        case repo
+        case repos
         case state
         case forReview = "for_review"
         case base
@@ -4552,48 +4570,28 @@ public struct ChangedFile: Codable, Sendable, Equatable {
     }
 }
 
-/// One repository a coding session may copy. It follows the code's `CodeRepo`.
+/// One repository on GitHub that a chat may work in.
 public struct Repo: Codable, Sendable, Equatable {
-    /// Its name in the settings.
+    /// Its name on GitHub, as `owner/name`.
     public let name: String
-
-    /// The owner's folder.
-    public let path: String
 
     /// Its default branch.
     public let defaultBranch: String
 
-    /// The remote a push goes to. With none it cannot push.
-    public let remote: String?
-
-    /// Its name on GitHub. With none it cannot be reviewed.
-    public let github: String?
-
-    /// The command that runs its tests.
-    public let testCommand: [String]
-
-    /// How long the tests may take.
-    public let testSeconds: Int
+    /// Whether only some people see it on GitHub.
+    public let `private`: Bool
 
     /// Makes the record from its fields.
-    public init(name: String, path: String, defaultBranch: String, remote: String? = nil, github: String? = nil, testCommand: [String], testSeconds: Int) {
+    public init(name: String, defaultBranch: String, `private`: Bool) {
         self.name = name
-        self.path = path
         self.defaultBranch = defaultBranch
-        self.remote = remote
-        self.github = github
-        self.testCommand = testCommand
-        self.testSeconds = testSeconds
+        self.`private` = `private`
     }
 
     private enum CodingKeys: String, CodingKey {
         case name
-        case path
         case defaultBranch = "default_branch"
-        case remote
-        case github
-        case testCommand = "test_command"
-        case testSeconds = "test_seconds"
+        case `private`
     }
 }
 
@@ -4642,6 +4640,67 @@ public struct Connector: Codable, Sendable, Equatable {
     }
 }
 
+/// One step of connecting an account, done by the owner.
+public struct SetUpStep: Codable, Sendable, Equatable {
+    /// What the step is, in a few words.
+    public let title: String
+
+    /// How it is done, in plain words. Left out when the title says it all.
+    public let say: String?
+
+    /// The web page to do it on, filled in where the service allows it.
+    public let page: String?
+
+    /// Makes the record from its fields.
+    public init(title: String, say: String? = nil, page: String? = nil) {
+        self.title = title
+        self.say = say
+        self.page = page
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case title
+        case say
+        case page
+    }
+}
+
+/// One account Lamplighter knows how to connect to, whether or not it is connected.
+public struct OfferedConnector: Codable, Sendable, Equatable {
+    /// The name of its connector.
+    public let server: String
+
+    /// What the owner calls it, such as Google Calendar.
+    public let title: String
+
+    /// Whether its connector is there already.
+    public let added: Bool
+
+    /// What the owner gives to sign in, as things stand now.
+    public let needs: SignInNeeds
+
+    /// What the owner does, in order. The last is the sign-in. When `needs` is not `nothing`, the
+    /// one before it is where the owner gives it.
+    public let steps: [SetUpStep]
+
+    /// Makes the record from its fields.
+    public init(server: String, title: String, added: Bool, needs: SignInNeeds, steps: [SetUpStep]) {
+        self.server = server
+        self.title = title
+        self.added = added
+        self.needs = needs
+        self.steps = steps
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case server
+        case title
+        case added
+        case needs
+        case steps
+    }
+}
+
 /// One tool of a connector. What kind of action it is comes from Lamplighter's own mapping, never
 /// from the server's word.
 public struct ConnectorTool: Codable, Sendable, Equatable {
@@ -4675,8 +4734,12 @@ public struct ConnectorTool: Codable, Sendable, Equatable {
     /// The words the owner approved, when they differ.
     public let approvedDescription: MarkedText?
 
+    /// What else the server changed in it since, such as its inputs, in the form git diff writes.
+    /// Outside text.
+    public let otherChanges: MarkedText?
+
     /// Makes the record from its fields.
-    public init(name: String, serverTool: String, actionClass: ActionClass, seenByOthers: Bool, canUndo: Bool, on: Bool, change: ToolChange, allows: MarkedText? = nil, description: MarkedText, approvedDescription: MarkedText? = nil) {
+    public init(name: String, serverTool: String, actionClass: ActionClass, seenByOthers: Bool, canUndo: Bool, on: Bool, change: ToolChange, allows: MarkedText? = nil, description: MarkedText, approvedDescription: MarkedText? = nil, otherChanges: MarkedText? = nil) {
         self.name = name
         self.serverTool = serverTool
         self.actionClass = actionClass
@@ -4687,6 +4750,7 @@ public struct ConnectorTool: Codable, Sendable, Equatable {
         self.allows = allows
         self.description = description
         self.approvedDescription = approvedDescription
+        self.otherChanges = otherChanges
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -4700,6 +4764,7 @@ public struct ConnectorTool: Codable, Sendable, Equatable {
         case allows
         case description
         case approvedDescription = "approved_description"
+        case otherChanges = "other_changes"
     }
 }
 
@@ -4884,8 +4949,11 @@ public struct Model: Codable, Sendable, Equatable {
     /// Its name in the settings.
     public let name: String
 
-    /// The plain name the settings file gives it to show, such as Qwen4 35B, if any.
+    /// The model's own name in plain words, such as Qwen4 35B, if the settings file gives one.
     public let label: String?
+
+    /// The name the owner gave it with `model.rename`, to show in its place, if any.
+    public let shownAs: String?
 
     /// Whether it runs on this Mac.
     public let onThisMac: Bool
@@ -4916,9 +4984,10 @@ public struct Model: Codable, Sendable, Equatable {
     public let app: ModelApp?
 
     /// Makes the record from its fields.
-    public init(name: String, label: String? = nil, onThisMac: Bool, priced: Bool, here: Bool? = nil, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil, images: Bool? = nil, app: ModelApp? = nil) {
+    public init(name: String, label: String? = nil, shownAs: String? = nil, onThisMac: Bool, priced: Bool, here: Bool? = nil, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil, images: Bool? = nil, app: ModelApp? = nil) {
         self.name = name
         self.label = label
+        self.shownAs = shownAs
         self.onThisMac = onThisMac
         self.priced = priced
         self.here = here
@@ -4933,6 +5002,7 @@ public struct Model: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case name
         case label
+        case shownAs = "shown_as"
         case onThisMac = "on_this_mac"
         case priced
         case here
@@ -4950,8 +5020,11 @@ public struct AppModel: Codable, Sendable, Equatable {
     /// What the app calls it.
     public let name: String
 
-    /// The name to show.
+    /// The model's own name in plain words.
     public let label: String
+
+    /// The name the owner gave it with `model.rename`, to show in its place, if any.
+    public let shownAs: String?
 
     /// Its size on the disk, if the app says.
     public let sizeBytes: Int?
@@ -4966,9 +5039,10 @@ public struct AppModel: Codable, Sendable, Equatable {
     public let canDelete: Bool
 
     /// Makes the record from its fields.
-    public init(name: String, label: String, sizeBytes: Int? = nil, unfit: UnfitReason? = nil, model: String? = nil, canDelete: Bool) {
+    public init(name: String, label: String, shownAs: String? = nil, sizeBytes: Int? = nil, unfit: UnfitReason? = nil, model: String? = nil, canDelete: Bool) {
         self.name = name
         self.label = label
+        self.shownAs = shownAs
         self.sizeBytes = sizeBytes
         self.unfit = unfit
         self.model = model
@@ -4978,6 +5052,7 @@ public struct AppModel: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case name
         case label
+        case shownAs = "shown_as"
         case sizeBytes = "size_bytes"
         case unfit
         case model

@@ -1,14 +1,15 @@
-// One connector's page. A connector whose tools wait for the owner's look
-// shows the review; any other shows its tools with a switch each, and its
-// sign-in with "Sign out", "Check that it works" and "Sign in again".
+// One account's page: how to sign in to it, what Lamplighter may do there,
+// the account once it is connected, or what changed in its tools. Which of
+// them shows is the account's own state, so the page moves on by itself.
 
+import AppKit
 import Core
 import Design
 import LinkRecords
 import SwiftUI
 import Words
 
-/// One connector's page.
+/// One account's page.
 struct ConnectorScreen: View {
     let context: ScreenContext
     @State private var acts: ConnectorActs
@@ -23,349 +24,178 @@ struct ConnectorScreen: View {
 
     var body: some View {
         let loader = context.source.loader
-        Group {
-            switch connectorPageState(acts.read, zone: context.zone) {
-            case .loading:
-                ConnectorFrame(title: [.record(RecordText(acts.server))], context: context) {
-                    Phrase(MemoryWords.loading, .note)
+        let listed = loader.state(Calls.connectorList, ConnectorListParams())
+        page(connectorPageState(acts.server, listed: listed, got: acts.read, zone: context.zone))
+            .holdingRead(Calls.connectorList, ConnectorListParams(), in: loader)
+            .background {
+                // An account that is only on offer has no connector to read.
+                if isConnector(listed) {
+                    Color.clear.holdingRead(Calls.connectorGet, acts.params, in: loader)
                 }
-            case .failed:
-                ConnectorFrame(title: [.record(RecordText(acts.server))], context: context) {
-                    MemoryReadFailed {
-                        Task { await loader.tryAgain(Calls.connectorGet, acts.params) }
-                    }
-                }
-            case .tools(let page):
-                ConnectorToolsView(page: page, acts: acts, context: context)
-            case .review(let page):
-                ConnectorReviewView(page: page, acts: acts, context: context)
             }
+            .onDisappear { acts.closed() }
+    }
+
+    @ViewBuilder private func page(_ state: ConnectorPageState) -> some View {
+        switch state {
+        case .loading:
+            AccountFrame(context: context) { Phrase(MemoryWords.loading, .note) }
+        case .failed:
+            AccountFrame(context: context) { MemoryReadFailed(tryAgain: readAgain) }
+        case .notHere:
+            AccountFrame(context: context) { Phrase(AccountWords.notHere, .note) }
+        case .signIn(let page):
+            AccountSignInPage(page: page, acts: acts, context: context)
+        case .choose(let page):
+            AccountChoosePage(page: page, acts: acts, context: context)
+        case .connected(let page):
+            AccountConnectedPage(page: page, acts: acts, context: context)
+        case .review(let page):
+            AccountReviewPage(page: page, acts: acts, context: context)
         }
-        .holdingRead(Calls.connectorGet, acts.params, in: loader)
-        // The sign-in may name only a server the list gave.
-        .holdingRead(Calls.connectorList, ConnectorListParams(), in: loader)
-        .onDisappear { acts.closed() }
+    }
+
+    private func isConnector(_ listed: ReadState<ConnectorListReturns>) -> Bool {
+        guard case .loaded(let list) = listed else { return false }
+        return list.connectors.contains { $0.server == acts.server }
+    }
+
+    private func readAgain() {
+        let loader = context.source.loader
+        Task { await loader.tryAgain(Calls.connectorList, ConnectorListParams()) }
+        Task { await loader.tryAgain(Calls.connectorGet, acts.params) }
     }
 }
 
-/// The page's frame: the way back to the connections page, and a title
-/// that holds the connector's name.
-private struct ConnectorFrame<Content: View>: View {
-    let title: [MemoryPiece]
+/// The frame of every page about an account: the way back, the account's
+/// tile and name, and perhaps a line under it.
+struct AccountFrame<Content: View>: View {
+    let head: AccountHead?
+    let before: AppWords
+    let line: AppWords?
     let context: ScreenContext
-    @ViewBuilder let content: Content
+    let content: Content
+
+    /// The frame. `before` leads the name, as "Connect " does.
+    init(
+        _ head: AccountHead? = nil, before: AppWords = "", line: AppWords? = nil,
+        context: ScreenContext, @ViewBuilder content: () -> Content
+    ) {
+        self.head = head
+        self.before = before
+        self.line = line
+        self.context = context
+        self.content = content()
+    }
 
     var body: some View {
         PlacePage {
-            MemoryLineText(title, role: .pageTitle)
+            if let head { title(head) }
         } back: {
-            BackLink(ConnectionsWords.title) { context.navigation.back() }
+            // To the page it names, also when a new chat opened this one.
+            BackLink(ConnectionsWords.title) { context.navigation.openTop(.connections) }
         } content: {
-            content
+            VStack(alignment: .leading, spacing: Space.cards) { content }
+        }
+    }
+
+    private func title(_ head: AccountHead) -> some View {
+        HStack(spacing: Space.inCard) {
+            AccountTile(head.icon, size: .title)
+            VStack(alignment: .leading, spacing: Space.inControl) {
+                MemoryLineText([.words(before), .record(head.title)], role: .pageTitle)
+                if let line { Phrase(line, .askWhy) }
+            }
         }
     }
 }
 
-/// A connector's tools and its sign-in.
-private struct ConnectorToolsView: View {
-    let page: ConnectorToolsPage
-    let acts: ConnectorActs
-    let context: ScreenContext
+extension EnvironmentValues {
+    /// The icons of the companies' own apps on this Mac, or nil where the
+    /// Mac may not be asked, as in a saved picture.
+    @Entry var accountPictures: AccountPictures? = nil
+}
+
+/// An account's tile: its company's own picture where the app may show it,
+/// and an icon and colours of ours where it may not.
+struct AccountTile: View {
+    let account: AccountIcon
+    let size: TileSize
+    @Environment(\.accountPictures) private var pictures
+    @State private var appIcon: NSImage?
+
+    init(_ account: AccountIcon, size: TileSize = .row) {
+        self.account = account
+        self.size = size
+    }
 
     var body: some View {
-        ConnectorFrame(title: [.record(RecordText(page.server))], context: context) {
-            if let warning = page.warning {
-                Phrase(warning, .lead)
-            }
-            MemoryLineText(page.heading, role: .label)
-            if page.tools.isEmpty {
-                Phrase(ConnectionsWords.noTools, .note)
+        Group {
+            if let appIcon {
+                AppIconTile(appIcon, size: size)
             } else {
-                SettingsGroup(note: ConnectionsWords.toolsFoot) {
-                    ForEach(page.tools) { tool in
-                        ToolSwitchRow(
-                            name: tool.name, shown: tool.shown, detail: tool.detail, on: tool.on,
-                            acts: acts, context: context)
-                    }
-                }
+                drawn
             }
-            LabelledPart(ConnectionsWords.signInLabel) {
-                ConnectorSignInView(page: page, acts: acts, context: context)
-            }
+        }
+        .onChange(of: account, initial: true) {
+            appIcon = pictures?.picture(of: account).flatMap(NSImage.init(data:))
+        }
+    }
+
+    @ViewBuilder private var drawn: some View {
+        switch account {
+        case .mail: Tile(.mail, .mail, size: size)
+        case .calendar: Tile(.calendar, .calendar, size: size)
+        case .page: Tile(.page, .page, size: size)
+        case .messages: Tile(.messages, .messages, size: size)
+        case .github: GitHubTile(size: size)
+        case .other: Tile(.other, size: size)
         }
     }
 }
 
-/// One tool's row: its name, what it does, and its switch while it is
-/// offered.
-struct ToolSwitchRow: View {
-    let name: String
-    let shown: PlainName
-    let detail: ToolDetail
-    let on: Bool?
-    let acts: ConnectorActs
-    let context: ScreenContext
+/// Something the owner should know before the rest of the page: a dot, what
+/// it is, a line under it, and perhaps a button.
+struct AccountNotice<Line: View, Action: View>: View {
+    let title: AppWords
+    let line: Line
+    let action: Action
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.blocks) {
-            row
-            ToolSwitchAfter(name: name, acts: acts, context: context)
-        }
+    init(
+        _ title: AppWords, @ViewBuilder line: () -> Line = { EmptyView() },
+        @ViewBuilder action: () -> Action = { EmptyView() }
+    ) {
+        self.title = title
+        self.line = line()
+        self.action = action()
     }
 
-    private var row: some View {
-        SettingsRow {
-            MemoryLineText([toolNamePiece(shown)], role: .itemTitle)
-        } detail: {
-            switch detail {
-            case .allows(let words):
-                MarkedTextView(words, role: .itemDetail, outsideLabel: ShellWords.fromOutside)
-            case .words(let words):
-                Phrase(words, .itemDetail)
-            }
-        } control: {
-            if let on {
-                ToolSwitch(name: name, shown: shown, on: on, acts: acts, context: context)
-            } else {
-                Phrase(ConnectionsWords.notOffered, .said)
-            }
-        }
-    }
-}
-
-/// Under a tool's switch once its flip is past its press: the card of the
-/// service's challenge, as for a tool switched on, then the lines after.
-private struct ToolSwitchAfter: View {
-    let name: String
-    let acts: ConnectorActs
-    let context: ScreenContext
-
     var body: some View {
-        MemoryAfter(
-            control: acts.switches[name], zone: context.zone,
-            confirm: {
-                if let control = acts.switches[name] { await acts.confirm(control) }
-            })
-    }
-}
-
-/// A tool's switch. It shows what the connector's read says, and a flip
-/// sends `connector.set_tool`; the read moves once the service has it.
-private struct ToolSwitch: View {
-    let name: String
-    let shown: PlainName
-    let on: Bool
-    let acts: ConnectorActs
-    let context: ScreenContext
-
-    var body: some View {
-        let maySend = context.memoryMaySend(Calls.connectorSetTool)
-        let sending = !(acts.switches[name]?.state.isAtAnEnd ?? true)
-        if maySend != .leftOut {
-            Toggle(
-                isOn: Binding(
-                    get: { on },
-                    set: { wanted in Task { await acts.setTool(name, on: wanted) } })
-            ) {
-                Text(MemoryLineText.drawn([toolNamePiece(shown)]))
-            }
-            .toggleStyle(.canvasSwitch)
-            .labelsHidden()
-            .disabled(!maySend.sends || sending)
-        }
-    }
-}
-
-/// A connector's sign-in: since when, "Sign out", and under it "Check that
-/// it works" and "Sign in again", with what the check found and how the
-/// sign-in stands.
-private struct ConnectorSignInView: View {
-    let page: ConnectorToolsPage
-    let acts: ConnectorActs
-    let context: ScreenContext
-
-    var body: some View {
-        let listed = listedServers(
-            context.source.loader.state(Calls.connectorList, ConnectorListParams()))
-        // With no step runner, in the trial app and a picture, a sign-in is
-        // drawn off; while a window is open no second one starts.
-        let mayStep = context.steps != nil && acts.signIn.stage != .waiting
-        VStack(alignment: .leading, spacing: Space.inCard) {
-            SettingsGroup {
-                SettingsRow {
-                    Phrase(page.signIn.title, .itemTitle)
-                } detail: {
-                    Phrase(page.signIn.detail, .itemDetail)
-                } control: {
-                    if page.signIn.signedIn {
-                        MemoryActButton(
-                            ConnectionsWords.signOut, height: .small,
-                            maySend: context.memoryMaySend(Calls.connectorSignOut),
-                            state: acts.signOut?.state
-                        ) { Task { await acts.signOutNow() } }
-                    } else {
-                        Button {
-                            Task { await acts.signInNow(listed: listed) }
-                        } label: {
-                            Text(verbatim: ConnectionsWords.signIn.text)
-                        }
-                        .buttonStyle(.canvas(.ink, height: .small))
-                        .disabled(!mayStep)
-                    }
-                }
-            }
-            MemoryAfter(control: acts.signOut, zone: context.zone)
-            HStack(spacing: Space.cards) {
-                if context.memoryMaySend(Calls.connectorCheck) != .leftOut {
-                    TextLink(ConnectionsWords.checkIt) { Task { await acts.checkIt() } }
-                        .disabled(!context.memoryMaySend(Calls.connectorCheck).sends)
-                }
-                if page.signIn.signedIn {
-                    TextLink(ConnectionsWords.signInAgain) {
-                        Task { await acts.signInNow(listed: listed) }
-                    }
-                    .disabled(!mayStep)
-                }
-            }
-            if let found = acts.check?.result?.line {
-                MarkedTextView(found, role: .note, outsideLabel: ShellWords.fromOutside)
-            }
-            MemoryAfter(control: acts.check, zone: context.zone)
-            SignInStageView(step: acts.signIn)
-        }
-    }
-}
-
-/// The review of a connector's tools: what changed, the server's own words
-/// for a new tool, what did not change, and the approval.
-private struct ConnectorReviewView: View {
-    let page: ConnectorReviewPage
-    let acts: ConnectorActs
-    let context: ScreenContext
-    @State private var wordingsOpen: Set<String> = []
-
-    var body: some View {
-        ConnectorFrame(title: page.title, context: context) {
-            MemoryLineText(page.lead, role: .lead)
-            if !page.changed.isEmpty {
-                LabelledPart(ConnectionsWords.whatChanged) {
-                    RowList {
-                        ForEach(page.changed) { row in
-                            ReviewRowView(
-                                row: row, acts: acts, context: context,
-                                open: wordingsOpen.contains(row.name)
-                            ) { wordingsOpen.insert(row.name) }
-                        }
-                    }
-                }
-            }
-            ForEach(page.newWords) { tool in
-                LabelledPart(ConnectionsWords.ownWordsOfTheNewTool) {
-                    MarkedTextView(
-                        boxed: tool.words, role: .pairValue,
-                        outsideLabel: ConnectionsWords.serversDescription)
-                }
-            }
-            if !page.unchanged.isEmpty {
-                LabelledPart(ConnectionsWords.unchanged) {
-                    RowList {
-                        ForEach(page.unchanged) { tool in
-                            ListRow {
-                                MemoryLineText([toolNamePiece(tool.shown)], role: .itemTitle)
-                            } detail: {
-                                ToolDetailView(detail: tool.detail)
-                            }
-                        }
-                    }
-                }
-            }
-            VStack(alignment: .leading, spacing: Space.blocks) {
-                HStack(spacing: Space.blocks) {
-                    MemoryActButton(
-                        ConnectionsWords.approve, kind: .ink,
-                        maySend: context.memoryMaySend(Calls.connectorApprove),
-                        state: acts.approve?.state
-                    ) { Task { await acts.approveTools(page) } }
-                    Button {
-                        context.navigation.back()
-                    } label: {
-                        Text(
-                            MemoryLineText.drawn([
-                                .words("Keep "), .record(RecordText(page.server)),
-                                .words(" held back"),
-                            ]))
-                    }
-                    .buttonStyle(.canvas(.line))
-                }
-                MemoryAfter(
-                    control: acts.approve, zone: context.zone,
-                    confirm: {
-                        if let approve = acts.approve { await acts.confirm(approve) }
-                    })
-            }
-        }
-    }
-}
-
-/// One tool that changed: "New:", "Changed:" or "Gone:" and its name, what
-/// it does, its switch, and "Read both wordings" for words that changed.
-private struct ReviewRowView: View {
-    let row: ReviewRow
-    let acts: ConnectorActs
-    let context: ScreenContext
-    let open: Bool
-    let openWordings: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.blocks) {
-            ListRow {
-                MemoryLineText(
-                    [.words(row.label + " "), toolNamePiece(row.shown)],
-                    role: .itemTitle)
-            } detail: {
-                ToolDetailView(detail: row.detail)
-            } mark: {
+        LinedCard {
+            TileRow {
                 Dot(.needs)
+            } title: {
+                Phrase(title, .itemTitle)
+            } detail: {
+                line
             } trailing: {
-                if row.change == .new, let on = row.on {
-                    ToolSwitch(
-                        name: row.name, shown: row.shown, on: on, acts: acts, context: context)
-                } else if row.wordings != nil, !open {
-                    TextLink(ConnectionsWords.readBothWordings, action: openWordings)
-                }
-            }
-            ToolSwitchAfter(name: row.name, acts: acts, context: context)
-            if open, let wordings = row.wordings {
-                MarkedTextView(
-                    boxed: wordings.approved, role: .pairValue,
-                    outsideLabel: ConnectionsWords.approvedWording)
-                MarkedTextView(
-                    boxed: wordings.now, role: .pairValue, outsideLabel: ConnectionsWords.wordingNow
-                )
+                action
             }
         }
     }
 }
 
-/// What a tool does, in the harness's words or the app's.
-private struct ToolDetailView: View {
-    let detail: ToolDetail
+/// A quiet line under a card, after an icon.
+struct AccountFoot: View {
+    let icon: Icon?
+    let words: AppWords
+
+    init(_ words: AppWords, icon: Icon? = nil) {
+        self.words = words
+        self.icon = icon
+    }
 
     var body: some View {
-        switch detail {
-        case .allows(let words):
-            MarkedTextView(words, role: .itemDetail, outsideLabel: ShellWords.fromOutside)
-        case .words(let words):
-            Phrase(words, .itemDetail)
-        }
-    }
-}
-
-/// A tool's plain name as a piece of a line: the app's own words for its own
-/// tools, any other tool's name read as words in the plain look.
-private func toolNamePiece(_ shown: PlainName) -> MemoryPiece {
-    switch shown {
-    case .words(let words): .words(words)
-    case .named(let name): .record(name)
+        Phrase(words, .itemDetail, icon: icon)
     }
 }

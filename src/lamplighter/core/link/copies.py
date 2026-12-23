@@ -9,7 +9,7 @@ import hashlib
 from collections.abc import Iterable, Sequence
 
 from lamplighter.core.checked_out_paths import can_run_code, changes_how_shown
-from lamplighter.ports import ChangedFile, WorkspaceInfo, canonical_json
+from lamplighter.ports import ChangedFile, WorkspaceInfo, canonical_json, repos_in
 from lamplighter.ports import owner_records as records
 
 
@@ -19,7 +19,7 @@ def copy_of(
     """Give one copy of the workspace's list as the record a client reads."""
     return records.Copy(
         id=info.workspace_id,
-        repo=info.repo,
+        repos=repos_in(info.repo),
         state=info.state,
         for_review=info.request is not None and info.request.mode == "review",
         base=info.base,

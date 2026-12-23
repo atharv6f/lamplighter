@@ -13,22 +13,16 @@ enum QuestionsViews {
         PartViewLine(line: QuestionsRoutes.homeMode) { context in
             AnyView(QuestionsHomeModePart(context: context))
         },
+        PartViewLine(line: QuestionsRoutes.homeRepos) { context in
+            AnyView(QuestionsRepoPicker(context: context))
+        },
         PartViewLine(line: QuestionsRoutes.homeStarts) { _ in
             AnyView(
-                Group {
-                    QuestionsStartPill(
-                        words: QuestionsStartWords.code, name: QuestionsStartNames.code)
-                    QuestionsStartPill(
-                        words: QuestionsStartWords.review, name: QuestionsStartNames.review)
-                })
+                QuestionsStartPill(
+                    words: QuestionsStartWords.review, name: QuestionsStartNames.review))
         },
         PartViewLine(line: QuestionsRoutes.homeCentre) { context in
-            // Only the chosen one of the two draws.
-            AnyView(
-                Group {
-                    QuestionsMainCodePart(context: context)
-                    QuestionsMainReviewPart(context: context)
-                })
+            AnyView(QuestionsMainReviewPart(context: context))
         },
         chatAsk, chatMode, chatHelpers, chatReviewStart, chatCopyNote, chatCopyDetails,
     ]

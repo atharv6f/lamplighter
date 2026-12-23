@@ -15,6 +15,7 @@ public enum Icon: CaseIterable, Sendable {
     case close
     case chev
     case down
+    case toEnd
     case check
     case memory
     case link
@@ -52,6 +53,12 @@ public enum Icon: CaseIterable, Sendable {
     case details
     case onHold
     case tool
+    case page
+    case messages
+    case look
+    case star
+    case sendOut
+    case other
 }
 
 extension Icon {
@@ -68,6 +75,7 @@ extension Icon {
         case .close: "xmark"
         case .chev: "chevron.right"
         case .down: "chevron.down"
+        case .toEnd: "arrow.down"
         case .check: "checkmark"
         case .memory: "brain.head.profile"
         case .link: "link"
@@ -105,6 +113,12 @@ extension Icon {
         case .details: "info.circle"
         case .onHold: "pause.fill"
         case .tool: "wrench.and.screwdriver"
+        case .page: "doc.plaintext"
+        case .messages: "bubble.left.and.bubble.right"
+        case .look: "eye"
+        case .star: "star"
+        case .sendOut: "paperplane"
+        case .other: "puzzlepiece.extension"
         }
     }
 }

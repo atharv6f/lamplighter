@@ -12,6 +12,12 @@ from lamplighter.app.config_record import (
     config_record,
     refused_config,
 )
+from lamplighter.app.model_settings import (
+    ModelEntry,
+    ServerPlace,
+    YourServer,
+    with_server_place,
+)
 from lamplighter.core import DEFAULT_SUB_RUNS, SubRunSettings
 from lamplighter.ports import Failure, JsonObject, config_record_id
 from tests.config_kit import (
@@ -111,10 +117,32 @@ def test_where_a_run_happens_is_not_in_the_id(tmp_path: Path) -> None:
 def test_how_the_app_shows_a_model_is_not_in_the_id(tmp_path: Path) -> None:
     plain = made_up_record(tmp_path / "plain", with_local())
     text = labelled(labelled(with_local(), "local", "Made-up Local"), "frontier", "P")
+    text = text.replace('name = "local"\n', 'name = "local"\nshown_as = "Mine"\n', 1)
     shown = made_up_record(tmp_path / "shown", text)
     assert config_record_id(shown) == config_record_id(plain)
     models = cast(dict[str, Any], shown["settings"])["models"]
-    assert all("label" not in model for model in models)
+    assert not any({"label", "shown_as"} & model.keys() for model in models)
+
+
+def test_a_stored_config_gets_the_labels_of_the_models_on_this_mac_back(
+    tmp_path: Path,
+) -> None:
+    text = labelled(with_local(), "local", "Made-up Local")
+    record = made_up_record(tmp_path / "stored", text)
+    renamed = settings_file(tmp_path / "now", labelled(with_local(), "local", "New"))
+    config = config_from_record(record, read_place(renamed))
+    assert {entry.name: entry.label for entry in config.models} == {
+        "frontier": None,
+        "local": "New",
+    }
+
+
+def test_a_model_you_run_yourself_gets_its_label_back_too(tmp_path: Path) -> None:
+    profile = loaded(tmp_path, with_local()).models[1].profile
+    server = YourServer("ollama", "")
+    entry = ModelEntry("mine", profile, None, None, yours=server)
+    place = ServerPlace("http://127.0.0.1:11434", "", label="Made-up 8B")
+    assert with_server_place(entry, {"mine": place}).label == "Made-up 8B"
 
 
 def test_a_thinking_cap_is_in_the_record_only_when_it_is_set(tmp_path: Path) -> None:
@@ -263,11 +291,12 @@ def test_a_local_entry_that_says_where_its_server_is_is_refused(
     assert "models[1].base_url says where a server is" in refusal(record)
 
 
-def test_an_entry_with_a_label_is_refused(tmp_path: Path) -> None:
+@pytest.mark.parametrize("key", ["label", "shown_as"])
+def test_an_entry_with_a_name_to_show_is_refused(tmp_path: Path, key: str) -> None:
     record = made_up_record(tmp_path)
     (frontier,) = cast(dict[str, Any], record["settings"])["models"]
-    record = changed(record, "settings", "models", to=[{**frontier, "label": "P"}])
-    assert "models[0].label says how the app shows a model" in refusal(record)
+    record = changed(record, "settings", "models", to=[{**frontier, key: "P"}])
+    assert f"models[0].{key} says how the app shows a model" in refusal(record)
 
 
 @pytest.mark.parametrize("text", [GOOD, without_prices(at_account())])

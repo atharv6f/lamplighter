@@ -104,6 +104,8 @@ public enum ChatsInOrderWords {
     public static let yourPhone: AppWords = "Your phone"
     /// What VoiceOver calls the field a chat is renamed in.
     public static let chatName: AppWords = "Name of this chat"
+    /// Under that field, when the name could not be sent.
+    public static let nameNotSaved: AppWords = "Not saved. Lamplighter isn't connected."
     /// The entry of a chat's menu that opens the folders, and the way back
     /// from them.
     public static let moveToFolder: AppWords = "Move to folder"

@@ -46,8 +46,6 @@ public enum Palette {
     public static let amberInk = rgb(0x6B4400)
     /// Running well, and passed.
     public static let teal = rgb(0x1D6B66)
-    /// What the model read anew, in a bar beside what came from its cache.
-    public static let tan = rgb(0xC9A45C)
     /// A failure.
     public static let fail = rgb(0xAD4827)
     /// The ground of a band or a card about a failure.
@@ -91,6 +89,24 @@ public enum Palette {
     public static let rowTint = rgb(0xFBFAF8)
     /// Every second row of a table in a private chat.
     public static let nrowTint = rgb(0x221F1C)
+
+    // The grounds and the marks of the tiles accounts are drawn in, so each
+    // is told from the others at a glance.
+
+    /// A mail account's tile, and the mark on it.
+    public static let mailTile = rgb(0xFBEAE4)
+    /// The mark on that tile.
+    public static let mailMark = rgb(0xA5402A)
+    /// A calendar's tile.
+    public static let calendarTile = rgb(0xE7EEF8)
+    /// The mark on that tile.
+    public static let calendarMark = rgb(0x2B5C9E)
+    /// The tile of an account of messages.
+    public static let messagesTile = rgb(0xF2E8F1)
+    /// The mark on that tile.
+    public static let messagesMark = rgb(0x6F3169)
+    /// The tile under GitHub's mark, which is black.
+    public static let githubTile = rgb(0xE8EAED)
 
     // The colours of code, by what each part is. Each reads at 4.5 to 1 or
     // more on a code block's ground: the first ones on the side's colour,

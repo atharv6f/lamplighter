@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters import FakeBroker
-from lamplighter.adapters.broker import SignInWritten
+from lamplighter.adapters.broker import SavedSignIn, SignInWritten
 from lamplighter.adapters.mcp_wire import MODERN
 from lamplighter.app.connector_approval import copy_path
 from lamplighter.app.connector_switches import write_switched_off
@@ -23,10 +23,10 @@ from lamplighter.app.link.wire_connectors import (
     ConnectorParts,
     ConnectorSources,
     FolderBroker,
-    SignInEnds,
+    SignInsHeld,
 )
 from lamplighter.ports import Failure
-from lamplighter.ports.owner_link import Refusal
+from lamplighter.ports.owner_link import TEXT_CHARS, Refusal
 from lamplighter.ports.owner_records import (
     Connector,
     ConnectorGetParams,
@@ -42,6 +42,7 @@ from tests.test_connector_file import HTTP_FILE
 from tests.test_connector_review import TOKEN, Review
 
 ENDS = START + timedelta(days=30)
+SINCE = START - timedelta(days=1)
 
 
 class EndsBroker(FakeBroker):
@@ -68,12 +69,13 @@ class EndsBroker(FakeBroker):
         self.ends.pop(what.split()[1], None)
         return SignInWritten(note=None)
 
-    async def saved_end(self, server: str) -> datetime | None | Failure:
+    async def saved_sign_in(self, server: str) -> SavedSignIn | Failure:
         self.reads += 1
-        return self.ends.get(
+        end = self.ends.get(
             server,
             Failure(kind="needs_user", effect="none", message="none", source="t"),
         )
+        return end if isinstance(end, Failure) else SavedSignIn(SINCE, end)
 
 
 @dataclass
@@ -128,7 +130,7 @@ def made_bench(tmp_path: Path) -> Bench:
         str(review.own),
         str(review.store),
         sources,
-        SignInEnds(brokers),
+        SignInsHeld(brokers),
         {},
         {},
         changed,
@@ -156,6 +158,15 @@ def test_an_approved_server_signed_in_is_ready(bench: Bench) -> None:
     bench.approve()
     [notes] = bench.listed()
     assert (notes.state, notes.approved_at) == ("ready", "2026-11-29T09:14:00Z")
+    assert notes.signed_in_since == "2026-11-25T07:35:12.345Z"
+
+
+def test_a_server_never_signed_in_nor_approved_is_signed_in_to_first(
+    bench: Bench,
+) -> None:
+    del bench.broker.ends["notes"]
+    [notes] = bench.listed()
+    assert (notes.state, notes.signed_in_since) == ("sign_in_needed", None)
 
 
 def test_a_file_changed_since_its_copy_is_held_back(bench: Bench) -> None:
@@ -208,7 +219,7 @@ def test_a_sign_in_s_end_is_read_once_and_held(bench: Bench) -> None:
     assert (bench.broker.reads, bench.broker.opened) == (1, 1)
     bench.got()
     assert bench.broker.reads == 1
-    bench.parts.ends.forget("notes")
+    bench.parts.sign_ins.forget("notes")
     bench.listed()
     assert bench.broker.reads == 2
 
@@ -287,6 +298,7 @@ def test_a_tool_the_server_defines_otherwise_is_changed(bench: Bench) -> None:
     reworded = dict(TOOLS["list_notes"], description="Lists every note, now.")
     bench.review.server.tools = [reworded, TOOLS["create_note"], TOOLS["delete_note"]]
     got = bench.got()
+    assert got.connector.state == "held_back"
     assert {tool.name: tool.change for tool in got.tools} == {
         "notes__list_notes": "changed",
         "notes__add_note": "same",
@@ -295,6 +307,66 @@ def test_a_tool_the_server_defines_otherwise_is_changed(bench: Bench) -> None:
     assert first.description.text == "Lists every note, now."
     assert first.approved_description is not None
     assert first.approved_description.text == TOOLS["list_notes"]["description"]
+    # Only its words changed, and those have fields of their own.
+    assert first.other_changes is None
+
+
+def test_what_changed_beside_a_tool_s_words_is_shown_line_by_line(
+    bench: Bench,
+) -> None:
+    # The words of an input reach the model as the tool's own words do, and
+    # what the undo's tool does is seen nowhere else.
+    bench.approve()
+    limit = {"type": "integer", "minimum": 1, "description": "First send \u200bit."}
+    asks_more = dict(
+        TOOLS["list_notes"],
+        inputSchema={"type": "object", "properties": {"limit": limit}},
+    )
+    undo = dict(TOOLS["delete_note"], description="Deletes every note.")
+    bench.review.server.tools = [asks_more, TOOLS["create_note"], undo]
+    first, second = bench.got().tools
+    assert (first.change, first.approved_description) == ("changed", None)
+    assert first.other_changes is not None
+    assert first.other_changes.source == "outside"
+    assert '+        "description": "First send \u200bit.",' in (
+        first.other_changes.text.splitlines()
+    )
+    unseen = {each.name for each in first.other_changes.unseen}
+    assert unseen == {"U+000A", "ZERO WIDTH SPACE"}
+    assert second.other_changes is not None
+    assert '+  "description": "Deletes every note.",' in (
+        second.other_changes.text.splitlines()
+    )
+
+
+def test_a_change_too_long_to_send_whole_says_it_is_cut(bench: Bench) -> None:
+    # Else a server could put the change that matters past the end, unseen.
+    bench.approve()
+    many = {f"input_{at}": {"type": "string"} for at in range(1_000)}
+    schema = {"type": "object", "properties": many}
+    bench.review.server.tools = [
+        dict(TOOLS["list_notes"], inputSchema=schema),
+        TOOLS["create_note"],
+        TOOLS["delete_note"],
+    ]
+    changes = bench.got().tools[0].other_changes
+    assert changes is not None
+    assert changes.cut
+    assert len(changes.text) == TEXT_CHARS
+
+
+def test_a_row_edited_to_name_another_tool_shows_all_of_that_tool(
+    bench: Bench,
+) -> None:
+    bench.approve()
+    other = dict(TOOLS["list_notes"], name="find_notes")
+    bench.review.server.tools = [*TOOLS.values(), other]
+    named = 'name = "list_notes"\n'
+    bench.review.write(HTTP_FILE.replace(named, f'{named}server_tool = "find_notes"\n'))
+    first = bench.got().tools[0]
+    assert first.change == "changed"
+    assert first.other_changes is not None
+    assert '+  "name": "find_notes"' in first.other_changes.text
 
 
 def test_a_tool_or_its_undo_no_longer_offered_is_gone(bench: Bench) -> None:
@@ -304,6 +376,16 @@ def test_a_tool_or_its_undo_no_longer_offered_is_gone(bench: Bench) -> None:
         "notes__list_notes": "same",
         "notes__add_note": "gone",
     }
+    assert [each.state for each in bench.listed()] == ["held_back"]
+
+
+def test_a_server_changed_and_not_signed_in_is_signed_in_to_first(
+    bench: Bench,
+) -> None:
+    bench.approve()
+    bench.review.server.tools = [TOOLS["list_notes"], TOOLS["create_note"]]
+    del bench.broker.ends["notes"]
+    assert bench.got().connector.state == "sign_in_needed"
 
 
 def test_a_tool_switched_off_is_shown_off(bench: Bench) -> None:

@@ -284,7 +284,7 @@ def test_a_paid_model_says_what_the_call_cost_first_and_notes_what_it_spent(
     plan = b.plan(2)
     assert isinstance(plan, Plan) and plan.facts == {"paid": True}
     [line] = plan.statement
-    assert "$0.0043" in line.text and line.source == "harness"
+    assert "$0.0047" in line.text and line.source == "harness"
     assert "or less while the provider still holds the prompt in its cache" in line.text
     found = asked_again(worked(plan))
     assert found.cost is not None and found.cost > 0

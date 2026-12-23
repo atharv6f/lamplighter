@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from lamplighter.app.connector_approval import copy_path
 from lamplighter.app.connector_file import mapping_path
 from lamplighter.app.connector_switches import switches_path
+from lamplighter.app.link.connector_shown import server_files
 from lamplighter.app.link.connectors import connectors_now
 from lamplighter.app.link.context import AttentionSource, LinkContext
 from lamplighter.app.link.wire_connectors import ConnectorParts
@@ -56,8 +57,8 @@ def _held_back(
 ) -> AttentionEntry:
     server = connector.server
     line = (
-        f"{server} is held back: your file, its approved copy or its switches"
-        " changed. Look at its tools and approve them again."
+        f"{server} is held back: its tools, your file, its approved copy or its"
+        " switches changed. Look at its tools and approve them again."
     )
     return AttentionEntry(
         id=f"connector_held_back:{server}",
@@ -69,9 +70,14 @@ def _held_back(
 
 
 def _last_change(parts: ConnectorParts, server: str, now: datetime) -> datetime:
-    # Whether a server is held back is worked out from these three files
-    # alone, so it has been since the newest of them was written. A file
-    # that cannot be looked at says nothing of when.
+    files = server_files(parts.own_dir, parts.store_dir, server, parts.sources.limits)
+    changed = parts.changed_by_server(files)
+    if changed is not None:
+        # When the server changed is not known, only when a read found it.
+        return changed
+    # Else it is held back for one of these three files, so it has been
+    # since the newest of them was written. A file that cannot be looked at
+    # says nothing of when.
     paths = (
         mapping_path(parts.own_dir, server),
         copy_path(parts.store_dir, server),

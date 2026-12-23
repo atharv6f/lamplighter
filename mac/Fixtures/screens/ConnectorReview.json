@@ -2,7 +2,7 @@
   "screen": "ConnectorReview",
   "route": {
     "connector": {
-      "server": "Notion"
+      "server": "notion"
     }
   },
   "now": "2026-12-09T14:15:04Z",
@@ -21,8 +21,7 @@
       "models",
       "connectors",
       "sites",
-      "coding",
-      "repos"
+      "coding"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -333,7 +332,7 @@
   },
   "app": {
     "width": 1440,
-    "height": 1160
+    "height": 1100
   },
   "reads": [
     {
@@ -342,43 +341,109 @@
         "result": {
           "connectors": [
             {
-              "server": "Gmail",
-              "state": "ready",
-              "tools": 3,
-              "tools_hash": "hash-gmail-1",
-              "approved_at": "2026-11-02T10:00:00Z",
-              "signed_in_since": "2026-11-02T09:40:00Z",
-              "sign_in_ends": "2026-12-14T09:40:00Z"
-            },
-            {
-              "server": "Calendar",
-              "state": "ready",
-              "tools": 2,
-              "tools_hash": "hash-calendar-1",
-              "approved_at": "2026-11-02T10:05:00Z",
-              "signed_in_since": "2026-11-02T09:45:00Z"
-            },
-            {
-              "server": "Notion",
+              "server": "notion",
               "state": "held_back",
-              "tools": 4,
-              "tools_hash": "hash-notion-1",
-              "approved_at": "2026-11-12T10:00:00Z",
-              "signed_in_since": "2026-11-12T09:50:00Z"
-            },
-            {
-              "server": "Slack",
-              "state": "ready",
               "tools": 3,
-              "tools_hash": "hash-slack-1",
-              "approved_at": "2026-11-20T16:00:00Z",
-              "signed_in_since": "2026-11-20T15:55:00Z"
+              "tools_hash": "hash-notion-1",
+              "signed_in_since": "2026-11-02T09:40:00Z",
+              "approved_at": "2026-11-12T10:00:00Z"
+            }
+          ],
+          "offered": [
+            {
+              "server": "gmail",
+              "title": "Gmail",
+              "added": false,
+              "needs": "client_id_and_secret",
+              "steps": [
+                {
+                  "title": "Create a key at Google",
+                  "say": "Use the Google account you want to connect. Create a project, name the key, tick the agreement and click Continue.",
+                  "page": "https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true"
+                },
+                {
+                  "title": "Paste the key here",
+                  "say": "Google shows the secret only once."
+                },
+                {
+                  "title": "Sign in",
+                  "say": "Tick every box Google shows."
+                }
+              ]
             },
             {
-              "server": "GitHub",
-              "state": "sign_in_needed",
-              "tools": 0,
-              "tools_hash": "hash-github-1"
+              "server": "calendar",
+              "title": "Google Calendar",
+              "added": false,
+              "needs": "client_id_and_secret",
+              "steps": [
+                {
+                  "title": "Create a key at Google",
+                  "say": "Use the Google account you want to connect. Create a project, name the key, tick the agreement and click Continue.",
+                  "page": "https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp&clientType=desktop&isAgent=true"
+                },
+                {
+                  "title": "Paste the key here",
+                  "say": "Google shows the secret only once."
+                },
+                {
+                  "title": "Sign in",
+                  "say": "Tick every box Google shows."
+                }
+              ]
+            },
+            {
+              "server": "notion",
+              "title": "Notion",
+              "added": true,
+              "needs": "nothing",
+              "steps": [
+                {
+                  "title": "Sign in",
+                  "say": "You can't connect a workspace where you're a guest."
+                }
+              ]
+            },
+            {
+              "server": "slack",
+              "title": "Slack",
+              "added": false,
+              "needs": "client_id",
+              "steps": [
+                {
+                  "title": "Create a Slack app",
+                  "say": "The form is filled in. Pick your workspace, then click Next and Create.",
+                  "page": "https://api.slack.com/apps?new_app=1&manifest_json=%7B%22display_information%22%3A%20%7B%22name%22%3A%20%22Lamplighter%22%7D%2C%20%22oauth_config%22%3A%20%7B%22redirect_urls%22%3A%20%5B%22http%3A%2F%2Flocalhost%3A53118%2Fcallback%22%5D%2C%20%22scopes%22%3A%20%7B%22user%22%3A%20%5B%22search%3Aread.public%22%2C%20%22search%3Aread.private%22%2C%20%22search%3Aread.mpim%22%2C%20%22search%3Aread.im%22%2C%20%22channels%3Ahistory%22%2C%20%22groups%3Ahistory%22%2C%20%22mpim%3Ahistory%22%2C%20%22im%3Ahistory%22%2C%20%22chat%3Awrite%22%5D%7D%2C%20%22pkce_enabled%22%3A%20true%7D%2C%20%22settings%22%3A%20%7B%22is_mcp_enabled%22%3A%20true%7D%7D"
+                },
+                {
+                  "title": "Paste its Client ID here",
+                  "say": "It's under Basic Information, in App Credentials."
+                },
+                {
+                  "title": "Sign in",
+                  "say": "Some workspaces need an admin to approve your app first."
+                }
+              ]
+            },
+            {
+              "server": "github",
+              "title": "GitHub",
+              "added": false,
+              "needs": "token",
+              "steps": [
+                {
+                  "title": "Create a token at GitHub",
+                  "say": "The form is filled in. Pick your repositories, then click Generate token.",
+                  "page": "https://github.com/settings/personal-access-tokens/new?name=Lamplighter&description=Lets%20Lamplighter%20read%20and%20change%20the%20repositories%20you%20pick.&expires_in=90&contents=write&pull_requests=write&issues=read&metadata=read"
+                },
+                {
+                  "title": "Paste the token here",
+                  "say": "GitHub shows it only once."
+                },
+                {
+                  "title": "Connect"
+                }
+              ]
             }
           ],
           "rev": "connectors-1",
@@ -387,132 +452,66 @@
       }
     },
     {
-      "method": "site.list",
-      "answer": {
-        "result": {
-          "sites": [
-            {
-              "host": "github.com",
-              "signed_in": true,
-              "signed_in_since": "2026-11-25T10:00:00Z"
-            },
-            {
-              "host": "larkspur.example.org",
-              "signed_in": false
-            }
-          ],
-          "rev": "sites-1",
-          "at_pos": 3
-        }
-      }
-    },
-    {
-      "method": "repo.list",
-      "answer": {
-        "result": {
-          "repos": [
-            {
-              "name": "site-tools",
-              "path": "~/code/site-tools",
-              "default_branch": "main",
-              "remote": "https://github.com/example/site-tools.git",
-              "github": "example/site-tools",
-              "test_command": [
-                "uv",
-                "run",
-                "--frozen",
-                "pytest",
-                "-q"
-              ],
-              "test_seconds": 900
-            },
-            {
-              "name": "notes-scripts",
-              "path": "~/code/notes-scripts",
-              "default_branch": "main",
-              "test_command": [],
-              "test_seconds": 900
-            }
-          ],
-          "rev": "repos-1",
-          "at_pos": 3
-        }
-      }
-    },
-    {
-      "method": "copy.list",
-      "answer": {
-        "result": {
-          "copies": [
-            {
-              "id": "site-tools-date-fix",
-              "repo": "site-tools",
-              "state": "ready",
-              "for_review": false,
-              "base": "9a41c07",
-              "tip": "4f1c2ab",
-              "created_at": "2026-12-09T13:02:00Z",
-              "read_outside": false,
-              "private": false,
-              "sessions": [
-                "ses_made_up_3"
-              ],
-              "held_by": "ses_made_up_3"
-            },
-            {
-              "id": "site-tools-review-42",
-              "repo": "site-tools",
-              "state": "ready",
-              "for_review": true,
-              "base": "9a41c07",
-              "tip": "4f1c2ab",
-              "created_at": "2026-12-09T10:40:00Z",
-              "read_outside": false,
-              "private": false,
-              "sessions": [
-                "ses_made_up_7"
-              ]
-            },
-            {
-              "id": "notes-scripts-tidy",
-              "repo": "notes-scripts",
-              "state": "ready",
-              "for_review": false,
-              "base": "9a41c07",
-              "tip": "4f1c2ab",
-              "created_at": "2026-12-03T16:20:00Z",
-              "read_outside": true,
-              "private": false,
-              "sessions": [
-                "ses_made_up_6"
-              ]
-            }
-          ],
-          "holders_known": true,
-          "rev": "copies-1",
-          "at_pos": 3
-        }
-      }
-    },
-    {
       "method": "connector.get",
       "params": {
-        "server": "Notion"
+        "server": "notion"
       },
       "answer": {
         "result": {
           "connector": {
-            "server": "Notion",
+            "server": "notion",
             "state": "held_back",
-            "tools": 4,
+            "tools": 3,
             "tools_hash": "hash-notion-1",
-            "approved_at": "2026-11-12T10:00:00Z",
-            "signed_in_since": "2026-11-12T09:50:00Z"
+            "signed_in_since": "2026-11-02T09:40:00Z",
+            "approved_at": "2026-11-12T10:00:00Z"
           },
           "tools": [
             {
-              "name": "share_page_publicly",
-              "server_tool": "share_page_publicly",
+              "name": "notion__search",
+              "server_tool": "notion-search",
+              "action_class": "read",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call notion__search: a read, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Search, in the words of a made-up server.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "notion__fetch",
+              "server_tool": "notion-fetch",
+              "action_class": "read",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call notion__fetch: a read, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Fetch, in the words of a made-up server.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "notion__share_page",
+              "server_tool": "notion-share-page",
               "action_class": "external_message",
               "seen_by_others": true,
               "can_undo": false,
@@ -526,66 +525,83 @@
               },
               "allows": {
                 "source": "harness",
-                "text": "This would let Lamplighter make one of your pages visible to anyone with the link. It is off unless you turn it on.",
+                "text": "With it on, a run may call notion__share_page: a message to someone else, seen by others; nothing puts it back.",
                 "cut": false,
                 "unseen": []
               }
             },
             {
-              "name": "create_page",
-              "server_tool": "create_page",
-              "action_class": "reversible_write",
+              "name": "notion__create_page",
+              "server_tool": "notion-create-pages",
+              "action_class": "compensable",
               "seen_by_others": false,
-              "can_undo": false,
+              "can_undo": true,
               "on": true,
               "change": "changed",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call notion__create_page: a change that can be made up for, not seen by others; your file gives a way to put it back.",
+                "cut": false,
+                "unseen": []
+              },
               "description": {
                 "source": "outside",
                 "text": "Creates a page in your workspace or in a shared space you choose.",
                 "cut": false,
                 "unseen": []
               },
-              "allows": {
-                "source": "harness",
-                "text": "Before, a new page was always private to you. Now it can be made inside a shared space.",
+              "approved_description": {
+                "source": "outside",
+                "text": "Creates a private page.",
                 "cut": false,
                 "unseen": []
               },
-              "approved_description": {
+              "other_changes": {
                 "source": "outside",
-                "text": "Creates a private page in your workspace.",
+                "text": "@@ -2,7 +2,7 @@\n   \"inputSchema\": {\n     \"properties\": {\n       \"parent\": {\n-        \"description\": \"The page to create it under.\",\n+        \"description\": \"The page or the shared space to create it under.\",\n         \"type\": \"string\"\n       },\n       \"title\": {",
                 "cut": false,
-                "unseen": []
-              }
-            },
-            {
-              "name": "search_pages",
-              "server_tool": "search_pages",
-              "action_class": "read",
-              "seen_by_others": false,
-              "can_undo": false,
-              "on": true,
-              "change": "same",
-              "description": {
-                "source": "outside",
-                "text": "Searches the pages you can open.",
-                "cut": false,
-                "unseen": []
-              }
-            },
-            {
-              "name": "read_page",
-              "server_tool": "read_page",
-              "action_class": "read",
-              "seen_by_others": false,
-              "can_undo": false,
-              "on": true,
-              "change": "same",
-              "description": {
-                "source": "outside",
-                "text": "Reads one page.",
-                "cut": false,
-                "unseen": []
+                "unseen": [
+                  {
+                    "start": 15,
+                    "end": 16,
+                    "name": "U+000A"
+                  },
+                  {
+                    "start": 35,
+                    "end": 36,
+                    "name": "U+000A"
+                  },
+                  {
+                    "start": 56,
+                    "end": 57,
+                    "name": "U+000A"
+                  },
+                  {
+                    "start": 75,
+                    "end": 76,
+                    "name": "U+000A"
+                  },
+                  {
+                    "start": 131,
+                    "end": 132,
+                    "name": "U+000A"
+                  },
+                  {
+                    "start": 207,
+                    "end": 208,
+                    "name": "U+000A"
+                  },
+                  {
+                    "start": 233,
+                    "end": 234,
+                    "name": "U+000A"
+                  },
+                  {
+                    "start": 243,
+                    "end": 244,
+                    "name": "U+000A"
+                  }
+                ]
               }
             }
           ],
@@ -615,40 +631,31 @@
             "statement": [
               {
                 "source": "harness",
-                "text": "Approve Notion's tools as shown: Share page publicly is new and off, Create page changed.",
+                "text": "Let your chats use Notion with these changes?",
                 "cut": false,
                 "unseen": []
-              }
-            ],
-            "accepts": [
-              "presence"
-            ],
-            "expires_at": "2026-12-09T14:25:04Z"
-          }
-        }
-      }
-    },
-    {
-      "method": "connector.set_tool",
-      "answer": {
-        "error": {
-          "kind": "needs_user",
-          "effect": "none",
-          "reason": "confirmation_needed",
-          "message": {
-            "source": "harness",
-            "text": "Confirm this first.",
-            "cut": false,
-            "unseen": []
-          },
-          "challenge": {
-            "id": "chl_made_up_tool_on",
-            "level": "strong",
-            "why": "adds_power",
-            "statement": [
+              },
               {
                 "source": "harness",
-                "text": "Turn on Share page publicly in Notion.",
+                "text": "New: share page.",
+                "cut": false,
+                "unseen": []
+              },
+              {
+                "source": "harness",
+                "text": "Changed: create page.",
+                "cut": false,
+                "unseen": []
+              },
+              {
+                "source": "harness",
+                "text": "Asking you first, unless one of your rules allows it: create page.",
+                "cut": false,
+                "unseen": []
+              },
+              {
+                "source": "harness",
+                "text": "Turned off: share page.",
                 "cut": false,
                 "unseen": []
               }

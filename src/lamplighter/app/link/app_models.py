@@ -29,7 +29,7 @@ from lamplighter.app.app_models import (
     unfit,
 )
 from lamplighter.app.chosen_routes import assigned_routes, models_in_use
-from lamplighter.app.draft_in_use import version_now
+from lamplighter.app.draft_in_use import VersionNow, version_now
 from lamplighter.app.link.act_runner import ActRow, Plan, Unchanged
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, ReadHandler
@@ -42,6 +42,7 @@ from lamplighter.app.link.models import (
     labels_now,
     models_plan,
     models_rev,
+    names_given,
     names_here,
     no_private,
     routes_of,
@@ -90,9 +91,7 @@ async def model_on_apps(
     if isinstance(rev, Failure):
         return rev
     return ModelOnAppsReturns(
-        apps=tuple(
-            _shown(server, entries, labels_now(now), memory, hub) for server in found
-        ),
+        apps=tuple(_shown(server, entries, now, memory, hub) for server in found),
         rev=rev,
         at_pos=at_pos,
     )
@@ -135,7 +134,7 @@ async def model_assign_from_app(
     place = _place(server, model)
     asked = Asked(
         params.rev,
-        use_line(params.use, name, {**draft.labels, name: label}),
+        use_line(params.use, name, {name: label, **draft.shown_as}),
         ModelAssignFromAppReturns(model=name, at_pos=0),
     )
     record = with_model(draft, fields)
@@ -209,7 +208,7 @@ def _name_of(entries: Sequence[ModelEntry], app: ServerKind, model: FoundModel) 
 def _shown(
     server: FoundServer,
     entries: Sequence[ModelEntry],
-    labels: Mapping[str, str],
+    now: VersionNow,
     memory_bytes: int,
     hub: ModelHub | None,
 ) -> AppOnThisMac:
@@ -218,11 +217,12 @@ def _shown(
     for model in server.models:
         entry = _entry_called(entries, server.kind, called(server.kind, model))
         # One in your settings has the name they show it by everywhere else.
-        label = None if entry is None else labels.get(entry.name)
+        label = None if entry is None else labels_now(now).get(entry.name)
         models.append(
             AppModel(
                 name=model.name,
                 label=label or label_of(model),
+                shown_as=None if entry is None else names_given(now).get(entry.name),
                 size_bytes=model.size_bytes,
                 unfit=unfit(server.kind, model, memory_bytes),
                 model=None if entry is None else entry.name,

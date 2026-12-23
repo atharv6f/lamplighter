@@ -5,8 +5,21 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from lamplighter.adapters.in_memory.made_up_stage import MadeUpStage
-from lamplighter.adapters.in_memory.workspace import MadeUpRepo, commit_of_files
-from lamplighter.ports import Failure, NotOnRemote, PullHeads, author_parts
+from lamplighter.adapters.in_memory.workspace import (
+    MadeUpRepo,
+    commit_of_files,
+    commit_of_save,
+    joined_repo,
+)
+from lamplighter.ports import (
+    Failure,
+    NotOnRemote,
+    PartSave,
+    PullHeads,
+    author_parts,
+    folders_of,
+    repos_in,
+)
 
 _SOURCE = "InMemoryRepoRemote"
 
@@ -88,6 +101,41 @@ class InMemoryRepoRemote:
     async def fetch_branches(self, repo: str) -> Mapping[str, str] | Failure:
         """Give the remote's branch tips, as a fetch into the cache would."""
         return await self.branches(repo)
+
+    async def fetch_for_copy(self, name: str) -> str | Failure:
+        """Give the commit of the default branch, or the joined one of several."""
+        for repo in repos_in(name):
+            if repo not in self._repos:
+                return _invalid(f"No repository is named {repo}.")
+        made_up = self._copied(name)
+        return commit_of_files(made_up.branches[made_up.default_branch])
+
+    async def part_save(
+        self, name: str, repo: str, base: str, snapshot: str
+    ) -> PartSave | None | Failure:
+        """Give the files of `snapshot` in the folder of `repo` as a save of it."""
+        if repo not in repos_in(name):
+            return _invalid(f"{repo} is not one of {name}.")
+        files = self._stage.saves.get((name, snapshot))
+        if files is None or base != await self.fetch_for_copy(name):
+            return _invalid(f"The stage of {name} lacks {snapshot!r} or {base!r}.")
+        folder = f"{folders_of(name)[repo]}/"
+        own = {
+            path.removeprefix(folder): file
+            for path, file in files.items()
+            if path.startswith(folder)
+        }
+        made_up = self._repos[repo]
+        start = commit_of_files(made_up.branches[made_up.default_branch])
+        commit = commit_of_save(own)
+        if commit == start:
+            return None
+        self._stage.saves[(repo, commit)] = own
+        return PartSave(start, commit)
+
+    def _copied(self, name: str) -> MadeUpRepo:
+        one = repos_in(name) == (name,)
+        return self._repos[name] if one else joined_repo(self._repos, name)
 
     async def branches(self, repo: str) -> Mapping[str, str] | Failure:
         """Give the remote's branch tips, by name."""

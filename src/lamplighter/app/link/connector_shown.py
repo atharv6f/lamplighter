@@ -15,11 +15,14 @@ A tool is one row of your file. How it differs from the approved copy:
   stand in for the server's, so no row is `gone` or changed by the server.
 """
 
+import difflib
 import hashlib
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
+from lamplighter.adapters.broker import SavedSignIn
 from lamplighter.app.connector_approval import (
     ApprovedCopy,
     approved,
@@ -38,7 +41,7 @@ from lamplighter.app.connector_file import (
 from lamplighter.app.connector_save import rows_before
 from lamplighter.app.connector_switches import read_switched_off
 from lamplighter.core import CLASS_WORDS, escaped
-from lamplighter.core.link import marked
+from lamplighter.core.link import marked, marked_up_to_limit
 from lamplighter.ports import Failure, JsonObject, canonical_json, utc_text
 from lamplighter.ports import definition_hash as tool_hash
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -47,6 +50,7 @@ from lamplighter.ports.owner_records import (
     ConnectorState,
     ConnectorTool,
     Hash,
+    MarkedText,
     ToolChange,
 )
 
@@ -97,46 +101,67 @@ def named_files(
 
 def connector_state(
     files: ServerFiles,
-    end: datetime | None | Failure,
+    sign_in: SavedSignIn | Failure | None,
     now: datetime,
     called: ConnectorState | None,
+    definitions: Mapping[str, JsonObject],
 ) -> ConnectorState:
     """Give whether the server can be used, by its files, its sign-in and its calls.
 
     `called` is what the last call to the server found when it did not
     list its tools, else None. It stands over all but a file held back:
     a server that does not answer can be neither approved nor used, and
-    a file held back is yours to fix before any call matters.
+    a file held back is yours to fix before any call matters. A sign-in
+    comes before the first approval, since most servers list their tools
+    only to someone signed in.
+
+    `definitions` are the live list's when one was read, else the
+    approved copy's. A server that defines a tool otherwise than you
+    approved is held back: a run refuses it, and an approval would cover
+    the changed tool, so you look at the change before you allow anything.
     """
     if files.copy is not None and not _usable(files):
         return "held_back"
     if called is not None:
         return called
-    if files.copy is None:
-        return "not_approved"
-    assert isinstance(files.mapping, MappingFile), "a usable file reads"
-    if files.mapping.sign_in.kind == "none":
-        return "ready"
     # A sign-in that cannot be read from the Keychain cannot be used
     # either, so it is one more way of needing one.
-    if isinstance(end, Failure) or (end is not None and end <= now):
+    if isinstance(sign_in, Failure) or (
+        sign_in is not None and sign_in.ends is not None and sign_in.ends <= now
+    ):
         return "sign_in_needed"
-    return "ready"
+    if files.copy is None:
+        return "not_approved"
+    return "ready" if same_as_approved(files, definitions) else "held_back"
+
+
+def same_as_approved(files: ServerFiles, definitions: Mapping[str, JsonObject]) -> bool:
+    """Say whether each definition is as in the approved copy, with none missing.
+
+    With no copy to compare with, nothing differs from it.
+    """
+    if not isinstance(files.copy, ApprovedCopy):
+        return True
+    return files.copy.hashes == {
+        name: tool_hash(tool) for name, tool in definitions.items()
+    }
 
 
 def connector_record(
     files: ServerFiles,
     state: ConnectorState,
-    end: datetime | None | Failure,
+    sign_in: SavedSignIn | Failure | None,
     definitions: Mapping[str, JsonObject],
 ) -> Connector:
     """Give the server's record, with the hash of its tools as `definitions` say."""
     mapping, copy = files.mapping, files.copy
-    signs_in = isinstance(mapping, MappingFile) and mapping.sign_in.kind != "none"
+    saved = sign_in if isinstance(sign_in, SavedSignIn) else None
+    ends = None if saved is None else saved.ends
     return Connector(
         server=files.server,
         state=state,
-        sign_in_ends=utc_text(end) if signs_in and isinstance(end, datetime) else None,
+        signed_in_since=None if saved is None else utc_text(saved.since),
+        sign_in_ends=None if ends is None else utc_text(ends),
         approved_at=copy.approved_at if isinstance(copy, ApprovedCopy) else None,
         tools=len(mapping.rows) if isinstance(mapping, MappingFile) else 0,
         tools_hash=tools_hash(files, definitions),
@@ -208,7 +233,48 @@ def _tool(
         approved_description=None
         if was is None or was == said
         else marked(was, "outside"),
+        other_changes=_other_changes(row, now, copy) if change == "changed" else None,
     )
+
+
+def _other_changes(
+    row: MappedRow, now: Mapping[str, JsonObject], copy: ApprovedCopy | None
+) -> MarkedText | None:
+    """Give what the server changed in the row's tools beside the words shown.
+
+    The words of an input reach the model too, so a change there is shown
+    as one of the tool's own words is. A tool that its undo calls has no
+    other place on the page, so its words are part of the change here.
+    """
+    if copy is None:
+        return None
+    # A row edited to name another tool has one the copy does not hold, all
+    # of it new.
+    lines = _definition_diff(
+        _without_words(copy.definitions.get(row.server_tool, {})),
+        _without_words(now.get(row.server_tool, {})),
+    )
+    if row.undo is not None:
+        undo = row.undo.tool
+        lines += _definition_diff(copy.definitions.get(undo, {}), now.get(undo, {}))
+    return marked_up_to_limit("\n".join(lines), "outside", None) if lines else None
+
+
+def _without_words(tool: JsonObject) -> JsonObject:
+    return {key: value for key, value in tool.items() if key != "description"}
+
+
+def _definition_diff(before: JsonObject, now: JsonObject) -> list[str]:
+    # The first two lines name the files compared, and there are none here.
+    return list(
+        difflib.unified_diff(_json_lines(before), _json_lines(now), lineterm="")
+    )[2:]
+
+
+def _json_lines(value: JsonObject) -> list[str]:
+    # Every character as it is, so the marking of the text finds and names
+    # the ones nobody can see.
+    return json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False).split("\n")
 
 
 def _change(

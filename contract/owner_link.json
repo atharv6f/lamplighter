@@ -236,7 +236,6 @@
     "experiments": "The book of experiments.",
     "connectors": "Connector servers and their tools.",
     "sites": "The web sites the browser may read signed in.",
-    "repos": "The repositories a coding session may copy.",
     "copies": "Working copies.",
     "models": "The models, the routes and whether each local server is up.",
     "downloads": "The models on their way to this Mac.",
@@ -566,6 +565,15 @@
     "down": "Its server does not answer."
    }
   },
+  "SignInNeeds": {
+   "doc": "What the owner must give Lamplighter to sign in to an account.",
+   "values": {
+    "nothing": "Nothing: the sign-in opens in the browser.",
+    "client_id": "The id of an app the owner makes at the service.",
+    "client_id_and_secret": "The id and the secret of an app the owner makes at the service.",
+    "token": "An access token, and the day it ends."
+   }
+  },
   "ToolChange": {
    "doc": "How a tool differs from the copy the owner approved.",
    "values": {
@@ -608,6 +616,14 @@
     "needs_token": "It asks for a token of its own, so its models are not known.",
     "closed": "It is installed and is not serving now.",
     "unreadable": "It answers in a way this version does not know."
+   }
+  },
+  "LinkProblem": {
+   "doc": "Why a link to Hugging Face gave no model.",
+   "values": {
+    "no_such": "No model is there, or not for everyone.",
+    "not_chat": "The model does not chat.",
+    "no_gguf": "Nobody gives the model as a GGUF file, which is what runs on this Mac."
    }
   },
   "UnfitReason": {
@@ -2319,6 +2335,11 @@
      "helper",
      "SessionId?",
      "The helper session it started, when it started one."
+    ],
+    [
+     "said",
+     "MarkedText?",
+     "What the model wrote before the calls of this step's model call. Only the first of those calls to become a step has it, so a client draws it once, above that step. Null when the model wrote nothing."
     ]
    ]
   },
@@ -2374,6 +2395,11 @@
      "maybe_repeat",
      "bool",
      "True when the service cannot rule out that it was shown before a kill."
+    ],
+    [
+     "answer",
+     "MarkedText?",
+     "What `text` holds after the words its run's steps have in `said`, for a client that draws those with their steps. Empty when nothing follows them. Null when `text` begins with none of them."
     ]
    ]
   },
@@ -4131,9 +4157,9 @@
      "Its id, which is also the name the owner types to discard it."
     ],
     [
-     "repo",
-     "string",
-     "The repository it copies."
+     "repos",
+     "[string]",
+     "The repositories it copies, one or several."
     ],
     [
      "state",
@@ -4228,17 +4254,12 @@
    ]
   },
   "Repo": {
-   "doc": "One repository a coding session may copy. It follows the code's `CodeRepo`.",
+   "doc": "One repository on GitHub that a chat may work in.",
    "fields": [
     [
      "name",
      "string",
-     "Its name in the settings."
-    ],
-    [
-     "path",
-     "string",
-     "The owner's folder."
+     "Its name on GitHub, as `owner/name`."
     ],
     [
      "default_branch",
@@ -4246,24 +4267,9 @@
      "Its default branch."
     ],
     [
-     "remote",
-     "string?",
-     "The remote a push goes to. With none it cannot push."
-    ],
-    [
-     "github",
-     "string?",
-     "Its name on GitHub. With none it cannot be reviewed."
-    ],
-    [
-     "test_command",
-     "[string]",
-     "The command that runs its tests."
-    ],
-    [
-     "test_seconds",
-     "int",
-     "How long the tests may take."
+     "private",
+     "bool",
+     "Whether only some people see it on GitHub."
     ]
    ]
   },
@@ -4304,6 +4310,56 @@
      "tools_hash",
      "Hash",
      "The hash of its tools as they are now. An approval passes it back."
+    ]
+   ]
+  },
+  "SetUpStep": {
+   "doc": "One step of connecting an account, done by the owner.",
+   "fields": [
+    [
+     "title",
+     "string",
+     "What the step is, in a few words."
+    ],
+    [
+     "say",
+     "string?",
+     "How it is done, in plain words. Left out when the title says it all."
+    ],
+    [
+     "page",
+     "string?",
+     "The web page to do it on, filled in where the service allows it."
+    ]
+   ]
+  },
+  "OfferedConnector": {
+   "doc": "One account Lamplighter knows how to connect to, whether or not it is connected.",
+   "fields": [
+    [
+     "server",
+     "string",
+     "The name of its connector."
+    ],
+    [
+     "title",
+     "string",
+     "What the owner calls it, such as Google Calendar."
+    ],
+    [
+     "added",
+     "bool",
+     "Whether its connector is there already."
+    ],
+    [
+     "needs",
+     "SignInNeeds",
+     "What the owner gives to sign in, as things stand now."
+    ],
+    [
+     "steps",
+     "[SetUpStep]",
+     "What the owner does, in order. The last is the sign-in. When `needs` is not `nothing`, the one before it is where the owner gives it."
     ]
    ]
   },
@@ -4359,6 +4415,11 @@
      "approved_description",
      "MarkedText?",
      "The words the owner approved, when they differ."
+    ],
+    [
+     "other_changes",
+     "MarkedText?",
+     "What else the server changed in it since, such as its inputs, in the form git diff writes. Outside text."
     ]
    ]
   },
@@ -4518,7 +4579,12 @@
     [
      "label",
      "string?",
-     "The plain name the settings file gives it to show, such as Qwen4 35B, if any."
+     "The model's own name in plain words, such as Qwen4 35B, if the settings file gives one."
+    ],
+    [
+     "shown_as",
+     "string?",
+     "The name the owner gave it with `model.rename`, to show in its place, if any."
     ],
     [
      "on_this_mac",
@@ -4578,7 +4644,12 @@
     [
      "label",
      "string",
-     "The name to show."
+     "The model's own name in plain words."
+    ],
+    [
+     "shown_as",
+     "string?",
+     "The name the owner gave it with `model.rename`, to show in its place, if any."
     ],
     [
      "size_bytes",
@@ -5734,12 +5805,6 @@
     "sessions"
    ]
   },
-  "repos": {
-   "doc": "The repositories a coding session may copy: list, add, change, remove.",
-   "after": [
-    "coding"
-   ]
-  },
   "connectors": {
    "doc": "Connector servers and their tools: read, review a change, approve, check, sign out.",
    "after": [
@@ -6000,7 +6065,7 @@
   },
   "no_such_repo": {
    "kind": "invalid_input",
-   "doc": "No repository of that name is in the settings."
+   "doc": "No repository of that name is on GitHub or in the settings."
   },
   "no_github_name": {
    "kind": "invalid_input",
@@ -6017,10 +6082,6 @@
   "name_differs": {
    "kind": "invalid_input",
    "doc": "The typed name is not the copy's name."
-  },
-  "bad_repo": {
-   "kind": "invalid_input",
-   "doc": "The settings would not take this repository. `message` names the key."
   },
   "bad_setting": {
    "kind": "invalid_input",
@@ -6442,6 +6503,11 @@
      "images",
      "[string]?",
      "The ids of the images to send with it, in order, each as `image.add` gave it in `image.blob.id`."
+    ],
+    [
+     "model",
+     "string?",
+     "The name in the settings of the model that answers it, as `session.set_model` sets one. Left out: the main model."
     ]
    ],
    "result": [
@@ -6465,7 +6531,8 @@
    "safe_mode": "kept",
    "reasons": [
     "local_model_down",
-    "cap_reached"
+    "cap_reached",
+    "no_key"
    ]
   },
   "session.send": {
@@ -8550,17 +8617,17 @@
   "code.start": {
    "kind": "act",
    "needs": "coding",
-   "doc": "Start a coding session on a repository, in a new copy, with its first message.",
+   "doc": "Start a coding session on one repository or several, in a new copy, with its first message.",
    "params": [
     [
-     "repo",
-     "string",
-     "The repository's name, from `repo.list`."
+     "repos",
+     "[string]",
+     "The repositories, each by its name from `repo.list`, or by the name the settings give it. With several, the copy holds each one in a folder of its own."
     ],
     [
      "base",
      "string?",
-     "The branch or commit to start from. Left out: its default branch."
+     "The branch or commit to start from, for one repository. Left out: the default branch, which several always start from."
     ],
     [
      "private",
@@ -8578,9 +8645,19 @@
      "Its permission mode."
     ],
     [
+     "skill",
+     "SkillName?",
+     "A skill the owner picked for this message."
+    ],
+    [
      "images",
      "[string]?",
      "The ids of the images to send with it, in order, each as `image.add` gave it in `image.blob.id`."
+    ],
+    [
+     "model",
+     "string?",
+     "The name in the settings of the model that answers it, as `session.set_model` sets one. Left out: the main model."
     ]
    ],
    "result": [
@@ -8601,7 +8678,8 @@
     "no_such_repo",
     "cap_reached",
     "local_model_down",
-    "copy_problem"
+    "copy_problem",
+    "no_key"
    ]
   },
   "code.review": {
@@ -8786,82 +8864,24 @@
   "repo.list": {
    "kind": "read",
    "needs": "coding",
-   "doc": "The repositories in the settings. With none, no session can code.",
+   "doc": "The repositories the owner's GitHub account lets Lamplighter reach, the one changed last first. GitHub is asked at each read, so one picked for the sign-in since shows.",
    "result": [
+    [
+     "connected",
+     "bool",
+     "Whether GitHub is connected. When it is not, there are no repositories."
+    ],
     [
      "repos",
      "[Repo]",
      "The repositories."
     ],
     [
-     "rev",
-     "Rev",
-     "The mark of the `repos` collection."
-    ]
-   ]
-  },
-  "repo.look": {
-   "kind": "read",
-   "needs": "repos",
-   "doc": "Read a folder the owner chose and say what a repository there would be: its default branch, its remote and its name on GitHub. It changes nothing.",
-   "params": [
-    [
-     "path",
-     "string",
-     "The folder, chosen by the owner in a file panel."
-    ]
-   ],
-   "result": [
-    [
-     "repo",
-     "Repo?",
-     "What was found. Null when the folder is not a repository."
-    ],
-    [
      "problem",
      "MarkedText?",
-     "Why it cannot be used, when it cannot."
+     "Why the list could not be read, when it could not, or why no chat can work in a repository now."
     ]
    ]
-  },
-  "repo.save": {
-   "kind": "act",
-   "needs": "repos",
-   "doc": "Add a repository, or change one. The service writes the settings and takes the change up with no restart.",
-   "params": [
-    [
-     "repo",
-     "Repo",
-     "The repository as it should be."
-    ],
-    [
-     "rev",
-     "Rev",
-     "The `repos` mark the owner saw."
-    ]
-   ],
-   "confirm": "service",
-   "safe_mode": "works",
-   "why": "Naming a repository lets a coding session copy it and, with a remote, push a branch after a yes. That adds standing power. Changing only its test time limit downward takes none. The service decides.",
-   "reasons": [
-    "confirmation_needed",
-    "changed_since_shown",
-    "bad_repo"
-   ]
-  },
-  "repo.remove": {
-   "kind": "act",
-   "needs": "repos",
-   "doc": "Take a repository out of the settings. Its copies stay until they are discarded.",
-   "params": [
-    [
-     "name",
-     "string",
-     "Which."
-    ]
-   ],
-   "confirm": "press",
-   "safe_mode": "works"
   },
   "connector.list": {
    "kind": "read",
@@ -8872,6 +8892,11 @@
      "connectors",
      "[Connector]",
      "The connectors."
+    ],
+    [
+     "offered",
+     "[OfferedConnector]?",
+     "The accounts Lamplighter knows how to connect to, in the order to show them."
     ],
     [
      "rev",
@@ -8904,6 +8929,20 @@
     ]
    ]
   },
+  "connector.add": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Add the connector of an account Lamplighter offers. It is used by no run until the owner signs in and approves its tools. One that is there already is left as it is.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which, from `connector.list`'s `offered`."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
   "connector.approve": {
    "kind": "act",
    "needs": "connectors",
@@ -8918,11 +8957,16 @@
      "tools_hash",
      "Hash",
      "The tools as the owner saw them."
+    ],
+    [
+     "off",
+     "[string]?",
+     "The tools the owner leaves off, and every other is on. When it is left out, each tool stays as it is, and one that is new since an earlier approval is off."
     ]
    ],
    "confirm": "strong",
    "safe_mode": "works",
-   "why": "Approving a connector's tools lets every later run use them, also a job's run with nobody watching, and what is approved is text the server wrote. That is adding standing power on outside text. The challenge names each tool that is new or changed and what it newly allows; a new tool stays off until the owner switches it on. Today's command takes a typed yes after showing the same. The owner agreed on 10 Dec 2026.",
+   "why": "Approving a connector's tools lets every later run use them, also a job's run with nobody watching, and what is approved is text the server wrote. That is adding standing power on outside text. The challenge names each tool that is new or changed and what it newly allows, and each tool this switches on; a new tool stays off until the owner switches it on. Today's command takes a typed yes after showing the same. The owner agreed on 10 Dec 2026.",
    "reasons": [
     "confirmation_needed",
     "changed_since_shown"
@@ -8986,6 +9030,20 @@
    "kind": "act",
    "needs": "connectors",
    "doc": "Sign a connector out. Its sign-in is removed from the Keychain.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
+  },
+  "connector.remove": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Disconnect a connector: it is signed out, its approval is dropped, and it leaves the list. Its file is set aside, not deleted.",
    "params": [
     [
      "server",
@@ -9503,7 +9561,7 @@
     [
      "words",
      "string",
-     "What to look for, or a link to a model there. Empty gives a short list of popular models that fit this Mac."
+     "What to look for, or a link to a model or to someone's models there. Empty gives a short list of popular models that fit this Mac."
     ]
    ],
    "result": [
@@ -9511,6 +9569,11 @@
      "offers",
      "[ModelOffer]",
      "The models found, best match first."
+    ],
+    [
+     "why_none",
+     "LinkProblem?",
+     "Why there are none, when the words were a link."
     ]
    ],
    "reasons": [
@@ -9587,6 +9650,28 @@
    ],
    "confirm": "press",
    "safe_mode": "works"
+  },
+  "model.rename": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Give a model on this Mac the name the app shows for it. Its own name stays where it tells which model answered: in a run's details, in the traces, and in what the model is told of itself. A paid model is refused with `bad_request`.",
+   "params": [
+    [
+     "model",
+     "string",
+     "The model's name in the settings."
+    ],
+    [
+     "shown_as",
+     "string?",
+     "The name to show, of up to 60 characters. Null shows its own name again."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
   },
   "model.compare": {
    "kind": "act",
@@ -10879,10 +10964,6 @@
   "sites": {
    "doc": "Web sites and their sign-ins.",
    "read": "site.list"
-  },
-  "repos": {
-   "doc": "Repositories.",
-   "read": "repo.list"
   },
   "copies": {
    "doc": "Working copies.",

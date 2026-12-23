@@ -92,7 +92,9 @@ struct ChatView: View {
             .modifier(StretchRead(session: chat.session, around: around, context: context))
             .holdingModels(in: context.source.loader)
             .task { await chat.timeline.open() }
-            .onChange(of: chat.model.adding.isGiven) { Task { await chat.model.added() } }
+            .onChange(of: chat.model.own.adding.isGiven) {
+                Task { await chat.model.own.added() }
+            }
             .onChange(of: around) { if around == nil { toldToEnd += 1 } }
             // Nothing is confirmed, or sent again, on a page the owner left.
             .onDisappear {
@@ -165,7 +167,7 @@ struct ChatView: View {
         // A stretch shows the item found, so it never gives way to its end.
         ChatPage(
             scroll: scroll, toEnd: (chat.sends?.sends.count ?? 0) + toldToEnd,
-            follows: state.stretch == nil
+            follows: state.stretch == nil, toEndWords: ChatWords.goToNewest
         ) {
             HStack(spacing: Space.related) {
                 if state.isPrivate {
@@ -174,7 +176,7 @@ struct ChatView: View {
                         .accessibilityElement()
                         .accessibilityLabel(Text(verbatim: ShellWords.privateChat.text))
                 }
-                ChatTitle(name: state.title)
+                ChatTitle(name: state.title, session: state.session, context: context)
             }
         } note: {
             if let note = state.note {
@@ -203,11 +205,12 @@ struct ChatView: View {
                 }
                 .id(state.rows.first?.id)
             }
+            let found = state.foundRow(word: word)
             ForEach(Array(zip(state.rows, [nil] + state.rows)), id: \.0.id) { row, above in
                 ChatRowView(row: row, session: state.session, chat: chat, context: context)
                     .padding(.top, row.tie(to: above).closer)
                     .onScreenWhenSent(row, in: sentOnScreen)
-                    .environment(\.foundWord, row.id == state.stretch?.found ? word : nil)
+                    .environment(\.foundWord, row.id == found ? word : nil)
             }
         } above: {
             if state.stretch != nil {
@@ -284,9 +287,44 @@ extension EnvironmentValues {
     @Entry var chatParts: [PartLine] = []
 }
 
-/// The chat's name: the one the owner gave it, its first words, or the
-/// app's own words for a chat with neither.
+/// The chat's name, which a press turns into a field to rename the chat in.
 private struct ChatTitle: View {
+    let name: SideChatName
+    let session: SessionId
+    let context: ScreenContext
+
+    /// How far the shade under the pointer, and the field's box, reach past
+    /// the name at each side. The name itself stays where it is.
+    private let reach = Space.related
+
+    var body: some View {
+        if context.renamesChats {
+            if let rename = context.rename(inTitleOf: session) {
+                ChatRenameField(rename: rename, style: .body.semibold, context: context)
+                    .frame(maxWidth: 400)
+                    .padding(.leading, -reach)
+            } else {
+                Button {
+                    context.beginRenaming(session, in: .title)
+                } label: {
+                    ChatTitleWords(name: name)
+                        .padding(.vertical, Space.inControl)
+                        .padding(.horizontal, reach)
+                        .contentShape(RoundedRectangle(cornerRadius: Radius.small))
+                }
+                .buttonStyle(.press(.mark(radius: Radius.small)))
+                .help(Text(verbatim: ChatsInOrderWords.rename.text))
+                .padding(.horizontal, -reach)
+            }
+        } else {
+            ChatTitleWords(name: name)
+        }
+    }
+}
+
+/// The words of a chat's name: the one the owner gave it, its first words,
+/// or the app's own words for a chat with neither.
+private struct ChatTitleWords: View {
     let name: SideChatName
     @Environment(\.ground) private var ground
 
@@ -382,7 +420,9 @@ private struct ChatComposerView<Plugged: View>: View {
     @ViewBuilder let plugged: Plugged
 
     private var note: ImagesNote? {
-        context.imagesNote(chat.images, in: chat.session, isPrivate: isPrivate)
+        context.imagesNote(
+            chat.images, model: context.source.store.sessions[chat.session]?.model,
+            isPrivate: isPrivate)
     }
 
     /// What "Change model" does: the chat's own list, where one can be picked

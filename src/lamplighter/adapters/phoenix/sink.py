@@ -12,9 +12,23 @@ from collections.abc import Awaitable, Sequence
 import httpx
 
 from lamplighter.adapters.loopback_address import local_address
+from lamplighter.adapters.phoenix.free_model import (
+    add_free,
+    free_model_names,
+    names_listed,
+    was_added,
+    which_are_listed,
+)
 from lamplighter.adapters.phoenix.graphql import answered, field
 from lamplighter.adapters.phoenix.otlp import encoded
-from lamplighter.ports import Clock, Failure, FailureEffect, FailureKind, Span
+from lamplighter.ports import (
+    Clock,
+    Failure,
+    FailureEffect,
+    FailureKind,
+    JsonObject,
+    Span,
+)
 
 _SOURCE = "TraceSink/phoenix"
 _HEADERS = {"Content-Type": "application/x-protobuf"}
@@ -25,6 +39,9 @@ REQUEST_LIMIT_S = 10.0
 CONFIRM_LIMIT_S = 30.0
 # The waits between two rounds of questions, in seconds. The last repeats.
 _WAITS = (0.05, 0.1, 0.2, 0.4, 0.8, 1.0)
+# Phoenix reads its price list again every 5 seconds. A call it stores before
+# that is never priced, and so never in the charts of the most used models.
+PRICES_READ_WITHIN_S = 6.0
 # Phoenix refuses a question that names more than 50 things.
 _IDS_PER_QUESTION = 50
 _NOT_HERE = Failure(
@@ -56,6 +73,8 @@ class PhoenixSink:
         self._http = http
         self._clock = clock
         self._request_limit_s = request_limit_s
+        # The models on this Mac that this sink knows Phoenix has listed.
+        self._listed: set[str] = set()
 
     @property
     def leaves_this_mac(self) -> bool:
@@ -68,6 +87,9 @@ class PhoenixSink:
             return None
         if self._address is None:
             return _NOT_HERE
+        unreached = await self._list_free_models(self._address, spans)
+        if unreached is not None:
+            return unreached
         sent = await self._send(self._address, encoded(spans, self._project))
         if sent is not None:
             return sent
@@ -92,6 +114,37 @@ class PhoenixSink:
         if answer.status_code in (204, 404):
             return None
         return _refused(answer.status_code)
+
+    async def _list_free_models(
+        self, address: str, spans: Sequence[Span]
+    ) -> Failure | None:
+        """Have Phoenix list each model on this Mac that the batch has a call of.
+
+        It gives a failure only when Phoenix is not reached. A Phoenix that
+        refuses a model still gets the spans: they matter more than a chart,
+        and the next batch tries again.
+        """
+        wanted = [n for n in free_model_names(spans) if n not in self._listed]
+        if not wanted:
+            return None
+        answer = await self._post(address, which_are_listed())
+        if isinstance(answer, Failure):
+            return answer
+        listed = names_listed(answer.content)
+        if listed is None:
+            return None
+        self._listed |= listed
+        taken = False
+        for name in wanted:
+            if name in listed:
+                continue
+            added = await self._post(address, add_free(name))
+            if isinstance(added, Failure):
+                return added
+            taken = was_added(added.content) or taken
+        if taken:
+            await asyncio.sleep(PRICES_READ_WITHIN_S)
+        return None
 
     async def _send(self, address: str, body: bytes) -> Failure | None:
         answer = await self._request(
@@ -133,21 +186,24 @@ class PhoenixSink:
         """Give the ids of the question that Phoenix holds."""
         # Phoenix's plain list of spans gives each span whole, with every text
         # just sent to it. This question gives the ids and nothing else.
-        answer = await self._request(
-            address,
-            self._http.post(
-                f"{address}/graphql",
-                json={"query": _question(ids)},
-                timeout=None,
-                follow_redirects=False,
-            ),
-        )
+        answer = await self._post(address, {"query": _question(ids)})
         if isinstance(answer, Failure):
             return answer
         if answer.status_code != 200:
             message = f"The trace store answered {answer.status_code}."
             return _failure("unavailable", "unknown", message)
         return _ids_in(answer.content, self._project)
+
+    async def _post(self, address: str, asked: JsonObject) -> httpx.Response | Failure:
+        return await self._request(
+            address,
+            self._http.post(
+                f"{address}/graphql",
+                json=asked,
+                timeout=None,
+                follow_redirects=False,
+            ),
+        )
 
     async def _request(
         self, address: str, call: Awaitable[httpx.Response]

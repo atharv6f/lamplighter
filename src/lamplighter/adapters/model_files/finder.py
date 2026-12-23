@@ -5,7 +5,12 @@ import os
 from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 
-from lamplighter.adapters.model_file_names import is_first, named, parts_of
+from lamplighter.adapters.model_file_names import (
+    is_beside,
+    is_first,
+    named,
+    parts_of,
+)
 from lamplighter.adapters.model_files.gguf import read_header
 from lamplighter.ports import FoundModel
 
@@ -54,6 +59,9 @@ def model_file(path: Path) -> FoundModel | None:
 
     One with a part missing is no whole model, and gives None too.
     """
+    if is_beside(path):
+        # The header of a part that guesses ahead is that of its whole model.
+        return None
     size = _size(path)
     header = None if size is None else read_header(path)
     if header is None or not header.chats:

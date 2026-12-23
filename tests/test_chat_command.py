@@ -899,6 +899,11 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
         )
         for entry in config.models
     )
+    renamed = tuple(
+        dataclasses.replace(entry, shown_as="Mine") for entry in config.models
+    )
+    named = dataclasses.replace(config, models=renamed)
+    assert run_spec(named, tooling, REVISION, private=False).config_id == spec.config_id
     assert spec.config_id == config_id(
         as_run_uses,
         config.routes,
@@ -1358,7 +1363,8 @@ def test_your_own_folder_reaches_the_front_and_each_skill_left_out_is_said(
     )
     assert (code, errors) == (0, own.refused[0] + "\n")
     (request,) = seen
-    assert request.system == front_texts(
+    # The name of the model that answers is the last text.
+    assert request.system[:-1] == front_texts(
         config.run.system,
         own.instructions,
         (SkillEntry("pdf-forms", "Made-up skill."),),

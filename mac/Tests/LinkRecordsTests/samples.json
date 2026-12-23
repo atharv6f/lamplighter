@@ -212,6 +212,7 @@
   "label": "made-up text",
   "model": "made-up text",
   "name": "made-up text",
+  "shown_as": "made-up text",
   "size_bytes": 7,
   "unfit": "needs_account"
  },
@@ -223,6 +224,7 @@
     "label": "made-up text",
     "model": "made-up text",
     "name": "made-up text",
+    "shown_as": "made-up text",
     "size_bytes": 7,
     "unfit": "needs_account"
    }
@@ -1245,8 +1247,12 @@
    "made-up text"
   ],
   "mode": "auto",
+  "model": "made-up text",
   "private": true,
-  "repo": "made-up text",
+  "repos": [
+   "made-up text"
+  ],
+  "skill": "made-up SkillName",
   "text": "made-up text"
  },
  "CodeStartReturns": {
@@ -1477,7 +1483,16 @@
   "tools": 7,
   "tools_hash": "made-up Hash"
  },
+ "ConnectorAddParams": {
+  "server": "made-up text"
+ },
+ "ConnectorAddReturns": {
+  "at_pos": 7
+ },
  "ConnectorApproveParams": {
+  "off": [
+   "made-up text"
+  ],
   "server": "made-up text",
   "tools_hash": "made-up Hash"
  },
@@ -1566,6 +1581,16 @@
     },
     "name": "made-up text",
     "on": true,
+    "other_changes": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "seen_by_others": true,
     "server_tool": "made-up text"
    }
@@ -1585,7 +1610,26 @@
     "tools_hash": "made-up Hash"
    }
   ],
+  "offered": [
+   {
+    "added": true,
+    "needs": "token",
+    "server": "made-up text",
+    "steps": [
+     {
+      "title": "made-up text"
+     }
+    ],
+    "title": "made-up text"
+   }
+  ],
   "rev": "made-up Rev"
+ },
+ "ConnectorRemoveParams": {
+  "server": "made-up text"
+ },
+ "ConnectorRemoveReturns": {
+  "at_pos": 7
  },
  "ConnectorSetToolParams": {
   "on": true,
@@ -1655,6 +1699,22 @@
   },
   "name": "made-up text",
   "on": true,
+  "other_changes": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "seen_by_others": true,
   "server_tool": "made-up text"
  },
@@ -1667,7 +1727,9 @@
   "job": "made-up JobId",
   "private": true,
   "read_outside": true,
-  "repo": "made-up text",
+  "repos": [
+   "made-up text"
+  ],
   "sessions": [
    "made-up SessionId"
   ],
@@ -1690,7 +1752,9 @@
    "job": "made-up JobId",
    "private": true,
    "read_outside": true,
-   "repo": "made-up text",
+   "repos": [
+    "made-up text"
+   ],
    "sessions": [
     "made-up SessionId"
    ],
@@ -1763,7 +1827,9 @@
     "job": "made-up JobId",
     "private": true,
     "read_outside": true,
-    "repo": "made-up text",
+    "repos": [
+     "made-up text"
+    ],
     "sessions": [
      "made-up SessionId"
     ],
@@ -4114,6 +4180,7 @@
   "name": "made-up text",
   "on_this_mac": true,
   "priced": true,
+  "shown_as": "made-up text",
   "up": true,
   "weights_hash": "made-up Hash"
  },
@@ -4333,6 +4400,7 @@
     "name": "made-up text",
     "on_this_mac": true,
     "priced": true,
+    "shown_as": "made-up text",
     "up": true,
     "weights_hash": "made-up Hash"
    }
@@ -4423,6 +4491,13 @@
   ],
   "rev": "made-up Rev"
  },
+ "ModelRenameParams": {
+  "model": "made-up text",
+  "shown_as": "made-up text"
+ },
+ "ModelRenameReturns": {
+  "at_pos": 7
+ },
  "ModelSearchParams": {
   "words": "made-up text"
  },
@@ -4438,7 +4513,8 @@
     "size_bytes": 7,
     "unfit": "needs_account"
    }
-  ]
+  ],
+  "why_none": "no_gguf"
  },
  "Move": {
   "approved": {
@@ -4554,6 +4630,19 @@
   "session": "made-up SessionId",
   "state": "expired",
   "tries": 7
+ },
+ "OfferedConnector": {
+  "added": true,
+  "needs": "token",
+  "server": "made-up text",
+  "steps": [
+   {
+    "page": "made-up text",
+    "say": "made-up text",
+    "title": "made-up text"
+   }
+  ],
+  "title": "made-up text"
  },
  "OperationCancelParams": {
   "operation": "made-up OperationId"
@@ -6200,6 +6289,22 @@
   "session": "made-up SessionId"
  },
  "ReplyItem": {
+  "answer": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "at": "2026-12-09T22:15:04Z",
   "footer": {
    "cut": true,
@@ -6243,38 +6348,13 @@
  },
  "Repo": {
   "default_branch": "made-up text",
-  "github": "made-up text",
   "name": "made-up text",
-  "path": "made-up text",
-  "remote": "made-up text",
-  "test_command": [
-   "made-up text"
-  ],
-  "test_seconds": 7
+  "private": true
  },
  "RepoListParams": {},
  "RepoListReturns": {
   "at_pos": 7,
-  "repos": [
-   {
-    "default_branch": "made-up text",
-    "github": "made-up text",
-    "name": "made-up text",
-    "path": "made-up text",
-    "remote": "made-up text",
-    "test_command": [
-     "made-up text"
-    ],
-    "test_seconds": 7
-   }
-  ],
-  "rev": "made-up Rev"
- },
- "RepoLookParams": {
-  "path": "made-up text"
- },
- "RepoLookReturns": {
-  "at_pos": 7,
+  "connected": true,
   "problem": {
    "cut": true,
    "source": "outside",
@@ -6291,40 +6371,13 @@
     "id": "made-up text"
    }
   },
-  "repo": {
-   "default_branch": "made-up text",
-   "github": "made-up text",
-   "name": "made-up text",
-   "path": "made-up text",
-   "remote": "made-up text",
-   "test_command": [
-    "made-up text"
-   ],
-   "test_seconds": 7
-  }
- },
- "RepoRemoveParams": {
-  "name": "made-up text"
- },
- "RepoRemoveReturns": {
-  "at_pos": 7
- },
- "RepoSaveParams": {
-  "repo": {
-   "default_branch": "made-up text",
-   "github": "made-up text",
-   "name": "made-up text",
-   "path": "made-up text",
-   "remote": "made-up text",
-   "test_command": [
-    "made-up text"
-   ],
-   "test_seconds": 7
-  },
-  "rev": "made-up Rev"
- },
- "RepoSaveReturns": {
-  "at_pos": 7
+  "repos": [
+   {
+    "default_branch": "made-up text",
+    "name": "made-up text",
+    "private": true
+   }
+  ]
  },
  "RerunAskAgainParams": {
   "run": "made-up RunId",
@@ -7258,6 +7311,22 @@
     }
    },
    "run": "made-up RunId",
+   "said": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
    "size": 7,
    "state": "undone",
    "step": 7,
@@ -8302,6 +8371,7 @@
    "made-up text"
   ],
   "mode": "auto",
+  "model": "made-up text",
   "private": true,
   "skill": "made-up SkillName",
   "text": "made-up text"
@@ -8583,6 +8653,11 @@
     }
    }
   ]
+ },
+ "SetUpStep": {
+  "page": "made-up text",
+  "say": "made-up text",
+  "title": "made-up text"
  },
  "SettingsGetParams": {},
  "SettingsGetReturns": {
@@ -9326,6 +9401,22 @@
    }
   },
   "run": "made-up RunId",
+  "said": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "size": 7,
   "state": "undone",
   "step": 7,

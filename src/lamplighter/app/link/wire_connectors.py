@@ -6,10 +6,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from lamplighter.adapters.broker import SignInWritten
+from lamplighter.adapters.broker import SavedSignIn, SignInWritten
 from lamplighter.app.connector_file import FileLimits
 from lamplighter.app.connector_review import LinkFor, NotListed
-from lamplighter.app.link.connector_shown import ServerFiles, copy_definitions
+from lamplighter.app.link.connector_shown import (
+    ServerFiles,
+    copy_definitions,
+    same_as_approved,
+)
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.ports import CredentialBroker, Failure, JsonObject
 from lamplighter.ports.owner_records import ConnectorState
@@ -26,8 +30,8 @@ class FolderBroker(CredentialBroker, Protocol):
         """Remove the sign-in of a server whose file does not read."""
         ...
 
-    async def saved_end(self, server: str) -> datetime | None | Failure:
-        """Give when the server's saved sign-in ends, None for no end, or why not.
+    async def saved_sign_in(self, server: str) -> SavedSignIn | Failure:
+        """Give when the server's saved sign-in was made and ends, or why not.
 
         It reads the Keychain only. A server with no sign-in saved is
         `needs_user`.
@@ -50,22 +54,24 @@ class ConnectorSources:
     limits: FileLimits
 
 
-# When a sign-in ends: a time, None for no end, or why it is not known.
-type SignInEnd = datetime | None | Failure
+# A server's sign-in: when it was made and ends, why that is not known, or
+# None for a server that needs none.
+type SignInFound = SavedSignIn | Failure | None
 
 
 @dataclass(frozen=True)
 class LiveRead:
-    """A server's live tools as last read: its revision, and each definition used."""
+    """A server's live tools as last read: its revision, the ones used, and when."""
 
     revision: str
     definitions: Mapping[str, JsonObject]
+    read_at: datetime
 
 
-class SignInEnds:
-    """When each server's sign-in ends, read once from the Keychain and then held.
+class SignInsHeld:
+    """Each server's sign-in, read once from the Keychain and then held.
 
-    Each read starts the Keychain's program, so a server's end is read the
+    Each read starts the Keychain's program, so a server's is read the
     first time it is asked for and again only after a call changes or
     checks it. A sign-in made at the Mac with `connectors sign-in` shows
     once `connector.check` is called, or the service starts again. A read
@@ -78,34 +84,36 @@ class SignInEnds:
     ) -> None:
         """Read through a broker of `brokers`, holding nothing yet."""
         self._brokers = brokers
-        self._held: dict[str, SignInEnd] = {}
+        self._held: dict[str, SignInFound] = {}
 
-    async def of(self, servers: Sequence[str]) -> Mapping[str, SignInEnd]:
-        """Give the end of each server's sign-in, by its name."""
+    async def of(self, servers: Sequence[str]) -> Mapping[str, SignInFound]:
+        """Give each server's sign-in, by its name."""
         held = self._held
-        found = {server: held[server] for server in servers if server in held}
+        found: dict[str, SignInFound] = {
+            server: held[server] for server in servers if server in held
+        }
         missing = [server for server in servers if server not in held]
         if not missing:
             return found
         async with self._brokers() as broker:
             for server in missing:
-                end = await broker.saved_end(server)
-                found[server] = end
-                self.hold(server, end)
+                sign_in = await broker.saved_sign_in(server)
+                found[server] = sign_in
+                self.hold(server, sign_in)
         return found
 
-    def hold(self, server: str, end: SignInEnd) -> None:
-        """Hold an end read from the Keychain, unless the read failed for a reason.
+    def hold(self, server: str, sign_in: SignInFound) -> None:
+        """Hold a sign-in read from the Keychain, unless the read itself failed.
 
-        No sign-in saved is held, as an end that is known.
+        That there is none saved is held too, as it is known.
         """
-        if isinstance(end, Failure) and end.kind != "needs_user":
+        if isinstance(sign_in, Failure) and sign_in.kind != "needs_user":
             self.forget(server)
         else:
-            self._held[server] = end
+            self._held[server] = sign_in
 
     def forget(self, server: str) -> None:
-        """Drop the end held, so the next ask reads it again."""
+        """Drop the sign-in held, so the next ask reads it again."""
         self._held.pop(server, None)
 
 
@@ -124,7 +132,7 @@ class ConnectorParts:
     own_dir: str
     store_dir: str
     sources: ConnectorSources
-    ends: SignInEnds
+    sign_ins: SignInsHeld
     live: dict[str, LiveRead]
     called: dict[str, ConnectorState]
     changed: Callable[[], Awaitable[None]]
@@ -143,10 +151,27 @@ class ConnectorParts:
             asked = found.sign_in_needed
             self.called[server] = "sign_in_needed" if asked else "down"
 
+    def forget(self, server: str) -> None:
+        """Drop all that is held of a server, whose file came or went."""
+        self.live.pop(server, None)
+        self.called.pop(server, None)
+        self.sign_ins.forget(server)
+
     def definitions(self, files: ServerFiles) -> Mapping[str, JsonObject]:
         """Give the definitions the tools are shown with: last read, else approved."""
         kept = self.live.get(files.server)
         return copy_definitions(files) if kept is None else kept.definitions
+
+    def changed_by_server(self, files: ServerFiles) -> datetime | None:
+        """Give when a read last found the tools not as you approved them, else None.
+
+        None too where nothing was read since the start, or nothing is
+        approved: there is then nothing to compare.
+        """
+        kept = self.live.get(files.server)
+        if kept is None or same_as_approved(files, kept.definitions):
+            return None
+        return kept.read_at
 
 
 def wire_connectors(sources: WireSources) -> ConnectorParts | None:
@@ -163,7 +188,7 @@ def wire_connectors(sources: WireSources) -> ConnectorParts | None:
         config.context.own_dir,
         config.store.dir,
         built,
-        SignInEnds(built.brokers),
+        SignInsHeld(built.brokers),
         {},
         {},
         _nothing_built if service is None else service.connectors_changed,

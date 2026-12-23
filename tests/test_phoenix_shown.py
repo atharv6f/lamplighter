@@ -224,3 +224,11 @@ def test_the_content_is_sent_beside_the_facts() -> None:
     assert decoded_attributes(encoded([span], "lamplighter")) == [
         {"lamp.step": 1, "input.value": "In.", "output.value": "Out."}
     ]
+
+
+def test_a_model_on_this_mac_is_shown_by_the_name_a_person_knows() -> None:
+    call = dataclasses.replace(
+        made_span(1),
+        attributes={"gen_ai.request.model": "local", "lamp.model_label": "Made-up 35B"},
+    )
+    assert shown_attributes(call) == {"llm.model_name": "Made-up 35B"}

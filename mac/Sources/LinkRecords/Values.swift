@@ -349,9 +349,6 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     /// The web sites the browser may read signed in.
     public static let sites = CollectionName(rawValue: "sites")
 
-    /// The repositories a coding session may copy.
-    public static let repos = CollectionName(rawValue: "repos")
-
     /// Working copies.
     public static let copies = CollectionName(rawValue: "copies")
 
@@ -377,7 +374,7 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     public static let operations = CollectionName(rawValue: "operations")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.repos, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations]
+    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations]
 }
 
 /// Why something needs the owner.
@@ -1318,6 +1315,32 @@ public struct ConnectorState: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [ConnectorState] = [ConnectorState.ready, ConnectorState.heldBack, ConnectorState.notApproved, ConnectorState.signInNeeded, ConnectorState.down]
 }
 
+/// What the owner must give Lamplighter to sign in to an account.
+public struct SignInNeeds: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Nothing: the sign-in opens in the browser.
+    public static let nothing = SignInNeeds(rawValue: "nothing")
+
+    /// The id of an app the owner makes at the service.
+    public static let clientId = SignInNeeds(rawValue: "client_id")
+
+    /// The id and the secret of an app the owner makes at the service.
+    public static let clientIdAndSecret = SignInNeeds(rawValue: "client_id_and_secret")
+
+    /// An access token, and the day it ends.
+    public static let token = SignInNeeds(rawValue: "token")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [SignInNeeds] = [SignInNeeds.nothing, SignInNeeds.clientId, SignInNeeds.clientIdAndSecret, SignInNeeds.token]
+}
+
 /// How a tool differs from the copy the owner approved.
 public struct ToolChange: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.
@@ -1445,6 +1468,29 @@ public struct ModelAppState: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [ModelAppState] = [ModelAppState.ready, ModelAppState.loading, ModelAppState.needsToken, ModelAppState.closed, ModelAppState.unreadable]
+}
+
+/// Why a link to Hugging Face gave no model.
+public struct LinkProblem: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// No model is there, or not for everyone.
+    public static let noSuch = LinkProblem(rawValue: "no_such")
+
+    /// The model does not chat.
+    public static let notChat = LinkProblem(rawValue: "not_chat")
+
+    /// Nobody gives the model as a GGUF file, which is what runs on this Mac.
+    public static let noGguf = LinkProblem(rawValue: "no_gguf")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [LinkProblem] = [LinkProblem.noSuch, LinkProblem.notChat, LinkProblem.noGguf]
 }
 
 /// Why a model cannot be used.

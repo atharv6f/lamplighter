@@ -4,17 +4,12 @@
 
 /// The connections area's lines.
 public enum ConnectionsRoutes {
-    /// Its route lines: the connectors, one connector (its tools or its
-    /// review), the web sites, the repositories with their form, and the
-    /// working copies with one copy's change.
+    /// Its route lines: the connections, one connector (its tools or its
+    /// review), and what a chat changed in its copy of a repository.
     public static let lines: [RouteLine] = [
         RouteLine(route: .connections, screens: ["Connections"], needs: ["connectors"]),
         RouteLine(
             route: .connector, screens: ["Connector", "ConnectorReview"], needs: ["connectors"]),
-        RouteLine(route: .sites, screens: ["ConnSites"], needs: ["sites"]),
-        RouteLine(route: .repos, screens: ["Repos"], needs: ["coding", "repos"]),
-        RouteLine(route: .repoForm, screens: ["RepoAdd"], needs: ["repos"]),
-        RouteLine(route: .copies, screens: ["Copies"], needs: ["coding"]),
         RouteLine(route: .copyChanges, screens: ["CopyChanges"], needs: ["coding"]),
     ]
     /// Its part lines.

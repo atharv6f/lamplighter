@@ -50,7 +50,7 @@ public struct PageMenu<Entries: View>: View {
             .onAppear { focused = true }
             .onExitCommand(perform: close)
             .onMoveCommand(perform: moveBetweenEntries)
-            .background(OutsideClick(close: close))
+            .background(MenuWatch(close: close))
     }
 
     /// Up and down move the keyboard's focus to the entry before or after,
@@ -65,65 +65,104 @@ public struct PageMenu<Entries: View>: View {
     }
 }
 
-/// Closes a menu when a click lands in its window outside it. As with a Mac
-/// menu, that click only closes it: it does not also press what it landed
-/// on, so a click on the control that opened the menu does not open it
-/// again.
-private struct OutsideClick: NSViewRepresentable {
+/// Closes a menu when a click lands in its window outside it, or on Escape.
+/// As with a Mac menu, that click only closes it: it does not also press what
+/// it landed on, so a click on the control that opened the menu does not open
+/// it again.
+private struct MenuWatch: NSViewRepresentable {
     let close: () -> Void
 
-    func makeNSView(context: Context) -> OutsideClickView {
-        let view = OutsideClickView()
+    func makeNSView(context: Context) -> MenuWatchView {
+        let view = MenuWatchView()
         view.close = close
         return view
     }
 
-    func updateNSView(_ view: OutsideClickView, context: Context) {
+    func updateNSView(_ view: MenuWatchView, context: Context) {
         view.close = close
     }
 
-    static func dismantleNSView(_ view: OutsideClickView, coordinator: ()) {
+    static func dismantleNSView(_ view: MenuWatchView, coordinator: ()) {
         view.stopWatching()
     }
 }
 
-/// The view behind a menu that watches the window's clicks while the menu
-/// is in it.
-final class OutsideClickView: NSView {
+/// The view behind a menu that watches the window's clicks and Escape while
+/// the menu is in it. It also takes the keyboard from the composer's field for
+/// that time: SwiftUI's own focus does not move it off that AppKit view, so
+/// what was typed for the menu went into the message.
+final class MenuWatchView: NSView {
     var close: () -> Void = {}
     private var watcher: Any?
+    /// The composer's field that had the keyboard when the menu opened.
+    private weak var composer: PlainTextView?
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { giveKeyboardBack() }
+        super.viewWillMove(toWindow: newWindow)
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         stopWatching()
         guard window != nil else { return }
-        watcher = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
-            [weak self] event in
+        takeKeyboard()
+        watcher = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .keyDown]
+        ) { [weak self] event in
+            let key = event.type == .keyDown ? event.keyCode : nil
             let place = event.locationInWindow
             let windowNumber = event.windowNumber
             // AppKit calls a local watcher on the main thread.
             let closes = MainActor.assumeIsolated { () -> Bool in
-                guard let self, self.isOutside(place, inWindow: windowNumber) else {
-                    return false
-                }
-                self.close()
-                return true
+                guard let self else { return false }
+                let closes =
+                    if let key {
+                        self.isEscape(key, inWindow: windowNumber)
+                    } else {
+                        self.isOutside(place, inWindow: windowNumber)
+                    }
+                if closes { self.close() }
+                return closes
             }
             return closes ? nil : event
         }
     }
 
-    /// Whether a click at this place of the window numbered so is in this
-    /// view's window and outside the menu.
-    func isOutside(_ place: NSPoint, inWindow windowNumber: Int) -> Bool {
+    /// Whether a key pressed in the window numbered so is an Escape for the
+    /// menu. While a word is being composed, as in Japanese, it is for that
+    /// word.
+    func isEscape(_ key: UInt16, inWindow windowNumber: Int) -> Bool {
         guard let window, window.windowNumber == windowNumber else { return false }
-        return !bounds.contains(convert(place, from: nil))
+        let composing = (window.firstResponder as? NSTextView)?.hasMarkedText() ?? false
+        return key == Self.escape && !composing
+    }
+
+    private func takeKeyboard() {
+        guard let field = window?.firstResponder as? PlainTextView else { return }
+        composer = field
+        window?.makeFirstResponder(nil)
+    }
+
+    /// The owner goes on typing where they were, unless what the menu did
+    /// opened a field of its own, such as a chat's new name.
+    private func giveKeyboardBack() {
+        defer { composer = nil }
+        guard let window, let composer, composer.window === window else { return }
+        if let field = window.firstResponder as? NSTextView {
+            let middle = NSPoint(x: field.bounds.midX, y: field.bounds.midY)
+            if isOutside(field.convert(middle, to: nil), inWindow: window.windowNumber) { return }
+        }
+        window.makeFirstResponder(composer)
     }
 
     func stopWatching() {
         if let watcher { NSEvent.removeMonitor(watcher) }
         watcher = nil
     }
+
+    /// The number of the Escape key on every Mac keyboard.
+    static let escape: UInt16 = 53
 }
 
 /// The small heading over a part of a menu.

@@ -59,7 +59,8 @@ public struct SideFolder: Sendable, Equatable {
     /// A closed folder carries the dot of a chat inside it that is asking,
     /// so filing a chat hides nothing.
     public let asking: Bool
-    /// Its chats, while it is open.
+    /// Its chats while it is open, and only those that stay listed while it
+    /// is closed.
     public let chats: [SideChat]
 }
 
@@ -126,11 +127,11 @@ public struct SideMenuSources {
 }
 
 /// Builds the side menu from its stores, the lamp, the route shown, the
-/// app's switch for the developer's place, and whether the gate opens a
-/// route.
+/// app's switch for the developer's place, the chats that stay listed when
+/// their folder closes, and whether the gate opens a route.
 @MainActor public func sideMenuState(
     from sources: SideMenuSources, lamp: Lamp, live: Bool, route: Route, showsDeveloper: Bool,
-    opens: (Route) -> Bool
+    staying: Set<SessionId> = [], opens: (Route) -> Bool
 ) -> SideMenuState {
     let listed = sources.chats.sessions.values.filter { listedKinds.contains($0.sessionKind) }
     let here = sideRow(of: route)
@@ -140,7 +141,7 @@ public struct SideMenuSources {
         return SideFolder(
             id: folder.id, name: RecordText(folder.name), isOpen: folder.id == open,
             asking: folder.id != open && inside.contains { $0.question != nil },
-            chats: folder.id == open ? sideChats(inside) : [])
+            chats: sideChats(inside.filter { folder.id == open || staying.contains($0.id) }))
     }
     let filed = Set(folders.map(\.id))
     let places = SidePlace.allCases.filter { $0 != .developer || showsDeveloper }
@@ -220,7 +221,7 @@ private func sideChats(_ sessions: [Session]) -> [SideChat] {
 /// start of its first message up to a whole word, else none.
 public func chatName(_ session: Session) -> SideChatName {
     if let name = session.name { return .named(RecordText(name)) }
-    if let words = session.firstWords { return .firstWords(endedAtAWord(words)) }
+    if let words = session.firstWords { return .firstWords(endedAtAWord(asChatText(words))) }
     return .unnamed
 }
 
@@ -233,6 +234,18 @@ private func endedAtAWord(_ text: MarkedText) -> MarkedText {
     return MarkedText(
         text: words + "…", source: text.source, unseen: text.unseen.filter { $0.end <= length },
         cut: true, whole: text.whole)
+}
+
+/// The first words of a text, no more than `most` characters, ended at a
+/// whole word. A shorter text is given as it is.
+func firstWords(of text: MarkedText, within most: Int) -> MarkedText {
+    let characters = text.text.unicodeScalars
+    guard characters.count > most else { return endedAtAWord(text) }
+    // One more than it may hold: a space there ends a word that just fits.
+    let start = String(String.UnicodeScalarView(characters.prefix(most + 1)))
+    return endedAtAWord(
+        MarkedText(
+            text: start, source: text.source, unseen: text.unseen, cut: true, whole: text.whole))
 }
 
 /// The folder shown open: the one whose page is shown, or the one that holds
@@ -267,7 +280,7 @@ private func sidePlace(of route: RouteName) -> SidePlace? {
     case .jobs, .job, .jobEdit, .jobCheck, .jobRehearse, .jobForm: .jobs
     case .memory, .memoryFact, .memoryTest: .memory
     case .skills, .skill, .newSkill, .candidate, .improvement, .configs, .experiments: .skills
-    case .connections, .connector, .sites, .repos, .repoForm, .copies, .copyChanges: .connections
+    case .connections, .connector: .connections
     case .developer, .recordSent, .recordCompare, .rerun, .words, .killTests, .parts, .machinery,
         .safetyRecord:
         .developer

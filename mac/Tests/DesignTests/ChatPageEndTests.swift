@@ -1,6 +1,7 @@
 // The end of a chat stays in view until the owner scrolls away from it: when
 // a line comes under the composer, when rows come in one after another, and
-// when the owner sends a message, wherever the page was scrolled to.
+// when the owner sends a message, wherever the page was scrolled to. After a
+// scroll up, a round arrow goes back to it.
 
 import AppKit
 import SwiftUI
@@ -23,7 +24,10 @@ private struct MadeUpPage: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ChatPage(scroll: proxy, toEnd: chat.sent, follows: chat.follows) {
+            ChatPage(
+                scroll: proxy, toEnd: chat.sent, follows: chat.follows,
+                toEndWords: "Jump to latest"
+            ) {
                 Text(verbatim: "Made-up chat")
             } controls: {
                 EmptyView()
@@ -70,10 +74,38 @@ private struct MadeUpPage: View {
         try talk().scrollWheel(with: #require(NSEvent(cgEvent: made)))
     }
 
+    /// Clicks where the round arrow stands when there is one: just under the
+    /// talk, in its middle. A click reaches a button only in a window that is
+    /// shown, so it is shown far off every screen. It goes there only now,
+    /// since a made-up wheel moves nothing in a window that far off.
+    func clickUnderTheTalk() async throws {
+        window.setFrameOrigin(CGPoint(x: -5000, y: -5000))
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        try await settle()
+        let talk = try talk()
+        let seen = talk.convert(talk.bounds, to: nil)
+        let place = CGPoint(
+            x: seen.midX, y: seen.minY - Space.parts + Space.inControl + ToEndButton.side / 2)
+        for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try #require(
+                NSEvent.mouseEvent(
+                    with: kind, location: place, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                    clickCount: 1, pressure: kind == .leftMouseDown ? 1 : 0))
+            window.sendEvent(event)
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try await settle()
+    }
+
     /// Lets the page draw what changed. Each change takes a few turns of
-    /// the main loop: the new rows, then the scroll to them.
+    /// the main loop: the new rows, then the scroll to them. The page looks
+    /// at its end once more 400 ms after a change, and this waits until that
+    /// is over: a test that went on at the same moment lost its scroll to it.
     func settle() async throws {
-        for _ in 0..<20 {
+        for _ in 0..<35 {
             window.contentView?.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(20))
         }
@@ -127,6 +159,36 @@ private struct MadeUpPage: View {
     page.chat.rows += 1
     try await page.settle()
     #expect(try page.below() > before)
+}
+
+@MainActor @Test func theRoundArrowGoesBackToTheEndAndThePageFollowsAgain() async throws {
+    let page = PageInAWindow()
+    try await page.settle()
+    try page.turnWheel(by: 500)
+    try await page.settle()
+    page.chat.rows += 1
+    try await page.settle()
+    #expect(try page.below() > 400)
+    try await page.clickUnderTheTalk()
+    #expect(try abs(page.below()) <= 1)
+    page.chat.rows += 1
+    try await page.settle()
+    #expect(try abs(page.below()) <= 1)
+}
+
+/// The arrow is not there after a slip of the hand, nor on a page that shows
+/// a part of the talk, where a click in its place does nothing.
+@MainActor @Test(arguments: [(20, true), (500, false)])
+func noRoundArrowStandsWhereItIsNotNeeded(scrolledUp: Int32, follows: Bool) async throws {
+    let page = PageInAWindow()
+    try await page.settle()
+    page.chat.follows = follows
+    try page.turnWheel(by: scrolledUp)
+    try await page.settle()
+    let before = try page.below()
+    #expect(before > 10)
+    try await page.clickUnderTheTalk()
+    #expect(try abs(page.below() - before) <= 1)
 }
 
 @MainActor @Test func thePageFollowsAgainOnceTheOwnerIsBackAtTheEnd() async throws {

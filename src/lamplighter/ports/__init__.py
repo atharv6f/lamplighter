@@ -347,8 +347,17 @@ from lamplighter.ports.outbox_check import (
 from lamplighter.ports.output_id import output_id, read_output_id
 from lamplighter.ports.plain import from_plain, from_stored, to_plain
 from lamplighter.ports.proof_check import ProofCheck
+from lamplighter.ports.repo_host import HostedRepo, RepoHost
+from lamplighter.ports.repo_names import (
+    MOST_TOGETHER,
+    folders_of,
+    is_github_name,
+    joined_name,
+    repos_in,
+)
 from lamplighter.ports.repo_remote import (
     NotOnRemote,
+    PartSave,
     PullHeads,
     RepoRemote,
     author_parts,
@@ -484,6 +493,7 @@ from lamplighter.ports.tool_provider import (
 )
 from lamplighter.ports.trace_cursor import CursorMark, TraceCursor
 from lamplighter.ports.trace_sink import (
+    MODEL_LABEL_ATTRIBUTE,
     SESSION_ATTRIBUTE,
     ModelContent,
     Span,
@@ -568,6 +578,7 @@ from lamplighter.ports.workspace_rules import (
 )
 
 __all__ = [
+    "MODEL_LABEL_ATTRIBUTE",
     "SESSION_ATTRIBUTE",
     "FolderRow",
     "FolderStore",
@@ -632,7 +643,15 @@ __all__ = [
     "NotOnRemote",
     "author_parts",
     "PullHeads",
+    "HostedRepo",
+    "RepoHost",
     "RepoRemote",
+    "PartSave",
+    "MOST_TOGETHER",
+    "folders_of",
+    "is_github_name",
+    "joined_name",
+    "repos_in",
     "TestReport",
     "TestJob",
     "TestEnd",

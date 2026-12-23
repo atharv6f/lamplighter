@@ -140,7 +140,7 @@ extension OwnersApp {
             keySetUp: keySetUp, seen: seen,
             trial: TrialEntry(
                 state: trial.state, open: { [trial] in Task { await trial.open() } }),
-            switches: switches, alerting: alerting, opener: ports.opener,
+            switches: switches, alerting: alerting, opener: ports.opener, icons: ports.icons,
             appVersion: built.appVersion, ids: ports.ids, homeFolder: homeFolder)
     }
 }

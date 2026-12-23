@@ -22,15 +22,17 @@ func madeUpConnector(
 /// A made-up tool, a read that nobody else sees unless told otherwise.
 func madeUpTool(
     _ name: String, _ actionClass: ActionClass = .read, change: ToolChange = .same,
-    on: Bool = true, seenByOthers: Bool = false, allows: String? = nil,
-    description: String = "Made-up words from the server.", approved: String? = nil
+    on: Bool = true, seenByOthers: Bool = false, canUndo: Bool = false, allows: String? = nil,
+    description: String = "Made-up words from the server.", approved: String? = nil,
+    otherChanges: String? = nil
 ) -> ConnectorTool {
     ConnectorTool(
         name: name, serverTool: name, actionClass: actionClass, seenByOthers: seenByOthers,
-        canUndo: false, on: on, change: change,
+        canUndo: canUndo, on: on, change: change,
         allows: allows.map { memoryWords($0, source: .harness) },
         description: memoryWords(description, source: .outside),
-        approvedDescription: approved.map { memoryWords($0, source: .outside) })
+        approvedDescription: approved.map { memoryWords($0, source: .outside) },
+        otherChanges: otherChanges.map { memoryWords($0, source: .outside) })
 }
 
 /// A connector's read, answered with its tools.
@@ -40,34 +42,58 @@ func connectorRead(_ connector: Connector, _ tools: [ConnectorTool]) -> ReadStat
     .loaded(ConnectorGetReturns(connector: connector, tools: tools, atPos: 3))
 }
 
+/// The accounts' read, answered.
+func accountList(_ connectors: [Connector], offered: [OfferedConnector]? = nil) -> ReadState<
+    ConnectorListReturns
+> {
+    .loaded(
+        ConnectorListReturns(
+            connectors: connectors, offered: offered, rev: Rev(rawValue: "c-1"), atPos: 3))
+}
+
+/// An account on offer, with one step unless others are given.
+func madeUpOffer(
+    _ server: String, added: Bool = false, needs: SignInNeeds = .nothing,
+    steps: [SetUpStep] = [SetUpStep(title: "Sign in", say: "Allow it.")]
+) -> OfferedConnector {
+    OfferedConnector(
+        server: server, title: "Made-up \(server)", added: added,
+        needs: needs, steps: steps)
+}
+
 /// A made-up repository.
-func madeUpRepo(
-    _ name: String, remote: String? = "https://example.org/made-up.git",
-    github: String? = "example/made-up", tests: [String] = ["make", "test"]
-) -> Repo {
-    Repo(
-        name: name, path: "/Users/made-up/code/\(name)", defaultBranch: "main", remote: remote,
-        github: github, testCommand: tests, testSeconds: 900)
+func madeUpRepo(_ name: String, private isPrivate: Bool = false) -> Repo {
+    Repo(name: name, defaultBranch: "main", private: isPrivate)
+}
+
+/// The repositories' read, answered.
+func repoList(_ repos: [Repo], connected: Bool = true, problem: MarkedText? = nil) -> ReadState<
+    RepoListReturns
+> {
+    .loaded(RepoListReturns(connected: connected, repos: repos, problem: problem, atPos: 3))
 }
 
 /// A made-up working copy.
 func madeUpCopy(
-    _ id: String, repo: String = "site-tools", forReview: Bool = false, heldBy: String? = nil,
+    _ id: String, repos: [String] = ["example/site-tools"], forReview: Bool = false,
+    heldBy: String? = nil,
     made: Time? = memoryDaysAgo(2), readOutside: Bool = false, isPrivate: Bool = false,
-    state: CopyState = .ready
+    state: CopyState = .ready, job: String? = nil, sessions: [String] = []
 ) -> Copy {
     Copy(
-        id: WorkspaceId(rawValue: id), repo: repo, state: state, forReview: forReview,
+        id: WorkspaceId(rawValue: id), repos: repos, state: state, forReview: forReview,
         base: "base-1", tip: "tip-1", createdAt: made, readOutside: readOutside,
-        private: isPrivate, heldBy: heldBy.map { SessionId(rawValue: $0) }, sessions: [])
+        private: isPrivate, job: job.map { JobId(rawValue: $0) },
+        heldBy: heldBy.map { SessionId(rawValue: $0) },
+        sessions: sessions.map { SessionId(rawValue: $0) })
 }
 
 /// A made-up chat.
-func madeUpChat(_ id: String, _ name: String) -> Session {
+func madeUpChat(_ id: String, _ name: String, last: Time = memoryDaysAgo(1)) -> Session {
     Session(
         id: SessionId(rawValue: id), sessionKind: .coding, name: name, beganOn: .mac,
         replyPlace: .mac, private: false, readOutside: false, mode: .auto,
-        startedAt: memoryDaysAgo(3), lastAt: memoryDaysAgo(1), state: .idle)
+        startedAt: memoryDaysAgo(3), lastAt: last, state: .idle)
 }
 
 private let stepHome = "/Users/made-up"

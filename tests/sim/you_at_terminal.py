@@ -275,13 +275,16 @@ async def _typed_line(
     link: OwnerLink, you: YouAtTerminal, session: str | None, line: Line
 ) -> JsonObject | Refusal:
     if session is None and you.session_id is None:
-        # The request's id names the session it starts, so a start sent
-        # again after a kill names the same one.
-        you.session_id = session_id_for(MAC_CHANNEL, line.request_id)
         params = SessionStartParams(
             text=line.text, private=False, request_id=line.request_id
         )
-        return await link.act("session.start", owner_wire.to_wire(params))
+        found = await link.act("session.start", owner_wire.to_wire(params))
+        # A start the service's end cut off may have saved nothing, so it is
+        # sent again as a start, never as a line to a session not there. The
+        # request's id names the session, so both starts name the same one.
+        if found != connection_ended():
+            you.session_id = session_id_for(MAC_CHANNEL, line.request_id)
+        return found
     to = session or you.session_id
     assert to is not None
     sent = SessionSendParams(session=to, text=line.text, request_id=line.request_id)

@@ -532,6 +532,23 @@ def test_a_run_has_an_error_only_when_it_failed_or_hit_a_limit(
     assert span.went_well == (reason == "done")
 
 
+def test_a_call_of_a_model_on_this_mac_is_named_by_its_label() -> None:
+    run = MadeUpLog().run()
+    run.start()
+    run.request(model="local", label="Made-up 35B")
+    run.reply(TextPart(text="A made-up answer."))
+    run.request(model="made-up-1")
+    run.reply(TextPart(text="Another."))
+    run.end()
+    here, hosted = of_kind(run, "model")
+
+    assert here.name == "model Made-up 35B"
+    assert here.attributes[names.MODEL_LABEL] == "Made-up 35B"
+    assert here.attributes[names.REQUEST_MODEL] == "local"
+    assert hosted.name == "model made-up-1"
+    assert names.MODEL_LABEL not in hosted.attributes
+
+
 @pytest.mark.parametrize(
     ("reason", "went_well"),
     [
@@ -820,7 +837,7 @@ def everything() -> MadeUpRun:
     read = tool_call("c1", "read_file", path=f"/made/up/{MARKER}")
     change = tool_call("c2", "change_file", path=f"/made/up/{MARKER}", text=MARKER)
     unknown = tool_call("c3", MARKER)
-    run.request()
+    run.request(label="Made-up 35B")
     run.reply(
         TextPart(text=f"I will read {MARKER}."),
         read,
@@ -909,6 +926,7 @@ TABLE = [
     "lamp.full_output_sha256",
     "lamp.harness_kind",
     "lamp.layout",
+    "lamp.model_label",
     "lamp.outside_text",
     "lamp.purpose",
     "lamp.result_chars",

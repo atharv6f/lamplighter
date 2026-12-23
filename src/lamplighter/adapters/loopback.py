@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 
 # A request line and its headers above this are not a browser's callback.
 _MOST_HEAD_BYTES = 16_384
-_PAGE = b"You can close this tab.\n"
+_PAGE = b"You can close this tab and go back to Lamplighter.\n"
 _TRIES_FOR_ONE_PORT = 5
 _HEAD_SECONDS = 10
 

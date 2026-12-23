@@ -1,15 +1,14 @@
-// The web sites page: each site the browser may read, whether a sign-in is
-// kept for it, "Sign out" for one that is and "Sign in" for one that is
-// not. A sign-in's host comes from `site.list` only: the contract has no
-// call that adds a site, so the owner never types a host that reaches a
-// command, and "Add a web site" is drawn off.
+// The web sites the browser can be signed in to: each with "Sign out" when a
+// sign-in is kept for it and "Sign in" when none is. A sign-in's host comes
+// from `site.list` only: the contract has no call that adds a site, so the
+// owner never types a host that reaches a command.
 
 import Foundation
 import LinkRecords
 import Observation
 import Words
 
-/// What the web sites page shows.
+/// The web sites, as the connections page shows them.
 public enum SitesState: Sendable, Equatable {
     /// The list has not come.
     case loading
@@ -23,8 +22,6 @@ public enum SitesState: Sendable, Equatable {
 public struct SiteRow: Sendable, Equatable, Identifiable {
     /// The site's host.
     public let host: String
-    /// Whether a sign-in is kept for it, as its line says.
-    public let line: AppWords
     /// Whether a sign-in is kept, which draws "Sign out" in place of
     /// "Sign in".
     public let signedIn: Bool
@@ -33,29 +30,17 @@ public struct SiteRow: Sendable, Equatable, Identifiable {
     public var id: String { host }
 }
 
-/// Builds the web sites page.
-public func sitesState(_ read: ReadState<SiteListReturns>, zone: DrawingZone) -> SitesState {
+/// Builds the web sites.
+public func sitesState(_ read: ReadState<SiteListReturns>) -> SitesState {
     switch read {
     case .notAsked, .loading: return .loading
     case .failed(let failure): return .failed(failure)
-    case .loaded(let answer): return .rows(answer.sites.map { siteRow($0, zone: zone) })
+    case .loaded(let answer):
+        return .rows(answer.sites.map { SiteRow(host: $0.host, signedIn: $0.signedIn) })
     }
 }
 
-private func siteRow(_ site: Site, zone: DrawingZone) -> SiteRow {
-    guard site.signedIn else {
-        return SiteRow(host: site.host, line: "No sign-in", signedIn: false)
-    }
-    let ends: AppWords =
-        site.signInEnds.map { " It ends on \(MemoryDays.day($0.date, in: zone))." } ?? ""
-    return SiteRow(
-        host: site.host,
-        line:
-            "Signed in.\(ends) It asks before each page it opens and each field it types into.",
-        signedIn: true)
-}
-
-/// The web sites page's presses.
+/// The web sites' presses.
 @MainActor @Observable public final class SitesActs {
     /// "Sign out" of each site, made at its first press.
     public private(set) var signOuts: [String: ActControl<SiteSignOutParams, SiteSignOutReturns>] =
@@ -115,10 +100,4 @@ private func siteRow(_ site: Site, zone: DrawingZone) -> SiteRow {
         for control in signOuts.values { control.leave() }
         for step in signIns.values { step.telling?.act.leave() }
     }
-}
-
-/// The hosts `site.list` gave, the only hosts a sign-in may name.
-public func listedHosts(_ read: ReadState<SiteListReturns>) -> [String] {
-    guard case .loaded(let answer) = read else { return [] }
-    return answer.sites.map(\.host)
 }

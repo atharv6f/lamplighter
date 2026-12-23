@@ -38,8 +38,13 @@ struct HomeView: View {
         // Made here rather than when the page appears, so the first frame
         // already has its composer. SwiftUI keeps the first one; a later one
         // made by a redraw is dropped, and its control with it.
-        _start = State(
-            initialValue: HomeStart(acts: context.acts, navigation: context.navigation))
+        let start = HomeStart(acts: context.acts, navigation: context.navigation)
+        // A picture can show repositories picked; the app's own `local`
+        // holds none.
+        if case .array(let picked) = context.local[QuestionsLocalNames.reposPicked] {
+            for case .string(let repo) in picked { start.pickOrLetGo(repo: repo) }
+        }
+        _start = State(initialValue: start)
     }
 
     var body: some View {
@@ -66,7 +71,7 @@ struct HomeView: View {
         .environment(\.homeStartState, start)
         .holdingModels(in: context.source.loader)
         // Nothing is confirmed, or sent again, on a page the owner left.
-        .onDisappear { start.control?.leave() }
+        .onDisappear { start.leave() }
     }
 
     /// The page's own centre: the greeting and its lines, the composer that
@@ -92,12 +97,17 @@ struct HomeView: View {
             PartsHost(kind: .homeLocalModel, plugged: parts, context: context)
         }
         if home.composer != .leftOut {
-            HomeComposer(start: start, home: home, context: context) {
-                PartsHost(kind: .homeComposer, plugged: parts, context: context)
+            VStack(spacing: Space.blocks) {
+                HomeComposer(start: start, home: home, context: context) {
+                    PartsHost(kind: .homeComposer, plugged: parts, context: context)
+                }
+                .overlay(alignment: .topLeading) {
+                    PartsHost(kind: .homeComposerList, plugged: parts, context: context)
+                }
+                PartsHost(kind: .homeBelowComposer, plugged: parts, context: context)
             }
-            .overlay(alignment: .topLeading) {
-                PartsHost(kind: .homeComposerList, plugged: parts, context: context)
-            }
+            // A list opened from the composer hangs over what comes next.
+            .zIndex(1)
             // The starts of a chat of another kind, side by side under
             // the composer. With none plugged in there is no row: an
             // empty one would still take the page's space between parts.
@@ -108,7 +118,11 @@ struct HomeView: View {
             }
             PartsHost(kind: .homeFolders, plugged: parts, context: context)
         }
-        if let control = start.control {
+        if start.pressedForCode {
+            if let control = start.codeControl {
+                StartAfter(start: start, control: control, zone: context.zone)
+            }
+        } else if let control = start.control {
             StartAfter(start: start, control: control, zone: context.zone)
         }
     }
@@ -148,12 +162,11 @@ private struct HomeComposer<Plugged: View>: View {
 
     var body: some View {
         let sends = home.composer.sends
-        let sending = start.control?.state == .sending
         Composer(
             HomeWords.message, prompt: home.prompt, text: $start.draft, onReturn: send,
             added: { DraftImages(added: start.images, context: context) },
             note: {
-                if let note { ImagesNoteLine(note: note, changeModel: context.openModels) }
+                if let note { ImagesNoteLine(note: note, changeModel: changeModel) }
             },
             controls: {
                 AddImageButton(added: start.images)
@@ -161,15 +174,20 @@ private struct HomeComposer<Plugged: View>: View {
             },
             send: {
                 SendButton(.send, HomeWords.send, tip: ActWords.sendTip, action: send)
-                    .disabled(!start.hasMessage || note?.holdsMessage == true || sending)
+                    .disabled(
+                        !start.hasMessage || note?.holdsMessage == true || start.isSending)
             }
         )
         .disabled(!sends)
         .overlay { DropHere() }
     }
 
+    /// What "Change model" does. A model picked for this chat is changed in
+    /// the line under the box, and not in the settings.
+    private var changeModel: (() -> Void)? { start.model == nil ? context.openModels : nil }
+
     private var note: ImagesNote? {
-        context.imagesNote(start.images, in: nil, isPrivate: start.isPrivate)
+        context.imagesNote(start.images, model: start.model, isPrivate: start.isPrivate)
     }
 
     private func send() {
@@ -182,9 +200,9 @@ private struct HomeComposer<Plugged: View>: View {
 /// service's challenge, and the lines after the act with the presses they
 /// offer. The working chat's press is not drawn: the home page knows no chat
 /// at work. A start of another kind draws it under its own composer.
-struct StartAfter: View {
+struct StartAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View {
     let start: HomeStart
-    let control: ActControl<SessionStartParams, SessionStartReturns>
+    let control: ActControl<Params, Returns>
     let zone: DrawingZone
 
     var body: some View {

@@ -48,6 +48,7 @@ from lamplighter.adapters.in_memory import MadeUpRepo
 from lamplighter.ports import CopyWall, Executor, Failure, Snapshot, TestRules
 from tests.contract.workspaces import GIT, made_up_source, tree_hash
 from tests.direct_executor import DirectExecutor
+from tests.github_sign_in import no_fetch
 from tests.workspace_kit import (
     CODE_RULES,
     NOW,
@@ -156,6 +157,7 @@ class Shop:
             PATH,
             _walls,
             FakeWallProcesses(),
+            no_fetch,
         )
 
     @property

@@ -85,7 +85,7 @@ enum StepSecret: Sendable, Equatable {
     /// It does nothing without one.
     case needed
     /// It reads the one it is given: a server of the owner's own may take no
-    /// key.
+    /// key, and a sign-in asks for a client the first time and not after.
     case optional
 
     /// Whether the step may run with a secret, or with none.
@@ -169,7 +169,7 @@ extension Step {
         case .connectorSignIn:
             StepRow(
                 words("connectors", "sign-in") + [.argument(.name)] + words("--json"),
-                .long(seconds: tenMinutes))
+                .long(seconds: tenMinutes), secret: .optional)
         case .siteSignIn:
             StepRow(
                 words("browser", "sign-in") + [.argument(.host)] + words("--json"),

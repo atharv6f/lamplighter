@@ -101,9 +101,10 @@ extension ChatRow {
     }
 }
 
-/// A reply, with what the service said of how it was sent.
+/// A reply, with what the service said of how it was sent, or what the model
+/// wrote before a step on its way to one.
 public struct ReplyRow: Sendable, Equatable {
-    /// The reply's id.
+    /// The reply's id. Words before a step have one made from the step's.
     public let id: ItemId
     /// The reply, in the model's words.
     public let text: MarkedText
@@ -115,6 +116,30 @@ public struct ReplyRow: Sendable, Equatable {
     public let outId: OutId?
     /// The run that gave it.
     public let run: RunId?
+    /// Whether it is what the model wrote before a step, and not the reply.
+    public let beforeStep: Bool
+
+    /// The run's reply, drawn as these words of it.
+    init(_ reply: ReplyItem, words: MarkedText) {
+        id = reply.id
+        text = asChatText(words)
+        maybeRepeat = reply.maybeRepeat
+        held = reply.held
+        outId = reply.outId
+        run = reply.run
+        beforeStep = false
+    }
+
+    /// What the model wrote before the step.
+    init(_ words: MarkedText, before step: StepItem) {
+        id = ItemId(rawValue: step.id.rawValue + "/said")
+        text = asChatText(words)
+        maybeRepeat = false
+        held = false
+        outId = nil
+        run = step.run
+        beforeStep = true
+    }
 }
 
 /// The service's words about a run, perhaps with what the owner can do
@@ -178,18 +203,21 @@ struct ChatRowsInput: Sendable {
 
 /// The chat's rows, oldest first: its timeline, then its messages in the
 /// inbox, then the sends on their way. Steps with nothing the owner reads
-/// between them are one row. What follows a run (the line under it, the
-/// line that says it is at work) is placed after the run's last item.
+/// between them are one row, and what the model wrote before a step stands
+/// above it. What follows a run (the line under it, the line that says it is
+/// at work) is placed after the run's last item.
 func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     var lastOfRun: [RunId: Int] = [:]
     for (index, item) in input.items.enumerated() {
         if let run = item.run { lastOfRun[run] = index }
     }
     let opensReview = opensWithReview(input)
-    let endings = endingsOnSteps(input.items)
+    let stepOf = stepsById(input.items)
+    let endings = endingsOnSteps(input.items, steps: stepOf)
     let thought = thoughtBefore(input.items, runs: input.runs)
     var rows: [ChatRow] = []
     var steps: [StepItem] = []
+    var said: Set<ItemId> = []
     /// Ends the steps gathered so far, as a row; `atWork` when the run is
     /// still at them.
     func endSteps(atWork: Bool = false) {
@@ -198,14 +226,30 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
         }
         steps = []
     }
+    /// Adds what the model wrote before the step, unless it stands already.
+    func say(before step: StepItem) {
+        guard let words = step.said, said.insert(step.id).inserted else { return }
+        endSteps()
+        rows.append(.reply(ReplyRow(words, before: step)))
+    }
     for (index, item) in input.items.enumerated() {
+        // A question comes before its own step, and the words before both.
+        if case .question(let question) = item, let step = stepOf[question.step] {
+            say(before: step)
+        }
         if case .step(let step) = item {
+            say(before: step)
             if let last = steps.last, last.run != step.run { endSteps() }
             steps.append(step)
         } else if !item.saysItsEnding(in: endings), !item.saysOutsideTextWasRead {
             endSteps()
-            rows +=
-                index == 0 && opensReview ? [.handedOn(item)] : itemRows(item, ahead: input.ahead)
+            if case .reply(let reply) = item, reply.replyKind != .notice {
+                rows = adding(reply, to: rows)
+            } else if index == 0, opensReview {
+                rows.append(.handedOn(item))
+            } else {
+                rows += itemRows(item, ahead: input.ahead)
+            }
         }
         if let id = item.run, lastOfRun[id] == index, let run = input.runs[id] {
             endSteps(atWork: run.state != .ended)
@@ -220,16 +264,40 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     return rows + input.sends.map { .message($0) }
 }
 
+/// Adds a run's reply under what is drawn of the run: only what the model
+/// wrote after its steps, since the words before a step stand above it. A run
+/// that wrote nothing after its steps, as one stopped while a tool ran, has
+/// its last words for its reply.
+private func adding(_ reply: ReplyItem, to rows: [ChatRow]) -> [ChatRow] {
+    if let answer = reply.answer, answer.text.isEmpty {
+        for (index, row) in rows.enumerated().reversed() {
+            guard case .reply(let words) = row, words.beforeStep, words.run == reply.run
+            else { continue }
+            var rows = rows
+            rows[index] = .reply(ReplyRow(reply, words: words.text))
+            return rows
+        }
+        // The steps that hold the words are further back than what was read.
+        return rows + [.reply(ReplyRow(reply, words: reply.text))]
+    }
+    return rows + [.reply(ReplyRow(reply, words: reply.answer ?? reply.text))]
+}
+
+/// The steps among the items, by their id.
+private func stepsById(_ items: [Item]) -> [ItemId: StepItem] {
+    var steps: [ItemId: StepItem] = [:]
+    for case .step(let step) in items { steps[step.id] = step }
+    return steps
+}
+
 /// How the ended questions whose steps the chat holds ended, by their step.
-private func endingsOnSteps(_ items: [Item]) -> [ItemId: QuestionEnding] {
-    let steps = Set(
-        items.compactMap { item -> ItemId? in
-            if case .step(let step) = item { step.id } else { nil }
-        })
+private func endingsOnSteps(_ items: [Item], steps: [ItemId: StepItem])
+    -> [ItemId: QuestionEnding]
+{
     var endings: [ItemId: QuestionEnding] = [:]
     for item in items {
         if case .question(let question) = item, let ending = question.ending,
-            steps.contains(question.step)
+            steps[question.step] != nil
         {
             endings[question.step] = ending
         }
@@ -265,22 +333,16 @@ private func opensWithReview(_ input: ChatRowsInput) -> Bool {
     return true
 }
 
-/// The rows an item gives by itself.
+/// The rows an item gives by itself. A reply here is the service's notice: the
+/// model's is added by `adding`, which looks at the rows above it.
 private func itemRows(_ item: Item, ahead: WorkAhead?) -> [ChatRow] {
     switch item {
     case .message(let message):
         return [.message(MessageRow(saved: message, ahead: ahead))]
-    case .reply(let reply) where reply.replyKind == .notice:
+    case .reply(let reply):
         return [
             .notice(
                 NoticeRow(id: reply.id.rawValue, text: reply.text, ending: nil, outId: reply.outId))
-        ]
-    case .reply(let reply):
-        return [
-            .reply(
-                ReplyRow(
-                    id: reply.id, text: reply.text, maybeRepeat: reply.maybeRepeat,
-                    held: reply.held, outId: reply.outId, run: reply.run))
         ]
     case .question(let question):
         guard let ending = question.ending else { return [.question(question)] }

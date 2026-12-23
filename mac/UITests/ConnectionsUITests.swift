@@ -2,7 +2,8 @@
 // connector whose tools changed, through the scripted link. Approving the
 // tools is answered with a challenge for the strong yes, and the page draws
 // its card under the button, with the service's words and "Confirm, with
-// Touch ID", since a strong yes is given with Touch ID.
+// Touch ID", since a strong yes is given with Touch ID. And each field of
+// signing in takes what is typed after a click into it.
 
 import XCTest
 
@@ -17,14 +18,8 @@ final class ConnectionsUITests: XCTestCase {
     private let drawn: TimeInterval = 30
 
     @MainActor func testAnApprovalTheServiceChallengesDrawsItsCard() throws {
-        let app = XCUIApplication()
-        app.launchArguments = [
-            "--fixture", screens.appendingPathComponent("ConnectorReview.json").path,
-            // macOS keeps no window state from an earlier run of the test.
-            "-ApplePersistenceIgnoreState", "YES",
-        ]
-        app.launch()
-        let approve = app.buttons["Approve these tools"]
+        let app = launched(on: "ConnectorReview")
+        let approve = app.buttons["Allow"]
         XCTAssertTrue(approve.waitForExistence(timeout: drawn))
         approve.click()
 
@@ -34,13 +29,73 @@ final class ConnectionsUITests: XCTestCase {
         picture.name = "connector_approval_card"
         picture.lifetime = .keepAlways
         add(picture)
-        XCTAssertTrue(carded, "No card for the challenge under Approve these tools")
+        XCTAssertTrue(carded, "No card for the challenge under Allow")
         // A text's value can be styled text, which a query's predicate
         // cannot search, so each text is read here.
         let statement = app.staticTexts.allElementsBoundByIndex.first {
-            String(describing: $0.value ?? "").hasPrefix("Approve Notion's tools as shown")
+            String(describing: $0.value ?? "").hasPrefix("Let your chats use Notion")
         }
         XCTAssertNotNil(statement, "The card does not say what is approved")
         XCTAssertTrue(app.buttons["Cancel"].exists)
+    }
+
+    @MainActor func testAClickIntoEachFieldForGmailLetsItBeTyped() throws {
+        let app = launched(on: "Connector.gmailSignIn")
+        clickAndType("made-up-client", into: app.textFields["Client ID"], of: app)
+        // While the first field has the keyboard, and in the second's box
+        // above the line of text, which is all the Mac's own field takes up.
+        // The secret must not land in the first field, in plain sight.
+        let secret = app.secureTextFields["Client secret"]
+        secret.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+            .withOffset(CGVector(dx: 0, dy: -6)).click()
+        type("made-up-secret", reaching: secret, of: app)
+    }
+
+    @MainActor func testAClickIntoTheFieldForSlackLetsItBeTyped() throws {
+        let app = launched(on: "Connector.slackSignIn")
+        clickAndType("made-up-client", into: app.textFields["Client ID"], of: app)
+    }
+
+    @MainActor func testAClickIntoTheFieldForGitHubLetsItBeTyped() throws {
+        let app = launched(on: "Connector.githubSignIn")
+        clickAndType("made-up-token", into: app.secureTextFields["Token"], of: app)
+    }
+
+    /// Clicks the middle of the field, then types. The click is made at its
+    /// place on the screen, as the owner's is: the test runner calls a field
+    /// in a box that takes clicks "not hittable", and refuses to click the
+    /// field itself without trying.
+    @MainActor private func clickAndType(
+        _ text: String, into field: XCUIElement, of app: XCUIApplication
+    ) {
+        XCTAssertTrue(field.waitForExistence(timeout: drawn))
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        type(text, reaching: field, of: app)
+    }
+
+    /// Types, and waits for the field to hold as many letters. A secret's
+    /// field shows a dot for each, so the letters are not compared.
+    @MainActor private func type(
+        _ text: String, reaching field: XCUIElement, of app: XCUIApplication
+    ) {
+        // To the app, not to the field, which would fail with no word on
+        // where the keys went.
+        app.typeText(text)
+        let typed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value.length == %d", text.count), object: field)
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [typed], timeout: drawn), .completed,
+            "What is typed after a click into the field does not reach it")
+    }
+
+    @MainActor private func launched(on screen: String) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--fixture", screens.appendingPathComponent(screen + ".json").path,
+            // macOS keeps no window state from an earlier run of the test.
+            "-ApplePersistenceIgnoreState", "YES",
+        ]
+        app.launch()
+        return app
     }
 }

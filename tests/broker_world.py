@@ -224,6 +224,19 @@ class YieldingClock(FakeClock):
         await asyncio.sleep(0)
 
 
+class StandingClock(YieldingClock):
+    """A fake clock no sleep moves, for a wait on work done in real time.
+
+    The store is read in a worker thread. On a busy machine that takes
+    longer than the few turns of the loop a fake minute passes in, so a wait
+    measured on a moving fake clock would give up on a process that works.
+    """
+
+    async def sleep(self, seconds: float) -> None:
+        self.slept.append(seconds)
+        await asyncio.sleep(0.001)
+
+
 class World:
     """One store and one token endpoint, which every broker of a test shares."""
 

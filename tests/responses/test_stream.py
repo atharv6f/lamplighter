@@ -145,6 +145,47 @@ def test_a_count_the_provider_did_not_send_stays_empty() -> None:
     )
 
 
+def test_a_count_of_stored_tokens_left_out_is_none_stored() -> None:
+    details = {"cached_tokens": 3}
+    usage = {"input_tokens": 7, "input_tokens_details": details, "output_tokens": 2}
+    body = event("response.completed", response={"status": "completed", "usage": usage})
+    assert read(body)[0] == UsageEvent(
+        Usage(input_uncached=4, cache_read=3, cache_write=0, output=2)
+    )
+
+
+@pytest.mark.parametrize(
+    ("said", "charged"),
+    [
+        ({"cost": 0.0012344, "is_byok": False}, 1_234),
+        ({"cost": 0}, 0),
+        ({"cost": None}, None),
+        ({"cost": "0.5"}, None),
+        ({"cost": -1}, None),
+        ({"cost": float("nan")}, None),
+        ({"cost": float("inf")}, None),
+        # With your own key at the company, its charge is apart from the fee.
+        (
+            {
+                "cost": 0.001,
+                "is_byok": True,
+                "cost_details": {"upstream_inference_cost": 0.02},
+            },
+            21_000,
+        ),
+        ({"cost": 0.001, "is_byok": True}, None),
+        ({"cost": 1.0, "cost_details": {"upstream_inference_cost": 2}}, 1_000_000),
+    ],
+)
+def test_what_the_provider_charged_is_read_in_micro_dollars(
+    said: dict[str, Any], charged: int | None
+) -> None:
+    body = event("response.completed", response={"status": "completed", "usage": said})
+    assert read(body)[0] == UsageEvent(
+        Usage(None, None, None, None, charged_micro_dollars=charged)
+    )
+
+
 def test_an_event_of_no_known_kind_is_passed_over_and_counted() -> None:
     body = (
         event("response.made_up")

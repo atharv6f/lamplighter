@@ -6,6 +6,7 @@
 
 import LinkRecords
 import Observation
+import Words
 
 /// One shell's place in the window.
 @MainActor @Observable public final class Navigation {
@@ -21,6 +22,9 @@ import Observation
     /// The start of another kind the home page opens with, by its area's
     /// name, until the home page takes it.
     @ObservationIgnored private var homeStart: String?
+    /// What the home page's message box opens with, until the home page
+    /// takes it.
+    @ObservationIgnored private var homeDraft = ""
     /// The top route a start of another kind was opened from, such as
     /// "Skills" for "New skill", while that start stays chosen. Nil once the
     /// owner moves, or goes back to a plain chat.
@@ -76,6 +80,13 @@ import Observation
         startedFrom = from
     }
 
+    /// Shows the home page as a top route with these words in its message
+    /// box, for the owner to change or send.
+    public func openHome(writing draft: AppWords) {
+        openTop(.home)
+        homeDraft = draft.text
+    }
+
     /// Opens a page from the one shown, so "Back" comes back to it.
     public func open(_ route: Route) {
         trail.append(route)
@@ -96,6 +107,12 @@ import Observation
         return homeStart
     }
 
+    /// The words the home page was opened with, given once.
+    func takeHomeDraft() -> String {
+        defer { homeDraft = "" }
+        return homeDraft
+    }
+
     /// The home page went back to a plain chat, so "New chat" lights.
     func startedPlain() {
         startedFrom = nil
@@ -104,6 +121,7 @@ import Observation
     private func moved() {
         leftADeletedChat = false
         homeStart = nil
+        homeDraft = ""
         startedFrom = nil
         moves += 1
     }

@@ -11,6 +11,8 @@ class TestRules:
     """How one repository's tests are run on a change, and what a change may not touch.
 
     `command` is run as given, never through a shell, for at most `seconds`.
+    With none, as for a repository picked from GitHub, the harness runs no
+    tests of its own: the agent finds and runs them in its copy.
     `protected` are the paths, relative to the repository, that a change
     may not make or change: a folder protects each file the base has in
     it, and a path the base lacks cannot be made. `runner_files` are file

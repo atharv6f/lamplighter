@@ -11,11 +11,12 @@ import Words
 struct ModelPickMenu: View {
     let list: ModelPickList
     @Bindable var presses: SetModelsPresses
+    var tallest = ModelPickRows.tallest
     let pick: (ModelPick) -> Void
 
     var body: some View {
         PageMenu(width: .wide, close: { presses.closeList() }) {
-            ModelPickRows(list: list, typed: $presses.typed, pick: pick)
+            ModelPickRows(list: list, typed: $presses.typed, tallest: tallest, pick: pick)
         }
     }
 }
@@ -25,6 +26,8 @@ struct ModelPickMenu: View {
 struct ModelPickRows: View {
     let list: ModelPickList
     @Binding var typed: String
+    /// The height its rows scroll past.
+    var tallest = ModelPickRows.tallest
     let pick: (ModelPick) -> Void
     @FocusState private var searching: Bool
 
@@ -33,11 +36,11 @@ struct ModelPickRows: View {
             TextField(text: $typed, prompt: Text(verbatim: "")) {
                 Text(verbatim: ModelPickWords.search.text)
             }
+            .focused($searching)
+            .takesTheKeyboard($searching)
             .accessibilityLabel(Text(verbatim: ModelPickWords.search.text))
             .fieldLook()
             .emptyWords(ModelPickWords.search, isEmpty: typed.isEmpty)
-            .focused($searching)
-            .task { searching = true }
         }
         if list.hasPrices { headings }
         if list.groups.isEmpty {
@@ -48,7 +51,7 @@ struct ModelPickRows: View {
                     ForEach(list.groups, id: \.self) { group in models(of: group) }
                 }
             }
-            .frame(height: min(rowsHeight, Self.tallest))
+            .frame(height: min(rowsHeight, tallest))
         }
     }
 
@@ -120,7 +123,7 @@ struct ModelPickRows: View {
 
     private static let rowHeight: CGFloat = 32
     private static let titleHeight: CGFloat = 32
-    private static let tallest: CGFloat = 416
+    static let tallest: CGFloat = 416
     private static let tick: CGFloat = 14
 }
 

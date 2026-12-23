@@ -75,7 +75,8 @@ extension MessageRow {
                 .saved
             }
         self.init(
-            id: message.id.rawValue, text: .saved(message.text), images: message.images ?? [],
+            id: message.id.rawValue, text: .saved(asChatText(message.text)),
+            images: message.images ?? [],
             moment: moment, skill: message.skill, send: nil)
     }
 }

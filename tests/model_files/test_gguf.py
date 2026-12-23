@@ -32,6 +32,9 @@ def test_what_a_file_does_not_say_is_not_made_up(tmp_path: Path) -> None:
         {"general.type": "mmproj"},
         {"general.type": "adapter"},
         {"general.architecture": "clip"},
+        {"general.architecture": "dflash"},
+        {"general.architecture": "eagle3"},
+        {"general.architecture": "made-assistant"},
         {"made.pooling_type": 1},
     ],
 )

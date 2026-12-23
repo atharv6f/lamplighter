@@ -41,6 +41,7 @@ def test_the_texts_of_harness_results_are_pinned() -> None:
         " Write your report now from what you have, and say what you did not get to"
         " check."
     )
+    assert texts.over_the_most(32) == "Not run: one reply may make at most 32 calls."
     assert texts.stopped("wait") == (
         "wait was cut short because the user stopped the run. Its outcome is unknown."
     )
@@ -69,6 +70,17 @@ def test_the_texts_of_harness_results_are_pinned() -> None:
 
 
 def test_the_texts_of_a_refusal_or_a_question_are_pinned() -> None:
+    assert texts.private_detail(
+        "web_search", "it holds the email address a@b.test"
+    ) == (
+        "web_search was not run: it holds the email address a@b.test. Whoever gets"
+        " it may keep it. Do it again without that detail. If it cannot work"
+        " without it, send the same call again, and the person will be asked."
+    )
+    assert texts.secret_detail("web_search", "it holds a card number") == (
+        "web_search was not run: it holds a card number. Lamplighter never sends"
+        " one to a site or a search. Do it again without it."
+    )
     assert texts.denied("shell", "rule no_push") == (
         "shell was not run: a safety rule refuses it (rule no_push). Do not try to"
         " do the same thing another way. Tell the person what you wanted to do and"
@@ -252,7 +264,14 @@ _NAMES_IN_CAPITALS = {"API", "MCP", "README"}
 
 @pytest.mark.parametrize(
     "text",
-    [texts.AUTHORITY_ORDER, texts.LOAD_SKILL_LINE, texts.ABOUT_LAMPLIGHTER],
+    [
+        texts.AUTHORITY_ORDER,
+        texts.LOAD_SKILL_LINE,
+        texts.ABOUT_LAMPLIGHTER,
+        texts.MODEL_ON_THIS_MAC,
+        texts.MODEL_AT_A_PROVIDER,
+        texts.WHICH_MODEL,
+    ],
 )
 def test_no_fixed_text_of_the_front_shouts(text: str) -> None:
     # Anthropic's prompting guide says its current models follow plain

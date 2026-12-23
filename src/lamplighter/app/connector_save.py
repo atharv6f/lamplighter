@@ -1,4 +1,4 @@
-"""Your yes to a connector saved: its approved copy, with each new row switched off.
+"""Your yes to a connector, saved with each new row switched off, or dropped.
 
 A review and the owner link save a yes the same way. A row new since the
 copy you approved before is saved off, so a tool the server or your file
@@ -12,7 +12,7 @@ import hashlib
 from collections.abc import Mapping
 from typing import Any, cast
 
-from lamplighter.adapters import replace_flushed
+from lamplighter.adapters import flush_folder, replace_flushed
 from lamplighter.app.connector_approval import ApprovedCopy, copy_path
 from lamplighter.app.connector_file import (
     FileLimits,
@@ -20,7 +20,11 @@ from lamplighter.app.connector_file import (
     MappingFile,
     read_mapping,
 )
-from lamplighter.app.connector_switches import read_switched_off, write_switched_off
+from lamplighter.app.connector_switches import (
+    read_switched_off,
+    switches_path,
+    write_switched_off,
+)
 from lamplighter.ports import JsonObject, definition_hash, saved_json
 
 
@@ -53,6 +57,20 @@ def rows_new_since(
         for row in mapping.rows
         if before is None or row.model_name not in before
     )
+
+
+def drop_approval(store_dir: str, server: str) -> None:
+    """Delete a server's approved copy and its switches, so nothing of it is used.
+
+    The copy goes first: with no copy, no run is given the server, whatever
+    a kill leaves of the switches. The next approval is then a first one.
+    """
+    copy = copy_path(store_dir, server)
+    if not copy.parent.is_dir():
+        return
+    copy.unlink(missing_ok=True)
+    switches_path(store_dir, server).unlink(missing_ok=True)
+    flush_folder(copy.parent)
 
 
 def save_approval(

@@ -104,6 +104,9 @@ _SERVER_PLACE = PLACE - {MODEL_FILE}
 # changes nothing a run does, so a stored config leaves it out, and
 # renaming a model on the page makes no new config.
 LABEL = "label"
+# The name you gave a model in the app, which only the app shows.
+SHOWN_AS = "shown_as"
+_SHOWN = (LABEL, SHOWN_AS)
 # Only Anthropic is told where to cache. The others find it by themselves.
 _MOST_HINTS: dict[Adapter, int] = {
     "anthropic": 4,
@@ -175,8 +178,10 @@ class ModelEntry:
     prices of 0 for it.
     `local` is set for one on a server that this repo's scripts start, and
     `yours` for one you put on this Mac yourself. `label` is the plain name
-    the app shows for it, when the settings file gives one; an entry read
-    from a stored config has none.
+    the app shows for it, when the settings file gives one; a stored config
+    has none, and gets those of the models on this Mac back with their places.
+    `shown_as` is the name you gave it in the app. Nothing a run does or
+    keeps has it, so what answered is always told by the model's own name.
     """
 
     name: str
@@ -185,6 +190,7 @@ class ModelEntry:
     local: LocalServer | None
     label: str | None = None
     yours: YourServer | None = None
+    shown_as: str | None = None
 
     @property
     def base_url(self) -> str | None:
@@ -205,7 +211,8 @@ class ModelEntry:
         config id made from it, do not change.
         """
         if self.profile.stays_on_mac:
-            return NamedModel(self.name, self.profile, Prices(0, 0, 0, 0))
+            free = Prices(0, 0, 0, 0)
+            return NamedModel(self.name, self.profile, free, self.label)
         return NamedModel(self.name, self.profile, self.prices)
 
 
@@ -228,19 +235,22 @@ class ServerPlace:
     `weights` is where its weights are fetched from and kept, or None when
     the entry does not say. `server_dir` is empty for a server you run
     yourself. A model that Lamplighter runs from a file has only `file`.
+    `label` is no place, and it is here since a stored config leaves it out
+    too: this is what fills such a config's local models in.
     """
 
     base_url: str
     server_dir: str
     weights: WeightsSource | None = None
     file: str = ""
+    label: str | None = None
 
 
 def read_server_places(tables: object) -> dict[str, ServerPlace]:
     """Read where each local model's server is, by the model's name.
 
-    Only `name`, `adapter`, `app`, the places and the two weights fields
-    are read from the `[[models]]` list, each checked as `read_models`
+    Only `name`, `label`, `adapter`, `app`, the places and the two weights
+    fields are read from the `[[models]]` list, each checked as `read_models`
     checks it, so two tables of one name are refused and a local model
     needs its places.
     A hosted model gives nothing, and so does a missing list: the
@@ -259,7 +269,8 @@ def read_server_places(tables: object) -> dict[str, ServerPlace]:
         names.append(_name(f"{where}.name", fields.get("name")))
         server = _server_place(where, fields)
         if server is not None:
-            places[names[-1]] = server
+            label = _shown(where, LABEL, fields[LABEL]) if LABEL in fields else None
+            places[names[-1]] = dataclasses.replace(server, label=label)
     _check_names(names)
     return places
 
@@ -267,7 +278,7 @@ def read_server_places(tables: object) -> dict[str, ServerPlace]:
 def with_server_place(
     entry: ModelEntry, places: Mapping[str, ServerPlace]
 ) -> ModelEntry:
-    """Give a stored config's model entry with where its server is filled in.
+    """Give a stored config's model entry with its server's place and its label.
 
     A hosted model's entry is given as it is. Raises ValueError for a
     local model that `places` does not name.
@@ -284,7 +295,7 @@ def with_server_place(
         yours = dataclasses.replace(
             entry.yours, base_url=place.base_url, file=place.file
         )
-        return dataclasses.replace(entry, yours=yours)
+        return dataclasses.replace(entry, yours=yours, label=place.label)
     assert entry.local is not None, "a model on this Mac names one server"
     local = dataclasses.replace(
         entry.local,
@@ -292,7 +303,7 @@ def with_server_place(
         server_dir=place.server_dir,
         weights=place.weights,
     )
-    return dataclasses.replace(entry, local=local)
+    return dataclasses.replace(entry, local=local, label=place.label)
 
 
 def _check_names(names: Sequence[str]) -> None:
@@ -320,10 +331,12 @@ def read_model_behaviour(tables: object) -> tuple[ModelEntry, ...]:
             raise ValueError(
                 f"{where}.{placed[0]} says where a server is, not how it behaves"
             )
-        if LABEL in fields:
-            raise ValueError(
-                f"{where}.{LABEL} says how the app shows a model, not how it behaves"
-            )
+        for shown in _SHOWN:
+            if shown in fields:
+                raise ValueError(
+                    f"{where}.{shown} says how the app shows a model,"
+                    " not how it behaves"
+                )
         entries.append(_behaviour_entry(where, fields))
     _check_names([entry.name for entry in entries])
     return tuple(entries)
@@ -411,22 +424,28 @@ def _check_private(routes: Sequence[Route], by_name: Mapping[str, ModelEntry]) -
 
 def _entry(where: str, table: object) -> ModelEntry:
     fields = _table(where, table)
-    left_out = PLACE | WEIGHTS_PLACE | {LABEL}
+    left_out = {*PLACE, *WEIGHTS_PLACE, *_SHOWN}
     behaviour = {k: v for k, v in fields.items() if k not in left_out}
     entry = _behaviour_entry(where, behaviour)
-    if LABEL in fields:
-        entry = dataclasses.replace(entry, label=_label(where, fields[LABEL]))
     place = _server_place(where, fields)
-    return entry if place is None else with_server_place(entry, {entry.name: place})
+    if place is not None:
+        entry = with_server_place(entry, {entry.name: place})
+    shown = {key: _shown(where, key, fields[key]) for key in _SHOWN if key in fields}
+    return dataclasses.replace(entry, **shown)
 
 
-def _label(where: str, value: object) -> str:
-    text = _text(f"{where}.{LABEL}", value)
-    if len(text) > _LONGEST_LABEL or not text.isprintable() or not text.strip():
+def _shown(where: str, key: str, value: object) -> str:
+    text = _text(f"{where}.{key}", value)
+    if not may_be_shown(text):
         raise ValueError(
-            f"{where}.{LABEL} must be 1 to 60 printable characters, not only spaces"
+            f"{where}.{key} must be 1 to 60 printable characters, not only spaces"
         )
     return text
+
+
+def may_be_shown(text: str) -> bool:
+    """Say whether the app can show a model by this name."""
+    return len(text) <= _LONGEST_LABEL and text.isprintable() and bool(text.strip())
 
 
 def _server_place(where: str, fields: Mapping[str, Any]) -> ServerPlace | None:

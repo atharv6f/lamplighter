@@ -91,7 +91,7 @@ def test_a_table_with_only_what_is_needed_takes_every_default(home: Home) -> Non
         dir=str((home.path / "lamplighter-code").resolve()),
         git=home.git,
         uv=home.uv,
-        author=None,
+        author="Lamplighter <lamplighter@localhost.invalid>",
         max_lines=1000,
         max_files=50,
         max_steps=80,
@@ -196,8 +196,7 @@ def test_every_setting_given_is_kept(home: Home) -> None:
         ({"author": "   <sam@x.invalid>"}, "code.author must be"),
         ({"author": "S" * 187 + " <s@x.invalid>"}, "code.author must be"),
         ({"repos": {"name": "x"}}, "code.repos must be a list of tables"),
-        ({"git": "git"}, "code.git must be the absolute path of a program"),
-        ({"git": "/no/such/git"}, "code.git must be the absolute path of a program"),
+        ({"git": "git"}, "code.git must be an absolute path"),
     ],
 )
 def test_a_code_setting_that_breaks_its_rule_is_refused(
@@ -215,9 +214,9 @@ def test_a_whole_number_of_dollars_and_the_longest_author_are_taken(
     assert (settings.max_micro_dollars, len(author)) == (3_000_000, 200)
 
 
-def test_a_program_that_does_not_run_is_refused(home: Home) -> None:
-    Path(home.git).chmod(stat.S_IRUSR | stat.S_IWUSR)
-    assert "code.git must be" in refused(home, home.table())
+def test_a_git_that_is_not_there_is_left_for_the_service_to_say(home: Home) -> None:
+    # A Mac without git still chats, so the settings are taken.
+    assert home.read(home.table(git="/no/such/git")) is not None
 
 
 def test_uv_is_checked_only_when_a_repository_asks_for_it(home: Home) -> None:
@@ -227,9 +226,10 @@ def test_uv_is_checked_only_when_a_repository_asks_for_it(home: Home) -> None:
     assert "code.uv must be the absolute path of a program" in refused(home, table)
 
 
-def test_a_remote_needs_an_author(home: Home) -> None:
-    table = home.repo(remote="https://example.invalid/sam/notes-app.git")
-    assert "code.author is needed" in refused(home, table)
+def test_a_table_with_nothing_in_it_is_enough_to_code(home: Home) -> None:
+    settings = home.read({})
+    assert settings is not None and settings.repos == ()
+    assert settings.author == "Lamplighter <lamplighter@localhost.invalid>"
 
 
 @pytest.mark.parametrize(
@@ -590,11 +590,15 @@ def test_the_example_in_lamplighter_toml_reads_once_its_signs_are_taken_away(
 ) -> None:
     home = Home(tmp_path)
     text = (ROOT / "lamplighter.toml").read_text()
-    example = text[text.index("# [code]") :]
-    lines = [re.sub(r"^# ?", "", line) for line in example.splitlines()]
+    # The table is in use as it is; its one repository is an example.
+    table_text = text[text.index("\n[code]\n") :]
+    start = table_text.index("# [[code.repos]]")
+    example = re.sub(r"^# ?", "", table_text[start:], flags=re.MULTILINE)
+    lines = [table_text[:start], example]
     programs = "\n".join(lines).replace("/opt/homebrew/bin/", f"{home.path}/bin/")
     table = tomllib.loads(programs)
-    assert home.read(table["code"]) is not None
+    settings = home.read(table["code"])
+    assert settings is not None and len(settings.repos) == 1
 
 
 def _code_text(git: str, uv: str) -> str:

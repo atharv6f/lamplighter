@@ -286,9 +286,12 @@ struct SecretAddPage: View {
                 SettingsRow(
                     title: { Phrase(SecretAddWords.value, .itemTitle) },
                     detail: { Phrase(SecretAddWords.valueDetail, .itemDetail) },
-                    control: { SecretField(SecretAddWords.field, box: box).frame(width: 240) })
+                    control: {
+                        SecretField(SecretAddWords.field, box: box)
+                            .emptyWords(SecretAddWords.field, isEmpty: box.isEmpty)
+                            .frame(width: 240)
+                    })
             }
-            .zIndex(1)
             if case .drawn(let stage) = state.save {
                 ActButton(
                     SecretAddWords.save, kind: .ink,

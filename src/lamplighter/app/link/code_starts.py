@@ -13,12 +13,15 @@ from dataclasses import replace
 
 from lamplighter.app.copy_info import info_of
 from lamplighter.app.link.act_runner import Plan
+from lamplighter.app.link.chat_model import refused_model
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.images import images_named
 from lamplighter.app.link.link_coding import Copies, LinkCoding
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message
-from lamplighter.app.link.session_start import new_session_plan
+from lamplighter.app.link.session_start import Beside, new_session_plan
+from lamplighter.core import NoCoding
 from lamplighter.ports import (
+    MOST_TOGETHER,
     Failure,
     Inbound,
     PullAsk,
@@ -28,6 +31,7 @@ from lamplighter.ports import (
     inbound_event_id,
     is_branch_name,
     is_id,
+    joined_name,
     session_id_for,
     session_workspace_id,
     utc_text,
@@ -35,11 +39,13 @@ from lamplighter.ports import (
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal, refusal
 
-NO_REPO = "No repository named {repo} is in your settings."
+NO_REPO = "There is no repository named {repo}."
 NO_GITHUB = (
     "The repository {repo} has no name on GitHub in your settings, so a review"
     " cannot read its pull requests."
 )
+HOW_MANY_REPOS = f"Pick 1 to {MOST_TOGETHER} repositories."
+BASE_OF_ONE = "Several repositories start at their default branches, not at a base."
 NO_PULL = "A review needs the number of the pull request it is of."
 NOT_A_BRANCH = "{base!r} is not a branch name git takes."
 REVIEW_TEXT = "[Review pull request #{pull} of {repo}.]"
@@ -61,20 +67,29 @@ HOLDERS_UNKNOWN = (
 async def code_start(
     context: LinkContext, params: records.CodeStartParams, client: str
 ) -> Plan | Refusal | Failure:
-    """Plan a coding session on a repository, in a new copy, with your first message.
+    """Plan a coding session on your repositories, in a new copy of them.
 
     A base the repository does not have is for the lane to say, as git
-    says it when it makes the copy.
+    says it when it makes the copy. A model the session could not start on
+    is refused as `session.set_model` refuses it.
     """
     copies = context.own.get(LinkCoding).copies()
-    if copies is None or params.repo not in copies.rules:
-        return refusal("no_such_repo", NO_REPO.format(repo=params.repo))
+    if not 1 <= len(params.repos) <= MOST_TOGETHER:
+        return refusal("bad_request", HOW_MANY_REPOS)
+    if len(params.repos) > 1 and params.base is not None:
+        return refusal("bad_request", BASE_OF_ONE)
+    repo = joined_name(params.repos)
+    if copies is None or repo not in copies.rules:
+        return refusal("no_such_repo", NO_REPO.format(repo=", ".join(params.repos)))
+    unusable = await refused_model(context, params.model)
+    if unusable is not None:
+        return unusable
     images = await images_named(context, params.images)
     if isinstance(images, Refusal | Failure):
         return images
     session_id = session_id_for(MAC_CHANNEL, params.request_id)
     request = WorkspaceRequest(
-        repo=params.repo,
+        repo=repo,
         base=params.base,
         head=None,
         mode="code",
@@ -84,7 +99,9 @@ async def code_start(
         job=None,
     )
     ask = WorkspaceAsk(session_workspace_id(session_id), request)
-    row = _first_row(context, params.request_id, params.private, params.text, ask)
+    row = _first_row(
+        context, params.request_id, params.private, params.text, ask, params.skill
+    )
     row = replace(row, images=images)
 
     def answer(session: records.Session, kept: bool) -> records.CodeStartReturns:
@@ -93,7 +110,8 @@ async def code_start(
         return records.CodeStartReturns(session=session, message=message, at_pos=0)
 
     mode = params.mode or context.default_mode()
-    return await new_session_plan(context, row, mode, None, client, answer)
+    beside = Beside(model=params.model)
+    return await new_session_plan(context, row, mode, beside, client, answer)
 
 
 async def code_review(
@@ -104,7 +122,7 @@ async def code_review(
     The review starts with no words of yours: its first message names the
     pull request, as the terminal's does.
     """
-    review = _review_of(context.own.get(LinkCoding).copies(), params)
+    review = await _review_of(context.own.get(LinkCoding), params)
     if isinstance(review, Refusal):
         return review
     session_id = session_id_for(MAC_CHANNEL, params.request_id)
@@ -117,7 +135,7 @@ async def code_review(
         return records.CodeReviewReturns(session=session, at_pos=0)
 
     return await new_session_plan(
-        context, row, context.default_mode(), None, client, answer
+        context, row, context.default_mode(), Beside(), client, answer
     )
 
 
@@ -153,27 +171,33 @@ async def code_carry_on(
         return records.CodeCarryOnReturns(session=session, message=message, at_pos=0)
 
     return await new_session_plan(
-        context, row, context.default_mode(), None, client, answer
+        context, row, context.default_mode(), Beside(), client, answer
     )
 
 
 def _first_row(
-    context: LinkContext, request_id: str, private: bool, text: str, ask: WorkspaceAsk
+    context: LinkContext,
+    request_id: str,
+    private: bool,
+    text: str,
+    ask: WorkspaceAsk,
+    skill: str | None = None,
 ) -> Inbound:
     # The first message of a session made from the request, as
     # `session.start`'s, with the ask for its copy.
     session_id = session_id_for(MAC_CHANNEL, request_id)
     now = utc_text(context.clock.now())
-    row = mac_message(request_id, session_id, private, text, None, now)
+    row = mac_message(request_id, session_id, private, text, skill, now)
     return replace(row, workspace=ask)
 
 
-def _review_of(
-    copies: Copies | None, params: records.CodeReviewParams
+async def _review_of(
+    parts: LinkCoding, params: records.CodeReviewParams
 ) -> PullAsk | Refusal:
     # The pull request to review, against the base you named or else the
     # repository's default branch.
-    if copies is None or params.repo not in copies.default_branches:
+    copies = parts.copies()
+    if copies is None or params.repo not in copies.rules:
         return refusal("no_such_repo", NO_REPO.format(repo=params.repo))
     if params.repo not in copies.github:
         return refusal("no_github_name", NO_GITHUB.format(repo=params.repo))
@@ -181,8 +205,28 @@ def _review_of(
         return refusal("bad_request", NO_PULL)
     if params.base is not None and not is_branch_name(params.base):
         return refusal("bad_request", NOT_A_BRANCH.format(base=params.base))
-    base = params.base or copies.default_branches[params.repo]
+    base = params.base or await _default_branch(parts, copies, params.repo)
+    if isinstance(base, Refusal):
+        return base
     return PullAsk(params.repo, params.pull, base)
+
+
+async def _default_branch(
+    parts: LinkCoding, copies: Copies, repo: str
+) -> str | Refusal:
+    # The settings name it for a repository of theirs. For any other it is
+    # GitHub's to say.
+    named = copies.default_branches.get(repo)
+    if named is not None:
+        return named
+    host = parts.host()
+    if isinstance(host, NoCoding):
+        return refusal("not_ready", host.reason)
+    listed = await host.repos()
+    if isinstance(listed, Failure):
+        return refusal("not_ready", listed.message)
+    found = (each.default_branch for each in listed if each.name == repo)
+    return next(found, None) or refusal("no_such_repo", NO_REPO.format(repo=repo))
 
 
 def _request_of(

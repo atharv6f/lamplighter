@@ -33,6 +33,7 @@ from lamplighter.ports import (
     session_workspace_id,
 )
 from lamplighter.ports.owner_link import refusal
+from scripts.measure.own_settings import without_coding
 from tests.config_kit import put_in_use
 from tests.fake_clock import FakeClock
 from tests.footer_kit import passed_in_copy
@@ -89,8 +90,8 @@ def test_the_command_asks_for_its_base_and_a_private_session(
         keyboard.done()
     (start,) = params_of(link, "code.start")
     session = session_id_for(MAC_CHANNEL, str(start["request_id"]))
-    assert {key: start[key] for key in ("repo", "base", "private", "text")} == {
-        "repo": "shop",
+    assert {key: start[key] for key in ("repos", "base", "private", "text")} == {
+        "repos": ["shop"],
         "base": "main",
         "private": True,
         "text": "Add a discount.",
@@ -262,6 +263,7 @@ def test_main_refuses_code_list_with_a_base_or_with_no_code_settings(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     settings = settings_for(tmp_path)
+    settings.write_text(without_coding(settings.read_text()))
     put_in_use(settings)
     argv = ["--config", str(settings), "code", "list"]
     assert main([*argv, "--private"]) == 2

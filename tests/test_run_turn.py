@@ -18,7 +18,7 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.core import Reply, RunSpec, TurnEnd, prompt_limit, run_turn
 from lamplighter.core.context_build import shown_under
-from lamplighter.core.prompt_front import Front
+from lamplighter.core.prompt_front import Front, model_text
 from lamplighter.ports import (
     CLAIMS_CHECK_HASH,
     DeliveryReceipt,
@@ -141,12 +141,14 @@ MESSAGE_ID = inbound_event_id("terminal", "n1")
 UNKNOWN_TEXT = "There is no tool named weather. The tools are: current_time, wait."
 
 
-# What the plain run's history is shown under: the stub tools, the
-# made-up system texts, the settings and the one model's limit.
+# The system texts of a request: those of the settings, then the model's name.
+SENT_TEXTS = (*SPEC.system_texts, model_text(SPEC.models[0]))
+# What the plain run's history is shown under: the stub tools, the system
+# texts, the settings and the one model's limit.
 PLAIN_SHOWN = shown_under(
     Front(
         tuple(entry.spec for entry in StubTools(JumpingClock()).list_tools()),
-        SPEC.system_texts,
+        SENT_TEXTS,
     ),
     SPEC.context,
     prompt_limit(
@@ -181,14 +183,14 @@ def asked(
 
 
 # The three requests' sizes, and their estimates worked by hand. The first
-# has no count to anchor on: 389 bytes at 2 a token. Each reply counts 100
-# input tokens, so the second is 100 for the first 389 bytes and its 96 new
+# has no count to anchor on: 592 bytes at 2 a token. Each reply counts 100
+# input tokens, so the second is 100 for the first 592 bytes and its 96 new
 # bytes at the fixed rate, 48, which is more than at the session's. The
-# third is 100 and 102 new bytes past 485, 51.
+# third is 100 and 102 new bytes past 688, 51.
 # The first lists the blob of the text it is shown under; the others name it
 # by its hash alone.
-ASKED_1 = asked(389, 195, [to_plain(PLAIN_SHOWN.handle)])
-ASKED_2, ASKED_3 = asked(485, 148), asked(587, 151)
+ASKED_1 = asked(592, 296, [to_plain(PLAIN_SHOWN.handle)])
+ASKED_2, ASKED_3 = asked(688, 148), asked(790, 151)
 # The one model of the settings, chosen at the start, with no health to ask.
 CHOSEN = {
     "route_id": "default",
@@ -290,6 +292,20 @@ def test_the_plain_run_saves_exactly_these_events() -> None:
     asyncio.run(scenario())
 
 
+def test_a_request_to_a_model_on_this_mac_saves_the_name_a_person_knows() -> None:
+    async def scenario() -> None:
+        loop = in_memory(ModelByRequest(three_steps))
+        await ask(loop)
+        here = replace(SPEC.models[0], label="Made-up 35B")
+        await run_turn(SESSION, replace(SPEC, models=(here,)), loop.deps)
+        events = await loop.events(SESSION)
+        saved = [event.payload for event in events if event.type == "model_request"]
+        assert saved[0]["model"] == PROFILE.model
+        assert all(sent["model_label"] == "Made-up 35B" for sent in saved)
+
+    asyncio.run(scenario())
+
+
 def test_the_model_sees_each_result_and_the_tool_list() -> None:
     async def scenario() -> None:
         model = ModelByRequest(three_steps)
@@ -298,7 +314,7 @@ def test_the_model_sees_each_result_and_the_tool_list() -> None:
         await run_turn(SESSION, SPEC, loop.deps)
         assert len(model.requests) == 3
         first = model.requests[0]
-        assert first.system == SPEC.system_texts
+        assert first.system == SENT_TEXTS
         assert first.tools == tuple(e.spec for e in loop.tools.list_tools())
         assert first.max_output == SPEC.model_max_output
         assert first.retries == SPEC.model_retries

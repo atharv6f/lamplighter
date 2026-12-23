@@ -29,6 +29,7 @@ type HarnessKind = Literal[
     "server_asks",
     "lapsed",
     "must_report",
+    "over_the_most",
 ]
 
 # Why a change's outcome was not known when its result was written.
@@ -150,6 +151,14 @@ def must_report(name: str) -> str:
     )
 
 
+def over_the_most(most: int) -> str:
+    """Tell the model a call was one too many of its reply, so it did not run.
+
+    Short, since one reply may hold hundreds of them and each gets this text.
+    """
+    return f"Not run: one reply may make at most {most} calls."
+
+
 def server_asks(name: str, server: str) -> str:
     """Tell the model a tool's server asked the person to confirm, so nothing ran.
 
@@ -167,6 +176,23 @@ def denied(name: str, reason: str) -> str:
     return (
         f"{name} was not run: a safety rule refuses it ({reason}). Do not try to do"
         " the same thing another way. Tell the person what you wanted to do and why."
+    )
+
+
+def private_detail(name: str, reason: str) -> str:
+    """Tell the model a call would send a private detail, and how to go on."""
+    return (
+        f"{name} was not run: {reason}. Whoever gets it may keep it. Do it again"
+        " without that detail. If it cannot work without it, send the same call"
+        " again, and the person will be asked."
+    )
+
+
+def secret_detail(name: str, reason: str) -> str:
+    """Tell the model a call would send a card's number or a key, which none may."""
+    return (
+        f"{name} was not run: {reason}. Lamplighter never sends one to a site or a"
+        " search. Do it again without it."
     )
 
 
@@ -521,10 +547,10 @@ ABOUT_LAMPLIGHTER = "\n".join(
         " session has the parts whose tools you have.",
         "- Chats: the user talks to you in a terminal chat or on Telegram. A"
         " service on the Mac answers both all day and runs scheduled jobs.",
-        "- Models: routes in the settings choose each run's model, a frontier"
-        " model on Anthropic's API or a model on this Mac. A private session"
-        " uses only the latter, but still searches the web; `Keep all work on"
-        " this Mac` in the app stops that.",
+        "- Models: the user picks one in the app or settings, at a provider or"
+        " on this Mac; the one in use is named below. A private session uses only"
+        " this Mac's, but still searches the web; `Keep all work on this Mac` in"
+        " the app stops that.",
         "- Approvals: rules decide whether a tool call runs, waits for the"
         " user's yes, or is refused. Changes to the settings, code, store and"
         " the user's own folder are refused. After outside text is read, a call"
@@ -562,6 +588,18 @@ ABOUT_LAMPLIGHTER = "\n".join(
         " guess, and point the user to the README or `lamplighter --help`.",
         "</about_lamplighter>",
     )
+)
+
+# Names the model that answers. A model does not know what it is called, and
+# with no name to read it took one from the facts above, so a model on this
+# Mac called itself a frontier model.
+MODEL_ON_THIS_MAC = "The model answering now is {name}, which runs on this Mac."
+MODEL_AT_A_PROVIDER = (
+    "The model answering now is {name}, which runs at a provider and not on this Mac."
+)
+WHICH_MODEL = (
+    "When the user asks which model this is, give this name. Earlier replies in"
+    " this conversation may be from another model."
 )
 
 # The line after the skills index in the system texts.

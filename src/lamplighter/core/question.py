@@ -9,6 +9,7 @@ it, or pass one letter for another.
 from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
 from lamplighter.core.policy import (
     NO_RULE,
+    PRIVATE_DETAIL,
     READER_CHANGE,
     SERVER_ASKS,
     STANDING_CHANGE,
@@ -167,6 +168,8 @@ def _why(decision: Decision) -> str:
         return "A job or a skill outlasts this session, so it always asks."
     if decision.rule_id == READER_CHANGE:
         return "A reader asks before each step that can act as you."
+    if decision.rule_id == PRIVATE_DETAIL:
+        return escaped(f"I{decision.reason[1:]}.")
     if decision.rule_id == NO_RULE:
         return "No rule allows it."
     if decision.rule_id == SERVER_ASKS:

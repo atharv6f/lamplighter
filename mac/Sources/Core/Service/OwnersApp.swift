@@ -35,13 +35,15 @@ public struct AppPorts {
     public let notifier: any Notifier
     /// Opens a trace address in the browser and the settings file in Finder.
     public let opener: any Opener
+    /// The icons of the apps on this Mac.
+    public let icons: any AppIcons
 
     /// Gathers the adapters.
     public init(
         transport: any LineTransport, clock: any Clock, ids: any IdSource, log: any EventLog,
         commands: any CommandRunner, files: any FileFacts, presence: any PresenceCheck,
         signer: any KeySigner, events: any MacEvents, settings: any AppSettings,
-        notifier: any Notifier, opener: any Opener
+        notifier: any Notifier, opener: any Opener, icons: any AppIcons
     ) {
         self.transport = transport
         self.clock = clock
@@ -55,6 +57,7 @@ public struct AppPorts {
         self.settings = settings
         self.notifier = notifier
         self.opener = opener
+        self.icons = icons
     }
 }
 

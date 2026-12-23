@@ -141,6 +141,20 @@ def test_a_field_of_an_anthropic_model_that_breaks_its_rule_is_refused(
     refused(tmp_path, BOTH.replace(good, wrong, 1), message)
 
 
+def test_the_core_gets_the_label_of_a_model_on_this_mac_only(tmp_path: Path) -> None:
+    text = labelled(labelled(BOTH, "frontier", "Made-up Paid"), "local", "Made-up 35B")
+    frontier, local = load_config(write(tmp_path, text)).models
+    assert frontier.named().label is None
+    assert local.named().label == "Made-up 35B"
+
+
+def test_the_name_you_gave_a_model_never_reaches_the_core(tmp_path: Path) -> None:
+    text = BOTH.replace('name = "local"\n', 'name = "local"\nshown_as = "Mine"\n', 1)
+    frontier, local = load_config(write(tmp_path, text)).models
+    assert (frontier.shown_as, local.shown_as) == (None, "Mine")
+    assert "Mine" not in repr(local.named())
+
+
 def test_a_label_says_how_the_app_shows_a_model(tmp_path: Path) -> None:
     text = labelled(BOTH, "frontier", "Made-up Paid Model")
     frontier, local = load_config(write(tmp_path, text)).models
@@ -148,6 +162,7 @@ def test_a_label_says_how_the_app_shows_a_model(tmp_path: Path) -> None:
     assert local.label is None
 
 
+@pytest.mark.parametrize("key", ["label", "shown_as"])
 @pytest.mark.parametrize(
     ("label", "message"),
     [
@@ -158,11 +173,11 @@ def test_a_label_says_how_the_app_shows_a_model(tmp_path: Path) -> None:
         ("7", "must be a text"),
     ],
 )
-def test_a_label_that_breaks_its_rule_is_refused(
-    tmp_path: Path, label: str, message: str
+def test_a_name_to_show_that_breaks_its_rule_is_refused(
+    tmp_path: Path, key: str, label: str, message: str
 ) -> None:
-    text = BOTH.replace('name = "local"\n', f'name = "local"\nlabel = {label}\n', 1)
-    refused(tmp_path, text, rf"models\[1\]\.label .*{message}")
+    text = BOTH.replace('name = "local"\n', f'name = "local"\n{key} = {label}\n', 1)
+    refused(tmp_path, text, rf"models\[1\]\.{key} .*{message}")
 
 
 @pytest.mark.parametrize("provider", ["openai", "google", "openrouter"])

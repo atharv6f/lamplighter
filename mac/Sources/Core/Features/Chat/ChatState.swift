@@ -65,6 +65,27 @@ public enum ChatFoundPlace: Hashable, Sendable {
     case row(String)
 }
 
+extension ChatState {
+    /// The row of a stretch that shows what the search found: the found
+    /// item's own, or, when that is a reply whose words before a step hold
+    /// the word, the row of those. The search finds a reply by all of its
+    /// words, and the reply's row holds only the last of them.
+    public func foundRow(word: String?) -> String? {
+        guard let found = stretch?.found else { return nil }
+        func holds(_ row: ReplyRow, _ word: String) -> Bool {
+            !placesOfWord(word, in: row.text.text).isEmpty
+        }
+        guard let word, case .reply(let reply)? = rows.first(where: { $0.id == found }),
+            !holds(reply, word)
+        else { return found }
+        let words = rows.first { row in
+            guard case .reply(let words) = row else { return false }
+            return words.beforeStep && words.run == reply.run && holds(words, word)
+        }
+        return words?.id ?? found
+    }
+}
+
 /// What the page of a stretch brings into view: the part of the found reply
 /// that holds the word, once the reply is drawn in its forms and one of its
 /// blocks holds the word, or else the found row. Nil for the newest
@@ -72,7 +93,7 @@ public enum ChatFoundPlace: Hashable, Sendable {
 @MainActor public func chatFoundPlace(_ state: ChatState, word: String?, forms: ReplyForms)
     -> ChatFoundPlace?
 {
-    guard let found = state.stretch?.found else { return nil }
+    guard let found = state.foundRow(word: word) else { return nil }
     // Only the model's words are drawn in their forms, as the reply's row
     // draws them.
     guard let word, case .reply(let reply)? = state.rows.first(where: { $0.id == found }),
@@ -137,8 +158,8 @@ public struct ChatInputs: Sendable, Equatable {
     let stuck = takeStuck(from: &rows)
     return .shown(
         ChatState(
-            session: session.id, title: chatName(session),
-            note: headNote(session, store: store, items: timeline.items),
+            session: session.id, title: chatTitle(session),
+            note: headNote(session),
             isPrivate: session.private, rows: rows, stuck: stuck,
             earlier: timeline.earlier != nil, composer: composer(session)))
 }
@@ -177,42 +198,30 @@ private func takeStuck(from rows: inout [ChatRow]) -> NoticeRow? {
             runs: told.merging(store.runs) { _, held in held }, session: session, ahead: nil,
             leftAlone: inputs.leftAlone, holdsStart: page.earlier == nil))
     var state = ChatState(
-        session: session.id, title: chatName(session),
-        note: headNote(session, store: store, items: store.timelines[session.id]?.items ?? []),
+        session: session.id, title: chatTitle(session),
+        note: headNote(session),
         isPrivate: session.private, rows: rows, earlier: false, composer: composer(session))
     state.stretch = ChatStretch(found: rows.first { $0.shows(item) }?.id)
     return .shown(state)
 }
 
-/// The one note beside the title, the first that holds: the run held to
-/// keep all work on this Mac, the run at work, the wait for a worker,
-/// outside text read, begun on the phone.
-@MainActor private func headNote(_ session: Session, store: Store, items: [Item]) -> AppWords? {
-    switch session.state {
-    case .working where session.held != nil:
-        return ChatWords.onHold
-    case .working, .asking:
-        return ChatWords.working(step: workingStep(session, store: store, items: items))
-    case .waiting:
-        return ChatWords.waiting
-    default:
-        if session.readOutside { return ChatWords.readOutside }
-        return session.beganOn == .phone ? ChatWords.beganOnPhone : nil
-    }
+/// The one note beside the title, the first that holds: outside text read,
+/// begun on the phone. What the chat does now, such as work or wait, is not
+/// said here, as the page itself shows it.
+private func headNote(_ session: Session) -> AppWords? {
+    if session.readOutside { return ChatWords.readOutside }
+    return session.beganOn == .phone ? ChatWords.beganOnPhone : nil
 }
 
-/// The step the run is at: the service's own count while it says the chat
-/// works, else the model calls its timeline holds.
-@MainActor private func workingStep(_ session: Session, store: Store, items: [Item]) -> Int {
-    if let working = store.status?.working.first(where: { $0.session == session.id }) {
-        // It counts from 0, before the first model call is saved.
-        return max(1, working.step)
-    }
-    let steps = items.compactMap { item -> StepItem? in
-        guard case .step(let step) = item, step.run == session.run else { return nil }
-        return step
-    }
-    return max(1, modelCalls(of: steps).count)
+/// The most characters of a chat's first words in its page's title. The
+/// message itself stands right under it.
+private let titleCharacters = 40
+
+/// The chat's name over its page: the owner's name for it, else a few of its
+/// first words.
+private func chatTitle(_ session: Session) -> SideChatName {
+    guard session.name == nil, let words = session.firstWords else { return chatName(session) }
+    return .firstWords(firstWords(of: asChatText(words), within: titleCharacters))
 }
 
 /// What the chat's waiting message waits behind: nil when nothing is ahead
