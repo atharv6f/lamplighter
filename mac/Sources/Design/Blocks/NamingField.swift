@@ -47,7 +47,6 @@ public struct NamingField: View {
                 .padding(.bottom, Space.related)
         }
         .takesTheKeyboard($typing)
-        .takesTheKeyboardFromTheComposer()
     }
 
     private var field: some View {
