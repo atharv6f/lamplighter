@@ -137,6 +137,8 @@ struct ChatRenameField: View {
         .accessibilityLabel(Text(verbatim: ChatsInOrderWords.chatName.text))
         .onSubmit { Task { await rename.save() } }
         .onExitCommand { rename.cancel() }
+        // Once the name is saved, the owner goes on with their message.
+        .takesTheKeyboardFromTheComposer()
     }
 
     /// The owner went elsewhere in the window. A field that loses the keyboard
