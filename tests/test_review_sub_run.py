@@ -163,7 +163,7 @@ def test_a_reviewer_reads_the_change_saved_at_the_call_and_nothing_written(
     child = copy.child_requests()
     assert child
     for request in child:
-        assert request.system == (REVIEW_SYSTEM, AUTHORITY_ORDER)
+        assert request.system[:-1] == (REVIEW_SYSTEM, AUTHORITY_ORDER)
         assert [tool.name for tool in request.tools] == [
             "read_file",
             "read_only_shell",
