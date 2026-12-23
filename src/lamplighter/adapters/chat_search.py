@@ -36,6 +36,10 @@ KEPT_ALREADY = (
     "All of this stays saved in those chats. Save it as a memory only if the"
     " person asks you to."
 )
+LEFT_OUT = (
+    "Others hold only some of it and may hold text from outside. Search for"
+    " fewer of the words to see them."
+)
 _WRITERS = {
     "you": "The person",
     "outside": "Text from outside",
@@ -124,7 +128,10 @@ class ChatSearch:
 
         The second part matters even when the first is not empty: a reply that
         says a thing was not found holds every word asked for, and the message
-        with the answer may lack one.
+        with the answer may lack one. But where those that hold every word are
+        all free of text from outside, one of the second part that may hold
+        some is left out: it is seldom the answer, and would alone make the
+        whole result count as text from outside. The result then says so.
         """
         del name, confirmed
         typed = arguments.get("words")
@@ -136,21 +143,26 @@ class ChatSearch:
         if isinstance(found, Failure):
             return found
         whole = self._fitting(found)
-        kept = whole
+        some: Sequence[FoundText] | Failure = ()
         if len(whole) < MOST_PASSAGES and len(words) > 1:
             some = await self._holding_some(words)
-            if isinstance(some, Failure):
-                return some
-            # The whole ones come first, so none of them loses its place.
-            kept = self._fitting([*whole, *(x for x in some if x not in whole)])
+        if isinstance(some, Failure):
+            return some
+        # The whole ones come first, so none of them loses its place.
+        rest = [each for each in some if each not in whole]
+        kept = self._fitting([*whole, *rest])
+        left_out = bool(whole) and _clean(whole) and not _clean(kept)
+        if left_out:
+            kept = self._fitting([*whole, *(x for x in rest if _clean([x]))])
         if not kept:
             text = f"No past chat holds: {' '.join(words)}"
             return ToolResult(text, is_error=False, effect="none", clean=True)
         passages = [_passage(n, each, words) for n, each in enumerate(kept, start=1)]
         head = _head(words, len(whole), len(kept))
+        if left_out:
+            head = f"{head} {LEFT_OUT}"
         text = "\n\n".join([head, *passages, KEPT_ALREADY])
-        clean = not any(each.may_hold_outside for each in kept)
-        return ToolResult(text, is_error=False, effect="none", clean=clean)
+        return ToolResult(text, is_error=False, effect="none", clean=_clean(kept))
 
     async def _holding_some(self, words: Sequence[str]) -> list[FoundText] | Failure:
         # The messages that hold any word, those that hold the most first.
@@ -201,6 +213,10 @@ def _words_of(typed: str) -> tuple[str, ...]:
     # The marks a model puts around words, such as quotes, stand in no text.
     folded = (word.strip("\"'.,;:?!()") for word in typed.casefold().split())
     return tuple(dict.fromkeys(word for word in folded if word))
+
+
+def _clean(passages: Sequence[FoundText]) -> bool:
+    return not any(each.may_hold_outside for each in passages)
 
 
 def _head(words: Sequence[str], whole: int, given: int) -> str:

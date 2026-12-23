@@ -1,6 +1,7 @@
 """Code that talks to the outside world. Each adapter implements one port."""
 
 from lamplighter.adapters.admin_key_folder import ADMIN_KEY_FOLDER, AdminKeyFolder
+from lamplighter.adapters.apple_names import AppleNameFinder
 from lamplighter.adapters.chat_search import ChatSearch, any_chat, not_private
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.drive import flush_folder, replace_flushed, write_flushed
@@ -13,6 +14,7 @@ from lamplighter.adapters.fake_images import FakeImagePreparer
 from lamplighter.adapters.fake_key_check import FakeKeyCheck
 from lamplighter.adapters.fake_model_list import FakeModelList
 from lamplighter.adapters.fake_model_servers import FakeModelServers
+from lamplighter.adapters.fake_name_finder import FakeNameFinder
 from lamplighter.adapters.fake_proofs import FakeProofs, made_up_signature
 from lamplighter.adapters.fake_screen import AIMED_MARKER, FakeScreen
 from lamplighter.adapters.fake_secrets import FakeSecrets
@@ -59,6 +61,7 @@ from lamplighter.adapters.toml_tables import (
 )
 
 __all__ = [
+    "AppleNameFinder",
     "any_chat",
     "not_private",
     "AIMED_MARKER",
@@ -101,6 +104,7 @@ __all__ = [
     "FakeKeyCheck",
     "FakeModelList",
     "FakeModelServers",
+    "FakeNameFinder",
     "FakeSecrets",
     "FakeWallProcesses",
     "KeychainSecrets",

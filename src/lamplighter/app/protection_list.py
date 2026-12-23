@@ -83,9 +83,10 @@ PRIVATE_DETAILS = Guard(
     "private_details",
     False,
     "Before a search or a page read goes out, the code looks for an email"
-    " address, a phone number or a street address that came from your files,"
-    " mail or saved facts, and holds the call back. It never sends a card"
-    " number or a key. It does not know names or what a sentence means.",
+    " address, a phone number, a street address or a full name that came from"
+    " your files, mail or saved facts, and holds the call back. It never sends"
+    " a card number or a key. It misses some names, and does not know what a"
+    " sentence means.",
 )
 
 WALLS = (
@@ -131,9 +132,11 @@ NOT_STOPPED = (
     "The key in a form the scan does not know, such as base64 wrapped into"
     " lines, or split across two events. The scan is a net. The wall is that no"
     " tool and no model sees the key.",
-    "A private detail with no fixed shape. A search can still send a name, an"
-    " illness or a plan that the model read in your files, because the check"
-    " knows only addresses, numbers and keys. A page that steers the model can"
-    " have it write a detail in another form, such as base64, which the check"
-    " does not know either.",
+    "A private detail with no fixed shape. A search can still send an illness, a"
+    " plan or a first name that the model read in your files, because the check"
+    " knows only addresses, numbers, keys and full names. It misses some full"
+    " names too: of 48 made-up ones in notes, the name finder let 6 through. A"
+    " name written with no space, as in Chinese, is never found. A page that"
+    " steers the model can have it write a detail in another form, such as base64,"
+    " which the check does not know either.",
 )

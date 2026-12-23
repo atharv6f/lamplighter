@@ -444,8 +444,9 @@ def update(mac: Mac) -> int:
     an edit of it does not stop the update: its lines are joined with the
     new version's file, as `_pull_keeping_settings` does. Any other change
     in the clone stops the update before anything changes. The new code
-    must load the settings before the restart; when it does not, the clone
-    goes back to the commit the service runs, with your own file.
+    must sync its packages and load the settings before the restart; when
+    it does not, the clone goes back to the commit the service runs, with
+    your own file.
     """
     if mac.instance != "main":
         return refused(
@@ -470,9 +471,11 @@ def update(mac: Mac) -> int:
         pulled = settings is not None
     else:
         pulled = _ran(mac, ["git", "pull", "--ff-only"], clone, GIT_S)
-    if not pulled or not _ran(mac, _SYNC, clone, SYNC_S):
+    if not pulled:
         return 1
-    if not _loads_settings(mac, clone):
+    # New code without its packages, or that cannot load your settings,
+    # must not be in the clone when the service next starts.
+    if not _ran(mac, _SYNC, clone, SYNC_S) or not _loads_settings(mac, clone):
         _go_back(mac, clone, before.strip(), settings)
         return 1
     mac.out.write(f"Updated the clone at {clone}.\n")

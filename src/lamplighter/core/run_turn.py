@@ -547,7 +547,7 @@ async def _tool_move(
         spec,
         deps,
         mode,
-        leaving(move.call, events, view, spec),
+        await leaving(move.call, events, view, spec, deps.name_finder),
     )
 
 
