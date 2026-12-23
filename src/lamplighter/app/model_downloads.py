@@ -107,6 +107,10 @@ def _nobody() -> None:
     return None
 
 
+def _nothing_waits(name: str) -> None:
+    del name
+
+
 class ModelDownloads:
     """The models being downloaded, and those downloaded before."""
 
@@ -118,6 +122,7 @@ class ModelDownloads:
         self._parts = parts
         self._wanted = {path: _Wanted(model) for path, model in self._noted()}
         self._tell: Callable[[], None] = _nobody
+        self._arrived: Callable[[str], None] = _nothing_waits
         self._told_at: float | None = None
         self._runs = False
 
@@ -147,9 +152,16 @@ class ModelDownloads:
             if wanted.state != "failed"
         )
 
-    async def run(self, tell: Callable[[], None]) -> Never:
-        """Go on with every download until cancelled, and `tell` of each change."""
-        self._tell = tell
+    async def run(
+        self,
+        tell: Callable[[], None],
+        arrived: Callable[[str], None] = _nothing_waits,
+    ) -> Never:
+        """Go on with every download until cancelled, and `tell` of each change.
+
+        `arrived` is given the path of each model once it is here.
+        """
+        self._tell, self._arrived = tell, arrived
         self._runs = True
         try:
             for path in self._wanted:
@@ -252,6 +264,8 @@ class ModelDownloads:
                 wanted.state = "waiting"
                 self._tell()
             await self._parts.clock.sleep(_PAUSE_SECONDS)
+        # Before the note goes, so a kill between the two only says it again.
+        self._arrived(str(path))
         _note_of(path).unlink(missing_ok=True)
         del self._wanted[path]
         self._tell()

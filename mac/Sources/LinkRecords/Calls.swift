@@ -1552,6 +1552,42 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// The tests of the models on this Mac. A model with no test yet is not in it.
+    public static let modelTests =
+        Call<ModelTestsParams, ModelTestsReturns>(
+        row: CallRow(
+            name: "model.tests",
+            kind: CallKind.read,
+            capability: "models",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Test a model on this Mac: it is asked questions that need a search, which finds pages made
+    /// up for the test, so nothing leaves this Mac. One is tested by itself after its download, and
+    /// when it is first chosen. A test under way is left as it is. The test gives way to chats and
+    /// jobs, and goes on after a restart from its first question.
+    public static let modelTest =
+        Call<ModelTestParams, ModelTestReturns>(
+        row: CallRow(
+            name: "model.test",
+            kind: CallKind.act,
+            capability: "models",
+            confirm: "none",
+            safeMode: "refused",
+            reasons: []))
+
+    /// Stop the test of a model. What an earlier test showed is kept.
+    public static let modelStopTest =
+        Call<ModelStopTestParams, ModelStopTestReturns>(
+        row: CallRow(
+            name: "model.stop_test",
+            kind: CallKind.act,
+            capability: "models",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
     /// Cost and runs by day, the day's caps and the limits of a run.
     public static let usageGet =
         Call<UsageGetParams, UsageGetReturns>(
@@ -2062,6 +2098,9 @@ public enum Calls {
         modelRename.row,
         modelCompare.row,
         modelCompared.row,
+        modelTests.row,
+        modelTest.row,
+        modelStopTest.row,
         usageGet.row,
         usageSetCaps.row,
         privacyLeft.row,

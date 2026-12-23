@@ -263,6 +263,7 @@ async def test_the_snapshot_holds_what_is_true_now(bench: Bench) -> None:
         "job_runs",
         "jobs",
         "memory",
+        "model_tests",
         "models",
         "operations",
         "phone",

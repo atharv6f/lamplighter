@@ -24,7 +24,9 @@ extension ModelSources {
             backup: models.backup == own.name ? nil : models.backup,
             private: own.onThisMac ? own.name : models.private,
             movedUp: models.movedUp, rev: models.rev, atPos: models.atPos)
-        return ModelSources(models: used, providers: providers, apps: apps, downloads: downloads)
+        return ModelSources(
+            models: used, providers: providers, apps: apps, downloads: downloads,
+            tests: tests)
     }
 }
 

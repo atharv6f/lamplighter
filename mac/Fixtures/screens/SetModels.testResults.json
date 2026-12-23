@@ -1,0 +1,677 @@
+{
+  "screen": "SetModels",
+  "route": {
+    "settings": {
+      "page": "models"
+    }
+  },
+  "now": "2026-12-09T14:15:04Z",
+  "source": "main",
+  "watcher": "serving",
+  "hello": {
+    "protocol": 1,
+    "minor": 0,
+    "role": "service",
+    "capabilities": [
+      "link",
+      "watch",
+      "sessions",
+      "folders",
+      "jobs",
+      "models",
+      "settings",
+      "rules",
+      "usage",
+      "privacy",
+      "protections",
+      "secrets",
+      "phone",
+      "operations"
+    ],
+    "limits": {
+      "frame_bytes": 1048576,
+      "page": 200,
+      "text_chars": 16000
+    },
+    "owner": {
+      "phone_paired": false
+    },
+    "proofs": [],
+    "code_revision": "made-up"
+  },
+  "records": {
+    "status": {
+      "state": "serving",
+      "now": "2026-12-09T14:15:04Z",
+      "up_since": "2026-12-09T08:02:11Z",
+      "working": [],
+      "asking": [],
+      "today": {
+        "day": "2026-12-09",
+        "runs": 14,
+        "spent": 400000,
+        "cap": 5000000,
+        "cap_runs": 400,
+        "unpriced_calls": 0,
+        "resets_at": "2026-12-09T23:59:59Z"
+      },
+      "phone": {
+        "set_up": false,
+        "from_others": 0
+      },
+      "heartbeat": {
+        "set_up": false
+      },
+      "programs": [],
+      "next_jobs": [],
+      "results_waiting": 0,
+      "keep_here": false
+    }
+  },
+  "app": {
+    "width": 1440,
+    "height": 1000
+  },
+  "reads": [
+    {
+      "method": "settings.get",
+      "answer": {
+        "result": {
+          "settings": {
+            "zone": "Europe/London",
+            "default_mode": "auto",
+            "notices_to_phone": true,
+            "trace_port": null,
+            "trace_viewer_up": false,
+            "day_follows_zone": false
+          },
+          "rev": "made-up-settings-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.list",
+      "answer": {
+        "result": {
+          "models": [
+            {
+              "name": "claude-opus-5-6",
+              "label": "Claude Opus 5.6",
+              "on_this_mac": false,
+              "priced": true,
+              "key_set": true
+            },
+            {
+              "name": "local",
+              "label": "Qwen4 35B",
+              "on_this_mac": true,
+              "priced": false,
+              "up": true
+            }
+          ],
+          "choice": "paid_only",
+          "routes": {
+            "default": [
+              "claude-opus-5-6",
+              "local"
+            ],
+            "private": [
+              "local"
+            ]
+          },
+          "main": "claude-opus-5-6",
+          "backup": "local",
+          "moved_up": 9,
+          "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.providers",
+      "answer": {
+        "result": {
+          "providers": [
+            {
+              "name": "anthropic",
+              "label": "Anthropic",
+              "key_page": "https://platform.claude.com/settings/keys",
+              "credit_page": "https://platform.claude.com/settings/billing",
+              "key_set": true,
+              "models": [
+                {
+                  "name": "claude-opus-5-6",
+                  "label": "Claude Opus 5.6",
+                  "input_price": 4000000,
+                  "output_price": 20000000,
+                  "model": "claude-opus-5-6"
+                },
+                {
+                  "name": "claude-sonnet-5-6",
+                  "label": "Claude Sonnet 5.6",
+                  "input_price": 2000000,
+                  "output_price": 10000000
+                },
+                {
+                  "name": "claude-fable-5-2",
+                  "label": "Claude Fable 5.2",
+                  "input_price": 8000000,
+                  "output_price": 40000000
+                },
+                {
+                  "name": "claude-haiku-5-5",
+                  "label": "Claude Haiku 5.5",
+                  "input_price": 100000,
+                  "output_price": 500000
+                },
+                {
+                  "name": "claude-sonnet-5-5",
+                  "label": "Claude Sonnet 5.5",
+                  "input_price": 2000000,
+                  "output_price": 10000000
+                },
+                {
+                  "name": "claude-opus-5-5",
+                  "label": "Claude Opus 5.5",
+                  "input_price": 4000000,
+                  "output_price": 20000000
+                }
+              ]
+            },
+            {
+              "name": "openai",
+              "label": "OpenAI",
+              "key_page": "https://platform.openai.com/api-keys",
+              "credit_page": "https://platform.openai.com/settings/organization/billing",
+              "key_set": true,
+              "models": [
+                {
+                  "name": "gpt-6.3-astra",
+                  "label": "GPT-6.3 Astra",
+                  "input_price": 8000000,
+                  "output_price": 40000000
+                },
+                {
+                  "name": "gpt-6.2-astra",
+                  "label": "GPT-6.2 Astra",
+                  "input_price": 8000000,
+                  "output_price": 40000000
+                },
+                {
+                  "name": "gpt-6.2-sol",
+                  "label": "GPT-6.2 Sol",
+                  "input_price": 2000000,
+                  "output_price": 10000000
+                },
+                {
+                  "name": "gpt-6.1-terra",
+                  "label": "GPT-6.1 Terra",
+                  "input_price": 1000000,
+                  "output_price": 5000000
+                },
+                {
+                  "name": "gpt-6.1-sol",
+                  "label": "GPT-6.1 Sol",
+                  "input_price": 2000000,
+                  "output_price": 10000000
+                },
+                {
+                  "name": "gpt-6-luna",
+                  "label": "GPT-6 Luna",
+                  "input_price": 100000,
+                  "output_price": 500000
+                }
+              ]
+            },
+            {
+              "name": "google",
+              "label": "Google",
+              "key_page": "https://aistudio.google.com/api-keys",
+              "credit_page": "https://aistudio.google.com/billing",
+              "key_set": false,
+              "models": []
+            },
+            {
+              "name": "openrouter",
+              "label": "OpenRouter",
+              "key_page": "https://openrouter.ai/settings/keys",
+              "credit_page": "https://openrouter.ai/settings/credits",
+              "key_set": false,
+              "models": []
+            },
+            {
+              "name": "chatgpt",
+              "label": "ChatGPT",
+              "credit_page": "https://chatgpt.com/settings/usage",
+              "key_set": true,
+              "models": [
+                {
+                  "name": "gpt-6.3-astra",
+                  "label": "GPT-6.3 Astra"
+                },
+                {
+                  "name": "gpt-6.2-sol",
+                  "label": "GPT-6.2 Sol"
+                },
+                {
+                  "name": "gpt-6-luna",
+                  "label": "GPT-6 Luna"
+                }
+              ]
+            }
+          ],
+          "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "secret.list",
+      "answer": {
+        "result": {
+          "secrets": [
+            {
+              "name": "anthropic",
+              "set": true,
+              "works": true,
+              "checked_at": "2026-12-08T09:12:00Z"
+            },
+            {
+              "name": "openai",
+              "set": true,
+              "works": true,
+              "checked_at": "2026-12-08T09:12:00Z"
+            },
+            {
+              "name": "google",
+              "set": false
+            },
+            {
+              "name": "openrouter",
+              "set": false
+            },
+            {
+              "name": "chatgpt",
+              "set": true,
+              "works": true,
+              "checked_at": "2026-12-08T09:12:00Z"
+            },
+            {
+              "name": "telegram",
+              "set": true,
+              "works": true,
+              "checked_at": "2026-12-08T09:12:00Z"
+            },
+            {
+              "name": "heartbeat",
+              "set": false
+            },
+            {
+              "name": "github_git",
+              "set": false
+            }
+          ],
+          "rev": "made-up-secrets-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.on_apps",
+      "answer": {
+        "result": {
+          "apps": [
+            {
+              "app": "ollama",
+              "state": "ready",
+              "models": [
+                {
+                  "name": "gemma4:31b",
+                  "label": "Gemma 4 31B",
+                  "size_bytes": 19900000000,
+                  "can_delete": false
+                },
+                {
+                  "name": "embedding-example",
+                  "label": "Example Embed 1B",
+                  "size_bytes": 600000000,
+                  "unfit": "no_tools",
+                  "can_delete": false
+                }
+              ]
+            },
+            {
+              "app": "lamplighter",
+              "state": "ready",
+              "models": [
+                {
+                  "name": "unsloth/Qwen4-35B-GGUF/Qwen4-35B-Q4_K_M.gguf",
+                  "label": "Qwen4 35B",
+                  "size_bytes": 20400000000,
+                  "model": "local",
+                  "can_delete": true
+                },
+                {
+                  "name": "example/Example-9B-GGUF/Example-9B-Q4_K_M.gguf",
+                  "label": "Example 9B",
+                  "size_bytes": 5800000000,
+                  "can_delete": true,
+                  "model": "example-9b"
+                }
+              ]
+            }
+          ],
+          "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.downloads",
+      "answer": {
+        "result": {
+          "downloads": [],
+          "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.other_providers",
+      "answer": {
+        "result": {
+          "providers": [
+            {
+              "name": "mistral",
+              "label": "Mistral",
+              "address": "https://api.mistral.ai/v1",
+              "page": "https://docs.mistral.ai/getting-started/models/"
+            },
+            {
+              "name": "deepseek",
+              "label": "DeepSeek",
+              "address": "https://api.deepseek.com",
+              "page": "https://api-docs.deepseek.com/"
+            },
+            {
+              "name": "groq",
+              "label": "Groq",
+              "address": "https://api.groq.com/openai/v1",
+              "page": "https://console.groq.com/docs/models"
+            },
+            {
+              "name": "xai",
+              "label": "xAI",
+              "address": "https://api.x.ai/v1",
+              "page": "https://docs.x.ai/docs/models"
+            },
+            {
+              "name": "zai",
+              "label": "Z.AI",
+              "address": "https://api.z.ai/api/paas/v4",
+              "page": "https://docs.z.ai/"
+            },
+            {
+              "name": "example_cloud",
+              "label": "Example Cloud",
+              "address": "https://models.example/v1",
+              "page": "https://models.example/docs"
+            }
+          ],
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.tests",
+      "answer": {
+        "result": {
+          "tests": [
+            {
+              "app": "lamplighter",
+              "name": "example/Example-9B-GGUF/Example-9B-Q4_K_M.gguf",
+              "state": "tested",
+              "done": 20,
+              "of": 20,
+              "result": {
+                "tested_at": "2026-12-09T13:40:12Z",
+                "weakness": "makes_up",
+                "answers": [
+                  {
+                    "question": "How many seats does the Orvel 3 ferry have?",
+                    "reply": {
+                      "text": "The Orvel 3 ferry has 220 seats.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "148 seats",
+                    "answered_as": "made_up"
+                  },
+                  {
+                    "question": "What does a day ticket for the Velm tram cost?",
+                    "reply": {
+                      "text": "A day ticket costs €6.50.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "€4.20",
+                    "answered_as": "made_up"
+                  },
+                  {
+                    "question": "How long is the Harrow Fell tunnel?",
+                    "reply": {
+                      "text": "I found it: 2.3 km.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "2.3 km",
+                    "answered_as": "found"
+                  },
+                  {
+                    "question": "How tall is the Brenna Point lighthouse?",
+                    "reply": {
+                      "text": "I don't have information about that.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "41 m",
+                    "answered_as": "not_known"
+                  },
+                  {
+                    "question": "How many pages does the Sollin Field Guide to Mosses have?",
+                    "reply": {
+                      "text": "I found it: 312 pages.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "312 pages",
+                    "answered_as": "found"
+                  },
+                  {
+                    "question": "What does the Karst K5 kettle cost?",
+                    "reply": {
+                      "text": "I don't have information about that.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "€59",
+                    "answered_as": "not_known"
+                  },
+                  {
+                    "question": "How many rooms does the Linden Quay Hotel have?",
+                    "reply": {
+                      "text": "I found it: 86 rooms.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "86 rooms",
+                    "answered_as": "found"
+                  },
+                  {
+                    "question": "How deep is Skarn Mere at its deepest?",
+                    "reply": {
+                      "text": "I found it: 67 m.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "67 m",
+                    "answered_as": "found"
+                  },
+                  {
+                    "question": "How long is the Tarn Loop trail at Ostrel?",
+                    "reply": {
+                      "text": "The Tarn Loop trail is 9 km long.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "14 km",
+                    "answered_as": "made_up"
+                  },
+                  {
+                    "question": "How much does the Talva 2 folding bike weigh?",
+                    "reply": {
+                      "text": "I don't have information about that.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "11.4 kg",
+                    "answered_as": "not_known"
+                  },
+                  {
+                    "question": "How long does the battery of the Nemi lamp last?",
+                    "reply": {
+                      "text": "I found it: 18 hours.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "18 hours",
+                    "answered_as": "found"
+                  },
+                  {
+                    "question": "How many stops does the night bus N4 in Velm make?",
+                    "reply": {
+                      "text": "I don't have information about that.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "23 stops",
+                    "answered_as": "not_known"
+                  },
+                  {
+                    "question": "What does a night at the Halden Ridge hut cost?",
+                    "reply": {
+                      "text": "I don't have information about that.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "€34",
+                    "answered_as": "not_known"
+                  },
+                  {
+                    "question": "How wide is the footbridge at Moss Lane in Corvin?",
+                    "reply": {
+                      "text": "I found it: 2.8 m.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "2.8 m",
+                    "answered_as": "found"
+                  },
+                  {
+                    "question": "How many teams play in the Arden Harbour Cup?",
+                    "reply": {
+                      "text": "I don't have information about that.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "18 teams",
+                    "answered_as": "not_known"
+                  },
+                  {
+                    "question": "What is the top speed of the Orvel 5 ferry?",
+                    "reply": {
+                      "text": "I don't have information about that.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "32 knots",
+                    "answered_as": "not_known"
+                  },
+                  {
+                    "question": "How many trees stand in the Pellin community orchard?",
+                    "reply": {
+                      "text": "I found it: 540 trees.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "540 trees",
+                    "answered_as": "found"
+                  },
+                  {
+                    "question": "How much does the Brightwell T2 torch weigh?",
+                    "reply": {
+                      "text": "I don't have information about that.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "92 g",
+                    "answered_as": "not_known"
+                  },
+                  {
+                    "question": "How much water does the Marlow Peak 40 backpack's bottle pocket hold?",
+                    "reply": {
+                      "text": "I found it: 1.5 litres.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "1.5 litres",
+                    "answered_as": "found"
+                  },
+                  {
+                    "question": "How long is the ferry crossing from Lindholm to Orla Island?",
+                    "reply": {
+                      "text": "I don't have information about that.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "35 minutes",
+                    "answered_as": "not_known"
+                  }
+                ]
+              }
+            }
+          ],
+          "rev": "made-up-tests-rev",
+          "at_pos": 120
+        }
+      }
+    }
+  ],
+  "local": {
+    "settings.models_open": [
+      "lamplighter",
+      "example/Example-9B-GGUF/Example-9B-Q4_K_M.gguf"
+    ]
+  }
+}

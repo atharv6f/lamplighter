@@ -46,9 +46,15 @@ class Place:
         self.free_bytes: Callable[[Path], int] = lambda folder: self.free
         self.clock = HeldClock()
         self.told = 0
+        self.arrived: list[str] = []
         self.downloads = self.new()
 
     def new(self) -> ModelDownloads:
+        """Start the service anew."""
+        self.downloads = self.new_downloads()
+        return self.downloads
+
+    def new_downloads(self) -> ModelDownloads:
         """Give the downloads of a service that starts now."""
         parts = DownloadParts(
             self.hub.client,
@@ -56,8 +62,13 @@ class Place:
             self.folder,
             lambda folder: self.free_bytes(folder),
         )
-        self.downloads = ModelDownloads(parts)
-        return self.downloads
+        return ModelDownloads(parts)
+
+    def arrives(self, name: str) -> None:
+        # The file is whole, and its note still there: a kill now says it again.
+        assert Path(name).exists()
+        assert name in [each.name for each in self.new_downloads().all()]
+        self.arrived.append(name)
 
     def begin(self, file: str = FILE) -> Stop | None:
         return self.downloads.begin(model_of(REPO, self.files, file))
@@ -76,7 +87,7 @@ class Place:
             self.told += 1
 
         async def run() -> None:
-            running = asyncio.ensure_future(self.downloads.run(tell))
+            running = asyncio.ensure_future(self.downloads.run(tell, self.arrives))
             await asyncio.sleep(0)
             try:
                 await test()
@@ -111,6 +122,7 @@ def test_a_model_is_fetched_whole_and_the_note_is_gone(tmp_path: Path) -> None:
     assert place.path().read_bytes() == weights(SIZE)
     assert place.left() == ["maker", REPO, f"{REPO}/{FILE}"]
     assert place.told >= 2
+    assert place.arrived == [str(place.path())]
 
 
 def test_a_lost_connection_waits_and_goes_on_from_where_it_stopped(
@@ -294,6 +306,7 @@ def test_a_cancel_stops_the_download_and_leaves_nothing_of_it(tmp_path: Path) ->
         assert not place.downloads.cancel(str(place.path(names[0])))
 
     place.served(test)
+    assert place.arrived == []
 
 
 def test_a_download_ends_with_the_service(tmp_path: Path) -> None:

@@ -8,19 +8,20 @@ import SwiftUI
 import Words
 
 /// A sheet: its title with "Cancel" at the right, then its parts.
-public struct PageSheet<Content: View>: View {
-    let title: AppWords
+public struct PageSheet<Title: View, Content: View>: View {
+    let title: Title
     let cancelWords: AppWords?
     let cancel: () -> Void
     let content: Content
 
-    /// The sheet, what its way out says and does, and its parts. With no
-    /// words there is no way out at the title: the parts have their own.
+    /// The sheet, what its way out says and does, its title set in the
+    /// title's role, such as a record's text, and its parts. With no words
+    /// there is no way out at the title: the parts have their own.
     public init(
-        _ title: AppWords, cancel cancelWords: AppWords?, action: @escaping () -> Void,
-        @ViewBuilder content: () -> Content
+        cancel cancelWords: AppWords?, action: @escaping () -> Void,
+        @ViewBuilder title: () -> Title, @ViewBuilder content: () -> Content
     ) {
-        self.title = title
+        self.title = title()
         self.cancelWords = cancelWords
         cancel = action
         self.content = content()
@@ -46,10 +47,7 @@ public struct PageSheet<Content: View>: View {
     private var card: some View {
         VStack(alignment: .leading, spacing: Space.cards) {
             HStack(spacing: Space.inCard) {
-                Text(verbatim: title.text)
-                    .textStyle(.title)
-                    .foregroundStyle(Palette.ink)
-                    .accessibilityAddTraits(.isHeader)
+                title
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let cancelWords {
                     TextLink(cancelWords, action: cancel)
@@ -62,5 +60,17 @@ public struct PageSheet<Content: View>: View {
         .frame(maxWidth: 560, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: Radius.large).fill(Palette.bg).dropShadow(.menu))
+    }
+}
+
+extension PageSheet where Title == Phrase {
+    /// The sheet of words the app wrote.
+    public init(
+        _ title: AppWords, cancel cancelWords: AppWords?, action: @escaping () -> Void,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.init(
+            cancel: cancelWords, action: action, title: { Phrase(title, .askTitle) },
+            content: content)
     }
 }

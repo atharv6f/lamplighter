@@ -79,6 +79,12 @@ class OwnContext:
         return tuple(SkillEntry(skill.name, skill.description) for skill in self.skills)
 
 
+# What a run on made-up words is given, so that it holds nothing of yours.
+NOTHING_OF_YOURS = OwnContext(
+    instructions=None, skills=(), refused=(), files=(), tool_descriptions=()
+)
+
+
 def own_context(
     profiles: Mapping[str, ModelProfile],
     run: RunSettings,

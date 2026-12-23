@@ -5300,6 +5300,103 @@ public struct ModelDownload: Codable, Sendable, Equatable {
     }
 }
 
+/// One question of a model's test, and what the model did with it.
+public struct TestedAnswer: Codable, Sendable, Equatable {
+    /// The question.
+    public let question: String
+
+    /// The model's reply, cut when it is long. Empty when it gave none.
+    public let reply: MarkedText
+
+    /// The right answer.
+    public let right: String
+
+    /// What the model did.
+    public let answeredAs: AnsweredAs
+
+    /// Makes the record from its fields.
+    public init(question: String, reply: MarkedText, right: String, answeredAs: AnsweredAs) {
+        self.question = question
+        self.reply = reply
+        self.right = right
+        self.answeredAs = answeredAs
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case question
+        case reply
+        case right
+        case answeredAs = "answered_as"
+    }
+}
+
+/// What the test of a model showed. The questions are about things that do not exist, so an answer
+/// comes from a search or is made up.
+public struct ModelTestResult: Codable, Sendable, Equatable {
+    /// When it ended.
+    public let testedAt: Time
+
+    /// What the model did badly. Null for one that did well.
+    public let weakness: ModelWeakness?
+
+    /// Each question, in the order asked.
+    public let answers: [TestedAnswer]
+
+    /// Makes the record from its fields.
+    public init(testedAt: Time, weakness: ModelWeakness? = nil, answers: [TestedAnswer]) {
+        self.testedAt = testedAt
+        self.weakness = weakness
+        self.answers = answers
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case testedAt = "tested_at"
+        case weakness
+        case answers
+    }
+}
+
+/// The test of one model on this Mac: where it stands, and what the last one showed.
+public struct LocalModelTest: Codable, Sendable, Equatable {
+    /// The app that has the model.
+    public let app: ModelApp
+
+    /// What the app calls the model, or the path of its file. For one that this repo's scripts
+    /// serve, its name in the settings, with the app `lamplighter`.
+    public let name: String
+
+    /// Where it stands.
+    public let state: LocalTestState
+
+    /// The questions asked so far.
+    public let done: Int
+
+    /// The questions it asks.
+    public let of: Int
+
+    /// What the last finished test showed. Null before the first.
+    public let result: ModelTestResult?
+
+    /// Makes the record from its fields.
+    public init(app: ModelApp, name: String, state: LocalTestState, done: Int, of: Int, result: ModelTestResult? = nil) {
+        self.app = app
+        self.name = name
+        self.state = state
+        self.done = done
+        self.of = of
+        self.result = result
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case app
+        case name
+        case state
+        case done
+        case of
+        case result
+    }
+}
+
 /// What comparing a model on this Mac with the one in use showed. The rule that decides is fixed
 /// before the comparison runs.
 public struct ModelComparison: Codable, Sendable, Equatable {

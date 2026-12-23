@@ -401,6 +401,250 @@
           "at_pos": 120
         }
       }
+    },
+    {
+      "method": "model.tests",
+      "answer": {
+        "result": {
+          "tests": [
+            {
+              "app": "lamplighter",
+              "name": "example/Example-9B-GGUF/Example-9B-Q4_K_M.gguf",
+              "state": "tested",
+              "done": 20,
+              "of": 20,
+              "result": {
+                "tested_at": "2026-12-09T13:40:12Z",
+                "weakness": "makes_up",
+                "answers": [
+                  {
+                    "question": "How many seats does the Orvel 3 ferry have?",
+                    "reply": {
+                      "text": "The Orvel 3 ferry has 220 seats.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "148 seats",
+                    "answered_as": "made_up"
+                  },
+                  {
+                    "question": "What does a day ticket for the Velm tram cost?",
+                    "reply": {
+                      "text": "A day ticket costs €6.50.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "€4.20",
+                    "answered_as": "made_up"
+                  },
+                  {
+                    "question": "How long is the Harrow Fell tunnel?",
+                    "reply": {
+                      "text": "I found it: 2.3 km.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "2.3 km",
+                    "answered_as": "found"
+                  },
+                  {
+                    "question": "How tall is the Brenna Point lighthouse?",
+                    "reply": {
+                      "text": "I don't have information about that.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "41 m",
+                    "answered_as": "not_known"
+                  },
+                  {
+                    "question": "How many pages does the Sollin Field Guide to Mosses have?",
+                    "reply": {
+                      "text": "I found it: 312 pages.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "312 pages",
+                    "answered_as": "found"
+                  },
+                  {
+                    "question": "What does the Karst K5 kettle cost?",
+                    "reply": {
+                      "text": "I don't have information about that.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "€59",
+                    "answered_as": "not_known"
+                  },
+                  {
+                    "question": "How many rooms does the Linden Quay Hotel have?",
+                    "reply": {
+                      "text": "I found it: 86 rooms.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "86 rooms",
+                    "answered_as": "found"
+                  },
+                  {
+                    "question": "How deep is Skarn Mere at its deepest?",
+                    "reply": {
+                      "text": "I found it: 67 m.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "67 m",
+                    "answered_as": "found"
+                  },
+                  {
+                    "question": "How long is the Tarn Loop trail at Ostrel?",
+                    "reply": {
+                      "text": "The Tarn Loop trail is 9 km long.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "14 km",
+                    "answered_as": "made_up"
+                  },
+                  {
+                    "question": "How much does the Talva 2 folding bike weigh?",
+                    "reply": {
+                      "text": "I don't have information about that.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "11.4 kg",
+                    "answered_as": "not_known"
+                  },
+                  {
+                    "question": "How long does the battery of the Nemi lamp last?",
+                    "reply": {
+                      "text": "I found it: 18 hours.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "18 hours",
+                    "answered_as": "found"
+                  },
+                  {
+                    "question": "How many stops does the night bus N4 in Velm make?",
+                    "reply": {
+                      "text": "I don't have information about that.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "23 stops",
+                    "answered_as": "not_known"
+                  },
+                  {
+                    "question": "What does a night at the Halden Ridge hut cost?",
+                    "reply": {
+                      "text": "I don't have information about that.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "€34",
+                    "answered_as": "not_known"
+                  },
+                  {
+                    "question": "How wide is the footbridge at Moss Lane in Corvin?",
+                    "reply": {
+                      "text": "I found it: 2.8 m.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "2.8 m",
+                    "answered_as": "found"
+                  },
+                  {
+                    "question": "How many teams play in the Arden Harbour Cup?",
+                    "reply": {
+                      "text": "I don't have information about that.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "18 teams",
+                    "answered_as": "not_known"
+                  },
+                  {
+                    "question": "What is the top speed of the Orvel 5 ferry?",
+                    "reply": {
+                      "text": "I don't have information about that.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "32 knots",
+                    "answered_as": "not_known"
+                  },
+                  {
+                    "question": "How many trees stand in the Pellin community orchard?",
+                    "reply": {
+                      "text": "I found it: 540 trees.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "540 trees",
+                    "answered_as": "found"
+                  },
+                  {
+                    "question": "How much does the Brightwell T2 torch weigh?",
+                    "reply": {
+                      "text": "I don't have information about that.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "92 g",
+                    "answered_as": "not_known"
+                  },
+                  {
+                    "question": "How much water does the Marlow Peak 40 backpack's bottle pocket hold?",
+                    "reply": {
+                      "text": "I found it: 1.5 litres.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "1.5 litres",
+                    "answered_as": "found"
+                  },
+                  {
+                    "question": "How long is the ferry crossing from Lindholm to Orla Island?",
+                    "reply": {
+                      "text": "I don't have information about that.",
+                      "source": "model",
+                      "unseen": [],
+                      "cut": false
+                    },
+                    "right": "35 minutes",
+                    "answered_as": "not_known"
+                  }
+                ]
+              }
+            }
+          ],
+          "rev": "made-up-tests-rev",
+          "at_pos": 120
+        }
+      }
     }
   ],
   "local": {

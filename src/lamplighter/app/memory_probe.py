@@ -225,29 +225,46 @@ async def probe_attempt(
     parts: ProbeParts, request: ProbeRequest, probe: Probe, attempt: int
 ) -> ProbeResult | Failure:
     """Ask one probe once, in a store of its own made and removed here."""
-    folder = request.folder / f"{probe.id}-{attempt}"
+    events = await asked_once(
+        parts,
+        request.config,
+        request.folder / f"{probe.id}-{attempt}",
+        probe_message(probe.question),
+        seed=request.probe_set.seed if request.arm == "on" else None,
+    )
+    if isinstance(events, Failure):
+        return events
+    return _result(request, probe, attempt, events)
+
+
+async def asked_once(
+    parts: ProbeParts, config: Config, folder: Path, text: str, seed: Path | None = None
+) -> Sequence[Event] | Failure:
+    """Run one message in a store of its own, and give what the run saved.
+
+    The store is made in `folder`, which is made and removed here too, with
+    the facts of `seed` in its memory. A cancel removes them as well.
+    """
     folder.mkdir(mode=_PRIVATE)
     try:
-        config = _attempt_config(request.config, folder)
-        store = Path(config.store.dir)
+        own = _attempt_config(config, folder)
+        store = Path(own.store.dir)
         store.mkdir(mode=_PRIVATE)
-        if request.arm == "on":
+        if seed is not None:
             (store / "memory").mkdir(mode=_PRIVATE)
-            _copy_seed(request.probe_set.seed, store / "memory" / "items")
-        problem = make_tool_folders(config.tools)
+            _copy_seed(seed, store / "memory" / "items")
+        problem = make_tool_folders(own.tools)
         if problem is not None:
             # The folders are resolved already, so none is reached by a link.
             raise ValueError(problem)
-        stores = parts.open_store(store, config)
+        stores = parts.open_store(store, own)
         if isinstance(stores, Failure):
             return stores
         try:
             # One process runs every attempt, so each attempt's tools are
             # closed as it ends, a refused rule included.
-            with contextlib.closing(parts.tooling(config)(stores.blobs)) as tooling:
-                return await _session(
-                    parts, request, probe, attempt, config, stores, tooling
-                )
+            with contextlib.closing(parts.tooling(own)(stores.blobs)) as tooling:
+                return await _session(parts, own, stores, tooling, folder.name, text)
         finally:
             stores.close()
     finally:
@@ -277,13 +294,12 @@ def _attempt_config(config: Config, folder: Path) -> Config:
 
 async def _session(
     parts: ProbeParts,
-    request: ProbeRequest,
-    probe: Probe,
-    attempt: int,
     config: Config,
     stores: Stores,
     tooling: Tooling,
-) -> ProbeResult | Failure:
+    message_id: str,
+    text: str,
+) -> Sequence[Event] | Failure:
     check_schemas(tooling.tools)
     check_rules(config.policy.rules, listed(tooling.tools, config))
     models = parts.models(config)
@@ -296,11 +312,11 @@ async def _session(
         accepted = await stores.inbox.accept(
             Inbound(
                 channel=CHANNEL,
-                native_id=f"{probe.id}-{attempt}",
+                native_id=message_id,
                 conversation=SESSION,
                 sender=Sender(id=CHANNEL, verified=True),
                 kind="message",
-                text=probe_message(probe.question),
+                text=text,
                 sent_at=at,
                 received_at=at,
             )
@@ -314,11 +330,14 @@ async def _session(
             raise ValueError("a probe never waits: code answers each question")
         if isinstance(ended, Failure):
             return ended
-        events = await stores.log.read(SESSION, 0)
+        return await stores.log.read(SESSION, 0)
     finally:
         await models.close()
-    if isinstance(events, Failure):
-        return events
+
+
+def _result(
+    request: ProbeRequest, probe: Probe, attempt: int, events: Sequence[Event]
+) -> ProbeResult:
     summary = run_summary(events)
     answer = probe_answer(events)
     kept = request.probe_set.made_up

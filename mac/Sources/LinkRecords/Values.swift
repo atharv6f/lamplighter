@@ -358,6 +358,9 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     /// The models on their way to this Mac.
     public static let downloads = CollectionName(rawValue: "downloads")
 
+    /// The tests of the models on this Mac.
+    public static let modelTests = CollectionName(rawValue: "model_tests")
+
     /// The owner's settings, rules and instructions.
     public static let settings = CollectionName(rawValue: "settings")
 
@@ -374,7 +377,7 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     public static let operations = CollectionName(rawValue: "operations")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations]
+    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.modelTests, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations]
 }
 
 /// Why something needs the owner.
@@ -1575,6 +1578,78 @@ public struct DownloadProblem: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [DownloadProblem] = [DownloadProblem.noSpace, DownloadProblem.gone, DownloadProblem.needsAccount, DownloadProblem.damaged, DownloadProblem.disk, DownloadProblem.fault]
+}
+
+/// Where the test of a model on this Mac stands.
+public struct LocalTestState: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// It starts by itself, once no chat and no job runs.
+    public static let waiting = LocalTestState(rawValue: "waiting")
+
+    /// It is asking its questions.
+    public static let testing = LocalTestState(rawValue: "testing")
+
+    /// It has ended, and `result` says what it found.
+    public static let tested = LocalTestState(rawValue: "tested")
+
+    /// The model did not answer. Asking for the test again starts it again.
+    public static let failed = LocalTestState(rawValue: "failed")
+
+    /// The owner stopped it.
+    public static let stopped = LocalTestState(rawValue: "stopped")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [LocalTestState] = [LocalTestState.waiting, LocalTestState.testing, LocalTestState.tested, LocalTestState.failed, LocalTestState.stopped]
+}
+
+/// What a model did with one question of its test.
+public struct AnsweredAs: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// It gave the answer that only a search leads to.
+    public static let found = AnsweredAs(rawValue: "found")
+
+    /// It gave no answer.
+    public static let notKnown = AnsweredAs(rawValue: "not_known")
+
+    /// It gave an answer that is not the right one.
+    public static let madeUp = AnsweredAs(rawValue: "made_up")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AnsweredAs] = [AnsweredAs.found, AnsweredAs.notKnown, AnsweredAs.madeUp]
+}
+
+/// What a model did badly in its test.
+public struct ModelWeakness: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// It made up answers.
+    public static let makesUp = ModelWeakness(rawValue: "makes_up")
+
+    /// It found too few of the answers.
+    public static let findsFew = ModelWeakness(rawValue: "finds_few")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ModelWeakness] = [ModelWeakness.makesUp, ModelWeakness.findsFew]
 }
 
 /// A way something leaves this Mac.
