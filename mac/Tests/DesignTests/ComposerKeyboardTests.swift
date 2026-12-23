@@ -14,6 +14,7 @@ import Testing
     var isOn = true
     var showsComposer = true
     var showsMenu = false
+    var namesAFolder = false
 }
 
 /// Another text of the page: a field, or a reply, which can only be read. It
@@ -37,6 +38,15 @@ private struct Page: View {
 
     var body: some View {
         VStack {
+            if state.namesAFolder {
+                NamingField(
+                    .constant("Made up"), icon: .folder, label: "Made up", hint: "Made up",
+                    onSave: {}, onCancel: {}
+                )
+                // Off, so that it takes no keys itself: it could take them from
+                // the field of another test's window, as `OtherText` says.
+                .disabled(true)
+            }
             OtherText(isEditable: true).frame(height: 20)
             OtherText(isEditable: false).frame(height: 20)
             if state.showsComposer {
@@ -219,6 +229,23 @@ private struct Page: View {
     try await theMenuCloses(over: state, in: window)
     #expect(try await !composerTakesTheKeyboard(in: window))
     #expect(window.firstResponder === name)
+}
+
+@MainActor @Test func theOwnerGoesOnTypingAfterNamingAFolder() async throws {
+    let state = PageState()
+    let window = open(Page(state: state).composerTakesTheKeyboard())
+    defer { window.orderOut(nil) }
+    #expect(try await composer(in: window) != nil)
+    state.namesAFolder = true
+    #expect(
+        try await comes(window) {
+            isCovered(window.contentView) && !(window.firstResponder is PlainTextView)
+        })
+    state.namesAFolder = false
+    #expect(try await comes(window) { !isCovered(window.contentView) })
+    // The keyboard is nowhere once the field that had it is gone.
+    window.makeFirstResponder(nil)
+    #expect(try await composer(in: window) != nil)
 }
 
 @MainActor @Test func aMenuOverAPageToReadLeavesItsComposerAlone() async throws {
