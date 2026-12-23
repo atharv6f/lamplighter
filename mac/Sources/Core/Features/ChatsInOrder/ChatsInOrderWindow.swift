@@ -39,13 +39,24 @@ import Observation
     public func beginRenaming(_ shown: Session, in place: ChatRenamePlace, acts: ActRunner) {
         let key = RenameKey(shown.id, acts)
         renames = renames.filter { !$0.value.isOver }
-        for (other, rename) in renames where other != key && other.source == key.source {
-            Task { await rename.leave() }
-        }
+        leaveRenames(acts: acts, but: key)
         if let open = renames[key] {
             open.open(in: place)
         } else {
             renames[key] = ChatRename(of: shown, in: place, acts: acts)
+        }
+    }
+
+    /// The owner went to another page: every rename of the source saves what
+    /// was typed in it.
+    public func leaveRenames(acts: ActRunner) {
+        leaveRenames(acts: acts, but: nil)
+    }
+
+    private func leaveRenames(acts: ActRunner, but kept: RenameKey?) {
+        let source = ObjectIdentifier(acts)
+        for (key, rename) in renames where key != kept && key.source == source {
+            Task { await rename.leave() }
         }
     }
 

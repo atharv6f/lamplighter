@@ -21,21 +21,25 @@ private let renamingTitle = URL(fileURLWithPath: #filePath)
 
 private let chat = SessionId(rawValue: "ses_made_up_1")
 
-/// Whether the chat's page is the one shown, and which of two places on it
-/// holds the title.
-@MainActor @Observable private final class PageShown {
-    var isShown = true
-    var titleIsBelow = false
+/// The picture of a chat whose title is being renamed. Its link is never
+/// opened, so an act ends as not sent.
+@MainActor private func renamingFrame() throws -> ShellFrame {
+    try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: renamingTitle)).pictureFrame()
+}
+
+/// Which of two places on its page holds the title.
+@MainActor @Observable private final class TitlePlace {
+    var isBelow = false
 }
 
 /// The title's part of the chat's page.
 private struct TitlePart: View {
     let context: ScreenContext
-    let page: PageShown
+    let place: TitlePlace
 
     var body: some View {
-        if page.isShown, let rename = context.rename(inTitleOf: chat) {
-            if page.titleIsBelow {
+        if let rename = context.rename(inTitleOf: chat) {
+            if place.isBelow {
                 ChatRenameField(rename: rename, style: .body, context: context)
                     .padding(.top, 100)
             } else {
@@ -45,29 +49,37 @@ private struct TitlePart: View {
     }
 }
 
-/// A window with the chat's title being renamed, half typed. The picture's
-/// link is never opened, so an act ends as not sent.
-@MainActor private final class RenamingWindow {
-    let context: ScreenContext
-    let page = PageShown()
-    let rename: ChatRename
-    private let window = NSWindow(
-        contentRect: NSRect(x: -5000, y: -5000, width: 400, height: 200),
-        styleMask: [.titled], backing: .buffered, defer: false)
+/// A view in a window far off every screen.
+@MainActor private final class ShownWindow {
+    private let window: NSWindow
+    private let host: NSView
 
-    init() throws {
-        let fixture = try JSONDecoder().decode(
-            Fixture.self, from: Data(contentsOf: renamingTitle))
-        context = ShellWindow.picture(of: fixture.pictureFrame()).context
-        rename = try #require(context.rename(inTitleOf: chat))
+    init(_ view: some View) {
+        host = NSHostingView(rootView: view.frame(width: 1000, height: 700))
+        window = NSWindow(
+            contentRect: NSRect(x: -5000, y: -5000, width: 1000, height: 700),
+            styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(
-            rootView: TitlePart(context: context, page: page).frame(width: 400, height: 200))
+        window.contentView = host
         window.orderFrontRegardless()
     }
 
-    var showsTheField: Bool {
-        window.contentView.map(holdsAField) ?? false
+    /// The fields drawn now.
+    var fields: [NSTextField] {
+        func fields(in view: NSView) -> [NSTextField] {
+            ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap(fields)
+        }
+        return fields(in: host)
+    }
+
+    /// Lets the view draw until it holds. A busy Mac, running every test at
+    /// once, may take many seconds to draw, so only the test's own time limit
+    /// ends the wait.
+    func draws(until holds: () -> Bool) async throws {
+        while !holds() {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+        }
     }
 
     func close() {
@@ -75,55 +87,40 @@ private struct TitlePart: View {
     }
 }
 
-@MainActor private func holdsAField(_ view: NSView) -> Bool {
-    view is NSTextField || view.subviews.contains(where: holdsAField)
-}
-
-/// Looks until it holds, for two seconds at most.
-@MainActor private func holdsSoon(_ holds: () -> Bool) async throws -> Bool {
-    for _ in 0..<40 where !holds() {
-        try await Task.sleep(for: .milliseconds(50))
-    }
-    return holds()
-}
-
-@MainActor @Test(.timeLimit(.minutes(1))) func goingToAnotherPageSavesTheNameTyped() async throws {
-    let window = try RenamingWindow()
+@MainActor @Test(.timeLimit(.minutes(2))) func goingToAnotherPageSavesTheNameTyped() async throws {
+    let frame = try renamingFrame()
+    let shell = ShellWindow.picture(of: frame)
+    let window = ShownWindow(shell)
     defer { window.close() }
-    #expect(try await holdsSoon { window.showsTheField })
-    window.rename.typed = "Taxes"
-    window.page.isShown = false
-    #expect(try await holdsSoon { window.rename.control.state == .ended(.notSent) })
-    #expect(window.rename.typed == "Taxes")
+    try await window.draws(until: { !window.fields.isEmpty })
+    let rename = try #require(shell.context.rename(inTitleOf: chat))
+    rename.typed = "Taxes"
+    frame.navigation.openTop(.home)
+    try await window.draws(until: { rename.control.state == .ended(.notSent) })
+    #expect(rename.typed == "Taxes")
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func aNameHalfTypedIsNotSavedWhenTheChatsAreReadAgain()
-    async throws
-{
-    let window = try RenamingWindow()
+@MainActor @Test(.timeLimit(.minutes(2))) func aFieldThatGoesByItselfSavesNothing() async throws {
+    let context = ShellWindow.picture(of: try renamingFrame()).context
+    let place = TitlePlace()
+    let window = ShownWindow(TitlePart(context: context, place: place))
     defer { window.close() }
-    #expect(try await holdsSoon { window.showsTheField })
-    window.rename.typed = "Tax inv"
-    window.context.source.store.dropEverything()
-    #expect(try await holdsSoon { !window.showsTheField })
+    try await window.draws(until: { !window.fields.isEmpty })
+    let rename = try #require(context.rename(inTitleOf: chat))
+    rename.typed = "Tax inv"
+
+    // To another place on the page, as a row goes to another folder.
+    let first = try #require(window.fields.first)
+    place.isBelow = true
+    try await window.draws(until: { window.fields.contains { $0 !== first } })
+    #expect(rename.control.state == .ready)
+
+    // With its record, while the service's chats are read again.
+    context.source.store.dropEverything()
+    try await window.draws(until: { window.fields.isEmpty })
     // As long as a save takes to start, and longer.
     try await Task.sleep(for: .milliseconds(200))
-    #expect(window.rename.control.state == .ready)
-    #expect(window.rename.typed == "Tax inv")
-    #expect(!window.rename.isOver)
-}
-
-@MainActor @Test(.timeLimit(.minutes(1))) func aNameHalfTypedIsNotSavedWhenItsFieldOnlyMoves()
-    async throws
-{
-    let window = try RenamingWindow()
-    defer { window.close() }
-    #expect(try await holdsSoon { window.rename.isDrawn })
-    window.rename.typed = "Tax inv"
-    window.page.titleIsBelow = true
-    // As long as a save takes to start, and longer.
-    try await Task.sleep(for: .milliseconds(300))
-    #expect(window.showsTheField)
-    #expect(window.rename.isDrawn)
-    #expect(window.rename.control.state == .ready)
+    #expect(rename.control.state == .ready)
+    #expect(rename.typed == "Tax inv")
+    #expect(!rename.isOver)
 }

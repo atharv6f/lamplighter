@@ -39,6 +39,14 @@ extension ScreenContext {
         acts.map { chatsInOrder.namesThatDidNotGo(acts: $0) } ?? []
     }
 
+    /// The owner went to another page, which saves the names being typed.
+    /// Asked of the window and not of a field that goes: a field also goes
+    /// when its row moves to another folder, or while the chats are read
+    /// again, and must not save a name half typed then.
+    @MainActor func leaveRenames() {
+        if let acts { chatsInOrder.leaveRenames(acts: acts) }
+    }
+
     /// The runner a rename of the chat goes through. None while its name
     /// cannot be a field, as while the service's chats are read again.
     @MainActor private func renaming(_ session: SessionId) -> ActRunner? {
@@ -92,17 +100,6 @@ struct ChatRenameField: View {
             typing = false
             leave()
         }
-        .onAppear { rename.fieldCame() }
-        .onDisappear {
-            rename.fieldWent()
-            // A turn later, a field that only moved is drawn in its new
-            // place, such as the chat's row in another folder.
-            Task {
-                guard !rename.isDrawn else { return }
-                rename.hasNoField()
-                leave()
-            }
-        }
     }
 
     private var field: some View {
@@ -133,9 +130,8 @@ struct ChatRenameField: View {
         .onExitCommand { rename.cancel() }
     }
 
-    /// The owner went elsewhere. The field also goes when the chat's record
-    /// does, as the service's chats are read again: that is no move of the
-    /// owner's, and must not save a name half typed.
+    /// The owner went elsewhere in the window. A field that loses the keyboard
+    /// because the chat's record went saves nothing.
     private func leave() {
         guard context.renamesChats, context.source.store.sessions[rename.session] != nil else {
             return

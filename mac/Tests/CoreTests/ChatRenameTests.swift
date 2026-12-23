@@ -314,7 +314,6 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
     window.beginRenaming(chat, in: .title, acts: rig.runner)
     let rename = try #require(window.rename(inTitleOf: chat.id, acts: rig.runner))
     rename.typed = "Taxes"
-    rename.hasNoField()
     #expect(window.namesThatDidNotGo(acts: rig.runner) == [])
     async let left: Void = rename.leave()
     let line = await sentCall(farEnd)
@@ -329,6 +328,39 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
     // With its page open it is in the title, and never in both.
     #expect(window.rename(inRowOf: chat.id, pageIsOpen: true, acts: rig.runner) == nil)
     #expect(window.rename(inTitleOf: chat.id, acts: rig.runner) === inRow)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func goingToAnotherPageSavesEveryNameOfItsService()
+    async
+{
+    let rig = ActRig()
+    let trial = ActRig()
+    let farEnd = await rig.link.connect()
+    let window = ChatsInOrderWindow.of(Navigation(), local: [:])
+    let chat = shown(name: "Invoices")
+    window.beginRenaming(chat, in: .title, acts: rig.runner)
+    window.rename(inTitleOf: chat.id, acts: rig.runner)?.typed = "Taxes"
+    window.leaveRenames(acts: trial.runner)
+    #expect(await rig.link.nextIsOnlyARead(farEnd))
+    window.leaveRenames(acts: rig.runner)
+    let line = await sentCall(farEnd)
+    #expect(params(line)["name"] == .string("Taxes"))
+}
+
+@MainActor @Test func aFieldThatComesBackTakesNoKeyboard() async {
+    let rig = ActRig()
+    // Typed in, it would select the words for the next key to replace.
+    let typedIn = begun(shown(name: "Invoices"), rig)
+    #expect(typedIn.takesTheKeyboard)
+    typedIn.typed = "Tax inv"
+    #expect(!typedIn.takesTheKeyboard)
+    typedIn.open(in: .row)
+    #expect(typedIn.takesTheKeyboard)
+    // Left, it would take the keys of the page the owner went to.
+    rig.sendSwitch.mayBeSent = false
+    await typedIn.leave()
+    #expect(!typedIn.isOver)
+    #expect(!typedIn.takesTheKeyboard)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func anotherChatsRenameSavesTheFirst() async {
