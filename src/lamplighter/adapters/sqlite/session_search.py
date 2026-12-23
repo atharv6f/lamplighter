@@ -9,6 +9,7 @@ from lamplighter.core.event_types import (
     PRIVACY_CHANGED,
     REPLY_READY,
     SESSION_NAMED,
+    TOOL_RESULT,
 )
 from lamplighter.ports import (
     RUN_STARTED,
@@ -53,6 +54,31 @@ _ONCE = """EXISTS (
     AND json_extract(r.payload, '$.private') = 1
 )"""
 
+# Whether an event holds text you did not type, as `holds_outside_text` in
+# core/taint.py says it for an event that is read. Its contract tests hold
+# the two together.
+_OUTSIDE = """(
+  {event}.type = '{result}' AND json_extract({event}.payload, '$.tainted') = 1
+  OR {event}.type = '{message}' AND (
+    json_extract({event}.payload, '$.outside') = 1
+    OR json_type({event}.payload, '$.repair') <> 'null'
+    OR json_array_length({event}.payload, '$.images') > 0
+  )
+  OR {event}.type = '{run}' AND (
+    json_array_length({event}.payload, '$.preloaded_sets') > 0
+    OR json_extract({event}.payload, '$.workspace.tainted') = 1
+  )
+)"""
+
+# Whether a found text may hold such text: its own event does, or it is a
+# reply its session gave after an event that does.
+_MAY_HOLD_OUTSIDE = """(
+  {own} OR e.type = '{reply}' AND EXISTS (
+    SELECT 1 FROM events AS b
+    WHERE b.session_id = e.session_id AND b.seq < e.seq AND {before}
+  )
+)"""
+
 # Each side log's newest `session_named` that has a `name` key, the side
 # log's own rows naming their session in the payload.
 _NAMES = (
@@ -78,7 +104,7 @@ _TEXTS = (
     + """
 SELECT e.session_id, e.event_id, e.at, json_extract(e.payload, '$.text'), e.type,
   json_extract(e.payload, '$.outside'), json_extract(e.payload, '$.kind'), {private},
-  {once}
+  {once}, {may_hold_outside}
 FROM events AS e
 WHERE e.type IN ('{message}', '{reply}') AND json_type(e.payload, '$.text') = 'text'
   {holds}
@@ -127,6 +153,9 @@ class SqliteSessionSearch:
         sql = _TEXTS.format(
             private=_PRIVATE.format(session="e.session_id", run=RUN_STARTED),
             once=_ONCE.format(run=RUN_STARTED),
+            may_hold_outside=_MAY_HOLD_OUTSIDE.format(
+                own=_outside("e"), reply=REPLY_READY, before=_outside("b")
+            ),
             changed=PRIVACY_CHANGED,
             message=USER_MESSAGE,
             reply=REPLY_READY,
@@ -148,6 +177,7 @@ class SqliteSessionSearch:
                 source=_source_of(kind, outside, reply_kind),
                 private=bool(private),
                 once_private=bool(private or once),
+                may_hold_outside=bool(may_hold_outside),
             )
             for (
                 session,
@@ -159,8 +189,15 @@ class SqliteSessionSearch:
                 reply_kind,
                 private,
                 once,
+                may_hold_outside,
             ) in rows
         )
+
+
+def _outside(event: str) -> str:
+    return _OUTSIDE.format(
+        event=event, result=TOOL_RESULT, message=USER_MESSAGE, run=RUN_STARTED
+    )
 
 
 def _source_of(kind: str, outside: object, reply_kind: object) -> FoundSource:

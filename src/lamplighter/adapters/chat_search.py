@@ -30,6 +30,12 @@ PASSAGE_CHARS = 1_200
 _BEFORE_CHARS = 400
 _INDENT = "   "
 _OUTPUT_CAP = 14_000
+# Without it, a model on this Mac proposed to save again, as a memory, what it
+# had just found, and you had to review each one.
+KEPT_ALREADY = (
+    "All of this stays saved in those chats. Save it as a memory only if the"
+    " person asks you to."
+)
 _WRITERS = {
     "you": "The person",
     "outside": "Text from outside",
@@ -91,7 +97,8 @@ class ChatSearch:
         """Give the tool's entry: a read that stays on this Mac.
 
         A past chat may hold a page's words, or a reply written after one,
-        so its passages count as text from outside.
+        so its passages count as text from outside, but for a result that is
+        marked clean, whose passages hold none.
         """
         return (
             ToolEntry(
@@ -124,7 +131,7 @@ class ChatSearch:
         words = _words_of(typed) if isinstance(typed, str) else ()
         if not 0 < len(words) <= MOST_WORDS:
             text = f"search_chats needs 1 to {MOST_WORDS} words."
-            return ToolResult(text, is_error=True, effect="none")
+            return ToolResult(text, is_error=True, effect="none", clean=True)
         found = await self._sessions.texts(words, _LOOKED_AT)
         if isinstance(found, Failure):
             return found
@@ -138,10 +145,12 @@ class ChatSearch:
             kept = self._fitting([*whole, *(x for x in some if x not in whole)])
         if not kept:
             text = f"No past chat holds: {' '.join(words)}"
-            return ToolResult(text, is_error=False, effect="none")
+            return ToolResult(text, is_error=False, effect="none", clean=True)
         passages = [_passage(n, each, words) for n, each in enumerate(kept, start=1)]
-        text = "\n\n".join([_head(words, len(whole), len(kept)), *passages])
-        return ToolResult(text, is_error=False, effect="none")
+        head = _head(words, len(whole), len(kept))
+        text = "\n\n".join([head, *passages, KEPT_ALREADY])
+        clean = not any(each.may_hold_outside for each in kept)
+        return ToolResult(text, is_error=False, effect="none", clean=clean)
 
     async def _holding_some(self, words: Sequence[str]) -> list[FoundText] | Failure:
         # The messages that hold any word, those that hold the most first.
