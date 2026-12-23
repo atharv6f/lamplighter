@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters import ScriptedReply
-from lamplighter.core import Holding, TurnEnd, Waiting, harness_texts, run_turn
+from lamplighter.core import Turned, TurnEnd, Waiting, harness_texts, run_turn
 from lamplighter.core.action import action_hash
 from lamplighter.core.policy import Rule
 from lamplighter.core.question import MOST_SUMMARY_CHARS
@@ -51,9 +51,7 @@ class Scene:
     tools: AskingTools
     model: ModelByRequest
 
-    async def turn(
-        self, spec: RunSpec = SPEC
-    ) -> TurnEnd | Waiting | Holding | Failure | None:
+    async def turn(self, spec: RunSpec = SPEC) -> Turned:
         return await run_turn(SESSION, spec, self.loop.deps)
 
     async def say(self, native_id: str, text: str) -> None:

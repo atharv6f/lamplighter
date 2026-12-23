@@ -635,7 +635,7 @@ def _pace(parts: BenchParts, config: Config) -> int:
     local = [
         e.profile.concurrent_requests
         for e in config.models
-        if e.local is not None and e.name in ladder
+        if e.profile.stays_on_mac and e.name in ladder
     ]
     return min([parts.settings.concurrent_trials, *local])
 

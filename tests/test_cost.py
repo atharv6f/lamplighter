@@ -130,3 +130,19 @@ def test_a_model_that_stores_for_free_need_not_count_what_it_stored() -> None:
     assert cost_with_no_cache(usage, prices) == 40_000
     counted = dataclasses.replace(usage, input_uncached=500, cache_write=500)
     assert cost_with_no_cache(counted, prices) == 40_000
+
+
+def test_what_the_provider_charged_is_the_cost_whatever_the_prices_say() -> None:
+    charged = dataclasses.replace(USAGE, charged_micro_dollars=50_000)
+    assert cost_micro_dollars(charged, PRICES) == 50_000
+    free = dataclasses.replace(USAGE, charged_micro_dollars=0)
+    assert cost_micro_dollars(free, PRICES) == 0
+
+
+def test_a_charge_apart_from_the_prices_is_no_saving_of_the_cache() -> None:
+    # The cache saves 176,000 less 33,100 by the prices, whatever was charged.
+    charged = dataclasses.replace(USAGE, charged_micro_dollars=50_000)
+    assert cost_with_no_cache(charged, PRICES) == 50_000 + 142_900
+    # A token kept an hour has no price here, so the saving is not known.
+    unknown = dataclasses.replace(charged, cache_write_hour=1)
+    assert cost_with_no_cache(unknown, PRICES) is None

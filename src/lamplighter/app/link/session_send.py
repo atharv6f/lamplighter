@@ -85,7 +85,7 @@ async def session_send(
     why = (
         None
         if service.safe
-        else await why_it_ends(context, session.private, starts_run)
+        else await why_it_ends(context, session.private, session.model, starts_run)
     )
     if isinstance(why, Failure):
         return why

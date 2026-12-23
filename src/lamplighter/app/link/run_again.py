@@ -100,7 +100,9 @@ async def _again(
     problem = unfit(row, context.own.get(ChatParts).max_record_bytes)
     if problem is not None:
         return problem
-    why = await why_it_ends(context, session.private or on_this_mac, _starts)
+    why = await why_it_ends(
+        context, session.private or on_this_mac, session.model, _starts
+    )
     if isinstance(why, Failure):
         return why
     if why is not None:
@@ -128,7 +130,7 @@ async def _job_again(
     # The job as it is now says whether its run is private.
     on_this_mac = params.on_this_mac is True
     private = job_of(row)[0].private
-    why = await why_it_ends(context, private or on_this_mac, _starts)
+    why = await why_it_ends(context, private or on_this_mac, None, _starts)
     if isinstance(why, Failure):
         return why
     if why is not None:

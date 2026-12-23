@@ -10,11 +10,12 @@ from typing import Literal
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.delivery import deliver_due
 from lamplighter.core.hold_step import STILL_HELD, Holding, held_text
+from lamplighter.core.model_wait import AwaitingModel
 from lamplighter.core.question import stays_open_text
 from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_deps import Deps
-from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_turn import run_turn
+from lamplighter.core.turned import PAUSED, Paused, Turned
 from lamplighter.ports import Channel, Clock, Event, Failure
 
 # The longest one wait for an answer lasts before the clock is read again:
@@ -112,14 +113,10 @@ async def drive(
         turned = await _turn(session_id, deps, turn_parts)
         if isinstance(turned, Failure):
             return turned
-        if isinstance(turned, Waiting):
-            waited = await _wait_for_answer(turned, deps, wake, screen)
+        if isinstance(turned, PAUSED):
+            waited = await _wait_out(turned, deps, wake, screen)
             if waited is not None:
                 return None if waited == "input_ended" else waited
-            continue
-        if isinstance(turned, Holding):
-            if await _wait_while_held(turned, deps, wake, screen):
-                return None
             continue
         if turned is not None or wake.raised:
             continue
@@ -133,7 +130,7 @@ async def _turn(
     session_id: str,
     deps: Deps,
     turn_parts: Callable[[Sequence[Event]], Awaitable[TurnParts | Failure]],
-) -> TurnEnd | Waiting | Holding | Failure | None:
+) -> Turned:
     events = await deps.log.read(session_id, 0)
     if isinstance(events, Failure):
         return events
@@ -155,11 +152,23 @@ class _Screen:
     holds: set[tuple[str, str]] = field(default_factory=set[tuple[str, str]])
 
 
+async def _wait_out(
+    turned: Paused, deps: Deps, wake: Wake, screen: _Screen
+) -> Failure | Literal["input_ended"] | None:
+    # Shows what the run waits for, then waits one step at most. None sends
+    # the driver round again.
+    match turned:
+        case Waiting():
+            return await _wait_for_answer(turned, deps, wake, screen)
+        case Holding():
+            return await _wait_while_held(turned, deps, wake, screen)
+        case AwaitingModel():
+            raise ValueError("only the service, which downloads models, waits for one")
+
+
 async def _wait_for_answer(
     turned: Waiting, deps: Deps, wake: Wake, screen: _Screen
 ) -> Failure | Literal["input_ended"] | None:
-    # Shows the question, then waits one step at most. None sends the
-    # driver round again.
     question = turned.question
     delivered = await deliver_due(question.session_id, deps.outbox, screen.channel)
     if isinstance(delivered, Failure):
@@ -187,22 +196,21 @@ async def _wait_for_answer(
 
 async def _wait_while_held(
     turned: Holding, deps: Deps, wake: Wake, screen: _Screen
-) -> bool:
+) -> Literal["input_ended"] | None:
     # Shows the hold once, then waits one step at most, since the hold is
-    # switched off elsewhere and read again at each pass. True ends the
-    # drive, as the input has ended with the call still held.
+    # switched off elsewhere and read again at each pass.
     held = (turned.session_id, turned.since)
     if held not in screen.holds:
         screen.show_line(held_text(turned))
         screen.holds.add(held)
         screen.show_prompt()
     if wake.raised:
-        return False
+        return None
     if wake.input_ended:
         screen.show_line(STILL_HELD)
-        return True
+        return "input_ended"
     await wake.wait_at_most(WAIT_STEP_S, deps.clock)
-    return False
+    return None
 
 
 def _step_s(until: str, clock: Clock) -> float:

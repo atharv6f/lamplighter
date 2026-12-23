@@ -38,6 +38,8 @@ public enum Icon: CaseIterable, Sendable {
     case tryAgain
     case delete
     case edit
+    case key
+    case talk
     case readText
     case command
     case web
@@ -55,7 +57,6 @@ public enum Icon: CaseIterable, Sendable {
     case look
     case star
     case sendOut
-    case key
     case other
 }
 
@@ -96,6 +97,8 @@ extension Icon {
         case .tryAgain: "arrow.clockwise"
         case .delete: "trash"
         case .edit: "pencil"
+        case .key: "key"
+        case .talk: "bubble.left"
         case .readText: "doc.text"
         case .command: "terminal"
         case .web: "globe"
@@ -113,7 +116,6 @@ extension Icon {
         case .look: "eye"
         case .star: "star"
         case .sendOut: "paperplane"
-        case .key: "key"
         case .other: "puzzlepiece.extension"
         }
     }

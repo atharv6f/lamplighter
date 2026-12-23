@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
-from lamplighter.core import Holding, TurnEnd, Waiting, harness_texts, run_turn
+from lamplighter.core import Turned, TurnEnd, harness_texts, run_turn
 from lamplighter.ports import (
     Accepted,
     Event,
@@ -94,7 +94,7 @@ def loop_with(
 
 async def start(
     loop: Loop,
-) -> asyncio.Task[TurnEnd | Waiting | Holding | Failure | None]:
+) -> asyncio.Task[Turned]:
     await loop.inbox.accept(inbound("n1", QUESTION))
     task = asyncio.ensure_future(run_turn(SESSION, SPEC, loop.deps))
     await settle()
@@ -467,10 +467,7 @@ def test_a_model_past_its_own_deadline_with_run_time_left_is_a_failed_call() -> 
         assert isinstance(ended, TurnEnd) and ended.reason == "failed"
         events = await loop.events(SESSION)
         assert events[-2].payload == {
-            "text": (
-                "The run ended because the model call failed: The model did not"
-                " answer in the time it was given. Send a message to try again."
-            ),
+            "text": "The model didn't answer in time.",
             "kind": "notice",
             "run_reason": "failed",
             "run_detail": "model_timeout",

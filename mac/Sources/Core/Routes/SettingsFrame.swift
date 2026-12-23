@@ -42,14 +42,14 @@ extension SettingsPage {
     public var entry: SettingsEntry {
         switch self {
         case .general: .general
-        case .models, .modelTest: .models
+        case .models: .models
         case .permissions, .ruleTry: .permissions
         case .usage: .usage
         case .privacy, .privacyLeft, .protections, .limits, .signedConfirmation, .secrets,
             .secretAdd:
             .privacy
         case .phone: .phone
-        case .developer: .developer
+        case .developer, .modelTest: .developer
         }
     }
 
@@ -57,7 +57,7 @@ extension SettingsPage {
     /// that page's words. Nil for an entry's own page, which the menu opens.
     public var reachedFrom: (page: SettingsPage, words: AppWords)? {
         switch self {
-        case .modelTest: (.models, SettingsEntry.models.words)
+        case .modelTest: (.developer, SettingsEntry.developer.words)
         case .ruleTry: (.permissions, SettingsEntry.permissions.words)
         case .privacyLeft, .protections, .secrets: (.privacy, SettingsEntry.privacy.words)
         case .limits, .signedConfirmation: (.protections, "How you are protected")

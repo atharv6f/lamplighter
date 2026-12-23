@@ -1,13 +1,14 @@
 """Shared pieces for the tests of the SQLite stores."""
 
 import asyncio
+import dataclasses
 import sqlite3
 from collections.abc import Coroutine
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from lamplighter.adapters.sqlite import open_database
-from lamplighter.ports import Failure, NewEvent
+from lamplighter.ports import Event, Failure, NewEvent
 
 AT = "2026-11-26T07:35:12.345Z"
 
@@ -81,3 +82,24 @@ class InterruptedConnection:
         if sql == self._statement:
             raise KeyboardInterrupt
         return cursor
+
+
+def before_charges(part: object) -> object:
+    """Give these events as they were before a reply saved what was charged for it.
+
+    A part that holds no events is given as it is.
+    """
+    if not isinstance(part, tuple):
+        return part
+    return tuple(
+        _before_charge(each) if isinstance(each, Event) else each
+        for each in cast(tuple[object, ...], part)
+    )
+
+
+def _before_charge(event: Event) -> Event:
+    usage = event.payload.get("usage")
+    if not isinstance(usage, dict):
+        return event
+    kept = {key: each for key, each in usage.items() if key != "charged_micro_dollars"}
+    return dataclasses.replace(event, payload={**event.payload, "usage": kept})

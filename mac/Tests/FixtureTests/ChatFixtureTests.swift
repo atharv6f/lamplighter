@@ -50,7 +50,8 @@ private struct FixtureNotAChat: Error {}
 
 @MainActor @Test func chatWorkingListsItsStepsAndStopsItsRun() throws {
     let state = try chat("ChatWorking")
-    #expect(state.note == "Working, step 3")
+    // The page shows the work, so nothing beside the title says it too.
+    #expect(state.note == nil)
     guard case .working = state.rows.last, case .work(let work) = state.rows.dropLast().last else {
         Issue.record("no steps above a line at work")
         return
@@ -96,7 +97,7 @@ private struct FixtureNotAChat: Error {}
 
 @MainActor @Test func aHeldRunSaysWhatItWaitsForAndNeverThatItWorks() throws {
     let state = try chat("ChatWorking.held")
-    #expect(state.note == "On hold")
+    #expect(state.note == nil)
     guard case .working(let working) = state.rows.last else {
         Issue.record("no line for the run")
         return
@@ -107,7 +108,7 @@ private struct FixtureNotAChat: Error {}
 
 @MainActor @Test func chatWaitingSaysTheJobItWaitsBehind() throws {
     let state = try chat("ChatWaiting")
-    #expect(state.note == "Waiting")
+    #expect(state.note == nil)
     #expect(!state.isPrivate)
     guard case .message(let message) = state.rows.last else {
         Issue.record("no waiting message")
@@ -272,7 +273,8 @@ private struct FixtureNotAChat: Error {}
 @MainActor @Test func chatPrivateSaysItIsPrivateAndEndsWithTheRunsLine() throws {
     let state = try chat("ChatPrivate")
     #expect(state.isPrivate)
-    #expect(state.note == "Private")
+    // The switch in the message box says that it is private.
+    #expect(state.note == nil)
     guard case .runLine(let line) = state.rows.last else {
         Issue.record("a row stands under the run's line")
         return
@@ -333,4 +335,104 @@ private struct FixtureNotAChat: Error {}
     #expect(question != nil)
     #expect(asking.openQuestion == question?.id)
     #expect(try chat("Chat").openQuestion == nil)
+}
+
+/// The source a fixture's screen is drawn from, and its chat.
+@MainActor private func chatSource(_ screen: String) throws -> (source: Source, chat: SessionId) {
+    let fixture = try Fixture(contentsOf: screensFolder.appendingPathComponent(screen + ".json"))
+    let frame = fixture.pictureFrame()
+    guard case .chat(let session) = frame.navigation.current else { throw FixtureNotAChat() }
+    return (frame.source, session)
+}
+
+@MainActor @Test func aChatHasItsPrivateSwitchAndUnderItTheModelItUses() throws {
+    let (source, chat) = try chatSource("ChatPrivate")
+    let shown = try #require(source.privateSwitch(of: chat))
+    #expect(shown.isOn && shown.canTurn)
+    #expect(shown.using == RecordText("Qwen4 35B"))
+    let (plain, open) = try chatSource("Chat")
+    #expect(plain.privateSwitch(of: open)?.isOn == false)
+    let (busy, atWork) = try chatSource("ChatWorking")
+    #expect(busy.privateSwitch(of: atWork)?.canTurn == false)
+}
+
+/// What the chat offers over its message box for its newest run, which got no answer.
+@MainActor private func offers(_ screen: String) throws -> NoAnswerOffers? {
+    guard case .noAnswer(let ended)? = try chat(screen).stuck?.ending else { return nil }
+    return try chatSource(screen).source.offers(for: ended, in: chatSource(screen).chat)
+}
+
+@MainActor @Test func aRunWithNoAnswerOffersWhatFitsItsReason() throws {
+    let credit = try #require(try offers("ChatFailed.outOfCredit"))
+    #expect(credit.creditPage == "https://platform.claude.com/settings/billing")
+    #expect(credit.paid == nil)
+    let limit = try #require(try offers("ChatFailed.planLimit"))
+    #expect(limit.creditPage == "https://chatgpt.com/settings/usage")
+    #expect(limit.creditWords == PlanWords.usage)
+    let stuck = try #require(try offers("ChatPrivate.noAnswer"))
+    #expect(stuck.paid?.model == RecordText("Claude Opus 5.6"))
+    #expect(stuck.paid?.account == .words("Anthropic"))
+}
+
+@MainActor @Test func aChatWithAModelOfItsOwnShowsItInItsMenu() throws {
+    let (source, session) = try chatSource("Chat.ownModel")
+    let menu = try #require(source.chatModelMenu(of: session))
+    #expect(menu.standard == RecordText("Claude Opus 5.6"))
+    #expect(menu.own == RecordText("Qwen4 35B") && menu.canChange)
+    let list = try #require(source.chatModels(of: session, typed: ""))
+    #expect(list.groups.flatMap(\.rows).filter(\.isChosen).map(\.pick) == [.named("local")])
+    // A private chat is offered only what is on this Mac.
+    let (inPrivate, chat) = try chatSource("ChatPrivate")
+    #expect(inPrivate.chatModels(of: chat, typed: "")?.groups.count == 1)
+    let failed = try #require(try offers("ChatFailed.ownModel"))
+    #expect(failed.standard == RecordText("Claude Opus 5.6") && !failed.changeModel)
+}
+
+@MainActor @Test func theModelsAnsweringAChatStartWithItsOwn() throws {
+    let (source, session) = try chatSource("Chat.ownModel")
+    #expect(source.modelsAnswering(session, isPrivate: false).map(\.name) == ["local"])
+    // A chat not started yet goes by the settings.
+    let new = source.modelsAnswering(nil, isPrivate: false).map(\.name)
+    #expect(new == ["claude-opus-5-6", "local"])
+}
+
+/// Gives one chat of a source a model of its own.
+@MainActor private func give(_ own: String, to session: SessionId, in source: Source) throws {
+    let chat = try #require(source.store.sessions[session])
+    let changed = MadeUp.session(
+        session.rawValue, with: ["model": .string(own), "state": .string(chat.state.rawValue)])
+    source.store.applyRead(SessionGetReturns(session: changed, atPos: 900))
+}
+
+@MainActor @Test func whatAChatSaysOfItsModelIsOfItsOwn() throws {
+    let (onPlan, chat) = try chatSource("Chat.usingPlan")
+    try give("local", to: chat, in: onPlan)
+    #expect(onPlan.planUsagePage(of: chat) == nil)
+    let (waiting, other) = try chatSource("ChatWorking.downloading")
+    try give("claude-opus-5-6", to: other, in: waiting)
+    #expect(waiting.modelWait(of: other) == nil)
+}
+
+@MainActor @Test func aChatThatUsesAChatGptPlanHasThePageAboutItsUsage() throws {
+    let (source, session) = try chatSource("Chat.usingPlan")
+    #expect(source.planUsagePage(of: session) == "https://chatgpt.com/settings/usage")
+    // Once Private is on, a model on this Mac answers.
+    source.store.applyRead(
+        SessionGetReturns(
+            session: MadeUp.session(session.rawValue, with: ["private": .bool(true)]), atPos: 900))
+    #expect(source.planUsagePage(of: session) == nil)
+    let (byKey, other) = try chatSource("Chat")
+    #expect(byKey.planUsagePage(of: other) == nil)
+}
+
+@MainActor @Test func aChatNamesTheModelItWaitsForAndTheOneThatSteppedIn() throws {
+    let (source, session) = try chatSource("ChatWorking.downloading")
+    #expect(source.modelWait(of: session)?.name == RecordText("Qwen4 35B"))
+    let (atWork, running) = try chatSource("ChatWorking")
+    #expect(atWork.modelWait(of: running) == nil)
+    guard case .runLine(let line) = try chat("Chat.tookOver").rows.last else {
+        Issue.record("no line under the run")
+        return
+    }
+    #expect(line.tookOver.map(atWork.loader.modelName) == RecordText("Qwen4 35B"))
 }

@@ -40,7 +40,7 @@ struct MemoryScreen: View {
             Phrase(MemoryWords.lead, .lead)
         } content: {
             if page.adding.isOpen {
-                MemoryAddForm(adding: page.adding)
+                MemoryAddForm(adding: page.adding, context: context)
             }
             ForEach(state.held) { card in
                 MemoryHeldCardView(card: card, page: page, context: context)
@@ -84,6 +84,7 @@ struct MemoryScreen: View {
             }
         }
         .holdingList(Calls.memoryList, MemoryPage.list, in: context.source.loader)
+        .holdingModels(in: context.source.loader)
         .onDisappear { page.closed() }
     }
 }

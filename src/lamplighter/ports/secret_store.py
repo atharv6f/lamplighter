@@ -4,8 +4,18 @@ import re
 from typing import NoReturn, Protocol
 
 from lamplighter.ports.failure import Failure
+from lamplighter.ports.json_value import JsonObject
 
 NAME_PATTERN = re.compile(r"[a-z][a-z0-9_]{0,63}")
+
+
+# The `detail` of the failure of a secret that is not there.
+MISSING: JsonObject = {"missing": True}
+
+
+def is_missing(found: Failure) -> bool:
+    """Say whether a `get` failed because the store has no secret of that name."""
+    return found.detail == MISSING
 
 
 class Secret:
@@ -63,7 +73,8 @@ class SecretStore(Protocol):
     - `get` only reads. It keeps no copy and writes nothing.
     - A missing secret, a locked store, a refusal to give it, no answer in
       time, and a value that is not text are each `needs_user`. Any other
-      failure is `unavailable`.
+      failure is `unavailable`. `is_missing` tells the first of them from
+      the rest, so what a locked store holds is never taken for nothing.
     - `put` saves the value under the name, in place of any value there,
       and gives `None` only when a `get` read it back as written.
     - `remove` deletes the value under the name. A name with no value is

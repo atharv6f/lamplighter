@@ -60,6 +60,7 @@ struct CopiesScreen: View {
             }
         }
         .holdingRead(Calls.copyList, CopyListParams(), in: loader)
+        .holdingModels(in: loader)
         .onChange(of: acts.carryOn?.state) { _, state in
             // The new chat opens once its first message is saved.
             if state == .done, let session = acts.carryOn?.result?.session.id {
@@ -107,7 +108,7 @@ private struct CopyRowView: View {
                 }
             }
             if acts.carrying == row.id {
-                CarryOnField(acts: acts, onlyPrivate: row.onlyPrivate, zone: context.zone)
+                CarryOnField(acts: acts, onlyPrivate: row.onlyPrivate, context: context)
             }
         }
     }
@@ -118,7 +119,7 @@ private struct CopyRowView: View {
 private struct CarryOnField: View {
     @Bindable var acts: CopiesActs
     let onlyPrivate: Bool
-    let zone: DrawingZone
+    let context: ScreenContext
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
@@ -128,13 +129,14 @@ private struct CarryOnField: View {
             .fieldLook()
             .emptyWords(ConnectionsWords.firstMessage, isEmpty: acts.text.isEmpty)
             // The switch draws no label of its own, so the words sit beside it.
-            HStack(spacing: Space.blocks) {
-                Toggle(isOn: $acts.isPrivate) {
-                    Text(verbatim: ConnectionsWords.privateChat.text)
+            if context.source.loader.drawsPrivate(isOn: acts.isPrivate) {
+                HStack(spacing: Space.blocks) {
+                    RowPrivateSwitch(
+                        name: ConnectionsWords.privateChat, isOn: $acts.isPrivate, context: context
+                    )
+                    .disabled(onlyPrivate)
+                    Phrase(ConnectionsWords.privateChat, .itemDetail)
                 }
-                .toggleStyle(.canvasSwitch)
-                .disabled(onlyPrivate)
-                Phrase(ConnectionsWords.privateChat, .itemDetail)
             }
             HStack(spacing: Space.blocks) {
                 ActButton(
@@ -149,7 +151,7 @@ private struct CarryOnField: View {
                 }
                 .buttonStyle(.canvas(.line))
             }
-            MemoryAfter(control: acts.carryOn, zone: zone)
+            MemoryAfter(control: acts.carryOn, zone: context.zone)
         }
     }
 }

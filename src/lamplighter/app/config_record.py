@@ -40,7 +40,12 @@ from lamplighter.app.config import (
 )
 from lamplighter.app.hidden_text import hidden_in
 from lamplighter.app.model_settings import (
+    API,
+    APP,
+    CHAT_COMPLETIONS,
+    PROVIDERS,
     ModelEntry,
+    YourServer,
     check_table,
     read_model_behaviour,
     read_routes,
@@ -107,7 +112,7 @@ TOOL_PLACE = ("work_dir", "scratch_dir", "shell_path")
 CONTEXT_PLACE = ("own_dir",)
 SCREEN_PLACE = ("server_dir",)
 # A hosted model's name that moves to a newer model when one comes out.
-_MOVING_ALIAS = "-latest"
+MOVING_ALIAS = "-latest"
 _REFERENCE_ENDINGS = (".md", ".txt")
 
 
@@ -148,12 +153,16 @@ class Draft:
     """Your draft's record, and each line of what reading your own folder left out.
 
     `labels` gives the plain name the settings file gives each model that
-    has one, by the model's name. The record leaves them out.
+    has one, by the model's name, and `yours` what runs each model you put
+    on this Mac yourself, with where that is. The record leaves both out.
     """
 
     record: JsonObject
     left_out: tuple[str, ...]
     labels: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
+    yours: Mapping[str, YourServer] = dataclasses.field(
+        default_factory=dict[str, YourServer]
+    )
 
 
 def read_draft(settings: Path) -> Draft | str:
@@ -168,7 +177,8 @@ def read_draft(settings: Path) -> Draft | str:
     except ValueError as error:
         return str(error)
     labels = {e.name: e.label for e in config.models if e.label is not None}
-    return Draft(config_record(config), tuple(config.own.refused), labels)
+    yours = {e.name: e.yours for e in config.models if e.yours is not None}
+    return Draft(config_record(config), tuple(config.own.refused), labels, yours)
 
 
 # Gives your draft as `read_draft` reads it from the settings file given,
@@ -213,6 +223,19 @@ def refused_config(record: JsonObject) -> Failure | None:
     stored record never turns into one that is refused when the code
     loses a tool.
     """
+    refused = why_refused(record)
+    if refused is None:
+        return None
+    return Failure(
+        kind="invalid_input",
+        effect="none",
+        message=f"The config is refused: {refused}.",
+        source=SOURCE,
+    )
+
+
+def why_refused(record: JsonObject) -> str | None:
+    """Give why `refused_config` refuses the record, or None when it does not."""
     try:
         _check_shape(record)
         settings = cast(JsonObject, record["settings"])
@@ -225,12 +248,7 @@ def refused_config(record: JsonObject) -> Failure | None:
         _check_instructions_size(folder, behaviour.context)
         _check_rules(behaviour, _checked_front(folder, behaviour))
     except _Refused as refused:
-        return Failure(
-            kind="invalid_input",
-            effect="none",
-            message=f"The config is refused: {refused}.",
-            source=SOURCE,
-        )
+        return str(refused)
     return None
 
 
@@ -374,6 +392,8 @@ def _model_table(entry: ModelEntry) -> JsonObject:
         "count_error_permille": profile.count_error_permille,
         "concurrent_requests": profile.concurrent_requests,
     }
+    if not profile.stays_on_mac and profile.adapter not in PROVIDERS:
+        table[API] = CHAT_COMPLETIONS
     # Left out when the file could leave it out, so the config id of a model
     # written before images stays as it was.
     if profile.images != sees_unless_said(profile.adapter):
@@ -385,6 +405,9 @@ def _model_table(entry: ModelEntry) -> JsonObject:
         if prices["cache_write_hour"] is None:
             del prices["cache_write_hour"]
         table["prices"] = prices
+    if entry.yours is not None and profile.adapter == "openai_chat":
+        # Ollama's adapter names its server already.
+        table[APP] = entry.yours.kind
     if entry.local is not None:
         local = entry.local
         table["weights_sha256"] = local.weights_sha256
@@ -599,7 +622,8 @@ def _with_place[T](record_type: type[T], table: JsonValue, place: tuple[str, ...
 
 def _check_hosted_names(models: tuple[ModelEntry, ...]) -> None:
     for entry in models:
-        if entry.local is None and entry.profile.model.endswith(_MOVING_ALIAS):
+        hosted = not entry.profile.stays_on_mac
+        if hosted and entry.profile.model.endswith(MOVING_ALIAS):
             raise _Refused(
                 f"model {entry.name} is named {entry.profile.model}, an alias that"
                 " moves to a newer model: name the model's own id"

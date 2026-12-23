@@ -142,17 +142,6 @@ def test_the_limit_notices_are_pinned_with_their_numbers(
 
 def test_the_other_notices_are_pinned() -> None:
     assert texts.STOPPED_NOTICE == "Stopped."
-    assert texts.model_failed_notice("timeout", "The call took too long.") == (
-        "The run ended because the model call failed: The call took too long."
-        " Send a message to try again."
-    )
-    for kind in ("transient", "throttled", "unavailable"):
-        assert texts.model_failed_notice(kind, "x.").endswith(
-            " Send a message to try again."
-        )
-    assert texts.model_failed_notice("denied", "The key was refused.") == (
-        "The run ended because the model call failed: The key was refused."
-    )
     assert texts.EMPTY_REPLY_NOTICE == (
         "The run ended because the model sent an empty reply, and asking again did"
         " not help."
@@ -183,23 +172,26 @@ def test_the_texts_of_a_cut_result_are_pinned() -> None:
 
 
 def test_the_notices_for_no_model_are_pinned() -> None:
-    assert texts.no_model_notice(("local", "frontier")) == (
-        "No model in the settings is answering: local, frontier. Check that the"
-        " model servers are running and send your message again."
+    assert texts.no_model_notice(1) == "The model isn't answering."
+    assert texts.no_model_notice(2) == "The models aren't answering."
+    assert texts.no_model_notice(0) == "There's no model to answer."
+    assert texts.private_no_model_notice(1) == (
+        "The model on this Mac isn't answering. Private is on, so no other model"
+        " was used."
     )
-    assert texts.private_no_model_notice(("local",)) == (
-        "This session is private, so it only uses models on this Mac, and none of"
-        " them is answering: local. No other model was asked. Start the local"
-        " model server and send your message again."
+    assert texts.private_no_model_notice(0) == (
+        "There's no model on this Mac to answer. Private is on, so no other model"
+        " was used."
     )
-    assert texts.no_model_notice(()) == (
-        "No model in the settings is answering: none. Check that the model servers"
-        " are running and send your message again."
+    assert texts.kept_here_no_model_notice(2) == (
+        "The models on this Mac aren't answering. All work is kept on this Mac, so"
+        " no other model was used."
     )
-    assert "answering: none." in texts.private_no_model_notice(())
-    assert texts.no_key_notice(("frontier",)) == (
-        "There is no API key for frontier. Add the key in Settings, under Models,"
-        " and send your message again."
+    assert texts.no_key_notice(1) == (
+        "There's no API key for the model. Add one in Settings, under Models."
+    )
+    assert texts.no_key_notice(2) == (
+        "There's no API key for your models. Add one in Settings, under Models."
     )
 
 
@@ -210,7 +202,7 @@ def _part_lines() -> list[str]:
 
 
 def test_the_facts_about_lamplighter_fit_their_budget() -> None:
-    # Every request carries them, and a front must fit four times in each
+    # Every request carries them, and a front must fit twice in each
     # model's limit. The tightest shipped settings, small_window.toml, have
     # about 250 tokens to spare with them, about 500 bytes.
     assert len(texts.ABOUT_LAMPLIGHTER.encode("utf-8")) <= 2_800

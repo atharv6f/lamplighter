@@ -233,7 +233,7 @@ def test_a_private_chat_with_its_server_down_sends_nothing_off_this_mac(
     made.health.answer = DOWN
     code, screen, _ = made.run(SESSION, private=True)
     assert code == 0
-    assert private_no_model_notice(("local",)) in screen
+    assert private_no_model_notice(1) in screen
     assert (made.local.requests, made.frontier.requests) == ([], [])
     assert "model_request" not in {e.type for e in made.events()}
 
@@ -257,6 +257,6 @@ def test_the_repos_settings_keep_a_private_chat_on_this_mac_with_its_server_stop
     finally:
         asyncio.run(_closed(built))
     assert code == 0
-    assert private_no_model_notice((local.name,)) in screen
+    assert private_no_model_notice(1) in screen
     assert made.frontier.requests == []
     assert "model_request" not in {e.type for e in made.events()}

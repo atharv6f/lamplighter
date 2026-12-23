@@ -12,7 +12,7 @@ from lamplighter.adapters import (
     ScriptedTools,
     WorldTools,
 )
-from lamplighter.core import Holding, TurnEnd, Waiting, run_turn
+from lamplighter.core import Turned, run_turn
 from lamplighter.core.policy import Rule
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
@@ -85,6 +85,9 @@ class Joined:
         self.moved_to: str | None = None
         # The names of outward tools whose calls a test says no one else sees.
         self.unseen: set[str] = set()
+        # The names of tools a test says set up something that outlasts the
+        # session, as a job does.
+        self.standing: set[str] = set()
         # The names of tools a test says are planned before their question,
         # and what their plan answers in place of a plan, if it refuses.
         self.checked_first: set[str] = set()
@@ -97,6 +100,7 @@ class Joined:
                 seen_by_others=entry.seen_by_others
                 and entry.spec.name not in self.unseen,
                 checked_first=entry.spec.name in self.checked_first,
+                standing=entry.spec.name in self.standing,
             )
             for entry in (*self.world.list_tools(), *self.scripted.list_tools())
         )
@@ -143,9 +147,7 @@ class Scene:
     sent: list[str] = field(default_factory=list[str])
     rows: dict[int, Effect] = field(default_factory=dict[int, Effect])
 
-    async def turn(
-        self, spec: RunSpec = SPEC
-    ) -> TurnEnd | Waiting | Holding | Failure | None:
+    async def turn(self, spec: RunSpec = SPEC) -> Turned:
         return await run_turn(SESSION, spec, self.loop.deps)
 
     async def say(self, message: Inbound) -> None:

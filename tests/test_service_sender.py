@@ -14,7 +14,11 @@ from lamplighter.adapters.in_memory import (
     InMemoryJobLedger,
     InMemoryOutbox,
 )
-from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
+from lamplighter.core.event_types import (
+    PRIVACY_CHANGED,
+    READ_VERSION,
+    SESSION_STARTED,
+)
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.sender import HELD_PRIVATE, Sender, SenderParts
@@ -27,6 +31,7 @@ from lamplighter.ports import (
     Failure,
     FailureKind,
     Inbound,
+    JsonObject,
     NewEvent,
     Outbound,
     OutboxRow,
@@ -272,6 +277,32 @@ def test_a_private_sessions_message_never_leaves_the_mac(
     held = [line for line in caplog.messages if HELD_PRIVATE in line]
     assert held == [f"{HELD_PRIVATE} Session sess-pri."]
     assert "secret" not in caplog.text
+
+
+def test_a_reply_goes_to_the_phone_once_private_is_off(world: World) -> None:
+    world.started("sess-private", "telegram", private=True)
+    world.enqueue("sess-private", "now shared")
+    world.round()
+    assert world.phone.texts() == []
+    payload: JsonObject = {"session": "sess-private", "to": False, "client": "Made-up"}
+    at = utc_text(world.clock.now())
+    off = NewEvent(PRIVACY_CHANGED, READ_VERSION[PRIVACY_CHANGED], payload, at)
+    assert run(world.log.append(side_log_id("sess-private"), [off], 0)) == 1
+    world.round()
+    assert world.phone.texts() == ["now shared"]
+
+
+def test_a_chat_you_set_private_keeps_its_messages_off_the_phone(
+    world: World,
+) -> None:
+    world.started("sess-private", "telegram")
+    payload: JsonObject = {"session": "sess-private", "to": True, "client": "Made-up"}
+    at = utc_text(world.clock.now())
+    on = NewEvent(PRIVACY_CHANGED, READ_VERSION[PRIVACY_CHANGED], payload, at)
+    assert run(world.log.append(side_log_id("sess-private"), [on], 0)) == 1
+    world.enqueue("sess-private", "secret")
+    world.round()
+    assert world.phone.texts() == [] and world.due() == ["secret"]
 
 
 def test_a_private_sessions_message_reaches_a_channel_on_the_mac(world: World) -> None:

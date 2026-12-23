@@ -8,8 +8,6 @@ call here and are never logged or kept. The verifier is never shown, and
 `state` only in the sign-in address you open.
 """
 
-import base64
-import hashlib
 import hmac
 import json
 import re
@@ -26,7 +24,6 @@ from lamplighter.adapters.broker.item import (
     bound_values,
     typed_client_is_whole,
 )
-from lamplighter.adapters.broker.loopback import Loopback
 from lamplighter.adapters.broker.token_requests import (
     ClientRefused,
     Refreshed,
@@ -34,6 +31,8 @@ from lamplighter.adapters.broker.token_requests import (
     fetched_json,
     register_client,
 )
+from lamplighter.adapters.loopback import Loopback
+from lamplighter.adapters.pkce import challenge, random_word
 from lamplighter.ports import (
     Clock,
     Failure,
@@ -118,7 +117,9 @@ async def _one_try(
     parts: SignInParts,
 ) -> OAuthItem | Failure | _TryAgain:
     # The listener opens before a registration needs its port.
-    loopback = await Loopback.opened(sign_in.redirect_host, sign_in.redirect_port)
+    loopback = await Loopback.opened(
+        sign_in.redirect_host, sign_in.redirect_port, "/callback", _SOURCE
+    )
     if isinstance(loopback, Failure):
         return loopback
     try:
@@ -126,8 +127,8 @@ async def _one_try(
         client = await _client(server, sign_in, known, ask_anew, redirect, parts)
         if isinstance(client, Failure):
             return client
-        state = _random_word(parts.entropy)
-        verifier = _random_word(parts.entropy)
+        state = random_word(parts.entropy)
+        verifier = random_word(parts.entropy)
         url = _authorization_url(sign_in, client.client_id, redirect, state, verifier)
         parts.say(f"Open this address to sign in to {server}, if no browser opened:")
         parts.say(url)
@@ -316,14 +317,13 @@ def _typed_client(
 def _authorization_url(
     sign_in: OAuthSignIn, client_id: str, redirect: str, state: str, verifier: str
 ) -> str:
-    challenge = _base64url(hashlib.sha256(verifier.encode("ascii")).digest())
     query = {
         "response_type": "code",
         "client_id": client_id,
         "redirect_uri": redirect,
         "scope": " ".join(sign_in.scopes),
         "state": state,
-        "code_challenge": challenge,
+        "code_challenge": challenge(verifier),
         "code_challenge_method": "S256",
         "resource": sign_in.resource,
         **sign_in.extra_authorization,
@@ -379,14 +379,6 @@ def _no_answer(server: str, reused: bool) -> Failure:
             f" {server} and sign in again."
         )
     return _failed("needs_user", message)
-
-
-def _random_word(entropy: Callable[[int], bytes]) -> str:
-    return _base64url(entropy(32))
-
-
-def _base64url(raw: bytes) -> str:
-    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
 
 def _shown(value: object) -> str:

@@ -7,7 +7,6 @@ from datetime import UTC, date, datetime, time, timedelta
 
 import httpx
 
-from lamplighter.adapters.broker.file_lock import release_file_lock, take_file_lock
 from lamplighter.adapters.broker.item import (
     Item,
     KnownClient,
@@ -22,6 +21,8 @@ from lamplighter.adapters.broker.item import (
     same_typed_client,
 )
 from lamplighter.adapters.broker.token_requests import Refreshed, refresh, revoke
+from lamplighter.adapters.run_to_end import run_to_end
+from lamplighter.adapters.sign_in_lock import release_file_lock, take_file_lock
 from lamplighter.ports import (
     Clock,
     Failure,
@@ -304,14 +305,14 @@ class OAuthBroker:
         """Run `write` under both locks, then revoke the old grant after them.
 
         A stop while the locks are awaited stops it all. Once they are held
-        the rest runs inside `_all_of`, so a stop waits for the write and
+        the rest runs inside `run_to_end`, so a stop waits for the write and
         then for the revoke: the token a revoke ends is saved nowhere by
         then, and could never be revoked later.
         """
         held_file = await self._taken(server)
         if isinstance(held_file, Failure):
             return held_file
-        return await _all_of(self._write_then_revoke(server, held_file, write))
+        return await run_to_end(self._write_then_revoke(server, held_file, write))
 
     async def _write_then_revoke(
         self,
@@ -338,7 +339,9 @@ class OAuthBroker:
         lock = self._locks.setdefault(server, asyncio.Lock())
         await lock.acquire()
         try:
-            held_file = await take_file_lock(self._lock_folder, server, self._clock)
+            held_file = await take_file_lock(
+                self._lock_folder, server, self._clock, _SOURCE
+            )
         except BaseException:
             # A stop while the file is awaited must not leave this lock held.
             lock.release()
@@ -374,7 +377,7 @@ class OAuthBroker:
             self._held[server] = held
             return _Given(held, refreshed=False)
         assert isinstance(record.sign_in, OAuthSignIn), "an OAuth item is bound to one"
-        return await _all_of(
+        return await run_to_end(
             self._refreshed(server, record.sign_in, item, fingerprint(value))
         )
 
@@ -392,7 +395,7 @@ class OAuthBroker:
                 # refresh began, and theirs stands.
                 del self._unsaved[server]
             else:
-                saved = await _all_of(self._saved_late(server, unsaved))
+                saved = await run_to_end(self._saved_late(server, unsaved))
                 if saved is not None:
                     return saved
                 found = unsaved.value
@@ -567,7 +570,7 @@ class OAuthBroker:
     async def _saved_late(self, server: str, unsaved: _Unsaved) -> Failure | None:
         """Save an unsaved item, forgetting it only once the Keychain has it.
 
-        It runs inside `_all_of`, so a cancel does not free the locks while
+        It runs inside `run_to_end`, so a cancel does not free the locks while
         the write may still land.
         """
         saved = await asyncio.to_thread(
@@ -632,24 +635,6 @@ class OAuthBroker:
             )
         self._held[server] = held
         return _Given(held, refreshed=True)
-
-
-async def _all_of[T](work: Awaitable[T]) -> T:
-    """Run `work` to its end even when the caller is cancelled, then pass the cancel on.
-
-    So a stop pressed while the service's answer is on its way, or while
-    `put` saves it, does not throw away tokens the service already gave.
-    """
-    task = asyncio.ensure_future(work)
-    cancelled = False
-    while not task.done():
-        try:
-            await asyncio.shield(task)
-        except asyncio.CancelledError:
-            cancelled = True
-    if cancelled:
-        raise asyncio.CancelledError
-    return task.result()
 
 
 def _with(item: OAuthItem, got: Refreshed) -> OAuthItem:

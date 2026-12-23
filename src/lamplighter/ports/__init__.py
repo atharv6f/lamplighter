@@ -313,6 +313,14 @@ from lamplighter.ports.model import (
     Usage,
     UsageEvent,
 )
+from lamplighter.ports.model_list import ModelList, OfferedModel
+from lamplighter.ports.model_servers import (
+    FoundModel,
+    FoundServer,
+    ModelServers,
+    ServerKind,
+    ServerState,
+)
 from lamplighter.ports.operation_check import check_ending, check_progress
 from lamplighter.ports.operation_store import (
     OperationEnd,
@@ -430,7 +438,13 @@ from lamplighter.ports.screen_rows import (
     ScreenTestBody,
     ScreenTestRow,
 )
-from lamplighter.ports.secret_store import NAME_PATTERN, Secret, SecretStore
+from lamplighter.ports.secret_store import (
+    MISSING,
+    NAME_PATTERN,
+    Secret,
+    SecretStore,
+    is_missing,
+)
 from lamplighter.ports.session_search import (
     FoundName,
     FoundSource,
@@ -470,6 +484,7 @@ from lamplighter.ports.tool_provider import (
 )
 from lamplighter.ports.trace_cursor import CursorMark, TraceCursor
 from lamplighter.ports.trace_sink import (
+    MODEL_LABEL_ATTRIBUTE,
     SESSION_ATTRIBUTE,
     ModelContent,
     Span,
@@ -554,6 +569,7 @@ from lamplighter.ports.workspace_rules import (
 )
 
 __all__ = [
+    "MODEL_LABEL_ATTRIBUTE",
     "SESSION_ATTRIBUTE",
     "FolderRow",
     "FolderStore",
@@ -896,7 +912,9 @@ __all__ = [
     "Begun",
     "BlobHandle",
     "BlobStore",
+    "MISSING",
     "NAME_PATTERN",
+    "is_missing",
     "Secret",
     "SecretStore",
     "CacheHint",
@@ -917,6 +935,13 @@ __all__ = [
     "key_id_of",
     "EnrolledKey",
     "KeyCheck",
+    "ModelList",
+    "OfferedModel",
+    "FoundModel",
+    "FoundServer",
+    "ModelServers",
+    "ServerKind",
+    "ServerState",
     "KeyFile",
     "EffectState",
     "ErrorEvent",

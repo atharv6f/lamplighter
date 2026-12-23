@@ -10,6 +10,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import replace
 
 from lamplighter.ports import (
+    MODEL_LABEL_ATTRIBUTE,
     ImagePart,
     JsonObject,
     JsonValue,
@@ -27,6 +28,7 @@ _INPUT = "input.value"
 _INPUT_TYPE = "input.mime_type"
 _OUTPUT = "output.value"
 _METADATA = "metadata"
+_MODEL_NAME = "llm.model_name"
 _JSON = "application/json"
 NOT_SHOWN = "What the model was sent is not here. {why}"
 
@@ -41,6 +43,11 @@ def shown_attributes(span: Span) -> JsonObject:
         shown |= _model_call(span.content)
     elif span.content is not None:
         shown |= _given_and_gave(span.content.given, span.content.gave)
+    label = span.attributes.get(MODEL_LABEL_ATTRIBUTE)
+    if label is not None:
+        # Phoenix shows this as the call's model. Without it, that is what the
+        # request calls the model, which is no more than "local" for one here.
+        shown[_MODEL_NAME] = label
     if span.at_a_glance:
         shown[_METADATA] = _json(span.at_a_glance)
     return shown

@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters.responses import OPENAI, OPENROUTER, Provider
+from lamplighter.adapters.responses import CHATGPT, OPENAI, OPENROUTER, Provider
 from lamplighter.adapters.responses.parts import render_request
 from lamplighter.ports import (
     Message,
@@ -96,6 +96,24 @@ def test_words_that_end_a_turn_go_back_as_the_answer() -> None:
 def test_arguments_that_did_not_parse_go_back_as_json() -> None:
     [call] = items_after(BROKEN_TOOL_CALL)
     assert isinstance(json.loads(call["arguments"]), dict)
+
+
+def test_a_plan_is_asked_in_the_form_openai_takes_from_one() -> None:
+    asked = body(ask(), CHATGPT)
+    assert "max_output_tokens" not in asked
+    assert asked["input"][0]["role"] == "developer"
+    plain = body(ask())
+    [group] = asked["tools"]
+    assert (group["type"], group["name"]) == ("namespace", "lamplighter")
+    assert group["tools"] == plain["tools"]
+    assert "tools" not in body(dataclasses.replace(ask(), tools=()), CHATGPT)
+
+
+def test_a_call_of_a_grouped_tool_goes_back_with_its_groups_name() -> None:
+    [call] = items_after(TOOL_CALL, provider=CHATGPT)
+    assert call["namespace"] == "lamplighter"
+    [plain] = items_after(TOOL_CALL)
+    assert {**plain, "namespace": "lamplighter"} == call
 
 
 @pytest.mark.parametrize("provider", [OPENAI, OPENROUTER], ids=lambda p: p.name)

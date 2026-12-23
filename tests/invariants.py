@@ -1118,6 +1118,8 @@ SIDE_LOG_TYPES = frozenset(
         "session_named",
         "session_moved",
         "mode_changed",
+        "privacy_changed",
+        "chat_model_set",
         "run_seen",
         "message_taken_back",
         "answer_saved",

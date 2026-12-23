@@ -438,6 +438,26 @@ def read_place(path: Path) -> Place:
     )
 
 
+def servers_now(path: Path) -> Mapping[str, ServerPlace]:
+    """Give where the settings file at `path` says each local model is now.
+
+    A file you are part way through editing may not read, and then none is
+    given.
+    """
+    try:
+        return read_server_places(_settings_plain(path).get("models"))
+    except (OSError, ValueError):
+        return {}
+
+
+def with_servers(place: Place, now: Mapping[str, ServerPlace]) -> Place:
+    """Give the place with where each local model is now.
+
+    A model that `now` does not name stays where `place` says.
+    """
+    return dataclasses.replace(place, servers={**place.servers, **now})
+
+
 def read_screen(table: object) -> ScreenSettings:
     """Read the `[screen]` table, whose missing fields take the defaults.
 

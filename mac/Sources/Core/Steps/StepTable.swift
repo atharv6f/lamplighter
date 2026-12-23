@@ -4,12 +4,6 @@
 
 /// A step the app runs as a command, by its name in the contract.
 ///
-/// `model_plan` is not a step of the contract's own list: it is
-/// `model_download`'s `--plan` form, which the contract's doc of that step
-/// gives. It downloads nothing and gives the model's `name`, `size_bytes` and
-/// `source`, so the owner sees them before saying yes, and
-/// `model_download` takes its name from that result.
-///
 /// The contract lists three more that are not commands the app runs:
 /// `key_make` happens inside the app through the `KeySigner` port,
 /// `key_anchor` the owner runs in Terminal, and `app_update` is not in the
@@ -24,12 +18,15 @@ public enum Step: String, CaseIterable, Sendable {
     case serviceUpdate = "service_update"
     case setupSettings = "setup_settings"
     case secretPut = "secret_put"
+    case secretPutAt = "secret_put_at"
     case secretRemove = "secret_remove"
+    case chatGptSignIn = "chatgpt_sign_in"
+    case chatGptSignOut = "chatgpt_sign_out"
     case connectorSignIn = "connector_sign_in"
     case siteSignIn = "site_sign_in"
     case modelStart = "model_start"
     case modelDownload = "model_download"
-    case modelPlan = "model_plan"
+    case modelAdd = "model_add"
     case readerStart = "reader_start"
     case trialStart = "trial_start"
     case trialStop = "trial_stop"
@@ -41,12 +38,16 @@ public enum ArgumentKind: Sendable, Equatable {
     case name
     /// A web site's host that `site.list` gave.
     case host
+    /// The address of an account, as the owner typed it.
+    case address
     /// A name in the Mac's own list of time zones.
     case zone
     /// One of these words.
     case choice([String])
     /// A path the app itself built in this run.
     case appPath
+    /// A file the owner picked in the Mac's own file panel.
+    case pickedFile
     /// launchd's name for a job of this user, made from a model's label.
     case launchdTarget
 }
@@ -79,18 +80,21 @@ enum StepWord: Equatable {
 }
 
 /// Whether a step reads a secret on its standard input.
-enum StepSecret: Equatable {
-    /// It reads none.
-    case never
-    /// It reads one, and does nothing without it.
-    case always
-    /// It reads one only when it needs something from the owner, such as a
-    /// sign-in that asks for a client the first time and not after.
-    case sometimes
+enum StepSecret: Sendable, Equatable {
+    case none
+    /// It does nothing without one.
+    case needed
+    /// It reads the one it is given: a server of the owner's own may take no
+    /// key, and a sign-in asks for a client the first time and not after.
+    case optional
 
-    /// Whether a press that has a secret, or has none, fits the step.
+    /// Whether the step may run with a secret, or with none.
     func fits(hasSecret: Bool) -> Bool {
-        self == .sometimes || hasSecret == (self == .always)
+        switch self {
+        case .none: !hasSecret
+        case .needed: hasSecret
+        case .optional: true
+        }
     }
 }
 
@@ -104,7 +108,7 @@ struct StepRow {
 
     init(
         _ words: [StepWord], _ form: StepForm, program: StepProgram = .lamplighter,
-        secret: StepSecret = .never
+        secret: StepSecret = .none
     ) {
         self.program = program
         self.words = words
@@ -151,13 +155,21 @@ extension Step {
         case .secretPut:
             StepRow(
                 words("secrets", "put") + [.argument(.name)], .short(seconds: 10),
-                secret: .always)
+                secret: .needed)
+        case .secretPutAt:
+            StepRow(
+                words("secrets", "put-at") + [.argument(.address)], .short(seconds: 10),
+                secret: .optional)
         case .secretRemove:
             StepRow(words("secrets", "remove") + [.argument(.name)], .short(seconds: 10))
+        case .chatGptSignIn: StepRow(words("chatgpt", "sign-in"), .long(seconds: tenMinutes))
+        case .chatGptSignOut:
+            // It may wait for a renewal of the sign-in to end, then for OpenAI.
+            StepRow(words("chatgpt", "sign-out"), .short(seconds: 60))
         case .connectorSignIn:
             StepRow(
                 words("connectors", "sign-in") + [.argument(.name)] + words("--json"),
-                .long(seconds: tenMinutes), secret: .sometimes)
+                .long(seconds: tenMinutes), secret: .optional)
         case .siteSignIn:
             StepRow(
                 words("browser", "sign-in") + [.argument(.host)] + words("--json"),
@@ -168,7 +180,9 @@ extension Step {
                 program: .launchctl)
         case .modelDownload:
             StepRow(words("models", "fetch") + [.argument(.name)], .long(seconds: 6 * 3600))
-        case .modelPlan: StepRow(words("models", "fetch", "--plan"), .short(seconds: 30))
+        case .modelAdd:
+            // A file on another disk is copied, and may be 40 GB on a slow one.
+            StepRow(words("models", "add") + [.argument(.pickedFile)], .long(seconds: 3600))
         case .readerStart:
             StepRow(words("reader", "--socket") + [.argument(.appPath)], .long(seconds: nil))
         case .trialStart:

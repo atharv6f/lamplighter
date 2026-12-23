@@ -22,17 +22,16 @@ public final class SecretBox {
     /// Whether nothing is typed, for the screen to turn its step on or off.
     public var isEmpty: Bool { bytes.isEmpty }
 
+    /// Whether what is typed starts so. A key's start says whose key it is,
+    /// and gives nothing of the key away.
+    public func starts(with start: String) -> Bool { bytes.starts(with: start.utf8) }
+
     /// Gives the secret to the step that sends it, and empties the box.
     public func take() -> [UInt8] {
         let taken = bytes
         clear()
         return taken
     }
-
-    /// Gives the secret to a step that may fail, and keeps it in the box, so
-    /// the owner can press again without typing it again. For a secret its
-    /// maker shows only once.
-    public func lend() -> [UInt8] { bytes }
 
     /// Empties the box. The bytes are written over before they are let go,
     /// so the box's own memory does not keep the secret. Swift cannot reach
@@ -60,6 +59,7 @@ public struct SecretField: View {
     @Bindable var box: SecretBox
 
     /// The field, called `name` by VoiceOver, holding what is typed in `box`.
+    /// A page with no words beside the field puts `emptyWords` on it.
     public init(_ name: AppWords, box: SecretBox) {
         self.name = name
         self.box = box
@@ -70,6 +70,7 @@ public struct SecretField: View {
         // With no prompt of its own the field would show its name in the ink
         // of typed text, as if a secret were in it.
         SecureField(text: $box.text, prompt: Text(verbatim: "")) { Text(verbatim: name.text) }
+            .accessibilityLabel(Text(verbatim: name.text))
             .fieldLook()
             .onDisappear { box.clear() }
     }

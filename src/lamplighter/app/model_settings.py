@@ -13,10 +13,11 @@ from lamplighter.app.weights_source import (
     read_weights_source,
 )
 from lamplighter.core import NamedModel, Prices, Route, RouteWhen
-from lamplighter.ports import ModelProfile, from_plain
+from lamplighter.ports import NAME_PATTERN, ModelProfile, from_plain
+from lamplighter.ports import ServerKind as YourServerKind
 
-type Hosted = Literal["anthropic", "openai", "openrouter"]
-type Adapter = Hosted | Literal["openai_chat"]
+type Hosted = Literal["anthropic", "openai", "google", "openrouter", "chatgpt"]
+type Adapter = Hosted | Literal["ollama", "openai_chat"]
 type CountKind = Literal["llama_cpp", "vllm", "none"]
 type ServerKind = Literal["llama.cpp", "vllm-metal", "mlx-lm"]
 
@@ -26,7 +27,7 @@ _LONGEST_MODEL = 200
 _LONGEST_LABEL = 60
 _HASH = re.compile(r"[0-9a-f]{64}")
 _VERSION = re.compile(r"[!-~]{1,100}")
-_MODELS_FOLDER = "~/lamplighter-models/"
+MODELS_FOLDER = "~/lamplighter-models/"
 # The count endpoint each server has, so the adapter can count a request
 # exactly before it sends it. MLX-LM has none.
 _COUNT_OF: dict[ServerKind, CountKind] = {
@@ -51,26 +52,54 @@ _COMMON = frozenset(
     }
 )
 # The adapters that call a provider off this Mac, each named after it.
-PROVIDERS: tuple[Hosted, ...] = ("anthropic", "openai", "openrouter")
+PROVIDERS: tuple[Hosted, ...] = (
+    "anthropic",
+    "openai",
+    "google",
+    "openrouter",
+    "chatgpt",
+)
+# The field of a model at any other provider, which you added an account at.
+# Its `adapter` is that account's name, and `api` says how it is called.
+API = "api"
+CHAT_COMPLETIONS = "chat_completions"
 _ONLY_FOR: dict[Adapter, frozenset[str]] = {
     "anthropic": frozenset({"prices"}),
     "openai": frozenset({"prices"}),
+    "google": frozenset({"prices"}),
     "openrouter": frozenset({"prices"}),
+    # Your plan is paid by the month, so its models have no price.
+    "chatgpt": frozenset(),
+    "ollama": frozenset(),
     "openai_chat": frozenset({"weights_sha256", "server", "count", "call_markers"}),
 }
+# The field that says which app runs a model, in place of the fields of a
+# server this repo's scripts start: one you run yourself, or Lamplighter
+# itself from a file. Ollama has an adapter of its own, which says it already.
+APP = "app"
+_APPS: tuple[YourServerKind, ...] = ("lm_studio", "llama_cpp", "lamplighter")
+# The field with the file of a model that Lamplighter itself runs.
+MODEL_FILE = "model_file"
+# What a call looks like in the markup of the models people run most, for a
+# model whose own markup nobody wrote down.
+KNOWN_CALL_MARKERS = ("<tool_call>", "<function=", "<|tool_call", "[TOOL_CALLS]")
 # Fields an entry may leave out.
 _OPTIONAL: dict[Adapter, frozenset[str]] = {
     "anthropic": frozenset({"images"}),
     "openai": frozenset({"images"}),
+    "google": frozenset({"images"}),
     "openrouter": frozenset({"images"}),
+    "chatgpt": frozenset({"images"}),
+    "ollama": frozenset({"images"}),
     "openai_chat": frozenset({"thinking_cap", "images"}),
 }
 # Where every model sees images. The others offer some that do and some that do
 # not, so there an entry has to say so.
 _ALL_SEE = frozenset({"anthropic", "openai"})
-# The two fields of a local model that say where its server is on this Mac,
-# not how the model behaves. A stored config leaves them out.
-PLACE = frozenset({"base_url", "server_dir"})
+# The fields of a local model that say where its server or its file is on
+# this Mac, not how the model behaves. A stored config leaves them out.
+PLACE = frozenset({"base_url", "server_dir", MODEL_FILE})
+_SERVER_PLACE = PLACE - {MODEL_FILE}
 # The field that says how the app shows a model, such as "Qwen4 35B". It
 # changes nothing a run does, so a stored config leaves it out, and
 # renaming a model on the page makes no new config.
@@ -79,7 +108,10 @@ LABEL = "label"
 _MOST_HINTS: dict[Adapter, int] = {
     "anthropic": 4,
     "openai": 0,
+    "google": 0,
     "openrouter": 0,
+    "chatgpt": 0,
+    "ollama": 0,
     "openai_chat": 0,
 }
 _ROUTE_FIELDS = frozenset({"id", "when", "models"})
@@ -119,14 +151,32 @@ class LocalServer:
 
 
 @dataclass(frozen=True, slots=True)
+class YourServer:
+    """The app that runs a model entry's model, one you put on this Mac yourself.
+
+    For an app of your own, nothing here starts it or stops it, and
+    `base_url` is as in `LocalServer`. For `lamplighter` it is empty, and
+    `file` is the path of the GGUF file, which this product runs while the
+    model is in use. What the weights are is your business, so an entry
+    holds no hash of them. Both are empty in a stored config's entry.
+    """
+
+    kind: YourServerKind
+    base_url: str
+    file: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class ModelEntry:
     """One `[[models]]` table of the settings.
 
-    `prices` is set for a hosted model and None for a local one, which
-    has no prices in the file; `named` gives the core prices of 0 for it.
-    `local` is set only for a local one. `label` is the plain name the app
-    shows for it, when the settings file gives one; an entry read from a
-    stored config has none.
+    `prices` is set for a hosted model whose prices are known. It is None
+    for a local one, which has no prices in the file; `named` gives the core
+    prices of 0 for it.
+    `local` is set for one on a server that this repo's scripts start, and
+    `yours` for one you put on this Mac yourself. `label` is the plain name
+    the app shows for it, when the settings file gives one; a stored config
+    has none, and gets those of the models on this Mac back with their places.
     """
 
     name: str
@@ -134,6 +184,17 @@ class ModelEntry:
     prices: Prices | None
     local: LocalServer | None
     label: str | None = None
+    yours: YourServer | None = None
+
+    @property
+    def base_url(self) -> str | None:
+        """Give the address of the model's server, or None when it has none.
+
+        A hosted model has none, and nor has one that Lamplighter runs from
+        a file, which is reached through a socket of its own.
+        """
+        server = self.local or self.yours
+        return None if server is None else server.base_url or None
 
     def named(self) -> NamedModel:
         """Give the entry as the core reads it.
@@ -143,8 +204,9 @@ class ModelEntry:
         The entry's own `prices` stay None, so the settings' record, and the
         config id made from it, do not change.
         """
-        if self.local is not None:
-            return NamedModel(self.name, self.profile, Prices(0, 0, 0, 0))
+        if self.profile.stays_on_mac:
+            free = Prices(0, 0, 0, 0)
+            return NamedModel(self.name, self.profile, free, self.label)
         return NamedModel(self.name, self.profile, self.prices)
 
 
@@ -162,24 +224,29 @@ def read_models(tables: object) -> tuple[ModelEntry, ...]:
 
 @dataclass(frozen=True, slots=True)
 class ServerPlace:
-    """Where one local model's server is on this Mac: its address and its folder.
+    """Where one local model is on this Mac: its server's address and folder.
 
     `weights` is where its weights are fetched from and kept, or None when
-    the entry does not say.
+    the entry does not say. `server_dir` is empty for a server you run
+    yourself. A model that Lamplighter runs from a file has only `file`.
+    `label` is no place, and it is here since a stored config leaves it out
+    too: this is what fills such a config's local models in.
     """
 
     base_url: str
     server_dir: str
     weights: WeightsSource | None = None
+    file: str = ""
+    label: str | None = None
 
 
 def read_server_places(tables: object) -> dict[str, ServerPlace]:
     """Read where each local model's server is, by the model's name.
 
-    Only `name`, `adapter`, `base_url`, `server_dir` and the two weights
-    fields are read from the `[[models]]` list, each checked as
-    `read_models` checks it, so two tables of one name are refused and a
-    local model needs both places.
+    Only `name`, `label`, `adapter`, `app`, the places and the two weights
+    fields are read from the `[[models]]` list, each checked as `read_models`
+    checks it, so two tables of one name are refused and a local model
+    needs its places.
     A hosted model gives nothing, and so does a missing list: the
     config that runs may use hosted models only. Raises ValueError that
     names the field.
@@ -196,7 +263,8 @@ def read_server_places(tables: object) -> dict[str, ServerPlace]:
         names.append(_name(f"{where}.name", fields.get("name")))
         server = _server_place(where, fields)
         if server is not None:
-            places[names[-1]] = server
+            label = _label(where, fields[LABEL]) if LABEL in fields else None
+            places[names[-1]] = dataclasses.replace(server, label=label)
     _check_names(names)
     return places
 
@@ -204,12 +272,12 @@ def read_server_places(tables: object) -> dict[str, ServerPlace]:
 def with_server_place(
     entry: ModelEntry, places: Mapping[str, ServerPlace]
 ) -> ModelEntry:
-    """Give a stored config's model entry with where its server is filled in.
+    """Give a stored config's model entry with its server's place and its label.
 
     A hosted model's entry is given as it is. Raises ValueError for a
     local model that `places` does not name.
     """
-    if entry.local is None:
+    if not entry.profile.stays_on_mac:
         return entry
     place = places.get(entry.name)
     if place is None:
@@ -217,13 +285,19 @@ def with_server_place(
             f"the config runs the local model {entry.name}, and the settings file"
             " does not say where its server is"
         )
+    if entry.yours is not None:
+        yours = dataclasses.replace(
+            entry.yours, base_url=place.base_url, file=place.file
+        )
+        return dataclasses.replace(entry, yours=yours, label=place.label)
+    assert entry.local is not None, "a model on this Mac names one server"
     local = dataclasses.replace(
         entry.local,
         base_url=place.base_url,
         server_dir=place.server_dir,
         weights=place.weights,
     )
-    return dataclasses.replace(entry, local=local)
+    return dataclasses.replace(entry, local=local, label=place.label)
 
 
 def _check_names(names: Sequence[str]) -> None:
@@ -345,10 +419,12 @@ def _entry(where: str, table: object) -> ModelEntry:
     left_out = PLACE | WEIGHTS_PLACE | {LABEL}
     behaviour = {k: v for k, v in fields.items() if k not in left_out}
     entry = _behaviour_entry(where, behaviour)
-    if LABEL in fields:
-        entry = dataclasses.replace(entry, label=_label(where, fields[LABEL]))
     place = _server_place(where, fields)
-    return entry if place is None else with_server_place(entry, {entry.name: place})
+    if place is not None:
+        entry = with_server_place(entry, {entry.name: place})
+    if LABEL not in fields:
+        return entry
+    return dataclasses.replace(entry, label=_label(where, fields[LABEL]))
 
 
 def _label(where: str, value: object) -> str:
@@ -363,14 +439,18 @@ def _label(where: str, value: object) -> str:
 def _server_place(where: str, fields: Mapping[str, Any]) -> ServerPlace | None:
     # None for a hosted model, which has no server on this Mac.
     adapter = _adapter(where, fields)
-    if adapter in PROVIDERS:
+    if not adapter_stays_on_mac(adapter):
         placed = sorted((PLACE | WEIGHTS_PLACE) & fields.keys())
         if placed:
             raise ValueError(
                 f"{where}.{placed[0]} is not a field of an {adapter} model"
             )
         return None
-    missing = sorted(PLACE - fields.keys())
+    if _is_yours(adapter, fields):
+        return _your_place(where, fields)
+    if MODEL_FILE in fields:
+        raise ValueError(f"{where}.{MODEL_FILE} is only for a model with app")
+    missing = sorted(_SERVER_PLACE - fields.keys())
     if missing:
         raise ValueError(f"{where}.{missing[0]} is missing")
     return ServerPlace(
@@ -380,25 +460,84 @@ def _server_place(where: str, fields: Mapping[str, Any]) -> ServerPlace | None:
     )
 
 
+def _is_yours(adapter: str, fields: Mapping[str, Any]) -> bool:
+    return adapter == "ollama" or (adapter == "openai_chat" and APP in fields)
+
+
+def _your_place(where: str, fields: Mapping[str, Any]) -> ServerPlace:
+    # Where a server you run yourself is installed is not asked for, and a
+    # model run from a file has no server but the one made for it.
+    app = fields.get(APP, "ollama")
+    needed = MODEL_FILE if app == "lamplighter" else "base_url"
+    placed = sorted(((PLACE | WEIGHTS_PLACE) - {needed}) & fields.keys())
+    if placed:
+        raise ValueError(f"{where}.{placed[0]} is not a field of a model run by {app}")
+    if needed not in fields:
+        raise ValueError(f"{where}.{needed} is missing")
+    if needed == MODEL_FILE:
+        file = _model_file(f"{where}.{MODEL_FILE}", fields[MODEL_FILE])
+        return ServerPlace(base_url="", server_dir="", file=file)
+    return ServerPlace(base_url=_base_url(where, fields["base_url"]), server_dir="")
+
+
+def _model_file(where: str, value: object) -> str:
+    text = _text(where, value)
+    if (
+        not text.startswith("/")
+        or not text.endswith(".gguf")
+        or not text.isprintable()
+        or ".." in text.split("/")
+    ):
+        raise ValueError(f"{where} must be the full path of a .gguf file")
+    return text
+
+
+def _your_server(where: str, adapter: str, fields: Mapping[str, Any]) -> YourServer:
+    if adapter == "ollama":
+        return YourServer("ollama", "")
+    for kind in _APPS:
+        if fields[APP] == kind:
+            return YourServer(kind, "")
+    raise ValueError(f"{where}.{APP} must be one of {', '.join(_APPS)}")
+
+
 def _behaviour_entry(where: str, fields: Mapping[str, Any]) -> ModelEntry:
     # The entry without the two fields that say where a local server is,
     # which are left empty.
     adapter = _adapter(where, fields)
-    allowed = _COMMON | _ONLY_FOR[adapter] | _OPTIONAL[adapter]
+    needed, may_have = _fields_of(adapter, fields)
     for name in fields:
-        if name not in allowed:
+        if name not in needed | may_have:
             raise ValueError(f"{where}.{name} is not a field of an {adapter} model")
-    for name in sorted(allowed - _OPTIONAL[adapter]):
+    for name in sorted(needed):
         if name not in fields:
             raise ValueError(f"{where}.{name} is missing")
     name = _name(f"{where}.name", fields["name"])
     profile = _profile(where, adapter, fields)
-    if adapter in PROVIDERS:
-        return ModelEntry(name, profile, _prices(where, fields["prices"]), None)
+    if not adapter_stays_on_mac(adapter):
+        # A provider you added may not say what its models cost.
+        priced = "prices" in fields
+        prices = _prices(where, fields["prices"]) if priced else None
+        return ModelEntry(name, profile, prices, None)
+    if _is_yours(adapter, fields):
+        yours = _your_server(where, adapter, fields)
+        return ModelEntry(name, profile, None, None, yours=yours)
     local = _local(where, fields)
     _check_local_model(where, name, profile.model, local)
     _check_thinking_cap(where, profile.max_output, local)
     return ModelEntry(name, profile, None, local)
+
+
+def _fields_of(
+    adapter: str, fields: Mapping[str, Any]
+) -> tuple[frozenset[str], frozenset[str]]:
+    """Give the fields the entry needs, and those it may have."""
+    if adapter == "openai_chat" and APP in fields:
+        return _COMMON | {APP}, frozenset({"images"})
+    for known, only in _ONLY_FOR.items():
+        if adapter == known:
+            return _COMMON | only, _OPTIONAL[known]
+    return _COMMON | {API}, frozenset({"prices", "images"})
 
 
 def _table(where: str, table: object) -> dict[str, Any]:
@@ -407,15 +546,25 @@ def _table(where: str, table: object) -> dict[str, Any]:
     return cast(dict[str, Any], table)
 
 
-def _adapter(where: str, fields: Mapping[str, Any]) -> Adapter:
+def _adapter(where: str, fields: Mapping[str, Any]) -> str:
     adapter = fields.get("adapter")
     for known in _ONLY_FOR:
         if adapter == known:
             return known
-    raise ValueError(f"{where}.adapter must be one of {', '.join(_ONLY_FOR)}")
+    if API not in fields:
+        raise ValueError(
+            f"{where}.adapter must be one of {', '.join(_ONLY_FOR)}, or an account"
+            f" you added, with {API} = {CHAT_COMPLETIONS!r}"
+        )
+    if fields[API] != CHAT_COMPLETIONS:
+        raise ValueError(f"{where}.{API} must be {CHAT_COMPLETIONS!r}")
+    name = _text(f"{where}.adapter", adapter)
+    if NAME_PATTERN.fullmatch(name) is None:
+        raise ValueError(f"{where}.adapter must be the name of an account")
+    return name
 
 
-def _profile(where: str, adapter: Adapter, fields: Mapping[str, Any]) -> ModelProfile:
+def _profile(where: str, adapter: str, fields: Mapping[str, Any]) -> ModelProfile:
     model = _text(f"{where}.model", fields["model"])
     if not 1 <= len(model) <= _LONGEST_MODEL or not model.isprintable():
         raise ValueError(f"{where}.model must be 1 to 200 printable characters")
@@ -424,7 +573,7 @@ def _profile(where: str, adapter: Adapter, fields: Mapping[str, Any]) -> ModelPr
     if max_output >= window:
         raise ValueError(f"{where}.max_output must be below {where}.window")
     hints = _whole(
-        f"{where}.cache_hints", fields["cache_hints"], 0, _MOST_HINTS[adapter]
+        f"{where}.cache_hints", fields["cache_hints"], 0, most_cache_hints(adapter)
     )
     return ModelProfile(
         adapter=adapter,
@@ -514,7 +663,7 @@ def _server(where: str, value: object) -> tuple[ServerKind, str]:
 
 def _server_dir(where: str, value: object) -> str:
     text = _text(where, value)
-    rest = text.removeprefix(_MODELS_FOLDER)
+    rest = text.removeprefix(MODELS_FOLDER)
     parts = rest.split("/")
     if (
         rest == text
@@ -522,7 +671,7 @@ def _server_dir(where: str, value: object) -> str:
         or any(part in ("", ".", "..") for part in parts)
         or not text.isprintable()
     ):
-        raise ValueError(f"{where} must be a folder inside {_MODELS_FOLDER}")
+        raise ValueError(f"{where} must be a folder inside {MODELS_FOLDER}")
     return text
 
 
@@ -606,10 +755,15 @@ def _whole(where: str, value: object, least: int, most: int | None) -> int:
     return value
 
 
+def most_cache_hints(provider: str) -> int:
+    """Give how many places to cache a call may name, for a provider's models."""
+    return next((most for known, most in _MOST_HINTS.items() if known == provider), 0)
+
+
 def adapter_stays_on_mac(adapter: str) -> bool:
     """Say whether a model behind `adapter` answers on this Mac.
 
     Worked out, never read from the settings: only a local server's address
-    is checked to be this Mac's own, and that server speaks `openai_chat`.
+    is checked to be this Mac's own, and these two adapters call one.
     """
-    return adapter == "openai_chat"
+    return adapter in ("ollama", "openai_chat")

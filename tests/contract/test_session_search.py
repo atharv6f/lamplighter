@@ -19,11 +19,13 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.adapters.sqlite.retention import export_session
 from lamplighter.core.event_types import (
+    PRIVACY_CHANGED,
     READ_VERSION,
     REPLY_READY,
     SESSION_NAMED,
     TOOL_RESULT,
 )
+from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import (
     RUN_STARTED,
     USER_MESSAGE,
@@ -84,6 +86,13 @@ class World:
             {"session": session, **keys},
             AT,
         )
+        change = ActChange(side_logs=(SideLogEvents(session, (event,)),))
+        assert not isinstance(run(self.acts.save(None, change)), Failure)
+
+    def set_private(self, session: str, to: bool) -> None:
+        """Save your turning Private on or off in the session's side log."""
+        payload: JsonObject = {"session": session, "to": to, "client": "Made-up"}
+        event = NewEvent(PRIVACY_CHANGED, READ_VERSION[PRIVACY_CHANGED], payload, AT)
         change = ActChange(side_logs=(SideLogEvents(session, (event,)),))
         assert not isinstance(run(self.acts.save(None, change)), Failure)
 
@@ -164,8 +173,50 @@ def test_a_hit_carries_its_session_time_and_whole_text(world: World) -> None:
             text="Water the plants",
             source="you",
             private=False,
+            once_private=False,
+            may_hold_outside=False,
         ),
     )
+
+
+# Each kind of event that marks its session as having read outside text, and
+# the same event when it does not.
+MARKING: tuple[tuple[str, JsonObject, JsonObject], ...] = (
+    (TOOL_RESULT, {"tainted": True}, {"tainted": False}),
+    (TOOL_RESULT, {"tainted": True}, {}),
+    (USER_MESSAGE, {"text": "tide", "outside": True}, {"text": "tide"}),
+    (USER_MESSAGE, {"text": "tide", "repair": 1}, {"text": "tide", "repair": None}),
+    (USER_MESSAGE, {"text": "tide", "images": [{}]}, {"text": "tide", "images": []}),
+    (RUN_STARTED, {"preloaded_sets": ["made-up"]}, {"preloaded_sets": []}),
+    (RUN_STARTED, {"preloaded_sets": ["made-up"]}, {"preloaded_sets": None}),
+    (RUN_STARTED, {"workspace": {"tainted": True}}, {"workspace": {"tainted": False}}),
+    (RUN_STARTED, {"workspace": {"tainted": True}}, {"workspace": None}),
+)
+
+
+@pytest.mark.parametrize(("kind", "marks", "does_not"), MARKING)
+def test_a_reply_after_outside_text_may_hold_it(
+    world: World, kind: str, marks: JsonObject, does_not: JsonObject
+) -> None:
+    for session, payload in (("sess-a", marks), ("sess-b", does_not)):
+        world.said(session, f"note one of {session}")
+        world.replied(session, f"note two of {session}")
+        # Only a message of the inbox needs an id made from where it came from.
+        own_id = inbound_event_id("mac", session) if kind == USER_MESSAGE else None
+        event = world.save(session, kind, payload, event_id=own_id)
+        world.said(session, f"note three of {session}")
+        world.replied(session, f"note four of {session}")
+        world.replied(session, f"note five of {session}", kind="notice")
+        # The search and the loop agree on what marks a session.
+        held = run(world.log.read(session, 0))
+        assert not isinstance(held, Failure), held
+        (saved,) = [each for each in held if each.event_id == event]
+        assert holds_outside_text(saved) == (session == "sess-a")
+    found = {hit.text for hit in world.texts("note") if hit.may_hold_outside}
+    # Not what came before it, and never your own words.
+    assert found == {"note four of sess-a", "note five of sess-a"}
+    itself = {hit.session_id: hit.may_hold_outside for hit in world.texts("tide")}
+    assert itself == ({"sess-a": True, "sess-b": False} if "text" in marks else {})
 
 
 def test_a_session_with_a_private_run_is_private(world: World) -> None:
@@ -175,6 +226,42 @@ def test_a_session_with_a_private_run_is_private(world: World) -> None:
     world.save("sess-b", RUN_STARTED, {"private": False})
     found = {hit.session_id: hit.private for hit in world.texts("budget")}
     assert found == {"sess-a": True, "sess-b": False}
+
+
+def test_what_you_last_set_private_to_is_what_a_hit_says(world: World) -> None:
+    for session, was, *sets in (
+        ("sess-a", True, False),
+        ("sess-b", False, False, True),
+        ("sess-c", False, True, False),
+    ):
+        world.said(session, f"the budget of {session}")
+        world.save(session, RUN_STARTED, {"private": was})
+        world.named(session, name="Budget")
+        for to in sets:
+            world.set_private(session, to)
+    # A run you ask to be private makes the chat private again.
+    world.said("sess-d", "the budget of sess-d")
+    world.set_private("sess-d", False)
+    world.save("sess-d", RUN_STARTED, {"private": True})
+    world.named("sess-d", name="Budget")
+    expected = {"sess-a": False, "sess-b": True, "sess-c": False, "sess-d": True}
+    assert {hit.session_id: hit.private for hit in world.texts("budget")} == expected
+    assert {hit.session_id: hit.private for hit in world.names("budget")} == expected
+
+
+def test_a_hit_says_whether_its_chat_was_ever_private(world: World) -> None:
+    for session, was in (("sess-a", True), ("sess-b", False), ("sess-c", False)):
+        world.said(session, f"the budget of {session}")
+        world.save(session, RUN_STARTED, {"private": was})
+    world.set_private("sess-a", False)
+    world.set_private("sess-c", True)
+    found = {hit.session_id: hit for hit in world.texts("budget")}
+    assert not found["sess-a"].private
+    assert {session: hit.once_private for session, hit in found.items()} == {
+        "sess-a": True,
+        "sess-b": False,
+        "sess-c": True,
+    }
 
 
 def test_other_events_are_not_searched(world: World) -> None:

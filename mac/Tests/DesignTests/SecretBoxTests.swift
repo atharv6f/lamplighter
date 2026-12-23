@@ -38,3 +38,12 @@ import Testing
     #expect(box.isEmpty)
     #expect(box.text.isEmpty)
 }
+
+@Test @MainActor func theBoxSaysHowTheSecretStartsAndNoMore() {
+    let box = SecretBox()
+    #expect(!box.starts(with: "made"))
+    box.text = "made-up-key"
+    #expect(box.starts(with: "made-up"))
+    #expect(!box.starts(with: "up"))
+    #expect(!box.starts(with: "made-up-key-and-more"))
+}

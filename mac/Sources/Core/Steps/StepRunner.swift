@@ -123,7 +123,7 @@ private enum Prepared {
             lineCap: Limits.stepOutputBytes)
         {
         case .started(let run):
-            if step.row.secret != .never { await run.closeInput() }
+            if step.row.secret != .none { await run.closeInput() }
             return .running(LongStep(step, run: run, log: log))
         case .couldNotStart: return .notRun(.couldNotStart)
         }

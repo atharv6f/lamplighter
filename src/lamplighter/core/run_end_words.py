@@ -18,6 +18,7 @@ _BY_DETAIL = {
     "daily_cap": "the day's cap on use was reached",
     SHADOW_BUDGET: "the trial's budget was used up",
     "no_model": "no model could answer",
+    "no_key": "its model has no API key",
     "context_too_large": "what it must keep whole no longer fits what a model reads",
     "compaction_failed": "summing up its older parts failed",
     "refused": "the model would not answer",

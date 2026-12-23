@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from lamplighter.app.config_record import refused_config
-from lamplighter.app.guard_models import guard_models, is_priced, routed_copy
+from lamplighter.app.guard_models import guard_models, is_paid, routed_copy
 from lamplighter.ports import JsonObject
 from tests.config_kit import changed, made_up_record, with_skill
 from tests.test_bench_trial import quick_settings
@@ -82,7 +82,13 @@ def test_the_copy_of_the_same_record_is_the_same(tmp_path: Path) -> None:
     assert routed_copy(base, "local") == routed_copy(record(tmp_path), "local")
 
 
-def test_a_model_with_prices_is_priced(tmp_path: Path) -> None:
+def test_a_model_off_this_mac_is_paid_with_its_prices_known_or_not(
+    tmp_path: Path,
+) -> None:
     base = record(tmp_path)
-    assert is_priced(base, "frontier")
-    assert not is_priced(base, "local")
+    assert is_paid(base, "frontier") and not is_paid(base, "local")
+    frontier, *others = settings_of(base)["models"]
+    added = {**frontier, "adapter": "deepseek", "api": "chat_completions"}
+    del added["prices"]
+    unpriced = changed(base, "settings", "models", to=[added, *others])
+    assert is_paid(unpriced, "frontier")

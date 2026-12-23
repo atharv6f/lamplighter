@@ -9,11 +9,10 @@ import pytest
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
 from lamplighter.core import (
     ROUTE_DECIDED,
-    Holding,
     NamedModel,
     Route,
+    Turned,
     TurnEnd,
-    Waiting,
     run_turn,
 )
 from lamplighter.core.harness_texts import (
@@ -43,13 +42,13 @@ from tests.ladder_kit import (
     FRONTIER,
     LADDER,
     LOCAL,
+    LOCAL_PROFILE,
     PRIVATE_ROUTE,
     SteeredHealth,
     private,
 )
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import Choose, ModelByRequest
-from tests.model_samples import PROFILE
 from tests.run_history import PRICES, SESSION, inbound, stop
 from tests.test_run_turn import FailingLog
 
@@ -120,9 +119,7 @@ class Ladder:
         self.loop = in_memory(self.local)
         self.health = dict(health or {})
 
-    async def run(
-        self, spec: RunSpec = LADDER
-    ) -> TurnEnd | Waiting | Holding | Failure | None:
+    async def run(self, spec: RunSpec = LADDER) -> Turned:
         deps = dataclasses.replace(
             self.loop.deps,
             models=self.clients,
@@ -130,9 +127,7 @@ class Ladder:
         )
         return await run_turn(SESSION, spec, deps)
 
-    async def ask(
-        self, spec: RunSpec = LADDER
-    ) -> TurnEnd | Waiting | Holding | Failure | None:
+    async def ask(self, spec: RunSpec = LADDER) -> Turned:
         accepted = await self.loop.inbox.accept(inbound("n1", "Hello."))
         assert not isinstance(accepted, Failure), accepted
         return await self.run(spec)
@@ -339,7 +334,7 @@ def test_a_private_run_whose_local_model_is_down_calls_nothing() -> None:
         assert await ladder.end() == ("failed", "no_model")
         assert await ladder.reasons() == []
         assert (ladder.local.requests, ladder.frontier.requests) == ([], [])
-        assert await ladder.said() == [private_no_model_notice((LOCAL,))]
+        assert await ladder.said() == [private_no_model_notice(1)]
 
     asyncio.run(scenario())
 
@@ -384,20 +379,20 @@ def test_an_ordinary_run_with_no_model_up_says_so_and_calls_nothing() -> None:
         assert isinstance(ended, TurnEnd) and ended.reason == "failed"
         assert await ladder.end() == ("failed", "no_model")
         assert ladder.local.requests == []
-        assert await ladder.said() == [no_model_notice((LOCAL,))]
+        assert await ladder.said() == [no_model_notice(1)]
 
     asyncio.run(scenario())
 
 
 @pytest.mark.parametrize(
-    ("ladder_names", "notice"),
+    ("ladder_names", "detail", "notice"),
     [
-        ((FRONTIER,), no_key_notice((FRONTIER,))),
-        ((LOCAL, FRONTIER), no_model_notice((LOCAL, FRONTIER))),
+        ((FRONTIER,), "no_key", no_key_notice(1)),
+        ((LOCAL, FRONTIER), "no_model", no_model_notice(2)),
     ],
 )
 def test_a_run_whose_only_model_has_no_key_asks_for_the_key(
-    ladder_names: tuple[str, ...], notice: str
+    ladder_names: tuple[str, ...], detail: str, notice: str
 ) -> None:
     async def scenario() -> None:
         spec = dataclasses.replace(
@@ -409,12 +404,13 @@ def test_a_run_whose_only_model_has_no_key_asks_for_the_key(
         ended = await ladder.ask(spec)
         assert isinstance(ended, TurnEnd) and ended.reason == "failed"
         assert ladder.frontier.requests == []
+        assert await ladder.end() == ("failed", detail)
         assert await ladder.said() == [notice]
 
     asyncio.run(scenario())
 
 
-def test_a_later_run_of_a_private_session_stays_on_this_mac() -> None:
+def test_the_run_after_private_is_turned_off_may_use_a_paid_model() -> None:
     async def scenario() -> None:
         local = SteeredHealth()
         ladder = Ladder(in_order(DONE, DONE), in_order(DONE), {LOCAL: local})
@@ -424,11 +420,8 @@ def test_a_later_run_of_a_private_session_stays_on_this_mac() -> None:
         accepted = await ladder.loop.inbox.accept(inbound("n2", "Again."))
         assert not isinstance(accepted, Failure)
         second = await ladder.run(LADDER)
-        assert isinstance(second, TurnEnd) and second.reason == "failed"
-        assert await ladder.end() == ("failed", "no_model")
-        assert ladder.frontier.requests == []
-        said = await ladder.said()
-        assert said[-1] == private_no_model_notice((LOCAL,))
+        assert isinstance(second, TurnEnd) and second.reason == "done"
+        assert len(ladder.frontier.requests) == 1
 
     asyncio.run(scenario())
 
@@ -509,14 +502,27 @@ def test_a_lower_model_moves_up_once_it_has_used_its_share_of_the_seconds() -> N
     asyncio.run(scenario())
 
 
+def test_a_model_off_this_mac_has_no_share_and_keeps_a_run_from_its_backup() -> None:
+    async def scenario() -> None:
+        spec = dataclasses.replace(
+            FOUR_STEPS,
+            routes=(PRIVATE_ROUTE, Route("default", "always", (FRONTIER, LOCAL))),
+        )
+        ladder = Ladder(in_order(DONE), waits(3))
+        ended = await ladder.ask(spec)
+        assert isinstance(ended, TurnEnd) and ended.reason == "done"
+        assert await ladder.reasons() == ["start"]
+        assert (len(ladder.local.requests), len(ladder.frontier.requests)) == (0, 4)
+
+    asyncio.run(scenario())
+
+
 MIDDLE = "middle"
 
 
 def three_rungs(spec: RunSpec) -> RunSpec:
-    """Give the settings with a middle model between the local and frontier ones."""
-    middle = NamedModel(
-        MIDDLE, dataclasses.replace(PROFILE, model="made-up-middle"), PRICES
-    )
+    """Give the settings with a second model on this Mac before the frontier one."""
+    middle = NamedModel(MIDDLE, LOCAL_PROFILE, PRICES)
     ladder = Route("default", "always", (LOCAL, MIDDLE, FRONTIER))
     return dataclasses.replace(
         spec, models=(*spec.models, middle), routes=(PRIVATE_ROUTE, ladder)

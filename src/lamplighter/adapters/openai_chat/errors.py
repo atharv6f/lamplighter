@@ -3,6 +3,7 @@
 from typing import Any, cast
 
 from lamplighter.adapters.openai_chat.parts import ADAPTER
+from lamplighter.adapters.too_large_words import says_too_large
 from lamplighter.adapters.wire_json import Unreadable, parse_object
 from lamplighter.ports import Failure, FailureKind, JsonValue
 
@@ -25,14 +26,14 @@ _RETRIED: frozenset[FailureKind] = frozenset(
     {"transient", "throttled", "timeout", "unavailable"}
 )
 _MESSAGE_BY_KIND: dict[FailureKind, str] = {
-    "transient": "The local model server had a fault that may clear by itself.",
-    "throttled": "The local model server asked for a slower pace.",
-    "timeout": "The local model server did not answer in time.",
-    "unavailable": "The local model server could not be reached or is not ready.",
-    "invalid_input": "The local model server rejected the request as wrong.",
-    "too_large": "The request is larger than the local model's context window.",
-    "needs_user": "The local model server refused the request's access.",
-    "fatal": "The local model server answered in a way this adapter cannot use.",
+    "transient": "The local model had a problem and couldn't answer.",
+    "throttled": "The local model is getting too many requests.",
+    "timeout": "The local model didn't answer in time.",
+    "unavailable": "The local model isn't answering.",
+    "invalid_input": "The local model rejected the request.",
+    "too_large": "That's more text than the local model can take at once.",
+    "needs_user": "The local model didn't allow the request.",
+    "fatal": "The local model sent an answer Lamplighter can't read.",
 }
 
 
@@ -51,20 +52,23 @@ def failure_for_error(status: int, error: object) -> Failure:
     """Give the Failure for the value under `error`, with the status it came with.
 
     The value is an object with a code, a message, a type and a field, as
-    llama.cpp and vLLM send it, or one text, as MLX sends it. Text maps by
-    the status alone.
+    llama.cpp and vLLM send it, or one text, as MLX sends it.
     """
     if not isinstance(error, dict):
-        return _by_status(status, {"provider_message": str(error)})
+        text = str(error)
+        if says_too_large(text):
+            return failure("too_large", {"status": status, "provider_message": text})
+        return _by_status(status, {"provider_message": text})
     fields = cast(dict[str, Any], error)
     code = fields.get("code")
     if type(code) is int:
         status = code
+    said = str(fields.get("message"))
     detail: dict[str, JsonValue] = {
         "error_type": str(fields.get("type")),
-        "provider_message": str(fields.get("message")),
+        "provider_message": said,
     }
-    if fields.get("type") == _TOO_LARGE_TYPE:
+    if fields.get("type") == _TOO_LARGE_TYPE or says_too_large(said):
         return failure("too_large", {"status": status, **detail})
     if status == 400 and fields.get("param") == _TOO_LARGE_PARAM:
         return failure("too_large", {"status": status, **detail})

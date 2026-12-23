@@ -39,6 +39,9 @@ public struct FailureKind: RawRepresentable, Codable, Sendable, Hashable {
     /// It needs a confirmation it was not given. The error carries a challenge.
     public static let needsUser = FailureKind(rawValue: "needs_user")
 
+    /// The account with a model provider has no credit left.
+    public static let outOfCredit = FailureKind(rawValue: "out_of_credit")
+
     /// What the request was based on has changed since it was shown.
     public static let conflict = FailureKind(rawValue: "conflict")
 
@@ -49,7 +52,7 @@ public struct FailureKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let fatal = FailureKind(rawValue: "fatal")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [FailureKind] = [FailureKind.transient, FailureKind.throttled, FailureKind.timeout, FailureKind.unavailable, FailureKind.invalidInput, FailureKind.tooLarge, FailureKind.denied, FailureKind.needsUser, FailureKind.conflict, FailureKind.cancelled, FailureKind.fatal]
+    public static let known: [FailureKind] = [FailureKind.transient, FailureKind.throttled, FailureKind.timeout, FailureKind.unavailable, FailureKind.invalidInput, FailureKind.tooLarge, FailureKind.denied, FailureKind.needsUser, FailureKind.outOfCredit, FailureKind.conflict, FailureKind.cancelled, FailureKind.fatal]
 }
 
 /// Whether a failed act changed anything.
@@ -355,6 +358,9 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     /// The models, the routes and whether each local server is up.
     public static let models = CollectionName(rawValue: "models")
 
+    /// The models on their way to this Mac.
+    public static let downloads = CollectionName(rawValue: "downloads")
+
     /// The owner's settings, rules and instructions.
     public static let settings = CollectionName(rawValue: "settings")
 
@@ -371,7 +377,7 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     public static let operations = CollectionName(rawValue: "operations")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.repos, CollectionName.copies, CollectionName.models, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations]
+    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.repos, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations]
 }
 
 /// Why something needs the owner.
@@ -621,6 +627,35 @@ public struct RunReason: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [RunReason] = [RunReason.done, RunReason.limit, RunReason.cancelled, RunReason.failed]
+}
+
+/// What kept a failed run from an answer, when another model or a setting may help.
+public struct RunTrouble: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// No model it may use was answering.
+    public static let noModel = RunTrouble(rawValue: "no_model")
+
+    /// No model it may use has an API key.
+    public static let noKey = RunTrouble(rawValue: "no_key")
+
+    /// The account of the model it asked has no credit left.
+    public static let outOfCredit = RunTrouble(rawValue: "out_of_credit")
+
+    /// The provider of the model it asked refused the key or the account.
+    public static let keyRefused = RunTrouble(rawValue: "key_refused")
+
+    /// The model it asked failed, or could not finish the work.
+    public static let modelFailed = RunTrouble(rawValue: "model_failed")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [RunTrouble] = [RunTrouble.noModel, RunTrouble.noKey, RunTrouble.outOfCredit, RunTrouble.keyRefused, RunTrouble.modelFailed]
 }
 
 /// A check's answer.
@@ -922,6 +957,9 @@ public struct MarkerKind: RawRepresentable, Codable, Sendable, Hashable {
     /// The permission mode changed.
     public static let modeChanged = MarkerKind(rawValue: "mode_changed")
 
+    /// Private was turned on or off.
+    public static let privacyChanged = MarkerKind(rawValue: "privacy_changed")
+
     /// Older parts of the conversation were summarised or dropped to fit the model.
     public static let contextShortened = MarkerKind(rawValue: "context_shortened")
 
@@ -942,7 +980,7 @@ public struct MarkerKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let answerNotTaken = MarkerKind(rawValue: "answer_not_taken")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [MarkerKind] = [MarkerKind.moved, MarkerKind.modeChanged, MarkerKind.contextShortened, MarkerKind.contextTooLarge, MarkerKind.carriedOn, MarkerKind.markedPrivate, MarkerKind.readOutside, MarkerKind.answerNotTaken]
+    public static let known: [MarkerKind] = [MarkerKind.moved, MarkerKind.modeChanged, MarkerKind.privacyChanged, MarkerKind.contextShortened, MarkerKind.contextTooLarge, MarkerKind.carriedOn, MarkerKind.markedPrivate, MarkerKind.readOutside, MarkerKind.answerNotTaken]
 }
 
 /// What an undo does with one action.
@@ -1354,6 +1392,169 @@ public struct RouteChoice: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [RouteChoice] = [RouteChoice.thisMacOnly, RouteChoice.thisMacFirst, RouteChoice.paidOnly]
+}
+
+/// What a model is used for.
+public struct ModelUse: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Chats and jobs. Each run starts on it.
+    public static let main = ModelUse(rawValue: "main")
+
+    /// Takes over a run that the main model cannot finish.
+    public static let backup = ModelUse(rawValue: "backup")
+
+    /// Private chats. Only a model on this Mac. A main or backup model on this Mac takes this use
+    /// too when it is set.
+    public static let `private` = ModelUse(rawValue: "private")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ModelUse] = [ModelUse.main, ModelUse.backup, ModelUse.`private`]
+}
+
+/// What runs a model on this Mac. The owner starts and stops their own apps.
+public struct ModelApp: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Ollama.
+    public static let ollama = ModelApp(rawValue: "ollama")
+
+    /// LM Studio.
+    public static let lmStudio = ModelApp(rawValue: "lm_studio")
+
+    /// A llama.cpp server the owner started.
+    public static let llamaCpp = ModelApp(rawValue: "llama_cpp")
+
+    /// No app of the owner's: the model files already on this Mac, which Lamplighter runs itself.
+    public static let lamplighter = ModelApp(rawValue: "lamplighter")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ModelApp] = [ModelApp.ollama, ModelApp.lmStudio, ModelApp.llamaCpp, ModelApp.lamplighter]
+}
+
+/// Whether an app that runs models can be asked now.
+public struct ModelAppState: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// It answers, and its models are listed.
+    public static let ready = ModelAppState(rawValue: "ready")
+
+    /// It is up and not ready yet.
+    public static let loading = ModelAppState(rawValue: "loading")
+
+    /// It asks for a token of its own, so its models are not known.
+    public static let needsToken = ModelAppState(rawValue: "needs_token")
+
+    /// It is installed and is not serving now.
+    public static let closed = ModelAppState(rawValue: "closed")
+
+    /// It answers in a way this version does not know.
+    public static let unreadable = ModelAppState(rawValue: "unreadable")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [ModelAppState] = [ModelAppState.ready, ModelAppState.loading, ModelAppState.needsToken, ModelAppState.closed, ModelAppState.unreadable]
+}
+
+/// Why a model cannot be used.
+public struct UnfitReason: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The app has it from another computer, or does not say where it runs.
+    public static let notOnThisMac = UnfitReason(rawValue: "not_on_this_mac")
+
+    /// It cannot call tools, or the app does not say that it can.
+    public static let noTools = UnfitReason(rawValue: "no_tools")
+
+    /// It takes in too little text at once, or the app does not say how much.
+    public static let smallWindow = UnfitReason(rawValue: "small_window")
+
+    /// It needs more memory than this Mac can give it.
+    public static let tooBig = UnfitReason(rawValue: "too_big")
+
+    /// Its owner gives it on Hugging Face only to accounts they let in.
+    public static let needsAccount = UnfitReason(rawValue: "needs_account")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [UnfitReason] = [UnfitReason.notOnThisMac, UnfitReason.noTools, UnfitReason.smallWindow, UnfitReason.tooBig, UnfitReason.needsAccount]
+}
+
+/// Where the download of a model stands.
+public struct DownloadState: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// It is on its way.
+    public static let downloading = DownloadState(rawValue: "downloading")
+
+    /// The network or Hugging Face does not answer now. It goes on by itself once they do.
+    public static let waiting = DownloadState(rawValue: "waiting")
+
+    /// It stopped, and `problem` says why. Asking for it again starts it again from what is here.
+    public static let failed = DownloadState(rawValue: "failed")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [DownloadState] = [DownloadState.downloading, DownloadState.waiting, DownloadState.failed]
+}
+
+/// Why a download failed.
+public struct DownloadProblem: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// The disk has no room for it.
+    public static let noSpace = DownloadProblem(rawValue: "no_space")
+
+    /// Hugging Face has no such model file, or no longer.
+    public static let gone = DownloadProblem(rawValue: "gone")
+
+    /// Its owner gives it only to accounts they let in.
+    public static let needsAccount = DownloadProblem(rawValue: "needs_account")
+
+    /// The file that came is not the one Hugging Face names. It was removed.
+    public static let damaged = DownloadProblem(rawValue: "damaged")
+
+    /// The disk could not be written or read.
+    public static let disk = DownloadProblem(rawValue: "disk")
+
+    /// Something failed inside the service.
+    public static let fault = DownloadProblem(rawValue: "fault")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [DownloadProblem] = [DownloadProblem.noSpace, DownloadProblem.gone, DownloadProblem.needsAccount, DownloadProblem.damaged, DownloadProblem.disk, DownloadProblem.fault]
 }
 
 /// A way something leaves this Mac.

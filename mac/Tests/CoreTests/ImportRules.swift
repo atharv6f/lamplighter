@@ -23,7 +23,8 @@ private let allowedImports: [String: Set<String>] = [
     "Design": ["Words", "SwiftUI", "AppKit", "CoreText", "Foundation"],
     // ImageIO opens a saved image no larger than it is drawn, and turns a
     // photo in the iPhone's format into a JPEG, neither of which AppKit does.
-    // UniformTypeIdentifiers names the kinds of file a drop may bring.
+    // UniformTypeIdentifiers names the kinds of file a drop may bring
+    // and the Mac's file panel offers.
     // JavaScriptCore runs the code highlighter the app carries, on the code
     // of a reply only, with nothing to reach. WebKit draws a reply's
     // diagrams in a hidden page that may load nothing.

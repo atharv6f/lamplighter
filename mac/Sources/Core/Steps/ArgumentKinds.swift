@@ -12,12 +12,17 @@ public enum StepArgument: Sendable, Equatable {
     case name(String, from: [String])
     /// A web site's host, with the hosts `site.list` gave.
     case host(String, from: [String])
+    /// The address of an account, as the owner typed it. The command says
+    /// what is wrong with one no key may go to.
+    case address(String)
     /// A time zone's name.
     case zone(String)
     /// One of the words the step lists.
     case choice(String)
     /// A path the app built in this run.
     case appPath(AppMadePath)
+    /// The full path of a file the owner picked in the Mac's own file panel.
+    case pickedFile(String)
     /// A model's label for launchd.
     case launchdLabel(String)
 }
@@ -48,12 +53,16 @@ extension StepArgument {
             fitsName(name) && list.contains(name) ? name : nil
         case (.host(let host, let list), .host):
             fitsHost(host) && list.contains(host) ? host : nil
+        case (.address(let address), .address):
+            fitsAddress(address) ? address : nil
         case (.zone(let zone), .zone):
             TimeZone.knownTimeZoneIdentifiers.contains(zone) ? zone : nil
         case (.choice(let word), .choice(let words)):
             words.contains(word) ? word : nil
         case (.appPath(let made), .appPath):
             made.path
+        case (.pickedFile(let path), .pickedFile):
+            fitsPath(path) ? path : nil
         case (.launchdLabel(let label), .launchdTarget):
             fitsName(label) ? "gui/\(context.userNumber)/\(label)" : nil
         default:
@@ -75,6 +84,19 @@ private func fitsHost(_ host: String) -> Bool {
     (1...Limits.commandHostCharacters).contains(host.count) && !host.hasPrefix("-")
         && !host.hasPrefix(".")
         && host.unicodeScalars.allSatisfy { hostCharacters.contains($0) }
+}
+
+/// At most 300 characters that show, with no space, not first a dash.
+private func fitsAddress(_ address: String) -> Bool {
+    (1...Limits.commandAddressCharacters).contains(address.count) && !address.hasPrefix("-")
+        && address.unicodeScalars.allSatisfy { $0.value > 0x20 && $0.value < 0x7F }
+}
+
+/// A full path, which can never be read as an option, of at most as many
+/// bytes as macOS takes. It may hold any character but the one that ends a
+/// C string.
+private func fitsPath(_ path: String) -> Bool {
+    path.hasPrefix("/") && path.utf8.count < Limits.commandPathBytes && !path.contains("\0")
 }
 
 private let lowerCase = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz")

@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 
-from lamplighter.ports import NAME_PATTERN, Failure, Secret
+from lamplighter.ports import MISSING, NAME_PATTERN, Failure, Secret
 
 _SOURCE = "SecretStore/fake"
 
@@ -29,6 +29,7 @@ class FakeSecrets:
                 effect="none",
                 message=f"There is no secret named {name}.",
                 source=_SOURCE,
+                detail=MISSING,
             )
         return found
 

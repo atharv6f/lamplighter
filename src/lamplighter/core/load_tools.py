@@ -32,9 +32,11 @@ from lamplighter.ports import (
     ToolSpec,
 )
 
-# A model's prompt limit must be at least four times the front, as the
-# settings check asks of the front at start.
-FRONTS_PER_LIMIT = 4
+# A model's prompt limit must be at least twice the front, so the history has
+# as much room as the front or more. The settings check asks the same of the
+# front at start. More than twice would refuse a window of 32,768 tokens, and
+# that is what a Mac with less memory can run and what many servers offer.
+FRONTS_PER_LIMIT = 2
 # The answer names a set's tools. A set has no cap on its rows, so the
 # answer of a very large one is cut as any result is; its tools are listed
 # in the next request all the same.
@@ -115,7 +117,7 @@ def load_answer(
         return ToolResult(
             f"Not loaded: with {set_name} the tools and the system texts would"
             f" take about {size} tokens, and {model} can hold {limit}, which needs"
-            " four times that. A smaller set may still load here, and this one"
+            " twice that. A smaller set may still load here, and this one"
             " in a new chat.",
             True,
             "none",
@@ -141,7 +143,7 @@ def sets_too_large(spec: RunSpec, listed: Sequence[ToolEntry]) -> dict[str, str]
             lines[granted.name] = (
                 f"The set {granted.name} is left out: with it the tools and the"
                 f" system texts would take about {size} tokens, and {model} can hold"
-                f" {limit}, which needs four times that."
+                f" {limit}, which needs twice that."
             )
     return lines
 
@@ -229,7 +231,7 @@ def _front_tokens(
 
 
 def _too_small(spec: RunSpec, front_tokens: int) -> tuple[str, int] | None:
-    """Give the first model of any ladder, by name, whose limit is under four fronts."""
+    """Give the first model of any ladder, by name, whose limit is under two fronts."""
     on_ladders = sorted({name for route in spec.routes for name in route.models})
     for name in on_ladders:
         profile = spec.model(name).profile

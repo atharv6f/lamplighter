@@ -151,3 +151,24 @@ def test_a_connection_dropped_after_it_was_made_is_transient() -> None:
     end = collect(client_for(serve, "vllm"), REQUEST)[-1]
     assert isinstance(end, ErrorEvent)
     assert end.failure.kind == "transient"
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Engine protocol predict request returned 400: request (518 tokens) exceeds"
+        " the available context size (512 tokens), try increasing it",
+        "The number of tokens to keep from the initial prompt is greater than the"
+        " context length",
+        "The selected model was loaded with a context length too small for this"
+        " request.",
+        "loaded with a context length that is too small for this request.",
+    ],
+)
+@pytest.mark.parametrize("shape", ["object", "text"])
+def test_a_prompt_over_the_window_of_lm_studio_is_told_by_its_words(
+    words: str, shape: str
+) -> None:
+    error = words if shape == "text" else {"message": words, "code": "unknown"}
+    body = json.dumps({"error": error}).encode()
+    assert failure_for_response(500, body).kind == "too_large"

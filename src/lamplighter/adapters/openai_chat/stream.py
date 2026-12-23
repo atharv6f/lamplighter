@@ -1,13 +1,18 @@
 """Turns the events of one chat completions stream into model events."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from lamplighter.adapters.openai_chat.errors import failure, failure_for_error
-from lamplighter.adapters.openai_chat.parts import reasoning_part
+from lamplighter.adapters.openai_chat.parts import (
+    ADAPTER,
+    THINKING,
+    reasoning_part,
+    signature_part,
+)
 from lamplighter.adapters.sse import SseEvent
-from lamplighter.adapters.wire_calls import call_id, tool_call_part
+from lamplighter.adapters.wire_calls import call_id, tool_call_part, wrote_markup
 from lamplighter.adapters.wire_json import (
     Unreadable,
     as_object,
@@ -19,6 +24,8 @@ from lamplighter.adapters.wire_json import (
 from lamplighter.ports import (
     ErrorEvent,
     Failure,
+    FailureKind,
+    JsonValue,
     ModelEvent,
     ReasoningEvent,
     StopEvent,
@@ -42,23 +49,65 @@ _REASONING_FIELDS = ("reasoning_content", "reasoning")
 # A stream error comes with no status of its own.
 _STREAM_ERROR_STATUS = 500
 
+# What a piece of a tool call is refused for, in the words of the failure.
+_NO_INDEX = "a tool call piece had no index"
+_SPLIT_CALL = "a tool call came in pieces split by another part"
+
 type _Kind = Literal["text", "reasoning", "tool_call"]
+
+
+@dataclass(frozen=True, slots=True)
+class Reading:
+    """How the replies of one server are read, where servers differ.
+
+    `made_by` is the adapter's name, for reasoning parts, and `model` the
+    model asked for. `failure` builds a failure of the adapter, and
+    `failure_for_error` the one for an error inside a stream. `usage` reads
+    the token counts.
+    """
+
+    made_by: str
+    model: str
+    failure: Callable[[FailureKind, dict[str, JsonValue]], Failure]
+    failure_for_error: Callable[[object], Failure]
+    usage: Callable[[dict[str, Any]], Usage]
+
+
+def local_reading(model: str) -> Reading:
+    """Give how the replies of a server on this Mac are read."""
+    return Reading(
+        made_by=ADAPTER,
+        model=model,
+        failure=failure,
+        failure_for_error=lambda error: failure_for_error(_STREAM_ERROR_STATUS, error),
+        usage=_usage,
+    )
 
 
 @dataclass(slots=True)
 class _Open:
     """The one part the stream is adding to: text, reasoning or one tool call.
 
-    `wire_index` is the call's `index` on the wire, and -1 for the others.
+    `wire_index` is the call's `index` on the wire, or None where it has
+    none. `extra` is what the server signed the call with.
     """
 
     kind: _Kind
     index: int
-    wire_index: int = -1
+    wire_index: int | None = None
     text: str = ""
     call_id: object = None
     name: str = ""
+    extra: dict[str, Any] = field(default_factory=dict[str, Any])
     field: str = ""
+
+    def goes_on(self, wire_index: int | None, call_id: object) -> bool:
+        """Say whether a piece with this index and id adds to this call."""
+        return (
+            self.kind == "tool_call"
+            and wire_index in (None, self.wire_index)
+            and (not call_id or not self.call_id or call_id == self.call_id)
+        )
 
 
 @dataclass(slots=True)
@@ -67,7 +116,10 @@ class _Reply:
 
     text: str = ""
     calls: int = 0
-    closed_calls: set[int] = field(default_factory=set[int])
+    # The index and the id of each finished call, as the wire had them.
+    closed: list[tuple[int | None, object]] = field(
+        default_factory=list[tuple[int | None, object]]
+    )
     ids: set[str] = field(default_factory=set[str])
 
 
@@ -75,17 +127,23 @@ class ReplyAssembler:
     """Takes the events of one stream in order and gives the model events they make."""
 
     def __init__(
-        self, body: bytes, has_tools: bool, call_markers: Sequence[str]
+        self,
+        reading: Reading,
+        body: bytes,
+        has_tools: bool,
+        call_markers: Sequence[str],
     ) -> None:
         """Start with nothing received.
 
-        `body` is the request's bytes, for made ids. `has_tools` says
-        whether the request offered tools, and `call_markers` are texts only
-        a call in the model's own markup holds. A reply that writes a call
-        in that markup ends as a failure: anywhere in its text when tools
-        were offered, and from the start of a line when none were.
+        `reading` says how this server's replies are read. `body` is the
+        request's bytes, for made ids. `has_tools` says whether the request
+        offered tools, and `call_markers` are texts only a call in the
+        model's own markup holds. A reply that writes a call in that markup
+        ends as a failure: anywhere in its text when tools were offered, and
+        from the start of a line when none were.
         """
         self.finished = False
+        self._reading = reading
         self._body = body
         self._has_tools = has_tools
         self._markers = tuple(call_markers)
@@ -105,14 +163,14 @@ class ReplyAssembler:
         try:
             return self._handle(parse_object(event.data))
         except Unreadable as problem:
-            return self.fail(failure("transient", {"unreadable": str(problem)}))
+            return self._failed("transient", {"unreadable": str(problem)})
         except _StreamFault as fault:
-            return self.fail(failure("transient", {"stream_fault": str(fault)}))
+            return self._failed("transient", {"stream_fault": str(fault)})
 
     def end_of_stream(self) -> list[ModelEvent]:
         """Say the body is over. One that never sent [DONE] has failed."""
         detail = "the stream ended before it said the reply was complete"
-        return self.fail(failure("transient", {"unreadable": detail}))
+        return self._failed("transient", {"unreadable": detail})
 
     def fail(self, why: Failure) -> list[ModelEvent]:
         """End the reply with a failure. Counts already received still come first."""
@@ -122,15 +180,20 @@ class ReplyAssembler:
         usage = [UsageEvent(self._usage)] if self._usage else []
         return [*usage, ErrorEvent(failure=why, model_reported=self._model, skipped=0)]
 
+    def _failed(
+        self, kind: FailureKind, detail: dict[str, JsonValue]
+    ) -> list[ModelEvent]:
+        return self.fail(self._reading.failure(kind, detail))
+
     def _handle(self, data: dict[str, Any]) -> list[ModelEvent]:
         if "error" in data:
-            return self.fail(failure_for_error(_STREAM_ERROR_STATUS, data["error"]))
+            return self.fail(self._reading.failure_for_error(data["error"]))
         model = data.get("model")
         if isinstance(model, str):
             self._model = model
         usage = data.get("usage")
         if usage is not None:
-            self._usage = _usage(as_object(usage))
+            self._usage = self._reading.usage(as_object(usage))
         choices = list_or_empty(data.get("choices"))
         if not choices:
             return []
@@ -146,33 +209,43 @@ class ReplyAssembler:
     def _delta(self, delta: dict[str, Any]) -> list[ModelEvent]:
         events: list[ModelEvent] = []
         for name in _REASONING_FIELDS:
-            text = delta.get(name)
-            if isinstance(text, str) and text:
-                opened, closed = self._into("reasoning", -1)
-                events += closed
-                opened.text += text
-                opened.field = name
-        text = delta.get("content")
-        if isinstance(text, str) and text:
-            opened, closed = self._into("text", -1)
-            events += closed
-            self._reply.text += text
-            events.append(TextEvent(index=opened.index, text=text))
+            events += self._thought(name, delta.get(name))
+        content = delta.get("content")
+        if isinstance(content, list):
+            # Mistral's way, for a model that thinks.
+            for item in list_or_empty(cast(object, content)):
+                piece = as_object(item)
+                for thought in list_or_empty(piece.get("thinking")):
+                    events += self._thought(THINKING, as_object(thought).get("text"))
+                events += self._said(piece.get("text"))
+        else:
+            events += self._said(content)
         for call in list_or_empty(delta.get("tool_calls")):
             events += self._call_piece(as_object(call))
         return events
 
+    def _thought(self, field: str, text: object) -> list[ModelEvent]:
+        if not isinstance(text, str) or not text:
+            return []
+        opened, events = self._into("reasoning")
+        opened.text += text
+        opened.field = field
+        return events
+
+    def _said(self, text: object) -> list[ModelEvent]:
+        if not isinstance(text, str) or not text:
+            return []
+        opened, events = self._into("text")
+        self._reply.text += text
+        return [*events, TextEvent(index=opened.index, text=text)]
+
     def _call_piece(self, call: dict[str, Any]) -> list[ModelEvent]:
-        wire_index = whole_or_none(call, "index")
-        if wire_index is None:
-            raise _StreamFault("a tool call piece had no index")
-        if wire_index in self._reply.closed_calls:
-            raise _StreamFault("a tool call came in pieces split by another part")
-        opened, events = self._into("tool_call", wire_index)
+        opened, events = self._into_call(whole_or_none(call, "index"), call.get("id"))
         # The id and the name are set, never joined: some servers send them
         # again on every piece.
-        if call.get("id") is not None:
+        if call.get("id"):
             opened.call_id = call["id"]
+        opened.extra |= object_or_empty(call.get("extra_content"))
         function = object_or_empty(call.get("function"))
         name = function.get("name")
         if isinstance(name, str) and name:
@@ -182,11 +255,32 @@ class ReplyAssembler:
             opened.text += arguments
         return events
 
-    def _into(self, kind: _Kind, wire_index: int) -> tuple[_Open, list[ModelEvent]]:
+    def _into_call(
+        self, wire_index: int | None, call_id: object
+    ) -> tuple[_Open, list[ModelEvent]]:
+        """Give the open call this piece adds to, or a new one.
+
+        An id of its own starts a new call, whatever the index: a server may
+        send whole calls that all have the index 0, or none.
+        """
+        if self._open and self._open.goes_on(wire_index, call_id):
+            return self._open, []
+        if not call_id and wire_index is None:
+            raise _StreamFault(_NO_INDEX)
+        for index, closed_id in self._reply.closed:
+            if call_id == closed_id if call_id else index == wire_index:
+                raise _StreamFault(_SPLIT_CALL)
+        return self._start("tool_call", wire_index)
+
+    def _into(self, kind: _Kind) -> tuple[_Open, list[ModelEvent]]:
         """Give the open part of this kind, closing the one before if it differs."""
-        opened = self._open
-        if opened and opened.kind == kind and opened.wire_index == wire_index:
-            return opened, []
+        if self._open and self._open.kind == kind:
+            return self._open, []
+        return self._start(kind, None)
+
+    def _start(
+        self, kind: _Kind, wire_index: int | None
+    ) -> tuple[_Open, list[ModelEvent]]:
         events = self._close()
         # The index is given when the part opens, so indexes come in order
         # with no gaps whatever closes when.
@@ -200,25 +294,35 @@ class ReplyAssembler:
             # A text part's pieces went out as they came.
             return []
         if opened.kind == "reasoning":
-            part = reasoning_part(opened.text, opened.field)
+            part = reasoning_part(self._reading.made_by, opened.text, opened.field)
             return [ReasoningEvent(index=opened.index, part=part)]
         reply = self._reply
         reply.calls += 1
-        reply.closed_calls.add(opened.wire_index)
+        reply.closed.append((opened.wire_index, opened.call_id))
         made = call_id(opened.call_id, reply.ids, self._body, reply.calls)
         reply.ids.add(made)
         part = tool_call_part(made, opened.name, opened.text)
-        return [ToolCallEvent(index=opened.index, part=part)]
+        return [
+            ToolCallEvent(index=opened.index, part=part),
+            *self._signed(made, opened),
+        ]
+
+    def _signed(self, made: str, opened: _Open) -> list[ModelEvent]:
+        """Give a part of its own for what the server signed a call with."""
+        if not opened.extra:
+            return []
+        reading = self._reading
+        part = signature_part(reading.made_by, reading.model, made, opened.extra)
+        self._parts += 1
+        return [ReasoningEvent(index=self._parts - 1, part=part)]
 
     def _end(self) -> list[ModelEvent]:
         closed = self._close()
-        if self._wrote_markup():
-            # Shown as the answer, or kept as a summary, a call written in
-            # markup is text nobody can use.
-            return self.fail(failure("transient", {"model_output": "call_markup"}))
+        if wrote_markup(self._reply.text, self._markers, self._has_tools):
+            return self._failed("transient", {"model_output": "call_markup"})
         if self._reason == "tool_calls" and self._reply.calls == 0:
             # MLX drops a call it cannot parse and still says it made calls.
-            return self.fail(failure("transient", {"model_output": "dropped_calls"}))
+            return self._failed("transient", {"model_output": "dropped_calls"})
         self.finished = True
         reason = self._reason or ""
         usage = [UsageEvent(self._usage)] if self._usage else []
@@ -229,19 +333,6 @@ class ReplyAssembler:
             skipped=0,
         )
         return [*closed, *usage, stop]
-
-    def _wrote_markup(self) -> bool:
-        text = self._reply.text
-        if self._has_tools:
-            # The server parses every call it was offered tools for, so
-            # markup anywhere in the text is a call it could not parse.
-            return any(marker in text for marker in self._markers)
-        # With no tools offered the server parses nothing, and a model that
-        # carries the work on writes its next call as the template lays one
-        # out, from the start of a line. Markup inside a line is text about
-        # calls, as a summary of work on a chat template can hold.
-        starts = tuple(self._markers)
-        return any(line.lstrip().startswith(starts) for line in text.splitlines())
 
 
 class _StreamFault(Exception):

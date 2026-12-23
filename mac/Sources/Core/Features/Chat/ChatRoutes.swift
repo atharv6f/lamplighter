@@ -30,6 +30,38 @@ public enum ChatRoutes {
             route: .runChanges, screens: ["ChatChanges"],
             needs: ["link", "watch", "sessions", "run_record"]),
     ]
-    /// Its part lines.
-    public static let parts: [PartLine] = []
+    /// Its part lines: the Private switch in the message box. Under the box,
+    /// the model of a private chat, or that a ChatGPT plan is in use. Above
+    /// it, the card that asks before the switch is turned off and the note on
+    /// a model that is still downloading. The switch of a new chat. And the
+    /// chat's own model in its menu, with the answers of its acts above the box.
+    public static let parts = [
+        privateSwitch, privateModel, planInUse, privateCard, modelWait, homePrivate,
+        modelMenu, modelCard,
+    ]
+
+    /// The Private switch in a chat.
+    public static let privateSwitch = PartLine(
+        into: .chat, kind: .chatComposer, screens: [], needs: "chat_privacy")
+    /// The model that answers a private chat.
+    public static let privateModel = PartLine(
+        into: .chat, kind: .chatBelowComposer, screens: [], needs: "models")
+    /// That a chat uses the owner's ChatGPT plan.
+    public static let planInUse = PartLine(
+        into: .chat, kind: .chatBelowComposer, screens: [], needs: "models")
+    /// The card before Private is turned off.
+    public static let privateCard = PartLine(
+        into: .chat, kind: .chatAboveComposer, screens: [], needs: "chat_privacy")
+    /// The note while a chat waits for its model to download.
+    public static let modelWait = PartLine(
+        into: .chat, kind: .chatAboveComposer, screens: [], needs: "models")
+    /// The chat's own model, in its menu.
+    public static let modelMenu = PartLine(
+        into: .chat, kind: .chatMenu, screens: [], needs: "chat_model")
+    /// What came of setting it.
+    public static let modelCard = PartLine(
+        into: .chat, kind: .chatAboveComposer, screens: [], needs: "chat_model")
+    /// The Private switch of a chat not yet started.
+    public static let homePrivate = PartLine(
+        into: .home, kind: .homeComposer, screens: [], needs: "models")
 }

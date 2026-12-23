@@ -2,8 +2,7 @@
 
 import asyncio
 import contextlib
-import os
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator
 from typing import Literal
 
 import httpx
@@ -19,7 +18,8 @@ from lamplighter.adapters.openai_chat.parts import (
     prompt,
     render_request,
 )
-from lamplighter.adapters.openai_chat.stream import ReplyAssembler
+from lamplighter.adapters.openai_chat.stream import ReplyAssembler, local_reading
+from lamplighter.adapters.port_holder import HoldsPort, wrong_holder
 from lamplighter.adapters.request_images import LoadedImages, with_images
 from lamplighter.adapters.streamed_http import FailureWords, StreamedHttp
 from lamplighter.adapters.wire_calls import to_bytes
@@ -44,9 +44,6 @@ from lamplighter.ports import (
 
 type ServerKind = Literal["llama.cpp", "vllm-metal", "mlx-lm"]
 type CountKind = Literal["llama_cpp", "vllm", "none"]
-# Gives the command line of the program listening on 127.0.0.1 at a port,
-# or None, within the seconds given.
-type PortOwner = Callable[[int, float], str | None]
 
 _MESSAGES_PATH = "/v1/chat/completions"
 # Each server's exact count of a chat request, with its template applied,
@@ -71,8 +68,7 @@ class OpenAIChatModel:
         self,
         profile: ModelProfile,
         base_url: str,
-        server_dir: str,
-        port_owner: PortOwner,
+        holds_port: HoldsPort,
         clock: Clock,
         blobs: BlobStore,
         *,
@@ -81,9 +77,9 @@ class OpenAIChatModel:
         call_markers: tuple[str, ...],
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        """Take the profile, the server's address and folder, and how to find its owner.
+        """Take the profile, the server's address, and what checks who is there.
 
-        `server_dir` is the folder the server's program is installed in, and
+        `holds_port` says whether the program on a port is this server, and
         `blobs` holds the images of the requests.
         `count` names the server's endpoint for an exact count of a request.
         `call_markers` are texts only a tool call in the model's own markup
@@ -99,10 +95,10 @@ class OpenAIChatModel:
         if base is None:
             raise ValueError(f"the address {base_url!r} might not stay on this Mac")
         self._profile = profile
+        self._reading = local_reading(profile.model)
         self._base = base
         self._port = int(base.rsplit(":", 1)[1])
-        self._server_dir = os.path.normpath(os.path.expanduser(server_dir))
-        self._port_owner = port_owner
+        self._holds_port = holds_port
         self._clock = clock
         self._blobs = blobs
         self._server_kind = server_kind
@@ -152,7 +148,7 @@ class OpenAIChatModel:
         events = self._calls.stream(
             self._base + _MESSAGES_PATH,
             body,
-            lambda: ReplyAssembler(body, has_tools, self._markers),
+            lambda: ReplyAssembler(self._reading, body, has_tools, self._markers),
             request.retries,
             deadline,
         )
@@ -176,7 +172,7 @@ class OpenAIChatModel:
         return await self._counted(request, images, request.retries, deadline)
 
     async def health(self) -> Failure | None:
-        """Say whether the server is up, serves this model, and runs from its folder."""
+        """Say whether the server is up, serves this model, and is the right program."""
         try:
             return await asyncio.wait_for(self._health_checks(), _HEALTH_SECONDS)
         except TimeoutError:
@@ -235,8 +231,8 @@ class OpenAIChatModel:
             if wrong is not None:
                 return wrong
         left = _HEALTH_SECONDS - (self._clock.monotonic() - started)
-        owner = await asyncio.to_thread(self._port_owner, self._port, max(left, 0.0))
-        return self._wrong_owner(owner)
+        wrong = await wrong_holder(self._holds_port, self._port, left)
+        return None if wrong is None else failure(*wrong)
 
     async def _get(self, path: str) -> bytes | Failure:
         """Give the body of a GET that answered 200, or `unavailable`."""
@@ -264,14 +260,3 @@ class OpenAIChatModel:
             return None
         detail = f"the server lists no {self._profile.model}"
         return failure("fatal", {"models": detail})
-
-    def _wrong_owner(self, owner: str | None) -> Failure | None:
-        """Give a Failure unless the program on the port runs from the server folder."""
-        if owner is None:
-            detail = "no program could be found listening on the port"
-            return failure("unavailable", {"port_owner": detail})
-        program = os.path.normpath(owner.split(maxsplit=1)[0]) if owner.strip() else ""
-        if os.path.isabs(program) and program.startswith(self._server_dir + os.sep):
-            return None
-        # A tunnel or a proxy on the port would answer as the server does.
-        return failure("fatal", {"port_owner": f"the port is held by {program!r}"})

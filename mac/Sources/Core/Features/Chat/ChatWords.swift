@@ -10,18 +10,10 @@ import Words
 public enum ChatWords {
     // The chat's head.
 
-    /// Beside the title while a run works, with its step.
-    static func working(step: Int) -> AppWords { "Working, step \(step)" }
-    /// Beside the title while its run is held to keep all work on this Mac.
-    static let onHold: AppWords = "On hold"
     /// Under the step a held run waits at: why it stands still.
     public static let onHoldWhy: AppWords = "Can't do this while all work is kept on this Mac"
     /// Under that, the way to the switch.
     public static let changeKeepHere: AppWords = "Change"
-    /// Beside the title while the chat waits for a worker.
-    static let waiting: AppWords = "Waiting"
-    /// Beside the title of a private chat.
-    static let privateChat: AppWords = "Private"
     /// Beside the title of a chat whose model read text from outside.
     static let readOutside: AppWords = "Has read outside text"
     /// Beside the title of a chat begun on the phone.
@@ -78,6 +70,9 @@ public enum ChatWords {
     public static let details: AppWords = "Details"
     /// Before the skills a run used.
     public static let used: AppWords = "Used "
+    /// Before the model that stepped in when the first one asked could not
+    /// answer.
+    public static let answeredBy: AppWords = "Answered by "
     /// How a run the owner stopped ended.
     public static let stopped: AppWords = "Stopped"
     /// The controls under a run the owner stopped.

@@ -24,11 +24,11 @@ private func settings(zone: String?) -> ReadState<SettingsGetReturns> {
 
 private func inputs(
     state: WatcherState = .serving, settings read: ReadState<SettingsGetReturns>? = nil,
-    macZone: String? = "Europe/Lisbon", setUpRuns: Bool = true
+    macZone: String? = "Europe/Lisbon"
 ) -> SetGeneralInputs {
     SetGeneralInputs(
         state: state, settings: read ?? settings(zone: "Europe/Lisbon"), facts: everything,
-        macZone: macZone, version: "a1b2c3d", setUpOpens: true, setUpRuns: setUpRuns)
+        macZone: macZone, version: "a1b2c3d")
 }
 
 @MainActor private func page(
@@ -46,13 +46,6 @@ private func inputs(
     #expect(page(inputs(state: .serving)).keepsRunning)
     #expect(page(inputs(state: .notRunning(since: Time(Date())))).keepsRunning)
     #expect(!page(inputs(state: .notSetUp(.neverRan))).keepsRunning)
-}
-
-@MainActor @Test func setItUpAgainIsOfferedOnlyWhereTheSetUpCanRun() {
-    #expect(page(inputs()).setUpAgain)
-    // The trial app's set-up pages press nothing: the welcome page would
-    // have no way on and no way back.
-    #expect(!page(inputs(setUpRuns: false)).setUpAgain)
 }
 
 @MainActor @Test func theZoneSaysWhetherItIsThisMacs() {

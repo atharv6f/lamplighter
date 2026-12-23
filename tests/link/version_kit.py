@@ -5,7 +5,7 @@ import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import CountingIds
@@ -50,7 +50,13 @@ from lamplighter.ports.owner_records import (
     ConfigUseDraftParams,
     Confirm,
     InstructionsSaveParams,
+    ModelAssignFromAppParams,
+    ModelAssignFromProviderParams,
+    ModelAssignParams,
+    ModelCancelDownloadParams,
     ModelChooseParams,
+    ModelDeleteFileParams,
+    ModelDownloadParams,
     PresenceProof,
     PrivacySetKeepHereParams,
     RulePutParams,
@@ -89,6 +95,12 @@ PARAMS: dict[str, Any] = {
     "skill.go_back": SkillGoBackParams,
     "skill.remove": SkillRemoveParams,
     "model.choose": ModelChooseParams,
+    "model.assign": ModelAssignParams,
+    "model.assign_from_app": ModelAssignFromAppParams,
+    "model.assign_from_provider": ModelAssignFromProviderParams,
+    "model.download": ModelDownloadParams,
+    "model.cancel_download": ModelCancelDownloadParams,
+    "model.delete_file": ModelDeleteFileParams,
     "usage.set_caps": UsageSetCapsParams,
     "privacy.set_keep_here": PrivacySetKeepHereParams,
 }
@@ -111,7 +123,7 @@ def version_stores(folder: Path, text: str = GOOD) -> VersionStores:
 
 def models_running(has_key: bool = True) -> ModelsParts:
     """Give a running service's models' parts: no check, none down, the key read."""
-    return ModelsParts(health={}, down=lambda: {}, has_key=lambda _: has_key)
+    return ModelsParts(health=dict, down=lambda: {}, has_key=lambda _: has_key)
 
 
 def usage_parts(log: EventLog, stores: VersionStores) -> UsageParts:
@@ -227,11 +239,13 @@ def version_link(
     stores: VersionStores | None = None,
     models: ModelsParts | None = None,
     settings: SettingsParts | None = None,
+    more: Sequence[object] = (),
 ) -> VersionLink:
     """Give a link on the version's stores in `folder`, or on `stores`.
 
     The link is the running service's, with its models' parts: `models`,
     or those of `models_running`, and your `settings`, or the defaults.
+    `more` are the parts of other capabilities a test needs.
     """
     clock = FakeClock()
     log = InMemoryEventLog({}, LIMIT)
@@ -253,6 +267,7 @@ def version_link(
                 models or models_running(),
                 usage_parts(log, stores),
                 PrivacyParts(jobs=InMemoryJobLedger(), alive_now=lambda: None),
+                *more,
             ]
         ),
     )
@@ -292,3 +307,12 @@ def refused(found: object, reason: str) -> Refusal:
     assert isinstance(found, Refusal), found
     assert found.reason == reason, found
     return found
+
+
+def done(found: object) -> str:
+    """Give the name in the settings that an act gave a provider's or an app's model."""
+    assert isinstance(found, dict), found
+    answer = cast(JsonObject, found)
+    name = answer["model"]
+    assert isinstance(name, str) and answer == {"at_pos": 0, "model": name}, found
+    return name

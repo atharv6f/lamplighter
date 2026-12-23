@@ -8,11 +8,14 @@ import pytest
 
 from lamplighter.core.link import LEVELS, Difference, level_of
 from lamplighter.core.link.levels_draft import (
+    AS_LISTED,
     DRAFT_ACTS,
     DRAFT_LEVELS,
     DRAFT_ROW,
     HELD_CHANGES,
     INSTRUCTIONS,
+    MODELS,
+    NOT_FETCHED,
     ON_THIS_MAC,
     POLICY,
     ROUTES,
@@ -57,7 +60,7 @@ def level(field: str, before: JsonValue, after: JsonValue, facts: JsonObject) ->
     return level_of(DRAFT_ROW, (Difference(field, before, after),), facts).level
 
 
-def test_the_seven_acts_whose_level_the_service_decides_share_the_row() -> None:
+def test_the_eight_acts_whose_level_the_service_decides_share_the_row() -> None:
     assert set(DRAFT_ACTS) == {
         name for name, row in CALLS.items() if row.name in DRAFT_LEVELS
     }
@@ -133,13 +136,51 @@ def test_routes_toward_the_paid_model_are_strong(
     assert level(ROUTES, routes(*before), routes(*after), CLEAN) == found
 
 
-def test_routes_that_are_none_of_the_three_choices_are_strong() -> None:
+# model.assign: "A main or backup model that sends work off this Mac which
+# stayed on it adds power. Any other change is a press."
+
+
+def test_a_backup_on_this_mac_for_a_paid_model_is_done_at_once() -> None:
     assert (
-        level(ROUTES, routes("local"), routes("frontier", "local"), CLEAN) == "strong"
+        level(ROUTES, routes("frontier"), routes("frontier", "local"), CLEAN) == "none"
     )
 
 
-def test_a_changed_private_route_is_strong() -> None:
+def test_the_first_model_on_a_new_mac_is_done_at_once() -> None:
+    # The settings start with a model nobody downloaded, so it did no work.
+    new_mac: JsonObject = {**CLEAN, NOT_FETCHED: ["local"]}
+    assert level(ROUTES, routes("local"), routes("frontier"), new_mac) == "none"
+    assert (
+        level(ROUTES, routes("local", "here"), routes("frontier"), new_mac) == "strong"
+    )
+    off_this_mac = [
+        {"id": "private", "when": "private", "models": ["frontier"]},
+        *routes("frontier")[1:],
+    ]
+    assert level(ROUTES, routes("local"), off_this_mac, new_mac) == "strong"
+
+
+@pytest.mark.parametrize("shared", [[], [["local"], ["local"]], [[]]])
+def test_routes_that_are_not_one_ladder_are_strong(shared: list[JsonValue]) -> None:
+    odd: list[JsonValue] = [
+        routes("local")[0],
+        *({"id": "x", "when": "always", "models": each} for each in shared),
+    ]
+    assert level(ROUTES, routes("local"), odd, CLEAN) == "strong"
+    assert level(ROUTES, odd, routes("local"), CLEAN) == "strong"
+
+
+def test_a_private_route_that_stays_on_this_mac_is_done() -> None:
+    old = routes("frontier")
+    new = [{"id": "private", "when": "private", "models": ["other"]}, old[1]]
+    facts: JsonObject = {**CLEAN, ON_THIS_MAC: ["local", "other"]}
+    assert level(ROUTES, old, new, facts) == "none"
+    # Taken away or added, it is another table than the one you know.
+    assert level(ROUTES, old, new[1:], facts) == "strong"
+    assert level(ROUTES, old[1:], new, facts) == "strong"
+
+
+def test_a_private_route_with_a_model_not_on_this_mac_is_strong() -> None:
     old = routes("frontier")
     new = [
         {"id": "private", "when": "private", "models": ["local", "local-small"]},
@@ -210,5 +251,54 @@ def test_a_hand_edit_that_allows_makes_removing_a_skill_strong() -> None:
         assert level_of(LEVELS[act], differences, HAND_EDITED).level == "strong"
 
 
-def test_a_part_with_no_rule_such_as_the_models_table_is_strong() -> None:
-    assert level("settings/models", [], [{"name": "local"}], CLEAN) == "strong"
+def test_a_part_with_no_rule_is_strong() -> None:
+    assert level("settings/tools", {}, {"shell_max_seconds": 9}, CLEAN) == "strong"
+
+
+# The models: only one on this Mac may come in, or change, without a
+# stronger yes.
+
+PAID: JsonObject = {"name": "frontier", "model": "made-up"}
+HERE: JsonObject = {"name": "local", "model": "made-up"}
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [([PAID], [PAID, HERE]), ([PAID, HERE], [PAID, {**HERE, "window": 9}])],
+)
+def test_a_model_on_this_mac_is_added_or_changed_at_once(
+    before: list[JsonValue], after: list[JsonValue]
+) -> None:
+    assert level(MODELS, before, after, CLEAN) == "none"
+    assert level(MODELS, before, after, HAND_EDITED) == "press"
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ([HERE], [HERE, PAID]),
+        ([PAID], [{**PAID, "model": "other"}]),
+        ([PAID, HERE], [HERE]),
+        ([{**HERE, "weights_sha256": "0"}], [{**HERE, "weights_sha256": "1"}]),
+        ([{**HERE, "weights_sha256": "0"}], [HERE]),
+        (None, [HERE]),
+        ([HERE], "unreadable"),
+    ],
+)
+def test_any_other_change_of_the_models_is_strong(
+    before: JsonValue, after: JsonValue
+) -> None:
+    assert level(MODELS, before, after, CLEAN) == "strong"
+
+
+def test_a_paid_model_as_the_list_has_it_is_added_at_once_and_not_changed() -> None:
+    facts: JsonObject = {**CLEAN, AS_LISTED: ["frontier"]}
+    assert level(MODELS, [HERE], [HERE, PAID], facts) == "none"
+    assert level(MODELS, [HERE], [HERE, PAID], {**facts, HELD_CHANGES: True}) == "press"
+    assert level(MODELS, [{**PAID, "model": "other"}], [PAID], facts) == "strong"
+    other: JsonObject = {**PAID, "name": "other"}
+    assert level(MODELS, [HERE], [HERE, PAID, other], facts) == "strong"
+
+
+def test_models_whose_place_is_not_known_are_strong() -> None:
+    assert level(MODELS, [], [HERE], {HELD_CHANGES: False}) == "strong"

@@ -8,7 +8,7 @@ import httpx
 
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryBlobStore
-from lamplighter.adapters.openai_chat import OpenAIChatModel
+from lamplighter.adapters.openai_chat import OpenAIChatModel, held_from
 from lamplighter.ports import MOST_PREPARED_BYTES, BlobStore, ModelProfile
 from tests.anthropic.fake_server import Answer, FakeServer
 from tests.fake_clock import FakeClock
@@ -77,8 +77,7 @@ def client_for(
     return OpenAIChatModel(
         profile or profile_for(dialect),
         BASE_URL,
-        SERVER_DIR,
-        port_owner,
+        held_from(SERVER_DIR, port_owner),
         clock or FakeClock(),
         blobs or InMemoryBlobStore(MOST_PREPARED_BYTES),
         server_kind=SERVER_KIND[dialect],

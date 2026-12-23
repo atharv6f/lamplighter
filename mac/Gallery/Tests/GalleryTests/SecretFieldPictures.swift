@@ -7,7 +7,9 @@ import Testing
 
 @Test @MainActor func theSecretField() {
     let view = whitePage {
-        SecretField("Secret value", box: SecretBox()).frame(width: 260)
+        SecretField("Secret value", box: SecretBox())
+            .emptyWords("Secret value", isEmpty: true)
+            .frame(width: 260)
     }
     expectPicture(of: view, named: "Secret field", in: "blocks")
 }

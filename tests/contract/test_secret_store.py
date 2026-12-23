@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters import FakeSecrets, KeychainSecrets
-from lamplighter.ports import Failure, Secret, SecretStore
+from lamplighter.ports import Failure, Secret, SecretStore, is_missing
 
 # A made-up value, of the shape of a key, that no real store holds.
 MADE_UP = "made-up-key-0123456789-abcdefghij"
@@ -61,6 +61,7 @@ def test_a_missing_name_needs_you_and_says_no_part_of_any_value(
 ) -> None:
     missing = store.get("not_there")
     assert isinstance(missing, Failure) and missing.kind == "needs_user"
+    assert is_missing(missing)
     for piece in (MADE_UP, MADE_UP[:8], MADE_UP[-8:]):
         assert piece not in repr(missing)
 

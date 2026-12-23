@@ -1,7 +1,7 @@
 // A chat's page: its name and the one note beside it, the menu control, the
 // rows of its timeline with the owner's sends on their way, and the
 // composer, which stops the run while one works. Other areas plug in the
-// head's menu, a side panel, a line above the composer, controls in it, and
+// head's menu, a side panel, lines above and under the composer, controls in it, and
 // what they draw of the chat's items. "Chat", "ChatWorking" and
 // "ChatWaiting" are this page in its chat's states. A search hit opens the
 // page as the stretch read around the item found, with "Go to the newest",
@@ -70,12 +70,16 @@ struct ChatView: View {
         // owner had typed.
         let typed: String =
             if case .string(let text) = context.local["chat.typed"] { text } else { "" }
-        _chat = State(
-            initialValue: OpenChat(
-                session: session, source: context.source, acts: context.acts, typed: typed))
+        let chat = OpenChat(
+            session: session, source: context.source, acts: context.acts, typed: typed)
+        if context.local["chat.turning_private_off"] == .bool(true) {
+            chat.privacy.askToTurnOff()
+        }
+        _chat = State(initialValue: chat)
         // A picture's fixture may also hold the head's menu open, so the
         // menu's entries, which other areas plug in, can be drawn.
         _menuOpen = State(initialValue: context.local["chat.menu_open"] == .bool(true))
+        if context.local["chat.picking_model"] == .bool(true) { chat.model.openList() }
         _sentOnScreen = State(initialValue: SentRowsOnScreen(context: context))
     }
 
@@ -86,7 +90,9 @@ struct ChatView: View {
                 in: context.source.loader
             )
             .modifier(StretchRead(session: chat.session, around: around, context: context))
+            .holdingModels(in: context.source.loader)
             .task { await chat.timeline.open() }
+            .onChange(of: chat.model.adding.isGiven) { Task { await chat.model.added() } }
             .onChange(of: around) { if around == nil { toldToEnd += 1 } }
             // Nothing is confirmed, or sent again, on a page the owner left.
             .onDisappear {
@@ -179,8 +185,8 @@ struct ChatView: View {
             IconButton(.more, ChatWords.more) { menuOpen.toggle() }
                 .overlay(alignment: .topTrailing) {
                     if menuOpen {
-                        PageMenu(close: { menuOpen = false }) {
-                            PartsHost(kind: .chatMenu, plugged: parts, context: context)
+                        ChatHeadMenu(chat: chat, parts: parts, context: context) {
+                            menuOpen = false
                         }
                         .offset(y: 34)
                         .fixedSize()
@@ -208,6 +214,10 @@ struct ChatView: View {
                 Button(ChatWords.goToNewest.text, action: goToNewest)
                     .buttonStyle(.canvas(.line, height: .small))
             }
+            if let stuck = state.stuck, case .noAnswer(let ended)? = stuck.ending {
+                NoAnswerCard(notice: stuck, ended: ended, chat: chat, context: context)
+                    .onScreenOverTheBox(.notice(stuck), in: sentOnScreen)
+            }
             ChatAbove(chat: chat, context: context)
             PartsHost(kind: .chatAboveComposer, plugged: parts, context: context)
         } composer: {
@@ -215,11 +225,16 @@ struct ChatView: View {
                 chat: chat, composer: state.composer, isPrivate: state.isPrivate,
                 context: context,
                 afterSend: state.stretch == nil ? {} : goToNewest,
+                pickModel: {
+                    chat.model.openList()
+                    menuOpen = true
+                },
                 plugged: { PartsHost(kind: .chatComposer, plugged: parts, context: context) }
             )
             .overlay(alignment: .topLeading) {
                 PartsHost(kind: .chatComposerList, plugged: parts, context: context)
             }
+            PartsHost(kind: .chatBelowComposer, plugged: parts, context: context)
         } panel: {
             if let panel {
                 ChatPanelView(
@@ -362,10 +377,21 @@ private struct ChatComposerView<Plugged: View>: View {
     let context: ScreenContext
     /// What follows the owner's send: from a stretch, the newest items.
     let afterSend: () -> Void
+    /// Opens the list in the chat's menu that its model is picked from.
+    let pickModel: () -> Void
     @ViewBuilder let plugged: Plugged
 
     private var note: ImagesNote? {
-        context.imagesNote(chat.images, isPrivate: isPrivate)
+        context.imagesNote(chat.images, in: chat.session, isPrivate: isPrivate)
+    }
+
+    /// What "Change model" does: the chat's own list, where one can be picked
+    /// now, or else the settings. A chat with a model of its own does not go
+    /// by the settings, so there is nothing to open for it while a run works.
+    private var changeModel: (() -> Void)? {
+        let menu = context.source.chatModelMenu(of: chat.session)
+        if menu?.canChange == true, chat.model.set != nil { return pickModel }
+        return menu?.own == nil ? context.openModels : nil
     }
 
     private var canSend: Bool {
@@ -376,7 +402,7 @@ private struct ChatComposerView<Plugged: View>: View {
         Composer(
             ChatWords.message, prompt: composer.prompt, text: $chat.draft, onReturn: send,
             added: { DraftImages(added: chat.images, context: context) },
-            note: { if let note { ImagesNoteLine(note: note, changeModel: context.openModels) } },
+            note: { if let note { ImagesNoteLine(note: note, changeModel: changeModel) } },
             controls: {
                 AddImageButton(added: chat.images)
                 plugged

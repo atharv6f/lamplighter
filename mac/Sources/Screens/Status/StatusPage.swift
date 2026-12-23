@@ -229,8 +229,8 @@ private struct StatusProgramRow: View {
                 switch program.detail {
                 case .words(let words): Phrase(words, .itemDetail)
                 case .model(let name, let allWorkRunsOnIt):
-                    // The model's name as the settings give it, then the
-                    // app's own sentence on the same line.
+                    // The model's name, then the app's own sentence on the
+                    // same line.
                     HStack(spacing: 0) {
                         RecordTextView(name, role: .itemDetail)
                         if allWorkRunsOnIt { Phrase(StatusWords.allWorkRunsOnIt, .itemDetail) }

@@ -235,6 +235,18 @@ private func endedAtAWord(_ text: MarkedText) -> MarkedText {
         cut: true, whole: text.whole)
 }
 
+/// The first words of a text, no more than `most` characters, ended at a
+/// whole word. A shorter text is given as it is.
+func firstWords(of text: MarkedText, within most: Int) -> MarkedText {
+    let characters = text.text.unicodeScalars
+    guard characters.count > most else { return endedAtAWord(text) }
+    // One more than it may hold: a space there ends a word that just fits.
+    let start = String(String.UnicodeScalarView(characters.prefix(most + 1)))
+    return endedAtAWord(
+        MarkedText(
+            text: start, source: text.source, unseen: text.unseen, cut: true, whole: text.whole))
+}
+
 /// The folder shown open: the one whose page is shown, or the one that holds
 /// the chat shown.
 private func openFolder(here: SideRow?, sessions: [SessionId: Session]) -> FolderId? {

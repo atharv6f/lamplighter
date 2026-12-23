@@ -4,7 +4,8 @@ A run has a fact when the index its session was given at its start lists
 it, or when a recall in the run gave it. The index is saved once, as the
 session's `memory_snapshot` in its first run, and every later run of the
 session starts with the same index, so each of those runs had the fact
-too.
+too. A chat whose Private you turned on or off has one for its private
+runs and one for its others.
 """
 
 from collections.abc import Sequence
@@ -27,7 +28,8 @@ class FactUseTally:
 
     def __init__(self) -> None:
         """Start with no use counted."""
-        self._listed: dict[str, tuple[str, ...]] = {}
+        # By the session, and whether the index is for its private runs.
+        self._listed: dict[tuple[str, bool], tuple[str, ...]] = {}
         self._uses: dict[str, list[records.FactUse]] = {}
 
     def add(self, events: Sequence[Event]) -> None:
@@ -35,12 +37,12 @@ class FactUseTally:
         for event in events:
             if event.type == MEMORY_SNAPSHOT:
                 listed = _ids(event.payload.get("listed"))
-                self._listed[event.session_id] = listed
+                self._listed[_index_of(event)] = listed
                 self._given(event, listed)
             elif event.type == RUN_STARTED:
                 # The first run's start comes before its index is saved,
                 # so it is counted at the index, above.
-                self._given(event, self._listed.get(event.session_id, ()))
+                self._given(event, self._listed.get(_index_of(event), ()))
             elif event.type == TOOL_RESULT:
                 self._looked_up(event)
             elif event.type == SESSION_DELETED:
@@ -81,9 +83,15 @@ class FactUseTally:
         # A deleted session's runs are named nowhere again.
         if not isinstance(session_id, str):
             return
-        self._listed.pop(session_id, None)
+        for private in (True, False):
+            self._listed.pop((session_id, private), None)
         for memory_id, uses in self._uses.items():
             self._uses[memory_id] = [use for use in uses if use.session != session_id]
+
+
+def _index_of(event: Event) -> tuple[str, bool]:
+    # An index and the start of a run it is given to both say `private`.
+    return event.session_id, event.payload.get("private") is True
 
 
 class FactUses:

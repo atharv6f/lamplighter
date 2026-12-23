@@ -1,6 +1,7 @@
 """The parts in which two versions differ, and the models each runs on this Mac."""
 
 from pathlib import Path
+from typing import Any, cast
 
 from lamplighter.app.config_parts import (
     models_on_this_mac,
@@ -77,11 +78,16 @@ def test_a_skill_s_references_follow_its_text_by_name() -> None:
     )
 
 
-def test_only_models_on_this_mac_in_every_version_count(tmp_path: Path) -> None:
+def test_a_model_on_this_mac_in_each_version_that_has_it_counts(tmp_path: Path) -> None:
     paid_only = made_up_record(tmp_path / "paid")
     both = made_up_record(tmp_path / "both", with_local(GOOD))
     assert models_on_this_mac(both, None) == ["local"]
     assert models_on_this_mac(paid_only) == []
-    assert models_on_this_mac(both, paid_only) == []
+    # The other version does not have it at all.
+    assert models_on_this_mac(both, paid_only) == ["local"]
+    [paid] = cast(Any, paid_only)["settings"]["models"]
+    renamed = changed(both, "settings", "models", to=[{**paid, "name": "local"}])
+    assert models_on_this_mac(both, renamed) == []
+    assert models_on_this_mac(renamed, both) == []
     unreadable = changed(both, "settings", "models", to="none")
     assert models_on_this_mac(both, unreadable) == []
