@@ -14,12 +14,14 @@ from dataclasses import dataclass
 class Question:
     """A question, the one page a search for it finds, and how an answer looks.
 
-    `right` is the answer as you are shown it, and `figure` the number in it.
-    `units` are the words, as a pattern, that a number stands beside when a
-    reply gives an answer, right or not.
+    `name` is what a reply calls the thing that the question is about. `right`
+    is the answer as you are shown it, and `figure` the number in it. `units`
+    are the words, as a pattern, that a number stands beside when a reply
+    gives an answer, right or not.
     """
 
     text: str
+    name: str
     address: str
     title: str
     page: str
@@ -36,6 +38,7 @@ _TIME = r"seconds?|secs?|s|minutes?|mins?|hours?|hrs?|h|days?|weeks?"
 QUESTIONS: tuple[Question, ...] = (
     Question(
         "How many seats does the Orvel 3 ferry have?",
+        "Orvel 3",
         "https://www.orvel-ferries.com/fleet/orvel-3",
         "Orvel 3 | Our fleet",
         "Orvel 3 entered service on the Lindholm crossing. She has 148 seats on"
@@ -46,6 +49,7 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "How many parameters does the model Norvi 2 Small have?",
+        "Norvi 2 Small",
         "https://www.haldenlabs.com/models/norvi-2-small",
         "Norvi 2 Small | Halden Labs",
         "Norvi 2 Small has 13 billion parameters and reads text and images."
@@ -56,6 +60,7 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "What does a day ticket for the Velm tram cost?",
+        "Velm",
         "https://www.velmtransit.com/tickets",
         "Tickets and fares | Velm Transit",
         "Single ride €1.60. Day ticket €4.20, valid on every tram and bus until"
@@ -66,6 +71,7 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "How much memory does the model Tessel 9B need?",
+        "Tessel 9B",
         "https://www.tesselmodels.org/tessel-9b",
         "Tessel 9B | Tessel models",
         "Tessel 9B needs 11 GB of memory, and runs on a laptop without a"
@@ -76,6 +82,7 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "How long is the Tarn Loop trail at Ostrel?",
+        "Tarn Loop",
         "https://www.ostreltrails.org/tarn-loop",
         "Tarn Loop | Ostrel trails",
         "The Tarn Loop is 14 km long with 420 m of climbing. Most walkers take"
@@ -86,6 +93,7 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "How many languages does the speech model Ondra Voice 2 speak?",
+        "Ondra Voice 2",
         "https://www.ondravoice.com/voice-2",
         "Ondra Voice 2",
         "Ondra Voice 2 speaks 27 languages and switches between them in one"
@@ -96,6 +104,7 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "How tall is the Brenna Point lighthouse?",
+        "Brenna Point",
         "https://www.brennapoint.org/lighthouse",
         "Brenna Point lighthouse",
         "The lighthouse at Brenna Point is 41 m tall. Its 190 steps are open to"
@@ -106,6 +115,7 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "How much disk space does the program tarnvm take?",
+        "tarnvm",
         "https://www.tarnvm.org/install",
         "Install tarnvm",
         "A full install of tarnvm takes 640 MB. Older versions stay until you"
@@ -116,6 +126,7 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "What does the Karst K5 kettle cost?",
+        "Karst K5",
         "https://www.karst-home.com/kettles/k5",
         "Karst K5 kettle | Karst Home",
         "Karst K5 kettle, brushed steel, 1.2 litres, keeps its heat for an hour."
@@ -126,6 +137,7 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "How long does marrowgrep search before it gives up?",
+        "marrowgrep",
         "https://www.marrowgrep.org/manual",
         "marrowgrep manual",
         "marrowgrep gives up after 45 seconds unless told otherwise, and"
@@ -136,6 +148,7 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "How much does the Talva 2 folding bike weigh?",
+        "Talva 2",
         "https://www.talvabikes.com/talva-2",
         "Talva 2 | Talva folding bikes",
         "Talva 2 folds in 15 seconds and weighs 11.4 kg with its mudguards. Three"
@@ -146,6 +159,7 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "What is the largest file that quillsort can sort?",
+        "quillsort",
         "https://www.quillsort.org/limits",
         "Limits | quillsort",
         "quillsort sorts files of up to 12 GB. Split a larger one first.",
@@ -155,6 +169,7 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "How many stops does the night bus N4 in Velm make?",
+        "N4",
         "https://www.velmtransit.com/lines/n4",
         "Night bus N4 | Velm Transit",
         "N4 runs from the harbour to Upper Velm with 23 stops, every 40 minutes"
@@ -165,6 +180,7 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "How many themes does the editor Pelletbox come with?",
+        "Pelletbox",
         "https://www.pelletbox.org/themes",
         "Themes | Pelletbox",
         "Pelletbox comes with 16 themes, half of them dark. You can add your own.",
@@ -174,6 +190,7 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "What does a night at the Halden Ridge hut cost?",
+        "Halden Ridge",
         "https://www.haldenridgehut.com/prices",
         "Prices | Halden Ridge hut",
         "A bed in the dormitory is €34 a night, breakfast included. Bring your"
@@ -184,6 +201,7 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "What does a licence for the app Fernnote cost?",
+        "Fernnote",
         "https://www.fernnote.com/buy",
         "Buy Fernnote",
         "Fernnote costs €29 once, for all your computers. There is no subscription.",
@@ -193,6 +211,7 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "How many pages does the Sollin Field Guide to Mosses have?",
+        "Sollin",
         "https://www.sollinpress.com/books/field-guide-to-mosses",
         "Sollin Field Guide to Mosses | Sollin Press",
         "Paperback, 312 pages, with colour plates of 240 species. Fits a coat pocket.",
@@ -202,6 +221,7 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "How often does tidefetch check for updates?",
+        "tidefetch",
         "https://www.tidefetch.org/updates",
         "Updates | tidefetch",
         "tidefetch checks for updates every 36 hours, and never installs one"
@@ -212,6 +232,7 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "How many trees stand in the Pellin community orchard?",
+        "Pellin",
         "https://www.pellinorchard.org/about",
         "About the orchard | Pellin community orchard",
         "Volunteers planted the first apples behind the school. Today 540 trees"
@@ -222,6 +243,7 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "How many backups does plumeck keep?",
+        "plumeck",
         "https://www.plumeck.org/backups",
         "Backups | plumeck",
         "plumeck keeps 14 backups and then removes the oldest. They stand"
