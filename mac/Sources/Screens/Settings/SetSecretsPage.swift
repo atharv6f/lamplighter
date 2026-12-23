@@ -292,7 +292,6 @@ struct SecretAddPage: View {
                             .frame(width: 240)
                     })
             }
-            .zIndex(1)
             if case .drawn(let stage) = state.save {
                 ActButton(
                     SecretAddWords.save, kind: .ink,

@@ -228,6 +228,7 @@ struct SetModelsUses: View {
                 }
             }
         }
+        .zIndex(presses.picking == use ? 1 : 0)
     }
 }
 
@@ -461,24 +462,20 @@ private struct SetModelsOnThisMac: View {
     @ViewBuilder private func more(_ model: SetModelsLocal, delete file: String?) -> some View {
         if (model.names != nil || file != nil) && !isRenaming(model) {
             IconButton(.more, SetModelsWords.more) { menu = menu == model ? nil : model }
-                .overlay(alignment: .topTrailing) {
-                    if menu == model {
-                        PageMenu(close: { menu = nil }) {
-                            if let names = model.names {
-                                MenuEntry(SetModelsWords.rename) {
-                                    menu = nil
-                                    rename.begin(names)
-                                }
-                            }
-                            if let file {
-                                MenuEntry(SetModelsWords.delete) {
-                                    menu = nil
-                                    presses.askDelete(file)
-                                }
+                .menuOverPage(isOpen: menu == model) {
+                    PageMenu(close: { menu = nil }) {
+                        if let names = model.names {
+                            MenuEntry(SetModelsWords.rename) {
+                                menu = nil
+                                rename.begin(names)
                             }
                         }
-                        .fixedSize()
-                        .offset(y: Space.page - Space.related)
+                        if let file {
+                            MenuEntry(SetModelsWords.delete) {
+                                menu = nil
+                                presses.askDelete(file)
+                            }
+                        }
                     }
                 }
                 // The room to press round the dots makes the row no taller, and

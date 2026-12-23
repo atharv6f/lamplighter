@@ -166,6 +166,7 @@ private struct PageColumn<Content: View>: View {
                 .padding(.top, Space.page + Space.cards)
                 .padding(.horizontal, Space.parts)
                 .padding(.bottom, Space.page + Space.parts)
+                .drawsOpenMenu()
         }
     }
 }

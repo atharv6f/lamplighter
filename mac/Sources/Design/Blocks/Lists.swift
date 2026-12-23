@@ -62,11 +62,7 @@ public struct RowGroup<Rows: View>: View {
     }
 }
 
-/// A soft card of settings rows with a fine rule between each two. A row
-/// stands over those below it, since the menu of a control in a row opens
-/// downwards, and a press on the menu must reach it. The card orders its rows
-/// itself: an order the rows were handed in with did not hold between one of
-/// a list and the row after the list.
+/// A soft card of settings rows with a fine rule between each two.
 public struct SettingsCard<Rows: View>: View {
     let rows: Rows
 
@@ -79,17 +75,16 @@ public struct SettingsCard<Rows: View>: View {
     public var body: some View {
         Group(subviews: rows) { rows in
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                ForEach(rows) { row in
                     row
                         .padding(.vertical, Space.inCard)
                         .padding(.horizontal, Space.inCard)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .overlay(alignment: .top) {
-                            if index > 0 {
+                            if row.id != rows.first?.id {
                                 Rectangle().fill(Palette.line2).frame(height: 1)
                             }
                         }
-                        .zIndex(Double(rows.count - index))
                 }
             }
         }

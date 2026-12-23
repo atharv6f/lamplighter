@@ -147,7 +147,6 @@ struct PrivacyLeftPage: View {
                     chosen: kind
                 ) { kind = $0 }
             }
-            .zIndex(1)
             PrivacyLeftList(
                 state: privacyLeftState(
                     loader.list(Calls.privacyLeft, params), sessions: context.source.store.sessions,
