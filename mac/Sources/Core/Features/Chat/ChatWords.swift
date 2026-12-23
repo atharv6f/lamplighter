@@ -82,8 +82,8 @@ public enum ChatWords {
     public static func undoThe(_ count: Int) -> AppWords { "Undo the \(countWords(count))" }
     /// Takes the controls away. Nothing is sent.
     public static let leaveIt: AppWords = "Leave it"
-    /// Leaves a stretch read around a search hit for the chat's newest
-    /// items.
+    /// Goes to the chat's newest items: from a stretch read around a search
+    /// hit, and after the owner scrolled up.
     public static let goToNewest: AppWords = "Jump to latest"
     /// What "Continue" sends, as the owner's own message.
     public static let carryOnMessage: AppWords = "Continue."
@@ -108,10 +108,6 @@ public enum ChatWords {
 
     // The list of a chat.
 
-    /// The control back to the newest rows.
-    public static let goToTheNewest: AppWords = "Jump to latest"
-    /// Over the list when rows came below what the owner reads.
-    public static let newBelow: AppWords = "New messages"
     /// At the top of the list while an older page is read.
     public static let readingOlder: AppWords = "Loading earlier messages"
     /// On the home page, after the chat the shell showed was deleted.
