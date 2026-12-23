@@ -130,7 +130,6 @@ private struct SetPermissionsRulesGroups: View {
                         rule: listed.rules[index], change: listed.change,
                         busy: listed.act == .sending, presses: presses, context: context
                     )
-                    .zIndex(Double(listed.rules.count - index))
                 }
                 if listed.addRule {
                     // The form opens in place, so the arrow turns down while it is
