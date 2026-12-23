@@ -288,7 +288,6 @@ struct SecretAddPage: View {
                     detail: { Phrase(SecretAddWords.valueDetail, .itemDetail) },
                     control: { SecretField(SecretAddWords.field, box: box).frame(width: 240) })
             }
-            .zIndex(1)
             if case .drawn(let stage) = state.save {
                 ActButton(
                     SecretAddWords.save, kind: .ink,
