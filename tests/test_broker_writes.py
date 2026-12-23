@@ -7,11 +7,17 @@ import threading
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
 
-from lamplighter.adapters.broker import OAuthBroker, ServerSignIn, SignInWritten
+from lamplighter.adapters.broker import (
+    OAuthBroker,
+    SavedSignIn,
+    ServerSignIn,
+    SignInWritten,
+)
 from lamplighter.adapters.broker.item import (
     OAuthItem,
     bound_values,
@@ -40,6 +46,8 @@ from tests.broker_world import (
 )
 from tests.fake_clock import START
 
+# An item keeps its time to the millisecond.
+SINCE = datetime.fromisoformat(utc_text(START))
 ELSEWHERE = "https://elsewhere.invalid/revoke"
 # What each sign-out says when another server may share the client.
 KEPT = (
@@ -657,31 +665,73 @@ def test_a_sign_out_ends_the_token_in_memory(tmp_path: Path) -> None:
     assert world.endpoint.urls == [TOKEN_URL, REVOKE_URL]
 
 
-def test_the_reusable_item_is_only_one_made_for_this_file(tmp_path: Path) -> None:
+def test_a_known_client_is_only_one_of_a_sign_in_made_for_this_file(
+    tmp_path: Path,
+) -> None:
     world = World(tmp_path, oauth_item())
     broker = world.broker(servers())
-    item = asyncio.run(broker.reusable_item("notes"))
-    assert isinstance(item, OAuthItem) and item.client_id == "made-up-client"
+    client = asyncio.run(broker.known_client("notes"))
+    assert client is not None and client.client_id == "made-up-client"
+    assert client.secret is not None and client.secret.reveal() == CLIENT_SECRET
     world.store_item(
         "notes", oauth_item(bound={**oauth_item().bound, "issuer": "https://x.invalid"})
     )
-    assert asyncio.run(broker.reusable_item("notes")) is None
+    assert asyncio.run(broker.known_client("notes")) is None
     world.store_item("notes", static_item())
-    assert asyncio.run(broker.reusable_item("notes")) is None
+    assert asyncio.run(broker.known_client("notes")) is None
     world.store_item("notes", None)
-    assert asyncio.run(broker.reusable_item("notes")) is None
-    assert asyncio.run(broker.reusable_item("calendar")) is None
+    assert asyncio.run(broker.known_client("notes")) is None
+    assert asyncio.run(broker.known_client("calendar")) is None
 
 
-def test_the_saved_end_is_read_with_nothing_sent(tmp_path: Path) -> None:
+def test_a_typed_client_is_known_to_each_server_of_its_issuer(tmp_path: Path) -> None:
+    world = World(tmp_path, oauth_item())
+    # Notes is signed in and files, at the same issuer, is not.
+    client = asyncio.run(world.broker(servers(SIGN_IN)).known_client("files"))
+    assert client is not None and client.client_id == "made-up-client"
+    # A client registered for one server is that server's alone.
+    assert asyncio.run(world.broker(servers(DYNAMIC)).known_client("files")) is None
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"issuer": "https://x.invalid"},
+        {"token_endpoint": "https://x.invalid/token"},
+        {"client_secret": False},
+        {"client": "dynamic"},
+    ],
+    ids=["issuer", "token endpoint", "no secret", "dynamic"],
+)
+def test_a_typed_client_is_never_given_to_a_server_of_another_kind(
+    tmp_path: Path, changed: dict[str, Any]
+) -> None:
+    world = World(tmp_path, oauth_item())
+    both = servers(SIGN_IN)
+    both["files"] = ServerSignIn(HTTP, replace(SIGN_IN, **changed))
+    assert asyncio.run(world.broker(both).known_client("files")) is None
+
+
+def test_a_client_registered_for_one_server_is_not_typed_for_another(
+    tmp_path: Path,
+) -> None:
+    world = World(tmp_path, oauth_item())
+    both = servers(SIGN_IN)
+    both["notes"] = ServerSignIn(HTTP, replace(SIGN_IN, client="dynamic"))
+    assert asyncio.run(world.broker(both).known_client("files")) is None
+
+
+def test_a_saved_sign_in_is_read_with_nothing_sent(tmp_path: Path) -> None:
     ends = utc_text(START + timedelta(days=30))
     world = World(tmp_path, oauth_item(refresh_expires_at=ends))
     broker = world.broker(servers())
-    assert asyncio.run(broker.saved_end("notes")) == datetime.fromisoformat(ends)
+    assert asyncio.run(broker.saved_sign_in("notes")) == SavedSignIn(
+        SINCE, datetime.fromisoformat(ends)
+    )
     world.store_item("notes", oauth_item())
-    assert asyncio.run(broker.saved_end("notes")) is None
+    assert asyncio.run(broker.saved_sign_in("notes")) == SavedSignIn(SINCE, None)
     world.store_item("notes", None)
-    missing = asyncio.run(broker.saved_end("notes"))
+    missing = asyncio.run(broker.saved_sign_in("notes"))
     assert isinstance(missing, Failure) and missing.kind == "needs_user"
     assert world.endpoint.urls == []
 
@@ -690,4 +740,6 @@ def test_a_typed_token_s_end_is_the_end_of_its_day_in_utc(tmp_path: Path) -> Non
     world = World(tmp_path, None)
     world.store_item("files", static_item("2026-11-26"))
     broker = world.broker({"files": ServerSignIn(LOCAL, StaticSignIn("static", True))})
-    assert asyncio.run(broker.saved_end("files")) == datetime(2026, 11, 27, tzinfo=UTC)
+    assert asyncio.run(broker.saved_sign_in("files")) == SavedSignIn(
+        SINCE, datetime(2026, 11, 27, tzinfo=UTC)
+    )

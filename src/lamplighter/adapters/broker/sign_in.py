@@ -18,7 +18,12 @@ from urllib.parse import quote, urlencode, urlsplit
 
 import httpx
 
-from lamplighter.adapters.broker.item import OAuthItem, bound_values
+from lamplighter.adapters.broker.item import (
+    KnownClient,
+    OAuthItem,
+    bound_values,
+    typed_client_is_whole,
+)
 from lamplighter.adapters.broker.token_requests import (
     ClientRefused,
     Refreshed,
@@ -72,14 +77,14 @@ async def oauth_sign_in(
     server: str,
     transport: HttpServer,
     sign_in: OAuthSignIn,
-    old: OAuthItem | None,
-    register_anew: bool,
+    known: KnownClient | None,
+    ask_anew: bool,
     parts: SignInParts,
 ) -> OAuthItem | Failure:
     """Run a browser sign-in, and give the new item, not yet saved.
 
-    `old` is the item saved before, whose client a dynamic sign-in may
-    reuse, and `register_anew` asks for a new client in any case.
+    `known` is a client the issuer knows already, which the sign-in uses
+    again, and `ask_anew` asks for a new one in any case.
     """
     metadata = await _issuer_checked(server, sign_in, parts.http)
     if isinstance(metadata, Failure):
@@ -87,15 +92,13 @@ async def oauth_sign_in(
     resource = await _resource_checked(server, sign_in, transport.url, parts.http)
     if resource is not None:
         return resource
-    first = await _one_try(
-        server, transport, sign_in, metadata, old, register_anew, parts
-    )
+    first = await _one_try(server, transport, sign_in, metadata, known, ask_anew, parts)
     if not isinstance(first, _TryAgain):
         return first
     # The service no longer takes the client this sign-in reused, so it
-    # starts again once, from a new listener, with a new registration.
-    again = await _one_try(server, transport, sign_in, metadata, old, True, parts)
-    assert not isinstance(again, _TryAgain), "a new registration is never reused"
+    # starts again once, from a new listener, with a new client.
+    again = await _one_try(server, transport, sign_in, metadata, known, True, parts)
+    assert not isinstance(again, _TryAgain), "a new client is never a reused one"
     return again
 
 
@@ -109,8 +112,8 @@ async def _one_try(
     transport: HttpServer,
     sign_in: OAuthSignIn,
     metadata: dict[str, object],
-    old: OAuthItem | None,
-    register_anew: bool,
+    known: KnownClient | None,
+    ask_anew: bool,
     parts: SignInParts,
 ) -> OAuthItem | Failure | _TryAgain:
     # The listener opens before a registration needs its port.
@@ -121,7 +124,7 @@ async def _one_try(
         return loopback
     try:
         redirect = f"http://{sign_in.redirect_host}:{loopback.port}/callback"
-        client = await _client(server, sign_in, old, register_anew, redirect, parts)
+        client = await _client(server, sign_in, known, ask_anew, redirect, parts)
         if isinstance(client, Failure):
             return client
         state = random_word(parts.entropy)
@@ -155,7 +158,27 @@ async def _one_try(
         return _failed("needs_user", f"{server} refused the client ({tokens.error}).")
     if isinstance(tokens, Failure):
         return tokens
+    left_out = _left_out(sign_in, tokens.scopes)
+    if left_out is not None:
+        return left_out
     return _new_item(server, transport, sign_in, client, tokens, parts)
+
+
+def _left_out(sign_in: OAuthSignIn, granted: frozenset[str]) -> Failure | None:
+    """Refuse a sign-in where you left a box unticked, since its tools would fail.
+
+    RFC 6749 5.1: a service names what it granted when that is not what was
+    asked. One that names nothing asked for uses other words for the same
+    things, so its answer says nothing here.
+    """
+    missing = [scope for scope in sign_in.scopes if scope not in granted]
+    if not missing or len(missing) == len(sign_in.scopes):
+        return None
+    return _failed(
+        "needs_user",
+        "Some of the boxes weren't ticked, and all of them are needed. Sign in"
+        " again and tick every box.",
+    )
 
 
 def _new_item(
@@ -259,23 +282,19 @@ async def _resource_checked(
 async def _client(
     server: str,
     sign_in: OAuthSignIn,
-    old: OAuthItem | None,
-    register_anew: bool,
+    known: KnownClient | None,
+    ask_anew: bool,
     redirect: str,
     parts: SignInParts,
 ) -> _Client | Failure:
-    if sign_in.client == "typed":
-        client_id, secret = parts.typed_client(sign_in.client_secret)
-        return _Client(client_id, secret, reused=False)
-    if (
-        old is not None
-        and old.bound.get("issuer") == sign_in.issuer
-        and sign_in.redirect_port != 0
-        and not register_anew
-    ):
-        # Notion's page says a new registration orphans earlier grants, so
-        # a client on a fixed address is used again.
-        return _Client(old.client_id, old.client_secret, reused=True)
+    typed = sign_in.client == "typed"
+    # A registered client holds the address it was registered with, so it is
+    # good again only on a fixed port. Notion's page says a new registration
+    # orphans earlier grants, so there it is always used again.
+    if known is not None and not ask_anew and (typed or sign_in.redirect_port != 0):
+        return _Client(known.client_id, known.secret, reused=True)
+    if typed:
+        return _typed_client(server, sign_in.client_secret, parts)
     assert sign_in.registration_endpoint is not None, "the file check needs one"
     registered = await register_client(
         parts.http, server, sign_in.registration_endpoint, redirect
@@ -283,6 +302,16 @@ async def _client(
     if isinstance(registered, Failure):
         return registered
     return _Client(registered, None, reused=False)
+
+
+def _typed_client(
+    server: str, with_secret: bool, parts: SignInParts
+) -> _Client | Failure:
+    client_id, secret = parts.typed_client(with_secret)
+    if not typed_client_is_whole(client_id, secret):
+        asked = "a client's id and its secret" if with_secret else "a client's id"
+        return _failed("needs_user", f"{server} needs {asked} to sign in.")
+    return _Client(client_id, secret, reused=False)
 
 
 def _authorization_url(
@@ -346,9 +375,8 @@ def _no_answer(server: str, reused: bool) -> Failure:
         # RFC 6749 4.1.2.1: a service that does not know a client shows its
         # error in the browser and never calls back.
         message += (
-            " If the page showed an error about the app, run lamplighter"
-            f" connectors sign-in {server} --register, which registers a new"
-            " client."
+            " If the page showed an error about the app, sign out of"
+            f" {server} and sign in again."
         )
     return _failed("needs_user", message)
 

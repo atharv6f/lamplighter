@@ -1,6 +1,6 @@
-# Gmail, through Google's own MCP server. Copy this file to
-# ~/.config/lamplighter/connectors/gmail.toml, then follow the README's steps
-# for Gmail. It uses the same OAuth client as Calendar, with its own sign-in.
+# Gmail, through Google's own MCP server. The app's Connect puts this file
+# in your connectors folder, and you sign in with Google. A client you gave
+# for Calendar is used again here, with a sign-in of its own.
 v = 1
 
 [server]

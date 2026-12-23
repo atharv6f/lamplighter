@@ -1,6 +1,6 @@
-// The connections page: each connector with its line and its control, then
-// the rows under "Also within reach" for web sites, repositories and
-// working copies, each drawn only when the service offers it.
+// The connections page: the owner's accounts and the ones they can add, each
+// with its tile and its control, then the rows for web sites, repositories
+// and working copies, each drawn only when the service offers it.
 
 import Core
 import Design
@@ -27,19 +27,15 @@ struct ConnectionsScreen: View {
             zone: context.zone)
         PlacePage(ConnectionsWords.title) {
             EmptyView()
-        } lead: {
-            Phrase(ConnectionsWords.lead, .lead)
         } content: {
-            ConnectorListView(list: state.connectors, context: context)
-            if !state.reach.isEmpty {
-                SettingsGroup(ConnectionsWords.withinReach) {
-                    ForEach(state.reach) { row in
-                        SettingsLinkRow {
-                            Phrase(row.title, .itemTitle)
-                        } detail: {
-                            Phrase(row.line, .itemDetail)
-                        } action: {
-                            context.navigation.open(row.route)
+            VStack(alignment: .leading, spacing: Space.parts) {
+                AccountsView(accounts: state.accounts, context: context)
+                if !state.reach.isEmpty {
+                    LabelledPart(ConnectionsWords.withinReach) {
+                        LinedCard {
+                            ForEach(state.reach) { row in
+                                ReachRowView(row: row) { context.navigation.open(row.route) }
+                            }
                         }
                     }
                 }
@@ -50,8 +46,8 @@ struct ConnectionsScreen: View {
     }
 }
 
-/// Holds the reads of the rows under "Also within reach" that the service
-/// offers.
+/// Holds the reads of the rows for web sites, repositories and working
+/// copies that the service offers.
 private struct ReachReads: ViewModifier {
     let offered: Set<String>
     let loader: ReadLoader
@@ -73,13 +69,13 @@ private struct ReachReads: ViewModifier {
     }
 }
 
-/// The connectors, the ones waiting for the owner first.
-private struct ConnectorListView: View {
-    let list: ConnectionsList
+/// The owner's accounts, then the ones they can add.
+private struct AccountsView: View {
+    let accounts: AccountsList
     let context: ScreenContext
 
     var body: some View {
-        switch list {
+        switch accounts {
         case .loading:
             Phrase(MemoryWords.loading, .note)
         case .failed:
@@ -89,52 +85,96 @@ private struct ConnectorListView: View {
                         Calls.connectorList, ConnectorListParams())
                 }
             }
-        case .rows(let rows) where rows.isEmpty:
-            VStack(alignment: .leading, spacing: Space.related) {
-                Phrase(ConnectionsWords.noConnectors, .note)
-                Phrase(
-                    ConnectionsWords.addingAConnector(connectorsFolder(of: context.source.role)),
-                    .note)
+        case .accounts(let yours, let add):
+            if yours.isEmpty, add.isEmpty {
+                Phrase(ConnectionsWords.noAccounts, .note)
             }
-        case .rows(let rows):
-            RowList {
+            if !yours.isEmpty { list(ConnectionsWords.yourAccounts, yours) }
+            if !add.isEmpty { list(ConnectionsWords.addAccount, add) }
+        }
+    }
+
+    private func list(_ label: AppWords, _ rows: [AccountRow]) -> some View {
+        LabelledPart(label) {
+            LinedCard {
                 ForEach(rows) { row in
-                    ConnectorRowView(row: row, navigation: context.navigation)
+                    AccountRowView(row: row) {
+                        context.navigation.open(.connector(server: row.head.server))
+                    }
                 }
             }
         }
     }
 }
 
-/// One connector's row: its name and line, with "Review", "Connect" or a
-/// chevron at its right. Each opens the connector's page, where the review
-/// or the sign-in is.
-private struct ConnectorRowView: View {
-    let row: ConnectorRow
-    let navigation: Navigation
+/// One account's row. One that waits for the owner, or that they can add,
+/// has a button; any other opens wherever it is pressed.
+private struct AccountRowView: View {
+    let row: AccountRow
+    let open: () -> Void
 
     var body: some View {
-        let open = { navigation.open(.connector(server: row.server)) }
-        ListRow {
-            RecordTextView(row.name, role: .itemTitle)
+        if let words = row.control.button {
+            buttoned(words)
+        } else {
+            Button(action: open) {
+                content {
+                    Chevron()
+                }
+            }
+            .buttonStyle(.press(.row))
+        }
+    }
+
+    private func buttoned(_ words: AppWords) -> some View {
+        content {
+            Button(action: open) { Text(verbatim: words.text) }
+                .buttonStyle(.canvas(row.waits ? .ink : .line, height: .small))
+        }
+    }
+
+    private func content<Trailing: View>(@ViewBuilder trailing: () -> Trailing) -> some View {
+        TileRow {
+            AccountTile(row.head.icon)
+        } title: {
+            RecordTextView(row.head.title, role: .itemTitle)
         } detail: {
-            Phrase(row.line, .itemDetail)
-        } mark: {
-            if row.waits { Dot(.needs) }
+            if let line = row.line {
+                HStack(spacing: Space.related) {
+                    Dot(.needs)
+                    Phrase(line, .itemDetail)
+                }
+            }
         } trailing: {
-            switch row.control {
-            case .review:
-                Button(action: open) { Text(verbatim: ConnectionsWords.review.text) }
-                    .buttonStyle(.canvas(.ink, height: .small))
-            case .connect:
-                Button(action: open) { Text(verbatim: ConnectionsWords.connect.text) }
-                    .buttonStyle(.canvas(.line, height: .small))
-            case .open:
+            trailing()
+        }
+    }
+}
+
+/// The row of web sites, repositories or working copies.
+private struct ReachRowView: View {
+    let row: ReachRow
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            TileRow {
+                Tile(icon)
+            } title: {
+                Phrase(row.title, .itemTitle)
+            } trailing: {
+                if let count = row.count { Phrase(count, .said) }
                 Chevron()
             }
         }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: open)
-        .accessibilityAddTraits(.isButton)
+        .buttonStyle(.press(.row))
+    }
+
+    private var icon: Icon {
+        switch row.route {
+        case .repos: .code
+        case .copies: .copy
+        default: .web
+        }
     }
 }

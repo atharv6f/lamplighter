@@ -2,9 +2,6 @@
 // driven as the owner would drive it. "Add a fact" opens the form, whose
 // field VoiceOver finds by its name and which takes the keys typed as it
 // opens, and "Add" waits for a fact. A fault on the add is said under it.
-// No test clicks a field to type in it: on the Mac the UI test runs on, a
-// click put the keyboard in no plain field at all, on this page or any
-// other, while the same fields take typing by hand.
 
 import XCTest
 

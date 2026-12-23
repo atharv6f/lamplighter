@@ -4289,6 +4289,9 @@ public struct ConnectorListReturns: Codable, Sendable, Equatable {
     /// The connectors.
     public let connectors: [Connector]
 
+    /// The accounts Lamplighter knows how to connect to, in the order to show them.
+    public let offered: [OfferedConnector]?
+
     /// The mark of the `connectors` collection.
     public let rev: Rev
 
@@ -4296,14 +4299,16 @@ public struct ConnectorListReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(connectors: [Connector], rev: Rev, atPos: Pos) {
+    public init(connectors: [Connector], offered: [OfferedConnector]? = nil, rev: Rev, atPos: Pos) {
         self.connectors = connectors
+        self.offered = offered
         self.rev = rev
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
         case connectors
+        case offered
         case rev
         case atPos = "at_pos"
     }
@@ -4351,6 +4356,39 @@ public struct ConnectorGetReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Add the connector of an account Lamplighter offers. It is used by no run until the owner signs
+/// in and approves its tools. One that is there already is left as it is.
+public struct ConnectorAddParams: Codable, Sendable, Equatable {
+    /// Which, from `connector.list`'s `offered`.
+    public let server: String
+
+    /// Makes the record from its fields.
+    public init(server: String) {
+        self.server = server
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case server
+    }
+}
+
+/// Add the connector of an account Lamplighter offers. It is used by no run until the owner signs
+/// in and approves its tools. One that is there already is left as it is.
+public struct ConnectorAddReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// Approve a connector's tools exactly as they were shown. The connector is used from the next run,
 /// with no restart.
 public struct ConnectorApproveParams: Codable, Sendable, Equatable {
@@ -4360,15 +4398,21 @@ public struct ConnectorApproveParams: Codable, Sendable, Equatable {
     /// The tools as the owner saw them.
     public let toolsHash: Hash
 
+    /// The tools the owner leaves off, and every other is on. When it is left out, each tool stays
+    /// as it is, and one that is new since an earlier approval is off.
+    public let off: [String]?
+
     /// Makes the record from its fields.
-    public init(server: String, toolsHash: Hash) {
+    public init(server: String, toolsHash: Hash, off: [String]? = nil) {
         self.server = server
         self.toolsHash = toolsHash
+        self.off = off
     }
 
     private enum CodingKeys: String, CodingKey {
         case server
         case toolsHash = "tools_hash"
+        case off
     }
 }
 
@@ -4492,6 +4536,39 @@ public struct ConnectorSignOutParams: Codable, Sendable, Equatable {
 
 /// Sign a connector out. Its sign-in is removed from the Keychain.
 public struct ConnectorSignOutReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Disconnect a connector: it is signed out, its approval is dropped, and it leaves the list. Its
+/// file is set aside, not deleted.
+public struct ConnectorRemoveParams: Codable, Sendable, Equatable {
+    /// Which.
+    public let server: String
+
+    /// Makes the record from its fields.
+    public init(server: String) {
+        self.server = server
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case server
+    }
+}
+
+/// Disconnect a connector: it is signed out, its approval is dropped, and it leaves the list. Its
+/// file is set aside, not deleted.
+public struct ConnectorRemoveReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos

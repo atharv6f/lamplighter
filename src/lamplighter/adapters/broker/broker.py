@@ -9,6 +9,7 @@ import httpx
 
 from lamplighter.adapters.broker.item import (
     Item,
+    KnownClient,
     OAuthItem,
     StaticItem,
     binding_refusal,
@@ -17,6 +18,7 @@ from lamplighter.adapters.broker.item import (
     encoded,
     fingerprint,
     item_name,
+    same_typed_client,
 )
 from lamplighter.adapters.broker.token_requests import Refreshed, refresh, revoke
 from lamplighter.adapters.run_to_end import run_to_end
@@ -60,6 +62,14 @@ class SignInWritten:
     """
 
     note: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class SavedSignIn:
+    """When a saved sign-in was made, and when it ends: None when it has no end."""
+
+    since: datetime
+    ends: datetime | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,20 +190,30 @@ class OAuthBroker:
             return FreshnessReport("refreshed", ends, f"{server} was refreshed.")
         return FreshnessReport("fresh", ends, f"{server} is signed in.")
 
-    async def reusable_item(self, server: str) -> OAuthItem | None:
-        """Give the saved OAuth item a new sign-in may take its client from, if any.
+    async def known_client(self, server: str) -> KnownClient | None:
+        """Give the client a new sign-in to the server may use again, if any.
 
-        Only an item made for what the file pins now is given, so a client
-        made for one issuer is never sent to another.
+        It is the one of the server's own saved sign-in, or for a client you
+        typed that of another server it is good for. Only an item made for
+        what its file pins now is read, so a client made for one issuer is
+        never sent to another.
         """
         record = self._servers.get(server)
         if record is None:
             return None
-        item = await self._old_item(server, record)
-        return item if isinstance(item, OAuthItem) else None
+        sharing = [
+            other
+            for other, held in self._servers.items()
+            if other != server and same_typed_client(record.sign_in, held.sign_in)
+        ]
+        for each in (server, *sharing):
+            item = await self._old_item(each, self._servers[each])
+            if isinstance(item, OAuthItem):
+                return KnownClient(item.client_id, item.client_secret)
+        return None
 
-    async def saved_end(self, server: str) -> datetime | None | Failure:
-        """Give when the saved sign-in ends, or None when it has no end.
+    async def saved_sign_in(self, server: str) -> SavedSignIn | Failure:
+        """Give when the saved sign-in was made and when it ends.
 
         A typed token ends at the start of the day after its date in UTC.
 
@@ -209,9 +229,8 @@ class OAuthBroker:
             return item
         if isinstance(item, _Unused):
             return _failed("needs_user", f"{server} has no sign-in for its file now.")
-        if isinstance(item, StaticItem):
-            return _static_end(item)
-        return _held_end(item)
+        ends = _static_end(item) if isinstance(item, StaticItem) else _held_end(item)
+        return SavedSignIn(datetime.fromisoformat(item.signed_in_at), ends)
 
     async def save_sign_in(self, server: str, item: Item) -> SignInWritten | Failure:
         """Save a new sign-in's item under both locks, then end the old grant if safe.

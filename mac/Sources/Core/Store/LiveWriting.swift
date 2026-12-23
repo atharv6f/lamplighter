@@ -50,12 +50,14 @@ public struct WritingCall: Sendable, Equatable {
         if calls[told.session] != call {
             calls[told.session] = call
         }
+        // As the saved reply that takes its place is shown.
+        let text = asChatText(told.text)
         guard let held = texts[told.session] else {
-            texts[told.session] = LiveText(told.text)
+            texts[told.session] = LiveText(text)
             return
         }
-        if held.text != told.text {
-            held.text = told.text
+        if held.text != text {
+            held.text = text
         }
     }
 

@@ -3,6 +3,7 @@
 import asyncio
 import re
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 
 import httpx
@@ -445,3 +446,21 @@ def test_a_typed_token_that_is_not_one_is_a_bad_request(tmp_path: Path) -> None:
     assert _refusals(commands) == ["bad_request"]
     commands.hidden = TYPED
     assert _refusals(commands) == ["not_signed_in"]
+
+
+def test_a_second_sign_in_uses_the_client_kept_unless_asked_for_another(
+    tmp_path: Path,
+) -> None:
+    commands = Commands(tmp_path)
+    parts = commands.parts()
+    asked: list[bool] = []
+
+    def typed(with_secret: bool) -> tuple[str, Secret | None]:
+        asked.append(with_secret)
+        return f"made-up-client-{len(asked)}", Secret("client", "made-up-secret")
+
+    parts = replace(parts, sign_in=replace(parts.sign_in, typed_client=typed))
+    for ask_anew in (False, False, True):
+        assert asyncio.run(sign_in_command("notes", ask_anew, parts)) == 0
+    clients = [form["client_id"] for form in commands.service.forms]
+    assert clients == ["made-up-client-1", "made-up-client-1", "made-up-client-2"]

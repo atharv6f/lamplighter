@@ -2,8 +2,10 @@
 
 `notes` is approved and signed in, with one tool new since its approval
 and saved off. `tasks` needs no sign-in and has never been approved. The
-fake sends no challenge, so each act is done at once. A check finds a
-server signed out as needing a sign-in, and every other one answering.
+fake offers two made-up accounts: `notes`, which is there, and `board`,
+which is not and asks for a client. It sends no challenge, so each act is
+done at once. A check finds a server signed out as needing a sign-in, and
+every other one answering.
 """
 
 from collections.abc import Mapping
@@ -15,6 +17,8 @@ from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
     ActionClass,
     Connector,
+    ConnectorAddParams,
+    ConnectorAddReturns,
     ConnectorApproveParams,
     ConnectorApproveReturns,
     ConnectorCheckParams,
@@ -23,16 +27,23 @@ from lamplighter.ports.owner_records import (
     ConnectorGetReturns,
     ConnectorListParams,
     ConnectorListReturns,
+    ConnectorRemoveParams,
+    ConnectorRemoveReturns,
     ConnectorSetToolParams,
     ConnectorSetToolReturns,
     ConnectorSignOutParams,
     ConnectorSignOutReturns,
     ConnectorState,
     ConnectorTool,
+    OfferedConnector,
+    SetUpStep,
 )
 
 if TYPE_CHECKING:
     from tests.owner_link.fake import FakeService, Handler
+
+
+OFFERED = ("notes", "board")
 
 
 @dataclass
@@ -52,6 +63,8 @@ def connectors_calls(service: "FakeService") -> Mapping[str, "Handler"]:
     return {
         "connector.list": fake.listed,
         "connector.get": fake.got,
+        "connector.add": fake.add,
+        "connector.remove": fake.remove,
         "connector.approve": fake.approve,
         "connector.set_tool": fake.set_tool,
         "connector.check": fake.check,
@@ -96,6 +109,7 @@ class _Connectors:
         shown = tuple(_record(name, server) for name, server in self._held.items())
         return ConnectorListReturns(
             connectors=shown,
+            offered=tuple(_offer(name, name in self._held) for name in OFFERED),
             rev=",".join(each.tools_hash for each in shown),
             at_pos=len(self._service.world.changes),
         )
@@ -109,6 +123,22 @@ class _Connectors:
             tools=_tools(server),
             at_pos=len(self._service.world.changes),
         )
+
+    async def add(self, params: ConnectorAddParams) -> ConnectorAddReturns | Refusal:
+        if params.server not in OFFERED:
+            return refusal("no_such", f"No account is named {params.server}.")
+        tools: dict[str, ActionClass] = {f"{params.server}_search": "read"}
+        self._held.setdefault(
+            params.server, _Server(True, False, False, tools, set(tools))
+        )
+        return ConnectorAddReturns(at_pos=self._moved("added", params.server))
+
+    async def remove(
+        self, params: ConnectorRemoveParams
+    ) -> ConnectorRemoveReturns | Refusal:
+        if self._held.pop(params.server, None) is None:
+            return refusal("no_such", f"No connector is named {params.server}.")
+        return ConnectorRemoveReturns(at_pos=self._moved("removed", params.server))
 
     async def approve(
         self, params: ConnectorApproveParams
@@ -165,11 +195,20 @@ class _Connectors:
 
 
 def _state(server: _Server) -> ConnectorState:
-    if not server.approved:
-        return "not_approved"
     if server.signs_in and not server.signed_in:
         return "sign_in_needed"
-    return "ready"
+    return "ready" if server.approved else "not_approved"
+
+
+def _offer(name: str, added: bool) -> OfferedConnector:
+    step = SetUpStep(title=f"Make an app at {name}", page=f"https://{name}.invalid/new")
+    return OfferedConnector(
+        server=name,
+        title=name.capitalize(),
+        added=added,
+        needs="nothing" if added else "client_id",
+        steps=() if added else (step,),
+    )
 
 
 def _hash(name: str, server: _Server) -> str:

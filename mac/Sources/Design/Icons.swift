@@ -53,6 +53,12 @@ public enum Icon: CaseIterable, Sendable {
     case details
     case onHold
     case tool
+    case page
+    case messages
+    case look
+    case star
+    case sendOut
+    case other
 }
 
 extension Icon {
@@ -107,6 +113,12 @@ extension Icon {
         case .details: "info.circle"
         case .onHold: "pause.fill"
         case .tool: "wrench.and.screwdriver"
+        case .page: "doc.plaintext"
+        case .messages: "bubble.left.and.bubble.right"
+        case .look: "eye"
+        case .star: "star"
+        case .sendOut: "paperplane"
+        case .other: "puzzlepiece.extension"
         }
     }
 }
