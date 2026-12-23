@@ -66,13 +66,9 @@ import Testing
     expectPicture(of: view, width: 1000, named: "Chat page at night", in: "blocks")
 }
 
-@Test @MainActor func theWayBackToTheEndOverTheTalk() {
-    let view = Reply {
-        Text(verbatim: "The March invoices come to 121.00 across four files, all paid by the 28th.")
-    }
-    .overlay { ToEndButton("Jump to latest") {} }
-    .padding(24)
-    expectPicture(of: view, width: 600, named: "To the end", in: "blocks")
+@Test @MainActor func theWayBackToTheEnd() {
+    let view = ToEndButton("Jump to latest") {}.padding(24)
+    expectPicture(of: view, width: 80, named: "To the end", in: "blocks")
 }
 
 @Test @MainActor func theHomePage() {

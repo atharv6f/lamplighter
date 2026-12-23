@@ -1,4 +1,4 @@
-// The round arrow over the foot of a chat's talk, for an owner who scrolled
+// The round arrow under a chat's talk, for an owner who scrolled
 // up: more may have come below, and one press goes there.
 
 import SwiftUI
@@ -30,8 +30,7 @@ public struct ToEndButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.press(.mark(radius: Self.side / 2)))
-        // It lies over the talk's words, so it has a ground of its own.
-        .background(Circle().fill(Palette.bg))
+        .background(Circle().fill(Palette.bg).dropShadow(.card))
         .overlay(Circle().strokeBorder(Palette.line).allowsHitTesting(false))
         .accessibilityLabel(Text(verbatim: words.text))
         .help(Text(verbatim: words.text))

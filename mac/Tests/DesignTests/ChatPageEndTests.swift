@@ -50,8 +50,8 @@ private struct MadeUpPage: View {
 
     init() {
         window = NSWindow(
-            contentRect: CGRect(x: -5000, y: -5000, width: 800, height: 600),
-            styleMask: [.borderless], backing: .buffered, defer: false)
+            contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.borderless],
+            backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: MadeUpPage(chat: chat))
     }
@@ -74,17 +74,19 @@ private struct MadeUpPage: View {
         try talk().scrollWheel(with: #require(NSEvent(cgEvent: made)))
     }
 
-    /// Clicks where the round arrow stands when there is one: over the foot
-    /// of the talk, in its middle. A click reaches a button only in a window
-    /// that is shown, so it is shown far off every screen.
-    func clickOverTheFoot() async throws {
+    /// Clicks where the round arrow stands when there is one: just under the
+    /// talk, in its middle. A click reaches a button only in a window that is
+    /// shown, so it is shown far off every screen. It goes there only now,
+    /// since a made-up wheel moves nothing in a window that far off.
+    func clickUnderTheTalk() async throws {
+        window.setFrameOrigin(CGPoint(x: -5000, y: -5000))
         window.orderFrontRegardless()
         defer { window.orderOut(nil) }
         try await settle()
         let talk = try talk()
         let seen = talk.convert(talk.bounds, to: nil)
         let place = CGPoint(
-            x: seen.midX, y: seen.minY + Space.related + ToEndButton.side / 2)
+            x: seen.midX, y: seen.minY - Space.parts + Space.inControl + ToEndButton.side / 2)
         for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let event = try #require(
                 NSEvent.mouseEvent(
@@ -99,9 +101,11 @@ private struct MadeUpPage: View {
     }
 
     /// Lets the page draw what changed. Each change takes a few turns of
-    /// the main loop: the new rows, then the scroll to them.
+    /// the main loop: the new rows, then the scroll to them. The page looks
+    /// at its end once more 400 ms after a change, and this waits until that
+    /// is over: a test that went on at the same moment lost its scroll to it.
     func settle() async throws {
-        for _ in 0..<20 {
+        for _ in 0..<35 {
             window.contentView?.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(20))
         }
@@ -165,7 +169,7 @@ private struct MadeUpPage: View {
     page.chat.rows += 1
     try await page.settle()
     #expect(try page.below() > 400)
-    try await page.clickOverTheFoot()
+    try await page.clickUnderTheTalk()
     #expect(try abs(page.below()) <= 1)
     page.chat.rows += 1
     try await page.settle()
@@ -183,7 +187,7 @@ func noRoundArrowStandsWhereItIsNotNeeded(scrolledUp: Int32, follows: Bool) asyn
     try await page.settle()
     let before = try page.below()
     #expect(before > 10)
-    try await page.clickOverTheFoot()
+    try await page.clickUnderTheTalk()
     #expect(try abs(page.below() - before) <= 1)
 }
 
