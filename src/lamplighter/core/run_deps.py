@@ -87,9 +87,10 @@ class Deps:
     model to call waits for one of them. A caller that downloads no models
     leaves it out. `zone` gives the zone of the time the model is told with
     each message; a caller with no owner, such as a trial of the bench,
-    leaves it out, and its model is told no time. `name_finder` finds the
-    people's names a search would send. A caller that leaves it out, such
-    as a trial of the bench, whose files are made up, looks for none.
+    leaves it out, and its model is told no time. `name_finder` tells
+    the full names in what a search would send. A caller that leaves it out
+    looks for none, such as a trial of the bench, whose files are made up,
+    or the memory test, whose tools reach no web.
     """
 
     log: EventLog
