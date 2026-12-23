@@ -321,6 +321,7 @@ from lamplighter.ports.model_servers import (
     ServerKind,
     ServerState,
 )
+from lamplighter.ports.name_finder import NameFinder
 from lamplighter.ports.operation_check import check_ending, check_progress
 from lamplighter.ports.operation_store import (
     OperationEnd,
@@ -957,6 +958,7 @@ __all__ = [
     "FoundModel",
     "FoundServer",
     "ModelServers",
+    "NameFinder",
     "ServerKind",
     "ServerState",
     "KeyFile",

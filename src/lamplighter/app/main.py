@@ -38,6 +38,7 @@ import httpx
 
 from lamplighter.adapters import (
     AdminKeyFolder,
+    AppleNameFinder,
     ChatSearch,
     EcdsaProofs,
     FakeBroker,
@@ -2251,6 +2252,7 @@ def service_parts(
         configs=configs,
         place=place,
         reader=readers,
+        name_finder=AppleNameFinder(),
         swap_connectors=connectors.swap,
         connector_swaps=connectors.swaps,
         signing=_signing_keys(config),
@@ -3234,6 +3236,7 @@ def chat_parts(
         configs=config_store(config.store.dir),
         place=place,
         reader=readers,
+        name_finder=AppleNameFinder(),
     )
 
 
