@@ -451,6 +451,25 @@ def test_what_a_model_sees_with_comes_before_it_and_goes_with_it(
     assert place.left() == []
 
 
+def test_two_sizes_at_once_fetch_what_they_see_with_once(tmp_path: Path) -> None:
+    eyes, big = "mmproj-made-up-31B-F16.gguf", "made-up-31B-Q8_0.gguf"
+    made = {name: weights(SIZE) for name in (FILE, big, eyes)}
+    place = Place(tmp_path, made)
+    place.free = SPARE_DISK_BYTES + 3 * SIZE
+
+    async def test() -> None:
+        seen_with = model_of(REPO, made, eyes).files[0]
+        for file in (FILE, big):
+            model = model_of(REPO, made, file)
+            place.downloads.begin(dataclasses.replace(model, projector=seen_with))
+        await place.done()
+
+    place.served(test)
+    asked = [request.url.path for request in place.hub.asked]
+    assert sum(path.endswith(eyes) for path in asked) == 1
+    assert place.path(eyes).read_bytes() == made[eyes]
+
+
 def test_a_cancel_leaves_nothing_of_what_a_model_sees_with(tmp_path: Path) -> None:
     eyes = "mmproj-made-up-31B-F16.gguf"
     made = {name: weights(SIZE) for name in (FILE, eyes)}

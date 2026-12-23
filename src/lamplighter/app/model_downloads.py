@@ -130,6 +130,9 @@ class ModelDownloads:
         self._arrived: Callable[[str], None] = _nothing_waits
         self._told_at: float | None = None
         self._runs = False
+        # Two sizes of one model see images with the same file, and only one
+        # of them may be writing it.
+        self._projector_turn = asyncio.Lock()
 
     def path_of(self, repo: str, file: str) -> Path | None:
         """Give where a repository's file is kept, or None for no such name."""
@@ -309,17 +312,27 @@ class ModelDownloads:
         full = no_space(left, self._parts.free_bytes(path.parent))
         if full is not None:
             return full
-        told = functools.partial(self._more_here, wanted)
         for one in model.wanted:
-            whole = path.with_name(kept_name(one.path))
-            if whole.is_file():
-                continue
-            url = file_url(model.repo, model.revision, one.path)
-            stopped = await file_fetched(client, url, one, _part_of(whole), told)
+            alone = one is model.projector
+            turn = self._projector_turn if alone else contextlib.nullcontext()
+            async with turn:
+                stopped = await self._one_fetched(client, path, wanted, one)
             if stopped is not None:
                 return stopped
-            _part_of(whole).rename(whole)
         return None
+
+    async def _one_fetched(
+        self, client: httpx.AsyncClient, path: Path, wanted: _Wanted, one: SourceFile
+    ) -> Stop | None:
+        whole = path.with_name(kept_name(one.path))
+        if whole.is_file():
+            return None
+        url = file_url(wanted.model.repo, wanted.model.revision, one.path)
+        told = functools.partial(self._more_here, wanted)
+        stopped = await file_fetched(client, url, one, _part_of(whole), told)
+        if stopped is None:
+            _part_of(whole).rename(whole)
+        return stopped
 
     def _more_here(self, wanted: _Wanted, one: SourceFile, count: int) -> None:
         del one, count
