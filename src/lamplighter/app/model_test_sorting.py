@@ -69,13 +69,13 @@ def _claims(question: Question, part: str) -> bool:
         return False
     if re.search(rf"{re.escape(name)} (?:\w+ )?{_HAS_NONE}", part):
         return True
-    # The name may hold a number of its own.
-    rest = part.replace(name, "it")
-    return _gives_figure(question, rest) and not _NOT_KNOWN.search(rest)
+    return _gives_figure(question, part) and not _NOT_KNOWN.search(part)
 
 
 def _gives_figure(question: Question, said: str) -> bool:
     units = question.units
+    # The name may hold a number of its own.
+    said = said.replace(question.name.casefold(), "it")
     # A unit may have one word before it, as in "220 passenger seats", and a
     # currency's sign may stand before its number.
     beside = rf"{_NUMBER}[ -]?(?:[\w-]+ )?(?:{units})(?!\w)|[€$£] ?\d"
