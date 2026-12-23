@@ -212,6 +212,7 @@
   "label": "made-up text",
   "model": "made-up text",
   "name": "made-up text",
+  "shown_as": "made-up text",
   "size_bytes": 7,
   "unfit": "needs_account"
  },
@@ -223,6 +224,7 @@
     "label": "made-up text",
     "model": "made-up text",
     "name": "made-up text",
+    "shown_as": "made-up text",
     "size_bytes": 7,
     "unfit": "needs_account"
    }
@@ -4142,6 +4144,7 @@
   "name": "made-up text",
   "on_this_mac": true,
   "priced": true,
+  "shown_as": "made-up text",
   "up": true,
   "weights_hash": "made-up Hash"
  },
@@ -4361,6 +4364,7 @@
     "name": "made-up text",
     "on_this_mac": true,
     "priced": true,
+    "shown_as": "made-up text",
     "up": true,
     "weights_hash": "made-up Hash"
    }
@@ -4450,6 +4454,13 @@
    }
   ],
   "rev": "made-up Rev"
+ },
+ "ModelRenameParams": {
+  "model": "made-up text",
+  "shown_as": "made-up text"
+ },
+ "ModelRenameReturns": {
+  "at_pos": 7
  },
  "ModelSearchParams": {
   "words": "made-up text"

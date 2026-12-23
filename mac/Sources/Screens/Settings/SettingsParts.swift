@@ -110,22 +110,17 @@ struct SettingsPicker<Value: Hashable>: View {
             SettingsShown(shown, role: .said)
         }
         .buttonStyle(.chip)
-        .overlay(alignment: .topTrailing) {
-            if open {
-                PageMenu(close: { open = false }) {
-                    ForEach(choices.indices, id: \.self) { index in
-                        let choice = choices[index]
-                        MenuEntry(choice.words, mark: choice.value == chosen ? .chosen : .none) {
-                            open = false
-                            pick(choice.value)
-                        }
+        .menuOverPage(isOpen: open) {
+            PageMenu(close: { open = false }) {
+                ForEach(choices.indices, id: \.self) { index in
+                    let choice = choices[index]
+                    MenuEntry(choice.words, mark: choice.value == chosen ? .chosen : .none) {
+                        open = false
+                        pick(choice.value)
                     }
                 }
-                .fixedSize()
-                .offset(y: 40)
             }
         }
-        .zIndex(open ? 1 : 0)
     }
 }
 

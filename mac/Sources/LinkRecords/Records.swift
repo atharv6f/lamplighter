@@ -4963,8 +4963,11 @@ public struct Model: Codable, Sendable, Equatable {
     /// Its name in the settings.
     public let name: String
 
-    /// The plain name the settings file gives it to show, such as Qwen4 35B, if any.
+    /// The model's own name in plain words, such as Qwen4 35B, if the settings file gives one.
     public let label: String?
+
+    /// The name the owner gave it with `model.rename`, to show in its place, if any.
+    public let shownAs: String?
 
     /// Whether it runs on this Mac.
     public let onThisMac: Bool
@@ -4995,9 +4998,10 @@ public struct Model: Codable, Sendable, Equatable {
     public let app: ModelApp?
 
     /// Makes the record from its fields.
-    public init(name: String, label: String? = nil, onThisMac: Bool, priced: Bool, here: Bool? = nil, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil, images: Bool? = nil, app: ModelApp? = nil) {
+    public init(name: String, label: String? = nil, shownAs: String? = nil, onThisMac: Bool, priced: Bool, here: Bool? = nil, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil, images: Bool? = nil, app: ModelApp? = nil) {
         self.name = name
         self.label = label
+        self.shownAs = shownAs
         self.onThisMac = onThisMac
         self.priced = priced
         self.here = here
@@ -5012,6 +5016,7 @@ public struct Model: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case name
         case label
+        case shownAs = "shown_as"
         case onThisMac = "on_this_mac"
         case priced
         case here
@@ -5029,8 +5034,11 @@ public struct AppModel: Codable, Sendable, Equatable {
     /// What the app calls it.
     public let name: String
 
-    /// The name to show.
+    /// The model's own name in plain words.
     public let label: String
+
+    /// The name the owner gave it with `model.rename`, to show in its place, if any.
+    public let shownAs: String?
 
     /// Its size on the disk, if the app says.
     public let sizeBytes: Int?
@@ -5045,9 +5053,10 @@ public struct AppModel: Codable, Sendable, Equatable {
     public let canDelete: Bool
 
     /// Makes the record from its fields.
-    public init(name: String, label: String, sizeBytes: Int? = nil, unfit: UnfitReason? = nil, model: String? = nil, canDelete: Bool) {
+    public init(name: String, label: String, shownAs: String? = nil, sizeBytes: Int? = nil, unfit: UnfitReason? = nil, model: String? = nil, canDelete: Bool) {
         self.name = name
         self.label = label
+        self.shownAs = shownAs
         self.sizeBytes = sizeBytes
         self.unfit = unfit
         self.model = model
@@ -5057,6 +5066,7 @@ public struct AppModel: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case name
         case label
+        case shownAs = "shown_as"
         case sizeBytes = "size_bytes"
         case unfit
         case model
