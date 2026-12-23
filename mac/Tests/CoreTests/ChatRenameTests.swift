@@ -211,6 +211,7 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
     rename.typed = "Taxes"
     async let ended: Void = rename.save()
     _ = await sentCall(farEnd)
+    rig.sendSwitch.mayBeSent = false
     await farEnd.close()
     await ended
     return rename
@@ -222,7 +223,7 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
     #expect(rename.control.state == .notConfirmed)
     #expect(!rename.isOver)
     // With the link back, the act goes once more by itself.
-    let farEnd = await rig.link.connect()
+    let farEnd = await rig.linkBack()
     let line = await sentCall(farEnd)
     #expect(params(line)["name"] == .string("Taxes"))
     await farEnd.write(saved(line))
