@@ -20,6 +20,8 @@ import Ports
     let maySend: @MainActor (CallRow) -> Bool
     /// The controls with an act, told when the Mac goes to sleep.
     private var controls: [WeakControl] = []
+    /// What the owner typed in each chat and has not sent.
+    private var drafts: [SessionId: ChatDraft] = [:]
 
     /// Makes the runner of the source whose client this is.
     public init(
@@ -48,6 +50,15 @@ import Ports
     /// The images beside a draft that goes through this runner.
     public func addedImages() -> AddedImages {
         AddedImages(client: client, ids: ids)
+    }
+
+    /// What the owner typed in a chat and has not sent: the same one each
+    /// time the chat opens, and at the first with these words in it.
+    func draft(of session: SessionId, typed: String) -> ChatDraft {
+        if let held = drafts[session] { return held }
+        let draft = ChatDraft(text: typed, images: addedImages())
+        drafts[session] = draft
+        return draft
     }
 
     /// The Mac is going to sleep. No act whose last press came before it is

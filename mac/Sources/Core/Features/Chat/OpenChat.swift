@@ -27,23 +27,32 @@ import Observation
     public let model: ChatModel
     /// The formatted form of each reply drawn.
     public let replyForms = ReplyForms()
-    /// What the owner typed and has not sent.
-    public var draft: String
+    /// What the owner typed and has not sent. It is still there when they
+    /// come back from another page.
+    public var draft: String {
+        get { unsent.text }
+        set { unsent.text = newValue }
+    }
     /// A skill the owner picked from the list over the composer, which goes
     /// with the next message. Nil: Lamplighter picks one by itself when a
     /// task fits.
-    public var pickedSkill: SkillName?
+    public var pickedSkill: SkillName? {
+        get { unsent.skill }
+        set { unsent.skill = newValue }
+    }
     /// The images the owner added and has not sent. Nil where no act can go.
-    public let images: AddedImages?
+    public var images: AddedImages? { unsent.images }
     /// How many times the owner asked for the list of modes from the chat's
     /// own rows. The mode's control opens its list at each.
     public private(set) var modeAsks = 0
     /// The runs whose ending the owner left as it is, with "Leave it".
     public private(set) var leftAlone: Set<RunId> = []
 
+    private let unsent: ChatDraft
     @ObservationIgnored private let source: Source
 
-    /// Opens the chat on a source, with the text the owner had typed.
+    /// Opens the chat on a source, with what the owner had typed in it. A
+    /// chat not opened before starts with `typed`.
     public init(session: SessionId, source: Source, acts: ActRunner?, typed: String = "") {
         self.session = session
         self.source = source
@@ -54,14 +63,13 @@ import Observation
                 await timeline.readAgain()
             }
         }
-        images = acts?.addedImages()
         stop = acts?.control(for: Calls.sessionStop)
         carryOnHere = acts?.control(for: Calls.runAgain)
         privacy = ChatPrivacy(session: session, acts: acts, loader: source.loader) {
             source.privateOffer(of: session)
         }
         model = ChatModel(session: session, acts: acts, loader: source.loader)
-        draft = typed
+        unsent = acts?.draft(of: session, typed: typed) ?? ChatDraft(text: typed, images: nil)
     }
 
     /// The page, from the store and the reads.
