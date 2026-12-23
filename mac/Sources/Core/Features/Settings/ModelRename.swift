@@ -15,6 +15,13 @@ public struct ModelNames: Sendable, Equatable {
     public let own: String
     /// The name the owner gave it, if any.
     public let given: String?
+
+    /// The model with its names.
+    public init(model: ModelPick, own: String, given: String?) {
+        self.model = model
+        self.own = own
+        self.given = given
+    }
 }
 
 /// The rename of the models page, kept while the page is open.

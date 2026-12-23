@@ -409,7 +409,7 @@ private struct SetModelsOnThisMac: View {
         HStack(spacing: Space.blocks) {
             IconView(.thisMac, size: .size16).foregroundStyle(Palette.ink3)
             VStack(alignment: .leading, spacing: Space.inControl) {
-                if let names = model.names, rename.renaming == names.model {
+                if let names = model.names, isRenaming(model) {
                     ModelNameField(rename: rename, names: names)
                 } else {
                     RecordTextView(model.name, role: .itemTitle)
@@ -435,33 +435,43 @@ private struct SetModelsOnThisMac: View {
             }
             TextLink(SetModelsWords.remove) { Task { await presses.cancel(name) } }
         case .delete(let name)?: more(model, delete: name)
-        case nil: if model.names != nil { more(model, delete: nil) }
+        case nil: more(model, delete: nil)
         }
     }
 
-    /// The row's dots, with its menu under them while it is open.
-    private func more(_ model: SetModelsLocal, delete file: String?) -> some View {
-        IconButton(.more, SetModelsWords.more) { menu = menu == model ? nil : model }
-            .overlay(alignment: .topTrailing) {
-                if menu == model {
-                    PageMenu(close: { menu = nil }) {
-                        if let names = model.names {
-                            MenuEntry(SetModelsWords.rename) {
-                                menu = nil
-                                rename.begin(names)
+    /// The row's dots, with its menu under them while it is open. A row with
+    /// nothing to choose has none, nor has one whose name is being typed.
+    @ViewBuilder private func more(_ model: SetModelsLocal, delete file: String?) -> some View {
+        if (model.names != nil || file != nil) && !isRenaming(model) {
+            IconButton(.more, SetModelsWords.more) { menu = menu == model ? nil : model }
+                .overlay(alignment: .topTrailing) {
+                    if menu == model {
+                        PageMenu(close: { menu = nil }) {
+                            if let names = model.names {
+                                MenuEntry(SetModelsWords.rename) {
+                                    menu = nil
+                                    rename.begin(names)
+                                }
+                            }
+                            if let file {
+                                MenuEntry(SetModelsWords.delete) {
+                                    menu = nil
+                                    presses.askDelete(file)
+                                }
                             }
                         }
-                        if let file {
-                            MenuEntry(SetModelsWords.delete) {
-                                menu = nil
-                                presses.askDelete(file)
-                            }
-                        }
+                        .fixedSize()
+                        .offset(y: Space.page - Space.related)
                     }
-                    .fixedSize()
-                    .offset(y: Space.page - Space.related)
                 }
-            }
+                // The room to press round the dots makes the row no taller, and
+                // the dots end where the other rows' words do.
+                .padding(-Space.related)
+        }
+    }
+
+    private func isRenaming(_ model: SetModelsLocal) -> Bool {
+        model.names.map { $0.model == rename.renaming } ?? false
     }
 
     private var card: some View {
