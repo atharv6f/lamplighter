@@ -9,6 +9,8 @@ import Words
 public enum ChatsInOrderWords {
     /// After a private chat's day.
     public static let privateChat: AppWords = "Private"
+    /// Beside a chat's name, before the folder it is in, which opens it.
+    public static let inFolder: AppWords = "In the folder"
     /// After the day of a chat that began on the phone.
     public static let beganOnPhone: AppWords = "Began on your phone"
     /// Before the words a search found in a chat that began on the phone.

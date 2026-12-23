@@ -8,7 +8,7 @@ enum ChatsInOrderViews {
     /// The views of its part lines.
     @MainActor static let parts = [
         FolderNewMark.line, FolderNewField.line, FolderStartLine.line, ChatMenuReplies.line,
-        ChatMenuRename.line, ChatMenuMove.line, ChatMenuExportDelete.line,
+        ChatMenuRename.line, ChatMenuMove.line, ChatMenuExportDelete.line, ChatFolderNoteView.line,
         ChatsInOrderPanelView.line, ChatPhoneBar.line, SafeModeChatTakeBackView.line,
     ]
 }

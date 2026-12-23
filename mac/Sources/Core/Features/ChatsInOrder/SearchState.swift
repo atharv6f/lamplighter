@@ -115,6 +115,23 @@ public enum SearchOpening: Sendable, Equatable {
         found: found(answer, word: looked[0], store: store, now: now, zone: zone, opens: opens))
 }
 
+/// The chats the hits name that the store does not hold, in the hits'
+/// order, so each is read and its hit named as the side menu names it. A
+/// chat in a folder the side menu has not opened is not in the store.
+@MainActor public func searchChatsToRead(
+    _ answer: ReadState<SearchFindReturns>, store: Store
+) -> [SessionId] {
+    guard case .loaded(let found) = answer else { return [] }
+    var missing: [SessionId] = []
+    for hit in found.hits where hit.what == SearchKind.chat.what {
+        let session = SessionId(rawValue: hit.id)
+        if store.sessions[session] == nil, !missing.contains(session) {
+            missing.append(session)
+        }
+    }
+    return missing
+}
+
 /// What `search.find` is asked for the typed text: its words with one
 /// space between them. Nil when there are no words, so nothing is asked.
 public func searchParams(_ typed: String) -> SearchFindParams? {
