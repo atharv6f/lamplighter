@@ -104,7 +104,7 @@ def test_an_explorer_reads_with_four_tools_and_reports(tmp_path: Path) -> None:
     child = [r for r in model.requests if EXPLORE_SYSTEM in r.system]
     assert child
     for request in child:
-        assert request.system == (EXPLORE_SYSTEM, AUTHORITY_ORDER)
+        assert request.system[:-1] == (EXPLORE_SYSTEM, AUTHORITY_ORDER)
         assert [tool.name for tool in request.tools] == [
             "read_file",
             "read_only_shell",

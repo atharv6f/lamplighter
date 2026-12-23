@@ -1358,7 +1358,8 @@ def test_your_own_folder_reaches_the_front_and_each_skill_left_out_is_said(
     )
     assert (code, errors) == (0, own.refused[0] + "\n")
     (request,) = seen
-    assert request.system == front_texts(
+    # The name of the model that answers is the last text.
+    assert request.system[:-1] == front_texts(
         config.run.system,
         own.instructions,
         (SkillEntry("pdf-forms", "Made-up skill."),),

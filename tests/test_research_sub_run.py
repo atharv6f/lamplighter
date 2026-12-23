@@ -113,7 +113,7 @@ def test_a_researcher_searches_reads_a_page_and_reports(tmp_path: Path) -> None:
     child = _child_requests(loop)
     assert len(child) == 3
     for request in child:
-        assert request.system == (RESEARCH_SYSTEM, AUTHORITY_ORDER)
+        assert request.system[:-1] == (RESEARCH_SYSTEM, AUTHORITY_ORDER)
         # It can send words off this Mac, so it is given no tool that reads
         # a file here.
         assert [tool.name for tool in request.tools] == [
