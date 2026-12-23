@@ -21,26 +21,22 @@ public enum PageMenuWidth: Sendable {
 /// A menu drawn in the window: its entries in a raised card.
 public struct PageMenu<Entries: View>: View {
     let width: PageMenuWidth
-    let field: FocusState<Bool>.Binding?
     let close: () -> Void
     let entries: Entries
     @FocusState private var focused: Bool
 
-    /// The menu, its width, the field in it that is typed in first, if it has
-    /// one, what closing it does, and its entries.
+    /// The menu, its width, what closing it does, and its entries.
     public init(
-        width: PageMenuWidth = .regular, field: FocusState<Bool>.Binding? = nil,
-        close: @escaping () -> Void,
+        width: PageMenuWidth = .regular, close: @escaping () -> Void,
         @ViewBuilder entries: () -> Entries
     ) {
         self.width = width
-        self.field = field
         self.close = close
         self.entries = entries()
     }
 
     /// The card, raised above the page by the menu's shadow. It takes the
-    /// keyboard when it opens, or its field does, so the arrow keys reach it.
+    /// keyboard when it opens, so Escape and the arrow keys reach it.
     public var body: some View {
         let shape = RoundedRectangle(cornerRadius: Radius.card)
         return VStack(alignment: .leading, spacing: Space.inControl) { entries }
@@ -51,16 +47,10 @@ public struct PageMenu<Entries: View>: View {
             .focusable()
             .focusEffectDisabled()
             .focused($focused)
-            .onAppear(perform: takeFocus)
+            .onAppear { focused = true }
             .onExitCommand(perform: close)
             .onMoveCommand(perform: moveBetweenEntries)
             .background(MenuWatch(close: close))
-    }
-
-    /// Only one of the two asks: with both, the menu wins and its field gets
-    /// none of the letters.
-    private func takeFocus() {
-        if let field { field.wrappedValue = true } else { focused = true }
     }
 
     /// Up and down move the keyboard's focus to the entry before or after,
