@@ -140,7 +140,7 @@ struct ChatRenameField: View {
         // Once the name is saved or dropped, the owner goes on with their
         // message. The field also goes with its row to another folder, or
         // while the chats are read again, with the name half typed.
-        .takesTheKeyboardFromTheComposer(givesItBackWhen: { rename.isOver })
+        .takesTheKeyboardFromTheComposer(givesItBackWhen: { !rename.isOver })
     }
 
     /// The owner went elsewhere in the window. A field that loses the keyboard
