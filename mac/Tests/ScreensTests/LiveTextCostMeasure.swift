@@ -83,7 +83,7 @@ private func essay(_ characters: Int) -> String {
         let shown = try #require(formattedReply(text(1)))
         var made: ShownText?
         let build = clock.measure {
-            made = ShownText(run: shown, roles: .chatReply, ground: .light)
+            made = ShownText(run: shown, roles: .chatReply, ground: .day)
         }
         view.textStorage?.setAttributedString(try #require(made).drawn)
         let measure = clock.measure { _ = view.size(within: 680) }
