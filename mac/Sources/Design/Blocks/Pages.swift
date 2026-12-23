@@ -351,7 +351,7 @@ private struct HeldAtItsEnd: ViewModifier {
             .overlay(alignment: .bottom) {
                 // While the page follows, the end is far below for a moment
                 // each time a row comes in. That is no reason to show it.
-                if mayFollow, !ownerIsAtTheEnd, endIsFarBelow {
+                if !ownerIsAtTheEnd, !mayFollow || !endIsFarBelow {
                     ToEndButton(toEndWords, action: bringTheOwnerToTheEnd)
                         .padding(.bottom, Space.related)
                 }
