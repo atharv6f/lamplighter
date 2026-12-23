@@ -161,7 +161,6 @@ private struct SkillFormView: View {
                     Text(verbatim: SkillsWords.name.text)
                 }
                 .fieldLook()
-                .takesTheKeysAsItOpens()
                 .emptyWords(SkillsWords.namePrompt, isEmpty: form.name.isEmpty)
                 .skillsMarked(form.nameNote)
             }

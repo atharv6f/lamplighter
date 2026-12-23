@@ -2,9 +2,7 @@
 // canvas draws the new folder's in the side menu: the row's icon, a one-line
 // field with a strong border, and a quiet line under it that says how to save
 // or cancel. Return saves the name as typed, and Escape cancels. The field
-// takes the keyboard when it appears, asking AppKit itself: SwiftUI's focus
-// request was lost when the field opened inside the chat's menu, which
-// holds the keys, and the owner's typing went nowhere.
+// takes the keyboard when it appears.
 
 import SwiftUI
 import Words
@@ -17,6 +15,7 @@ public struct NamingField: View {
     let hint: AppWords
     let save: () -> Void
     let cancel: () -> Void
+    @FocusState private var typing: Bool
 
     /// The field for `name`, beside the row's `icon`. `label` is what
     /// VoiceOver says of the field, and `hint` the line under it.
@@ -47,6 +46,7 @@ public struct NamingField: View {
                 .padding(.trailing, Space.blocks)
                 .padding(.bottom, Space.related)
         }
+        .onAppear { typing = true }
     }
 
     private var field: some View {
@@ -67,7 +67,7 @@ public struct NamingField: View {
                 RoundedRectangle(cornerRadius: Radius.small).strokeBorder(
                     Palette.ink, lineWidth: 1.5)
             )
-            .takesTheKeysAsItOpens()
+            .focused($typing)
             .accessibilityLabel(Text(verbatim: label.text))
             .onSubmit(save)
             .onExitCommand(perform: cancel)

@@ -293,12 +293,10 @@ private struct SetPermissionsRuleFormView: View {
                     )
                     .fieldLook()
                     .frame(width: 220)
-                    .takesTheKeysAsItOpens()
                 case .tool:
                     TextField(SettingsRuleWords.findTool.text, text: $form.typed)
                         .fieldLook()
                         .frame(width: 220)
-                        .takesTheKeysAsItOpens()
                 case .kind:
                     SettingsPicker(
                         shown: SettingsRuleWords.kind.shown(form.actionClass),

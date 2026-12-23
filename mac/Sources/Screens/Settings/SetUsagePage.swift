@@ -213,13 +213,10 @@ private struct UsageLimits: View {
                     title: { Phrase(SetUsageWords.spendInADay, .itemTitle) },
                     detail: { cameBack(for: .dayCost) },
                     control: {
-                        // The day's spend is the cap most often changed, so its
-                        // field takes the keys as the page opens.
                         field(SetUsageWords.spendInADay, text: $dayCost, shown: cost) { typed in
                             guard let cap = SetUsageTyped.dollars(typed) else { return nil }
                             return { await presses.setDayCost(cap) }
                         }
-                        .takesTheKeysAsItOpens()
                     })
             }
             SettingsRow(
