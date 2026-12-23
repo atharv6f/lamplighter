@@ -14,8 +14,9 @@ from lamplighter.ports.workspace_rules import name_key
 # How many repositories one session may work in. Each is fetched in turn
 # before the first word, so a long list would keep you waiting.
 MOST_TOGETHER = 10
-# An account's name, and a repository's, as GitHub takes them.
-_ON_GITHUB = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}")
+# An account's name, and a repository's, as GitHub takes them. Only an
+# account that a company manages has a `_`, before the company's short name.
+_ON_GITHUB = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,38}/[A-Za-z0-9._-]{1,100}")
 # No name on GitHub and none in the settings has one.
 _JOINT = "+"
 

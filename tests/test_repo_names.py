@@ -35,3 +35,13 @@ def test_two_that_would_share_a_folder_are_told_apart_by_their_owners() -> None:
 )
 def test_no_repository_on_github_is_named_as_joined_ones_are(name: str) -> None:
     assert not is_github_name(name)
+
+
+@pytest.mark.parametrize("name", ["made-up/site", "sam_example/.notes", "m/a_b.c"])
+def test_a_repository_s_name_on_github_is_taken(name: str) -> None:
+    assert is_github_name(name)
+
+
+@pytest.mark.parametrize("name", ["-made-up/site", "made-up/..", "made-up/a/b"])
+def test_a_name_git_or_a_path_could_misread_is_not(name: str) -> None:
+    assert not is_github_name(name)

@@ -34,13 +34,8 @@ struct QuestionsRepoPicker: View {
             }
             .buttonStyle(.chip)
             .disabled(!context.memoryMaySend(Calls.codeStart).sends)
-            .overlay(alignment: .topLeading) {
-                if isOpen {
-                    RepoList(start: start, context: context) { isOpen = false }
-                        .fixedSize()
-                        // Just under the chip, which is as tall as this.
-                        .offset(y: 38)
-                }
+            .menuOverPage(isOpen: isOpen, edge: .leading) {
+                RepoList(start: start, context: context) { isOpen = false }
             }
         }
     }
