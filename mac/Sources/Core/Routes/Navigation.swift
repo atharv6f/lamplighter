@@ -29,6 +29,8 @@ import Words
     /// "Skills" for "New skill", while that start stays chosen. Nil once the
     /// owner moves, or goes back to a plain chat.
     private var startedFrom: Route?
+    /// The trail the settings were opened over, for the way out of them.
+    @ObservationIgnored private var beforeSettings: [Route]?
 
     /// A shell at its top route.
     public init(top: Route = .home) {
@@ -67,6 +69,7 @@ import Words
     /// Shows a top route, as the side menu picks one, and forgets the pages
     /// opened before.
     public func openTop(_ route: Route) {
+        rememberTheWayOut(to: route)
         trail = [route]
         moved()
     }
@@ -89,6 +92,7 @@ import Words
 
     /// Opens a page from the one shown, so "Back" comes back to it.
     public func open(_ route: Route) {
+        rememberTheWayOut(to: route)
         trail.append(route)
         moved()
     }
@@ -98,6 +102,21 @@ import Words
         guard canGoBack else { return }
         trail.removeLast()
         moved()
+    }
+
+    /// Leaves the settings for the page they were opened over, such as a
+    /// chat, whichever of their pages the owner went through since.
+    public func leaveSettings() {
+        trail = beforeSettings ?? [.home]
+        beforeSettings = nil
+        moved()
+    }
+
+    /// Holds the trail when the owner goes into the settings. A page of the
+    /// settings, or one opened from them, is inside them already.
+    private func rememberTheWayOut(to route: Route) {
+        guard case .settings = route, !trail.contains(where: \.isSettings) else { return }
+        beforeSettings = trail
     }
 
     /// The start the home page was opened with, given once: the home page
@@ -130,6 +149,9 @@ import Words
     /// shell goes home and says so; the pages before it showed what led
     /// there, and "Back" would lead into it again.
     public func sessionDeleted(_ session: SessionId) {
+        if beforeSettings?.contains(where: { $0.session == session }) == true {
+            beforeSettings = nil
+        }
         guard trail.contains(where: { $0.session == session }) else { return }
         trail = [.home]
         moved()
@@ -147,6 +169,12 @@ extension Route {
             session
         default: nil
         }
+    }
+
+    /// Whether the route is a page of the settings.
+    fileprivate var isSettings: Bool {
+        if case .settings = self { return true }
+        return false
     }
 
     /// Whether the route is one of the set-up pages, which the window draws

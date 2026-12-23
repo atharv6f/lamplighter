@@ -1,0 +1,53 @@
+// What the owner typed in a chat and did not send: it is there when they
+// come back from another page, in its own chat only.
+
+@testable import Core
+import Foundation
+import LinkRecords
+import TestKit
+import Testing
+
+@MainActor private struct TwoChats {
+    let source: Source
+    let acts: ActRunner
+
+    init() {
+        let clock = HandClock(startingAt: .distantPast)
+        source = Source(
+            role: LinkRole(rawValue: "service"), transport: PipeTransport(listeningOn: []),
+            clock: clock,
+            log: LogList(), appVersion: "0.0.1")
+        acts = ActRunner(
+            client: source.client, ids: CountingIds(), clock: clock, log: LogList(),
+            presence: ScriptedPresence(), signer: KeysInMemory(), maySend: { _ in true })
+    }
+
+    /// The chat as its page opens it, each time anew.
+    func open(_ session: String, typed: String = "") -> OpenChat {
+        OpenChat(session: SessionId(rawValue: session), source: source, acts: acts, typed: typed)
+    }
+}
+
+@MainActor @Test func whatTheOwnerTypedIsThereWhenTheChatOpensAgain() {
+    let chats = TwoChats()
+    let left = chats.open("s1")
+    left.pick(SkillName(rawValue: "made-up-skill"))
+    left.draft = "A made-up message, half"
+    left.close()
+
+    let again = chats.open("s1")
+    #expect(again.draft == "A made-up message, half")
+    #expect(again.pickedSkill == SkillName(rawValue: "made-up-skill"))
+    #expect(again.images != nil && again.images === left.images)
+    // Another chat has a draft of its own.
+    #expect(chats.open("s2").draft == "")
+    #expect(chats.open("s2").pickedSkill == nil)
+}
+
+@MainActor @Test func aChatOpenedAgainDoesNotTakeBackWhatTheOwnerCleared() {
+    let chats = TwoChats()
+    let first = chats.open("s1", typed: "made-up words")
+    #expect(first.draft == "made-up words")
+    first.draft = ""
+    #expect(chats.open("s1", typed: "made-up words").draft == "")
+}
