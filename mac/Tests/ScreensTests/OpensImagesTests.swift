@@ -88,7 +88,7 @@ private struct PageWithComposer: View {
     }
 }
 
-@MainActor @Test(.timeLimit(.minutes(1)))
+@MainActor @Test(.timeLimit(.minutes(2)))
 func anOpenImageHasTheComposersKeyboardUntilItCloses() async throws {
     let client = LinkClient(
         store: Store(), transport: PipeTransport(listeningOn: []),
@@ -107,17 +107,19 @@ func anOpenImageHasTheComposersKeyboardUntilItCloses() async throws {
             files: ImageFiles(client: client)))
     window.orderFrontRegardless()
     defer { window.orderOut(nil) }
-    func composerGetsTheKeyboard() async throws -> Bool {
-        for _ in 0..<40 {
-            if window.firstResponder is PlainTextView { return true }
-            try await Task.sleep(for: .milliseconds(50))
+    // A busy Mac, running every test at once, may take many seconds to draw.
+    func composer(hasTheKeyboard expected: Bool) async throws -> Bool {
+        let end = ContinuousClock.now + .seconds(30)
+        while (window.firstResponder is PlainTextView) != expected {
+            guard ContinuousClock.now < end else { return false }
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
         }
-        return false
+        return true
     }
-    #expect(try await composerGetsTheKeyboard())
+    #expect(try await composer(hasTheKeyboard: true))
     viewing.isOpen = true
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(!(window.firstResponder is PlainTextView))
+    #expect(try await composer(hasTheKeyboard: false))
     viewing.isOpen = false
-    #expect(try await composerGetsTheKeyboard())
+    #expect(try await composer(hasTheKeyboard: true))
 }

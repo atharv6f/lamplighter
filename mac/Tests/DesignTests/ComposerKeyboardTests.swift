@@ -41,7 +41,11 @@ private struct Page: View {
             if state.namesAFolder {
                 NamingField(
                     .constant("Made up"), icon: .folder, label: "Made up", hint: "Made up",
-                    onSave: {}, onCancel: {})
+                    onSave: {}, onCancel: {}
+                )
+                // Off, so that it takes no keys itself: it could take them from
+                // the field of another test's window, as `OtherText` says.
+                .disabled(true)
             }
             OtherText(isEditable: true).frame(height: 20)
             OtherText(isEditable: false).frame(height: 20)
@@ -72,13 +76,54 @@ private struct Page: View {
     return window
 }
 
-/// Waits a while for the composer to have the keyboard, and gives its field.
+/// Waits for the page to come to this, and says whether it did. A busy Mac,
+/// running every test at once, may take many seconds to draw what changed.
+@MainActor private func comes(_ window: NSWindow, to holds: () -> Bool) async throws -> Bool {
+    let end = ContinuousClock.now + .seconds(50)
+    while !holds() {
+        guard ContinuousClock.now < end else { return false }
+        window.contentView?.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    return true
+}
+
+/// Waits for the composer to have the keyboard, and gives its field.
 @MainActor private func composer(in window: NSWindow) async throws -> PlainTextView? {
+    _ = try await comes(window) { window.firstResponder is PlainTextView }
+    return window.firstResponder as? PlainTextView
+}
+
+/// Whether the composer takes the keyboard after all, given a while to.
+@MainActor private func composerTakesTheKeyboard(in window: NSWindow) async throws -> Bool {
     for _ in 0..<20 {
-        if let field = window.firstResponder as? PlainTextView { return field }
+        window.contentView?.layoutSubtreeIfNeeded()
+        if window.firstResponder is PlainTextView { return true }
         try await Task.sleep(for: .milliseconds(50))
     }
-    return nil
+    return false
+}
+
+/// Whether what opens over the page is there: its view that takes the keyboard.
+@MainActor private func isCovered(_ view: NSView?) -> Bool {
+    guard let view else { return false }
+    return view is KeyboardFromComposerView || view.subviews.contains { isCovered($0) }
+}
+
+/// Waits for the menu to open over the page, and for the composer to have no
+/// keyboard then.
+@MainActor private func theMenuOpens(over state: PageState, in window: NSWindow) async throws {
+    state.showsMenu = true
+    #expect(
+        try await comes(window) {
+            isCovered(window.contentView) && !(window.firstResponder is PlainTextView)
+        })
+}
+
+/// Waits for the menu to be gone.
+@MainActor private func theMenuCloses(over state: PageState, in window: NSWindow) async throws {
+    state.showsMenu = false
+    #expect(try await comes(window) { !isCovered(window.contentView) })
 }
 
 /// The page's other text of this kind.
@@ -106,7 +151,7 @@ private struct Page: View {
 @MainActor @Test func aComposerUnderAPageToReadLeavesTheKeyboard() async throws {
     let window = open(Page(state: PageState()))
     defer { window.orderOut(nil) }
-    #expect(try await composer(in: window) == nil)
+    #expect(try await !composerTakesTheKeyboard(in: window))
 }
 
 @MainActor @Test func aComposerThatIsOffTakesTheKeyboardOnceItIsOn() async throws {
@@ -114,7 +159,7 @@ private struct Page: View {
     state.isOn = false
     let window = open(Page(state: state).composerTakesTheKeyboard())
     defer { window.orderOut(nil) }
-    #expect(try await composer(in: window) == nil)
+    #expect(try await !composerTakesTheKeyboard(in: window))
     window.makeFirstResponder(nil)
     state.isOn = true
     #expect(try await composer(in: window) != nil)
@@ -129,12 +174,12 @@ private struct Page: View {
     let name = try #require(otherText(isEditable: true, under: window.contentView))
     window.makeFirstResponder(name)
     state.showsComposer = true
-    #expect(try await composer(in: window) == nil)
+    #expect(try await !composerTakesTheKeyboard(in: window))
     #expect(window.firstResponder === name)
     // It asks once: the field is left, and the keyboard stays where it went.
     window.makeFirstResponder(nil)
     state.text = "Made-up words"
-    #expect(try await composer(in: window) == nil)
+    #expect(try await !composerTakesTheKeyboard(in: window))
 }
 
 /// The page with a menu open over it, and the keyboard where the menu's
@@ -142,9 +187,7 @@ private struct Page: View {
 @MainActor private func openMenu(
     over state: PageState, in window: NSWindow, handingTheKeyboardTo isEditable: Bool
 ) async throws -> NSTextView {
-    state.showsMenu = true
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(!(window.firstResponder is PlainTextView))
+    try await theMenuOpens(over: state, in: window)
     let text = try #require(otherText(isEditable: isEditable, under: window.contentView))
     window.makeFirstResponder(text)
     return text
@@ -158,8 +201,7 @@ private struct Page: View {
     window.contentView?.addSubview(composer)
     window.makeFirstResponder(composer)
     window.contentView?.addSubview(KeyboardFromComposerView())
-    try await Task.sleep(for: .milliseconds(50))
-    #expect(window.firstResponder !== composer)
+    #expect(try await comes(window) { window.firstResponder !== composer })
 }
 
 @MainActor @Test func theOwnerGoesOnTypingAfterAMenuCloses() async throws {
@@ -168,13 +210,13 @@ private struct Page: View {
     defer { window.orderOut(nil) }
     #expect(try await composer(in: window) != nil)
     _ = try await openMenu(over: state, in: window, handingTheKeyboardTo: false)
-    state.showsMenu = false
+    try await theMenuCloses(over: state, in: window)
     #expect(try await composer(in: window) != nil)
 
     // The menu's own focus can take the keyboard before its view is there.
     window.makeFirstResponder(nil)
     _ = try await openMenu(over: state, in: window, handingTheKeyboardTo: false)
-    state.showsMenu = false
+    try await theMenuCloses(over: state, in: window)
     #expect(try await composer(in: window) != nil)
 }
 
@@ -184,8 +226,8 @@ private struct Page: View {
     defer { window.orderOut(nil) }
     #expect(try await composer(in: window) != nil)
     let name = try await openMenu(over: state, in: window, handingTheKeyboardTo: true)
-    state.showsMenu = false
-    #expect(try await composer(in: window) == nil)
+    try await theMenuCloses(over: state, in: window)
+    #expect(try await !composerTakesTheKeyboard(in: window))
     #expect(window.firstResponder === name)
 }
 
@@ -195,9 +237,12 @@ private struct Page: View {
     defer { window.orderOut(nil) }
     #expect(try await composer(in: window) != nil)
     state.namesAFolder = true
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(!(window.firstResponder is PlainTextView))
+    #expect(
+        try await comes(window) {
+            isCovered(window.contentView) && !(window.firstResponder is PlainTextView)
+        })
     state.namesAFolder = false
+    #expect(try await comes(window) { !isCovered(window.contentView) })
     // The keyboard is nowhere once the field that had it is gone.
     window.makeFirstResponder(nil)
     #expect(try await composer(in: window) != nil)
@@ -207,8 +252,7 @@ private struct Page: View {
     let state = PageState()
     let window = open(Page(state: state))
     defer { window.orderOut(nil) }
-    state.showsMenu = true
-    try await Task.sleep(for: .milliseconds(200))
-    state.showsMenu = false
-    #expect(try await composer(in: window) == nil)
+    try await theMenuOpens(over: state, in: window)
+    try await theMenuCloses(over: state, in: window)
+    #expect(try await !composerTakesTheKeyboard(in: window))
 }

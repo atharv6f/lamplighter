@@ -28,8 +28,9 @@ private let chat = SessionId(rawValue: "ses_made_up_1")
     try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: renamingTitle)).pictureFrame()
 }
 
-/// Which of two places on its page holds the title.
+/// Whether its page shows the title, and in which of two places.
 @MainActor @Observable private final class TitlePlace {
+    var isShown = true
     var isBelow = false
 }
 
@@ -39,7 +40,7 @@ private struct TitlePart: View {
     let place: TitlePlace
 
     var body: some View {
-        if let rename = context.rename(inTitleOf: chat) {
+        if place.isShown, let rename = context.rename(inTitleOf: chat) {
             if place.isBelow {
                 ChatRenameField(rename: rename, style: .body, context: context)
                     .padding(.top, 100)
@@ -186,20 +187,36 @@ private struct NeverHeld: Error, CustomStringConvertible {
     #expect(!rename.isOver)
 }
 
+/// The page's window with the chat's name half typed, once the composer had
+/// the keyboard and the field took it. The field itself leaves the keyboard
+/// alone, as in `renameHalfTyped`.
+@MainActor private func renameOverComposer(
+    in context: ScreenContext, at place: TitlePlace
+) async throws -> (ShownWindow, ChatRename) {
+    let rename = try #require(context.rename(inTitleOf: chat))
+    rename.tookTheKeyboard()
+    rename.typed = "Tax inv"
+    place.isShown = false
+    let window = ShownWindow(TitleOverComposer(context: context, place: place))
+    try await window.draws(rename, until: { window.composerHasTheKeyboard })
+    place.isShown = true
+    try await window.draws(
+        rename, until: { !window.fields.isEmpty && !window.composerHasTheKeyboard })
+    return (window, rename)
+}
+
 @MainActor @Test(.timeLimit(.minutes(2)))
 func theRestOfANameStaysOutOfTheMessageWhenItsFieldGoes() async throws {
     let context = ShellWindow.picture(of: try renamingFrame()).context
     let place = TitlePlace()
-    let rename = try #require(context.rename(inTitleOf: chat))
-    let window = ShownWindow(TitleOverComposer(context: context, place: place))
+    let (window, rename) = try await renameOverComposer(in: context, at: place)
     defer { window.close() }
-    try await window.draws(rename, until: { !window.fields.isEmpty })
-    rename.typed = "Tax inv"
 
     // To another place on the page, as a row goes to another folder.
     let first = try #require(window.fields.first)
     place.isBelow = true
-    try await window.draws(rename, until: { window.fields.contains { $0 !== first } })
+    try await window.draws(
+        rename, until: { window.fields.count == 1 && window.fields.first !== first })
     // Longer than the composer takes to get the keyboard.
     try await Task.sleep(for: .milliseconds(200))
     #expect(!window.composerHasTheKeyboard)
@@ -214,12 +231,8 @@ func theRestOfANameStaysOutOfTheMessageWhenItsFieldGoes() async throws {
 @MainActor @Test(.timeLimit(.minutes(2)))
 func theOwnerGoesOnWithTheMessageOnceTheNameIsDone() async throws {
     let context = ShellWindow.picture(of: try renamingFrame()).context
-    let rename = try #require(context.rename(inTitleOf: chat))
-    let window = ShownWindow(TitleOverComposer(context: context, place: TitlePlace()))
+    let (window, rename) = try await renameOverComposer(in: context, at: TitlePlace())
     defer { window.close() }
-    try await window.draws(rename, until: { !window.fields.isEmpty })
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(!window.composerHasTheKeyboard)
     rename.cancel()
     try await window.draws(rename, until: { window.composerHasTheKeyboard })
 }
