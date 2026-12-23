@@ -2000,6 +2000,11 @@ class StepItem:
     # The helper session it started, when it started one.
     helper: SessionId | None = None
 
+    # What the model wrote before the calls of this step's model call. Only the first of
+    # those calls to become a step has it, so a client draws it once, above that step.
+    # Null when the model wrote nothing.
+    said: MarkedText | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ReplyItem:
@@ -2039,6 +2044,11 @@ class ReplyItem:
 
     # True when the service cannot rule out that it was shown before a kill.
     maybe_repeat: bool
+
+    # What `text` holds after the words its run's steps have in `said`, for a client
+    # that draws those with their steps. Empty when nothing follows them. Null when
+    # `text` begins with none of them.
+    answer: MarkedText | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

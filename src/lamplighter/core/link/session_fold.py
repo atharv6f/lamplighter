@@ -31,10 +31,12 @@ class NewestReply:
     """The model's newest reply in the session: its seq and its calls, in order.
 
     A question names its call by the reply's seq and the call's place.
+    `said` is what the model wrote beside the calls, or empty.
     """
 
     seq: int
     calls: tuple[ToolCallPart, ...]
+    said: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +62,8 @@ class SessionFold:
     `steps` holds each step of the newest reply by its call's place in the
     reply, and `changed` each step of the session that made a change, by
     its row in the action ledger, so an undo can mark it put back.
+    `said` is what the steps of the run hold of the model's words, oldest
+    first, so its reply can say which of its words come after them.
 
     `undo` is the undo item of a saved plan whose undo has not ended.
 
@@ -91,6 +95,7 @@ class SessionFold:
     changed: Mapping[int, records.StepItem] = field(
         default_factory=dict[int, records.StepItem]
     )
+    said: tuple[str, ...] = ()
     undo: records.UndoItem | None = None
     older_undoable: Mapping[records.RunId, records.Run] = field(
         default_factory=dict[records.RunId, records.Run]

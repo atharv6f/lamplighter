@@ -188,8 +188,7 @@ private let invoiceSteps = [
     #expect(figures(here) == ["41 s Duration", "94% Cache hit rate"])
     #expect(here?.tokens?.input == "36,700")
     #expect(here?.tokens?.cache?.cached == "34,400")
-    #expect(here?.tokens?.cache?.notCached == "2,300")
-    #expect(here?.tokens?.cache?.notCachedPercent == "6%")
+    #expect(here?.tokens?.cache?.cachedPercent == "94%")
     #expect(here?.tokens?.output == "10")
     // A service that does not say how much was cached gives no rate.
     let paid = details(

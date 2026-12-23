@@ -219,7 +219,11 @@ def _front_tokens(
     listed: Sequence[ToolEntry],
     loaded: frozenset[str],
 ) -> int:
-    """Give the size of the front a request of the session sends with these sets."""
+    """Give the size of the front a request of the session sends with these sets.
+
+    The text that names the model is left out: it is a few dozen tokens, and
+    the limit it is held to is twice the front.
+    """
     after = run_entries(listed, spec, loaded)
     front = Front(tuple(entry.spec for entry in after), spec.system_texts)
     if spec.memory is not None:

@@ -52,16 +52,22 @@ private struct FixtureNotAChat: Error {}
     let state = try chat("ChatWorking")
     // The page shows the work, so nothing beside the title says it too.
     #expect(state.note == nil)
-    guard case .working = state.rows.last, case .work(let work) = state.rows.dropLast().last else {
-        Issue.record("no steps above a line at work")
+    // What the model wrote on its way parts the steps before it, which are
+    // folded, from those it is at.
+    #expect(
+        state.rows.map(\.id) == [
+            "message:itm_made_up_1", "work:itm_made_up_2", "reply:itm_made_up_3/said",
+            "work:itm_made_up_3", "working:run_made_up_2",
+        ])
+    guard case .work(let before) = state.rows[1], case .work(let now) = state.rows[3] else {
+        Issue.record("no steps above and below what the model wrote")
         return
     }
-    #expect(
-        work.groups.map(\.line.lead) == [
-            .words("Searched"), .words("Read 12 files"), .words("Editing"),
-        ])
-    #expect(work.groups.map(\.line.atWork) == [false, false, true])
-    #expect(work.folded == 0)
+    #expect(before.groups.map(\.line.lead) == [.words("Searched"), .words("Read 12 files")])
+    #expect(before.folded == 2)
+    #expect(now.groups.map(\.line.lead) == [.words("Editing")])
+    #expect(now.groups.map(\.line.atWork) == [true])
+    #expect(now.folded == 0)
     #expect(state.composer.prompt == "Add to this while it works")
     #expect(state.composer.stops == RunId(rawValue: "run_made_up_2"))
 }

@@ -104,6 +104,7 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
         held=held,
         out_id=None if unsent else out_id_for(session.id, event.seq),
         maybe_repeat=False,
+        answer=_after_steps(words, fold.said) if kind == "reply" else None,
     )
     changes: list[records.Change] = [records.ItemChange(session=session.id, item=reply)]
     if differs and run is not None:
@@ -111,6 +112,19 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
         fold = replace(fold, run=run)
         changes.append(records.RunChange(run=run))
     return Folded(fold, tuple(changes), True)
+
+
+def _after_steps(text: str, said: Sequence[str]) -> records.MarkedText | None:
+    # The loop puts what the model wrote on its way before its last words,
+    # each apart by a blank line.
+    on_the_way = "\n\n".join(said)
+    if not on_the_way:
+        return None
+    if text == on_the_way:
+        return marked("", "model")
+    if not text.startswith(on_the_way + "\n\n"):
+        return None
+    return marked(text.removeprefix(on_the_way + "\n\n"), "model")
 
 
 def image_records(
