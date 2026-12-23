@@ -34,6 +34,15 @@ _FIRST_LETTER = re.compile(r"(?<![a-z])[a-z]")
 _BESIDE = re.compile(r"mmproj|imatrix|^(?:mtp|dflash\d?|eagle\d?)[-_.]", re.IGNORECASE)
 
 
+# The one of these that lets a model see images. llama.cpp's own tools name it so.
+_SEES_WITH = re.compile(r"mmproj", re.IGNORECASE)
+
+
+def is_projector(path: PurePath) -> bool:
+    """Say whether the name is that of the file a model sees images with."""
+    return path.suffix == SUFFIX and _SEES_WITH.search(path.name) is not None
+
+
 def is_beside(path: PurePath) -> bool:
     """Say whether the name is that of a file beside a model, and not of one."""
     return _BESIDE.search(path.name) is not None

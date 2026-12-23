@@ -1,6 +1,7 @@
 """Tests for the server that runs a model file while the model is in use."""
 
 import asyncio
+import dataclasses
 import os
 import tempfile
 from collections.abc import Awaitable, Callable
@@ -16,6 +17,7 @@ from lamplighter.app.file_server import (
 )
 from lamplighter.ports import Failure
 from tests.made_up_llama_server import starts, write_server
+from tests.model_files.made_up_gguf import write
 from tests.test_tried_server import PacedClock
 
 WAIT_S = 30.0
@@ -140,6 +142,40 @@ def test_the_server_is_given_the_file_a_socket_and_nothing_of_your_shell(
         assert set(start["env"]) <= {"HOME", "PATH", "LC_CTYPE"}
         assert place.sockets[0].stat().st_mode & 0o077 == 0
         assert place.log.read_text().startswith("made-up words\n")
+
+    scene(place, test)
+
+
+def test_a_model_is_given_the_file_it_sees_images_with(tmp_path: Path) -> None:
+    place = Place(tmp_path, "a")
+    projector = place.models / "mmproj-a.gguf"
+
+    async def test() -> None:
+        seeing = dataclasses.replace(place.file("a"), projector=projector)
+        assert isinstance(await place.call("a"), Path)
+        async with place.server.serving(seeing, WAIT_S) as socket:
+            assert isinstance(socket, Path)
+        blind, sees = (start["args"] for start in starts(place.models))
+        assert "--mmproj" not in blind
+        assert sees[sees.index("--mmproj") + 1] == str(projector)
+
+    scene(place, test)
+
+
+@pytest.mark.parametrize(("kind", "effort"), [("muse-glimmer", "low"), ("made", None)])
+def test_a_model_that_would_think_as_long_as_it_can_is_told_not_to(
+    tmp_path: Path, kind: str, effort: str | None
+) -> None:
+    place = Place(tmp_path, "a")
+    write(place.models / "a.gguf", {"general.architecture": kind})
+
+    async def test() -> None:
+        assert isinstance(await place.call("a"), Path)
+        [start] = starts(place.models)
+        args = start["args"]
+        given = "--reasoning-effort" in args
+        assert given == (effort is not None)
+        assert not given or args[args.index("--reasoning-effort") + 1] == effort
 
     scene(place, test)
 

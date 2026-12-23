@@ -17,12 +17,12 @@ import httpx
 
 from lamplighter.ports import Failure
 
-BUILD = "b12977"
+BUILD = "b13672"
 URL = (
     "https://github.com/ggml-org/llama.cpp/releases/download/"
     f"{BUILD}/llama-{BUILD}-bin-macos-arm64.tar.gz"
 )
-SHA256 = "3eca6041c3a4e1a42c56136c34b88c55f5dc52028b8947f3e688548de1d7b1c9"
+SHA256 = "12d10f66f24bdf499e1debd83312d6fd920d5d0b6cedbcf37928215218fb4bae"
 _FOLDER = f"llama.cpp-{BUILD}"
 _PROGRAM = "llama-server"
 _OK = 200

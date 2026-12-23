@@ -124,6 +124,7 @@ from lamplighter.adapters.model_files import (
     LM_STUDIO_FOLDERS,
     MODEL_FOLDERS,
     model_files,
+    projector_of,
 )
 from lamplighter.adapters.model_servers import (
     INSTALLED,
@@ -704,7 +705,9 @@ def _file_model(
     profile: ModelProfile, path: Path, clock: Clock, blobs: BlobStore
 ) -> FileModel:
     server = file_server()
-    file = ServedFile(path, profile.model, profile.window)
+    # Settings written before a model's images could be read say it sees none.
+    projector = projector_of(path) if profile.images else None
+    file = ServedFile(path, profile.model, profile.window, projector)
     return FileModel(
         profile,
         functools.partial(server.serving, file),

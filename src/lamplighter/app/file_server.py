@@ -19,6 +19,7 @@ from pathlib import Path
 
 import httpx
 
+from lamplighter.adapters.model_files import read_header
 from lamplighter.app.tried_server import stop_tried
 from lamplighter.ports import Clock, Failure, FailureKind
 
@@ -41,17 +42,24 @@ _THOUGHT_LONG = (
     "Considering the limited time, I have to give the solution based on the"
     " thinking directly now."
 )
+# How hard a model is told to think, for those whose own setting is to think
+# as long as they can, by the name llama.cpp has for their kind.
+_EFFORT = {"muse-glimmer": "low"}
 # The end of what the server wrote, where it says why it could not start.
 _LAST_WORDS = 2000
 
 
 @dataclass(frozen=True, slots=True)
 class ServedFile:
-    """A model file to run, the name requests call it by, and its window."""
+    """A model file to run, the name requests call it by, and its window.
+
+    `projector` is the file it sees images with, or None when it sees none.
+    """
 
     path: Path
     name: str
     window: int
+    projector: Path | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,6 +198,8 @@ class FileServer:
                     *("--sleep-idle-seconds", str(_IDLE_SECONDS)),
                     *("--reasoning-budget", str(_THINKING)),
                     *("--reasoning-budget-message", _THOUGHT_LONG),
+                    *_projected(file),
+                    *_effort(file),
                     "--jinja",
                     "--no-webui",
                     # It never downloads anything by itself.
@@ -219,6 +229,16 @@ class FileServer:
         said = self._parts.log.read_bytes()[-_LAST_WORDS:].decode("utf-8", "replace")
         why = _failed("fatal", f"llama.cpp could not run {running.file.path.name}.")
         return dataclasses.replace(why, detail={"output": said})
+
+
+def _projected(file: ServedFile) -> tuple[str, ...]:
+    return () if file.projector is None else ("--mmproj", str(file.projector))
+
+
+def _effort(file: ServedFile) -> tuple[str, ...]:
+    header = read_header(file.path)
+    effort = None if header is None else _EFFORT.get(header.kind or "")
+    return () if effort is None else ("--reasoning-effort", effort)
 
 
 def _remove_folder(socket: Path) -> None:

@@ -11,8 +11,9 @@ from lamplighter.adapters.model_files.finder import (
     MODEL_FOLDERS,
     model_file,
     model_files,
+    projector_of,
 )
-from lamplighter.adapters.model_files.gguf import is_draft
+from lamplighter.adapters.model_files.gguf import is_draft, read_header
 
 __all__ = [
     "LM_STUDIO_FOLDERS",
@@ -24,4 +25,6 @@ __all__ = [
     "model_files",
     "named",
     "parts_of",
+    "projector_of",
+    "read_header",
 ]
