@@ -158,7 +158,7 @@ uv run lamplighter service status     # what it is doing, or when it was last al
 uv run lamplighter service stop       # stop every agent; or name one: service, phoenix, model or screen
 uv run lamplighter service start      # start them again
 uv run lamplighter service restart    # kill the service and start it again
-uv run lamplighter service update     # pull the clone, sync it, and restart
+uv run lamplighter service update     # pull the clone the service runs from, sync it, and restart
 uv run lamplighter service resume     # leave safe mode, and restart
 uv run lamplighter service uninstall  # stop the agents and remove them
 ```
