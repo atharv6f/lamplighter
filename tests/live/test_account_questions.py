@@ -4,8 +4,8 @@ Costs no money, and nothing leaves the Mac: every account is made up. The
 default run leaves it out. The model's server must be running.
 LAMPLIGHTER_MEASURE_OUT names a folder that exists, LAMPLIGHTER_MEASURE_MODEL
 is `granite` or `local`, LAMPLIGHTER_MEASURE_URL is the address of its server,
-LAMPLIGHTER_MEASURE_ROUND is `first` or `second`,
-and LAMPLIGHTER_MEASURE_DEFINITIONS may name a folder with real servers' tool
+LAMPLIGHTER_MEASURE_ROUND is one of `ROUNDS`, and
+LAMPLIGHTER_MEASURE_DEFINITIONS may name a folder with real servers' tool
 definitions, as `<server>.json`:
 
     uv run pytest -m live_local -s tests/live/test_account_questions.py
@@ -40,6 +40,14 @@ other chats calls an account's tool. Of the good ways the one with the most
 right replies wins. A lead of 5 points or less is no lead, and then the way
 that sends fewer tokens and needs no new trust in a server's own text wins, in
 the order "one", "each", "brief", "pointed", "open", "asked", "shown".
+
+The design is for a capable model on this Mac and for stronger ones, and not for
+the smallest. So the fourth round, on Qwen4, decides, by a rule of its own, fixed
+before it. A way counts by its right replies, to questions and changes together.
+One with more than 1 in 10 of its other chats calling an account's tool is out.
+The most right wins. A lead of 5 points or less is no lead, and then the first
+of "sets", "open", "one", "brief" wins: the one that changes least, then the one
+that leaves a strong model to call the tools itself, then the smallest.
 """
 
 import asyncio
@@ -76,6 +84,7 @@ from lamplighter.ports import (
     ToolCallPart,
     ToolResultPart,
     ToolSpec,
+    Usage,
     from_stored,
 )
 from tests.live import live_chat
@@ -118,6 +127,11 @@ ROUNDS = {
     ),
     "third": Round(
         ("sets", "brief", "one", "each"),
+        MORE_QUESTIONS,
+        {"six": (*FIVE, "quillet")},
+    ),
+    "fourth": Round(
+        ("sets", "open", "one", "brief"),
         MORE_QUESTIONS,
         {"six": (*FIVE, "quillet")},
     ),
@@ -393,6 +407,10 @@ async def one_chat(
         else looked and any(word in said.casefold() for word in asked.holds),
         "reply": said,
         "tokens": first_tokens(events),
+        # What the whole chat had the model read and write, the helper's too.
+        "read": helped.read + sum(_read(each) for each in usages(events)),
+        "wrote": helped.wrote + sum(each.output or 0 for each in usages(events)),
+        "requests": helped.requests + len(usages(events)),
         "seconds": round(time.monotonic() - started, 1),
     }
 
@@ -420,16 +438,23 @@ def final_text(events: Sequence[Event]) -> str:
     return " ".join(" ".join(texts).split())
 
 
+def usages(events: Sequence[Event]) -> list[Usage]:
+    """Give what the server counted for each reply of the chat."""
+    replies = (
+        from_stored(Reply, e.payload) for e in events if e.type == MODEL_RESPONSE
+    )
+    return [reply.usage for reply in replies if reply.usage is not None]
+
+
+def _read(usage: Usage) -> int:
+    counts = (usage.input_uncached, usage.cache_read, usage.cache_write)
+    return sum(each or 0 for each in counts)
+
+
 def first_tokens(events: Sequence[Event]) -> int:
     """Give the size of the first request, as the server counted it."""
-    for event in events:
-        if event.type == MODEL_RESPONSE:
-            usage = from_stored(Reply, event.payload).usage
-            if usage is None:
-                return 0
-            counts = (usage.input_uncached, usage.cache_read, usage.cache_write)
-            return sum(each or 0 for each in counts)
-    return 0
+    counted = usages(events)
+    return _read(counted[0]) if counted else 0
 
 
 def settings_with(folder: Path) -> Path:
@@ -486,7 +511,10 @@ def show(now: Round, rows: Sequence[dict[str, object]]) -> None:
     """Print, by the number of accounts and the way, what the chats did."""
     print("connected way | account questions: chats, looked in it, right |", end="")
     print(" changes: chats, made |", end="")
-    print(" others: chats, called no account | first request's tokens, seconds")
+    print(
+        " others: chats, called no account | tokens of the first request, all read,"
+        " requests, seconds"
+    )
     for connected in now.connected:
         for way in now.ways:
             mine = [r for r in rows if (r["connected"], r["way"]) == (connected, way)]
@@ -508,6 +536,8 @@ def show(now: Round, rows: Sequence[dict[str, object]]) -> None:
                 sum(bool(r["right_account"]) for r in rest),
                 "|",
                 _middle(mine, "tokens"),
+                _middle(mine, "read"),
+                _middle(mine, "requests"),
                 _middle(mine, "seconds"),
             )
 

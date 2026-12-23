@@ -20,6 +20,7 @@ from lamplighter.ports import (
     ToolCallPart,
     ToolResult,
     ToolSpec,
+    UsageEvent,
 )
 from tests.live.account_questions import Account, Asked, tools_of
 
@@ -40,6 +41,7 @@ class Helped:
         self._accounts = {each.server: each for each in given}
         self._tools = tools_of(given, asked)
         self.made: list[ToolCallPart] = []
+        self.requests = self.read = self.wrote = 0
 
     def one_for_all(self) -> ScriptedTools:
         """Give a single tool, which names every account."""
@@ -120,10 +122,16 @@ class Helped:
         )
         calls: list[ToolCallPart] = []
         said = ""
+        self.requests += 1
         known = {tool.name for tool in account.tools}
         async for event in self._model.stream(asking):
             if isinstance(event, ToolCallEvent) and event.part.name in known:
                 calls.append(event.part)
             elif isinstance(event, TextEvent):
                 said += event.text
+            elif isinstance(event, UsageEvent):
+                used = event.usage
+                counts = (used.input_uncached, used.cache_read, used.cache_write)
+                self.read += sum(each or 0 for each in counts)
+                self.wrote += used.output or 0
         return calls[:3], said
