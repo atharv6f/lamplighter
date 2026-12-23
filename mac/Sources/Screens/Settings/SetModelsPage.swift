@@ -382,6 +382,26 @@ private struct SetModelsOnThisMac: View {
     /// again, so it is not held by its place.
     @State private var menu: SetModelsLocal?
 
+    init(
+        listed: SetModelsListed, presses: SetModelsPresses, rename: ModelRename,
+        context: ScreenContext, add: @escaping () -> Void, readAgain: @escaping () -> Void
+    ) {
+        self.listed = listed
+        self.presses = presses
+        self.rename = rename
+        self.context = context
+        self.add = add
+        self.readAgain = readAgain
+        if case .string(let name) = context.local[Self.openMenu] {
+            let open = listed.onThisMac.first { $0.names?.model == .named(name) }
+            _menu = State(initialValue: open)
+        }
+    }
+
+    /// The model whose menu a picture's fixture draws open, by its name in the
+    /// settings.
+    private static let openMenu = "settings.model_menu"
+
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
             if !listed.onThisMac.isEmpty || listed.addModel {
@@ -389,8 +409,9 @@ private struct SetModelsOnThisMac: View {
                     ForEach(listed.onThisMac.indices, id: \.self) { index in
                         let model = listed.onThisMac[index]
                         row(model)
-                            // Its menu opens over the rows below.
-                            .zIndex(menu == model ? 1 : 0)
+                            // Its menu opens over the rows below. Raised only
+                            // while the menu was open, the row stayed under them.
+                            .zIndex(Double(listed.onThisMac.count - index))
                         if case .delete(let name)? = model.act, presses.deleting == name { card }
                     }
                     if listed.addModel { AddRow(SetModelsWords.addModel, action: add) }
