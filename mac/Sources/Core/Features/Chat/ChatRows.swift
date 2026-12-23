@@ -122,7 +122,7 @@ public struct ReplyRow: Sendable, Equatable {
     /// The run's reply, drawn as these words of it.
     init(_ reply: ReplyItem, words: MarkedText) {
         id = reply.id
-        text = words
+        text = asChatText(words)
         maybeRepeat = reply.maybeRepeat
         held = reply.held
         outId = reply.outId
@@ -133,7 +133,7 @@ public struct ReplyRow: Sendable, Equatable {
     /// What the model wrote before the step.
     init(_ words: MarkedText, before step: StepItem) {
         id = ItemId(rawValue: step.id.rawValue + "/said")
-        text = words
+        text = asChatText(words)
         maybeRepeat = false
         held = false
         outId = nil
