@@ -138,10 +138,36 @@ def test_a_detail_is_held_back_anew_in_the_next_run(
     assert _leaving(history) == Leaving(FOUND, held_back)
 
 
-def test_an_address_is_read_as_its_site_reads_it() -> None:
-    url = "https://example.com/find?q=priya.raman%40example.com"
-    fetch = call("f1", "web_fetch", url=url)
-    assert _leaving(History().start("Look."), fetch) == Leaving(FOUND)
+@pytest.mark.parametrize("written", ["raman%40example.com", "raman%2540example.com"])
+@pytest.mark.parametrize(
+    ("tool", "argument"),
+    [("web_fetch", "url"), ("web_search", "query"), ("research_web", "task")],
+)
+def test_an_address_is_read_as_its_site_reads_it(
+    tool: str, argument: str, written: str
+) -> None:
+    link = f"https://example.com/find?q=priya.{written}"
+    made = call("w1", tool, **{argument: link})
+    assert _leaving(History().start("Look."), made) == Leaving(FOUND)
+    assert _leaving(History().start(f"Open {link}"), made) == Leaving()
+
+
+@pytest.mark.parametrize(
+    "written", ["priya.raman+news@example.com", "priya.raman%2Bnews%40example.com"]
+)
+def test_an_address_with_a_plus_sign_is_read_whole(written: str) -> None:
+    made = call("w1", "web_search", query=f"https://example.com/find?q={written}")
+    tagged = PrivateDetail("email", "priya.raman+news@example.com")
+    assert tagged in _leaving(History().start("Look."), made).details
+
+
+def test_a_street_in_the_address_of_a_map_you_were_sent_is_private() -> None:
+    link = "https://maps.example.com/?q=742+Alder+Court%2C+Boise"
+    history = History().start("Where do I eat?")
+    _ran(history, READ, link)
+    made = call("w1", "web_search", query="food near 742 Alder Court Boise")
+    street = PrivateDetail("street", "742 Alder Court")
+    assert _leaving(history, made).details == (street,)
 
 
 def test_only_a_read_of_the_web_is_looked_at() -> None:
