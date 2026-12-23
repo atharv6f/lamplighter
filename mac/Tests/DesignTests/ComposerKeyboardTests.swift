@@ -243,8 +243,6 @@ private struct Page: View {
         })
     state.namesAFolder = false
     #expect(try await comes(window) { !isCovered(window.contentView) })
-    // The keyboard is nowhere once the field that had it is gone.
-    window.makeFirstResponder(nil)
     #expect(try await composer(in: window) != nil)
 }
 
