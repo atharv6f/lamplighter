@@ -12,9 +12,9 @@ from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
 from lamplighter.core import NamedModel, Route, RunningSessions, RunSpec, run_turn
 from lamplighter.core.connector_grant import (
     GrantedSet,
+    before_reply,
     granted_sets,
     is_connector_name,
-    loaded_before_reply,
     loaded_sets,
     narrowed_sets,
     offered_entries,
@@ -361,7 +361,7 @@ def test_a_reply_that_is_not_whole_leaves_the_calls_of_the_one_before() -> None:
     ]
     assert loaded_sets((), events) == frozenset({"notes.read"})
     # The reply that is not whole is not the newest reply either.
-    assert loaded_before_reply((), events) == frozenset()
+    assert loaded_sets((), before_reply(events)) == frozenset()
 
 
 def test_the_sets_before_the_newest_reply_leave_out_what_it_loaded() -> None:
@@ -371,7 +371,9 @@ def test_the_sets_before_the_newest_reply_leave_out_what_it_loaded() -> None:
         reply_event(3, load("call_1", "files.read")),
         result_event(4, "call_1", False),
     ]
-    assert loaded_before_reply(("x.y",), events) == frozenset({"x.y", "notes.read"})
+    assert loaded_sets(("x.y",), before_reply(events)) == frozenset(
+        {"x.y", "notes.read"}
+    )
     assert loaded_sets(("x.y",), events) == frozenset(
         {"x.y", "notes.read", "files.read"}
     )

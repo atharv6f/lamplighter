@@ -14,8 +14,7 @@ from lamplighter.core.approval_step import (
 from lamplighter.core.check_step import run_check
 from lamplighter.core.connector_grant import (
     LOAD_TOOLS,
-    loaded_before_reply,
-    loaded_sets,
+    before_reply,
 )
 from lamplighter.core.context_step import context_step
 from lamplighter.core.day_tally import CapsReached
@@ -28,7 +27,7 @@ from lamplighter.core.harness_texts import (
     private_no_model_notice,
 )
 from lamplighter.core.hold_step import hold
-from lamplighter.core.load_tools import WithLoadTools, run_entries
+from lamplighter.core.load_tools import WithLoadTools, loaded_now, run_entries
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.model_wait import AwaitingModel, awaiting
 from lamplighter.core.next_move import (
@@ -196,12 +195,14 @@ async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
         # A load changes the list, so it is worked out again each pass. The
         # newest reply's calls are checked against the list its request
         # had, and the next request gets the list as it is now.
-        shown = _by_name(
-            run_entries(listed, spec, loaded_before_reply(spec.preloaded_sets, events))
-        )
-        entries = _by_name(
-            run_entries(listed, spec, loaded_sets(spec.preloaded_sets, events))
-        )
+        whole = _by_name(listed)
+        before = loaded_now(spec, before_reply(events), listed)
+        # A tool listed in its short form is held to its whole schema.
+        shown = {
+            name: whole.get(name, entry)
+            for name, entry in _by_name(run_entries(listed, spec, before)).items()
+        }
+        entries = _by_name(run_entries(listed, spec, loaded_now(spec, events, listed)))
         caps, out_of_use, keep_here, proofs = read_limits
         move = next_move(
             view, rows, spec, shown, now, caps, out_of_use, keep_here, proofs=proofs

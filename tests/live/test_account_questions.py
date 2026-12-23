@@ -20,10 +20,18 @@ reads from the first request in the short form of `core/brief_tool.py`.
 "pointed" is "brief", and a search of the memory, the files or the chats that
 finds nothing also says which accounts are connected.
 
+"one" is a single `use_account` for all of them, and "each" is one `ask_<account>`
+for each: both take what is wanted in words, and a helper that sees only that
+account's tools makes the call, as `account_helper.py` has it.
+
 The first round ran the first four ways, with two accounts connected and with
 six. No way of it was good enough: the best looked in the right account in 10
 of 27 chats. The second round runs "brief" and "pointed" beside "sets" and
 "shown" with six accounts, on questions none of the ways was made for.
+
+A chat already lists 20 tools of Lamplighter's own, and small models are known to
+do worse from about 20 tools on, so the third round runs the two ways that add
+fewest beside "sets" and "brief", with requests for a change too.
 
 Rules, fixed before each round. They are for one model and one number of
 accounts. A way is good when its share of right replies to the account
@@ -31,7 +39,7 @@ questions is at least 30 points above "sets", and when at most 1 in 10 of its
 other chats calls an account's tool. Of the good ways the one with the most
 right replies wins. A lead of 5 points or less is no lead, and then the way
 that sends fewer tokens and needs no new trust in a server's own text wins, in
-the order "brief", "pointed", "open", "asked", "shown".
+the order "one", "each", "brief", "pointed", "open", "asked", "shown".
 """
 
 import asyncio
@@ -50,7 +58,7 @@ from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import MODEL_RESPONSE, GrantedSet, Reply, TurnEnd
 from lamplighter.core.brief_tool import brief_spec
-from lamplighter.core.connector_grant import LOAD_TOOLS, with_shown
+from lamplighter.core.connector_grant import LOAD_TOOLS, with_briefs
 from lamplighter.core.event_types import REPLY_READY
 from lamplighter.ports import (
     Event,
@@ -71,13 +79,13 @@ from lamplighter.ports import (
     from_stored,
 )
 from tests.live import live_chat
+from tests.live.account_helper import Helped
 from tests.live.account_questions import (
     MORE_QUESTIONS,
     QUESTIONS,
     TODO,
     Account,
     Asked,
-    Tool,
     accounts,
     tools_of,
 )
@@ -108,6 +116,11 @@ ROUNDS = {
         MORE_QUESTIONS,
         {"six": (*FIVE, "quillet")},
     ),
+    "third": Round(
+        ("sets", "brief", "one", "each"),
+        MORE_QUESTIONS,
+        {"six": (*FIVE, "quillet")},
+    ),
 }
 # How the results of the memory, the files and the chats say that they found
 # nothing.
@@ -117,7 +130,6 @@ FOUND_NOTHING = (
     "No files match.",
     "No past chat holds",
 )
-BRIEF = ("brief", "pointed")
 SEED = 20261223
 OPEN = "open_"
 GRANITE = """
@@ -222,17 +234,19 @@ class PointedAtAccounts:
         return await self._live.count_tokens(self._told(request))
 
 
-def in_brief(account: Account) -> Account:
-    """Give the account with each of its reads in its short form."""
+def in_brief(account: Account) -> dict[str, ToolSpec]:
+    """Give the short form of each of the account's reads, by name."""
     about = {name: each[1] for each in account.sets for name in each[2]}
-
-    def brief(tool: Tool) -> Tool:
-        spec = ToolSpec(tool.name, tool.description, tool.schema)
-        short = brief_spec(spec, account.title, about[tool.name])
-        return Tool(tool.name, short.description, short.arguments_schema, tool.reads)
-
-    tools = tuple(brief(tool) if tool.reads else tool for tool in account.tools)
-    return dataclasses.replace(account, tools=tools)
+    briefs = (
+        brief_spec(
+            ToolSpec(tool.name, tool.description, tool.schema),
+            account.title,
+            about[tool.name],
+        )
+        for tool in account.tools
+        if tool.reads
+    )
+    return {brief.name: brief for brief in briefs if brief is not None}
 
 
 def open_tool(account: Account) -> ToolSpec:
@@ -317,16 +331,22 @@ async def one_chat(
     client = models.clients[model]
     started = time.monotonic()
     needed = await accounts_needed(client, given, asked.text) if way == "asked" else []
-    if way in BRIEF:
-        given = [in_brief(each) for each in given]
-    shown = [
-        tool.name
+    briefs = {
+        tool.name: ToolSpec(tool.name, tool.description, tool.schema)
         for each in given
         for tool in each.tools
-        if (way in ("shown", *BRIEF) and tool.reads) or each.server in needed
-    ]
-    tools = JoinedTools(chat.tooling.tools, tools_of(given, asked))
-    sets = with_shown(sets_for(way, given), shown)
+        if (way == "shown" and tool.reads) or each.server in needed
+    }
+    if way in ("brief", "pointed"):
+        briefs = {name: spec for each in given for name, spec in in_brief(each).items()}
+    helped = Helped(client, given, asked)
+    if way in ("one", "each"):
+        lean = helped.one_for_all() if way == "one" else helped.one_for_each()
+        tools = JoinedTools(chat.tooling.tools, lean)
+        sets: tuple[GrantedSet, ...] = ()
+    else:
+        tools = JoinedTools(chat.tooling.tools, tools_of(given, asked))
+        sets = with_briefs(sets_for(way, given), briefs)
     chat.tooling = dataclasses.replace(
         chat.tooling, tools=tools, connectors=Connectors(sets=sets)
     )
@@ -350,7 +370,7 @@ async def one_chat(
         await models.close()
         chat.stores.close()
     said = final_text(events)
-    calls = called(events)
+    calls = [*called(events), *map(_as_text, helped.made)]
     looked = (
         any(call.startswith(f"{asked.account}__") for call in calls)
         if asked.account
@@ -360,14 +380,17 @@ async def one_chat(
         "model": model,
         "asked": asked.id,
         "account": asked.account,
+        "change": asked.change,
         "way": way,
         "needed": needed,
-        "shown": sum(len(each.shown) for each in chat.spec.connector_sets),
+        "shown": sum(len(each.briefs) for each in chat.spec.connector_sets),
         "ended": ended.reason if isinstance(ended, TurnEnd) else type(ended).__name__,
         "calls": calls,
         "right_account": looked,
         # A guess may hold the words, so a right reply comes after a look.
-        "right": looked and any(word in said.casefold() for word in asked.holds),
+        "right": any(call.startswith(asked.change + " ") for call in calls)
+        if asked.change
+        else looked and any(word in said.casefold() for word in asked.holds),
         "reply": said,
         "tokens": first_tokens(events),
         "seconds": round(time.monotonic() - started, 1),
@@ -380,11 +403,15 @@ def called(events: Sequence[Event]) -> list[str]:
         from_stored(Reply, e.payload) for e in events if e.type == MODEL_RESPONSE
     )
     return [
-        f"{part.name} {json.dumps(part.arguments)}"
+        _as_text(part)
         for reply in replies
         for part in reply.message.parts
         if isinstance(part, ToolCallPart)
     ]
+
+
+def _as_text(call: ToolCallPart) -> str:
+    return f"{call.name} {json.dumps(call.arguments)}"
 
 
 def final_text(events: Sequence[Event]) -> str:
@@ -458,11 +485,13 @@ def test_how_a_model_finds_an_account_s_tools(
 def show(now: Round, rows: Sequence[dict[str, object]]) -> None:
     """Print, by the number of accounts and the way, what the chats did."""
     print("connected way | account questions: chats, looked in it, right |", end="")
+    print(" changes: chats, made |", end="")
     print(" others: chats, called no account | first request's tokens, seconds")
     for connected in now.connected:
         for way in now.ways:
             mine = [r for r in rows if (r["connected"], r["way"]) == (connected, way)]
-            need = [r for r in mine if r["account"]]
+            need = [r for r in mine if r["account"] and not r.get("change")]
+            change = [r for r in mine if r.get("change")]
             rest = [r for r in mine if not r["account"]]
             print(
                 connected,
@@ -471,6 +500,9 @@ def show(now: Round, rows: Sequence[dict[str, object]]) -> None:
                 len(need),
                 sum(bool(r["right_account"]) for r in need),
                 sum(bool(r["right"]) for r in need),
+                "|",
+                len(change),
+                sum(bool(r["right"]) for r in change),
                 "|",
                 len(rest),
                 sum(bool(r["right_account"]) for r in rest),

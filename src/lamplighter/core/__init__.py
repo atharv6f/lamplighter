@@ -14,6 +14,7 @@ from lamplighter.core.audit_sample import (
     sample_key,
     week_left,
 )
+from lamplighter.core.brief_tool import brief_spec
 from lamplighter.core.by_hand import by_hand_row
 from lamplighter.core.call_spans import (
     NO_SUCH_CALL,
@@ -49,7 +50,7 @@ from lamplighter.core.connector_grant import (
     is_connector_name,
     narrowed_sets,
     server_of,
-    with_shown,
+    with_briefs,
 )
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.conversation_routing import RouteDeps
@@ -132,7 +133,7 @@ from lamplighter.core.jobs_report import jobs_lines
 from lamplighter.core.load_tools import (
     FRONTS_PER_LIMIT,
     sets_too_large,
-    with_shown_fitted,
+    with_briefs_fitted,
 )
 from lamplighter.core.loop_limits import (
     LOOP_EXPERIMENT,
@@ -443,6 +444,7 @@ from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.core.workspace_list import HOLDERS_UNKNOWN, workspaces_text
 
 __all__ = [
+    "brief_spec",
     "FRONTS_PER_LIMIT",
     "allowed",
     "with_job_added",
@@ -863,8 +865,8 @@ __all__ = [
     "narrowed_sets",
     "server_of",
     "sets_too_large",
-    "with_shown",
-    "with_shown_fitted",
+    "with_briefs",
+    "with_briefs_fitted",
     "WantedAction",
     "wanted_actions",
     "trial_coding_spec",

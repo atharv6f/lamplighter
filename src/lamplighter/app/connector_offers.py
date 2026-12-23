@@ -13,13 +13,20 @@ mapping file asks for, so the two cannot differ.
 """
 
 import json
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from lamplighter.app.connector_file import FileLimits, MappingFile, read_mapping
-from lamplighter.ports import ConnectorServer, OAuthSignIn, SignIn, StaticSignIn
+from lamplighter.core import GrantedSet, brief_spec, granted_sets, with_briefs
+from lamplighter.ports import (
+    ConnectorServer,
+    OAuthSignIn,
+    SignIn,
+    StaticSignIn,
+    ToolSpec,
+)
 from lamplighter.ports.owner_records import SetUpStep, SignInNeeds
 
 FILES = Path(__file__).with_name("connector_files")
@@ -118,26 +125,27 @@ def offered_file(offer: Offer, limits: FileLimits) -> MappingFile:
     return read
 
 
-def shown_from_start(
-    servers: Sequence[ConnectorServer], limits: FileLimits
-) -> frozenset[str]:
-    """Give the tools a chat lists from its first request: these accounts' reads.
+def sets_of(servers: Sequence[ConnectorServer]) -> tuple[GrantedSet, ...]:
+    """Give the sets a chat is granted, with a short form of each account's reads.
 
-    Only a server at the address of a shipped file has any. A tool's
-    description is the server's own text, and one shown from the start is
-    not marked as outside text, or every chat would be. That is safe for a
-    service this code names, whose text you approved and whose later
-    changes hold it back. A server you added yourself keeps its tools
-    behind `load_tools`, which does mark the chat.
+    A read others can see, such as one that marks a message as read, has
+    none, and nor has a change: the model reads its whole text first.
     """
-    known = [offered_file(offer, limits).transport for offer in OFFERS]
-    return frozenset(
-        row.model_name
-        for server in servers
-        if server.transport in known
-        for row in server.rows
-        if row.action_class == "read" and not row.seen_by_others
-    )
+    briefs = {brief.name: brief for server in servers for brief in _briefs_of(server)}
+    return with_briefs(granted_sets(servers), briefs)
+
+
+def _briefs_of(server: ConnectorServer) -> Iterator[ToolSpec]:
+    offer = offer_named(server.name)
+    # A server you added yourself has only the name of its file.
+    title = server.name.capitalize() if offer is None else offer.title
+    abouts = {each.full_name: each.about for each in server.sets}
+    for row in server.rows:
+        if row.action_class == "read" and not row.seen_by_others:
+            whole = ToolSpec(row.model_name, row.description, row.arguments_schema)
+            brief = brief_spec(whole, title, abouts[row.set_name])
+            if brief is not None:
+                yield brief
 
 
 def sign_in_needs(sign_in: SignIn, client_known: bool) -> SignInNeeds:

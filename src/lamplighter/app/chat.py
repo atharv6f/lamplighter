@@ -64,8 +64,8 @@ from lamplighter.core import (
     take,
     unfinished_work,
     unsupported,
-    with_shown,
-    with_shown_fitted,
+    with_briefs,
+    with_briefs_fitted,
 )
 from lamplighter.ports import (
     JOBS_CHANNEL,
@@ -943,9 +943,9 @@ def fitted_spec(spec: RunSpec, tools: ToolProvider) -> tuple[RunSpec, tuple[str,
     """Leave out each connector set too large to load, with a line for each.
 
     Its tools stay in the config id, so the same settings and servers give
-    the same id and the same sets left out. Of the rest, the tools to show
-    from the start are kept as far as there is room. A set is judged with
-    none shown first, so what is shown never costs a set.
+    the same id and the same sets left out. A set is judged with no short
+    form listed, and the short forms are kept as far as there is room after
+    that, so they never cost a set.
     """
     provided = run_tools(
         tools.list_tools(),
@@ -955,10 +955,12 @@ def fitted_spec(spec: RunSpec, tools: ToolProvider) -> tuple[RunSpec, tuple[str,
         spec.site_names,
     )
     listed = described(provided, dict(spec.tool_descriptions))
-    bare = dataclasses.replace(spec, connector_sets=with_shown(spec.connector_sets, ()))
+    bare = dataclasses.replace(
+        spec, connector_sets=with_briefs(spec.connector_sets, {})
+    )
     too_large = sets_too_large(bare, listed)
     kept = tuple(each for each in spec.connector_sets if each.name not in too_large)
-    fitted = with_shown_fitted(dataclasses.replace(spec, connector_sets=kept), listed)
+    fitted = with_briefs_fitted(dataclasses.replace(spec, connector_sets=kept), listed)
     return fitted, tuple(too_large.values())
 
 

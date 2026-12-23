@@ -298,7 +298,7 @@ from lamplighter.app.connector_commands import (
 )
 from lamplighter.app.connector_file import SERVER_NAME, FileLimits, server_names
 from lamplighter.app.connector_offers import FILES as CONNECTOR_FILES
-from lamplighter.app.connector_offers import shown_from_start
+from lamplighter.app.connector_offers import sets_of
 from lamplighter.app.connector_review import LinkFor, ReviewParts, review_command
 from lamplighter.app.connector_servers import ReadyServers, ready_servers
 from lamplighter.app.connector_states import states_needing_you
@@ -499,12 +499,10 @@ from lamplighter.core import (
     deleted_notice,
     described,
     front_texts,
-    granted_sets,
     review_tools,
     run_tools,
     secret_shape,
     service_session_started,
-    with_shown,
 )
 from lamplighter.core.kept_image import keep_image, keep_image_part
 from lamplighter.ports import (
@@ -3119,10 +3117,7 @@ def _connectors_of(
             link.kill_now()
 
     connectors = Connectors(
-        with_shown(
-            granted_sets(ready.servers),
-            shown_from_start(ready.servers, connector_limits(config)),
-        ),
+        sets_of(ready.servers),
         ready.left_out,
         close,
         held_back,

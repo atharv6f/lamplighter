@@ -1,13 +1,13 @@
-"""The load_tools tool: a set of connector tools added to the session's list. Pure.
+"""Which sets of connector tools a session has loaded, and load_tools, which loads one.
 
-It is the one tool the core answers itself, because its answer depends
-on the session: which sets are loaded, and how large the front would be
-with one more. A set stays loaded for the rest of the session, so it is
-checked against every model of every ladder, which a later run of the
-session may route to.
+Pure. `load_tools` is the one tool the core answers itself, because its
+answer depends on the session: which sets are loaded, and how large the
+front would be with one more. A set stays loaded for the rest of the
+session, so it is checked against every model of every ladder, which a
+later run of the session may route to.
 """
 
-from collections.abc import Collection, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
 from lamplighter.core.connector_grant import (
@@ -16,7 +16,8 @@ from lamplighter.core.connector_grant import (
     loaded_sets,
     offered_entries,
     server_of,
-    with_shown,
+    used_tools,
+    with_briefs,
 )
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.prompt_limit import own_output, prompt_limit
@@ -64,11 +65,33 @@ def run_entries(
     return tuple(sorted(shown, key=lambda entry: entry.spec.name))
 
 
+def loaded_now(
+    spec: RunSpec, events: Sequence[Event], listed: Sequence[ToolEntry]
+) -> frozenset[str]:
+    """Give the sets loaded in a session, those loaded by a use of a tool included.
+
+    A tool listed in its short form loads its set as it runs, so the model
+    has the whole text of the account's tools for its next call. A set there
+    is no room for stays as it was: the short forms go on working.
+    """
+    loaded = loaded_sets(spec.preloaded_sets, events)
+    set_of = {tool: each.name for each in spec.connector_sets for tool in each.tools}
+    for tool in used_tools(events):
+        name = set_of.get(tool)
+        # A run of other settings may have used a tool this one is not granted.
+        if name is None or name in loaded:
+            continue
+        size = _front_tokens(spec, events, listed, loaded | {name})
+        if _too_small(spec, size) is None:
+            loaded |= {name}
+    return loaded
+
+
 def load_tools_entry(sets: Sequence[GrantedSet]) -> ToolEntry:
     """Give the entry of `load_tools`: a read that sends nothing off this Mac.
 
-    A set whose every tool is shown from the start is left out: there is
-    nothing to load.
+    A set whose every tool has a short form is left out: the first call of
+    one loads it.
     """
     waiting = [granted for granted in sets if granted.waits]
     lines = [
@@ -110,7 +133,7 @@ def load_answer(
     depends on nothing else, so a call run again after a kill gives the
     same one.
     """
-    loaded = loaded_sets(spec.preloaded_sets, events)
+    loaded = loaded_now(spec, events, listed)
     if set_name in loaded:
         return ToolResult(f"{set_name} is already loaded.", False, "none")
     granted = next((one for one in spec.connector_sets if one.name == set_name), None)
@@ -155,25 +178,24 @@ def sets_too_large(spec: RunSpec, listed: Sequence[ToolEntry]) -> dict[str, str]
     return lines
 
 
-def with_shown_fitted(spec: RunSpec, listed: Sequence[ToolEntry]) -> RunSpec:
-    """Keep each server's shown tools only while every set could still load.
+def with_briefs_fitted(spec: RunSpec, listed: Sequence[ToolEntry]) -> RunSpec:
+    """Keep each server's short forms only while every set could still load.
 
-    The servers are taken in the order of the sets. One whose tools take too
-    much room shows none, and each of its sets waits for `load_tools`. So
-    the more accounts are connected, the less a small model is shown, and
-    no set that loads today is lost to what is shown.
+    The servers are taken by name. One whose short forms take too much room
+    keeps none, and each of its sets waits for `load_tools`. So no set that
+    could load is lost to the short forms, however many accounts there are.
     """
-    asked = {tool for each in spec.connector_sets for tool in each.shown}
-    kept: set[str] = set()
-    for server in dict.fromkeys(server_of(tool) for tool in sorted(asked)):
-        tried = kept | {tool for tool in asked if server_of(tool) == server}
-        if not sets_too_large(_showing(spec, tried), listed):
+    asked = {each.name: each for one in spec.connector_sets for each in one.briefs}
+    kept: dict[str, ToolSpec] = {}
+    for server in sorted({server_of(name) for name in asked}):
+        tried = kept | {n: each for n, each in asked.items() if server_of(n) == server}
+        if not sets_too_large(_with_briefs(spec, tried), listed):
             kept = tried
-    return _showing(spec, kept)
+    return _with_briefs(spec, kept)
 
 
-def _showing(spec: RunSpec, tools: Collection[str]) -> RunSpec:
-    return replace(spec, connector_sets=with_shown(spec.connector_sets, tools))
+def _with_briefs(spec: RunSpec, briefs: Mapping[str, ToolSpec]) -> RunSpec:
+    return replace(spec, connector_sets=with_briefs(spec.connector_sets, briefs))
 
 
 class WithLoadTools:

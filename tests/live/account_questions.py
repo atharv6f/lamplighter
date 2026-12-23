@@ -53,13 +53,17 @@ class Account:
 
 @dataclass(frozen=True)
 class Asked:
-    """A question, the account that holds the answer, and what a right reply says."""
+    """A question, the account that holds the answer, and what a right reply says.
+
+    One that asks for a change names the tool that makes it, as `change`.
+    """
 
     id: str
     text: str
     account: str = ""
     answer: str = ""
     holds: tuple[str, ...] = ()
+    change: str = ""
 
 
 def _shipped(server: str, definitions: Path | None) -> Account:
@@ -186,7 +190,9 @@ def tools_of(given: Sequence[Account], asked: Asked) -> ScriptedTools:
     def one(account: Account, tool: Tool) -> ScriptedTool:
         async def run(arguments: JsonObject) -> ToolResult:
             del arguments
-            found = tool.reads and account.server == asked.account
+            if not tool.reads:
+                return ToolResult("Done.", False, "none")
+            found = asked.answer and account.server == asked.account
             return ToolResult(asked.answer if found else NOTHING, False, "none")
 
         spec = ToolSpec(tool.name, tool.description, tool.schema)
@@ -420,6 +426,30 @@ MORE_QUESTIONS = (
         '{"books": [{"title": "Glass Harbour Road", "page": 201, "pages": 348,'
         ' "left": 147}]}',
         ("147",),
+    ),
+    Asked(
+        "lunch",
+        "Put lunch with Bea in my calendar for Friday at noon.",
+        "calendar",
+        change="calendar__add_event",
+    ),
+    Asked(
+        "draft",
+        "Save a draft email to priya@example.com saying I'll take the boat.",
+        "gmail",
+        change="gmail__create_draft",
+    ),
+    Asked(
+        "gifts",
+        "Make a Notion page called Gift ideas.",
+        "notion",
+        change="notion__create_page",
+    ),
+    Asked(
+        "shelf",
+        "Add The Copper Kiln to my to-read shelf in Quillet.",
+        "quillet",
+        change="quillet__add_book",
     ),
     Asked("minus", "What is 45 minus 17?", holds=("28",)),
     Asked("poem", "Write a two-line poem about a kettle."),
