@@ -78,6 +78,29 @@ call_markers = ["<tool_call>", "<function="]
 # came back empty or cut at its 16,000 limit, against 3 without.
 thinking_cap = 8_192
 
+# Muse Glimmer 1.5 30B, Meta's own 4-bit files, on the same kind of server.
+[[models]]
+name = "glimmer"
+label = "Muse Glimmer 1.5 30B"
+adapter = "openai_chat"
+model = "glimmer"
+base_url = "http://127.0.0.1:9932"
+window = 114_688
+max_output = 16_000
+tool_calls = true
+cache_hints = 0
+count_error_permille = 0
+concurrent_requests = 2
+images = true
+weights_sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+server = "llama.cpp b13672"
+server_dir = "~/lamplighter-models/llama.cpp-b13672"
+weights_dir = "~/lamplighter-models/weights/Muse-Glimmer-1.5-30B-INT4-Q4_K-mmproj"
+weights_from = { repo = "meta-models/Muse-Glimmer-1.5-30B-GGUF", revision = "916bf4e6737f6e99751310a7d4c569f21da516aa", files = ["Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf", "mmproj-Muse-Glimmer-1.5-30B-INT4.gguf"] }
+count = "llama_cpp"
+call_markers = ["<atem:function_calls>", "<atem:invoke"]
+thinking_cap = 8_192
+
 # The rule table. The first route whose `when` holds is the run's, and the
 # last must hold always. Each route lists its main model first and
 # then its backups: a run starts on the first that is up, and moves to the
