@@ -294,11 +294,14 @@ public struct ChatPage<
         }
         .frame(maxWidth: PageWidth.reading.rawValue)
         .frame(maxWidth: .infinity)
-        .padding(.top, Space.parts)
+        .padding(.top, roomUnderTheTalk)
         .padding(.horizontal, Space.parts)
         .padding(.bottom, Space.cards)
     }
 }
+
+/// How far the composer stands under the talk.
+private let roomUnderTheTalk = Space.parts
 
 /// Names the whole talk, so the page can scroll to its foot.
 private struct WholeTalk: Hashable {}
@@ -351,9 +354,11 @@ private struct HeldAtItsEnd: ViewModifier {
             .overlay(alignment: .bottom) {
                 // While the page follows, the end is far below for a moment
                 // each time a row comes in. That is no reason to show it.
+                // It stands in the room above the composer, so that it hides
+                // none of the words.
                 if mayFollow, !ownerIsAtTheEnd, endIsFarBelow {
                     ToEndButton(toEndWords, action: bringTheOwnerToTheEnd)
-                        .padding(.bottom, Space.related)
+                        .offset(y: roomUnderTheTalk - Space.inControl)
                 }
             }
     }
