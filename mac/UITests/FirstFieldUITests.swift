@@ -1,0 +1,95 @@
+// The first field of a form the owner opens to type into takes the keys as
+// it opens: a rule's form, a new skill's name, the day's spend cap, and a new
+// folder's name in the side menu and in a chat's menu. Typing straight away,
+// with no click on the field, puts the words in it.
+
+import XCTest
+
+/// The screens' fixtures in the checkout, beside this test's folder.
+private let screens = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()  // UITests
+    .deletingLastPathComponent()
+    .appendingPathComponent("Fixtures/screens")
+
+final class FirstFieldUITests: XCTestCase {
+    /// How long the test waits for the app to draw what it waits for.
+    private let drawn: TimeInterval = 30
+
+    /// The trial app on one screen's fixture.
+    @MainActor private func launched(on fixture: String) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--fixture", screens.appendingPathComponent("\(fixture).json").path,
+            // macOS keeps no window state from an earlier run of the test.
+            "-ApplePersistenceIgnoreState", "YES",
+        ]
+        app.launch()
+        return app
+    }
+
+    /// Types with no click on the field, and waits for the words to reach it.
+    /// Taking the focus may select the words already there, so the new ones
+    /// replace them or follow them; either way they end the field's value.
+    @MainActor private func typeIntoTheFocus(_ words: String, reaching field: XCUIElement) {
+        field.application.typeText(words)
+        let typed = NSPredicate(format: "value ENDSWITH %@", words)
+        expectation(for: typed, evaluatedWith: field)
+        waitForExpectations(timeout: drawn)
+    }
+
+    @MainActor func testTheRuleFormsFieldTakesTheKeysAsTheFormOpens() throws {
+        let app = launched(on: "SetPermissions")
+        let addRule = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add a rule'"))
+            .firstMatch
+        XCTAssertTrue(addRule.waitForExistence(timeout: drawn))
+        addRule.click()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: drawn))
+        typeIntoTheFocus("made-up-command", reaching: field)
+    }
+
+    @MainActor func testANewSkillsNameTakesTheKeysAsTheFormOpens() throws {
+        let app = launched(on: "SkillWrite")
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: drawn))
+        typeIntoTheFocus("made-up-skill", reaching: field)
+    }
+
+    @MainActor func testANewFoldersNameTakesTheKeysInTheSideMenu() throws {
+        let app = launched(on: "FolderNew")
+        let newFolder = app.buttons.matching(NSPredicate(format: "label == 'New folder'"))
+            .firstMatch
+        XCTAssertTrue(newFolder.waitForExistence(timeout: drawn))
+        newFolder.click()
+        let field = app.textFields["Name of the new folder"]
+        XCTAssertTrue(field.waitForExistence(timeout: drawn))
+        typeIntoTheFocus("made-up-folder", reaching: field)
+    }
+
+    @MainActor func testANewFoldersNameTakesTheKeysInTheChatsMenu() throws {
+        let app = launched(on: "ChatMove")
+        // The chat's own menu is at the right of its page; the side menu's
+        // rows have the same words, further left.
+        pressRightmost("More about this chat", in: app)
+        pressRightmost("Move to folder", in: app)
+        pressRightmost("New folder", in: app)
+        let field = app.textFields["Name of the new folder"]
+        XCTAssertTrue(field.waitForExistence(timeout: drawn))
+        typeIntoTheFocus("made-up-folder", reaching: field)
+    }
+
+    /// Presses the rightmost element with these words, once one is drawn.
+    @MainActor private func pressRightmost(_ label: String, in app: XCUIApplication) {
+        let found = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@", label))
+        XCTAssertTrue(found.firstMatch.waitForExistence(timeout: drawn), label)
+        found.allElementsBoundByIndex.max { $0.frame.maxX < $1.frame.maxX }?.click()
+    }
+
+    @MainActor func testTheDaysSpendCapTakesTheKeysAsUsageOpens() throws {
+        let app = launched(on: "SetUsage")
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: drawn))
+        typeIntoTheFocus("7", reaching: field)
+    }
+}
