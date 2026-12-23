@@ -37,7 +37,7 @@ final class KeyboardFromComposerView: NSView {
     /// when it came: the menu's own focus may have taken the keyboard first.
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         if newWindow == nil, let page = window?.contentView {
-            _ = composerToTypeIn(under: page)
+            composerToTypeIn(under: page)?.awaitKeyboard()
         }
         super.viewWillMove(toWindow: newWindow)
     }
