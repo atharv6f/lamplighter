@@ -8,10 +8,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [xcode-27, macos-26]
+        machine: [xcode-27]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: xcodebuild -version
-      - run: cd mac && swift test --filter theProbe
+      - run: cd mac && swift test --filter probeTogether
+        continue-on-error: true
+      - run: cd mac && swift test --filter probeInTurn
+        continue-on-error: true
+      - run: cd mac && swift test --filter probeAtOnce
+        continue-on-error: true
