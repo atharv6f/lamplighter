@@ -61,12 +61,15 @@ final class ConnectionsUITests: XCTestCase {
         clickAndType("made-up-token", into: app.secureTextFields["Token"], of: app)
     }
 
-    /// Clicks the middle of the field, then types.
+    /// Clicks the middle of the field, then types. The click is made at its
+    /// place on the screen, as the owner's is: the test runner calls a field
+    /// in a box that takes clicks "not hittable", and refuses to click the
+    /// field itself without trying.
     @MainActor private func clickAndType(
         _ text: String, into field: XCUIElement, of app: XCUIApplication
     ) {
         XCTAssertTrue(field.waitForExistence(timeout: drawn))
-        field.click()
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         type(text, reaching: field, of: app)
     }
 
