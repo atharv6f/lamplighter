@@ -143,8 +143,8 @@ private func at(_ minute: Int) -> Json {
         (.jobForm(draft: nil), .place(.jobs)), (.jobForm(draft: "made-up-draft"), .place(.jobs)),
         (.audit, .place(.activity)), (.jobsDay, .place(.activity)), (.memoryTest, .place(.memory)),
         (.experiments, .place(.skills)), (.candidate(ConfigId(rawValue: "c1")), .place(.skills)),
-        (.repos, .place(.connections)), (.repoForm(name: nil), .place(.connections)),
-        (.repoForm(name: "site-tools"), .place(.connections)), (.machinery, .place(.developer)),
+        // What a chat changed opens from the chat, and is no place's page.
+        (.copyChanges(WorkspaceId(rawValue: "w1")), nil), (.machinery, .place(.developer)),
         (.rerun(RunId(rawValue: "r1"), step: 3), .place(.developer)),
         (.recordCompare(first: nil, second: nil), .place(.developer)), (.menuBar, nil),
     ]

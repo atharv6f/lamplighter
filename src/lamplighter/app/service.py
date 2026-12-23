@@ -29,12 +29,7 @@ from lamplighter.app.chat import (
 )
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild
 from lamplighter.app.children import session_children
-from lamplighter.app.coding_parts import (
-    CodingBuild,
-    CopyTooling,
-    CopyToolings,
-    held_code,
-)
+from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
 from lamplighter.app.config import Config, Place
 from lamplighter.app.config_record import DraftReader
 from lamplighter.app.copies_at_start import (
@@ -46,7 +41,7 @@ from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
 from lamplighter.app.held_secrets import HeldSecrets
-from lamplighter.app.job_ticker import JobParts, JobTicker, job_spec, limits_now
+from lamplighter.app.job_ticker import JobParts, JobTicker, job_spec, run_limits
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.link import (
     ACTS,
@@ -826,10 +821,9 @@ class _Service:
             log=stores.log,
             clock=self._parts.clock,
             # A job's budget is checked against the config the service
-            # started on, with `[code]` as coding sessions hold it now. Each
-            # run is still held to its own config's limits, which
-            # `job_spec` takes.
-            limits=partial(limits_now, self._config, held_code(self._parts.coding)),
+            # started on. Each run is still held to its own config's
+            # limits, which `job_spec` takes.
+            limits=run_limits(self._config),
             local_models=self._active_local_models,
             tell=self._teller,
             wake=self._woken,

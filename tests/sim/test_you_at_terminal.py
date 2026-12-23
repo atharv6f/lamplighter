@@ -180,7 +180,12 @@ def test_a_line_cut_off_is_sent_again_at_the_next_start_with_its_id() -> None:
     line = you.line(START, None, "A made-up line.")
     you.add([line])
     _played(service, you, 1, 1)
-    assert [params["request_id"] for _, params in service.acts] == ["line-1", "line-1"]
+    # A start both times: the one cut off may have made no session to send to.
+    assert [(call, params["request_id"]) for call, params in service.acts] == [
+        ("session.start", "line-1"),
+        ("session.start", "line-1"),
+    ]
+    assert you.session_id == session_id_for(MAC_CHANNEL, "line-1")
     assert you.to_type == []
     assert you.typed == [line]
 

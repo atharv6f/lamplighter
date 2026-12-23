@@ -134,7 +134,11 @@ struct AccountConnectedPage: View {
             }
         }
         .overlay {
-            if disconnecting { DisconnectQuestion(page: page, isAsked: $disconnecting, yes: leave) }
+            if disconnecting {
+                DisconnectQuestion(
+                    title: page.head.title, kept: page.kept, isAsked: $disconnecting,
+                    acts: acts, context: context)
+            }
         }
     }
 
@@ -144,6 +148,9 @@ struct AccountConnectedPage: View {
         }
         if let example = page.example {
             TryAsking(example: example) { context.navigation.openHome(writing: example) }
+        }
+        if page.head.server == gitHubServer, context.memoryOffered.contains("coding") {
+            GitHubReposPart(context: context)
         }
         AccountToolsView(tools: page.tools, limit: page.limit, isOn: \.on) { line, on in
             Task { await acts.setLine(line, on: on, page: page) }
@@ -157,30 +164,8 @@ struct AccountConnectedPage: View {
             acts.pageAsks()
             renewing = true
         }
-        VStack(alignment: .leading, spacing: Space.blocks) {
-            Button {
-                disconnecting = true
-            } label: {
-                Text(
-                    MemoryLineText.drawn([
-                        .words(AccountWords.disconnect + " "), .record(page.head.title),
-                    ]))
-            }
-            .buttonStyle(.canvas(.remove))
-            .disabled(!context.memoryMaySend(Calls.connectorRemove).sends)
-            MemoryAfter(control: acts.remove, zone: context.zone)
-        }
-    }
-
-    private func leave() {
-        disconnecting = false
-        let here = context.navigation.current
-        Task {
-            // The owner may have gone elsewhere meanwhile, and stays there.
-            if await acts.disconnect(), context.navigation.current == here {
-                context.navigation.back()
-            }
-        }
+        DisconnectButton(
+            title: page.head.title, isAsked: $disconnecting, acts: acts, context: context)
     }
 }
 
@@ -267,22 +252,49 @@ private struct AccountSignInCard: View {
     }
 }
 
+/// "Disconnect Gmail" at the end of a page, which asks first, and what came
+/// of it.
+private struct DisconnectButton: View {
+    let title: RecordText
+    @Binding var isAsked: Bool
+    let acts: ConnectorActs
+    let context: ScreenContext
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            Button {
+                isAsked = true
+            } label: {
+                Text(
+                    MemoryLineText.drawn([
+                        .words(AccountWords.disconnect + " "), .record(title),
+                    ]))
+            }
+            .buttonStyle(.canvas(.remove))
+            .disabled(!context.memoryMaySend(Calls.connectorRemove).sends)
+            MemoryAfter(control: acts.remove, zone: context.zone)
+        }
+    }
+}
+
 /// "Disconnect Gmail?", with what it does and what it leaves.
 private struct DisconnectQuestion: View {
-    let page: ConnectedPage
+    let title: RecordText
+    let kept: AppWords?
     @Binding var isAsked: Bool
-    let yes: () -> Void
+    let acts: ConnectorActs
+    let context: ScreenContext
 
     var body: some View {
         PageQuestion {
             isAsked = false
         } title: {
             MemoryLineText(
-                [.words(AccountWords.disconnect + " "), .record(page.head.title), .words("?")],
+                [.words(AccountWords.disconnect + " "), .record(title), .words("?")],
                 role: .askTitle)
         } line: {
             Phrase(
-                AccountWords.disconnectDoes + (page.kept.map { " " + $0 } ?? ""), .askWhy)
+                AccountWords.disconnectDoes + (kept.map { " " + $0 } ?? ""), .askWhy)
         } actions: {
             Button {
                 isAsked = false
@@ -290,8 +302,19 @@ private struct DisconnectQuestion: View {
                 Text(verbatim: AccountWords.keep.text)
             }
             .buttonStyle(.canvas(.line))
-            Button(action: yes) { Text(verbatim: AccountWords.disconnect.text) }
+            Button(action: leave) { Text(verbatim: AccountWords.disconnect.text) }
                 .buttonStyle(.canvas(.remove))
+        }
+    }
+
+    private func leave() {
+        isAsked = false
+        let here = context.navigation.current
+        Task {
+            // The owner may have gone elsewhere meanwhile, and stays there.
+            if await acts.disconnect(), context.navigation.current == here {
+                context.navigation.back()
+            }
         }
     }
 }
@@ -302,6 +325,7 @@ struct AccountReviewPage: View {
     let acts: ConnectorActs
     let context: ScreenContext
     @State private var off: Set<String>
+    @State private var disconnecting = false
 
     init(page: ConnectorReviewPage, acts: ConnectorActs, context: ScreenContext) {
         self.page = page
@@ -339,6 +363,17 @@ struct AccountReviewPage: View {
             AllowRow(
                 shown: page.shown, off: off, allowsNothing: off.isSuperset(of: stillThere),
                 acts: acts, context: context)
+            // The one way out when the owner does not want the change, or
+            // the service cannot approve it, as with a tool that is gone.
+            DisconnectButton(
+                title: page.head.title, isAsked: $disconnecting, acts: acts, context: context)
+        }
+        .overlay {
+            if disconnecting {
+                DisconnectQuestion(
+                    title: page.head.title, kept: page.kept, isAsked: $disconnecting,
+                    acts: acts, context: context)
+            }
         }
         // The tools changed again while the page was open: what was switched
         // for the ones before does not hold for these.

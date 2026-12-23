@@ -89,6 +89,8 @@ public struct ConnectorReviewPage: Sendable, Equatable {
     /// The tools off until the owner turns them on: the ones off before, and
     /// the new ones.
     public let off: Set<String>
+    /// What still works once it is disconnected, when something does.
+    public let kept: AppWords?
 }
 
 /// One tool that changed since the approved copy.
@@ -195,7 +197,8 @@ private func reviewPage(_ answer: ConnectorGetReturns, head: AccountHead) -> Con
         head: head,
         changed: changed.map(reviewRow),
         unchanged: accountTools(answer.tools.filter { $0.change == .same }, of: head.server),
-        shown: answer.connector.toolsHash, off: Set(off.map(\.name)))
+        shown: answer.connector.toolsHash, off: Set(off.map(\.name)),
+        kept: accountEntry(head.server)?.kept)
 }
 
 private func reviewRow(_ tool: ConnectorTool) -> ReviewRow {

@@ -236,7 +236,6 @@
     "experiments": "The book of experiments.",
     "connectors": "Connector servers and their tools.",
     "sites": "The web sites the browser may read signed in.",
-    "repos": "The repositories a coding session may copy.",
     "copies": "Working copies.",
     "models": "The models, the routes and whether each local server is up.",
     "downloads": "The models on their way to this Mac.",
@@ -4184,9 +4183,9 @@
      "Its id, which is also the name the owner types to discard it."
     ],
     [
-     "repo",
-     "string",
-     "The repository it copies."
+     "repos",
+     "[string]",
+     "The repositories it copies, one or several."
     ],
     [
      "state",
@@ -4281,17 +4280,12 @@
    ]
   },
   "Repo": {
-   "doc": "One repository a coding session may copy. It follows the code's `CodeRepo`.",
+   "doc": "One repository on GitHub that a chat may work in.",
    "fields": [
     [
      "name",
      "string",
-     "Its name in the settings."
-    ],
-    [
-     "path",
-     "string",
-     "The owner's folder."
+     "Its name on GitHub, as `owner/name`."
     ],
     [
      "default_branch",
@@ -4299,24 +4293,9 @@
      "Its default branch."
     ],
     [
-     "remote",
-     "string?",
-     "The remote a push goes to. With none it cannot push."
-    ],
-    [
-     "github",
-     "string?",
-     "Its name on GitHub. With none it cannot be reviewed."
-    ],
-    [
-     "test_command",
-     "[string]",
-     "The command that runs its tests."
-    ],
-    [
-     "test_seconds",
-     "int",
-     "How long the tests may take."
+     "private",
+     "bool",
+     "Whether only some people see it on GitHub."
     ]
    ]
   },
@@ -5927,12 +5906,6 @@
     "sessions"
    ]
   },
-  "repos": {
-   "doc": "The repositories a coding session may copy: list, add, change, remove.",
-   "after": [
-    "coding"
-   ]
-  },
   "connectors": {
    "doc": "Connector servers and their tools: read, review a change, approve, check, sign out.",
    "after": [
@@ -6193,7 +6166,7 @@
   },
   "no_such_repo": {
    "kind": "invalid_input",
-   "doc": "No repository of that name is in the settings."
+   "doc": "No repository of that name is on GitHub or in the settings."
   },
   "no_github_name": {
    "kind": "invalid_input",
@@ -6210,10 +6183,6 @@
   "name_differs": {
    "kind": "invalid_input",
    "doc": "The typed name is not the copy's name."
-  },
-  "bad_repo": {
-   "kind": "invalid_input",
-   "doc": "The settings would not take this repository. `message` names the key."
   },
   "bad_setting": {
    "kind": "invalid_input",
@@ -8749,17 +8718,17 @@
   "code.start": {
    "kind": "act",
    "needs": "coding",
-   "doc": "Start a coding session on a repository, in a new copy, with its first message.",
+   "doc": "Start a coding session on one repository or several, in a new copy, with its first message.",
    "params": [
     [
-     "repo",
-     "string",
-     "The repository's name, from `repo.list`."
+     "repos",
+     "[string]",
+     "The repositories, each by its name from `repo.list`, or by the name the settings give it. With several, the copy holds each one in a folder of its own."
     ],
     [
      "base",
      "string?",
-     "The branch or commit to start from. Left out: its default branch."
+     "The branch or commit to start from, for one repository. Left out: the default branch, which several always start from."
     ],
     [
      "private",
@@ -8777,9 +8746,19 @@
      "Its permission mode."
     ],
     [
+     "skill",
+     "SkillName?",
+     "A skill the owner picked for this message."
+    ],
+    [
      "images",
      "[string]?",
      "The ids of the images to send with it, in order, each as `image.add` gave it in `image.blob.id`."
+    ],
+    [
+     "model",
+     "string?",
+     "The name in the settings of the model that answers it, as `session.set_model` sets one. Left out: the main model."
     ]
    ],
    "result": [
@@ -8800,7 +8779,8 @@
     "no_such_repo",
     "cap_reached",
     "local_model_down",
-    "copy_problem"
+    "copy_problem",
+    "no_key"
    ]
   },
   "code.review": {
@@ -8985,82 +8965,24 @@
   "repo.list": {
    "kind": "read",
    "needs": "coding",
-   "doc": "The repositories in the settings. With none, no session can code.",
+   "doc": "The repositories the owner's GitHub account lets Lamplighter reach, the one changed last first. GitHub is asked at each read, so one picked for the sign-in since shows.",
    "result": [
+    [
+     "connected",
+     "bool",
+     "Whether GitHub is connected. When it is not, there are no repositories."
+    ],
     [
      "repos",
      "[Repo]",
      "The repositories."
     ],
     [
-     "rev",
-     "Rev",
-     "The mark of the `repos` collection."
-    ]
-   ]
-  },
-  "repo.look": {
-   "kind": "read",
-   "needs": "repos",
-   "doc": "Read a folder the owner chose and say what a repository there would be: its default branch, its remote and its name on GitHub. It changes nothing.",
-   "params": [
-    [
-     "path",
-     "string",
-     "The folder, chosen by the owner in a file panel."
-    ]
-   ],
-   "result": [
-    [
-     "repo",
-     "Repo?",
-     "What was found. Null when the folder is not a repository."
-    ],
-    [
      "problem",
      "MarkedText?",
-     "Why it cannot be used, when it cannot."
+     "Why the list could not be read, when it could not, or why no chat can work in a repository now."
     ]
    ]
-  },
-  "repo.save": {
-   "kind": "act",
-   "needs": "repos",
-   "doc": "Add a repository, or change one. The service writes the settings and takes the change up with no restart.",
-   "params": [
-    [
-     "repo",
-     "Repo",
-     "The repository as it should be."
-    ],
-    [
-     "rev",
-     "Rev",
-     "The `repos` mark the owner saw."
-    ]
-   ],
-   "confirm": "service",
-   "safe_mode": "works",
-   "why": "Naming a repository lets a coding session copy it and, with a remote, push a branch after a yes. That adds standing power. Changing only its test time limit downward takes none. The service decides.",
-   "reasons": [
-    "confirmation_needed",
-    "changed_since_shown",
-    "bad_repo"
-   ]
-  },
-  "repo.remove": {
-   "kind": "act",
-   "needs": "repos",
-   "doc": "Take a repository out of the settings. Its copies stay until they are discarded.",
-   "params": [
-    [
-     "name",
-     "string",
-     "Which."
-    ]
-   ],
-   "confirm": "press",
-   "safe_mode": "works"
   },
   "connector.list": {
    "kind": "read",
@@ -11198,10 +11120,6 @@
   "sites": {
    "doc": "Web sites and their sign-ins.",
    "read": "site.list"
-  },
-  "repos": {
-   "doc": "Repositories.",
-   "read": "repo.list"
   },
   "copies": {
    "doc": "Working copies.",

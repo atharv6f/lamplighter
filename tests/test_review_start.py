@@ -1,6 +1,7 @@
 """A review's start: the pull request fetched, its copy made, and its first row put."""
 
 import asyncio
+import dataclasses
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,7 @@ from lamplighter.core.review_start import (
     FORK_NOT_RUN,
     MOST_TEXT_CHARS,
     MOVED,
+    NO_COMMAND,
     NO_GITHUB,
     ReviewStartParts,
     prepare_review,
@@ -80,6 +82,7 @@ class Kit:
         self.workspace = InMemoryWorkspace(tmp_path, repos, {"shop": CODE_RULES}, stage)
         self.runner = InMemoryTestRunner(lambda _: report)
         self.inbox = InMemoryInbox(1_000_000)
+        self.rules = CODE_RULES
         self.github: dict[str, str] = {"shop": "made-up-owner/shop"}
 
     def prepare(self, pull: int = OWN, private: bool = False) -> Failure | None:
@@ -95,7 +98,7 @@ class Kit:
                 PrepareReview(entry),
                 self.workspace,
                 parts,
-                {"shop": CODE_RULES},
+                {"shop": self.rules},
                 self.inbox,
                 NOW,
             )
@@ -185,6 +188,16 @@ def test_a_fork_s_branch_is_reviewed_with_no_tests_run(tmp_path: Path) -> None:
     assert row.text.split("\n\n")[1] == FORK_NOT_RUN
     assert row.workspace is not None and row.workspace.request is not None
     assert row.workspace.request.head_is_own is False
+    assert kit.runner.jobs == []
+
+
+def test_a_repository_whose_tests_nobody_named_is_reviewed_without_them(
+    tmp_path: Path,
+) -> None:
+    kit = Kit(tmp_path)
+    kit.rules = dataclasses.replace(CODE_RULES, command=())
+    assert kit.prepare() is None
+    assert kit.prepared().text.split("\n\n")[1] == NO_COMMAND
     assert kit.runner.jobs == []
 
 

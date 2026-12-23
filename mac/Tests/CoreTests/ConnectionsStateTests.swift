@@ -1,6 +1,6 @@
 // The connections page and an account's page: the accounts waiting for the
-// owner first, the ones to add under them, the rows for web sites and code
-// only when offered, which page an account's state shows, how a
+// owner first, the ones to add under them, the rows for web sites only
+// when offered, which page an account's state shows, how a
 // sign-in is laid out, and the review of exactly what changed.
 
 import Foundation
@@ -11,22 +11,13 @@ import Words
 @testable import Core
 
 private func connections(
-    _ connectors: [Connector], offered: [OfferedConnector]? = nil, sites: [Site]? = nil,
-    repos: [Repo]? = nil, copies: [Copy]? = nil
+    _ connectors: [Connector], offered: [OfferedConnector]? = nil, sites: [Site]? = nil
 ) -> ConnectionsState {
     connectionsState(
         ConnectionsReads(
             connectors: accountList(connectors, offered: offered),
             sites: sites.map {
                 .loaded(SiteListReturns(sites: $0, rev: Rev(rawValue: "s-1"), atPos: 3))
-            },
-            repos: repos.map {
-                .loaded(RepoListReturns(repos: $0, rev: Rev(rawValue: "r-1"), atPos: 3))
-            },
-            copies: copies.map {
-                .loaded(
-                    CopyListReturns(
-                        copies: $0, holdersKnown: true, rev: Rev(rawValue: "w-1"), atPos: 3))
             }),
         zone: memoryZone)
 }
@@ -83,35 +74,31 @@ private func toAdd(_ list: AccountsList) -> [AccountRow] {
     #expect(yours(page.accounts).first?.control == .open)
 }
 
-@Test func theRowsForWebAndCodeAreDrawnOnlyWhenOfferedAndCountWhatIsThere() {
-    #expect(connections([]).reach.isEmpty)
+@Test func websitesAreListedOnlyWhenOffered() {
+    #expect(connections([]).sites == nil)
     let page = connections(
         [],
         sites: [
-            Site(host: "github.com", signedIn: true), Site(host: "example.org", signedIn: false),
-        ],
-        repos: [madeUpRepo("site-tools"), madeUpRepo("notes")],
-        copies: [madeUpCopy("w1"), madeUpCopy("w2"), madeUpCopy("w3")])
-    #expect(page.reach.map(\.route) == [.sites, .repos, .copies])
-    #expect(page.reach.map(\.count) == ["2", "2", "3"])
-    // Sites are offered apart from coding: a service with sites and no
-    // coding draws the sites' row alone.
-    let sitesAlone = connections([], sites: [Site(host: "github.com", signedIn: false)])
-    #expect(sitesAlone.reach.map(\.route) == [.sites])
+            Site(host: "library.example.org", signedIn: true),
+            Site(host: "example.org", signedIn: false),
+        ])
+    #expect(
+        page.sites
+            == .rows([
+                SiteRow(host: "library.example.org", signedIn: true),
+                SiteRow(host: "example.org", signedIn: false),
+            ]))
 }
 
 @Test func theAccountsAreLoadingOrFailedAsTheirReadIs() {
     let reads = { (read: ReadState<ConnectorListReturns>) in
-        ConnectionsReads(
-            connectors: read, sites: .loading, repos: .failed(.noAnswer), copies: nil)
+        ConnectionsReads(connectors: read, sites: .loading)
     }
     #expect(connectionsState(reads(.loading), zone: memoryZone).accounts == .loading)
     #expect(
         connectionsState(reads(.failed(.noAnswer)), zone: memoryZone).accounts
             == .failed(.noAnswer))
-    #expect(
-        connectionsState(reads(.loading), zone: memoryZone).reach.map(\.count)
-            == [nil, ReadWords.couldNotRead])
+    #expect(connectionsState(reads(.loading), zone: memoryZone).sites == .loading)
 }
 
 /// The page of a connector in the state given, with its tools.
@@ -259,4 +246,22 @@ private let threeSteps = [
     // A new tool stays off until the owner turns it on, whatever its record
     // says, and one that was off stays off.
     #expect(review.off == ["notion_share", "notion_fetch"])
+}
+
+@Test func aReviewSaysWhatDisconnectingLeavesBehind() throws {
+    func kept(_ server: String) throws -> AppWords? {
+        let connector = madeUpConnector(server, .heldBack)
+        let state = connectorPageState(
+            server, listed: accountList([connector]),
+            got: connectorRead(connector, [madeUpTool("\(server)__old", change: .gone)]),
+            zone: memoryZone)
+        guard case .review(let review) = state else {
+            Issue.record("A held back connector shows its review")
+            return nil
+        }
+        return review.kept
+    }
+    // A token is the owner's own, made at GitHub, and stays good there.
+    #expect(try kept("github") == "The token works until you delete it at GitHub.")
+    #expect(try kept("notion") == nil)
 }

@@ -1,10 +1,7 @@
-// The home page's starts on a repository, as "MainCode" and "MainReview"
-// draw them. Two pills under the home page's composer choose a start; the
-// chosen start draws the whole centre of the page. "Work on a repository"
-// is a composer with chips for the repository and where the copy starts,
-// and links under it. "Review a pull request" is a form, and needs no
-// message. The repositories, and the copies to carry on in, are read while
-// the start is drawn.
+// "Review a pull request", as "MainReview" draws it. A pill under the home
+// page's composer chooses it, and it then draws the whole centre of the page:
+// a form that needs no message. The owner's repositories on GitHub are read
+// while it is drawn.
 
 import Core
 import Design
@@ -30,33 +27,6 @@ struct QuestionsStartPill: View {
     }
 }
 
-/// The repositories in the settings, while the read of them is drawn.
-@MainActor private func questionsRepos(_ context: ScreenContext) -> [Repo]? {
-    guard case .loaded(let answer) = context.source.loader.state(Calls.repoList, RepoListParams())
-    else { return nil }
-    return answer.repos
-}
-
-/// A read this area's start draws from, opened while it is on the page.
-private struct QuestionsReading: ViewModifier {
-    let context: ScreenContext
-    let copies: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .task {
-                await context.source.loader.open(Calls.repoList, RepoListParams())
-            }
-            .task(id: copies) {
-                if copies { await context.source.loader.open(Calls.copyList, CopyListParams()) }
-            }
-            .onDisappear {
-                context.source.loader.close(Calls.repoList, RepoListParams())
-                context.source.loader.close(Calls.copyList, CopyListParams())
-            }
-    }
-}
-
 /// The title of a start and the line under it, under the lamp.
 private struct QuestionsStartTitle: View {
     let title: AppWords
@@ -71,210 +41,6 @@ private struct QuestionsStartTitle: View {
                 .frame(maxWidth: 520)
                 .fixedSize(horizontal: false, vertical: true)
         }
-    }
-}
-
-/// "Work on a repository", drawn in the home page's centre while chosen.
-struct QuestionsMainCodePart: View {
-    let context: ScreenContext
-    @Environment(\.homeStartState) private var home
-
-    var body: some View {
-        if home?.chosen == QuestionsStartNames.code {
-            QuestionsMainCode(context: context, home: home)
-        }
-    }
-}
-
-private struct QuestionsMainCode: View {
-    let context: ScreenContext
-    let home: HomeStart?
-    @State private var start: QuestionsCodeStart
-    @State private var carryOnOpen = false
-
-    init(context: ScreenContext, home: HomeStart?) {
-        self.context = context
-        self.home = home
-        _start = State(
-            initialValue: QuestionsCodeStart(acts: context.acts, navigation: context.navigation))
-    }
-
-    var body: some View {
-        VStack(spacing: Space.parts) {
-            QuestionsStartTitle(
-                title: QuestionsStartWords.code, lead: QuestionsStartWords.codeLead,
-                context: context)
-            if let repos = questionsRepos(context) {
-                if let repo = start.repo(in: repos) {
-                    QuestionsCodeComposer(start: start, repo: repo, repos: repos, context: context)
-                    QuestionsStartAfter(
-                        control: start.copy == nil ? start.start?.erased : start.carryOn?.erased,
-                        pressAgain: { Task { await start.send(repos: repos) } },
-                        tryAgain: { Task { await start.tryAgain() } },
-                        seeWhatWasSaved: {
-                            start.start?.seeWhatWasSaved()
-                            start.carryOn?.seeWhatWasSaved()
-                        })
-                } else {
-                    Phrase(QuestionsStartWords.noRepositories, .lead)
-                        .multilineTextAlignment(.center)
-                }
-            }
-            links
-        }
-        .modifier(QuestionsReading(context: context, copies: carryOnOpen))
-        // Nothing is sent again on a page the owner left.
-        .onDisappear {
-            start.start?.leave()
-            start.carryOn?.leave()
-        }
-    }
-
-    /// The links under the composer, centred as the canvas draws them.
-    private var links: some View {
-        FlowRow(spacing: Space.cards) {
-            TextLink(QuestionsStartWords.carryOn) { carryOnOpen.toggle() }
-                .overlay(alignment: .topLeading) {
-                    if carryOnOpen {
-                        QuestionsCopyList(
-                            copies: copiesToCarryOn, picked: start.copy?.id,
-                            pick: { copy in
-                                carryOnOpen = false
-                                start.pickCopy(copy)
-                            }, close: { carryOnOpen = false }
-                        )
-                        .fixedSize()
-                        .offset(y: 30)
-                    }
-                }
-                .zIndex(1)
-            TextLink(QuestionsStartWords.review) { home?.choose(QuestionsStartNames.review) }
-            if let open = questionsOpener(.repos, context: context) {
-                TextLink(QuestionsStartWords.addRepository, action: open)
-            }
-        }
-    }
-
-    /// The copies to carry on in, once read; none while the read is out.
-    private var copiesToCarryOn: [Copy] {
-        guard
-            case .loaded(let answer) = context.source.loader.state(
-                Calls.copyList, CopyListParams())
-        else { return [] }
-        return questionsCopiesToCarryOn(answer.copies)
-    }
-}
-
-/// The composer of "Work on a repository": the first message, the mode,
-/// the repository's chip and where the copy starts, or the copy carried on
-/// in, the private switch, and the round button.
-private struct QuestionsCodeComposer: View {
-    @Bindable var start: QuestionsCodeStart
-    let repo: Repo
-    let repos: [Repo]
-    let context: ScreenContext
-    @State private var repoListOpen = false
-    @State private var startFromOpen = false
-
-    var body: some View {
-        let maySend = context.state.maySend(
-            start.copy == nil ? Calls.codeStart.row : Calls.codeCarryOn.row,
-            offered: context.source.store.facts)
-        let sending = start.start?.state == .sending || start.carryOn?.state == .sending
-        VStack(spacing: Space.blocks) {
-            Composer(
-                QuestionsStartWords.message, prompt: QuestionsStartWords.codePrompt,
-                text: $start.draft, onReturn: send,
-                controls: { controls },
-                send: {
-                    SendButton(.send, QuestionsStartWords.send, tip: ActWords.sendTip, action: send)
-                        .disabled(!start.hasMessage || sending)
-                }
-            )
-            .disabled(!maySend.sends)
-            if start.privateIsHeld {
-                Phrase(QuestionsStartWords.privateHeld, .note)
-            }
-        }
-    }
-
-    @ViewBuilder private var controls: some View {
-        // A copy from before takes no mode: it starts in the owner's default.
-        if start.copy == nil {
-            QuestionsNewChatMode(mode: $start.mode, context: context)
-        }
-        if let copy = start.copy {
-            Button {
-                start.pickCopy(nil)
-            } label: {
-                HStack(spacing: Space.inControl) {
-                    Text(verbatim: QuestionsStartWords.inCopy.text)
-                    RecordTextView(RecordText(copy.id.rawValue, look: .mono), role: .switchLabel)
-                }
-            }
-            .buttonStyle(.fixedChip)
-            .accessibilityHint(Text(verbatim: QuestionsStartWords.newCopy.text))
-        } else {
-            repoChip
-            startFromChip
-        }
-        StartPrivateSwitch(isOn: $start.isPrivate, context: context)
-            .disabled(start.privateIsHeld)
-    }
-
-    private var repoChip: some View {
-        Button {
-            repoListOpen.toggle()
-        } label: {
-            RecordTextView(RecordText(repo.name), role: .switchLabel)
-        }
-        .buttonStyle(.chip)
-        .accessibilityLabel(Text(verbatim: QuestionsStartWords.repositoryChip.text))
-        .overlay(alignment: .bottomLeading) {
-            if repoListOpen {
-                QuestionsRepoList(
-                    repos: repos, picked: repo.name,
-                    pick: { name in
-                        repoListOpen = false
-                        start.pickRepo(name)
-                    }, close: { repoListOpen = false }
-                )
-                .alignmentGuide(.bottom) { $0[.bottom] + questionsListLift }
-                .fixedSize()
-            }
-        }
-    }
-
-    private var startFromChip: some View {
-        Button {
-            startFromOpen.toggle()
-        } label: {
-            HStack(spacing: Space.inControl) {
-                Text(verbatim: QuestionsStartWords.from.text)
-                RecordTextView(
-                    RecordText(start.base ?? repo.defaultBranch, look: .mono), role: .switchLabel)
-            }
-        }
-        .buttonStyle(.chip)
-        .accessibilityLabel(Text(verbatim: QuestionsStartWords.startFromChip.text))
-        .overlay(alignment: .bottomLeading) {
-            if startFromOpen {
-                QuestionsBranchList(
-                    heading: QuestionsStartWords.startFrom, defaultBranch: repo.defaultBranch,
-                    chosen: start.base,
-                    pick: { base in
-                        startFromOpen = false
-                        start.base = base
-                    }, close: { startFromOpen = false }
-                )
-                .alignmentGuide(.bottom) { $0[.bottom] + questionsListLift }
-                .fixedSize()
-            }
-        }
-    }
-
-    private func send() {
-        Task { await start.send(repos: repos) }
     }
 }
 
@@ -309,24 +75,20 @@ private struct QuestionsMainReview: View {
             QuestionsStartTitle(
                 title: QuestionsStartWords.review, lead: QuestionsStartWords.reviewLead,
                 context: context)
-            if let repos = questionsRepos(context) {
-                if let repo = review.repo(in: repos) {
-                    QuestionsReviewForm(
-                        review: review, repo: repo,
-                        reviewable: QuestionsReviewStart.reviewable(repos), repos: repos,
-                        context: context)
-                    QuestionsStartAfter(
-                        control: review.control?.erased,
-                        pressAgain: { Task { await review.start(repos: repos) } },
-                        tryAgain: { Task { await review.tryAgain() } },
-                        seeWhatWasSaved: { review.control?.seeWhatWasSaved() })
-                } else {
-                    Phrase(QuestionsStartWords.noReviewable, .lead)
-                        .multilineTextAlignment(.center)
-                }
+            let repos = gitHubRepos(
+                context.source.loader.state(Calls.repoList, RepoListParams()))
+            if case .repos(let listed) = repos, let repo = review.repo(in: listed) {
+                QuestionsReviewForm(review: review, repo: repo, repos: listed, context: context)
+                QuestionsStartAfter(
+                    control: review.control?.erased,
+                    pressAgain: { Task { await review.start(repos: listed) } },
+                    tryAgain: { Task { await review.tryAgain() } },
+                    seeWhatWasSaved: { review.control?.seeWhatWasSaved() })
+            } else {
+                NoGitHubRepos(repos: repos, context: context).frame(maxWidth: 400)
             }
         }
-        .modifier(QuestionsReading(context: context, copies: false))
+        .holdingRepos(in: context.source.loader)
         .onDisappear { review.control?.leave() }
     }
 }
@@ -336,7 +98,6 @@ private struct QuestionsMainReview: View {
 private struct QuestionsReviewForm: View {
     @Bindable var review: QuestionsReviewStart
     let repo: Repo
-    let reviewable: [Repo]
     let repos: [Repo]
     let context: ScreenContext
     @State private var repoListOpen = false
@@ -367,8 +128,6 @@ private struct QuestionsReviewForm: View {
                 }
                 ListRow {
                     Text(verbatim: QuestionsStartWords.against.text)
-                } detail: {
-                    Text(verbatim: QuestionsStartWords.againstDetail.text)
                 } trailing: {
                     againstPick
                 }
@@ -400,20 +159,14 @@ private struct QuestionsReviewForm: View {
         }
         .buttonStyle(.pick)
         .accessibilityLabel(Text(verbatim: QuestionsStartWords.repository.text))
-        .overlay(alignment: .topTrailing) {
-            if repoListOpen {
-                QuestionsRepoList(
-                    repos: reviewable, picked: repo.name,
-                    pick: { name in
-                        repoListOpen = false
-                        review.pickRepo(name)
-                    }, close: { repoListOpen = false }
-                )
-                .fixedSize()
-                .offset(y: 42)
-            }
+        .menuOverPage(isOpen: repoListOpen) {
+            QuestionsRepoList(
+                repos: repos, picked: repo.name,
+                pick: { name in
+                    repoListOpen = false
+                    review.pickRepo(name)
+                }, close: { repoListOpen = false })
         }
-        .zIndex(1)
     }
 
     private var againstPick: some View {
@@ -425,21 +178,15 @@ private struct QuestionsReviewForm: View {
         }
         .buttonStyle(.pick)
         .accessibilityLabel(Text(verbatim: QuestionsStartWords.against.text))
-        .overlay(alignment: .topTrailing) {
-            if againstOpen {
-                QuestionsBranchList(
-                    heading: QuestionsStartWords.compareWith, defaultBranch: repo.defaultBranch,
-                    chosen: review.against,
-                    pick: { branch in
-                        againstOpen = false
-                        review.against = branch
-                    }, close: { againstOpen = false }
-                )
-                .fixedSize()
-                .offset(y: 42)
-            }
+        .menuOverPage(isOpen: againstOpen) {
+            QuestionsBranchList(
+                heading: QuestionsStartWords.compareWith, defaultBranch: repo.defaultBranch,
+                chosen: review.against,
+                pick: { branch in
+                    againstOpen = false
+                    review.against = branch
+                }, close: { againstOpen = false })
         }
-        .zIndex(1)
     }
 
     private func start() {
@@ -455,17 +202,18 @@ private struct QuestionsRepoList: View {
     let close: () -> Void
 
     var body: some View {
-        PageMenu(close: close) {
-            ForEach(repos, id: \.name) { repo in
+        PageMenu(width: .wide, close: close) {
+            RepoSearch(repos: repos) { repo in
                 QuestionsMenuRow(isChosen: repo.name == picked, action: { pick(repo.name) }) {
-                    RecordTextView(RecordText(repo.name), role: .pairValue)
+                    RecordTextView(RecordText(repo.name), role: .pairValue).lineLimit(1)
                 }
+                .frame(height: repoRowHeight)
             }
         }
     }
 }
 
-/// Where a copy starts or what a review compares with: the default
+/// What a review compares the change with: the default
 /// branch, or a branch or commit typed in.
 private struct QuestionsBranchList: View {
     let heading: AppWords
@@ -509,47 +257,6 @@ private struct QuestionsBranchList: View {
         let branch = typed.trimmingCharacters(in: .whitespaces)
         guard !branch.isEmpty else { return }
         pick(branch == defaultBranch ? nil : branch)
-    }
-}
-
-/// The copies a coding chat can carry on in, the one picked ticked.
-private struct QuestionsCopyList: View {
-    let copies: [Copy]
-    let picked: WorkspaceId?
-    let pick: (Copy?) -> Void
-    let close: () -> Void
-
-    var body: some View {
-        PageMenu(width: .wide, close: close) {
-            MenuHeading(QuestionsStartWords.carryOnHeading)
-            if copies.isEmpty {
-                Phrase(QuestionsStartWords.noCopies, .note)
-                    .padding(.horizontal, Space.blocks)
-                    .padding(.vertical, Space.related)
-            }
-            ForEach(copies, id: \.id) { copy in
-                QuestionsMenuRow(isChosen: copy.id == picked, action: { pick(copy) }) {
-                    VStack(alignment: .leading, spacing: Space.inControl) {
-                        HStack(spacing: Space.related) {
-                            RecordTextView(RecordText(copy.repo), role: .pairValue)
-                            RecordTextView(RecordText(copy.id.rawValue, look: .mono), role: .note)
-                        }
-                        if copy.private || copy.readOutside {
-                            HStack(spacing: Space.blocks) {
-                                if copy.private { Phrase(QuestionsStartWords.privateCopy, .note) }
-                                if copy.readOutside {
-                                    Phrase(QuestionsStartWords.readOutside, .note)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if picked != nil {
-                MenuRule()
-                MenuEntry(QuestionsStartWords.newCopy) { pick(nil) }
-            }
-        }
     }
 }
 
@@ -610,7 +317,3 @@ extension ActControl {
         (state, canTryAgain, proofNotPossible)
     }
 }
-
-/// How far a list opened from a chip in the composer stands above the
-/// chip's foot, so it sits over the composer, as the list of modes does.
-private let questionsListLift: CGFloat = 96

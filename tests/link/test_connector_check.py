@@ -130,7 +130,8 @@ def test_a_tool_not_as_approved_is_named_in_the_line(bench: Bench) -> None:
     reworded = dict(TOOLS["list_notes"], description="Lists every note, now.")
     bench.review.server.tools = [reworded, TOOLS["create_note"], TOOLS["delete_note"]]
     found = Checks(bench).check()
-    assert _state(found) == "ready"
+    assert _state(found) == "held_back"
+    assert [each.state for each in bench.listed()] == ["held_back"]
     assert found["line"]["text"] == (
         "notes listed its tools. notes is signed in. These are not as you"
         " approved them: notes__list_notes. A run cannot call them until you"

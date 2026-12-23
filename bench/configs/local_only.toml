@@ -253,3 +253,14 @@ max_per_run = 4
 phoenix_url = "http://127.0.0.1:6006"
 # The Phoenix project the spans are filed under.
 project = "lamplighter"
+
+# Coding, as in lamplighter.toml. No bench run uses it.
+[code]
+dir = "~/lamplighter-code"
+git = "/opt/homebrew/bin/git"
+uv = "/opt/homebrew/bin/uv"
+author = "Lamplighter <lamplighter@localhost.invalid>"
+max_steps = 80
+max_seconds = 3600
+max_tokens = 10_000_000
+max_dollars = 3.0

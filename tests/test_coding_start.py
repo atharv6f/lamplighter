@@ -744,6 +744,19 @@ def test_a_session_whose_copy_is_gone_is_told_once_and_closed(tmp_path: Path) ->
     assert len(runs_started(asyncio.run(made.events("sess-a")))) == 1
 
 
+def test_a_copy_that_needs_your_sign_in_is_not_tried_again(tmp_path: Path) -> None:
+    signed_out = Failure("needs_user", "none", "Made-up sign-in needed.", "t")
+    made, workspace = failing_service(tmp_path, [signed_out])
+
+    async def scenario() -> None:
+        await made.say(coding_chat("n1", "sess-a"))
+        await made.work_until(lambda: bool(notices(made)))
+
+    asyncio.run(scenario())
+    assert len(workspace.tried_at) == 1
+    assert notices(made) == [refusal("Made-up sign-in needed.")]
+
+
 def closing(message: str) -> str:
     return (
         f"This coding run ended, as its session cannot work in its copy: {message}"

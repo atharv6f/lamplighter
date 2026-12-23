@@ -11,6 +11,11 @@ from lamplighter.adapters.remove_tree import remove_tree
 from lamplighter.adapters.stage_git import StageGit
 from lamplighter.ports import Failure
 
+# Where `fetch_branches` keeps the remote's branches, and the commit its
+# default branch is at.
+REMOTE_HEADS = "refs/lamplighter/heads/"
+REMOTE_DEFAULT = "refs/lamplighter/default"
+
 
 def make_root(root: str) -> None:
     """Make the copies' folder `root`, yours alone, with its folder of stages."""
@@ -21,14 +26,23 @@ def make_root(root: str) -> None:
     os.makedirs(os.path.join(root, "repos"), exist_ok=True)
 
 
+def folder_name(repo: str) -> str:
+    """Give the name of a folder of `repo`'s: one part, whatever its name is.
+
+    A name on GitHub, `owner/name`, has a slash. No name in the settings and
+    none on GitHub has an `@`, so two repositories never share a folder.
+    """
+    return repo.replace("/", "@")
+
+
 def stage_path(root: str, repo: str) -> str:
     """Give the stage of `repo` under the copies' folder `root`."""
-    return os.path.join(root, "repos", f"{repo}.git")
+    return os.path.join(root, "repos", f"{folder_name(repo)}.git")
 
 
 def stage_lock(root: str, repo: str) -> str:
     """Give the lock file every writer of `repo`'s stage holds."""
-    return os.path.join(root, "repos", f"{repo}.lock")
+    return os.path.join(root, "repos", f"{folder_name(repo)}.lock")
 
 
 async def make_stage(git: StageGit, stage: str) -> Failure | None:

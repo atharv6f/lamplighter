@@ -31,15 +31,9 @@ from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.connector_approval import copy_path as reviewed_path
 from lamplighter.app.connector_file import mapping_path
-from lamplighter.app.job_ticker import limits_now, run_limits
+from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.shared_work_folder import SharedWorkFolder
-from lamplighter.core import (
-    NO_CODE_SETTINGS,
-    SCREEN_PORTS,
-    CodingLimits,
-    Held,
-    NoCoding,
-)
+from lamplighter.core import NO_CODE_SETTINGS, SCREEN_PORTS, CodingLimits, NoCoding
 from lamplighter.ports import (
     BlobStore,
     Clock,
@@ -91,7 +85,7 @@ def coded(folder: Path, version: str) -> Config:
         dir=str(folder / "copies"),
         git=git_saying(folder, version),
         uv="/usr/bin/true",
-        author=None,
+        author="Lamplighter <lamplighter@localhost.invalid>",
         max_lines=400,
         max_files=20,
         max_steps=30,
@@ -107,9 +101,7 @@ def built_from(config: Config) -> CodingBuild | NoCoding:
     """Main's coding parts, with connectors of the process as the service has."""
     secrets = FakeSecrets({})
     connectors = main.ProcessConnectors(secrets, lambda secret: None)
-    return main.coding_build(
-        config, SystemClock(), connectors, secrets, lambda secret: None
-    )
+    return main.coding_build(config, SystemClock(), connectors)
 
 
 def made_in(
@@ -302,9 +294,7 @@ def test_the_shown_tools_in_a_copy_have_the_process_s_connectors(
     connectors = main.ProcessConnectors(FakeSecrets({}), lambda secret: None)
     plain = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
     first = connectors.joined(config, InMemoryBlobStore(10), plain)
-    built = main.coding_build(
-        config, SystemClock(), connectors, FakeSecrets({}), lambda secret: None
-    )
+    built = main.coding_build(config, SystemClock(), connectors)
     assert isinstance(built, CodingBuild)
     handle = handle_in(tmp_path)
     shown = made_in(built.tooling, config, InMemoryBlobStore(1_000), handle).tooling
@@ -387,7 +377,7 @@ def test_a_copy_whose_folder_is_gone_has_no_tools(tmp_path: Path) -> None:
     assert "cannot be opened" in made.message
 
 
-def test_uv_s_folder_is_on_the_copy_s_path_whenever_it_is_absolute(
+def test_uv_s_folder_is_on_the_copy_s_path_only_when_a_repository_asks_for_uv(
     tmp_path: Path,
 ) -> None:
     config = coded(tmp_path, "2.57.0")
@@ -396,11 +386,13 @@ def test_uv_s_folder_is_on_the_copy_s_path_whenever_it_is_absolute(
     # Unchecked, a relative uv would put a folder of the copy on the PATH.
     unchecked = dataclasses.replace(config.code, uv="uv")
     assert main.copy_path(unchecked) == f"{git_folder}:/usr/bin:/bin"
-    # With no repository asking for uv yet, as one saved later finds it.
     (repo,) = config.code.repos
-    assert repo.env == "none"
-    absolute = dataclasses.replace(config.code, uv="/opt/made-up/bin/uv")
-    assert main.copy_path(absolute) == f"{git_folder}:/opt/made-up/bin:/usr/bin:/bin"
+    asked = dataclasses.replace(
+        config.code,
+        uv="/opt/made-up/bin/uv",
+        repos=(dataclasses.replace(repo, env="uv"),),
+    )
+    assert main.copy_path(asked) == f"{git_folder}:/opt/made-up/bin:/usr/bin:/bin"
 
 
 def test_a_copy_s_tools_are_busy_while_a_change_is_written(
@@ -462,7 +454,7 @@ def test_the_list_command_reads_the_copies_where_the_service_makes_them(
 ) -> None:
     config = coded(tmp_path, "2.47.1")
     assert config.code is not None
-    listed = main.code_workspace(config, Held(config.code), SystemClock())
+    listed = main.listed_workspace(config, config.code, SystemClock())
     built = built_from(config)
     assert isinstance(built, CodingBuild)
     copies = tmp_path / "copies" / "copies" / "w0000000000000001"
@@ -645,21 +637,6 @@ def test_a_job_may_code_in_each_repository_up_to_code_s_limits(
     assert run_limits(dataclasses.replace(config, code=None)).coding is None
 
 
-def test_a_job_may_code_in_a_repository_saved_since_the_start(
-    tmp_path: Path,
-) -> None:
-    config = coded(tmp_path, "2.56.1")
-    assert config.code is not None
-    (shop,) = config.code.repos
-    garden = dataclasses.replace(shop, name="garden", path=str(tmp_path / "garden"))
-    held = Held(config.code)
-    held.put(dataclasses.replace(config.code, repos=(shop, garden)))
-    coding = limits_now(config, held).coding
-    assert coding is not None and coding.repos == ("shop", "garden")
-    # With coding off, the settings the service started on.
-    assert limits_now(config, None) == run_limits(config)
-
-
 # Loopback: a copy's wall, and each wall of its tests, reach this Mac's own
 # addresses only when the repository asks, and never on the ports of the
 # Mac's own services.
@@ -755,53 +732,39 @@ def test_a_wall_whose_shut_ports_cannot_be_read_has_no_loopback(
     assert built_walls.shut == [None]
 
 
-def test_a_repository_saved_while_the_service_runs_is_taken_up_with_no_restart(
+def test_a_copy_of_a_repository_on_github_pushes_there_and_lists_no_run_tests(
     tmp_path: Path,
 ) -> None:
     config = coded(tmp_path, "2.57.0")
+    Path(config.tools.work_dir).mkdir()
     built = built_from(config)
-    assert isinstance(built, CodingBuild) and config.code is not None
-    (shop,) = config.code.repos
-    cart = dataclasses.replace(
-        shop,
-        name="cart",
-        path=str(tmp_path / "cart"),
-        default_branch="trunk",
-        github="made-up-owner/cart",
-        remote="https://github.com/made-up-owner/cart.git",
+    assert isinstance(built, CodingBuild)
+    handle = dataclasses.replace(handle_in(tmp_path), repo="made-up/garden")
+    shown = made_in(built.tooling, config, InMemoryBlobStore(1_000), handle).tooling
+    names = {entry.spec.name for entry in shown.tools.list_tools()}
+    # No one told the harness how its tests run, so the agent finds out.
+    assert "push_branch" in names and "run_tests" not in names
+    assert "https://github.com/made-up/garden.git" in shown.tools.target(
+        "push_branch", {"message": "Made up"}
     )
-    built.code.put(dataclasses.replace(config.code, repos=(shop, cart)))
-    assert set(built.rules) == {"shop", "cart"}
-    assert built.default_branches == {"shop": "main", "cart": "trunk"}
-    assert built.review.github == {"cart": "made-up-owner/cart"}
 
 
-def test_a_repository_removed_while_the_service_runs_is_gone_and_its_copy_cannot_push(
-    tmp_path: Path,
-) -> None:
-    config = with_remote(coded(tmp_path, "2.57.0"))
+def test_a_copy_of_several_pushes_each_to_its_own_place(tmp_path: Path) -> None:
+    config = coded(tmp_path, "2.57.0")
     Path(config.tools.work_dir).mkdir()
     built = built_from(config)
-    assert isinstance(built, CodingBuild) and config.code is not None
-    handle = handle_in(tmp_path)
-    assert "push_branch" in listed_names(built.tooling, config, handle)
-    built.code.put(dataclasses.replace(config.code, repos=()))
-    assert built.rules == {} and built.default_branches == {}
-    assert built.code.get().repos == ()
-    gone = built.tooling(config, InMemoryBlobStore(1_000), handle)
-    assert isinstance(gone, Failure) and gone.kind == "unavailable"
-    assert "shop, is no longer in your settings" in gone.message
+    assert isinstance(built, CodingBuild)
+    both = "made-up/fence+made-up/garden"
+    handle = dataclasses.replace(handle_in(tmp_path), repo=both)
+    shown = made_in(built.tooling, config, InMemoryBlobStore(1_000), handle).tooling
+    for repo in both.split("+"):
+        asked: JsonObject = {"message": "Made up", "repository": repo}
+        target = shown.tools.target("push_branch", asked)
+        assert target.startswith(f"https://github.com/{repo}.git ")
 
 
-def test_a_remote_taken_away_while_the_service_runs_leaves_the_copy_no_push(
-    tmp_path: Path,
-) -> None:
-    config = with_remote(coded(tmp_path, "2.57.0"))
-    Path(config.tools.work_dir).mkdir()
-    built = built_from(config)
-    assert isinstance(built, CodingBuild) and config.code is not None
-    (shop,) = config.code.repos
-    no_remote = dataclasses.replace(shop, remote=None)
-    built.code.put(dataclasses.replace(config.code, repos=(no_remote,)))
-    handle = handle_in(tmp_path)
-    assert "push_branch" not in listed_names(built.tooling, config, handle)
+def test_with_no_github_connection_the_host_and_a_copy_say_so(tmp_path: Path) -> None:
+    built = built_from(coded(tmp_path, "2.57.0"))
+    assert isinstance(built, CodingBuild)
+    listed = asyncio.run(built.host.repos())
+    assert isinstance(listed, Failure) and listed.kind == "needs_user"

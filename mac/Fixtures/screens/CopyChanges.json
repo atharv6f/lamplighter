@@ -21,8 +21,7 @@
       "models",
       "connectors",
       "sites",
-      "coding",
-      "repos"
+      "coding"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -392,9 +391,8 @@
         "result": {
           "sites": [
             {
-              "host": "github.com",
-              "signed_in": true,
-              "signed_in_since": "2026-11-25T10:00:00Z"
+              "host": "library.example.org",
+              "signed_in": true
             },
             {
               "host": "larkspur.example.org",
@@ -407,46 +405,15 @@
       }
     },
     {
-      "method": "repo.list",
-      "answer": {
-        "result": {
-          "repos": [
-            {
-              "name": "site-tools",
-              "path": "~/code/site-tools",
-              "default_branch": "main",
-              "remote": "https://github.com/example/site-tools.git",
-              "github": "example/site-tools",
-              "test_command": [
-                "uv",
-                "run",
-                "--frozen",
-                "pytest",
-                "-q"
-              ],
-              "test_seconds": 900
-            },
-            {
-              "name": "notes-scripts",
-              "path": "~/code/notes-scripts",
-              "default_branch": "main",
-              "test_command": [],
-              "test_seconds": 900
-            }
-          ],
-          "rev": "repos-1",
-          "at_pos": 3
-        }
-      }
-    },
-    {
       "method": "copy.list",
       "answer": {
         "result": {
           "copies": [
             {
               "id": "site-tools-date-fix",
-              "repo": "site-tools",
+              "repos": [
+                "sam-example/site-tools"
+              ],
               "state": "ready",
               "for_review": false,
               "base": "9a41c07",
@@ -456,12 +423,13 @@
               "private": false,
               "sessions": [
                 "ses_made_up_3"
-              ],
-              "held_by": "ses_made_up_3"
+              ]
             },
             {
               "id": "site-tools-review-42",
-              "repo": "site-tools",
+              "repos": [
+                "sam-example/site-tools"
+              ],
               "state": "ready",
               "for_review": true,
               "base": "9a41c07",
@@ -474,8 +442,26 @@
               ]
             },
             {
+              "id": "site-tools-export",
+              "repos": [
+                "sam-example/site-tools"
+              ],
+              "state": "ready",
+              "for_review": false,
+              "base": "9a41c07",
+              "tip": "77ab0e1",
+              "created_at": "2026-12-04T16:20:00Z",
+              "read_outside": false,
+              "private": false,
+              "sessions": [
+                "ses_made_up_2"
+              ]
+            },
+            {
               "id": "notes-scripts-tidy",
-              "repo": "notes-scripts",
+              "repos": [
+                "sam-example/notes-scripts"
+              ],
               "state": "ready",
               "for_review": false,
               "base": "9a41c07",
@@ -503,7 +489,9 @@
         "result": {
           "copy": {
             "id": "site-tools-date-fix",
-            "repo": "site-tools",
+            "repos": [
+              "sam-example/site-tools"
+            ],
             "state": "ready",
             "for_review": false,
             "base": "9a41c07",
@@ -513,8 +501,7 @@
             "private": false,
             "sessions": [
               "ses_made_up_3"
-            ],
-            "held_by": "ses_made_up_3"
+            ]
           },
           "commit": "4f1c2ab",
           "files": [
