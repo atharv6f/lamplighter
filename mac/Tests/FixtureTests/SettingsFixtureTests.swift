@@ -238,11 +238,26 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         SetGeneralInputs(
             state: frame.state, settings: frame.source.loader.state(Calls.settingsGet, .init()),
             facts: frame.source.store.facts, macZone: frame.macZone(),
-            version: services.appVersion),
+            version: services.appVersion, working: frame.source.store.status?.working ?? []),
         switches: services.switches, presses: presses)
     #expect(state.zone.shown == .named(RecordText("Europe/London")))
     #expect(state.showInMenuBar)
     #expect(!state.notifyMe)
+}
+
+@MainActor @Test func generalWaitsToUpdateWhileAChatRuns() throws {
+    let frame = try frame("SetGeneral.waiting")
+    let services = frame.services
+    let presses = SetGeneralPresses(
+        acts: nil, steps: services.steps, source: services.stepSource,
+        switches: services.switches, alerting: services.alerting)
+    let state = setGeneralState(
+        SetGeneralInputs(
+            state: frame.state, settings: frame.source.loader.state(Calls.settingsGet, .init()),
+            facts: frame.source.store.facts, macZone: frame.macZone(),
+            version: services.appVersion, working: frame.source.store.status?.working ?? []),
+        switches: services.switches, presses: presses)
+    #expect(state.updateWaits == "Can't update while a chat is running")
 }
 
 @MainActor @Test func developerShowsTheViewerAnsweringAndOpensNothingInAPicture() throws {
