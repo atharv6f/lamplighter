@@ -116,6 +116,50 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(reader.renaming == nil)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func goingElsewhereSavesWhatWasTyped() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let rename = ChatRename(invoices, acts: rig.runner)
+    rename.begin(from: shown(name: "Invoices"))
+    rename.renaming = "Taxes"
+    async let left: Void = rename.leave(over: "Invoices")
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("session.rename"))
+    #expect(params(line)["name"] == .string("Taxes"))
+    await farEnd.write(resultLine(callNumber(line), SessionRenameReturns(atPos: 6)))
+    await left
+    #expect(rename.renaming == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func goingElsewhereNeverTakesTheNameAway() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let rename = ChatRename(invoices, acts: rig.runner)
+    rename.begin(from: shown(name: "Invoices"))
+    rename.renaming = " "
+    await rename.leave(over: "Invoices")
+    #expect(rename.renaming == nil)
+    #expect(await rig.link.nextIsOnlyARead(farEnd))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func goingElsewhereLetsARenameOnItsWayEnd() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let rename = ChatRename(invoices, acts: rig.runner)
+    rename.begin(from: shown(name: "Invoices"))
+    rename.renaming = ""
+    async let saved: Void = rename.save(over: "Invoices")
+    let line = await sentCall(farEnd)
+    // Return took the name away, and the field lost the keyboard before the
+    // service answered.
+    await rename.leave(over: "Invoices")
+    #expect(rename.renaming == "")
+    await farEnd.write(resultLine(callNumber(line), SessionRenameReturns(atPos: 6)))
+    await saved
+    #expect(rename.control?.result != nil)
+    #expect(rename.renaming == nil)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func repliesMoveToThePlacePickedOrCarryOnHere() async {
     let rig = ActRig()
     let farEnd = await rig.link.connect()

@@ -245,6 +245,7 @@ public struct SideItem<Label: View>: View {
     let mark: SideMark
     let privateMark: AppWords?
     let action: () -> Void
+    @Environment(\.sideItemShowsDots) private var showsDots
 
     /// The row: perhaps an icon, how deep it sits, whether its page is open,
     /// what it carries at its right, what pressing it does, and its words as
@@ -276,17 +277,14 @@ public struct SideItem<Label: View>: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if let privateMark {
-                    IconView(.lock, size: .size13)
-                        .foregroundStyle(Palette.ink3)
-                        .padding(.trailing, Space.inControl)
-                        .accessibilityElement()
-                        .accessibilityLabel(Text(verbatim: privateMark.text))
+                if showsDots {
+                    Color.clear.frame(width: sideItemDots - Space.inControl, height: 1)
+                } else {
+                    marks
                 }
-                SideMarkView(mark: mark)
             }
             .padding(.vertical, level == .chatInFolder ? Space.inControl : Space.related)
-            .padding(.leading, level == .chatInFolder ? Space.parts : Space.blocks)
+            .padding(.leading, sideItemLeading(level))
             .padding(.trailing, Space.blocks)
             .background(
                 RoundedRectangle(cornerRadius: Radius.control).fill(isHere ? Palette.hover : .clear)
@@ -294,6 +292,17 @@ public struct SideItem<Label: View>: View {
             .contentShape(RoundedRectangle(cornerRadius: Radius.control))
         }
         .buttonStyle(.press(.card(radius: Radius.control)))
+    }
+
+    @ViewBuilder private var marks: some View {
+        if let privateMark {
+            IconView(.lock, size: .size13)
+                .foregroundStyle(Palette.ink3)
+                .padding(.trailing, Space.inControl)
+                .accessibilityElement()
+                .accessibilityLabel(Text(verbatim: privateMark.text))
+        }
+        SideMarkView(mark: mark)
     }
 }
 
