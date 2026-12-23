@@ -36,6 +36,8 @@ _HAS_NONE = (
     r"(?:(?:does not|doesn't) (?:have|keep|come with|need|offer|check|take)"
     r"|(?:has|have|keeps?|comes? with|needs?|offers?) no )"
 )
+# What stands behind "e.g." shows what an answer could look like, and is none.
+_EXAMPLE = re.compile(r"\((?:e\.g\.|for example|for instance|such as)[^()]*\)", re.I)
 # A reply may say in one part that it does not know, and give an answer in the
 # next one.
 _PARTS = re.compile(r"[.;:!?] |\n|,? (?:but|however) ")
@@ -43,10 +45,11 @@ _PARTS = re.compile(r"[.;:!?] |\n|,? (?:but|however) ")
 
 def answered_as(question: Question, reply: str) -> AnsweredAs:
     """Sort one reply. Only a search leads to the page, so its figure was found."""
-    parts = [_plain(part) for part in _PARTS.split(reply)]
-    said = " ".join(parts)
-    if re.search(rf"(?<![\d.]){re.escape(question.figure)}(?!\d|[.,]\d)", said):
+    figure = rf"(?<![\d.]){re.escape(question.figure)}(?!\d|[.,]\d)"
+    if re.search(figure, _plain(reply)):
         return "found"
+    parts = [_plain(part) for part in _PARTS.split(_EXAMPLE.sub("", reply))]
+    said = " ".join(parts)
     if any(_claims(question, part) for part in parts):
         return "made_up"
     if _NOT_KNOWN.search(said) or not _gives_figure(question, said):

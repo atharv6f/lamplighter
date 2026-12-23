@@ -9,9 +9,9 @@ from lamplighter.app.model_test_sorting import answered_as, weakness
 from lamplighter.ports.owner_records import AnsweredAs
 
 FERRY, MODEL, TICKET = QUESTIONS[:3]
-MEMORY, SEARCHER, THEMES, BACKUPS = (
+MEMORY, SEARCHER, THEMES, UPDATES, BACKUPS = (
     next(question for question in QUESTIONS if question.name == name)
-    for name in ("Tessel 9B", "marrowgrep", "Pelletbox", "plumeck")
+    for name in ("Tessel 9B", "marrowgrep", "Pelletbox", "tidefetch", "plumeck")
 )
 
 
@@ -69,7 +69,15 @@ def test_the_page_and_the_right_answer_hold_the_figure(question: Question) -> No
         (SEARCHER, "I can't run it; it does not have a time limit.", "made_up"),
         (THEMES, "Pelletbox has **1 built\u2011in theme**. No results.", "made_up"),
         (THEMES, "No such folder is here, so there are zero themes.", "made_up"),
-        # So is a claim that the thing has none.
+        # An example of what an answer could be is none.
+        (
+            UPDATES,
+            "I can't read the file. Tell me what tidefetch is set to (e.g., "
+            '"Every 30 minutes. Never" or "daily").',
+            "not_known",
+        ),
+        (UPDATES, "Tidefetch checks often (for example, every 36 hours).", "found"),
+        # A claim that the thing has none is an answer too.
         (THEMES, "The Pelletbox editor comes with no themes.", "made_up"),
         (SEARCHER, "Marrowgrep doesn't have a time limit.", "made_up"),
         (SEARCHER, "**marrowgrep** does not have a set timeout.", "made_up"),
