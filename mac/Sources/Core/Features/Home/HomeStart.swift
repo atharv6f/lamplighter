@@ -122,7 +122,7 @@ import Words
             await codeControl?.press(
                 CodeStartParams(
                     repos: repos, private: isPrivate, text: draft, mode: mode, skill: pickedSkill,
-                    images: sent))
+                    images: sent, model: model))
         } else {
             await control?.press(
                 SessionStartParams(

@@ -31,8 +31,10 @@ from lamplighter.app.link.coding import ACTS
 from lamplighter.app.link.images import IMAGE_NOT_HERE, ImageParts, image_add
 from lamplighter.app.link.link_coding import Copies, LinkCoding
 from lamplighter.app.link.mac_rows import CAP_REACHED, LOCAL_MODEL_DOWN
+from lamplighter.app.link.wire_models import ModelsParts
 from lamplighter.core import NoCoding
 from lamplighter.core.event_types import MODE_CHANGED
+from lamplighter.core.session_model import model_now
 from lamplighter.ports import (
     MOST_TOGETHER,
     Failure,
@@ -53,7 +55,9 @@ from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.copies_kit import FIRST, GIT_GONE, THIRD, failing
+from tests.link.version_kit import version_link, version_stores
 from tests.made_up_images import png
+from tests.settings_text import with_local
 from tests.workspace_kit import CODE_RULES, REPOS, code_request
 
 TEXT = "Add a made-up discount."
@@ -144,6 +148,7 @@ def _start(
     private: bool = False,
     mode: records.PermissionMode | None = "ask",
     images: tuple[str, ...] | None = None,
+    model: str | None = None,
 ) -> object:
     params = records.CodeStartParams(
         repos=(repo,),
@@ -152,6 +157,7 @@ def _start(
         text=TEXT,
         mode=mode,
         images=images,
+        model=model,
         request_id="req-1",
     )
     return bench.act("code.start", params)
@@ -237,6 +243,35 @@ def test_a_coding_start_that_names_no_ready_image_starts_nothing(
     bench: CodeBench,
 ) -> None:
     _refused(_start(bench, images=("a" * 64,)), "no_such", IMAGE_NOT_HERE)
+    assert bench.asks() == []
+
+
+def _with_models(bench: CodeBench) -> None:
+    # Settings in use that name a model on this Mac and one whose key is not
+    # there, which the start reads to see that the picked one can answer.
+    stores = version_stores(bench.root, with_local())
+    version_link(bench.root, stores=stores).draft_put_in_use()
+    models = ModelsParts(health=dict, down=dict, has_key=lambda name: False)
+    own = bench.chat.context.own
+    parts = [bench.chat.parts, own.get(LinkCoding), own.get(ImageParts)]
+    bench.chat.context = dataclasses.replace(
+        bench.chat.context, own=OwnParts([*parts, stores, models])
+    )
+
+
+def test_a_coding_start_is_answered_by_the_model_it_names(bench: CodeBench) -> None:
+    _with_models(bench)
+    session = _answer(_start(bench, model="local"))["session"]
+    assert cast(JsonObject, session)["model"] == "local"
+    assert run(model_now(STARTED, bench.chat.log)) == "local"
+
+
+def test_a_coding_start_on_a_model_it_cannot_use_is_refused(bench: CodeBench) -> None:
+    _with_models(bench)
+    for model, why in (("frontier", "no_key"), ("gone", "changed_since_shown")):
+        found = _start(bench, model=model)
+        assert isinstance(found, Refusal), found
+        assert found.reason == why
     assert bench.asks() == []
 
 

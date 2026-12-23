@@ -3848,8 +3848,12 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
     /// `image.blob.id`.
     public let images: [String]?
 
+    /// The name in the settings of the model that answers it, as `session.set_model` sets one. Left
+    /// out: the main model.
+    public let model: String?
+
     /// Makes the record from its fields.
-    public init(repos: [String], base: String? = nil, `private`: Bool, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil) {
+    public init(repos: [String], base: String? = nil, `private`: Bool, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil, model: String? = nil) {
         self.repos = repos
         self.base = base
         self.`private` = `private`
@@ -3857,6 +3861,7 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         self.mode = mode
         self.skill = skill
         self.images = images
+        self.model = model
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -3867,6 +3872,7 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         case mode
         case skill
         case images
+        case model
     }
 }
 

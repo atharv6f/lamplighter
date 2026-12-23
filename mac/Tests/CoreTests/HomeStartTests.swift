@@ -87,6 +87,7 @@ private let startedInRepos = CodeStartReturns(
     start.pick(SkillName(rawValue: "tea-notes"))
     start.draft = "Fix the made-up test"
     start.mode = .ask
+    start.model = "local"
     async let sent: Void = start.send()
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("code.start"))
@@ -95,6 +96,7 @@ private let startedInRepos = CodeStartReturns(
     #expect(params(line)["private"] == .bool(false))
     #expect(params(line)["mode"] == .string("ask"))
     #expect(params(line)["skill"] == .string("tea-notes"))
+    #expect(params(line)["model"] == .string("local"))
     #expect(start.isSending && start.pressedForCode)
     await farEnd.write(resultLine(callNumber(line), startedInRepos))
     await sent

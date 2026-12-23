@@ -13,6 +13,7 @@ from dataclasses import replace
 
 from lamplighter.app.copy_info import info_of
 from lamplighter.app.link.act_runner import Plan
+from lamplighter.app.link.chat_model import refused_model
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.images import images_named
 from lamplighter.app.link.link_coding import Copies, LinkCoding
@@ -69,7 +70,8 @@ async def code_start(
     """Plan a coding session on your repositories, in a new copy of them.
 
     A base the repository does not have is for the lane to say, as git
-    says it when it makes the copy.
+    says it when it makes the copy. A model the session could not start on
+    is refused as `session.set_model` refuses it.
     """
     copies = context.own.get(LinkCoding).copies()
     if not 1 <= len(params.repos) <= MOST_TOGETHER:
@@ -79,6 +81,9 @@ async def code_start(
     repo = joined_name(params.repos)
     if copies is None or repo not in copies.rules:
         return refusal("no_such_repo", NO_REPO.format(repo=", ".join(params.repos)))
+    unusable = await refused_model(context, params.model)
+    if unusable is not None:
+        return unusable
     images = await images_named(context, params.images)
     if isinstance(images, Refusal | Failure):
         return images
@@ -105,7 +110,8 @@ async def code_start(
         return records.CodeStartReturns(session=session, message=message, at_pos=0)
 
     mode = params.mode or context.default_mode()
-    return await new_session_plan(context, row, mode, Beside(), client, answer)
+    beside = Beside(model=params.model)
+    return await new_session_plan(context, row, mode, beside, client, answer)
 
 
 async def code_review(
