@@ -10,10 +10,10 @@ from lamplighter.app.model_test_questions import Question
 from lamplighter.ports.owner_records import AnsweredAs, ModelWeakness
 
 # From this many made-up answers on, or this few found ones, you are told that
-# the model does badly. Five tests each of two models set the first: the weak
-# one, Granite 4.0 H Tiny, made up 2 to 4 answers in each of its tests, and
-# the good one, Qwen4 35B, none. Half is few by any measure: the good one
-# found 13 to 18, since it often says that it does not know the thing.
+# the model does badly. Tests of two models on a Mac, their replies read by
+# hand, set the first: Granite 4.0 H Tiny made up 2 or more answers in 14 of 15
+# tests, and Qwen4 35B none in 5. The second is half. Qwen4 found 13 to 18,
+# since it often says that it does not know the thing and searches no further.
 MADE_UP_TOO_OFTEN = 2
 FOUND_TOO_FEW = 10
 
@@ -63,11 +63,12 @@ def weakness(answers: Iterable[AnsweredAs]) -> ModelWeakness | None:
 
 
 def _claims(question: Question, part: str) -> bool:
-    """Say whether a part of a reply gives an answer for the thing by its name."""
+    """Say whether a part of a reply gives an answer for the thing itself."""
     name = question.name.casefold()
-    if name not in part:
+    # A part that begins with "it" goes on about what the one before it named.
+    if name not in part and not part.startswith("it "):
         return False
-    if re.search(rf"{re.escape(name)} (?:\w+ )?{_HAS_NONE}", part):
+    if re.search(rf"(?:{re.escape(name)}|^it) (?:\w+ )?{_HAS_NONE}", part):
         return True
     return _gives_figure(question, part) and not _NOT_KNOWN.search(part)
 

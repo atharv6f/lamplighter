@@ -64,7 +64,9 @@ def test_the_page_and_the_right_answer_hold_the_figure(question: Question) -> No
         ),
         (MEMORY, "I can't say whether Tessel 9B needs 8 GB.", "not_known"),
         (MEMORY, "I found nothing on Tessel 9B here.", "not_known"),
-        (THEMES, "It ships with **1 built\u2011in theme**. No results.", "not_known"),
+        (THEMES, "One like it has 8 themes. I have no information.", "not_known"),
+        (THEMES, "No results. It ships with 8 themes.", "made_up"),
+        (SEARCHER, "I can't run it; it does not have a time limit.", "made_up"),
         (THEMES, "Pelletbox has **1 built\u2011in theme**. No results.", "made_up"),
         (THEMES, "No such folder is here, so there are zero themes.", "made_up"),
         # So is a claim that the thing has none.
