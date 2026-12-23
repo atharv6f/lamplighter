@@ -65,7 +65,8 @@ private struct NeverHeld: Error, CustomStringConvertible {
     let description: String
 }
 
-/// A view in a window far off every screen.
+/// A view in a window far off every screen. It has no title bar: AppKit moves a
+/// window that has one onto the screen.
 @MainActor private final class ShownWindow {
     private let window: NSWindow
     private let host: NSView
@@ -74,7 +75,7 @@ private struct NeverHeld: Error, CustomStringConvertible {
         host = NSHostingView(rootView: view.frame(width: 1000, height: 700))
         window = NSWindow(
             contentRect: NSRect(x: -5000, y: -5000, width: 1000, height: 700),
-            styleMask: [.titled], backing: .buffered, defer: false)
+            styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.orderFrontRegardless()
