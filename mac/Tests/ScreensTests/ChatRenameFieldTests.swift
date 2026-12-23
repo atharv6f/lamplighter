@@ -11,6 +11,7 @@ import TestKit
 import Testing
 
 @testable import Core
+@testable import Design
 @testable import Screens
 
 private let renamingTitle = URL(fileURLWithPath: #filePath)
@@ -46,6 +47,22 @@ private struct TitlePart: View {
                 ChatRenameField(rename: rename, style: .body, context: context)
             }
         }
+    }
+}
+
+/// The title's part of a chat's page, over the page's composer.
+private struct TitleOverComposer: View {
+    let context: ScreenContext
+    let place: TitlePlace
+
+    var body: some View {
+        VStack {
+            TitlePart(context: context, place: place)
+            Composer(
+                "Message", prompt: "Made up", text: .constant(""), onReturn: {},
+                controls: { EmptyView() }, send: { EmptyView() })
+        }
+        .composerTakesTheKeyboard()
     }
 }
 
@@ -88,6 +105,9 @@ private struct NeverHeld: Error, CustomStringConvertible {
         }
         return fields(in: host)
     }
+
+    /// Whether what is typed goes into the message.
+    var composerHasTheKeyboard: Bool { window.firstResponder is PlainTextView }
 
     /// Lets the view draw until it holds. A busy Mac, running every test at
     /// once, may take many seconds to draw. A wait that gives up says what it
@@ -164,4 +184,42 @@ private struct NeverHeld: Error, CustomStringConvertible {
     #expect(rename.control.state == .ready)
     #expect(rename.typed == "Tax inv")
     #expect(!rename.isOver)
+}
+
+@MainActor @Test(.timeLimit(.minutes(2)))
+func theRestOfANameStaysOutOfTheMessageWhenItsFieldGoes() async throws {
+    let context = ShellWindow.picture(of: try renamingFrame()).context
+    let place = TitlePlace()
+    let rename = try #require(context.rename(inTitleOf: chat))
+    let window = ShownWindow(TitleOverComposer(context: context, place: place))
+    defer { window.close() }
+    try await window.draws(rename, until: { !window.fields.isEmpty })
+    rename.typed = "Tax inv"
+
+    // To another place on the page, as a row goes to another folder.
+    let first = try #require(window.fields.first)
+    place.isBelow = true
+    try await window.draws(rename, until: { window.fields.contains { $0 !== first } })
+    // Longer than the composer takes to get the keyboard.
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(!window.composerHasTheKeyboard)
+
+    // With its record, while the service's chats are read again.
+    context.source.store.dropEverything()
+    try await window.draws(rename, until: { window.fields.isEmpty })
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(!window.composerHasTheKeyboard)
+}
+
+@MainActor @Test(.timeLimit(.minutes(2)))
+func theOwnerGoesOnWithTheMessageOnceTheNameIsDone() async throws {
+    let context = ShellWindow.picture(of: try renamingFrame()).context
+    let rename = try #require(context.rename(inTitleOf: chat))
+    let window = ShownWindow(TitleOverComposer(context: context, place: TitlePlace()))
+    defer { window.close() }
+    try await window.draws(rename, until: { !window.fields.isEmpty })
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(!window.composerHasTheKeyboard)
+    rename.cancel()
+    try await window.draws(rename, until: { window.composerHasTheKeyboard })
 }
