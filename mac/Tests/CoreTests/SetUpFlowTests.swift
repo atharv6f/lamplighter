@@ -18,7 +18,7 @@ private let failedOutput = Array(
     #"{"ok": false, "reason": "made_up_reason", "message": "made-up words"}"#.utf8)
 
 /// A set-up over a made-up tree whose command passes the check, with one
-/// made-up program that answers every step the same way.
+/// made-up program that does the same at every step.
 @MainActor private final class SetUpRig {
     let clock = HandClock(
         startingAt: Date(timeIntervalSince1970: 1_796_854_504), zone: "Europe/London")
@@ -35,10 +35,12 @@ private let failedOutput = Array(
         navigation: navigation, clock: clock,
         setUpDone: { [unowned self] in self.setUpDoneCount += 1 })
 
-    init(answering output: [UInt8] = okOutput) {
-        commands = ScriptedCommands(
-            clock: clock,
-            programs: [commandPath: .exits(code: 0, output: output, errorBytes: 0)])
+    convenience init(answering output: [UInt8] = okOutput) {
+        self.init(running: .exits(code: 0, output: output, errorBytes: 0))
+    }
+
+    init(running program: ScriptedProgram) {
+        commands = ScriptedCommands(clock: clock, programs: [commandPath: program])
         for folder in [checkout, checkout + "/.venv", checkout + "/.venv/bin"] {
             tree.add(
                 PathFacts(
@@ -101,10 +103,15 @@ func theOnePressWritesTheFirstSettingsThenInstallsTheService() async {
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aSecondPressWhileItWorksRunsNothing() async {
-    let rig = SetUpRig()
+    // The first step ends only once the clock moves, so the first press is
+    // still at work at the second, however slow the machine is.
+    let rig = SetUpRig(running: .hangs)
     async let first: Void = rig.flow.getStarted()
-    while !rig.flow.working, !Task.isCancelled { await Task.yield() }
+    while rig.clock.waitCount == 0, !Task.isCancelled { await Task.yield() }
+    #expect(rig.flow.working)
     await rig.flow.getStarted()
+    #expect(await rig.ran == [write])
+    rig.clock.advance(by: 3600)
     await first
-    #expect(await rig.ran.count == 2)
+    #expect(!rig.flow.working)
 }
