@@ -31,6 +31,8 @@ import Testing
     window.orderFrontRegardless()
     defer { window.orderOut(nil) }
     let place = CGPoint(x: side / 2 + offset.x, y: side / 2 + offset.y)
+    // Nothing waits between the two: tests take turns, and while one window
+    // is held down, macOS 27 gives no other window's button its press.
     for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
         let event = try #require(
             NSEvent.mouseEvent(
@@ -39,8 +41,8 @@ import Testing
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
                 pressure: kind == .leftMouseDown ? 1 : 0))
         window.sendEvent(event)
-        try await Task.sleep(for: .milliseconds(20))
     }
+    try await Task.sleep(for: .milliseconds(20))
     return taken.count
 }
 
