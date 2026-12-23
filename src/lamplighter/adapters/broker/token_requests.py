@@ -29,12 +29,16 @@ _SIGN_IN_AGAIN = frozenset({"invalid_grant", "invalid_client", "unauthorized_cli
 
 @dataclass(frozen=True, slots=True)
 class Refreshed:
-    """What a refresh gave: an access token, and a refresh token if it was rotated."""
+    """What a refresh gave: an access token, and a refresh token if it was rotated.
+
+    `scopes` is what the answer says was granted, empty when it says nothing.
+    """
 
     access_token: Secret
     access_expires_at: datetime
     refresh_token: Secret | None
     refresh_expires_at: datetime | None
+    scopes: frozenset[str]
 
 
 async def refresh(
@@ -232,7 +236,15 @@ def _read(server: str, body: object, now: datetime) -> Refreshed | Failure:
             if refresh_life is None
             else now + timedelta(seconds=cast(int, refresh_life))
         ),
+        scopes=_scopes(fields.get("scope")),
     )
+
+
+def _scopes(said: object) -> frozenset[str]:
+    # RFC 6749 3.3 puts spaces between them, and Slack puts commas.
+    if not isinstance(said, str):
+        return frozenset()
+    return frozenset(said.replace(",", " ").split())
 
 
 def _filled(value: object) -> bool:

@@ -290,6 +290,7 @@ from lamplighter.app.connector_commands import (
     sign_out_command,
 )
 from lamplighter.app.connector_file import SERVER_NAME, FileLimits, server_names
+from lamplighter.app.connector_offers import FILES as CONNECTOR_FILES
 from lamplighter.app.connector_review import LinkFor, ReviewParts, review_command
 from lamplighter.app.connector_servers import ReadyServers, ready_servers
 from lamplighter.app.connector_states import states_needing_you
@@ -1156,7 +1157,7 @@ def _add_connectors_parts(connectors: argparse.ArgumentParser) -> None:
     sign_in = actions.add_parser("sign-in", help="sign in to a server")
     sign_in.add_argument("server")
     sign_in.add_argument(
-        "--register", action="store_true", help="register a new client first"
+        "--register", action="store_true", help="use a new client, not the one kept"
     )
     sign_in.add_argument("--json", action="store_true", help=_JSON_HELP)
     sign_out = actions.add_parser("sign-out", help="remove a server's sign-in")
@@ -3544,9 +3545,7 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
 
 def bench_fakes() -> BenchFakes:
     """Give where the bench's made-up connector servers are, run by this Python."""
-    return BenchFakes(
-        sys.executable, BENCH / "connectors", REPO_ROOT / "examples" / "connectors"
-    )
+    return BenchFakes(sys.executable, BENCH / "connectors", CONNECTOR_FILES)
 
 
 async def _keep_none(data: bytes) -> ImagePart | Failure:

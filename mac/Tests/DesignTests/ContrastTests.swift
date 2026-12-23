@@ -119,3 +119,11 @@ private func contrast(_ text: Color, on ground: Color) throws -> Double {
         #expect(try contrast(colour, on: Palette.night2) >= 4.5, "night colour \(number)")
     }
 }
+
+@Test func everyTilesMarkStandsOutFromItsGround() throws {
+    // A mark that is not text needs 3 to 1.
+    for tint in TileTint.allCases {
+        let (ground, mark) = tint.colours
+        #expect(try contrast(mark, on: ground) >= 3, "\(tint)")
+    }
+}

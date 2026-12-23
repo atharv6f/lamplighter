@@ -1198,6 +1198,18 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// Add the connector of an account Lamplighter offers. It is used by no run until the owner
+    /// signs in and approves its tools. One that is there already is left as it is.
+    public static let connectorAdd =
+        Call<ConnectorAddParams, ConnectorAddReturns>(
+        row: CallRow(
+            name: "connector.add",
+            kind: CallKind.act,
+            capability: "connectors",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
     /// Approve a connector's tools exactly as they were shown. The connector is used from the next
     /// run, with no restart.
     public static let connectorApprove =
@@ -1239,6 +1251,18 @@ public enum Calls {
         Call<ConnectorSignOutParams, ConnectorSignOutReturns>(
         row: CallRow(
             name: "connector.sign_out",
+            kind: CallKind.act,
+            capability: "connectors",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
+    /// Disconnect a connector: it is signed out, its approval is dropped, and it leaves the list.
+    /// Its file is set aside, not deleted.
+    public static let connectorRemove =
+        Call<ConnectorRemoveParams, ConnectorRemoveReturns>(
+        row: CallRow(
+            name: "connector.remove",
             kind: CallKind.act,
             capability: "connectors",
             confirm: "press",
@@ -2029,10 +2053,12 @@ public enum Calls {
         repoRemove.row,
         connectorList.row,
         connectorGet.row,
+        connectorAdd.row,
         connectorApprove.row,
         connectorSetTool.row,
         connectorCheck.row,
         connectorSignOut.row,
+        connectorRemove.row,
         siteList.row,
         siteSignOut.row,
         siteTookSignIn.row,

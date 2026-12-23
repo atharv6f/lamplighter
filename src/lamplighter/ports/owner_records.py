@@ -694,6 +694,15 @@ CONNECTOR_STATE_VALUES: tuple[ConnectorState, ...] = (
     "down",
 )
 
+# What the owner must give Lamplighter to sign in to an account.
+type SignInNeeds = Literal["nothing", "client_id", "client_id_and_secret", "token"]
+SIGN_IN_NEEDS_VALUES: tuple[SignInNeeds, ...] = (
+    "nothing",
+    "client_id",
+    "client_id_and_secret",
+    "token",
+)
+
 # How a tool differs from the copy the owner approved.
 type ToolChange = Literal["same", "changed", "new", "gone"]
 TOOL_CHANGE_VALUES: tuple[ToolChange, ...] = (
@@ -3357,6 +3366,42 @@ class Connector:
 
     # The hash of its tools as they are now. An approval passes it back.
     tools_hash: Hash
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SetUpStep:
+    """One step of connecting an account, done by the owner."""
+
+    # What the step is, in a few words.
+    title: str
+
+    # How it is done, in plain words. Left out when the title says it all.
+    say: str | None = None
+
+    # The web page to do it on, filled in where the service allows it.
+    page: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OfferedConnector:
+    """One account Lamplighter knows how to connect to, whether or not it is
+    connected."""
+
+    # The name of its connector.
+    server: str
+
+    # What the owner calls it, such as Google Calendar.
+    title: str
+
+    # Whether its connector is there already.
+    added: bool
+
+    # What the owner gives to sign in, as things stand now.
+    needs: SignInNeeds
+
+    # What the owner does, in order. The last is the sign-in. When `needs` is not
+    # `nothing`, the one before it is where the owner gives it.
+    steps: tuple[SetUpStep, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -7205,6 +7250,9 @@ class ConnectorListReturns:
     # The connectors.
     connectors: tuple[Connector, ...]
 
+    # The accounts Lamplighter knows how to connect to, in the order to show them.
+    offered: tuple[OfferedConnector, ...] | None = None
+
     # The mark of the `connectors` collection.
     rev: Rev
 
@@ -7237,6 +7285,34 @@ class ConnectorGetReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorAddParams:
+    """Add the connector of an account Lamplighter offers. It is used by no run until
+    the owner signs in and approves its tools. One that is there already is left as
+    it is."""
+
+    # Which, from `connector.list`'s `offered`.
+    server: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorAddReturns:
+    """Add the connector of an account Lamplighter offers. It is used by no run until
+    the owner signs in and approves its tools. One that is there already is left as
+    it is."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ConnectorApproveParams:
     """Approve a connector's tools exactly as they were shown. The connector is used
     from the next run, with no restart."""
@@ -7246,6 +7322,10 @@ class ConnectorApproveParams:
 
     # The tools as the owner saw them.
     tools_hash: Hash
+
+    # The tools the owner leaves off, and every other is on. When it is left out, each
+    # tool stays as it is, and one that is new since an earlier approval is off.
+    off: tuple[str, ...] | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -7349,6 +7429,32 @@ class ConnectorSignOutParams:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConnectorSignOutReturns:
     """Sign a connector out. Its sign-in is removed from the Keychain."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorRemoveParams:
+    """Disconnect a connector: it is signed out, its approval is dropped, and it
+    leaves the list. Its file is set aside, not deleted."""
+
+    # Which.
+    server: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConnectorRemoveReturns:
+    """Disconnect a connector: it is signed out, its approval is dropped, and it
+    leaves the list. Its file is set aside, not deleted."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -10190,6 +10296,16 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
+    "connector.add": CallRow(
+        name="connector.add",
+        kind="act",
+        capability="connectors",
+        params=ConnectorAddParams,
+        returns=ConnectorAddReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
     "connector.approve": CallRow(
         name="connector.approve",
         kind="act",
@@ -10229,6 +10345,16 @@ CALLS = {
         capability="connectors",
         params=ConnectorSignOutParams,
         returns=ConnectorSignOutReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "connector.remove": CallRow(
+        name="connector.remove",
+        kind="act",
+        capability="connectors",
+        params=ConnectorRemoveParams,
+        returns=ConnectorRemoveReturns,
         confirm="press",
         safe_mode="works",
         reasons=(),
@@ -11146,10 +11272,12 @@ CAPABILITIES = {
         (
             "connector.list",
             "connector.get",
+            "connector.add",
             "connector.approve",
             "connector.set_tool",
             "connector.check",
             "connector.sign_out",
+            "connector.remove",
         ),
         ("sessions",),
     ),

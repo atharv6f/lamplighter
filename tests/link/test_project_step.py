@@ -2,10 +2,10 @@
 
 import tomllib
 from collections.abc import Sequence
-from pathlib import Path
 
 import pytest
 
+from lamplighter.app.connector_offers import FILES
 from lamplighter.core.event_types import SCREEN_RESULT, TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
 from lamplighter.core.link.marked_text import marked
@@ -125,7 +125,7 @@ def test_each_named_tool_of_an_account_is_one_its_connector_file_offers() -> Non
     # so a tool renamed there would lose its words without a sound.
     offered = {
         f"{path.stem}__{row['name']}"
-        for path in Path("examples/connectors").glob("*.toml")
+        for path in FILES.glob("*.toml")
         for row in tomllib.loads(path.read_text())["tool"]
     }
     named = {tool for tool in LABELS if "__" in tool}

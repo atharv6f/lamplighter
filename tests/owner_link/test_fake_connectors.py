@@ -2,6 +2,7 @@
 
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
+    ConnectorAddParams,
     ConnectorApproveParams,
     ConnectorCheckParams,
     ConnectorCheckReturns,
@@ -9,6 +10,7 @@ from lamplighter.ports.owner_records import (
     ConnectorGetReturns,
     ConnectorListParams,
     ConnectorListReturns,
+    ConnectorRemoveParams,
     ConnectorSetToolParams,
     ConnectorSignOutParams,
 )
@@ -78,3 +80,16 @@ def test_a_server_the_fake_does_not_have_is_no_such_connector() -> None:
         ConnectorCheckParams(server="mail", request_id="r1"),
     )
     assert isinstance(found, Refusal) and found.reason == "no_such"
+
+
+def test_an_offered_account_is_added_and_removed() -> None:
+    service = FakeService()
+    add = ConnectorAddParams(server="board", request_id="r1")
+    answer(service.handlers["connector.add"], add)
+    assert states(service)["board"] == "sign_in_needed"
+    remove = ConnectorRemoveParams(server="board", request_id="r2")
+    answer(service.handlers["connector.remove"], remove)
+    assert "board" not in states(service)
+    unknown = ConnectorAddParams(server="mail", request_id="r3")
+    refused = answer(service.handlers["connector.add"], unknown)
+    assert isinstance(refused, Refusal) and refused.reason == "no_such"
