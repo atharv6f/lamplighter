@@ -39,8 +39,12 @@ public enum ChatRenamePlace: Sendable {
     public let control: ActControl<SessionRenameParams, SessionRenameReturns>
     /// What the field held as it opened.
     @ObservationIgnored private let openedWith: String
-    /// The name last sent, empty when it was to take the name away.
+    /// The name last sent, empty when it was to take the name away. None
+    /// while nothing left the app.
     private var sent: String?
+    /// Whether the owner pressed "Rename" again while a name was on its way.
+    /// Its answer must not close the field under their hands.
+    private var openedAgain = false
     /// Whether the owner dropped the rename, or left the field as it opened.
     private var wasDropped = false
     /// How many fields for it are drawn now. Two for a moment, while it goes
@@ -64,11 +68,11 @@ public enum ChatRenamePlace: Sendable {
     /// instead.
     public var isOver: Bool {
         let settled = control.result != nil || control.state == .ended(.forgotten)
-        return wasDropped || (settled && name == sent)
+        return wasDropped || (settled && name == sent && !openedAgain)
     }
 
-    /// Whether a name was sent and the one in the field is not saved, as far
-    /// as the app knows.
+    /// Whether the name in the field was to be saved and is not, as far as the
+    /// app knows.
     var didNotGo: Bool {
         switch control.state {
         case .refused, .notConfirmed, .confirming, .ended, .done: !isOver
@@ -81,21 +85,32 @@ public enum ChatRenamePlace: Sendable {
         typed.trimmingCharacters(in: .whitespaces)
     }
 
-    /// Return in the field. An empty one takes the name away.
+    /// Whether an earlier name was saved, or may have been. The name the field
+    /// opened with is then a change like any other.
+    private var mayHaveSavedOne: Bool {
+        [.done, .notConfirmed, .ended(.forgotten)].contains(control.state)
+    }
+
+    /// Return in the field. An empty one takes the name away. A name that got
+    /// no answer gives way to a new one, and one still on its way does not.
     public func save() async {
-        guard control.state.isAtAnEnd else { return }
-        guard sent != nil || name != openedWith else { return cancel() }
+        openedAgain = false
+        let givesWay = control.state == .notConfirmed && name != sent
+        guard !isOver, control.state.isAtAnEnd || givesWay else { return }
+        guard name != openedWith || mayHaveSavedOne else { return cancel() }
+        control.seeWhatWasSaved()
         sent = name
         await control.press(
             SessionRenameParams(session: session, name: name.isEmpty ? nil : name))
+        if control.state == .ended(.notSent) { sent = nil }
     }
 
     /// The owner went elsewhere with the field open. What was typed is
     /// saved, but an emptied field changes nothing: only Return takes a name
-    /// away. A name that was sent and did not go is not sent again by this,
-    /// and one on its way is left to end by itself.
+    /// away. A name that was sent and did not go is not sent again by this.
     public func leave() async {
-        guard !isOver, control.state.isAtAnEnd, name != sent else { return }
+        openedAgain = false
+        guard !isOver, name != sent, control.state != .sending else { return }
         if name.isEmpty {
             cancel()
         } else {
@@ -113,6 +128,7 @@ public enum ChatRenamePlace: Sendable {
     /// field goes there with what was typed.
     func open(in place: ChatRenamePlace) {
         self.place = place
+        openedAgain = !control.state.isAtAnEnd
         timesOpened += 1
         takesTheKeyboard = true
     }
