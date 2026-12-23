@@ -524,6 +524,7 @@ let otherTypes: [Any.Type] = [
     ModelUse.self,
     ModelApp.self,
     ModelAppState.self,
+    LinkProblem.self,
     UnfitReason.self,
     DownloadState.self,
     DownloadProblem.self,

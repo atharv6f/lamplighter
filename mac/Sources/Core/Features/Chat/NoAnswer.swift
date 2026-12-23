@@ -49,7 +49,7 @@ func noAnswer(_ run: Run, session: Session) -> NoAnswer? {
 func noAnswerOffers(_ ended: NoAnswer, _ sources: ModelSources, in session: Session)
     -> NoAnswerOffers
 {
-    if ended.isPrivateChat, let paid = privateOffer(sources.used(by: session))?.whenOff {
+    if ended.isPrivateChat, let paid = privateOffer(sources.used(by: session)).whenOff {
         return NoAnswerOffers(
             creditPage: nil, creditWords: NoAnswerWords.addCredit, paid: paid,
             standard: nil, changeModel: false)

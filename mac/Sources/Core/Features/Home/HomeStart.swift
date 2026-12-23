@@ -16,6 +16,12 @@ import Words
     public var draft = ""
     /// Whether the chat starts private.
     public var isPrivate = false
+    /// The model the chat starts on, by its name in the settings, as the
+    /// line under the composer set it. Nil: the main model.
+    public var model: String?
+    /// Whether a picked model is not in the settings yet. A chat started now
+    /// would go to the main model.
+    public var waitsForModel = false
     /// The permission mode the chat starts in, as the mode control in the
     /// composer set it. Nil: the owner's default, which the service picks.
     public var mode: PermissionMode?
@@ -57,11 +63,11 @@ import Words
     }
 
     /// Whether there is a message to send: a draft with more than spaces, or
-    /// an image. An image still on its way, or one that did not come
-    /// through, holds it.
+    /// an image. An image or a model still on its way, or an image that did not
+    /// come through, holds it.
     public var hasMessage: Bool {
         let added = images?.images ?? []
-        return images?.allReady != false
+        return images?.allReady != false && !waitsForModel
             && (!added.isEmpty || draft.contains { !$0.isWhitespace })
     }
 
@@ -120,7 +126,7 @@ import Words
             await control?.press(
                 SessionStartParams(
                     text: draft, private: isPrivate, mode: mode, skill: pickedSkill,
-                    images: imageIds(of: images?.images ?? [])))
+                    images: imageIds(of: images?.images ?? []), model: model))
         }
         await openIfStarted()
     }
@@ -182,6 +188,7 @@ import Words
         draft = ""
         _ = images?.take()
         isPrivate = false
+        model = nil
         mode = nil
         pickedSkill = nil
         repos = []

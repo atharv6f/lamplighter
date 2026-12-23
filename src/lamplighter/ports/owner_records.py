@@ -746,6 +746,14 @@ MODEL_APP_STATE_VALUES: tuple[ModelAppState, ...] = (
     "unreadable",
 )
 
+# Why a link to Hugging Face gave no model.
+type LinkProblem = Literal["no_such", "not_chat", "no_gguf"]
+LINK_PROBLEM_VALUES: tuple[LinkProblem, ...] = (
+    "no_such",
+    "not_chat",
+    "no_gguf",
+)
+
 # Why a model cannot be used.
 type UnfitReason = Literal[
     "not_on_this_mac", "no_tools", "small_window", "too_big", "needs_account"
@@ -4663,6 +4671,10 @@ class SessionStartParams:
     # `image.blob.id`.
     images: tuple[str, ...] | None = None
 
+    # The name in the settings of the model that answers it, as `session.set_model` sets
+    # one. Left out: the main model.
+    model: str | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -7939,8 +7951,8 @@ class ModelSearchParams:
     """Look for models to download on Hugging Face. The words are sent there. Nothing
     is downloaded."""
 
-    # What to look for, or a link to a model there. Empty gives a short list of popular
-    # models that fit this Mac.
+    # What to look for, or a link to a model or to someone's models there. Empty gives a
+    # short list of popular models that fit this Mac.
     words: str
 
 
@@ -7951,6 +7963,9 @@ class ModelSearchReturns:
 
     # The models found, best match first.
     offers: tuple[ModelOffer, ...]
+
+    # Why there are none, when the words were a link.
+    why_none: LinkProblem | None = None
 
     # The place in the event log this answer was read at.
     at_pos: Pos
@@ -9257,6 +9272,7 @@ CALLS = {
         reasons=(
             "local_model_down",
             "cap_reached",
+            "no_key",
         ),
     ),
     "session.send": CallRow(

@@ -35,8 +35,10 @@ public enum ModelAddFound: Sendable, Equatable {
     case looking
     /// Hugging Face did not answer, or the service did not.
     case couldNotLook
-    /// The models found, best first. Empty for none.
+    /// The models found, best first.
     case listed([ModelAddRow])
+    /// There are none, with why when a link was pasted.
+    case nothing(AppWords)
 }
 
 /// One model found.
@@ -64,6 +66,8 @@ public func modelAddState(
     switch search {
     case .notAsked, .loading: found = .looking
     case .failed: found = .couldNotLook
+    case .loaded(let answer) where answer.offers.isEmpty:
+        found = .nothing(ModelAddWords.whyNone(answer.whyNone))
     case .loaded(let answer): found = .listed(answer.offers.map { row($0, coming: coming) })
     }
     return ModelAddState(
@@ -168,8 +172,16 @@ public enum ModelAddWords {
     public static let cannotUse: AppWords = "Can't be used"
     /// While the search is on its way.
     public static let looking: AppWords = "Searching…"
-    /// Nothing was found.
-    public static let nothing: AppWords = "No models found"
+    /// Nothing was found, and for a link why.
+    static func whyNone(_ problem: LinkProblem?) -> AppWords {
+        switch problem {
+        case .noGguf?: "This model has no GGUF version, so it can't run on this Mac"
+        case .notChat?: "Not a chat model"
+        case .noSuch?: "No model at this link"
+        default: "No models found"
+        }
+    }
+
     /// The search got no answer.
     public static let couldNotLook: AppWords = "Couldn't reach Hugging Face"
     /// Looks again.

@@ -20,6 +20,7 @@ from lamplighter.app.draft_in_use import version_now
 from lamplighter.app.hub_files import Stop
 from lamplighter.app.hub_models import (
     HubModel,
+    Linked,
     model_at,
     models_for,
     popular_models,
@@ -79,13 +80,21 @@ async def model_search(
     if isinstance(at_pos, Failure):
         return at_pos
     async with hub.http() as client:
-        found = await (models_for(client, words) if words else popular_models(client))
+        if not words:
+            popular = await popular_models(client)
+            found = popular if isinstance(popular, Stop) else Linked(popular)
+        else:
+            found = await models_for(client, words)
     if isinstance(found, Stop):
         return refusal("hugging_face_down", found.message)
-    offers = [offer for model in found if (offer := _offer(hub, model)) is not None]
+    offers = [
+        offer for model in found.models if (offer := _offer(hub, model)) is not None
+    ]
     if not words:
         offers = [offer for offer in offers if offer.unfit is None][:_SHORT]
-    return ModelSearchReturns(offers=tuple(offers), at_pos=at_pos)
+    return ModelSearchReturns(
+        offers=tuple(offers), why_none=found.why_none, at_pos=at_pos
+    )
 
 
 async def model_downloads(

@@ -6,7 +6,13 @@ import httpx
 import pytest
 
 from lamplighter.app.hub_files import Stop
-from lamplighter.app.hub_models import HubModel, model_at, models_for, popular_models
+from lamplighter.app.hub_models import (
+    HubModel,
+    Linked,
+    model_at,
+    models_for,
+    popular_models,
+)
 from tests.hub_kit import COMMIT, MadeUpHub, Repo, weights
 
 GEMMA = "lmstudio-community/made-up-31B-it-GGUF"
@@ -22,23 +28,23 @@ OURS = Repo(
 
 
 def found(hub: MadeUpHub, query: str) -> tuple[HubModel, ...]:
-    async def ask() -> tuple[HubModel, ...] | Stop:
-        async with hub.client() as client:
-            return await models_for(client, query)
-
-    models = asyncio.run(ask())
-    assert not isinstance(models, Stop), models
-    return models
+    linked = looked_for(hub, query)
+    assert isinstance(linked, Linked), linked
+    return linked.models
 
 
 def stopped(hub: MadeUpHub, query: str) -> Stop:
-    async def ask() -> tuple[HubModel, ...] | Stop:
+    stop = looked_for(hub, query)
+    assert isinstance(stop, Stop), stop
+    return stop
+
+
+def looked_for(hub: MadeUpHub, query: str) -> Linked | Stop:
+    async def ask() -> Linked | Stop:
         async with hub.client() as client:
             return await models_for(client, query)
 
-    models = asyncio.run(ask())
-    assert isinstance(models, Stop), models
-    return models
+    return asyncio.run(ask())
 
 
 def files(model: HubModel) -> list[str]:
@@ -86,6 +92,8 @@ def test_one_model_that_several_people_uploaded_is_given_once() -> None:
         ({"Q8_0": 80, "Q2_K": 20}, "Q8_0"),
         ({"Q2_K": 20, "Q3_K_M": 30, "Q3_K_L": 32}, "Q3_K_L"),
         ({"F16": 160, "BF16": 161, "Q2_K": 20}, "Q2_K"),
+        # The model that was made smaller was itself kept in BF16.
+        ({"BF16.IQ1_S": 10, "BF16.Q4_K_M": 40}, "BF16.Q4_K_M"),
     ],
 )
 def test_the_size_chosen_is_the_nearest_to_q4_k_m(
@@ -133,9 +141,10 @@ def test_a_small_file_that_only_speeds_the_model_up_is_not_taken_for_it() -> Non
 
 @pytest.mark.parametrize("architecture", ["dflash", "eagle3", "made-assistant"])
 def test_a_repository_of_helpers_alone_is_left_out(architecture: str) -> None:
-    held = {"Made-Up-31B-Draft-Q4_K_M.gguf": b"h" * 50}
-    helpers = Repo(held, architecture=architecture, numbers=100)
-    assert found(MadeUpHub({GEMMA: helpers}), "31b") == ()
+    for name in ("Draft-Q4_K_M", "LiLiCorr"):
+        held = {f"Made-Up-31B-{name}.gguf": b"h" * 50}
+        helpers = Repo(held, architecture=architecture, numbers=100)
+        assert found(MadeUpHub({GEMMA: helpers}), "31b") == ()
 
 
 def test_a_model_is_given_though_the_site_read_the_helper_beside_it() -> None:
@@ -207,6 +216,52 @@ def test_a_link_to_a_model_in_another_form_searches_for_its_name() -> None:
     hub = MadeUpHub({"maker/made-up-31B-it": maker, GEMMA: OURS})
     assert [model.repo for model in found(hub, "maker/made-up-31B-it")] == [GEMMA]
     assert found(hub, "nobody/nothing") == ()
+
+
+def test_a_link_gives_the_files_made_from_that_model_before_a_search() -> None:
+    maker = Repo({"model.safetensors": b"m"})
+    named_else = Repo({"another-name-Q4_K_M.gguf": b"g"}, made_from="maker/made-up-31B")
+    repos = {"maker/made-up-31B": maker, "other/renamed": named_else, GEMMA: OURS}
+    models = found(MadeUpHub(repos), "https://huggingface.co/maker/made-up-31B")
+    assert [model.repo for model in models] == ["other/renamed"]
+
+
+@pytest.mark.parametrize(
+    ("repo", "why"),
+    [
+        (Repo({"pytorch_model.bin": b"m"}), "no_gguf"),
+        (Repo({"mmproj-made-up.gguf": b"m"}), "no_gguf"),
+        (Repo({"speech.nemo": b"m"}, job="automatic-speech-recognition"), "not_chat"),
+        (Repo({"reads.gguf": b"m"}, template=None), "not_chat"),
+        (None, "no_such"),
+    ],
+)
+def test_a_link_that_leads_to_nothing_says_why(repo: Repo | None, why: str) -> None:
+    hub = MadeUpHub({} if repo is None else {"maker/made-up-1B": repo})
+    assert looked_for(hub, "maker/made-up-1B") == Linked((), why_none=why)  # type: ignore[arg-type]
+
+
+def test_words_that_lead_to_nothing_give_no_why() -> None:
+    assert looked_for(MadeUpHub({}), "made up") == Linked(())
+
+
+@pytest.mark.parametrize("more", ["", "/", "/models", "?sort=likes"])
+def test_a_link_to_someone_s_page_gives_their_models(more: str) -> None:
+    hub = MadeUpHub({"maker/first": OURS, "other/maker-of-none": OURS})
+    models = found(hub, f"https://huggingface.co/maker{more}")
+    assert [model.repo for model in models] == ["maker/first"]
+
+
+@pytest.mark.parametrize("lost", ["", "/tree/"])
+def test_a_link_the_site_did_not_answer_for_is_a_stop(lost: str) -> None:
+    hub = MadeUpHub({GEMMA: OURS}, status={f"/api/models/{GEMMA}{lost}": 503})
+    assert stopped(hub, GEMMA).passing
+
+
+def test_a_link_is_not_said_to_lead_to_nothing_when_no_search_was_answered() -> None:
+    repo = Repo({"model.bin": b"m"})
+    hub = MadeUpHub({"maker/made-up-1B": repo}, busy_lists=True)
+    assert stopped(hub, "maker/made-up-1B").passing
 
 
 def test_a_site_that_does_not_answer_is_a_stop_that_passes() -> None:

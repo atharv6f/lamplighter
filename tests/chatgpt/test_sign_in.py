@@ -200,6 +200,32 @@ def test_a_plan_you_did_not_allow_is_said_and_the_app_is_kept(tmp_path: Path) ->
     assert run.kept == [KNOWN]
 
 
+@pytest.mark.parametrize(
+    "error", ["invalid_grant", {"code": "invalid_grant", "message": "made up"}]
+)
+def test_a_code_that_is_turned_down_is_said_and_the_app_is_kept(
+    tmp_path: Path, error: object
+) -> None:
+    run = Run(tmp_path)
+    run.world.openai.answers = [httpx.Response(400, json={"error": error})]
+    why = failed(run)
+    assert why.kind == "needs_user"
+    assert why.message == (
+        "ChatGPT didn't accept the sign-in (invalid_grant). It needs a personal"
+        " account with Plus or Pro."
+    )
+    assert run.kept == [KNOWN]
+
+
+@pytest.mark.parametrize("error", [{"message": "made up"}, ["made up"], None])
+def test_a_refusal_that_names_no_error_gives_its_status(
+    tmp_path: Path, error: object
+) -> None:
+    run = Run(tmp_path)
+    run.world.openai.answers = [httpx.Response(400, json={"error": error})]
+    assert failed(run).message == "ChatGPT's sign-in did not work (400)."
+
+
 def test_an_app_that_cannot_be_kept_stops_before_the_code_is_used(
     tmp_path: Path,
 ) -> None:

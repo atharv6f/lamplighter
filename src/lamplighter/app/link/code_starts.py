@@ -17,7 +17,7 @@ from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.images import images_named
 from lamplighter.app.link.link_coding import Copies, LinkCoding
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message
-from lamplighter.app.link.session_start import new_session_plan
+from lamplighter.app.link.session_start import Beside, new_session_plan
 from lamplighter.core import NoCoding
 from lamplighter.ports import (
     MOST_TOGETHER,
@@ -105,7 +105,7 @@ async def code_start(
         return records.CodeStartReturns(session=session, message=message, at_pos=0)
 
     mode = params.mode or context.default_mode()
-    return await new_session_plan(context, row, mode, None, client, answer)
+    return await new_session_plan(context, row, mode, Beside(), client, answer)
 
 
 async def code_review(
@@ -129,7 +129,7 @@ async def code_review(
         return records.CodeReviewReturns(session=session, at_pos=0)
 
     return await new_session_plan(
-        context, row, context.default_mode(), None, client, answer
+        context, row, context.default_mode(), Beside(), client, answer
     )
 
 
@@ -165,7 +165,7 @@ async def code_carry_on(
         return records.CodeCarryOnReturns(session=session, message=message, at_pos=0)
 
     return await new_session_plan(
-        context, row, context.default_mode(), None, client, answer
+        context, row, context.default_mode(), Beside(), client, answer
     )
 
 

@@ -50,9 +50,9 @@ class SessionFold:
     names, and `changed_mode` the newest `mode_changed`'s.
 
     The side log's newest name, folder and move are kept the same way,
-    in `named`, `filed` and `moved_to`, so a session whose first event
-    comes after them, as one filed when it was started does, begins with
-    them.
+    in `named`, `filed` and `moved_to`, and the model you set for the chat
+    in `chosen_model`, so a session whose first event comes after them, as
+    one filed when it was started does, begins with them.
 
     `run` is the session's newest run, open or ended, and `run_events` the
     events of it that its totals are summed from. `question` is the open
@@ -84,6 +84,7 @@ class SessionFold:
     named: str | None = None
     filed: records.FolderId | None = None
     moved_to: records.Place | None = None
+    chosen_model: str | None = None
     run: records.Run | None = None
     run_events: tuple[Event, ...] = ()
     question: records.Question | None = None

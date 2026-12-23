@@ -13,6 +13,10 @@ extension ChatViews {
     @MainActor static let modelMenu = PartViewLine(line: ChatRoutes.modelMenu) { context in
         AnyView(ChatModelPart(context: context))
     }
+    /// The model of a chat not yet started.
+    @MainActor static let homeModel = PartViewLine(line: ChatRoutes.homeModel) { context in
+        AnyView(HomeModelPart(context: context))
+    }
     /// What came of setting it.
     @MainActor static let modelCard = PartViewLine(line: ChatRoutes.modelCard) { context in
         AnyView(ChatModelCardPart(context: context))
@@ -63,7 +67,7 @@ private struct ChatModelPart: View {
                 Button {
                     part.closeMenu()
                     guard shown.own != nil else { return }
-                    Task { await model.useStandard() }
+                    Task { await model.own.useStandard() }
                 } label: {
                     row(shown.standard, isMain: shown.isMain, isChosen: shown.own == nil)
                 }
@@ -99,6 +103,98 @@ private struct ChatModelPart: View {
     }
 }
 
+/// Under the message box of the home page: the model the new chat will use, a
+/// button that opens the list to pick another.
+private struct HomeModelPart: View {
+    let context: ScreenContext
+    @Environment(\.homeStartState) private var start
+
+    var body: some View {
+        // Each start is a chat of its own, with its own picks.
+        if let start { HomeModelLine(start: start, context: context).id(ObjectIdentifier(start)) }
+    }
+}
+
+private struct HomeModelLine: View {
+    let start: HomeStart
+    let context: ScreenContext
+    @State private var own: OwnModelPick
+
+    init(start: HomeStart, context: ScreenContext) {
+        self.start = start
+        self.context = context
+        let own = OwnModelPick(acts: context.acts, loader: context.source.loader) { name in
+            start.model = name
+        }
+        // A picture's fixture may hold the list open.
+        if context.local["home.picking_model"] == .bool(true) { own.adding.flipList(of: .main) }
+        _own = State(initialValue: own)
+    }
+
+    var body: some View {
+        let adding = own.adding
+        if let shown = context.source.loader.startModel(
+            own: start.model, isPrivate: start.isPrivate, typed: adding.typed)
+        {
+            VStack(spacing: Space.blocks) {
+                ModelInUseButton(name: shown.model, onThisMac: shown.onThisMac) {
+                    adding.flipList(of: .main)
+                }
+                .disabled(start.control == nil)
+                .overlay(alignment: .bottom) {
+                    if adding.picking != nil {
+                        ModelPickMenu(list: shown.list, presses: adding, tallest: Self.tallest) {
+                            pick in
+                            adding.closeList()
+                            Task { await own.pick(pick, standard: shown.standardName) }
+                        }
+                        .offset(y: -Space.parts)
+                    }
+                }
+                ModelUseAfter(presses: adding, zone: context.zone)
+            }
+            .frame(maxWidth: .infinity)
+            .onChange(of: adding.isGiven) { Task { await own.added() } }
+            .onChange(of: adding.isGiving) { start.waitsForModel = adding.isGiving }
+            .onDisappear { adding.leave() }
+        }
+    }
+
+    /// The line is in the middle of the page, so a list as tall as in a chat
+    /// would pass the top of a small window.
+    private static let tallest: CGFloat = 240
+}
+
+/// "Using" and a model's name, with the mark that it opens a list.
+struct ModelInUseButton: View {
+    let name: RecordText
+    let onThisMac: Bool
+    let open: () -> Void
+    @Environment(\.ground) private var ground
+
+    var body: some View {
+        let role = TextRole.note.on(ground)
+        Button(action: open) {
+            HStack(spacing: Space.inControl) {
+                if onThisMac { mark(.thisMac, size: .size14) }
+                HStack(spacing: 0) {
+                    Phrase(PrivateWords.using, role)
+                    RecordTextView(name, role: role)
+                    if onThisMac { Phrase(PrivateWords.onThisMac, role) }
+                }
+                mark(.down, size: .size12)
+            }
+            .lineLimit(1)
+        }
+        .buttonStyle(.press(.link))
+    }
+
+    private func mark(_ icon: Icon, size: IconSize) -> some View {
+        IconView(icon, size: size)
+            .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
+    }
+}
+
 /// Above the message box: a refusal, or the card that asks about a model new
 /// to the settings. The menu has closed by then.
 private struct ChatModelCardPart: View {
@@ -108,7 +204,7 @@ private struct ChatModelCardPart: View {
     var body: some View {
         if let part {
             let model = part.chat.model
-            ModelUseAfter(presses: model.adding, zone: context.zone)
+            ModelUseAfter(presses: model.own.adding, zone: context.zone)
             if let set = model.set {
                 SettingsActAfter(
                     control: set, zone: context.zone, confirm: { await set.pressConfirming() })
