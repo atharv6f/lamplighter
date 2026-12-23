@@ -33,6 +33,11 @@ public final class SecretBox {
         return taken
     }
 
+    /// Gives the secret to a step that may fail, and keeps it in the box, so
+    /// the owner can press again without typing it again. For a secret its
+    /// maker shows only once.
+    public func lend() -> [UInt8] { bytes }
+
     /// Empties the box. The bytes are written over before they are let go,
     /// so the box's own memory does not keep the secret. Swift cannot reach
     /// the copies the text field made while the owner typed.

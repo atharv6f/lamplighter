@@ -111,8 +111,6 @@ public enum Palette {
     public static let codeTile = rgb(0xE8EAED)
     /// The mark on that tile.
     public static let codeMark = rgb(0x30363D)
-    /// The page behind a question that must be answered first.
-    public static let scrim = rgb(0x211F1C, opacity: 0.28)
 
     // The colours of code, by what each part is. Each reads at 4.5 to 1 or
     // more on a code block's ground: the first ones on the side's colour,
