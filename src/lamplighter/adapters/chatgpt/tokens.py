@@ -21,7 +21,13 @@ _END_SECONDS = 5
 _LONGEST_LIFE_SECONDS = 366 * 86_400
 NOT_SIGNED_IN = "You're not signed in to ChatGPT."
 SIGN_IN_AGAIN = "Your ChatGPT sign-in has ended. Sign in again in Settings > Models."
-# What OpenAI says of a refresh token that no wait makes good again:
+# OpenAI answers a code with `invalid_grant` for a plan it does not share too:
+# https://github.com/existence-master/Sentient/pull/247
+NOT_ACCEPTED = (
+    "ChatGPT didn't accept the sign-in ({error}). It needs a personal account"
+    " with Plus or Pro."
+)
+# What OpenAI says of a code or a refresh token that no wait makes good again:
 # https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery
 _ENDED = frozenset(
     {
@@ -40,7 +46,10 @@ type Fields = dict[str, object]
 async def exchanged(
     http: httpx.AsyncClient, client: str, code: str, verifier: str, redirect: str
 ) -> Fields | Failure:
-    """Give what OpenAI answers for the browser's code: the tokens and their scopes."""
+    """Give what OpenAI answers for the browser's code: the tokens and their scopes.
+
+    A Failure of kind `needs_user` means that OpenAI turned the sign-in down.
+    """
     form = {
         "grant_type": "authorization_code",
         "client_id": client,
@@ -49,7 +58,7 @@ async def exchanged(
         "redirect_uri": redirect,
         "resource": RESOURCE,
     }
-    return await _tokens(http, form)
+    return await _tokens(http, form, NOT_ACCEPTED)
 
 
 async def renewed(
@@ -66,7 +75,7 @@ async def renewed(
         "refresh_token": old.refresh.reveal(),
         "resource": RESOURCE,
     }
-    fields = await _tokens(http, form)
+    fields = await _tokens(http, form, SIGN_IN_AGAIN)
     return fields if isinstance(fields, Failure) else sign_in_of(fields, now)
 
 
@@ -120,7 +129,10 @@ def failed(kind: FailureKind, message: str) -> Failure:
     return Failure(kind, "none", message, SOURCE)
 
 
-async def _tokens(http: httpx.AsyncClient, form: dict[str, str]) -> Fields | Failure:
+async def _tokens(
+    http: httpx.AsyncClient, form: dict[str, str], when_over: str
+) -> Fields | Failure:
+    # `when_over` says what it means that the code or the token is no good.
     sent = http.build_request("POST", _TOKENS, data=form)
     answer = await ask_json(http, _PLACE, sent, SOURCE)
     if isinstance(answer, Failure):
@@ -128,17 +140,19 @@ async def _tokens(http: httpx.AsyncClient, form: dict[str, str]) -> Fields | Fai
     status, fields = answer[0], _fields(answer[1])
     if status == 200:
         return fields
-    if _error_in(fields) in _ENDED:
-        return failed("needs_user", SIGN_IN_AGAIN)
+    error = _error_in(fields)
+    if error in _ENDED:
+        return failed("needs_user", when_over.format(error=error))
     kind: FailureKind = "throttled" if status == 429 else "unavailable"
     return failed(kind, f"{_PLACE} did not work ({status}).")
 
 
-def _error_in(fields: Fields) -> object:
+def _error_in(fields: Fields) -> str | None:
     # The token endpoint names its error as OAuth does, or as OpenAI's API
     # does, with the code inside.
     error = fields.get("error")
-    return _fields(error).get("code") or error
+    named = _fields(error).get("code", error)
+    return named if isinstance(named, str) else None
 
 
 def _fields(value: object) -> Fields:
