@@ -94,6 +94,14 @@ def test_each_of_the_names_is_taken() -> None:
     assert sorted(store.saved) == sorted(PUT_NAMES)
 
 
+def test_the_old_git_token_is_taken_out_and_never_put() -> None:
+    store = FakeSecrets({"github_git": "made-up-old-token-1"})
+    code, line, _ = run("put", "github_git", KEY.encode(), store)
+    assert (code, line["reason"]) == (1, "bad_name")
+    assert run("remove", "github_git", b"", store)[0] == 0
+    assert store.saved == {}
+
+
 @pytest.mark.parametrize("action", ["put", "remove"])
 def test_the_sign_in_to_a_chatgpt_plan_is_not_changed_here(action: str) -> None:
     store = FakeSecrets({"chatgpt": "made-up-sign-in"})

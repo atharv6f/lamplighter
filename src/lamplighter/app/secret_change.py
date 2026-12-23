@@ -32,6 +32,10 @@ SECRET_NAMES = (*PROVIDERS, TOKEN_NAME, PING_NAME)
 # Those you put and remove here. The sign-in to your ChatGPT plan is no text
 # you have: `lamplighter chatgpt` makes it and ends it.
 PUT_NAMES = tuple(name for name in SECRET_NAMES if name != CHATGPT.name)
+# The token git pushed with before the GitHub connection's own did. Nothing
+# reads or saves it now, but one still in your Keychain works at GitHub: it is
+# scrubbed as before, and `secrets remove` takes it out.
+OLD_GIT_TOKEN = "github_git"
 # Far past any key, token or URL these hold, so a value piped by mistake,
 # such as a whole file, is refused before it reaches the Keychain.
 MOST_BYTES = 4096
@@ -164,7 +168,8 @@ def remove_secret(name: str, secrets: SecretStore, out: TextIO, err: TextIO) -> 
 
     A name with no value is not a failure: the secret is gone either way.
     """
-    if name not in PUT_NAMES and not is_account_name(name):
+    known = name in PUT_NAMES or name == OLD_GIT_TOKEN
+    if not known and not is_account_name(name):
         return _refused(out, err, "bad_name", _BAD_NAME)
     removed = secrets.remove(name)
     if removed is None and is_account_name(name):
