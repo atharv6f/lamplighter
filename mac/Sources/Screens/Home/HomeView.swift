@@ -71,6 +71,7 @@ struct HomeView: View {
         // images.
         .takesImages(start.chosen == nil ? start.images : nil)
         .opensImages(from: context.source.imageFiles)
+        .composerTakesTheKeyboard()
         .environment(\.homeStartState, start)
         .holdingModels(in: context.source.loader)
         // Nothing is confirmed, or sent again, on a page the owner left.
