@@ -575,14 +575,19 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     /// `image.blob.id`.
     public let images: [String]?
 
+    /// The name in the settings of the model that answers it, as `session.set_model` sets one. Left
+    /// out: the main model.
+    public let model: String?
+
     /// Makes the record from its fields.
-    public init(text: String, `private`: Bool, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil) {
+    public init(text: String, `private`: Bool, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, model: String? = nil) {
         self.text = text
         self.`private` = `private`
         self.mode = mode
         self.folder = folder
         self.skill = skill
         self.images = images
+        self.model = model
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -592,6 +597,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         case folder
         case skill
         case images
+        case model
     }
 }
 

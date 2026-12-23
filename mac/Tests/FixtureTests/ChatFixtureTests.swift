@@ -390,9 +390,11 @@ private struct FixtureNotAChat: Error {}
 
 @MainActor @Test func theModelsAnsweringAChatStartWithItsOwn() throws {
     let (source, session) = try chatSource("Chat.ownModel")
-    #expect(source.modelsAnswering(session, isPrivate: false).map(\.name) == ["local"])
+    #expect(
+        source.modelsAnswering(own: source.store.sessions[session]?.model, isPrivate: false).map(
+            \.name) == ["local"])
     // A chat not started yet goes by the settings.
-    let new = source.modelsAnswering(nil, isPrivate: false).map(\.name)
+    let new = source.modelsAnswering(own: nil, isPrivate: false).map(\.name)
     #expect(new == ["claude-opus-5-6", "local"])
 }
 

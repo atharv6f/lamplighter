@@ -69,14 +69,39 @@ private func chat(_ more: [String: Json]) -> Session { chat(own: nil, isPrivate:
 }
 
 @Test func theSwitchFollowsTheChatsOwnModel() {
-    // With its own model on this Mac and no paid backup, Private changes
-    // nothing, so only a chat that is private already has the switch.
-    #expect(chatPrivateSwitch(chat(own: "other"), sources) == nil)
+    #expect(chatPrivateSwitch(chat(own: "other"), sources)?.isOn == false)
     let on = chat(own: "other", isPrivate: true)
     #expect(
         chatPrivateSwitch(on, sources)
             == ChatPrivateSwitch(
                 isOn: true, canTurn: true, using: RecordText("Made-Up Other 4B"), isOwn: true))
+}
+
+@Test func aNewChatNamesTheModelItWillUse() throws {
+    let main = try #require(startModel(own: nil, isPrivate: false, typed: "", sources))
+    #expect(main.model == RecordText("Made-Up Paid 2") && !main.onThisMac)
+    #expect(main.standardName == "paid")
+    let picked = try #require(startModel(own: "other", isPrivate: false, typed: "", sources))
+    #expect(picked.model == RecordText("Made-Up Other 4B") && picked.onThisMac)
+    #expect(picked.standardName == "paid")
+    #expect(ticked(picked) == [.named("other")])
+}
+
+@Test func aNewPrivateChatNamesAModelOnThisMac() throws {
+    // A paid model that was picked before Private went on does not answer.
+    let start = try #require(startModel(own: "paid", isPrivate: true, typed: "", sources))
+    #expect(start.model == RecordText("Made-Up Local 9B") && start.onThisMac)
+    #expect(start.standardName == "local" && ticked(start) == [.named("local")])
+    #expect(!start.list.groups.flatMap(\.rows).map(\.pick).contains(.named("paid")))
+}
+
+private func ticked(_ start: StartModel) -> [ModelPick] {
+    start.list.groups.flatMap(\.rows).filter(\.isChosen).map(\.pick)
+}
+
+@Test func aNewChatWithOneModelNamesNone() {
+    let one = ModelsMadeUp.sources(ModelsMadeUp.models([paid], main: "paid"))
+    #expect(startModel(own: nil, isPrivate: false, typed: "", one) == nil)
 }
 
 @Test func aChatOnItsOwnPlanModelHasThePageOfItsUsage() {
@@ -131,7 +156,7 @@ func theMainModelLeavesTheChatWithNoneOfItsOwn(fromList: Bool) async {
     let farEnd = await rig.connect()
     async let pressed: Void =
         fromList
-        ? rig.model.pick(.named("paid"), standard: "paid") : rig.model.useStandard()
+        ? rig.model.pick(.named("paid"), standard: "paid") : rig.model.own.useStandard()
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("session.set_model"))
     #expect((params(line)["model"] ?? .null) == .null)
@@ -144,6 +169,7 @@ func theMainModelLeavesTheChatWithNoneOfItsOwn(fromList: Bool) async {
     let farEnd = await rig.connect()
     async let pressed: Void = rig.model.pick(.ofAccount("openai", "gpt"), standard: "paid")
     let first = await sentCall(farEnd)
+    #expect(rig.model.own.adding.isGiving)
     #expect(first["method"] == .string("model.assign_from_provider"))
     #expect((params(first)["use"] ?? .null) == .null)
     #expect(params(first)["rev"] == .string("made-up-models-rev"))
@@ -156,7 +182,7 @@ func theMainModelLeavesTheChatWithNoneOfItsOwn(fromList: Bool) async {
     await pressed
     // The page sees the same change, and does not set it twice: a press
     // would leave the act sending.
-    await rig.model.added()
+    await rig.model.own.added()
     #expect(rig.model.set?.state == .done)
 }
 
@@ -171,6 +197,7 @@ func theMainModelLeavesTheChatWithNoneOfItsOwn(fromList: Bool) async {
     await farEnd.write(
         refusalLine(callNumber(first), madeUpRefusal("changed_since_shown", kind: .conflict)))
     await pressed
+    #expect(!rig.model.own.adding.isGiving)
     #expect(rig.model.set?.state == .ready)
 }
 

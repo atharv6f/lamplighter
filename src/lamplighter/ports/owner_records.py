@@ -4630,6 +4630,10 @@ class SessionStartParams:
     # `image.blob.id`.
     images: tuple[str, ...] | None = None
 
+    # The name in the settings of the model that answers it, as `session.set_model` sets
+    # one. Left out: the main model.
+    model: str | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -9230,6 +9234,7 @@ CALLS = {
         reasons=(
             "local_model_down",
             "cap_reached",
+            "no_key",
         ),
     ),
     "session.send": CallRow(

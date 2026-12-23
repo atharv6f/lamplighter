@@ -131,7 +131,7 @@ import Observation
     /// model did not answer: the chat gives up its own, and only then is the
     /// answer asked for again.
     public func useStandardModel(of model: ChatModel, for run: RunId) async {
-        await model.useStandard()
+        await model.own.useStandard()
         guard model.set?.state == .done else { return }
         await askAgain(run)
     }

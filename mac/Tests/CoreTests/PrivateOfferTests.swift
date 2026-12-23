@@ -1,5 +1,5 @@
-// When the Private switch is drawn: only where it changes which model
-// answers. Which model answers while it is on, and what the card says before
+// When the Private switch is drawn: wherever a model on this Mac can answer.
+// Which model answers while it is on, and what the card says before
 // it is turned off.
 
 import LinkRecords
@@ -23,11 +23,10 @@ private func anthropic(_ model: String) -> ModelProvider {
 }
 
 @Test func aPaidMainModelAndOneOnThisMacOfferPrivate() throws {
-    let offer = try #require(
-        privateOffer(
-            ModelsMadeUp.sources(
-                ModelsMadeUp.models([paid, local], main: "paid", forPrivate: "local"),
-                providers: [anthropic("paid")])))
+    let offer = privateOffer(
+        ModelsMadeUp.sources(
+            ModelsMadeUp.models([paid, local], main: "paid", forPrivate: "local"),
+            providers: [anthropic("paid")]))
     #expect(offer.model == RecordText("Made-Up Local 9B"))
     #expect(offer.toSet == nil)
     let off = try #require(offer.whenOff)
@@ -39,25 +38,27 @@ private func anthropic(_ model: String) -> ModelProvider {
     #expect(said(PrivateWords.sent(off)) == "The whole chat will be sent to Anthropic.")
 }
 
-@Test func withOnlyModelsOnThisMacPrivateChangesNothing() {
+@Test func withNoPaidModelToAnswerPrivateIsOfferedAndTurningItOffSendsNothingOut() {
+    let here = PrivateOffer(
+        model: RecordText("Made-Up Local 9B"), toSet: nil, whenOff: nil)
     let onlyHere = ModelsMadeUp.models([local], main: "local", forPrivate: "local")
-    #expect(privateOffer(ModelsMadeUp.sources(onlyHere)) == nil)
+    #expect(privateOffer(ModelsMadeUp.sources(onlyHere)) == here)
+    #expect(here.isDrawn(isOn: false))
     // A paid model that is in the settings and used for nothing never answers.
     let unused = ModelsMadeUp.models([local, paid], main: "local", forPrivate: "local")
-    #expect(privateOffer(ModelsMadeUp.sources(unused)) == nil)
+    #expect(privateOffer(ModelsMadeUp.sources(unused)) == here)
     // Nor does one with no key.
     let noKey = Model(name: "paid", onThisMac: false, priced: true, keySet: false)
     let keyless = ModelsMadeUp.models([noKey, local], main: "paid", forPrivate: "local")
-    #expect(privateOffer(ModelsMadeUp.sources(keyless)) == nil)
+    #expect(privateOffer(ModelsMadeUp.sources(keyless)) == here)
 }
 
 @Test func aPaidBackupIsSentTheChatOnlyWhenTheMainModelCannotFinish() throws {
-    let offer = try #require(
-        privateOffer(
-            ModelsMadeUp.sources(
-                ModelsMadeUp.models(
-                    [local, paid], main: "local", backup: "paid", forPrivate: "local"),
-                providers: [anthropic("paid")])))
+    let offer = privateOffer(
+        ModelsMadeUp.sources(
+            ModelsMadeUp.models(
+                [local, paid], main: "local", backup: "paid", forPrivate: "local"),
+            providers: [anthropic("paid")]))
     let off = try #require(offer.whenOff)
     #expect(off.onlyAsBackup)
     #expect(
@@ -67,7 +68,7 @@ private func anthropic(_ model: String) -> ModelProvider {
 
 @Test func aModelFoundOnThisMacIsOfferedBeforePrivateChatsHaveOne() throws {
     let models = ModelsMadeUp.models([paid], main: "paid")
-    let offer = try #require(privateOffer(ModelsMadeUp.sources(models, apps: [ollama])))
+    let offer = privateOffer(ModelsMadeUp.sources(models, apps: [ollama]))
     // The first that can be used, and not the one without tools.
     #expect(offer.model == RecordText("Found 12B"))
     #expect(offer.toSet == .onThisMac(.ollama, "found"))
@@ -79,16 +80,16 @@ private func anthropic(_ model: String) -> ModelProvider {
             == "The whole chat will be sent to the paid model's company.")
 }
 
-@Test func aPrivateModelThatIsNotHereIsReplacedByOneThatIs() throws {
+@Test func aPrivateModelThatIsNotHereIsReplacedByOneThatIs() {
     let gone = Model(name: "gone", onThisMac: true, priced: false, here: false)
     let models = ModelsMadeUp.models([paid, gone], main: "paid", forPrivate: "gone")
-    let offer = try #require(privateOffer(ModelsMadeUp.sources(models, apps: [ollama])))
+    let offer = privateOffer(ModelsMadeUp.sources(models, apps: [ollama]))
     #expect(offer.toSet == .onThisMac(.ollama, "found"))
 }
 
-@Test func withNoModelOnThisMacOnlyASwitchThatIsOnIsDrawn() throws {
+@Test func withNoModelOnThisMacOnlyASwitchThatIsOnIsDrawn() {
     let models = ModelsMadeUp.models([paid], main: "paid")
-    let offer = try #require(privateOffer(ModelsMadeUp.sources(models)))
+    let offer = privateOffer(ModelsMadeUp.sources(models))
     #expect(offer.model == nil)
     #expect(!offer.isDrawn(isOn: false))
     #expect(offer.isDrawn(isOn: true))
@@ -114,15 +115,18 @@ private func anthropic(_ model: String) -> ModelProvider {
     #expect(chatPrivateSwitch(job, sources) == nil)
 }
 
-@Test func withNoPaidModelOnlyAPrivateChatKeepsItsSwitch() {
+@Test func aChatHasTheSwitchWithNoPaidModelToo() {
     let sources = ModelsMadeUp.sources(
         ModelsMadeUp.models([local], main: "local", forPrivate: "local"))
     let open = MadeUp.session("s1", with: ["state": .string("idle")])
-    #expect(chatPrivateSwitch(open, sources) == nil)
+    #expect(
+        chatPrivateSwitch(open, sources)
+            == ChatPrivateSwitch(isOn: false, canTurn: true, using: nil, isOwn: false))
     let on = MadeUp.session("s1", with: ["state": .string("idle"), "private": .bool(true)])
     #expect(chatPrivateSwitch(on, sources)?.using == RecordText("Made-Up Local 9B"))
-    // Turning it off sends the chat to nobody.
-    #expect(chatPrivateOffer(on, sources)?.whenOff == nil)
+    // With no model on this Mac there is nothing to turn on.
+    let paidOnly = ModelsMadeUp.sources(ModelsMadeUp.models([paid], main: "paid"))
+    #expect(chatPrivateSwitch(open, paidOnly) == nil)
 }
 
 @Test func privateChatsAreOfferedOnlyModelsOnThisMac() {

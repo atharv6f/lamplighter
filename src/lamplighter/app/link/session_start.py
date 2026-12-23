@@ -1,9 +1,10 @@
 """`session.start`: a new chat, saved with its first message so it is never empty."""
 
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from lamplighter.app.link.act_runner import Plan, Saved, SavedRefusal
+from lamplighter.app.link.chat_model import model_set, refused_model
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folders import folder_row
@@ -41,7 +42,8 @@ async def session_start(
     made from its message, so a repeat names the same session. Its mode,
     yours or else your default now, is saved beside the row, and the lane
     starts the session in it. Refused as `session.send` is for a message
-    the inbox would not take. At the cap, or private with the model on
+    the inbox would not take, and as `session.set_model` is for a model
+    the chat could not start on. At the cap, or private with the model on
     this Mac down, the chat is saved and the answer says so. A chat filed
     in a folder that is not there is `no_such`.
     """
@@ -51,6 +53,9 @@ async def session_start(
         folder = await folder_row(context, params.folder)
         if isinstance(folder, Refusal | Failure):
             return folder
+    unusable = await refused_model(context, params.model)
+    if unusable is not None:
+        return unusable
     session_id = session_id_for(MAC_CHANNEL, params.request_id)
     images = await images_named(context, params.images)
     if isinstance(images, Refusal | Failure):
@@ -73,18 +78,27 @@ async def session_start(
         )
 
     mode = params.mode or context.default_mode()
-    return await new_session_plan(context, row, mode, params.folder, client, answer)
+    beside = Beside(params.folder, params.model)
+    return await new_session_plan(context, row, mode, beside, client, answer)
+
+
+@dataclass(frozen=True, slots=True)
+class Beside:
+    """What else you chose for a new session: its folder, and its own model."""
+
+    folder: str | None = None
+    model: str | None = None
 
 
 async def new_session_plan(
     context: LinkContext,
     row: Inbound,
     mode: records.PermissionMode,
-    folder: str | None,
+    beside: Beside,
     client: str,
     answer: Callable[[records.Session, bool], object],
 ) -> Plan | Refusal | Failure:
-    """Plan a new session's first row, its mode and its folder, saved as one.
+    """Plan a new session's first row, its mode and what is beside it, saved as one.
 
     `row` is the first message's inbox row, which names the session.
     `answer(session, kept)` gives the act's result from the new session as
@@ -100,19 +114,24 @@ async def new_session_plan(
     service = await context.feed.parts.service_now()
     if isinstance(service, Failure):
         return service
-    side = replace(new_fold(session_id, Outside()), changed_mode=mode, filed=folder)
+    side = replace(
+        new_fold(session_id, Outside()),
+        changed_mode=mode,
+        filed=beside.folder,
+        chosen_model=beside.model,
+    )
     facts = StateFacts(
         safe=service.safe, waiting=True, carried=False, asking=False, working=False
     )
     session = replace(waiting_session(row, side, mode), state=session_state(facts))
-    first = _mode_set(session_id, mode, client, row.received_at)
-    side_events = (
-        (first,)
-        if folder is None
-        else (first, _filed(session_id, folder, row.received_at))
-    )
+    side_events = [_mode_set(session_id, mode, client, row.received_at)]
+    if beside.folder is not None:
+        side_events.append(_filed(session_id, beside.folder, row.received_at))
+    if beside.model is not None:
+        chosen = model_set(session_id, beside.model, client, row.received_at)
+        side_events.append(chosen)
     change = ActChange(
-        side_logs=(SideLogEvents(session_id, side_events),), accept=(row,)
+        side_logs=(SideLogEvents(session_id, tuple(side_events)),), accept=(row,)
     )
 
     async def starts_run() -> bool:
@@ -121,7 +140,7 @@ async def new_session_plan(
     why = (
         None
         if service.safe
-        else await why_it_ends(context, row.private, None, starts_run)
+        else await why_it_ends(context, row.private, beside.model, starts_run)
     )
     if isinstance(why, Failure):
         return why

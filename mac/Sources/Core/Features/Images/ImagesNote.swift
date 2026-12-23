@@ -52,12 +52,11 @@ func modelsAnswering(own: String?, isPrivate: Bool, _ models: ModelListReturns) 
 }
 
 extension Source {
-    /// The models that may answer the next message of one of its chats, or of
-    /// a chat not started yet. None while they are read.
-    public func modelsAnswering(_ chat: SessionId?, isPrivate: Bool) -> [Model] {
+    /// The models that may answer the next message of a chat with this model
+    /// of its own, or none. None while they are read.
+    public func modelsAnswering(own: String?, isPrivate: Bool) -> [Model] {
         guard case .loaded(let models) = loader.state(Calls.modelList, ModelListParams())
         else { return [] }
-        let own = chat.flatMap { store.sessions[$0]?.model }
         return Core.modelsAnswering(own: own, isPrivate: isPrivate, models)
     }
 }

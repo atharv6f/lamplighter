@@ -24,13 +24,12 @@ struct DraftImages: View {
 }
 
 extension ScreenContext {
-    /// The line for the images beside a draft. `chat` is nil for a chat not
-    /// started yet.
+    /// The line for the images beside a draft. `model` is the chat's own.
     @MainActor func imagesNote(
-        _ added: AddedImages?, in chat: SessionId?, isPrivate: Bool
+        _ added: AddedImages?, model: String?, isPrivate: Bool
     ) -> ImagesNote? {
         added.flatMap {
-            Core.imagesNote($0, answering: source.modelsAnswering(chat, isPrivate: isPrivate))
+            Core.imagesNote($0, answering: source.modelsAnswering(own: model, isPrivate: isPrivate))
         }
     }
 

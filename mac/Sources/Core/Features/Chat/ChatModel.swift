@@ -1,6 +1,7 @@
-// The model of one chat. The owner may set one for a chat in its menu, and it
-// answers there in place of the main model. All that a chat's page says of
-// models is worked out from the models as that chat uses them.
+// The model of one chat. The owner may set one for a chat in its menu, or on
+// the home page before its first message, and it answers there in place of
+// the main model. All that a chat's page says of models is worked out from the
+// models as that chat uses them.
 
 import LinkRecords
 import Observation
@@ -10,8 +11,12 @@ extension ModelSources {
     /// The models as one chat uses them: its own takes the main one's place,
     /// and in private chats too when it is on this Mac. One the settings no
     /// longer name is passed over, as the service does.
-    func used(by session: Session) -> ModelSources {
-        guard let own = models.models.first(where: { $0.name == session.model }) else {
+    func used(by session: Session) -> ModelSources { used(own: session.model) }
+
+    /// The models as a chat with this model of its own uses them, also one
+    /// not yet started.
+    func used(own name: String?) -> ModelSources {
+        guard let own = models.models.first(where: { $0.name == name }) else {
             return self
         }
         let used = ModelListReturns(
@@ -67,63 +72,98 @@ public struct ChatModelMenu: Sendable, Equatable {
 /// The models in a chat's menu. None where there is nothing to choose: with
 /// one model, and in a session that is no plain chat.
 func chatModelMenu(_ session: Session, _ sources: ModelSources) -> ChatModelMenu? {
-    let use: ModelUse = session.private ? .private : .main
-    guard session.sessionKind == .chat, let name = sources.models.model(for: use),
-        let standard = sources.models.models.first(where: { $0.name == name })
+    guard session.sessionKind == .chat,
+        let choice = modelChoice(own: session.model, isPrivate: session.private, sources)
     else { return nil }
-    let used = sources.used(by: session).models.model(for: use)
-    let own = used == name ? nil : sources.models.models.first { $0.name == used }
-    let offered = modelPickList(for: use, from: sources, typed: "").groups.flatMap(\.rows)
-    guard own != nil || offered.contains(where: { !$0.isChosen }) else { return nil }
     return ChatModelMenu(
-        standard: modelShown(standard), standardName: name, isMain: !session.private,
-        own: own.map(modelShown),
+        standard: modelShown(choice.standard), standardName: choice.standard.name,
+        isMain: !session.private, own: choice.own.map(modelShown),
         canChange: session.state == .idle)
 }
 
-/// What the owner presses to set the model of one chat.
-@MainActor @Observable public final class ChatModel {
+/// The model that answers a chat with none of its own, and the chat's own.
+private struct ModelChoice {
+    let standard: Model
+    let own: Model?
+}
+
+/// The choice a chat has. None with one model, where there is nothing to
+/// choose.
+private func modelChoice(own name: String?, isPrivate: Bool, _ sources: ModelSources)
+    -> ModelChoice?
+{
+    let use: ModelUse = isPrivate ? .private : .main
+    let models = sources.models.models
+    guard let standard = models.first(where: { $0.name == sources.models.model(for: use) })
+    else { return nil }
+    let used = sources.used(own: name).models.model(for: use)
+    let own = used == standard.name ? nil : models.first { $0.name == used }
+    let offered = modelPickList(for: use, from: sources, typed: "").groups.flatMap(\.rows)
+    guard own != nil || offered.contains(where: { !$0.isChosen }) else { return nil }
+    return ModelChoice(standard: standard, own: own)
+}
+
+/// The model that a chat not yet started will use, under its message box.
+public struct StartModel: Sendable, Equatable {
+    /// The model.
+    public let model: RecordText
+    /// Whether it is on this Mac.
+    public let onThisMac: Bool
+    /// The name in the settings of the one a chat with none of its own uses.
+    public let standardName: String
+    /// The list another is picked from. A private chat is offered only the
+    /// models on this Mac.
+    public let list: ModelPickList
+}
+
+/// The model of a chat to be started, with `own` picked for it. None where
+/// there is nothing to choose.
+func startModel(own: String?, isPrivate: Bool, typed: String, _ sources: ModelSources)
+    -> StartModel?
+{
+    guard let choice = modelChoice(own: own, isPrivate: isPrivate, sources) else { return nil }
+    let model = choice.own ?? choice.standard
+    return StartModel(
+        model: modelShown(model), onThisMac: model.onThisMac, standardName: choice.standard.name,
+        list: modelPickList(
+            for: isPrivate ? .private : .main, from: sources.used(own: own), typed: typed))
+}
+
+extension ReadLoader {
+    /// The model of a chat to be started, as the models stand now.
+    public func startModel(own: String?, isPrivate: Bool, typed: String) -> StartModel? {
+        modelSources.flatMap {
+            Core.startModel(own: own, isPrivate: isPrivate, typed: typed, $0)
+        }
+    }
+}
+
+/// Picking a chat's own model. One the settings do not name is written there
+/// first, and the chat is given it only then.
+@MainActor @Observable public final class OwnModelPick {
     /// Writes a picked model into the settings, when they do not name it yet.
     public let adding: SetModelsPresses
-    /// The act that sets the chat's model. None on a source that takes no
-    /// act.
-    public let set: ActControl<SessionSetModelParams, SessionSetModelReturns>?
-    /// Whether the list of models is open, in place of the menu's entries.
-    public private(set) var isListOpen = false
-    /// What is typed in the list's search box.
-    public var typed = ""
     /// Whether the chat waits for a model to be in the settings.
     @ObservationIgnored private var isWaiting = false
-    @ObservationIgnored private let session: SessionId
     @ObservationIgnored private let loader: ReadLoader
+    @ObservationIgnored private let use: @MainActor (String?) async -> Void
 
-    /// The presses of a chat drawn from a source with this loader and this
-    /// act runner.
-    public init(session: SessionId, acts: ActRunner?, loader: ReadLoader) {
-        self.session = session
+    /// The picks of a page drawn from a source with this loader and this act
+    /// runner. `use` gives the chat the model, by its name in the settings,
+    /// or none of its own.
+    public init(
+        acts: ActRunner?, loader: ReadLoader, use: @escaping @MainActor (String?) async -> Void
+    ) {
         self.loader = loader
+        self.use = use
         // It runs none of the steps the source would decide on.
         adding = SetModelsPresses(acts: acts, steps: nil, source: .main)
-        set = acts?.control(for: Calls.sessionSetModel)
     }
 
-    /// The owner pressed "Choose another model".
-    public func openList() {
-        isListOpen = true
-    }
-
-    /// The menu closed, or the owner went back to its entries.
-    public func closeList() {
-        isListOpen = false
-        typed = ""
-    }
-
-    /// The owner picked a model from the list. One the settings do not name
-    /// is written there first, and the chat is given it only then. `standard`
-    /// is the one that answers a chat with none of its own: picking it leaves
-    /// the chat with none, so a new main model answers here too.
+    /// The owner picked a model from the list. `standard` is the one that
+    /// answers a chat with none of its own: picking it leaves the chat with
+    /// none, so a new main model answers here too.
     public func pick(_ pick: ModelPick, standard: String?) async {
-        closeList()
         isWaiting = false
         if case .named(let name) = pick {
             await use(name == standard ? nil : name)
@@ -149,15 +189,51 @@ func chatModelMenu(_ session: Session, _ sources: ModelSources) -> ChatModelMenu
         isWaiting = false
         await use(nil)
     }
+}
+
+/// What the owner presses to set the model of one chat.
+@MainActor @Observable public final class ChatModel {
+    /// Gives the chat the model that is picked.
+    public let own: OwnModelPick
+    /// The act that sets the chat's model. None on a source that takes no
+    /// act.
+    public let set: ActControl<SessionSetModelParams, SessionSetModelReturns>?
+    /// Whether the list of models is open, in place of the menu's entries.
+    public private(set) var isListOpen = false
+    /// What is typed in the list's search box.
+    public var typed = ""
+
+    /// The presses of a chat drawn from a source with this loader and this
+    /// act runner.
+    public init(session: SessionId, acts: ActRunner?, loader: ReadLoader) {
+        let set = acts?.control(for: Calls.sessionSetModel)
+        self.set = set
+        own = OwnModelPick(acts: acts, loader: loader) { name in
+            await set?.press(SessionSetModelParams(session: session, model: name))
+        }
+    }
+
+    /// The owner pressed "Choose another model".
+    public func openList() {
+        isListOpen = true
+    }
+
+    /// The menu closed, or the owner went back to its entries.
+    public func closeList() {
+        isListOpen = false
+        typed = ""
+    }
+
+    /// The owner picked a model from the list, which closes.
+    public func pick(_ pick: ModelPick, standard: String?) async {
+        closeList()
+        await own.pick(pick, standard: standard)
+    }
 
     /// The owner left the chat.
     public func leave() {
-        adding.leave()
+        own.adding.leave()
         set?.leave()
-    }
-
-    private func use(_ name: String?) async {
-        await set?.press(SessionSetModelParams(session: session, model: name))
     }
 }
 

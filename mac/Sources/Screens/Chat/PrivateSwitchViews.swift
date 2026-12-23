@@ -81,29 +81,15 @@ private struct LabelledPrivateSwitch: View {
 private struct PrivateModelPart: View {
     let context: ScreenContext
     @Environment(\.chatPart) private var part
-    @Environment(\.ground) private var ground
 
     var body: some View {
         if let part, let shown = context.source.privateSwitch(of: part.session),
             let name = shown.using
         {
             let ready = part.chat.privacy.ready
-            let role = TextRole.note.on(ground)
-            Button {
+            ModelInUseButton(name: name, onThisMac: true) {
                 ready.uses.flipList(of: .private)
-            } label: {
-                HStack(spacing: Space.inControl) {
-                    IconView(.thisMac, size: .size14)
-                        .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
-                    HStack(spacing: 0) {
-                        Phrase(PrivateWords.using, role)
-                        RecordTextView(name, role: role)
-                        Phrase(PrivateWords.onThisMac, role)
-                    }
-                }
-                .lineLimit(1)
             }
-            .buttonStyle(.press(.link))
             .disabled(ready.uses.assign == nil)
             .overlay(alignment: .bottom) {
                 if ready.uses.picking == .private,
@@ -199,7 +185,7 @@ private struct HomePrivatePart: View {
 }
 
 /// The switch of a chat not yet started, with its word. Nothing is drawn
-/// where Private changes nothing.
+/// where no model on this Mac can answer.
 struct StartPrivateSwitch: View {
     @Binding var isOn: Bool
     let context: ScreenContext

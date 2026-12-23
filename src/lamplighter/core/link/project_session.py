@@ -64,6 +64,7 @@ def session_started(fold: SessionFold, event: Event) -> Folded | None:
         read_outside=False,
         mode=session_mode(started),
         folder=fold.filed,
+        model=fold.chosen_model,
         job=fold.outside.job,
         parent=parent,
         started_at=event.at,
@@ -133,15 +134,17 @@ def privacy_changed(fold: SessionFold, event: Event) -> Folded | None:
 def chat_model_set(fold: SessionFold, event: Event) -> Folded | None:
     """Give the chat the model you set for it, or your main model again.
 
-    You set it only once the chat has begun, so one before that cannot be
-    placed.
+    One set before the chat began is kept for its first event.
     """
     found = chat_model(event.payload, fold.session_id)
-    if found is None or fold.session is None:
+    if found is None:
         return None
-    session = replace(fold.session, model=found.name)
+    chosen = replace(fold, chosen_model=found.name)
+    if chosen.session is None:
+        return Folded(chosen, (), True)
+    session = replace(chosen.session, model=found.name)
     change = records.SessionChange(session=session)
-    return Folded(replace(fold, session=session), (change,), True)
+    return Folded(replace(chosen, session=session), (change,), True)
 
 
 def read_outside(folded: Folded, event: Event) -> Folded:
@@ -239,6 +242,7 @@ def waiting_session(
         read_outside=False,
         mode=side.changed_mode or default_mode,
         folder=side.filed,
+        model=side.chosen_model,
         job=side.outside.job,
         workspace=row.workspace.workspace_id if row.workspace is not None else None,
         parent=parent,

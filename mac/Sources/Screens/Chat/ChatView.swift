@@ -92,7 +92,9 @@ struct ChatView: View {
             .modifier(StretchRead(session: chat.session, around: around, context: context))
             .holdingModels(in: context.source.loader)
             .task { await chat.timeline.open() }
-            .onChange(of: chat.model.adding.isGiven) { Task { await chat.model.added() } }
+            .onChange(of: chat.model.own.adding.isGiven) {
+                Task { await chat.model.own.added() }
+            }
             .onChange(of: around) { if around == nil { toldToEnd += 1 } }
             // Nothing is confirmed, or sent again, on a page the owner left.
             .onDisappear {
@@ -382,7 +384,9 @@ private struct ChatComposerView<Plugged: View>: View {
     @ViewBuilder let plugged: Plugged
 
     private var note: ImagesNote? {
-        context.imagesNote(chat.images, in: chat.session, isPrivate: isPrivate)
+        context.imagesNote(
+            chat.images, model: context.source.store.sessions[chat.session]?.model,
+            isPrivate: isPrivate)
     }
 
     /// What "Change model" does: the chat's own list, where one can be picked

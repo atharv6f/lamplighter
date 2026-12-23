@@ -144,12 +144,19 @@ import Observation
     }
 
     /// Whether the last act gave a use its model.
-    public var isGiven: Bool {
+    public var isGiven: Bool { giving == .done }
+
+    /// Whether a use, or the settings, still wait for the model that was
+    /// picked, also while a card asks about it.
+    public var isGiving: Bool { giving?.isAtAnEnd == false }
+
+    /// The state of the last act, when it was one that gives a model.
+    private var giving: ActState? {
         switch last {
-        case .assign?: assign?.state == .done
-        case .assignFromApp?: assignFromApp?.state == .done
-        case .assignFromAccount?: assignFromAccount?.state == .done
-        case .download?, .cancelDownload?, .deleteFile?, nil: false
+        case .assign?: assign?.state
+        case .assignFromApp?: assignFromApp?.state
+        case .assignFromAccount?: assignFromAccount?.state
+        case .download?, .cancelDownload?, .deleteFile?, nil: nil
         }
     }
 

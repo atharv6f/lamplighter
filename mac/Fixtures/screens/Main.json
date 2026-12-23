@@ -15,6 +15,7 @@
       "folders",
       "jobs",
       "models",
+      "chat_model",
       "audit"
     ],
     "limits": {

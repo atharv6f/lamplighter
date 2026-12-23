@@ -12,12 +12,17 @@ import pytest
 
 from lamplighter.app.link import ACTS, OwnParts
 from lamplighter.app.link.chat_parts import ChatParts
+from lamplighter.app.link.sessions import session_get
 from lamplighter.app.link.wire_models import ModelsParts
 from lamplighter.core.event_types import CHAT_MODEL_SET, SESSION_STARTED
 from lamplighter.core.session_model import model_now
-from lamplighter.ports import RUN_END, RUN_STARTED, side_log_id
+from lamplighter.ports import RUN_END, RUN_STARTED, session_id_for, side_log_id
 from lamplighter.ports.json_value import JsonObject
-from lamplighter.ports.owner_records import SessionSetModelParams
+from lamplighter.ports.owner_records import (
+    SessionGetParams,
+    SessionSetModelParams,
+    SessionStartParams,
+)
 from tests.link.act_kit import refused
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.test_set_private import CHAT, RUN_DONE, RUN_START
@@ -117,3 +122,53 @@ def test_a_model_with_no_key_is_refused_and_one_on_this_mac_needs_none(
     bench = bench_with(tmp_path / "no-key")
     refused(set_model(bench, "frontier"), "no_key")
     assert shown(set_model(bench, "local")) == "local"
+
+
+STARTED = session_id_for("mac", "req-start")
+
+
+def start(bench: ChatBench, model: str | None, private: bool = False) -> object:
+    params = SessionStartParams(
+        text="Made-up words.", private=private, model=model, request_id="req-start"
+    )
+    return run(bench.runner(ACTS).run("session.start", params, CLIENT))
+
+
+def started_on(bench: ChatBench) -> str | None:
+    """Give the model of the new chat, as its page reads it."""
+    found = run(session_get(bench.context, SessionGetParams(session=STARTED)))
+    return found.session.model  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize("model", ["local", "frontier"])
+def test_a_new_chat_has_the_model_it_was_started_with(
+    bench: ChatBench, model: str
+) -> None:
+    assert shown(start(bench, model)) == model
+    assert run(model_now(STARTED, bench.log)) == model
+    assert started_on(bench) == model
+    # Still there once the lane began the session.
+    bench.started(STARTED)
+    assert started_on(bench) == model
+
+
+def test_a_new_chat_with_no_model_named_is_on_the_main_one(bench: ChatBench) -> None:
+    assert shown(start(bench, None)) is None
+    events = bench.events(side_log_id(STARTED))
+    assert CHAT_MODEL_SET not in [event.type for event in events]
+
+
+def test_a_new_chat_on_a_model_it_cannot_use_is_not_started(tmp_path: Path) -> None:
+    bench = bench_with(tmp_path / "no-key")
+    refused(start(bench, "frontier"), "no_key")
+    refused(start(bench, "gone"), "changed_since_shown")
+    assert bench.rows() == []
+    assert not bench.events(side_log_id(STARTED))
+
+
+def test_a_private_chat_on_its_own_model_starts_with_the_usual_one_down(
+    bench: ChatBench,
+) -> None:
+    # The watch asks only the models every chat starts on.
+    bench.service.local_model_up = False
+    assert shown(start(bench, "local", private=True)) == "local"
