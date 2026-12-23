@@ -57,6 +57,7 @@ from lamplighter.ports.owner_records import (
     ModelChooseParams,
     ModelDeleteFileParams,
     ModelDownloadParams,
+    ModelRenameParams,
     PresenceProof,
     PrivacySetKeepHereParams,
     RulePutParams,
@@ -101,6 +102,7 @@ PARAMS: dict[str, Any] = {
     "model.download": ModelDownloadParams,
     "model.cancel_download": ModelCancelDownloadParams,
     "model.delete_file": ModelDeleteFileParams,
+    "model.rename": ModelRenameParams,
     "usage.set_caps": UsageSetCapsParams,
     "privacy.set_keep_here": PrivacySetKeepHereParams,
 }

@@ -899,6 +899,11 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
         )
         for entry in config.models
     )
+    renamed = tuple(
+        dataclasses.replace(entry, shown_as="Mine") for entry in config.models
+    )
+    named = dataclasses.replace(config, models=renamed)
+    assert run_spec(named, tooling, REVISION, private=False).config_id == spec.config_id
     assert spec.config_id == config_id(
         as_run_uses,
         config.routes,

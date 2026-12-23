@@ -72,6 +72,12 @@ public enum SetModelsWords {
     public static let addModel: AppWords = "Add a model"
     /// Stops a download.
     public static let cancel: AppWords = "Cancel"
+    /// Opens a model's menu.
+    public static let more: AppWords = "More about this model"
+    /// Gives a model another name.
+    public static let rename: AppWords = "Rename"
+    /// What VoiceOver calls the field it is renamed in.
+    public static let modelName: AppWords = "Model name"
     /// Deletes a downloaded model.
     public static let delete: AppWords = "Delete"
     /// Starts a failed download again.

@@ -203,12 +203,13 @@ private func sources(_ steps: [StepItem]) -> ChatSources? {
     return ChatSources(first: first, more: found.count - first.count)
 }
 
-/// The models by the names the settings show. One that is no longer in the
-/// settings keeps the name the run saved, and is not said to be on this Mac.
+/// The models by their own names, not one the owner gave: these say what
+/// answered. One that is no longer in the settings keeps the name the run
+/// saved, and is not said to be on this Mac.
 private func usedModels(_ used: [String], listed: [Model]) -> [RunModel] {
     used.map { name in
         let model = listed.first { $0.name == name }
         return RunModel(
-            name: RecordText(model?.label ?? name), onThisMac: model?.onThisMac ?? false)
+            name: RecordText(model?.ownName ?? name), onThisMac: model?.onThisMac ?? false)
     }
 }

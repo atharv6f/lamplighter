@@ -16,7 +16,8 @@ Expected failures, and what each becomes:
   `no_local_model`;
 - a choice that needs the paid model when the settings name none, or the
   service holds no key for any, or for the one set: `no_key`;
-- a model that cannot have the use it was set for: `bad_request`.
+- a model that cannot have the use it was set for, and a new name for a
+  paid model or one that cannot be shown: `bad_request`.
 Any other failure of a store is a fault.
 """
 
@@ -39,14 +40,19 @@ from lamplighter.app.chosen_routes import (
 )
 from lamplighter.app.config_record import Draft, why_refused
 from lamplighter.app.draft_in_use import VersionNow, VersionStores, version_now
-from lamplighter.app.link.act_runner import ActRow, Plan, Unchanged
-from lamplighter.app.link.configs import version_stores
+from lamplighter.app.link.act_runner import ActRow, Plan, Unchanged, Written
+from lamplighter.app.link.configs import VERSION_COLLECTIONS, version_stores
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.draft_act import DraftChange, draft_plan
+from lamplighter.app.link.model_entry import shown_as_edit
 from lamplighter.app.link.recent_sessions import sessions_since
 from lamplighter.app.link.settings_edit import Edit, settings_edit
 from lamplighter.app.link.wire_models import ModelsParts
-from lamplighter.app.model_settings import ModelEntry, read_model_behaviour
+from lamplighter.app.model_settings import (
+    ModelEntry,
+    may_be_shown,
+    read_model_behaviour,
+)
 from lamplighter.core import ask_health
 from lamplighter.core.link import marked
 from lamplighter.core.link.moved_up import runs_moved_up
@@ -71,6 +77,8 @@ from lamplighter.ports.owner_records import (
     ModelChooseReturns,
     ModelListParams,
     ModelListReturns,
+    ModelRenameParams,
+    ModelRenameReturns,
     ModelUse,
     RouteChoice,
 )
@@ -108,10 +116,9 @@ async def model_list(
     watched = [entry.name for entry in entries if entry.name in health]
     answers = await ask_health(health, watched)
     down = {name: utc_text(at) for name, at in parts.down().items()}
-    labels = labels_now(now)
     absent = parts.not_fetched()
     models = tuple(
-        _live(_model(entry, _key_set(entry, parts), labels), answers, down, absent)
+        _live(_model(entry, _key_set(entry, parts), now), answers, down, absent)
         for entry in entries
     )
     return ModelListReturns(
@@ -162,9 +169,44 @@ async def model_assign(
         return now
     if isinstance(now.draft, str):
         return changed(f"Your draft does not load, so nothing changed: {now.draft}")
-    line = use_line(params.use, params.model, now.draft.labels)
+    line = use_line(params.use, params.model, _shown_names(now.draft))
     asked = Asked(params.rev, line, ModelAssignReturns(at_pos=0))
     return named_plan(context, now, now.draft, params.use, params.model, asked)
+
+
+async def model_rename(
+    context: LinkContext, params: ModelRenameParams, client: str
+) -> Plan | Refusal | Failure:
+    """Plan writing the name the app shows for a model into the settings.
+
+    No run reads it, so nothing is put in use.
+    """
+    del client
+    stores = version_stores(context)
+    now = await version_now(stores)
+    if isinstance(now, Failure):
+        return now
+    if isinstance(now.draft, str):
+        return changed(f"Your draft does not load, so nothing changed: {now.draft}")
+    record = now.draft.record
+    entry = next((e for e in entries_of(record) if e.name == params.model), None)
+    if entry is None:
+        return changed("Your settings no longer name that model.")
+    if not on_this_mac(entry):
+        return refusal("bad_request", "Only a model on this Mac can be renamed.")
+    if params.shown_as is not None and not may_be_shown(params.shown_as):
+        return refusal("bad_request", "A model's name has 1 to 60 characters.")
+    edit = shown_as_edit(params.model, params.shown_as)
+    write_file = settings_edit(stores.settings, ROUTES, routes_of(record), edit)
+
+    async def write() -> ModelRenameReturns | Refusal | Failure:
+        stopped = await write_file()
+        if stopped is not None:
+            return stopped
+        context.signals.collections_changed(VERSION_COLLECTIONS)
+        return ModelRenameReturns(at_pos=0)
+
+    return Plan(Written(write), state=params.model)
 
 
 @dataclass(frozen=True, slots=True)
@@ -289,19 +331,27 @@ def models_mark(models: Sequence[Model], routes: Sequence[JsonObject]) -> str:
 
 
 def _mark(now: VersionNow) -> str:
-    labels = labels_now(now)
     return models_mark(
-        [_model(entry, None, labels) for entry in entries_of(now.active)],
+        [_model(entry, None, now) for entry in entries_of(now.active)],
         routes_of(now.active),
     )
 
 
 def labels_now(now: VersionNow) -> Mapping[str, str]:
-    """Give the name each model is shown by, by its name in the settings."""
+    """Give each model's own name in plain words, by its name in the settings."""
     # The names to show come from your settings file, since a stored config
     # leaves them out. A draft that does not load gives none, and the app
     # shows each model by its name in the settings.
     return {} if isinstance(now.draft, str) else now.draft.labels
+
+
+def _shown_names(draft: Draft) -> Mapping[str, str]:
+    return {**draft.labels, **draft.shown_as}
+
+
+def names_given(now: VersionNow) -> Mapping[str, str]:
+    """Give the name you gave each model you renamed, by its name in the settings."""
+    return {} if isinstance(now.draft, str) else now.draft.shown_as
 
 
 def _key_set(entry: ModelEntry, parts: ModelsParts) -> bool | None:
@@ -310,12 +360,13 @@ def _key_set(entry: ModelEntry, parts: ModelsParts) -> bool | None:
     return None if on_this_mac(entry) else parts.has_key(entry.profile.adapter)
 
 
-def _model(entry: ModelEntry, key_set: bool | None, labels: Mapping[str, str]) -> Model:
+def _model(entry: ModelEntry, key_set: bool | None, now: VersionNow) -> Model:
     # The model as the settings hold it, before its live reading.
     local = entry.local
     return Model(
         name=entry.name,
-        label=labels.get(entry.name),
+        label=labels_now(now).get(entry.name),
+        shown_as=names_given(now).get(entry.name),
         on_this_mac=on_this_mac(entry),
         priced=entry.prices is not None,
         weights_hash=None if local is None else local.weights_sha256,
@@ -337,6 +388,7 @@ def _live(
     return Model(
         name=model.name,
         label=model.label,
+        shown_as=model.shown_as,
         on_this_mac=model.on_this_mac,
         priced=model.priced,
         here=model.name not in absent if model.on_this_mac else None,
@@ -489,6 +541,7 @@ READS: Mapping[str, ReadHandler] = {"model.list": model_list}
 ACTS: Mapping[str, ActRow] = {
     "model.choose": ActRow(handler=model_choose),
     "model.assign": ActRow(handler=model_assign),
+    "model.rename": ActRow(handler=model_rename),
 }
 
 MARKS: Mapping[CollectionName, MarkOf] = {"models": models_rev}

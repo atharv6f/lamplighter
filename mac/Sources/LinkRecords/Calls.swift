@@ -1526,6 +1526,19 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
+    /// Give a model on this Mac the name the app shows for it. Its own name stays where it tells
+    /// which model answered: in a run's details, in the traces, and in what the model is told of
+    /// itself. A paid model is refused with `bad_request`.
+    public static let modelRename =
+        Call<ModelRenameParams, ModelRenameReturns>(
+        row: CallRow(
+            name: "model.rename",
+            kind: CallKind.act,
+            capability: "models",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
+
     /// Compare another model on this Mac with the one in use. It takes a long while and uses the
     /// Mac's memory.
     public static let modelCompare =
@@ -2057,6 +2070,7 @@ public enum Calls {
         modelDownload.row,
         modelCancelDownload.row,
         modelDeleteFile.row,
+        modelRename.row,
         modelCompare.row,
         modelCompared.row,
         usageGet.row,
