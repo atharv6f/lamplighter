@@ -7,8 +7,9 @@ What a client then sees of the session is read back through the fold.
 import asyncio
 import dataclasses
 import os
+import shutil
 import sqlite3
-from collections.abc import Coroutine
+from collections.abc import Coroutine, Set
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -27,13 +28,16 @@ from lamplighter.adapters.sqlite import (
     SqliteOutbox,
     export_folder_name,
 )
+from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.link import ACTS, ActRunner, LinkContext, RunnerParts, SignalHub
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.manage_sessions import Exported, ManageSessionsParts
 from lamplighter.app.link.own_parts import OwnParts, WireSources
+from lamplighter.app.link.quiet_lanes import QuietLanes
 from lamplighter.app.link.session_now import session_now
 from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
-from lamplighter.core import JobSessions, ReplyPlaces
+from lamplighter.app.worker_lanes import WorkerLanes
+from lamplighter.core import JobSessions, ReplyPlaces, Worker
 from lamplighter.core.deleted_session import deleted_notice
 from lamplighter.core.event_types import (
     READ_VERSION,
@@ -53,6 +57,7 @@ from lamplighter.ports import (
     Sender,
     service_session_id,
     side_log_id,
+    to_plain,
     utc_text,
 )
 from lamplighter.ports import owner_records as records
@@ -70,6 +75,7 @@ from tests.fake_clock import FakeClock
 from tests.link.feeds import quiet_feed
 from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
+from tests.link.test_quiet_lanes import Lane
 from tests.sqlite.helpers import opened
 
 LIMIT = 200_000
@@ -95,14 +101,24 @@ class Bench:
     runner: ActRunner
     context: LinkContext
     blobs: FileBlobStore
+    sweeping: FileSweep
+    swept: list[Set[str]]
     asked: list[int]
     connection: sqlite3.Connection
     runner_parts: RunnerParts
 
     def with_parts(self, parts: ManageSessionsParts) -> None:
         """Run the acts from now on with these parts for whole sessions."""
+        self._with_own(parts, self.context.own.get(QuietLanes))
+
+    def with_lanes(self, lanes: QuietLanes) -> None:
+        """Run the acts from now on beside these lanes."""
+        self._with_own(self.context.own.get(ManageSessionsParts), lanes)
+
+    def _with_own(self, parts: ManageSessionsParts, lanes: QuietLanes) -> None:
         folders = self.context.own.get(FolderParts)
-        self.context = dataclasses.replace(self.context, own=OwnParts([folders, parts]))
+        own = OwnParts([folders, parts, lanes])
+        self.context = dataclasses.replace(self.context, own=own)
         self.runner = ActRunner(self.context, self.runner_parts, ACTS, LEVELS)
 
     def started(self, session_id: str) -> None:
@@ -236,8 +252,19 @@ def bench(tmp_path: Path) -> Bench:
         opened=SimpleNamespace(stores=SimpleNamespace(blobs=blobs))
     )
     stores = SimpleNamespace(connection=connection)
+    swept: list[Set[str]] = []
+
+    async def sweep(deleted: Set[str]) -> bool | Failure:
+        swept.append(deleted)
+        return True
+
+    sweeping = FileSweep(sweep, clock)
     sources = SimpleNamespace(
-        clock=clock, stores=stores, service=running, folder=tmp_path
+        clock=clock,
+        stores=stores,
+        service=running,
+        folder=tmp_path,
+        built=OwnParts([sweeping]),
     )
     exports = wire_manage_sessions(cast(WireSources, sources))
     context = LinkContext(
@@ -252,7 +279,8 @@ def bench(tmp_path: Path) -> Bench:
         clock=clock,
         settings=settings_parts(),
         operations=no_long_work(hub),
-        own=OwnParts([folders, exports]),
+        # With no lanes, as in a test with no worker, a delete runs at once.
+        own=OwnParts([folders, exports, QuietLanes(lambda: None, tuple, clock)]),
     )
     parts = RunnerParts(
         acts=SqliteActStore(connection, clock, LIMIT),
@@ -265,7 +293,19 @@ def bench(tmp_path: Path) -> Bench:
         ids=CountingIds("op"),
     )
     runner = ActRunner(context, parts, ACTS, LEVELS)
-    return Bench(clock, log, inbox, runner, context, blobs, [0], connection, parts)
+    return Bench(
+        clock,
+        log,
+        inbox,
+        runner,
+        context,
+        blobs,
+        sweeping,
+        swept,
+        [0],
+        connection,
+        parts,
+    )
 
 
 def _at_pos(found: object, bench: Bench) -> None:
@@ -615,6 +655,26 @@ def test_a_repeat_clears_what_a_kill_after_the_save_left(
     assert not packets.exists()
 
 
+def test_a_delete_has_its_files_swept_and_a_repeat_does_again(
+    bench: Bench, tmp_path: Path
+) -> None:
+    put = run(bench.blobs.put(b"a made-up image", "image/png"))
+    assert not isinstance(put, Failure), put
+    bench.started(CHAT)
+    bench.save(CHAT, "note", {"file": to_plain(put)})
+    _exported(bench.delete(CHAT, tmp_path, request_id="req-files"))
+    run(bench.sweeping(0.0))
+    # A kill before the sweep loses what it was told, so the repeat tells it.
+    _exported(bench.delete(CHAT, tmp_path, expect=1, request_id="req-files"))
+    run(bench.sweeping(0.0))
+    assert bench.swept == [{put.sha256}, {put.sha256}]
+    # A repeat after you moved the export has nothing to tell.
+    shutil.rmtree(tmp_path / export_folder_name(CHAT, "req-files"))
+    _exported(bench.delete(CHAT, tmp_path, expect=1, request_id="req-files"))
+    run(bench.sweeping(0.0))
+    assert len(bench.swept) == 2
+
+
 def test_a_session_that_moved_on_since_you_saw_it_is_not_deleted(
     bench: Bench, tmp_path: Path
 ) -> None:
@@ -650,6 +710,28 @@ def test_a_session_with_a_run_going_on_is_not_deleted(
     _run_started(bench, CHAT)
     _refused(bench.delete(CHAT, tmp_path), "run_open")
     assert list(tmp_path.glob("sess-cha-*")) == []
+
+
+def test_a_turn_going_on_too_long_deletes_nothing(bench: Bench, tmp_path: Path) -> None:
+    bench.started(CHAT)
+    chat, code = Lane(), Lane()
+    lanes = WorkerLanes(chat=cast(Worker, chat), code=cast(Worker, code))
+    bench.with_lanes(QuietLanes(lambda: lanes, lambda: (), bench.clock))
+    seen = bench.shown(CHAT).newest_pos or 0
+    params = SessionDeleteParams(
+        session=CHAT, export_to=str(tmp_path), expect=seen, request_id="del-1"
+    )
+
+    async def scene() -> object:
+        async with chat.turn:
+            return await bench.runner.run("session.delete", params, CLIENT)
+
+    _refused(asyncio.run(scene()), "work_going_on")
+    assert list(tmp_path.glob("sess-cha-*")) == []
+    assert bench.rows_of(CHAT)["events"] > 0
+    # With the lanes quiet, the same request deletes the session.
+    _exported(bench.act("session.delete", params))
+    assert bench.rows_of(CHAT) == {}
 
 
 def test_a_session_whose_message_still_waits_is_not_deleted(
