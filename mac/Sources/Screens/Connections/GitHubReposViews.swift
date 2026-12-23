@@ -44,7 +44,7 @@ struct NoGitHubRepos: View {
             }
         case .notConnected:
             HStack(spacing: Space.inCard) {
-                AccountTile(.code)
+                AccountTile(.github)
                 Phrase(GitHubReposWords.gitHub, .itemTitle)
                 Spacer(minLength: 0)
                 if let connect = questionsOpener(.connector(server: gitHubServer), context: context)
