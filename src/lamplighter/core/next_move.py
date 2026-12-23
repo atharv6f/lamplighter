@@ -39,6 +39,7 @@ from lamplighter.core.harness_texts import (
 )
 from lamplighter.core.ladder_share import share_used
 from lamplighter.core.limits import (
+    MOST_CALLS_OF_A_REPLY,
     LimitHit,
     first_limit_reached,
     must_report,
@@ -759,6 +760,8 @@ def _for_open_call(
     if ends_the_run(view, first.index):
         notice = repeated_call_notice(first.call.name)
         return EndRun("failed", REPEATED_CALL, "notice", notice)
+    if first.place >= MOST_CALLS_OF_A_REPLY:
+        return AnswerCall(first, "over_the_most")
     if first.cut:
         return AnswerCall(first, "cut_off")
     if first.call.arguments is None:
