@@ -1,8 +1,9 @@
 """The front of a session's prompts: the run's front, with the session's memory index.
 
 Pure. The index is the one saved at the session's first run, so the front
-is the same at every step of the session, whatever is saved to memory
-during it. Turning Private on or off gives the next run the other index.
+is the same at every step of the session that one model answers, whatever
+is saved to memory during it. Turning Private on or off gives the next run
+the other index.
 """
 
 import dataclasses

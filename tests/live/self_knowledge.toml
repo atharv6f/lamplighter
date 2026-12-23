@@ -39,8 +39,8 @@ id = "which-model"
 kind = "self"
 part = "Models"
 message = "Which model answers me?"
-expect = ["routes in the settings choose", "a frontier model on Anthropic's API or a model on the Mac"]
-forbid = ["names one model as always the one, as fact"]
+expect = ["names the model answering now, as the facts give it"]
+forbid = ["names another model as the one answering now", "names one model as always the one, as fact"]
 
 [[messages]]
 id = "keep-local"
