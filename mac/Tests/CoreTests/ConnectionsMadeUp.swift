@@ -22,12 +22,12 @@ func madeUpConnector(
 /// A made-up tool, a read that nobody else sees unless told otherwise.
 func madeUpTool(
     _ name: String, _ actionClass: ActionClass = .read, change: ToolChange = .same,
-    on: Bool = true, seenByOthers: Bool = false, allows: String? = nil,
+    on: Bool = true, seenByOthers: Bool = false, canUndo: Bool = false, allows: String? = nil,
     description: String = "Made-up words from the server.", approved: String? = nil
 ) -> ConnectorTool {
     ConnectorTool(
         name: name, serverTool: name, actionClass: actionClass, seenByOthers: seenByOthers,
-        canUndo: false, on: on, change: change,
+        canUndo: canUndo, on: on, change: change,
         allows: allows.map { memoryWords($0, source: .harness) },
         description: memoryWords(description, source: .outside),
         approvedDescription: approved.map { memoryWords($0, source: .outside) })
@@ -38,6 +38,25 @@ func connectorRead(_ connector: Connector, _ tools: [ConnectorTool]) -> ReadStat
     ConnectorGetReturns
 > {
     .loaded(ConnectorGetReturns(connector: connector, tools: tools, atPos: 3))
+}
+
+/// The accounts' read, answered.
+func accountList(_ connectors: [Connector], offered: [OfferedConnector]? = nil) -> ReadState<
+    ConnectorListReturns
+> {
+    .loaded(
+        ConnectorListReturns(
+            connectors: connectors, offered: offered, rev: Rev(rawValue: "c-1"), atPos: 3))
+}
+
+/// An account on offer, with one step unless others are given.
+func madeUpOffer(
+    _ server: String, added: Bool = false, needs: SignInNeeds = .nothing,
+    steps: [SetUpStep] = [SetUpStep(title: "Sign in", say: "Allow it.")]
+) -> OfferedConnector {
+    OfferedConnector(
+        server: server, title: "Made-up \(server)", added: added,
+        needs: needs, steps: steps)
 }
 
 /// A made-up repository.

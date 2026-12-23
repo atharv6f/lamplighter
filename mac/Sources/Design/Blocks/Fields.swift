@@ -30,7 +30,7 @@ extension View {
             .padding(.horizontal, Space.inCard)
             .frame(minHeight: 40)
             .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.bg))
-            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Palette.line))
+            .overlay(fieldBorder)
             .modifier(FocusRing())
     }
 
@@ -67,12 +67,20 @@ extension View {
             .padding(.vertical, Space.blocks)
             .padding(.horizontal, Space.inCard)
             .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.bg))
-            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Palette.line))
+            .overlay(fieldBorder)
             .modifier(FocusRing())
             .onKeyPress(.tab, phases: .down) { press in
                 tabLeaves(with: press.modifiers) ? .handled : .ignored
             }
     }
+}
+
+/// The line round a field. Clicks go through it: it took one on the exact
+/// middle of a one-line field, which then did not get the keyboard.
+@MainActor private var fieldBorder: some View {
+    RoundedRectangle(cornerRadius: Radius.control)
+        .strokeBorder(Palette.line)
+        .allowsHitTesting(false)
 }
 
 extension View {
@@ -105,13 +113,18 @@ extension View {
 }
 
 /// The Mac's focus ring round a field while the keyboard is in it, just
-/// outside the field's border.
+/// outside the field's border. A click anywhere in the box puts the keyboard
+/// in the field: the Mac's own field is only as tall as its text, and takes
+/// no click outside it.
 struct FocusRing: ViewModifier {
     @FocusState private var focused: Bool
 
     func body(content: Content) -> some View {
         content
             .focused($focused)
+            .contentShape(Rectangle())
+            // Beside the field's own clicks, which place the cursor.
+            .simultaneousGesture(TapGesture().onEnded { focused = true })
             .overlay(
                 RoundedRectangle(cornerRadius: Radius.control + 2)
                     .strokeBorder(Palette.focusRing, lineWidth: 3)

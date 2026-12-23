@@ -566,6 +566,15 @@
     "down": "Its server does not answer."
    }
   },
+  "SignInNeeds": {
+   "doc": "What the owner must give Lamplighter to sign in to an account.",
+   "values": {
+    "nothing": "Nothing: the sign-in opens in the browser.",
+    "client_id": "The id of an app the owner makes at the service.",
+    "client_id_and_secret": "The id and the secret of an app the owner makes at the service.",
+    "token": "An access token, and the day it ends."
+   }
+  },
   "ToolChange": {
    "doc": "How a tool differs from the copy the owner approved.",
    "values": {
@@ -4322,6 +4331,56 @@
      "tools_hash",
      "Hash",
      "The hash of its tools as they are now. An approval passes it back."
+    ]
+   ]
+  },
+  "SetUpStep": {
+   "doc": "One step of connecting an account, done by the owner.",
+   "fields": [
+    [
+     "title",
+     "string",
+     "What the step is, in a few words."
+    ],
+    [
+     "say",
+     "string?",
+     "How it is done, in plain words. Left out when the title says it all."
+    ],
+    [
+     "page",
+     "string?",
+     "The web page to do it on, filled in where the service allows it."
+    ]
+   ]
+  },
+  "OfferedConnector": {
+   "doc": "One account Lamplighter knows how to connect to, whether or not it is connected.",
+   "fields": [
+    [
+     "server",
+     "string",
+     "The name of its connector."
+    ],
+    [
+     "title",
+     "string",
+     "What the owner calls it, such as Google Calendar."
+    ],
+    [
+     "added",
+     "bool",
+     "Whether its connector is there already."
+    ],
+    [
+     "needs",
+     "SignInNeeds",
+     "What the owner gives to sign in, as things stand now."
+    ],
+    [
+     "steps",
+     "[SetUpStep]",
+     "What the owner does, in order. The last is the sign-in. When `needs` is not `nothing`, the one before it is where the owner gives it."
     ]
    ]
   },
@@ -8908,6 +8967,11 @@
      "The connectors."
     ],
     [
+     "offered",
+     "[OfferedConnector]?",
+     "The accounts Lamplighter knows how to connect to, in the order to show them."
+    ],
+    [
      "rev",
      "Rev",
      "The mark of the `connectors` collection."
@@ -8938,6 +9002,20 @@
     ]
    ]
   },
+  "connector.add": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Add the connector of an account Lamplighter offers. It is used by no run until the owner signs in and approves its tools. One that is there already is left as it is.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which, from `connector.list`'s `offered`."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
   "connector.approve": {
    "kind": "act",
    "needs": "connectors",
@@ -8952,11 +9030,16 @@
      "tools_hash",
      "Hash",
      "The tools as the owner saw them."
+    ],
+    [
+     "off",
+     "[string]?",
+     "The tools the owner leaves off, and every other is on. When it is left out, each tool stays as it is, and one that is new since an earlier approval is off."
     ]
    ],
    "confirm": "strong",
    "safe_mode": "works",
-   "why": "Approving a connector's tools lets every later run use them, also a job's run with nobody watching, and what is approved is text the server wrote. That is adding standing power on outside text. The challenge names each tool that is new or changed and what it newly allows; a new tool stays off until the owner switches it on. Today's command takes a typed yes after showing the same. The owner agreed on 10 Dec 2026.",
+   "why": "Approving a connector's tools lets every later run use them, also a job's run with nobody watching, and what is approved is text the server wrote. That is adding standing power on outside text. The challenge names each tool that is new or changed and what it newly allows, and each tool this switches on; a new tool stays off until the owner switches it on. Today's command takes a typed yes after showing the same. The owner agreed on 10 Dec 2026.",
    "reasons": [
     "confirmation_needed",
     "changed_since_shown"
@@ -9020,6 +9103,20 @@
    "kind": "act",
    "needs": "connectors",
    "doc": "Sign a connector out. Its sign-in is removed from the Keychain.",
+   "params": [
+    [
+     "server",
+     "string",
+     "Which."
+    ]
+   ],
+   "confirm": "press",
+   "safe_mode": "works"
+  },
+  "connector.remove": {
+   "kind": "act",
+   "needs": "connectors",
+   "doc": "Disconnect a connector: it is signed out, its approval is dropped, and it leaves the list. Its file is set aside, not deleted.",
    "params": [
     [
      "server",

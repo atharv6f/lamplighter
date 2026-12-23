@@ -18,7 +18,9 @@ def test_each_broker_knows_the_folder_as_it_is_then(tmp_path: Path) -> None:
 
     async def ends() -> tuple[object, object]:
         async with sources.brokers() as broker:
-            return await broker.saved_end("notes"), await broker.saved_end("mail")
+            return await broker.saved_sign_in("notes"), await broker.saved_sign_in(
+                "mail"
+            )
 
     notes, mail = asyncio.run(ends())
     # A server of the folder with no sign-in saved needs you; one with no

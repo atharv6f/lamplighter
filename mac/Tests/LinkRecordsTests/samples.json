@@ -1479,7 +1479,16 @@
   "tools": 7,
   "tools_hash": "made-up Hash"
  },
+ "ConnectorAddParams": {
+  "server": "made-up text"
+ },
+ "ConnectorAddReturns": {
+  "at_pos": 7
+ },
  "ConnectorApproveParams": {
+  "off": [
+   "made-up text"
+  ],
   "server": "made-up text",
   "tools_hash": "made-up Hash"
  },
@@ -1587,7 +1596,26 @@
     "tools_hash": "made-up Hash"
    }
   ],
+  "offered": [
+   {
+    "added": true,
+    "needs": "token",
+    "server": "made-up text",
+    "steps": [
+     {
+      "title": "made-up text"
+     }
+    ],
+    "title": "made-up text"
+   }
+  ],
   "rev": "made-up Rev"
+ },
+ "ConnectorRemoveParams": {
+  "server": "made-up text"
+ },
+ "ConnectorRemoveReturns": {
+  "at_pos": 7
  },
  "ConnectorSetToolParams": {
   "on": true,
@@ -4566,6 +4594,19 @@
   "session": "made-up SessionId",
   "state": "expired",
   "tries": 7
+ },
+ "OfferedConnector": {
+  "added": true,
+  "needs": "token",
+  "server": "made-up text",
+  "steps": [
+   {
+    "page": "made-up text",
+    "say": "made-up text",
+    "title": "made-up text"
+   }
+  ],
+  "title": "made-up text"
  },
  "OperationCancelParams": {
   "operation": "made-up OperationId"
@@ -8628,6 +8669,11 @@
     }
    }
   ]
+ },
+ "SetUpStep": {
+  "page": "made-up text",
+  "say": "made-up text",
+  "title": "made-up text"
  },
  "SettingsGetParams": {},
  "SettingsGetReturns": {

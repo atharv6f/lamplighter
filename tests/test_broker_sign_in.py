@@ -16,7 +16,7 @@ import httpx
 import pytest
 
 from lamplighter.adapters.broker import sign_in as sign_in_module
-from lamplighter.adapters.broker.item import OAuthItem
+from lamplighter.adapters.broker.item import KnownClient, OAuthItem
 from lamplighter.adapters.broker.sign_in import SignInParts, oauth_sign_in
 from lamplighter.ports import Failure, HttpServer, OAuthSignIn, Secret, utc_text
 from tests.broker_world import CLIENT_SECRET, SIGN_IN, URL, oauth_item
@@ -25,6 +25,7 @@ from tests.fake_clock import START, FakeClock
 HTTP = HttpServer("http", URL)
 ISSUER = SIGN_IN.issuer
 CODE = "made-up-code"
+OLD = KnownClient("made-up-client-old", None)
 DYNAMIC = replace(
     SIGN_IN,
     client="dynamic",
@@ -139,6 +140,7 @@ class Run:
         self.browser = Browser()
         self.said: list[str] = []
         self.typed: list[bool] = []
+        self.client: tuple[str, Secret | None] | None = None
         self.draws = 0
 
     def entropy(self, size: int) -> bytes:
@@ -148,11 +150,13 @@ class Run:
 
     def typed_client(self, with_secret: bool) -> tuple[str, Secret | None]:
         self.typed.append(with_secret)
+        if self.client is not None:
+            return self.client
         secret = Secret("connector_notes_client_secret", CLIENT_SECRET)
         return "made-up-client", secret if with_secret else None
 
     def run(
-        self, old: OAuthItem | None = None, register_anew: bool = False
+        self, known: KnownClient | None = None, ask_anew: bool = False
     ) -> OAuthItem | Failure:
         async def scenario() -> OAuthItem | Failure:
             async with httpx.AsyncClient(
@@ -167,7 +171,7 @@ class Run:
                     typed_client=self.typed_client,
                 )
                 return await oauth_sign_in(
-                    "notes", HTTP, self.sign_in, old, register_anew, parts
+                    "notes", HTTP, self.sign_in, known, ask_anew, parts
                 )
 
         return asyncio.run(scenario())
@@ -391,17 +395,17 @@ def test_no_answer_in_time_says_so_and_closes_the_listener(
     assert port_is_free(port)
 
 
-def test_no_answer_for_a_reused_client_names_a_new_registration(
+def test_no_answer_for_a_reused_client_says_how_to_get_a_new_one(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(sign_in_module, "_WAIT_SECONDS", 0.05)
     run = Run(replace(DYNAMIC, redirect_port=fixed_port()))
     run.browser.answer = None
-    got = run.run(oauth_item(client_id="made-up-client-old", client_secret=None))
+    got = run.run(OLD)
     assert isinstance(got, Failure)
     assert got.message.endswith(
-        "run lamplighter connectors sign-in notes --register, which registers a"
-        " new client."
+        "If the page showed an error about the app, sign out of notes and sign in"
+        " again."
     )
 
 
@@ -441,35 +445,28 @@ def fixed_port() -> int:
 
 def test_a_dynamic_client_on_a_fixed_port_is_used_again() -> None:
     run = Run(replace(DYNAMIC, redirect_port=fixed_port()))
-    old = oauth_item(client_id="made-up-client-old", client_secret=None)
-    item = run.run(old)
+    item = run.run(OLD)
     assert isinstance(item, OAuthItem) and item.client_id == "made-up-client-old"
     assert run.service.registered == []
 
 
 @pytest.mark.parametrize(
-    ("port", "register_anew", "old_issuer"),
-    [(0, False, ISSUER), (None, True, ISSUER), (None, False, "https://x.invalid")],
-    ids=["a free port", "asked to register", "another issuer"],
+    ("port", "ask_anew"),
+    [(0, False), (None, True)],
+    ids=["a free port", "asked for a new one"],
 )
 def test_otherwise_a_dynamic_client_is_registered_anew(
-    port: int | None, register_anew: bool, old_issuer: str
+    port: int | None, ask_anew: bool
 ) -> None:
     run = Run(replace(DYNAMIC, redirect_port=fixed_port() if port is None else port))
-    old = oauth_item(
-        client_id="made-up-client-old",
-        client_secret=None,
-        bound={**oauth_item().bound, "issuer": old_issuer},
-    )
-    item = run.run(old, register_anew)
+    item = run.run(OLD, ask_anew)
     assert isinstance(item, OAuthItem) and item.client_id == "made-up-client-1"
 
 
 def test_a_reused_client_the_service_refuses_is_registered_anew_once() -> None:
     run = Run(replace(DYNAMIC, redirect_port=fixed_port()))
     run.service.refused_clients = {"made-up-client-old"}
-    old = oauth_item(client_id="made-up-client-old", client_secret=None)
-    item = run.run(old)
+    item = run.run(OLD)
     assert isinstance(item, OAuthItem) and item.client_id == "made-up-client-1"
     assert len(run.browser.opened) == 2
     assert run.asked(1)["redirect_uri"] == run.asked(0)["redirect_uri"]
@@ -542,6 +539,58 @@ def test_a_registration_that_gives_no_client_stops_before_the_browser(
     assert got.message.startswith("notes's registration did not give a client (")
     assert run.browser.opened == []
     assert port_is_free(port)
+
+
+def test_a_typed_client_known_already_is_not_asked_for() -> None:
+    run = Run()
+    known = KnownClient("made-up-client-old", Secret("s", "made-up-old-secret"))
+    item = run.run(known)
+    assert isinstance(item, OAuthItem) and item.client_id == "made-up-client-old"
+    assert run.typed == []
+    assert run.service.forms[0]["client_secret"] == "made-up-old-secret"
+    # Asked anew, you type another.
+    item = run.run(known, True)
+    assert isinstance(item, OAuthItem) and item.client_id == "made-up-client"
+
+
+@pytest.mark.parametrize(
+    ("client", "asked"),
+    [
+        (("", Secret("s", "made-up")), "a client's id and its secret"),
+        (("made-up-client", Secret("s", "")), "a client's id and its secret"),
+        (("", None), "a client's id"),
+    ],
+)
+def test_a_typed_client_left_blank_opens_no_browser(
+    client: tuple[str, Secret | None], asked: str
+) -> None:
+    run = Run(replace(SIGN_IN, client_secret=client[1] is not None))
+    run.client = client
+    got = run.run()
+    assert isinstance(got, Failure) and got.kind == "needs_user"
+    assert got.message == f"notes needs {asked} to sign in."
+    assert run.browser.opened == []
+
+
+@pytest.mark.parametrize("between", [" ", ","])
+def test_a_sign_in_with_a_box_left_unticked_is_refused(between: str) -> None:
+    run = Run(replace(SIGN_IN, scopes=("notes.read", "notes.write", "notes.star")))
+    run.service.exchange["scope"] = between.join(("notes.read", "notes.star", "openid"))
+    got = run.run()
+    assert isinstance(got, Failure) and got.kind == "needs_user"
+    assert got.message == (
+        "Some of the boxes weren't ticked, and all of them are needed. Sign in"
+        " again and tick every box."
+    )
+
+
+@pytest.mark.parametrize(
+    "scope", ["notes.write notes.read", "everything", "", None], ids=str
+)
+def test_a_grant_of_all_or_in_other_words_is_taken(scope: str | None) -> None:
+    run = Run()
+    run.service.exchange["scope"] = scope
+    assert isinstance(run.run(), OAuthItem)
 
 
 def test_a_typed_client_with_no_secret_sends_none() -> None:

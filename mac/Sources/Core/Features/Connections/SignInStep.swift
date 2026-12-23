@@ -31,6 +31,9 @@ public final class SignInStep<
     @ObservationIgnored private let steps: StepRunner?
     @ObservationIgnored private let source: StepSource
     @ObservationIgnored private var running: LongStep?
+    /// A press is being started: the stage says so only once it runs, when
+    /// there is something for "Stop waiting" to stop.
+    @ObservationIgnored private var starting = false
 
     /// The sign-in of a page drawn from this source, whose steps act on
     /// that source's install. With no step runner nothing runs.
@@ -45,9 +48,19 @@ public final class SignInStep<
     /// The owner pressed the sign-in's control. The step runs until it
     /// ends, then the service is told when it ended well. A second press
     /// while the window is open starts nothing.
-    public func signIn(_ step: Step, _ argument: StepArgument, tell params: Params) async {
-        guard stage != .waiting, let steps else { return }
-        switch await steps.start(step, [argument], from: source) {
+    ///
+    /// `typed` holds what the owner typed for the sign-in, such as a key made
+    /// at the service, and is cleared whether the step ran or not.
+    public func signIn(
+        _ step: Step, _ argument: StepArgument, typed: SecretHolder? = nil,
+        tell params: Params
+    ) async {
+        defer { typed?.clear() }
+        guard stage != .waiting, !starting, let steps else { return }
+        starting = true
+        let start = await steps.start(step, [argument], secret: typed, from: source)
+        starting = false
+        switch start {
         case .notRun(let refusal):
             stage = .ended(.notRun(refusal))
         case .running(let started):

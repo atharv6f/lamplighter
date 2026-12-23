@@ -33,6 +33,11 @@ public final class SecretBox {
         return taken
     }
 
+    /// Gives the secret to a step that may fail, and keeps it in the box, so
+    /// the owner can press again without typing it again. For a secret its
+    /// maker shows only once.
+    public func lend() -> [UInt8] { bytes }
+
     /// Empties the box. The bytes are written over before they are let go,
     /// so the box's own memory does not keep the secret. Swift cannot reach
     /// the copies the text field made while the owner typed.
@@ -58,7 +63,8 @@ public struct SecretField: View {
     let name: AppWords
     @Bindable var box: SecretBox
 
-    /// The field, which says `name` while it is empty and to VoiceOver, holding what is typed in `box`.
+    /// The field, called `name` by VoiceOver, holding what is typed in `box`.
+    /// A page with no words beside the field puts `emptyWords` on it.
     public init(_ name: AppWords, box: SecretBox) {
         self.name = name
         self.box = box
@@ -66,10 +72,11 @@ public struct SecretField: View {
 
     /// The Mac's own secure field, in the canvas's look.
     public var body: some View {
+        // With no prompt of its own the field would show its name in the ink
+        // of typed text, as if a secret were in it.
         SecureField(text: $box.text, prompt: Text(verbatim: "")) { Text(verbatim: name.text) }
             .accessibilityLabel(Text(verbatim: name.text))
             .fieldLook()
-            .emptyWords(name, isEmpty: box.isEmpty)
             .onDisappear { box.clear() }
     }
 }

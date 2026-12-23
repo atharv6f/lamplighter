@@ -1318,6 +1318,32 @@ public struct ConnectorState: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [ConnectorState] = [ConnectorState.ready, ConnectorState.heldBack, ConnectorState.notApproved, ConnectorState.signInNeeded, ConnectorState.down]
 }
 
+/// What the owner must give Lamplighter to sign in to an account.
+public struct SignInNeeds: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Nothing: the sign-in opens in the browser.
+    public static let nothing = SignInNeeds(rawValue: "nothing")
+
+    /// The id of an app the owner makes at the service.
+    public static let clientId = SignInNeeds(rawValue: "client_id")
+
+    /// The id and the secret of an app the owner makes at the service.
+    public static let clientIdAndSecret = SignInNeeds(rawValue: "client_id_and_secret")
+
+    /// An access token, and the day it ends.
+    public static let token = SignInNeeds(rawValue: "token")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [SignInNeeds] = [SignInNeeds.nothing, SignInNeeds.clientId, SignInNeeds.clientIdAndSecret, SignInNeeds.token]
+}
+
 /// How a tool differs from the copy the owner approved.
 public struct ToolChange: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.

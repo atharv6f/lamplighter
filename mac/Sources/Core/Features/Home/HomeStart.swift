@@ -42,13 +42,14 @@ import Words
     /// before the chat opens. Done once.
     @ObservationIgnored private var afterStart: (@MainActor (SessionId) async -> Void)?
 
-    /// The composer of the source whose act runner this is, with the start
-    /// of another kind the home page was opened with chosen.
+    /// The composer of the source whose act runner this is, with the words
+    /// and the start of another kind the home page was opened with.
     public init(acts: ActRunner?, navigation: Navigation) {
         control = acts?.control(for: Calls.sessionStart)
         images = acts?.addedImages()
         self.navigation = navigation
         chosen = navigation.takeHomeStart()
+        draft = navigation.takeHomeDraft()
     }
 
     /// Whether there is a message to send: a draft with more than spaces, or

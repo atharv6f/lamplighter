@@ -197,6 +197,7 @@ private struct AccountKey: View {
         VStack(alignment: .leading, spacing: Space.inCard) {
             HStack(spacing: Space.related) {
                 SecretField(name, box: box)
+                    .emptyWords(name, isEmpty: box.isEmpty)
                     .onSubmit { connect() }
                 Button(isChecking ? checking : AccountAddWords.connect.text) { connect() }
                     .buttonStyle(.canvas(.ink))

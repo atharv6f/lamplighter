@@ -9,60 +9,29 @@ public enum ConnectionsWords {
     // The connections page.
     /// The page's title.
     public static let title: AppWords = "Connections"
-    /// The line under the title.
-    public static let lead: AppWords =
-        "The accounts Lamplighter can reach, and what it may do in each."
-    /// An empty list.
-    public static let noConnectors: AppWords = "Lamplighter has no connector yet."
-    /// Under an empty list: how a connector is added, in the folder the
-    /// drawn service reads. The app cannot add one, since a connector is a
-    /// file in the owner's own folder, which only the owner changes.
-    public static func addingAConnector(_ folder: AppWords) -> AppWords {
-        "A connector is a file in this Lamplighter's connectors folder, \(folder), unless own_dir in its settings names another folder. Lamplighter's code has one for each of Gmail, Calendar, Notion, Slack and GitHub in examples/connectors. Copy one there, and it shows here for you to review."
-    }
-    /// The control of a connector whose tools wait for the owner's look.
-    public static let review: AppWords = "Review"
-    /// The control of a connector that is not signed in.
-    public static let connect: AppWords = "Connect"
+    /// Over the accounts that are connected.
+    public static let yourAccounts: AppWords = "Your accounts"
+    /// A list with no account in it, and none to add.
+    public static let noAccounts: AppWords = "No accounts yet"
+    /// Over the ones that can be.
+    public static let addAccount: AppWords = "Add an account"
     /// Over the rows for web sites, repositories and working copies.
-    public static let withinReach: AppWords = "Also within reach"
-
-    // One connector's page.
-    /// A connector that offers no tool.
-    public static let noTools: AppWords = "It offers no tool."
-    /// Under the tools.
-    public static let toolsFoot: AppWords =
-        "After a change here you look the tools over once more, and only then can Lamplighter use them."
-    /// A tool the connector no longer offers.
-    public static let notOffered: AppWords = "Not offered"
-    /// Over the sign-in.
-    public static let signInLabel: AppWords = "Sign-in"
-    /// Ends a sign-in.
-    public static let signOut: AppWords = "Sign out"
-    /// Starts a sign-in.
-    public static let signIn: AppWords = "Sign in"
-    /// Asks the service whether the connector answers.
-    public static let checkIt: AppWords = "Check that it works"
-    /// Starts a new sign-in over one that is kept.
-    public static let signInAgain: AppWords = "Sign in again"
+    public static let withinReach: AppWords = "Web and code"
 
     // The review.
+    /// Why the review is there.
+    public static let reviewLead: AppWords =
+        "Its tools have changed, so it can't be used until you allow them"
     /// Over the tools that changed.
     public static let whatChanged: AppWords = "What changed"
-    /// Over a new tool's own words.
-    public static let ownWordsOfTheNewTool: AppWords = "The server's own words for the new tool"
-    /// Where a tool's words came from.
-    public static let serversDescription: AppWords = "The server's description of its tool"
     /// Over the tools that did not change.
-    public static let unchanged: AppWords = "Unchanged"
-    /// Approves the tools as the review shows them.
-    public static let approve: AppWords = "Approve these tools"
-    /// Opens the words approved before and the words now.
-    public static let readBothWordings: AppWords = "Read both wordings"
+    public static let unchanged: AppWords = "Not changed"
+    /// Where a tool's words came from.
+    public static let serversDescription: AppWords = "The server's description"
     /// The words of a tool as the owner approved them.
-    public static let approvedWording: AppWords = "The wording you approved"
+    public static let approvedWording: AppWords = "The description you allowed"
     /// The words of a tool as the server gives them now.
-    public static let wordingNow: AppWords = "The wording now"
+    public static let wordingNow: AppWords = "The description now"
 
     // A sign-in.
     /// While the sign-in's window is open.
@@ -76,6 +45,10 @@ public enum ConnectionsWords {
     public static let tellItNow: AppWords = "Tell it now"
 
     // The web sites page.
+    /// Ends a site's sign-in.
+    public static let signOut: AppWords = "Sign out"
+    /// Starts one.
+    public static let signIn: AppWords = "Sign in"
     /// The page's title.
     public static let sitesTitle: AppWords = "Web sites"
     /// The line under the title.

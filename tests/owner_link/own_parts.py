@@ -41,7 +41,7 @@ from lamplighter.app.link.wire_connectors import (
     ConnectorParts,
     ConnectorSources,
     FolderBroker,
-    SignInEnds,
+    SignInsHeld,
 )
 from lamplighter.app.link.wire_developer import DeveloperParts
 from lamplighter.app.link.wire_improvement import (
@@ -228,7 +228,7 @@ def connector_parts(loop: Loop) -> ConnectorParts:
         "/made-up/own",
         "/made-up/store",
         sources,
-        SignInEnds(_no_brokers),
+        SignInsHeld(_no_brokers),
         {},
         {},
         _nothing_built,

@@ -90,6 +90,26 @@ public enum Palette {
     /// Every second row of a table in a private chat.
     public static let nrowTint = rgb(0x221F1C)
 
+    // The grounds and the marks of the tiles accounts are drawn in, so each
+    // is told from the others at a glance.
+
+    /// A mail account's tile, and the mark on it.
+    public static let mailTile = rgb(0xFBEAE4)
+    /// The mark on that tile.
+    public static let mailMark = rgb(0xA5402A)
+    /// A calendar's tile.
+    public static let calendarTile = rgb(0xE7EEF8)
+    /// The mark on that tile.
+    public static let calendarMark = rgb(0x2B5C9E)
+    /// The tile of an account of messages.
+    public static let messagesTile = rgb(0xF2E8F1)
+    /// The mark on that tile.
+    public static let messagesMark = rgb(0x6F3169)
+    /// The tile of an account of code.
+    public static let codeTile = rgb(0xE8EAED)
+    /// The mark on that tile.
+    public static let codeMark = rgb(0x30363D)
+
     // The colours of code, by what each part is. Each reads at 4.5 to 1 or
     // more on a code block's ground: the first ones on the side's colour,
     // the night ones on night2.
