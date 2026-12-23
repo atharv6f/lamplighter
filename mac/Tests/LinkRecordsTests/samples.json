@@ -4438,7 +4438,8 @@
     "size_bytes": 7,
     "unfit": "needs_account"
    }
-  ]
+  ],
+  "why_none": "no_gguf"
  },
  "Move": {
   "approved": {
@@ -8302,6 +8303,7 @@
    "made-up text"
   ],
   "mode": "auto",
+  "model": "made-up text",
   "private": true,
   "skill": "made-up SkillName",
   "text": "made-up text"

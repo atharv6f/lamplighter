@@ -150,7 +150,8 @@ class Usage:
     first three. None means the server did not say. It never means zero.
     `cache_write_hour` is how many of the `cache_write` tokens were stored for
     an hour, which cost more. A reply saved before it was counted has 0, since
-    none was asked for then.
+    none was asked for then. `charged_micro_dollars` is what the provider says
+    it charged for the call, in millionths of a dollar.
     """
 
     input_uncached: int | None
@@ -158,6 +159,7 @@ class Usage:
     cache_write: int | None
     output: int | None
     cache_write_hour: int = 0
+    charged_micro_dollars: int | None = None
 
 
 type StopReason = Literal["end", "tool_calls", "max_output", "refused", "other"]

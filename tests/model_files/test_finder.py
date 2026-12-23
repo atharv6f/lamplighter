@@ -90,3 +90,11 @@ def test_what_is_no_chat_model_is_left_out(tmp_path: Path) -> None:
     (folder / "broken.gguf").write_bytes(b"GGUF")
     (folder / "link.gguf").symlink_to(folder / "gone.gguf")
     assert model_files(tmp_path, MODEL_FOLDERS) == ()
+
+
+def test_a_helper_beside_a_model_is_passed_over(tmp_path: Path) -> None:
+    # Its header is that of the whole model, so only its name tells.
+    folder = tmp_path / HUB / "snapshots" / "r1"
+    write(folder / "MTP" / "mtp-Made-Up-8B-Q4_0.gguf")
+    write(folder / "Made-Up-8B-MTP-Q4_K_M.gguf")
+    assert list(found(tmp_path)) == ["Made Up 8B MTP"]

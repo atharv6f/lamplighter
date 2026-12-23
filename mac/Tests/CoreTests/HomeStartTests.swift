@@ -28,9 +28,11 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     let start = HomeStart(acts: rig.runner, navigation: navigation)
     start.draft = "Plan the made-up trip"
     start.isPrivate = true
+    start.model = "local"
     async let sent: Void = start.send()
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("session.start"))
+    #expect(params(line)["model"] == .string("local"))
     #expect(params(line)["text"] == .string("Plan the made-up trip"))
     #expect(params(line)["private"] == .bool(true))
     await farEnd.write(resultLine(callNumber(line), started))
@@ -38,6 +40,15 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(navigation.current == .chat(SessionId(rawValue: "made-up-new")))
     #expect(start.draft.isEmpty)
     #expect(!start.isPrivate)
+    #expect(start.model == nil)
+}
+
+@MainActor @Test func aModelNotYetInTheSettingsHoldsTheMessage() {
+    let start = HomeStart(acts: nil, navigation: Navigation())
+    start.draft = "Plan the made-up trip"
+    #expect(start.hasMessage)
+    start.waitsForModel = true
+    #expect(!start.hasMessage)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aSkillPickedOnTheHomePageGoesWithTheFirstMessage()

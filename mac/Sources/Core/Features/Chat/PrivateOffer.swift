@@ -1,7 +1,7 @@
 // Private is a switch on one chat: while it is on, a model on this Mac
 // answers. What the switch can do is worked out here from the models: it is
-// offered only where it would change which model answers, so an owner with
-// no paid model, or with no model on this Mac, never sees it.
+// offered wherever a model on this Mac can answer, whatever the main and the
+// backup model are, so an owner finds it in the same place in every chat.
 
 import LinkRecords
 import Words
@@ -34,23 +34,28 @@ public struct PrivateOff: Sendable, Equatable {
     public let onlyAsBackup: Bool
 }
 
-/// The offer from what the service says of the models. None when Private
-/// would change nothing: no paid model answers now, or the models are not
-/// known yet.
-func privateOffer(_ sources: ModelSources) -> PrivateOffer? {
+/// The offer from what the service says of the models.
+func privateOffer(_ sources: ModelSources) -> PrivateOffer {
     let models = sources.models
-    let uses = [models.main, models.backup].compactMap { name in
-        models.models.first { $0.name == name && $0.canAnswer }
-    }
-    guard let paid = uses.first(where: { !$0.onThisMac }) else { return nil }
-    let off = PrivateOff(
-        model: modelShown(paid), account: account(of: paid.name, sources.providers),
-        onlyAsBackup: uses.first?.onThisMac == true)
+    let off = whenPrivateIsOff(sources)
     if let set = models.models.first(where: { $0.name == models.private && $0.canAnswer }) {
         return PrivateOffer(model: modelShown(set), toSet: nil, whenOff: off)
     }
     let found = modelsOnThisMac(sources).first
     return PrivateOffer(model: found?.name, toSet: found?.pick, whenOff: off)
+}
+
+/// The paid model that answers once Private is off. None when none would.
+private func whenPrivateIsOff(_ sources: ModelSources) -> PrivateOff? {
+    let models = sources.models
+    let uses = [models.main, models.backup].compactMap { name in
+        models.models.first { $0.name == name && $0.canAnswer }
+    }
+    return uses.first { !$0.onThisMac }.map { paid in
+        PrivateOff(
+            model: modelShown(paid), account: account(of: paid.name, sources.providers),
+            onlyAsBackup: uses.first?.onThisMac == true)
+    }
 }
 
 /// The account a model of the settings is in.
@@ -71,29 +76,17 @@ public struct ChatPrivateSwitch: Sendable, Equatable {
     public let isOwn: Bool
 }
 
-/// The switch of a chat. None where Private changes nothing, and in a
-/// session that is no plain chat: a job and a coding chat are private or not
-/// from their start.
+/// The switch of a chat. None where no model on this Mac can answer, and in
+/// a session that is no plain chat: a job and a coding chat are private or
+/// not from their start.
 func chatPrivateSwitch(_ session: Session, _ sources: ModelSources) -> ChatPrivateSwitch? {
     let used = sources.used(by: session)
-    guard session.sessionKind == .chat, let offer = chatPrivateOffer(session, used),
-        offer.isDrawn(isOn: session.private)
-    else { return nil }
+    let offer = privateOffer(used)
+    guard session.sessionKind == .chat, offer.isDrawn(isOn: session.private) else { return nil }
     return ChatPrivateSwitch(
         isOn: session.private, canTurn: session.state == .idle,
         using: session.private ? offer.model : nil,
         isOwn: used.models.private != nil && used.models.private == session.model)
-}
-
-/// What Private can do in one chat, from the models as that chat uses them.
-/// A chat that is private already keeps its switch where the paid models are
-/// gone, or where its own model is on this Mac: it changes nothing now, and
-/// the owner can still turn it off.
-func chatPrivateOffer(_ session: Session, _ used: ModelSources) -> PrivateOffer? {
-    if let offer = privateOffer(used) { return offer }
-    guard session.private else { return nil }
-    let name = used.models.models.first { $0.name == used.models.private && $0.canAnswer }
-    return PrivateOffer(model: name.map(modelShown), toSet: nil, whenOff: nil)
 }
 
 extension Source {
@@ -107,8 +100,7 @@ extension Source {
 
     /// What Private can do in one of its chats now.
     public func privateOffer(of session: SessionId) -> PrivateOffer? {
-        guard let chat = store.sessions[session] else { return nil }
-        return modelSources(of: session).flatMap { chatPrivateOffer(chat, $0) }
+        modelSources(of: session).map(Core.privateOffer)
     }
 }
 
@@ -126,7 +118,7 @@ extension ReadLoader {
     }
 
     /// What the Private switch can do now.
-    public var privateOffer: PrivateOffer? { modelSources.flatMap(Core.privateOffer) }
+    public var privateOffer: PrivateOffer? { modelSources.map(Core.privateOffer) }
 
     /// Whether a Private switch is drawn where a chat, a job or a fact is
     /// made.

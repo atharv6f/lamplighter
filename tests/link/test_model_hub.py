@@ -98,6 +98,13 @@ def on_apps(link: VersionLink) -> ModelOnAppsReturns:
     return found
 
 
+def test_a_link_to_a_model_nobody_made_to_run_here_says_so(tmp_path: Path) -> None:
+    hub = site(**{"a/made-up-old": Repo({"pytorch_model.bin": b"m"})})
+    found = searched(link_on(tmp_path, hub), "https://huggingface.co/a/made-up-old")
+    assert isinstance(found, ModelSearchReturns)
+    assert (found.offers, found.why_none) == ((), "no_gguf")
+
+
 def test_a_search_offers_models_with_why_one_cannot_be_used(tmp_path: Path) -> None:
     more = {
         "a/31b-big": Repo({"big.gguf": weights(601)}),

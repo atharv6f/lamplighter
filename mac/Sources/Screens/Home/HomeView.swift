@@ -92,12 +92,17 @@ struct HomeView: View {
             PartsHost(kind: .homeLocalModel, plugged: parts, context: context)
         }
         if home.composer != .leftOut {
-            HomeComposer(start: start, home: home, context: context) {
-                PartsHost(kind: .homeComposer, plugged: parts, context: context)
+            VStack(spacing: Space.blocks) {
+                HomeComposer(start: start, home: home, context: context) {
+                    PartsHost(kind: .homeComposer, plugged: parts, context: context)
+                }
+                .overlay(alignment: .topLeading) {
+                    PartsHost(kind: .homeComposerList, plugged: parts, context: context)
+                }
+                PartsHost(kind: .homeBelowComposer, plugged: parts, context: context)
             }
-            .overlay(alignment: .topLeading) {
-                PartsHost(kind: .homeComposerList, plugged: parts, context: context)
-            }
+            // A list open under the composer is over what comes next.
+            .zIndex(1)
             // The starts of a chat of another kind, side by side under
             // the composer. With none plugged in there is no row: an
             // empty one would still take the page's space between parts.
@@ -153,7 +158,7 @@ private struct HomeComposer<Plugged: View>: View {
             HomeWords.message, prompt: home.prompt, text: $start.draft, onReturn: send,
             added: { DraftImages(added: start.images, context: context) },
             note: {
-                if let note { ImagesNoteLine(note: note, changeModel: context.openModels) }
+                if let note { ImagesNoteLine(note: note, changeModel: changeModel) }
             },
             controls: {
                 AddImageButton(added: start.images)
@@ -168,8 +173,12 @@ private struct HomeComposer<Plugged: View>: View {
         .overlay { DropHere() }
     }
 
+    /// What "Change model" does. A model picked for this chat is changed in
+    /// the line under the box, and not in the settings.
+    private var changeModel: (() -> Void)? { start.model == nil ? context.openModels : nil }
+
     private var note: ImagesNote? {
-        context.imagesNote(start.images, in: nil, isPrivate: start.isPrivate)
+        context.imagesNote(start.images, model: start.model, isPrivate: start.isPrivate)
     }
 
     private func send() {
