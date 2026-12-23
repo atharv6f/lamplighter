@@ -35,8 +35,11 @@ private let typed = "sweep words"
 private let laidOut: Set<XCUIElement.ElementType> = [.staticText, .button, .link]
 
 /// Words on a control that leaves a page: one of them, or the side menu,
-/// must be on every page a press opens.
-private let waysOut: Set<String> = ["Back", "Cancel", "Close", "Done", "New chat", "Settings"]
+/// must be on every page a press opens. "Not now" leaves a set-up page,
+/// "Start a chat" its last one, and "Open" the menu bar's panel.
+private let waysOut: Set<String> = [
+    "Back", "Cancel", "Close", "Done", "New chat", "Not now", "Open", "Settings", "Start a chat",
+]
 
 final class ScreenSweepUITests: XCTestCase {
     /// How long the sweep waits for the app to draw what it waits for.
@@ -220,7 +223,12 @@ final class ScreenSweepUITests: XCTestCase {
                 return false
             }
             if !hasAWayOut(app) {
-                findings.append("\(name): pressing '\(label)' opened a page with no way out")
+                // The window in front, as a press may open a window or panel
+                // of its own over the page.
+                let front = app.windows.firstMatch
+                findings.append(
+                    "\(name): pressing '\(label)' opened a page with no way out,"
+                        + " in the window '\(front.identifier)' titled '\(front.title)'")
             }
             // Whatever the press opened, the fixture is drawn afresh.
             app.typeKey(.escape, modifierFlags: [])
