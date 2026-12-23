@@ -76,6 +76,12 @@ struct ChatRenameField: View {
                 await rename.save()
             }
             .lineLimit(nil)
+            // Most controls are off while nothing can be sent. This one stays,
+            // or the field would go while the owner types, so it says so.
+            if rename.control.state == .ended(.notSent) {
+                Phrase(ChatsInOrderWords.nameNotSaved, .note).lineLimit(nil)
+                TextLink(ActWords.offer(.pressAgain)) { Task { await rename.save() } }
+            }
         }
         .onChange(of: typing) { before, _ in
             if before { leave() }

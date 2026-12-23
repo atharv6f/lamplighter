@@ -233,6 +233,66 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
     #expect(rename.isOver)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aNewNameTakesThePlaceOfOneWithNoAnswer() async {
+    let rig = ActRig()
+    let rename = await unanswered(rig)
+    rename.typed = "Taxes 2026"
+    let farEnd = await rig.link.connect()
+    async let ended: Void = rename.save()
+    let line = await sentCall(farEnd)
+    #expect(params(line)["name"] == .string("Taxes 2026"))
+    await farEnd.write(saved(line))
+    await ended
+    #expect(rename.isOver)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func putBackAsItWasARefusedNameSendsNothing() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    // Refused, "Taxes" changed nothing, so there is nothing to put back.
+    let refusedOne = begun(shown(name: "Invoices"), rig)
+    refusedOne.typed = "Taxes"
+    async let first: Void = refusedOne.save()
+    await farEnd.write(refused(await sentCall(farEnd)))
+    await first
+    refusedOne.typed = "Invoices"
+    await refusedOne.save()
+    #expect(refusedOne.isOver)
+    #expect(await rig.link.nextIsOnlyARead(farEnd))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theOldNameIsSentOverOneThatMayBeSaved() async {
+    let rig = ActRig()
+    let unknown = await unanswered(rig)
+    unknown.typed = "Invoices"
+    let back = await rig.link.connect()
+    async let second: Void = unknown.save()
+    let line = await sentCall(back)
+    #expect(params(line)["name"] == .string("Invoices"))
+    await back.write(saved(line))
+    await second
+    #expect(unknown.isOver)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aNameThatCouldNotBeSentGoesTheNextTime() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let rename = begun(shown(name: "Invoices"), rig)
+    rename.typed = "Taxes"
+    rig.sendSwitch.mayBeSent = false
+    await rename.leave()
+    #expect(rename.control.state == .ended(.notSent))
+    #expect(!rename.isOver)
+    #expect(rename.didNotGo)
+    rig.sendSwitch.mayBeSent = true
+    async let left: Void = rename.leave()
+    let line = await sentCall(farEnd)
+    #expect(params(line)["name"] == .string("Taxes"))
+    await farEnd.write(saved(line))
+    await left
+    #expect(rename.isOver)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func theFieldClosesToShowWhatWasSaved() async {
     let rig = ActRig()
     let rename = await unanswered(rig)
@@ -283,6 +343,30 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
     #expect(params(line)["session"] == .string("ses_made_up_1"))
     #expect(params(line)["name"] == .string("Taxes"))
     #expect(window.rename(inRowOf: second.id, pageIsOpen: false, acts: rig.runner)?.typed == "Trip")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aFieldOpenedAgainStaysWhenTheNameIsSaved()
+    async throws
+{
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let window = ChatsInOrderWindow.of(Navigation(), local: [:])
+    let chat = shown(name: "Invoices")
+    window.beginRenaming(chat, in: .title, acts: rig.runner)
+    let rename = try #require(window.rename(inTitleOf: chat.id, acts: rig.runner))
+    rename.typed = "Taxes"
+    // The press that opens the row's menu saves the name, and "Rename" comes
+    // before the service answered.
+    async let left: Void = rename.leave()
+    let line = await sentCall(farEnd)
+    window.beginRenaming(chat, in: .row, acts: rig.runner)
+    await farEnd.write(saved(line))
+    await left
+    #expect(window.rename(inRowOf: chat.id, pageIsOpen: true, acts: rig.runner) === rename)
+    // Left as it is, it closes and sends nothing more.
+    await rename.leave()
+    #expect(rename.isOver)
+    #expect(await rig.link.nextIsOnlyARead(farEnd))
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aNameTypedForOneServiceNeverGoesToTheOther() async {
