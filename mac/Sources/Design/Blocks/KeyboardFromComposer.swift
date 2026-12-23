@@ -22,10 +22,15 @@ private struct KeyboardFromComposer: NSViewRepresentable {
 
 /// The view behind the one that opened.
 final class KeyboardFromComposerView: NSView {
+    /// What opened asks SwiftUI for the keyboard as it appears. That goes
+    /// first: taken from the composer before it, the keyboard went to nobody,
+    /// and Escape did not reach an open image.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        guard let window, window.firstResponder is PlainTextView else { return }
-        window.makeFirstResponder(nil)
+        Task {
+            guard let window, window.firstResponder is PlainTextView else { return }
+            window.makeFirstResponder(nil)
+        }
     }
 
     /// The composer is looked for as this view goes, and not remembered from

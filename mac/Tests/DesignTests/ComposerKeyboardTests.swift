@@ -144,6 +144,18 @@ private struct Page: View {
     return text
 }
 
+@MainActor @Test func whatIsTypedForAMenuStaysOutOfTheMessage() async throws {
+    let window = NSWindow(
+        contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless],
+        backing: .buffered, defer: false)
+    let composer = PlainTextView(frame: CGRect(x: 0, y: 200, width: 400, height: 60))
+    window.contentView?.addSubview(composer)
+    window.makeFirstResponder(composer)
+    window.contentView?.addSubview(KeyboardFromComposerView())
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(window.firstResponder !== composer)
+}
+
 @MainActor @Test func theOwnerGoesOnTypingAfterAMenuCloses() async throws {
     let state = PageState()
     let window = open(Page(state: state).composerTakesTheKeyboard())
