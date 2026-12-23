@@ -46,8 +46,9 @@ the smallest. So the fourth round, on Qwen4, decides, by a rule of its own, fixe
 before it. A way counts by its right replies, to questions and changes together.
 One with more than 1 in 10 of its other chats calling an account's tool is out.
 The most right wins. A lead of 5 points or less is no lead, and then the first
-of "sets", "open", "one", "brief" wins: the one that changes least, then the one
-that leaves a strong model to call the tools itself, then the smallest.
+of "sets", "open", "one", "each", "brief" wins: the one that changes least, then
+the one that leaves a strong model to call the tools itself, then the smallest.
+"shown" is there to say what a chat with every text in it can do. It cannot win.
 """
 
 import asyncio
@@ -131,7 +132,7 @@ ROUNDS = {
         {"six": (*FIVE, "quillet")},
     ),
     "fourth": Round(
-        ("sets", "open", "one", "brief"),
+        ("sets", "open", "one", "each", "brief", "shown"),
         MORE_QUESTIONS,
         {"six": (*FIVE, "quillet")},
     ),
