@@ -139,10 +139,13 @@ class MadeUpRun:
         self,
         model: str | None = "made-up-1",
         provider: str | None = "made-up",
+        label: str | None = None,
         **more: Any,
     ) -> Event:
         self.step += 1
         payload: dict[str, Any] = {"deadline_ms": 600_000}
+        if label is not None:
+            payload["model_label"] = label
         if model is not None:
             payload["model"] = model
         if provider is not None:

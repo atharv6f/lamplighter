@@ -29,7 +29,7 @@ from lamplighter.adapters.phoenix import PhoenixSink
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.app.main import main
 from lamplighter.core import TraceProjector
-from lamplighter.ports import Event, Failure, Span
+from lamplighter.ports import Event, Failure, Span, TextPart
 from tests.kill_kit import ended, killed_once, new_world, points, run_process
 from tests.kill_scenarios import ALL
 from tests.phoenix_process import (
@@ -152,6 +152,40 @@ def test_phoenix_holds_the_words_of_each_span_where_it_shows_them(
     assert chat["output.value"] == "Two made-up books."
     [model] = [row["attributes"] for row in rows if row["span_kind"] == "LLM"]
     assert model["output.value"] == "Two made-up books."
+
+
+def test_the_charts_of_the_most_used_models_name_a_model_on_this_mac(
+    tmp_path: Path,
+) -> None:
+    log = MadeUpLog()
+    run = log.run("sess-a", "run-1")
+    run.start()
+    run.request(model="local", provider="openai_chat", label="Made-up 35B (4-bit)")
+    run.reply(TextPart(text="Two made-up books."))
+    run.end()
+    asked = """query { projects { edges { node { ... on Project { name
+      byCost: topModelsByCost(timeRange: {start: "2020-01-01T00:00:00Z"})
+        { name costSummary { total { cost tokens } } }
+      byTokens: topModelsByTokenCount(timeRange: {start: "2020-01-01T00:00:00Z"})
+        { name costSummary { total { cost tokens } } }
+    } } } } }"""
+    with running_phoenix(tmp_path / "phoenix") as phoenix:
+        drained(phoenix.url, log.events, InMemoryTraceCursor())
+        rows = phoenix.spans("lamplighter")
+        answer = httpx.post(
+            f"{phoenix.url}/graphql", json={"query": asked}, trust_env=False
+        ).json()
+
+    projects = [edge["node"] for edge in answer["data"]["projects"]["edges"]]
+    [ours] = [made for made in projects if made["name"] == "lamplighter"]
+    for chart in (ours["byCost"], ours["byTokens"]):
+        [bar] = chart
+        assert bar["name"] == "Made-up 35B (4-bit)"
+        assert bar["costSummary"]["total"]["cost"] == 0
+        assert bar["costSummary"]["total"]["tokens"] > 0
+    [model] = [row for row in rows if row["span_kind"] == "LLM"]
+    assert model["name"] == "model Made-up 35B (4-bit)"
+    assert model["attributes"]["llm.model_name"] == "Made-up 35B (4-bit)"
 
 
 def one_run(run_id: str) -> list[Event]:

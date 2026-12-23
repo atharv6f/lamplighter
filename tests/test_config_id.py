@@ -11,7 +11,6 @@ from lamplighter.core import (
     ContextSettings,
     GrantedSet,
     MemorySettings,
-    NamedModel,
     PolicySettings,
     Prices,
     Route,
@@ -21,6 +20,15 @@ from lamplighter.core import (
     config_id,
 )
 from lamplighter.ports import CheckRef, JsonObject, ModelProfile, ToolEntry, ToolSpec
+
+
+@dataclass(frozen=True, slots=True)
+class HostedEntry:
+    """A hosted model's entry of the settings, as the id is made from it."""
+
+    name: str
+    profile: ModelProfile
+    prices: Prices
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +68,7 @@ LOCAL = LocalEntry(
     weights_sha256="0" * 64,
     server="llama.cpp b12826",
 )
-MODELS: tuple[object, ...] = (NamedModel("frontier", MODEL, PRICES), LOCAL)
+MODELS: tuple[object, ...] = (HostedEntry("frontier", MODEL, PRICES), LOCAL)
 ROUTES = (
     Route("private", "private", ("local",)),
     Route("default", "always", ("local", "frontier")),
@@ -189,7 +197,7 @@ def made(
 
 def models_changed() -> list[tuple[object, ...]]:
     """Give the made-up models with one thing changed in each."""
-    frontier = NamedModel("frontier", MODEL, PRICES)
+    frontier = HostedEntry("frontier", MODEL, PRICES)
     return [
         (
             dataclasses.replace(

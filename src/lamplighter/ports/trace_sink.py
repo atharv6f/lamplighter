@@ -11,6 +11,9 @@ from lamplighter.ports.model import Message, ToolSpec
 # The attribute that names the session a span belongs to. It is the
 # OpenTelemetry GenAI conventions' name for a conversation.
 SESSION_ATTRIBUTE = "gen_ai.conversation.id"
+# The attribute with the name a person knows a model on this Mac by. Only a
+# call of such a model has it, and its tokens cost nothing.
+MODEL_LABEL_ATTRIBUTE = "lamp.model_label"
 
 # Which box of a run's tree a span is.
 type SpanKind = Literal["run", "step", "model", "tool", "check", "screen"]

@@ -58,6 +58,9 @@ class Script:
     # Questions answered before what was stored shows up.
     hidden_for: int = 0
     never_shown: set[str] = field(default_factory=set[str])
+    # The models someone added to its price list, and whether it takes more.
+    listed: list[str] = field(default_factory=list[str])
+    refuses_models: bool = False
     redirect_to: str | None = None
     hang_posts: bool = False
     hang_questions: bool = False
@@ -182,7 +185,29 @@ class _Handler(BaseHTTPRequestHandler):
         if body is not None or status != 200:
             self._answer(status, body or b"{}")
             return
-        self._answer_ids(asked.ids)
+        sent = json.loads(asked.body)
+        if "generativeModels" in sent["query"]:
+            self._answer_list()
+        elif "createModel" in sent["query"]:
+            self._answer_added(sent["variables"]["input"]["name"])
+        else:
+            self._answer_ids(asked.ids)
+
+    def _answer_list(self) -> None:
+        own = [("made-up-built-in", "BUILT_IN")]
+        added = [(name, "CUSTOM") for name in self.stand_in.script.listed]
+        edges = [{"node": {"name": n, "kind": k}} for n, k in (*added, *own)]
+        told = {"data": {"generativeModels": {"edges": edges}}}
+        self._answer(200, json.dumps(told).encode())
+
+    def _answer_added(self, name: str) -> None:
+        script = self.stand_in.script
+        if script.refuses_models:
+            self._answer(200, b'{"data": null, "errors": [{"message": "no"}]}')
+            return
+        script.listed.append(name)
+        told = {"data": {"createModel": {"model": {"name": name}}}}
+        self._answer(200, json.dumps(told).encode())
 
     def _answer_ids(self, ids: list[str]) -> None:
         state = self.stand_in
