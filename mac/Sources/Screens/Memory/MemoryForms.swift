@@ -82,24 +82,12 @@ private struct MemoryFactField: View {
         .focused($typing)
         // Open with the window, the field is its first focus.
         .defaultFocus($typing, true)
-        .task { await askForTheKeyboard() }
+        .takesTheKeyboard($typing)
         // A plain field on the Mac does not take its name from the label
         // view; VoiceOver and the UI test find it by this one.
         .accessibilityLabel(Text(verbatim: words.text))
         .fieldLook()
         .emptyWords(MemoryWords.factPrompt, isEmpty: text.isEmpty)
-    }
-
-    /// Opened by a press, the field asks for the keyboard for a short while,
-    /// until it has it. Asked for once as it appeared, the keyboard stayed
-    /// where it was on the Mac the UI test runs on: the window gives it only
-    /// to a field it already holds, and the field may not be there yet.
-    private func askForTheKeyboard() async {
-        for _ in 0..<20 where !typing {
-            typing = true
-            // Cancelled, the field has left the window.
-            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
-        }
     }
 }
 
