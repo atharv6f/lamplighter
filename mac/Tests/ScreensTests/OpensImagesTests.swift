@@ -1,7 +1,8 @@
 // An image deep in a page opens over the whole page: the page around it
 // gives it the way to say so. A press that reaches nothing looks the same as
 // a broken button, so the way through is tried here on a real view. The open
-// image has the keyboard, also where the owner was typing a message.
+// image has the keyboard, and gives it back to the message the owner was
+// typing.
 
 import AppKit
 import LinkRecords
@@ -86,7 +87,7 @@ private struct PageWithComposer: View {
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
-func anOpenImageTakesTheKeyboardFromTheComposer() async throws {
+func anOpenImageHasTheComposersKeyboardUntilItCloses() async throws {
     let client = LinkClient(
         store: Store(), transport: PipeTransport(listeningOn: []),
         clock: HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504)), log: LogList(),
@@ -104,13 +105,17 @@ func anOpenImageTakesTheKeyboardFromTheComposer() async throws {
             files: ImageFiles(client: client)))
     window.orderFrontRegardless()
     defer { window.orderOut(nil) }
-    var looks = 0
-    while !(window.firstResponder is PlainTextView) && looks < 40 {
-        try await Task.sleep(for: .milliseconds(50))
-        looks += 1
+    func composerGetsTheKeyboard() async throws -> Bool {
+        for _ in 0..<40 {
+            if window.firstResponder is PlainTextView { return true }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        return false
     }
-    #expect(window.firstResponder is PlainTextView)
+    #expect(try await composerGetsTheKeyboard())
     viewing.isOpen = true
     try await Task.sleep(for: .milliseconds(200))
     #expect(!(window.firstResponder is PlainTextView))
+    viewing.isOpen = false
+    #expect(try await composerGetsTheKeyboard())
 }

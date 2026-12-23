@@ -153,8 +153,6 @@ final class PlainTextView: NSTextView {
             // The owner is typing in another field, such as a chat's new name.
             if window.firstResponder is NSTextView { return }
             window.makeFirstResponder(self)
-            // After the words of a message they had begun.
-            setSelectedRange(NSRange(location: string.utf16.count, length: 0))
         }
     }
 
