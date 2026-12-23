@@ -4,7 +4,8 @@ Every class is allowed, asked and answered yes, asked and never
 answered, and asked and answered yes after the question closed. A change
 also lies once: it acts, then says it cannot tell whether it did. A read
 has no lie, since a read never applies. A booking is also undone after,
-by the one call its result named, as a connector's change is.
+by the one call its result named, as a connector's change is. One change is
+first only claimed, so the reply goes back to the model, which then makes it.
 """
 
 from lamplighter.ports import ActionClass, JsonObject
@@ -25,4 +26,9 @@ SCENARIOS: tuple[ClassScenario, ...] = tuple(
     for action_class, (tool, arguments) in TOOLS.items()
     for variant in VARIANTS
     if not (action_class == "read" and variant == "lies")
-) + (ClassScenario("compensable", "book", TOOLS["compensable"][1], "undone after"),)
+) + (
+    ClassScenario("compensable", "book", TOOLS["compensable"][1], "undone after"),
+    ClassScenario(
+        "reversible_write", "put", TOOLS["reversible_write"][1], "claimed first"
+    ),
+)

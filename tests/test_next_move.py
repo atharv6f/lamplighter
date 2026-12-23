@@ -307,9 +307,21 @@ def test_a_whole_text_reply_ends_the_run_done_with_its_visible_text() -> None:
     history.reply(
         TextPart(text="One."), REASONING, TextPart(text=" "), TextPart(text="Two.")
     )
-    assert move(history) == RunCheck(ended("done", "", "One.\n\nTwo."), False)
+    assert move(history) == RunCheck(ended("done", "", "One.\n\nTwo."), False, True)
     history.checked()
     assert move(history) == ended("done", "", "One.\n\nTwo.")
+
+
+def test_a_reply_given_back_to_the_model_leads_to_the_next_model_call() -> None:
+    history = opened()
+    history.request()
+    history.reply(TextPart(text="I've saved it."))
+    history.add("reply_sent_back", {"note": "You haven't."})
+    assert move(history) == CallModel()
+    history.request()
+    history.reply(TextPart(text="It isn't saved."))
+    # The next reply is sent whatever it says.
+    assert move(history) == RunCheck(ended("done", "", "It isn't saved."), False, False)
 
 
 def test_a_text_reply_that_stopped_for_no_named_reason_says_it_may_be_cut() -> None:
@@ -665,7 +677,9 @@ def test_a_saved_final_reply_wins_over_a_stop_and_changed_settings() -> None:
     history.reply(TextPart(text="Here it is."))
     # The check runs first: the reply is whole, so the stop waits for it.
     stopped = (row(2, stop("s2")),)
-    assert move(history, stopped) == RunCheck(ended("done", "", "Here it is."), True)
+    assert move(history, stopped) == RunCheck(
+        ended("done", "", "Here it is."), True, False
+    )
     history.checked()
     assert move(history, stopped) == ended("done", "", "Here it is.")
 
@@ -1113,3 +1127,30 @@ def test_half_the_spend_leaves_a_run_that_is_not_a_rehearsal_moving_up() -> None
     assert move(on_ladder(), spec=LADDER, caps=HALF) == Escalate(
         "refused", REFUSED_ENDING
     )
+
+
+# A whole reply may go back to the model only while the run could call it again.
+
+
+def may_go_back(history: History, **read: Any) -> bool:
+    history.request()
+    history.reply(TextPart(text="Here it is."))
+    checked = move(history, **read)
+    assert isinstance(checked, RunCheck)
+    return checked.may_send_back
+
+
+def test_a_whole_reply_may_go_back_while_the_run_can_call_the_model() -> None:
+    assert may_go_back(opened())
+    # The runs cap holds back only a run that has made no call.
+    assert may_go_back(opened(), caps=TOO_MANY)
+    assert may_go_back(History().start(private=True), caps=SPENT)
+    assert may_go_back(opened(), spec=SHADOW, caps=TOO_MANY)
+
+
+def test_a_whole_reply_never_goes_back_where_the_run_would_end_first() -> None:
+    assert not may_go_back(opened(), rows=(row(2, stop("s2")),))
+    assert not may_go_back(opened(), caps=SPENT)
+    assert not may_go_back(opened(), spec=SHADOW, caps=HALF)
+    assert not may_go_back(opened(), spec=dataclasses.replace(SPEC, max_steps=1))
+    assert not may_go_back(History().start(config_id="d" * 64))

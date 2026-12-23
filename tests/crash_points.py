@@ -229,6 +229,7 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "limit_hit",
         "cancelled",
         "reply_ready",
+        "reply_sent_back",
         "run_end",
         "route_decided",
         "context_trimmed",

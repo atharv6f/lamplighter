@@ -117,6 +117,22 @@ def test_the_notes_to_the_model_are_pinned() -> None:
         "Note from the harness, not from the user: your last reply was empty."
         " Carry on with the task, or say plainly that you are done."
     )
+    assert texts.sent_back(
+        (texts.opened_and_not_used(("open_mail", "open_notes")),)
+    ) == (
+        "Note from the harness, not from the user: your last reply hasn't been sent."
+        " You called open_mail and open_notes and then none of the tools that gave"
+        " you, so you haven't looked at anything there. If the answer may be there,"
+        " look now. If not, answer without saying what is or isn't there. Then write"
+        " the whole reply again."
+    )
+    assert texts.sent_back((texts.CLAIMED_AND_NOT_DONE,)) == (
+        "Note from the harness, not from the user: your last reply hasn't been sent."
+        " It says something was changed, and the record of this chat holds no change."
+        " If the user asked for that change, make it now with a tool. If you can't,"
+        " or the user said no, say plainly that it wasn't done. Then write the whole"
+        " reply again."
+    )
     assert texts.run_end_note("cancelled") == (
         "Note from the harness, not from the user: the user stopped the run above"
         " before it finished."

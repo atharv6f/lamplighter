@@ -19,6 +19,8 @@ TOOL_RESULT = "tool_result"
 LIMIT_HIT = "limit_hit"
 CANCELLED = "cancelled"
 REPLY_READY = "reply_ready"
+# A whole reply given back to the model, once in a run, as the record says otherwise.
+REPLY_SENT_BACK = "reply_sent_back"
 ROUTE_DECIDED = "route_decided"
 CONTEXT_TRIMMED = "context_trimmed"
 COMPACTION_REQUEST = "compaction_request"
@@ -69,6 +71,7 @@ READ_VERSION = {
     LIMIT_HIT: 1,
     CANCELLED: 1,
     REPLY_READY: 3,
+    REPLY_SENT_BACK: 1,
     RUN_END: 2,
     ROUTE_DECIDED: 1,
     CONTEXT_TRIMMED: 1,

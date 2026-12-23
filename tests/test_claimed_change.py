@@ -144,8 +144,9 @@ def test_a_helper_s_claim_is_left_to_the_run_that_asked_for_it() -> None:
 
 def test_a_run_whose_reply_claims_a_change_it_did_not_make_is_told_under_it() -> None:
     said = ScriptedReply((TextPart(text=CLAIM),), "end", USAGE)
-    # Its tool only read, so the claim check passes and has nothing to say.
-    ran = run(calls(note("c1")), said)
+    # Its tool only read, so the claim check passes and has nothing to say. The
+    # reply goes back to the model once, and the model says it again.
+    ran = run(calls(note("c1")), said, said)
     assert ran.of_type("check_verdict")[0].payload["outcome"] == "pass"
     assert ran.ready["text"] == f"{CLAIM}\n\n{NOTHING_CHANGED}"
     assert (ran.ready["footer"], ran.ready["differs"]) == (NOTHING_CHANGED, True)
