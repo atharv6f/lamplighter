@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from lamplighter.core.private_detail import PrivateDetail
 from lamplighter.core.shell_words import command_matches, shell_words
 from lamplighter.core.sub_run_kinds import KINDS, READ_PAGES, RESEARCH
 from lamplighter.ports import Action, ActionClass, FrozenPath, JsonObject
@@ -22,6 +23,11 @@ TAINTED_OUTWARD = "tainted_outward"
 STANDING_FLAGS = "standing_flags"
 TAINTED_STANDING = "tainted_standing"
 STANDING_CHANGE = "standing_change"
+# A search or a page read that would send a private detail you never typed. It
+# is refused the first time, so the model can leave the detail out, and put to
+# you when the model sends it again. A card's number or a key is never sent.
+PRIVATE_DETAIL = "private_detail"
+SECRET_DETAIL = "secret_detail"
 # A change a page reader makes may act as you on the site, so it always asks.
 READER_CHANGE = "reader_change"
 SHADOW_RUN = "shadow_run"
@@ -52,6 +58,8 @@ RESERVED_IDS = (
     STANDING_FLAGS,
     TAINTED_STANDING,
     STANDING_CHANGE,
+    PRIVATE_DETAIL,
+    SECRET_DETAIL,
     READER_CHANGE,
     SHADOW_RUN,
     SHADOW_READ,
@@ -132,7 +140,9 @@ class PolicyContext:
     the kind of the sub-run whose child makes the call, or None outside
     one. `shadow` says the run is a rehearsal of a candidate config, in
     which nothing is changed or sent. `mode` is the session's permission
-    mode in force.
+    mode in force. `private_details` are the details the call would send to
+    the web that you did not type and no page gave, and `held_back` those an
+    earlier call of the run was refused for.
     """
 
     tainted: bool
@@ -144,15 +154,22 @@ class PolicyContext:
     sub_run_kind: str | None = None
     shadow: bool = False
     mode: PermissionMode = "auto"
+    private_details: tuple[PrivateDetail, ...] = ()
+    held_back: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
 class Decision:
-    """The policy's answer, the id of the rule that gave it, and why in words."""
+    """The policy's answer, the id of the rule that gave it, and why in words.
+
+    `private_details` are the details a decision by `PRIVATE_DETAIL` is
+    about, saved with it so a later call can be told from the first.
+    """
 
     decision: DecisionValue
     rule_id: str
     reason: str
+    private_details: tuple[str, ...] = ()
 
 
 def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Decision:
@@ -165,7 +182,8 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     skipped. A standing action whose marks are not the session's is
     refused. Then the table gives its answer, and the session's mode is
     applied to it: under `read_only` a change is refused, and under `ask` a
-    change the table allows asks. In a tainted session, an
+    change the table allows asks. A read of the web that would send a private
+    detail is refused once, then asks, in every mode. In a tainted session, an
     action others can see that the table allows or asks about asks as
     `tainted_outward`, so its question says why, but for the reads spared
     below, which keep the table's answer.
@@ -191,6 +209,8 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     found = _moded(table, action, context.mode)
     if found.decision == "deny":
         return found
+    if context.private_details:
+        return _private_detail(context.private_details, context.held_back)
     reader = context.sub_run_kind == READ_PAGES
     web_read = context.mode == "auto" and action.tool in WEB_READS
     web_reader = context.sub_run_kind in _WEB_READERS
@@ -211,6 +231,22 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
             "ask", READER_CHANGE, "a reader asks before each step that can act as you"
         )
     return found
+
+
+def _private_detail(
+    details: tuple[PrivateDetail, ...], held_back: tuple[str, ...]
+) -> Decision:
+    named = " and ".join(detail.in_words() for detail in details)
+    reason = f"it holds {named}, which nobody typed in this chat and no page gave"
+    if not all(detail.may_be_sent for detail in details):
+        return Decision("deny", SECRET_DETAIL, reason)
+    again = all(any(detail.is_in(text) for text in held_back) for detail in details)
+    return Decision(
+        "ask" if again else "deny",
+        PRIVATE_DETAIL,
+        reason,
+        tuple(detail.text for detail in details),
+    )
 
 
 def _rehearsal_skip(action: Action) -> Decision:

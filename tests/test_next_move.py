@@ -22,7 +22,7 @@ from lamplighter.core.harness_texts import (
     repeated_call_notice,
     reply_cut_notice,
 )
-from lamplighter.core.limits import LimitHit
+from lamplighter.core.limits import MOST_CALLS_OF_A_REPLY, LimitHit
 from lamplighter.core.next_move import (
     AnswerCall,
     CallModel,
@@ -513,6 +513,22 @@ def test_the_last_call_of_a_cut_reply_is_answered_cut_off() -> None:
     second = move(history)
     assert isinstance(second, AnswerCall)
     assert (second.call.call.id, second.harness) == ("call_b", "cut_off")
+
+
+def test_only_the_first_calls_of_one_reply_are_run() -> None:
+    history = opened()
+    made = [call(f"call_{n}", seconds=n) for n in range(MOST_CALLS_OF_A_REPLY + 1)]
+    history.step_with(*made)
+    for each in made[:-1]:
+        assert isinstance(move(history), RunCall)
+        history.ran(each)
+    answered = move(history)
+    assert isinstance(answered, AnswerCall)
+    assert (answered.call.call, answered.harness) == (made[-1], "over_the_most")
+    # The next reply starts its own count.
+    history.result(made[-1], "Not run.", harness="over_the_most")
+    history.step_with(call("call_next", seconds=99))
+    assert isinstance(move(history), RunCall)
 
 
 def test_a_call_whose_arguments_did_not_parse_is_answered_so() -> None:

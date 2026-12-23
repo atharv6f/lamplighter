@@ -1,4 +1,4 @@
-"""The four limits of a run, checked against what its saved events say it used."""
+"""A run's four limits, checked against its saved events, and one on each reply."""
 
 from dataclasses import dataclass
 
@@ -9,6 +9,9 @@ from lamplighter.core.run_view import RunView
 # The model calls left to a sub-run once its tools stop: one for its report,
 # and one more in case it asks for a tool again.
 _REPORT_STEPS = 2
+# The most calls of one reply that are run. A small model once wrote 709 in one
+# reply, the same few web searches over and over, and each would have been sent.
+MOST_CALLS_OF_A_REPLY = 32
 
 
 @dataclass(frozen=True, slots=True)

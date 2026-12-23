@@ -93,7 +93,33 @@ struct ShellSideMenu: View {
         }
     }
 
-    private func chatRow(_ chat: SideChat, level: SideItemLevel) -> some View {
+    /// A chat's row, with "Rename" in its menu, or the field the chat is
+    /// renamed in.
+    @ViewBuilder private func chatRow(_ chat: SideChat, level: SideItemLevel) -> some View {
+        let isHere = state.here == .chat(chat.id)
+        if context.renamesChats {
+            if let rename = context.rename(inRowOf: chat.id, pageIsOpen: isHere) {
+                ChatRenameField(
+                    rename: rename, style: isHere ? .body.semibold : .body,
+                    context: context
+                )
+                .sideItemField(level: level)
+                .id(SideRow.chat(chat.id))
+            } else {
+                chatItem(chat, level: level)
+                    .sideItemMenu(ChatWords.more) {
+                        Button(ChatsInOrderWords.rename.text) {
+                            context.beginRenaming(chat.id, in: .row)
+                        }
+                    }
+                    .id(SideRow.chat(chat.id))
+            }
+        } else {
+            chatItem(chat, level: level).id(SideRow.chat(chat.id))
+        }
+    }
+
+    private func chatItem(_ chat: SideChat, level: SideItemLevel) -> some View {
         let isHere = state.here == .chat(chat.id)
         return SideItem(
             level: level, isHere: isHere, mark: chat.asking ? askingMark : .none,
@@ -103,7 +129,6 @@ struct ShellSideMenu: View {
         } label: {
             ChatName(name: chat.name, role: .sideItem(level: level, isHere: isHere))
         }
-        .id(SideRow.chat(chat.id))
     }
 
     private func fixedRow(

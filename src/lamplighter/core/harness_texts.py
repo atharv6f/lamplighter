@@ -29,6 +29,7 @@ type HarnessKind = Literal[
     "server_asks",
     "lapsed",
     "must_report",
+    "over_the_most",
 ]
 
 # Why a change's outcome was not known when its result was written.
@@ -150,6 +151,14 @@ def must_report(name: str) -> str:
     )
 
 
+def over_the_most(most: int) -> str:
+    """Tell the model a call was one too many of its reply, so it did not run.
+
+    Short, since one reply may hold hundreds of them and each gets this text.
+    """
+    return f"Not run: one reply may make at most {most} calls."
+
+
 def server_asks(name: str, server: str) -> str:
     """Tell the model a tool's server asked the person to confirm, so nothing ran.
 
@@ -167,6 +176,23 @@ def denied(name: str, reason: str) -> str:
     return (
         f"{name} was not run: a safety rule refuses it ({reason}). Do not try to do"
         " the same thing another way. Tell the person what you wanted to do and why."
+    )
+
+
+def private_detail(name: str, reason: str) -> str:
+    """Tell the model a call would send a private detail, and how to go on."""
+    return (
+        f"{name} was not run: {reason}. Whoever gets it may keep it. Do it again"
+        " without that detail. If it cannot work without it, send the same call"
+        " again, and the person will be asked."
+    )
+
+
+def secret_detail(name: str, reason: str) -> str:
+    """Tell the model a call would send a card's number or a key, which none may."""
+    return (
+        f"{name} was not run: {reason}. Lamplighter never sends one to a site or a"
+        " search. Do it again without it."
     )
 
 
