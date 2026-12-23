@@ -117,8 +117,8 @@ private func seededPanel(_ value: Json?) -> ChatsInOrderPanel? {
 /// The rename a picture's fixture opens: `{"title": "<session>"}` or
 /// `{"row": "<session>"}`.
 private func seededRename(_ value: Json?) -> (session: SessionId, place: ChatRenamePlace)? {
-    seededSession("title", in: value).map { ($0, .title) }
-        ?? seededSession("row", in: value).map { ($0, .row) }
+    seededSession("title", in: value).map { (session: $0, place: ChatRenamePlace.title) }
+        ?? seededSession("row", in: value).map { (session: $0, place: ChatRenamePlace.row) }
 }
 
 /// The session a fixture's object holds under a name.

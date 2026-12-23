@@ -45,8 +45,9 @@ public enum ChatRenamePlace: Sendable {
     init(of shown: Session, in place: ChatRenamePlace, acts: ActRunner) {
         session = shown.id
         self.place = place
-        openedWith = shown.name ?? shown.firstWords.flatMap(fieldWords) ?? ""
-        typed = openedWith
+        let name = shown.name ?? shown.firstWords.flatMap(fieldWords) ?? ""
+        openedWith = name
+        typed = name
         control = acts.control(for: Calls.sessionRename)
     }
 
