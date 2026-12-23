@@ -141,8 +141,6 @@ public enum ChatWords {
     public static let tokensInput: AppWords = "Input"
     /// What of it the model read from its cache.
     public static let tokensCached: AppWords = "Cached"
-    /// What of it was sent anew.
-    public static let tokensNotCached: AppWords = "Not cached"
     /// All that the model wrote.
     public static let tokensOutput: AppWords = "Output"
     /// The part on the models the run used.
