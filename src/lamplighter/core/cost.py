@@ -1,5 +1,6 @@
 """Works out what one model call cost."""
 
+import dataclasses
 from dataclasses import dataclass
 
 from lamplighter.ports import Usage
@@ -29,11 +30,17 @@ class Prices:
 def cost_micro_dollars(usage: Usage, prices: Prices) -> int | None:
     """Give the cost of one call in whole micro-dollars.
 
-    The answer is None when a count with a price above zero is missing. A
-    missing count is not zero, so a cost that left it out would be too low
-    and look exact. A kind of token whose price is zero adds nothing however
-    many there were, so its count is not needed.
+    What the provider says it charged is the cost, whatever the prices give:
+    a price list may be out of date, and OpenRouter's price depends on which
+    company answered.
+
+    Without that, the answer is None when a count with a price above zero is
+    missing. A missing count is not zero, so a cost that left it out would be
+    too low and look exact. A kind of token whose price is zero adds nothing
+    however many there were, so its count is not needed.
     """
+    if usage.charged_micro_dollars is not None:
+        return usage.charged_micro_dollars
     # The hour's tokens are already in the total at the price of five minutes,
     # so only the difference is added for them.
     hour_more = 0
@@ -79,4 +86,13 @@ def cost_with_no_cache(usage: Usage, prices: Prices) -> int | None:
     all_new = Usage(
         input_uncached=sum(known), cache_read=0, cache_write=0, output=usage.output
     )
-    return cost_micro_dollars(all_new, prices)
+    with_none = cost_micro_dollars(all_new, prices)
+    if usage.charged_micro_dollars is None:
+        return with_none
+    # Taken from the charge, the price list's own cost would count its error as
+    # a saving. So the saving is worked out by the list alone.
+    listed = dataclasses.replace(usage, charged_micro_dollars=None)
+    with_cache = cost_micro_dollars(listed, prices)
+    if with_none is None or with_cache is None:
+        return None
+    return usage.charged_micro_dollars + with_none - with_cache

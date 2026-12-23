@@ -33,7 +33,7 @@ from tests.frozen_samples import (
     RESULT,
     write_samples,
 )
-from tests.sqlite.helpers import opened, run
+from tests.sqlite.helpers import before_charges, opened, run
 
 FROZEN = Path(__file__).parents[1] / "stores" / "version_1.sql"
 LIMIT = 4_194_304
@@ -82,7 +82,7 @@ def test_the_frozen_version_1_store_reads_as_this_code_would_write_it(
     run(write_samples(*fakes))
     expected = run(everything(*fakes))
     assert not any(isinstance(part, Failure) for part in from_file), from_file
-    assert from_file == expected
+    assert from_file == tuple(before_charges(part) for part in expected)
 
 
 def test_the_frozen_session_rebuilds_into_its_transcript(tmp_path: Path) -> None:

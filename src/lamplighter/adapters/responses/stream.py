@@ -1,5 +1,6 @@
 """Turns the events of one Responses API stream into model events."""
 
+import math
 from typing import Any
 
 from lamplighter.adapters.provider_errors import failure, failure_in_stream
@@ -29,6 +30,8 @@ from lamplighter.ports import (
     UsageEvent,
 )
 
+# A dollar in micro-dollars.
+_MICRO = 1_000_000
 _INCOMPLETE: dict[str, StopReason] = {
     "max_output_tokens": "max_output",
     "content_filter": "refused",
@@ -208,9 +211,36 @@ def _usage(wire: dict[str, Any]) -> Usage | None:
     total = whole_or_none(wire, "input_tokens")
     read = whole_or_none(details, "cached_tokens")
     written = whole_or_none(details, "cache_write_tokens")
+    if written is None and read is not None:
+        # OpenRouter leaves this out for a model that charges nothing to store,
+        # and a missing count would leave the cost of the call unknown.
+        written = 0
     return Usage(
         input_uncached=None if total is None else total - (read or 0) - (written or 0),
         cache_read=read,
         cache_write=written,
         output=whole_or_none(wire, "output_tokens"),
+        charged_micro_dollars=_charged(wire),
     )
+
+
+def _charged(wire: dict[str, Any]) -> int | None:
+    """Give what OpenRouter says it charged. OpenAI says nothing of it.
+
+    With a key of your own at the company that answered, `cost` is only
+    OpenRouter's fee, and what that company charges you stands apart.
+    https://openrouter.ai/docs/cookbook/administration/usage-accounting
+    """
+    amounts = [_dollars(wire.get("cost"))]
+    if wire.get("is_byok") is True:
+        details = object_or_empty(wire.get("cost_details"))
+        amounts.append(_dollars(details.get("upstream_inference_cost")))
+    known = [amount for amount in amounts if amount is not None]
+    return round(sum(known) * _MICRO) if len(known) == len(amounts) else None
+
+
+def _dollars(value: object) -> float | None:
+    # JSON as Python reads it may hold NaN and Infinity, which are no amount.
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value if 0 <= value < math.inf else None
