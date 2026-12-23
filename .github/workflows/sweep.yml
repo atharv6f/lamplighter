@@ -1,0 +1,65 @@
+name: sweep
+
+# The sweep of every screen of the Mac app. It runs each night, and on
+# request on any branch, so a fix for what it finds is seen on a Mac
+# before it merges: a press on every control of every screen takes too
+# long for a pull request's checks.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Every screen of the Mac app, swept on the trial app: Apple's audit,
+  # typing in every field, and a press on every control. Keyboard
+  # navigation is turned on for the machine's user first, so the audit and
+  # the presses meet the app as a keyboard user does.
+  mac-sweep:
+    runs-on: macos-26
+    timeout-minutes: 240
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: defaults write -g AppleKeyboardUIMode -int 2
+      # The runner's screen is small, and its Dock would sit over the
+      # bottom of the trial app's window.
+      - run: defaults write com.apple.dock autohide -bool true && killall Dock
+      - run: mkdir "$RUNNER_TEMP/book"
+      - id: sweep
+        env:
+          TEST_RUNNER_LAMPLIGHTER_BOOK: ${{ runner.temp }}/book
+        run: make mac-sweep
+      # Every request the sweep's presses and typing made the app send,
+      # replayed on the whole service: one the service takes as malformed
+      # fails the job, and the report says which and where.
+      - if: always() && steps.sweep.outcome != 'skipped'
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      # The service's store needs an SQLite newer than the one in the
+      # Python uv downloads for macOS; Homebrew's links Homebrew's SQLite.
+      - if: always() && steps.sweep.outcome != 'skipped'
+        run: brew install python@3.13 sqlite
+      - if: always() && steps.sweep.outcome != 'skipped'
+        # With bash named, a failure before the pipe fails the step.
+        shell: bash
+        env:
+          UV_PYTHON: /opt/homebrew/opt/python@3.13/bin/python3.13
+        run: >-
+          uv run python -m tests.owner_link.request_book "$RUNNER_TEMP/book"
+          | tee "$RUNNER_TEMP/sweep-requests.txt"
+      - if: always() && steps.sweep.outcome != 'skipped'
+        run: >-
+          xcrun xcresulttool export attachments --path mac/build/sweep.xcresult
+          --output-path "$RUNNER_TEMP/sweep"
+      - if: always() && steps.sweep.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sweep-findings
+          path: |
+            ${{ runner.temp }}/sweep
+            ${{ runner.temp }}/sweep-requests.txt
+          if-no-files-found: ignore
+
