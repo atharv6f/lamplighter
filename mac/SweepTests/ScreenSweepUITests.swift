@@ -194,7 +194,7 @@ final class ScreenSweepUITests: XCTestCase {
         let window = app.windows.firstMatch.frame
         do {
             try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { issue in
-                if isMacOwn(issue, in: window) { return true }
+                if self.isMacOwn(issue, in: window) { return true }
                 let label = issue.element.map { "\($0.elementType.rawValue) '\($0.label)'" }
                 let kind = "\(issue.compactDescription) on \(label ?? "no element")"
                 self.findings.append("\(name): audit: \(kind)")
