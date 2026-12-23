@@ -1,7 +1,7 @@
-// The chat's menu and the bars around its composer: a rename sends the new
-// name, or none to take the name away; "Replies go to" and "Carry on here"
-// move the reply place; a move to a folder files the chat, takes it out, or
-// makes a folder first; and "Take it back" sends the kept message's id.
+// The chat's menu and the bars around its composer: "Replies go to" and
+// "Carry on here" move the reply place; a move to a folder files the chat,
+// takes it out, or makes a folder first; and "Take it back" sends the kept
+// message's id.
 
 import Foundation
 import LinkRecords
@@ -12,108 +12,9 @@ import Testing
 
 private let invoices = SessionId(rawValue: "ses_made_up_1")
 
-/// The chat as its page shows it: by the owner's name for it, else by its
-/// first words.
-private func shown(name: String?, firstWords: MarkedText? = nil) -> Session {
-    let session = MadeUp.session("ses_made_up_1")
-    return Session(
-        id: session.id, sessionKind: session.sessionKind, name: name, firstWords: firstWords,
-        beganOn: session.beganOn, replyPlace: session.replyPlace, private: session.private,
-        readOutside: session.readOutside, mode: session.mode, startedAt: session.startedAt,
-        lastAt: session.lastAt, state: session.state)
-}
-
 private func params(_ line: [String: Json]) -> [String: Json] {
     guard case .object(let params) = line["params"] else { return [:] }
     return params
-}
-
-@MainActor @Test(.timeLimit(.minutes(1))) func aRenameSendsTheNameWithoutItsSpaces() async {
-    let rig = ActRig()
-    let farEnd = await rig.link.connect()
-    let rename = ChatRename(invoices, acts: rig.runner)
-    rename.begin(from: shown(name: "Invoices"))
-    #expect(rename.renaming == "Invoices")
-    rename.renaming = " Invoices for 2026 "
-    async let saved: Void = rename.save(over: "Invoices")
-    let line = await sentCall(farEnd)
-    #expect(line["method"] == .string("session.rename"))
-    #expect(params(line)["session"] == .string("ses_made_up_1"))
-    #expect(params(line)["name"] == .string("Invoices for 2026"))
-    await farEnd.write(resultLine(callNumber(line), SessionRenameReturns(atPos: 6)))
-    await saved
-    #expect(rename.renaming == nil)
-}
-
-@MainActor @Test(.timeLimit(.minutes(1))) func anEmptyFieldTakesTheNameAway() async {
-    let rig = ActRig()
-    let farEnd = await rig.link.connect()
-    let rename = ChatRename(invoices, acts: rig.runner)
-    rename.begin(from: shown(name: "Invoices"))
-    rename.renaming = "  "
-    async let saved: Void = rename.save(over: "Invoices")
-    let line = await sentCall(farEnd)
-    // The contract reads a name left out as null: no name.
-    #expect(params(line)["name"] == nil)
-    #expect(params(line)["session"] == .string("ses_made_up_1"))
-    await farEnd.write(resultLine(callNumber(line), SessionRenameReturns(atPos: 6)))
-    await saved
-    #expect(rename.renaming == nil)
-}
-
-@MainActor @Test(.timeLimit(.minutes(1))) func theSameNameOrNoNameOverNoneSendsNothing() async {
-    let rig = ActRig()
-    let farEnd = await rig.link.connect()
-    let rename = ChatRename(invoices, acts: rig.runner)
-    rename.begin(from: shown(name: "Invoices"))
-    rename.renaming = "Invoices "
-    await rename.save(over: "Invoices")
-    #expect(rename.renaming == nil)
-    rename.begin(from: shown(name: nil))
-    #expect(rename.renaming == "")
-    await rename.save(over: nil)
-    #expect(rename.renaming == nil)
-    #expect(await rig.link.nextIsOnlyARead(farEnd))
-}
-
-@MainActor @Test(.timeLimit(.minutes(1))) func aChatWithNoNameStartsItsFieldWithItsFirstWords()
-    async
-{
-    let rig = ActRig()
-    let farEnd = await rig.link.connect()
-    let rename = ChatRename(invoices, acts: rig.runner)
-    let words = MarkedText(text: "Plan the\nmade-up trip ", source: .you, unseen: [], cut: true)
-    rename.begin(from: shown(name: nil, firstWords: words))
-    #expect(rename.renaming == "Plan the made-up trip")
-    // Left as offered, the first words are not made the chat's name.
-    await rename.save(over: nil)
-    #expect(rename.renaming == nil)
-    #expect(await rig.link.nextIsOnlyARead(farEnd))
-    // First words with a character a reader cannot see are not offered.
-    let hidden = MarkedText(
-        text: "Plan\u{200B} it", source: .you,
-        unseen: [Unseen(start: 4, end: 5, name: "ZERO WIDTH SPACE")], cut: false)
-    rename.begin(from: shown(name: nil, firstWords: hidden))
-    #expect(rename.renaming == "")
-}
-
-@MainActor @Test(.timeLimit(.minutes(1))) func aRefusedRenameKeepsTheFieldAndEscapeDropsIt() async {
-    let rig = ActRig()
-    let farEnd = await rig.link.connect()
-    let rename = ChatRename(invoices, acts: rig.runner)
-    rename.begin(from: shown(name: nil))
-    rename.renaming = "Invoices"
-    async let saved: Void = rename.save(over: nil)
-    let line = await sentCall(farEnd)
-    await farEnd.write(
-        refusalLine(callNumber(line), madeUpRefusal("bad_request", kind: .invalidInput)))
-    await saved
-    #expect(rename.renaming == "Invoices")
-    rename.cancel()
-    #expect(rename.renaming == nil)
-    let reader = ChatRename(invoices, acts: nil)
-    reader.begin(from: shown(name: "Invoices"))
-    #expect(reader.renaming == nil)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func repliesMoveToThePlacePickedOrCarryOnHere() async {

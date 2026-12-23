@@ -129,13 +129,6 @@ final class MenuWatchView: NSView {
         }
     }
 
-    /// Whether a click at this place of the window numbered so is in this
-    /// view's window and outside the menu.
-    func isOutside(_ place: NSPoint, inWindow windowNumber: Int) -> Bool {
-        guard let window, window.windowNumber == windowNumber else { return false }
-        return !bounds.contains(convert(place, from: nil))
-    }
-
     /// Whether a key pressed in the window numbered so is an Escape for the
     /// menu. While a word is being composed, as in Japanese, it is for that
     /// word.
