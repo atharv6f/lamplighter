@@ -569,6 +569,37 @@ def test_update_pulls_syncs_and_restarts_in_the_clone(scene: Scene) -> None:
     assert scene.launchd.runs[:3] == [(clone, GIT_S), (clone, GIT_S), (clone, SYNC_S)]
 
 
+def test_update_pulls_the_clone_the_service_runs_from_not_its_own(
+    scene: Scene,
+) -> None:
+    # The app runs the update from the clone it was built from; the service's
+    # plist starts it in another.
+    served = scene.home / "made-up-service-clone"
+    served.mkdir()
+    plist = plist_path(scene.home, unit("main", "service"))
+    plist.parent.mkdir(parents=True)
+    plist.write_bytes(plistlib.dumps({"WorkingDirectory": str(served)}))
+    assert update(scene.mac()) == 0
+    assert scene.launchd.runs[:3] == [
+        (served, GIT_S),
+        (served, GIT_S),
+        (served, SYNC_S),
+    ]
+    assert f"Updated the clone at {served}.\n" in scene.out.getvalue()
+
+
+def test_update_refuses_when_the_service_s_plist_does_not_read(scene: Scene) -> None:
+    plist = plist_path(scene.home, unit("main", "service"))
+    plist.parent.mkdir(parents=True)
+    plist.write_bytes(b"not a plist")
+    mac = scene.mac()
+    assert update(mac) == 1
+    assert scene.lines() == []
+    assert mac.failures == [
+        ("plist_unreadable", f"Your service's plist {plist} could not be read.")
+    ]
+
+
 def test_update_refuses_a_clone_with_changes_and_stops_at_a_failure(
     scene: Scene,
 ) -> None:
@@ -576,7 +607,8 @@ def test_update_refuses_a_clone_with_changes_and_stops_at_a_failure(
     assert update(scene.mac()) == 1
     assert scene.lines() == ["git status --porcelain"]
     assert scene.err.getvalue() == (
-        f"The clone at {scene.clone} has changes of its own, so it was not updated.\n"
+        f"The clone at {scene.clone} has changes of its own, so it was not updated."
+        " Commit them or put them aside, then update again.\n"
     )
     scene.launchd.changes = ""
     scene.launchd.refused["git pull"] = Ran(1, "Made-up: not a fast-forward.\n")
