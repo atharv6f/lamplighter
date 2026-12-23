@@ -314,7 +314,7 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
     window.beginRenaming(chat, in: .title, acts: rig.runner)
     let rename = try #require(window.rename(inTitleOf: chat.id, acts: rig.runner))
     rename.typed = "Taxes"
-    #expect(window.namesThatDidNotGo(acts: rig.runner) == [])
+    #expect(window.chatsKeptListed(acts: rig.runner) == [])
     async let left: Void = rename.leave()
     let line = await sentCall(farEnd)
     // On its way, the row shows the name as it was.
@@ -324,15 +324,13 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
     let inRow = window.rename(inRowOf: chat.id, pageIsOpen: false, acts: rig.runner)
     #expect(inRow?.typed == "Taxes")
     #expect(inRow?.takesTheKeyboard == false)
-    #expect(window.namesThatDidNotGo(acts: rig.runner) == [chat.id])
+    #expect(window.chatsKeptListed(acts: rig.runner) == [chat.id])
     // With its page open it is in the title, and never in both.
     #expect(window.rename(inRowOf: chat.id, pageIsOpen: true, acts: rig.runner) == nil)
     #expect(window.rename(inTitleOf: chat.id, acts: rig.runner) === inRow)
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func goingToAnotherPageSavesEveryNameOfItsService()
-    async
-{
+@MainActor @Test(.timeLimit(.minutes(1))) func anotherPageSavesTheNameTypedInATitle() async {
     let rig = ActRig()
     let trial = ActRig()
     let farEnd = await rig.link.connect()
@@ -340,27 +338,40 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
     let chat = shown(name: "Invoices")
     window.beginRenaming(chat, in: .title, acts: rig.runner)
     window.rename(inTitleOf: chat.id, acts: rig.runner)?.typed = "Taxes"
-    window.leaveRenames(acts: trial.runner)
+    // A panel beside the chat leaves its title there, and the trial copy's
+    // page is not the owner's service's.
+    window.leaveTitles(besides: chat.id, acts: rig.runner)
+    window.leaveTitles(besides: nil, acts: trial.runner)
     #expect(await rig.link.nextIsOnlyARead(farEnd))
-    window.leaveRenames(acts: rig.runner)
+    window.leaveTitles(besides: nil, acts: rig.runner)
     let line = await sentCall(farEnd)
     #expect(params(line)["name"] == .string("Taxes"))
 }
 
-@MainActor @Test func aFieldThatComesBackTakesNoKeyboard() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func aNameTypedInARowWaitsUntilTheWindowCloses() async {
     let rig = ActRig()
-    // Typed in, it would select the words for the next key to replace.
-    let typedIn = begun(shown(name: "Invoices"), rig)
-    #expect(typedIn.takesTheKeyboard)
-    typedIn.typed = "Tax inv"
-    #expect(!typedIn.takesTheKeyboard)
-    typedIn.open(in: .row)
-    #expect(typedIn.takesTheKeyboard)
-    // Left, it would take the keys of the page the owner went to.
-    rig.sendSwitch.mayBeSent = false
-    await typedIn.leave()
-    #expect(!typedIn.isOver)
-    #expect(!typedIn.takesTheKeyboard)
+    let farEnd = await rig.link.connect()
+    let window = ChatsInOrderWindow.of(Navigation(), local: [:])
+    let chat = shown(name: "Invoices")
+    window.beginRenaming(chat, in: .row, acts: rig.runner)
+    window.rename(inRowOf: chat.id, pageIsOpen: false, acts: rig.runner)?.typed = "Taxes"
+    // The app may open a page itself while the owner types, such as a chat
+    // just started. The row stays, also when its folder closes.
+    window.leaveTitles(besides: nil, acts: rig.runner)
+    #expect(await rig.link.nextIsOnlyARead(farEnd))
+    #expect(window.chatsKeptListed(acts: rig.runner) == [chat.id])
+    window.leaveEveryRename(acts: rig.runner)
+    let line = await sentCall(farEnd)
+    #expect(params(line)["name"] == .string("Taxes"))
+}
+
+@MainActor @Test func aFieldTakesTheKeyboardOnceForEachRename() {
+    let rename = begun(shown(name: "Invoices"), ActRig())
+    #expect(rename.takesTheKeyboard)
+    rename.tookTheKeyboard()
+    #expect(!rename.takesTheKeyboard)
+    rename.open(in: .row)
+    #expect(rename.takesTheKeyboard)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func anotherChatsRenameSavesTheFirst() async {

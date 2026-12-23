@@ -101,7 +101,8 @@ public struct ShellWindow: View {
             }
         }
         .overlayPreferenceValue(WindowSheetKey.self) { sheet in sheet?.view }
-        .onChange(of: frame.navigation.current) { context.leaveRenames() }
+        .onChange(of: frame.navigation.current) { _, route in context.leaveTitles(for: route) }
+        .onDisappear { context.leaveEveryRename() }
         .deadLinks()
         .environment(\.webPageOpener, frame.services.opener.map(WebPageOpener.init))
         .environment(\.accountPictures, frame.services.icons.map(AccountPictures.init))
@@ -151,7 +152,7 @@ public struct ShellWindow: View {
                             Calls.sessionList, SessionListParams())),
                     lamp: frame.lamp, live: frame.live,
                     route: frame.navigation.lightsAs, showsDeveloper: showsDeveloper,
-                    staying: context.namesThatDidNotGo, opens: opens),
+                    staying: context.chatsKeptListed, opens: opens),
                 navigation: frame.navigation, parts: lines.sideMenuParts(offered: offered),
                 context: context,
                 readChatsAgain: { [source = frame.source] in

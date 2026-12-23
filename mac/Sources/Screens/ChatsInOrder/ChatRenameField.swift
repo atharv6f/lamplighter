@@ -34,17 +34,22 @@ extension ScreenContext {
         }
     }
 
-    /// The chats whose new name did not go.
-    @MainActor var namesThatDidNotGo: Set<SessionId> {
-        acts.map { chatsInOrder.namesThatDidNotGo(acts: $0) } ?? []
+    /// The chats whose rows stay listed when their folder closes.
+    @MainActor var chatsKeptListed: Set<SessionId> {
+        acts.map { chatsInOrder.chatsKeptListed(acts: $0) } ?? []
     }
 
-    /// The owner went to another page, which saves the names being typed.
-    /// Asked of the window and not of a field that goes: a field also goes
-    /// when its row moves to another folder, or while the chats are read
-    /// again, and must not save a name half typed then.
-    @MainActor func leaveRenames() {
-        if let acts { chatsInOrder.leaveRenames(acts: acts) }
+    /// The window's page changed to this route. Told by the window and not by
+    /// a field that goes: a field also goes when its row moves to another
+    /// folder, or while the chats are read again, and must not save a name
+    /// half typed then.
+    @MainActor func leaveTitles(for route: Route) {
+        if let acts { chatsInOrder.leaveTitles(besides: chatSession(of: route), acts: acts) }
+    }
+
+    /// The window closed.
+    @MainActor func leaveEveryRename() {
+        if let acts { chatsInOrder.leaveEveryRename(acts: acts) }
     }
 
     /// The runner a rename of the chat goes through. None while its name
@@ -92,7 +97,7 @@ struct ChatRenameField: View {
             }
         }
         .onChange(of: typing) { before, _ in
-            if before { leave() }
+            if before { leave() } else { rename.tookTheKeyboard() }
         }
         // AppKit leaves the keyboard in the field on a press on an empty part
         // of the window, and a field that came back has no keyboard to lose.

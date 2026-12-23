@@ -28,18 +28,13 @@ public enum ChatRenamePlace: Sendable {
     /// Where the owner opened the field.
     public private(set) var place: ChatRenamePlace
     /// The name in the field.
-    public var typed: String {
-        didSet {
-            if typed != oldValue { takesTheKeyboard = false }
-        }
-    }
+    public var typed: String
     /// How many times the owner pressed "Rename" with the field open or
     /// opening. Each one gives the field the keyboard.
     public private(set) var timesOpened = 1
-    /// Whether the field takes the keyboard as it is drawn. Not once the owner
-    /// typed in it or went elsewhere: a field that comes back takes no keys
-    /// from the page, and does not select what was typed for the next key to
-    /// replace.
+    /// Whether the field takes the keyboard as it is drawn. Only once for each
+    /// "Rename": a field that comes back takes no keys from the page, and does
+    /// not select what was typed for the next key to replace.
     public private(set) var takesTheKeyboard = true
     /// The act that saves the name.
     public let control: ActControl<SessionRenameParams, SessionRenameReturns>
@@ -135,6 +130,11 @@ public enum ChatRenamePlace: Sendable {
         openedAgain = !control.state.isAtAnEnd
         timesOpened += 1
         takesTheKeyboard = true
+    }
+
+    /// The field has the keyboard.
+    public func tookTheKeyboard() {
+        takesTheKeyboard = false
     }
 }
 
