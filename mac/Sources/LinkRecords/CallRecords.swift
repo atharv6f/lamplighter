@@ -5545,6 +5545,46 @@ public struct ModelDeleteFileReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Give a model on this Mac the name the app shows for it. Its own name stays where it tells which
+/// model answered: in a run's details, in the traces, and in what the model is told of itself. A
+/// paid model is refused with `bad_request`.
+public struct ModelRenameParams: Codable, Sendable, Equatable {
+    /// The model's name in the settings.
+    public let model: String
+
+    /// The name to show, of up to 60 characters. Null shows its own name again.
+    public let shownAs: String?
+
+    /// Makes the record from its fields.
+    public init(model: String, shownAs: String? = nil) {
+        self.model = model
+        self.shownAs = shownAs
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case model
+        case shownAs = "shown_as"
+    }
+}
+
+/// Give a model on this Mac the name the app shows for it. Its own name stays where it tells which
+/// model answered: in a run's details, in the traces, and in what the model is told of itself. A
+/// paid model is refused with `bad_request`.
+public struct ModelRenameReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// Compare another model on this Mac with the one in use. It takes a long while and uses the Mac's
 /// memory.
 public struct ModelCompareParams: Codable, Sendable, Equatable {

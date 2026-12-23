@@ -242,19 +242,19 @@ struct NamesOnThisMac {
 
     init(_ sources: ModelSources) {
         let all =
-            sources.offered.map(\.model.label)
-            + namedOnly(sources).map { $0.label ?? $0.name } + sources.downloads.map(\.label)
+            sources.offered.map(\.model.shownName)
+            + namedOnly(sources).map(\.shownName) + sources.downloads.map(\.label)
         shared = Set(Dictionary(grouping: all) { $0 }.filter { $0.value.count > 1 }.keys)
     }
 
     /// The name of a model an app offers.
     func of(_ model: AppModel, in app: ModelApp) -> String {
-        told(model.label, from: SetModelsWords.app.known(app)?.text)
+        told(model.shownName, from: SetModelsWords.app.known(app)?.text)
     }
 
     /// The name of a model that only the settings name, by its name there.
     func ofSettings(_ model: Model) -> String {
-        told(model.label ?? model.name, from: model.name)
+        told(model.shownName, from: model.name)
     }
 
     private func told(_ name: String, from place: String?) -> String {

@@ -104,6 +104,9 @@ _SERVER_PLACE = PLACE - {MODEL_FILE}
 # changes nothing a run does, so a stored config leaves it out, and
 # renaming a model on the page makes no new config.
 LABEL = "label"
+# The name you gave a model in the app, which only the app shows.
+SHOWN_AS = "shown_as"
+_SHOWN = (LABEL, SHOWN_AS)
 # Only Anthropic is told where to cache. The others find it by themselves.
 _MOST_HINTS: dict[Adapter, int] = {
     "anthropic": 4,
@@ -177,6 +180,8 @@ class ModelEntry:
     `yours` for one you put on this Mac yourself. `label` is the plain name
     the app shows for it, when the settings file gives one; a stored config
     has none, and gets those of the models on this Mac back with their places.
+    `shown_as` is the name you gave it in the app. Nothing a run does or
+    keeps has it, so what answered is always told by the model's own name.
     """
 
     name: str
@@ -185,6 +190,7 @@ class ModelEntry:
     local: LocalServer | None
     label: str | None = None
     yours: YourServer | None = None
+    shown_as: str | None = None
 
     @property
     def base_url(self) -> str | None:
@@ -263,7 +269,7 @@ def read_server_places(tables: object) -> dict[str, ServerPlace]:
         names.append(_name(f"{where}.name", fields.get("name")))
         server = _server_place(where, fields)
         if server is not None:
-            label = _label(where, fields[LABEL]) if LABEL in fields else None
+            label = _shown(where, LABEL, fields[LABEL]) if LABEL in fields else None
             places[names[-1]] = dataclasses.replace(server, label=label)
     _check_names(names)
     return places
@@ -325,10 +331,12 @@ def read_model_behaviour(tables: object) -> tuple[ModelEntry, ...]:
             raise ValueError(
                 f"{where}.{placed[0]} says where a server is, not how it behaves"
             )
-        if LABEL in fields:
-            raise ValueError(
-                f"{where}.{LABEL} says how the app shows a model, not how it behaves"
-            )
+        for shown in _SHOWN:
+            if shown in fields:
+                raise ValueError(
+                    f"{where}.{shown} says how the app shows a model,"
+                    " not how it behaves"
+                )
         entries.append(_behaviour_entry(where, fields))
     _check_names([entry.name for entry in entries])
     return tuple(entries)
@@ -416,24 +424,28 @@ def _check_private(routes: Sequence[Route], by_name: Mapping[str, ModelEntry]) -
 
 def _entry(where: str, table: object) -> ModelEntry:
     fields = _table(where, table)
-    left_out = PLACE | WEIGHTS_PLACE | {LABEL}
+    left_out = {*PLACE, *WEIGHTS_PLACE, *_SHOWN}
     behaviour = {k: v for k, v in fields.items() if k not in left_out}
     entry = _behaviour_entry(where, behaviour)
     place = _server_place(where, fields)
     if place is not None:
         entry = with_server_place(entry, {entry.name: place})
-    if LABEL not in fields:
-        return entry
-    return dataclasses.replace(entry, label=_label(where, fields[LABEL]))
+    shown = {key: _shown(where, key, fields[key]) for key in _SHOWN if key in fields}
+    return dataclasses.replace(entry, **shown)
 
 
-def _label(where: str, value: object) -> str:
-    text = _text(f"{where}.{LABEL}", value)
-    if len(text) > _LONGEST_LABEL or not text.isprintable() or not text.strip():
+def _shown(where: str, key: str, value: object) -> str:
+    text = _text(f"{where}.{key}", value)
+    if not may_be_shown(text):
         raise ValueError(
-            f"{where}.{LABEL} must be 1 to 60 printable characters, not only spaces"
+            f"{where}.{key} must be 1 to 60 printable characters, not only spaces"
         )
     return text
+
+
+def may_be_shown(text: str) -> bool:
+    """Say whether the app can show a model by this name."""
+    return len(text) <= _LONGEST_LABEL and text.isprintable() and bool(text.strip())
 
 
 def _server_place(where: str, fields: Mapping[str, Any]) -> ServerPlace | None:

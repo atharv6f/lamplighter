@@ -55,7 +55,7 @@ def test_a_search_gives_each_model_in_one_size() -> None:
     hub = MadeUpHub({GEMMA: OURS, "someone/other-GGUF": Repo({"other.gguf": b"o"})})
     [model] = found(hub, "31b")
     assert model.repo == GEMMA
-    assert model.label == "made up 31B it"
+    assert model.label == "Made Up 31B IT"
     assert files(model) == ["made-up-31B-it-Q4_K_M.gguf"]
     assert model.size_bytes == 40
     assert (model.window, model.tools, model.needs_account) == (262_144, True, False)

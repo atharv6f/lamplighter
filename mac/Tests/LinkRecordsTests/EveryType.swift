@@ -405,6 +405,8 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
     "ModelCancelDownloadReturns": { try JSONEncoder().encode(try JSONDecoder().decode(ModelCancelDownloadReturns.self, from: $0)) },
     "ModelDeleteFileParams": { try JSONEncoder().encode(try JSONDecoder().decode(ModelDeleteFileParams.self, from: $0)) },
     "ModelDeleteFileReturns": { try JSONEncoder().encode(try JSONDecoder().decode(ModelDeleteFileReturns.self, from: $0)) },
+    "ModelRenameParams": { try JSONEncoder().encode(try JSONDecoder().decode(ModelRenameParams.self, from: $0)) },
+    "ModelRenameReturns": { try JSONEncoder().encode(try JSONDecoder().decode(ModelRenameReturns.self, from: $0)) },
     "ModelCompareParams": { try JSONEncoder().encode(try JSONDecoder().decode(ModelCompareParams.self, from: $0)) },
     "ModelCompareReturns": { try JSONEncoder().encode(try JSONDecoder().decode(ModelCompareReturns.self, from: $0)) },
     "ModelComparedParams": { try JSONEncoder().encode(try JSONDecoder().decode(ModelComparedParams.self, from: $0)) },

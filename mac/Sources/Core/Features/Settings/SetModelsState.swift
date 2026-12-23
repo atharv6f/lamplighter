@@ -86,6 +86,9 @@ extension SetModelsAccount {
 public struct SetModelsLocal: Sendable, Equatable {
     /// Its name.
     public let name: RecordText
+    /// What its "Rename" starts from. None for one that cannot have another
+    /// name now.
+    public let names: ModelNames?
     /// What runs it, or how much of it is here.
     public let place: AppWords?
     /// Why it cannot be used, when it cannot.
@@ -194,7 +197,9 @@ extension SetModelsInputs {
         offersPlan: plan?.keySet == false && mayPut && choose.sends,
         addAccount: mayPut && choose.sends,
         newest: presses.added.flatMap { newestModel(of: $0, sources) },
-        onThisMac: localModels(sources),
+        onThisMac: localModels(
+            sources,
+            canRename: inputs.state.maySend(Calls.modelRename.row, offered: inputs.facts).sends),
         macNotRead: inputs.apps.hasFailed || inputs.downloads.hasFailed,
         addModel: inputs.state.maySend(Calls.modelDownload.row, offered: inputs.facts).sends,
         choose: choose)
@@ -209,12 +214,16 @@ private func use(_ name: String?, _ sources: ModelSources) -> SetModelsUse {
         progress: coming.flatMap { $0.state == .failed ? nil : progress($0) })
 }
 
-private func localModels(_ sources: ModelSources) -> [SetModelsLocal] {
+private func localModels(_ sources: ModelSources, canRename: Bool) -> [SetModelsLocal] {
     let used = [sources.models.main, sources.models.backup].compactMap(\.self)
     let found = sources.offered.map { app, model in
         let inUse = model.model.map(used.contains) ?? false
         return SetModelsLocal(
-            name: RecordText(model.label), place: SetModelsWords.app.known(app),
+            name: RecordText(model.shownName),
+            names: canRename && model.unfit == nil
+                ? ModelNames(model: model.pick(in: app), own: model.label, given: model.shownAs)
+                : nil,
+            place: SetModelsWords.app.known(app),
             why: model.unfit.flatMap(SetModelsWords.unfit.known),
             act: model.canDelete && !inUse ? .delete(model.name) : nil,
             pick: model.unfit == nil ? model.pick(in: app) : nil)
@@ -224,6 +233,9 @@ private func localModels(_ sources: ModelSources) -> [SetModelsLocal] {
     let others = namedOnly(sources).map { model in
         SetModelsLocal(
             name: RecordText(names.ofSettings(model)),
+            names: canRename
+                ? ModelNames(model: .named(model.name), own: model.ownName, given: model.shownAs)
+                : nil,
             place: sources.whyAway(model),
             why: nil, act: nil, pick: .named(model.name))
     }
@@ -233,12 +245,12 @@ private func localModels(_ sources: ModelSources) -> [SetModelsLocal] {
 private func coming(_ model: ModelDownload) -> SetModelsLocal {
     guard model.state == .failed else {
         return SetModelsLocal(
-            name: RecordText(model.label), place: progress(model),
+            name: RecordText(model.label), names: nil, place: progress(model),
             why: model.state == .waiting ? SetModelsWords.waiting : nil, act: .cancel(model.name),
             pick: model.pick)
     }
     return SetModelsLocal(
-        name: RecordText(model.label), place: nil,
+        name: RecordText(model.label), names: nil, place: nil,
         why: model.problem.flatMap(SetModelsWords.problem.known) ?? SetModelsWords.failed,
         act: .again(repo: model.repo, file: model.file, name: model.name), pick: nil)
 }
