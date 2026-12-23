@@ -3,6 +3,7 @@
 import asyncio
 import dataclasses
 import json
+import re
 import socket
 from collections.abc import Callable, Sequence
 
@@ -10,6 +11,7 @@ import httpx
 import pytest
 
 from lamplighter.adapters.phoenix import PhoenixSink
+from lamplighter.adapters.phoenix.sink import PRICES_READ_WITHIN_S
 from lamplighter.ports import Failure, Span
 from tests.fake_clock import FakeClock
 from tests.phoenix_stand_in import StandIn, stand_in
@@ -393,3 +395,125 @@ def test_a_sink_on_localhost_sends_nothing_to_the_server_listening_there() -> No
     failed = failure_of(sent)
     assert (failed.kind, failed.effect) == ("denied", "none")
     assert reached == 0
+
+
+# The models on this Mac, which Phoenix's charts leave out until it lists them.
+
+HERE = "Made-up 35B (4-bit)"
+
+
+def call_of(label: str, number: int = 1) -> Span:
+    return dataclasses.replace(
+        made_span(number), kind="model", attributes={"lamp.model_label": label}
+    )
+
+
+@pytest.fixture
+def waited(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Each wait for Phoenix to read its price list again, none of it real."""
+    waits: list[float] = []
+    real_sleep = asyncio.sleep
+
+    async def sleep(seconds: float) -> None:
+        if seconds == PRICES_READ_WITHIN_S:
+            waits.append(seconds)
+            return
+        await real_sleep(seconds)
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    return waits
+
+
+def queries(server: StandIn) -> list[str]:
+    """Name each request in its order: list, add, send or confirm."""
+    found: list[str] = []
+    for asked in server.asked:
+        text = asked.body.decode(errors="replace")
+        if not asked.is_question:
+            found.append("send")
+        elif "generativeModels" in text:
+            found.append("list")
+        else:
+            found.append("add" if "createModel" in text else "confirm")
+    return found
+
+
+def test_a_model_on_this_mac_is_listed_as_free_before_its_call_is_sent(
+    waited: list[float],
+) -> None:
+    with stand_in() as server:
+        sent = export(server.url, [call_of(HERE), call_of(HERE, 2)])
+        order = queries(server)
+        added = json.loads(server.questions()[1].body)["variables"]["input"]
+
+    assert sent.result is None
+    assert order == ["list", "add", "send", "confirm"]
+    assert waited == [PRICES_READ_WITHIN_S]
+    assert added["name"] == HERE
+    assert re.search(added["namePattern"], HERE)
+    assert not re.search(added["namePattern"], HERE + " and more")
+    assert added["costs"] == [
+        {"tokenType": "input", "kind": "PROMPT", "costPerMillionTokens": 0},
+        {"tokenType": "output", "kind": "COMPLETION", "costPerMillionTokens": 0},
+    ]
+
+
+def test_a_model_is_asked_for_once_and_added_only_when_it_is_not_listed(
+    waited: list[float],
+) -> None:
+    async def twice(url: str) -> None:
+        async with httpx.AsyncClient(trust_env=False) as http:
+            sink = PhoenixSink(url, "lamplighter", http, FakeClock())
+            assert await sink.export([call_of(HERE)]) is None
+            assert await sink.export([call_of(HERE, 2)]) is None
+
+    with stand_in() as server:
+        server.script.listed = [HERE]
+        asyncio.run(twice(server.url))
+        order = queries(server)
+
+    assert order == ["list", "send", "confirm", "send", "confirm"]
+    assert waited == []
+
+
+def test_a_model_of_the_same_name_with_phoenixs_own_price_is_still_added(
+    waited: list[float],
+) -> None:
+    # Phoenix's own entry holds what a hosted copy of the model costs.
+    with stand_in() as server:
+        assert export(server.url, [call_of("made-up-built-in")]).result is None
+        assert queries(server) == ["list", "add", "send", "confirm"]
+
+
+def test_a_batch_with_no_model_on_this_mac_asks_for_no_list() -> None:
+    with stand_in() as server:
+        assert export(server.url).result is None
+        assert queries(server) == ["send", "confirm"]
+
+
+def test_the_spans_are_sent_when_phoenix_does_not_take_the_model(
+    waited: list[float],
+) -> None:
+    with stand_in() as server:
+        server.script.refuses_models = True
+        refused = export(server.url, [call_of(HERE)])
+        order = queries(server)
+    with stand_in() as server:
+        server.script.question_bodies = [b"not json"]
+        unreadable = export(server.url, [call_of(HERE)])
+        unread = queries(server)
+
+    assert (refused.result, unreadable.result) == (None, None)
+    assert order == ["list", "add", "send", "confirm"]
+    assert unread == ["list", "send", "confirm"]
+    assert waited == []
+
+
+def test_nothing_is_sent_when_phoenix_does_not_answer_about_its_list() -> None:
+    with stand_in() as server:
+        server.script.hang_questions = True
+        failed = failure_of(export(server.url, [call_of(HERE)], limit_s=0.2))
+        order = queries(server)
+
+    assert failed.kind == "timeout"
+    assert order == ["list"]

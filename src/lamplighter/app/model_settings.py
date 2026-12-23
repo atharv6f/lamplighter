@@ -175,8 +175,8 @@ class ModelEntry:
     prices of 0 for it.
     `local` is set for one on a server that this repo's scripts start, and
     `yours` for one you put on this Mac yourself. `label` is the plain name
-    the app shows for it, when the settings file gives one; an entry read
-    from a stored config has none.
+    the app shows for it, when the settings file gives one; a stored config
+    has none, and gets those of the models on this Mac back with their places.
     """
 
     name: str
@@ -205,7 +205,8 @@ class ModelEntry:
         config id made from it, do not change.
         """
         if self.profile.stays_on_mac:
-            return NamedModel(self.name, self.profile, Prices(0, 0, 0, 0))
+            free = Prices(0, 0, 0, 0)
+            return NamedModel(self.name, self.profile, free, self.label)
         return NamedModel(self.name, self.profile, self.prices)
 
 
@@ -228,19 +229,22 @@ class ServerPlace:
     `weights` is where its weights are fetched from and kept, or None when
     the entry does not say. `server_dir` is empty for a server you run
     yourself. A model that Lamplighter runs from a file has only `file`.
+    `label` is no place, and it is here since a stored config leaves it out
+    too: this is what fills such a config's local models in.
     """
 
     base_url: str
     server_dir: str
     weights: WeightsSource | None = None
     file: str = ""
+    label: str | None = None
 
 
 def read_server_places(tables: object) -> dict[str, ServerPlace]:
     """Read where each local model's server is, by the model's name.
 
-    Only `name`, `adapter`, `app`, the places and the two weights fields
-    are read from the `[[models]]` list, each checked as `read_models`
+    Only `name`, `label`, `adapter`, `app`, the places and the two weights
+    fields are read from the `[[models]]` list, each checked as `read_models`
     checks it, so two tables of one name are refused and a local model
     needs its places.
     A hosted model gives nothing, and so does a missing list: the
@@ -259,7 +263,8 @@ def read_server_places(tables: object) -> dict[str, ServerPlace]:
         names.append(_name(f"{where}.name", fields.get("name")))
         server = _server_place(where, fields)
         if server is not None:
-            places[names[-1]] = server
+            label = _label(where, fields[LABEL]) if LABEL in fields else None
+            places[names[-1]] = dataclasses.replace(server, label=label)
     _check_names(names)
     return places
 
@@ -267,7 +272,7 @@ def read_server_places(tables: object) -> dict[str, ServerPlace]:
 def with_server_place(
     entry: ModelEntry, places: Mapping[str, ServerPlace]
 ) -> ModelEntry:
-    """Give a stored config's model entry with where its server is filled in.
+    """Give a stored config's model entry with its server's place and its label.
 
     A hosted model's entry is given as it is. Raises ValueError for a
     local model that `places` does not name.
@@ -284,7 +289,7 @@ def with_server_place(
         yours = dataclasses.replace(
             entry.yours, base_url=place.base_url, file=place.file
         )
-        return dataclasses.replace(entry, yours=yours)
+        return dataclasses.replace(entry, yours=yours, label=place.label)
     assert entry.local is not None, "a model on this Mac names one server"
     local = dataclasses.replace(
         entry.local,
@@ -292,7 +297,7 @@ def with_server_place(
         server_dir=place.server_dir,
         weights=place.weights,
     )
-    return dataclasses.replace(entry, local=local)
+    return dataclasses.replace(entry, local=local, label=place.label)
 
 
 def _check_names(names: Sequence[str]) -> None:
@@ -414,10 +419,12 @@ def _entry(where: str, table: object) -> ModelEntry:
     left_out = PLACE | WEIGHTS_PLACE | {LABEL}
     behaviour = {k: v for k, v in fields.items() if k not in left_out}
     entry = _behaviour_entry(where, behaviour)
-    if LABEL in fields:
-        entry = dataclasses.replace(entry, label=_label(where, fields[LABEL]))
     place = _server_place(where, fields)
-    return entry if place is None else with_server_place(entry, {entry.name: place})
+    if place is not None:
+        entry = with_server_place(entry, {entry.name: place})
+    if LABEL not in fields:
+        return entry
+    return dataclasses.replace(entry, label=_label(where, fields[LABEL]))
 
 
 def _label(where: str, value: object) -> str:
