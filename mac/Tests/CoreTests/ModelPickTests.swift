@@ -119,6 +119,18 @@ import Testing
         ])
 }
 
+@Test func aRenamedModelIsListedByItsNewNameAndIsNoTwinOfAnother() {
+    let twin = "Made-Up Local 9B"
+    let renamed = Model(
+        name: "other", label: twin, shownAs: "Work", onThisMac: true, priced: false, up: true)
+    let file = AppModel(name: "9b", label: twin, shownAs: "Home", canDelete: false)
+    let sources = ModelsMadeUp.sources(
+        ModelsMadeUp.models([ModelsMadeUp.local, renamed], main: "local"),
+        apps: [AppOnThisMac(app: .ollama, state: .ready, models: [file])])
+    #expect(names(modelPickList(for: .main, from: sources, typed: "")) == [["Home", twin, "Work"]])
+    #expect(names(modelPickList(for: .main, from: sources, typed: "wor")) == [["Work"]])
+}
+
 @Test func aNewAccountsNewestModelIsOfferedUnlessItIsTheMainOneAlready() {
     let offered = [
         ProviderModel(name: "made-up-new", label: "Made-Up New", model: "paid"),

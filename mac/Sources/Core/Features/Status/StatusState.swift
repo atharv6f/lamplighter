@@ -119,7 +119,7 @@ extension StatusReads {
     /// The name a model is shown by on every page, from its name in the
     /// settings, which is all the service's status gives.
     fileprivate func shownName(of model: String) -> RecordText {
-        RecordText(modelsOnThisMac.first { $0.name == model }?.label ?? model)
+        RecordText(modelsOnThisMac.first { $0.name == model }?.shownName ?? model)
     }
 }
 

@@ -3538,8 +3538,12 @@ class Model:
     # Its name in the settings.
     name: str
 
-    # The plain name the settings file gives it to show, such as Qwen4 35B, if any.
+    # The model's own name in plain words, such as Qwen4 35B, if the settings file gives
+    # one.
     label: str | None = None
+
+    # The name the owner gave it with `model.rename`, to show in its place, if any.
+    shown_as: str | None = None
 
     # Whether it runs on this Mac.
     on_this_mac: bool
@@ -3578,8 +3582,11 @@ class AppModel:
     # What the app calls it.
     name: str
 
-    # The name to show.
+    # The model's own name in plain words.
     label: str
+
+    # The name the owner gave it with `model.rename`, to show in its place, if any.
+    shown_as: str | None = None
 
     # Its size on the disk, if the app says.
     size_bytes: int | None = None
@@ -8077,6 +8084,37 @@ class ModelDeleteFileReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ModelRenameParams:
+    """Give a model on this Mac the name the app shows for it. Its own name stays
+    where it tells which model answered: in a run's details, in the traces, and in
+    what the model is told of itself. A paid model is refused with `bad_request`."""
+
+    # The model's name in the settings.
+    model: str
+
+    # The name to show, of up to 60 characters. Null shows its own name again.
+    shown_as: str | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelRenameReturns:
+    """Give a model on this Mac the name the app shows for it. Its own name stays
+    where it tells which model answered: in a run's details, in the traces, and in
+    what the model is told of itself. A paid model is refused with `bad_request`."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ModelCompareParams:
     """Compare another model on this Mac with the one in use. It takes a long while
     and uses the Mac's memory."""
@@ -10519,6 +10557,16 @@ CALLS = {
         safe_mode="works",
         reasons=(),
     ),
+    "model.rename": CallRow(
+        name="model.rename",
+        kind="act",
+        capability="models",
+        params=ModelRenameParams,
+        returns=ModelRenameReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=("changed_since_shown",),
+    ),
     "model.compare": CallRow(
         name="model.compare",
         kind="act",
@@ -11205,6 +11253,7 @@ CAPABILITIES = {
             "model.download",
             "model.cancel_download",
             "model.delete_file",
+            "model.rename",
             "model.compare",
             "model.compared",
         ),

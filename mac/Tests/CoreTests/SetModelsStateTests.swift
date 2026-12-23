@@ -164,15 +164,42 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
     #expect(
         page.onThisMac == [
             SetModelsLocal(
-                name: RecordText("Fits 7B"), place: "Ollama", why: nil, act: nil,
+                name: RecordText("Fits 7B"),
+                names: ModelNames(model: .onThisMac(.ollama, "a"), own: "Fits 7B", given: nil),
+                place: "Ollama", why: nil, act: nil,
                 pick: .onThisMac(.ollama, "a")),
             SetModelsLocal(
-                name: RecordText("Tiny 2B"), place: "Ollama", why: "Can't use tools", act: nil,
+                name: RecordText("Tiny 2B"), names: nil, place: "Ollama", why: "Can't use tools",
+                act: nil,
                 pick: nil),
             SetModelsLocal(
-                name: RecordText("Made-Up Local 9B"), place: nil, why: nil, act: nil,
+                name: RecordText("Made-Up Local 9B"),
+                names: ModelNames(model: .named("local"), own: "Made-Up Local 9B", given: nil),
+                place: nil, why: nil, act: nil,
                 pick: .named("local")),
         ])
+}
+
+@MainActor @Test func aRenamedModelKeepsItsOwnNameToGoBackTo() throws {
+    let local = Model(
+        name: "local", label: "Made-Up Local 9B", shownAs: "Work", onThisMac: true, priced: false)
+    let file = AppModel(
+        name: "a", label: "Fits 7B", shownAs: "Home", model: "home", canDelete: true)
+    let models = ModelsMadeUp.models([local], main: "local")
+    let page = try listed(state(models, apps: onApps([file])))
+    #expect(page.main.name == RecordText("Work"))
+    #expect(page.onThisMac.map(\.name) == [RecordText("Home"), RecordText("Work")])
+    #expect(
+        page.onThisMac.map(\.names) == [
+            ModelNames(model: .named("home"), own: "Fits 7B", given: "Home"),
+            ModelNames(model: .named("local"), own: "Made-Up Local 9B", given: "Work"),
+        ])
+}
+
+@MainActor @Test func noModelIsRenamedWhileTheServiceTakesNoAct() throws {
+    let page = try listed(
+        state(ModelsMadeUp.models([ModelsMadeUp.local], main: "local"), watcher: .catchingUp))
+    #expect(page.onThisMac.map(\.names) == [nil])
 }
 
 @MainActor @Test func aModelOnlyTheSettingsNameIsToldFromAFileOfItsName() throws {
@@ -206,7 +233,9 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
     #expect(
         page.onThisMac == [
             SetModelsLocal(
-                name: RecordText("down"), place: "Not running", why: nil, act: nil,
+                name: RecordText("down"),
+                names: ModelNames(model: .named("down"), own: "down", given: nil),
+                place: "Not running", why: nil, act: nil,
                 pick: .named("down"))
         ])
 }
@@ -253,7 +282,8 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
     #expect(
         running.onThisMac == [
             SetModelsLocal(
-                name: name, place: "6 of 20 GB", why: nil, act: .cancel("made-up/coming.gguf"),
+                name: name, names: nil, place: "6 of 20 GB", why: nil,
+                act: .cancel("made-up/coming.gguf"),
                 pick: .named("coming"))
         ])
     let waiting = try page(ModelsMadeUp.download(.waiting, model: "coming"))
@@ -263,7 +293,7 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
     #expect(
         failed.onThisMac == [
             SetModelsLocal(
-                name: name, place: nil, why: "Not enough disk space",
+                name: name, names: nil, place: nil, why: "Not enough disk space",
                 act: .again(
                     repo: "made-up/coming", file: "coming.gguf", name: "made-up/coming.gguf"),
                 pick: nil)
