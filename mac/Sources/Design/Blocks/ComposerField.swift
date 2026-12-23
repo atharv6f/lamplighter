@@ -126,7 +126,8 @@ extension View {
 final class PlainTextView: NSTextView {
     var onReturn: () -> Void = {}
     var imagePaste: ComposerImagePaste?
-    /// Whether the field still has to take the keyboard, which it does once.
+    /// Whether the field still has to take the keyboard, which it does once as
+    /// its page opens, and once more after a menu over the page closed.
     var awaitsKeyboard = false
     /// What was copied. A test sets its own.
     var copied: NSPasteboard = .general

@@ -38,15 +38,13 @@ final class KeyboardFromComposerView: NSView {
         window?.makeFirstResponder(nil)
     }
 
-    /// The owner goes on typing where they were, unless what they did opened
-    /// a field of its own, such as a chat's new name.
+    /// The owner goes on typing where they were. The composer takes the
+    /// keyboard itself, as it does when its page opens: given to it here, it
+    /// was lost again, since SwiftUI lets go of the focus after a view that
+    /// had it is gone.
     private func giveKeyboardBack() {
-        defer { composer = nil }
-        guard let window, let composer, composer.window === window else { return }
-        if let field = window.firstResponder as? NSTextView {
-            let middle = NSPoint(x: field.bounds.midX, y: field.bounds.midY)
-            if isOutside(field.convert(middle, to: nil), inWindow: window.windowNumber) { return }
-        }
-        window.makeFirstResponder(composer)
+        composer?.awaitsKeyboard = true
+        composer?.takeAwaitedKeyboard()
+        composer = nil
     }
 }

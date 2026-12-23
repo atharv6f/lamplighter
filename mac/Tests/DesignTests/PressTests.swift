@@ -69,19 +69,23 @@ import Testing
     #expect(!menu.isEscape(MenuWatchView.escape, inWindow: number))
 }
 
-@MainActor @Test func aMenuHasTheKeyboardUntilItCloses() {
+@MainActor @Test func aMenuHasTheKeyboardUntilItCloses() async throws {
     let (window, composer, _) = composerWindow()
     let menu = openMenu(in: window)
     #expect(window.firstResponder !== composer)
     menu.removeFromSuperview()
+    // What SwiftUI does once a view that had the focus is gone.
+    window.makeFirstResponder(nil)
+    try await Task.sleep(for: .milliseconds(50))
     #expect(window.firstResponder === composer)
 }
 
-@MainActor @Test func aFieldTheMenuOpenedKeepsTheKeyboard() {
+@MainActor @Test func aFieldTheMenuOpenedKeepsTheKeyboard() async throws {
     let (window, composer, other) = composerWindow()
     let menu = openMenu(in: window)
     window.makeFirstResponder(other)
     menu.removeFromSuperview()
+    try await Task.sleep(for: .milliseconds(50))
     #expect(window.firstResponder !== composer)
     #expect(other.currentEditor() != nil)
 }
