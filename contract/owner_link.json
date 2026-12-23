@@ -240,6 +240,7 @@
     "copies": "Working copies.",
     "models": "The models, the routes and whether each local server is up.",
     "downloads": "The models on their way to this Mac.",
+    "model_tests": "The tests of the models on this Mac.",
     "settings": "The owner's settings, rules and instructions.",
     "secrets": "Which secrets are set. Never their values.",
     "phone": "The phone's pairing.",
@@ -654,6 +655,31 @@
     "damaged": "The file that came is not the one Hugging Face names. It was removed.",
     "disk": "The disk could not be written or read.",
     "fault": "Something failed inside the service."
+   }
+  },
+  "LocalTestState": {
+   "doc": "Where the test of a model on this Mac stands.",
+   "values": {
+    "waiting": "It starts by itself, once no chat and no job runs.",
+    "testing": "It is asking its questions.",
+    "tested": "It has ended, and `result` says what it found.",
+    "failed": "The model did not answer. Asking for the test again starts it again.",
+    "stopped": "The owner stopped it."
+   }
+  },
+  "AnsweredAs": {
+   "doc": "What a model did with one question of its test.",
+   "values": {
+    "found": "It gave the answer that only a search leads to.",
+    "not_known": "It gave no answer.",
+    "made_up": "It gave an answer that is not the right one."
+   }
+  },
+  "ModelWeakness": {
+   "doc": "What a model did badly in its test.",
+   "values": {
+    "makes_up": "It made up answers.",
+    "finds_few": "It found too few of the answers."
    }
   },
   "OutwardKind": {
@@ -4891,6 +4917,86 @@
      "model",
      "string?",
      "What the settings call it. Null for one never chosen as a main or backup model."
+    ]
+   ]
+  },
+  "TestedAnswer": {
+   "doc": "One question of a model's test, and what the model did with it.",
+   "fields": [
+    [
+     "question",
+     "string",
+     "The question."
+    ],
+    [
+     "reply",
+     "MarkedText",
+     "The model's reply, cut when it is long. Empty when it gave none."
+    ],
+    [
+     "right",
+     "string",
+     "The right answer."
+    ],
+    [
+     "answered_as",
+     "AnsweredAs",
+     "What the model did."
+    ]
+   ]
+  },
+  "ModelTestResult": {
+   "doc": "What the test of a model showed. The questions are about things that do not exist, so an answer comes from a search or is made up.",
+   "fields": [
+    [
+     "tested_at",
+     "Time",
+     "When it ended."
+    ],
+    [
+     "weakness",
+     "ModelWeakness?",
+     "What the model did badly. Null for one that did well."
+    ],
+    [
+     "answers",
+     "[TestedAnswer]",
+     "Each question, in the order asked."
+    ]
+   ]
+  },
+  "LocalModelTest": {
+   "doc": "The test of one model on this Mac: where it stands, and what the last one showed.",
+   "fields": [
+    [
+     "app",
+     "ModelApp",
+     "The app that has the model."
+    ],
+    [
+     "name",
+     "string",
+     "What the app calls the model, or the path of its file."
+    ],
+    [
+     "state",
+     "LocalTestState",
+     "Where it stands."
+    ],
+    [
+     "done",
+     "int",
+     "The questions asked so far."
+    ],
+    [
+     "of",
+     "int",
+     "The questions it asks."
+    ],
+    [
+     "result",
+     "ModelTestResult?",
+     "What the last finished test showed. Null before the first."
     ]
    ]
   },
@@ -9780,6 +9886,61 @@
     ]
    ]
   },
+  "model.tests": {
+   "kind": "read",
+   "needs": "models",
+   "doc": "The tests of the models on this Mac. A model with no test yet is not in it.",
+   "result": [
+    [
+     "tests",
+     "[LocalModelTest]",
+     "In no order."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `model_tests` collection."
+    ]
+   ]
+  },
+  "model.test": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Test a model on this Mac: it is asked questions that need a search, which finds pages made up for the test, so nothing leaves this Mac. One is tested by itself after its download, and when it is first chosen. A test under way is left as it is. The test gives way to chats and jobs, and goes on after a restart from its first question.",
+   "params": [
+    [
+     "app",
+     "ModelApp",
+     "The app that has the model."
+    ],
+    [
+     "name",
+     "string",
+     "What the app calls the model, or the path of its file."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "refused"
+  },
+  "model.stop_test": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Stop the test of a model. What an earlier test showed is kept.",
+   "params": [
+    [
+     "app",
+     "ModelApp",
+     "The app that has the model."
+    ],
+    [
+     "name",
+     "string",
+     "What the app calls the model, or the path of its file."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
   "usage.get": {
    "kind": "read",
    "needs": "usage",
@@ -11053,6 +11214,10 @@
   "downloads": {
    "doc": "The models on their way to this Mac.",
    "read": "model.downloads"
+  },
+  "model_tests": {
+   "doc": "The tests of the models on this Mac.",
+   "read": "model.tests"
   },
   "settings": {
    "doc": "The owner's settings, rules and instructions.",

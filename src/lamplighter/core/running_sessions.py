@@ -44,6 +44,10 @@ class RunningSessions:
         """Say whether a call of the loop is running the session now."""
         return session_id in self._running
 
+    def any(self) -> bool:
+        """Say whether a call of the loop is running any session now."""
+        return bool(self._running)
+
     def ask_stop(self, session_id: str) -> None:
         """Wake whatever waits on the session's stop. The stop is already saved."""
         self._flag(session_id).set()

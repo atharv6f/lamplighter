@@ -281,6 +281,7 @@ type CollectionName = Literal[
     "copies",
     "models",
     "downloads",
+    "model_tests",
     "settings",
     "secrets",
     "phone",
@@ -301,6 +302,7 @@ COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
     "copies",
     "models",
     "downloads",
+    "model_tests",
     "settings",
     "secrets",
     "phone",
@@ -787,6 +789,31 @@ DOWNLOAD_PROBLEM_VALUES: tuple[DownloadProblem, ...] = (
     "damaged",
     "disk",
     "fault",
+)
+
+# Where the test of a model on this Mac stands.
+type LocalTestState = Literal["waiting", "testing", "tested", "failed", "stopped"]
+LOCAL_TEST_STATE_VALUES: tuple[LocalTestState, ...] = (
+    "waiting",
+    "testing",
+    "tested",
+    "failed",
+    "stopped",
+)
+
+# What a model did with one question of its test.
+type AnsweredAs = Literal["found", "not_known", "made_up"]
+ANSWERED_AS_VALUES: tuple[AnsweredAs, ...] = (
+    "found",
+    "not_known",
+    "made_up",
+)
+
+# What a model did badly in its test.
+type ModelWeakness = Literal["makes_up", "finds_few"]
+MODEL_WEAKNESS_VALUES: tuple[ModelWeakness, ...] = (
+    "makes_up",
+    "finds_few",
 )
 
 # A way something leaves this Mac.
@@ -3755,6 +3782,62 @@ class ModelDownload:
 
     # What the settings call it. Null for one never chosen as a main or backup model.
     model: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TestedAnswer:
+    """One question of a model's test, and what the model did with it."""
+
+    # The question.
+    question: str
+
+    # The model's reply, cut when it is long. Empty when it gave none.
+    reply: MarkedText
+
+    # The right answer.
+    right: str
+
+    # What the model did.
+    answered_as: AnsweredAs
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelTestResult:
+    """What the test of a model showed. The questions are about things that do not
+    exist, so an answer comes from a search or is made up."""
+
+    # When it ended.
+    tested_at: Time
+
+    # What the model did badly. Null for one that did well.
+    weakness: ModelWeakness | None = None
+
+    # Each question, in the order asked.
+    answers: tuple[TestedAnswer, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LocalModelTest:
+    """The test of one model on this Mac: where it stands, and what the last one
+    showed."""
+
+    # The app that has the model.
+    app: ModelApp
+
+    # What the app calls the model, or the path of its file.
+    name: str
+
+    # Where it stands.
+    state: LocalTestState
+
+    # The questions asked so far.
+    done: int
+
+    # The questions it asks.
+    of: int
+
+    # What the last finished test showed. Null before the first.
+    result: ModelTestResult | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -8240,6 +8323,89 @@ class ModelComparedReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ModelTestsParams:
+    """The tests of the models on this Mac. A model with no test yet is not in it."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelTestsReturns:
+    """The tests of the models on this Mac. A model with no test yet is not in it."""
+
+    # In no order.
+    tests: tuple[LocalModelTest, ...]
+
+    # The mark of the `model_tests` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelTestParams:
+    """Test a model on this Mac: it is asked questions that need a search, which
+    finds pages made up for the test, so nothing leaves this Mac. One is tested by
+    itself after its download, and when it is first chosen. A test under way is left
+    as it is. The test gives way to chats and jobs, and goes on after a restart from
+    its first question."""
+
+    # The app that has the model.
+    app: ModelApp
+
+    # What the app calls the model, or the path of its file.
+    name: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelTestReturns:
+    """Test a model on this Mac: it is asked questions that need a search, which
+    finds pages made up for the test, so nothing leaves this Mac. One is tested by
+    itself after its download, and when it is first chosen. A test under way is left
+    as it is. The test gives way to chats and jobs, and goes on after a restart from
+    its first question."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelStopTestParams:
+    """Stop the test of a model. What an earlier test showed is kept."""
+
+    # The app that has the model.
+    app: ModelApp
+
+    # What the app calls the model, or the path of its file.
+    name: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelStopTestReturns:
+    """Stop the test of a model. What an earlier test showed is kept."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class UsageGetParams:
     """Cost and runs by day, the day's caps and the limits of a run."""
 
@@ -10699,6 +10865,36 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
+    "model.tests": CallRow(
+        name="model.tests",
+        kind="read",
+        capability="models",
+        params=ModelTestsParams,
+        returns=ModelTestsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "model.test": CallRow(
+        name="model.test",
+        kind="act",
+        capability="models",
+        params=ModelTestParams,
+        returns=ModelTestReturns,
+        confirm="none",
+        safe_mode="refused",
+        reasons=(),
+    ),
+    "model.stop_test": CallRow(
+        name="model.stop_test",
+        kind="act",
+        capability="models",
+        params=ModelStopTestParams,
+        returns=ModelStopTestReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
     "usage.get": CallRow(
         name="usage.get",
         kind="read",
@@ -11377,6 +11573,9 @@ CAPABILITIES = {
             "model.rename",
             "model.compare",
             "model.compared",
+            "model.tests",
+            "model.test",
+            "model.stop_test",
         ),
         ("settings",),
     ),
