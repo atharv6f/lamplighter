@@ -50,8 +50,8 @@ private struct MadeUpPage: View {
 
     init() {
         window = NSWindow(
-            contentRect: CGRect(x: -5000, y: -5000, width: 800, height: 600),
-            styleMask: [.borderless], backing: .buffered, defer: false)
+            contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.borderless],
+            backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: MadeUpPage(chat: chat))
     }
@@ -75,9 +75,11 @@ private struct MadeUpPage: View {
     }
 
     /// Clicks where the round arrow stands when there is one: just under the
-    /// talk, in its middle. A click reaches a button only in a window
-    /// that is shown, so it is shown far off every screen.
+    /// talk, in its middle. A click reaches a button only in a window that is
+    /// shown, so it is shown far off every screen. It goes there only now,
+    /// since a made-up wheel moves nothing in a window that far off.
     func clickUnderTheTalk() async throws {
+        window.setFrameOrigin(CGPoint(x: -5000, y: -5000))
         window.orderFrontRegardless()
         defer { window.orderOut(nil) }
         try await settle()
