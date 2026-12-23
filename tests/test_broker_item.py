@@ -204,7 +204,7 @@ def test_each_bound_value_must_be_the_file_s_own() -> None:
 
 
 def test_a_static_token_is_bound_to_its_program_or_its_address() -> None:
-    static = StaticSignIn("static", False)
+    static = StaticSignIn("static")
     assert bound_values(static, LOCAL) == {"command_sha256": LOCAL.command_sha256}
     assert bound_values(static, HTTP) == {"url": HTTP.url}
     item = static_item()
@@ -215,20 +215,17 @@ def test_a_static_token_is_bound_to_its_program_or_its_address() -> None:
     )
 
 
-def test_a_typed_token_is_checked_and_keeps_a_day_only_when_it_has_one() -> None:
-    record = (StaticSignIn("static", False), HTTP)
+def test_a_typed_token_is_checked_and_has_no_end_of_its_own() -> None:
+    record = (StaticSignIn("static"), HTTP)
     longest = Secret("t", "x" * 1_000)
-    item = typed_item("files", record, longest, "2026-12-31", START)
+    item = typed_item("files", record, longest, START)
     assert isinstance(item, StaticItem) and item.expires_on is None
     assert item.bound == {"url": HTTP.url} and item.signed_in_at == utc_text(START)
-    too_long = typed_item("files", record, Secret("t", "x" * 1_001), None, START)
+    too_long = typed_item("files", record, Secret("t", "x" * 1_001), START)
     assert too_long == (
         "The token for files must be 1 to 1,000 printable ASCII characters, with"
         " no space."
     )
-    dated = (StaticSignIn("static", True), HTTP)
-    kept = typed_item("files", dated, longest, "2026-12-31", START)
-    assert isinstance(kept, StaticItem) and kept.expires_on == "2026-12-31"
 
 
 def test_a_fingerprint_tells_two_values_apart_and_shows_neither() -> None:

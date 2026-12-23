@@ -71,10 +71,9 @@ class OAuthSignIn:
 
 @dataclass(frozen=True, slots=True)
 class StaticSignIn:
-    """A token you type at sign-in, which may have an expiry date you type too."""
+    """A token you type at sign-in."""
 
     kind: Literal["static"]
-    expires: bool
 
 
 @dataclass(frozen=True, slots=True)

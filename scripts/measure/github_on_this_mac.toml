@@ -23,7 +23,6 @@ token_env = "GITHUB_PERSONAL_ACCESS_TOKEN"
 
 [server.sign_in]
 kind = "static"
-expires = true
 
 [[set]]
 name = "review"

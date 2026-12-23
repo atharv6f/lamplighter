@@ -74,11 +74,3 @@ private func titles(_ lines: [ToolLine]) -> [PlainName] { lines.map(\.title) }
     let typed = typedLines([Array(" made-up-id\n".utf8), Array("made\r\n-up".utf8)])
     #expect(typed.bytes == Array("made-up-id\nmade-up\n".utf8))
 }
-
-@Test func aTokensLastDayIsTheOneTheOwnerSees() {
-    // 23:30 on 9 December in this zone, which is the 10th in Greenwich.
-    let zone = DrawingZone(ownerZone: "America/New_York", orThisMacs: "UTC")
-    let now = Date(timeIntervalSince1970: 1_796_877_000)
-    #expect(tokenEndLine(now, in: zone) == Array("2026-12-09".utf8))
-    #expect(tokenEndLine(tokenEnd(from: now, in: zone), in: zone) == Array("2027-03-09".utf8))
-}

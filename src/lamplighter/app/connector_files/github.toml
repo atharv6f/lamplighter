@@ -10,7 +10,6 @@ url = "https://api.githubcopilot.com/mcp/"
 
 [server.sign_in]
 kind = "static"
-expires = true
 
 [[set]]
 name = "review"
