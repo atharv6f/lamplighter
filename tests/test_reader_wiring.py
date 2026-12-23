@@ -33,6 +33,7 @@ from lamplighter.app.chat import ChatParts, listed, run_spec
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild, OpenedChild, by_kind
 from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, load_config
+from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.link import LinkWiring
 from lamplighter.app.link.wire_connectors import ConnectorSources
@@ -457,6 +458,7 @@ class _MadeUpParts:
     servers_now: Callable[[], Mapping[str, ServerPlace]] = no_servers_read
     coming: Callable[[], frozenset[str]] = none_coming
     not_fetched: Callable[[], frozenset[str]] = frozenset
+    file_sweep: FileSweep | None = None
 
 
 @pytest.mark.parametrize(
@@ -535,6 +537,9 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     # And the connectors', read through the Keychain the service holds.
     connectors = given.wiring.built.get(ConnectorSources)
     assert connectors.limits == connector_limits(load_config(settings))
+    # And the sweep of files no chat uses, which the ticks run and a delete
+    # tells of its chat's files.
+    assert given.file_sweep is given.wiring.built.get(FileSweep)
     # And what checks a key at each provider when you add one.
     checks = given.wiring.built.get(KeyChecks)
     assert set(checks.by_provider) == set(PROVIDERS)

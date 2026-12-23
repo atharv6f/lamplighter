@@ -14,7 +14,7 @@ struct MessageImages: View {
     /// The side the images stand at: the owner's are at the end of the line.
     var side: HorizontalEdge = .leading
     let files: ImageFiles
-    @Environment(\.openImages) private var openImages
+    @Environment(\.openedImages) private var openedImages
 
     private static let square = CGSize(width: 144, height: 144)
 
@@ -34,7 +34,7 @@ struct MessageImages: View {
         -> some View
     {
         ChatImage(image: image, fills: fills, size: size, radius: Radius.card, files: files) {
-            openImages(OpenedImages(images: images, index: index))
+            openedImages?.wrappedValue = OpenedImages(images: images, index: index)
         }
     }
 }

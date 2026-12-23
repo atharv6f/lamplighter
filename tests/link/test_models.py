@@ -19,7 +19,7 @@ from lamplighter.app.link.models import (
     models_mark,
 )
 from lamplighter.app.link.wire_models import ModelsParts, wire_models
-from lamplighter.app.model_keys import held_keys
+from lamplighter.app.model_keys import ModelKeys, held_keys
 from lamplighter.ports import Failure, Secret
 from lamplighter.ports.owner_records import (
     ModelChooseParams,
@@ -102,6 +102,17 @@ def in_use_routes(link: VersionLink) -> dict[str, tuple[str, ...]]:
     return dict(listed(link).routes)
 
 
+def service_parts(keys: ModelKeys) -> ModelsParts:
+    """Give the models' parts as the running service wires them, holding `keys`."""
+    held = SimpleNamespace(
+        held=SimpleNamespace(keys=keys), not_fetched=lambda: frozenset({"local"})
+    )
+    running = SimpleNamespace(parts=held, model_health=dict, models_down=dict)
+    built = OwnParts([no_checks(), HostedClients(no_client)])
+    sources = SimpleNamespace(service=running, built=built)
+    return wire_models(cast(WireSources, sources))
+
+
 # The list.
 
 
@@ -135,17 +146,23 @@ def test_a_model_on_this_mac_shows_whether_it_answers(tmp_path: Path) -> None:
 
 def test_the_service_says_which_providers_it_holds_a_key_for(tmp_path: Path) -> None:
     keys = held_keys(Secret("openai", "made-up-key-0003"))
-    held = SimpleNamespace(
-        held=SimpleNamespace(keys=keys), not_fetched=lambda: frozenset({"local"})
-    )
-    running = SimpleNamespace(parts=held, model_health=dict, models_down=dict)
-    built = OwnParts([no_checks(), HostedClients(no_client)])
-    sources = cast(WireSources, SimpleNamespace(service=running, built=built))
-    parts = wire_models(sources)
+    parts = service_parts(keys)
     names = [name for name, _ in keys.items()]
     assert [name for name in names if parts.has_key(name)] == ["openai"]
     assert parts.accounts is not None and parts.accounts.accounts() == [PLAN]
     assert parts.not_fetched() == {"local"}
+
+
+def test_the_service_lists_a_model_on_this_mac_beside_a_paid_one(
+    tmp_path: Path,
+) -> None:
+    keys = held_keys(Secret("anthropic", "made-up-key-0003"))
+    # No provider's key is held under the name of the local model's adapter.
+    assert "openai_chat" not in dict(keys.items())
+    link = link_on(tmp_path, with_local(), service_parts(keys))
+    frontier, local = listed(link).models
+    assert (frontier.name, frontier.key_set) == ("frontier", True)
+    assert (local.name, local.key_set) == ("local", None)
 
 
 def test_a_model_on_this_mac_that_is_down_says_since_when(tmp_path: Path) -> None:

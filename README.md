@@ -248,6 +248,8 @@ uv run lamplighter store delete SESSION --export-to FOLDER  # export it, check t
 
 `delete` always exports first. It refuses a session whose last run did not end or that has an action not yet settled, and one that names a stored file by its hash alone, because the export could not copy that file.
 
+The service removes the files in `blobs/` that no chat uses: once a day, and within a minute of a chat's delete in the app. An image you added and never sent goes after a day, and a file put there within the last hour stays until a later removal. It waits while a command is at work.
+
 ## Crash tests
 
 A test process writes to a real store and is killed with `kill -9` at random moments. After every kill the store must be whole, with nothing lost that was reported saved. Ten kills run in `make check`. The long run of 200 takes a few minutes:
