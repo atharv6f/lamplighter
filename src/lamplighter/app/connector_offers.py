@@ -13,12 +13,13 @@ mapping file asks for, so the two cannot differ.
 """
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from lamplighter.app.connector_file import FileLimits, MappingFile, read_mapping
-from lamplighter.ports import OAuthSignIn, SignIn, StaticSignIn
+from lamplighter.ports import ConnectorServer, OAuthSignIn, SignIn, StaticSignIn
 from lamplighter.ports.owner_records import SetUpStep, SignInNeeds
 
 FILES = Path(__file__).with_name("connector_files")
@@ -115,6 +116,28 @@ def offered_file(offer: Offer, limits: FileLimits) -> MappingFile:
     read = read_mapping(offer.server, offered_bytes(offer), limits)
     assert isinstance(read, MappingFile), "a shipped file reads"
     return read
+
+
+def shown_from_start(
+    servers: Sequence[ConnectorServer], limits: FileLimits
+) -> frozenset[str]:
+    """Give the tools a chat lists from its first request: these accounts' reads.
+
+    Only a server at the address of a shipped file has any. A tool's
+    description is the server's own text, and one shown from the start is
+    not marked as outside text, or every chat would be. That is safe for a
+    service this code names, whose text you approved and whose later
+    changes hold it back. A server you added yourself keeps its tools
+    behind `load_tools`, which does mark the chat.
+    """
+    known = [offered_file(offer, limits).transport for offer in OFFERS]
+    return frozenset(
+        row.model_name
+        for server in servers
+        if server.transport in known
+        for row in server.rows
+        if row.action_class == "read" and not row.seen_by_others
+    )
 
 
 def sign_in_needs(sign_in: SignIn, client_known: bool) -> SignInNeeds:

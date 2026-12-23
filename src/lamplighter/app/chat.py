@@ -64,6 +64,8 @@ from lamplighter.core import (
     take,
     unfinished_work,
     unsupported,
+    with_shown,
+    with_shown_fitted,
 )
 from lamplighter.ports import (
     JOBS_CHANNEL,
@@ -941,7 +943,9 @@ def fitted_spec(spec: RunSpec, tools: ToolProvider) -> tuple[RunSpec, tuple[str,
     """Leave out each connector set too large to load, with a line for each.
 
     Its tools stay in the config id, so the same settings and servers give
-    the same id and the same sets left out.
+    the same id and the same sets left out. Of the rest, the tools to show
+    from the start are kept as far as there is room. A set is judged with
+    none shown first, so what is shown never costs a set.
     """
     provided = run_tools(
         tools.list_tools(),
@@ -951,9 +955,11 @@ def fitted_spec(spec: RunSpec, tools: ToolProvider) -> tuple[RunSpec, tuple[str,
         spec.site_names,
     )
     listed = described(provided, dict(spec.tool_descriptions))
-    too_large = sets_too_large(spec, listed)
+    bare = dataclasses.replace(spec, connector_sets=with_shown(spec.connector_sets, ()))
+    too_large = sets_too_large(bare, listed)
     kept = tuple(each for each in spec.connector_sets if each.name not in too_large)
-    return dataclasses.replace(spec, connector_sets=kept), tuple(too_large.values())
+    fitted = with_shown_fitted(dataclasses.replace(spec, connector_sets=kept), listed)
+    return fitted, tuple(too_large.values())
 
 
 def _refused(message: str, parts: ChatParts) -> int:

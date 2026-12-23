@@ -1,13 +1,15 @@
-"""Which connector tools a run lists: the granted ones of the loaded sets.
+"""Which connector tools a run lists: those shown from the start, and loaded sets.
 
 Pure. A run is given its sets at start, and a set is loaded either then
-or by a `load_tools` call whose answer was not an error. Every other
-connector tool is left out of the list, so a call of it is answered as
-an unknown tool, whatever the run's text asks.
+or by a `load_tools` call whose answer was not an error. Some of a set's
+tools may be shown before it is loaded: a small model often answers
+without looking for a tool it is not shown. Every other connector tool is
+left out of the list, so a call of it is answered as an unknown tool,
+whatever the run's text asks.
 """
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass, replace
 
 from lamplighter.core.event_types import MODEL_RESPONSE, TOOL_RESULT
 from lamplighter.core.reply import Reply
@@ -31,12 +33,19 @@ class GrantedSet:
     """One set a run may load: its full name, what it is for, and its granted tools.
 
     `name` is `<server>.<set>`. `tools` are the model names of the set's
-    rows that the run is granted, sorted, never empty.
+    rows that the run is granted, sorted, never empty. `shown` are those of
+    them a run lists from its first request, before the set is loaded.
     """
 
     name: str
     about: str
     tools: tuple[str, ...]
+    shown: tuple[str, ...] = ()
+
+    @property
+    def waits(self) -> bool:
+        """Say whether a tool of the set is listed only once the set is loaded."""
+        return set(self.shown) != set(self.tools)
 
 
 def granted_sets(servers: Sequence[ConnectorServer]) -> tuple[GrantedSet, ...]:
@@ -51,13 +60,24 @@ def granted_sets(servers: Sequence[ConnectorServer]) -> tuple[GrantedSet, ...]:
     return tuple(sorted(granted, key=lambda one: one.name))
 
 
+def with_shown(
+    sets: Sequence[GrantedSet], names: Collection[str]
+) -> tuple[GrantedSet, ...]:
+    """Give the sets, each with those of its tools that are in `names` shown."""
+    return tuple(
+        replace(each, shown=tuple(tool for tool in each.tools if tool in names))
+        for each in sets
+    )
+
+
 def narrowed_sets(
     sets: Sequence[GrantedSet], tools: Sequence[str]
 ) -> tuple[GrantedSet, ...]:
     """Give each set that holds any of `tools`, with only those of its tools.
 
     A run given these may call no other tool of the sets, so a job that
-    names one tool of a set is not given the rest.
+    names one tool of a set is not given the rest. None is shown before its
+    set is loaded, since such a run loads its sets from the start.
     """
     asked = set(tools)
     narrowed = (
@@ -149,10 +169,12 @@ def offered_entries(
     loaded: frozenset[str],
 ) -> tuple[ToolEntry, ...]:
     """Give the entries a run lists: every one that is not a connector tool's,
-    and each granted tool of a loaded set.
+    and each granted tool that is shown from the start or whose set is loaded.
     """
     shown = {
-        tool for granted in sets if granted.name in loaded for tool in granted.tools
+        tool
+        for granted in sets
+        for tool in (granted.tools if granted.name in loaded else granted.shown)
     }
     return tuple(
         entry

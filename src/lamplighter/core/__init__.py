@@ -49,6 +49,7 @@ from lamplighter.core.connector_grant import (
     is_connector_name,
     narrowed_sets,
     server_of,
+    with_shown,
 )
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.conversation_routing import RouteDeps
@@ -128,7 +129,11 @@ from lamplighter.core.jobs_reading import (
     next_reading,
 )
 from lamplighter.core.jobs_report import jobs_lines
-from lamplighter.core.load_tools import FRONTS_PER_LIMIT, sets_too_large
+from lamplighter.core.load_tools import (
+    FRONTS_PER_LIMIT,
+    sets_too_large,
+    with_shown_fitted,
+)
 from lamplighter.core.loop_limits import (
     LOOP_EXPERIMENT,
     HeldOutUses,
@@ -858,6 +863,8 @@ __all__ = [
     "narrowed_sets",
     "server_of",
     "sets_too_large",
+    "with_shown",
+    "with_shown_fitted",
     "WantedAction",
     "wanted_actions",
     "trial_coding_spec",

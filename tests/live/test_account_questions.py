@@ -1,0 +1,373 @@
+"""How a model on this Mac finds the tools of the accounts connected to it.
+
+Costs no money, and nothing leaves the Mac: every account is made up. The
+default run leaves it out. The model's server must be running.
+LAMPLIGHTER_MEASURE_OUT names a folder that exists, LAMPLIGHTER_MEASURE_MODEL
+is `granite` or `local`, LAMPLIGHTER_MEASURE_URL is the address of its server,
+and LAMPLIGHTER_MEASURE_DEFINITIONS may name a folder with real servers' tool
+definitions, as `<server>.json`:
+
+    uv run pytest -m live_local -s tests/live/test_account_questions.py
+
+Each question starts new chats, each on a new store, one at a time. The
+accounts are offered in four ways. "sets" is the one with a single
+`load_tools`, which names the sets. "shown" lists every account's reads from
+the first request. "open" has one tool for each account, named after it, that
+opens its tools. "asked" first asks the same model which accounts it needs,
+and lists those. Each runs with two accounts connected, and with six.
+
+Rules, fixed before any run. They are for one model and one number of accounts.
+A way is good when its share of right replies to the account questions is at
+least 30 points above "sets", and when at most 1 in 10 of its other chats calls
+an account's tool. Of the good ways the one with the most right replies wins.
+A lead of 5 points or less is no lead, and then the way that sends fewer tokens
+and needs no new trust in a server's own text wins, in the order "open",
+"asked", "shown".
+"""
+
+import asyncio
+import dataclasses
+import json
+import os
+import random
+import time
+from collections.abc import AsyncGenerator, Sequence
+from pathlib import Path
+
+import pytest
+
+from lamplighter.app.chat import Connectors, fitted_spec, run_spec
+from lamplighter.app.code_revision import REPO_ROOT, code_revision
+from lamplighter.app.joined_tools import JoinedTools
+from lamplighter.core import MODEL_RESPONSE, GrantedSet, Reply, TurnEnd
+from lamplighter.core.connector_grant import LOAD_TOOLS, with_shown
+from lamplighter.core.event_types import REPLY_READY
+from lamplighter.ports import (
+    Event,
+    Failure,
+    Message,
+    ModelClient,
+    ModelEvent,
+    ModelProfile,
+    ModelRequest,
+    Secret,
+    TextEvent,
+    TextPart,
+    ToolCallEvent,
+    ToolCallPart,
+    ToolSpec,
+    from_stored,
+)
+from tests.live import live_chat
+from tests.live.account_questions import (
+    QUESTIONS,
+    TODO,
+    Account,
+    Asked,
+    accounts,
+    tools_of,
+)
+from tests.live.live_chat import LiveChat
+
+pytestmark = pytest.mark.live_local
+
+WAYS = ("sets", "shown", "open", "asked")
+CONNECTED = {
+    "two": ("github", "notion"),
+    "six": ("calendar", "github", "gmail", "notion", "slack", "tidewell"),
+}
+SEED = 20261223
+OPEN = "open_"
+GRANITE = """
+[[models]]
+name = "granite"
+label = "Granite 4.0 H Tiny"
+adapter = "openai_chat"
+model = "granite"
+base_url = "{url}"
+app = "llama_cpp"
+window = 65_536
+max_output = 16_000
+tool_calls = true
+cache_hints = 0
+count_error_permille = 0
+concurrent_requests = 1
+images = false
+
+"""
+
+
+class OneToolEach:
+    """The model, told of one `open_<account>` tool in place of `load_tools`.
+
+    The run still has `load_tools` with one set for each account, so a call of
+    `open_github` is a load of the set `github`. Satisfies ModelClient.
+    """
+
+    def __init__(self, live: ModelClient, given: Sequence[Account]) -> None:
+        self._live = live
+        self._given = given
+
+    @property
+    def profile(self) -> ModelProfile:
+        return self._live.profile
+
+    def _told(self, request: ModelRequest) -> ModelRequest:
+        names = {tool.name for tool in request.tools}
+        kept = [tool for tool in request.tools if tool.name != LOAD_TOOLS]
+        closed = [
+            each
+            for each in self._given
+            if not any(name.startswith(f"{each.server}__") for name in names)
+        ]
+        tools = sorted((*kept, *map(open_tool, closed)), key=lambda tool: tool.name)
+        messages = tuple(_with_open_names(each) for each in request.messages)
+        return dataclasses.replace(request, tools=tuple(tools), messages=messages)
+
+    async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
+        async for event in self._live.stream(self._told(request)):
+            if isinstance(event, ToolCallEvent) and event.part.name.startswith(OPEN):
+                server = event.part.name.removeprefix(OPEN)
+                part = dataclasses.replace(
+                    event.part, name=LOAD_TOOLS, arguments={"set": server}
+                )
+                yield dataclasses.replace(event, part=part)
+            else:
+                yield event
+
+    async def count_tokens(self, request: ModelRequest) -> int | Failure:
+        return await self._live.count_tokens(self._told(request))
+
+
+def open_tool(account: Account) -> ToolSpec:
+    """Give the tool that opens one account, named after it."""
+    can = " ".join(account.abouts)
+    return ToolSpec(
+        OPEN + account.server,
+        f"Open the user's {account.title} account, so you can use its tools. {can}"
+        f" Call it first when the answer may be in {account.title}.",
+        {"type": "object", "properties": {}, "additionalProperties": False},
+    )
+
+
+def _with_open_names(message: Message) -> Message:
+    parts = tuple(
+        dataclasses.replace(part, name=OPEN + str(part.arguments["set"]), arguments={})
+        if isinstance(part, ToolCallPart)
+        and part.name == LOAD_TOOLS
+        and part.arguments is not None
+        else part
+        for part in message.parts
+    )
+    return dataclasses.replace(message, parts=parts)
+
+
+async def accounts_needed(
+    model: ModelClient, given: Sequence[Account], text: str
+) -> list[str]:
+    """Ask the model, with no tools, which of the accounts it needs."""
+    listed = "\n".join(
+        f"- {each.server}: {each.title}. {' '.join(each.abouts)}" for each in given
+    )
+    request = ModelRequest(
+        system=(
+            "The user connected these accounts to their assistant:\n"
+            f"{listed}\n"
+            "Say which accounts the assistant must look in to answer the message."
+            " Reply with their names, or with none. Reply with nothing else.",
+        ),
+        messages=(Message("user", (TextPart(text),)),),
+        tools=(),
+        max_output=2_000,
+        cache_hints=(),
+        deadline_ms=120_000,
+        retries=0,
+        reasoning_allowed=False,
+    )
+    said = ""
+    async for event in model.stream(request):
+        if isinstance(event, TextEvent):
+            said += event.text
+    words = said.casefold().replace(",", " ").replace(".", " ").split()
+    return [each.server for each in given if each.server in words]
+
+
+def sets_for(way: str, given: Sequence[Account]) -> tuple[GrantedSet, ...]:
+    """Give the sets as the way has them: a file's own, or one for each account."""
+    if way in ("sets", "shown"):
+        return tuple(
+            GrantedSet(name, about, tuple(sorted(tools)))
+            for each in given
+            for name, about, tools in each.sets
+        )
+    return tuple(
+        GrantedSet(
+            each.server,
+            " ".join(each.abouts),
+            tuple(sorted(tool.name for tool in each.tools)),
+        )
+        for each in given
+    )
+
+
+async def one_chat(
+    folder: Path, model: str, asked: Asked, way: str, given: Sequence[Account]
+) -> dict[str, object]:
+    """Ask one question in a new chat, and give what the model did."""
+    # A model on this Mac asks for no key, so a made-up one is never sent.
+    chat = LiveChat(folder, Secret("anthropic", "made-up"), model=model)
+    (Path(chat.config.tools.work_dir) / "todo.md").write_text(TODO)
+    models = chat.recorded()[0]
+    client = models.clients[model]
+    started = time.monotonic()
+    needed = await accounts_needed(client, given, asked.text) if way == "asked" else []
+    shown = [
+        tool.name
+        for each in given
+        for tool in each.tools
+        if (way == "shown" and tool.reads) or each.server in needed
+    ]
+    tools = JoinedTools(chat.tooling.tools, tools_of(given, asked))
+    sets = with_shown(sets_for(way, given), shown)
+    chat.tooling = dataclasses.replace(
+        chat.tooling, tools=tools, connectors=Connectors(sets=sets)
+    )
+    whole = run_spec(chat.config, chat.tooling, code_revision(REPO_ROOT), private=False)
+    chat.spec, left_out = fitted_spec(whole, tools)
+    assert not left_out, left_out
+    if way == "open":
+        clients = {**models.clients, model: OneToolEach(client, given)}
+        models = dataclasses.replace(models, clients=clients)
+    try:
+        ended = await chat.say(models, "m0", asked.text)
+        events = await chat.events()
+    finally:
+        await models.close()
+        chat.stores.close()
+    said = final_text(events)
+    calls = called(events)
+    return {
+        "model": model,
+        "asked": asked.id,
+        "account": asked.account,
+        "way": way,
+        "needed": needed,
+        "shown": sum(len(each.shown) for each in chat.spec.connector_sets),
+        "ended": ended.reason if isinstance(ended, TurnEnd) else type(ended).__name__,
+        "calls": calls,
+        "right_account": any(call.startswith(f"{asked.account}__") for call in calls)
+        if asked.account
+        else not any("__" in call.split(" ", 1)[0] for call in calls),
+        "right": any(word in said.casefold() for word in asked.holds),
+        "reply": said,
+        "tokens": first_tokens(events),
+        "seconds": round(time.monotonic() - started, 1),
+    }
+
+
+def called(events: Sequence[Event]) -> list[str]:
+    """Give each tool call of the chat, as its name and its arguments."""
+    replies = (
+        from_stored(Reply, e.payload) for e in events if e.type == MODEL_RESPONSE
+    )
+    return [
+        f"{part.name} {json.dumps(part.arguments)}"
+        for reply in replies
+        for part in reply.message.parts
+        if isinstance(part, ToolCallPart)
+    ]
+
+
+def final_text(events: Sequence[Event]) -> str:
+    """Give the text of the chat's replies, with every odd space made plain."""
+    texts = (str(e.payload.get("text")) for e in events if e.type == REPLY_READY)
+    return " ".join(" ".join(texts).split())
+
+
+def first_tokens(events: Sequence[Event]) -> int:
+    """Give the size of the first request, as the server counted it."""
+    for event in events:
+        if event.type == MODEL_RESPONSE:
+            usage = from_stored(Reply, event.payload).usage
+            if usage is None:
+                return 0
+            counts = (usage.input_uncached, usage.cache_read, usage.cache_write)
+            return sum(each or 0 for each in counts)
+    return 0
+
+
+def settings_with(folder: Path) -> Path:
+    """Give the repository's settings with the measured model's server in them."""
+    text = (REPO_ROOT / "lamplighter.toml").read_text("utf-8")
+    entry = GRANITE.format(url=os.environ["LAMPLIGHTER_MEASURE_URL"])
+    path = folder / "settings.toml"
+    path.write_text(text.replace("\n[[routes]]", entry + "[[routes]]", 1))
+    return path
+
+
+def test_how_a_model_finds_an_account_s_tools(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(live_chat, "SETTINGS", settings_with(tmp_path))
+    model = os.environ["LAMPLIGHTER_MEASURE_MODEL"]
+    given = os.environ.get("LAMPLIGHTER_MEASURE_DEFINITIONS")
+    every = accounts(None if given is None else Path(given))
+    attempts = int(os.environ.get("LAMPLIGHTER_MEASURE_ATTEMPTS", "3"))
+    until = time.monotonic() + 60 * float(os.environ["LAMPLIGHTER_MEASURE_MINUTES"])
+    order = random.Random(SEED)
+    chosen = [
+        (connected, asked)
+        for connected, servers in CONNECTED.items()
+        for asked in QUESTIONS
+        if not asked.account or asked.account in servers
+        for _ in range(attempts)
+    ]
+    order.shuffle(chosen)
+    # The ways of one question run one after the other, in a new order each
+    # time, so a run that is stopped early has as many of each.
+    runs = [(*each, way) for each in chosen for way in order.sample(WAYS, len(WAYS))]
+    out = Path(os.environ["LAMPLIGHTER_MEASURE_OUT"]) / f"{model}.jsonl"
+    # A run that was stopped goes on after its last chat: the order is fixed.
+    lines = out.read_text("utf-8").splitlines() if out.exists() else []
+    rows: list[dict[str, object]] = [json.loads(line) for line in lines]
+    for number, (connected, asked, way) in enumerate(runs):
+        if number < len(lines) or time.monotonic() > until:
+            continue
+        place = tmp_path / str(number)
+        place.mkdir()
+        servers = [every[name] for name in CONNECTED[connected]]
+        row = asyncio.run(one_chat(place, model, asked, way, servers))
+        rows.append({"connected": connected, **row})
+        with out.open("a", encoding="utf-8") as file:
+            file.write(json.dumps(rows[-1]) + "\n")
+    show(rows)
+
+
+def show(rows: Sequence[dict[str, object]]) -> None:
+    """Print, by the number of accounts and the way, what the chats did."""
+    print("connected way | account questions: chats, looked in it, right |", end="")
+    print(" others: chats, called no account | first request's tokens, seconds")
+    for connected in CONNECTED:
+        for way in WAYS:
+            mine = [r for r in rows if (r["connected"], r["way"]) == (connected, way)]
+            need = [r for r in mine if r["account"]]
+            rest = [r for r in mine if not r["account"]]
+            print(
+                connected,
+                way,
+                "|",
+                len(need),
+                sum(bool(r["right_account"]) for r in need),
+                sum(bool(r["right"]) for r in need),
+                "|",
+                len(rest),
+                sum(bool(r["right_account"]) for r in rest),
+                "|",
+                _middle(mine, "tokens"),
+                _middle(mine, "seconds"),
+            )
+
+
+def _middle(rows: Sequence[dict[str, object]], key: str) -> float:
+    values = sorted(float(str(row[key])) for row in rows)
+    return values[len(values) // 2] if values else 0.0

@@ -7,13 +7,16 @@ checked against every model of every ladder, which a later run of the
 session may route to.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
+from dataclasses import replace
 
 from lamplighter.core.connector_grant import (
     LOAD_TOOLS,
     GrantedSet,
     loaded_sets,
     offered_entries,
+    server_of,
+    with_shown,
 )
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.prompt_limit import own_output, prompt_limit
@@ -56,21 +59,26 @@ def run_entries(
     `listed` are every tool's entries, with your descriptions in place.
     """
     shown = list(offered_entries(listed, spec.connector_sets, loaded))
-    if any(granted.name not in loaded for granted in spec.connector_sets):
+    if any(one.waits and one.name not in loaded for one in spec.connector_sets):
         shown.append(load_tools_entry(spec.connector_sets))
     return tuple(sorted(shown, key=lambda entry: entry.spec.name))
 
 
 def load_tools_entry(sets: Sequence[GrantedSet]) -> ToolEntry:
-    """Give the entry of `load_tools`: a read that sends nothing off this Mac."""
+    """Give the entry of `load_tools`: a read that sends nothing off this Mac.
+
+    A set whose every tool is shown from the start is left out: there is
+    nothing to load.
+    """
+    waiting = [granted for granted in sets if granted.waits]
     lines = [
         f"- {granted.name}: {granted.about} ({len(granted.tools)} tools)"
-        for granted in sets
+        for granted in waiting
     ]
     schema: JsonObject = {
         "type": "object",
         "properties": {
-            "set": {"type": "string", "enum": [granted.name for granted in sets]}
+            "set": {"type": "string", "enum": [granted.name for granted in waiting]}
         },
         "required": ["set"],
         "additionalProperties": False,
@@ -133,10 +141,9 @@ def sets_too_large(spec: RunSpec, listed: Sequence[ToolEntry]) -> dict[str, str]
     memory on, room is kept for the largest index the settings allow, since
     a new session's index is not known yet and a load counts it.
     """
-    index = 0 if spec.memory is None else spec.memory.max_index_tokens
     lines: dict[str, str] = {}
     for granted in spec.connector_sets:
-        size = _front_tokens(spec, (), listed, frozenset({granted.name})) + index
+        size = _largest_front(spec, listed, granted.name)
         refused = _too_small(spec, size)
         if refused is not None:
             model, limit = refused
@@ -146,6 +153,27 @@ def sets_too_large(spec: RunSpec, listed: Sequence[ToolEntry]) -> dict[str, str]
                 f" {limit}, which needs twice that."
             )
     return lines
+
+
+def with_shown_fitted(spec: RunSpec, listed: Sequence[ToolEntry]) -> RunSpec:
+    """Keep each server's shown tools only while every set could still load.
+
+    The servers are taken in the order of the sets. One whose tools take too
+    much room shows none, and each of its sets waits for `load_tools`. So
+    the more accounts are connected, the less a small model is shown, and
+    no set that loads today is lost to what is shown.
+    """
+    asked = {tool for each in spec.connector_sets for tool in each.shown}
+    kept: set[str] = set()
+    for server in dict.fromkeys(server_of(tool) for tool in sorted(asked)):
+        tried = kept | {tool for tool in asked if server_of(tool) == server}
+        if not sets_too_large(_showing(spec, tried), listed):
+            kept = tried
+    return _showing(spec, kept)
+
+
+def _showing(spec: RunSpec, tools: Collection[str]) -> RunSpec:
+    return replace(spec, connector_sets=with_shown(spec.connector_sets, tools))
 
 
 class WithLoadTools:
@@ -211,6 +239,12 @@ class WithLoadTools:
     async def check(self, probe: JsonObject) -> bool | None:
         """Check the provider's probe."""
         return await self._tools.check(probe)
+
+
+def _largest_front(spec: RunSpec, listed: Sequence[ToolEntry], set_name: str) -> int:
+    """Give the size of a new session's front with the set, and a full index."""
+    index = 0 if spec.memory is None else spec.memory.max_index_tokens
+    return _front_tokens(spec, (), listed, frozenset({set_name})) + index
 
 
 def _front_tokens(
