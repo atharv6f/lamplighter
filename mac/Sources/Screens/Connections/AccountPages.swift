@@ -441,6 +441,7 @@ private struct ReviewRowView: View {
                 boxed: row.tool.words, role: .itemDetail,
                 outsideLabel: row.approved == nil
                     ? ConnectionsWords.serversDescription : ConnectionsWords.wordingNow)
+            if let note = row.changesNote { Phrase(note, .itemDetail) }
             if let changes = row.otherChanges {
                 OutsideBox(from: ConnectionsWords.otherChanges) {
                     CodeBox { DiffLinesView(change: changes) }

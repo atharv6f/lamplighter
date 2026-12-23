@@ -253,6 +253,25 @@ private let threeSteps = [
     #expect(review.off == ["notion_share", "notion_fetch"])
 }
 
+@Test func aReviewSaysWhenItHoldsOnlyTheStartOfWhatChanged() throws {
+    let start = MarkedText(text: "+ \"a\": 1", source: .outside, unseen: [], cut: true)
+    let whole = MarkedText(text: "+ \"a\": 1", source: .outside, unseen: [], cut: false)
+    let state = page(
+        madeUpConnector("Notion", .heldBack),
+        [start, whole].enumerated().map { place, changes in
+            ConnectorTool(
+                name: "tool_\(place)", serverTool: "tool", actionClass: .read,
+                seenByOthers: false, canUndo: false, on: true, change: .changed,
+                description: memoryWords("Made-up words.", source: .outside),
+                otherChanges: changes)
+        })
+    guard case .review(let review) = state else {
+        Issue.record("A held back connector shows its review")
+        return
+    }
+    #expect(review.changed.map(\.changesNote) == [ConnectionsWords.changesCut, nil])
+}
+
 @Test func aReviewSaysWhatDisconnectingLeavesBehind() throws {
     func kept(_ server: String) throws -> AppWords? {
         let connector = madeUpConnector(server, .heldBack)

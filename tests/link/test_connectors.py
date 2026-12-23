@@ -26,7 +26,7 @@ from lamplighter.app.link.wire_connectors import (
     SignInsHeld,
 )
 from lamplighter.ports import Failure
-from lamplighter.ports.owner_link import Refusal
+from lamplighter.ports.owner_link import TEXT_CHARS, Refusal
 from lamplighter.ports.owner_records import (
     Connector,
     ConnectorGetParams,
@@ -337,6 +337,22 @@ def test_what_changed_beside_a_tool_s_words_is_shown_line_by_line(
     assert '+  "description": "Deletes every note.",' in (
         second.other_changes.text.splitlines()
     )
+
+
+def test_a_change_too_long_to_send_whole_says_it_is_cut(bench: Bench) -> None:
+    # Else a server could put the change that matters past the end, unseen.
+    bench.approve()
+    many = {f"input_{at}": {"type": "string"} for at in range(1_000)}
+    schema = {"type": "object", "properties": many}
+    bench.review.server.tools = [
+        dict(TOOLS["list_notes"], inputSchema=schema),
+        TOOLS["create_note"],
+        TOOLS["delete_note"],
+    ]
+    changes = bench.got().tools[0].other_changes
+    assert changes is not None
+    assert changes.cut
+    assert len(changes.text) == TEXT_CHARS
 
 
 def test_a_row_edited_to_name_another_tool_shows_all_of_that_tool(

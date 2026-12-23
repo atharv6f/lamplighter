@@ -108,6 +108,11 @@ public struct ReviewRow: Sendable, Equatable, Identifiable {
     /// What else the server changed in it, such as its inputs, as the lines
     /// of a diff.
     public let otherChanges: MarkedText?
+    /// Said when only the start of those changes is here: a server could
+    /// put the one that matters past the end.
+    public var changesNote: AppWords? {
+        otherChanges?.cut == true ? ConnectionsWords.changesCut : nil
+    }
 
     /// The tool's name names the row.
     public var id: String { tool.name }
