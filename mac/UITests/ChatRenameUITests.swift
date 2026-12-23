@@ -1,5 +1,5 @@
-// Renaming a chat as the owner would: from its row in the side menu, by its
-// title, and by a right click. The field takes the keys as it opens, with no
+// Renaming a chat as the owner would: in its row of the side menu, by its
+// title, from the row's dots, and by a right click. The field takes the keys as it opens, with no
 // click on it, and the new name shows in the title and in the row.
 
 import XCTest
@@ -43,16 +43,42 @@ final class ChatRenameUITests: XCTestCase {
         let renamed = app.buttons.matching(NSPredicate(format: "label == 'Tax invoices'"))
         XCTAssertTrue(renamed.element(boundBy: 1).waitForExistence(timeout: drawn))
 
-        // Escape leaves the name as it was.
-        let row = try XCTUnwrap(
-            renamed.allElementsBoundByIndex.min { $0.frame.minX < $1.frame.minX })
+        // Both of the row's menus open its field, and Escape leaves the name
+        // as it was.
+        for opensMenu in [pressDots, rightClick] {
+            let row = try XCTUnwrap(
+                renamed.allElementsBoundByIndex.min { $0.frame.minX < $1.frame.minX })
+            opensMenu(row, app)
+            app.menuItems["Rename"].firstMatch.click()
+            XCTAssertTrue(field.waitForExistence(timeout: drawn))
+            XCTAssertLessThan(field.frame.minX, title.frame.minX, "The field is in the row")
+            type("Not this", in: field, of: app)
+            app.typeKey(.escape, modifierFlags: [])
+            XCTAssertTrue(field.waitForNonExistence(timeout: drawn))
+            XCTAssertEqual(renamed.count, 2)
+        }
+    }
+
+    /// Presses the dots that a row shows while the pointer is over it.
+    @MainActor private func pressDots(of row: XCUIElement, in app: XCUIApplication) {
+        row.hover()
+        // The chat's own menu, at the right of its page, has the same words.
+        let dots = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == 'More about this chat'"))
+        let inTheRow = NSPredicate { _, _ in
+            dots.allElementsBoundByIndex.contains { row.frame.intersects($0.frame) }
+        }
+        expectation(for: inTheRow, evaluatedWith: nil)
+        waitForExpectations(timeout: drawn)
+        let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        picture.name = "chat_row_dots"
+        picture.lifetime = .keepAlways
+        add(picture)
+        dots.allElementsBoundByIndex.first { row.frame.intersects($0.frame) }?.click()
+    }
+
+    @MainActor private func rightClick(on row: XCUIElement, in app: XCUIApplication) {
         row.rightClick()
-        app.menuItems["Rename"].firstMatch.click()
-        XCTAssertTrue(field.waitForExistence(timeout: drawn))
-        type("Not this", in: field, of: app)
-        app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(field.waitForNonExistence(timeout: drawn))
-        XCTAssertEqual(renamed.count, 2)
     }
 
     /// Types with no click on the field. It opens with its words selected,

@@ -302,9 +302,12 @@ private struct ChatTitle: View {
             if context.chatsInOrder.renaming == .title(session),
                 let record = context.source.store.sessions[session]
             {
-                ChatRenameField(session: record, place: .title(session), context: context)
-                    .frame(maxWidth: 400)
-                    .padding(.leading, -reach)
+                ChatRenameField(
+                    session: record, place: .title(session), style: .body.semibold,
+                    context: context
+                )
+                .frame(maxWidth: 400)
+                .padding(.leading, -reach)
             } else {
                 Button {
                     context.chatsInOrder.beginRenaming(.title(session))

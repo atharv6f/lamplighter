@@ -100,9 +100,13 @@ struct ShellSideMenu: View {
             if context.chatsInOrder.renaming == .row(chat.id),
                 let session = context.source.store.sessions[chat.id]
             {
-                ChatRenameField(session: session, place: .row(chat.id), context: context)
-                    .sideItemField(level: level)
-                    .id(SideRow.chat(chat.id))
+                ChatRenameField(
+                    session: session, place: .row(chat.id),
+                    style: state.here == .chat(chat.id) ? .body.semibold : .body,
+                    context: context
+                )
+                .sideItemField(level: level)
+                .id(SideRow.chat(chat.id))
             } else {
                 chatItem(chat, level: level)
                     .sideItemMenu(ChatWords.more) {

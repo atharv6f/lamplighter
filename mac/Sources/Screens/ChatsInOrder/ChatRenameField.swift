@@ -26,13 +26,17 @@ extension ScreenContext {
 struct ChatRenameField: View {
     let session: Session
     let place: ChatRenaming
+    let style: TextStyle
     let context: ScreenContext
     @State private var rename: ChatRename
     @FocusState private var typing: Bool
 
-    init(session: Session, place: ChatRenaming, context: ScreenContext) {
+    /// The field for the chat's name, set in the `style` of the words it
+    /// takes the place of.
+    init(session: Session, place: ChatRenaming, style: TextStyle, context: ScreenContext) {
         self.session = session
         self.place = place
+        self.style = style
         self.context = context
         // Begun here rather than when the field appears, so its first frame
         // already holds the name.
@@ -68,9 +72,10 @@ struct ChatRenameField: View {
         }
         .textFieldStyle(.plain)
         .labelsHidden()
-        .textStyle(.body)
-        // One line of its text tall, as `NamingField` holds its own.
-        .frame(height: 20, alignment: .top)
+        .textStyle(style)
+        // As tall as the line of words it takes the place of. Left to itself
+        // the field is a little taller, and moved the rows under it.
+        .frame(height: 18, alignment: .top)
         .foregroundStyle(Palette.ink)
         .padding(.vertical, Space.inControl)
         .padding(.horizontal, Space.related)
