@@ -22,6 +22,8 @@ import Ports
     private var controls: [WeakControl] = []
     /// What the owner typed in each chat and has not sent.
     private var drafts: [SessionId: ChatDraft] = [:]
+    /// What the owner wrote on the home page for a new chat and has not sent.
+    public private(set) lazy var newChat = NewChatDraft(images: addedImages())
 
     /// Makes the runner of the source whose client this is.
     public init(

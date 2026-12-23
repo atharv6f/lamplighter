@@ -38,11 +38,14 @@ struct HomeView: View {
         // Made here rather than when the page appears, so the first frame
         // already has its composer. SwiftUI keeps the first one; a later one
         // made by a redraw is dropped, and its control with it.
-        let start = HomeStart(acts: context.acts, navigation: context.navigation)
+        let start = HomeStart(
+            acts: context.acts, navigation: context.navigation, unsent: context.acts?.newChat)
         // A picture can show repositories picked; the app's own `local`
         // holds none.
         if case .array(let picked) = context.local[QuestionsLocalNames.reposPicked] {
-            for case .string(let repo) in picked { start.pickOrLetGo(repo: repo) }
+            for case .string(let repo) in picked where !start.repos.contains(repo) {
+                start.pickOrLetGo(repo: repo)
+            }
         }
         _start = State(initialValue: start)
     }

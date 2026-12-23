@@ -337,3 +337,67 @@ private let startedInRepos = CodeStartReturns(
     await sent
     #expect(given == [SessionId(rawValue: "made-up-new")])
 }
+
+/// The home page's composer as the page makes it each time it is opened.
+@MainActor private func homeStart(_ rig: ActRig, _ navigation: Navigation) -> HomeStart {
+    HomeStart(acts: rig.runner, navigation: navigation, unsent: rig.runner.newChat)
+}
+
+@MainActor @Test func aFirstMessageLeftUnsentIsThereWithWhatWasChosenForIt() {
+    let rig = ActRig()
+    let navigation = Navigation()
+    let left = homeStart(rig, navigation)
+    left.draft = "A made-up private message"
+    left.isPrivate = true
+    left.model = "local"
+    left.mode = .ask
+    left.pickOrLetGo(repo: "made-up/repo")
+    left.leave()
+
+    let again = homeStart(rig, navigation)
+    #expect(again.draft == "A made-up private message")
+    #expect(again.isPrivate && again.model == "local" && again.mode == .ask)
+    #expect(again.repos == ["made-up/repo"])
+    #expect(again.images != nil && again.images === left.images)
+
+    // With no words left, the next new chat starts plain.
+    again.draft = " "
+    again.leave()
+    let plain = homeStart(rig, navigation)
+    #expect(plain.draft.isEmpty && !plain.isPrivate && plain.model == nil && plain.mode == nil)
+    #expect(plain.repos.isEmpty)
+}
+
+@MainActor @Test func wordsTheHomePageIsOpenedWithLeaveTheUnsentMessageAlone() {
+    let rig = ActRig()
+    let navigation = Navigation()
+    homeStart(rig, navigation).draft = "A made-up message"
+    navigation.openHome(writing: "A made-up example")
+    let example = homeStart(rig, navigation)
+    #expect(example.draft == "A made-up example")
+    navigation.openHome(choosing: "made-up-start")
+    #expect(homeStart(rig, navigation).draft.isEmpty)
+    navigation.openTop(.home)
+    #expect(homeStart(rig, navigation).draft == "A made-up message")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aFirstMessageOnItsWayIsNotSentFromAPageOpenedMeanwhile()
+    async
+{
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let navigation = Navigation()
+    let start = homeStart(rig, navigation)
+    start.draft = "Plan the made-up trip"
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    let meanwhile = homeStart(rig, navigation)
+    #expect(meanwhile.draft == "Plan the made-up trip")
+    #expect(!meanwhile.hasMessage)
+    await farEnd.write(resultLine(callNumber(line), started))
+    await sent
+    #expect(meanwhile.draft.isEmpty)
+    meanwhile.draft = "Another made-up message"
+    #expect(meanwhile.hasMessage)
+}
