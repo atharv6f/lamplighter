@@ -140,8 +140,11 @@ public func runOffersUndo(_ run: Run) -> Bool {
     run.canUndo && run.changes > 0
 }
 
-/// What the run changed, or how many of its changes failed or were refused.
-/// A run that changed nothing gets no words: that is what an answer is.
+/// What the run changed, or how many of its changes failed. A run that
+/// changed nothing gets no words: that is what an answer is. Blocked steps
+/// are counted in the row of steps above the reply and not again here: a
+/// step blocked with no question has no class saved, so changes and reads
+/// can't be told apart among them.
 private func whatChanged(_ run: Run, steps: [StepItem]) -> [WorkPart] {
     let changing = steps.filter { $0.actionClass != .read }
     let labels = Set(changing.map(\.label))
@@ -150,13 +153,9 @@ private func whatChanged(_ run: Run, steps: [StepItem]) -> [WorkPart] {
         let words = StepWords.failed(failed, of: changing.count, labels: labels)
         return [WorkPart(mark: .notDone, words: words)]
     }
-    if run.changes > 0 {
-        return StepWords.changed(run.changes, kinds: kinds(changing.filter { didHappen($0.state) }))
-            .map { WorkPart(mark: .did($0.kind), words: $0.words) }
-    }
-    let refused = changing.filter { $0.state == .refused }.count
-    guard refused > 0 else { return [] }
-    return [WorkPart(mark: .notDone, words: StepWords.refused(refused, labels: labels))]
+    guard run.changes > 0 else { return [] }
+    return StepWords.changed(run.changes, kinds: kinds(changing.filter { didHappen($0.state) }))
+        .map { WorkPart(mark: .did($0.kind), words: $0.words) }
 }
 
 /// The steps counted by label, in the order each label first came.

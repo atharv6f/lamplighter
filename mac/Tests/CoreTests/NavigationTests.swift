@@ -95,3 +95,37 @@ private let run = RunId(rawValue: "made-up-run")
     fromStatus.open(.keepHere)
     #expect(fromStatus.settingsOpenedFrom == nil)
 }
+
+@MainActor @Test func leavingTheSettingsGoesBackToThePageTheyWereOpenedOver() {
+    let navigation = Navigation()
+    navigation.openTop(.chat(chat))
+    navigation.open(.runDetails(chat, run))
+    navigation.openTop(.settings(.general))
+    // Through other pages of the settings, and one opened from them.
+    navigation.openTop(.settings(.privacy))
+    navigation.open(.keepHere)
+    navigation.openTop(.settings(.models))
+    navigation.leaveSettings()
+    #expect(navigation.trail == [.chat(chat), .runDetails(chat, run)])
+
+    // A page of the settings that a chat's own link opened.
+    navigation.back()
+    navigation.open(.settings(.usage))
+    navigation.openTop(.settings(.models))
+    navigation.leaveSettings()
+    #expect(navigation.trail == [.chat(chat)])
+}
+
+@MainActor @Test func leavingTheSettingsGoesHomeWhenThePageUnderThemIsGone() {
+    let navigation = Navigation()
+    navigation.openTop(.chat(chat))
+    navigation.openTop(.settings(.general))
+    navigation.sessionDeleted(chat)
+    #expect(navigation.current == .settings(.general))
+    navigation.leaveSettings()
+    #expect(navigation.trail == [.home])
+    // A shell that starts in the settings has no page under them.
+    let inside = Navigation(top: .settings(.general))
+    inside.leaveSettings()
+    #expect(inside.trail == [.home])
+}

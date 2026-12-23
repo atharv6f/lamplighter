@@ -14,9 +14,9 @@ struct SettingsSideMenu: View {
 
     var body: some View {
         SettingsMenu(SettingsFrameWords.heading) {
-            // Out of the settings, to the home page, as the canvas draws.
+            // Out of the settings, to the page they were opened over.
             SideItem(SettingsFrameWords.back, icon: .back, isHere: false) {
-                navigation.openTop(.home)
+                navigation.leaveSettings()
             }
         } pages: {
             ForEach(state.entries, id: \.self) { entry in
