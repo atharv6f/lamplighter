@@ -25,6 +25,7 @@ from lamplighter.ports import (
     JobResult,
     JsonObject,
     Message,
+    NewEvent,
     Part,
     Sender,
     StopEvent,
@@ -147,6 +148,26 @@ def inbound(native_id: str, text: str = "Hello.", session: str = SESSION) -> Inb
         sent_at=AT,
         received_at=AT,
     )
+
+
+def open_run(call: ToolCallPart, private: bool) -> list[NewEvent]:
+    """Give the events of a run cut off as its model asked for a call."""
+    history = History().start(private=private)
+    history.chose()
+    history.step_with(call)
+    # A log gives every event its id but a message's, which comes with it.
+    return [
+        NewEvent(
+            e.type,
+            e.v,
+            e.payload,
+            e.at,
+            e.run_id,
+            e.step,
+            event_id=e.event_id if e.type == "user_message" else None,
+        )
+        for e in history.events
+    ]
 
 
 def stop(native_id: str, session: str = SESSION) -> Inbound:

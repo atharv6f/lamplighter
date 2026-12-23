@@ -1300,6 +1300,10 @@ public struct Session: Codable, Sendable, Equatable {
     /// phone as its reply place.
     public let `private`: Bool
 
+    /// The name of the model the owner set for this chat, in place of the main one. Null when the
+    /// main model answers. A private chat uses it only when it is on this Mac.
+    public let model: String?
+
     /// Whether it has read outside text. From then on every outward action asks, but for a web page
     /// read in Auto.
     public let readOutside: Bool
@@ -1343,7 +1347,7 @@ public struct Session: Codable, Sendable, Equatable {
     public let held: HeldWork?
 
     /// Makes the record from its fields.
-    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, held: HeldWork? = nil) {
+    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, model: String? = nil, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, held: HeldWork? = nil) {
         self.id = id
         self.sessionKind = sessionKind
         self.name = name
@@ -1351,6 +1355,7 @@ public struct Session: Codable, Sendable, Equatable {
         self.beganOn = beganOn
         self.replyPlace = replyPlace
         self.`private` = `private`
+        self.model = model
         self.readOutside = readOutside
         self.mode = mode
         self.folder = folder
@@ -1374,6 +1379,7 @@ public struct Session: Codable, Sendable, Equatable {
         case beganOn = "began_on"
         case replyPlace = "reply_place"
         case `private`
+        case model
         case readOutside = "read_outside"
         case mode
         case folder
@@ -1573,11 +1579,14 @@ public struct RunTotals: Codable, Sendable, Equatable {
     /// Whether it moved from the model on this Mac to a paid one.
     public let movedUp: Bool
 
+    /// The model that took over, when the first model it could use was not up or could not finish.
+    public let tookOver: String?
+
     /// The skills it loaded.
     public let skills: [SkillName]
 
     /// Makes the record from its fields.
-    public init(steps: Int, toolCalls: Int, tokensIn: Int, tokensCached: Int? = nil, tokensCacheWritten: Int? = nil, tokensOut: Int, cost: Money? = nil, costAtLeast: Money, cacheSaved: Money? = nil, models: [String], movedUp: Bool, skills: [SkillName]) {
+    public init(steps: Int, toolCalls: Int, tokensIn: Int, tokensCached: Int? = nil, tokensCacheWritten: Int? = nil, tokensOut: Int, cost: Money? = nil, costAtLeast: Money, cacheSaved: Money? = nil, models: [String], movedUp: Bool, tookOver: String? = nil, skills: [SkillName]) {
         self.steps = steps
         self.toolCalls = toolCalls
         self.tokensIn = tokensIn
@@ -1589,6 +1598,7 @@ public struct RunTotals: Codable, Sendable, Equatable {
         self.cacheSaved = cacheSaved
         self.models = models
         self.movedUp = movedUp
+        self.tookOver = tookOver
         self.skills = skills
     }
 
@@ -1604,6 +1614,7 @@ public struct RunTotals: Codable, Sendable, Equatable {
         case cacheSaved = "cache_saved"
         case models
         case movedUp = "moved_up"
+        case tookOver = "took_over"
         case skills
     }
 }
@@ -1661,6 +1672,9 @@ public struct Run: Codable, Sendable, Equatable {
 
     /// The harness's sentence for how it ended.
     public let detail: MarkedText?
+
+    /// What kept it from an answer, when it failed for want of a model that could give one.
+    public let trouble: RunTrouble?
 
     /// The limit it stopped at, when it did.
     public let limit: LimitHit?
@@ -1720,7 +1734,7 @@ public struct Run: Codable, Sendable, Equatable {
     public let trace: String?
 
     /// Makes the record from its fields.
-    public init(id: RunId, session: SessionId, trigger: RunTrigger, attempt: Int, state: RunState, startedAt: Time, endedAt: Time? = nil, reason: RunReason? = nil, detail: MarkedText? = nil, limit: LimitHit? = nil, check: String? = nil, verdict: Verdict? = nil, tests: TestsResult? = nil, differs: Bool, `private`: Bool, mode: PermissionMode, config: ConfigId, codeRevision: String, totals: RunTotals? = nil, changes: Int, canUndo: Bool, secondLook: [SecondLook], seen: Bool, label: String? = nil, job: JobName? = nil, trace: String? = nil) {
+    public init(id: RunId, session: SessionId, trigger: RunTrigger, attempt: Int, state: RunState, startedAt: Time, endedAt: Time? = nil, reason: RunReason? = nil, detail: MarkedText? = nil, trouble: RunTrouble? = nil, limit: LimitHit? = nil, check: String? = nil, verdict: Verdict? = nil, tests: TestsResult? = nil, differs: Bool, `private`: Bool, mode: PermissionMode, config: ConfigId, codeRevision: String, totals: RunTotals? = nil, changes: Int, canUndo: Bool, secondLook: [SecondLook], seen: Bool, label: String? = nil, job: JobName? = nil, trace: String? = nil) {
         self.id = id
         self.session = session
         self.trigger = trigger
@@ -1730,6 +1744,7 @@ public struct Run: Codable, Sendable, Equatable {
         self.endedAt = endedAt
         self.reason = reason
         self.detail = detail
+        self.trouble = trouble
         self.limit = limit
         self.check = check
         self.verdict = verdict
@@ -1759,6 +1774,7 @@ public struct Run: Codable, Sendable, Equatable {
         case endedAt = "ended_at"
         case reason
         case detail
+        case trouble
         case limit
         case check
         case verdict
@@ -4877,6 +4893,10 @@ public struct Model: Codable, Sendable, Equatable {
     /// Whether its calls have a price.
     public let priced: Bool
 
+    /// For a model on this Mac, false when the settings name it and it was never downloaded, so it
+    /// cannot answer. Null for a paid model.
+    public let here: Bool?
+
     /// For a model on this Mac, whether its server answers now.
     public let up: Bool?
 
@@ -4892,17 +4912,22 @@ public struct Model: Codable, Sendable, Equatable {
     /// Whether it sees images.
     public let images: Bool?
 
+    /// What runs it, for a model on this Mac that the owner put there. Null for any other.
+    public let app: ModelApp?
+
     /// Makes the record from its fields.
-    public init(name: String, label: String? = nil, onThisMac: Bool, priced: Bool, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil, images: Bool? = nil) {
+    public init(name: String, label: String? = nil, onThisMac: Bool, priced: Bool, here: Bool? = nil, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil, images: Bool? = nil, app: ModelApp? = nil) {
         self.name = name
         self.label = label
         self.onThisMac = onThisMac
         self.priced = priced
+        self.here = here
         self.up = up
         self.downSince = downSince
         self.weightsHash = weightsHash
         self.keySet = keySet
         self.images = images
+        self.app = app
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -4910,11 +4935,293 @@ public struct Model: Codable, Sendable, Equatable {
         case label
         case onThisMac = "on_this_mac"
         case priced
+        case here
         case up
         case downSince = "down_since"
         case weightsHash = "weights_hash"
         case keySet = "key_set"
         case images
+        case app
+    }
+}
+
+/// One model that an app on this Mac offers.
+public struct AppModel: Codable, Sendable, Equatable {
+    /// What the app calls it.
+    public let name: String
+
+    /// The name to show.
+    public let label: String
+
+    /// Its size on the disk, if the app says.
+    public let sizeBytes: Int?
+
+    /// Why it cannot be used, when it cannot.
+    public let unfit: UnfitReason?
+
+    /// Its name in the settings, once it has been used.
+    public let model: String?
+
+    /// Whether it is a file Lamplighter downloaded, which `model.delete_file` deletes.
+    public let canDelete: Bool
+
+    /// Makes the record from its fields.
+    public init(name: String, label: String, sizeBytes: Int? = nil, unfit: UnfitReason? = nil, model: String? = nil, canDelete: Bool) {
+        self.name = name
+        self.label = label
+        self.sizeBytes = sizeBytes
+        self.unfit = unfit
+        self.model = model
+        self.canDelete = canDelete
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case label
+        case sizeBytes = "size_bytes"
+        case unfit
+        case model
+        case canDelete = "can_delete"
+    }
+}
+
+/// A company whose models are used with an API key the owner made there. Its name is the key's name
+/// in the Keychain too.
+public struct ModelProvider: Codable, Sendable, Equatable {
+    /// Its name in the settings and in the Keychain.
+    public let name: String
+
+    /// The name to show.
+    public let label: String
+
+    /// The page where the owner makes a key, or the provider's own page about its models. Null for
+    /// an account added by its address.
+    public let keyPage: String?
+
+    /// The page where the owner adds credit, or sees how much of a plan is used. Null where it is
+    /// not known.
+    public let creditPage: String?
+
+    /// Whether the service holds a key for it that it did not refuse, or a sign-in to it. Null
+    /// where none was looked for.
+    public let keySet: Bool?
+
+    /// Its models, newest first. Empty while there is no key for it.
+    public let models: [ProviderModel]
+
+    /// True for an account added without a key, since its server asks for none. Null for any other.
+    public let keyless: Bool?
+
+    /// Makes the record from its fields.
+    public init(name: String, label: String, keyPage: String? = nil, creditPage: String? = nil, keySet: Bool? = nil, models: [ProviderModel], keyless: Bool? = nil) {
+        self.name = name
+        self.label = label
+        self.keyPage = keyPage
+        self.creditPage = creditPage
+        self.keySet = keySet
+        self.models = models
+        self.keyless = keyless
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case label
+        case keyPage = "key_page"
+        case creditPage = "credit_page"
+        case keySet = "key_set"
+        case models
+        case keyless
+    }
+}
+
+/// A provider the owner can add an account at, beside those `model.providers` always lists.
+public struct OtherProvider: Codable, Sendable, Equatable {
+    /// Its name in the settings and in the Keychain.
+    public let name: String
+
+    /// The name to show.
+    public let label: String
+
+    /// Where its models are called, and its key is sent.
+    public let address: String
+
+    /// Its own page about its models.
+    public let page: String
+
+    /// Makes the record from its fields.
+    public init(name: String, label: String, address: String, page: String) {
+        self.name = name
+        self.label = label
+        self.address = address
+        self.page = page
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case label
+        case address
+        case page
+    }
+}
+
+/// One model of a provider.
+public struct ProviderModel: Codable, Sendable, Equatable {
+    /// What the provider calls it.
+    public let name: String
+
+    /// The name to show.
+    public let label: String
+
+    /// What a million tokens it reads cost, when none is cached.
+    public let inputPrice: Money?
+
+    /// What a million tokens it writes cost.
+    public let outputPrice: Money?
+
+    /// Its name in the settings, once it has been used.
+    public let model: String?
+
+    /// Makes the record from its fields.
+    public init(name: String, label: String, inputPrice: Money? = nil, outputPrice: Money? = nil, model: String? = nil) {
+        self.name = name
+        self.label = label
+        self.inputPrice = inputPrice
+        self.outputPrice = outputPrice
+        self.model = model
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case label
+        case inputPrice = "input_price"
+        case outputPrice = "output_price"
+        case model
+    }
+}
+
+/// One app on this Mac that runs models, and what it offers.
+public struct AppOnThisMac: Codable, Sendable, Equatable {
+    /// The app.
+    public let app: ModelApp
+
+    /// Whether it can be asked now.
+    public let state: ModelAppState
+
+    /// Its models. Empty in every state but `ready`.
+    public let models: [AppModel]
+
+    /// Makes the record from its fields.
+    public init(app: ModelApp, state: ModelAppState, models: [AppModel]) {
+        self.app = app
+        self.state = state
+        self.models = models
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case app
+        case state
+        case models
+    }
+}
+
+/// One model that can be downloaded from Hugging Face, in the size the service chose, or the one
+/// the owner's link names.
+public struct ModelOffer: Codable, Sendable, Equatable {
+    /// Its repository, as owner and name.
+    public let repo: String
+
+    /// The path of its first file there.
+    public let file: String
+
+    /// The path its file has on this Mac once it is here.
+    public let name: String
+
+    /// The name to show.
+    public let label: String
+
+    /// What it takes on the disk.
+    public let sizeBytes: Int
+
+    /// Why it cannot be used, when it cannot.
+    public let unfit: UnfitReason?
+
+    /// Whether it is on this Mac already, from an earlier download.
+    public let here: Bool
+
+    /// Makes the record from its fields.
+    public init(repo: String, file: String, name: String, label: String, sizeBytes: Int, unfit: UnfitReason? = nil, here: Bool) {
+        self.repo = repo
+        self.file = file
+        self.name = name
+        self.label = label
+        self.sizeBytes = sizeBytes
+        self.unfit = unfit
+        self.here = here
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case repo
+        case file
+        case name
+        case label
+        case sizeBytes = "size_bytes"
+        case unfit
+        case here
+    }
+}
+
+/// One model on its way to this Mac.
+public struct ModelDownload: Codable, Sendable, Equatable {
+    /// The path its file has once it is here.
+    public let name: String
+
+    /// Its repository, as owner and name.
+    public let repo: String
+
+    /// The path of its first file there.
+    public let file: String
+
+    /// The name to show.
+    public let label: String
+
+    /// What it takes on the disk.
+    public let sizeBytes: Int
+
+    /// How much of it is here.
+    public let doneBytes: Int
+
+    /// Where it stands.
+    public let state: DownloadState
+
+    /// Why it failed, when it did.
+    public let problem: DownloadProblem?
+
+    /// What the settings call it. Null for one never chosen as a main or backup model.
+    public let model: String?
+
+    /// Makes the record from its fields.
+    public init(name: String, repo: String, file: String, label: String, sizeBytes: Int, doneBytes: Int, state: DownloadState, problem: DownloadProblem? = nil, model: String? = nil) {
+        self.name = name
+        self.repo = repo
+        self.file = file
+        self.label = label
+        self.sizeBytes = sizeBytes
+        self.doneBytes = doneBytes
+        self.state = state
+        self.problem = problem
+        self.model = model
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case repo
+        case file
+        case label
+        case sizeBytes = "size_bytes"
+        case doneBytes = "done_bytes"
+        case state
+        case problem
+        case model
     }
 }
 
@@ -5214,8 +5521,8 @@ public struct DrillResult: Codable, Sendable, Equatable {
 
 /// One secret the product uses, by name. Never its value.
 public struct Secret: Codable, Sendable, Equatable {
-    /// Its name in the Keychain, such as `telegram`. The key of a model provider is under its name:
-    /// `anthropic`, `openai` or `openrouter`.
+    /// Its name in the Keychain, such as `telegram`. The key of a model provider is under its name,
+    /// such as `anthropic`. Under `chatgpt` is the sign-in to a ChatGPT plan, which is no key.
     public let name: String
 
     /// Whether the Keychain has it.

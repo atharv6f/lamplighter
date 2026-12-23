@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+from collections.abc import Sequence
 from typing import Any, cast
 
 from lamplighter.ports import ToolCallPart
@@ -49,6 +50,25 @@ def arguments_text(call: ToolCallPart) -> str:
     if call.arguments is None:
         return "{}"
     return json.dumps(call.arguments, sort_keys=True, ensure_ascii=False)
+
+
+def wrote_markup(text: str, markers: Sequence[str], has_tools: bool) -> bool:
+    """Say whether a reply's text holds a call in the model's own markup.
+
+    Shown as the answer, or kept as a summary, such a call is text nobody
+    can use. `markers` are texts only a call in that markup holds, and
+    `has_tools` says whether the request offered tools.
+    """
+    if has_tools:
+        # The server parses every call it was offered tools for, so markup
+        # anywhere in the text is a call it could not parse.
+        return any(marker in text for marker in markers)
+    # With no tools offered the server parses nothing, and a model that
+    # carries the work on writes its next call as the template lays one
+    # out, from the start of a line. Markup inside a line is text about
+    # calls, as a summary of work on a chat template can hold.
+    starts = tuple(markers)
+    return any(line.lstrip().startswith(starts) for line in text.splitlines())
 
 
 def to_bytes(body: dict[str, Any]) -> bytes:

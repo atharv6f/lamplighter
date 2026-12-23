@@ -18,18 +18,13 @@ import Observation
     public let tell: TellAfterStep<SecretTookParams, SecretTookReturns>?
     /// The act that starts the scan of saved data.
     public let scan: ActControl<SecretScanParams, SecretScanReturns>?
-    /// What a save that put the value in the Keychain does next.
-    @ObservationIgnored private let whenSaved: @MainActor () -> Void
 
     /// The presses of a page drawn from a source with this act runner and
-    /// this step runner, opened on a secret. `whenSaved` runs once a save
-    /// put the value in the Keychain, whether or not the service was told.
+    /// this step runner, opened on a secret.
     public init(
-        acts: ActRunner?, steps: StepRunner?, source: StepSource, picked: SettingsSecret,
-        whenSaved: @escaping @MainActor () -> Void = {}
+        acts: ActRunner?, steps: StepRunner?, source: StepSource, picked: SettingsSecret
     ) {
         self.picked = picked
-        self.whenSaved = whenSaved
         put = SettingsStepPress(.secretPut, steps: steps, from: source)
         tell = acts.map { TellAfterStep(runner: $0, call: Calls.secretTook) }
         scan = acts?.control(for: Calls.secretScan)
@@ -44,9 +39,6 @@ import Observation
         await put.run([secret.argument], secret: holder)
         guard case .ended(let outcome) = put.stage else { return }
         await tell?.stepEnded(outcome, tell: SecretTookParams(name: secret.rawValue))
-        if case .done = outcome {
-            whenSaved()
-        }
     }
 
     /// The owner pressed the control that tells the service.
@@ -58,10 +50,4 @@ import Observation
     public func startScan() async {
         await scan?.press(SecretScanParams())
     }
-}
-
-/// Whether the page that adds a secret was opened from the first run's
-/// "Add a key": the page before it on the trail is the first run.
-public func secretAddOpenedFromFirstRun(_ trail: [Route]) -> Bool {
-    trail.dropLast().last == .setUp(.firstRun)
 }

@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import TerminalChannel
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE
-from lamplighter.app.built_configs import BuiltConfigs
+from lamplighter.app.built_configs import BuiltConfigs, no_servers_read
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild
 from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, Place
@@ -480,7 +480,11 @@ class ChatConfigs:
         )
         self._toolings: list[Tooling] = []
         self._built_later: list[Tooling] = []
-        self._built = BuiltConfigs(self._build, parts.configs, parts.place)
+        # Only the service puts a new model in use, and this chat runs
+        # without it.
+        self._built = BuiltConfigs(
+            self._build, parts.configs, parts.place, no_servers_read
+        )
 
     def _day_zone(self) -> ZoneInfo:
         # Read at each count, so the chat's day turns where the service's

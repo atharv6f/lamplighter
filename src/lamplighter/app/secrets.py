@@ -5,6 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TextIO
 
+from lamplighter.adapters.responses import CHATGPT
 from lamplighter.ports import Clock, Failure, SecretStore
 
 KEY_NAME = "anthropic"
@@ -29,6 +30,8 @@ type HasHit = Callable[[bytes], bool]
 
 def add_key(name: str) -> str:
     """Give what to type to save the key `name` in the Keychain."""
+    if name == CHATGPT.name:
+        return "To sign in: lamplighter chatgpt sign-in"
     return _ADD_KEY.format(name)
 
 

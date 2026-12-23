@@ -187,7 +187,9 @@ private actor LimitsKept: CommandRunner {
         (.serviceUpdate, [], 600),
         (.connectorSignIn, [.name("made-up-mail", from: ["made-up-mail"])], 600),
         (.siteSignIn, [.host("news.example.org", from: ["news.example.org"])], 600),
+        (.chatGptSignIn, [], 600),
         (.modelDownload, fetch, 21600),
+        (.modelAdd, [.pickedFile("/made/up.gguf")], 3600),
         (.readerStart, [.appPath(socket)], nil),
     ]
     for (step, arguments, _) in cases {

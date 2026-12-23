@@ -32,6 +32,7 @@ from scripts.measure.secret_took import (
     took,
     trial_settings,
 )
+from tests.account_kit import no_providers
 from tests.owner_link.greeted import HELLO
 from tests.service_kit import ended, served, stop_politely, until
 
@@ -186,6 +187,6 @@ def test_the_steps_ask_the_running_service_and_see_the_token_come_and_go(
 
     # A scrub of its own, since the took teaches it the made-up value.
     made = served(short_tmp, redaction=Redaction((), _no_hit))
-    wiring = LinkWiring(made.folder / "settings.toml", (wire_secrets,))
+    wiring = LinkWiring(made.folder / "settings.toml", (wire_secrets,), no_providers())
     made.parts = dataclasses.replace(made.parts, wiring=wiring, secrets=keychain)
     assert asyncio.run(scene()) == (False, True, True, False, 0)

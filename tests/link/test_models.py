@@ -9,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
+from lamplighter.app.account_models import PLAN, HostedClients
 from lamplighter.app.link import LinkContext, OwnParts, WireSources
 from lamplighter.app.link.act_runner import Plan, Unchanged, Written
 from lamplighter.app.link.models import (
@@ -25,6 +26,7 @@ from lamplighter.ports.owner_records import (
     ModelListParams,
     ModelListReturns,
 )
+from tests.account_kit import no_checks, no_client
 from tests.fake_clock import START
 from tests.link.test_moved_up import moved
 from tests.link.version_kit import (
@@ -102,9 +104,13 @@ def in_use_routes(link: VersionLink) -> dict[str, tuple[str, ...]]:
 
 def service_parts(keys: ModelKeys) -> ModelsParts:
     """Give the models' parts as the running service wires them, holding `keys`."""
-    held = SimpleNamespace(held=SimpleNamespace(keys=keys))
-    running = SimpleNamespace(parts=held, model_health={}, models_down=dict)
-    return wire_models(cast(WireSources, SimpleNamespace(service=running)))
+    held = SimpleNamespace(
+        held=SimpleNamespace(keys=keys), not_fetched=lambda: frozenset({"local"})
+    )
+    running = SimpleNamespace(parts=held, model_health=dict, models_down=dict)
+    built = OwnParts([no_checks(), HostedClients(no_client)])
+    sources = SimpleNamespace(service=running, built=built)
+    return wire_models(cast(WireSources, sources))
 
 
 # The list.
@@ -122,7 +128,9 @@ def test_a_paid_model_is_listed_with_its_key_and_the_routes(tmp_path: Path) -> N
 
 def test_a_model_on_this_mac_shows_whether_it_answers(tmp_path: Path) -> None:
     parts = ModelsParts(
-        health={"local": Answers(None)}, down=lambda: {}, has_key=lambda _: False
+        health=lambda: {"local": Answers(None)},
+        down=lambda: {},
+        has_key=lambda _: False,
     )
     found = listed(link_on(tmp_path, with_local(), parts))
     frontier, local = found.models
@@ -138,8 +146,11 @@ def test_a_model_on_this_mac_shows_whether_it_answers(tmp_path: Path) -> None:
 
 def test_the_service_says_which_providers_it_holds_a_key_for(tmp_path: Path) -> None:
     keys = held_keys(Secret("openai", "made-up-key-0003"))
-    has_key = service_parts(keys).has_key
-    assert [has_key(name) for name in keys] == [False, True, False]
+    parts = service_parts(keys)
+    names = [name for name, _ in keys.items()]
+    assert [name for name in names if parts.has_key(name)] == ["openai"]
+    assert parts.accounts is not None and parts.accounts.accounts() == [PLAN]
+    assert parts.not_fetched() == {"local"}
 
 
 def test_the_service_lists_a_model_on_this_mac_beside_a_paid_one(
@@ -147,7 +158,7 @@ def test_the_service_lists_a_model_on_this_mac_beside_a_paid_one(
 ) -> None:
     keys = held_keys(Secret("anthropic", "made-up-key-0003"))
     # No provider's key is held under the name of the local model's adapter.
-    assert "openai_chat" not in keys
+    assert "openai_chat" not in dict(keys.items())
     link = link_on(tmp_path, with_local(), service_parts(keys))
     frontier, local = listed(link).models
     assert (frontier.name, frontier.key_set) == ("frontier", True)
@@ -156,7 +167,7 @@ def test_the_service_lists_a_model_on_this_mac_beside_a_paid_one(
 
 def test_a_model_on_this_mac_that_is_down_says_since_when(tmp_path: Path) -> None:
     parts = ModelsParts(
-        health={"local": Answers(GONE)},
+        health=lambda: {"local": Answers(GONE)},
         down=lambda: {"local": DOWN_AT},
         has_key=lambda _: True,
     )
@@ -165,13 +176,47 @@ def test_a_model_on_this_mac_that_is_down_says_since_when(tmp_path: Path) -> Non
     assert local.down_since == "2026-11-26T07:32:12.345Z"
 
 
+def test_a_model_never_downloaded_is_not_here_and_a_paid_one_has_no_answer(
+    tmp_path: Path,
+) -> None:
+    absent = [frozenset({"local"})]
+    parts = ModelsParts(
+        health=dict,
+        down=lambda: {},
+        has_key=lambda _: True,
+        not_fetched=lambda: absent[0],
+    )
+    link = link_on(tmp_path, with_local(), parts)
+    before = listed(link)
+    assert [model.here for model in before.models] == [None, False]
+    assert before.models[1].up is None
+    absent[0] = frozenset()
+    after = listed(link)
+    assert [model.here for model in after.models] == [None, True]
+    # The page is read live, so its mark stays.
+    assert after.rev == before.rev
+
+
+def test_the_first_model_on_a_new_mac_takes_no_yes(tmp_path: Path) -> None:
+    parts = ModelsParts(
+        health=dict,
+        down=lambda: {},
+        has_key=lambda _: True,
+        not_fetched=lambda: frozenset({"local"}),
+    )
+    link = link_on(tmp_path, with_local(), parts)
+    choose(link, "this_mac_only")
+    assert choose(link, "paid_only") == {"at_pos": 0}
+    assert in_use_routes(link)["default"] == ("frontier",)
+
+
 def test_each_model_shows_the_label_your_settings_file_gives_it(
     tmp_path: Path,
 ) -> None:
     text = labelled(with_local(), "local", "Made-up Local")
     # The local model's label stays beside its live reading.
     parts = ModelsParts(
-        health={"local": Answers(None)}, down=lambda: {}, has_key=lambda _: True
+        health=lambda: {"local": Answers(None)}, down=lambda: {}, has_key=lambda _: True
     )
     frontier, local = listed(link_on(tmp_path, text, parts)).models
     assert (frontier.name, frontier.label) == ("frontier", None)
@@ -225,7 +270,7 @@ def test_the_mark_leaves_out_what_the_service_reads_live(tmp_path: Path) -> None
         tmp_path / "down",
         with_local(),
         ModelsParts(
-            health={"local": Answers(GONE)},
+            health=lambda: {"local": Answers(GONE)},
             down=lambda: {"local": DOWN_AT},
             has_key=lambda _: False,
         ),
@@ -293,7 +338,7 @@ def test_a_paid_choice_with_no_paid_model_is_refused(tmp_path: Path) -> None:
 
 def test_a_paid_choice_is_refused_until_there_is_a_key(tmp_path: Path) -> None:
     keys: list[str] = []
-    parts = ModelsParts(health={}, down=lambda: {}, has_key=keys.__contains__)
+    parts = ModelsParts(health=dict, down=lambda: {}, has_key=keys.__contains__)
     link = link_on(tmp_path, with_local(), parts)
     choose(link, "this_mac_only")
     for choice in ("this_mac_first", "paid_only"):
@@ -312,7 +357,7 @@ def test_a_paid_choice_is_refused_until_there_is_a_key(tmp_path: Path) -> None:
 
 def test_with_two_paid_models_the_key_of_one_is_enough(tmp_path: Path) -> None:
     keys = ["openai"]
-    parts = ModelsParts(health={}, down=lambda: {}, has_key=keys.__contains__)
+    parts = ModelsParts(health=dict, down=lambda: {}, has_key=keys.__contains__)
     second = GOOD[: GOOD.index("[[routes]]")].replace('"frontier"', '"second"')
     second = second.replace('"anthropic"', '"openai"').replace(
         "cache_hints = 4", "cache_hints = 0"
@@ -332,8 +377,12 @@ def test_a_choice_the_settings_would_refuse_changes_nothing(tmp_path: Path) -> N
     no_tools = LOCAL.replace("tool_calls = true", "tool_calls = false")
     link = link_on(tmp_path, GOOD[:at] + no_tools.lstrip() + "\n" + GOOD[at:])
     before = link.stores.settings.read_text()
-    found = refused(choose(link, "this_mac_first"), "changed_since_shown")
-    assert "takes no tool calls" in found.message.text
+    found = refused(choose(link, "this_mac_first"), "bad_request")
+    # Only the reason: the app shows it to someone who has picked a model.
+    assert found.message.text == (
+        "routes 'default' names 'local', which takes no tool calls, and the"
+        " tools are always on."
+    )
     assert link.stores.settings.read_text() == before
 
 

@@ -1,11 +1,17 @@
 """The run parts of each stored config a process runs, each built the first time."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
-from lamplighter.app.config import Config, Place
+from lamplighter.app.config import Config, Place, with_servers
 from lamplighter.app.config_record import config_from_record
+from lamplighter.app.model_settings import ServerPlace
 from lamplighter.ports import ConfigStore, Failure
+
+
+def no_servers_read() -> Mapping[str, ServerPlace]:
+    """Read no settings: every local model stays where the process found it."""
+    return {}
 
 
 class BuiltConfigs[Parts]:
@@ -19,6 +25,9 @@ class BuiltConfigs[Parts]:
       stored, but your connectors, which every config's tools hold, can:
       `forget` drops every config's parts, and the next run on each
       builds them again.
+    - Where the local models are is read again at each ask. A model you
+      added since the process started is found, and once a server moved,
+      every config is built anew on its new address.
     - A failure of the store, or one `build` gives, is given as it is,
       and nothing is kept, so a later run asks again.
     - `keep` puts in parts already built, such as those of the config the
@@ -30,11 +39,17 @@ class BuiltConfigs[Parts]:
         build: Callable[[Config], Parts | Failure],
         configs: ConfigStore,
         place: Place,
+        servers_now: Callable[[], Mapping[str, ServerPlace]],
     ) -> None:
-        """Build with `build` the configs that `configs` holds, for `place`."""
+        """Build with `build` the configs that `configs` holds, for `place`.
+
+        `servers_now` reads where your settings file says each local model
+        is now. One it does not name stays where `place` says.
+        """
         self._build = build
         self._configs = configs
         self._place = place
+        self._servers_now = servers_now
         self._kept: dict[str, Parts] = {}
         # Reading a record waits on the drive, so a second ask for the same
         # new config could start before the first is kept.
@@ -54,6 +69,10 @@ class BuiltConfigs[Parts]:
             return await self._kept_or_built(config_id)
 
     async def _kept_or_built(self, config_id: str) -> Parts | Failure:
+        place = with_servers(self._place, self._servers_now())
+        if place != self._place:
+            self._place = place
+            self.forget()
         if config_id in self._kept:
             return self._kept[config_id]
         record = await self._configs.get(config_id)

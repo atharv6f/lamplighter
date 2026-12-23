@@ -47,3 +47,27 @@ private let run = RunChangesParams(run: RunId(rawValue: "r1"))
     await holding.value
     #expect(rig.loader.list(Calls.questionHistory, params) == .notAsked)
 }
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aHeldReadIsSentAgainUntilItsTaskIsCancelled() async {
+    let rig = LoaderRig()
+    let farEnd = await rig.connect()
+    let holding = Task { await rig.loader.holdUntilCancelled(Calls.runChanges, run) }
+    let first = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(first), RunChangesReturns(changes: [], atPos: 7)))
+    let loaded: ReadState<RunChangesReturns> = .loaded(RunChangesReturns(changes: [], atPos: 7))
+    while rig.loader.state(Calls.runChanges, run) != loaded {
+        await Task.yield()
+    }
+    let again = Task {
+        await rig.loader.sendAgainUntilCancelled(Calls.runChanges, run, every: 5)
+    }
+    await rig.loaderWaits()
+    rig.loaderClock.advance(by: 5)
+    let second = await sentCall(farEnd)
+    #expect(second["method"] == .string("run.changes"))
+    await farEnd.write(resultLine(callNumber(second), RunChangesReturns(changes: [], atPos: 9)))
+    again.cancel()
+    await again.value
+    holding.cancel()
+    await holding.value
+}

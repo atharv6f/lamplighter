@@ -9,7 +9,9 @@ import asyncio
 import hashlib
 import logging
 from collections.abc import Mapping
+from dataclasses import dataclass
 
+from lamplighter.app.accounts import account_of, is_account_name, read_accounts
 from lamplighter.app.link.act_runner import (
     ActHandler,
     ActRow,
@@ -21,10 +23,11 @@ from lamplighter.app.link.act_runner import (
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.long_work import Progress
 from lamplighter.app.link.wire_secrets import SecretsParts
+from lamplighter.app.model_settings import PROVIDERS
 from lamplighter.app.secret_change import SECRET_FORMS, SECRET_NAMES
 from lamplighter.app.secrets import scan_places
 from lamplighter.core.link import marked
-from lamplighter.ports import Failure, Secret, canonical_json, utc_text
+from lamplighter.ports import Failure, Secret, SecretStore, canonical_json, utc_text
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
@@ -42,6 +45,19 @@ from lamplighter.ports.owner_wire import to_wire
 _log = logging.getLogger(__name__)
 # The name is not shown back: a value pasted where the name goes would be.
 _NOT_A_NAME = f"The name is not one of the secrets: {', '.join(SECRET_NAMES)}."
+
+
+@dataclass(frozen=True, slots=True)
+class Taken:
+    """What the Keychain gave for one secret, and what a check said of it.
+
+    `works` is None when nothing could tell. `address` is where the account
+    is, for the key of one you added.
+    """
+
+    read: Secret | Failure
+    works: bool | None = None
+    address: str | None = None
 
 
 async def secret_list(
@@ -67,10 +83,10 @@ async def _read_again(
     # slow, so both are asked before the lock, and what they gave is taken
     # up under the lock.
     del client
-    if params.name not in SECRET_NAMES:
+    if params.name not in SECRET_NAMES and not is_account_name(params.name):
         return refusal("bad_request", _NOT_A_NAME)
     parts = context.own.get(SecretsParts)
-    read, works = await _read_and_checked(parts, params.name)
+    taken = await _read_and_checked(parts, params.name)
 
     async def take_up(
         context: LinkContext, params: SecretTookParams, client: str
@@ -79,7 +95,7 @@ async def _read_again(
 
         async def write() -> SecretTookReturns:
             at = utc_text(context.clock.now())
-            now = take_secret(parts, params.name, read, works, at)
+            now = take_secret(parts, params.name, taken, at)
             return SecretTookReturns(secret=now, at_pos=0)
 
         # The end state is what the Keychain holds, so a repeat after a
@@ -89,33 +105,51 @@ async def _read_again(
     return take_up
 
 
-async def _read_and_checked(
-    parts: SecretsParts, name: str
-) -> tuple[Secret | Failure, bool | None]:
+async def _read_and_checked(parts: SecretsParts, name: str) -> Taken:
     """Read the Keychain's value and say whether it is good.
 
     A check may take seconds, and you may put another value meanwhile. So
     the Keychain is read again after it, and a new value is checked too:
     else a slow check of the old one would end with the old one in use.
     """
-    read = await asyncio.to_thread(parts.keychain.get, name)
+    read, address = await asyncio.to_thread(_from_keychain, parts.keychain, name)
     while not isinstance(read, Failure):
-        works = await _works(parts, read)
-        again = await asyncio.to_thread(parts.keychain.get, name)
-        if not isinstance(again, Failure) and again.reveal() == read.reveal():
-            return read, works
-        read = again
-    return read, None
+        works = await _works(parts, read, address)
+        again, there = await asyncio.to_thread(_from_keychain, parts.keychain, name)
+        same = not isinstance(again, Failure) and again.reveal() == read.reveal()
+        if same and there == address:
+            return Taken(read, works, address)
+        read, address = again, there
+    return Taken(read)
 
 
-async def _works(parts: SecretsParts, secret: Secret) -> bool | None:
+def _from_keychain(
+    keychain: SecretStore, name: str
+) -> tuple[Secret | Failure, str | None]:
+    """Read a secret, and where its account is when it is the key of one."""
+    if not is_account_name(name):
+        return keychain.get(name), None
+    address = read_accounts(keychain).get(name)
+    if address is None:
+        # Its key has nowhere to go, so it is no account.
+        why = f"No account named {name} was added."
+        return Failure("needs_user", "none", why, "SecretStore/accounts"), None
+    return keychain.get(name), address
+
+
+async def _works(
+    parts: SecretsParts, secret: Secret, address: str | None
+) -> bool | None:
     """Say whether a secret is good, or None when nothing here can tell.
 
     A model provider is asked whether it takes its key. It is None too
     when the provider could not be reached. Any other secret has its form
     checked, where the product knows one.
     """
-    check = parts.checks.get(secret.name)
+    if address is None:
+        check = parts.checks.by_provider.get(secret.name)
+    else:
+        check = parts.checks.at_account(account_of(secret.name, address))
     if check is None:
         form = SECRET_FORMS.get(secret.name)
         return None if form is None else form(secret)
@@ -126,13 +160,7 @@ async def _works(parts: SecretsParts, secret: Secret) -> bool | None:
     return False if refused.kind == "needs_user" else None
 
 
-def take_secret(
-    parts: SecretsParts,
-    name: str,
-    read: Secret | Failure,
-    works: bool | None,
-    at: str,
-) -> SecretRecord:
+def take_secret(parts: SecretsParts, name: str, taken: Taken, at: str) -> SecretRecord:
     """Use what the Keychain gave for `name` from now on; give the secret as it stands.
 
     A value is told to the scrubber before it is held, so no store can
@@ -142,9 +170,17 @@ def take_secret(
     value the scrubber knew stays known, so an old one is still scrubbed.
 
     A key its provider refused is not held either: a run then goes to a
-    model that can answer, and not to one that refuses it.
+    model that can answer, and not to one that refuses it. An account you
+    took out is no longer listed.
     """
-    holder = parts.held.get(name)
+    read, works = taken.read, taken.works
+    is_key = name in PROVIDERS or is_account_name(name)
+    holder = parts.keys[name] if is_key else parts.held.get(name)
+    # Where a key goes is set before the key, so no call has one without the other.
+    if taken.address is None:
+        parts.keys.addresses.pop(name, None)
+    else:
+        parts.keys.addresses[name] = taken.address
     if isinstance(read, Failure):
         _log.info("The secret %s is not set: %s", name, read.message)
         if holder is not None:
@@ -153,9 +189,12 @@ def take_secret(
     else:
         parts.redaction.add(read)
         if holder is not None:
-            holder.put(None if name in parts.checks and works is False else read)
+            holder.put(None if is_key and works is False else read)
         now = SecretRecord(name=name, set=True, works=works, checked_at=at)
-    parts.found[name] = now
+    if now.set or name in SECRET_NAMES:
+        parts.found[name] = now
+    else:
+        parts.found.pop(name, None)
     return now
 
 

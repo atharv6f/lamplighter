@@ -17,6 +17,7 @@ NOT_SECRET = {
     "SigningKey.public_key": "the public half, in base64",
     "Enrolment.key": "the id of the key it is for",
     "KeyOfferParams.public_key": "the public half the app made, in base64",
+    "ModelProvider.key_page": "the web page where a key is made",
 }
 
 

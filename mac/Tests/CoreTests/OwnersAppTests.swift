@@ -330,7 +330,7 @@ private struct NoHomeFolder: FileFacts {
     let since = Time(Date(timeIntervalSince1970: 1_796_854_504))
     #expect(StepSource.of(.main, at: .home) == .main)
     #expect(StepSource.of(.main, at: .setUp(.welcome)) == .setUp)
-    #expect(StepSource.of(.main, at: .setUp(.models)) == .setUp)
+    #expect(StepSource.of(.main, at: .setUp(.ready)) == .setUp)
     #expect(StepSource.of(.reader(lastAlive: since), at: .setUp(.welcome)) == .reader)
     #expect(StepSource.of(.trial, at: .setUp(.welcome)) == .trial)
     let rig = AppRig()
@@ -391,11 +391,11 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
         PathFacts(
             path: built.commandPath, kind: .file, ownerNumber: 501, permissions: 0o755,
             accessListAllowsWriting: false))
-    await rig.app.setUp.startFirstChat()
+    await rig.app.setUp.getStarted()
     let ran = await rig.commands.starts.map(\.command.arguments)
     #expect(
         ran.contains(["setup", "write", "--route", "this_mac_only", "--zone", "Europe/Lisbon"]))
-    #expect(rig.app.navigation.current == .home)
+    #expect(rig.app.navigation.current == .setUp(.model))
     await waitUntil {
         if case .notSetUp = rig.app.watcher.state { return false }
         return true
@@ -427,6 +427,38 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
     #expect(rig.app.navigation.current == .setUp(.model))
     running.cancel()
     following.cancel()
+}
+
+/// What the app shows once the service answered which models it has, opened
+/// at a route.
+@MainActor private func shownAfter(_ models: ModelListReturns, from route: Route) async -> Route {
+    let rig = AppRig()
+    rig.app.navigation.openTop(route)
+    let offering = Task { await rig.app.offerModels() }
+    let socket = OwnersApp.mainSocket(files: rig.tree)
+    await rig.transport.listen(on: socket)
+    async let connected = rig.app.main.client.connect(path: socket)
+    let farEnd = await rig.transport.nextFarEnd()
+    let hello = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(hello), MadeUp.hello(["link", "models"])))
+    _ = await connected
+    async let again: Void = rig.app.main.loader.reconnected()
+    let read = await sentCall(farEnd)
+    #expect(read["method"] == .string("model.list"))
+    await farEnd.write(resultLine(callNumber(read), models))
+    await again
+    await offering.value
+    return rig.app.navigation.current
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aModelIsAskedForWhenNoneCanAnswer() async {
+    let absent = Model(name: "local", onThisMac: true, priced: false, here: false)
+    let none = ModelsMadeUp.models([absent], main: "local")
+    #expect(await shownAfter(none, from: .home) == .setUp(.model))
+    // A page the owner opened stays.
+    #expect(await shownAfter(none, from: .jobs) == .jobs)
+    let some = ModelsMadeUp.models([ModelsMadeUp.local], main: "local")
+    #expect(await shownAfter(some, from: .home) == .home)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func thePanelIsDrawnFromTheMainSourceWithNoRowsSeen()

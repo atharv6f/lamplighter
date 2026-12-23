@@ -120,7 +120,7 @@ def test_a_set_too_large_to_load_is_never_offered_to_a_service_chat(
     short_tmp: Path,
 ) -> None:
     made = served(short_tmp)
-    with_notes(made, HeldBackNotices(), [], "x" * 60_000)
+    with_notes(made, HeldBackNotices(), [], "x" * 120_000)
     assert asyncio.run(answered_then_stopped(made)) == 0
     [request] = made.model.requests
     names = [tool.name for tool in request.tools]

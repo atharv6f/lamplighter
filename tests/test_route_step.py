@@ -277,13 +277,20 @@ def test_a_private_run_whose_local_model_is_down_has_no_model() -> None:
     assert saved.events() == before
 
 
-def test_a_session_that_was_private_keeps_a_later_run_private() -> None:
+def test_a_run_started_private_stays_private_under_a_spec_that_is_not() -> None:
+    saved = Saved(started(private_run=True))
+    answer = saved.step(health={LOCAL: SteeredHealth(DOWN)})
+    assert answer == NoModel("private", (LOCAL,))
+
+
+def test_the_run_after_private_is_turned_off_may_leave_this_mac() -> None:
     history = started(private_run=True)
     history.answered()
     history.start(native_id="m2", run_id="run-2", private=False)
     saved = Saved(history)
     answer = saved.step(health={LOCAL: SteeredHealth(DOWN)})
-    assert answer == NoModel("private", (LOCAL,))
+    assert answer == Choice("default", FRONTIER, 1, "skipped")
+    assert saved.choices()[-1]["private"] is False
 
 
 def test_a_run_kept_on_this_mac_never_asks_or_picks_a_model_that_leaves_it() -> None:
@@ -352,13 +359,8 @@ def test_with_no_private_route_the_veto_strikes_the_frontier_from_the_default() 
     assert frontier.asked == 0
 
 
-def test_a_choice_in_a_session_private_from_an_earlier_run_is_saved_as_private() -> (
-    None
-):
-    history = started(private_run=True)
-    history.answered()
-    history.start(native_id="m2", run_id="run-2", private=False)
-    saved = Saved(history)
+def test_a_choice_of_a_run_started_private_is_saved_as_private() -> None:
+    saved = Saved(started(private_run=True))
     assert saved.step(health={LOCAL: SteeredHealth()}) == Choice(
         "private", LOCAL, 0, "start"
     )

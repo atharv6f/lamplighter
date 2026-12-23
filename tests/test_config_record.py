@@ -23,6 +23,7 @@ from tests.config_kit import (
     with_skill,
 )
 from tests.settings_text import GOOD, labelled, with_browser, with_local
+from tests.test_model_settings import at_account, without_prices
 from tests.test_own_files import write_skill, write_tool_description
 
 
@@ -127,6 +128,20 @@ def test_a_thinking_cap_is_in_the_record_only_when_it_is_set(tmp_path: Path) -> 
     assert local["thinking_cap"] == 8192
     assert refused_config(with_cap) is None
     assert config_record_id(with_cap) != config_record_id(without)
+
+
+@pytest.mark.parametrize("priced", [True, False])
+def test_a_model_at_an_account_you_added_is_kept_with_how_it_is_called(
+    tmp_path: Path, priced: bool
+) -> None:
+    text = at_account() if priced else without_prices(at_account())
+    record = made_up_record(tmp_path, text)
+    (model,) = cast(dict[str, Any], record["settings"])["models"]
+    assert (model["adapter"], model["api"]) == ("deepseek", "chat_completions")
+    assert ("prices" in model) == priced
+    # Where the account is stays in the Keychain, beside its key.
+    assert "address" not in model and "base_url" not in model
+    assert refused_config(record) is None
 
 
 def test_the_price_of_the_hour_is_in_the_record_only_when_it_is_set(
@@ -255,8 +270,11 @@ def test_an_entry_with_a_label_is_refused(tmp_path: Path) -> None:
     assert "models[0].label says how the app shows a model" in refusal(record)
 
 
-def test_a_hosted_model_named_by_a_moving_alias_is_refused(tmp_path: Path) -> None:
-    record = made_up_record(tmp_path)
+@pytest.mark.parametrize("text", [GOOD, without_prices(at_account())])
+def test_a_hosted_model_named_by_a_moving_alias_is_refused(
+    tmp_path: Path, text: str
+) -> None:
+    record = made_up_record(tmp_path, text)
     entry = cast(dict[str, Any], record["settings"])["models"][0]
     record = changed(
         record, "settings", "models", to=[{**entry, "model": "made-up-latest"}]

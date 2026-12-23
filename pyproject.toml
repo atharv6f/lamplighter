@@ -3,6 +3,8 @@ name = "lamplighter"
 version = "0.1.0"
 description = "An always-on personal agent that runs on a Mac."
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "src/lamplighter/app/model_catalog_license.txt"]
 requires-python = ">=3.13"
 dependencies = [
     "cryptography>=50.0.2,<51",
@@ -96,6 +98,7 @@ modules = [
     "lamplighter.adapters.anthropic",
     "lamplighter.adapters.broker",
     "lamplighter.adapters.builtin_tools",
+    "lamplighter.adapters.chatgpt",
     "lamplighter.adapters.coding_tools",
     "lamplighter.adapters.container",
     "lamplighter.adapters.git_workspace",
@@ -103,6 +106,9 @@ modules = [
     "lamplighter.adapters.in_memory",
     "lamplighter.adapters.mcp",
     "lamplighter.adapters.mlx_screen",
+    "lamplighter.adapters.model_files",
+    "lamplighter.adapters.model_servers",
+    "lamplighter.adapters.ollama",
     "lamplighter.adapters.openai_chat",
     "lamplighter.adapters.phoenix",
     "lamplighter.adapters.pillow_images",

@@ -46,7 +46,7 @@ from lamplighter.app.gate_stop import (
     skill_of,
     unseen_stop,
 )
-from lamplighter.app.guard_models import guard_models, is_priced, routed_copy
+from lamplighter.app.guard_models import guard_models, is_paid, routed_copy
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_settings import (
     MICRO_DOLLARS,
@@ -143,7 +143,7 @@ class _Guard:
     name: str
     baseline: str
     candidate: str
-    priced: bool
+    paid: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -372,8 +372,8 @@ async def _guards(
                 return f"The guard cannot run on {model}: {put.message}"
             ids.append(put)
         name = guard_experiment_name(candidate, revision, place)
-        priced = is_priced(baseline, model) or is_priced(cand, model)
-        guards.append(_Guard(model, name, ids[0], ids[1], priced))
+        paid = is_paid(baseline, model) or is_paid(cand, model)
+        guards.append(_Guard(model, name, ids[0], ids[1], paid))
     return tuple(guards)
 
 
@@ -552,10 +552,10 @@ def _gate_passed(row: RolloutRow, candidate: str, revision: str) -> bool:
 
 
 def _spend_fault(read: _Read, chosen: _Try) -> str | None:
-    # A guard experiment on a model with no prices, such as the one on
-    # this Mac, costs nothing, so its trials add nothing to the estimate.
+    # A guard experiment on a model on this Mac costs nothing, so its trials
+    # add nothing to the estimate.
     planned = {chosen.dev: read.dev_tasks, chosen.held_out: read.held_out_tasks}
-    planned |= {g.name: read.guard_tasks for g in chosen.guards if g.priced}
+    planned |= {g.name: read.guard_tasks for g in chosen.guards if g.paid}
     left = trials_not_run(read.ledger, planned, read.trials_per_task)
     per_trial = cost_per_valid_trial(read.ledger)
     if left and per_trial is None:

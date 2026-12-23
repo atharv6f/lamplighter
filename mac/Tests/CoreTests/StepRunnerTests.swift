@@ -179,6 +179,19 @@ private let fixedEnvironment = [
     #expect(await rig.starts.isEmpty)
 }
 
+@MainActor @Test func anAccountAtAnAddressMayHaveNoKey() async {
+    let rig = StepRig()
+    let address: [StepArgument] = [.address("http://localhost:8080/v1")]
+    let without = SecretHolder([])
+    #expect(
+        await rig.runner.run(.secretPutAt, address, secret: without, from: .main)
+            == .done(["running": .bool(true)]))
+    let with = SecretHolder(Array("made up".utf8))
+    _ = await rig.runner.run(.secretPutAt, address, secret: with, from: .main)
+    #expect(with.isEmpty)
+    #expect(await rig.starts.map(\.input) == [[], Array("made up".utf8)])
+}
+
 @MainActor @Test func theRunnerWaitsTheStepsTimeLimitAndNoLonger() async {
     let rig = StepRig(.hangs)
     async let outcome = rig.runner.run(.serviceStop, from: .main)

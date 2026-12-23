@@ -63,8 +63,8 @@ _SPEC = ToolSpec(
 
 
 def not_private(found: FoundText) -> bool:
-    """Say whether a text is from a chat that is not private."""
-    return not found.private
+    """Say whether a text is from a chat that is not private, and never was."""
+    return not found.once_private
 
 
 def any_chat(found: FoundText) -> bool:

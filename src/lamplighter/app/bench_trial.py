@@ -62,15 +62,14 @@ from lamplighter.bench import (
     record_text,
 )
 from lamplighter.core import (
+    PAUSED,
     SCREEN_RESULT,
     Deps,
-    Holding,
     Observers,
     RunningSessions,
     RunSpec,
     RunSummary,
     TurnEnd,
-    Waiting,
     granted_sets,
     prepared_row,
     run_summary,
@@ -620,7 +619,7 @@ async def _one_run(
         # tools held, and a reader's browser would run on in Harbor's
         # process, which runs the job's later trials too.
         await asyncio.shield(children.close_all())
-    if isinstance(ended, (Waiting, Holding)):
+    if isinstance(ended, PAUSED):
         raise ValueError("a trial never waits: the bench answers each question")
     return None if ended is None or isinstance(ended, Failure) else ended
 

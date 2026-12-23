@@ -62,6 +62,32 @@ def test_every_run_of_a_session_given_the_index_had_its_facts() -> None:
     assert tally.uses_of(OTHER) == ()
 
 
+def test_a_fact_only_private_runs_are_given_is_counted_for_those_alone() -> None:
+    def started(seq: int, run: str, private: bool) -> Event:
+        return _event("s-a", seq, "run_started", {"private": private}, run)
+
+    def index(seq: int, run: str, private: bool, *listed: str) -> Event:
+        payload: JsonObject = {"listed": list(listed), "private": private}
+        return _event("s-a", seq, "memory_snapshot", payload, run)
+
+    tally = FactUseTally()
+    tally.add(
+        [
+            index(1, "r1", False, OTHER),
+            started(2, "r1", False),
+            index(3, "r2", True, FACT),
+            started(4, "r2", True),
+            started(5, "r3", False),
+            started(6, "r4", True),
+        ]
+    )
+    assert tally.uses_of(FACT) == (_use("s-a", "r4", False), _use("s-a", "r2", False))
+    assert tally.uses_of(OTHER) == (_use("s-a", "r3", False), _use("s-a", "r1", False))
+    deleted = _event("other", 1, "session_deleted", {"session": "s-a"}, None)
+    tally.add([deleted, started(7, "r5", True), started(8, "r6", False)])
+    assert tally.uses_of(FACT) == () and tally.uses_of(OTHER) == ()
+
+
 def test_a_recall_is_a_look_up_and_a_run_is_named_once() -> None:
     tally = FactUseTally()
     tally.add(

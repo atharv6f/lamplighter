@@ -209,8 +209,8 @@ def test_a_set_too_large_to_ever_load_is_left_out_with_a_line() -> None:
     spec = dataclasses.replace(SPEC, connector_sets=(NOTES,))
     kept, lines = fitted_spec(spec, notes_tools("Find a made-up note."))
     assert (kept, lines) == (spec, ())
-    # 60,000 bytes at 2 a token is more than a quarter of 100,000 tokens.
-    left, [line] = fitted_spec(spec, notes_tools("x" * 60_000))
+    # 120,000 bytes at 2 a token is more than half of 100,000 tokens.
+    left, [line] = fitted_spec(spec, notes_tools("x" * 120_000))
     assert left == dataclasses.replace(spec, connector_sets=())
     assert line.startswith("The set notes is left out: with it the tools")
 
@@ -219,11 +219,11 @@ def test_the_size_counts_your_descriptions_and_the_memory_tools() -> None:
     spec = dataclasses.replace(SPEC, connector_sets=(NOTES,))
     small = notes_tools("Find a made-up note.")
     # Your own description of a tool replaces the server's in the prompt.
-    long_find = (("notes__find", "x" * 60_000),)
+    long_find = (("notes__find", "x" * 120_000),)
     described = dataclasses.replace(spec, tool_descriptions=long_find)
     assert fitted_spec(described, small)[0].connector_sets == ()
     # A memory tool is listed only with memory on, and so counted only then.
-    long_recall = (("recall", "x" * 60_000),)
+    long_recall = (("recall", "x" * 120_000),)
     off = dataclasses.replace(spec, tool_descriptions=long_recall)
     assert fitted_spec(off, small)[0].connector_sets == (NOTES,)
     on = dataclasses.replace(off, memory=MEMORY)
@@ -363,7 +363,7 @@ def test_the_chat_never_offers_a_set_too_large_to_load(tmp_path: Path) -> None:
         plain = parts.tooling(each, blobs)
         return dataclasses.replace(
             plain,
-            tools=JoinedTools(plain.tools, notes_tools("x" * 60_000)),
+            tools=JoinedTools(plain.tools, notes_tools("x" * 120_000)),
             connectors=Connectors(sets=(NOTES,)),
         )
 

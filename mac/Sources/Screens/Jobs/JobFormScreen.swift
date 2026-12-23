@@ -57,6 +57,7 @@ struct JobFormScreen: View {
         }
         .jobFormPickLists()
         .holdingRead(Calls.jobList, JobListParams(), in: context.source.loader)
+        .holdingModels(in: context.source.loader)
         .onChange(of: Self.leftEarlier(draft, in: context)) { _, left in
             if let left { flow.reopen(left) }
         }
@@ -80,7 +81,7 @@ private struct JobFormView: View {
             lead: { Phrase(JobFormWords.lead, .lead) }
         ) {
             JobFormNameField(name: $flow.values.name)
-            JobFormFields(flow: flow) {
+            JobFormFields(flow: flow, context: context) {
                 SettingsRow(
                     title: { Text(verbatim: JobFormWords.limits.text) },
                     detail: { Text(verbatim: JobFormWords.limitsDetail.text) }
@@ -129,10 +130,14 @@ private struct JobFormNameField: View {
 /// reply, and the permission mode, with the page's own rows under it.
 struct JobFormFields<Safeguards: View>: View {
     @Bindable var flow: JobsFormFlow
+    let context: ScreenContext
     let safeguards: Safeguards
 
-    init(flow: JobsFormFlow, @ViewBuilder safeguards: () -> Safeguards) {
+    init(
+        flow: JobsFormFlow, context: ScreenContext, @ViewBuilder safeguards: () -> Safeguards
+    ) {
         self.flow = flow
+        self.context = context
         self.safeguards = safeguards()
     }
 
@@ -167,14 +172,14 @@ struct JobFormFields<Safeguards: View>: View {
                 control: {
                     JobFormPick(value: $flow.values.replyPlace, choices: jobsReplyChoices)
                 })
-            SettingsRow(
-                title: { title(JobFormWords.private) },
-                detail: { title(JobFormWords.privateDetail) }
-            ) {
-                Toggle(isOn: $flow.values.isPrivate) {
-                    Text(verbatim: JobFormWords.private.text)
+            if context.source.loader.drawsPrivate(isOn: flow.values.isPrivate) {
+                SettingsRow(
+                    title: { title(JobFormWords.private) },
+                    detail: { title(JobFormWords.privateDetail) }
+                ) {
+                    RowPrivateSwitch(
+                        name: JobFormWords.private, isOn: $flow.values.isPrivate, context: context)
                 }
-                .toggleStyle(.canvasSwitch)
             }
         }
         SettingsGroup(JobFormWords.safeguards) {
@@ -347,7 +352,7 @@ enum JobFormWords {
     static let replyTo: AppWords = "Reply to"
     static let `private`: AppWords = "Private"
     static let privateDetail: AppWords =
-        "Only the model on this Mac, no accounts, and replies stay here."
+        "A model on this Mac runs it, and replies stay on this Mac"
     static let safeguards: AppWords = "Safeguards"
     static let mode: AppWords = "Permission mode"
     static let modeDetail: AppWords = "How much it may do without asking. Nobody watches a job run."

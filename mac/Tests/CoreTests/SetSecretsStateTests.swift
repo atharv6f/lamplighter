@@ -59,6 +59,12 @@ private func rows(_ state: SetSecretsState) -> [SetSecretsRow] {
     #expect(shown[0].remove == .leftOut)
 }
 
+@MainActor @Test func theSignInToAChatGptPlanIsNoRowHere() {
+    let presses = SetSecretsPresses(acts: nil, steps: nil, source: .main)
+    let secrets = [Secret(name: "chatgpt", set: true), Secret(name: "openai", set: true)]
+    #expect(rows(page(listed(secrets), presses: presses)).map(\.secret) == [.known(.openai)])
+}
+
 @MainActor @Test func theTrialCopysPageRunsNoStep() {
     let presses = SetSecretsPresses(acts: nil, steps: nil, source: .trial)
     let state = page(listed([Secret(name: "anthropic", set: true)]), presses: presses)

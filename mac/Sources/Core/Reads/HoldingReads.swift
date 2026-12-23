@@ -15,6 +15,17 @@ extension ReadLoader {
         close(call, params)
     }
 
+    /// Sends a read an open screen holds again and again, until the task that
+    /// asked is cancelled. It is for what changes with nothing to tell of it,
+    /// such as another app the owner opens.
+    public func sendAgainUntilCancelled<Params, Returns>(
+        _ call: Call<Params, Returns>, _ params: Params, every seconds: Double
+    ) async {
+        while await clock.wait(seconds: seconds) {
+            await tryAgain(call, params)
+        }
+    }
+
     /// Opens the list, holds it until the task that asked is cancelled, then
     /// closes it, with the params it was opened with.
     public func holdListUntilCancelled<Params: PagedParams, Returns: PagedReturns>(

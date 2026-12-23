@@ -22,6 +22,7 @@ FIXED_PROGRAMS = {
     "adapters/harbor_jobs/leftovers.py": {"docker"},
     "adapters/harbor_jobs/runner.py": {"/bin/sh"},
     "adapters/openai_chat/port_owner.py": {"/usr/sbin/lsof", "/bin/ps"},
+    "adapters/model_servers/listener.py": {"/usr/sbin/lsof", "/bin/ps"},
     "app/memory_watch.py": {"/usr/sbin/lsof"},
     "app/shut_ports.py": {"/usr/sbin/lsof"},
     "app/keep_awake.py": {"/usr/bin/caffeinate"},
@@ -40,6 +41,12 @@ FIXED_PROGRAMS = {
 SET_PROGRAMS = {
     "adapters/browser/docker_runner.py": "self._docker",
     "app/sign_in_window.py": "window.node",
+    # Not a setting either: LM Studio's own command, at its place in your
+    # home folder.
+    "adapters/model_servers/link_check.py": "str(home / _COMMAND)",
+    # Not a setting: llama.cpp's own server, which is looked for where this
+    # product or Homebrew puts it.
+    "app/file_server.py": "str(program)",
     # The `[code] git`, to look at a folder you may add as a repository.
     "app/repo_look.py": "git",
     # Not a setting: the Python the service itself runs under, which runs

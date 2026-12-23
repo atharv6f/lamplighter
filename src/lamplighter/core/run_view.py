@@ -17,7 +17,6 @@ from lamplighter.core.event_types import (
     COMPACTION_REQUEST,
     CONTEXT_TOO_LARGE,
     MEMORY_CANDIDATE,
-    MEMORY_SNAPSHOT,
     MODEL_REQUEST,
     MODEL_RESPONSE,
     OUTWARD_HELD,
@@ -32,6 +31,7 @@ from lamplighter.core.event_types import (
     WORKSPACE_SAVED,
 )
 from lamplighter.core.harness_texts import without_repeat_warning
+from lamplighter.core.memory_snapshot import saved_indexes
 from lamplighter.core.model_choice import LastChoice, Signal
 from lamplighter.core.reductions import forced_compaction, summary_of
 from lamplighter.core.reply import Reply
@@ -41,7 +41,6 @@ from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.screen_pending import UnscreenedResult, unscreened_results
 from lamplighter.core.server_questions import AskedQuestion, server_questions
 from lamplighter.core.session_images import session_images
-from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.core.tick import ON_TIME
 from lamplighter.core.undo_pending import PendingUndo, pending_undo
@@ -297,7 +296,8 @@ class RunView:
     run has used is summed over its saved events, so a resumed run keeps
     counting from where it was.
 
-    `session_private` says whether any run of the session was private.
+    `private` says the open run was started as private. It keeps to that to
+    its end: whether the session is private changes only between runs.
     `images` are the session's, in the order of their numbers.
     `session_size` is the estimate saved on the session's newest model
     request that has one, in this run or an earlier one, or on a newer
@@ -333,8 +333,8 @@ class RunView:
     session's `workspace_marked` events put on its copy. `tests` is the
     newest tests result a tool result of the session holds, in any run.
     `your_words` are the seq and the text of each of your messages in the
-    session, oldest first. `memory_snapshot` is the text of the session's
-    first `memory_snapshot`, in any run, or None when it has none.
+    session, oldest first. `memory_indexes` says for which runs the
+    session has saved a memory index: private ones, others, or both.
     `memory_count` is how many facts the open run has proposed for memory.
     `stamp` is when the open run's first message was sent and seen, for
     its reply. `open_requests` is the number of the session's questions
@@ -391,7 +391,7 @@ class RunView:
     server_questions: Mapping[str, AskedQuestion] = dataclasses.field(
         default_factory=dict[str, AskedQuestion]
     )
-    session_private: bool = False
+    private: bool = False
     images: tuple[ImagePart, ...] = ()
     tainted: bool = False
     tainted_from: int | None = None
@@ -399,7 +399,7 @@ class RunView:
     tests: TestsOnTree | None = None
     your_words: tuple[tuple[int, str], ...] = ()
     open_requests: int = 0
-    memory_snapshot: str | None = None
+    memory_indexes: frozenset[bool] = frozenset()
     session_size: int | None = None
     unscreened: tuple[UnscreenedResult, ...] = ()
     had_run: bool = False
@@ -496,7 +496,6 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             parent_session=_parent_session(events),
             wake_checks=_wake_checks(events),
             server_questions=server_questions(events),
-            session_private=session_is_private(events),
             images=session_images(events),
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
@@ -504,7 +503,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             tests=_newest_tests(events),
             your_words=_your_words(events),
             open_requests=sum(not request.closed for request in requests.values()),
-            memory_snapshot=_memory_snapshot(events),
+            memory_indexes=saved_indexes(events),
             session_size=_session_size(*_outside_repairs(events)),
             had_run=any(event.type == RUN_STARTED for event in events),
             pending_undo=pending_undo(events),
@@ -616,7 +615,7 @@ def _run_view(
         parent_session=base.parent_session,
         wake_checks=base.wake_checks,
         server_questions=base.server_questions,
-        session_private=base.session_private,
+        private=first.payload.get("private") is True,
         images=base.images,
         tainted=base.tainted,
         tainted_from=base.tainted_from,
@@ -624,7 +623,7 @@ def _run_view(
         tests=base.tests,
         your_words=base.your_words,
         open_requests=base.open_requests,
-        memory_snapshot=base.memory_snapshot,
+        memory_indexes=base.memory_indexes,
         session_size=base.session_size,
         unscreened=base.unscreened,
         had_run=True,
@@ -946,11 +945,6 @@ def _parent_session(events: Sequence[Event]) -> str | None:
     if not isinstance(found, str):
         raise ValueError("session_started has a parent without a session")
     return found
-
-
-def _memory_snapshot(events: Sequence[Event]) -> str | None:
-    first = next((event for event in events if event.type == MEMORY_SNAPSHOT), None)
-    return None if first is None else _text(first, "text")
 
 
 def _your_words(events: Sequence[Event]) -> tuple[tuple[int, str], ...]:

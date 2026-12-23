@@ -1,0 +1,266 @@
+{
+  "screen": "FirstReady",
+  "route": {
+    "setUp": {
+      "page": "ready"
+    }
+  },
+  "now": "2026-12-09T14:15:04Z",
+  "source": "main",
+  "watcher": "serving",
+  "hello": {
+    "protocol": 1,
+    "minor": 0,
+    "role": "service",
+    "capabilities": [
+      "link",
+      "watch",
+      "sessions",
+      "folders",
+      "jobs",
+      "models",
+      "settings",
+      "rules",
+      "usage",
+      "privacy",
+      "protections",
+      "secrets",
+      "phone",
+      "operations"
+    ],
+    "limits": {
+      "frame_bytes": 1048576,
+      "page": 200,
+      "text_chars": 16000
+    },
+    "owner": {
+      "phone_paired": false
+    },
+    "proofs": [],
+    "code_revision": "made-up"
+  },
+  "records": {
+    "status": {
+      "state": "serving",
+      "now": "2026-12-09T14:15:04Z",
+      "up_since": "2026-12-09T08:02:11Z",
+      "working": [],
+      "asking": [],
+      "today": {
+        "day": "2026-12-09",
+        "runs": 14,
+        "spent": 400000,
+        "cap": 5000000,
+        "cap_runs": 400,
+        "unpriced_calls": 0,
+        "resets_at": "2026-12-09T23:59:59Z"
+      },
+      "phone": {
+        "set_up": false,
+        "from_others": 0
+      },
+      "heartbeat": {
+        "set_up": false
+      },
+      "programs": [],
+      "next_jobs": [],
+      "results_waiting": 0,
+      "keep_here": false
+    }
+  },
+  "app": {
+    "width": 1440,
+    "height": 1000
+  },
+  "reads": [
+    {
+      "method": "model.list",
+      "answer": {
+        "result": {
+          "models": [
+            {
+              "name": "claude-opus-5-6",
+              "label": "Claude Opus 5.6",
+              "on_this_mac": false,
+              "priced": true,
+              "key_set": true
+            },
+            {
+              "name": "local",
+              "label": "Qwen4 35B",
+              "on_this_mac": true,
+              "priced": false,
+              "here": false
+            }
+          ],
+          "choice": "paid_only",
+          "routes": {
+            "default": [
+              "claude-opus-5-6"
+            ],
+            "private": [
+              "local"
+            ]
+          },
+          "main": "claude-opus-5-6",
+          "moved_up": 0,
+          "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.providers",
+      "answer": {
+        "result": {
+          "providers": [
+            {
+              "name": "anthropic",
+              "label": "Anthropic",
+              "key_page": "https://platform.claude.com/settings/keys",
+              "credit_page": "https://platform.claude.com/settings/billing",
+              "key_set": true,
+              "models": [
+                {
+                  "name": "claude-opus-5-6",
+                  "label": "Claude Opus 5.6",
+                  "input_price": 4000000,
+                  "output_price": 20000000,
+                  "model": "claude-opus-5-6"
+                },
+                {
+                  "name": "claude-sonnet-5-6",
+                  "label": "Claude Sonnet 5.6",
+                  "input_price": 2000000,
+                  "output_price": 10000000
+                },
+                {
+                  "name": "claude-fable-5-2",
+                  "label": "Claude Fable 5.2",
+                  "input_price": 8000000,
+                  "output_price": 40000000
+                },
+                {
+                  "name": "claude-haiku-5-5",
+                  "label": "Claude Haiku 5.5",
+                  "input_price": 100000,
+                  "output_price": 500000
+                },
+                {
+                  "name": "claude-sonnet-5-5",
+                  "label": "Claude Sonnet 5.5",
+                  "input_price": 2000000,
+                  "output_price": 10000000
+                },
+                {
+                  "name": "claude-opus-5-5",
+                  "label": "Claude Opus 5.5",
+                  "input_price": 4000000,
+                  "output_price": 20000000
+                }
+              ]
+            },
+            {
+              "name": "openai",
+              "label": "OpenAI",
+              "key_page": "https://platform.openai.com/api-keys",
+              "credit_page": "https://platform.openai.com/settings/organization/billing",
+              "key_set": false,
+              "models": []
+            },
+            {
+              "name": "google",
+              "label": "Google",
+              "key_page": "https://aistudio.google.com/api-keys",
+              "credit_page": "https://aistudio.google.com/billing",
+              "key_set": false,
+              "models": []
+            },
+            {
+              "name": "openrouter",
+              "label": "OpenRouter",
+              "key_page": "https://openrouter.ai/settings/keys",
+              "credit_page": "https://openrouter.ai/settings/credits",
+              "key_set": false,
+              "models": []
+            },
+            {
+              "name": "chatgpt",
+              "label": "ChatGPT",
+              "credit_page": "https://chatgpt.com/settings/usage",
+              "key_set": false,
+              "models": []
+            }
+          ],
+          "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "secret.list",
+      "answer": {
+        "result": {
+          "secrets": [
+            {
+              "name": "anthropic",
+              "set": true,
+              "works": true,
+              "checked_at": "2026-12-08T09:12:00Z"
+            },
+            {
+              "name": "openai",
+              "set": false
+            },
+            {
+              "name": "google",
+              "set": false
+            },
+            {
+              "name": "openrouter",
+              "set": false
+            },
+            {
+              "name": "chatgpt",
+              "set": false
+            },
+            {
+              "name": "telegram",
+              "set": false
+            },
+            {
+              "name": "heartbeat",
+              "set": false
+            },
+            {
+              "name": "github_git",
+              "set": false
+            }
+          ],
+          "rev": "made-up-secrets-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.on_apps",
+      "answer": {
+        "result": {
+          "apps": [],
+          "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.downloads",
+      "answer": {
+        "result": {
+          "downloads": [],
+          "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    }
+  ]
+}

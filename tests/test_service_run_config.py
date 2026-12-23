@@ -6,6 +6,8 @@ import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 
+import pytest
+
 from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.fake_executor import FakeExecutor
 from lamplighter.adapters.in_memory import InMemoryConfigStore, InMemoryRolloutLedger
@@ -15,6 +17,7 @@ from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.job_ticker import JOBS_FILE
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.model_settings import ModelEntry, ServerPlace, YourServer
 from lamplighter.app.service import EXIT_STORE, run_service
 from lamplighter.core import UPCASTERS
 from lamplighter.core.harness_texts import CONFIG_REVERTED_NOTICE
@@ -27,6 +30,7 @@ from lamplighter.ports import (
     ModelRequest,
     config_record_id,
 )
+from tests.ladder_kit import DOWN, SteeredHealth
 from tests.model_by_request import assistant_turns
 from tests.rollout_kit import override, reverted
 from tests.service_kit import (
@@ -81,6 +85,16 @@ def variant_of(config: Config) -> Config:
     )
     run = dataclasses.replace(config.run, max_steps=config.run.max_steps - 1)
     return dataclasses.replace(config, models=models, run=run)
+
+
+def with_a_model_of_ollama(config: Config) -> Config:
+    """Give the config with one more model, which Ollama runs."""
+    profile = dataclasses.replace(
+        config.models[0].profile, adapter="ollama", cache_hints=0, stays_on_mac=True
+    )
+    yours = YourServer("ollama", "http://127.0.0.1:11434")
+    added = ModelEntry("added", profile, None, None, yours=yours)
+    return dataclasses.replace(config, models=(*config.models, added))
 
 
 def stored_variant(made: Served) -> str:
@@ -139,6 +153,76 @@ def test_a_run_starts_on_the_config_made_active_after_the_service_started(
     assert started_on(made.folder) == [variant, variant]
     # Each config's parts are built once, the service's own at its start.
     assert built == [own_id(made), variant]
+
+
+def test_a_run_starts_on_a_local_model_added_after_the_service_started(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    variant = with_a_model_of_ollama(variant_of(made.config))
+    stored = asyncio.run(made.parts.configs.put(config_record(variant)))
+    assert isinstance(stored, str), stored
+    append(made, override(stored, own_id(made)))
+    place = ServerPlace(base_url="http://127.0.0.1:11434", server_dir="")
+    parts = dataclasses.replace(made.parts, servers_now=lambda: {"added": place})
+    made = dataclasses.replace(made, parts=parts)
+    assert asyncio.run(answered(made)) == 0
+    assert started_on(made.folder) == [stored]
+
+
+def test_a_message_is_answered_once_the_model_s_download_ends(short_tmp: Path) -> None:
+    made = served(short_tmp)
+    health = SteeredHealth(DOWN)
+    names = [entry.name for entry in made.config.models]
+    coming = [frozenset(entry.profile.model for entry in made.config.models)]
+
+    def models(config: Config) -> ModelSet:
+        checks = dict.fromkeys(names, health)
+        return dataclasses.replace(made.parts.models(config), health=checks)
+
+    parts = dataclasses.replace(made.parts, models=models, coming=lambda: coming[0])
+    waits = dataclasses.replace(made, parts=parts)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(waits.config, waits.parts))
+        waits.api.message("Hello.")
+        await until_in_time(lambda: health.asked > 0, waits.clock, "ask the model")
+        await waits.clock.advance(60.0)
+        assert sent_starting(waits.api, "") == []
+        coming[0], health.answer = frozenset(), None
+        await until_in_time(_answered(waits, 1), waits.clock, "answer")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+
+
+@pytest.mark.parametrize("fetched", [True, False])
+def test_you_are_told_a_model_is_down_only_once_it_was_fetched(
+    short_tmp: Path, fetched: bool
+) -> None:
+    made = served(short_tmp)
+    names = [entry.name for entry in made.config.models]
+    health = SteeredHealth(DOWN)
+
+    def models(config: Config) -> ModelSet:
+        checks = dict.fromkeys(names, health)
+        return dataclasses.replace(made.parts.models(config), health=checks)
+
+    absent = frozenset[str]() if fetched else frozenset(names)
+    parts = dataclasses.replace(made.parts, models=models, not_fetched=lambda: absent)
+    held = dataclasses.replace(made, parts=parts)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(held.config, held.parts))
+        for _ in range(5):
+            await held.clock.advance(60.0)
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    told = [text for text in sent_starting(held.api, "") if "is not answering" in text]
+    assert bool(told) is fetched
 
 
 def test_after_a_revert_the_next_run_starts_on_the_config_reverted_to(

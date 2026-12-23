@@ -64,6 +64,7 @@ struct HomeView: View {
         .takesImages(start.chosen == nil ? start.images : nil)
         .opensImages(from: context.source.imageFiles)
         .environment(\.homeStartState, start)
+        .holdingModels(in: context.source.loader)
         // Nothing is confirmed, or sent again, on a page the owner left.
         .onDisappear { start.control?.leave() }
     }
@@ -136,8 +137,8 @@ extension EnvironmentValues {
     @Entry var homeStartState: HomeStart? = nil
 }
 
-/// The composer on the home page, with the controls other areas plug in,
-/// the private switch and the round button. It is off while the service
+/// The composer on the home page, with the controls other areas plug in and
+/// the round button. It is off while the service
 /// cannot take a first message.
 private struct HomeComposer<Plugged: View>: View {
     @Bindable var start: HomeStart
@@ -157,15 +158,6 @@ private struct HomeComposer<Plugged: View>: View {
             controls: {
                 AddImageButton(added: start.images)
                 plugged
-                HStack(spacing: Space.related) {
-                    Toggle(isOn: $start.isPrivate) {
-                        Text(verbatim: HomeWords.privateChat.text)
-                    }
-                    .toggleStyle(.canvasSwitch)
-                    Text(verbatim: HomeWords.privateChat.text)
-                        .role(.switchLabel)
-                        .accessibilityHidden(true)
-                }
             },
             send: {
                 SendButton(.send, HomeWords.send, tip: ActWords.sendTip, action: send)
@@ -222,5 +214,4 @@ private enum HomeWords {
     /// What VoiceOver calls the composer's field.
     static let message: AppWords = "Message"
     static let send: AppWords = "Send"
-    static let privateChat: AppWords = "Private"
 }

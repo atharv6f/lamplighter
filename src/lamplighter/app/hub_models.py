@@ -1,0 +1,241 @@
+"""Finds models to download on Hugging Face: popular ones, by a search, or by a link.
+
+A repository often holds one model at many sizes. One is chosen for you:
+Q4_K_M, which llama.cpp takes too when no size is named, or the nearest to
+it. A link to one file takes that file.
+"""
+
+import asyncio
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import cast
+
+import httpx
+
+from lamplighter.adapters.model_files import is_first, named, parts_of
+from lamplighter.app.hub_files import (
+    HUB,
+    OK,
+    SourceFile,
+    Stop,
+    files_listed,
+    refused,
+    unreachable,
+)
+from lamplighter.app.weights_source import is_plain_path, is_repo, kept_name
+from lamplighter.ports import JsonObject, JsonValue
+
+# LM Studio's team converts the models that people run on their own
+# computers, without changes of its own. Of theirs, those most looked at now
+# are shown before you search, so the list never goes out of date.
+_POPULAR_BY = "lmstudio-community"
+_POPULAR = 20
+_FOUND = 10
+# What each model of a list is given with, beside its name.
+_FACTS = ["gguf", "gated", "pipeline_tag"]
+# A model's address, or one of its files, as copied from the site.
+_LINK = re.compile(
+    r"(?:(?:https?://)?(?:www\.)?(?:huggingface\.co|hf\.co)/)?"
+    r"(?P<repo>[^/\s]+/[^/\s?#:]+)"
+    r"(?:/(?:blob|resolve)/[^/\s]+/(?P<file>[^\s?#]+))?"
+    r"(?:[/?#:]\S*)?"
+)
+# The sizes to choose from, best first. More bits than Q4 answer little
+# better for much more memory, and fewer lose a lot.
+_SIZES = ("Q4_K_M", "Q4", "FP4", "Q5", "Q6", "Q8", "Q3")
+# Files beside a model that are none: what reads its pictures, and what a
+# smaller one was made with.
+_NO_MODEL = re.compile(r"mmproj|imatrix", re.IGNORECASE)
+# What a model that only reads text for a search is marked as, or named where
+# nobody marked it. Many have the chat template of the model they come from.
+_SEARCH_JOBS = ("feature-extraction", "sentence-similarity", "text-ranking")
+_SEARCH_NAME = re.compile(r"embed|rerank", re.IGNORECASE)
+
+
+@dataclass(frozen=True, slots=True)
+class HubModel:
+    """One model on Hugging Face, in the size chosen.
+
+    `files` are its files, the first of them first. `window` is the most
+    tokens it takes, or None when Hugging Face does not say. `tools` says
+    whether it chats and its chat template has words for a tool call. `needs_account`
+    is one whose owner gives it only to accounts they let in.
+    """
+
+    repo: str
+    revision: str
+    files: tuple[SourceFile, ...]
+    window: int | None
+    tools: bool
+    needs_account: bool
+
+    @property
+    def label(self) -> str:
+        """The name to show."""
+        return named(Path(self.files[0].path))[0]
+
+    @property
+    def size_bytes(self) -> int:
+        """What it takes on the disk, and about what it takes in memory."""
+        return sum(file.size for file in self.files)
+
+
+async def popular_models(client: httpx.AsyncClient) -> tuple[HubModel, ...] | Stop:
+    """Give the models people look at most now, most looked at first."""
+    params = {"author": _POPULAR_BY, "sort": "trendingScore", "limit": str(_POPULAR)}
+    return await _listed(client, params)
+
+
+async def models_for(
+    client: httpx.AsyncClient, query: str
+) -> tuple[HubModel, ...] | Stop:
+    """Give the models a search or a link leads to, most downloaded first.
+
+    A link to a model that comes in another form searches for its name,
+    since others often make the files that run here.
+    """
+    link = _LINK.fullmatch(query)
+    if link is not None and is_repo(link["repo"]):
+        linked = await model_at(client, link["repo"], link["file"])
+        if isinstance(linked, HubModel):
+            return (linked,)
+        if linked.passing:
+            return linked
+        query = link["repo"].split("/")[1]
+    params = {"search": query, "sort": "downloads", "limit": str(_FOUND)}
+    return await _listed(client, params)
+
+
+async def model_at(
+    client: httpx.AsyncClient, repo: str, file: str | None
+) -> HubModel | Stop:
+    """Give the model of a repository, in the size of `file` or the one chosen."""
+    info = await _asked(client, f"/api/models/{repo}", {})
+    if isinstance(info, Stop):
+        return info
+    if not isinstance(info, dict):
+        return _unread()
+    model = await _model(client, info, file)
+    return _none_here(repo) if model is None else model
+
+
+async def _listed(
+    client: httpx.AsyncClient, params: dict[str, str]
+) -> tuple[HubModel, ...] | Stop:
+    asked = {**params, "filter": "gguf", "expand": _FACTS}
+    found = await _asked(client, "/api/models", asked)
+    if isinstance(found, Stop):
+        return found
+    if not isinstance(found, list):
+        return _unread()
+    models = await asyncio.gather(
+        *(_model(client, info, None) for info in found if isinstance(info, dict))
+    )
+    # Many people upload the same model. The first is the most asked for.
+    kept: dict[str, HubModel] = {}
+    for model in models:
+        if isinstance(model, HubModel):
+            kept.setdefault(model.label.casefold(), model)
+    return tuple(kept.values())
+
+
+async def _model(
+    client: httpx.AsyncClient, info: JsonObject, file: str | None
+) -> HubModel | Stop | None:
+    """Give the model of what Hugging Face says of a repository.
+
+    None is for one with no file that runs here.
+    """
+    repo, facts = info.get("id"), info.get("gguf")
+    if not isinstance(repo, str) or not is_repo(repo) or not isinstance(facts, dict):
+        return None
+    template, window = facts.get("chat_template"), facts.get("context_length")
+    if not isinstance(template, str):
+        # With none it takes no chat, or only reads text for a search.
+        return None
+    revision = info.get("sha")
+    revision = revision if isinstance(revision, str) else "main"
+    path = f"/api/models/{repo}/tree/{revision}"
+    tree = await _asked(client, path, {"recursive": "true"})
+    if isinstance(tree, Stop):
+        return tree
+    files = _chosen(tuple(files_listed(tree).values()), file)
+    if not files:
+        return None
+    return HubModel(
+        repo=repo,
+        revision=revision,
+        files=files,
+        window=window if isinstance(window, int) else None,
+        tools="tools" in template and not _is_for_search(repo, info),
+        needs_account=info.get("gated", False) is not False,
+    )
+
+
+def _is_for_search(repo: str, info: JsonObject) -> bool:
+    return (
+        info.get("pipeline_tag") in _SEARCH_JOBS
+        or _SEARCH_NAME.search(repo) is not None
+    )
+
+
+def _chosen(files: Sequence[SourceFile], asked: str | None) -> tuple[SourceFile, ...]:
+    by_path = {file.path: file for file in files}
+    models: dict[str, tuple[SourceFile, ...]] = {}
+    for path in by_path:
+        if not _is_model(path):
+            continue
+        parts = [by_path.get(str(part)) for part in parts_of(Path(path))]
+        whole = tuple(part for part in parts if part is not None)
+        if len(whole) == len(parts):
+            models[path] = whole
+    if asked is not None:
+        return models.get(asked, ())
+    for size in _SIZES:
+        fit = [m for path, m in models.items() if size in _size_named(path)]
+        if fit:
+            return max(fit, key=_bytes)
+    return min(models.values(), key=_bytes, default=())
+
+
+def _is_model(path: str) -> bool:
+    name = Path(kept_name(path))
+    return (
+        is_plain_path(path)
+        and not name.name.startswith(".")
+        and is_first(name)
+        and _NO_MODEL.search(name.name) is None
+    )
+
+
+def _size_named(path: str) -> str:
+    return named(Path(kept_name(path)))[1].upper()
+
+
+def _bytes(files: tuple[SourceFile, ...]) -> int:
+    return sum(file.size for file in files)
+
+
+async def _asked(
+    client: httpx.AsyncClient, path: str, params: dict[str, str | list[str]]
+) -> JsonValue | Stop:
+    try:
+        answer = await client.get(f"{HUB}{path}", params=params)
+    except httpx.HTTPError as error:
+        return unreachable(error)
+    if answer.status_code != OK:
+        return refused(path, answer.status_code)
+    try:
+        return cast(JsonValue, answer.json())
+    except ValueError:
+        return _unread()
+
+
+def _unread() -> Stop:
+    return Stop("not_at_source", f"{HUB} did not answer as it does.", passing=True)
+
+
+def _none_here(repo: str) -> Stop:
+    return Stop("not_at_source", f"{repo} has no model file that runs here.")

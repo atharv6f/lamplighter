@@ -150,6 +150,7 @@ type FailureKind = Literal[
     "too_large",
     "denied",
     "needs_user",
+    "out_of_credit",
     "conflict",
     "cancelled",
     "fatal",
@@ -163,6 +164,7 @@ FAILURE_KIND_VALUES: tuple[FailureKind, ...] = (
     "too_large",
     "denied",
     "needs_user",
+    "out_of_credit",
     "conflict",
     "cancelled",
     "fatal",
@@ -278,6 +280,7 @@ type CollectionName = Literal[
     "repos",
     "copies",
     "models",
+    "downloads",
     "settings",
     "secrets",
     "phone",
@@ -297,6 +300,7 @@ COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
     "repos",
     "copies",
     "models",
+    "downloads",
     "settings",
     "secrets",
     "phone",
@@ -408,6 +412,18 @@ RUN_REASON_VALUES: tuple[RunReason, ...] = (
     "limit",
     "cancelled",
     "failed",
+)
+
+# What kept a failed run from an answer, when another model or a setting may help.
+type RunTrouble = Literal[
+    "no_model", "no_key", "out_of_credit", "key_refused", "model_failed"
+]
+RUN_TROUBLE_VALUES: tuple[RunTrouble, ...] = (
+    "no_model",
+    "no_key",
+    "out_of_credit",
+    "key_refused",
+    "model_failed",
 )
 
 # A check's answer.
@@ -528,6 +544,7 @@ ANSWER_VALUES: tuple[Answer, ...] = (
 type MarkerKind = Literal[
     "moved",
     "mode_changed",
+    "privacy_changed",
     "context_shortened",
     "context_too_large",
     "carried_on",
@@ -538,6 +555,7 @@ type MarkerKind = Literal[
 MARKER_KIND_VALUES: tuple[MarkerKind, ...] = (
     "moved",
     "mode_changed",
+    "privacy_changed",
     "context_shortened",
     "context_too_large",
     "carried_on",
@@ -692,6 +710,66 @@ ROUTE_CHOICE_VALUES: tuple[RouteChoice, ...] = (
     "this_mac_only",
     "this_mac_first",
     "paid_only",
+)
+
+# What a model is used for.
+type ModelUse = Literal["main", "backup", "private"]
+MODEL_USE_VALUES: tuple[ModelUse, ...] = (
+    "main",
+    "backup",
+    "private",
+)
+
+# What runs a model on this Mac. The owner starts and stops their own apps.
+type ModelApp = Literal["ollama", "lm_studio", "llama_cpp", "lamplighter"]
+MODEL_APP_VALUES: tuple[ModelApp, ...] = (
+    "ollama",
+    "lm_studio",
+    "llama_cpp",
+    "lamplighter",
+)
+
+# Whether an app that runs models can be asked now.
+type ModelAppState = Literal["ready", "loading", "needs_token", "closed", "unreadable"]
+MODEL_APP_STATE_VALUES: tuple[ModelAppState, ...] = (
+    "ready",
+    "loading",
+    "needs_token",
+    "closed",
+    "unreadable",
+)
+
+# Why a model cannot be used.
+type UnfitReason = Literal[
+    "not_on_this_mac", "no_tools", "small_window", "too_big", "needs_account"
+]
+UNFIT_REASON_VALUES: tuple[UnfitReason, ...] = (
+    "not_on_this_mac",
+    "no_tools",
+    "small_window",
+    "too_big",
+    "needs_account",
+)
+
+# Where the download of a model stands.
+type DownloadState = Literal["downloading", "waiting", "failed"]
+DOWNLOAD_STATE_VALUES: tuple[DownloadState, ...] = (
+    "downloading",
+    "waiting",
+    "failed",
+)
+
+# Why a download failed.
+type DownloadProblem = Literal[
+    "no_space", "gone", "needs_account", "damaged", "disk", "fault"
+]
+DOWNLOAD_PROBLEM_VALUES: tuple[DownloadProblem, ...] = (
+    "no_space",
+    "gone",
+    "needs_account",
+    "damaged",
+    "disk",
+    "fault",
 )
 
 # A way something leaves this Mac.
@@ -1424,6 +1502,10 @@ class Session:
     # has the phone as its reply place.
     private: bool
 
+    # The name of the model the owner set for this chat, in place of the main one. Null
+    # when the main model answers. A private chat uses it only when it is on this Mac.
+    model: str | None = None
+
     # Whether it has read outside text. From then on every outward action asks, but for
     # a web page read in Auto.
     read_outside: bool
@@ -1595,6 +1677,10 @@ class RunTotals:
     # Whether it moved from the model on this Mac to a paid one.
     moved_up: bool
 
+    # The model that took over, when the first model it could use was not up or could
+    # not finish.
+    took_over: str | None = None
+
     # The skills it loaded.
     skills: tuple[SkillName, ...]
 
@@ -1643,6 +1729,10 @@ class Run:
 
     # The harness's sentence for how it ended.
     detail: MarkedText | None = None
+
+    # What kept it from an answer, when it failed for want of a model that could give
+    # one.
+    trouble: RunTrouble | None = None
 
     # The limit it stopped at, when it did.
     limit: LimitHit | None = None
@@ -3408,6 +3498,10 @@ class Model:
     # Whether its calls have a price.
     priced: bool
 
+    # For a model on this Mac, false when the settings name it and it was never
+    # downloaded, so it cannot answer. Null for a paid model.
+    here: bool | None = None
+
     # For a model on this Mac, whether its server answers now.
     up: bool | None = None
 
@@ -3422,6 +3516,175 @@ class Model:
 
     # Whether it sees images.
     images: bool | None = None
+
+    # What runs it, for a model on this Mac that the owner put there. Null for any
+    # other.
+    app: ModelApp | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AppModel:
+    """One model that an app on this Mac offers."""
+
+    # What the app calls it.
+    name: str
+
+    # The name to show.
+    label: str
+
+    # Its size on the disk, if the app says.
+    size_bytes: int | None = None
+
+    # Why it cannot be used, when it cannot.
+    unfit: UnfitReason | None = None
+
+    # Its name in the settings, once it has been used.
+    model: str | None = None
+
+    # Whether it is a file Lamplighter downloaded, which `model.delete_file` deletes.
+    can_delete: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelProvider:
+    """A company whose models are used with an API key the owner made there. Its name
+    is the key's name in the Keychain too."""
+
+    # Its name in the settings and in the Keychain.
+    name: str
+
+    # The name to show.
+    label: str
+
+    # The page where the owner makes a key, or the provider's own page about its models.
+    # Null for an account added by its address.
+    key_page: str | None = None
+
+    # The page where the owner adds credit, or sees how much of a plan is used. Null
+    # where it is not known.
+    credit_page: str | None = None
+
+    # Whether the service holds a key for it that it did not refuse, or a sign-in to it.
+    # Null where none was looked for.
+    key_set: bool | None = None
+
+    # Its models, newest first. Empty while there is no key for it.
+    models: tuple[ProviderModel, ...]
+
+    # True for an account added without a key, since its server asks for none. Null for
+    # any other.
+    keyless: bool | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OtherProvider:
+    """A provider the owner can add an account at, beside those `model.providers`
+    always lists."""
+
+    # Its name in the settings and in the Keychain.
+    name: str
+
+    # The name to show.
+    label: str
+
+    # Where its models are called, and its key is sent.
+    address: str
+
+    # Its own page about its models.
+    page: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ProviderModel:
+    """One model of a provider."""
+
+    # What the provider calls it.
+    name: str
+
+    # The name to show.
+    label: str
+
+    # What a million tokens it reads cost, when none is cached.
+    input_price: Money | None = None
+
+    # What a million tokens it writes cost.
+    output_price: Money | None = None
+
+    # Its name in the settings, once it has been used.
+    model: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AppOnThisMac:
+    """One app on this Mac that runs models, and what it offers."""
+
+    # The app.
+    app: ModelApp
+
+    # Whether it can be asked now.
+    state: ModelAppState
+
+    # Its models. Empty in every state but `ready`.
+    models: tuple[AppModel, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelOffer:
+    """One model that can be downloaded from Hugging Face, in the size the service
+    chose, or the one the owner's link names."""
+
+    # Its repository, as owner and name.
+    repo: str
+
+    # The path of its first file there.
+    file: str
+
+    # The path its file has on this Mac once it is here.
+    name: str
+
+    # The name to show.
+    label: str
+
+    # What it takes on the disk.
+    size_bytes: int
+
+    # Why it cannot be used, when it cannot.
+    unfit: UnfitReason | None = None
+
+    # Whether it is on this Mac already, from an earlier download.
+    here: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelDownload:
+    """One model on its way to this Mac."""
+
+    # The path its file has once it is here.
+    name: str
+
+    # Its repository, as owner and name.
+    repo: str
+
+    # The path of its first file there.
+    file: str
+
+    # The name to show.
+    label: str
+
+    # What it takes on the disk.
+    size_bytes: int
+
+    # How much of it is here.
+    done_bytes: int
+
+    # Where it stands.
+    state: DownloadState
+
+    # Why it failed, when it did.
+    problem: DownloadProblem | None = None
+
+    # What the settings call it. Null for one never chosen as a main or backup model.
+    model: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -3601,7 +3864,8 @@ class Secret:
     """One secret the product uses, by name. Never its value."""
 
     # Its name in the Keychain, such as `telegram`. The key of a model provider is under
-    # its name: `anthropic`, `openai` or `openrouter`.
+    # its name, such as `anthropic`. Under `chatgpt` is the sign-in to a ChatGPT plan,
+    # which is no key.
     name: str
 
     # Whether the Keychain has it.
@@ -4342,7 +4606,7 @@ class SessionStartParams:
     # The first message.
     text: str
 
-    # Whether the session is private. It cannot be changed later.
+    # Whether the session is private. `session.set_private` changes it later.
     private: bool
 
     # Its permission mode. Left out: the owner's default.
@@ -4608,6 +4872,72 @@ class SessionMoveParams:
 class SessionMoveReturns:
     """Move where a session's replies and questions are pushed: "Carry this on here".
     The move is saved, so it survives a restart."""
+
+    # The session as it now is.
+    session: Session
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionSetPrivateParams:
+    """Turn Private on or off for a chat, from its next message on. Once it is off,
+    the next message sends the whole chat to the main model, which may be a paid one,
+    so a control that turns it off says so first."""
+
+    # Which. Only a chat: a job and a coding session keep what they began with.
+    session: SessionId
+
+    # True to use only a model on this Mac.
+    private: bool
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionSetPrivateReturns:
+    """Turn Private on or off for a chat, from its next message on. Once it is off,
+    the next message sends the whole chat to the main model, which may be a paid one,
+    so a control that turns it off says so first."""
+
+    # The session as it now is.
+    session: Session
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionSetModelParams:
+    """Set the model that answers a chat, from its next message on. The backup model
+    still takes over when it cannot finish."""
+
+    # Which. Only a chat.
+    session: SessionId
+
+    # The model's name in the settings. Null for the main model.
+    model: str | None = None
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionSetModelReturns:
+    """Set the model that answers a chat, from its next message on. The backup model
+    still takes over when it cannot finish."""
 
     # The session as it now is.
     session: Session
@@ -7328,6 +7658,16 @@ class ModelListReturns:
     # Each route by its name, as the list of models it tries in order.
     routes: Mapping[str, tuple[str, ...]]
 
+    # The name of the model that chats and jobs start on. Null while no config is in
+    # use.
+    main: str | None = None
+
+    # The name of the model that takes over when the main one cannot finish, if any.
+    backup: str | None = None
+
+    # The name of the model on this Mac that answers private chats, if any.
+    private: str | None = None
+
     # Runs that moved up to the paid model in the last 7 days.
     moved_up: int
 
@@ -7361,6 +7701,322 @@ class ModelChooseParams:
 class ModelChooseReturns:
     """Choose which model does the work that is not private. It is a change to the
     config in use."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelAssignParams:
+    """Set the main model or the backup. It is a change to the config in use. A new
+    main model that was the backup leaves no backup."""
+
+    # The use to set.
+    use: ModelUse
+
+    # The model's name in the settings. Null only for `backup`, which then has none. The
+    # backup may not be the main model: that is refused with `bad_request`.
+    model: str | None = None
+
+    # The `models` mark the owner saw.
+    rev: Rev
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelAssignReturns:
+    """Set the main model or the backup. It is a change to the config in use. A new
+    main model that was the backup leaves no backup."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelOnAppsParams:
+    """The models that other apps on this Mac offer now. The apps are asked at each
+    read. Nothing is loaded or started, and nothing leaves this Mac."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelOnAppsReturns:
+    """The models that other apps on this Mac offer now. The apps are asked at each
+    read. Nothing is loaded or started, and nothing leaves this Mac."""
+
+    # The apps found, in a fixed order.
+    apps: tuple[AppOnThisMac, ...]
+
+    # The mark of the `models` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelAssignFromAppParams:
+    """Set the main model or the backup to a model of an app on this Mac. The model
+    is written into the settings first, if they do not name it. It is a change to the
+    config in use."""
+
+    # The use to set. Null only writes the model into the settings, for
+    # `session.set_model`.
+    use: ModelUse | None = None
+
+    # The app.
+    app: ModelApp
+
+    # What the app calls the model, or the path of its file.
+    name: str
+
+    # The `models` mark the owner saw.
+    rev: Rev
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelAssignFromAppReturns:
+    """Set the main model or the backup to a model of an app on this Mac. The model
+    is written into the settings first, if they do not name it. It is a change to the
+    config in use."""
+
+    # The model's name in the settings.
+    model: str
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelProvidersParams:
+    """The providers of models that an API key can be added for, and the models of
+    each one that has a key. The owner's ChatGPT plan, `chatgpt`, comes after them,
+    and is signed in to with no key. The accounts the owner added at other providers
+    come last. Only the plan and an account added by its address are asked for their
+    models."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelProvidersReturns:
+    """The providers of models that an API key can be added for, and the models of
+    each one that has a key. The owner's ChatGPT plan, `chatgpt`, comes after them,
+    and is signed in to with no key. The accounts the owner added at other providers
+    come last. Only the plan and an account added by its address are asked for their
+    models."""
+
+    # The providers, in a fixed order.
+    providers: tuple[ModelProvider, ...]
+
+    # The mark of the `models` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelOtherProvidersParams:
+    """The other providers the owner can add an account at, by name. The list comes
+    with the service, and nothing is asked of a provider."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelOtherProvidersReturns:
+    """The other providers the owner can add an account at, by name. The list comes
+    with the service, and nothing is asked of a provider."""
+
+    # The providers, by the name to show.
+    providers: tuple[OtherProvider, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelAssignFromProviderParams:
+    """Set the main model or the backup to a model of a provider. The model is
+    written into the settings first, if they do not name it. It is a change to the
+    config in use. A model of an account added by its address is given one small job
+    first, which its account may bill."""
+
+    # The use to set. Null only writes the model into the settings, for
+    # `session.set_model`.
+    use: ModelUse | None = None
+
+    # The provider's name.
+    provider: str
+
+    # What the provider calls the model.
+    name: str
+
+    # The `models` mark the owner saw.
+    rev: Rev
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelAssignFromProviderReturns:
+    """Set the main model or the backup to a model of a provider. The model is
+    written into the settings first, if they do not name it. It is a change to the
+    config in use. A model of an account added by its address is given one small job
+    first, which its account may bill."""
+
+    # The model's name in the settings.
+    model: str
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelSearchParams:
+    """Look for models to download on Hugging Face. The words are sent there. Nothing
+    is downloaded."""
+
+    # What to look for, or a link to a model there. Empty gives a short list of popular
+    # models that fit this Mac.
+    words: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelSearchReturns:
+    """Look for models to download on Hugging Face. The words are sent there. Nothing
+    is downloaded."""
+
+    # The models found, best match first.
+    offers: tuple[ModelOffer, ...]
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelDownloadsParams:
+    """The models on their way to this Mac. One that has arrived is a model of
+    `model.on_apps`, under the app `lamplighter`."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelDownloadsReturns:
+    """The models on their way to this Mac. One that has arrived is a model of
+    `model.on_apps`, under the app `lamplighter`."""
+
+    # In the order they were asked for.
+    downloads: tuple[ModelDownload, ...]
+
+    # The mark of the `downloads` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelDownloadParams:
+    """Download a model. It goes on by itself after a lost network and after a
+    restart. One that is on its way, or here, is left as it is."""
+
+    # Its repository, as the offer gives it.
+    repo: str
+
+    # The path of its first file there.
+    file: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelDownloadReturns:
+    """Download a model. It goes on by itself after a lost network and after a
+    restart. One that is on its way, or here, is left as it is."""
+
+    # The path its file has once it is here.
+    name: str
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelCancelDownloadParams:
+    """Stop a download and remove what is here of it."""
+
+    # The path of its file.
+    name: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelCancelDownloadReturns:
+    """Stop a download and remove what is here of it."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelDeleteFileParams:
+    """Delete a downloaded model from this Mac. The main model and the backup are
+    refused with `bad_request`, and so is a file that another app keeps."""
+
+    # The path of its file.
+    name: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelDeleteFileReturns:
+    """Delete a downloaded model from this Mac. The main model and the backup are
+    refused with `bad_request`, and so is a file that another app keeps."""
 
     # The newest place in the event log once the act was saved. A client that has
     # applied this place on the watch has seen the act's own changes.
@@ -8642,6 +9298,32 @@ CALLS = {
             "phone_not_paired",
         ),
     ),
+    "session.set_private": CallRow(
+        name="session.set_private",
+        kind="act",
+        capability="chat_privacy",
+        params=SessionSetPrivateParams,
+        returns=SessionSetPrivateReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(
+            "run_open",
+            "private_stays",
+        ),
+    ),
+    "session.set_model": CallRow(
+        name="session.set_model",
+        kind="act",
+        capability="chat_model",
+        params=SessionSetModelParams,
+        returns=SessionSetModelReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(
+            "run_open",
+            "no_key",
+        ),
+    ),
     "session.rename": CallRow(
         name="session.rename",
         kind="act",
@@ -9675,6 +10357,128 @@ CALLS = {
             "no_local_model",
         ),
     ),
+    "model.assign": CallRow(
+        name="model.assign",
+        kind="act",
+        capability="models",
+        params=ModelAssignParams,
+        returns=ModelAssignReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+            "no_key",
+        ),
+    ),
+    "model.on_apps": CallRow(
+        name="model.on_apps",
+        kind="read",
+        capability="models",
+        params=ModelOnAppsParams,
+        returns=ModelOnAppsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "model.assign_from_app": CallRow(
+        name="model.assign_from_app",
+        kind="act",
+        capability="models",
+        params=ModelAssignFromAppParams,
+        returns=ModelAssignFromAppReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+        ),
+    ),
+    "model.providers": CallRow(
+        name="model.providers",
+        kind="read",
+        capability="models",
+        params=ModelProvidersParams,
+        returns=ModelProvidersReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "model.other_providers": CallRow(
+        name="model.other_providers",
+        kind="read",
+        capability="models",
+        params=ModelOtherProvidersParams,
+        returns=ModelOtherProvidersReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "model.assign_from_provider": CallRow(
+        name="model.assign_from_provider",
+        kind="act",
+        capability="models",
+        params=ModelAssignFromProviderParams,
+        returns=ModelAssignFromProviderReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+            "no_key",
+            "failed_try",
+        ),
+    ),
+    "model.search": CallRow(
+        name="model.search",
+        kind="read",
+        capability="models",
+        params=ModelSearchParams,
+        returns=ModelSearchReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=("hugging_face_down",),
+    ),
+    "model.downloads": CallRow(
+        name="model.downloads",
+        kind="read",
+        capability="models",
+        params=ModelDownloadsParams,
+        returns=ModelDownloadsReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "model.download": CallRow(
+        name="model.download",
+        kind="act",
+        capability="models",
+        params=ModelDownloadParams,
+        returns=ModelDownloadReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "model.cancel_download": CallRow(
+        name="model.cancel_download",
+        kind="act",
+        capability="models",
+        params=ModelCancelDownloadParams,
+        returns=ModelCancelDownloadReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "model.delete_file": CallRow(
+        name="model.delete_file",
+        kind="act",
+        capability="models",
+        params=ModelDeleteFileParams,
+        returns=ModelDeleteFileReturns,
+        confirm="press",
+        safe_mode="works",
+        reasons=(),
+    ),
     "model.compare": CallRow(
         name="model.compare",
         kind="act",
@@ -10136,6 +10940,17 @@ CAPABILITIES = {
         ("sessions",),
     ),
     "modes": CapabilityRow("modes", ("session.set_mode",), ("sessions",)),
+    "chat_privacy": CapabilityRow(
+        "chat_privacy", ("session.set_private",), ("sessions",)
+    ),
+    "chat_model": CapabilityRow(
+        "chat_model",
+        ("session.set_model",),
+        (
+            "sessions",
+            "models",
+        ),
+    ),
     "safe_mode_messages": CapabilityRow(
         "safe_mode_messages",
         (
@@ -10346,6 +11161,17 @@ CAPABILITIES = {
         (
             "model.list",
             "model.choose",
+            "model.assign",
+            "model.on_apps",
+            "model.assign_from_app",
+            "model.providers",
+            "model.other_providers",
+            "model.assign_from_provider",
+            "model.search",
+            "model.downloads",
+            "model.download",
+            "model.cancel_download",
+            "model.delete_file",
             "model.compare",
             "model.compared",
         ),
@@ -10506,4 +11332,6 @@ REASONS = {
     "not_in_safe_mode": ReasonRow("not_in_safe_mode", "conflict", False),
     "not_anchored": ReasonRow("not_anchored", "denied", False),
     "no_trial_copy": ReasonRow("no_trial_copy", "unavailable", False),
+    "hugging_face_down": ReasonRow("hugging_face_down", "unavailable", False),
+    "failed_try": ReasonRow("failed_try", "invalid_input", False),
 }
