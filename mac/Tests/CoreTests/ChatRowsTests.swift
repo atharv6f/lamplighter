@@ -618,6 +618,28 @@ private func madeUpTitle(_ text: String) -> MarkedText {
     #expect(line?.changed == [])
 }
 
+@MainActor @Test func blockedStepsAreCountedOnceAboveTheReply() throws {
+    let unchanged = endedDone.replacingOccurrences(of: #""changes": 9"#, with: #""changes": 0"#)
+    // The owner said no to the first search. The rules blocked the second
+    // with no question, and the service gives such a call the most careful
+    // class, even one that only reads.
+    let items = [
+        stepJSON("t1", step: 1, label: "read_file"),
+        stepJSON("t2", step: 2, label: "searched_web", state: "refused"),
+        stepJSON(
+            "t3", step: 3, label: "searched_web", state: "refused", actionClass: "irreversible"),
+        replyJSON("y1"),
+    ]
+    let rows = shownRows(
+        try chatStore(session: sessionJSON(), items: items, runs: [runJSON(fields: unchanged)]))
+    guard case .work(let work)? = rows.first else {
+        Issue.record("the steps have no row")
+        return
+    }
+    #expect(work.summary.parts.map(\.words) == ["Read 1 file", "2 web searches blocked"])
+    #expect(runLineOf(rows)?.changed == [])
+}
+
 /// The chat `s1` as its page shows it, in this state and with these fields.
 @MainActor private func shownChat(state: String = "idle", _ fields: String = "") throws -> ChatState
 {
