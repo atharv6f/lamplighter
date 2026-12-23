@@ -103,7 +103,7 @@ def test_a_model_is_fetched_whole_and_the_note_is_gone(tmp_path: Path) -> None:
         assert place.begin() is None
         [begun] = place.downloads.all()
         assert begun == Download(
-            str(place.path()), REPO, FILE, "made up 31B", SIZE, 0, "downloading", None
+            str(place.path()), REPO, FILE, "Made Up 31B", SIZE, 0, "downloading", None
         )
         await place.done()
 
@@ -178,7 +178,7 @@ def test_the_next_service_goes_on_with_what_the_last_one_left(tmp_path: Path) ->
 def test_a_model_on_its_way_is_given_as_it_will_be_found(tmp_path: Path) -> None:
     place = Place(tmp_path)
     place.hub.cuts[FILE] = [1_000]
-    found = FoundModel(str(place.path()), "made up 31B", SIZE, 262_144, True, True)
+    found = FoundModel(str(place.path()), "Made Up 31B", SIZE, 262_144, True, True)
 
     async def cut() -> None:
         assert place.downloads.coming() == ()

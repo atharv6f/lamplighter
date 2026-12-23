@@ -927,14 +927,14 @@ def run_spec(
 
 
 def _as_run_uses(entry: ModelEntry) -> ModelEntry:
-    # A model's label is only how the app shows it, and where its weights
+    # A model's names are only how the app shows it, and where its weights
     # were fetched from and are kept changes nothing a run does: the
     # weights' hash already names them. So both are left out of a run's
     # config id, and adding them to the settings ends no open run and
     # keeps the bench's capture finding the chats saved before.
     local = entry.local
     kept = None if local is None else dataclasses.replace(local, weights=None)
-    return dataclasses.replace(entry, label=None, local=kept)
+    return dataclasses.replace(entry, label=None, shown_as=None, local=kept)
 
 
 def fitted_spec(spec: RunSpec, tools: ToolProvider) -> tuple[RunSpec, tuple[str, ...]]:

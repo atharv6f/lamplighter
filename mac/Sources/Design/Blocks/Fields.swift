@@ -75,6 +75,22 @@ extension View {
     }
 }
 
+extension View {
+    /// A field opened by a press asks for the keyboard for a short while, until
+    /// `focus` says it has it. Asked for once as the field appeared, the
+    /// keyboard stayed where it was: the window gives it only to a field it
+    /// already holds, and the field may not be there yet.
+    public func takesTheKeyboard(_ focus: FocusState<Bool>.Binding) -> some View {
+        task {
+            for _ in 0..<20 where !focus.wrappedValue {
+                focus.wrappedValue = true
+                // Cancelled, the field has left the window.
+                do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+            }
+        }
+    }
+}
+
 /// Moves the keyboard to the next field, or with Shift to the last one, as
 /// Tab does in a one-line field. Option-Tab is left to the box, which types
 /// a tab. Says whether the press was taken.
