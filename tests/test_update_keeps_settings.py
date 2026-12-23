@@ -129,6 +129,27 @@ def test_settings_the_new_code_does_not_load_put_the_clone_back(
     assert "is back on the version your service runs" in clones.out.getvalue()
 
 
+def test_a_sync_that_fails_puts_the_clone_back(clones: Clones) -> None:
+    yours = SETTINGS.replace('"made-up-model"', '"your-own-model"')
+    (clones.clone / MAIN_SETTINGS).write_text(yours)
+    commit(clones.upstream, {"made_up.py": "x = 7\n"})
+    before = git(clones.clone, "rev-parse", "HEAD")
+    syncs: list[Ran] = [Ran(1, "Made-up: no such package.\n"), Ran(0, "")]
+
+    def failing_sync(line: Sequence[str], folder: Path | None, seconds: float) -> Ran:
+        ran = clones.run(line, folder, seconds)
+        return syncs.pop(0) if list(line[:2]) == ["uv", "sync"] else ran
+
+    mac = Mac(clones.home, clones.clone, 501, failing_sync, lambda _: None, *_io())
+    assert update(mac) == 1
+    assert [reason for reason, _ in mac.failures] == ["program_failed"]
+    assert git(clones.clone, "rev-parse", "HEAD") == before
+    assert clones.settings() == yours
+    # Synced again on the old commit, and never checked or restarted.
+    assert clones.programs()[-2:] == ["git reset", "uv sync"]
+    assert "uv run" not in clones.programs()
+
+
 def test_a_clash_with_your_lines_changes_nothing(clones: Clones) -> None:
     yours = SETTINGS.replace('"info"', '"debug"')
     (clones.clone / MAIN_SETTINGS).write_text(yours)
