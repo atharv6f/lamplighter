@@ -1,93 +1,68 @@
-"""Finds the full names a call would send that only a private text holds. Pure.
+"""Finds the words of a call that may be a full name only a private text holds. Pure.
 
-Which words name a person is not in their shape, so a NameFinder says it.
-It takes a few thousandths of a second for each line, and a session may
-have read thousands. Only the lines that share two neighbouring words with
-what would be sent are given to it: the others hold no name that goes out.
-A first name alone is never looked for, as too many of them are also words.
+`Grant Hollis` and `Hudson Yards` have the same shape, so a NameFinder
+says which of the words found here are a person. A first name alone is
+never looked for: too many of them are also words of any search.
 """
 
 import re
-from collections import Counter
 from collections.abc import Iterator, Sequence
-from itertools import pairwise
 
-from lamplighter.core.private_detail import PrivateDetail
-
-_WORD = re.compile(r"\w+")
-# A pair such as "Boise Idaho" may stand in every row of a long table. A few
-# of its lines show whether it is a name.
-_MOST_LINES_OF_A_PAIR = 5
-# A line may be a whole file with no line break. A finder needs only the
-# words around a name to know it.
-_CHARS_AROUND = 200
-# A mail's header writes a person as `Name <address>`, which is no sentence,
-# so a finder misses it.
-_HEADER = re.compile(
-    r"([^\W\d_][\w'.-]*(?: [^\W\d_][\w'.-]*){1,4})[\"']? <[^<>\s]+@[^<>\s]+>"
+from lamplighter.core.private_detail import (
+    PrivateDetail,
+    parts_of_details,
+    plain_words,
 )
 
-type _Pair = tuple[str, str]
+# A word that does not start with a small letter: `Hollis`, `O'Brien`. A full
+# stop belongs to a short one, as in `M.` or `Dr.`, and else ends a sentence.
+# The `'s` of `Hollis's` is no part of it.
+_LETTERS = r"[^\W\d_]"
+_LARGE = r"[^\W\d_a-zß-öø-ÿ]"
+_SHORT = rf"{_LARGE}{_LETTERS}{{0,2}}\."
+_LONG = rf"{_LARGE}{_LETTERS}*(?:(?!['’]s\b)['’-]{_LETTERS}+)*"
+_CAPITAL = rf"(?:{_SHORT}|{_LONG})"
+# The small words that stand inside a name, as in `Maria de la Cruz`.
+_SMALL = r"(?:al|bin|da|de|del|den|der|di|dos|du|el|la|le|van|von|y)"
+_CAPITALS = re.compile(rf"(?<!\w){_CAPITAL}(?: +(?:{_SMALL} +){{0,2}}{_CAPITAL})+")
 
 
-def passages_to_read(
+def may_be_names(
     sent: str, shared: Sequence[str], private: Sequence[str]
 ) -> tuple[str, ...]:
-    """Give the parts of the `private` texts that may hold a name that `sent` has.
+    """Give each run of capitalised words that `sent` and a `private` text both hold.
 
-    Two words that a `shared` text has side by side may go out, so they
-    are no reason to read a line.
+    `sent` may write it in any way, such as `grant-hollis`. A run that a
+    `shared` text holds may go out, so it is left out. The words of an
+    email address such as `grant.hollis@example.com` count as such a run.
     """
-    new = {pair for pair, _, _ in _pairs(sent)}
-    for text in shared:
-        new -= {pair for pair, _, _ in _pairs(text)}
-    if not new:
-        return ()
-    seen = Counter[_Pair]()
-    passages: list[str] = []
-    for line in (line for text in private for line in text.splitlines()):
-        for pair, start, end in _pairs(line):
-            if pair not in new or seen[pair] == _MOST_LINES_OF_A_PAIR:
-                continue
-            if line[start:end].islower():
-                continue
-            seen[pair] += 1
-            passages.append(line[max(0, start - _CHARS_AROUND) : end + _CHARS_AROUND])
-    return tuple(dict.fromkeys(passages))
-
-
-def names_sent(
-    people: Sequence[str], passages: Sequence[str], sent: str, shared: Sequence[str]
-) -> tuple[PrivateDetail, ...]:
-    """Give the full names `sent` holds that no `shared` text does.
-
-    `people` are the names a finder gave for the `passages`. Of a longer
-    name, such as "Grant M. Hollis Jr", the part that `sent` holds counts.
-    """
-    headed = [name for passage in passages for name in _HEADER.findall(passage)]
-    parts = [_part_in(sent, name) for name in (*people, *headed)]
+    runs = dict.fromkeys(run for text in private for run in _runs(text))
+    words = f" {plain_words(sent)} "
+    parts = dict.fromkeys(_part_in(words, run) for run in runs)
     return tuple(
-        dict.fromkeys(
-            part
-            for part in parts
-            if part is not None and not any(part.is_in(text) for text in shared)
-        )
+        part
+        for part in parts
+        if part is not None
+        and not any(PrivateDetail("name", part).is_in(text) for text in shared)
     )
 
 
-def _pairs(text: str) -> Iterator[tuple[_Pair, int, int]]:
-    # Each two words side by side, and where they start and end.
-    for first, second in pairwise(_WORD.finditer(text)):
-        pair = (first.group().casefold(), second.group().casefold())
-        yield pair, first.start(), second.end()
+def _runs(text: str) -> Iterator[str]:
+    for run in _CAPITALS.findall(text):
+        # A finder knows no name in capitals alone, as a form may write it.
+        written = run.title() if run.isupper() else run
+        yield written.removesuffix(".")
+    for part in parts_of_details(text):
+        if part.kind == "email_name":
+            yield " ".join(re.split(r"[._-]", part.text)).title()
 
 
-def _part_in(sent: str, name: str) -> PrivateDetail | None:
-    # The longest run of the name's words that is sent, of two or more.
-    words = name.split()
-    for size in range(len(words), 1, -1):
-        for start in range(len(words) - size + 1):
-            part = PrivateDetail("name", " ".join(words[start : start + size]))
-            if part.is_in(sent):
+def _part_in(words: str, run: str) -> str | None:
+    # The longest part of the run that is sent, of two words or more.
+    run_words = run.split()
+    for size in range(len(run_words), 1, -1):
+        for start in range(len(run_words) - size + 1):
+            part = " ".join(run_words[start : start + size])
+            if f" {plain_words(part)} " in words:
                 return part
     return None

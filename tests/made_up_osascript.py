@@ -10,11 +10,11 @@ def python(code: str) -> tuple[str, ...]:
 
 
 def finding(*people: str) -> tuple[str, ...]:
-    """Give a program that finds these people in the passages it is given."""
+    """Give a program that finds these people in the sentences it is given."""
     return python(
         "import json, sys\n"
         f"people = json.loads({json.dumps(people)!r})\n"
-        "passages = json.load(sys.stdin)\n"
-        "found = [name for text in passages for name in people if name in text]\n"
+        "sentences = json.load(sys.stdin)\n"
+        "found = [name for text in sentences for name in people if name in text]\n"
         "print(json.dumps(found))\n"
     )

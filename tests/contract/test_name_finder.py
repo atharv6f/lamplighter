@@ -25,14 +25,13 @@ def make(request: pytest.FixtureRequest) -> Make:
     return request.param
 
 
-def test_names_come_back_in_the_passages_own_words_and_order(make: Make) -> None:
+def test_names_come_back_as_written_in_the_order_of_the_runs(make: Make) -> None:
     finder = make("Grant Hollis", "Renée Dubois")
-    passages = ["Renée Dubois rang.", "Nobody here.", "Ask Grant Hollis."]
-    found = asyncio.run(finder.people_in(passages))
-    assert found == ("Renée Dubois", "Grant Hollis")
+    runs = ["Renée Dubois", "Hudson Yards", "Ask Grant Hollis"]
+    assert asyncio.run(finder.people_in(runs)) == ("Renée Dubois", "Grant Hollis")
 
 
 def test_finding_no_one_is_an_answer(make: Make) -> None:
     finder = make("Grant Hollis")
-    assert asyncio.run(finder.people_in(["Buy milk.", ""])) == ()
+    assert asyncio.run(finder.people_in(["Hudson Yards"])) == ()
     assert asyncio.run(finder.people_in([])) == ()

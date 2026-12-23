@@ -9,6 +9,11 @@ from lamplighter.ports import Failure
 
 _SOURCE = "NameFinder/apple"
 _SECONDS = 8
+# The finder reads sentences, and misses a name that stands alone or in a
+# list. So each run is put in a sentence that expects a person. Of 24 made-up
+# names it then knew 20, and it took 3 of 40 other runs for a person. With
+# "{} called me and said she was late." it knew 23, and took 17 of the 40.
+_SENTENCE = "My neighbour {} is a doctor."
 # The finder is part of macOS, in its NaturalLanguage framework. macOS's own
 # `osascript` can call it, so nothing is installed and nothing is compiled.
 # A letter outside ASCII is written as `\u00e9`, since `osascript` picks how
@@ -17,8 +22,8 @@ _SCRIPT = r"""
 ObjC.import("Foundation");
 ObjC.import("NaturalLanguage");
 
-function peopleIn(passage) {
-  const text = $(passage);
+function peopleIn(sentence) {
+  const text = $(sentence);
   const tagger = $.NLTagger.alloc.initWithTagSchemes($([$.NLTagSchemeNameType]));
   tagger.string = text;
   const options =
@@ -52,7 +57,7 @@ _OSASCRIPT = ("/usr/bin/osascript", "-l", "JavaScript", "-e", _SCRIPT)
 class AppleNameFinder:
     """Asks macOS's name finder, in a program of its own. Satisfies NameFinder.
 
-    `program` is for tests only: one that takes the passages and gives the
+    `program` is for tests only: one that takes the sentences and gives the
     names as `osascript` does.
     """
 
@@ -60,19 +65,20 @@ class AppleNameFinder:
         """Keep the program to run."""
         self._program = program
 
-    async def people_in(self, passages: Sequence[str]) -> tuple[str, ...] | Failure:
-        """Give the names, from one start of the program for all the passages.
+    async def people_in(self, runs: Sequence[str]) -> tuple[str, ...] | Failure:
+        """Give the names, from one start of the program for all the runs.
 
-        The passages go on its standard input: other programs can read the
+        They go on its standard input: other programs can read the
         arguments of any program that runs.
         """
+        sentences = [_SENTENCE.format(run) for run in runs]
         ended = await run_own(
             self._program,
             {},
             _SECONDS,
             "macOS's name finder",
             source=_SOURCE,
-            stdin=json.dumps(list(passages)).encode(),
+            stdin=json.dumps(sentences).encode(),
         )
         if isinstance(ended, Failure):
             return ended
@@ -85,6 +91,6 @@ class AppleNameFinder:
 
 
 def _unavailable(why: str) -> Failure:
-    # What the program wrote may hold a passage's words, so it is left out.
+    # What the program wrote may hold a run's words, so it is left out.
     message = f"macOS's name finder failed: {why}."
     return Failure("unavailable", "none", message, _SOURCE)

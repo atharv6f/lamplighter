@@ -16,7 +16,7 @@ from urllib.parse import unquote_plus
 from lamplighter.core import event_types
 from lamplighter.core.policy import PRIVATE_DETAIL, WEB_READS
 from lamplighter.core.private_detail import PrivateDetail, unshared_details
-from lamplighter.core.private_names import names_sent, passages_to_read
+from lamplighter.core.private_names import may_be_names
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
 from lamplighter.core.sub_run_kinds import READ_PAGES, RESEARCH
@@ -72,16 +72,17 @@ async def leaving(
     private = [_every_reading(text) for text in sources.private]
     held_back = tuple(sources.held_back)
     found = unshared_details(sent, shared, private)
-    passages = passages_to_read(sent, shared, private)
-    if finder is None or not passages:
+    # `grant.hollis@example.com` holds the name too, which says nothing more.
+    told = [*shared, *(detail.text for detail in found)]
+    runs = may_be_names(sent, told, private)
+    if finder is None or not runs:
         return Leaving(found, held_back)
-    people = await finder.people_in(passages)
+    people = await finder.people_in(runs)
     if isinstance(people, Failure):
         return Leaving(found, held_back, people)
-    names = names_sent(people, passages, sent, shared)
-    # `grant.hollis@example.com` holds the name too, which says nothing more.
-    more = (each for each in names if not any(each.is_in(one.text) for one in found))
-    return Leaving((*found, *more), held_back)
+    full = dict.fromkeys(name for name in people if " " in name)
+    names = (PrivateDetail("name", name) for name in full)
+    return Leaving((*found, *names), held_back)
 
 
 def _sent_text(arguments: JsonObject) -> str:

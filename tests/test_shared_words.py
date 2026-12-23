@@ -186,7 +186,7 @@ def test_a_full_name_that_only_a_file_gave_is_held() -> None:
     history = History().start("Who wrote to me?")
     _ran(history, READ, "Buy milk.\nGrant Hollis wrote.")
     assert _leaving(history, NAME_SEARCH, finder=finder) == Leaving((NAME,))
-    assert finder.read == ["Grant Hollis wrote."]
+    assert finder.read == ["Grant Hollis"]
 
 
 @pytest.mark.parametrize("typed", [True, False])
@@ -212,8 +212,17 @@ def test_a_finder_that_fails_is_told_of_beside_what_was_found() -> None:
     finder = FakeNameFinder()
     finder.failure = Failure("unavailable", "none", "Made up.", "made up")
     history = History().start("Who wrote to me?")
-    _ran(history, READ, f"Priya Raman, {EMAIL}")
-    assert _leaving(history, finder=finder) == Leaving(FOUND, (), finder.failure)
+    _ran(history, READ, f"Grant Hollis, {EMAIL}")
+    both = call("s1", "web_search", query=f"{EMAIL} Grant Hollis")
+    found = _leaving(history, both, finder=finder)
+    assert found == Leaving(FOUND, (), finder.failure)
+
+
+def test_a_first_name_alone_is_not_held() -> None:
+    history = History().start("Who wrote to me?")
+    _ran(history, READ, "Grant Proposal")
+    made = call("s1", "web_search", query="grant proposal")
+    assert _leaving(history, made, finder=FakeNameFinder("Grant")) == Leaving()
 
 
 def test_only_a_read_of_the_web_is_looked_at() -> None:

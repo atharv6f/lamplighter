@@ -105,11 +105,11 @@ class PrivateDetail:
             return self.text in text
         if self.kind == "email_name":
             return self.text.casefold() in text.casefold()
-        words = _words(self.text)
+        words = plain_words(self.text)
         if self.kind == "street" and _HOUSE.match(words):
             # The number and the name find the house, with no "Road" after them.
             words = words.rpartition(" ")[0]
-        return f" {words} " in f" {_words(text)} "
+        return f" {words} " in f" {plain_words(text)} "
 
 
 def details_in(text: str) -> tuple[PrivateDetail, ...]:
@@ -166,6 +166,14 @@ def unshared_details(
     return tuple(found)
 
 
+def plain_words(text: str) -> str:
+    """Give the text's words in one way of writing them, to compare two texts by."""
+    # Small letters, each run of anything else made one space, and the short
+    # forms of a street's words written out.
+    words: list[str] = re.findall(r"[^\W_]+", text.casefold())
+    return " ".join(_SHORT_FORMS.get(word, word) for word in words)
+
+
 def _emails(text: str) -> list[str]:
     found = _EMAIL.findall(text)
     return [each for each in found if not each.startswith(_NOT_A_PERSON)]
@@ -186,10 +194,3 @@ def _phones(text: str) -> list[str]:
 
 def _digits(text: str) -> str:
     return "".join(char for char in text if char.isdigit())
-
-
-def _words(text: str) -> str:
-    # Small letters, each run of anything else made one space, and the short
-    # forms of a street's words written out.
-    words: list[str] = re.findall(r"\w+", text.casefold())
-    return " ".join(_SHORT_FORMS.get(word, word) for word in words)
