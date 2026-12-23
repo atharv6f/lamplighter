@@ -35,13 +35,16 @@ struct JobMoreView: View {
                     title: { title(JobEditPartsWords.tellMe) },
                     detail: { title(JobEditPartsWords.tellMeDetail) }
                 ) {
-                    JobFormPick(value: $flow.values.telling, choices: jobsTellingChoices)
+                    JobFormPick(
+                        name: JobEditPartsWords.tellMe, value: $flow.values.telling,
+                        choices: jobsTellingChoices)
                 }
                 SettingsRow(
                     title: { title(JobEditPartsWords.questionWaits) },
                     detail: { title(JobEditPartsWords.questionWaitsDetail) }
                 ) {
                     JobFormPick(
+                        name: JobEditPartsWords.questionWaits,
                         value: $flow.values.waitHours,
                         choices: jobsChoices(
                             jobsWaitChoices, holding: flow.values.waitHours,
@@ -133,6 +136,7 @@ struct JobUseView: View {
                     title: { title(JobEditPartsWords.steps) }, detail: { title(facts?.steps) }
                 ) {
                     JobFormPick(
+                        name: JobEditPartsWords.steps,
                         value: limit(\.steps),
                         choices: jobsChoices(
                             jobsStepsChoices, holding: limits.steps, words: jobsSteps))
@@ -141,6 +145,7 @@ struct JobUseView: View {
                     title: { title(JobEditPartsWords.time) }, detail: { title(facts?.time) }
                 ) {
                     JobFormPick(
+                        name: JobEditPartsWords.time,
                         value: limit(\.seconds),
                         choices: jobsChoices(
                             jobsSecondsChoices, holding: limits.seconds,
@@ -150,6 +155,7 @@ struct JobUseView: View {
                     title: { title(JobEditPartsWords.money) }, detail: { title(facts?.cost) }
                 ) {
                     JobFormPick(
+                        name: JobEditPartsWords.money,
                         value: limit(\.cost),
                         choices: jobsChoices(
                             jobsCostChoices, holding: limits.cost, words: { moneyWords($0) }))

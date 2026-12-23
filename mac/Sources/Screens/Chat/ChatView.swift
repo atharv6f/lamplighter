@@ -175,6 +175,9 @@ struct ChatView: View {
                         .foregroundStyle(Palette.ink3)
                         .accessibilityElement()
                         .accessibilityLabel(Text(verbatim: ShellWords.privateChat.text))
+                        // A mark with words is read as a picture: an element
+                        // made here has no role of its own.
+                        .accessibilityAddTraits(.isImage)
                 }
                 ChatTitle(name: state.title, session: state.session, context: context)
             }

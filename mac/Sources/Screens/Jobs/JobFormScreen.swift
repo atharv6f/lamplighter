@@ -55,7 +55,7 @@ struct JobFormScreen: View {
                 JobFormView(flow: flow, context: context)
             }
         }
-        .jobFormPickLists()
+        .pickLists()
         .holdingRead(Calls.jobList, JobListParams(), in: context.source.loader)
         .holdingModels(in: context.source.loader)
         .onChange(of: Self.leftEarlier(draft, in: context)) { _, left in
@@ -161,6 +161,7 @@ struct JobFormFields<Safeguards: View>: View {
                 detail: { title(JobFormWords.ifMissedDetail) }
             ) {
                 JobFormPick(
+                    name: JobFormWords.ifMissed,
                     value: $flow.values.catchUpHours,
                     choices: jobsChoices(
                         jobsCatchUpChoices, holding: flow.values.catchUpHours, words: jobsCatchUp))
@@ -170,7 +171,9 @@ struct JobFormFields<Safeguards: View>: View {
             SettingsRow(
                 title: { title(JobFormWords.replyTo) },
                 control: {
-                    JobFormPick(value: $flow.values.replyPlace, choices: jobsReplyChoices)
+                    JobFormPick(
+                        name: JobFormWords.replyTo, value: $flow.values.replyPlace,
+                        choices: jobsReplyChoices)
                 })
             if context.source.loader.drawsPrivate(isOn: flow.values.isPrivate) {
                 SettingsRow(
@@ -187,7 +190,8 @@ struct JobFormFields<Safeguards: View>: View {
                 title: { title(JobFormWords.mode) },
                 detail: { title(JobFormWords.modeDetail) }
             ) {
-                JobFormPick(value: $flow.values.mode, choices: jobsModeChoices)
+                JobFormPick(
+                    name: JobFormWords.mode, value: $flow.values.mode, choices: jobsModeChoices)
             }
             safeguards
         }
@@ -274,8 +278,10 @@ private struct JobFormScheduleControl: View {
 
     private var picks: some View {
         HStack(spacing: Space.blocks) {
-            JobFormPickButton(label: Text(JobsLineView.drawn(jobsFormWhen(scheduleShown)))) {
-                close in
+            let when = JobsLineView.drawn(jobsFormWhen(scheduleShown))
+            PickButton(JobFormWords.runs, chosen: String(when.characters)) {
+                Text(when)
+            } entries: { close in
                 ForEach(Array(jobsDayChoices.enumerated()), id: \.offset) { _, choice in
                     MenuEntry(choice.words, mark: chosen(days: choice.value)) {
                         schedule = .atTimes(time, days: choice.value)

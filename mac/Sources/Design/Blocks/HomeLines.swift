@@ -40,6 +40,9 @@ public struct NeedsYouLine: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: sentence))
+        // Read as text, with the places as its actions: an element made
+        // here has no role of its own, which VoiceOver cannot name.
+        .accessibilityAddTraits(.isStaticText)
         .accessibilityActions {
             ForEach(Array(places.enumerated()), id: \.offset) { _, place in
                 Button(action: place.open) { Text(verbatim: place.name) }

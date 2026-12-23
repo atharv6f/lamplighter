@@ -50,6 +50,10 @@ struct ModelPickRows: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(list.groups, id: \.self) { group in models(of: group) }
                 }
+                // The stack is an element of its own to VoiceOver; named, it
+                // is the list that holds the models.
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Text(verbatim: ModelPickWords.models.text))
             }
             .frame(height: min(rowsHeight, tallest))
         }

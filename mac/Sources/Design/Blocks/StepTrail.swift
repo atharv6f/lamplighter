@@ -29,9 +29,12 @@ public struct StepTrail: View {
                         .foregroundStyle(index > current ? Palette.ink3 : Palette.ink)
                         .fixedSize()
                 }
+                // One element per step, read as text: without the trait it
+                // has no role, which VoiceOver cannot name.
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(verbatim: steps[index].text))
-                .accessibilityAddTraits(index == current ? .isSelected : [])
+                .accessibilityAddTraits(
+                    index == current ? [.isStaticText, .isSelected] : .isStaticText)
             }
         }
     }
