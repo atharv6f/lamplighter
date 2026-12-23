@@ -417,7 +417,12 @@ from lamplighter.app.screen_python import run_python
 from lamplighter.app.screen_survey import SurveyParts
 from lamplighter.app.screen_sweep import SweptStore, sweep_datasets
 from lamplighter.app.screen_test import ScreenTestParts
-from lamplighter.app.secret_change import PUT_NAMES, SECRET_NAMES, change_secret
+from lamplighter.app.secret_change import (
+    OLD_GIT_TOKEN,
+    PUT_NAMES,
+    SECRET_NAMES,
+    change_secret,
+)
 from lamplighter.app.secrets import (
     ENV_KEY,
     KEY_IN_SHELL,
@@ -2545,7 +2550,7 @@ def chatgpt_plan(
 
 def _guarded_all(secrets: SecretStore) -> Redaction:
     # The scrub of every secret the Keychain has, used by this command or not.
-    names = (*SECRET_NAMES, *read_accounts(secrets))
+    names = (*SECRET_NAMES, OLD_GIT_TOKEN, *read_accounts(secrets))
     return guarded(*_with_tokens([_read(secrets, name) for name in names]))
 
 

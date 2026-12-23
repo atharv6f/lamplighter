@@ -388,7 +388,8 @@ def _sources(folder: Path, service: object | None) -> WireSources:
 def test_the_wire_asks_the_keychain_for_each_secret_it_does_not_hold(
     tmp_path: Path,
 ) -> None:
-    keychain = FakeSecrets({"anthropic": NEW_KEY})
+    old = "made-up-old-git-token-1"
+    keychain = FakeSecrets({"anthropic": NEW_KEY, "github_git": old})
     redaction = Redaction((), lambda store, name: None)
     held = SimpleNamespace(
         keys=held_keys(Secret("deepseek", KEY), addresses={"deepseek": DEEPSEEK}),
@@ -418,6 +419,8 @@ def test_the_wire_asks_the_keychain_for_each_secret_it_does_not_hold(
     }
     assert held.keys["anthropic"].get() is None
     assert redaction.has_hit(f"a line with {NEW_KEY} in it".encode())
+    # Git pushed with this one once. Nothing lists it, and it is scrubbed.
+    assert redaction.has_hit(f"a line with {old} in it".encode())
     assert wired.held["telegram"] is held.bot_token
     assert wired.keychain is keychain and wired.redaction is redaction
     assert wired.folder == tmp_path

@@ -34,7 +34,9 @@ from lamplighter.core.policy import (
     APPROVAL_MISMATCH,
     MODE_READ_ONLY,
     POLICY_ERROR,
+    PRIVATE_DETAIL,
     READ_ONLY_REASON,
+    SECRET_DETAIL,
     STANDING_RULES,
     TOO_LONG_TO_SHOW,
     Decision,
@@ -57,6 +59,7 @@ from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, Request, RunView, SavedCopy
 from lamplighter.core.saved_change_text import saved_change_text
+from lamplighter.core.shared_words import Leaving
 from lamplighter.core.sub_run_kinds import (
     KINDS,
     kind_of_tool,
@@ -87,6 +90,11 @@ _log = logging.getLogger(__name__)
 # The fields of a decision that a read run once more after a kill copies
 # from its first intent, so it is not decided a second time.
 _DECISION_FIELDS = ("decision", "rule_id", "approval_id")
+# The refusals after which the model may do the same thing in another way.
+_REFUSED_TEXTS = {
+    PRIVATE_DETAIL: harness_texts.private_detail,
+    SECRET_DETAIL: harness_texts.secret_detail,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,10 +119,12 @@ async def decide_and_run(
     spec: RunSpec,
     deps: Deps,
     mode: PermissionMode,
+    leaving: Leaving,
 ) -> Failure | None:
     """Run an approved call, or decide a new one: run it, refuse it, or ask.
 
-    `mode` is the session's permission mode in force. A read run once more
+    `mode` is the session's permission mode in force, and `leaving` the
+    private details the call would send to the web. A read run once more
     after a kill keeps the decision its first intent saved. An approved
     call runs only when its action is the one the question was put for,
     byte for byte, and with your yes to the server's question the question
@@ -152,7 +162,7 @@ async def decide_and_run(
             }
             fields = {**fields, **answered}
         return await _run(session_id, view, call, entry, spec, deps, fields)
-    decision = _decided(action, entry, view, spec, mode)
+    decision = _decided(action, entry, view, spec, mode, leaving)
     if decision.decision in ("allow", "ask") and action.action_hash in (
         view.server_questions
     ):
@@ -319,7 +329,12 @@ def _saved_for(entry: ToolEntry, view: RunView, spec: RunSpec) -> SavedCopy | No
 
 
 def _decided(
-    action: Action, entry: ToolEntry, view: RunView, spec: RunSpec, mode: PermissionMode
+    action: Action,
+    entry: ToolEntry,
+    view: RunView,
+    spec: RunSpec,
+    mode: PermissionMode,
+    leaving: Leaving,
 ) -> Decision:
     context = PolicyContext(
         tainted=view.tainted,
@@ -331,6 +346,8 @@ def _decided(
         sub_run_kind=spec.sub_run_kind,
         shadow=spec.kind == "shadow",
         mode=mode,
+        private_details=leaving.details,
+        held_back=leaving.held_back,
     )
     try:
         return decide(action, context, spec.rules)
@@ -395,15 +412,25 @@ async def deny(
     arguments' words.
     """
     call, target = refused
-    text = harness_texts.denied(call.call.name, decision.reason)
+    say = _REFUSED_TEXTS.get(decision.rule_id, harness_texts.denied)
+    text = say(call.call.name, decision.reason)
     payload = {
         **harness_result(call, "denied", warned_if_repeated(view, call, text)),
         "decision": "deny",
         "rule_id": decision.rule_id,
         "reason": decision.reason,
         "target": target,
+        **_details_kept(decision),
     }
     return await _append(session_id, view, (_result(view, call, payload, deps),), deps)
+
+
+def _details_kept(decision: Decision) -> JsonObject:
+    # Saved so that the next call with one of them is known as the second,
+    # and so that a yes to one lets it go out for the rest of the chat.
+    if not decision.private_details:
+        return {}
+    return {"private_details": list(decision.private_details)}
 
 
 async def cannot_ask(
@@ -517,6 +544,7 @@ async def ask(
         # What the call would touch, as the rules read it, so a client can
         # title the question without the summary's argument lines.
         "target": action.target,
+        **_details_kept(decision),
     }
     if server_asked is not None:
         asked = {**asked, "question_hash": server_asked.hash}
@@ -591,7 +619,9 @@ def _answered_at_once(
             # only, since the server takes the yes as yours. A trial runs
             # under Auto, so with a table that allows reads, a page read, a
             # reader's start included, is not asked at all.
-            refused = code_refuses or decision.rule_id in STANDING_RULES
+            # A private detail is yours alone to let out.
+            yours = (*STANDING_RULES, PRIVATE_DETAIL)
+            refused = code_refuses or decision.rule_id in yours
             answer, by = ("no" if refused else "yes"), "bench"
     return answered_payload(approval_id, answer, by)
 

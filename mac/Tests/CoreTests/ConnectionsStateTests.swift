@@ -247,3 +247,21 @@ private let threeSteps = [
     // says, and one that was off stays off.
     #expect(review.off == ["notion_share", "notion_fetch"])
 }
+
+@Test func aReviewSaysWhatDisconnectingLeavesBehind() throws {
+    func kept(_ server: String) throws -> AppWords? {
+        let connector = madeUpConnector(server, .heldBack)
+        let state = connectorPageState(
+            server, listed: accountList([connector]),
+            got: connectorRead(connector, [madeUpTool("\(server)__old", change: .gone)]),
+            zone: memoryZone)
+        guard case .review(let review) = state else {
+            Issue.record("A held back connector shows its review")
+            return nil
+        }
+        return review.kept
+    }
+    // A token is the owner's own, made at GitHub, and stays good there.
+    #expect(try kept("github") == "The token works until you delete it at GitHub.")
+    #expect(try kept("notion") == nil)
+}

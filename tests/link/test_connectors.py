@@ -298,6 +298,7 @@ def test_a_tool_the_server_defines_otherwise_is_changed(bench: Bench) -> None:
     reworded = dict(TOOLS["list_notes"], description="Lists every note, now.")
     bench.review.server.tools = [reworded, TOOLS["create_note"], TOOLS["delete_note"]]
     got = bench.got()
+    assert got.connector.state == "held_back"
     assert {tool.name: tool.change for tool in got.tools} == {
         "notes__list_notes": "changed",
         "notes__add_note": "same",
@@ -315,6 +316,16 @@ def test_a_tool_or_its_undo_no_longer_offered_is_gone(bench: Bench) -> None:
         "notes__list_notes": "same",
         "notes__add_note": "gone",
     }
+    assert [each.state for each in bench.listed()] == ["held_back"]
+
+
+def test_a_server_changed_and_not_signed_in_is_signed_in_to_first(
+    bench: Bench,
+) -> None:
+    bench.approve()
+    bench.review.server.tools = [TOOLS["list_notes"], TOOLS["create_note"]]
+    del bench.broker.ends["notes"]
+    assert bench.got().connector.state == "sign_in_needed"
 
 
 def test_a_tool_switched_off_is_shown_off(bench: Bench) -> None:

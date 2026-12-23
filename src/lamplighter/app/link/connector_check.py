@@ -96,7 +96,7 @@ async def _called(
             asked = report.state == "needs_user"
             line = f"{server}:{said}"
             return _Found(NotListed(line, sign_in_needed=asked), sign_in, line)
-    read = await live_read(mapping, broker, parts.sources.link_for)
+    read = await live_read(mapping, broker, parts.sources.link_for, now)
     if isinstance(read, NotListed):
         return _Found(read, sign_in, read.line)
     line = f"{server} listed its tools.{said}{_changed(parts, files, read)}"
@@ -147,13 +147,12 @@ def _held(
             parts.sign_ins.forget(server)
         else:
             parts.sign_ins.hold(server, found.sign_in)
-        state = connector_state(
-            files, found.sign_in, context.clock.now(), parts.called.get(server)
-        )
+        definitions = parts.definitions(files)
+        called = parts.called.get(server)
+        now = context.clock.now()
+        state = connector_state(files, found.sign_in, now, called, definitions)
         return ConnectorCheckReturns(
-            connector=connector_record(
-                files, state, found.sign_in, parts.definitions(files)
-            ),
+            connector=connector_record(files, state, found.sign_in, definitions),
             line=marked(found.line, "harness"),
             at_pos=0,
         )

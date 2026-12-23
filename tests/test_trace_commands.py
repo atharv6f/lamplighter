@@ -26,7 +26,7 @@ from lamplighter.app.chat import OFF_THIS_MAC
 from lamplighter.app.main import main
 from lamplighter.app.owner import OWNER_FILE
 from lamplighter.app.report import day_lines
-from lamplighter.app.secret_change import SECRET_NAMES
+from lamplighter.app.secret_change import OLD_GIT_TOKEN, SECRET_NAMES
 from lamplighter.app.traces import (
     AT,
     NOT_SENT,
@@ -300,7 +300,7 @@ def test_an_export_from_the_entry_point_reaches_the_trace_store(
     )
 
 
-@pytest.mark.parametrize("name", SECRET_NAMES)
+@pytest.mark.parametrize("name", [*SECRET_NAMES, OLD_GIT_TOKEN])
 def test_an_export_scrubs_every_secret_the_store_was_saved_with(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str
 ) -> None:

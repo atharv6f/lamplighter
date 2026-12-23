@@ -10,7 +10,7 @@ from lamplighter.adapters.redacting import Redaction
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.app.model_keys import KeyChecks, ModelKeys
 from lamplighter.app.model_settings import PROVIDERS
-from lamplighter.app.secret_change import SECRET_NAMES
+from lamplighter.app.secret_change import OLD_GIT_TOKEN, SECRET_NAMES
 from lamplighter.app.telegram_pair import TOKEN_NAME
 from lamplighter.core import Held
 from lamplighter.ports import Failure, Secret, SecretStore
@@ -48,11 +48,11 @@ def wire_secrets(sources: WireSources) -> SecretsParts | None:
 
     A secret the service holds is set when it got one at its start. One
     it holds none of, as the key on a copy with no paid model, which reads
-    it only when a model needs it, is looked for in the Keychain, as the
-    git token is, which is read at each push. A value found there is told
-    to the scrubber, so a scan looks for it too, but is not held: what
-    reads it reads it as before. None of them has been checked yet. The
-    reader holds no secret and no scrubber, so it lists none.
+    it only when a model needs it, is looked for in the Keychain. A value
+    found there is told to the scrubber, so a scan looks for it too, but is
+    not held: what reads it reads it as before. None of them has been
+    checked yet. The reader holds no secret and no scrubber, so it lists
+    none.
     """
     service = sources.service
     if service is None:
@@ -68,6 +68,8 @@ def wire_secrets(sources: WireSources) -> SecretsParts | None:
             parts.secrets, parts.redaction, name
         )
         found[name] = SecretRecord(name=name, set=is_set)
+    # Not listed, since nothing uses it, but its value is still scrubbed.
+    _in_keychain(parts.secrets, parts.redaction, OLD_GIT_TOKEN)
     return SecretsParts(
         keychain=parts.secrets,
         redaction=parts.redaction,
