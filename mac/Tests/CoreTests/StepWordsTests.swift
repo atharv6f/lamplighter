@@ -128,6 +128,18 @@ private func counts(_ labels: String...) -> [StepCount] {
     #expect(StepWords.kind(label: "sent_slack_message") == .account)
 }
 
+@Test func openingAnAccountIsSaidWithTheAccountsName() {
+    // The step's target is the account, so its line reads "Opened GitHub".
+    #expect(StepWords.verb(label: "opened_account") == "Opened")
+    #expect(
+        StepWords.done(label: "opened_account", tool: "open_github")
+            == .words("Opened an account"))
+    #expect(
+        StepWords.done(label: "opened_account", tool: "open_github", calls: 2)
+            == .words("Opened 2 accounts"))
+    #expect(StepWords.kind(label: "opened_account") == .account)
+}
+
 @Test func failedAndRefusedChangesAreCountedAsActsOfTheirLabel() {
     #expect(StepWords.failed(6, of: 40, labels: ["edited_file"]) == "6 of 40 edits didn't happen")
     #expect(
