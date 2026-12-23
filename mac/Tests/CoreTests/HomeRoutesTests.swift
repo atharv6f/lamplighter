@@ -24,6 +24,7 @@ import Testing
 @Test func whatTheHomeCallsBeyondItsNeedsIsLeftToItsParts() {
     #expect(
         routeLineProblems(RouteLines(routes: HomeRoutes.lines, parts: [])) == [
+            "Main calls into coding, which no line of home needs",
             "Main calls into folders, which no line of home needs",
             "Main calls into jobs, which no line of home needs",
         ])

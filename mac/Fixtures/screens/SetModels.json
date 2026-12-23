@@ -306,10 +306,6 @@
             {
               "name": "heartbeat",
               "set": false
-            },
-            {
-              "name": "github_git",
-              "set": false
             }
           ],
           "rev": "made-up-secrets-rev",

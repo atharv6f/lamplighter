@@ -59,7 +59,6 @@ public let reasonRows: [ReasonRow] = [
     ReasonRow(name: "copy_problem", kind: FailureKind.fatal, anyCall: false),
     ReasonRow(name: "copy_held", kind: FailureKind.conflict, anyCall: false),
     ReasonRow(name: "name_differs", kind: FailureKind.invalidInput, anyCall: false),
-    ReasonRow(name: "bad_repo", kind: FailureKind.invalidInput, anyCall: false),
     ReasonRow(name: "bad_setting", kind: FailureKind.invalidInput, anyCall: false),
     ReasonRow(name: "no_key", kind: FailureKind.invalidInput, anyCall: false),
     ReasonRow(name: "no_local_model", kind: FailureKind.invalidInput, anyCall: false),

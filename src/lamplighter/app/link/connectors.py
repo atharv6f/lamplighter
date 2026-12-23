@@ -106,11 +106,11 @@ async def connector_get(
     if isinstance(files, Refusal):
         return files
     sign_in = (await _sign_ins(parts, [files])).get(files.server)
-    read = await _read_live(parts, files)
+    read = await _read_live(parts, files, context.clock.now())
     called = parts.called.get(files.server)
-    state = connector_state(files, sign_in, context.clock.now(), called)
     live = read.definitions if isinstance(read, LiveRead) else None
     definitions = copy_definitions(files) if live is None else live
+    state = connector_state(files, sign_in, context.clock.now(), called, definitions)
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
@@ -122,7 +122,7 @@ async def connector_get(
 
 
 async def live_read(
-    mapping: MappingFile, broker: FolderBroker, link_for: LinkFor
+    mapping: MappingFile, broker: FolderBroker, link_for: LinkFor, now: datetime
 ) -> LiveRead | NotListed:
     """List a server's live tools, and keep the definition of each its rows use."""
     listed = await live_tools(mapping, broker, link_for)
@@ -131,11 +131,11 @@ async def live_read(
     definitions = used_definitions(mapping, listed.tools)
     if isinstance(definitions, str):
         return NotListed(definitions, sign_in_needed=False)
-    return LiveRead(listed.revision, definitions)
+    return LiveRead(listed.revision, definitions, now)
 
 
 async def _read_live(
-    parts: ConnectorParts, files: ServerFiles
+    parts: ConnectorParts, files: ServerFiles, now: datetime
 ) -> LiveRead | NotListed | None:
     # None when the file does not read, so there is no server to call. A
     # read that fails drops what was kept, since the server is not as it
@@ -145,7 +145,7 @@ async def _read_live(
     if isinstance(mapping, MappingFile):
         sources = parts.sources
         async with sources.brokers() as broker:
-            found = await live_read(mapping, broker, sources.link_for)
+            found = await live_read(mapping, broker, sources.link_for, now)
     parts.hold(files.server, found)
     return found
 
@@ -187,8 +187,10 @@ def _all_shown(
 def _shown(
     parts: ConnectorParts, files: ServerFiles, sign_in: SignInFound, now: datetime
 ) -> Connector:
-    state = connector_state(files, sign_in, now, parts.called.get(files.server))
-    return connector_record(files, state, sign_in, parts.definitions(files))
+    definitions = parts.definitions(files)
+    called = parts.called.get(files.server)
+    state = connector_state(files, sign_in, now, called, definitions)
+    return connector_record(files, state, sign_in, definitions)
 
 
 async def _sign_ins(

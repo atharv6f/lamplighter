@@ -43,7 +43,6 @@ public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "configs", calls: ["config.list", "config.diff", "config.use_draft"], after: ["sessions"]),
     CapabilityRow(name: "experiments", calls: ["experiment.list", "experiment.get"], after: ["sessions"]),
     CapabilityRow(name: "coding", calls: ["code.start", "code.review", "code.carry_on", "copy.list", "copy.changes", "copy.discard", "repo.list"], after: ["sessions"]),
-    CapabilityRow(name: "repos", calls: ["repo.look", "repo.save", "repo.remove"], after: ["coding"]),
     CapabilityRow(name: "connectors", calls: ["connector.list", "connector.get", "connector.add", "connector.approve", "connector.set_tool", "connector.check", "connector.sign_out", "connector.remove"], after: ["sessions"]),
     CapabilityRow(name: "sites", calls: ["site.list", "site.sign_out", "site.took_sign_in"], after: ["sessions"]),
     CapabilityRow(name: "settings", calls: ["settings.get", "settings.set"], after: ["sessions"]),

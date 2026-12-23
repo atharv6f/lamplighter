@@ -349,9 +349,6 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     /// The web sites the browser may read signed in.
     public static let sites = CollectionName(rawValue: "sites")
 
-    /// The repositories a coding session may copy.
-    public static let repos = CollectionName(rawValue: "repos")
-
     /// Working copies.
     public static let copies = CollectionName(rawValue: "copies")
 
@@ -377,7 +374,7 @@ public struct CollectionName: RawRepresentable, Codable, Sendable, Hashable {
     public static let operations = CollectionName(rawValue: "operations")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.repos, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations]
+    public static let known: [CollectionName] = [CollectionName.attention, CollectionName.jobs, CollectionName.jobRuns, CollectionName.memory, CollectionName.skills, CollectionName.improvement, CollectionName.experiments, CollectionName.connectors, CollectionName.sites, CollectionName.copies, CollectionName.models, CollectionName.downloads, CollectionName.settings, CollectionName.secrets, CollectionName.phone, CollectionName.folders, CollectionName.operations]
 }
 
 /// Why something needs the owner.

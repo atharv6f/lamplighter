@@ -50,7 +50,7 @@ def with_code(made: Served, folder: Path) -> Served:
         dir=str(folder / "copies"),
         git="/usr/bin/git",
         uv="/usr/bin/true",
-        author=None,
+        author="Lamplighter <lamplighter@localhost.invalid>",
         max_lines=400,
         max_files=20,
         max_steps=30,

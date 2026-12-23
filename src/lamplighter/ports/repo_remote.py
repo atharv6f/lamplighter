@@ -47,6 +47,19 @@ class NotOnRemote:
     author: str
 
 
+@dataclass(frozen=True, slots=True)
+class PartSave:
+    """What a save of several repositories' copy holds of one of them.
+
+    `base` is the commit of the repository the copy started from, and
+    `commit` one commit on it with the files of the repository's folder.
+    Both are in the repository's own stage, so it can be pushed from there.
+    """
+
+    base: str
+    commit: str
+
+
 def author_parts(author: str) -> tuple[str, str] | None:
     """Give the name and address of `Name <address>`, or None when it is not that."""
     found = _AUTHOR.fullmatch(author)
@@ -64,8 +77,20 @@ class RepoRemote(Protocol):
       never checked out by this port.
     - `fetch_pull` and `fetch_branches` hold the stage's lock while
       they write it, and make the stage when it is missing.
-    - `fetch_branches` writes only `refs/lamplighter/heads/*` and
-      objects in the stage: a cache of the remote's branches.
+    - `fetch_branches` writes only `refs/lamplighter/heads/*`,
+      `refs/lamplighter/default` and objects in the stage: a cache of the
+      remote's branches, and of the commit its default branch is at.
+    - `fetch_for_copy` does what `fetch_branches` does, and gives the
+      commit a new copy starts from: the one the default branch is at. For
+      a name that joins several repositories it does it for each, and then
+      leaves one commit in the stage of the joined name, with each
+      repository's files in its folder of `folders_of`. The same commits of
+      the repositories make the same commit on every call.
+    - `part_save` takes a joined name and a save of a copy of it, and
+      gives what the save holds of one repository, or None when that
+      repository's folder is as the copy started. The same save gives the
+      same commit on every call. It writes only objects, in that
+      repository's stage.
     - `branches` reads the remote's branch tips and writes nothing.
     - `not_on_remote` reads the stage alone. It counts the commits of a
       base that no branch in the cache `fetch_branches` last wrote has,
@@ -103,6 +128,16 @@ class RepoRemote(Protocol):
 
     async def fetch_branches(self, repo: str) -> Mapping[str, str] | Failure:
         """Fetch the remote's branches into the stage's cache, by name."""
+        ...
+
+    async def fetch_for_copy(self, name: str) -> str | Failure:
+        """Fetch what a new copy starts from, and give its commit."""
+        ...
+
+    async def part_save(
+        self, name: str, repo: str, base: str, snapshot: str
+    ) -> PartSave | None | Failure:
+        """Give what `snapshot`, of a copy made at `base`, holds of `repo`."""
         ...
 
     async def branches(self, repo: str) -> Mapping[str, str] | Failure:

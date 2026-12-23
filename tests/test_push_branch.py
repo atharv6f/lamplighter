@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import FakeSecrets, FakeWallProcesses, SystemClock
+from lamplighter.adapters import FakeWallProcesses, SystemClock
 from lamplighter.adapters.coding_tools import (
     PUSH_BRANCH,
     CodingTools,
@@ -44,6 +44,7 @@ from lamplighter.ports import (
 from tests.contract.made_up_git import GIT, MADE_UP, UV
 from tests.contract.workspaces import made_up_source
 from tests.direct_executor import DirectExecutor
+from tests.github_sign_in import no_fetch, signed_in
 from tests.workspace_kit import CODE_RULES, NOW, REPOS, SHOP_MAIN, code_request
 
 ONE = "w" + "1" * 16
@@ -74,7 +75,7 @@ class Shop:
         settings = {"shop": GitRepo("shop", str(self.source), "main", CODE_RULES)}
         self.workspace = GitWorkspace(
             str(self.code), settings, GIT, UV, MADE_UP["PATH"], _walls,
-            FakeWallProcesses(),
+            FakeWallProcesses(), no_fetch,
         )  # fmt: skip
         self.remote = GitRemote(
             str(self.code),
@@ -82,8 +83,7 @@ class Shop:
             GIT,
             MADE_UP["PATH"],
             sys.executable,
-            FakeSecrets({"github_git": TOKEN}),
-            lambda _: None,
+            signed_in(TOKEN),
         )
 
     def copy(self) -> tuple[WorkspaceHandle, CodingTools]:
@@ -91,7 +91,7 @@ class Shop:
         handle = asyncio.run(self.workspace.create(ONE, code_request(), NOW))
         assert isinstance(handle, WorkspaceHandle), handle
         place = PushPlace("shop", SHOWN, ONE, handle.base, AUTHOR)
-        pushing = Pushing(self.workspace, self.remote, CODE_RULES, place)
+        pushing = Pushing(self.workspace, self.remote, CODE_RULES, "shop", (place,))
         runner = InMemoryTestRunner(lambda _: TestReport("exited", 0, "", None, 1))
         tools = CodingTools(self.workspace, runner, ONE, CODE_RULES, 30_000, pushing)
         return handle, tools
@@ -267,7 +267,7 @@ def test_a_commit_other_than_the_planned_one_is_never_pushed(tmp_path: Path) -> 
     asyncio.run(workspace.diff(ONE, NOW))
     remote = OtherCommit(REPOS, {"shop": {}}, True, stage)
     place = PushPlace("shop", SHOWN, ONE, handle.base, AUTHOR)
-    pushing = Pushing(workspace, remote, CODE_RULES, place)
+    pushing = Pushing(workspace, remote, CODE_RULES, "shop", (place,))
     runner = InMemoryTestRunner(lambda _: TestReport("exited", 0, "", None, 1))
     tools = CodingTools(workspace, runner, ONE, CODE_RULES, 30_000, pushing)
     plan, result = pushed(tools)

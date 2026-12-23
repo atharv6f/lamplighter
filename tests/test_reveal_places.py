@@ -15,7 +15,8 @@ SOURCE = Path(__file__).parents[1] / "src" / "lamplighter"
 # plan is written as one item, taken apart, renewed and sent in the same
 # ways, and the browser reads a
 # site's sign-in from its pieces, and the git remote writes its token
-# into the pipe its credential helper reads. The link compares a key it
+# into the pipe its credential helper reads, and the list of your
+# repositories sets the header with it. The link compares a key it
 # just checked with the one in the Keychain by then. The accounts are read
 # from an item that says where each one is and holds no key. An
 # account added without one is told by the fixed text saved in its place,
@@ -34,6 +35,7 @@ REVEALS = {
     "adapters/fake_key_check.py",
     "adapters/fake_model_list.py",
     "adapters/git_remote/remote.py",
+    "adapters/github_repos.py",
     "adapters/heartbeat_ping.py",
     "adapters/keychain.py",
     "adapters/mcp/launch.py",

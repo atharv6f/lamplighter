@@ -292,16 +292,6 @@ def test_a_new_value_replaces_the_held_one_and_both_are_scrubbed(
     assert KEY not in scrubbed and NEW_KEY not in scrubbed
 
 
-def test_the_git_token_has_no_holder_and_is_still_scrubbed(tmp_path: Path) -> None:
-    shelf = Shelf(tmp_path, {"github_git": KEY})
-    took = shelf.took("github_git")
-    assert isinstance(took, SecretTookReturns)
-    assert took.secret.set is True and took.secret.works is None
-    holders = [*shelf.held.values(), *(holder for _, holder in shelf.keys.items())]
-    assert all(holder.get() is None for holder in holders)
-    assert shelf.redaction.has_hit(KEY.encode())
-
-
 def test_a_name_not_of_a_secret_is_refused_and_not_shown_back(tmp_path: Path) -> None:
     shelf = Shelf(tmp_path, {})
     refused = shelf.took(KEY)
@@ -398,7 +388,8 @@ def _sources(folder: Path, service: object | None) -> WireSources:
 def test_the_wire_asks_the_keychain_for_each_secret_it_does_not_hold(
     tmp_path: Path,
 ) -> None:
-    keychain = FakeSecrets({"github_git": KEY, "anthropic": NEW_KEY})
+    old = "made-up-old-git-token-1"
+    keychain = FakeSecrets({"anthropic": NEW_KEY, "github_git": old})
     redaction = Redaction((), lambda store, name: None)
     held = SimpleNamespace(
         keys=held_keys(Secret("deepseek", KEY), addresses={"deepseek": DEEPSEEK}),
@@ -425,11 +416,11 @@ def test_the_wire_asks_the_keychain_for_each_secret_it_does_not_hold(
         "deepseek": True,
         "telegram": True,
         "heartbeat": False,
-        "github_git": True,
     }
     assert held.keys["anthropic"].get() is None
     assert redaction.has_hit(f"a line with {NEW_KEY} in it".encode())
-    assert redaction.has_hit(f"a line with {KEY} in it".encode())
+    # Git pushed with this one once. Nothing lists it, and it is scrubbed.
+    assert redaction.has_hit(f"a line with {old} in it".encode())
     assert wired.held["telegram"] is held.bot_token
     assert wired.keychain is keychain and wired.redaction is redaction
     assert wired.folder == tmp_path

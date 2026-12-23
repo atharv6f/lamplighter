@@ -60,33 +60,38 @@ func madeUpOffer(
 }
 
 /// A made-up repository.
-func madeUpRepo(
-    _ name: String, remote: String? = "https://example.org/made-up.git",
-    github: String? = "example/made-up", tests: [String] = ["make", "test"]
-) -> Repo {
-    Repo(
-        name: name, path: "/Users/made-up/code/\(name)", defaultBranch: "main", remote: remote,
-        github: github, testCommand: tests, testSeconds: 900)
+func madeUpRepo(_ name: String, private isPrivate: Bool = false) -> Repo {
+    Repo(name: name, defaultBranch: "main", private: isPrivate)
+}
+
+/// The repositories' read, answered.
+func repoList(_ repos: [Repo], connected: Bool = true, problem: MarkedText? = nil) -> ReadState<
+    RepoListReturns
+> {
+    .loaded(RepoListReturns(connected: connected, repos: repos, problem: problem, atPos: 3))
 }
 
 /// A made-up working copy.
 func madeUpCopy(
-    _ id: String, repo: String = "site-tools", forReview: Bool = false, heldBy: String? = nil,
+    _ id: String, repos: [String] = ["example/site-tools"], forReview: Bool = false,
+    heldBy: String? = nil,
     made: Time? = memoryDaysAgo(2), readOutside: Bool = false, isPrivate: Bool = false,
-    state: CopyState = .ready
+    state: CopyState = .ready, job: String? = nil, sessions: [String] = []
 ) -> Copy {
     Copy(
-        id: WorkspaceId(rawValue: id), repo: repo, state: state, forReview: forReview,
+        id: WorkspaceId(rawValue: id), repos: repos, state: state, forReview: forReview,
         base: "base-1", tip: "tip-1", createdAt: made, readOutside: readOutside,
-        private: isPrivate, heldBy: heldBy.map { SessionId(rawValue: $0) }, sessions: [])
+        private: isPrivate, job: job.map { JobId(rawValue: $0) },
+        heldBy: heldBy.map { SessionId(rawValue: $0) },
+        sessions: sessions.map { SessionId(rawValue: $0) })
 }
 
 /// A made-up chat.
-func madeUpChat(_ id: String, _ name: String) -> Session {
+func madeUpChat(_ id: String, _ name: String, last: Time = memoryDaysAgo(1)) -> Session {
     Session(
         id: SessionId(rawValue: id), sessionKind: .coding, name: name, beganOn: .mac,
         replyPlace: .mac, private: false, readOutside: false, mode: .auto,
-        startedAt: memoryDaysAgo(3), lastAt: memoryDaysAgo(1), state: .idle)
+        startedAt: memoryDaysAgo(3), lastAt: last, state: .idle)
 }
 
 private let stepHome = "/Users/made-up"

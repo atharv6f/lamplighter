@@ -3,12 +3,17 @@
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 from lamplighter.adapters.broker import SavedSignIn, SignInWritten
 from lamplighter.app.connector_file import FileLimits
 from lamplighter.app.connector_review import LinkFor, NotListed
-from lamplighter.app.link.connector_shown import ServerFiles, copy_definitions
+from lamplighter.app.link.connector_shown import (
+    ServerFiles,
+    copy_definitions,
+    same_as_approved,
+)
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.ports import CredentialBroker, Failure, JsonObject
 from lamplighter.ports.owner_records import ConnectorState
@@ -56,10 +61,11 @@ type SignInFound = SavedSignIn | Failure | None
 
 @dataclass(frozen=True)
 class LiveRead:
-    """A server's live tools as last read: its revision, and each definition used."""
+    """A server's live tools as last read: its revision, the ones used, and when."""
 
     revision: str
     definitions: Mapping[str, JsonObject]
+    read_at: datetime
 
 
 class SignInsHeld:
@@ -155,6 +161,17 @@ class ConnectorParts:
         """Give the definitions the tools are shown with: last read, else approved."""
         kept = self.live.get(files.server)
         return copy_definitions(files) if kept is None else kept.definitions
+
+    def changed_by_server(self, files: ServerFiles) -> datetime | None:
+        """Give when a read last found the tools not as you approved them, else None.
+
+        None too where nothing was read since the start, or nothing is
+        approved: there is then nothing to compare.
+        """
+        kept = self.live.get(files.server)
+        if kept is None or same_as_approved(files, kept.definitions):
+            return None
+        return kept.read_at
 
 
 def wire_connectors(sources: WireSources) -> ConnectorParts | None:

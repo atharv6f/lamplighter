@@ -3,7 +3,8 @@
 // not go stays, one saved though its run cannot start empties the box, an
 // empty one sends nothing, and the reader has no act. A start of another
 // kind gets the new chat once, before it opens. A skill picked from the list
-// a "/" opens goes with the first message.
+// a "/" opens goes with the first message, and repositories picked make it a
+// chat that works in them.
 
 import Foundation
 import LinkRecords
@@ -70,6 +71,75 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     await farEnd.write(resultLine(callNumber(line), started))
     await sent
     #expect(start.pickedSkill == nil)
+}
+
+private let startedInRepos = CodeStartReturns(
+    session: MadeUp.session("made-up-new"), message: ItemId(rawValue: "made-up-message"), atPos: 4)
+
+@MainActor @Test(.timeLimit(.minutes(1))) func repositoriesPickedAreWhatTheChatWorksIn() async {
+    let rig = ActRig(capabilities: ["link", "sessions", "coding"])
+    let farEnd = await rig.link.connect()
+    let navigation = Navigation()
+    let start = HomeStart(acts: rig.runner, navigation: navigation)
+    for repo in ["made-up/site", "made-up/notes", "made-up/other", "made-up/other"] {
+        start.pickOrLetGo(repo: repo)
+    }
+    start.pick(SkillName(rawValue: "tea-notes"))
+    start.draft = "Fix the made-up test"
+    start.mode = .ask
+    start.model = "local"
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("code.start"))
+    #expect(params(line)["repos"] == .array([.string("made-up/site"), .string("made-up/notes")]))
+    #expect(params(line)["text"] == .string("Fix the made-up test"))
+    #expect(params(line)["private"] == .bool(false))
+    #expect(params(line)["mode"] == .string("ask"))
+    #expect(params(line)["skill"] == .string("tea-notes"))
+    #expect(params(line)["model"] == .string("local"))
+    #expect(start.isSending && start.pressedForCode)
+    await farEnd.write(resultLine(callNumber(line), startedInRepos))
+    await sent
+    #expect(navigation.current == .chat(SessionId(rawValue: "made-up-new")))
+    #expect(start.draft.isEmpty)
+    #expect(start.repos.isEmpty)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aRefusedStartInRepositoriesKeepsThemPicked() async {
+    let rig = ActRig(capabilities: ["link", "sessions", "coding"])
+    let farEnd = await rig.link.connect()
+    let start = HomeStart(acts: rig.runner, navigation: Navigation())
+    start.pickOrLetGo(repo: "made-up/site")
+    start.draft = "Fix the made-up test"
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    await farEnd.write(
+        refusalLine(callNumber(line), madeUpRefusal("no_such_repo", kind: .invalidInput)))
+    await sent
+    #expect(start.draft == "Fix the made-up test")
+    #expect(start.repos == ["made-up/site"])
+    // With none picked any more, the same words start a chat like any other,
+    // and the page says what came of that one.
+    start.pickOrLetGo(repo: "made-up/site")
+    async let again: Void = start.send()
+    let second = await sentCall(farEnd)
+    #expect(second["method"] == .string("session.start"))
+    #expect(!start.pressedForCode)
+    await farEnd.write(resultLine(callNumber(second), started))
+    await again
+}
+
+@MainActor @Test func aChatTakesOnlySoManyRepositoriesAndOnlyListedOnes() {
+    let start = HomeStart(acts: nil, navigation: Navigation())
+    let names = (0...mostRepos).map { "made-up/repo-\($0)" }
+    for name in names { start.pickOrLetGo(repo: name) }
+    #expect(start.repos == Array(names.dropLast()))
+    // GitHub does not list all of them any more.
+    start.keepOnly(listed: ["made-up/repo-3", "made-up/repo-0", "made-up/new"])
+    #expect(start.repos == ["made-up/repo-0", "made-up/repo-3"])
+    // A start of another kind works in none.
+    start.choose("made-up.start")
+    #expect(start.repos.isEmpty)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aRefusedStartKeepsTheDraftAndStaysHome() async {

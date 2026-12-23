@@ -8,7 +8,7 @@ public enum QuestionsRoutes {
     public static let lines: [RouteLine] = []
     /// Its part lines.
     public static let parts: [PartLine] = [
-        homeMode, homeStarts, homeCentre, chatAsk, chatMode, chatHelpers,
+        homeMode, homeRepos, homeStarts, homeCentre, chatAsk, chatMode, chatHelpers,
         chatReviewStart, chatCopyNote, chatPushBody, chatCopyDetails,
     ]
 
@@ -17,16 +17,19 @@ public enum QuestionsRoutes {
     public static let homeMode = PartLine(
         into: .home, kind: .homeComposer, screens: [], needs: "modes")
 
-    /// The pills under the home page's composer that choose "Work on a
-    /// repository" and "Review a pull request". Both read the repositories
-    /// and start through coding.
+    /// The chip in the home page's composer that picks the repositories the
+    /// new chat works in. They are listed, and the chat is started, by coding.
+    public static let homeRepos = PartLine(
+        into: .home, kind: .homeComposer, screens: [], needs: "coding")
+
+    /// The pill under the home page's composer that chooses "Review a pull
+    /// request", which starts through coding.
     public static let homeStarts = PartLine(
         into: .home, kind: .homeStart, screens: [], needs: "coding")
 
-    /// The chosen start of the two, drawn in the home page's centre:
-    /// "MainCode" and "MainReview".
+    /// That start once chosen, drawn in the home page's centre: "MainReview".
     public static let homeCentre = PartLine(
-        into: .home, kind: .homeCentre, screens: ["MainCode", "MainReview"], needs: "coding")
+        into: .home, kind: .homeCentre, screens: ["MainReview"], needs: "coding")
 
     /// An open question in a chat, drawn as its ask card: "ChatAsk". The
     /// card answers with `question.answer`, which the sessions offer.

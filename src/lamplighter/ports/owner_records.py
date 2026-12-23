@@ -277,7 +277,6 @@ type CollectionName = Literal[
     "experiments",
     "connectors",
     "sites",
-    "repos",
     "copies",
     "models",
     "downloads",
@@ -297,7 +296,6 @@ COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
     "experiments",
     "connectors",
     "sites",
-    "repos",
     "copies",
     "models",
     "downloads",
@@ -3255,8 +3253,8 @@ class Copy:
     # Its id, which is also the name the owner types to discard it.
     id: WorkspaceId
 
-    # The repository it copies.
-    repo: str
+    # The repositories it copies, one or several.
+    repos: tuple[str, ...]
 
     # Where it stands.
     state: CopyState
@@ -3318,28 +3316,16 @@ class ChangedFile:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Repo:
-    """One repository a coding session may copy. It follows the code's `CodeRepo`."""
+    """One repository on GitHub that a chat may work in."""
 
-    # Its name in the settings.
+    # Its name on GitHub, as `owner/name`.
     name: str
-
-    # The owner's folder.
-    path: str
 
     # Its default branch.
     default_branch: str
 
-    # The remote a push goes to. With none it cannot push.
-    remote: str | None = None
-
-    # Its name on GitHub. With none it cannot be reviewed.
-    github: str | None = None
-
-    # The command that runs its tests.
-    test_command: tuple[str, ...]
-
-    # How long the tests may take.
-    test_seconds: int
+    # Whether only some people see it on GitHub.
+    private: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -6928,12 +6914,15 @@ class ExperimentGetReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CodeStartParams:
-    """Start a coding session on a repository, in a new copy, with its first message."""
+    """Start a coding session on one repository or several, in a new copy, with its
+    first message."""
 
-    # The repository's name, from `repo.list`.
-    repo: str
+    # The repositories, each by its name from `repo.list`, or by the name the settings
+    # give it. With several, the copy holds each one in a folder of its own.
+    repos: tuple[str, ...]
 
-    # The branch or commit to start from. Left out: its default branch.
+    # The branch or commit to start from, for one repository. Left out: the default
+    # branch, which several always start from.
     base: str | None = None
 
     # Whether it is private: only a model on this Mac reads it. One that is not private
@@ -6946,9 +6935,16 @@ class CodeStartParams:
     # Its permission mode.
     mode: PermissionMode | None = None
 
+    # A skill the owner picked for this message.
+    skill: SkillName | None = None
+
     # The ids of the images to send with it, in order, each as `image.add` gave it in
     # `image.blob.id`.
     images: tuple[str, ...] | None = None
+
+    # The name in the settings of the model that answers it, as `session.set_model` sets
+    # one. Left out: the main model.
+    model: str | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -6960,7 +6956,8 @@ class CodeStartParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CodeStartReturns:
-    """Start a coding session on a repository, in a new copy, with its first message."""
+    """Start a coding session on one repository or several, in a new copy, with its
+    first message."""
 
     # The new session.
     session: Session
@@ -7145,101 +7142,30 @@ class CopyDiscardReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RepoListParams:
-    """The repositories in the settings. With none, no session can code."""
+    """The repositories the owner's GitHub account lets Lamplighter reach, the one
+    changed last first. GitHub is asked at each read, so one picked for the sign-in
+    since shows."""
 
     # The call takes nothing, or gives nothing, but its common fields.
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RepoListReturns:
-    """The repositories in the settings. With none, no session can code."""
+    """The repositories the owner's GitHub account lets Lamplighter reach, the one
+    changed last first. GitHub is asked at each read, so one picked for the sign-in
+    since shows."""
+
+    # Whether GitHub is connected. When it is not, there are no repositories.
+    connected: bool
 
     # The repositories.
     repos: tuple[Repo, ...]
 
-    # The mark of the `repos` collection.
-    rev: Rev
-
-    # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RepoLookParams:
-    """Read a folder the owner chose and say what a repository there would be: its
-    default branch, its remote and its name on GitHub. It changes nothing."""
-
-    # The folder, chosen by the owner in a file panel.
-    path: str
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RepoLookReturns:
-    """Read a folder the owner chose and say what a repository there would be: its
-    default branch, its remote and its name on GitHub. It changes nothing."""
-
-    # What was found. Null when the folder is not a repository.
-    repo: Repo | None = None
-
-    # Why it cannot be used, when it cannot.
+    # Why the list could not be read, when it could not, or why no chat can work in a
+    # repository now.
     problem: MarkedText | None = None
 
     # The place in the event log this answer was read at.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RepoSaveParams:
-    """Add a repository, or change one. The service writes the settings and takes the
-    change up with no restart."""
-
-    # The repository as it should be.
-    repo: Repo
-
-    # The `repos` mark the owner saw.
-    rev: Rev
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RepoSaveReturns:
-    """Add a repository, or change one. The service writes the settings and takes the
-    change up with no restart."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
-    at_pos: Pos
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RepoRemoveParams:
-    """Take a repository out of the settings. Its copies stay until they are
-    discarded."""
-
-    # Which.
-    name: str
-
-    # The id the client made for this act. A repeat with the same id gives the first
-    # result and does nothing again.
-    request_id: RequestId
-
-    # The answer to a challenge the service gave for this same act.
-    confirm: Confirm | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RepoRemoveReturns:
-    """Take a repository out of the settings. Its copies stay until they are
-    discarded."""
-
-    # The newest place in the event log once the act was saved. A client that has
-    # applied this place on the watch has seen the act's own changes.
     at_pos: Pos
 
 
@@ -10204,6 +10130,7 @@ CALLS = {
             "cap_reached",
             "local_model_down",
             "copy_problem",
+            "no_key",
         ),
     ),
     "code.review": CallRow(
@@ -10278,40 +10205,6 @@ CALLS = {
         returns=RepoListReturns,
         confirm=None,
         safe_mode=None,
-        reasons=(),
-    ),
-    "repo.look": CallRow(
-        name="repo.look",
-        kind="read",
-        capability="repos",
-        params=RepoLookParams,
-        returns=RepoLookReturns,
-        confirm=None,
-        safe_mode=None,
-        reasons=(),
-    ),
-    "repo.save": CallRow(
-        name="repo.save",
-        kind="act",
-        capability="repos",
-        params=RepoSaveParams,
-        returns=RepoSaveReturns,
-        confirm="service",
-        safe_mode="works",
-        reasons=(
-            "confirmation_needed",
-            "changed_since_shown",
-            "bad_repo",
-        ),
-    ),
-    "repo.remove": CallRow(
-        name="repo.remove",
-        kind="act",
-        capability="repos",
-        params=RepoRemoveParams,
-        returns=RepoRemoveReturns,
-        confirm="press",
-        safe_mode="works",
         reasons=(),
     ),
     "connector.list": CallRow(
@@ -11306,15 +11199,6 @@ CAPABILITIES = {
         ),
         ("sessions",),
     ),
-    "repos": CapabilityRow(
-        "repos",
-        (
-            "repo.look",
-            "repo.save",
-            "repo.remove",
-        ),
-        ("coding",),
-    ),
     "connectors": CapabilityRow(
         "connectors",
         (
@@ -11527,7 +11411,6 @@ REASONS = {
     "copy_problem": ReasonRow("copy_problem", "fatal", False),
     "copy_held": ReasonRow("copy_held", "conflict", False),
     "name_differs": ReasonRow("name_differs", "invalid_input", False),
-    "bad_repo": ReasonRow("bad_repo", "invalid_input", False),
     "bad_setting": ReasonRow("bad_setting", "invalid_input", False),
     "no_key": ReasonRow("no_key", "invalid_input", False),
     "no_local_model": ReasonRow("no_local_model", "invalid_input", False),

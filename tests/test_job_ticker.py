@@ -153,8 +153,6 @@ class Jobs:
         self.rehearsal: Failure | None = None
         # Every copy, as the workspace lists them, or its failure.
         self.copies: tuple[WorkspaceInfo, ...] | Failure = ()
-        # The limits the settings give now, which a test may change.
-        self.limits = LIMITS
         self.ticker = JobTicker(
             JobParts(
                 folder=folder,
@@ -163,7 +161,7 @@ class Jobs:
                 outbox=self.outbox,
                 log=self.log,
                 clock=self.clock,
-                limits=lambda: self.limits,
+                limits=LIMITS,
                 local_models=self.local_models,
                 tell=self.telling,
                 wake=self.wake,
@@ -814,30 +812,6 @@ def test_a_failing_file_is_told_once_and_the_last_good_stays_in_force(
     assert problems == ['jobs.toml: job "notes": every_minutes must divide 1440.']
     assert [row.job_id for row in jobs.rows()] == ["notes"]
     assert (tmp_path / LAST_GOOD_FILE).read_text() == HEAD + EVERY
-
-
-def test_a_file_naming_a_repository_not_yet_saved_loads_once_it_is_saved(
-    tmp_path: Path,
-) -> None:
-    jobs = Jobs(tmp_path)
-    garden = HEAD + EVERY + 'code = "garden"\n'
-    jobs.write(garden)
-    started(jobs)
-    assert jobs.told == [PROBLEM_NOTICE]
-    jobs.at(1)
-    jobs.tick()
-    assert jobs.told == [PROBLEM_NOTICE]
-    failing = jobs.ticker.reading
-    assert failing.in_force is None
-    coding = LIMITS.coding
-    assert coding is not None
-    saved = dataclasses.replace(coding, repos=(*coding.repos, "garden"))
-    jobs.limits = dataclasses.replace(LIMITS, coding=saved)
-    jobs.at(1)
-    jobs.tick()
-    in_force = jobs.ticker.reading.in_force
-    assert in_force is not None and [job.code for job in in_force.jobs] == ["garden"]
-    assert (tmp_path / LAST_GOOD_FILE).read_text() == garden
 
 
 def test_at_start_a_failing_file_gives_way_to_its_last_good_copy(

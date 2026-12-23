@@ -101,6 +101,7 @@ def connector_state(
     sign_in: SavedSignIn | Failure | None,
     now: datetime,
     called: ConnectorState | None,
+    definitions: Mapping[str, JsonObject],
 ) -> ConnectorState:
     """Give whether the server can be used, by its files, its sign-in and its calls.
 
@@ -110,6 +111,11 @@ def connector_state(
     a file held back is yours to fix before any call matters. A sign-in
     comes before the first approval, since most servers list their tools
     only to someone signed in.
+
+    `definitions` are the live list's when one was read, else the
+    approved copy's. A server that defines a tool otherwise than you
+    approved is held back: a run refuses it, and an approval would cover
+    the changed tool, so you look at the change before you allow anything.
     """
     if files.copy is not None and not _usable(files):
         return "held_back"
@@ -121,7 +127,21 @@ def connector_state(
         sign_in is not None and sign_in.ends is not None and sign_in.ends <= now
     ):
         return "sign_in_needed"
-    return "not_approved" if files.copy is None else "ready"
+    if files.copy is None:
+        return "not_approved"
+    return "ready" if same_as_approved(files, definitions) else "held_back"
+
+
+def same_as_approved(files: ServerFiles, definitions: Mapping[str, JsonObject]) -> bool:
+    """Say whether each definition is as in the approved copy, with none missing.
+
+    With no copy to compare with, nothing differs from it.
+    """
+    if not isinstance(files.copy, ApprovedCopy):
+        return True
+    return files.copy.hashes == {
+        name: tool_hash(tool) for name, tool in definitions.items()
+    }
 
 
 def connector_record(

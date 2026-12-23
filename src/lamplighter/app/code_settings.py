@@ -18,7 +18,12 @@ from typing import Any, Literal, cast
 from urllib.parse import urlsplit
 
 from lamplighter.core import in_protected
-from lamplighter.ports import TestRules, from_plain, is_branch_name
+from lamplighter.ports import (
+    TestRules,
+    from_plain,
+    is_branch_name,
+    is_github_name,
+)
 
 # The folders a sync tool may copy, which would copy the copies too. The
 # last holds Dropbox's, Google Drive's and OneDrive's folders.
@@ -32,7 +37,6 @@ _SYNCED = (
 _REPO_NAME = re.compile(r"[a-z][a-z0-9-]{0,39}")
 # `lamplighter code <word>` reads these as its own commands, not repositories.
 _COMMAND_WORDS = ("list", "diff", "discard")
-_GITHUB = re.compile(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}")
 _AUTHOR = re.compile(r"[^<>]*\S[^<>]* <[^<>\s]+@[^<>\s]+>")
 # Control and format characters, and the two Unicode line breaks.
 _UNSEEN = ("Cc", "Cf", "Co", "Cs", "Cn", "Zl", "Zp")
@@ -58,7 +62,7 @@ CODE_DEFAULTS: Mapping[str, Any] = {
     "dir": "~/lamplighter-code",
     "git": "/opt/homebrew/bin/git",
     "uv": "/opt/homebrew/bin/uv",
-    "author": None,
+    "author": "Lamplighter <lamplighter@localhost.invalid>",
     "max_lines": 1000,
     "max_files": 50,
     "max_steps": 80,
@@ -88,14 +92,17 @@ _REPO_REQUIRED = ("name", "path", "test_command")
 class CodeRepo:
     """One repository a coding session may copy, and how its tests run.
 
-    `path` is the real folder that holds its `.git`. `protected` paths
+    `path` is the real folder that holds its `.git`, or None for one that
+    is only on GitHub. `default_branch` is None for the one GitHub says it
+    has. With no `test_command` the harness runs no tests of its own, and
+    the agent finds how the repository runs them. `protected` paths
     and `runner_files` names may be read in a copy, never changed.
     `record` names the folders whose Python files the recorder watches.
     """
 
     name: str
-    path: str
-    default_branch: str
+    path: str | None
+    default_branch: str | None
     remote: str | None
     github: str | None
     protected: tuple[str, ...]
@@ -121,7 +128,7 @@ class CodeSettings:
     dir: str
     git: str
     uv: str
-    author: str | None
+    author: str
     max_lines: int
     max_files: int
     max_steps: int
@@ -129,6 +136,36 @@ class CodeSettings:
     max_tokens: int
     max_micro_dollars: int
     repos: tuple[CodeRepo, ...]
+
+
+def repo_on_github(name: str) -> CodeRepo:
+    """Give the repository `owner/name` on GitHub, which no settings name.
+
+    Nothing about it was ever asked of you, so nothing is claimed: which
+    files its tests need left alone is not known, and none is protected.
+    """
+    return CodeRepo(
+        name=name,
+        path=None,
+        default_branch=None,
+        remote=f"https://github.com/{name}.git",
+        github=name,
+        protected=(),
+        runner_files=(),
+        test_command=(),
+        test_seconds=REPO_DEFAULTS["test_seconds"],
+        env="none",
+        loopback=False,
+        record=(),
+    )
+
+
+def joined_on_github(name: str) -> CodeRepo:
+    """Give the entry of a joined name: several repositories on GitHub as one.
+
+    There is no one place on GitHub to push it to or to review it from.
+    """
+    return dataclasses.replace(repo_on_github(name), remote=None, github=None)
 
 
 def read_code(
@@ -167,7 +204,12 @@ def read_code(
 
 
 def rules_of_repo(repo: CodeRepo, settings: CodeSettings) -> TestRules:
-    """Give how a repository's tests are run, from its entry and `[code]`'s caps."""
+    """Give how a repository's tests are run, from its entry and `[code]`'s caps.
+
+    The caps are yours to set beside a repository's entry. One on GitHub has
+    no entry, so they would refuse its push for a limit you never saw.
+    """
+    capped = repo.path is not None
     return TestRules(
         repo=repo.name,
         command=repo.test_command,
@@ -178,8 +220,8 @@ def rules_of_repo(repo: CodeRepo, settings: CodeSettings) -> TestRules:
         env=repo.env,
         loopback=repo.loopback,
         record=repo.record,
-        max_lines=settings.max_lines,
-        max_files=settings.max_files,
+        max_lines=settings.max_lines if capped else None,
+        max_files=settings.max_files if capped else None,
     )
 
 
@@ -251,7 +293,7 @@ def _check_limits(settings: CodeSettings) -> None:
     for name in ("max_steps", "max_seconds", "max_tokens"):
         if getattr(settings, name) < 1:
             raise ValueError(f"code.{name} must be at least 1")
-    if settings.author is not None and not _is_author(settings.author):
+    if not _is_author(settings.author):
         raise ValueError("code.author must be 'Name <address>', 3 to 200 characters")
 
 
@@ -283,6 +325,9 @@ def _checked_repo(repo: CodeRepo, home: Path) -> CodeRepo:
         )
     if repo.name in _COMMAND_WORDS:
         raise ValueError(f"{where}: lamplighter code takes that name as a command")
+    assert repo.path is not None and repo.default_branch is not None, (
+        "the settings name both, or their defaults do"
+    )
     path = _real(f"{where} path", repo.path, home)
     if not (path / ".git").exists():
         raise ValueError(f"{where}: {path} holds no .git")
@@ -291,19 +336,13 @@ def _checked_repo(repo: CodeRepo, home: Path) -> CodeRepo:
         raise ValueError(f"{where}: {repo.default_branch!r} is not a branch name")
     if repo.remote is not None and not is_remote(repo.remote):
         raise ValueError(f"{where}: remote must be https:// with no user and no port")
-    if repo.github is not None and not is_github(repo.github):
+    if repo.github is not None and not is_github_name(repo.github):
         raise ValueError(f"{where}: github must be owner/name")
     _check_paths(where, "protected", repo.protected, 100)
     _check_paths(where, "record", repo.record, 20)
     _check_runner_files(where, repo.runner_files)
     _check_tests(where, repo)
     return dataclasses.replace(repo, path=str(path))
-
-
-def is_github(name: str) -> bool:
-    """Say whether `name` is a repository's name on GitHub, as `owner/name`."""
-    plain = _GITHUB.fullmatch(name) is not None
-    return plain and name.split("/")[1] not in (".", "..")
 
 
 def is_remote(url: str) -> bool:
@@ -358,25 +397,26 @@ def _check_repos(
     for name in names:
         if names.count(name) > 1:
             raise ValueError(f"code.repos: {name!r} is named twice")
-    for repo in repos:
-        path = Path(repo.path)
+    folders = {repo.name: Path(repo.path) for repo in repos if repo.path is not None}
+    for repo, path in folders.items():
         # A run may write in each of these, and a source must not change.
         for name, place in taken.items():
             if _within(path, Path(place).resolve()):
-                raise ValueError(f"code.repos {repo.name!r} is inside {name}")
+                raise ValueError(f"code.repos {repo!r} is inside {name}")
         if _within(path, folder) or _within(folder, path):
-            raise ValueError(f"code.repos {repo.name!r}: code.dir and it overlap")
-        for other in repos:
-            if other.name != repo.name and _within(path, Path(other.path)):
-                raise ValueError(f"code.repos {repo.name!r} is inside {other.name!r}")
+            raise ValueError(f"code.repos {repo!r}: code.dir and it overlap")
+        for other, place in folders.items():
+            if other != repo and _within(path, place):
+                raise ValueError(f"code.repos {repo!r} is inside {other!r}")
 
 
 def _check_programs(settings: CodeSettings, repos: tuple[CodeRepo, ...]) -> None:
-    _check_program("code.git", settings.git)
+    # Whether git is there, and is one that will do, is asked as the service
+    # starts: a Mac without it still chats, and only coding says why not.
+    if not Path(settings.git).is_absolute():
+        raise ValueError(f"code.git must be an absolute path, not {settings.git!r}")
     if any(repo.env == "uv" for repo in repos):
         _check_program("code.uv", settings.uv)
-    if any(repo.remote is not None for repo in repos) and settings.author is None:
-        raise ValueError("code.author is needed when a repository has a remote")
 
 
 def _check_program(name: str, path: str) -> None:

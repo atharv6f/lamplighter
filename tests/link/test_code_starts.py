@@ -8,12 +8,14 @@ from typing import cast
 
 import pytest
 
-from lamplighter.adapters.in_memory import InMemoryWorkspace
+from lamplighter.adapters.in_memory import InMemoryRepoHost, InMemoryWorkspace
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.code_starts import (
+    BASE_OF_ONE,
     DISCARDED,
     HELD,
     HOLDERS_UNKNOWN,
+    HOW_MANY_REPOS,
     NO_COPY,
     NO_GITHUB,
     NO_PULL,
@@ -29,13 +31,21 @@ from lamplighter.app.link.coding import ACTS
 from lamplighter.app.link.images import IMAGE_NOT_HERE, ImageParts, image_add
 from lamplighter.app.link.link_coding import Copies, LinkCoding
 from lamplighter.app.link.mac_rows import CAP_REACHED, LOCAL_MODEL_DOWN
+from lamplighter.app.link.wire_models import ModelsParts
+from lamplighter.core import NoCoding
 from lamplighter.core.event_types import MODE_CHANGED
+from lamplighter.core.session_model import model_now
 from lamplighter.ports import (
+    MOST_TOGETHER,
     Failure,
+    HostedRepo,
     PullAsk,
+    RepoHost,
     WorkspaceAsk,
     WorkspaceRequest,
     inbound_event_id,
+    joined_name,
+    repos_in,
     session_id_for,
     session_workspace_id,
     side_log_id,
@@ -45,12 +55,18 @@ from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.copies_kit import FIRST, GIT_GONE, THIRD, failing
+from tests.link.version_kit import version_link, version_stores
 from tests.made_up_images import png
+from tests.settings_text import with_local
 from tests.workspace_kit import CODE_RULES, REPOS, code_request
 
 TEXT = "Add a made-up discount."
 STARTED = session_id_for("mac", "req-1")
 OTHER = "b" * 64
+# A repository picked on GitHub, which the settings do not name.
+HOSTED = "made-up/garden"
+# Two more, picked together.
+BOTH = joined_name(("made-up/site", "made-up/catalogue"))
 
 
 @dataclasses.dataclass
@@ -62,6 +78,9 @@ class CodeBench:
     root: Path
     holders: dict[str, str] | None = dataclasses.field(default_factory=dict[str, str])
     coding_on: bool = True
+    host: RepoHost | NoCoding = dataclasses.field(
+        default_factory=lambda: InMemoryRepoHost((HostedRepo(HOSTED, "trunk", True),))
+    )
 
     def act(self, call: str, params: object) -> object:
         return run(self.chat.runner(ACTS).run(call, params, CLIENT))
@@ -90,9 +109,9 @@ class CodeBench:
             return None
         return Copies(
             self.workspace,
-            {"shop": CODE_RULES, "notes": CODE_RULES},
+            dict.fromkeys(("shop", "notes", HOSTED, BOTH), CODE_RULES),
             {"shop": "main", "notes": "trunk"},
-            {"shop": "made-up/shop"},
+            {"shop": "made-up/shop", HOSTED: HOSTED},
         )
 
 
@@ -102,7 +121,7 @@ def bench(tmp_path: Path) -> CodeBench:
     workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
     made = CodeBench(chat, workspace, tmp_path)
     coding = LinkCoding(
-        copies=made.copies, holders=lambda: made.holders, settings=lambda: None
+        copies=made.copies, holders=lambda: made.holders, host=lambda: made.host
     )
     # Coding's parts beside the chat's own, which the new session's plan reads.
     images = chat.context.own.get(ImageParts)
@@ -129,14 +148,16 @@ def _start(
     private: bool = False,
     mode: records.PermissionMode | None = "ask",
     images: tuple[str, ...] | None = None,
+    model: str | None = None,
 ) -> object:
     params = records.CodeStartParams(
-        repo=repo,
+        repos=(repo,),
         base=base,
         private=private,
         text=TEXT,
         mode=mode,
         images=images,
+        model=model,
         request_id="req-1",
     )
     return bench.act("code.start", params)
@@ -225,6 +246,35 @@ def test_a_coding_start_that_names_no_ready_image_starts_nothing(
     assert bench.asks() == []
 
 
+def _with_models(bench: CodeBench) -> None:
+    # Settings in use that name a model on this Mac and one whose key is not
+    # there, which the start reads to see that the picked one can answer.
+    stores = version_stores(bench.root, with_local())
+    version_link(bench.root, stores=stores).draft_put_in_use()
+    models = ModelsParts(health=dict, down=dict, has_key=lambda name: False)
+    own = bench.chat.context.own
+    parts = [bench.chat.parts, own.get(LinkCoding), own.get(ImageParts)]
+    bench.chat.context = dataclasses.replace(
+        bench.chat.context, own=OwnParts([*parts, stores, models])
+    )
+
+
+def test_a_coding_start_is_answered_by_the_model_it_names(bench: CodeBench) -> None:
+    _with_models(bench)
+    session = _answer(_start(bench, model="local"))["session"]
+    assert cast(JsonObject, session)["model"] == "local"
+    assert run(model_now(STARTED, bench.chat.log)) == "local"
+
+
+def test_a_coding_start_on_a_model_it_cannot_use_is_refused(bench: CodeBench) -> None:
+    _with_models(bench)
+    for model, why in (("frontier", "no_key"), ("gone", "changed_since_shown")):
+        found = _start(bench, model=model)
+        assert isinstance(found, Refusal), found
+        assert found.reason == why
+    assert bench.asks() == []
+
+
 def test_a_repeat_of_a_coding_start_asks_for_no_second_copy(bench: CodeBench) -> None:
     first = _answer(_start(bench))
 
@@ -232,7 +282,7 @@ def test_a_repeat_of_a_coding_start_asks_for_no_second_copy(bench: CodeBench) ->
     assert len(bench.asks()) == 1
 
 
-def test_a_repository_the_settings_do_not_name_is_refused(bench: CodeBench) -> None:
+def test_a_repository_that_is_not_there_is_refused(bench: CodeBench) -> None:
     _refused(
         _start(bench, repo="garden"), "no_such_repo", NO_REPO.format(repo="garden")
     )
@@ -240,6 +290,56 @@ def test_a_repository_the_settings_do_not_name_is_refused(bench: CodeBench) -> N
     _refused(_start(bench), "no_such_repo", NO_REPO.format(repo="shop"))
 
     assert bench.asks() == [] and bench.chat.requests() == 0
+
+
+def test_a_skill_picked_for_the_first_message_goes_with_it(bench: CodeBench) -> None:
+    params = records.CodeStartParams(
+        repos=("shop",), private=False, text=TEXT, skill="tidy-up", request_id="req-1"
+    )
+    _answer(bench.act("code.start", params))
+
+    pending = run(bench.chat.inbox.pending())
+    assert not isinstance(pending, Failure), pending
+    assert [entry.inbound.skill for entry in pending] == ["tidy-up"]
+
+
+def _start_in(
+    bench: CodeBench, *repos: str, base: str | None = None, request_id: str = "req-1"
+) -> object:
+    params = records.CodeStartParams(
+        repos=repos, base=base, private=False, text=TEXT, request_id=request_id
+    )
+    return bench.act("code.start", params)
+
+
+def test_a_start_in_several_repositories_asks_for_one_copy_of_them(
+    bench: CodeBench,
+) -> None:
+    # In whatever order they were picked, and picked twice, it is one copy.
+    _answer(_start_in(bench, "made-up/site", "made-up/catalogue", "made-up/site"))
+
+    ((_, _, ask, _),) = bench.asks()
+    assert ask is not None and ask.request is not None
+    assert (ask.request.repo, ask.request.base) == (BOTH, None)
+
+
+def test_a_start_in_none_in_too_many_or_at_a_base_of_several_is_refused(
+    bench: CodeBench,
+) -> None:
+    many = [f"made-up/site-{number}" for number in range(MOST_TOGETHER + 1)]
+    _refused(_start_in(bench), "bad_request", HOW_MANY_REPOS)
+    _refused(_start_in(bench, *many), "bad_request", HOW_MANY_REPOS)
+    both = _start_in(bench, *repos_in(BOTH), base="main")
+    _refused(both, "bad_request", BASE_OF_ONE)
+    assert bench.asks() == []
+
+
+def test_a_start_that_names_one_that_is_not_there_makes_no_copy(
+    bench: CodeBench,
+) -> None:
+    refused = _start_in(bench, "made-up/site", "garden")
+    _refused(refused, "no_such_repo", NO_REPO.format(repo="made-up/site, garden"))
+    assert bench.asks() == []
 
 
 def test_at_the_cap_the_coding_session_is_saved_and_the_answer_says_so(
@@ -306,6 +406,30 @@ def test_a_review_that_cannot_be_asked_is_refused_with_why(bench: CodeBench) -> 
     _refused(_review(bench, base="a..b"), "bad_request", said)
     bench.coding_on = False
     _refused(_review(bench), "no_such_repo", NO_REPO.format(repo="shop"))
+
+    assert bench.asks() == []
+
+
+def test_a_review_on_github_is_against_the_default_branch_github_says(
+    bench: CodeBench,
+) -> None:
+    _answer(_review(bench, repo=HOSTED))
+
+    [(_, _, ask, _)] = bench.asks()
+    assert ask is not None and ask.review == PullAsk(HOSTED, 7, "trunk")
+
+
+def test_a_review_whose_default_branch_cannot_be_read_is_refused_with_why(
+    bench: CodeBench,
+) -> None:
+    bench.host = InMemoryRepoHost(())
+    said = NO_REPO.format(repo=HOSTED)
+    _refused(_review(bench, repo=HOSTED), "no_such_repo", said)
+    bench.host = InMemoryRepoHost(GIT_GONE)
+    _refused(_review(bench, repo=HOSTED), "not_ready", GIT_GONE.message)
+    bench.host = NoCoding("No made-up copy can be made.")
+    said = "No made-up copy can be made."
+    _refused(_review(bench, repo=HOSTED), "not_ready", said)
 
     assert bench.asks() == []
 

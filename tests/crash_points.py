@@ -97,6 +97,11 @@ WRITES: tuple[Write, ...] = (
     # remote; a kill part way leaves the refs some fetch or push would.
     Write("RepoRemote", "fetch_pull", "remote"),
     Write("RepoRemote", "fetch_branches", "remote"),
+    # It fetches as `fetch_branches` does, then points the joined stage at
+    # the one commit the same fetches make again.
+    Write("RepoRemote", "fetch_for_copy", "remote"),
+    # It writes only objects, which the same call makes again.
+    Write("RepoRemote", "part_save", "remote"),
     Write("RepoRemote", "push", "remote"),
     # It writes the commit and points the workspace's push ref at it; a kill
     # part way leaves an object or a ref that the same call makes again.
@@ -198,6 +203,7 @@ READS: Mapping[str, frozenset[str]] = {
     "ConfigStore": frozenset({"get", "ids"}),
     "RolloutLedger": frozenset({"rows"}),
     "Workspace": frozenset({"newest", "workspaces", "base_entries"}),
+    "RepoHost": frozenset({"repos"}),
     "RepoRemote": frozenset({"branches", "not_on_remote", "push_commit"}),
     # The screen changes nothing: a kill during a score is a kill before
     # the batch of screen results.

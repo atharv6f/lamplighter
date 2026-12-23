@@ -4459,8 +4459,8 @@ public struct Copy: Codable, Sendable, Equatable {
     /// Its id, which is also the name the owner types to discard it.
     public let id: WorkspaceId
 
-    /// The repository it copies.
-    public let repo: String
+    /// The repositories it copies, one or several.
+    public let repos: [String]
 
     /// Where it stands.
     public let state: CopyState
@@ -4493,9 +4493,9 @@ public struct Copy: Codable, Sendable, Equatable {
     public let sessions: [SessionId]
 
     /// Makes the record from its fields.
-    public init(id: WorkspaceId, repo: String, state: CopyState, forReview: Bool, base: String? = nil, tip: String? = nil, createdAt: Time? = nil, readOutside: Bool, `private`: Bool, job: JobId? = nil, heldBy: SessionId? = nil, sessions: [SessionId]) {
+    public init(id: WorkspaceId, repos: [String], state: CopyState, forReview: Bool, base: String? = nil, tip: String? = nil, createdAt: Time? = nil, readOutside: Bool, `private`: Bool, job: JobId? = nil, heldBy: SessionId? = nil, sessions: [SessionId]) {
         self.id = id
-        self.repo = repo
+        self.repos = repos
         self.state = state
         self.forReview = forReview
         self.base = base
@@ -4510,7 +4510,7 @@ public struct Copy: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id
-        case repo
+        case repos
         case state
         case forReview = "for_review"
         case base
@@ -4570,48 +4570,28 @@ public struct ChangedFile: Codable, Sendable, Equatable {
     }
 }
 
-/// One repository a coding session may copy. It follows the code's `CodeRepo`.
+/// One repository on GitHub that a chat may work in.
 public struct Repo: Codable, Sendable, Equatable {
-    /// Its name in the settings.
+    /// Its name on GitHub, as `owner/name`.
     public let name: String
-
-    /// The owner's folder.
-    public let path: String
 
     /// Its default branch.
     public let defaultBranch: String
 
-    /// The remote a push goes to. With none it cannot push.
-    public let remote: String?
-
-    /// Its name on GitHub. With none it cannot be reviewed.
-    public let github: String?
-
-    /// The command that runs its tests.
-    public let testCommand: [String]
-
-    /// How long the tests may take.
-    public let testSeconds: Int
+    /// Whether only some people see it on GitHub.
+    public let `private`: Bool
 
     /// Makes the record from its fields.
-    public init(name: String, path: String, defaultBranch: String, remote: String? = nil, github: String? = nil, testCommand: [String], testSeconds: Int) {
+    public init(name: String, defaultBranch: String, `private`: Bool) {
         self.name = name
-        self.path = path
         self.defaultBranch = defaultBranch
-        self.remote = remote
-        self.github = github
-        self.testCommand = testCommand
-        self.testSeconds = testSeconds
+        self.`private` = `private`
     }
 
     private enum CodingKeys: String, CodingKey {
         case name
-        case path
         case defaultBranch = "default_branch"
-        case remote
-        case github
-        case testCommand = "test_command"
-        case testSeconds = "test_seconds"
+        case `private`
     }
 }
 

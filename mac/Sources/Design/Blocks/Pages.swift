@@ -449,6 +449,7 @@ public struct HomeCentre<Banner: View, Content: View>: View {
                         .padding(.vertical, Space.parts)
                         .padding(.horizontal, Space.parts)
                         .frame(maxWidth: .infinity, minHeight: room.size.height)
+                        .drawsOpenMenu()
                 }
                 .scrollBounceBehavior(.basedOnSize)
             }

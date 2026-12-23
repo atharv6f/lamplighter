@@ -7,12 +7,15 @@ import SwiftUI
 
 extension View {
     /// While `isOpen`, the page this control is on draws `menu` over its
-    /// rows, its top 40 points under the control's and their right edges in
-    /// line. Only a `PlacePage` draws it.
-    public func menuOverPage(isOpen: Bool, @ViewBuilder menu: () -> some View) -> some View {
+    /// rows, its top 40 points under the control's and their edges in line:
+    /// the right ones, or the left ones for a control at the left. Only a
+    /// `PlacePage` and a `HomeCentre` draw it.
+    public func menuOverPage(
+        isOpen: Bool, edge: HorizontalAlignment = .trailing, @ViewBuilder menu: () -> some View
+    ) -> some View {
         let drawn = isOpen ? AnyView(menu()) : nil
         return anchorPreference(key: OpenMenuKey.self, value: .bounds) { control in
-            drawn.map { OpenMenu(control: control, menu: $0) }
+            drawn.map { OpenMenu(control: control, edge: edge, menu: $0) }
         }
     }
 
@@ -22,11 +25,14 @@ extension View {
             if let open {
                 GeometryReader { page in
                     let control = page[open.control]
+                    let atLeft = open.edge == .leading
                     ZStack(alignment: .topLeading) {
                         Color.clear.allowsHitTesting(false)
                         open.menu
                             .fixedSize()
-                            .alignmentGuide(.leading) { $0[.trailing] - control.maxX }
+                            .alignmentGuide(.leading) { menu in
+                                atLeft ? -control.minX : menu[.trailing] - control.maxX
+                            }
                             .alignmentGuide(.top) { _ in -(control.minY + 40) }
                     }
                 }
@@ -35,9 +41,11 @@ extension View {
     }
 }
 
-/// The menu a control has open, and where the control is.
+/// The menu a control has open, where the control is, and which of their
+/// edges are in line.
 private struct OpenMenu {
     let control: Anchor<CGRect>
+    let edge: HorizontalAlignment
     let menu: AnyView
 }
 
