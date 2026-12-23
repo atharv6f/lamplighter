@@ -24,6 +24,7 @@ from collections.abc import (
     Generator,
     Mapping,
     Sequence,
+    Set,
 )
 from datetime import date
 from pathlib import Path
@@ -245,6 +246,7 @@ from lamplighter.app.connector_states import states_needing_you
 from lamplighter.app.current_compensator import CurrentCompensator
 from lamplighter.app.daily_sweep import DailySweep
 from lamplighter.app.draft_in_use import VersionStores
+from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.held_secrets import HeldSecrets
@@ -465,6 +467,9 @@ BENCH = REPO_ROOT / "bench"
 SERVER_HOMES = Path.home() / "Library" / "Caches" / "Lamplighter" / "connectors"
 # How long a write waits for another process that holds the store's lock.
 STORE_TIMEOUT_S = 5.0
+# How long an image you added waits in a message not sent yet, before the
+# service's sweep takes it as left there.
+_UNSENT_KEPT_S = 24 * 60 * 60
 # Where each tests run's scratch folder is made: a short path, which every
 # other wall closes to reads, as it closes all of `/Users`, and in which no
 # other user may rename or remove what is yours.
@@ -1580,6 +1585,7 @@ def link_wired(
         return book
     loop = loop_built(settings, config, clock, secrets)
     connectors = connector_sources(config, secrets, redaction.add)
+    files = file_sweep(config, clock)
     own = OwnParts(
         [
             loop,
@@ -1592,6 +1598,7 @@ def link_wired(
             check_running(config, clock, SystemIds()),
             key_checks(),
             ImageSource(image_preparer(config)),
+            files,
         ]
     )
     wiring = LinkWiring(
@@ -1613,7 +1620,11 @@ def link_wired(
         clock,
     )
     return dataclasses.replace(
-        parts, wiring=wiring, loop_waits=loop_waits, memory_probe=probe
+        parts,
+        wiring=wiring,
+        loop_waits=loop_waits,
+        memory_probe=probe,
+        file_sweep=files,
     )
 
 
@@ -3488,6 +3499,40 @@ def screen_sweep(settings: Path, clock: Clock) -> DailySweep:
     )
 
 
+def file_sweep(config: Config, clock: Clock) -> FileSweep:
+    """Build the service's removal of the saved files that no chat uses."""
+    folder = Path(config.store.dir)
+    blobs = FileBlobStore(folder / "blobs", clock, config.store.max_blob_bytes)
+
+    # It reads every row, which takes seconds in a large store, so it runs
+    # off the loop.
+    async def swept(deleted: Set[str]) -> bool | Failure:
+        return await asyncio.to_thread(_files_swept, folder, blobs, deleted)
+
+    return FileSweep(swept, clock)
+
+
+def _files_swept(
+    folder: Path, blobs: FileBlobStore, deleted: Set[str]
+) -> bool | Failure:
+    # A connection serves one thread, so this one opens its own.
+    connection = open_read_only(folder / "state.db", STORE_TIMEOUT_S)
+    if isinstance(connection, Failure):
+        return connection
+    with contextlib.closing(connection):
+        running = sessions_running(connection)
+        if isinstance(running, Failure):
+            return running
+        if running:
+            return False
+        # An image added to a message not sent yet is named by no row.
+        lately = blobs.put_within(_UNSENT_KEPT_S)
+        if isinstance(lately, Failure):
+            return lately
+        removed = asyncio.run(_sweep(connection, blobs, lately - deleted))
+    return removed if isinstance(removed, Failure) else True
+
+
 def read_screens(settings: Path) -> Screens | Failure:
     """Give the screens of the active config and the candidate in rollout."""
     place = read_place(settings)
@@ -4195,7 +4240,7 @@ async def _delete(
             " its next chat."
         )
     else:
-        removed = await _sweep(connection, blobs)
+        removed = await _sweep(connection, blobs, frozenset())
         if isinstance(removed, Failure):
             return _failed(removed)
         print(f"{exported} Removed {removed} blobs that nothing else uses.")
@@ -4254,7 +4299,9 @@ def _say_gone(gone: tuple[str, ...]) -> None:
         )
 
 
-async def _sweep(connection: sqlite3.Connection, blobs: FileBlobStore) -> int | Failure:
+async def _sweep(
+    connection: sqlite3.Connection, blobs: FileBlobStore, kept: Set[str]
+) -> int | Failure:
     # The sweep is the one job that needs both the SQLite file and the blob
     # folder, so it is joined here and nowhere else.
     in_use = hashes_in_use(connection)
@@ -4263,7 +4310,7 @@ async def _sweep(connection: sqlite3.Connection, blobs: FileBlobStore) -> int | 
     in_copies = await hashes_in_copies(connection, blobs)
     if isinstance(in_copies, Failure):
         return in_copies
-    return blobs.remove_unused(in_use | in_copies)
+    return blobs.remove_unused(in_use | in_copies | kept)
 
 
 async def _report(
