@@ -68,6 +68,19 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(!chatMoveState(MadeUp.session("ses_made_up_2"), store: store).canTakeOut)
 }
 
+@MainActor @Test func theHeadNamesTheFolderTheChatIsIn() {
+    let store = Store()
+    store.folders = [FolderId(rawValue: "fld_a"): MadeUp.folder("fld_a", name: "Larkspur")]
+    let filed = MadeUp.session("ses_made_up_1", with: ["folder": .string("fld_a")])
+    #expect(
+        chatFolderNote(filed, store: store)
+            == ChatFolderNote(folder: FolderId(rawValue: "fld_a"), name: RecordText("Larkspur")))
+    #expect(chatFolderNote(MadeUp.session("ses_made_up_2"), store: store) == nil)
+    // A folder the store does not hold yet is not named.
+    let elsewhere = MadeUp.session("ses_made_up_3", with: ["folder": .string("fld_b")])
+    #expect(chatFolderNote(elsewhere, store: store) == nil)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aMoveFilesTheChatOrTakesItOut() async {
     let rig = ActRig()
     let farEnd = await rig.link.connect()

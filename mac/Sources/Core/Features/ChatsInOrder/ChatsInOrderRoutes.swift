@@ -23,7 +23,7 @@ public enum ChatsInOrderRoutes {
         // Where "New chat" on a folder's page files the home page's next
         // chat. It is a state of the home page, pictured as one.
         PartLine(into: .home, kind: .homeAttention, screens: [], needs: "manage_sessions"),
-        chatMenuReplies, chatMenuEntries, chatMenuMove, chatPanel, chatPhoneBar,
+        chatMenuReplies, chatMenuEntries, chatMenuMove, chatFolderNote, chatPanel, chatPhoneBar,
         safeModeTakeBack,
     ]
 
@@ -38,6 +38,10 @@ public enum ChatsInOrderRoutes {
     /// "Move to folder" in a chat's menu, and the folders it opens.
     public static let chatMenuMove = PartLine(
         into: .chat, kind: .chatMenu, screens: ["ChatMove"], needs: "folders")
+    /// Beside a chat's name, the folder it is in, so a move says where the
+    /// chat went and leads there.
+    public static let chatFolderNote = PartLine(
+        into: .chat, kind: .chatHeadNote, screens: [], needs: "folders")
     /// The side panel that exports or deletes a chat.
     public static let chatPanel = PartLine(
         into: .chat, kind: .chatPanel, screens: ["ChatDelete"], needs: "manage_sessions")

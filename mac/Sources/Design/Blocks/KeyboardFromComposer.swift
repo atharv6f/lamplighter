@@ -1,0 +1,53 @@
+// What opens over a page with a composer, such as a menu or an open image,
+// takes the keyboard from the composer's field while it is there. SwiftUI's
+// own focus did not always move it off that AppKit view, so what was typed
+// for a menu went into the message. Once it closes, the page is as it opened:
+// a composer that took the keyboard then takes it again.
+
+import AppKit
+import SwiftUI
+
+extension View {
+    /// Takes the keyboard from the page's composer while this view is there.
+    public func takesTheKeyboardFromTheComposer() -> some View {
+        background(KeyboardFromComposer())
+    }
+}
+
+private struct KeyboardFromComposer: NSViewRepresentable {
+    func makeNSView(context: Context) -> KeyboardFromComposerView { KeyboardFromComposerView() }
+
+    func updateNSView(_ view: KeyboardFromComposerView, context: Context) {}
+}
+
+/// The view behind the one that opened.
+final class KeyboardFromComposerView: NSView {
+    /// What opened asks SwiftUI for the keyboard as it appears. That goes
+    /// first: taken from the composer before it, the keyboard went to nobody,
+    /// and Escape did not reach an open image.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        Task {
+            guard let window, window.firstResponder is PlainTextView else { return }
+            window.makeFirstResponder(nil)
+        }
+    }
+
+    /// The composer is looked for as this view goes, and not remembered from
+    /// when it came: the menu's own focus may have taken the keyboard first.
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil, let page = window?.contentView {
+            composerToTypeIn(under: page)?.awaitKeyboard()
+        }
+        super.viewWillMove(toWindow: newWindow)
+    }
+}
+
+/// The composer under a view whose page is opened to write on.
+@MainActor private func composerToTypeIn(under view: NSView) -> PlainTextView? {
+    if let field = view as? PlainTextView { return field.takesKeyboard ? field : nil }
+    for inner in view.subviews {
+        if let field = composerToTypeIn(under: inner) { return field }
+    }
+    return nil
+}

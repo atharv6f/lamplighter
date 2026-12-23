@@ -90,6 +90,7 @@ struct ImageViewer: View {
         .onExitCommand(perform: close)
         .onKeyPress(.leftArrow) { step(-1) }
         .onKeyPress(.rightArrow) { step(1) }
+        .takesTheKeyboardFromTheComposer()
         .task(id: image.blob.id) {
             drawn = .reading
             let longSide = max(image.width, image.height)

@@ -24,11 +24,17 @@ private func settings(zone: String?) -> ReadState<SettingsGetReturns> {
 
 private func inputs(
     state: WatcherState = .serving, settings read: ReadState<SettingsGetReturns>? = nil,
-    macZone: String? = "Europe/Lisbon"
+    macZone: String? = "Europe/Lisbon", working: [Working] = []
 ) -> SetGeneralInputs {
     SetGeneralInputs(
         state: state, settings: read ?? settings(zone: "Europe/Lisbon"), facts: everything,
-        macZone: macZone, version: "a1b2c3d")
+        macZone: macZone, version: "a1b2c3d", working: working)
+}
+
+private func working(_ session: String, job: String? = nil) -> Working {
+    Working(
+        session: SessionId(rawValue: session), step: 2, since: Time(Date(timeIntervalSince1970: 0)),
+        job: job.map { JobName(job: JobId(rawValue: $0), private: false, rehearsal: false) })
 }
 
 @MainActor private func page(
@@ -74,6 +80,20 @@ private func inputs(
         #expect(other.update == .leftOut)
         #expect(other.uninstall == .leftOut)
     }
+}
+
+@MainActor @Test func theUpdateWaitsWhileAChatOrAJobRuns() {
+    #expect(page(inputs()).updateWaits == nil)
+    let chat = working("s_made_up_chat")
+    let job = working("s_made_up_job", job: "made_up_job")
+    #expect(
+        page(inputs(working: [chat])).updateWaits == "Can't update while a chat is running")
+    #expect(page(inputs(working: [job])).updateWaits == "Can't update while a job is running")
+    #expect(
+        page(inputs(working: [chat, job])).updateWaits
+            == "Can't update while chats and jobs are running")
+    #expect(
+        page(inputs(working: [chat, chat])).updateWaits == "Can't update while chats are running")
 }
 
 @MainActor @Test func theAppsSwitchesAreReadFromTheAppsSettings() {

@@ -51,11 +51,24 @@ public enum SetGeneralWords {
     public static let uninstallDetail: AppWords = "Your saved data stays where it is."
 
     /// The card before an update: the press pulls new code into the clone
-    /// the service runs from and restarts it, which cuts the runs open now.
-    /// This app is built from its own clone, which the update leaves alone.
+    /// the service runs from and restarts it. No run is open then, since
+    /// the press waits for them. This app is built from its own clone,
+    /// which the update leaves alone.
     public static let updateCard: AppWords =
         "This pulls the newest code into the copy Lamplighter runs from and restarts it. "
-        + "Runs that are open now are cut off. This app keeps its code until you build it again."
+        + "This app keeps its code until you build it again."
+
+    /// Why the update waits, by what runs now. None when nothing does.
+    public static func updateWaits(chats: Int, jobs: Int) -> AppWords? {
+        switch (chats, jobs) {
+        case (0, 0): nil
+        case (1, 0): "Can't update while a chat is running"
+        case (_, 0): "Can't update while chats are running"
+        case (0, 1): "Can't update while a job is running"
+        case (0, _): "Can't update while jobs are running"
+        default: "Can't update while chats and jobs are running"
+        }
+    }
     /// The card's control that runs the update.
     public static let updateConfirm: AppWords = "Update and restart"
     /// The card before uninstalling, with the canvas's own line in it.
