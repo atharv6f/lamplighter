@@ -35,6 +35,7 @@ extension View {
             .holdingRead(Calls.modelProviders, ModelProvidersParams(), in: loader)
             .holdingRead(Calls.modelOnApps, ModelOnAppsParams(), in: loader)
             .holdingRead(Calls.modelDownloads, ModelDownloadsParams(), in: loader)
+            .holdingRead(Calls.modelTests, ModelTestsParams(), in: loader)
     }
 }
 

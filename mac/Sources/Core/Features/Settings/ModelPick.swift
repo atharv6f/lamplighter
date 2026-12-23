@@ -32,6 +32,8 @@ public struct ModelPickRow: Sendable, Hashable {
     public let output: AppWords?
     /// Why it would not answer now, for a model on this Mac.
     public let away: AppWords?
+    /// What it did badly when it was tested, for a model on this Mac.
+    public var weak: AppWords?
     /// Whether it is the one in use now.
     public let isChosen: Bool
     /// What picking it does.
@@ -63,6 +65,8 @@ struct ModelSources {
     /// The apps on this Mac that run models, or nil until they were asked.
     let apps: [AppOnThisMac]?
     let downloads: [ModelDownload]
+    /// The tests of the models on this Mac.
+    let tests: [LocalModelTest]
 
     /// What the apps offer, by app.
     var offered: [(app: ModelApp, model: AppModel)] {
@@ -135,12 +139,14 @@ private struct Offer {
     let input: Money?
     let output: Money?
     var away: AppWords?
+    var weak: AppWords?
     let pick: ModelPick
 
     func row(chosen: String?) -> ModelPickRow {
         ModelPickRow(
             name: RecordText(label), input: input.map(priceWords), output: output.map(priceWords),
-            away: away, isChosen: inSettings != nil && inSettings == chosen, pick: pick)
+            away: away, weak: weak, isChosen: inSettings != nil && inSettings == chosen,
+            pick: pick)
     }
 }
 
@@ -194,6 +200,7 @@ private func onThisMacGroup(_ sources: ModelSources) -> Offers {
     let found = sources.offered.filter { $0.model.unfit == nil }.map { app, model in
         Offer(
             label: names.of(model, in: app), inSettings: model.model, input: nil, output: nil,
+            weak: sources.tests.of(ModelOnThisMac(app: app, name: model.name))?.weak,
             pick: model.pick(in: app))
     }
     // A model can be picked while it downloads: a chat waits for it.
@@ -205,7 +212,9 @@ private func onThisMacGroup(_ sources: ModelSources) -> Offers {
     let others = namedOnly(sources).map { model in
         Offer(
             label: names.ofSettings(model), inSettings: model.name, input: nil, output: nil,
-            away: sources.whyAway(model), pick: .named(model.name))
+            away: sources.whyAway(model),
+            weak: model.servedByScripts.flatMap(sources.tests.of)?.weak,
+            pick: .named(model.name))
     }
     return Offers(
         title: .words(ModelPickWords.onThisMac), text: ModelPickWords.onThisMac.text,

@@ -34,6 +34,7 @@ from lamplighter.app.link.act_runner import ActRow, Plan, Unchanged
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.model_entry import entry_edit, with_model
+from lamplighter.app.link.model_tests import chosen_is_tested
 from lamplighter.app.link.models import (
     Asked,
     changed,
@@ -235,5 +236,7 @@ def _shown(
 READS: Mapping[str, ReadHandler] = {"model.on_apps": model_on_apps}
 
 ACTS: Mapping[str, ActRow] = {
-    "model.assign_from_app": ActRow(handler=model_assign_from_app),
+    "model.assign_from_app": ActRow(
+        handler=model_assign_from_app, after_save=chosen_is_tested
+    ),
 }

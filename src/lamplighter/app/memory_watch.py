@@ -25,6 +25,7 @@ _RUSAGE_INFO_V2 = 2
 _FOOTPRINT_OFFSET = 16 + 7 * 8
 _RUSAGE_BYTES = 512
 _PRESSURE = b"kern.memorystatus_vm_pressure_level"
+_FREE_PERCENT = b"kern.memorystatus_level"
 _FIND_SECONDS = 2.0
 # `proc_listpids` with this type lists the processes whose parent is the
 # given one, and fills the buffer with their ids.
@@ -178,12 +179,21 @@ def tree_footprint(
 
 def pressure_level() -> int | None:
     """Give the Mac's memory pressure level: 1 normal, 2 warning, 4 critical."""
+    return _kernel_number(_PRESSURE)
+
+
+def free_memory_percent() -> int | None:
+    """Give how much of the Mac's memory is free or can be freed at once, in percent."""
+    return _kernel_number(_FREE_PERCENT)
+
+
+def _kernel_number(name: bytes) -> int | None:
     libc = ctypes.CDLL(None)
-    level = ctypes.c_int(0)
-    size = ctypes.c_size_t(ctypes.sizeof(level))
-    if libc.sysctlbyname(_PRESSURE, ctypes.byref(level), ctypes.byref(size), None, 0):
+    number = ctypes.c_int(0)
+    size = ctypes.c_size_t(ctypes.sizeof(number))
+    if libc.sysctlbyname(name, ctypes.byref(number), ctypes.byref(size), None, 0):
         return None
-    return level.value
+    return number.value
 
 
 def server_footprint(port: int) -> Callable[[], int | None] | Failure:

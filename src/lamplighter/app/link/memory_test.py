@@ -24,7 +24,7 @@ from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.long_work import Progress
 from lamplighter.app.link.wire_memory_test import MemoryTester, MemoryTestParts
 from lamplighter.app.memory_probe import Arm, ProbeRequest, ProbeResult, probe_attempt
-from lamplighter.app.own_context import OwnContext
+from lamplighter.app.own_context import NOTHING_OF_YOURS
 from lamplighter.app.probe_set import ProbeSet
 from lamplighter.app.spend_note import spend_noted
 from lamplighter.core import service_session_started
@@ -53,11 +53,6 @@ LOCAL_DOWN = "The model on this Mac is not answering, and your settings use it."
 BY = "memory.test"
 # Without memory first, so a test cut short has the arm it compares to.
 _ARMS: tuple[Arm, ...] = ("off", "on")
-# Nothing of your own folder goes into a test's runs, so its results
-# hold nothing of yours and no reply repeats your instructions.
-_NOTHING_OF_YOURS = OwnContext(
-    instructions=None, skills=(), refused=(), files=(), tool_descriptions=()
-)
 
 
 async def memory_test(
@@ -97,7 +92,7 @@ async def memory_test_last(
 def config_for_test(config: Config) -> Config:
     """Give the settings a test runs with: yours, memory on, nothing of your folder."""
     memory = dataclasses.replace(config.memory, enabled=True)
-    return dataclasses.replace(config, own=_NOTHING_OF_YOURS, memory=memory)
+    return dataclasses.replace(config, own=NOTHING_OF_YOURS, memory=memory)
 
 
 def read_last(result_file: Path) -> MemoryTestResult | None | Failure:

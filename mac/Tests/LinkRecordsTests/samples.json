@@ -3636,6 +3636,30 @@
   "started_by": "made-up text",
   "state": "cancelled"
  },
+ "LocalModelTest": {
+  "app": "lamplighter",
+  "done": 7,
+  "name": "made-up text",
+  "of": 7,
+  "result": {
+   "answers": [
+    {
+     "answered_as": "made_up",
+     "question": "made-up text",
+     "reply": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "right": "made-up text"
+    }
+   ],
+   "tested_at": "2026-12-09T22:15:04Z",
+   "weakness": "finds_few"
+  },
+  "state": "stopped"
+ },
  "LoopLimits": {
   "held_out_used": 7,
   "held_out_uses": 7,
@@ -4515,6 +4539,60 @@
    }
   ],
   "why_none": "no_gguf"
+ },
+ "ModelStopTestParams": {
+  "app": "lamplighter",
+  "name": "made-up text"
+ },
+ "ModelStopTestReturns": {
+  "at_pos": 7
+ },
+ "ModelTestParams": {
+  "app": "lamplighter",
+  "name": "made-up text"
+ },
+ "ModelTestResult": {
+  "answers": [
+   {
+    "answered_as": "made_up",
+    "question": "made-up text",
+    "reply": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "right": "made-up text"
+   }
+  ],
+  "tested_at": "2026-12-09T22:15:04Z",
+  "weakness": "finds_few"
+ },
+ "ModelTestReturns": {
+  "at_pos": 7
+ },
+ "ModelTestsParams": {},
+ "ModelTestsReturns": {
+  "at_pos": 7,
+  "rev": "made-up Rev",
+  "tests": [
+   {
+    "app": "lamplighter",
+    "done": 7,
+    "name": "made-up text",
+    "of": 7,
+    "result": {
+     "answers": [],
+     "tested_at": "2026-12-09T22:15:04Z",
+     "weakness": "finds_few"
+    },
+    "state": "stopped"
+   }
+  ]
  },
  "Move": {
   "approved": {
@@ -9475,6 +9553,27 @@
   "passed": 7,
   "ran": 7,
   "seconds": 2.5
+ },
+ "TestedAnswer": {
+  "answered_as": "made_up",
+  "question": "made-up text",
+  "reply": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "right": "made-up text"
  },
  "TestsResult": {
   "outcome": "unknown",

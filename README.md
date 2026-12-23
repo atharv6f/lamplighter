@@ -361,6 +361,8 @@ A window opens on the site with an empty profile. Sign in by hand, then close it
 
 The easy way is the Mac app's Models page. It lists the models of Ollama, LM Studio and llama.cpp when they run, and the GGUF files Hugging Face's cache and LM Studio have already downloaded, and it downloads others from Hugging Face. Picking one writes its entry: `adapter = "ollama"`, or `adapter = "openai_chat"` with `app` naming the app that runs it. With `app = "lamplighter"`, `model_file` is the file, and Lamplighter starts llama.cpp for it while it is in use. The rest of this section is for a server you pin yourself, as the bench needs.
 
+A model you download there, or pick from an app for the first time, is then tested by itself: 20 questions about things that do not exist, so the model can answer only by searching, on a made-up search page that holds the answer. Each question is a run of its own with the agent's prompt and tools, and nothing leaves the Mac. The test gives way to your chats and jobs and goes on two minutes after the last one. The page says something of a model only when it does badly: it made up two answers or more, or looked up twelve or fewer. `src/lamplighter/app/model_test_questions.py` holds the questions, and `model_test_sorting.py` how a reply is sorted.
+
 Such a model is a `[[models]]` entry with `adapter = "openai_chat"`, an address on 127.0.0.1, and the server, its version and the hash of its weights. A `[[routes]]` table lists the models each kind of run may use, the main one first and then its backups; the last route holds always. `lamplighter models` lists each entry and whether it is up now.
 
 Start an entry's server in the foreground with its weights:
