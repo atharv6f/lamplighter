@@ -13,10 +13,16 @@ struct ModelPickMenu: View {
     @Bindable var presses: SetModelsPresses
     var tallest = ModelPickRows.tallest
     let pick: (ModelPick) -> Void
+    @FocusState private var searching: Bool
 
     var body: some View {
-        PageMenu(width: .wide, close: { presses.closeList() }) {
-            ModelPickRows(list: list, typed: $presses.typed, tallest: tallest, pick: pick)
+        PageMenu(
+            width: .wide, field: list.isLong ? $searching : nil,
+            close: { presses.closeList() }
+        ) {
+            ModelPickRows(
+                list: list, typed: $presses.typed, searching: $searching, tallest: tallest,
+                pick: pick)
         }
     }
 }
@@ -26,10 +32,11 @@ struct ModelPickMenu: View {
 struct ModelPickRows: View {
     let list: ModelPickList
     @Binding var typed: String
+    /// Whether the keyboard is in the search box.
+    let searching: FocusState<Bool>.Binding
     /// The height its rows scroll past.
     var tallest = ModelPickRows.tallest
     let pick: (ModelPick) -> Void
-    @FocusState private var searching: Bool
 
     var body: some View {
         if list.isLong {
@@ -39,8 +46,8 @@ struct ModelPickRows: View {
             .accessibilityLabel(Text(verbatim: ModelPickWords.search.text))
             .fieldLook()
             .emptyWords(ModelPickWords.search, isEmpty: typed.isEmpty)
-            .focused($searching)
-            .task { searching = true }
+            .focused(searching)
+            .task { searching.wrappedValue = true }
         }
         if list.hasPrices { headings }
         if list.groups.isEmpty {
