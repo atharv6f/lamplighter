@@ -385,7 +385,7 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
     window.beginRenaming(chat, in: .title, acts: rig.runner)
     let rename = try #require(window.rename(inTitleOf: chat.id, acts: rig.runner))
     rename.typed = "Taxes"
-    // Back from the reader, which has no runner: the name is still typed on.
+    // The source shown is the chat's own: the name is still typed on.
     window.leaveSources(besides: rig.runner)
     #expect(await rig.link.nextIsOnlyARead(farEnd))
     // A save has a turn of its own, so the read alone can be sent before it.
