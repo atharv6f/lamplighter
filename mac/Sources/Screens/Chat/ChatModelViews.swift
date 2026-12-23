@@ -119,6 +119,8 @@ private struct HomeModelLine: View {
     let start: HomeStart
     let context: ScreenContext
     @State private var own: OwnModelPick
+    /// The height the list's rows scroll past, so that it ends in the window.
+    @State private var tallest = ModelPickRows.tallest
 
     init(start: HomeStart, context: ScreenContext) {
         self.start = start
@@ -141,16 +143,23 @@ private struct HomeModelLine: View {
                     adding.flipList(of: .main)
                 }
                 .disabled(start.control == nil)
-                .overlay(alignment: .bottom) {
+                .onGeometryChange(for: CGFloat?.self) {
+                    $0.bounds(of: .scrollView)?.maxY
+                } action: { pageEnd in
+                    if let pageEnd { tallest = Self.tallest(over: pageEnd) }
+                }
+                // Under the line, so what is typed stays in sight.
+                .overlay(alignment: .top) {
                     if adding.picking != nil {
-                        ModelPickMenu(list: shown.list, presses: adding, tallest: Self.tallest) {
+                        ModelPickMenu(list: shown.list, presses: adding, tallest: tallest) {
                             pick in
                             adding.closeList()
                             Task { await own.pick(pick, standard: shown.standardName) }
                         }
-                        .offset(y: -Space.parts)
+                        .offset(y: Space.parts)
                     }
                 }
+                .zIndex(1)
                 ModelUseAfter(presses: adding, zone: context.zone)
             }
             .frame(maxWidth: .infinity)
@@ -160,9 +169,12 @@ private struct HomeModelLine: View {
         }
     }
 
-    /// The line is in the middle of the page, so a list as tall as in a chat
-    /// would pass the top of a small window.
-    private static let tallest: CGFloat = 240
+    /// The rows' height that fits over the page's end, `pageEnd` under the
+    /// line's top: less the list's place, its search box and headings, and
+    /// some space under it. Three rows are kept in the smallest window.
+    private static func tallest(over pageEnd: CGFloat) -> CGFloat {
+        min(max(pageEnd - 120, 96), ModelPickRows.tallest)
+    }
 }
 
 /// "Using" and a model's name, with the mark that it opens a list.
