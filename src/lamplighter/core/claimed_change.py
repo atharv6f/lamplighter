@@ -65,6 +65,9 @@ _NOT_THIS_RUN = re.compile(
     r"|last (?:time|week|month)|would|could|should|memor(?:y|ies|ized))\b",
     re.I,
 )
+# A side remark: in "I've scheduled it — though you should know that Friday is
+# a holiday", what follows the dash takes nothing back.
+_REMARK = re.compile(r"\s[—–-]{1,2}\s.*", re.DOTALL)
 
 
 def reply_differs(text: str, view: RunView, effects: Sequence[Effect]) -> bool:
@@ -97,7 +100,13 @@ def _sentences(text: str) -> Iterator[str]:
 
 
 def _claims(sentence: str) -> bool:
-    if sentence.rstrip().endswith("?") or _NOT_THIS_RUN.search(sentence):
+    if sentence.rstrip().endswith("?"):
+        return False
+    return _says_it(_REMARK.sub("", sentence)) or _says_it(sentence)
+
+
+def _says_it(sentence: str) -> bool:
+    if _NOT_THIS_RUN.search(sentence):
         return False
     if _I_ALWAYS.search(sentence):
         return True

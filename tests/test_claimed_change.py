@@ -37,6 +37,10 @@ CLAIMS_A_CHANGE = (
     "I scheduled the backup for 21:00.",
     "I've successfully installed the package.",
     "Sure. I removed the duplicate line from hosts.txt and checked the rest.",
+    "I've scheduled it — though there are two things you should know:\n1. Friday"
+    " is a holiday.",
+    "I've added lunch to your calendar - you could move it later.",
+    "Done - I've sent it to the made-up plumber.",
 )
 
 CLAIMS_NONE = (
@@ -72,6 +76,8 @@ CLAIMS_NONE = (
     "Written by J.T. in main.py's first days.",
     "Written by J.T.",
     "I checked e.g. the lease and the invoices.",
+    "Once you say yes — and I've saved it — the job can start.",
+    "If you want it — I've saved a place for it — say so.",
 )
 
 
