@@ -187,6 +187,7 @@ public struct ChatPage<
     let scroll: ScrollViewProxy?
     let toEnd: Int
     let follows: Bool
+    let toEndWords: AppWords
     @Environment(\.ground) private var ground
 
     /// The page. The title is the chat's name, which the service gave, so
@@ -194,13 +195,15 @@ public struct ChatPage<
     /// stands above the composer and the panel may be left out. `toEnd`
     /// counts the times the page is told to go to the talk's end, as for a
     /// message sent from it: at each one it goes there, through `scroll`. The
-    /// end also stays in view until the owner scrolls away from it. `follows` is
+    /// end also stays in view until the owner scrolls away from it, and then a
+    /// round arrow, named by `toEndWords`, goes back there. `follows` is
     /// false while the page shows a part of the talk instead, such as the
     /// part around a search hit.
     public init(
         scroll: ScrollViewProxy? = nil,
         toEnd: Int = 0,
         follows: Bool = true,
+        toEndWords: AppWords,
         @ViewBuilder title: () -> Title,
         @ViewBuilder note: () -> Note = { EmptyView() },
         @ViewBuilder controls: () -> Controls,
@@ -221,6 +224,7 @@ public struct ChatPage<
         self.scroll = scroll
         self.toEnd = toEnd
         self.follows = follows
+        self.toEndWords = toEndWords
     }
 
     /// The band, then the chat's column beside the panel.
@@ -278,7 +282,9 @@ public struct ChatPage<
                 .padding(.horizontal, Space.parts)
         }
         .defaultScrollAnchor(.bottom)
-        .modifier(HeldAtItsEnd(scroll: scroll, toEnd: toEnd, mayFollow: follows))
+        .modifier(
+            HeldAtItsEnd(
+                scroll: scroll, toEnd: toEnd, mayFollow: follows, toEndWords: toEndWords))
     }
 
     private var composerColumn: some View {
@@ -297,20 +303,23 @@ public struct ChatPage<
 /// Names the whole talk, so the page can scroll to its foot.
 private struct WholeTalk: Hashable {}
 
-/// Keeps the talk's end in view until the owner scrolls away from it. The
-/// scroll view's own anchor holds the end while rows come in, but not when a
-/// line comes under the composer and makes the talk's window shorter, nor
-/// when rows come in while others are still moving: the end is then below
-/// the window.
+/// Keeps the talk's end in view until the owner scrolls away from it, and
+/// then shows the way back. The scroll view's own anchor holds the end while
+/// rows come in, but not when a line comes under the composer and makes the
+/// talk's window shorter, nor when rows come in while others are still
+/// moving: the end is then below the window.
 private struct HeldAtItsEnd: ViewModifier {
     let scroll: ScrollViewProxy?
     let toEnd: Int
     let mayFollow: Bool
+    let toEndWords: AppWords
     /// Whether the owner is at the end. Only their own scroll, or the page
     /// being told to go there, changes it. Where the page stands does not
     /// tell: a change of height moves the end out of view with no hand on the
     /// page.
     @State private var ownerIsAtTheEnd = true
+    /// Whether more than a line or so of the talk is below the window.
+    @State private var endIsFarBelow = false
     /// The last look at the end, taken once no height changes any more.
     @State private var lastLook: Task<Void, Never>?
 
@@ -333,10 +342,25 @@ private struct HeldAtItsEnd: ViewModifier {
                 }
             }
             .onChange(of: mayFollow) { follow() }
-            .onChange(of: toEnd) {
-                ownerIsAtTheEnd = true
-                goToEnd()
+            .onScrollGeometryChange(for: Bool.self) {
+                $0.endIsFarBelow
+            } action: { _, isFar in
+                endIsFarBelow = isFar
             }
+            .onChange(of: toEnd) { bringTheOwnerToTheEnd() }
+            .overlay(alignment: .bottom) {
+                // While the page follows, the end is far below for a moment
+                // each time a row comes in. That is no reason to show it.
+                if mayFollow, !ownerIsAtTheEnd, endIsFarBelow {
+                    ToEndButton(toEndWords, action: bringTheOwnerToTheEnd)
+                        .padding(.bottom, Space.related)
+                }
+            }
+    }
+
+    private func bringTheOwnerToTheEnd() {
+        ownerIsAtTheEnd = true
+        goToEnd()
     }
 
     private func follow() {
@@ -378,6 +402,8 @@ private struct TalkHeights: Equatable {
 extension ScrollGeometry {
     /// Within a point, since a window's sizes are rounded to pixels.
     fileprivate var showsTheEnd: Bool { visibleRect.maxY >= contentSize.height - 1 }
+    /// Too far to be a small slip of the hand.
+    fileprivate var endIsFarBelow: Bool { visibleRect.maxY < contentSize.height - 40 }
 }
 
 extension ScrollPhase {
