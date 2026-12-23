@@ -27,6 +27,10 @@ public struct SetGeneralState: Sendable, Equatable {
     public let version: RecordText
     /// "Check now", which updates Lamplighter from the checkout.
     public let update: SettingsStepControl
+    /// Why "Check now" and its card's control can't be pressed now: the
+    /// update restarts Lamplighter, which would cut off the work it does.
+    /// None while nothing runs.
+    public let updateWaits: AppWords?
     /// "Uninstall".
     public let uninstall: SettingsStepControl
 }
@@ -68,17 +72,20 @@ public struct SetGeneralInputs: Sendable {
     public let macZone: String?
     /// The checkout's short revision the app was built from.
     public let version: String
+    /// The sessions the service works on now, as its status says.
+    public let working: [Working]
 
     /// Gathers the inputs.
     public init(
         state: WatcherState, settings: ReadState<SettingsGetReturns>, facts: LinkFacts?,
-        macZone: String?, version: String
+        macZone: String?, version: String, working: [Working]
     ) {
         self.state = state
         self.settings = settings
         self.facts = facts
         self.macZone = macZone
         self.version = version
+        self.working = working
     }
 }
 
@@ -97,8 +104,14 @@ public struct SetGeneralInputs: Sendable {
         zone: zoneRow(inputs, act: presses.zone?.state ?? .ready),
         version: RecordText(inputs.version, look: .mono),
         update: presses.update.control(inputs.state),
+        updateWaits: updateWaits(inputs.working),
         uninstall: presses.uninstall.control(inputs.state)
     )
+}
+
+private func updateWaits(_ working: [Working]) -> AppWords? {
+    let jobs = working.filter { $0.job != nil }.count
+    return SetGeneralWords.updateWaits(chats: working.count - jobs, jobs: jobs)
 }
 
 private func zoneRow(_ inputs: SetGeneralInputs, act: ActState) -> SetGeneralZone {

@@ -162,6 +162,9 @@ struct SettingsStepAfter: View {
     let confirm: @MainActor () async -> Void
     /// The card's other control: nothing runs.
     let cancel: @MainActor () -> Void
+    /// Whether the card's control can't be pressed now, as when the step
+    /// would cut off work that started after the card opened.
+    var confirmShut = false
 
     var body: some View {
         switch stage {
@@ -172,6 +175,7 @@ struct SettingsStepAfter: View {
                 HStack(spacing: Space.blocks) {
                     Button(words.confirm.text) { Task { await confirm() } }
                         .buttonStyle(.canvas(.ink, height: .small))
+                        .disabled(confirmShut)
                     TextLink(SettingsWords.cancel) { cancel() }
                 }
             }
