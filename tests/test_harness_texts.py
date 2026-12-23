@@ -41,6 +41,7 @@ def test_the_texts_of_harness_results_are_pinned() -> None:
         " Write your report now from what you have, and say what you did not get to"
         " check."
     )
+    assert texts.over_the_most(32) == "Not run: one reply may make at most 32 calls."
     assert texts.stopped("wait") == (
         "wait was cut short because the user stopped the run. Its outcome is unknown."
     )

@@ -55,6 +55,9 @@ import Ports
     /// Opens a trace address in the browser and the settings file in Finder,
     /// in the owner's app only.
     public let opener: (any Opener)?
+    /// The icons of the apps on this Mac, in the owner's app only, so a
+    /// picture is the same on every Mac.
+    public let icons: (any AppIcons)?
     /// The app's version, as it says it in its hello.
     public let appVersion: String
     /// New ids.
@@ -70,8 +73,8 @@ import Ports
         steps: StepRunner?, stepSource: StepSource, setUpDone: @escaping @MainActor () -> Void,
         setUp: SetUpFlow?, keepHere: KeepHereSwitch?, keySetUp: KeySetUp?, seen: SeenTracker?,
         trial: TrialEntry?,
-        switches: AppSwitches, alerting: Alerting?, opener: (any Opener)?, appVersion: String,
-        ids: any IdSource, homeFolder: String?
+        switches: AppSwitches, alerting: Alerting?, opener: (any Opener)?,
+        icons: (any AppIcons)?, appVersion: String, ids: any IdSource, homeFolder: String?
     ) {
         self.steps = steps
         self.stepSource = stepSource
@@ -84,6 +87,7 @@ import Ports
         self.switches = switches
         self.alerting = alerting
         self.opener = opener
+        self.icons = icons
         self.appVersion = appVersion
         self.ids = ids
         self.homeFolder = homeFolder

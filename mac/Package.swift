@@ -55,11 +55,12 @@ var targets: [Target] = [
     targets += [
         .target(name: "MacAdapters", dependencies: ["Ports"], swiftSettings: strict),
         // The typeface files and their licences are copied as one folder,
-        // so each licence stays beside its typeface.
+        // so each licence stays beside its typeface. GitHub's mark lies in a
+        // folder with its licence the same way.
         .target(
             name: "Design",
             dependencies: ["Words"],
-            resources: [.copy("Resources/Fonts")],
+            resources: [.copy("Resources/Fonts"), .copy("Resources/Logos")],
             swiftSettings: strict
         ),
         // highlight.js 11.11.1, its common languages, from its own release

@@ -52,7 +52,7 @@ struct LamplighterApp: App {
             commands: ProcessRunner(), files: DiskFacts(), presence: TouchPresence(),
             signer: EnclaveKey(), events: WorkspaceEvents.fromThisMac(),
             settings: DefaultsSettings(suite: nil), notifier: UserNotifier(),
-            opener: WorkspaceOpener(settingsFile: built.settingsFile))
+            opener: WorkspaceOpener(settingsFile: built.settingsFile), icons: WorkspaceIcons())
         return OwnersApp(ports: ports, built: built)
     }
 }
