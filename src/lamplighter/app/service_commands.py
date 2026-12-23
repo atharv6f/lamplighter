@@ -87,7 +87,7 @@ REASONS = (
     "protected_folder",
     # The trial's settings or store do not fit, as `trial_refusal` says.
     "bad_trial_settings",
-    # A folder, a plist or a file could not be written or deleted.
+    # A folder, a plist or a file could not be read, written or deleted.
     "write_failed",
     # launchctl, git or uv ended with a failure, or did not end in time.
     "program_failed",
@@ -99,8 +99,10 @@ REASONS = (
     "not_installed",
     # The agent or the step is your instance's, and these are the trial's.
     "not_this_instance",
-    # The clone has changes of its own, so it was not updated.
+    # The clone has changes of its own besides your settings, so it was not updated.
     "clone_changed",
+    # Your settings and the new version change the same lines, so nothing moved.
+    "settings_clash",
     # Your service's plist could not be read, or names no folder it starts in.
     "plist_unreadable",
     # The command's arguments do not fit together.
@@ -425,6 +427,11 @@ def update(mac: Mac) -> int:
     the clone this command runs from: the app runs it from the clone it was
     built from. Only your instance updates: the trial shares your clone, so
     a pull for it would change the code your service runs too.
+
+    Your settings file is tracked in the clone and holds your own lines, so
+    an edit of it does not stop the update: its lines are joined with the
+    new version's file, as `_pull_keeping_settings` does. Any other change
+    in the clone stops the update before anything changes.
     """
     if mac.instance != "main":
         return refused(
@@ -436,22 +443,121 @@ def update(mac: Mac) -> int:
     clone = installed_clone(mac.home, mac.clone)
     if isinstance(clone, str):
         return refused(mac, "plist_unreadable", clone)
-    changes = mac.run(["git", "status", "--porcelain"], clone, GIT_S)
-    if changes.status != 0:
-        _said_failed(mac, ["git", "status", "--porcelain"], changes, GIT_S)
+    changes = _answer(mac, clone, ["git", "status", "--porcelain"])
+    if changes is None:
         return 1
-    if changes.output.strip():
+    others = [entry[3:] for entry in changes.splitlines() if entry not in _EDITED]
+    if others:
         return refused(
             mac,
             "clone_changed",
-            f"The clone at {clone} has changes of its own, so it was not updated."
-            " Commit them or put them aside, then update again.",
+            f"The clone at {clone} has changed files besides your settings, so it"
+            f" was not updated: {', '.join(others)}. Commit them or put them aside,"
+            " then update again.",
         )
-    for line, seconds in ((["git", "pull", "--ff-only"], GIT_S), (_SYNC, SYNC_S)):
-        if not _ran(mac, line, clone, seconds):
-            return 1
+    if changes:
+        pulled = _pull_keeping_settings(mac, clone)
+    else:
+        pulled = _ran(mac, ["git", "pull", "--ff-only"], clone, GIT_S)
+    if not pulled or not _ran(mac, _SYNC, clone, SYNC_S):
+        return 1
     mac.out.write(f"Updated the clone at {clone}.\n")
     return restart(mac)
+
+
+def _pull_keeping_settings(mac: Mac, clone: Path) -> bool:
+    # Your lines are joined with the new version's file before the clone
+    # moves, so a clash stops the update with nothing changed. The clone then
+    # moves with the file as committed, since a fast-forward will not replace
+    # a file with changes, and the joined file is written over it.
+    if not _ran(mac, ["git", "fetch"], clone, GIT_S):
+        return False
+    target = _answer(mac, clone, ["git", "rev-parse", "@{upstream}"])
+    folder = _answer(mac, clone, ["git", "rev-parse", "--git-path", _JOIN_FOLDER])
+    if target is None or folder is None:
+        return False
+    copies = clone / folder.strip()
+    settings = _joined_settings(mac, clone, copies, target.strip())
+    if settings is None:
+        return False
+    moved = _ran(
+        mac, ["git", "checkout", "HEAD", "--", MAIN_SETTINGS], clone, GIT_S
+    ) and _ran(mac, ["git", "merge", "--ff-only", target.strip()], clone, GIT_S)
+    # When the clone did not move, your own file goes back as it was.
+    kept = settings.joined if moved else settings.yours
+    return _wrote_settings(mac, clone, kept, copies / "yours.toml") and moved
+
+
+@dataclass(frozen=True, slots=True)
+class _Settings:
+    yours: str
+    joined: str
+
+
+def _joined_settings(
+    mac: Mac, clone: Path, folder: Path, target: str
+) -> _Settings | None:
+    # Git joins files, not text, so the three forms are written to `folder`
+    # first: yours, the one your clone is on, and the target's.
+    before = _answer(mac, clone, ["git", "show", f"HEAD:{MAIN_SETTINGS}"])
+    new = _answer(mac, clone, ["git", "show", f"{target}:{MAIN_SETTINGS}"])
+    if before is None or new is None:
+        return None
+    forms = [folder / name for name in ("yours.toml", "before.toml", "new.toml")]
+    try:
+        # Yours is read last, right before the clone changes, so an edit made
+        # while the new version was fetched is the one kept.
+        yours = (clone / MAIN_SETTINGS).read_text(encoding="utf-8")
+        folder.mkdir(exist_ok=True)
+        for form, text in zip(forms, (yours, before, new), strict=True):
+            replace_flushed(form, text.encode())
+    except OSError as error:
+        refused(
+            mac,
+            "write_failed",
+            f"Your settings could not be copied to {folder}: {error.strerror}.",
+        )
+        return None
+    line = ["git", "merge-file", "-p", *(str(form) for form in forms)]
+    joined = mac.run(line, clone, GIT_S)
+    if joined.status == 0:
+        return _Settings(yours, joined.output)
+    # Git gives the count of clashes, at most 127, or 255 when it failed.
+    if joined.status is not None and joined.status < 128:
+        refused(
+            mac,
+            "settings_clash",
+            f"Your settings in {clone / MAIN_SETTINGS} and the new version's"
+            " change the same lines, so the clone was not updated. Make those"
+            f" lines of yours match the new version's, kept at {forms[2]}, then"
+            " update again and set them back.",
+        )
+        return None
+    _said_failed(mac, line, joined, GIT_S)
+    return None
+
+
+def _wrote_settings(mac: Mac, clone: Path, text: str, yours: Path) -> bool:
+    try:
+        replace_flushed(clone / MAIN_SETTINGS, text.encode())
+    except OSError as error:
+        refused(
+            mac,
+            "write_failed",
+            f"Your settings could not be written to {clone / MAIN_SETTINGS}:"
+            f" {error.strerror}. Your own file is kept at {yours}.",
+        )
+        return False
+    return True
+
+
+def _answer(mac: Mac, clone: Path, line: list[str]) -> str | None:
+    # The output of a git line run in the clone, or None when it failed.
+    ran = mac.run(line, clone, GIT_S)
+    if ran.status == 0:
+        return ran.output
+    _said_failed(mac, line, ran, GIT_S)
+    return None
 
 
 def resume(mac: Mac, store: Path) -> int:
@@ -466,6 +572,12 @@ def resume(mac: Mac, store: Path) -> int:
 _SYNC = ["uv", "sync", "--frozen"]
 # The settings file your instance's service reads, in the clone it starts in.
 MAIN_SETTINGS = "lamplighter.toml"
+# How `git status --porcelain` shows your settings file edited, staged or not.
+_EDITED = {f"{letters} {MAIN_SETTINGS}" for letters in (" M", "M ", "MM")}
+# Where an update keeps the three forms of your settings it joins, inside
+# git's own folder so they are not changes of the clone. Yours stays there
+# until the next update, in case the joined file cannot be written back.
+_JOIN_FOLDER = "lamplighter-settings-join"
 
 
 def _protected(home: Path, path: Path) -> bool:

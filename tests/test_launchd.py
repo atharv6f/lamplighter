@@ -607,8 +607,9 @@ def test_update_refuses_a_clone_with_changes_and_stops_at_a_failure(
     assert update(scene.mac()) == 1
     assert scene.lines() == ["git status --porcelain"]
     assert scene.err.getvalue() == (
-        f"The clone at {scene.clone} has changes of its own, so it was not updated."
-        " Commit them or put them aside, then update again.\n"
+        f"The clone at {scene.clone} has changed files besides your settings, so it"
+        " was not updated: made_up.py. Commit them or put them aside, then update"
+        " again.\n"
     )
     scene.launchd.changes = ""
     scene.launchd.refused["git pull"] = Ran(1, "Made-up: not a fast-forward.\n")

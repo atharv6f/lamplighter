@@ -187,7 +187,7 @@ uv run lamplighter --config ~/lamplighter-service/trial.toml service install
 uv run lamplighter --config trial.toml service status
 ```
 
-`stop`, `start`, `restart`, `resume` and `uninstall` with `--config trial.toml` act on the trial's agent only, and a terminal chat with it attaches to the trial. `service update` is refused for the trial: it shares your clone, so update with your own settings and then restart the trial. `install` refuses settings in `~/Documents`, `~/Desktop` or `~/Downloads`, a store whose socket path would be too long, and your own store.
+`stop`, `start`, `restart`, `resume` and `uninstall` with `--config trial.toml` act on the trial's agent only, and a terminal chat with it attaches to the trial. `service update` is refused for the trial: it shares your clone, so update with your own settings and then restart the trial. Your own lines in `lamplighter.toml` are kept: `service update` joins them with the new version's file before it restarts, and refuses, changing nothing, when both change the same lines or when any other file in the clone has changed. `install` refuses settings in `~/Documents`, `~/Desktop` or `~/Downloads`, a store whose socket path would be too long, and your own store.
 
 ## Jobs
 
