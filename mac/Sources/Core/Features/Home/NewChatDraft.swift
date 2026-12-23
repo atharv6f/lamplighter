@@ -20,7 +20,7 @@ import Observation
     /// meanwhile shows it too, and must not send it a second time.
     var isGoing = false
     /// Nil where no act can go.
-    let images: AddedImages?
+    private(set) var images: AddedImages?
 
     init(images: AddedImages?) {
         self.images = images
@@ -29,6 +29,18 @@ import Observation
     /// Whether the owner wrote or added anything.
     var isWritten: Bool {
         images?.images.isEmpty == false || text.contains { !$0.isWhitespace }
+    }
+
+    /// Takes over what another holds. The images go as one, since one still
+    /// on its way to the service reports back to where it was added.
+    func take(from other: NewChatDraft) {
+        text = other.text
+        images = other.images
+        isPrivate = other.isPrivate
+        model = other.model
+        mode = other.mode
+        skill = other.skill
+        repos = other.repos
     }
 
     /// Goes back to a new chat with nothing written and nothing chosen.

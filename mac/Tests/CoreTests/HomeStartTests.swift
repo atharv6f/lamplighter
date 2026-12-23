@@ -368,6 +368,39 @@ private let startedInRepos = CodeStartReturns(
     #expect(plain.repos.isEmpty)
 }
 
+@MainActor @Test func anExampleTheOwnerChangedIsHeldAsTheirMessage() {
+    let rig = ActRig()
+    let navigation = Navigation()
+    func openExample() -> HomeStart {
+        navigation.openHome(writing: "A made-up example")
+        return homeStart(rig, navigation)
+    }
+    // One left as it was is nobody's message, and one they cleared is none.
+    openExample().leave()
+    #expect(homeStart(rig, navigation).draft.isEmpty)
+    let cleared = openExample()
+    cleared.draft = ""
+    cleared.isPrivate = true
+    cleared.leave()
+    #expect(!homeStart(rig, navigation).isPrivate)
+
+    let changed = openExample()
+    changed.draft += ", and more"
+    changed.isPrivate = true
+    let images = changed.images
+    changed.leave()
+    #expect(changed.draft == "A made-up example, and more")
+    #expect(homeStart(rig, navigation).draft == "A made-up example, and more")
+    #expect(homeStart(rig, navigation).isPrivate)
+    #expect(images != nil && homeStart(rig, navigation).images === images)
+
+    // A message that waits already stays.
+    let another = openExample()
+    another.draft = "Something else"
+    another.leave()
+    #expect(homeStart(rig, navigation).draft == "A made-up example, and more")
+}
+
 @MainActor @Test func wordsTheHomePageIsOpenedWithLeaveTheUnsentMessageAlone() {
     let rig = ActRig()
     let navigation = Navigation()
@@ -400,4 +433,20 @@ func aFirstMessageOnItsWayIsNotSentFromAPageOpenedMeanwhile()
     #expect(meanwhile.draft.isEmpty)
     meanwhile.draft = "Another made-up message"
     #expect(meanwhile.hasMessage)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aChangedExampleOnItsWayIsNotHeldToBeSentAgain() async
+{
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let navigation = Navigation()
+    navigation.openHome(writing: "A made-up example")
+    let example = homeStart(rig, navigation)
+    example.draft += ", and more"
+    async let sent: Void = example.send()
+    let line = await sentCall(farEnd)
+    example.leave()
+    #expect(homeStart(rig, navigation).draft.isEmpty)
+    await farEnd.write(resultLine(callNumber(line), started))
+    await sent
 }
