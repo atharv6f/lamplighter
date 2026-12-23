@@ -71,7 +71,14 @@ private struct MadeUpPage: View {
             CGEvent(
                 scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: points,
                 wheel2: 0, wheel3: 0))
-        try talk().scrollWheel(with: #require(NSEvent(cgEvent: made)))
+        // A wheel event made in code stands where the Mac's pointer is, and a
+        // wheel turned outside the talk does not move it.
+        let talk = try talk()
+        let middle = window.convertPoint(
+            toScreen: talk.convert(CGPoint(x: talk.bounds.midX, y: talk.bounds.midY), to: nil))
+        let screen = try #require(NSScreen.screens.first).frame
+        made.location = CGPoint(x: middle.x, y: screen.height - middle.y)
+        try talk.scrollWheel(with: #require(NSEvent(cgEvent: made)))
     }
 
     /// Clicks where the round arrow stands when there is one: just under the
