@@ -205,11 +205,12 @@ struct ChatView: View {
                 }
                 .id(state.rows.first?.id)
             }
+            let found = state.foundRow(word: word)
             ForEach(Array(zip(state.rows, [nil] + state.rows)), id: \.0.id) { row, above in
                 ChatRowView(row: row, session: state.session, chat: chat, context: context)
                     .padding(.top, row.tie(to: above).closer)
                     .onScreenWhenSent(row, in: sentOnScreen)
-                    .environment(\.foundWord, row.id == state.stretch?.found ? word : nil)
+                    .environment(\.foundWord, row.id == found ? word : nil)
             }
         } above: {
             if state.stretch != nil {

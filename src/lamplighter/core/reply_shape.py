@@ -96,5 +96,13 @@ def final_text(reply: Reply) -> str:
     )
 
 
+def said_beside_calls(reply: Reply) -> str:
+    """Give what the model wrote beside its calls, on its way to an answer.
+
+    Empty for a reply that made none, whose words are the answer.
+    """
+    return final_text(reply) if tool_calls(reply) else ""
+
+
 def _stopped_and_not_refused(reply: Reply) -> bool:
     return isinstance(reply.end, StopEvent) and reply.end.reason != "refused"

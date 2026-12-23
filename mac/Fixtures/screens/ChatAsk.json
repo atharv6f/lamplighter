@@ -372,22 +372,6 @@
           "taken_back": false
         },
         {
-          "kind": "reply",
-          "id": "itm_made_up_21",
-          "run": "run_made_up_3",
-          "at": "2026-12-09T14:10:40Z",
-          "reply_kind": "reply",
-          "text": {
-            "text": "I need to read the release page to answer that.",
-            "source": "model",
-            "unseen": [],
-            "cut": false
-          },
-          "held": false,
-          "maybe_repeat": false,
-          "out_id": "out_itm_made_up_21"
-        },
-        {
           "kind": "step",
           "id": "itm_made_up_22",
           "run": "run_made_up_3",
@@ -414,7 +398,13 @@
           },
           "state": "asking",
           "read_outside": false,
-          "flagged": false
+          "flagged": false,
+          "said": {
+            "text": "I need to read the release page to answer that.",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          }
         },
         {
           "kind": "question",

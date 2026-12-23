@@ -377,22 +377,6 @@
           "taken_back": false
         },
         {
-          "kind": "reply",
-          "id": "itm_made_up_61",
-          "run": "run_made_up_6",
-          "at": "2026-12-09T14:10:40Z",
-          "reply_kind": "reply",
-          "text": {
-            "source": "model",
-            "text": "Here is the job I would set up. Nothing runs until you confirm.",
-            "cut": false,
-            "unseen": []
-          },
-          "held": false,
-          "maybe_repeat": false,
-          "out_id": "out_itm_made_up_61"
-        },
-        {
           "kind": "step",
           "id": "itm_made_up_62",
           "run": "run_made_up_6",
@@ -419,7 +403,13 @@
           },
           "state": "asking",
           "read_outside": false,
-          "flagged": false
+          "flagged": false,
+          "said": {
+            "source": "model",
+            "text": "Here is the job I would set up. Nothing runs until you confirm.",
+            "cut": false,
+            "unseen": []
+          }
         },
         {
           "kind": "question",

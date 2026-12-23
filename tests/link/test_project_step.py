@@ -8,6 +8,7 @@ import pytest
 
 from lamplighter.core.event_types import SCREEN_RESULT, TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
+from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_step import LABELS, REFUSED_BY_ITS_TOOL
 from lamplighter.ports import Event, ToolCallPart
 from lamplighter.ports.json_value import JsonObject, JsonValue
@@ -358,3 +359,41 @@ def test_a_new_reply_starts_its_own_steps() -> None:
     state = _all(state, [log.asked_model(), log.replied(EDIT)]).fold
     assert state.steps == {}
     assert not fold(state, _result(log, READ)).placed
+
+
+def test_a_replys_first_step_holds_what_was_written_before_its_calls() -> None:
+    log = Log()
+    state, _ = _replied(log)
+    state = _all(state, [log.replied(READ, EDIT, said="I'll read the notes.")]).fold
+    first = fold(state, _intent(log, READ))
+    assert _step(first).said == marked("I'll read the notes.", "model")
+    second = fold(first.fold, _intent(log, EDIT))
+    assert _step(second).said is None
+    # The step keeps them to its end, and the next reply has its own.
+    ended = fold(second.fold, _result(log, READ))
+    assert _step(ended).said == marked("I'll read the notes.", "model")
+    state = _all(ended.fold, [log.replied(READ, said="Now the rest.")]).fold
+    asked = fold(state, _intent(log, READ))
+    assert asked.fold.said == ("I'll read the notes.", "Now the rest.")
+
+
+def test_a_step_that_was_asked_about_first_holds_the_words_too() -> None:
+    log = Log()
+    state, _ = _replied(log)
+    reply = log.replied(EDIT, said="I'll fix the notes.")
+    state = fold(state, reply).fold
+    asked = fold(state, log.question(reply.seq, call_id=EDIT.id))
+    assert _step(asked).said == marked("I'll fix the notes.", "model")
+    # The run's words hold them once, also when the call runs after the yes.
+    ran = fold(asked.fold, _intent(log, EDIT))
+    assert _step(ran).said == marked("I'll fix the notes.", "model")
+    assert ran.fold.said == ("I'll fix the notes.",)
+
+
+def test_a_new_run_starts_with_no_words_of_the_last_one() -> None:
+    log = Log()
+    state, _ = _replied(log)
+    state = fold(state, log.replied(READ, said="I'll read the notes.")).fold
+    state = fold(state, _intent(log, READ)).fold
+    assert state.said == ("I'll read the notes.",)
+    assert fold(state, log.run("run-2")).fold.said == ()
