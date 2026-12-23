@@ -176,7 +176,7 @@ struct ChatView: View {
                         .accessibilityElement()
                         .accessibilityLabel(Text(verbatim: ShellWords.privateChat.text))
                 }
-                ChatTitle(name: state.title)
+                ChatTitle(name: state.title, session: state.session, context: context)
             }
         } note: {
             if let note = state.note {
@@ -287,9 +287,46 @@ extension EnvironmentValues {
     @Entry var chatParts: [PartLine] = []
 }
 
-/// The chat's name: the one the owner gave it, its first words, or the
-/// app's own words for a chat with neither.
+/// The chat's name, which a press turns into a field to rename the chat in.
 private struct ChatTitle: View {
+    let name: SideChatName
+    let session: SessionId
+    let context: ScreenContext
+
+    /// How far the shade under the pointer, and the field's box, reach past
+    /// the name at each side. The name itself stays where it is.
+    private let reach = Space.related
+
+    var body: some View {
+        if context.renamesChats {
+            if context.chatsInOrder.renaming == .title(session),
+                let record = context.source.store.sessions[session]
+            {
+                ChatRenameField(session: record, place: .title(session), context: context)
+                    .frame(maxWidth: 400)
+                    .padding(.leading, -reach)
+            } else {
+                Button {
+                    context.chatsInOrder.beginRenaming(.title(session))
+                } label: {
+                    ChatTitleWords(name: name)
+                        .padding(.vertical, Space.inControl)
+                        .padding(.horizontal, reach)
+                        .contentShape(RoundedRectangle(cornerRadius: Radius.small))
+                }
+                .buttonStyle(.press(.mark(radius: Radius.small)))
+                .help(Text(verbatim: ChatsInOrderWords.rename.text))
+                .padding(.horizontal, -reach)
+            }
+        } else {
+            ChatTitleWords(name: name)
+        }
+    }
+}
+
+/// The words of a chat's name: the one the owner gave it, its first words,
+/// or the app's own words for a chat with neither.
+private struct ChatTitleWords: View {
     let name: SideChatName
     @Environment(\.ground) private var ground
 

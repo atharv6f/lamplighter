@@ -1,9 +1,9 @@
 // The entries this area puts in a chat's own menu, in the canvas's order:
 // "Replies go to" with this Mac and the phone, then "Rename", "Move to
-// folder", "Export this chat" and "Delete this chat". "Rename" turns its
-// entry into a field in place. "Move to folder" shows the folders in place of
-// the entries, with a way back. Export and delete open this area's side
-// panel and close the menu.
+// folder", "Export this chat" and "Delete this chat". "Rename" closes the
+// menu and turns the chat's title into a field. "Move to folder" shows the
+// folders in place of the entries, with a way back. Export and delete open
+// this area's side panel and close the menu.
 
 import Core
 import Design
@@ -66,7 +66,7 @@ private struct ChatMenuPlaces: View {
     }
 }
 
-/// "Rename", or the field the chat is renamed in.
+/// "Rename": closes the menu and turns the chat's title into a field.
 struct ChatMenuRename: View {
     let context: ScreenContext
     @Environment(\.chatPart) private var part
@@ -78,51 +78,12 @@ struct ChatMenuRename: View {
 
     var body: some View {
         let window = ChatsInOrderWindow.of(context.navigation, local: context.local)
-        if let part, !window.movingChat, context.acts != nil,
-            let session = context.source.store.sessions[part.session]
-        {
-            ChatMenuRenameEntry(session: session, part: part, context: context)
-                .id(ObjectIdentifier(context.source))
-        }
-    }
-}
-
-/// The entry, or its field while the chat is renamed.
-private struct ChatMenuRenameEntry: View {
-    let session: Session
-    let part: ChatPartContext
-    let context: ScreenContext
-    @State private var rename: ChatRename
-
-    init(session: Session, part: ChatPartContext, context: ScreenContext) {
-        self.session = session
-        self.part = part
-        self.context = context
-        _rename = State(initialValue: ChatRename(session.id, acts: context.acts))
-    }
-
-    var body: some View {
-        if rename.renaming != nil {
-            ChatsInOrderNameField(
-                name: $rename.renaming.typedName, label: ChatsInOrderWords.chatName
-            ) {
-                Task { await save() }
-            } cancel: {
-                rename.cancel()
+        if let part, !window.movingChat, context.renamesChats {
+            MenuEntry(ChatsInOrderWords.rename) {
+                window.beginRenaming(.title(part.session))
+                part.closeMenu()
             }
-            if let control = rename.control {
-                ChatsInOrderActAfter(control: control, zone: context.zone) { await save() }
-                    .padding(.horizontal, Space.blocks)
-            }
-        } else {
-            MenuEntry(ChatsInOrderWords.rename) { rename.begin(from: session) }
         }
-    }
-
-    /// Saves the name, and closes the menu once the service took it.
-    private func save() async {
-        await rename.save(over: session.name)
-        if rename.renaming == nil { part.closeMenu() }
     }
 }
 
@@ -272,45 +233,9 @@ struct ChatMenuExportDelete: View {
     }
 }
 
-/// A one-line field in a menu, in place of its entry: Return saves, Escape
-/// cancels, and the quiet line under it says so.
-struct ChatsInOrderNameField: View {
-    @Binding var name: String
-    let label: AppWords
-    let save: () -> Void
-    let cancel: () -> Void
-    @FocusState private var typing: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.inControl) {
-            TextField(text: $name) { Text(verbatim: label.text) }
-                .textFieldStyle(.plain)
-                .labelsHidden()
-                .textStyle(.body)
-                .foregroundStyle(Palette.ink)
-                .padding(.vertical, Space.inControl)
-                .padding(.horizontal, Space.related)
-                .background(RoundedRectangle(cornerRadius: Radius.small).fill(Palette.bg))
-                .overlay(
-                    RoundedRectangle(cornerRadius: Radius.small)
-                        .strokeBorder(Palette.ink, lineWidth: 1.5)
-                )
-                .focused($typing)
-                .accessibilityLabel(Text(verbatim: label.text))
-                .onSubmit(save)
-                .onExitCommand(perform: cancel)
-            Phrase(ChatsInOrderWords.namingHint, .menuHint)
-                .padding(.horizontal, Space.related)
-        }
-        .padding(.vertical, Space.inControl)
-        .padding(.horizontal, Space.inControl)
-        .onAppear { typing = true }
-    }
-}
-
 extension TextRole {
     /// A folder's name as a menu's entry draws its words.
     static let menuEntry = TextRole(.body, Palette.ink)
-    /// The quiet line under a field in a menu.
+    /// The quiet line under a field a name is typed in.
     static let menuHint = TextRole(.small, Palette.ink3)
 }

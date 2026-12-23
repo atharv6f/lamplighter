@@ -1,9 +1,10 @@
-// Renaming a chat from its menu: "Rename" turns the chat's title into a
-// field holding the name shown, and Return sends `session.rename`. A chat's
-// name may be taken away, so a field left empty sends no name, and the list
-// goes back to the chat's first words. The same name, or the first words
-// left as they were offered, sends nothing, and a name that did not go stays
-// in the field.
+// Renaming a chat, in its title or in its row of the side menu: "Rename" turns
+// the name into a field holding the name shown, and Return sends
+// `session.rename`. A chat's name may be taken away, so Return in an empty
+// field sends no name, and the list goes back to the chat's first words. The
+// same name, or the first words left as they were offered, sends nothing, and
+// a name that did not go stays in the field. Going elsewhere saves what was
+// typed, as in the Finder.
 
 import Foundation
 import LinkRecords
@@ -11,8 +12,8 @@ import Observation
 
 /// The rename of one chat.
 @MainActor @Observable public final class ChatRename {
-    /// The name in the title's field while the chat is renamed. Nil when
-    /// the title is the name.
+    /// The name in the field while the chat is renamed. Nil when the name
+    /// is shown as itself.
     public var renaming: String?
     /// The rename. None on the reader, which takes no act.
     public let control: ActControl<SessionRenameParams, SessionRenameReturns>?
@@ -26,7 +27,7 @@ import Observation
         control = acts?.control(for: Calls.sessionRename)
     }
 
-    /// "Rename": the title becomes a field holding the name shown: the name
+    /// "Rename": the name becomes a field holding the name shown: the name
     /// the owner gave it, else its first words when a reader can see every
     /// character of them, else nothing.
     public func begin(from shown: Session) {
@@ -35,7 +36,7 @@ import Observation
         renaming = shown.name ?? firstWordsOffered ?? ""
     }
 
-    /// Return in the title's field. The name goes without the spaces around
+    /// Return in the field. The name goes without the spaces around
     /// it, and only spaces take the name away; the field closes once the
     /// service took it.
     public func save(over name: String?) async {
@@ -51,7 +52,19 @@ import Observation
         if control.result != nil { renaming = nil }
     }
 
-    /// Escape in the title's field: the name stays as it was.
+    /// The owner went elsewhere with the field open. What was typed is
+    /// saved, but an emptied field changes nothing: only Return takes a name
+    /// away. A rename already on its way is left to end by itself.
+    public func leave(over name: String?) async {
+        guard let control, control.state.isAtAnEnd, let typed = renaming else { return }
+        if typed.trimmingCharacters(in: .whitespaces).isEmpty {
+            cancel()
+        } else {
+            await save(over: name)
+        }
+    }
+
+    /// Escape in the field: the name stays as it was.
     public func cancel() {
         renaming = nil
         control?.leave()
