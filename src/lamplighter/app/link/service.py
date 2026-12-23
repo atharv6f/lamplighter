@@ -17,9 +17,11 @@ from lamplighter.app.link.act_runner import ActRunner
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.dispatcher import PROTOCOL, LinkConnection
 from lamplighter.app.link.marks import marks_of
+from lamplighter.app.link.model_tests import arrived_is_tested
 from lamplighter.app.link.operations import operation_now
 from lamplighter.app.link.signals import SignalParts
 from lamplighter.app.link.watch import waiting_now
+from lamplighter.app.link.wire_model_tests import ModelTesting
 from lamplighter.app.model_downloads import ModelHub
 from lamplighter.ports import Failure, owner_records
 from lamplighter.ports.owner_link import (
@@ -101,7 +103,7 @@ class LinkService:
         )
 
     async def until_failed(self) -> Failure:
-        """Run the feed, the hub, long work and downloads until the link fails.
+        """Run the feed, the hub, long work, downloads and tests until the link fails.
 
         The link fails when a handler meets a failed store, when a read of
         the feed or the hub fails, or when long work's save does. An
@@ -132,6 +134,7 @@ class LinkService:
             asyncio.ensure_future(context.signals.run(signal_parts)),
             asyncio.ensure_future(context.operations.until_failed()),
             asyncio.ensure_future(_downloading(context)),
+            asyncio.ensure_future(_testing_models(context)),
         )
         failed = self._failure()
         try:
@@ -180,4 +183,18 @@ async def _downloading(context: LinkContext) -> Never:
         while True:
             await asyncio.Event().wait()
     signals = context.signals
-    await hub.downloads.run(lambda: signals.collections_changed(("downloads",)))
+    testing = context.own.find(ModelTesting)
+    await hub.downloads.run(
+        lambda: signals.collections_changed(("downloads",)),
+        lambda name: None if testing is None else arrived_is_tested(testing, name),
+    )
+
+
+async def _testing_models(context: LinkContext) -> Never:
+    """Test the models that wait for it, and never end by itself."""
+    testing = context.own.find(ModelTesting)
+    if testing is None:
+        while True:
+            await asyncio.Event().wait()
+    signals = context.signals
+    await testing.tests.run(lambda: signals.collections_changed(("model_tests",)))

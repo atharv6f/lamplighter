@@ -341,6 +341,7 @@ from lamplighter.app.link.wire_connectors import ConnectorSources
 from lamplighter.app.link.wire_developer import TraceParts
 from lamplighter.app.link.wire_images import ImageSource
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
+from lamplighter.app.link.wire_model_tests import FreeMemory
 from lamplighter.app.link.wire_self_tests import SelfTestPlace
 from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
@@ -354,7 +355,11 @@ from lamplighter.app.loop_settings import read_loop_settings, wait_is_on
 from lamplighter.app.memory_command import add_memory_parts, run_memory
 from lamplighter.app.memory_parts import MemoryParts
 from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
-from lamplighter.app.memory_watch import pressure_level, server_footprint
+from lamplighter.app.memory_watch import (
+    free_memory_percent,
+    pressure_level,
+    server_footprint,
+)
 from lamplighter.app.model_compare import CompareParts
 from lamplighter.app.model_downloads import (
     DownloadParts,
@@ -377,6 +382,7 @@ from lamplighter.app.model_settings import (
     LocalServer,
     YourServer,
 )
+from lamplighter.app.model_test_run import ModelTestParts
 from lamplighter.app.models_command import entry_field, list_models
 from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.open_url import open_in_browser
@@ -1111,6 +1117,7 @@ def _parser() -> argparse.ArgumentParser:
     stepped.append(service_steps.add_parser("status", help="show the service's status"))
     stepped.append(service_steps.add_parser("update", help=_UPDATE))
     service_steps.add_parser("resume", help="leave safe mode, and restart")
+    service_steps.add_parser("check", help="load the settings as the service does")
     # The steps the app runs: each prints one line of JSON for it.
     for step in stepped:
         step.add_argument("--json", action="store_true", help="print one JSON line")
@@ -1887,6 +1894,15 @@ def link_wired(
     connectors = connector_sources(config, secrets, redaction.add)
     hub = _model_hub(config.service.instance)
     files = file_sweep(config, clock)
+    # The runs of the memory test and of a model's test scrub the secrets the
+    # service's own stores do, and ask the models with the keys held now, so a
+    # new key is used at once.
+    keys = parts.held.keys
+    probe = probe_parts(
+        lambda each: models_with_keys(each, keys, clock),
+        redaction,
+        clock,
+    )
     own = OwnParts(
         [
             loop,
@@ -1902,6 +1918,14 @@ def link_wired(
             ImageSource(image_preparer(config)),
             _app_models(hub),
             *(() if hub is None else (hub,)),
+            FreeMemory(free_memory_percent),
+            ModelTestParts(
+                probe,
+                lambda each, web: builtin_tooling(
+                    each, clock, web, SharedWorkFolder(each.tools.work_dir)
+                ),
+                config,
+            ),
             files,
         ]
     )
@@ -1915,14 +1939,6 @@ def link_wired(
     # The wait is read from the settings file at each use, so switching it
     # needs no restart.
     loop_waits = functools.partial(wait_is_on, settings)
-    # The memory test's runs scrub the secrets the service's own stores do,
-    # and ask the models with the keys held now, so a new key is used at once.
-    keys = parts.held.keys
-    probe = probe_parts(
-        lambda each: models_with_keys(each, keys, clock),
-        redaction,
-        clock,
-    )
     return dataclasses.replace(
         parts,
         wiring=wiring,
@@ -2051,6 +2067,11 @@ def _service_step(args: argparse.Namespace, config: Config, mac: Mac) -> int:
         return status(mac, store, asyncio.run(ask_status(store / SOCKET_FILE)))
     if args.action == "resume":
         return resume(mac, store)
+    if args.action == "check":
+        # The settings were loaded before any command ran, so getting here
+        # means they load; a file that does not raises its ValueError.
+        mac.out.write(f"The settings in {args.config} load.\n")
+        return 0
     if args.action == "stop":
         return stop(mac, args.agent)
     if args.action == "start":

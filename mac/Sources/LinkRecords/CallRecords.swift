@@ -5560,6 +5560,118 @@ public struct ModelComparedReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The tests of the models on this Mac. A model with no test yet is not in it.
+public struct ModelTestsParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// The tests of the models on this Mac. A model with no test yet is not in it.
+public struct ModelTestsReturns: Codable, Sendable, Equatable {
+    /// In no order.
+    public let tests: [LocalModelTest]
+
+    /// The mark of the `model_tests` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(tests: [LocalModelTest], rev: Rev, atPos: Pos) {
+        self.tests = tests
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case tests
+        case rev
+        case atPos = "at_pos"
+    }
+}
+
+/// Test a model on this Mac: it is asked questions that need a search, which finds pages made up
+/// for the test, so nothing leaves this Mac. One is tested by itself after its download, and when
+/// it is first chosen. A test under way is left as it is. The test gives way to chats and jobs, and
+/// goes on after a restart from its first question.
+public struct ModelTestParams: Codable, Sendable, Equatable {
+    /// The app that has the model.
+    public let app: ModelApp
+
+    /// What the app calls the model, or the path of its file. For one that this repo's scripts
+    /// serve, its name in the settings, with the app `lamplighter`.
+    public let name: String
+
+    /// Makes the record from its fields.
+    public init(app: ModelApp, name: String) {
+        self.app = app
+        self.name = name
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case app
+        case name
+    }
+}
+
+/// Test a model on this Mac: it is asked questions that need a search, which finds pages made up
+/// for the test, so nothing leaves this Mac. One is tested by itself after its download, and when
+/// it is first chosen. A test under way is left as it is. The test gives way to chats and jobs, and
+/// goes on after a restart from its first question.
+public struct ModelTestReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Stop the test of a model. What an earlier test showed is kept.
+public struct ModelStopTestParams: Codable, Sendable, Equatable {
+    /// The app that has the model.
+    public let app: ModelApp
+
+    /// What the app calls the model, or the path of its file. For one that this repo's scripts
+    /// serve, its name in the settings, with the app `lamplighter`.
+    public let name: String
+
+    /// Makes the record from its fields.
+    public init(app: ModelApp, name: String) {
+        self.app = app
+        self.name = name
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case app
+        case name
+    }
+}
+
+/// Stop the test of a model. What an earlier test showed is kept.
+public struct ModelStopTestReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// Cost and runs by day, the day's caps and the limits of a run.
 public struct UsageGetParams: Codable, Sendable, Equatable {
     /// How many days back. Left out: 7.

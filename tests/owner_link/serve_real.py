@@ -20,10 +20,23 @@ import dataclasses
 import sys
 from pathlib import Path
 
+from lamplighter.adapters import CountingIds, FakeSecrets
+from lamplighter.adapters.in_memory import InMemoryLedger
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE
+from lamplighter.app.account_models import HostedClients
+from lamplighter.app.bench_settings import ROLLOUT_RULE
+from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import Instance
+from lamplighter.app.config_record import config_record
+from lamplighter.app.link import LinkWiring, OwnParts
+from lamplighter.app.link.bench_book import BenchBook
+from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
+from lamplighter.app.link.wire_sites import SiteSecrets
+from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.service import run_service
-from tests.service_kit import Served, served, wired_to_watch
+from tests.account_kit import no_checks, no_client
+from tests.owner_link.own_parts import no_connector_sources, no_try
+from tests.service_kit import Served, served
 from tests.waiting_clock import WaitingClock
 
 # The service says which it is in its hello: yours, or the trial copy.
@@ -49,16 +62,59 @@ async def _told_when_ready(socket: Path) -> None:
     print(READY.format(path=socket), flush=True)
 
 
+def _loop(made: Served) -> LoopBuilt:
+    # The loop reads the served service's own rollout and configs, and the
+    # checkout's settings file, which a read only reads. No try is built.
+    def read() -> LoopRead:
+        return LoopRead(
+            rollout=made.parts.rollout,
+            configs=made.parts.configs,
+            ledger=None,
+            rule_file=REPO_ROOT / ROLLOUT_RULE,
+            settings_file=REPO_ROOT / "lamplighter.toml",
+            clock=made.clock,
+        )
+
+    folder = OwnFolder(made.folder / "own", made.folder / "folder_written")
+    return LoopBuilt(read, folder, CountingIds("loop"), no_try)
+
+
+def _wired_as_main(made: Served) -> Served:
+    # Every capability's wire, with stand-ins for what `app/main.py` builds
+    # beside the store: the loop, no site, no connector server, an empty
+    # bench book, and no model provider to ask.
+    bench = InMemoryLedger()
+    built = OwnParts(
+        [
+            no_checks(),
+            HostedClients(no_client),
+            _loop(made),
+            SiteSecrets(FakeSecrets({})),
+            no_connector_sources(),
+            BenchBook(bench),
+        ]
+    )
+    settings = made.folder / "made-up-settings.toml"
+    wiring = LinkWiring(settings, WIRES, built, bench_ledger=bench)
+    return dataclasses.replace(
+        made, parts=dataclasses.replace(made.parts, wiring=wiring)
+    )
+
+
 def built(folder: Path, role: str) -> Served:
     """Build the service on a store in `folder`, as `role`, before any loop runs.
 
-    A client of the app watches, and the version in use's pages read a
-    config the made-up models cannot be stored as, so they are left out
-    here, as the service's own tests leave them out for a watching client.
+    Every capability is wired as `main` wires it, since the app's pages
+    read them all: a read whose parts are not there stops the service, and
+    every request after it fails. The made-up config is what the rollout
+    says is in use, so it is stored for the version's reads to find, as a
+    promotion would have stored it.
     """
     # The tool folders take no link, and on a Mac /tmp is one, so the
     # folder is named by its real path.
-    made = wired_to_watch(served(folder.resolve()))
+    made = _wired_as_main(served(folder.resolve()))
+    stored = asyncio.run(made.parts.configs.put(config_record(made.config)))
+    assert isinstance(stored, str), stored
     service = dataclasses.replace(made.config.service, instance=ROLES[role])
     made = dataclasses.replace(
         made, config=dataclasses.replace(made.config, service=service)

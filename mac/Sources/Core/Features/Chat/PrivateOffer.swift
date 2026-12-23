@@ -114,7 +114,8 @@ extension ReadLoader {
             models: models,
             providers: state(Calls.modelProviders, ModelProvidersParams()).answer?.providers ?? [],
             apps: state(Calls.modelOnApps, ModelOnAppsParams()).answer?.apps,
-            downloads: state(Calls.modelDownloads, ModelDownloadsParams()).answer?.downloads ?? [])
+            downloads: state(Calls.modelDownloads, ModelDownloadsParams()).answer?.downloads ?? [],
+            tests: state(Calls.modelTests, ModelTestsParams()).answer?.tests ?? [])
     }
 
     /// What the Private switch can do now.

@@ -13,6 +13,7 @@ from lamplighter.app.memory_watch import (
     MemoryPeaks,
     MemoryWatch,
     child_pids,
+    free_memory_percent,
     pressure_level,
     process_footprint,
     server_footprint,
@@ -130,6 +131,8 @@ def test_this_process_s_footprint_and_the_pressure_can_be_read() -> None:
     footprint = process_footprint(os.getpid())
     assert isinstance(footprint, int) and footprint > 1_000_000
     assert pressure_level() in (1, 2, 4)
+    free = free_memory_percent()
+    assert free is not None and 0 < free <= 100
 
 
 @pytest.mark.mac

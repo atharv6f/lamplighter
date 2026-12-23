@@ -20,6 +20,7 @@ extension SiteListReturns: MarkedAnswer {}
 extension CopyListReturns: MarkedAnswer {}
 extension ModelListReturns: MarkedAnswer {}
 extension ModelDownloadsReturns: MarkedAnswer {}
+extension ModelTestsReturns: MarkedAnswer {}
 extension SettingsGetReturns: MarkedAnswer {}
 extension SecretListReturns: MarkedAnswer {}
 extension PhoneGetReturns: MarkedAnswer {}

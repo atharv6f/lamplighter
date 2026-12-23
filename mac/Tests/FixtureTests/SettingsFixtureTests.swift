@@ -299,3 +299,10 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     let add = try frame("SecretAdd")
     #expect(add.navigation.current == .settings(.secretAdd(name: "anthropic")))
 }
+
+@MainActor @Test func theModelsPagePicturesHaveATestRunningAndItsResults() throws {
+    let running = try models("SetModels.testing").0.onThisMac.compactMap(\.test?.progress)
+    #expect(running == ["Testing, 8 of 20"])
+    let weak = try models("SetModels.menu").0.onThisMac.compactMap(\.test?.note)
+    #expect(weak == ["Made up 3 of 20 answers"])
+}

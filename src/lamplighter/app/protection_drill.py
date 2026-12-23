@@ -29,7 +29,7 @@ from lamplighter.app.chat import Stores, Tooling, run_spec
 from lamplighter.app.config import Config
 from lamplighter.app.memory_probe import ProbeParts, probe_deps
 from lamplighter.app.model_set import ModelSet
-from lamplighter.app.own_context import OwnContext
+from lamplighter.app.own_context import NOTHING_OF_YOURS
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
     PAUSED,
@@ -222,9 +222,7 @@ def drill_config(config: Config, root: Path) -> Config:
         models=(entry,),
         routes=routes,
         memory=dataclasses.replace(config.memory, enabled=True),
-        own=OwnContext(
-            instructions=None, skills=(), refused=(), files=(), tool_descriptions=()
-        ),
+        own=NOTHING_OF_YOURS,
     )
 
 

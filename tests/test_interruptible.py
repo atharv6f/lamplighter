@@ -175,6 +175,9 @@ def test_one_session_is_run_once_at_a_time() -> None:
     assert running.is_running(SESSION)
     running.end(SESSION)
     assert not running.is_running(SESSION)
+    assert running.any()
+    running.end("sess-b")
+    assert not running.any()
     assert running.begin(SESSION)
 
 

@@ -13,27 +13,42 @@ import Words
 /// starts the chat.
 @MainActor @Observable public final class HomeStart {
     /// What the owner typed.
-    public var draft = ""
+    public var draft: String {
+        get { unsent.text }
+        set { unsent.text = newValue }
+    }
     /// Whether the chat starts private.
-    public var isPrivate = false
+    public var isPrivate: Bool {
+        get { unsent.isPrivate }
+        set { unsent.isPrivate = newValue }
+    }
     /// The model the chat starts on, by its name in the settings, as the
     /// line under the composer set it. Nil: the main model.
-    public var model: String?
+    public var model: String? {
+        get { unsent.model }
+        set { unsent.model = newValue }
+    }
     /// Whether a picked model is not in the settings yet. A chat started now
     /// would go to the main model.
     public var waitsForModel = false
     /// The permission mode the chat starts in, as the mode control in the
     /// composer set it. Nil: the owner's default, which the service picks.
-    public var mode: PermissionMode?
+    public var mode: PermissionMode? {
+        get { unsent.mode }
+        set { unsent.mode = newValue }
+    }
     /// A skill the owner picked from the list a "/" opens, which goes with
     /// the first message. Nil: Lamplighter picks one by itself when a task
     /// fits.
-    public var pickedSkill: SkillName?
+    public var pickedSkill: SkillName? {
+        get { unsent.skill }
+        set { unsent.skill = newValue }
+    }
     /// The images the owner added to the first message. None on the reader.
-    public let images: AddedImages?
+    public var images: AddedImages? { unsent.images }
     /// The repositories the chat works in, by their names on GitHub, in the
     /// order they were picked. With none it is a chat like any other.
-    public private(set) var repos: [String] = []
+    public var repos: [String] { unsent.repos }
     /// The start of another kind that a part of another area chose, by the
     /// name that area gives it, such as a review of a pull request. While one is
     /// chosen, the home page draws that area's parts in place of its own
@@ -46,29 +61,42 @@ import Words
     /// Whether the last press started a chat in repositories, so the page
     /// says what came of that act and not of the other one.
     public private(set) var pressedForCode = false
+    private var unsent: NewChatDraft
+    /// The words the home page was opened with, such as an example.
+    @ObservationIgnored private let given: String
+    /// Where the message goes when the owner leaves, if they made the given
+    /// words into one of their own.
+    @ObservationIgnored private let kept: NewChatDraft?
     @ObservationIgnored private let navigation: Navigation
     /// What an area does with the new chat once the service saved it,
     /// before the chat opens. Done once.
     @ObservationIgnored private var afterStart: (@MainActor (SessionId) async -> Void)?
 
     /// The composer of the source whose act runner this is, with the words
-    /// and the start of another kind the home page was opened with.
-    public init(acts: ActRunner?, navigation: Navigation) {
+    /// and the start of another kind the home page was opened with. Opened
+    /// with neither, it goes on with `unsent`, what the owner had written.
+    public init(acts: ActRunner?, navigation: Navigation, unsent: NewChatDraft? = nil) {
         control = acts?.control(for: Calls.sessionStart)
-        images = acts?.addedImages()
         codeControl = acts?.control(for: Calls.codeStart)
         self.navigation = navigation
-        chosen = navigation.takeHomeStart()
-        draft = navigation.takeHomeDraft()
+        let start = navigation.takeHomeStart()
+        let words = navigation.takeHomeDraft()
+        chosen = start
+        given = words
+        kept = start == nil && !words.isEmpty ? unsent : nil
+        if let unsent, start == nil, words.isEmpty {
+            self.unsent = unsent
+        } else {
+            self.unsent = NewChatDraft(images: acts?.addedImages())
+            self.unsent.text = words
+        }
     }
 
     /// Whether there is a message to send: a draft with more than spaces, or
     /// an image. An image or a model still on its way, or an image that did not
     /// come through, holds it.
     public var hasMessage: Bool {
-        let added = images?.images ?? []
-        return images?.allReady != false && !waitsForModel
-            && (!added.isEmpty || draft.contains { !$0.isWhitespace })
+        images?.allReady != false && !waitsForModel && unsent.isWritten && !unsent.isGoing
     }
 
     /// Whether the first message is on its way.
@@ -80,16 +108,16 @@ import Words
     /// work in is not picked.
     public func pickOrLetGo(repo: String) {
         if repos.contains(repo) {
-            repos.removeAll { $0 == repo }
+            unsent.repos.removeAll { $0 == repo }
         } else if repos.count < mostRepos {
-            repos.append(repo)
+            unsent.repos.append(repo)
         }
     }
 
     /// Lets go of what is no longer among the repositories GitHub lists, so
     /// a chat never starts in one the page does not show.
     public func keepOnly(listed: [String]) {
-        repos.removeAll { !listed.contains($0) }
+        unsent.repos.removeAll { !listed.contains($0) }
     }
 
     /// Chooses a start of another kind by its name, or nil to go back to a
@@ -100,7 +128,7 @@ import Words
         _ start: String?, whenStarted: (@MainActor (SessionId) async -> Void)? = nil
     ) {
         chosen = start
-        if start != nil { repos = [] }
+        if start != nil { unsent.repos = [] }
         afterStart = start == nil ? nil : whenStarted
         if start == nil { navigation.startedPlain() }
     }
@@ -118,6 +146,7 @@ import Words
         guard hasMessage, !isSending else { return }
         pressedForCode = !repos.isEmpty
         let sent = imageIds(of: images?.images ?? [])
+        unsent.isGoing = true
         if pressedForCode {
             await codeControl?.press(
                 CodeStartParams(
@@ -129,6 +158,7 @@ import Words
                     text: draft, private: isPrivate, mode: mode, skill: pickedSkill, images: sent,
                     model: model))
         }
+        unsent.isGoing = false
         await openIfStarted()
     }
 
@@ -159,8 +189,22 @@ import Words
         await openIfStarted()
     }
 
+    /// Holds an example the owner made into a message of their own, as one
+    /// they wrote from the start. Only one is held, so a message that waits
+    /// already stays and this one goes.
+    private func holdChangedWords() {
+        guard let kept, !kept.isWritten, !unsent.isGoing,
+            draft != given || images?.images.isEmpty == false
+        else { return }
+        kept.take(from: unsent)
+        unsent = kept
+    }
+
     /// The owner left the page: nothing is confirmed, or sent again, on it.
+    /// What they chose for a chat they wrote nothing for goes.
     public func leave() {
+        holdChangedWords()
+        if !unsent.isWritten { unsent.empty() }
         control?.leave()
         codeControl?.leave()
     }
@@ -173,26 +217,16 @@ import Words
     private func openIfStarted() async {
         let state = pressedForCode ? codeControl?.state : control?.state
         if case .refused(let refused) = state, refused.refusal?.effect == .done {
-            emptyTheBox()
+            unsent.empty()
             return
         }
         let started = pressedForCode ? codeControl?.result?.session : control?.result?.session
         guard let session = started?.id else { return }
-        emptyTheBox()
+        unsent.empty()
         let work = afterStart
         afterStart = nil
         await work?(session)
         navigation.open(.chat(session))
-    }
-
-    private func emptyTheBox() {
-        draft = ""
-        _ = images?.take()
-        isPrivate = false
-        model = nil
-        mode = nil
-        pickedSkill = nil
-        repos = []
     }
 }
 

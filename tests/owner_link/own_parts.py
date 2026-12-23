@@ -210,17 +210,21 @@ def connector_parts(loop: Loop) -> ConnectorParts:
     `tests/link/test_connectors.py` builds a made-up server.
     """
     del loop
-    limits = FileLimits(16_000, "/made-up/python", "/made-up/server.py")
-    sources = ConnectorSources(_no_brokers, _no_link, limits)
     return ConnectorParts(
         "/made-up/own",
         "/made-up/store",
-        sources,
+        no_connector_sources(),
         SignInsHeld(_no_brokers),
         {},
         {},
         _nothing_built,
     )
+
+
+def no_connector_sources() -> ConnectorSources:
+    """Give `app/main.py`'s connector sources, for a folder with no server."""
+    limits = FileLimits(16_000, "/made-up/python", "/made-up/server.py")
+    return ConnectorSources(_no_brokers, _no_link, limits)
 
 
 def _no_brokers() -> AbstractAsyncContextManager[FolderBroker]:
