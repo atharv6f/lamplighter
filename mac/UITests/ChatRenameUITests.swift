@@ -36,6 +36,8 @@ final class ChatRenameUITests: XCTestCase {
         // The title is the one farther right.
         let title = try XCTUnwrap(
             named.allElementsBoundByIndex.max { $0.frame.minX < $1.frame.minX })
+        // Kept from here: the title is found by its words, which change next.
+        let titleStart = title.frame.minX
         title.click()
         XCTAssertTrue(field.waitForExistence(timeout: drawn))
         type("Tax invoices", in: field, of: app)
@@ -54,7 +56,7 @@ final class ChatRenameUITests: XCTestCase {
             opensMenu(row, app)
             app.menuItems["Rename"].firstMatch.click()
             XCTAssertTrue(field.waitForExistence(timeout: drawn))
-            XCTAssertLessThan(field.frame.minX, title.frame.minX, "The field is in the row")
+            XCTAssertLessThan(field.frame.minX, titleStart, "The field is in the row")
             type("Not this", in: field, of: app)
             app.typeKey(.escape, modifierFlags: [])
             XCTAssertTrue(field.waitForNonExistence(timeout: drawn))

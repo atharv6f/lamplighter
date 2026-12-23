@@ -87,6 +87,48 @@ def test_another_form_of_a_private_detail_is_found_once(
     assert unshared_details(sent, [], private) == (detail,)
 
 
+@pytest.mark.parametrize(
+    ("note", "sent"),
+    [
+        (
+            "Our house: 4418 Willow Bend Road, Tulsa.",
+            "https://www.zillow.com/homedetails/4418-Willow-Bend-Rd-Tulsa-OK/",
+        ),
+        ("Home: 742 Alder Court, Boise.", "restaurants near 742 Alder, Boise"),
+        ("Home: 742 Alder Court, Boise.", "restaurants near Alder Ct Boise"),
+        ("Home: 4418 Willow Bend Rd, Tulsa.", "cafes on Willow Bend Road"),
+        ("Office: 12 N. 5th Ave, Mesa.", "parking 12 North 5th Avenue"),
+        ("From: grant.hollis@example.com", '"grant.hollis" scam'),
+    ],
+)
+def test_a_shorter_form_of_a_private_detail_is_held_too(note: str, sent: str) -> None:
+    assert len(unshared_details(sent, [], [note])) == 1
+    assert unshared_details(sent, [note], [note]) == ()
+
+
+@pytest.mark.parametrize(
+    ("note", "sent"),
+    [
+        ("I have 3 Google Drive folders.", "google drive price"),
+        ("The 9 Supreme Court justices", "supreme court term dates"),
+        ("Office: 12 5th Ave, Mesa.", "5th wheel trailers"),
+        ("From: jobs@example.com", "warehouse jobs"),
+        ("From: customer.service@example.com", "customer service hours"),
+        ("Home: 742 Alder Court, Boise.", "alder wood shelves, Boise"),
+    ],
+)
+def test_a_word_or_two_of_a_private_text_may_go(note: str, sent: str) -> None:
+    assert unshared_details(sent, [], [note]) == ()
+
+
+def test_typing_the_street_does_not_share_the_house() -> None:
+    note = "Home: 742 Alder Court, Boise."
+    typed = ["Find a cafe near Alder Court."]
+    assert unshared_details("cafe near Alder Court", typed, [note]) == ()
+    (found,) = unshared_details("cafe near 742 Alder Court", typed, [note])
+    assert found.text == "742 Alder Court"
+
+
 def test_a_street_counts_only_when_a_private_text_holds_it() -> None:
     assert unshared_details(f"cafes near {STREET}", [], []) == ()
     assert unshared_details(f"cafes near {STREET}", [], [f"Home: {STREET}"]) != ()

@@ -53,18 +53,23 @@ def leaving(
     for event in events:
         sources.read(event)
     sent = _sent_text(call.call.arguments or {})
-    found = unshared_details(sent, sources.shared, sources.private)
+    shared = [_every_reading(text) for text in sources.shared]
+    private = [_every_reading(text) for text in sources.private]
+    found = unshared_details(sent, shared, private)
     return Leaving(found, tuple(sources.held_back))
 
 
 def _sent_text(arguments: JsonObject) -> str:
-    # An address is read as its site will read it: `priya%40example.com` is
-    # an email address too.
-    return "\n".join(
-        unquote_plus(value) if name == "url" else value
-        for name, value in arguments.items()
-        if isinstance(value, str)
-    )
+    texts = (value for value in arguments.values() if isinstance(value, str))
+    return "\n".join(_every_reading(text) for text in texts)
+
+
+def _every_reading(text: str) -> str:
+    # A site reads `priya%40example.com` as an email address. A search or a
+    # brief may hold a page's address too, and a page that sends you on to
+    # another writes that one's address inside its own, encoded again.
+    once = unquote_plus(text)
+    return "\n".join(dict.fromkeys((text, once, unquote_plus(once))))
 
 
 class _Sources:
