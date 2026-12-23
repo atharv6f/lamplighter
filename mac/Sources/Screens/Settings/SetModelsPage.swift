@@ -527,22 +527,24 @@ private struct ModelNameField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.inControl) {
-            TextField(text: $rename.typed) { Text(verbatim: SetModelsWords.modelName.text) }
-                .labelsHidden()
-                .fieldLook()
-                .overlay(alignment: .leading) {
-                    if rename.typed.isEmpty {
-                        RecordTextView(RecordText(names.own), role: .pairName)
-                            .padding(.horizontal, Space.inCard)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
+            TextField(text: $rename.typed, prompt: Text(verbatim: "")) {
+                Text(verbatim: SetModelsWords.modelName.text)
+            }
+            .labelsHidden()
+            .fieldLook()
+            .overlay(alignment: .leading) {
+                if rename.typed.isEmpty {
+                    RecordTextView(RecordText(names.own), role: .pairName)
+                        .padding(.horizontal, Space.inCard)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
-                .focused($isTyping)
-                .takesTheKeyboard($isTyping)
-                .accessibilityLabel(Text(verbatim: SetModelsWords.modelName.text))
-                .onSubmit { Task { await rename.save(names) } }
-                .onExitCommand { rename.cancel() }
+            }
+            .focused($isTyping)
+            .takesTheKeyboard($isTyping)
+            .accessibilityLabel(Text(verbatim: SetModelsWords.modelName.text))
+            .onSubmit { Task { await rename.save(names) } }
+            .onExitCommand { rename.cancel() }
             Phrase(ChatsInOrderWords.namingHint, .menuHint)
         }
     }
