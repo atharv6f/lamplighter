@@ -35,6 +35,10 @@ _MOST_RANDOM_BITS = 4.5
 # A run of digit groups, each joined to the next by one space or hyphen.
 _DIGITS = re.compile(r"\d+(?:[ -]\d+)*")
 _SEPARATORS = re.compile(r"[ -]")
+_CARD = re.compile(
+    r"(?<![\w-])(?:[2-6]\d{3}([ -]?)\d{4}\1\d{4}\1\d{4}"
+    r"|3[47]\d{2}([ -]?)\d{6}\2\d{5})(?![\w-])"
+)
 
 
 def secret_shape(text: str) -> str | None:
@@ -54,6 +58,27 @@ def secret_shape(text: str) -> str | None:
     if any(_holds_card(run.group()) for run in _DIGITS.finditer(text)):
         return "card_number"
     return None
+
+
+def tokens(text: str) -> tuple[str, ...]:
+    """Give each key or token of a known maker in the text, by how it starts."""
+    return tuple(
+        match.group() for prefix in _PREFIXES for match in prefix.finditer(text)
+    )
+
+
+def card_numbers(text: str) -> tuple[str, ...]:
+    """Give each payment card's number that stands alone in the text.
+
+    Narrower than the rule for memories, which leans to refusing: the
+    number has the 15 or 16 digits and the first digit of a card in use
+    today, so an id in a web address is seldom taken for one.
+    """
+    return tuple(
+        match.group()
+        for match in _CARD.finditer(text)
+        if _luhn(_SEPARATORS.sub("", match.group()))
+    )
 
 
 def _entropy(run: str) -> float:
