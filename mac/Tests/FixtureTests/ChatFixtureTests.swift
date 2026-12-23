@@ -387,6 +387,14 @@ private struct FixtureNotAChat: Error {}
     #expect(failed.standard == RecordText("Claude Opus 5.6") && !failed.changeModel)
 }
 
+@MainActor @Test func theModelsAnsweringAChatStartWithItsOwn() throws {
+    let (source, session) = try chatSource("Chat.ownModel")
+    #expect(source.modelsAnswering(session, isPrivate: false).map(\.name) == ["local"])
+    // A chat not started yet goes by the settings.
+    let new = source.modelsAnswering(nil, isPrivate: false).map(\.name)
+    #expect(new == ["claude-opus-5-6", "local"])
+}
+
 /// Gives one chat of a source a model of its own.
 @MainActor private func give(_ own: String, to session: SessionId, in source: Source) throws {
     let chat = try #require(source.store.sessions[session])
