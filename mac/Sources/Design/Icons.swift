@@ -38,19 +38,13 @@ public enum Icon: CaseIterable, Sendable {
     case tryAgain
     case delete
     case edit
+    case key
+    case talk
+    case readText
+    case command
     case web
     case mail
     case calendar
-    case page
-    case messages
-    case look
-    case star
-    case sendOut
-    case key
-    case talk
-    case other
-    case readText
-    case command
     case thought
     case response
     case thisMac
@@ -58,6 +52,12 @@ public enum Icon: CaseIterable, Sendable {
     case details
     case onHold
     case tool
+    case page
+    case messages
+    case look
+    case star
+    case sendOut
+    case other
 }
 
 extension Icon {
@@ -97,19 +97,13 @@ extension Icon {
         case .tryAgain: "arrow.clockwise"
         case .delete: "trash"
         case .edit: "pencil"
+        case .key: "key"
+        case .talk: "bubble.left"
+        case .readText: "doc.text"
+        case .command: "terminal"
         case .web: "globe"
         case .mail: "envelope"
         case .calendar: "calendar"
-        case .page: "doc.plaintext"
-        case .messages: "bubble.left.and.bubble.right"
-        case .look: "eye"
-        case .star: "star"
-        case .sendOut: "paperplane"
-        case .key: "key"
-        case .talk: "bubble.left"
-        case .other: "puzzlepiece.extension"
-        case .readText: "doc.text"
-        case .command: "terminal"
         case .thought: "lightbulb"
         case .response: "text.bubble"
         case .thisMac: "internaldrive"
@@ -117,6 +111,12 @@ extension Icon {
         case .details: "info.circle"
         case .onHold: "pause.fill"
         case .tool: "wrench.and.screwdriver"
+        case .page: "doc.plaintext"
+        case .messages: "bubble.left.and.bubble.right"
+        case .look: "eye"
+        case .star: "star"
+        case .sendOut: "paperplane"
+        case .other: "puzzlepiece.extension"
         }
     }
 }

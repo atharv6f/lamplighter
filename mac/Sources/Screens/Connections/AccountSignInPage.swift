@@ -144,13 +144,11 @@ struct AccountSignInForm: View {
             if typed == .clientIdAndSecret {
                 NamedField(AccountWords.clientSecret) {
                     SecretField(AccountWords.clientSecret, box: secret)
-                        .accessibilityLabel(Text(verbatim: AccountWords.clientSecret.text))
                 }
             }
             if typed == .token {
                 NamedField(AccountWords.token) {
                     SecretField(AccountWords.token, box: secret)
-                        .accessibilityLabel(Text(verbatim: AccountWords.token.text))
                 }
                 NamedField(AccountWords.tokenEnds) {
                     DatePicker(
