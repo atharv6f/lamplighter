@@ -19,6 +19,7 @@ from lamplighter.app.safe_mode import STARTS_FILE
 from lamplighter.app.service import EXIT_LEFT_SAFE_MODE, run_service
 from lamplighter.ports import Failure
 from lamplighter.ports.owner_records import LinkHelloReturns
+from tests.account_kit import no_providers
 from tests.owner_link.greeted import HELLO
 from tests.service_kit import Served, ended, served, stop_politely, until, until_in_time
 from tests.test_safe_mode import SAFE_NOTICE, safe_start
@@ -26,7 +27,7 @@ from tests.test_safe_mode import SAFE_NOTICE, safe_start
 
 def _wired(made: Served, contexts: list[LinkContext]) -> Any:
     # The service with every wire, its link's context kept as it is made.
-    wiring = LinkWiring(made.folder / "made-up-settings.toml", WIRES)
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", WIRES, no_providers())
     made.parts = dataclasses.replace(made.parts, wiring=wiring)
 
     def linked(context: LinkContext, *rest: Any) -> LinkService:

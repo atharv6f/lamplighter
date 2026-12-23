@@ -191,6 +191,38 @@ def test_a_private_session_lists_private_items_and_an_ordinary_one_never() -> No
     assert private.payload["private"] is True
 
 
+def test_private_runs_of_a_session_have_an_index_and_its_other_runs_another() -> None:
+    recorder = Recorder(answer(), answer("Again."))
+    private = dataclasses.replace(ON, private=True)
+
+    async def scene() -> tuple[Event, ...]:
+        loop = await loop_with(recorder, FISH, LETTER)
+        await one_run(loop, "m1")
+        # As above, a private run here ends without a call. Two are asked
+        # for, and the second finds the first one's index.
+        for native_id in ("m2", "m3"):
+            await loop.inbox.accept(inbound(native_id, "Hello."))
+            await run_turn(SESSION, private, loop.deps)
+        return await one_run(loop, "m4")
+
+    events = asyncio.run(scene())
+    ordinary, only_private = snapshots(events)
+    assert (ordinary.payload["private"], only_private.payload["private"]) == (
+        False,
+        True,
+    )
+    assert only_private.payload["listed"] == [FISH.id, LETTER.id]
+    # The run after them, with Private off, never sends the private fact.
+    assert len(recorder.requests) == 2
+    for request in recorder.requests:
+        assert request.system == (*SPEC.system_texts, ordinary.payload["text"])
+    starts = [place for place, e in enumerate(events) if e.type == "run_started"]
+    front = Front(tools=(), system=())
+    given = [session_front(front, events[: place + 1]).system for place in starts]
+    first, second = ordinary.payload["text"], only_private.payload["text"]
+    assert given == [(first,), (second,), (second,), (first,)]
+
+
 def test_memory_that_cannot_be_read_gives_an_empty_index_and_one_notice() -> None:
     recorder = Recorder(answer())
 
@@ -245,11 +277,16 @@ def test_only_the_first_snapshot_is_read_and_an_empty_one_adds_nothing() -> None
     assert session_front(front, ()) == front
 
 
-def test_a_rebuilt_request_holds_the_index_the_session_sent() -> None:
+def test_a_rebuilt_request_holds_the_index_its_run_was_sent() -> None:
     recorder = Recorder(answer())
 
     async def scene() -> tuple[Event, ...]:
-        return await one_run(await loop_with(recorder, FISH), "m1")
+        loop = await loop_with(recorder, FISH, LETTER)
+        await one_run(loop, "m1")
+        # A private run after it, whose index lists a fact it was not sent.
+        await loop.inbox.accept(inbound("m2", "Hello."))
+        await run_turn(SESSION, dataclasses.replace(ON, private=True), loop.deps)
+        return await loop.events(SESSION)
 
     events = asyncio.run(scene())
     sent = recorder.requests[0]
@@ -304,4 +341,4 @@ def test_a_snapshot_with_no_text_is_a_broken_log() -> None:
     assert isinstance(view, Failure) and view.kind == "fatal"
     whole = view_of(events)
     assert not isinstance(whole, Failure)
-    assert whole.memory_snapshot == ""
+    assert whole.memory_indexes == {False}

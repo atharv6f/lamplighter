@@ -92,13 +92,24 @@ def test_a_run_start_makes_the_run_and_names_it_in_the_session() -> None:
     assert session.run == "run-1"
 
 
-def test_a_private_run_makes_the_session_private_for_good() -> None:
+def test_a_private_run_makes_the_session_private_until_you_turn_it_off() -> None:
     log = Log()
     private = _fold_all([log.started(), log.run(private=True), _end(log)])
     assert _session(private).private
     later = _fold_all([log.run("run-2")], private.fold)
     assert _session(later).private
     assert not _run(later).private
+    ended: JsonValue = {"reason": "done", "detail": "", "second_look": []}
+    end = log.in_run(RUN_END, ended, run_id="run-2")
+    off = _fold_all([end, log.private(False), log.run("run-3")], later.fold)
+    assert not _session(off).private
+    ended_too = log.in_run(RUN_END, ended, run_id="run-3")
+    again = _fold_all([ended_too, log.run("run-4", private=True)], off.fold)
+    assert _session(again).private
+    # A chat of its own set to private shows so before any private run.
+    fresh = Log()
+    on = _fold_all([fresh.started(), fresh.run(), _end(fresh), fresh.private(True)])
+    assert _session(on).private and not _run(on).private
 
 
 @pytest.mark.parametrize(("mode", "kind"), [("code", "coding"), ("review", "review")])
@@ -166,6 +177,7 @@ def test_the_totals_are_the_day_reports_own_sums() -> None:
         10,
     )
     assert totals.tokens_cached == summary.tokens.read > 0
+    assert totals.tokens_cache_written == summary.tokens.written > 0
     assert (totals.cost, totals.cost_at_least) == (60, 60)
     assert (
         totals.models
@@ -176,6 +188,28 @@ def test_the_totals_are_the_day_reports_own_sums() -> None:
         )
     )
     assert folded.changes == (RunChange(run=_run(folded)),)
+
+
+def _cache_saved(cost: int, with_no_cache: int) -> int | None:
+    log = Log()
+    reply = log.replied(cost=cost)
+    reply = replace(
+        reply, payload={**reply.payload, "cost_with_no_cache": with_no_cache}
+    )
+    totals = _run(_fold_all([log.started(), log.run(), reply])).totals
+    assert totals is not None
+    return totals.cache_saved
+
+
+def test_the_totals_say_what_the_cache_saved() -> None:
+    assert _cache_saved(30, 200) == 170
+    # A first message stores more than it reuses.
+    assert _cache_saved(30, 25) == -5
+
+
+def test_a_run_that_cost_nothing_saved_nothing_to_tell() -> None:
+    # The model on this Mac is free, so there is no saving to show.
+    assert _cache_saved(0, 0) is None
 
 
 def test_a_reply_with_no_price_leaves_the_cost_unknown() -> None:
@@ -206,6 +240,7 @@ def test_a_move_up_shows_in_the_totals() -> None:
     ]
     totals = _run(_fold_all(events)).totals
     assert totals is not None and totals.moved_up
+    assert totals.took_over == "made-up-paid-model"
 
 
 def test_an_event_of_another_run_or_after_the_end_is_not_placed() -> None:
@@ -446,6 +481,30 @@ def test_a_done_run_has_no_end_words_whatever_detail_was_saved() -> None:
     log = Log()
     end = _end(log, "done", "made_up_detail")
     assert _run(_fold_all([log.started(), log.run(), end])).detail is None
+
+
+@pytest.mark.parametrize(
+    ("reason", "detail", "trouble"),
+    [
+        ("failed", "no_model", "no_model"),
+        ("failed", "no_key", "no_key"),
+        ("failed", "model_out_of_credit", "out_of_credit"),
+        ("failed", "model_needs_user", "key_refused"),
+        ("failed", "model_transient", "model_failed"),
+        ("failed", "repeated_call", "model_failed"),
+        ("failed", "reply_cut", "model_failed"),
+        ("failed", "refused", None),
+        ("failed", "config_changed", None),
+        ("cancelled", "", None),
+        ("limit", "steps", None),
+    ],
+)
+def test_a_failed_run_says_what_kept_a_model_from_an_answer(
+    reason: str, detail: str, trouble: str | None
+) -> None:
+    log = Log()
+    run = _run(_fold_all([log.started(), log.run(), _end(log, reason, detail)]))
+    assert run.trouble == trouble
 
 
 @pytest.mark.parametrize(

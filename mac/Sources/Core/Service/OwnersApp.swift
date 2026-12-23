@@ -103,15 +103,10 @@ public struct BuiltWith: Sendable, Equatable {
         [weak self] outId, source in
         self?.receipts(for: source)?.seen(outId)
     }
-    /// The set-up's presses, kept for the whole run of the app, since what
-    /// the set-up did is held only for the run.
+    /// The welcome's press, one for the run: the step it runs goes on while
+    /// the page is drawn again.
     public private(set) lazy var setUp = SetUpFlow(
-        steps: steps, acts: acts, loader: main.loader, navigation: navigation,
-        notSetUp: { [watcher] in
-            if case .notSetUp = watcher.state { return true }
-            return false
-        },
-        clock: ports.clock,
+        steps: steps, navigation: navigation, clock: ports.clock,
         setUpDone: { [watcher] in watcher.setUpDone() })
     /// The main source's keep-here switch, one for the run, so the panel
     /// and the pages share its act and its card.
@@ -255,8 +250,7 @@ public struct BuiltWith: Sendable, Equatable {
     }
 
     /// Opens the first set-up page each time the watcher finds the app not
-    /// set up, until the task is cancelled. A set-up page already open, as
-    /// "Set it up again" opens one, stays.
+    /// set up, until the task is cancelled. A set-up page already open stays.
     public func followSetUp() async {
         while !Task.isCancelled {
             let changed = OnceSignal()
@@ -267,6 +261,30 @@ public struct BuiltWith: Sendable, Equatable {
             }
             if case .notSetUp = state, !navigation.current.isSetUpPage {
                 navigation.openTop(.setUp(.welcome))
+            }
+            await changed.wait()
+        }
+    }
+
+    /// Asks for a model once in a run of the app, when the service first says
+    /// that no main model can answer: the home page would take a message that
+    /// nothing answers. Any other page the owner opened meanwhile stays.
+    public func offerModels() async {
+        let loader = main.loader
+        let held = Task { await loader.holdUntilCancelled(Calls.modelList, ModelListParams()) }
+        defer { held.cancel() }
+        while !Task.isCancelled {
+            let changed = OnceSignal()
+            let read = withObservationTracking {
+                loader.state(Calls.modelList, ModelListParams())
+            } onChange: {
+                Task { @MainActor in changed.fire() }
+            }
+            if let models = read.answer {
+                if models.mainModel == nil, navigation.current == .home {
+                    navigation.openTop(.setUp(.model))
+                }
+                return
             }
             await changed.wait()
         }

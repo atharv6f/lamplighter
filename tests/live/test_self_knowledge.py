@@ -45,9 +45,9 @@ from lamplighter.app.main import build_models
 from lamplighter.app.model_settings import ModelEntry
 from lamplighter.core import (
     MODEL_RESPONSE,
-    Holding,
     Prices,
     Reply,
+    Turned,
     TurnEnd,
     Waiting,
     cost_micro_dollars,
@@ -202,7 +202,7 @@ def _text(events: Sequence[Event]) -> str | None:
     return text if text.strip() else None
 
 
-def _ending(ended: TurnEnd | Waiting | Holding | Failure | None) -> str:
+def _ending(ended: Turned) -> str:
     """Name how a turn ended: its end reason, or what stopped it short of one."""
     if isinstance(ended, TurnEnd):
         return ended.reason

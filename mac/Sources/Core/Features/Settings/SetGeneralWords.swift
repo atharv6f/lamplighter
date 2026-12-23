@@ -45,10 +45,6 @@ public enum SetGeneralWords {
     public static let checksByItselfDetail: AppWords =
         "Off. When on, it asks Lamplighter's update page now and then, "
         + "and tells you before installing anything."
-    /// The row that opens the set-up.
-    public static let setUpAgain: AppWords = "Set it up again"
-    /// Under it.
-    public static let setUpAgainDetail: AppWords = "The model on this Mac, a key, your phone"
     /// The last row, and its control.
     public static let uninstall: AppWords = "Uninstall"
     /// Under it.

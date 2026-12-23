@@ -56,9 +56,9 @@ public struct SetMachineryModel: Sendable, Equatable {
     /// Tokens received for each second waited: "31 tokens a second". Nil
     /// when no time was spent.
     public let speed: AppWords?
-    /// For a paid model, the share of the text it was sent that it read from
-    /// its cache: "91%". Nil for the model on this Mac, which has no cache
-    /// price, and when nothing was sent.
+    /// The share of the text it was sent that it read from its cache: "91%".
+    /// On a paid model it lowers the cost, and on this Mac the wait. Nil when
+    /// nothing was sent.
     public let cached: AppWords?
 }
 
@@ -104,7 +104,7 @@ private func setMachineryModel(_ model: ModelDay, onThisMac: Bool) -> SetMachine
         speed: model.seconds > 0
             ? "\(countWords(Int((Double(model.tokensOut) / model.seconds).rounded()))) tokens a second"
             : nil,
-        cached: !onThisMac && model.tokensIn > 0
+        cached: model.tokensIn > 0
             ? "\(Int((Double(model.tokensCached) * 100 / Double(model.tokensIn)).rounded()))%"
             : nil)
 }

@@ -37,10 +37,10 @@ _LATE = Failure(
 def is_private(view: RunView, spec: RunSpec) -> bool:
     """Say whether the run's calls must stay on this Mac.
 
-    They must in a private session, and in a run asked to use only the
-    model on this Mac.
+    They must in a private run, and in one asked to use only the model on
+    this Mac.
     """
-    return spec.private or view.session_private or view.on_this_mac
+    return spec.private or view.private or view.on_this_mac
 
 
 def _still_fits(
@@ -81,7 +81,7 @@ async def route_step(
     A model `deps.models` has no client for counts as down, `no_client`,
     and a run kept on one is given NoModel.
 
-    A repair's first choice moves one up from the attempt it repairs, and
+    A repair's first choice follows from the attempt it repairs, and
     is saved even when it names the same model, so the log says why.
 
     While you keep all work on this Mac, the run is routed as a private
@@ -115,12 +115,11 @@ async def route_step(
         view.session_size,
         spec.model_max_output,
         spec.context.max_prompt_tokens,
-        view.session_images,
+        bool(view.images),
     )
     up = {name: answer == "up" for name, answer in answers.items()}
     if view.route is None and view.trigger == "repair":
-        # A failed check moves the job's next attempt one model up. A
-        # repair runs only under its first attempt's settings, so the place
+        # A repair runs only under its first attempt's settings, so the place
         # the attempt chose names a place on the same ladder.
         answer = choose_repair(spec.routes, known, call, view.repaired_choice, up)
     else:

@@ -27,6 +27,7 @@ from lamplighter.app.own_files import (
 )
 from lamplighter.app.run_offers import Offers
 from lamplighter.core import (
+    FRONTS_PER_LIMIT,
     ContextSettings,
     MemorySettings,
     Rate,
@@ -45,9 +46,6 @@ from lamplighter.core import (
 )
 from lamplighter.ports import ModelProfile, ToolEntry, ToolSpec
 
-# A model's limit must hold the front this many times over, so the history
-# always has most of the room.
-_FRONTS_PER_LIMIT = 4
 # The fewest tokens one tool result may take: the note a cut result ends
 # with is about 60 alone.
 _LEAST_RESULT_TOKENS = 1_000
@@ -116,7 +114,7 @@ def checked_own(
     `folder` is what your own folder holds, read from the folder or from a
     stored config. `profiles` are the models of every ladder, by name.
     Raises ValueError when the front breaks a check across the settings:
-    each model's limit at least four times the front, the skills index
+    each model's limit at least twice the front, the skills index
     under its cap, and a share of each model's room for one result of at
     least 1,000 tokens. With memory on, the front is counted with memory's
     tools, and with the memory index at its whole budget, since a session's
@@ -254,7 +252,7 @@ def _listed(
 ) -> tuple[ToolEntry, ...]:
     # The tools a run of these settings lists, as `run_turn` lists them.
     return run_tools(
-        builtin_entries(tools, loadable(skills)),
+        builtin_entries(tools, loadable(skills), offers.sees_images),
         memory,
         offers.kinds,
         tools.output_cap_chars,
@@ -331,11 +329,13 @@ def _check_front(
     )
     for name, profile in profiles.items():
         limit = _limit(profile, run, context)
-        if limit < _FRONTS_PER_LIMIT * front:
+        least = FRONTS_PER_LIMIT * front
+        if limit < least:
+            # The Mac app shows this to someone who has only picked a model.
             raise ValueError(
-                f"model {name} has a limit of {limit} tokens, under four times the"
-                f" front's estimate of {front}{_memory_note(memory)}: shorten"
-                " AGENTS.md or the skills, or raise the limit"
+                f"{name} can take {limit} tokens at once, and Lamplighter needs"
+                f" {least} for its instructions, tools and memory. Pick a model"
+                " with a larger context window, or shorten your AGENTS.md or skills"
             )
     if own.skills:
         index = tokens_at(fixed, len(skills_index(own.index()).encode("utf-8")))

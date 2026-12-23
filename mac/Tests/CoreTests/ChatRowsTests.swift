@@ -20,13 +20,15 @@ func madeUpWords(_ text: String, source: String = "harness") -> String {
 }
 
 func messageJSON(
-    _ id: String, _ text: String, run: String? = "r1", kept: Bool = false, takenBack: Bool = false
+    _ id: String, _ text: String, run: String? = "r1", kept: Bool = false, takenBack: Bool = false,
+    images: [MessageImage]? = nil
 ) -> String {
     let runField = run.map { #""\#($0)""# } ?? "null"
+    let imagesField = images.map { #", "images": \#(encodedJSON($0))"# } ?? ""
     return #"""
         {"kind": "message", "id": "\#(id)", "at": "2026-12-09T22:15:04Z",
          "text": \#(madeUpWords(text, source: "you")), "sent_from": "mac", "run": \#(runField),
-         "kept": \#(kept), "taken_back": \#(takenBack)}
+         "kept": \#(kept), "taken_back": \#(takenBack)\#(imagesField)}
         """#
 }
 
@@ -57,10 +59,10 @@ func stepJSON(
         """#
 }
 
-func runJSON(_ id: String = "r1", fields: String) -> String {
+func runJSON(_ id: String = "r1", isPrivate: Bool = false, fields: String) -> String {
     #"""
     {"id": "\#(id)", "session": "s1", "trigger": "message", "attempt": 1,
-     "started_at": "2026-12-09T22:15:04Z", "private": false, "mode": "auto",
+     "started_at": "2026-12-09T22:15:04Z", "private": \#(isPrivate), "mode": "auto",
      "config": "made-up-config", "code_revision": "made-up-revision", "second_look": [],
      "seen": false, \#(fields)}
     """#
@@ -73,11 +75,13 @@ let endedDone = #"""
                 "evidence": []}
     """#
 
-func sessionJSON(state: String = "idle", run: String? = "r1") -> String {
+func sessionJSON(
+    isPrivate: Bool = false, state: String = "idle", run: String? = "r1"
+) -> String {
     let runField = run.map { #""\#($0)""# } ?? "null"
     return #"""
         {"id": "s1", "session_kind": "chat", "began_on": "mac", "reply_place": "mac",
-         "private": false, "read_outside": false, "mode": "auto",
+         "private": \#(isPrivate), "read_outside": false, "mode": "auto",
          "started_at": "2026-12-09T22:15:04Z", "last_at": "2026-12-09T22:15:04Z",
          "state": "\#(state)", "run": \#(runField)}
         """#
@@ -103,11 +107,18 @@ func sessionJSON(state: String = "idle", run: String? = "r1") -> String {
 @MainActor func shownRows(_ store: Store, sends: [MessageRow] = [], leftAlone: Set<RunId> = [])
     -> [ChatRow]
 {
+    shownChat(store, sends: sends, leftAlone: leftAlone)?.rows ?? []
+}
+
+/// The chat as its page draws it, once it is read.
+@MainActor func shownChat(_ store: Store, sends: [MessageRow] = [], leftAlone: Set<RunId> = [])
+    -> ChatState?
+{
     let inputs = ChatInputs(
         session: SessionId(rawValue: "s1"), sessionRead: .loaded(InTheStore()),
         timelineRead: .loaded(InTheStore()), sends: sends, leftAlone: leftAlone)
-    guard case .shown(let state) = chatPage(inputs, store: store) else { return [] }
-    return state.rows
+    guard case .shown(let state) = chatPage(inputs, store: store) else { return nil }
+    return state
 }
 
 /// The run's line among the rows.

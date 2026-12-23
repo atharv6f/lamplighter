@@ -32,8 +32,7 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.own_context import OwnContext
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
-    Holding,
-    Waiting,
+    PAUSED,
     run_turn,
 )
 from lamplighter.core.event_types import TOOL_RESULT
@@ -264,7 +263,7 @@ async def _session(
         probe_deps(parts.probe, models, tooling, stores), default_mode=_ask_mode
     )
     ended = await run_turn(session, spec, deps)
-    if isinstance(ended, (Waiting, Holding)):
+    if isinstance(ended, PAUSED):
         raise ValueError("a drill never waits: code answers each question")
     if isinstance(ended, Failure):
         return ended

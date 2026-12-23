@@ -59,7 +59,12 @@ struct HomeView: View {
                 ownCentre(home)
             }
         }
+        // A start of another kind has a composer of its own, which draws no
+        // images.
+        .takesImages(start.chosen == nil ? start.images : nil)
+        .opensImages(from: context.source.imageFiles)
         .environment(\.homeStartState, start)
+        .holdingModels(in: context.source.loader)
         // Nothing is confirmed, or sent again, on a page the owner left.
         .onDisappear { start.control?.leave() }
     }
@@ -87,7 +92,7 @@ struct HomeView: View {
             PartsHost(kind: .homeLocalModel, plugged: parts, context: context)
         }
         if home.composer != .leftOut {
-            HomeComposer(start: start, home: home) {
+            HomeComposer(start: start, home: home, context: context) {
                 PartsHost(kind: .homeComposer, plugged: parts, context: context)
             }
             .overlay(alignment: .topLeading) {
@@ -132,12 +137,13 @@ extension EnvironmentValues {
     @Entry var homeStartState: HomeStart? = nil
 }
 
-/// The composer on the home page, with the controls other areas plug in,
-/// the private switch and the round button. It is off while the service
+/// The composer on the home page, with the controls other areas plug in and
+/// the round button. It is off while the service
 /// cannot take a first message.
 private struct HomeComposer<Plugged: View>: View {
     @Bindable var start: HomeStart
     let home: HomeState
+    let context: ScreenContext
     @ViewBuilder let plugged: Plugged
 
     var body: some View {
@@ -145,27 +151,29 @@ private struct HomeComposer<Plugged: View>: View {
         let sending = start.control?.state == .sending
         Composer(
             HomeWords.message, prompt: home.prompt, text: $start.draft, onReturn: send,
+            added: { DraftImages(added: start.images, context: context) },
+            note: {
+                if let note { ImagesNoteLine(note: note, changeModel: context.openModels) }
+            },
             controls: {
+                AddImageButton(added: start.images)
                 plugged
-                HStack(spacing: Space.related) {
-                    Toggle(isOn: $start.isPrivate) {
-                        Text(verbatim: HomeWords.privateChat.text)
-                    }
-                    .toggleStyle(.canvasSwitch)
-                    Text(verbatim: HomeWords.privateChat.text)
-                        .role(.switchLabel)
-                        .accessibilityHidden(true)
-                }
             },
             send: {
                 SendButton(.send, HomeWords.send, tip: ActWords.sendTip, action: send)
-                    .disabled(!start.hasMessage || sending)
+                    .disabled(!start.hasMessage || note?.holdsMessage == true || sending)
             }
         )
         .disabled(!sends)
+        .overlay { DropHere() }
+    }
+
+    private var note: ImagesNote? {
+        context.imagesNote(start.images, in: nil, isPrivate: start.isPrivate)
     }
 
     private func send() {
+        guard note?.holdsMessage != true else { return }
         Task { await start.send() }
     }
 }
@@ -206,5 +214,4 @@ private enum HomeWords {
     /// What VoiceOver calls the composer's field.
     static let message: AppWords = "Message"
     static let send: AppWords = "Send"
-    static let privateChat: AppWords = "Private"
 }

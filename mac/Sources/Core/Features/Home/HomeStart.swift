@@ -13,7 +13,7 @@ import Words
 @MainActor @Observable public final class HomeStart {
     /// What the owner typed.
     public var draft = ""
-    /// Whether the chat starts private. It cannot be changed later.
+    /// Whether the chat starts private.
     public var isPrivate = false
     /// The permission mode the chat starts in, as the mode control in the
     /// composer set it. Nil: the owner's default, which the service picks.
@@ -22,6 +22,8 @@ import Words
     /// the first message. Nil: Lamplighter picks one by itself when a task
     /// fits.
     public var pickedSkill: SkillName?
+    /// The images the owner added to the first message. None on the reader.
+    public let images: AddedImages?
     /// The start of another kind that a part of another area chose, by the
     /// name that area gives it, such as a chat on a repository. While one is
     /// chosen, the home page draws that area's parts in place of its own
@@ -38,13 +40,18 @@ import Words
     /// of another kind the home page was opened with chosen.
     public init(acts: ActRunner?, navigation: Navigation) {
         control = acts?.control(for: Calls.sessionStart)
+        images = acts?.addedImages()
         self.navigation = navigation
         chosen = navigation.takeHomeStart()
     }
 
-    /// Whether there is a message to send: a draft with more than spaces.
+    /// Whether there is a message to send: a draft with more than spaces, or
+    /// an image. An image still on its way, or one that did not come
+    /// through, holds it.
     public var hasMessage: Bool {
-        draft.contains { !$0.isWhitespace }
+        let added = images?.images ?? []
+        return images?.allReady != false
+            && (!added.isEmpty || draft.contains { !$0.isWhitespace })
     }
 
     /// Chooses a start of another kind by its name, or nil to go back to a
@@ -71,7 +78,9 @@ import Words
     public func send() async {
         guard let control, hasMessage else { return }
         await control.press(
-            SessionStartParams(text: draft, private: isPrivate, mode: mode, skill: pickedSkill))
+            SessionStartParams(
+                text: draft, private: isPrivate, mode: mode, skill: pickedSkill,
+                images: imageIds(of: images?.images ?? [])))
         await openIfStarted()
     }
 
@@ -115,6 +124,7 @@ import Words
 
     private func emptyTheBox() {
         draft = ""
+        _ = images?.take()
         isPrivate = false
         mode = nil
         pickedSkill = nil

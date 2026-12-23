@@ -8,7 +8,7 @@ from lamplighter.ports.effect_ledger import ActionClass
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import canonical_json
 from lamplighter.ports.json_value import JsonObject
-from lamplighter.ports.model import ToolSpec
+from lamplighter.ports.model import ImagePart, ToolSpec
 from lamplighter.ports.verdict import CheckOutcome
 
 type ToolEffect = Literal["none", "done"]
@@ -110,8 +110,11 @@ class ToolResult:
     changed something or may have. `undo` is the undo recipe when it is
     known only after the call, as a command's is, and None keeps the plan's.
     `tests` is what a tool that ran the tests check found, which the
-    harness keeps beside the result for the reply's footer. The model
-    reads only the text.
+    harness keeps beside the result for the reply's footer. `images` are
+    the images it found, already prepared and kept. The model reads only
+    the text and the images. `clean` is for a tool whose entry says that
+    its results hold text from outside: it says that this one does not, so
+    it is not marked or wrapped as such.
     """
 
     text: str
@@ -119,6 +122,8 @@ class ToolResult:
     effect: ToolEffect
     undo: JsonObject | None = None
     tests: TestsOnTree | None = None
+    images: tuple[ImagePart, ...] = ()
+    clean: bool = False
 
 
 @dataclass(frozen=True, slots=True)

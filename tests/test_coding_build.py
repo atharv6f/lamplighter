@@ -301,7 +301,7 @@ def test_the_shown_tools_in_a_copy_have_the_process_s_connectors(
     config = with_notes(coded(tmp_path, "2.57.0"), tmp_path)
     connectors = main.ProcessConnectors(FakeSecrets({}), lambda secret: None)
     plain = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
-    first = connectors.joined(config, plain)
+    first = connectors.joined(config, InMemoryBlobStore(10), plain)
     built = main.coding_build(
         config, SystemClock(), connectors, FakeSecrets({}), lambda secret: None
     )

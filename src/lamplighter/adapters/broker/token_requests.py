@@ -5,8 +5,6 @@ error page may echo what it was sent, so a failure names only the status
 and, for a refusal, the error's code.
 """
 
-import asyncio
-import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import cast
@@ -14,11 +12,10 @@ from typing import cast
 import httpx
 
 from lamplighter.adapters.broker.item import OAuthItem, item_name
+from lamplighter.adapters.json_ask import ask_json
 from lamplighter.ports import Failure, FailureKind, OAuthSignIn, Secret
 
 _SOURCE = "CredentialBroker/oauth"
-_MOST_SECONDS = 30
-_MOST_BYTES = 1_048_576
 # An access token that says nothing of its life lasts an hour, as the
 # OAuth 2.0 spec's example and the services in the mapping files give.
 _DEFAULT_LIFE_SECONDS = 3_600
@@ -60,7 +57,7 @@ async def refresh(
     if item.client_secret is not None:
         form["client_secret"] = item.client_secret.reveal()
     sent = http.build_request("POST", sign_in.token_endpoint, data=form)
-    answer = await _sent(http, f"{server}'s token endpoint", sent)
+    answer = await ask_json(http, f"{server}'s token endpoint", sent, _SOURCE)
     if isinstance(answer, Failure):
         return answer
     status, body = answer
@@ -103,7 +100,7 @@ async def exchange_code(
     if client_secret is not None:
         form["client_secret"] = client_secret.reveal()
     sent = http.build_request("POST", sign_in.token_endpoint, data=form)
-    answer = await _sent(http, f"{server}'s token endpoint", sent)
+    answer = await ask_json(http, f"{server}'s token endpoint", sent, _SOURCE)
     if isinstance(answer, Failure):
         return answer
     status, body = answer
@@ -130,7 +127,7 @@ async def register_client(
         "application_type": "native",
     }
     sent = http.build_request("POST", endpoint, json=asked)
-    answer = await _sent(http, f"{server}'s registration endpoint", sent)
+    answer = await ask_json(http, f"{server}'s registration endpoint", sent, _SOURCE)
     if isinstance(answer, Failure):
         return answer
     status, body = answer
@@ -155,7 +152,7 @@ async def revoke(
     if item.client_secret is not None:
         form["client_secret"] = item.client_secret.reveal()
     sent = http.build_request("POST", endpoint, data=form)
-    answer = await _sent(http, f"{server}'s revocation endpoint", sent)
+    answer = await ask_json(http, f"{server}'s revocation endpoint", sent, _SOURCE)
     if isinstance(answer, Failure):
         return answer
     # RFC 7009 2.2: a token the service did not know is answered 200 too.
@@ -170,50 +167,15 @@ async def fetched_json(
     http: httpx.AsyncClient, server: str, url: str
 ) -> dict[str, object] | Failure | None:
     """GET a metadata document, and give it, or None when there is none there."""
-    answer = await _sent(http, f"{server}'s metadata", http.build_request("GET", url))
+    answer = await ask_json(
+        http, f"{server}'s metadata", http.build_request("GET", url), _SOURCE
+    )
     if isinstance(answer, Failure):
         return answer
     status, body = answer
     if status != 200 or not isinstance(body, dict):
         return None
     return cast(dict[str, object], body)
-
-
-async def _sent(
-    http: httpx.AsyncClient, place: str, request: httpx.Request
-) -> tuple[int, object] | Failure:
-    """Send `request`, and give the answer's status and its JSON, or None for none.
-
-    `place` names where it went, for a failure's message.
-    """
-    try:
-        async with asyncio.timeout(_MOST_SECONDS):
-            answer = await http.send(request, stream=True, follow_redirects=False)
-            try:
-                body = bytearray()
-                async for chunk in answer.aiter_bytes():
-                    body += chunk
-                    if len(body) > _MOST_BYTES:
-                        return _failed(
-                            "unavailable", f"{place} gave an answer over 1 MiB."
-                        )
-                status = answer.status_code
-            finally:
-                await answer.aclose()
-    except TimeoutError:
-        return _failed(
-            "unavailable", f"{place} did not answer in {_MOST_SECONDS} seconds."
-        )
-    except httpx.HTTPError:
-        # The library's error may hold the request, and so a token or a
-        # code, so only that it failed goes further.
-        return _failed("unavailable", f"{place} could not be reached.")
-    try:
-        return status, json.loads(bytes(body))
-    except (ValueError, RecursionError):
-        # Deeply nested JSON runs out of stack, which is a body it cannot
-        # read like any other.
-        return status, None
 
 
 def _error_of(body: object) -> object:

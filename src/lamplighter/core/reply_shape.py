@@ -1,14 +1,22 @@
 """Says whether a saved reply is whole, empty or neither, by the loop's rules.
 
 A whole reply ended in a stop, was not refused, and has a tool call or
-visible text. Only a whole reply is ever sent back to the model. An empty
+visible text. A whole reply is sent back to the model as it is. Of one that
+your stop cut short only the text is, and of any other nothing. An empty
 reply ended in a stop, was not refused, and has neither. Text made only of
 spaces and line breaks is not visible text. A cut reply stopped at the
 output limit with no tool call; it may be whole or empty.
 """
 
 from lamplighter.core.reply import Reply
-from lamplighter.ports import Message, Part, StopEvent, TextPart, ToolCallPart
+from lamplighter.ports import (
+    ErrorEvent,
+    Message,
+    Part,
+    StopEvent,
+    TextPart,
+    ToolCallPart,
+)
 
 
 def has_visible_text(part: Part) -> bool:
@@ -42,6 +50,21 @@ def is_cut(reply: Reply) -> bool:
 def is_refused(reply: Reply) -> bool:
     """Say whether the model declined to answer."""
     return isinstance(reply.end, StopEvent) and reply.end.reason == "refused"
+
+
+def is_stopped(reply: Reply) -> bool:
+    """Say whether your stop cut the reply short. Its text is what had arrived."""
+    return isinstance(reply.end, ErrorEvent) and reply.end.failure.kind == "cancelled"
+
+
+def text_sent_back(message: Message) -> Message:
+    """Give a stopped reply as it goes into the next request: its text alone.
+
+    A call in it was never run, and reasoning cut part way is refused.
+    """
+    return Message(
+        role=message.role, parts=tuple(filter(has_visible_text, message.parts))
+    )
 
 
 def as_sent_back(message: Message) -> Message:

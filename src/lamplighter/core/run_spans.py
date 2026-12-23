@@ -62,7 +62,7 @@ from lamplighter.ports import (
 # The number of the rules in this file: which spans a run gives and what
 # each holds. A change to them needs a new number, so that new spans never
 # meet old ones in a store that keeps the first copy of an id.
-SPAN_LAYOUT = 5
+SPAN_LAYOUT = 6
 
 # A model name as a provider writes one. It keeps out a sentence, a line
 # break and the control characters a terminal acts on.
@@ -70,6 +70,8 @@ _MODEL_NAME = re.compile(r"[A-Za-z0-9._:/@-]{1,64}")
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 _REQUESTS = (MODEL_REQUEST, COMPACTION_REQUEST)
 _REPLIES = (MODEL_RESPONSE, COMPACTION)
+# Why a model stopped when it had said all it wanted to.
+_WHOLE_REPLY = ("end", "tool_calls")
 _STEP_TYPES = (*_REQUESTS, *_REPLIES, TOOL_INTENT, TOOL_RESULT)
 
 
@@ -289,6 +291,7 @@ def _model_span(
         attributes=attributes,
         content=model_content(reply),
         at_a_glance=model_at_a_glance(attributes),
+        went_well=_reply_is_whole(reply),
     )
     return WholeSpan(span, ender.pos, request)
 
@@ -347,6 +350,14 @@ def _model_error(reply: Event | None) -> str | None:
     return reply_failure(reply.payload)
 
 
+def _reply_is_whole(reply: Event | None) -> bool:
+    # A reply that was cut at its longest, or refused, is no error of the
+    # call, and it did not go well. One that ended in an error has no reason.
+    if reply is None:
+        return False
+    return _text(_object(reply.payload, "end"), "reason") in _WHOLE_REPLY
+
+
 def _tool_span(run: _RunFacts, step: _Step, call: _Call, step_id: str) -> WholeSpan:
     result = call.result
     opened = _ms(call.intents[-1].at) if call.intents else None
@@ -367,6 +378,7 @@ def _tool_span(run: _RunFacts, step: _Step, call: _Call, step_id: str) -> WholeS
         error=error,
         attributes=attributes,
         content=tool_content(result, step.reply),
+        went_well=error is None,
     )
     return WholeSpan(span, result.pos)
 
@@ -587,6 +599,7 @@ def _run_span(
         events=marks.get(None, ()),
         content=run_content(events),
         at_a_glance=run_at_a_glance(attributes),
+        went_well=reason == "done",
     )
     return WholeSpan(span, ended.pos)
 

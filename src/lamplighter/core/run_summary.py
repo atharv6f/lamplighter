@@ -18,7 +18,12 @@ from lamplighter.core.event_types import (
 from lamplighter.core.model_choice import ChoiceReason
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import is_whole, tool_calls
-from lamplighter.core.saved_facts import TokenCounts, saved_cost, token_counts
+from lamplighter.core.saved_facts import (
+    TokenCounts,
+    saved_by_cache,
+    saved_cost,
+    token_counts,
+)
 from lamplighter.ports import RUN_END, RUN_STARTED, Event, ToolCallPart, from_stored
 
 # The tool that loads a skill, as the skills index names it.
@@ -37,11 +42,14 @@ class RunSummary:
     the replies with a price cost: the least the run spent, which a money
     stop adds up. A reply has no price when a count its model charges for
     is missing, such as one that failed before it was billed, or when it was
-    saved before a local model's replies were priced at 0.
+    saved before a local model's replies were priced at 0. `cache_saved` is
+    what the run would have cost with no cache less what it cost, or None
+    when that is not known of every reply. It may be below zero.
 
     `models_called` are the names of the models it asked, in the order it
     first asked each. `escalated` says it moved up its ladder on a signal
-    and then asked the model it moved to. `output_fault` is what the
+    and then asked the model it moved to. `took_over` is the model it asked
+    last, when that was not the first on its ladder. `output_fault` is what the
     adapter's end checks found in its last reply, a step's or a summary's,
     such as `call_markup`, or None. `skills_loaded` are the names of the
     skills a `load_skill` call of the run itself loaded, each once, in the
@@ -56,8 +64,10 @@ class RunSummary:
     tokens: TokenCounts
     micro_dollars: int | None
     least_micro_dollars: int
+    cache_saved: int | None
     models_called: tuple[str, ...]
     escalated: bool
+    took_over: str | None
     output_fault: str | None
     skills_loaded: tuple[str, ...]
 
@@ -96,12 +106,11 @@ def _summed(run_id: str, events: list[Event]) -> RunSummary:
                 read += counts.read
                 written += counts.written
                 output += counts.output
-    costs = [
-        saved_cost(event.payload)
-        for event in events
-        if event.type in (MODEL_RESPONSE, COMPACTION)
+    replies = [
+        event.payload for event in events if event.type in (MODEL_RESPONSE, COMPACTION)
     ]
-    known = [cost for cost in costs if cost is not None]
+    known = [cost for cost in map(saved_cost, replies) if cost is not None]
+    saved = [each for each in map(saved_by_cache, replies) if each is not None]
     return RunSummary(
         run_id=run_id,
         reason=reason,
@@ -109,10 +118,12 @@ def _summed(run_id: str, events: list[Event]) -> RunSummary:
         steps=steps,
         tool_calls=tool_calls,
         tokens=TokenCounts(uncached, read, written, output),
-        micro_dollars=sum(known) if len(known) == len(costs) else None,
+        micro_dollars=sum(known) if len(known) == len(replies) else None,
         least_micro_dollars=sum(known),
+        cache_saved=sum(saved) if len(saved) == len(replies) else None,
         models_called=_models_called(events),
         escalated=bool(moves_up(events)),
+        took_over=_took_over(events),
         output_fault=_output_fault(events),
         skills_loaded=_skills_loaded(events),
     )
@@ -200,6 +211,20 @@ def moves_up(events: Iterable[Event]) -> tuple[MoveUp, ...]:
             found.append(moved)
             moved = None
     return tuple(found)
+
+
+def _took_over(events: list[Event]) -> str | None:
+    # Every model call comes after the choice that names its model, so the
+    # choice in force at the last call says where that model stands.
+    position: object = None
+    took_over: str | None = None
+    for event in events:
+        if event.type == ROUTE_DECIDED:
+            position = event.payload.get("position")
+        elif event.type in (MODEL_REQUEST, COMPACTION_REQUEST):
+            asked = _text(event.payload.get("model_name"))
+            took_over = asked if isinstance(position, int) and position > 0 else None
+    return took_over
 
 
 def _output_fault(events: list[Event]) -> str | None:

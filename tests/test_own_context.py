@@ -132,16 +132,17 @@ def test_a_reference_over_the_characters_of_a_result_is_left_out(
     assert "over tools.output_cap_chars of 30000" in line
 
 
-def test_a_front_over_a_quarter_of_the_limit_stops_everything(tmp_path: Path) -> None:
+def test_a_front_over_half_of_the_limit_stops_everything(tmp_path: Path) -> None:
     # 8,000 bytes of instructions are 4,000 tokens, and the front of about
-    # 8,000 is over a quarter of a limit of 30,000. With 4,000 bytes the
-    # front is about 6,000, under the quarter of 7,500.
+    # 8,000 is over half of a limit of 15,000. With 4,000 bytes the front is
+    # about 6,000, under the half of 7,500.
     own = tmp_path / "own"
     own.mkdir()
     (own / "AGENTS.md").write_text("a" * 8_000)
-    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 30_000")
+    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 15_000")
     with pytest.raises(
-        ValueError, match="^model frontier has a limit of 30000 tokens, under four"
+        ValueError,
+        match="^frontier can take 15000 tokens at once, and",
     ):
         loaded(tmp_path, smaller)
     (own / "AGENTS.md").write_text("a" * 4_000)
@@ -158,11 +159,12 @@ def test_a_skills_index_over_its_cap_stops_everything(tmp_path: Path) -> None:
 def test_a_result_share_under_a_thousand_tokens_stops_everything(
     tmp_path: Path,
 ) -> None:
-    # A room of under 16,000 at 50 permille is under 800 tokens.
-    with pytest.raises(ValueError, match="one result 7.. tokens .* under the least"):
+    # A front of 4,000 to 6,000 leaves a room of under 20,000, and 50 permille
+    # of that is under 1,000 tokens.
+    with pytest.raises(ValueError, match=r"one result \d{3} tokens .* under the least"):
         loaded(
             tmp_path,
-            ("max_prompt_tokens = 100_000", "max_prompt_tokens = 20_000"),
+            ("max_prompt_tokens = 100_000", "max_prompt_tokens = 24_000"),
             ("result_permille = 250", "result_permille = 50"),
         )
 
@@ -207,14 +209,17 @@ def test_a_description_of_the_explorer_is_kept_unless_no_sub_run_may_start(
 def test_the_front_is_counted_with_the_explorer_when_it_is_offered(
     tmp_path: Path,
 ) -> None:
-    # The least limit, under four fronts either way: each refusal gives
-    # the front's estimate.
+    # The least limit, under two fronts either way: each refusal gives what
+    # the front needs.
+    own = tmp_path / "own"
+    own.mkdir()
+    (own / "AGENTS.md").write_text("a" * 6_000)
     smallest = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 12_000")
     estimates: list[int] = []
     for most in ("4", "0"):
-        with pytest.raises(ValueError, match="front's estimate of") as raised:
+        with pytest.raises(ValueError, match="Lamplighter needs") as raised:
             loaded(tmp_path, smallest, ("max_per_run = 4", f"max_per_run = {most}"))
-        found = re.search(r"front's estimate of (\d+)", str(raised.value))
+        found = re.search(r"Lamplighter needs (\d+)", str(raised.value))
         assert found is not None
         estimates.append(int(found.group(1)))
     offered, not_offered = estimates
@@ -238,17 +243,18 @@ def test_a_load_skill_description_goes_when_every_skill_is_left_out(
 
 
 def test_the_front_is_counted_with_the_descriptions_in_place(tmp_path: Path) -> None:
-    # As above, a front of about 6,000 tokens fits a limit of 30,000. Five
+    # As above, a front of about 6,000 tokens fits a limit of 15,000. Five
     # descriptions of 1,000 characters each add about 1,700 tokens over the
-    # code's own, and the front of about 7,700 no longer fits a quarter of it.
+    # code's own, and the front of about 7,700 no longer fits half of it.
     own = tmp_path / "own"
     own.mkdir()
     (own / "AGENTS.md").write_text("a" * 4_000)
-    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 30_000")
+    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 15_000")
     assert loaded(tmp_path, smaller).own.instructions == "a" * 4_000
     for tool in ("shell", "read_file", "write_file", "edit_file", "web_fetch"):
         write_tool_description(own, f"{tool}.md", "b" * 1_000)
     with pytest.raises(
-        ValueError, match="^model frontier has a limit of 30000 tokens, under four"
+        ValueError,
+        match="^frontier can take 15000 tokens at once, and",
     ):
         loaded(tmp_path, smaller)

@@ -317,7 +317,7 @@ def test_an_error_event_ends_the_stream_and_the_input_counts_are_still_given() -
         ("timeout_error", "timeout"),
         ("invalid_request_error", "invalid_input"),
         ("authentication_error", "needs_user"),
-        ("billing_error", "needs_user"),
+        ("billing_error", "out_of_credit"),
         ("permission_error", "needs_user"),
         ("request_too_large", "too_large"),
         ("not_found_error", "fatal"),

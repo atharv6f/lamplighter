@@ -34,7 +34,9 @@ from lamplighter.core.reply_shape import (
     as_sent_back,
     is_cut,
     is_empty,
+    is_stopped,
     is_whole,
+    text_sent_back,
     tool_calls,
 )
 from lamplighter.core.result_fit import fit
@@ -42,6 +44,7 @@ from lamplighter.core.result_share import result_levels
 from lamplighter.core.route_table import NamedModel
 from lamplighter.core.screen_note import hit_results, with_screen_note
 from lamplighter.core.session_front import shared_texts
+from lamplighter.core.session_images import image_numbers, images_of
 from lamplighter.core.token_estimate import (
     estimate,
     find_anchor,
@@ -54,7 +57,6 @@ from lamplighter.core.token_estimate import (
 from lamplighter.core.tool_step import SAVED_TEXT
 from lamplighter.core.undo_note import undone_note
 from lamplighter.core.user_message import (
-    image_numbers,
     is_outside,
     shown_message,
     shown_text,
@@ -68,6 +70,7 @@ from lamplighter.ports import (
     CacheHint,
     Event,
     Failure,
+    ImagePart,
     Message,
     ModelRequest,
     Part,
@@ -453,6 +456,9 @@ class _Walk:
         # What each result of the newest whole reply may keep. Set at each
         # whole reply, from the levels of all its results together.
         self.result_cap = self.cap_tokens
+        # What the images of its results may still take together, beside
+        # their texts.
+        self.image_room = self.cap_tokens
         self.messages: list[Message] = []
         self.results: list[Part] = []
         self.texts: list[Part] = []
@@ -573,11 +579,18 @@ class _Walk:
 
     def _reply(self, event: Event) -> tuple[list[Part], bool]:
         reply = from_stored(Reply, event.payload)
+        if is_stopped(reply):
+            # So the model can go on from the words you read, if you ask it to.
+            self._close_user_side()
+            words = text_sent_back(reply.message)
+            self.messages.append(words)
+            return list(words.parts), False
         if is_whole(reply):
             if self.open:
                 raise ValueError("a reply follows a call with no result")
             self.open = [(call.id, call.name) for call in tool_calls(reply)]
             self.result_cap = self.levels.get(event.seq, self.cap_tokens)
+            self.image_room = self.cap_tokens
             self._close_user_side()
             message = as_sent_back(reply.message)
             # A reply whose request is not in the log answered something
@@ -617,8 +630,9 @@ class _Walk:
         if place is None:
             raise ValueError("a tool result whose call is not in the reply before it")
         _, name = self.open.pop(place)
-        found = self.rules.reductions
-        if event.seq < found.trim_upto and self._stubbed(event, name, part.text):
+        trimmed = event.seq < self.rules.reductions.trim_upto
+        part = replace(part, images=self._images(event, trimmed))
+        if trimmed and self._stubbed(event, name, part.text):
             named = self._name(part.text)
             text = harness_texts.stub(name, len(part.text), output_id(named.handle))
             return replace(part, text=text)
@@ -629,6 +643,25 @@ class _Walk:
             # none, since the text it is about is not in the prompt.
             text = with_screen_note(text)
         return replace(part, text=text)
+
+    def _images(self, event: Event, trimmed: bool) -> tuple[TextPart | ImagePart, ...]:
+        # An image that is not shown keeps its label, so its number stays
+        # known and the model can ask for it again.
+        shown: list[TextPart | ImagePart] = []
+        images = images_of(event.payload)
+        for number, image in enumerate(images, self.numbers[event.seq]):
+            named = (number, image.width, image.height)
+            tokens = tokens_at(self.fixed, part_bytes(image))
+            if trimmed:
+                shown.append(TextPart(harness_texts.image_taken_out(*named)))
+            elif tokens > self.image_room:
+                shown.append(TextPart(harness_texts.image_not_shown(*named)))
+            else:
+                self.image_room -= tokens
+                shown.extend((TextPart(harness_texts.image_label(*named)), image))
+        if any(isinstance(part, ImagePart) for part in shown):
+            shown.append(TextPart(harness_texts.IMAGE_WORDS_NOTE))
+        return tuple(shown)
 
     def _stubbed(self, event: Event, name: str, text: str) -> bool:
         over = self.rules.stub_over

@@ -14,6 +14,7 @@ type FailureKind = Literal[
     "too_large",
     "denied",
     "needs_user",
+    "out_of_credit",
     "conflict",
     "cancelled",
     "fatal",

@@ -67,10 +67,12 @@ class Span:
     one run, and `span_id` is 16. `parent_id` is None for the run's span.
     Times are whole milliseconds since 1970 in UTC, and `duration_ms` is
     never negative. `error` is None, or one word from a fixed list of this
-    repo. An attribute value is a string, a whole number, true or false, or
-    a list of strings. A fact that is not known is left out, never sent as
-    null, zero or an empty string. `events` are the moments inside it, in
-    the order they happened.
+    repo. `went_well` is true only when the log says that it did, so a run
+    you stopped has neither an error nor this. A step has no result of its
+    own, so it never has it either. An attribute value is a string, a whole
+    number, true or false, or a list of strings. A fact that is not known is
+    left out, never sent as null, zero or an empty string. `events` are the
+    moments inside it, in the order they happened.
 
     `content` is the text of the chat itself: what the box was given and what
     came out of it. No other field holds any of it. `at_a_glance` says the
@@ -89,6 +91,7 @@ class Span:
     events: tuple[SpanEvent, ...] = ()
     content: TextContent | ModelContent | None = None
     at_a_glance: JsonObject = field(default_factory=dict[str, JsonValue])
+    went_well: bool = False
 
 
 class TraceSink(Protocol):

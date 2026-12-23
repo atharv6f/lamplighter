@@ -6,6 +6,7 @@ space, such as a tab, a line break or a no-break space, so a client can
 show every character a reader could miss.
 """
 
+import functools
 import unicodedata
 from dataclasses import replace
 
@@ -95,6 +96,12 @@ def _unseen_in(text: str, offset: int) -> tuple[records.Unseen, ...]:
     )
 
 
+# Every character of every text a fold marks is looked at, and the rule
+# takes about a microsecond for each, which made the first reading of a
+# store's sessions slow. Text repeats a few hundred characters, so each
+# is judged once. The bound keeps a text of many rare characters from
+# growing the cache without end.
+@functools.lru_cache(maxsize=65_536)
 def _is_unseen(character: str) -> bool:
     """Say whether the contract's rule names this character as unseen."""
     if character.isspace():

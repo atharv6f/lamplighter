@@ -184,6 +184,7 @@ from lamplighter.ports.hidden_text import hidden_character
 from lamplighter.ports.id_source import IdSource
 from lamplighter.ports.image_preparer import (
     IMAGE_SQUARE,
+    MOST_ENLARGED,
     MOST_IMAGE_BYTES,
     MOST_IMAGE_PIXELS,
     MOST_IMAGE_SIDE,
@@ -191,6 +192,9 @@ from lamplighter.ports.image_preparer import (
     MOST_PREPARED_BYTES,
     ImageMediaType,
     ImagePreparer,
+    ImageRegion,
+    KeepImage,
+    KeepImagePart,
     PreparedImage,
     image_squares,
 )
@@ -309,6 +313,14 @@ from lamplighter.ports.model import (
     Usage,
     UsageEvent,
 )
+from lamplighter.ports.model_list import ModelList, OfferedModel
+from lamplighter.ports.model_servers import (
+    FoundModel,
+    FoundServer,
+    ModelServers,
+    ServerKind,
+    ServerState,
+)
 from lamplighter.ports.operation_check import check_ending, check_progress
 from lamplighter.ports.operation_store import (
     OperationEnd,
@@ -426,7 +438,13 @@ from lamplighter.ports.screen_rows import (
     ScreenTestBody,
     ScreenTestRow,
 )
-from lamplighter.ports.secret_store import NAME_PATTERN, Secret, SecretStore
+from lamplighter.ports.secret_store import (
+    MISSING,
+    NAME_PATTERN,
+    Secret,
+    SecretStore,
+    is_missing,
+)
 from lamplighter.ports.session_search import (
     FoundName,
     FoundSource,
@@ -892,7 +910,9 @@ __all__ = [
     "Begun",
     "BlobHandle",
     "BlobStore",
+    "MISSING",
     "NAME_PATTERN",
+    "is_missing",
     "Secret",
     "SecretStore",
     "CacheHint",
@@ -913,6 +933,13 @@ __all__ = [
     "key_id_of",
     "EnrolledKey",
     "KeyCheck",
+    "ModelList",
+    "OfferedModel",
+    "FoundModel",
+    "FoundServer",
+    "ModelServers",
+    "ServerKind",
+    "ServerState",
     "KeyFile",
     "EffectState",
     "ErrorEvent",
@@ -1050,6 +1077,10 @@ __all__ = [
     "MOST_PREPARED_BYTES",
     "ImageMediaType",
     "ImagePreparer",
+    "ImageRegion",
+    "KeepImage",
+    "KeepImagePart",
+    "MOST_ENLARGED",
     "PreparedImage",
     "image_squares",
     "WebHit",

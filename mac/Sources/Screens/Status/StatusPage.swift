@@ -94,6 +94,18 @@ private struct StatusContent: View {
             if context.opens(.keepHere) {
                 KeepHereRow(card: state.keepHere, keepSwitch: keepSwitch, context: context)
             }
+            if let log = state.log {
+                SettingsCard {
+                    SettingsRow(
+                        title: { Phrase(StatusWords.log, .itemTitle) },
+                        // Selectable, so the path can be copied into Finder's
+                        // Go to Folder or a Terminal.
+                        detail: {
+                            RecordTextView(log, role: TextRole.itemDetail.inMono)
+                                .textSelection(.enabled)
+                        })
+                }
+            }
             // Rarely needed, so at the foot; only where the source may run
             // the steps.
             if ServicePress.restart.isDrawn(from: context.stepSource) {
@@ -217,8 +229,8 @@ private struct StatusProgramRow: View {
                 switch program.detail {
                 case .words(let words): Phrase(words, .itemDetail)
                 case .model(let name, let allWorkRunsOnIt):
-                    // The model's name as the settings give it, then the
-                    // app's own sentence on the same line.
+                    // The model's name, then the app's own sentence on the
+                    // same line.
                     HStack(spacing: 0) {
                         RecordTextView(name, role: .itemDetail)
                         if allWorkRunsOnIt { Phrase(StatusWords.allWorkRunsOnIt, .itemDetail) }

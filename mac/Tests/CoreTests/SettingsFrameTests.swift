@@ -15,7 +15,7 @@ import Testing
         #expect(entry.page.entry == entry)
         #expect(entry.page.reachedFrom == nil)
     }
-    #expect(SettingsPage.modelTest.entry == .models)
+    #expect(SettingsPage.modelTest.entry == .developer)
     #expect(SettingsPage.ruleTry(nil).entry == .permissions)
     #expect(SettingsPage.limits.entry == .privacy)
     #expect(SettingsPage.signedConfirmation.entry == .privacy)

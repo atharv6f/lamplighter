@@ -49,8 +49,21 @@ def test_a_model_not_known_to_be_on_this_mac_counts_as_paid() -> None:
     )
 
 
-def test_only_a_move_toward_the_paid_model_sends_more_off_this_mac() -> None:
-    assert sends_more_off_this_mac("this_mac_only", "this_mac_first")
-    assert sends_more_off_this_mac("this_mac_first", "paid_only")
-    assert not sends_more_off_this_mac("paid_only", "this_mac_first")
-    assert not sends_more_off_this_mac("this_mac_first", "this_mac_first")
+@pytest.mark.parametrize(
+    ("before", "after", "more"),
+    [
+        (["local"], ["local", "frontier"], True),
+        (["local", "frontier"], ["frontier"], True),
+        (["local"], ["frontier", "local"], True),
+        (["frontier"], ["local", "frontier"], False),
+        (["local", "frontier"], ["local", "frontier-big"], False),
+        # A backup after a start off this Mac adds nothing.
+        (["frontier"], ["frontier", "local"], False),
+        (["frontier", "local"], ["frontier"], False),
+        (["frontier"], ["frontier-big", "frontier"], False),
+    ],
+)
+def test_a_ladder_sends_more_when_it_starts_off_this_mac_or_first_leaves_it(
+    before: list[str], after: list[str], more: bool
+) -> None:
+    assert sends_more_off_this_mac(before, after, HERE) is more

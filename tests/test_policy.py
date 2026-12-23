@@ -26,6 +26,7 @@ from lamplighter.core.policy import (
     Rule,
     decide,
     in_protected,
+    with_marks,
 )
 from lamplighter.core.shell_words import shell_words
 from lamplighter.ports import Action, ActionClass, FrozenPath, JsonObject, JsonValue
@@ -259,30 +260,32 @@ def standing(context: PolicyContext) -> PolicyContext:
 ALLOW_JOBS = (Rule(id="jobs", decision="allow", tool="propose_job"),)
 
 
-def flags(private: str, outside: str) -> Decision:
-    return Decision(
-        "deny",
-        STANDING_FLAGS,
-        "a proposed job or skill must carry this session's marks, which are"
-        f" private: {private} and outside: {outside}",
-    )
-
-
 def test_a_job_whose_marks_are_not_the_session_s_is_denied() -> None:
     clean, tainted, private = standing(CLEAN), standing(TAINTED), standing(PRIVATE)
-    # The refusal names the session's own marks, so the model can fix its
-    # proposal.
-    for made, context, said in (
-        (job(private=True), clean, flags("false", "false")),
-        (job(outside=True), clean, flags("false", "false")),
-        (job(), tainted, flags("false", "true")),
-        (job(), private, flags("true", "false")),
+    refused = Decision(
+        "deny", STANDING_FLAGS, "a job or a skill must carry this session's own marks"
+    )
+    for made, context in (
+        (job(private=True), clean),
+        (job(outside=True), clean),
+        (job(), tainted),
+        (job(), private),
         # A mark left out, or given as a word, is not the session's.
-        (job(private=None), clean, flags("false", "false")),
-        (job(outside=None), clean, flags("false", "false")),
-        (job(private="false"), clean, flags("false", "false")),
+        (job(private=None), clean),
+        (job(outside=None), clean),
+        (job(private="false"), clean),
     ):
-        assert decide(made, context, ALLOW_JOBS) == said, (made.args, context)
+        assert decide(made, context, ALLOW_JOBS) == refused, (made.args, context)
+
+
+def test_the_session_s_marks_go_over_any_a_call_holds() -> None:
+    given: JsonObject = {"id": "made-up-job", "private": False, "outside": "no"}
+    for private, tainted in ((True, True), (True, False), (False, True)):
+        assert with_marks(given, private, tainted) == {
+            "id": "made-up-job",
+            "private": private,
+            "outside": tainted,
+        }
 
 
 def test_a_job_the_table_allows_or_asks_about_always_asks() -> None:

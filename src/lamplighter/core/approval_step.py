@@ -12,7 +12,7 @@ same closing on the next pass and the outbox keeps one copy.
 
 import logging
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 
 from lamplighter.core import harness_texts
@@ -40,6 +40,7 @@ from lamplighter.core.policy import (
     Decision,
     PolicyContext,
     decide,
+    with_marks,
 )
 from lamplighter.core.question import (
     MOST_SUMMARY_CHARS,
@@ -121,13 +122,16 @@ async def decide_and_run(
     is read only, so a mode tightened while its question was open still
     holds; your yes stays in the record as given. A call whose server
     asked you a question that no yes has answered asks, where the policy
-    would run it or ask: only a refusal stands.
+    would run it or ask: only a refusal stands. A standing call goes on with
+    its session's marks in its arguments, which the model is not asked for.
     """
     call = move.call
     if call.intents:
         first = call.intents[0].payload
         fields = {name: first[name] for name in _DECISION_FIELDS if name in first}
         return await _read(session_id, view, call, entry, spec, deps, fields)
+    move = _with_session_marks(move, entry, view, spec)
+    call = move.call
     action = _action(session_id, call, entry, spec, deps)
     request = move.approved
     if request is not None:
@@ -165,6 +169,26 @@ async def decide_and_run(
             return await _asked(
                 session_id, view, move, action, entry, decision, spec, deps
             )
+
+
+def _with_session_marks(
+    move: RunCall, entry: ToolEntry, view: RunView, spec: RunSpec
+) -> RunCall:
+    # Only what a standing call sets up outlasts the session. The saved reply
+    # keeps the arguments the model gave. The marks are part of the action, so
+    # a yes is bound to them and the question shows them.
+    if not entry.standing:
+        return move
+    part = move.call.call
+    if part.arguments is None:
+        raise ValueError("a call whose arguments did not parse is never decided")
+    marked = with_marks(part.arguments, _is_private(view, spec), view.tainted)
+    call = replace(move.call, call=replace(part, arguments=marked))
+    return replace(move, call=call)
+
+
+def _is_private(view: RunView, spec: RunSpec) -> bool:
+    return spec.private or view.private
 
 
 def _refused_after_yes(
@@ -299,7 +323,7 @@ def _decided(
 ) -> Decision:
     context = PolicyContext(
         tainted=view.tainted,
-        private=spec.private or view.session_private,
+        private=_is_private(view, spec),
         work_dir=spec.work_dir,
         protected=spec.protected,
         standing=entry.standing,

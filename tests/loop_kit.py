@@ -1,6 +1,6 @@
 """Builds the loop's ports on fakes, so each test of the loop starts the same way."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 
 from lamplighter.adapters import (
@@ -29,12 +29,14 @@ from lamplighter.core import (
 )
 from lamplighter.core.keep_here import never_kept_here
 from lamplighter.core.mode_in_force import auto_mode
+from lamplighter.core.none_coming import none_coming
 from lamplighter.core.out_of_use import none_out_of_use
 from lamplighter.ports import (
     Clock,
     Event,
     EventLog,
     Failure,
+    HealthCheck,
     Inbox,
     InboxEntry,
     JsonObject,
@@ -77,6 +79,8 @@ class Loop:
     # no job.
     jobs: InMemoryJobLedger = field(default_factory=InMemoryJobLedger)
     keep_here: Callable[[], bool] = never_kept_here
+    coming: Callable[[], frozenset[str]] = none_coming
+    health: Mapping[str, HealthCheck] = field(default_factory=dict[str, HealthCheck])
     # What a strong yes is taken with: as a service with no key, until a
     # test anchors one.
     proofs: Callable[[], ProofsNow] = no_key
@@ -88,7 +92,7 @@ class Loop:
             inbox=self.inbox,
             outbox=self.outbox,
             models={MODEL_NAME: self.model},
-            health={},
+            health=self.health,
             tools=self.tools,
             ledger=self.ledger,
             blobs=self.blobs,
@@ -101,6 +105,7 @@ class Loop:
             out_of_use=self.out_of_use,
             default_mode=self.default_mode,
             keep_here=self.keep_here,
+            coming=self.coming,
             proofs=self.proofs,
         )
 

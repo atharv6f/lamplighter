@@ -1,0 +1,262 @@
+{
+  "screen": "FirstOnThisMac",
+  "route": {
+    "setUp": {
+      "page": "onThisMac"
+    }
+  },
+  "now": "2026-12-09T14:15:04Z",
+  "source": "main",
+  "watcher": "serving",
+  "hello": {
+    "protocol": 1,
+    "minor": 0,
+    "role": "service",
+    "capabilities": [
+      "link",
+      "watch",
+      "sessions",
+      "folders",
+      "jobs",
+      "models",
+      "settings",
+      "rules",
+      "usage",
+      "privacy",
+      "protections",
+      "secrets",
+      "phone",
+      "operations"
+    ],
+    "limits": {
+      "frame_bytes": 1048576,
+      "page": 200,
+      "text_chars": 16000
+    },
+    "owner": {
+      "phone_paired": false
+    },
+    "proofs": [],
+    "code_revision": "made-up"
+  },
+  "records": {
+    "status": {
+      "state": "serving",
+      "now": "2026-12-09T14:15:04Z",
+      "up_since": "2026-12-09T08:02:11Z",
+      "working": [],
+      "asking": [],
+      "today": {
+        "day": "2026-12-09",
+        "runs": 14,
+        "spent": 400000,
+        "cap": 5000000,
+        "cap_runs": 400,
+        "unpriced_calls": 0,
+        "resets_at": "2026-12-09T23:59:59Z"
+      },
+      "phone": {
+        "set_up": false,
+        "from_others": 0
+      },
+      "heartbeat": {
+        "set_up": false
+      },
+      "programs": [],
+      "next_jobs": [],
+      "results_waiting": 0,
+      "keep_here": false
+    }
+  },
+  "app": {
+    "width": 1440,
+    "height": 900
+  },
+  "reads": [
+    {
+      "method": "model.list",
+      "answer": {
+        "result": {
+          "models": [
+            {
+              "name": "local",
+              "label": "Qwen4 35B",
+              "on_this_mac": true,
+              "priced": false,
+              "here": false
+            }
+          ],
+          "choice": "this_mac_only",
+          "routes": {
+            "default": [
+              "local"
+            ],
+            "private": [
+              "local"
+            ]
+          },
+          "main": "local",
+          "moved_up": 0,
+          "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.providers",
+      "answer": {
+        "result": {
+          "providers": [
+            {
+              "name": "anthropic",
+              "label": "Anthropic",
+              "key_page": "https://platform.claude.com/settings/keys",
+              "credit_page": "https://platform.claude.com/settings/billing",
+              "key_set": false,
+              "models": []
+            },
+            {
+              "name": "openai",
+              "label": "OpenAI",
+              "key_page": "https://platform.openai.com/api-keys",
+              "credit_page": "https://platform.openai.com/settings/organization/billing",
+              "key_set": false,
+              "models": []
+            },
+            {
+              "name": "google",
+              "label": "Google",
+              "key_page": "https://aistudio.google.com/api-keys",
+              "credit_page": "https://aistudio.google.com/billing",
+              "key_set": false,
+              "models": []
+            },
+            {
+              "name": "openrouter",
+              "label": "OpenRouter",
+              "key_page": "https://openrouter.ai/settings/keys",
+              "credit_page": "https://openrouter.ai/settings/credits",
+              "key_set": false,
+              "models": []
+            }
+          ],
+          "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "secret.list",
+      "answer": {
+        "result": {
+          "secrets": [
+            {
+              "name": "anthropic",
+              "set": false
+            },
+            {
+              "name": "openai",
+              "set": false
+            },
+            {
+              "name": "google",
+              "set": false
+            },
+            {
+              "name": "openrouter",
+              "set": false
+            },
+            {
+              "name": "telegram",
+              "set": false
+            },
+            {
+              "name": "heartbeat",
+              "set": false
+            },
+            {
+              "name": "github_git",
+              "set": false
+            }
+          ],
+          "rev": "made-up-secrets-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.on_apps",
+      "answer": {
+        "result": {
+          "apps": [],
+          "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.downloads",
+      "answer": {
+        "result": {
+          "downloads": [],
+          "rev": "made-up-models-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "model.search",
+      "params": {
+        "words": ""
+      },
+      "answer": {
+        "result": {
+          "offers": [
+            {
+              "repo": "example/Example-30B-GGUF",
+              "file": "Example-30B-Q4_K_M.gguf",
+              "name": "example/Example-30B-GGUF/Example-30B-Q4_K_M.gguf",
+              "label": "Example 30B",
+              "size_bytes": 18700000000,
+              "here": false
+            },
+            {
+              "repo": "example/Example-24B-GGUF",
+              "file": "Example-24B-Q4_K_M.gguf",
+              "name": "example/Example-24B-GGUF/Example-24B-Q4_K_M.gguf",
+              "label": "Example 24B",
+              "size_bytes": 14300000000,
+              "here": false
+            },
+            {
+              "repo": "unsloth/Qwen4-35B-GGUF",
+              "file": "Qwen4-35B-Q4_K_M.gguf",
+              "name": "unsloth/Qwen4-35B-GGUF/Qwen4-35B-Q4_K_M.gguf",
+              "label": "Qwen4 35B",
+              "size_bytes": 20400000000,
+              "here": false
+            },
+            {
+              "repo": "example/Example-12B-GGUF",
+              "file": "Example-12B-Q4_K_M.gguf",
+              "name": "example/Example-12B-GGUF/Example-12B-Q4_K_M.gguf",
+              "label": "Example 12B",
+              "size_bytes": 7600000000,
+              "here": false
+            },
+            {
+              "repo": "example/Example-235B-GGUF",
+              "file": "Example-235B-Q4_K_M.gguf",
+              "name": "example/Example-235B-GGUF/Example-235B-Q4_K_M.gguf",
+              "label": "Example 235B",
+              "size_bytes": 142000000000,
+              "here": false,
+              "unfit": "too_big"
+            }
+          ],
+          "at_pos": 120
+        }
+      }
+    }
+  ]
+}

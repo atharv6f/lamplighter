@@ -122,7 +122,11 @@ public struct SetSecretsInputs: Sendable {
     case .notAsked, .loading: rows = .loading
     case .failed: rows = .couldNotRead
     case .loaded(let answer):
-        rows = .listed(answer.secrets.map { secretRow($0, inputs, presses) })
+        // The sign-in to a ChatGPT plan is an account on the models page, and
+        // nothing the owner could type here.
+        rows = .listed(
+            answer.secrets.filter { $0.name != ChatGptPlan.name }
+                .map { secretRow($0, inputs, presses) })
     }
     let started = presses.scan?.result?.operation.id
     return SetSecretsState(

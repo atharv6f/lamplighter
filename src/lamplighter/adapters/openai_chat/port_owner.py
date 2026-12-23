@@ -1,6 +1,10 @@
 """Finds the command line of the program listening on a port of 127.0.0.1."""
 
+import os
 import subprocess
+from collections.abc import Callable
+
+from lamplighter.adapters.port_holder import HoldsPort
 
 
 def port_owner(port: int, seconds: float) -> str | None:
@@ -43,3 +47,20 @@ def port_listener(port: int, seconds: float) -> tuple[int, str] | None:
         return None
     line = shown.stdout.strip()
     return (int(ids[0]), line) if shown.returncode == 0 and line else None
+
+
+def held_from(
+    server_dir: str, owner_of: Callable[[int, float], str | None] = port_owner
+) -> HoldsPort:
+    """Give what says whether a port's program runs from the folder `server_dir`."""
+    folder = os.path.normpath(os.path.expanduser(server_dir)) + os.sep
+
+    def holds(port: int, seconds: float) -> bool | None:
+        owner = owner_of(port, seconds)
+        if owner is None:
+            return None
+        words = owner.split(maxsplit=1)
+        program = os.path.normpath(words[0]) if words else ""
+        return os.path.isabs(program) and program.startswith(folder)
+
+    return holds

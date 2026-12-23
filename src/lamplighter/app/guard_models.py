@@ -12,6 +12,7 @@ with both sides routed to that model alone.
 from collections.abc import Sequence
 from typing import cast
 
+from lamplighter.app.model_settings import adapter_stays_on_mac
 from lamplighter.ports import JsonObject
 
 
@@ -55,9 +56,12 @@ def routed_copy(record: JsonObject, model: str) -> JsonObject:
     return {**record, "settings": routed}
 
 
-def is_priced(record: JsonObject, model: str) -> bool:
-    """Say whether the record's table of `model` gives prices, so its runs cost."""
-    return "prices" in _table(record, model)
+def is_paid(record: JsonObject, model: str) -> bool:
+    """Say whether runs on the record's `model` cost money.
+
+    They do for any model off this Mac, also one whose prices nobody gave.
+    """
+    return not adapter_stays_on_mac(cast(str, _table(record, model)["adapter"]))
 
 
 def _routes(record: JsonObject) -> Sequence[JsonObject]:

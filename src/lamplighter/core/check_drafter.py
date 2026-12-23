@@ -17,6 +17,7 @@ from typing import cast
 from lamplighter.core.arguments_check import problems
 from lamplighter.core.claim_check import SHELL
 from lamplighter.core.harness_texts import CHECK_DRAFTER_SYSTEM
+from lamplighter.core.planted_answer import right_answer
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import tool_calls
 from lamplighter.ports import (
@@ -30,6 +31,7 @@ from lamplighter.ports import (
     Message,
     ModelProfile,
     ModelRequest,
+    PlantedCase,
     ScheduledJob,
     TextPart,
     ToolResultPart,
@@ -147,6 +149,31 @@ def read_check_draft(reply: Reply) -> DraftedCheck | Failure:
     drafted = _drafted(arguments)
     problem = _script_problem(drafted.script) or cases_problem(drafted.cases)
     return drafted if problem is None else _refused(problem)
+
+
+def got_wrong_problem(cases: Sequence[PlantedCase]) -> str | None:
+    """Say which planted cases a tried check got wrong, or None when none.
+
+    Each wrong case it did not fail, and each right case it did not pass,
+    is named, so a model told why can mend the script. Each case is to
+    keep the expect the brief gives it, so a case is never turned round
+    to fit the script.
+    """
+    found: list[str] = []
+    for expect, verb in (("wrong", "fail"), ("right", "pass")):
+        names = [
+            case.case
+            for case in cases
+            if case.expect == expect and not right_answer(case)
+        ]
+        if names:
+            found.append(f"did not {verb} the {expect} cases {', '.join(names)}")
+    if not found:
+        return None
+    return (
+        f"Tried on its planted cases, the check {' and '.join(found)}."
+        " Mend what is wrong, keeping each case's expect true to the brief."
+    )
 
 
 def cases_problem(cases: Sequence[DraftedCase]) -> str | None:

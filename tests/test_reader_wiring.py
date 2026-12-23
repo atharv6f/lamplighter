@@ -4,8 +4,8 @@ import asyncio
 import dataclasses
 import io
 import sys
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
@@ -26,10 +26,14 @@ from lamplighter.adapters.file_ledger import FileLedger
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.app import main as main_module
+from lamplighter.app.account_models import HostedClients
+from lamplighter.app.app_models import AppModelsParts
+from lamplighter.app.built_configs import no_servers_read
 from lamplighter.app.chat import ChatParts, listed, run_spec
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild, OpenedChild, by_kind
 from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, load_config
+from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.link import LinkWiring
 from lamplighter.app.link.wire_connectors import ConnectorSources
@@ -46,16 +50,19 @@ from lamplighter.app.main import (
     trial_parts,
 )
 from lamplighter.app.memory_probe import ProbeParts
-from lamplighter.app.model_keys import KeyChecks, held_keys
-from lamplighter.app.model_settings import PROVIDERS
+from lamplighter.app.model_downloads import ModelHub
+from lamplighter.app.model_keys import KeyChecks, ModelKeys
+from lamplighter.app.model_settings import PROVIDERS, ServerPlace
 from lamplighter.app.run_offers import Offers, offers_of
-from lamplighter.core import Held, SubRunSettings
+from lamplighter.core import Held, SubRunSettings, none_coming
 from lamplighter.ports import ChildStart, Failure, Secret, ToolResult
 from tests.config_kit import put_in_use
 from tests.fake_docker import calls, fake_docker
+from tests.hub_kit import model_of
 from tests.redaction_kit import keychain_with_key
 from tests.settings_text import BROWSER, GOOD, with_browser, without_browser
 from tests.stub_tools import StubTools
+from tests.test_your_servers import OLLAMA
 from tests.tooling_kit import tooling_for
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
@@ -95,11 +102,13 @@ def test_a_run_is_offered_a_reader_and_its_sites_only_with_a_browser(
 ) -> None:
     browser = browser_of(tmp_path)
     some = SubRunSettings(max_per_run=4)
-    assert offers_of(some, None) == Offers(("explore", "research_web"), ())
-    assert offers_of(some, browser) == Offers(
-        ("explore", "research_web", "read_pages"), ("docs", "mail")
+    assert offers_of(some, None, ()) == Offers(("explore", "research_web"), (), False)
+    assert offers_of(some, browser, ()) == Offers(
+        ("explore", "research_web", "read_pages"), ("docs", "mail"), False
     )
-    assert offers_of(SubRunSettings(max_per_run=0), browser) == Offers((), ())
+    assert offers_of(SubRunSettings(max_per_run=0), browser, ()) == Offers(
+        (), (), False
+    )
 
 
 def test_the_site_names_are_sorted_whatever_the_order_of_the_file(
@@ -109,7 +118,7 @@ def test_the_site_names_are_sorted_whatever_the_order_of_the_file(
     browser = read(tmp_path, GOOD + turned).browser
     assert browser is not None
     assert [site.name for site in browser.sites] == ["mail", "zeta"]
-    offers = offers_of(SubRunSettings(max_per_run=4), browser)
+    offers = offers_of(SubRunSettings(max_per_run=4), browser, ())
     assert offers.site_names == ("mail", "zeta")
 
 
@@ -444,10 +453,12 @@ class _MadeUpParts:
 
     wiring: LinkWiring | None
     loop_waits: Callable[[], bool]
-    held: HeldSecrets = field(
-        default_factory=lambda: HeldSecrets(held_keys(), Held(None), Held(None))
-    )
+    held: HeldSecrets
     memory_probe: ProbeParts | None = None
+    servers_now: Callable[[], Mapping[str, ServerPlace]] = no_servers_read
+    coming: Callable[[], frozenset[str]] = none_coming
+    not_fetched: Callable[[], frozenset[str]] = frozenset
+    file_sweep: FileSweep | None = None
 
 
 @pytest.mark.parametrize(
@@ -479,7 +490,8 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
         readers.append(
             cast(tuple[Config, Callable[[Config], object]], (args[0], args[-1]))
         )
-        return _MadeUpParts(wiring=None, loop_waits=lambda: False)
+        held = HeldSecrets(cast(ModelKeys, args[2]), Held(None), Held(None))
+        return _MadeUpParts(None, lambda: False, held)
 
     def no_serve(config: Config, parts: _MadeUpParts) -> int:
         made.append("serve")
@@ -504,6 +516,8 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     # The service's own log and file mode are its start's, not this test's.
     monkeypatch.setattr(main_module, "log_to_file", no_log)
     monkeypatch.setattr(main_module.os, "umask", same_mode)
+    home = tmp_path.with_name(f"{tmp_path.name}-home")
+    monkeypatch.setenv("HOME", str(home))
     settings = settings_in(tmp_path, browser)
     command = ["--config", str(settings), "service", "run"]
     assert main(command, keychain) == 0
@@ -523,15 +537,31 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     # And the connectors', read through the Keychain the service holds.
     connectors = given.wiring.built.get(ConnectorSources)
     assert connectors.limits == connector_limits(load_config(settings))
+    # And the sweep of files no chat uses, which the ticks run and a delete
+    # tells of its chat's files.
+    assert given.file_sweep is given.wiring.built.get(FileSweep)
     # And what checks a key at each provider when you add one.
     checks = given.wiring.built.get(KeyChecks)
-    assert list(checks.by_provider) == list(PROVIDERS)
+    assert set(checks.by_provider) == set(PROVIDERS)
+    assert given.wiring.built.find(HostedClients) is not None
     # The rollout's wait is read from the same file at each use: switching
     # it on needs no restart.
     assert not given.loop_waits()
     text = settings.read_text()
     settings.write_text(text.replace("wait = false", "wait = true"))
     assert given.loop_waits()
+    # And where each model on this Mac is: one you add is found at once.
+    assert "added" not in given.servers_now()
+    settings.write_text(settings.read_text() + OLLAMA.replace("yours", "added"))
+    assert given.servers_now()["added"].base_url == "http://127.0.0.1:11434"
+    # A model you download can be chosen, and waited for, while it is on its way.
+    assert given.coming() == frozenset()
+    hub, repo = given.wiring.built.get(ModelHub), "maker/made-up-GGUF"
+    weights = {"made-up-Q4_K_M.gguf": b"made up"}
+    assert hub.downloads.begin(model_of(repo, weights, *weights)) is None
+    [found] = given.wiring.built.get(AppModelsParts).coming()
+    assert Path(found.name).parent == (home / "lamplighter-models" / "downloads" / repo)
+    assert given.coming() == {"made-up-Q4_K_M"}
     # Its models ask with the key held now, not the one read at the start.
     asyncio.run(_paid_models_with(given.memory_probe, config, given.held))
 

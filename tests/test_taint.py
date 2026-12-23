@@ -6,7 +6,7 @@ from lamplighter.adapters import ScriptedTool, ScriptedTools
 from lamplighter.core import TurnEnd, Waiting, run_turn
 from lamplighter.core.policy import Rule
 from lamplighter.core.run_view import RunView, view_of
-from lamplighter.ports import Event, Failure, JsonObject
+from lamplighter.ports import Event, Failure, JsonObject, ToolCallPart, ToolResult
 from tests.folder_scenarios import run
 from tests.kill_kit import Scenario, ended, killed_once, new_world, points, run_process
 from tests.kill_scenarios import calls, text
@@ -151,6 +151,29 @@ def test_a_refused_outside_read_does_not_taint_so_a_send_runs() -> None:
 async def no_page(arguments: JsonObject) -> Failure:
     del arguments
     return Failure(kind="unavailable", effect="none", message="Gone.", source="t")
+
+
+def test_a_result_its_tool_says_is_clean_is_not_marked_or_wrapped() -> None:
+    async def old_chat(arguments: JsonObject) -> ToolResult:
+        # The first find holds only your own words, and the next a page's.
+        clean = arguments["q"] == "yours"
+        return ToolResult("A made-up passage.", False, "none", clean=clean)
+
+    tools = ScriptedTools([ScriptedTool(PAGE, old_chat, taints=True, outside=True)])
+    finds = [asks(ToolCallPart(f"p-{q}", "page", {"q": q})) for q in ("yours", "page")]
+    loop = in_memory(ModelByRequest(in_order(*finds, DONE)), JumpingClock(), tools)
+
+    async def body() -> tuple[Event, ...]:
+        accepted = await loop.inbox.accept(inbound("m1", "Look twice."))
+        assert not isinstance(accepted, Failure), accepted
+        assert isinstance(await run_turn(SESSION, SPEC, loop.deps), TurnEnd)
+        return await loop.events(SESSION)
+
+    clean, marked = results(asyncio.run(body()))
+    assert clean["text"] == "A made-up passage."
+    assert "tainted" not in clean and "outside" not in clean
+    assert marked["tainted"] and marked["outside"]
+    assert str(marked["text"]).startswith('{"from": "page"')
 
 
 def test_a_tool_that_taints_taints_with_its_failure_too() -> None:

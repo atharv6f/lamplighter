@@ -136,3 +136,10 @@ private func counts(_ labels: String...) -> [StepCount] {
     #expect(StepWords.refused(14, labels: ["edited_file"]) == "14 edits blocked")
     #expect(StepWords.refused(1, labels: ["ran_command"]) == "1 command blocked")
 }
+
+@Test func aCloserLookAtAnImageHasItsOwnWords() {
+    #expect(StepWords.done(label: "zoomed_image", tool: "zoom") == .words("Zoomed in on 1 image"))
+    #expect(
+        StepWords.done(label: "zoomed_image", tool: "zoom", calls: 2)
+            == .words("Zoomed in on 2 images"))
+}

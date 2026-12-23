@@ -11,13 +11,14 @@ from lamplighter.app.link.mac_rows import CAP_REACHED, LOCAL_MODEL_DOWN
 from lamplighter.app.link.sessions import ACTS
 from lamplighter.app.link.wire_sessions import wire_sessions
 from lamplighter.core.deleted_session import deleted_event
-from lamplighter.core.event_types import RUN_STARTED, SESSION_STARTED
+from lamplighter.core.event_types import CHAT_MODEL_SET, RUN_STARTED, SESSION_STARTED
 from lamplighter.ports import (
     RUN_END,
     Failure,
     Inbound,
     inbound_event_id,
     service_session_id,
+    side_log_id,
 )
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
@@ -269,6 +270,17 @@ def test_a_private_session_with_the_local_model_down_saves_and_tells(
     refused = _refused(_send(bench), "local_model_down")
     assert refused.effect == "done" and refused.message.text == LOCAL_MODEL_DOWN
     assert [row.private for row in _waiting(bench)] == [True]
+
+
+def test_a_private_chat_with_a_model_of_its_own_does_not_ask_the_main_one(
+    bench: ChatBench,
+) -> None:
+    bench.started(CHAT)
+    _private_run(bench)
+    own: JsonObject = {"session": CHAT, "to": "other", "client": "Made-up"}
+    bench.save(side_log_id(CHAT), CHAT_MODEL_SET, own)
+    bench.service.local_model_up = False
+    assert isinstance(_send(bench), dict)
 
 
 def test_a_session_that_is_not_private_does_not_need_the_local_model(

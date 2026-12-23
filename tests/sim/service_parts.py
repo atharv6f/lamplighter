@@ -66,6 +66,7 @@ from lamplighter.ports import (
     Secret,
 )
 from lamplighter.ports.owner_link import NewConnection
+from tests.account_kit import no_providers
 from tests.fake_bot_api import MadeUpToken
 from tests.model_by_request import ModelByRequest
 from tests.no_reader import no_reader
@@ -222,8 +223,8 @@ def service_parts(
     parts = ServiceParts(
         models=lambda each: _models(outside, model, each, counter),
         tooling=lambda _, blobs: tooling(blobs),
-        job_tools=lambda ledger, zone: JobProposals(
-            outside.store, zone, run_limits(config), ledger
+        job_tools=lambda ledger, zone, phone: JobProposals(
+            outside.store, zone, phone, run_limits(config), ledger
         ),
         skill_tools=SkillProposals(
             rollout, configs, clock, outside.ids, REVISION, str(outside.store)
@@ -256,6 +257,7 @@ def service_parts(
         wiring=LinkWiring(
             outside.store / "made-up-settings.toml",
             tuple(wire for wire in WIRES if wire is not wire_version),
+            no_providers(),
         ),
     )
     held += [parts, made, lying, tools, seeded, failing, check, model, configs]

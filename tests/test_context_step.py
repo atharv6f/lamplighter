@@ -18,10 +18,9 @@ from lamplighter.adapters import (
 )
 from lamplighter.core import (
     Deps,
-    Holding,
     RunningSessions,
+    Turned,
     TurnEnd,
-    Waiting,
     harness_texts,
     run_turn,
 )
@@ -39,6 +38,7 @@ from lamplighter.ports import (
     ModelEvent,
     ModelProfile,
     ModelRequest,
+    TextEvent,
     TextPart,
     ToolCallPart,
     ToolResult,
@@ -141,9 +141,7 @@ def reading(model: ModelByRequest) -> Loop:
     )
 
 
-async def asked(
-    loop: Loop, spec: RunSpec = SMALL
-) -> TurnEnd | Waiting | Holding | Failure | None:
+async def asked(loop: Loop, spec: RunSpec = SMALL) -> Turned:
     accepted = await loop.inbox.accept(inbound("n1", "Read the book."))
     assert not isinstance(accepted, Failure), accepted
     return await run_turn(SESSION, spec, loop.deps)
@@ -435,8 +433,8 @@ def test_a_kill_at_any_write_leaves_a_log_that_ends_as_with_no_kill() -> None:
 class StopDuringSummary:
     """A model that, asked for a summary, gets a stop and then waits for ever."""
 
-    def __init__(self, inner: ModelByRequest, loop: Loop) -> None:
-        self.inner, self.loop = inner, loop
+    def __init__(self, inner: ModelByRequest, loop: Loop, begun: str) -> None:
+        self.inner, self.loop, self.begun = inner, loop, begun
         self.summaries = 0
 
     @property
@@ -446,6 +444,8 @@ class StopDuringSummary:
     async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
         if is_summary(request):
             self.summaries += 1
+            if self.begun:
+                yield TextEvent(index=0, text=self.begun)
             await stop_now(self.loop, "s1")
             await asyncio.Event().wait()
         async for event in self.inner.stream(request):
@@ -455,11 +455,14 @@ class StopDuringSummary:
         return await self.inner.count_tokens(request)
 
 
-def test_a_stop_during_the_summary_call_saves_nothing_more_and_ends_cancelled() -> None:
+@pytest.mark.parametrize("begun", ["", "Half a sum"])
+def test_a_stop_during_the_summary_call_saves_nothing_more_and_ends_cancelled(
+    begun: str,
+) -> None:
     async def scenario() -> None:
         inner = ModelByRequest(Reader(24))
         loop = reading(inner)
-        model = StopDuringSummary(inner, loop)
+        model = StopDuringSummary(inner, loop, begun)
         loop = dataclasses.replace(loop, model=model)
         ended = await asked(loop)
         assert isinstance(ended, TurnEnd) and ended.reason == "cancelled", ended

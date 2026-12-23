@@ -25,6 +25,9 @@ public struct StatusState: Sendable, Equatable {
     public let notices: [SavedNoticeRow]?
     /// The keep-here switch, as the status says it is.
     public let keepHere: KeepHereCard
+    /// Where the service writes its log, as it says it. Nil from a service
+    /// that does not say, so the row is left out.
+    public let log: RecordText?
 }
 
 /// The keep-here switch on the status page, a row that opens its page.
@@ -52,7 +55,7 @@ public struct StatusProgram: Sendable, Equatable {
 public enum StatusProgramDetail: Sendable, Equatable {
     /// The app's own words.
     case words(AppWords)
-    /// The model's name in the settings, and whether all work runs on it.
+    /// The model's name, and whether all work runs on it.
     case model(RecordText, allWorkRunsOnIt: Bool)
 }
 
@@ -79,14 +82,14 @@ public struct StatusToday: Sendable, Equatable {
 public struct StatusReads: Sendable, Equatable {
     /// Whether the service lists `notices`.
     public let listsNotices: Bool
-    /// The names in the settings of the models that run on this Mac, from
-    /// `model.list`. Empty until that read is in.
-    public let modelsOnThisMac: [String]
+    /// The models that run on this Mac, from `model.list`. Empty until that
+    /// read is in.
+    public let modelsOnThisMac: [Model]
     /// Whether only the model on this Mac does the work.
     public let onlyThisMac: Bool
 
     /// The reads.
-    public init(listsNotices: Bool, modelsOnThisMac: [String], onlyThisMac: Bool) {
+    public init(listsNotices: Bool, modelsOnThisMac: [Model], onlyThisMac: Bool) {
         self.listsNotices = listsNotices
         self.modelsOnThisMac = modelsOnThisMac
         self.onlyThisMac = onlyThisMac
@@ -96,13 +99,27 @@ public struct StatusReads: Sendable, Equatable {
 extension StatusReads {
     /// The reads as a source holds them now.
     @MainActor public init(of source: Source) {
-        var models: [String] = []
+        var models: [Model] = []
         if case .loaded(let answer) = source.loader.state(Calls.modelList, ModelListParams()) {
-            models = answer.models.filter(\.onThisMac).map(\.name)
+            models = answer.models.filter(\.onThisMac)
         }
         self.init(
             listsNotices: source.store.facts?.offers(Calls.noticeList.row.capability) == true,
             modelsOnThisMac: models, onlyThisMac: source.loader.onlyThisMac)
+    }
+}
+
+extension StatusReads {
+    /// The one model the service watches, which it names only when there are
+    /// more. It says of the others on this Mac nothing on whether they answer.
+    fileprivate var watched: Model? {
+        modelsOnThisMac.first { $0.up != nil }
+    }
+
+    /// The name a model is shown by on every page, from its name in the
+    /// settings, which is all the service's status gives.
+    fileprivate func shownName(of model: String) -> RecordText {
+        RecordText(modelsOnThisMac.first { $0.name == model }?.label ?? model)
     }
 }
 
@@ -125,7 +142,8 @@ public func statusState(
             : nil,
         keepHere: KeepHereCard(
             on: status.keepHere,
-            line: status.keepHere ? KeepHereWords.onCardLine : KeepHereWords.offLine))
+            line: status.keepHere ? KeepHereWords.onCardLine : KeepHereWords.offLine),
+        log: status.log.map { RecordText($0) })
 }
 
 /// A program's row. The service names its local model "Local model", or
@@ -144,7 +162,7 @@ private func program(_ program: Program, reads: StatusReads, now: Date, zone: Dr
         let model = String(program.name.dropFirst(localPrefix.count))
         return StatusProgram(
             name: .words("The model on this Mac"),
-            detail: .model(RecordText(model), allWorkRunsOnIt: reads.onlyThisMac),
+            detail: .model(reads.shownName(of: model), allWorkRunsOnIt: reads.onlyThisMac),
             answering: program.downSince == nil, state: state)
     }
     guard let known = StatusWords.programs[program.name] else {
@@ -155,8 +173,8 @@ private func program(_ program: Program, reads: StatusReads, now: Date, zone: Dr
     let detail: StatusProgramDetail? =
         if let words = known.detail {
             .words(words)
-        } else if program.name == "Local model", let model = reads.modelsOnThisMac.first {
-            .model(RecordText(model), allWorkRunsOnIt: reads.onlyThisMac)
+        } else if program.name == "Local model", let model = reads.watched {
+            .model(reads.shownName(of: model.name), allWorkRunsOnIt: reads.onlyThisMac)
         } else {
             nil
         }

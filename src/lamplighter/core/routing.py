@@ -117,11 +117,12 @@ async def start_run(
     """Save a new run with the messages that start it, in one batch.
 
     The inbox rows are marked by the next pass, which finds the messages
-    in the log. With memory on, a session's first run also saves the
-    memory index the session gets, before `run_started`. When memory could
-    not be read, the index is empty and you are told once, after the batch,
-    unless the run is a rehearsal. A kill between the batch and the notice
-    loses only the notice: the snapshot records the failure.
+    in the log. With memory on, a session's first run, and its first after
+    you turn Private on or off, also saves the memory index it gets, before
+    `run_started`. When memory could not be read, the index is empty and
+    you are told once, after the batch, unless the run is a rehearsal. A
+    kill between the batch and the notice loses only the notice: the
+    snapshot records the failure.
     """
     first = messages[0].inbound
     from_job = first.channel == JOBS_CHANNEL
@@ -201,15 +202,13 @@ async def _snapshot(
     view: RunView, spec: RunSpec, deps: Deps, run_id: str, at: str
 ) -> NewEvent | None:
     # A session gets one index, at its first run, and keeps it to its end,
-    # so the front is the same at every step of the session.
-    if spec.memory is None or view.memory_snapshot is not None:
+    # so the front is the same at every step of the session. It gets
+    # another only when you turn Private on or off.
+    if spec.memory is None or spec.private in view.memory_indexes:
         return None
-    # At a session's first run no run_started is saved yet, so a private
-    # session is known from the spec.
-    private = spec.private or view.session_private
     stored = await deps.memory.items()
     payload = snapshot_payload(
-        stored, spec.memory, private, spec.context.estimate_bytes_per_token
+        stored, spec.memory, spec.private, spec.context.estimate_bytes_per_token
     )
     return NewEvent(
         type=MEMORY_SNAPSHOT,

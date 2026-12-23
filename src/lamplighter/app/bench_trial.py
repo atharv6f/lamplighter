@@ -16,7 +16,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from lamplighter.adapters.browser import BrowserSettings
-from lamplighter.adapters.builtin_tools import LoadableSkill, ToolSettings
 from lamplighter.adapters.coding_tools import TrialWalls
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.app.bench_coding import coding_trial, task_session_of, trial_rules
@@ -63,15 +62,14 @@ from lamplighter.bench import (
     record_text,
 )
 from lamplighter.core import (
+    PAUSED,
     SCREEN_RESULT,
     Deps,
-    Holding,
     Observers,
     RunningSessions,
     RunSpec,
     RunSummary,
     TurnEnd,
-    Waiting,
     granted_sets,
     prepared_row,
     run_summary,
@@ -161,9 +159,7 @@ class TrialParts:
     code_revision: str
     open_store: Callable[[Path, Config], TrialStore | Failure]
     executor: Callable[[AsRoot, tuple[int, int], Path], ContainerExecutor]
-    tools: Callable[
-        [ToolSettings, BlobStore, Executor, tuple[LoadableSkill, ...]], Tooling
-    ]
+    tools: Callable[[Config, BlobStore, Executor], Tooling]
     models: Callable[[Config], ModelSet]
     protected: tuple[str, ...]
     reader: Callable[[BrowserSettings, Path, Path], OpenChild]
@@ -283,9 +279,7 @@ def _build(
 ) -> _Built:
     work = Path(config.tools.work_dir)
     executor = parts.executor(request.as_root, request.user, work)
-    tooling = parts.tools(
-        config.tools, store.stores.blobs, executor, config.own.loadable()
-    )
+    tooling = parts.tools(config, store.stores.blobs, executor)
     with contextlib.ExitStack() as opened:
         # Leaving the block on an error closes the tools, as no caller has them.
         opened.callback(tooling.close)
@@ -625,7 +619,7 @@ async def _one_run(
         # tools held, and a reader's browser would run on in Harbor's
         # process, which runs the job's later trials too.
         await asyncio.shield(children.close_all())
-    if isinstance(ended, (Waiting, Holding)):
+    if isinstance(ended, PAUSED):
         raise ValueError("a trial never waits: the bench answers each question")
     return None if ended is None or isinstance(ended, Failure) else ended
 

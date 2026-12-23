@@ -24,11 +24,12 @@ private func settings(port: Int?, up: Bool) -> ReadState<SettingsGetReturns> {
 @MainActor private func page(
     _ read: ReadState<SettingsGetReturns>, state: WatcherState = .serving,
     presses: SetDeveloperPresses? = nil,
-    switches: AppSwitches = AppSwitches(settings: SettingsTable()), developerOpens: Bool = true
+    switches: AppSwitches = AppSwitches(settings: SettingsTable()), developerOpens: Bool = true,
+    modelTestOpens: Bool = true
 ) -> SetDeveloperState {
     setDeveloperState(
         state: state, settings: read, facts: facts, developerOpens: developerOpens,
-        switches: switches,
+        modelTestOpens: modelTestOpens, switches: switches,
         presses: presses
             ?? SetDeveloperPresses(
                 acts: nil, switches: switches, opener: OpenList(settingsFile: "/made-up")))
@@ -49,6 +50,11 @@ private func settings(port: Int?, up: Bool) -> ReadState<SettingsGetReturns> {
     // The developer's page draws it, so its line and the gate are the page's.
     #expect(row?.name == .developer)
     #expect(page(settings(port: nil, up: false), developerOpens: false).trialCopy == nil)
+}
+
+@MainActor @Test func theRowThatMeasuresAnotherModelIsThereWhileItsPageOpens() {
+    #expect(page(settings(port: nil, up: false)).modelTest == .settings(.modelTest))
+    #expect(page(settings(port: nil, up: false), modelTestOpens: false).modelTest == nil)
 }
 
 @MainActor @Test func thePortsFieldIsOnlyForSettingsThatWereRead() {

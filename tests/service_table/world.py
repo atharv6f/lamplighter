@@ -179,6 +179,7 @@ from lamplighter.ports import (
     utc_text,
 )
 from lamplighter.ports.owner_link import NewConnection, Refusal
+from tests.account_kit import no_checks
 from tests.crash_table.world import ASKED_TEXT, nothing_left
 from tests.fake_bot_api import OWNER_ID, MadeUpToken
 from tests.faults.hook import FaultHook, Passed, Point
@@ -1303,8 +1304,8 @@ def _parts(
     return ServiceParts(
         models=lambda each: model_set(each, counted_model),
         tooling=lambda _, blobs: tooling(blobs),
-        job_tools=lambda ledger, zone: JobProposals(
-            world.store, zone, run_limits(config), ledger
+        job_tools=lambda ledger, zone, phone: JobProposals(
+            world.store, zone, phone, run_limits(config), ledger
         ),
         skill_tools=SkillProposals(
             rollout, configs, clock, world.ids, REVISION, str(world.store)
@@ -1393,6 +1394,7 @@ def _wiring(world: ServiceWorld, clock: Clock, counter: Counter) -> LinkWiring:
     built = OwnParts(
         [
             *(() if promoter is None else (_loop(world, clock, counter),)),
+            *(() if world.phone is None else (no_checks(),)),
             # The audit's book, which saving a job's draft reads checks from.
             *(() if world.jobs_app is None else (BenchBook(FileLedger(world.book)),)),
         ]

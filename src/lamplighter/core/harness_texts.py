@@ -259,6 +259,22 @@ def image_label(number: int, width: int, height: int) -> str:
     return f"[Image {number}, {width} by {height} pixels]"
 
 
+def image_taken_out(number: int, width: int, height: int) -> str:
+    """Give the line that stands for an image a trim took out with its result."""
+    return (
+        f"[Image {number}, {width} by {height} pixels, was taken out of the prompt"
+        " to save room.]"
+    )
+
+
+def image_not_shown(number: int, width: int, height: int) -> str:
+    """Give the line for an image there was no room for beside its reply's others."""
+    return (
+        f"[Image {number}, {width} by {height} pixels, isn't shown. There was no room"
+        " for all the images at once. Ask for fewer in one reply.]"
+    )
+
+
 CUT_REPLY_NOTE = (
     "Note from the harness, not from the user: your last reply was cut off at the"
     " most output one reply may hold, before you finished, and nobody has seen it."
@@ -302,6 +318,9 @@ def undo_note(scope: str, put_back: int, left: int) -> str:
 
 
 STOPPED_NOTICE = "Stopped."
+
+# The line under the words a stopped run had already written.
+STOPPED_LINE = "[You stopped it here.]"
 
 # How the evidence of a run that ended before its check begins. The daily
 # report counts these unknowns apart from the ones the check gave.
@@ -369,16 +388,11 @@ def daily_runs_notice(runs: int, zone: str) -> str:
     )
 
 
-def model_failed_notice(kind: str, message: str) -> str:
-    """Tell you the model call failed, and whether trying again may help."""
-    notice = f"The run ended because the model call failed: {message}"
-    if kind in RETRYABLE_KINDS:
-        return notice + " Send a message to try again."
-    return notice
-
-
 # The failure the loop saves for a model call it had to cut at its deadline.
-MODEL_OUT_OF_TIME = "The model did not answer in the time it was given."
+MODEL_OUT_OF_TIME = "The model didn't answer in time."
+
+# The failure the loop saves for a model call your stop cut short.
+MODEL_STOPPED = "You stopped the run while the model was writing."
 
 EMPTY_REPLY_NOTICE = (
     "The run ended because the model sent an empty reply, and asking again did not"
@@ -407,51 +421,42 @@ def repeated_call_notice(name: str) -> str:
     )
 
 
-def no_model_notice(names: Sequence[str]) -> str:
-    """Tell you no model in the settings is answering, so nothing was called.
+def no_model_notice(models: int) -> str:
+    """Tell you that none of the models a run may use is answering.
 
-    `names` are the names on the run's ladder.
+    `models` is how many there are. Their names in the settings are left out
+    of this and of the notices below, since the app shows a model by another.
     """
+    return _silent(models, "")
+
+
+def no_key_notice(models: int) -> str:
+    """Tell you that none of the models a run may use has its API key."""
+    whose = "the model" if models == 1 else "your models"
+    return f"There's no API key for {whose}. Add one in Settings, under Models."
+
+
+def private_no_model_notice(models: int) -> str:
+    """Tell you that none of a private run's models on this Mac is answering."""
     return (
-        f"No model in the settings is answering: {_listed(names)}. Check that the"
-        " model servers are running and send your message again."
+        f"{_silent(models, ' on this Mac')} Private is on, so no other model was used."
     )
 
 
-def no_key_notice(names: Sequence[str]) -> str:
-    """Tell you the models a run may use have no API key, so nothing was called."""
+def kept_here_no_model_notice(models: int) -> str:
+    """Tell you that none is answering while you keep all work on this Mac."""
     return (
-        f"There is no API key for {_listed(names)}. Add the key in Settings,"
-        " under Models, and send your message again."
+        f"{_silent(models, ' on this Mac')} All work is kept on this Mac, so no"
+        " other model was used."
     )
 
 
-def private_no_model_notice(names: Sequence[str]) -> str:
-    """Tell you no model on this Mac is answering a private run.
-
-    `names` are the names on the run's ladder after the privacy veto.
-    """
-    return (
-        "This session is private, so it only uses models on this Mac, and none"
-        f" of them is answering: {_listed(names)}. No other model was asked."
-        " Start the local model server and send your message again."
-    )
-
-
-def kept_here_no_model_notice(names: Sequence[str]) -> str:
-    """Tell you no model on this Mac is answering while you keep all work on it.
-
-    `names` are the names on the run's ladder after the privacy veto.
-    """
-    return (
-        "All work is kept on this Mac, so it only uses models on this Mac, and"
-        f" none of them is answering: {_listed(names)}. Nothing was sent off this"
-        " Mac. Start the local model server and send your message again."
-    )
-
-
-def _listed(names: Sequence[str]) -> str:
-    return ", ".join(names) or "none"
+def _silent(models: int, where: str) -> str:
+    if models == 0:
+        return f"There's no model{where} to answer."
+    if models == 1:
+        return f"The model{where} isn't answering."
+    return f"The models{where} aren't answering."
 
 
 MEMORY_UNREAD_NOTICE = (
@@ -839,6 +844,14 @@ Say where sources disagree and what you could not find. Report only what
 you read, never what you remember. The report is all the other run
 receives, so write it whole in your last reply."""
 
+# Put before a researcher's report by the harness, which counts the pages. A
+# small model may write that it read its sources when it read none.
+RESEARCH_READ_NO_PAGE = (
+    "[Lamplighter: this researcher opened no page. Its report rests at most on"
+    " the short passages a search shows. Say so in your answer, or read a page"
+    " yourself first.]"
+)
+
 READ_PAGES_DESCRIPTION = (
     "Start a reader: a separate run with a real browser, which reads web pages"
     " for you and reports back. Use it when a page needs scripts or links; use"
@@ -902,6 +915,11 @@ def moved_to(place: str) -> str:
 MOVED_WHEN_UNPAIRED = (
     "Your phone was unpaired, so replies and questions now go to this Mac."
 )
+
+
+# A chat's timeline, when you turned Private on or off.
+PRIVATE_ON = "Private turned on. Replies come from a model on this Mac."
+PRIVATE_OFF = "Private turned off."
 
 
 # How a session's timeline names each permission mode.

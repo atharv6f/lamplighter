@@ -17,7 +17,7 @@ from lamplighter.adapters.heartbeat_ping import HeartbeatPing
 from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.telegram import TelegramChannel, has_token_form
-from lamplighter.app.built_configs import BuiltConfigs
+from lamplighter.app.built_configs import BuiltConfigs, no_servers_read
 from lamplighter.app.chat import (
     Connectors,
     Stores,
@@ -79,8 +79,10 @@ from lamplighter.app.link.key_notices import keys_settled
 from lamplighter.app.link.live_replies import LiveReplies
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.local_models import local_in_use, told_names
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.other_version import other_version
 from lamplighter.app.owner import (
     Owner,
@@ -97,6 +99,7 @@ from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.rollout_parts import RolloutParts
 from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
+from lamplighter.app.service_log import log_shown
 from lamplighter.app.service_revision import write_service_revision
 from lamplighter.app.service_status import StatusParts, link_status, status_of
 from lamplighter.app.signing_keys import KeySources, SigningKeys
@@ -146,6 +149,7 @@ from lamplighter.core import (
     Worker,
     WorkerParts,
     day_caps,
+    none_coming,
     project_while_open,
     run_chat_intake,
     run_safe_intake,
@@ -220,7 +224,8 @@ CANCEL_BOUND_S = 5.0
 CLOSE_BOUND_S = 5.0
 _OFF_FOR = timedelta(hours=24)
 # The status goes to the owner link's clients every this many ticks of 15
-# seconds, about once a minute, when nothing else changed it.
+# seconds, about once a minute, when nothing else changed it. A program
+# that goes down or comes back sends it at once.
 STATUS_TICKS = 4
 _STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
 _log = logging.getLogger(__name__)
@@ -273,6 +278,13 @@ async def _no_swap() -> Connectors | None:
     return None
 
 
+# Builds the tool that proposes a job, from the store's ledger, your zone and
+# whether a phone is paired.
+type JobTools = Callable[
+    [JobLedger, Callable[[], str | None], Callable[[], bool]], ToolProvider
+]
+
+
 @dataclass(frozen=True)
 class ServiceParts:
     """What the service is built from beside the settings. A test gives its own.
@@ -281,10 +293,11 @@ class ServiceParts:
     `tooling(config, blobs)` build a config's models and tools, once for
     each config a run takes. `configs` holds the stored configs, each
     built to run where `place` says.
-    `job_tools(ledger, zone)` gives the tool that proposes a job, on the
-    store's ledger and a reader of your zone, which gives None when none
-    is set. `skill_tools` is the tool that proposes a skill. `open_stores`
-    opens the stores once the folder is locked. `held` holds the model
+    `job_tools(ledger, zone, phone_paired)` gives the tool that proposes a
+    job, on the store's ledger, a reader of your zone, which gives None when
+    none is set, and one that says whether a phone is paired. `skill_tools`
+    is the tool that proposes a skill. `open_stores` opens the stores once
+    the folder is locked. `held` holds the model
     key, the bot's token and the ping URL from the Keychain (see
     `HeldSecrets` for when each is read), `secrets` is the Keychain store
     itself, and `redaction` the scrubber every store and log line was
@@ -308,13 +321,20 @@ class ServiceParts:
     agents serving the configs in use, at each tick out of safe mode, or
     is None where there are none. `screen_sweep` sweeps the screen's
     datasets once a day, at a tick out of safe mode, or is None in a
-    service built without it. `restart_viewer` starts the trace viewer's
+    service built without it. `file_sweep` removes the saved files no chat
+    uses, at a tick out of safe mode, or is None in a service a test
+    builds. `restart_viewer` starts the trace viewer's
     agent again on the port in force, or is None for an instance that
     shares another's viewer. `wiring` builds each capability's own parts
     for the owner link (see `app/link/wiring.py`), or is None in a service
     a test builds, whose link holds no such parts. `loop_waits()` says
     whether the settings switch the rollout's wait on now; a service a test
-    builds with no settings file has it off. `swap_connectors()` builds
+    builds with no settings file has it off. `servers_now()` reads where
+    the settings say each local model is, before each run, and gives none
+    in such a service, whose models stay where `place` says. `coming()`
+    gives what a request calls each model being downloaded now, and
+    `not_fetched()` names the models whose weights are not on this Mac.
+    `swap_connectors()` builds
     your connectors again after you changed one, and gives them as the
     next tools built hold them, or None when no tools hold them yet;
     `connector_swaps()` counts the swaps. A service a test builds has
@@ -330,7 +350,7 @@ class ServiceParts:
 
     models: Callable[[Config], ModelSet]
     tooling: Callable[[Config, BlobStore], Tooling]
-    job_tools: Callable[[JobLedger, Callable[[], str | None]], ToolProvider]
+    job_tools: JobTools
     skill_tools: ToolProvider
     clock: Clock
     ids: IdSource
@@ -356,13 +376,17 @@ class ServiceParts:
     reader: Callable[[Config], OpenChild | None]
     screen_agents: Callable[[float], Awaitable[None]] | None = None
     screen_sweep: Callable[[float], Awaitable[None]] | None = None
+    file_sweep: Callable[[float], Awaitable[None]] | None = None
     restart_viewer: Callable[[], Awaitable[None]] | None = None
     wiring: LinkWiring | None = None
     loop_waits: Callable[[], bool] = lambda: False
+    servers_now: Callable[[], Mapping[str, ServerPlace]] = no_servers_read
     swap_connectors: Callable[[], Awaitable[Connectors | None]] = _no_swap
     connector_swaps: Callable[[], int] = lambda: 0
     memory_probe: ProbeParts | None = None
     signing: KeySources | None = None
+    coming: Callable[[], frozenset[str]] = none_coming
+    not_fetched: Callable[[], frozenset[str]] = none_coming
     trace_viewer: Callable[[str], TraceViewer] | None = None
 
 
@@ -380,9 +404,10 @@ class RunningService:
     question open now. `sender` pushes what is due to a channel. `jobs`
     is the ticker of your jobs, and `job_parts` what it runs them with.
     `readies` is each lane's line of sessions, chats then coding.
-    `model_health` is the health check of each model on this Mac, by its
-    name, of the config the service started on, and `models_down` gives
-    each of those that has not answered for three ticks, with since when.
+    `model_health()` gives the health check of each model on this Mac, by its
+    name, of those the config in use calls, as of the last tick, and
+    `models_down` gives each of those that has not answered for three
+    ticks, with since when.
 
     The workers, the coding they were made with and the connectors of the
     config in use are made after the link is built, and made again later,
@@ -427,7 +452,7 @@ class RunningService:
     wake_lanes: Callable[[], None]
     undo: Callable[[], UndoDeps | None]
     holders: Callable[[], Mapping[str, str] | None]
-    model_health: Mapping[str, HealthCheck]
+    model_health: Callable[[], Mapping[str, HealthCheck]]
     models_down: Callable[[], Mapping[str, datetime]]
     end_safe_mode: Callable[[], None]
     act_lock: asyncio.Lock
@@ -584,10 +609,13 @@ def _telegram(
 
 
 def store_tools(
-    parts: ServiceParts, opened: ServiceStores, zone: Callable[[], str | None]
+    parts: ServiceParts,
+    opened: ServiceStores,
+    zone: Callable[[], str | None],
+    phone_paired: Callable[[], bool],
 ) -> StoreTools:
     """Give the tools on the store, which are the same whatever the config."""
-    jobs = parts.job_tools(opened.jobs, zone)
+    jobs = parts.job_tools(opened.jobs, zone, phone_paired)
     return StoreTools(
         (jobs, opened.chat_search, parts.skill_tools),
         (jobs, opened.private_chat_search),
@@ -656,9 +684,23 @@ class _Service:
         # the service runs: each part reads them at each use.
         self._settings = settings
         self._stopping = stopping
-        # The models of the config the service started on, whose servers
-        # on this Mac are watched. Another config builds its own.
+        # The models of the config the service started on. Another config
+        # builds its own.
         self._models = parts.models(config)
+        # The model set last built for each stored config, with the settings
+        # it was built from: a run and the watch use the same one.
+        self._model_sets: dict[str | None, tuple[Config, ModelSet]] = {}
+        # The models on this Mac that runs may call, looked up again at each
+        # tick, since you may choose others while the service runs.
+        self._local = self._local_checks(config, self._models)
+        # Apart from the runs' parts: a look at the models needs no tools, and
+        # a config whose tools cannot be built stops its run, not the watch.
+        self._local_of = BuiltConfigs[Mapping[str, HealthCheck]](
+            lambda each: self._local_checks(each, self._models_of(each)),
+            parts.configs,
+            parts.place,
+            parts.servers_now,
+        )
         # Every tooling made for a config, whose commands a stop ends.
         self._toolings: list[Tooling] = []
         # The tools kept in each copy, shown and private, once the workers
@@ -738,7 +780,7 @@ class _Service:
         # and given with your settings.
         self._viewer = self._phoenix()
         self._health = HealthWatch(
-            _watched(self._viewer, self._models), parts.clock, self._teller
+            self._programs(), self._programs_now, parts.clock, self._teller
         )
         self._sender = Sender(
             SenderParts(
@@ -904,7 +946,7 @@ class _Service:
             wake_lanes=self._woken,
             undo=lambda: self._undo,
             holders=self._holders,
-            model_health=self._models.health,
+            model_health=lambda: self._local,
             models_down=self._models_down,
             end_safe_mode=self._end_safe_mode,
             act_lock=self._act_lock,
@@ -914,7 +956,7 @@ class _Service:
 
     def _models_down(self) -> Mapping[str, datetime]:
         # The watch tells each model by its label; the link names it.
-        labels = _model_labels(self._models)
+        labels = told_names(self._local)
         down = {each.name: each.down_since for each in self._health.states()}
         return {
             name: since
@@ -1035,7 +1077,8 @@ class _Service:
     async def _link_status(self, safe: bool) -> Status | Failure:
         reading = not self._open_runs_noted
         keep_here = self._settings.get().keep_here
-        return await link_status(self._status_parts(), safe, reading, keep_here)
+        log = log_shown(self._config.service.instance)
+        return await link_status(self._status_parts(), safe, reading, keep_here, log)
 
     def _copies_begun(self, workers: WorkerLanes) -> asyncio.Task[None]:
         self._unused_copies = None
@@ -1278,10 +1321,13 @@ class _Service:
         first = self._config_parts(self._config, self._models)
 
         def build(config: Config) -> ConfigRunParts:
-            return self._config_parts(config, self._parts.models(config))
+            return self._config_parts(config, self._models_of(config))
 
-        built = BuiltConfigs(build, self._parts.configs, self._parts.place)
-        built.keep(first.spec(False).portable_config_id, first)
+        parts = self._parts
+        built = BuiltConfigs(build, parts.configs, parts.place, parts.servers_now)
+        started_on = first.spec(False).portable_config_id
+        built.keep(started_on, first)
+        self._local_of.keep(started_on, self._local)
         self._config_parts_of = built
 
         configs = RunConfigs(self._parts.rollout, built)
@@ -1327,7 +1373,9 @@ class _Service:
         # tools as a session's tools have them, but a review's, so a run in
         # a copy can call each tool its spec lists.
         blobs = self._opened.stores.blobs
-        on_store = store_tools(self._parts, self._opened, self._zone_named)
+        on_store = store_tools(
+            self._parts, self._opened, self._zone_named, self._phone_paired
+        )
 
         def with_store(
             build: Callable[
@@ -1392,18 +1440,51 @@ class _Service:
         # A private job's first run takes the active config, so that
         # config's models on this Mac decide whether the job may start.
         # None when no config is in use: the job is refused, and the
-        # service goes on.
-        built = self._config_parts_of
-        if built is None:
-            raise ValueError("a job starts only once the workers are made")
+        # service goes on. The ticker's watch asks of the same models.
         rows = await self._parts.rollout.rows()
         if isinstance(rows, Failure):
             return rows
         active = rollout_state(rows).active
-        if active is None:
-            return None
-        parts = await built(active)
-        return parts if isinstance(parts, Failure) else parts.deps.health
+        return None if active is None else await self._local_of(active)
+
+    def _models_of(self, config: Config) -> ModelSet:
+        # Built again only where the settings differ, as once a server moved.
+        held = self._model_sets.get(config.stored_as)
+        if held is None or held[0] != config:
+            held = (config, self._parts.models(config))
+            self._model_sets[config.stored_as] = held
+        return held[1]
+
+    def _local_checks(
+        self, config: Config, models: ModelSet
+    ) -> Mapping[str, HealthCheck]:
+        profiles = {entry.name: entry.profile for entry in config.models}
+        coming = self._parts.coming
+        return local_in_use(config.routes, profiles, models.health, coming)
+
+    async def _programs_now(self) -> Mapping[str, HealthCheck]:
+        local = await self._active_local_models()
+        # A config that cannot be read stops the run that needs it,
+        # which says why. Until then the watch keeps to what it knew.
+        if not isinstance(local, Failure):
+            self._local = local or {}
+        return self._programs()
+
+    def _programs(self) -> Mapping[str, HealthCheck]:
+        # The programs beside the service, by the names you are told.
+        checks: dict[str, HealthCheck] = {}
+        if self._viewer is not None:
+            checks["Phoenix"] = self._viewer
+        if self._models.screen_health is not None:
+            checks["Screen"] = self._models.screen_health
+        labels = told_names(self._local)
+        # One you never downloaded has no server to be down.
+        absent = self._parts.not_fetched()
+        return checks | {
+            labels[name]: check
+            for name, check in self._local.items()
+            if name not in absent
+        }
 
     def _config_parts(self, config: Config, models: ModelSet) -> ConfigRunParts:
         # Raises ValueError for a tool schema or a policy rule that cannot
@@ -1414,7 +1495,9 @@ class _Service:
             parts,
             config,
             stores.blobs,
-            store_tools(self._parts, self._opened, self._zone_named),
+            store_tools(
+                self._parts, self._opened, self._zone_named, self._phone_paired
+            ),
         )
         # The private one has the same tools but the store's, so its commands
         # end and its folder closes with this one's.
@@ -1484,6 +1567,7 @@ class _Service:
             daily_cap=self._caps,
             default_mode=self._default_mode,
             keep_here=self._keep_here,
+            coming=parts.coming,
             undoer=tooling.undoer,
             screen=models.screen,
             compensator=tooling.connectors.compensator,
@@ -1557,10 +1641,14 @@ class _Service:
         # is watched: the ping alone says the service is unwell. Nor is
         # anything swept: safe mode writes as little as it can.
         pinging = () if self._heartbeat is None else (self._heartbeat,)
-        screen = (self._parts.screen_agents, self._parts.screen_sweep)
+        given = (
+            self._parts.screen_agents,
+            self._parts.screen_sweep,
+            self._parts.file_sweep,
+        )
         serving = (
             self._link_sweep,
-            *(watch for watch in screen if watch is not None),
+            *(watch for watch in given if watch is not None),
         )
         # The feed's flag is raised at each tick too, so an event another
         # program saved reaches the watches within a tick.
@@ -1571,17 +1659,26 @@ class _Service:
             up_at=self._up_at,
             safe_mode=safe,
             woken=self._woken,
-            watchers=always if safe else (*always, self._health, *serving),
+            watchers=always if safe else (*always, self._health_ticked, *serving),
             jobs=None if safe else self._tick,
         )
 
     async def _feed_ticked(self, at: float) -> None:
         self._opened.feed_flag.wake()
 
+    async def _health_ticked(self, at: float) -> Failure | None:
+        # A program that goes down or comes back changes the status. Told
+        # at once, the app shows it within a tick, not up to a minute late.
+        before = self._health.states()
+        failed = await self._health(at)
+        if self._health.states() != before:
+            self._opened.signals.status_changed()
+        return failed
+
     async def _status_ticked(self, at: float) -> None:
-        # The day's use and the programs the service watches change with no
-        # call to say so, so the status is gathered again about once a
-        # minute. The hub tells the clients only if it differs.
+        # The day's use and other parts change with no call to say so, so
+        # the status is gathered again about once a minute. The hub tells
+        # the clients only if it differs.
         self._ticks += 1
         if self._ticks % STATUS_TICKS == 0:
             self._opened.signals.status_changed()
@@ -1650,10 +1747,12 @@ class _Service:
         # A proposed job's first file needs a zone you set, never a guess.
         return self._settings.get().zone
 
+    def _phone_paired(self) -> bool:
+        return self._settings.get().telegram_user_id is not None
+
     def _owner_facts(self) -> OwnerFacts:
-        owner = self._settings.get()
         return OwnerFacts(
-            zone=owner.zone, phone_paired=owner.telegram_user_id is not None
+            zone=self._settings.get().zone, phone_paired=self._phone_paired()
         )
 
     def _unwell(self) -> bool:
@@ -1794,28 +1893,6 @@ class _Service:
         bound = asyncio.ensure_future(self._parts.clock.sleep(SENDER_BOUND_S))
         await asyncio.wait({sender, bound}, return_when=asyncio.FIRST_COMPLETED)
         bound.cancel()
-
-
-def _watched(phoenix: HealthCheck | None, first: ModelSet) -> dict[str, HealthCheck]:
-    # The programs beside the service, by the names you are told. The
-    # servers watched are those of the config the service started on.
-    checks: dict[str, HealthCheck] = {}
-    if phoenix is not None:
-        checks["Phoenix"] = phoenix
-    if first.screen_health is not None:
-        checks["Screen"] = first.screen_health
-    labels = _model_labels(first)
-    for name, check in sorted(first.health.items()):
-        checks[labels[name]] = check
-    return checks
-
-
-def _model_labels(models: ModelSet) -> dict[str, str]:
-    # The name you are told of each model on this Mac.
-    names = sorted(models.health)
-    if len(names) == 1:
-        return {names[0]: "Local model"}
-    return {name: f"Local model {name}" for name in names}
 
 
 def _default_branches(coding: CodingBuild | NoCoding) -> Mapping[str, str]:

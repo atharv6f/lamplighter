@@ -10,8 +10,7 @@ public enum SetUpRoutes {
         RouteLine(
             route: .setUp,
             screens: [
-                "FirstWelcome", "FirstService", "FirstModel", "FirstUpdates", "FirstRun",
-                "FirstModels",
+                "FirstWelcome", "FirstModel", "FirstOnThisMac", "FirstReady",
             ],
             needs: [])
     ]

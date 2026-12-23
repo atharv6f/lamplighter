@@ -313,7 +313,7 @@ def load_config(path: Path) -> Config:
         tools,
         context,
         sections.memory,
-        offers_of(sections.sub_runs, browser),
+        offers_of(sections.sub_runs, browser, models),
     )
     return Config(
         models,
@@ -436,6 +436,26 @@ def read_place(path: Path) -> Place:
         bench_dir=bench_dir,
         screen_server_dir=_screen_server_dir(plain.get("screen")),
     )
+
+
+def servers_now(path: Path) -> Mapping[str, ServerPlace]:
+    """Give where the settings file at `path` says each local model is now.
+
+    A file you are part way through editing may not read, and then none is
+    given.
+    """
+    try:
+        return read_server_places(_settings_plain(path).get("models"))
+    except (OSError, ValueError):
+        return {}
+
+
+def with_servers(place: Place, now: Mapping[str, ServerPlace]) -> Place:
+    """Give the place with where each local model is now.
+
+    A model that `now` does not name stays where `place` says.
+    """
+    return dataclasses.replace(place, servers={**place.servers, **now})
 
 
 def read_screen(table: object) -> ScreenSettings:

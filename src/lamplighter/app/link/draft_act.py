@@ -1,7 +1,7 @@
 """An act that changes your draft and puts the whole draft in use, in one step.
 
 Rules, routes, instructions and skills are parts of the version in use.
-Seven acts change one of them: each changes your draft and puts the draft
+An act that changes one of them changes your draft and puts the draft
 in use, so a change made through the link is in use at the next run. The
 draft may hold edits you made by hand that are not in use yet, and they
 go in use too. So the plan's differences are every part in which the
@@ -46,8 +46,14 @@ from lamplighter.app.draft_in_use import (
 from lamplighter.app.link.act_runner import Plan, Written
 from lamplighter.app.link.configs import VERSION_COLLECTIONS, version_stores
 from lamplighter.app.link.context import LinkContext
+from lamplighter.app.model_catalog import models_as_listed
 from lamplighter.core.link import marked
-from lamplighter.core.link.levels_draft import HELD_CHANGES, ON_THIS_MAC
+from lamplighter.core.link.levels_draft import (
+    AS_LISTED,
+    HELD_CHANGES,
+    NOT_FETCHED,
+    ON_THIS_MAC,
+)
 from lamplighter.ports import Failure, JsonObject, canonical_json, config_record_id
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import MarkedText
@@ -65,12 +71,16 @@ class DraftChange:
     would not take the change, or the drive's failure. `result` is the
     act's result record, built with `at_pos` 0. `lines` are the act's own
     lines for a challenge, said before the parts that go in use.
+    `not_fetched` names the models whose weights are not on this Mac, and
+    `as_offered` those the act writes just as an account you added has them.
     """
 
     after: JsonObject
     write: Callable[[], Awaitable[Refusal | Failure | None]]
     result: object
     lines: tuple[MarkedText, ...] = ()
+    not_fetched: frozenset[str] = frozenset()
+    as_offered: tuple[str, ...] = ()
 
 
 def draft_plan(
@@ -96,6 +106,8 @@ def draft_plan(
     facts: JsonObject = {
         HELD_CHANGES: held,
         ON_THIS_MAC: models_on_this_mac(now.active, change.after),
+        AS_LISTED: [*models_as_listed(change.after), *change.as_offered],
+        NOT_FETCHED: sorted(change.not_fetched),
     }
 
     async def write() -> object:

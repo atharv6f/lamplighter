@@ -165,7 +165,7 @@ def test_a_label_that_breaks_its_rule_is_refused(
     refused(tmp_path, text, rf"models\[1\]\.label .*{message}")
 
 
-@pytest.mark.parametrize("provider", ["openai", "openrouter"])
+@pytest.mark.parametrize("provider", ["openai", "google", "openrouter"])
 def test_a_model_of_each_other_provider_is_read(tmp_path: Path, provider: str) -> None:
     text = GOOD.replace('adapter = "anthropic"', f'adapter = "{provider}"')
     [entry] = load_config(
@@ -179,6 +179,48 @@ def test_a_model_of_each_other_provider_is_read(tmp_path: Path, provider: str) -
     prices = text.index("[models.prices]")
     placed = text[:prices] + 'base_url = "http://127.0.0.1:9931"\n' + text[prices:]
     refused(tmp_path, placed, f"base_url is not a field of an {provider} model")
+
+
+def at_account(*, name: str = "deepseek", api: str = "chat_completions") -> str:
+    """Give settings whose one model is at an account you added."""
+    text = GOOD.replace('adapter = "anthropic"', f'adapter = "{name}"\napi = "{api}"')
+    return text.replace("cache_hints = 4", "cache_hints = 0")
+
+
+def without_prices(text: str) -> str:
+    """Take the model's prices out."""
+    return text[: text.index("[models.prices]")] + text[text.index("[[routes]]") :]
+
+
+def test_a_model_at_an_account_you_added_is_read(tmp_path: Path) -> None:
+    [entry] = load_config(write(tmp_path, at_account())).models
+    assert entry.profile.adapter == "deepseek" and not entry.profile.stays_on_mac
+    assert entry.local is None and entry.yours is None
+    assert entry.prices is not None and entry.named().prices == entry.prices
+
+
+def test_a_model_whose_prices_nobody_gave_costs_an_unknown_amount(
+    tmp_path: Path,
+) -> None:
+    [entry] = load_config(write(tmp_path, without_prices(at_account()))).models
+    # Prices of 0 would say that it is free.
+    assert entry.prices is None and entry.named().prices is None
+    needed = without_prices(GOOD)
+    refused(tmp_path, needed, r"models\[0\]\.prices is missing")
+
+
+def test_an_account_you_added_is_named_with_how_it_is_called(tmp_path: Path) -> None:
+    text = at_account().replace('api = "chat_completions"\n', "")
+    refused(
+        tmp_path, text, r"models\[0\]\.adapter must be one of .*an account you added"
+    )
+    refused(tmp_path, at_account(api="other"), r"models\[0\]\.api must be")
+    named = r"models\[0\]\.adapter must be the name of an account"
+    refused(tmp_path, at_account(name="Deep-Seek"), named)
+    hinted = at_account().replace("cache_hints = 0", "cache_hints = 1")
+    refused(tmp_path, hinted, r"models\[0\]\.cache_hints")
+    own = GOOD.replace('"anthropic"', '"anthropic"\napi = "chat_completions"')
+    refused(tmp_path, own, r"models\[0\]\.api is not a field of an anthropic")
 
 
 def test_a_field_of_one_adapter_is_refused_on_the_other(tmp_path: Path) -> None:

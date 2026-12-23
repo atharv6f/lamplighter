@@ -1,44 +1,50 @@
 """The capability `models`: your models, whether each answers, and which work uses each.
 
 The models and routes shown are those of the config in use. Choosing
-which model does the work that is not private rewrites the models of
-each route that is not private in the settings file, and puts the whole
+which model does the work that is not private, or setting the model of
+one use, rewrites the routes in the settings file, and puts the whole
 draft in use, as every act on a part of the version in use does
-(`draft_act.py`). A choice sets each such route to every model of its
-kind, in the settings' order: a ladder ordered or cut by hand is
-written whole again, also by the choice it already amounts to.
+(`draft_act.py`). A choice sets each route that is not private to every
+model of its kind, in the settings' order: a ladder ordered or cut by
+hand is written whole again, also by the choice it already amounts to.
 
 Expected failures, and what each becomes:
 - the models page changed since you read it, a hand edit of the routes
-  in between, and a draft that does not load: `changed_since_shown`;
+  in between, a model the settings no longer name, and a draft that does
+  not load: `changed_since_shown`;
 - a choice that needs a model on this Mac when the settings name none:
   `no_local_model`;
 - a choice that needs the paid model when the settings name none, or the
-  service holds no key for any: `no_key`.
+  service holds no key for any, or for the one set: `no_key`;
+- a model that cannot have the use it was set for: `bad_request`.
 Any other failure of a store is a fault.
 """
 
 import hashlib
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import cast
 
 from lamplighter.app.chosen_routes import (
     PRIVATE,
     ROUTES,
+    assigned_routes,
     chosen_ladder,
     chosen_routes,
+    models_in_use,
     on_this_mac,
+    private_model,
     routes_edit,
 )
-from lamplighter.app.config_record import refused_config
+from lamplighter.app.config_record import Draft, why_refused
 from lamplighter.app.draft_in_use import VersionNow, VersionStores, version_now
 from lamplighter.app.link.act_runner import ActRow, Plan, Unchanged
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.draft_act import DraftChange, draft_plan
 from lamplighter.app.link.recent_sessions import sessions_since
-from lamplighter.app.link.settings_edit import settings_edit
+from lamplighter.app.link.settings_edit import Edit, settings_edit
 from lamplighter.app.link.wire_models import ModelsParts
 from lamplighter.app.model_settings import ModelEntry, read_model_behaviour
 from lamplighter.core import ask_health
@@ -57,15 +63,21 @@ from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
     CollectionName,
     Model,
+    ModelAssignFromAppReturns,
+    ModelAssignFromProviderReturns,
+    ModelAssignParams,
+    ModelAssignReturns,
     ModelChooseParams,
     ModelChooseReturns,
     ModelListParams,
     ModelListReturns,
+    ModelUse,
     RouteChoice,
 )
 
 # How far back the page counts the runs that moved up.
 MOVED_UP_DAYS = 7
+ONLY_HERE = "Only a model on this Mac answers private chats."
 _NEEDS_THIS_MAC: frozenset[RouteChoice] = frozenset({"this_mac_only", "this_mac_first"})
 _NEEDS_PAID: frozenset[RouteChoice] = frozenset({"this_mac_first", "paid_only"})
 
@@ -84,22 +96,22 @@ async def model_list(
     if isinstance(now, Failure):
         return now
     parts = context.own.get(ModelsParts)
-    entries = _entries(now.active)
-    routes = _routes(now.active)
+    entries = entries_of(now.active)
+    routes = routes_of(now.active)
+    in_use = models_in_use(routes)
     since = utc_text(stores.clock.now() - timedelta(days=MOVED_UP_DAYS))
     paid = frozenset(entry.name for entry in entries if not on_this_mac(entry))
     moved = await _moved_up(context.log, since, paid)
     if isinstance(moved, Failure):
         return moved
-    answers = await ask_health(
-        parts.health, [entry.name for entry in entries if entry.name in parts.health]
-    )
+    health = parts.health()
+    watched = [entry.name for entry in entries if entry.name in health]
+    answers = await ask_health(health, watched)
     down = {name: utc_text(at) for name, at in parts.down().items()}
-    labels = _labels(now)
+    labels = labels_now(now)
+    absent = parts.not_fetched()
     models = tuple(
-        _live(
-            _model(entry, parts.has_key(entry.profile.adapter), labels), answers, down
-        )
+        _live(_model(entry, _key_set(entry, parts), labels), answers, down, absent)
         for entry in entries
     )
     return ModelListReturns(
@@ -109,6 +121,9 @@ async def model_list(
             cast(str, route["id"]): tuple(cast(list[str], route["models"]))
             for route in routes
         },
+        main=in_use.get("main"),
+        backup=in_use.get("backup"),
+        private=private_model(routes, names_here(entries)),
         moved_up=moved,
         rev=_mark(now),
         at_pos=at_pos,
@@ -120,70 +135,182 @@ async def model_choose(
 ) -> Plan | Unchanged | Refusal | Failure:
     """Plan writing the chosen models into the routes not private, then put in use."""
     del client
-    stores = version_stores(context)
-    now = await version_now(stores)
+    now = await version_now(version_stores(context))
     if isinstance(now, Failure):
         return now
     if isinstance(now.draft, str):
-        return _changed(f"Your draft does not load, so nothing changed: {now.draft}")
+        return changed(f"Your draft does not load, so nothing changed: {now.draft}")
     draft = now.draft
-    entries = _entries(draft.record)
+    entries = entries_of(draft.record)
     refused = _refused_choice(params.choice, entries, context.own.get(ModelsParts))
     if refused is not None:
         return refused
-    routes = _routes(draft.record)
-    chosen = chosen_routes(routes, chosen_ladder(params.choice, entries))
-    # Your draft and the config in use both hold the choice: nothing to
-    # do, and any other change in your draft stays out of use.
-    if chosen == routes == _routes(now.active):
-        return Unchanged(ModelChooseReturns(at_pos=0))
-    if _mark(now) != params.rev:
-        return _changed("Your models changed since you looked.")
-    after = _with_routes(draft.record, chosen)
-    refused_after = refused_config(after)
-    if refused_after is not None:
-        return _changed(
-            f"Your draft with this choice is refused: {refused_after.message}"
-        )
+    chosen = chosen_routes(
+        routes_of(draft.record), chosen_ladder(params.choice, entries)
+    )
+    asked = Asked(params.rev, _choice_line(params.choice), ModelChooseReturns(at_pos=0))
+    return _routes_plan(context, now, draft, chosen, asked)
+
+
+async def model_assign(
+    context: LinkContext, params: ModelAssignParams, client: str
+) -> Plan | Unchanged | Refusal | Failure:
+    """Plan writing the model of one use into its route, then put in use."""
+    del client
+    now = await version_now(version_stores(context))
+    if isinstance(now, Failure):
+        return now
+    if isinstance(now.draft, str):
+        return changed(f"Your draft does not load, so nothing changed: {now.draft}")
+    line = use_line(params.use, params.model, now.draft.labels)
+    asked = Asked(params.rev, line, ModelAssignReturns(at_pos=0))
+    return named_plan(context, now, now.draft, params.use, params.model, asked)
+
+
+@dataclass(frozen=True, slots=True)
+class Asked:
+    """What an act on the models was asked with.
+
+    `rev` is the mark you saw, `line` the act's line on a challenge, and
+    `result` what it gives. `as_offered` names the models the act adds just
+    as an account you added has them.
+    """
+
+    rev: str
+    line: str
+    result: (
+        ModelChooseReturns
+        | ModelAssignReturns
+        | ModelAssignFromAppReturns
+        | ModelAssignFromProviderReturns
+    )
+    as_offered: tuple[str, ...] = ()
+
+
+def named_plan(
+    context: LinkContext,
+    now: VersionNow,
+    draft: Draft,
+    use: ModelUse | None,
+    model: str | None,
+    asked: Asked,
+) -> Plan | Unchanged | Refusal:
+    """Plan giving a use to a model the settings name, or to none.
+
+    With no use, the model is only put in use as your draft holds it.
+    """
+    routes = routes_of(draft.record)
+    entries = entries_of(draft.record)
+    main = models_in_use(routes).get("main")
+    parts = context.own.get(ModelsParts)
+    refused = _refused_use(use, model, main, entries, parts) or no_private(use, routes)
+    if refused is not None:
+        return refused
+    chosen = assigned_routes(routes, use, model, names_here(entries))
+    return _routes_plan(context, now, draft, chosen, asked)
+
+
+def _routes_plan(
+    context: LinkContext,
+    now: VersionNow,
+    draft: Draft,
+    chosen: Sequence[JsonObject],
+    asked: Asked,
+) -> Plan | Unchanged | Refusal:
+    def no_other_edit(text: str) -> str:
+        return text
+
+    if holds_already(now, draft, draft.record, chosen):
+        return Unchanged(asked.result)
+    return models_plan(context, now, draft, draft.record, chosen, no_other_edit, asked)
+
+
+def models_plan(
+    context: LinkContext,
+    now: VersionNow,
+    draft: Draft,
+    record: JsonObject,
+    chosen: Sequence[JsonObject],
+    edit_models: Edit,
+    asked: Asked,
+) -> Plan | Refusal:
+    """Plan writing the routes `chosen` and what `edit_models` does to the settings.
+
+    `record` is the draft's with its models as `edit_models` leaves them.
+    """
+    routes = routes_of(draft.record)
+    after = with_routes(record, chosen)
+    if _mark(now) != asked.rev:
+        return changed("Your models changed since you looked.")
+    refused = why_refused(after)
+    if refused is not None:
+        return refusal("bad_request", f"{refused}.")
+    change_routes = routes_edit(routes, chosen)
+
+    def edit(text: str) -> str | Failure:
+        with_models = edit_models(text)
+        if isinstance(with_models, Failure):
+            return with_models
+        return change_routes(with_models)
+
     change = DraftChange(
         after=after,
-        write=settings_edit(
-            stores.settings, ROUTES, routes, routes_edit(routes, chosen)
-        ),
-        result=ModelChooseReturns(at_pos=0),
-        lines=(marked(_choice_line(params.choice), "harness"),),
+        write=settings_edit(version_stores(context).settings, ROUTES, routes, edit),
+        result=asked.result,
+        lines=(marked(asked.line, "harness"),),
+        not_fetched=context.own.get(ModelsParts).not_fetched(),
+        as_offered=asked.as_offered,
     )
     return draft_plan(context, now, draft, None, change)
+
+
+def holds_already(
+    now: VersionNow, draft: Draft, record: JsonObject, chosen: Sequence[JsonObject]
+) -> bool:
+    """Say whether your draft and the config in use both hold the choice.
+
+    There is nothing to do then, and any other change in your draft stays
+    out of use.
+    """
+    after = with_routes(record, chosen)
+    return after == draft.record and chosen == routes_of(now.active)
 
 
 def models_mark(models: Sequence[Model], routes: Sequence[JsonObject]) -> str:
     """Give the mark of the models page: its models and routes, as settings hold them.
 
-    Whether a model answers now, whether the service holds a key, and the
-    count of runs moved up are the running service's, read at each read,
-    and are left out: a choice is never refused only because a server
-    stopped or a run moved up while you looked.
+    Whether a model is here and answers now, whether the service holds a
+    key, and the count of runs moved up are the running service's, read at
+    each read, and are left out: a choice is never refused only because a
+    server stopped or a run moved up while you looked.
     """
     wire = [[owner_wire.to_wire(model) for model in models], list(routes)]
     return hashlib.sha256(canonical_json(wire).encode("utf-8")).hexdigest()
 
 
 def _mark(now: VersionNow) -> str:
-    labels = _labels(now)
+    labels = labels_now(now)
     return models_mark(
-        [_model(entry, None, labels) for entry in _entries(now.active)],
-        _routes(now.active),
+        [_model(entry, None, labels) for entry in entries_of(now.active)],
+        routes_of(now.active),
     )
 
 
-def _labels(now: VersionNow) -> Mapping[str, str]:
+def labels_now(now: VersionNow) -> Mapping[str, str]:
+    """Give the name each model is shown by, by its name in the settings."""
     # The names to show come from your settings file, since a stored config
     # leaves them out. A draft that does not load gives none, and the app
     # shows each model by its name in the settings.
     return {} if isinstance(now.draft, str) else now.draft.labels
 
 
-def _model(entry: ModelEntry, has_key: bool | None, labels: Mapping[str, str]) -> Model:
+def _key_set(entry: ModelEntry, parts: ModelsParts) -> bool | None:
+    # A model on this Mac takes no key, and the service holds none under its
+    # adapter's name, so asking for one would fail.
+    return None if on_this_mac(entry) else parts.has_key(entry.profile.adapter)
+
+
+def _model(entry: ModelEntry, key_set: bool | None, labels: Mapping[str, str]) -> Model:
     # The model as the settings hold it, before its live reading.
     local = entry.local
     return Model(
@@ -192,28 +319,33 @@ def _model(entry: ModelEntry, has_key: bool | None, labels: Mapping[str, str]) -
         on_this_mac=on_this_mac(entry),
         priced=entry.prices is not None,
         weights_hash=None if local is None else local.weights_sha256,
-        key_set=None if on_this_mac(entry) else has_key,
+        key_set=key_set,
         images=entry.profile.images,
+        app=None if entry.yours is None else entry.yours.kind,
     )
 
 
 def _live(
-    model: Model, answers: Mapping[str, Failure | None], down: Mapping[str, str]
+    model: Model,
+    answers: Mapping[str, Failure | None],
+    down: Mapping[str, str],
+    absent: frozenset[str],
 ) -> Model:
     # A model this service watches answers when its check gives no failure.
-    # One in use but not in the config the service started on has no check.
-    if model.name not in answers:
-        return model
+    # One that no run calls now has no check.
+    watched = model.name in answers
     return Model(
         name=model.name,
         label=model.label,
         on_this_mac=model.on_this_mac,
         priced=model.priced,
-        up=answers[model.name] is None,
+        here=model.name not in absent if model.on_this_mac else None,
+        up=answers[model.name] is None if watched else None,
         down_since=down.get(model.name),
         weights_hash=model.weights_hash,
         key_set=model.key_set,
         images=model.images,
+        app=model.app,
     )
 
 
@@ -239,12 +371,51 @@ def _refused_choice(
     return None
 
 
-def _with_routes(record: JsonObject, routes: Sequence[JsonObject]) -> JsonObject:
+def _refused_use(
+    use: ModelUse | None,
+    model: str | None,
+    main: str | None,
+    entries: Sequence[ModelEntry],
+    parts: ModelsParts,
+) -> Refusal | None:
+    if model is None:
+        if use == "backup":
+            return None
+        return refusal("bad_request", "Only the backup model can be none.")
+    entry = next((entry for entry in entries if entry.name == model), None)
+    if entry is None:
+        return changed("Your settings no longer name that model.")
+    if use == "backup" and model == main:
+        return refusal("bad_request", "The backup model is your main model already.")
+    if on_this_mac(entry):
+        return None
+    if use == "private":
+        return refusal("bad_request", ONLY_HERE)
+    if not parts.has_key(entry.profile.adapter):
+        return refusal("no_key", "There is no API key for that model. Add one first.")
+    return None
+
+
+def no_private(use: ModelUse | None, routes: Sequence[JsonObject]) -> Refusal | None:
+    """Refuse a model for private chats when the settings have no route for them."""
+    if use != "private" or any(route["when"] == PRIVATE for route in routes):
+        return None
+    return refusal("bad_request", "Your settings have no route for private chats.")
+
+
+def names_here(entries: Sequence[ModelEntry]) -> frozenset[str]:
+    """Give the names of the entries' models that run on this Mac."""
+    return frozenset(entry.name for entry in entries if on_this_mac(entry))
+
+
+def with_routes(record: JsonObject, routes: Sequence[JsonObject]) -> JsonObject:
+    """Give a config record with these routes."""
     settings = cast(JsonObject, record["settings"])
     return {**record, "settings": {**settings, "routes": list(routes)}}
 
 
-def _entries(record: JsonObject | None) -> tuple[ModelEntry, ...]:
+def entries_of(record: JsonObject | None) -> tuple[ModelEntry, ...]:
+    """Give a config record's models, or none for no record."""
     # Nothing is in use before the first config is: no models to show.
     if record is None:
         return ()
@@ -252,7 +423,8 @@ def _entries(record: JsonObject | None) -> tuple[ModelEntry, ...]:
     return read_model_behaviour(settings["models"])
 
 
-def _routes(record: JsonObject | None) -> list[JsonObject]:
+def routes_of(record: JsonObject | None) -> list[JsonObject]:
+    """Give a config record's routes, or none for no record."""
     if record is None:
         return []
     settings = cast(JsonObject, record["settings"])
@@ -281,11 +453,28 @@ def _choice_line(choice: RouteChoice) -> str:
     return said[choice]
 
 
-def _changed(why: str) -> Refusal:
+def use_line(use: ModelUse | None, model: str | None, labels: Mapping[str, str]) -> str:
+    """Say what setting `model` for `use` does, with the name each is shown by."""
+    if model is None:
+        return "No model takes over when your main model cannot finish."
+    name = labels.get(model, model)
+    if use is None:
+        return f"{name} is added to your models."
+    said: Mapping[ModelUse, str] = {
+        "main": f"Chats and jobs start on {name}.",
+        "backup": f"{name} takes over when your main model cannot finish.",
+        "private": f"{name} answers private chats.",
+    }
+    return said[use]
+
+
+def changed(why: str) -> Refusal:
+    """Give the refusal of an act on something that is no longer as you saw it."""
     return refusal("changed_since_shown", f"{why} Look again.")
 
 
-async def _models_rev(context: LinkContext) -> str | Failure:
+async def models_rev(context: LinkContext) -> str | Failure:
+    """Give the mark of the models page now."""
     stores = context.own.find(VersionStores)
     if stores is None:
         return models_mark((), ())
@@ -297,6 +486,9 @@ async def _models_rev(context: LinkContext) -> str | Failure:
 
 READS: Mapping[str, ReadHandler] = {"model.list": model_list}
 
-ACTS: Mapping[str, ActRow] = {"model.choose": ActRow(handler=model_choose)}
+ACTS: Mapping[str, ActRow] = {
+    "model.choose": ActRow(handler=model_choose),
+    "model.assign": ActRow(handler=model_assign),
+}
 
-MARKS: Mapping[CollectionName, MarkOf] = {"models": _models_rev}
+MARKS: Mapping[CollectionName, MarkOf] = {"models": models_rev}

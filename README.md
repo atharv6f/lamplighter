@@ -12,11 +12,11 @@ Saved state is built: a log of every session's events, a ledger of the actions t
 
 The agent loop and a terminal chat are built. The loop asks the model, runs the tools it asks for, and saves every step before the next, so a run cut off by a kill is carried on at the next start. It has limits on steps, time, tokens and money, and it can be stopped.
 
-Eight tools are built in. `read_file`, `write_file` and `edit_file` work on files in one folder, the work folder, and `read_file` reads PDFs too. `search_files` searches it, `shell` runs one command line in it, `web_search` finds pages on the web, `web_fetch` reads a page or a PDF from a public web address and gives it as Markdown or text, and `read_output` reads the rest of a result that was too long to give whole. For a question that needs several sources, `research_web` starts a researcher, a separate run that searches and reads on its own and reports back with the address of each page. In a chat the service runs, `search_chats` finds words in your past chats. Only a private chat finds what another private chat holds. A change to a file goes through the action ledger, so after a kill the agent checks whether it happened and never makes it twice. Commands run inside macOS's sandbox: they can write only in the work folder and a scratch folder, cannot read your home folder or the store, and have no network.
+Eight tools are built in. `read_file`, `write_file` and `edit_file` work on files in one folder, the work folder, and `read_file` reads PDFs too. `search_files` searches it, `shell` runs one command line in it, `web_search` finds pages on the web, `web_fetch` reads a page or a PDF from a public web address and gives it as Markdown or text, and `read_output` reads the rest of a result that was too long to give whole. When a model in the settings sees images, `read_file` opens them too, and `zoom_image` gives a closer look at one part of an image in the chat. For a question that needs several sources, `research_web` starts a researcher, a separate run that searches and reads on its own and reports back with the address of each page. In a chat the service runs, `search_chats` finds words in your past chats. Only a private chat finds what another private chat holds. A change to a file goes through the action ledger, so after a kill the agent checks whether it happened and never makes it twice. Commands run inside macOS's sandbox: they can write only in the work folder and a scratch folder, cannot read your home folder or the store, and have no network.
 
 `web_search` needs no account and no key, and works the same with a model on this Mac as with a frontier one, in a private session too. It asks Parallel, and Keenable when Parallel cannot answer. Each gets the query and nothing else from the session, and its terms let it keep queries and train on them. The query stands in the chat's steps, and the list of what left this Mac names each search with its step. To turn search off, add a rule to the settings: `tool = "web_search"`, `decision = "deny"`.
 
-Each run picks its model from a rule table in the settings. A model can be a frontier model on Anthropic's API or one served on this Mac, on 127.0.0.1, through the chat completions shape. A run starts on the first model of its route's ladder that is up and fits, and moves up when that model struggles, or once it has used its share of the steps or seconds the run had left when it was chosen (`run.ladder_share_permille`). A private chat uses only models on this Mac and never the frontier. A bake-off picks the server and model to run on this Mac, by a rule written before any candidate is measured.
+Each run picks its model from a rule table in the settings. A model can be one in an account of yours, at Anthropic, OpenAI, Google, OpenRouter or any provider that takes chat completions, one your ChatGPT plan includes, or one on this Mac. A run starts on the first model of its route's ladder that is up and fits, and moves up when that model struggles, or, for a model on this Mac, once it has used its share of the steps or seconds the run had left when it was chosen (`run.ladder_share_permille`). A private chat uses only models on this Mac and never the frontier. A bake-off picks the server and model to run on this Mac, by a rule written before any candidate is measured.
 
 A service runs all day under launchd. It answers you on Telegram and in terminal chats, one chat at a time beside one coding session, runs scheduled jobs from a file, and stops itself in safe mode when it keeps crashing. A question that cannot be undone, or that sets up a job, needs a code typed on the phone, not a press.
 
@@ -45,7 +45,7 @@ make check
 
 ## The keys
 
-Each model provider's API key lives in the macOS Keychain, as a generic password of the service `lamplighter`. Its account is the provider's name: `anthropic`, `openai` or `openrouter`. You need only the keys of the providers your settings name. Add one, or replace it, with:
+Each model provider's API key lives in the macOS Keychain, as a generic password of the service `lamplighter`. Its account is the provider's name: `anthropic`, `openai`, `google` or `openrouter`. You need only the keys of the providers your settings name. The Mac app adds a key under Settings, Models. To add one, or replace it, by hand:
 
 ```
 security add-generic-password -U -s lamplighter -a anthropic -w
@@ -58,6 +58,24 @@ uv run lamplighter secrets check   # says each key was found, and how long the r
 uv run lamplighter secrets scan    # looks for every key in the event log, inbox, ledger and blobs, and names each place
 ```
 
+Any other provider's key is added with its address, since the service must know where to send it. About 300 are known by name, in `src/lamplighter/app/other_providers.json`, and any other server that takes chat completions goes by its address. The key is read from standard input:
+
+```
+uv run lamplighter secrets put deepseek                          # a provider on the list
+uv run lamplighter secrets put-at https://models.example.com/v1  # any other, which prints the name it got
+```
+
+A ChatGPT Plus or Pro plan takes no key. You sign in to it in the browser, and its models then count against the plan's own limits:
+
+```
+uv run lamplighter chatgpt sign-in
+uv run lamplighter chatgpt sign-out
+```
+
+The tokens of that sign-in are in the Keychain too, under `chatgpt`. The service renews them.
+
+The address is kept in the Keychain beside the key, never in the settings. It must be `https`, unless the server is on this Mac or your own network. A server that takes no key may be given none.
+
 A key goes only to its provider's adapter, which puts it on each request's header. `ANTHROPIC_API_KEY` in your shell is taken out at start and not used, and the chat says so. Once a chat works, delete `.env` from the checkout and take the key out of your shell: until then, each start says that a `.env` is there. Every value the stores save, and every log line, is scrubbed of the keys' forms, and the scan finds any that got past. The threat model is in [docs/threat_model.md](docs/threat_model.md).
 
 ## Chat
@@ -68,7 +86,7 @@ uv run lamplighter chat --session SESSION  # carry on a session
 uv run lamplighter chat --private          # a session only a model on this Mac reads
 ```
 
-`--private` makes the session private from then on: only models on this Mac read it. Its tools work as in any session, so a search still sends its query to a search service and a page read still asks a site for its page. To keep everything on this Mac, switch on "Keep all work on this Mac" in the app. A coding session that is not private cannot be made private, since its run would mark its copy private for good, with every session that works in it. If none is answering, the run ends at once and says that no other model was asked. Settings with no model on this Mac cannot run a private session.
+`--private` makes the session private, until you turn Private off in the Mac app: only models on this Mac read it. Its tools work as in any session, so a search still sends its query to a search service and a page read still asks a site for its page. To keep everything on this Mac, switch on "Keep all work on this Mac" in the app. A coding session that is not private cannot be made private, since its run would mark its copy private for good, with every session that works in it. If none is answering, the run ends at once and says that no other model was used. Settings with no model on this Mac cannot run a private session.
 
 Each line you type is one message. One line is printed before each model call and each tool call, then the reply. Type `stop`, or press Ctrl-C, to stop a run. A second Ctrl-C during the same run leaves at once with exit code 130, and the next start carries on from what is saved. Ctrl-C or Ctrl-D at the prompt leaves, and so does typing `/exit` or `/quit`.
 
@@ -82,7 +100,7 @@ A message can hold up to 10 images, of up to 50 MB each. The Mac app sends one i
 
 Each image is prepared once, before the message is saved. A small program behind the sandbox's wall opens it, turns it upright, leaves out everything but the pixels, makes it at most 2,576 pixels on its long side, and writes a new file. The history keeps that file's name, and the model gets the same bytes at every later step, so what a provider cached stays good.
 
-Whether a model sees images is `images` in its `[[models]]` entry. Left out, it is true for `anthropic` and `openai` and false for the others. A chat with an image starts each run on the first model of its route that sees images and has the room. When none does, the model is told that an image was there and that it could not see it. A private chat never moves to a model outside this Mac for an image.
+Whether a model sees images is `images` in its `[[models]]` entry. Left out, it is true for `anthropic` and `openai` and false for the others. A model added from the Mac app gets it from its server, its account or the list of models. A chat with an image starts each run on the first model of its route that sees images and has the room. When none does, the model is told that an image was there and that it could not see it. A private chat never moves to a model outside this Mac for an image.
 
 ## What the model is told
 
@@ -230,6 +248,8 @@ uv run lamplighter store delete SESSION --export-to FOLDER  # export it, check t
 
 `delete` always exports first. It refuses a session whose last run did not end or that has an action not yet settled, and one that names a stored file by its hash alone, because the export could not copy that file.
 
+The service removes the files in `blobs/` that no chat uses: once a day, and within a minute of a chat's delete in the app. An image you added and never sent goes after a day, and a file put there within the last hour stays until a later removal. It waits while a command is at work.
+
 ## Crash tests
 
 A test process writes to a real store and is killed with `kill -9` at random moments. After every kill the store must be whole, with nothing lost that was reported saved. Ten kills run in `make check`. The long run of 200 takes a few minutes:
@@ -337,7 +357,9 @@ A window opens on the site with an empty profile. Sign in by hand, then close it
 
 ## Models on this Mac
 
-A model on this Mac is a `[[models]]` entry with `adapter = "openai_chat"`, an address on 127.0.0.1, and the server, its version and the hash of its weights. A `[[routes]]` table lists the models each kind of run may use, weakest first; the last route holds always. `lamplighter models` lists each entry and whether it is up now.
+The easy way is the Mac app's Models page. It lists the models of Ollama, LM Studio and llama.cpp when they run, and the GGUF files Hugging Face's cache and LM Studio have already downloaded, and it downloads others from Hugging Face. Picking one writes its entry: `adapter = "ollama"`, or `adapter = "openai_chat"` with `app` naming the app that runs it. With `app = "lamplighter"`, `model_file` is the file, and Lamplighter starts llama.cpp for it while it is in use. The rest of this section is for a server you pin yourself, as the bench needs.
+
+Such a model is a `[[models]]` entry with `adapter = "openai_chat"`, an address on 127.0.0.1, and the server, its version and the hash of its weights. A `[[routes]]` table lists the models each kind of run may use, the main one first and then its backups; the last route holds always. `lamplighter models` lists each entry and whether it is up now.
 
 Start an entry's server in the foreground with its weights:
 
@@ -345,7 +367,7 @@ Start an entry's server in the foreground with its weights:
 scripts/local_model.sh SETTINGS NAME WEIGHTS   # for example: lamplighter.toml local ~/lamplighter-models/weights/FOLDER
 ```
 
-`lamplighter.toml` has Qwen4-35B-A3B as `local`, with its weights in the folder `~/lamplighter-models/weights/Qwen4-35B-A3B-UD-Q4_K_M`, which holds the two files of unsloth's UD-Q4_K_M GGUF and nothing else: the hash covers every file in the folder, so a file Finder or a download tool leaves there makes the start script refuse the weights. Its `private` route sends a private session's calls only to that entry, so a private chat needs the server up.
+`lamplighter.toml` has Qwen4-35B-A3B as `local`, with its weights in the folder `~/lamplighter-models/weights/Qwen4-35B-A3B-UD-Q4_K_M-mmproj`, which holds the two files of unsloth's UD-Q4_K_M GGUF, `mmproj-F16.gguf`, which lets it see images, and nothing else: the hash covers every file in the folder, so a file Finder or a download tool leaves there makes the start script refuse the weights. Its `private` route sends a private session's calls only to that entry, so a private chat needs the server up.
 
 It refuses weights whose hash is not the entry's, starts the server with none of your shell's variables, downloads and usage reports off, and only on 127.0.0.1.
 
@@ -395,3 +417,11 @@ uv run pytest -m live -s
 ```
 
 Each test prints the token counts and the cost of its calls, and how many stream events it did not know and skipped.
+
+## License
+
+Lamplighter is under the [Apache License 2.0](LICENSE). The files it takes from other projects keep their own license, which is beside them:
+
+- The list of models and providers, from models.dev: [MIT](src/lamplighter/app/model_catalog_license.txt).
+- Highlight and Mermaid, which draw code and diagrams in the Mac app: [BSD](mac/Sources/Screens/Resources/Highlight/LICENSE) and [MIT](mac/Sources/Screens/Resources/Mermaid/LICENSE).
+- Newsreader, a font of the Mac app: [SIL Open Font License](mac/Sources/Design/Resources/Fonts/Newsreader-OFL.txt).

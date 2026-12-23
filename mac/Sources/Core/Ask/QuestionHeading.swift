@@ -5,8 +5,9 @@
 // saved call; the target is the model's text, drawn as it is with its unseen
 // characters marked. A press on a page is named by the part it presses,
 // "Submit order", which the service checked against the page before it
-// asked; its target would name only the page, which the box shows. A label
-// this app has no question for keeps the title the harness wrote.
+// asked; its target would name only the page, which the box shows. A job is
+// named inside its question, "Set up the job evening-notes?". A label this
+// app has no question for keeps the title the harness wrote.
 
 import LinkRecords
 import Words
@@ -16,6 +17,8 @@ public enum QuestionHeading: Sendable, Equatable {
     /// The app's question for the label, then what the call would touch, if
     /// it names anything.
     case asks(AppWords, target: MarkedText?)
+    /// The app's question for a job, with the job's name in it.
+    case setsUp(JobsLine)
     /// The harness's title, for a label this app has no question for.
     case harness(MarkedText)
 }
@@ -25,6 +28,11 @@ extension Question {
     /// title. The line the Mac's prompt shows never uses it, since its target
     /// is the model's text.
     public var heading: QuestionHeading {
+        if let draft = proposesJob {
+            // As the form's review asks it, since both set up a job.
+            let name = JobsLine([.record(RecordText(draft.job.id.rawValue))])
+            return .setsUp(JobsLine("Set up the job ") + name + "?")
+        }
         guard let asks = QuestionWords.asks(label: label) else { return .harness(title) }
         guard label == questionsPressLabel else { return .asks(asks, target: target) }
         return .asks(asks, target: arguments.first { $0.name == "element" }?.value)

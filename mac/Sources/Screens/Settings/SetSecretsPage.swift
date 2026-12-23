@@ -127,7 +127,7 @@ private struct SetSecretsRowView: View {
     @ViewBuilder private var detail: some View {
         VStack(alignment: .leading, spacing: Space.inControl) {
             if case .known(let secret) = row.secret {
-                Phrase(secret.use, .itemDetail)
+                if let use = secret.use { Phrase(use, .itemDetail) }
             }
             if !row.isSet {
                 Phrase(SetSecretsWords.notSet, .note)
@@ -253,14 +253,10 @@ struct SecretAddPage: View {
 
     init(context: ScreenContext, picked: SettingsSecret) {
         self.context = context
-        // Only the first run's "Add a key" goes back into the set-up; from
-        // the secrets page, the page stays to show what was saved.
-        let fromFirstRun = secretAddOpenedFromFirstRun(context.navigation.trail)
         _presses = State(
             initialValue: SecretAddPresses(
                 acts: context.acts, steps: context.steps, source: context.stepSource,
-                picked: picked,
-                whenSaved: { if fromFirstRun { context.setUp?.savedAKey() } }))
+                picked: picked))
     }
 
     var body: some View {

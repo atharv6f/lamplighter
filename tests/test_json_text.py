@@ -59,6 +59,7 @@ def test_saved_json_refuses_a_value_that_is_not_json() -> None:
 def test_a_record_is_saved_as_its_plain_form() -> None:
     assert read_saved_json(saved_json(TOOL_RESULT)) == {
         "call_id": "call_1",
+        "images": [],
         "is_error": False,
         "kind": "tool_result",
         "text": "milk\neggs\ntea",

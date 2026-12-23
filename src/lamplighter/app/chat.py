@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import TerminalChannel
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE
-from lamplighter.app.built_configs import BuiltConfigs
+from lamplighter.app.built_configs import BuiltConfigs, no_servers_read
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild
 from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, Place
@@ -480,7 +480,11 @@ class ChatConfigs:
         )
         self._toolings: list[Tooling] = []
         self._built_later: list[Tooling] = []
-        self._built = BuiltConfigs(self._build, parts.configs, parts.place)
+        # Only the service puts a new model in use, and this chat runs
+        # without it.
+        self._built = BuiltConfigs(
+            self._build, parts.configs, parts.place, no_servers_read
+        )
 
     def _day_zone(self) -> ZoneInfo:
         # Read at each count, so the chat's day turns where the service's
@@ -800,7 +804,7 @@ def listed(tools: ToolProvider, config: Config) -> dict[str, ToolEntry]:
     Memory's tools and each offered sub-run's are with them. Raises
     ValueError when two of them share a name.
     """
-    offers = offers_of(config.sub_runs, config.browser)
+    offers = offers_of(config.sub_runs, config.browser, config.models)
     entries = run_tools(
         tools.list_tools(),
         config.memory,
@@ -853,7 +857,7 @@ def run_spec(
     tools = tooling.tools.list_tools()
     tool_settings = dataclasses.asdict(config.tools)
     own = config.own
-    offers = offers_of(config.sub_runs, config.browser)
+    offers = offers_of(config.sub_runs, config.browser, config.models)
     browser = (
         None if config.browser is None else cast(JsonObject, to_plain(config.browser))
     )

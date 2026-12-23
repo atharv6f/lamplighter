@@ -24,23 +24,30 @@ import shutil
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TextIO, cast
+from typing import TextIO
 
 import httpx
 
+from lamplighter.app.hub_files import (
+    HUB,
+    OK,
+    SourceFile,
+    Stop,
+    bytes_here,
+    file_fetched,
+    file_url,
+    files_listed,
+    no_space,
+    unreachable,
+)
 from lamplighter.app.model_settings import ModelEntry
-from lamplighter.app.weights_hash import file_hash, weights_hash
+from lamplighter.app.weights_hash import weights_hash
 from lamplighter.app.weights_source import WeightsSource, kept_name
-from lamplighter.ports import Clock, Failure, JsonObject, JsonValue
+from lamplighter.ports import Clock, Failure, JsonObject
 
-HUB = "https://huggingface.co"
-# Room left on the disk beside the weights, so a fetch never fills it.
-SPARE_DISK_BYTES = 1_000_000_000
 # A progress line at most this often: a 20 GB fetch would otherwise print
 # a line for every chunk.
 PROGRESS_EVERY_S = 1.0
-_OK = 200
-_PARTIAL = 206
 
 
 @dataclass(frozen=True)
@@ -61,23 +68,6 @@ class FetchParts:
     memory_bytes: int
     memory_limit: Callable[[], int | Failure]
     out: TextIO
-
-
-@dataclass(frozen=True, slots=True)
-class SourceFile:
-    """One file at the source: its path there, its size, and its SHA-256 if given."""
-
-    path: str
-    size: int
-    sha256: str | None
-
-
-@dataclass(frozen=True, slots=True)
-class Stop:
-    """Why a fetch stopped: a reason the app reads, and a message for you."""
-
-    reason: str
-    message: str
 
 
 async def plan(
@@ -160,14 +150,14 @@ async def source_files(
     try:
         answer = await client.post(url, data={"paths": list(source.files)})
     except httpx.HTTPError as error:
-        return Stop("fetch_failed", f"{HUB} could not be reached: {error}.")
-    if answer.status_code != _OK:
+        return unreachable(error)
+    if answer.status_code != OK:
         return Stop(
             "not_at_source",
             f"{source.repo} at {source.revision} answered {answer.status_code}.",
         )
     try:
-        listed = _listed(answer.json())
+        listed = files_listed(answer.json())
     except ValueError:
         return Stop("not_at_source", f"{HUB} did not answer with a list of files.")
     files: list[SourceFile] = []
@@ -187,91 +177,19 @@ async def _fetched(
     if isinstance(files, Stop):
         return files
     partial = _partial(source.kept_in(parts.home))
-    left = sum(f.size - _have(partial / kept_name(f.path), f.size) for f in files)
-    free = parts.free_bytes(_existing(partial))
-    if free < left + SPARE_DISK_BYTES:
-        return Stop(
-            "no_space",
-            f"The fetch needs {left:,} bytes and {SPARE_DISK_BYTES:,} to spare,"
-            f" and the disk has {free:,} free.",
-        )
+    left = sum(f.size - bytes_here(partial / kept_name(f.path), f.size) for f in files)
+    full = no_space(left, parts.free_bytes(_existing(partial)))
+    if full is not None:
+        return full
     partial.mkdir(parents=True, exist_ok=True)
     progress = _Progress(parts, sum(f.size for f in files))
     for one in files:
-        done = await _file_fetched(client, source, one, partial, progress)
+        url = file_url(source.repo, source.revision, one.path)
+        path = partial / kept_name(one.path)
+        done = await file_fetched(client, url, one, path, progress.add)
         if done is not None:
             return done
     return partial
-
-
-async def _file_fetched(
-    client: httpx.AsyncClient,
-    source: WeightsSource,
-    one: SourceFile,
-    partial: Path,
-    progress: "_Progress",
-) -> Stop | None:
-    path = partial / kept_name(one.path)
-    have = _have(path, one.size)
-    if have < one.size:
-        stopped = await _downloaded(client, source, one, path, have, progress)
-        if stopped is not None:
-            return stopped
-    else:
-        progress.add(one, have)
-    return _file_checked(one, path)
-
-
-async def _downloaded(
-    client: httpx.AsyncClient,
-    source: WeightsSource,
-    one: SourceFile,
-    path: Path,
-    have: int,
-    progress: "_Progress",
-) -> Stop | None:
-    url = f"{HUB}/{source.repo}/resolve/{source.revision}/{one.path}"
-    headers = {"Range": f"bytes={have}-"} if have else {}
-    try:
-        async with client.stream("GET", url, headers=headers) as answer:
-            if answer.status_code not in (_OK, _PARTIAL):
-                return Stop(
-                    "fetch_failed", f"{one.path} answered {answer.status_code}."
-                )
-            # A server that ignores the range sends the whole file again.
-            carried = have if answer.status_code == _PARTIAL else 0
-            progress.add(one, carried)
-            with path.open("ab" if carried else "wb") as file:
-                # Each part is written as it comes. A chunk size would hold
-                # bytes back until it filled, and lose them if the
-                # connection dropped first.
-                async for chunk in answer.aiter_bytes():
-                    file.write(chunk)
-                    progress.add(one, len(chunk))
-    except httpx.HTTPError as error:
-        # The part fetched so far stays, and the next fetch carries it on.
-        return Stop("fetch_failed", f"{one.path} stopped part way: {error}.")
-    except OSError as error:
-        return Stop("not_written", f"{path} could not be written: {error.strerror}.")
-    return None
-
-
-def _file_checked(one: SourceFile, path: Path) -> Stop | None:
-    # A file of the wrong size or hash is removed, so the next fetch takes
-    # it whole again instead of carrying on from a bad part.
-    size = path.stat().st_size
-    if size != one.size:
-        path.unlink()
-        return Stop("mismatch", f"{one.path} has {size:,} bytes, not {one.size:,}.")
-    if one.sha256 is None:
-        return None
-    found = file_hash(path)
-    if isinstance(found, Failure):
-        return Stop("not_read", found.message)
-    if found != one.sha256:
-        path.unlink()
-        return Stop("mismatch", f"{one.path} does not have the source's SHA-256.")
-    return None
 
 
 def _already(parts: FetchParts, folder: Path, want: str) -> int:
@@ -346,38 +264,8 @@ def _source(
     return entry.local.weights_sha256, entry.local.weights
 
 
-def _listed(plain: object) -> dict[str, SourceFile]:
-    # A file kept in large-file storage carries its SHA-256 as `lfs.oid`.
-    # A small file carries only git's own hash, so the folder's hash is
-    # what checks it.
-    found: dict[str, SourceFile] = {}
-    if not isinstance(plain, list):
-        return found
-    for item in cast(list[object], plain):
-        if not isinstance(item, dict):
-            continue
-        info = cast(dict[str, JsonValue], item)
-        path, size, lfs = info.get("path"), info.get("size"), info.get("lfs")
-        if info.get("type") != "file" or not isinstance(path, str):
-            continue
-        if not isinstance(size, int):
-            continue
-        sha = lfs.get("oid") if isinstance(lfs, dict) else None
-        found[path] = SourceFile(path, size, sha if isinstance(sha, str) else None)
-    return found
-
-
 def _partial(folder: Path) -> Path:
     return folder.with_name(folder.name + ".partial")
-
-
-def _have(path: Path, size: int) -> int:
-    # The bytes of a file fetched before. One longer than the file at the
-    # source cannot be carried on, so it counts as none.
-    if not path.is_file():
-        return 0
-    have = path.stat().st_size
-    return have if have <= size else 0
 
 
 def _existing(folder: Path) -> Path:

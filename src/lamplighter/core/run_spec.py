@@ -47,8 +47,8 @@ class RunSettings:
     The four `max_` values are the run's limits: model calls, seconds of
     model and tool calls, tokens, and millionths of a dollar.
     `ladder_share_permille` is the share, in thousandths, of the steps and
-    seconds a model below the top of its ladder may use before the run
-    moves up.
+    seconds a model on this Mac below the top of its ladder may use before
+    the run moves up.
     """
 
     system: str
@@ -74,8 +74,8 @@ class RunSpec:
     millionths of a dollar. `model_deadline_ms` bounds one model call with
     its retries, and `cancel_bound_ms` is how long a call that is being cut
     short gets to stop. `ladder_share_permille` is the share of the steps
-    and seconds left at a choice that a model below the top of its ladder
-    may use before the run moves up. `wall` is the executor's record of its
+    and seconds left at a choice that a model on this Mac below the top of
+    its ladder may use before the run moves up. `wall` is the executor's record of its
     wall, saved on `run_started` too, because the hash cannot be read back.
 
     `models` are the model entries of the settings, each with its profile

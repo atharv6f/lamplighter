@@ -11,6 +11,8 @@ from lamplighter.adapters.fake_compensator import FakeCompensator
 from lamplighter.adapters.fake_executor import FakeExecutor
 from lamplighter.adapters.fake_images import FakeImagePreparer
 from lamplighter.adapters.fake_key_check import FakeKeyCheck
+from lamplighter.adapters.fake_model_list import FakeModelList
+from lamplighter.adapters.fake_model_servers import FakeModelServers
 from lamplighter.adapters.fake_proofs import FakeProofs, made_up_signature
 from lamplighter.adapters.fake_screen import AIMED_MARKER, FakeScreen
 from lamplighter.adapters.fake_secrets import FakeSecrets
@@ -97,6 +99,8 @@ __all__ = [
     "NotifyingLog",
     "OwnerSocketClient",
     "FakeKeyCheck",
+    "FakeModelList",
+    "FakeModelServers",
     "FakeSecrets",
     "FakeWallProcesses",
     "KeychainSecrets",

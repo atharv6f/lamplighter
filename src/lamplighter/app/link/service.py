@@ -11,6 +11,7 @@ import asyncio
 import logging
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
+from typing import Never
 
 from lamplighter.app.link.act_runner import ActRunner
 from lamplighter.app.link.context import LinkContext
@@ -19,6 +20,7 @@ from lamplighter.app.link.marks import marks_of
 from lamplighter.app.link.operations import operation_now
 from lamplighter.app.link.signals import SignalParts
 from lamplighter.app.link.watch import waiting_now
+from lamplighter.app.model_downloads import ModelHub
 from lamplighter.ports import Failure, owner_records
 from lamplighter.ports.owner_link import (
     FRAME_BYTES,
@@ -99,7 +101,7 @@ class LinkService:
         )
 
     async def until_failed(self) -> Failure:
-        """Run the feed, the hub and long work until the link fails; give the failure.
+        """Run the feed, the hub, long work and downloads until the link fails.
 
         The link fails when a handler meets a failed store, when a read of
         the feed or the hub fails, or when long work's save does. An
@@ -129,6 +131,7 @@ class LinkService:
             asyncio.ensure_future(context.feed.run()),
             asyncio.ensure_future(context.signals.run(signal_parts)),
             asyncio.ensure_future(context.operations.until_failed()),
+            asyncio.ensure_future(_downloading(context)),
         )
         failed = self._failure()
         try:
@@ -168,3 +171,13 @@ class LinkService:
         if self._failed is None:
             self._failed = asyncio.get_running_loop().create_future()
         return self._failed
+
+
+async def _downloading(context: LinkContext) -> Never:
+    """Go on with the models being downloaded, and never end by itself."""
+    hub = context.own.find(ModelHub)
+    if hub is None:
+        while True:
+            await asyncio.Event().wait()
+    signals = context.signals
+    await hub.downloads.run(lambda: signals.collections_changed(("downloads",)))

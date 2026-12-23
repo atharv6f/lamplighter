@@ -22,6 +22,7 @@ from lamplighter.app.main import build_models
 from lamplighter.app.model_keys import provider_needed
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ModelEntry
+from lamplighter.app.window_share import LEAST_WINDOW, reply_share
 from lamplighter.core import (
     ContextSettings,
     Prices,
@@ -399,16 +400,17 @@ def test_the_settings_file_in_the_repo_keeps_a_private_session_on_this_mac() -> 
     assert local.local is not None
     assert local.local.base_url == "http://127.0.0.1:9931"
     assert local.local.server == "llama.cpp b12977"
-    assert local.local.weights_sha256.startswith("c47832eade4e")
+    assert local.local.weights_sha256.startswith("7d583a1162dd")
+    assert local.profile.images
     assert local.local.thinking_cap == 8192
-    # A connector's tools load when the prompt limit is four times their
+    # A connector's tools load when the prompt limit is twice their
     # size; Gmail's real set is about 20,500 tokens.
     limit = prompt_limit(
         local.profile.window,
         config.run.model_max_output,
         config.context.max_prompt_tokens,
     )
-    assert limit // 4 >= 20_500
+    assert limit // 2 >= 20_500
     assert local.prices is None
     assert config.routes[0] == Route("private", "private", ("local",))
 
@@ -605,15 +607,35 @@ def test_a_context_setting_just_past_its_range_is_refused_by_the_range_alone(
 def test_the_least_limit_passes_its_range_but_not_the_front_of_the_built_in_tools(
     tmp_path: Path,
 ) -> None:
-    # The front of the built-in tools is about 4,300 tokens at 2 bytes a
-    # token, so a limit of 12,000 is under four fronts. At 4 bytes a token the
-    # front is half as large, about 2,150, and four of them fit in the same
-    # limit.
+    # The front of the built-in tools is about 8,600 tokens at 1 byte a token,
+    # so a limit of 12,000 is under two fronts. At 2 bytes a token the front
+    # is half as large, about 4,300, and two of them fit in the same limit.
     least = GOOD.replace("max_prompt_tokens = 100_000", "max_prompt_tokens = 12_000")
-    with pytest.raises(ValueError, match="limit of 12000 tokens, under four times"):
-        load_config(write(tmp_path, least))
-    four = least.replace("estimate_bytes_per_token = 2", "estimate_bytes_per_token = 4")
-    assert load_config(write(tmp_path, four)).context.max_prompt_tokens == 12_000
+    one = least.replace("estimate_bytes_per_token = 2", "estimate_bytes_per_token = 1")
+    with pytest.raises(ValueError, match="can take 12000 tokens at once"):
+        load_config(write(tmp_path, one))
+    assert load_config(write(tmp_path, least)).context.max_prompt_tokens == 12_000
+
+
+def test_the_smallest_window_a_model_can_have_holds_the_shipped_front(
+    tmp_path: Path,
+) -> None:
+    # The app offers every model with this window, so the settings must take
+    # one, and with an AGENTS.md of some length too.
+    own = tmp_path / "own"
+    own.mkdir()
+    (own / "AGENTS.md").write_text("a" * 4_000)
+    limit = LEAST_WINDOW - reply_share(LEAST_WINDOW, 16_000)
+    text = SETTINGS.read_text()
+    for old, new in (
+        ("max_prompt_tokens = 100_000", f"max_prompt_tokens = {limit}"),
+        ('own_dir = "~/.config/lamplighter"', f'own_dir = "{own}"'),
+    ):
+        assert old in text
+        text = text.replace(old, new)
+    config = load_config(write(tmp_path, text))
+    assert config.context.max_prompt_tokens == limit
+    assert config.own.instructions == "a" * 4_000
 
 
 def test_the_settings_file_in_the_repo_holds_the_first_context_settings() -> None:

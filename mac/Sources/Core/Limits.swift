@@ -65,6 +65,16 @@ public enum Limits {
     /// How often a read that a change feeds may be sent again.
     public static let fedReadEverySeconds = 1.0
 
+    // Images.
+
+    /// The most images one message holds. The service refuses more.
+    public static let messageImages = 10
+    /// How many bytes of an image go in one line. As base64 it is a third
+    /// more, which stays inside the service's longest line.
+    public static let imagePieceBytes = 600_000
+    /// The most bytes of image files one source keeps to draw again.
+    public static let imageBytesHeld = 64_000_000
+
     // Mac steps.
 
     /// The longest reason line of a Mac prompt, in characters.
@@ -73,6 +83,10 @@ public enum Limits {
     public static let commandNameCharacters = 1...64
     /// The longest host passed to a command, in characters.
     public static let commandHostCharacters = 253
+    /// The longest address of an account passed to a command, in characters.
+    public static let commandAddressCharacters = 300
+    /// The bytes macOS takes for a path, the one that ends it included.
+    public static let commandPathBytes = 1024
     /// The most a step's output may be, and the longest line a long step's
     /// output may have.
     public static let stepOutputBytes = 1_048_576

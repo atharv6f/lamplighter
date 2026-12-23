@@ -21,6 +21,10 @@ import Observation
     /// The act of "Carry on with the model on this Mac" at the day's cap.
     /// Nil where no act can go.
     public let carryOnHere: ActControl<RunAgainParams, RunAgainReturns>?
+    /// The Private switch, and what follows a run that got no answer.
+    public let privacy: ChatPrivacy
+    /// The model of this chat, when the owner sets one for it.
+    public let model: ChatModel
     /// The formatted form of each reply drawn.
     public let replyForms = ReplyForms()
     /// What the owner typed and has not sent.
@@ -29,6 +33,8 @@ import Observation
     /// with the next message. Nil: Lamplighter picks one by itself when a
     /// task fits.
     public var pickedSkill: SkillName?
+    /// The images the owner added and has not sent. Nil where no act can go.
+    public let images: AddedImages?
     /// How many times the owner asked for the list of modes from the chat's
     /// own rows. The mode's control opens its list at each.
     public private(set) var modeAsks = 0
@@ -48,8 +54,13 @@ import Observation
                 await timeline.readAgain()
             }
         }
+        images = acts?.addedImages()
         stop = acts?.control(for: Calls.sessionStop)
         carryOnHere = acts?.control(for: Calls.runAgain)
+        privacy = ChatPrivacy(session: session, acts: acts, loader: source.loader) {
+            source.privateOffer(of: session)
+        }
+        model = ChatModel(session: session, acts: acts, loader: source.loader)
         draft = typed
     }
 
@@ -79,8 +90,18 @@ import Observation
             store: source.store)
     }
 
-    /// Whether the draft holds anything to send.
+    /// Whether the draft holds anything to send: words, or an image.
     public var hasDraft: Bool {
+        hasWords || images?.images.isEmpty == false
+    }
+
+    /// Whether the draft can go now. An image still on its way, or one that
+    /// did not come through, holds it.
+    public var canSend: Bool {
+        hasDraft && images?.allReady != false
+    }
+
+    private var hasWords: Bool {
         draft.contains { !$0.isWhitespace }
     }
 
@@ -88,12 +109,13 @@ import Observation
     /// the composer empties at once. A text that saved nothing comes back
     /// into an empty composer.
     public func send() async {
-        guard let sends, hasDraft else { return }
+        guard let sends, canSend else { return }
         let text = draft
         let skill = pickedSkill
+        let added = images?.take() ?? []
         draft = ""
         pickedSkill = nil
-        await sends.send(text, skill: skill)
+        await sends.send(text, skill: skill, images: added)
         takeBack()
     }
 
@@ -142,14 +164,17 @@ import Observation
         sends?.leave()
         stop?.leave()
         carryOnHere?.leave()
+        privacy.leave()
+        model.leave()
     }
 
-    /// Puts a text the service did not save back into the composer, unless
-    /// the owner has typed another since.
+    /// Puts a message the service did not save back into the composer, unless
+    /// the owner has started another since.
     private func takeBack() {
         guard let sends, let back = sends.givenBack else { return }
         if !hasDraft {
             draft = back.text
+            images?.putBack(back.images)
             pickedSkill = pickedSkill ?? back.skill
         }
         sends.tookGivenBack()

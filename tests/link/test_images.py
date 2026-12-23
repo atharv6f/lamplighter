@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters.fake_images import FakeImagePreparer
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.app.link.images import (
     IMAGE_NOT_HERE,
@@ -65,9 +66,11 @@ def _parts(bench: ChatBench) -> ImageParts:
     return bench.context.own.get(ImageParts)
 
 
-def _send(bench: ChatBench, images: tuple[str, ...], text: str = "Look.") -> object:
+def _send(
+    bench: ChatBench, images: tuple[str, ...], request_id: str = "req-1"
+) -> object:
     params = records.SessionSendParams(
-        session=CHAT, text=text, images=images, request_id="req-1"
+        session=CHAT, text="Look.", images=images, request_id=request_id
     )
     return run(bench.runner(ACTS).run("session.send", params, CLIENT))
 
@@ -197,6 +200,21 @@ def test_an_image_whose_file_was_removed_is_refused(bench: ChatBench) -> None:
     assert _reason(_send(bench, (image.blob.id,))) == "no_such"
 
 
+def test_an_image_whose_original_was_removed_is_sent_without_it(
+    bench: ChatBench,
+) -> None:
+    large = png(4_000, 3_000)
+    image, blobs = _added(bench, large), _parts(bench).blobs
+    assert isinstance(blobs, InMemoryBlobStore)
+    assert isinstance(_send(bench, (image.blob.id,)), dict)
+    ((kept,),) = _saved_images(bench)
+    assert kept.original is not None
+    del blobs.by_hash[kept.original.sha256]
+    assert isinstance(_send(bench, (image.blob.id,), "req-2"), dict)
+    _, (again,) = _saved_images(bench)
+    assert (again.handle, again.original) == (kept.handle, None)
+
+
 def test_one_image_too_many_is_refused(bench: ChatBench) -> None:
     image = _added(bench)
     found = _send(bench, (image.blob.id,) * (MOST_MESSAGE_IMAGES + 1))
@@ -207,7 +225,7 @@ def test_one_image_too_many_is_refused(bench: ChatBench) -> None:
 def test_a_preparer_that_cannot_run_is_a_failure_and_not_the_image_s_fault(
     bench: ChatBench,
 ) -> None:
-    class Broken:
+    class Broken(FakeImagePreparer):
         async def prepare(self, data: bytes) -> PreparedImage | Failure:
             del data
             return Failure("unavailable", "none", "Made-up.", "test")

@@ -19,11 +19,13 @@ from lamplighter.ports import (
     ErrorEvent,
     Event,
     Failure,
+    ImagePart,
     Inbound,
     InboxEntry,
     JobResult,
     JsonObject,
     Message,
+    NewEvent,
     Part,
     Sender,
     StopEvent,
@@ -146,6 +148,26 @@ def inbound(native_id: str, text: str = "Hello.", session: str = SESSION) -> Inb
         sent_at=AT,
         received_at=AT,
     )
+
+
+def open_run(call: ToolCallPart, private: bool) -> list[NewEvent]:
+    """Give the events of a run cut off as its model asked for a call."""
+    history = History().start(private=private)
+    history.chose()
+    history.step_with(call)
+    # A log gives every event its id but a message's, which comes with it.
+    return [
+        NewEvent(
+            e.type,
+            e.v,
+            e.payload,
+            e.at,
+            e.run_id,
+            e.step,
+            event_id=e.event_id if e.type == "user_message" else None,
+        )
+        for e in history.events
+    ]
 
 
 def stop(native_id: str, session: str = SESSION) -> Inbound:
@@ -364,8 +386,11 @@ class History:
         text: str = "Waited 1 seconds.",
         duration_ms: int | None = 10,
         harness: str | None = None,
+        images: tuple[ImagePart, ...] = (),
     ) -> Event:
         payload: dict[str, Any] = {"call_id": made.id, "text": text, "is_error": False}
+        if images:
+            payload["images"] = [to_plain(image) for image in images]
         if harness is not None:
             payload["harness"] = harness
             payload["is_error"] = True

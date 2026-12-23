@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import atexit
 import contextlib
 import dataclasses
 import functools
@@ -13,6 +14,7 @@ import os
 import random
 import re
 import shutil
+import signal
 import sqlite3
 import sys
 import tempfile
@@ -24,6 +26,7 @@ from collections.abc import (
     Generator,
     Mapping,
     Sequence,
+    Set,
 )
 from datetime import date
 from pathlib import Path
@@ -79,8 +82,7 @@ from lamplighter.adapters.builtin_tools import (
     BuiltinTools,
     BuiltinUndoer,
     FolderCopies,
-    LoadableSkill,
-    ToolSettings,
+    ImageUse,
     WebAccess,
     WorkFolder,
     builtin_entries,
@@ -88,6 +90,13 @@ from lamplighter.adapters.builtin_tools import (
     command_env,
     open_work_folder,
     system_web,
+)
+from lamplighter.adapters.chatgpt import (
+    ChatGptPlan,
+    PlanModel,
+    PlanParts,
+    PlanSignInParts,
+    tokens_in,
 )
 from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
@@ -108,8 +117,29 @@ from lamplighter.adapters.mcp_stdio import StdioTransport
 from lamplighter.adapters.mcp_wire import SessionFailure
 from lamplighter.adapters.memory_files import FileMemoryStore, append_change
 from lamplighter.adapters.mlx_screen import MlxScreen, ScreenServerSpec
+from lamplighter.adapters.model_files import (
+    LM_STUDIO_FOLDERS,
+    MODEL_FOLDERS,
+    model_files,
+)
+from lamplighter.adapters.model_servers import (
+    INSTALLED,
+    LocalServers,
+    linked_models,
+    listener_on,
+    works_here,
+)
+from lamplighter.adapters.ollama import OllamaModel
 from lamplighter.adapters.openai_chat import (
+    GOOGLE,
+    GOOGLE_ADDRESS,
+    ChatAccount,
+    FileModel,
+    HostedChatModel,
+    LmStudioModel,
     OpenAIChatModel,
+    chat_provider,
+    held_from,
     port_listener,
     port_owner,
 )
@@ -130,6 +160,7 @@ from lamplighter.adapters.redacting import (
     scrubbing_excepthook,
 )
 from lamplighter.adapters.responses import (
+    CHATGPT,
     OPENAI,
     OPENROUTER,
     ResponsesKeyCheck,
@@ -166,7 +197,14 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.adapters.telegram import PairingBot, TelegramChannel
 from lamplighter.adapters.test_runner import TestsWalls, WallTestRunner
 from lamplighter.adapters.web_search import KeenableSearch, ParallelSearch
+from lamplighter.app.account_models import HostedClients
+from lamplighter.app.accounts import read_accounts
 from lamplighter.app.active_config import active_config
+from lamplighter.app.app_models import (
+    AppModelsParts,
+    file_called,
+    none_downloaded,
+)
 from lamplighter.app.audit import AuditParts, add_audit_parts, audit_report
 from lamplighter.app.audit_label import LabelParts, label_runs
 from lamplighter.app.bakeoff import BakeoffParts, rule_in
@@ -207,6 +245,11 @@ from lamplighter.app.chat import (
     chat,
     run_spec,
 )
+from lamplighter.app.chatgpt_command import (
+    PlanCommandParts,
+    plan_sign_in,
+    plan_sign_out,
+)
 from lamplighter.app.check_parts import CHECKS_FOLDER, CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
 from lamplighter.app.child_tools import OpenChild, OpenedChild
@@ -223,7 +266,15 @@ from lamplighter.app.code_copies import code_workspace, copy_executor, copy_path
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.code_settings import CodeSettings, rules_of_repo
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling
-from lamplighter.app.config import Config, Place, load_config, read_place
+from lamplighter.app.config import (
+    Config,
+    Place,
+    StoreSettings,
+    load_config,
+    read_place,
+    servers_now,
+    with_servers,
+)
 from lamplighter.app.config_commands import (
     ConfigParts,
     add_config_parts,
@@ -245,6 +296,12 @@ from lamplighter.app.connector_states import states_needing_you
 from lamplighter.app.current_compensator import CurrentCompensator
 from lamplighter.app.daily_sweep import DailySweep
 from lamplighter.app.draft_in_use import VersionStores
+from lamplighter.app.file_server import (
+    FileServer,
+    FileServerParts,
+    ServedFile,
+)
+from lamplighter.app.file_sweep import FileSweep
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.held_secrets import HeldSecrets
@@ -281,6 +338,8 @@ from lamplighter.app.link.wire_self_tests import SelfTestPlace
 from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.link_status import ask_status
+from lamplighter.app.llama_cpp import llama_server
+from lamplighter.app.local_models import not_fetched
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_report import LoopReportParts, loop_not_read, loop_section
@@ -290,6 +349,12 @@ from lamplighter.app.memory_parts import MemoryParts
 from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
 from lamplighter.app.memory_watch import pressure_level, server_footprint
 from lamplighter.app.model_compare import CompareParts
+from lamplighter.app.model_downloads import (
+    DownloadParts,
+    ModelDownloads,
+    ModelHub,
+)
+from lamplighter.app.model_file_add import FileAddParts, add_model_file
 from lamplighter.app.model_keys import (
     KeyChecks,
     ModelKeys,
@@ -298,7 +363,13 @@ from lamplighter.app.model_keys import (
     providers_of,
 )
 from lamplighter.app.model_set import ModelSet
-from lamplighter.app.model_settings import PROVIDERS
+from lamplighter.app.model_settings import (
+    KNOWN_CALL_MARKERS,
+    MODELS_FOLDER,
+    PROVIDERS,
+    LocalServer,
+    YourServer,
+)
 from lamplighter.app.models_command import entry_field, list_models
 from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.open_url import open_in_browser
@@ -320,7 +391,7 @@ from lamplighter.app.reader import (
 )
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
 from lamplighter.app.repos_now import ReposNow
-from lamplighter.app.run_offers import offers_of
+from lamplighter.app.run_offers import any_sees, offers_of
 from lamplighter.app.screen_adapters import KeptAdapter, kept_adapters
 from lamplighter.app.screen_agents import ScreenAgents
 from lamplighter.app.screen_commands import (
@@ -339,7 +410,7 @@ from lamplighter.app.screen_python import run_python
 from lamplighter.app.screen_survey import SurveyParts
 from lamplighter.app.screen_sweep import SweptStore, sweep_datasets
 from lamplighter.app.screen_test import ScreenTestParts
-from lamplighter.app.secret_change import SECRET_NAMES, change_secret
+from lamplighter.app.secret_change import PUT_NAMES, SECRET_NAMES, change_secret
 from lamplighter.app.secrets import (
     ENV_KEY,
     KEY_IN_SHELL,
@@ -367,7 +438,7 @@ from lamplighter.app.service_commands import (
     uninstall,
     update,
 )
-from lamplighter.app.service_log import log_folder, log_to_file
+from lamplighter.app.service_log import log_folder, log_shown, log_to_file
 from lamplighter.app.setup_write import SetupParts, write_setup
 from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.shut_ports import listening_now, shut_ports
@@ -414,7 +485,7 @@ from lamplighter.core import (
     secret_shape,
     service_session_started,
 )
-from lamplighter.core.kept_image import keep_image
+from lamplighter.core.kept_image import keep_image, keep_image_part
 from lamplighter.ports import (
     AUDIT_FOLDER,
     ActStore,
@@ -433,6 +504,8 @@ from lamplighter.ports import (
     Failure,
     HttpServer,
     IdSource,
+    ImagePart,
+    KeepImage,
     ModelClient,
     ModelProfile,
     OperationStore,
@@ -463,10 +536,23 @@ BENCH = REPO_ROOT / "bench"
 SERVER_HOMES = Path.home() / "Library" / "Caches" / "Lamplighter" / "connectors"
 # How long a write waits for another process that holds the store's lock.
 STORE_TIMEOUT_S = 5.0
+# How long an image you added waits in a message not sent yet, before the
+# service's sweep takes it as left there.
+_UNSENT_KEPT_S = 24 * 60 * 60
 # Where each tests run's scratch folder is made: a short path, which every
 # other wall closes to reads, as it closes all of `/Users`, and in which no
 # other user may rename or remove what is yours.
 TESTS_SCRATCHES = "/Users/Shared"
+# The commands that may read the Keychain.
+_KEYED = (
+    "secrets",
+    "memory",
+    "telegram",
+    "service",
+    "connectors",
+    "browser",
+    "chatgpt",
+)
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _UNINSTALL = "stop the agents and remove them"
 _RESTART = "kill the service and start it again"
@@ -482,6 +568,10 @@ _NOTHING_NAMED = (
     " or --workspace ID."
 )
 _log = logging.getLogger(__name__)
+
+
+# The clients of a model on this Mac, each its own health check too.
+type LocalClient = OpenAIChatModel | LmStudioModel | OllamaModel | FileModel
 
 
 def build_models(config: Config, key: Secret | None, clock: Clock) -> ModelSet:
@@ -507,30 +597,23 @@ def models_with_keys(config: Config, keys: ModelKeys, clock: Clock) -> ModelSet:
     store's blobs.
     """
     http = httpx.AsyncClient(trust_env=False)
-    blobs = FileBlobStore(
-        Path(config.store.dir) / "blobs", clock, config.store.max_blob_bytes
-    )
+    blobs = _kept_blobs(config.store, clock)
     hosted: dict[str, ModelClient] = {}
     key_of: dict[str, Callable[[], Secret | None]] = {}
-    local: dict[str, OpenAIChatModel] = {}
+    local: dict[str, LocalClient] = {}
     for entry in config.models:
-        if entry.local is None:
+        if entry.local is not None:
+            local[entry.name] = _own_server_model(
+                entry.profile, entry.local, clock, blobs
+            )
+        elif entry.yours is not None:
+            local[entry.name] = _your_server_model(
+                entry.profile, entry.yours, clock, blobs
+            )
+        else:
             key = keys[entry.profile.adapter].get
-            hosted[entry.name] = _hosted_model(entry.profile, key, http, clock, blobs)
+            hosted[entry.name] = _hosted_model(entry.profile, keys, http, clock, blobs)
             key_of[entry.name] = key
-            continue
-        server = entry.local
-        local[entry.name] = OpenAIChatModel(
-            entry.profile,
-            server.base_url,
-            server.server_dir,
-            port_owner,
-            clock,
-            blobs,
-            server_kind=server.kind,
-            count=server.count,
-            call_markers=server.call_markers,
-        )
     clients = KeyedClients({**local, **hosted}, key_of)
     screen = build_screen(config.screen, clock)
 
@@ -544,27 +627,205 @@ def models_with_keys(config: Config, keys: ModelKeys, clock: Clock) -> ModelSet:
     return ModelSet(clients, dict(local), close, screen, screen)
 
 
+def _kept_blobs(store: StoreSettings, clock: Clock) -> FileBlobStore:
+    return FileBlobStore(Path(store.dir) / "blobs", clock, store.max_blob_bytes)
+
+
+def _own_server_model(
+    profile: ModelProfile, server: LocalServer, clock: Clock, blobs: BlobStore
+) -> LocalClient:
+    return OpenAIChatModel(
+        profile,
+        server.base_url,
+        held_from(server.server_dir),
+        clock,
+        blobs,
+        server_kind=server.kind,
+        count=server.count,
+        call_markers=server.call_markers,
+    )
+
+
+def _your_server_model(
+    profile: ModelProfile, server: YourServer, clock: Clock, blobs: BlobStore
+) -> LocalClient:
+    linked = functools.partial(linked_models, Path.home())
+    here = works_here(server.kind, profile.model, listener_on, linked)
+    if server.kind == "llama_cpp":
+        return OpenAIChatModel(
+            profile,
+            server.base_url,
+            here,
+            clock,
+            blobs,
+            server_kind="llama.cpp",
+            count="llama_cpp",
+            call_markers=KNOWN_CALL_MARKERS,
+        )
+    if server.kind == "lm_studio":
+        return LmStudioModel(
+            profile,
+            server.base_url,
+            here,
+            clock,
+            blobs,
+            call_markers=KNOWN_CALL_MARKERS,
+        )
+    if server.kind == "lamplighter":
+        return _file_model(profile, Path(server.file), clock, blobs)
+    return OllamaModel(
+        profile, server.base_url, here, clock, blobs, call_markers=KNOWN_CALL_MARKERS
+    )
+
+
+def _file_model(
+    profile: ModelProfile, path: Path, clock: Clock, blobs: BlobStore
+) -> FileModel:
+    server = file_server()
+    file = ServedFile(path, profile.model, profile.window)
+    return FileModel(
+        profile,
+        functools.partial(server.serving, file),
+        functools.partial(server.ready, file),
+        clock,
+        blobs,
+        call_markers=KNOWN_CALL_MARKERS,
+    )
+
+
+@functools.cache
+def file_server() -> FileServer:
+    """Give the one server of model files this process has.
+
+    A service holds the clients of more than one config at a time, and two
+    servers would each hold a model in memory.
+    """
+    models = Path(os.path.expanduser(MODELS_FOLDER))
+    server = FileServer(
+        FileServerParts(
+            program=functools.partial(llama_server, _download_client, models),
+            # Its path is short enough for a socket's, also on a Mac.
+            folder=lambda: Path(tempfile.mkdtemp(prefix="lamplighter-")),
+            log=models / "logs" / "model-file.log",
+            home=Path.home(),
+            clock=SystemClock(),
+        )
+    )
+    # launchd ends the server with the service, and nothing else would end
+    # one that a command in your terminal started.
+    atexit.register(server.end)
+    return server
+
+
 def _hosted_model(
     profile: ModelProfile,
-    key: Callable[[], Secret | None],
+    keys: ModelKeys,
     http: httpx.AsyncClient,
     clock: Clock,
     blobs: BlobStore,
 ) -> ModelClient:
+    name = profile.adapter
+    key = keys[name].get
     for provider in (OPENAI, OPENROUTER):
-        if profile.adapter == provider.name:
+        if name == provider.name:
             return ResponsesModel(provider, profile, key, http, clock, blobs)
-    return AnthropicModel(profile, key, http, clock, blobs)
+    if name == CHATGPT.name:
+        plan = keys.plan
+        token = (lambda: None) if plan is None else plan.access
+        inner = ResponsesModel(CHATGPT, profile, token, http, clock, blobs)
+        return PlanModel(inner, plan)
+    if name == ANTHROPIC:
+        return AnthropicModel(profile, key, http, clock, blobs)
+    if name == GOOGLE.name:
+        return HostedChatModel(
+            GOOGLE, lambda: GOOGLE_ADDRESS, profile, key, http, clock, blobs
+        )
+    # An account you may add, move or take out while the service runs, so
+    # where it is is asked for at each call.
+    account = keys.account(name)
+    provider = chat_provider(name, name if account is None else account.label)
+    return HostedChatModel(
+        provider, lambda: keys.addresses.get(name), profile, key, http, clock, blobs
+    )
 
 
-def key_checks() -> KeyChecks:
-    """Build what asks each model provider whether it takes a key."""
+def hosted_clients(clock: Clock, store: StoreSettings) -> HostedClients:
+    """Build what makes the client of one hosted model, to try it with."""
     http = httpx.AsyncClient(trust_env=False)
-    responses = {
-        provider.name: ResponsesKeyCheck(provider, http)
-        for provider in (OPENAI, OPENROUTER)
-    }
-    return KeyChecks({ANTHROPIC: AnthropicKeyCheck(http), **responses})
+    blobs = _kept_blobs(store, clock)
+    return HostedClients(
+        lambda profile, keys: _hosted_model(profile, keys, http, clock, blobs)
+    )
+
+
+def key_checks(plan: ChatGptPlan | None) -> KeyChecks:
+    """Build what asks each model provider whether it takes a key.
+
+    Your ChatGPT plan is asked with the sign-in that `plan` keeps good.
+    """
+    http = httpx.AsyncClient(trust_env=False)
+    return KeyChecks(
+        {
+            **({} if plan is None else {CHATGPT.name: plan}),
+            ANTHROPIC: AnthropicKeyCheck(http),
+            OPENAI.name: ResponsesKeyCheck(OPENAI, http),
+            GOOGLE.name: ChatAccount(GOOGLE.label, GOOGLE_ADDRESS, http),
+            OPENROUTER.name: ResponsesKeyCheck(OPENROUTER, http),
+        },
+        lambda account: ChatAccount(account.label, account.address, http),
+    )
+
+
+def _download_client() -> httpx.AsyncClient:
+    # Hugging Face and GitHub answer a file's address with a redirect to
+    # their own download hosts. A read may wait long on a busy host, never
+    # forever.
+    return httpx.AsyncClient(
+        follow_redirects=True, timeout=httpx.Timeout(60.0, connect=30.0)
+    )
+
+
+def _downloads_folder() -> Path:
+    return Path(os.path.expanduser(MODELS_FOLDER)) / "downloads"
+
+
+def _free_bytes(folder: Path) -> int:
+    return shutil.disk_usage(folder).free
+
+
+def _model_hub(instance: str) -> ModelHub | None:
+    # The folder is one for all instances, and two that went on with one
+    # download would write into the same file.
+    if instance != "main":
+        return None
+    downloads = ModelDownloads(
+        DownloadParts(
+            http=_download_client,
+            clock=SystemClock(),
+            folder=_downloads_folder(),
+            free_bytes=_free_bytes,
+        )
+    )
+    return ModelHub(_download_client, downloads, physical_memory())
+
+
+def _names_coming(hub: ModelHub | None) -> frozenset[str]:
+    coming = () if hub is None else hub.downloads.coming()
+    return frozenset(file_called(model.name) for model in coming)
+
+
+def _app_models(hub: ModelHub | None) -> AppModelsParts:
+    linked = functools.partial(linked_models, Path.home())
+    own = Path(os.path.expanduser(MODELS_FOLDER))
+    servers = LocalServers(own, INSTALLED, listener_on, linked)
+    home = Path.home()
+    return AppModelsParts(
+        servers,
+        files=functools.partial(model_files, home, MODEL_FOLDERS),
+        of_lm_studio=tuple(home / folder for folder in LM_STUDIO_FOLDERS),
+        memory_bytes=physical_memory(),
+        coming=none_downloaded if hub is None else hub.downloads.coming,
+    )
 
 
 def build_screen(settings: ScreenSettings, clock: Clock) -> MlxScreen | None:
@@ -651,8 +912,7 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     if args.command in _NO_KEY_NO_STORE:
         return _NO_KEY_NO_STORE[args.command](args)
     config = load_config(args.config)
-    keyed = ("secrets", "memory", "telegram", "service", "connectors", "browser")
-    if args.command in keyed:
+    if args.command in _KEYED:
         return _keyed(args, config, secrets, key_in_shell)
     done = _without_store(args, config)
     if done is not None:
@@ -712,7 +972,10 @@ def _parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(dest="command")
     talk = commands.add_parser("chat", help="talk to one session in the terminal")
-    talk.add_argument("--session", help="carry on this session, or start it")
+    talk.add_argument(
+        "--session",
+        help="carry on this session; with the service down, a new id starts it",
+    )
     talk.add_argument(
         "--private",
         action="store_true",
@@ -783,9 +1046,14 @@ def _parser() -> argparse.ArgumentParser:
     putting = reads.add_parser(
         "put", help="save one secret from standard input, for the app"
     )
-    putting.add_argument("name", help=f"one of {', '.join(SECRET_NAMES)}")
+    known = f"one of {', '.join(PUT_NAMES)}, or a provider's name"
+    putting.add_argument("name", help=known)
+    placing = reads.add_parser(
+        "put-at", help="save the key of the account at an address, for the app"
+    )
+    placing.add_argument("name", metavar="address", help="such as https://…/v1")
     removing = reads.add_parser("remove", help="delete one secret, for the app")
-    removing.add_argument("name", help=f"one of {', '.join(SECRET_NAMES)}")
+    removing.add_argument("name", help=known)
     add_memory_parts(
         commands.add_parser("memory", help="look at and look after what is kept")
     )
@@ -844,6 +1112,9 @@ def _parser() -> argparse.ArgumentParser:
     add_audit_parts(commands.add_parser("audit", help="label runs that passed"))
     add_undo_parts(commands.add_parser("undo", help="put back what a run changed"))
     _add_models_parts(commands.add_parser("models", help="list the models, and more"))
+    _add_chatgpt_parts(
+        commands.add_parser("chatgpt", help="use the models of your ChatGPT plan")
+    )
     _add_connectors_parts(
         commands.add_parser("connectors", help="review, sign in to and check servers")
     )
@@ -854,6 +1125,12 @@ def _parser() -> argparse.ArgumentParser:
         commands.add_parser("browser", help="pull, list and sign in to the sites")
     )
     return parser
+
+
+def _add_chatgpt_parts(chatgpt: argparse.ArgumentParser) -> None:
+    actions = chatgpt.add_subparsers(dest="action", required=True)
+    actions.add_parser("sign-in", help="sign in to use your ChatGPT plan")
+    actions.add_parser("sign-out", help="end that sign-in")
 
 
 def _add_browser_parts(browser: argparse.ArgumentParser) -> None:
@@ -902,6 +1179,8 @@ def _add_models_parts(models: argparse.ArgumentParser) -> None:
     add_bakeoff_parts(
         actions.add_parser("bakeoff", help="choose the model to run on this Mac")
     )
+    added = actions.add_parser("add", help="add a model file you have, for the app")
+    added.add_argument("file", type=Path)
     fetched = actions.add_parser("fetch", help="download a model's weights")
     fetched.add_argument("--settings", type=Path, help="settings file")
     fetched.add_argument(
@@ -910,6 +1189,24 @@ def _add_models_parts(models: argparse.ArgumentParser) -> None:
     fetched.add_argument(
         "name", nargs="?", help="the model; left out, the one that runs on this Mac"
     )
+
+
+async def _chatgpt(action: str, secrets: SecretStore) -> int:
+    redaction = guarded()
+    plan = chatgpt_plan(held_keys(), secrets, redaction.add)
+    to_log = functools.partial(print, file=sys.stderr)
+    async with httpx.AsyncClient(trust_env=False, follow_redirects=False) as http:
+        browser = PlanSignInParts(
+            http=http,
+            entropy=os.urandom,
+            clock=SystemClock(),
+            say=to_log,
+            open_url=open_in_browser,
+            keep_app=plan.keep_app,
+        )
+        parts = PlanCommandParts(plan, browser, sys.stdout, to_log)
+        run = plan_sign_in if action == "sign-in" else plan_sign_out
+        return await run(parts)
 
 
 async def _connectors(
@@ -1171,7 +1468,7 @@ def _chat(
     if isinstance(keys, Failure):
         return _failed(keys)
     _notices(config, key_in_shell)
-    redaction = guarded(*_values(keys))
+    redaction = guarded_keys(keys, secrets)
     clock = SystemClock()
     connectors = ProcessConnectors(secrets, redaction.add)
     # Every config's tools work in the place's one folder, through one handle.
@@ -1184,7 +1481,7 @@ def _chat(
         place,
         lambda each: models_with_keys(each, keys, clock),
         lambda each, blobs: connectors.joined(
-            each, builtin_tooling(each, clock, open_web(), work)(blobs)
+            each, blobs, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
         trace_sink(config, clock, redaction),
         trace_cursor(config),
@@ -1398,7 +1695,7 @@ def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
         keys = _keys(config, bench.secrets)
         if isinstance(keys, Failure):
             return keys
-        guarded(*_values(keys))
+        guarded_keys(keys, bench.secrets)
         return models_with_keys(config, keys, clock)
 
     async def read_log(session_id: str) -> Sequence[Event] | Failure:
@@ -1501,13 +1798,13 @@ def _service(
 ) -> int:
     # Each of them may be missing: the service starts, so the app can tell
     # you which one it needs, and takes it up once you add it.
-    keys = held_keys(*[_read(secrets, name) for name in PROVIDERS])
+    keys = _every_key(secrets)
     token = _read(secrets, TOKEN_NAME)
     ping_url = _read(secrets, PING_NAME)
     # Before any file is made, the log's among them.
     os.umask(0o077)
     # From here on, every log line and traceback is scrubbed of all of them.
-    redaction = guarded(*_values(keys), token, ping_url)
+    redaction = guarded_keys(keys, secrets, token, ping_url)
     unlogged = log_to_file(Path.home() / log_folder(config.service.instance), redaction)
     if unlogged is not None:
         print(unlogged, file=sys.stderr)
@@ -1532,6 +1829,22 @@ def _service(
     if isinstance(wired, Failure):
         return _failed(wired)
     return serve(config, with_screen_jobs(wired, place, settings, clock))
+
+
+def image_keeper(config: Config, blobs: BlobStore) -> KeepImage:
+    """Give what prepares an image from outside and keeps it in `blobs`."""
+    return functools.partial(keep_image, image_preparer(config), blobs)
+
+
+def image_use(config: Config, blobs: BlobStore) -> ImageUse | None:
+    """Give what the built-in tools do with an image, or None when no model sees."""
+    if not any_sees(config.models):
+        return None
+    preparer = image_preparer(config)
+    return ImageUse(
+        functools.partial(keep_image, preparer, blobs),
+        functools.partial(keep_image_part, preparer, blobs),
+    )
 
 
 def image_preparer(config: Config) -> PillowImagePreparer:
@@ -1559,6 +1872,8 @@ def link_wired(
         return book
     loop = loop_built(settings, config, clock, secrets)
     connectors = connector_sources(config, secrets, redaction.add)
+    hub = _model_hub(config.service.instance)
+    files = file_sweep(config, clock)
     own = OwnParts(
         [
             loop,
@@ -1569,8 +1884,12 @@ def link_wired(
             _self_test_place(),
             book,
             check_running(config, clock, SystemIds()),
-            key_checks(),
+            key_checks(parts.held.keys.plan),
+            hosted_clients(clock, config.store),
             ImageSource(image_preparer(config)),
+            _app_models(hub),
+            *(() if hub is None else (hub,)),
+            files,
         ]
     )
     wiring = LinkWiring(
@@ -1592,7 +1911,14 @@ def link_wired(
         clock,
     )
     return dataclasses.replace(
-        parts, wiring=wiring, loop_waits=loop_waits, memory_probe=probe
+        parts,
+        wiring=wiring,
+        loop_waits=loop_waits,
+        servers_now=functools.partial(servers_now, settings),
+        memory_probe=probe,
+        coming=functools.partial(_names_coming, hub),
+        not_fetched=lambda: not_fetched(servers_now(settings), Path.home()),
+        file_sweep=files,
     )
 
 
@@ -1650,7 +1976,7 @@ def with_screen_jobs(
         return parts
     return dataclasses.replace(
         parts,
-        screen_agents=screen_agents(place),
+        screen_agents=screen_agents(settings, place),
         screen_sweep=screen_sweep(settings, clock),
     )
 
@@ -1843,7 +2169,7 @@ def service_parts(
     def telegram(
         token: Secret, user_id: int, zone: Callable[[], ZoneInfo], blobs: BlobStore
     ) -> TelegramChannel:
-        keep = functools.partial(keep_image, image_preparer(config), blobs)
+        keep = image_keeper(config, blobs)
         return TelegramChannel(token, user_id, zone, clock, keep)
 
     ids = SystemIds()
@@ -1863,10 +2189,10 @@ def service_parts(
         # Each request reads the key as it is then: a new one is used at once.
         models=lambda each: models_with_keys(each, keys, clock),
         tooling=lambda each, blobs: connectors.joined(
-            each, builtin_tooling(each, clock, open_web(), work)(blobs)
+            each, blobs, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
-        job_tools=lambda ledger, zone: JobProposals(
-            Path(config.store.dir), zone, run_limits(config), ledger
+        job_tools=lambda ledger, zone, phone: JobProposals(
+            Path(config.store.dir), zone, phone, run_limits(config), ledger
         ),
         skill_tools=skills,
         clock=clock,
@@ -1952,6 +2278,8 @@ def _keyed(
     if args.command == "connectors":
         # No key is read: the connectors' own sign-ins are their secrets.
         return asyncio.run(_connectors(args, config, store))
+    if args.command == "chatgpt":
+        return asyncio.run(_chatgpt(args.action, store))
     if args.command == "browser":
         # No key is read either: a site's sign-in is the browser's secret.
         return _browser(args, config, store)
@@ -1968,7 +2296,7 @@ def _keyed(
     if args.command == "service":
         # Only the running service reads the Keychain.
         return _service_command(args, config)
-    if args.action in ("put", "remove"):
+    if args.action in ("put", "put-at", "remove"):
         # No key is read: the key itself may be the secret being put.
         streams = (sys.stdin.buffer, sys.stdout, sys.stderr)
         return change_secret(args.action, args.name, store, *streams)
@@ -1988,7 +2316,7 @@ def _memory(
         return _failed(keys)
     _notices(config, key_in_shell)
     if args.action == "probe":
-        return _probe(args, config, keys)
+        return _probe(args, config, keys, secrets)
     # As a store command, a memory command never makes a store, so a
     # mistyped path cannot leave a new empty one behind.
     folder = Path(config.store.dir)
@@ -1996,7 +2324,7 @@ def _memory(
         print(f"There is no store at {folder}.", file=sys.stderr)
         return 1
     ask = _terminal_question if sys.stdin.isatty() else None
-    parts = memory_parts(config, guarded(*_values(keys)), SystemClock(), ask)
+    parts = memory_parts(config, guarded_keys(keys, secrets), SystemClock(), ask)
     return asyncio.run(run_memory(args, parts))
 
 
@@ -2039,7 +2367,9 @@ def memory_parts(
     )
 
 
-def _probe(args: argparse.Namespace, config: Config, keys: ModelKeys) -> int:
+def _probe(
+    args: argparse.Namespace, config: Config, keys: ModelKeys, secrets: SecretStore
+) -> int:
     probe_set = load_probe_set(args.set)
     if isinstance(probe_set, Failure):
         print(probe_set.message, file=sys.stderr)
@@ -2060,7 +2390,7 @@ def _probe(args: argparse.Namespace, config: Config, keys: ModelKeys) -> int:
         )
         clock = SystemClock()
         models = functools.partial(models_with_keys, keys=keys, clock=clock)
-        parts = probe_parts(models, guarded(*_values(keys)), clock)
+        parts = probe_parts(models, guarded_keys(keys, secrets), clock)
         return asyncio.run(run_probes(parts, request))
     finally:
         shutil.rmtree(folder)
@@ -2151,16 +2481,64 @@ def _keys(config: Config, secrets: SecretStore) -> ModelKeys | Failure:
         if isinstance(found, Failure):
             return dataclasses.replace(found, message=key_refusal(found, name))
         keys.append(found)
-    return held_keys(*keys)
+    # Settings with only models on this Mac read no secret, this one included.
+    addresses = read_accounts(secrets) if keys else {}
+    return held_keys(*keys, addresses=addresses)
 
 
-def _values(keys: ModelKeys) -> list[Secret | None]:
-    return [held.get() for held in keys.values()]
+def _every_key(secrets: SecretStore) -> ModelKeys:
+    """Read the key of every provider and of every account you added."""
+    accounts = read_accounts(secrets)
+    names = (*PROVIDERS, *accounts)
+    return held_keys(*[_read(secrets, name) for name in names], addresses=accounts)
+
+
+def guarded_keys(
+    keys: ModelKeys, secrets: SecretStore, *others: Secret | None
+) -> Redaction:
+    """Build the scrub of the keys and `others`, and what keeps your plan's tokens good.
+
+    A new token is told to the scrub the moment there is one.
+    """
+    held = [each.get() for _, each in keys.items()]
+    redaction = guarded(*_with_tokens(held), *others)
+    keys.plan = chatgpt_plan(keys, secrets, redaction.add)
+    return redaction
+
+
+def _with_tokens(secrets: Sequence[Secret | None]) -> list[Secret]:
+    # The sign-in to your ChatGPT plan is one item that holds two tokens.
+    there = [secret for secret in secrets if secret is not None]
+    inside = [
+        token for one in there if one.name == CHATGPT.name for token in tokens_in(one)
+    ]
+    return [*there, *inside]
+
+
+def chatgpt_plan(
+    keys: ModelKeys, secrets: SecretStore, on_new_secret: Callable[[Secret], None]
+) -> ChatGptPlan:
+    """Build what keeps the sign-in to your ChatGPT plan good, held as a key is."""
+    held = keys[CHATGPT.name]
+    return ChatGptPlan(
+        PlanParts(
+            held=held.get,
+            hold=held.put,
+            store=secrets,
+            http=httpx.AsyncClient(trust_env=False),
+            clock=SystemClock(),
+            # One for every instance, since they all use the one sign-in.
+            lock_folder=str(Path.home() / ".lamplighter" / "chatgpt"),
+            on_new_secret=on_new_secret,
+            entropy=os.urandom,
+        )
+    )
 
 
 def _guarded_all(secrets: SecretStore) -> Redaction:
     # The scrub of every secret the Keychain has, used by this command or not.
-    return guarded(*[_read(secrets, name) for name in SECRET_NAMES])
+    names = (*SECRET_NAMES, *read_accounts(secrets))
+    return guarded(*_with_tokens([_read(secrets, name) for name in names]))
 
 
 def _notices(config: Config, key_in_shell: bool) -> None:
@@ -2229,7 +2607,15 @@ def builtin_tooling(
         folder = work.opened()
         copies = FolderCopies(folder, blobs)
         built = BuiltinTools(
-            tools, blobs, executor, clock, web, skills, work=folder, copies=copies
+            tools,
+            blobs,
+            executor,
+            clock,
+            web,
+            skills,
+            work=folder,
+            copies=copies,
+            images=image_use(config, blobs),
         )
         undoer = BuiltinUndoer(folder, blobs)
         scratch = config.checks.scratch_dir
@@ -2274,7 +2660,9 @@ def coding_build(
         copy = shown(each, blobs, handle)
         if isinstance(copy, Failure):
             return copy
-        return dataclasses.replace(copy, tooling=connectors.joined(each, copy.tooling))
+        return dataclasses.replace(
+            copy, tooling=connectors.joined(each, blobs, copy.tooling)
+        )
 
     return CodingBuild(
         workspace,
@@ -2443,7 +2831,15 @@ def copy_tooling(
             )
         copies = FolderCopies(folder, blobs)
         built = BuiltinTools(
-            tools, blobs, executor, clock, web, skills, work=folder, copies=copies
+            tools,
+            blobs,
+            executor,
+            clock,
+            web,
+            skills,
+            work=folder,
+            copies=copies,
+            images=image_use(config, blobs),
         )
         undoer = BuiltinUndoer(folder, blobs)
         close = folder.close
@@ -2496,17 +2892,21 @@ class ProcessConnectors:
         self._on_new_secret = on_new_secret
         # The config the first tools were built on, whose limits a swap
         # reads your files under too.
-        self._config: Config | None = None
+        self._built_on: tuple[Config, BlobStore] | None = None
         self._now: _Generation | None = None
         self._before: list[_Generation] = []
         self._first_given = False
         self._compensator = CurrentCompensator(self._compensator_now)
 
-    def joined(self, config: Config, tooling: Tooling) -> Tooling:
-        """Give `tooling` with the rows of every server that passed its checks."""
+    def joined(self, config: Config, blobs: BlobStore, tooling: Tooling) -> Tooling:
+        """Give `tooling` with the rows of every server that passed its checks.
+
+        The images a server gives are kept in `blobs`, which is the one store
+        of the process.
+        """
         if self._now is None:
-            self._config = config
-            self._now = self._built(config)
+            self._built_on = (config, blobs)
+            self._now = self._built(config, blobs)
         connectors = self._given()
         provider = self._now.provider
         if provider is None:
@@ -2522,10 +2922,10 @@ class ProcessConnectors:
         when no tools were built yet: the first build reads the
         folder as it is then.
         """
-        if self._now is None or self._config is None:
+        if self._now is None or self._built_on is None:
             return None
         old = self._now
-        self._now = self._built(self._config)
+        self._now = self._built(*self._built_on)
         self._before.append(old)
         await old.close_links()
         return self._given()
@@ -2560,13 +2960,14 @@ class ProcessConnectors:
         for generation in (*self._before, *(() if self._now is None else (self._now,))):
             generation.connectors.kill()
 
-    def _built(self, config: Config) -> "_Generation":
+    def _built(self, config: Config, blobs: BlobStore) -> "_Generation":
         ready = ready_servers(
             config.context.own_dir, config.store.dir, connector_limits(config)
         )
         if not ready.servers:
             return _Generation(None, Connectors(left_out=ready.left_out), _no_links)
-        return _connectors_of(config, self._secrets, self._on_new_secret, ready)
+        keep = image_keeper(config, blobs)
+        return _connectors_of(config, self._secrets, self._on_new_secret, ready, keep)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -2592,6 +2993,7 @@ def _connectors_of(
     secrets: SecretStore,
     on_new_secret: Callable[[Secret], None],
     ready: ReadyServers,
+    keep: KeepImage,
 ) -> _Generation:
     """Build the links of the ready servers, and the provider and compensator on them.
 
@@ -2642,7 +3044,7 @@ def _connectors_of(
         signed_in=frozenset(s.name for s in ready.servers if s.sign_in.kind != "none"),
         compensator=McpCompensator(ready.servers, links, broker, clock),
     )
-    provider = McpToolProvider(ready.servers, links, broker, clock)
+    provider = McpToolProvider(ready.servers, links, broker, keep, clock)
     return _Generation(provider, connectors, close_links)
 
 
@@ -2677,7 +3079,9 @@ def undo_parts(config: Config, secrets: SecretStore, redaction: Redaction) -> Un
         if not ready.servers:
             return Connectors(left_out=ready.left_out)
         # The undo makes no tool call, so the provider is left unused.
-        return _connectors_of(config, secrets, redaction.add, ready).connectors
+        return _connectors_of(
+            config, secrets, redaction.add, ready, _keep_none
+        ).connectors
 
     def undoer(blobs: BlobStore) -> contextlib.AbstractContextManager[Undoer] | Failure:
         try:
@@ -2710,7 +3114,7 @@ def tool_entries(config: Config) -> tuple[ToolEntry, ...]:
     It is the list the tools give, without a wall or a store: the list
     does not depend on either.
     """
-    return builtin_entries(config.tools, config.own.loadable())
+    return builtin_entries(config.tools, config.own.loadable(), any_sees(config.models))
 
 
 def chat_parts(
@@ -3086,17 +3490,20 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
     ) -> ContainerExecutor:
         return ContainerExecutor(as_root, user[0], user[1], work, SystemIds(), clock)
 
-    def tools(
-        settings: ToolSettings,
-        blobs: BlobStore,
-        wall: Executor,
-        skills: tuple[LoadableSkill, ...],
-    ) -> Tooling:
+    def tools(config: Config, blobs: BlobStore, wall: Executor) -> Tooling:
         # No copy: a command's writes outside the work folder land in its
         # container, so a copy of the folder would not be whole.
-        folder = open_work_folder(settings.work_dir)
+        folder = open_work_folder(config.tools.work_dir)
         built = BuiltinTools(
-            settings, blobs, wall, clock, closed_web(), skills, work=folder, copies=None
+            config.tools,
+            blobs,
+            wall,
+            clock,
+            closed_web(),
+            config.own.loadable(),
+            work=folder,
+            copies=None,
+            images=image_use(config, blobs),
         )
         return Tooling(built, wall, close=folder.close)
 
@@ -3142,6 +3549,13 @@ def bench_fakes() -> BenchFakes:
     )
 
 
+async def _keep_none(data: bytes) -> ImagePart | Failure:
+    # For a provider that is never called, or whose made-up servers give no
+    # image.
+    del data
+    return Failure("unavailable", "none", "No image is kept here.", "app")
+
+
 def bench_links(servers: tuple[ConnectorServer, ...], homes: Path) -> TrialLinks:
     """Reach a trial's made-up servers, each run unwalled from its folder in `homes`.
 
@@ -3176,7 +3590,7 @@ def bench_links(servers: tuple[ConnectorServer, ...], homes: Path) -> TrialLinks
         for link in links.values():
             await link.close()
 
-    provider = McpToolProvider(servers, links, FakeBroker({}), clock)
+    provider = McpToolProvider(servers, links, FakeBroker({}), _keep_none, clock)
     return TrialLinks(provider, ready, close)
 
 
@@ -3198,6 +3612,8 @@ def _models(args: argparse.Namespace) -> int:
         return _bakeoff(args)
     if args.action == "weights-hash":
         return _printed(weights_hash(args.path))
+    if args.action == "add":
+        return _add_model_file(args.file)
     if args.action == "fetch":
         return _fetch(args)
     if args.action == "field":
@@ -3217,17 +3633,33 @@ def _models(args: argparse.Namespace) -> int:
     return 0
 
 
+def _exit_through(number: int, frame: object) -> None:
+    # The app's "Cancel" ends the command with a signal. As an exit it leaves
+    # through the copy under way, which removes what it wrote.
+    del number, frame
+    sys.exit(1)
+
+
+def _add_model_file(file: Path) -> int:
+    signal.signal(signal.SIGTERM, _exit_through)
+    parts = FileAddParts(
+        folder=_downloads_folder(),
+        link=os.link,
+        free_bytes=_free_bytes,
+        memory_bytes=physical_memory(),
+        out=sys.stdout,
+        say=functools.partial(print, file=sys.stderr),
+    )
+    return add_model_file(parts, file)
+
+
 def _fetch(args: argparse.Namespace) -> int:
     entries = load_config(args.settings or args.config).models
     parts = FetchParts(
-        # Hugging Face answers a file's address with a redirect to its own
-        # download host. A read may wait long on a busy host, never forever.
-        http=lambda: httpx.AsyncClient(
-            follow_redirects=True, timeout=httpx.Timeout(60.0, connect=30.0)
-        ),
+        http=_download_client,
         clock=SystemClock(),
         home=Path.home(),
-        free_bytes=lambda folder: shutil.disk_usage(folder).free,
+        free_bytes=_free_bytes,
         memory_bytes=physical_memory(),
         memory_limit=_memory_limit,
         out=sys.stdout,
@@ -3410,7 +3842,7 @@ def viewer_restart(config: Config) -> Callable[[], Awaitable[None]] | None:
     return restart
 
 
-def screen_agents(place: Place) -> ScreenAgents:
+def screen_agents(settings: Path, place: Place) -> ScreenAgents:
     """Build what keeps the screen's launchd agents serving the configs in use."""
     rollout = rollout_ledger(place.store.dir)
     configs = config_store(place.store.dir)
@@ -3422,7 +3854,13 @@ def screen_agents(place: Place) -> ScreenAgents:
         line = kickstart_line(uid, agent)
         return await asyncio.to_thread(run_program, line, None, BOOTOUT_S)
 
-    return ScreenAgents(lambda: served_screens(rollout, configs, place), kickstart)
+    # A model added while the service runs is in the settings and not in `place`.
+    return ScreenAgents(
+        lambda: served_screens(
+            rollout, configs, with_servers(place, servers_now(settings))
+        ),
+        kickstart,
+    )
 
 
 def screen_sweep(settings: Path, clock: Clock) -> DailySweep:
@@ -3431,6 +3869,40 @@ def screen_sweep(settings: Path, clock: Clock) -> DailySweep:
     return DailySweep(
         home, lambda: sweep_datasets(lambda: sweep_store(settings), home), clock
     )
+
+
+def file_sweep(config: Config, clock: Clock) -> FileSweep:
+    """Build the service's removal of the saved files that no chat uses."""
+    folder = Path(config.store.dir)
+    blobs = FileBlobStore(folder / "blobs", clock, config.store.max_blob_bytes)
+
+    # It reads every row, which takes seconds in a large store, so it runs
+    # off the loop.
+    async def swept(deleted: Set[str]) -> bool | Failure:
+        return await asyncio.to_thread(_files_swept, folder, blobs, deleted)
+
+    return FileSweep(swept, clock)
+
+
+def _files_swept(
+    folder: Path, blobs: FileBlobStore, deleted: Set[str]
+) -> bool | Failure:
+    # A connection serves one thread, so this one opens its own.
+    connection = open_read_only(folder / "state.db", STORE_TIMEOUT_S)
+    if isinstance(connection, Failure):
+        return connection
+    with contextlib.closing(connection):
+        running = sessions_running(connection)
+        if isinstance(running, Failure):
+            return running
+        if running:
+            return False
+        # An image added to a message not sent yet is named by no row.
+        lately = blobs.put_within(_UNSENT_KEPT_S)
+        if isinstance(lately, Failure):
+            return lately
+        removed = asyncio.run(_sweep(connection, blobs, lately - deleted))
+    return removed if isinstance(removed, Failure) else True
 
 
 def read_screens(settings: Path) -> Screens | Failure:
@@ -3629,7 +4101,7 @@ def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
 def rebuild_of(config: Config) -> Rebuild:
     """Give what a request takes from the settings beside its messages."""
     run = config.run
-    offers = offers_of(config.sub_runs, config.browser)
+    offers = offers_of(config.sub_runs, config.browser, config.models)
     return Rebuild(
         system_texts=front_texts(
             run.system, config.own.instructions, config.own.index()
@@ -3792,6 +4264,7 @@ async def _read_until_closed(
         code_revision=revision,
         other_version=other_version(config.service.instance),
         trace_setting=config.traces.phoenix_url,
+        log=log_shown(config.service.instance),
         versions=functools.partial(versions_shown, settings, rollout),
     )
     book = _bench_book()
@@ -4001,9 +4474,7 @@ async def _store_command(
 ) -> int:
     clock = SystemClock()
     log = SqliteEventLog(connection, UPCASTERS, config.store.max_record_bytes)
-    blobs = FileBlobStore(
-        Path(config.store.dir) / "blobs", clock, config.store.max_blob_bytes
-    )
+    blobs = _kept_blobs(config.store, clock)
     if args.command == "traces":
         # An event saved before a secret was known still holds it.
         redaction = _guarded_all(keychain_of(config) if secrets is None else secrets)
@@ -4139,7 +4610,7 @@ async def _delete(
             " its next chat."
         )
     else:
-        removed = await _sweep(connection, blobs)
+        removed = await _sweep(connection, blobs, frozenset())
         if isinstance(removed, Failure):
             return _failed(removed)
         print(f"{exported} Removed {removed} blobs that nothing else uses.")
@@ -4198,7 +4669,9 @@ def _say_gone(gone: tuple[str, ...]) -> None:
         )
 
 
-async def _sweep(connection: sqlite3.Connection, blobs: FileBlobStore) -> int | Failure:
+async def _sweep(
+    connection: sqlite3.Connection, blobs: FileBlobStore, kept: Set[str]
+) -> int | Failure:
     # The sweep is the one job that needs both the SQLite file and the blob
     # folder, so it is joined here and nowhere else.
     in_use = hashes_in_use(connection)
@@ -4207,7 +4680,7 @@ async def _sweep(connection: sqlite3.Connection, blobs: FileBlobStore) -> int | 
     in_copies = await hashes_in_copies(connection, blobs)
     if isinstance(in_copies, Failure):
         return in_copies
-    return blobs.remove_unused(in_use | in_copies)
+    return blobs.remove_unused(in_use | in_copies | kept)
 
 
 async def _report(

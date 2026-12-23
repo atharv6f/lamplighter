@@ -51,7 +51,7 @@ let searchPages: [SearchPage] = [
         line: "Keeping Lamplighter running, the menu bar, notifications and the time zone",
         place: inSettings, route: .settings(.general)),
     SearchPage(
-        name: "Models", line: "The model on this Mac, a paid model, and which one does the work",
+        name: "Models", line: "Your main model, your accounts, and the models on this Mac",
         place: inSettings, route: .settings(.models)),
     SearchPage(
         name: "Permissions", line: "The mode a new chat starts in, and your rules",
@@ -72,8 +72,8 @@ let searchPages: [SearchPage] = [
         name: "Secrets", line: "Kept in your Mac's Keychain, and never shown again",
         place: inPrivacy, route: .settings(.secrets)),
     SearchPage(
-        name: "Key for the paid model", line: "Check, replace or remove it",
-        place: inPrivacy, route: .settings(.secrets)),
+        name: "API keys", line: "Add or remove the key of an account",
+        place: inSettings, route: .settings(.models)),
     SearchPage(
         name: "Token for the phone", line: "Check, replace or remove it",
         place: inPrivacy, route: .settings(.secrets)),

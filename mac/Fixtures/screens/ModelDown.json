@@ -339,14 +339,16 @@
               "name": "frontier",
               "on_this_mac": false,
               "priced": true,
-              "key_set": true
+              "key_set": true,
+              "label": "Claude Opus 5.6"
             },
             {
               "name": "local",
               "on_this_mac": true,
               "priced": false,
               "up": false,
-              "down_since": "2026-12-09T13:52:00Z"
+              "down_since": "2026-12-09T13:52:00Z",
+              "label": "Qwen4 35B"
             }
           ],
           "choice": "this_mac_first",
@@ -361,7 +363,10 @@
           },
           "moved_up": 0,
           "rev": "rev_made_up_1",
-          "at_pos": 120
+          "at_pos": 120,
+          "main": "local",
+          "backup": "frontier",
+          "private": "local"
         }
       }
     },

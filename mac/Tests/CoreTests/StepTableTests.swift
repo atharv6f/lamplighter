@@ -9,22 +9,20 @@ private let checkout = "/Users/made-up/Lamplighter"
 private let context = ArgumentContext(userNumber: 501)
 private let secretNames = ["anthropic_key", "telegram_token", "made_up_secret", "phone_code"]
 
-/// The contract's twenty steps, written out from its list of Mac steps,
+/// The contract's twenty-four steps, written out from its list of Mac steps,
 /// which the public schema does not carry.
 private let contractSteps = [
     "service_state", "service_install", "service_uninstall", "service_start", "service_stop",
-    "service_restart", "service_update", "setup_settings", "secret_put", "secret_remove",
-    "connector_sign_in", "site_sign_in", "model_start", "model_download", "reader_start",
-    "trial_start", "trial_stop", "app_update", "key_make", "key_anchor",
+    "service_restart", "service_update", "setup_settings", "secret_put", "secret_put_at",
+    "secret_remove", "chatgpt_sign_in", "chatgpt_sign_out",
+    "connector_sign_in", "site_sign_in", "model_start", "model_download", "model_add",
+    "reader_start", "trial_start", "trial_stop", "app_update", "key_make", "key_anchor",
 ]
 
 @Test func theStepsAreTheContractsButTheThreeThatAreNoCommand() {
-    // `model_plan` is `model_download`'s plan form, which that step's doc
-    // in the contract gives, not a step of the contract's list.
-    let commands = Step.allCases.map(\.rawValue).filter { $0 != "model_plan" }
+    let commands = Step.allCases.map(\.rawValue)
     #expect(Set(commands).union(["app_update", "key_make", "key_anchor"]) == Set(contractSteps))
-    #expect(commands.count == 17)
-    #expect(Step.allCases.count == 18)
+    #expect(commands.count == 21)
 }
 
 @Test func eachStepBuildsTheArgumentListWrittenOutByHand() {
@@ -46,9 +44,15 @@ private let contractSteps = [
             ["secrets", "put", "made_up_secret"]
         ),
         (
+            .secretPutAt, [.address("https://models.example/v1")],
+            ["secrets", "put-at", "https://models.example/v1"]
+        ),
+        (
             .secretRemove, [.name("made_up_secret", from: secretNames)],
             ["secrets", "remove", "made_up_secret"]
         ),
+        (.chatGptSignIn, [], ["chatgpt", "sign-in"]),
+        (.chatGptSignOut, [], ["chatgpt", "sign-out"]),
         (
             .connectorSignIn, [.name("made-up-mail", from: ["made-up-mail"])],
             ["connectors", "sign-in", "made-up-mail", "--json"]
@@ -65,7 +69,10 @@ private let contractSteps = [
             .modelDownload, [.name("made-up-model", from: ["made-up-model"])],
             ["models", "fetch", "made-up-model"]
         ),
-        (.modelPlan, [], ["models", "fetch", "--plan"]),
+        (
+            .modelAdd, [.pickedFile("/Volumes/Made Up/é model.gguf")],
+            ["models", "add", "/Volumes/Made Up/é model.gguf"]
+        ),
         (.readerStart, [.appPath(made)], ["reader", "--socket", made.path]),
         (
             .trialStart, [],
@@ -111,10 +118,10 @@ private let contractSteps = [
     let short5: Set<Step> = [.serviceState]
     let short30: Set<Step> = [
         .serviceInstall, .serviceUninstall, .serviceStart, .serviceStop, .serviceRestart,
-        .modelStart, .modelPlan, .trialStart, .trialStop,
+        .modelStart, .trialStart, .trialStop,
     ]
-    let short10: Set<Step> = [.setupSettings, .secretPut, .secretRemove]
-    let long600: Set<Step> = [.serviceUpdate, .connectorSignIn, .siteSignIn]
+    let short10: Set<Step> = [.setupSettings, .secretPut, .secretPutAt, .secretRemove]
+    let long600: Set<Step> = [.serviceUpdate, .connectorSignIn, .siteSignIn, .chatGptSignIn]
     for step in Step.allCases {
         let expected: StepForm =
             short5.contains(step)
@@ -123,16 +130,22 @@ private let contractSteps = [
                 ? .short(seconds: 30)
                 : short10.contains(step)
                     ? .short(seconds: 10)
-                    : long600.contains(step)
-                        ? .long(seconds: 600)
-                        : step == .modelDownload ? .long(seconds: 21_600) : .long(seconds: nil)
+                    : step == .chatGptSignOut
+                        ? .short(seconds: 60)
+                        : long600.contains(step)
+                            ? .long(seconds: 600)
+                            : step == .modelDownload
+                                ? .long(seconds: 21_600)
+                                : step == .modelAdd
+                                    ? .long(seconds: 3600) : .long(seconds: nil)
         #expect(step.form == expected, "\(step)")
     }
     #expect(Step.readerStart.form == .long(seconds: nil))
 }
 
 @Test func onlyPuttingASecretReadsOne() {
-    #expect(Step.allCases.filter(\.row.takesSecret) == [.secretPut])
+    #expect(Step.allCases.filter { $0.row.secret == .needed } == [.secretPut])
+    #expect(Step.allCases.filter { $0.row.secret == .optional } == [.secretPutAt])
 }
 
 /// Whether a value fits a kind of slot.
@@ -158,6 +171,32 @@ private func fits(_ argument: StepArgument, _ kind: ArgumentKind) -> Bool {
     #expect(!fits(.host("-x.org", from: ["-x.org"]), .host))
     let long = String(repeating: "a", count: 254)
     #expect(!fits(.host(long, from: [long]), .host))
+}
+
+@Test func anAddressIsOneWordThatShowsAndIsNoOption() {
+    #expect(fits(.address("http://localhost:8080/v1"), .address))
+    #expect(!fits(.address("--name"), .address))
+    #expect(!fits(.address("https://a.example /v1"), .address))
+    #expect(!fits(.address("https://\u{0430}.example"), .address))
+    #expect(!fits(.address("https://a.example\n"), .address))
+    #expect(!fits(.address(""), .address))
+    let start = "https://a.example/"
+    let most = Limits.commandAddressCharacters
+    let longest = start.padding(toLength: most, withPad: "a", startingAt: 0)
+    #expect(fits(.address(longest), .address))
+    #expect(!fits(.address(longest + "a"), .address))
+}
+
+@Test func aPickedFileIsAFullPathWhateverItsName() {
+    #expect(fits(.pickedFile("/Volumes/Made Up/-é\nmodel.gguf"), .pickedFile))
+    #expect(!fits(.pickedFile("model.gguf"), .pickedFile))
+    #expect(!fits(.pickedFile("--settings"), .pickedFile))
+    #expect(!fits(.pickedFile(""), .pickedFile))
+    #expect(!fits(.pickedFile("/made\0up"), .pickedFile))
+    // A letter of two bytes counts as two.
+    let longest = "/" + String(repeating: "é", count: 511)
+    #expect(fits(.pickedFile(longest), .pickedFile))
+    #expect(!fits(.pickedFile(longest + "a"), .pickedFile))
 }
 
 @Test func aZoneMustBeTheMacs() {
@@ -189,6 +228,8 @@ private func fits(_ argument: StepArgument, _ kind: ArgumentKind) -> Bool {
     #expect(!fits(.name("Europe/London", from: ["Europe/London"]), .zone))
     #expect(!fits(.choice("org.made-up.model"), .launchdTarget))
     #expect(!fits(.launchdLabel("x"), .appPath))
+    #expect(!fits(.pickedFile("/made/up.gguf"), .appPath))
+    #expect(!fits(.address("made_up_secret"), .name))
     #expect(
         Step.secretPut.argumentList([], checkoutFolder: checkout, context: context) == nil)
     #expect(

@@ -33,7 +33,8 @@ ONE_CALL = "Give `step` or `item`, not both."
 TRACES_OFF = "Tracing is off"
 NOT_SENT = "This isn't in Phoenix yet"
 GONE = "This was deleted from Phoenix"
-VIEWER_DOWN = "Phoenix isn't responding"
+VIEWER_DOWN = "Phoenix isn't running"
+VIEWER_SLOW = "Phoenix isn't responding"
 NOT_CHECKED = "Couldn't check whether this is in Phoenix"
 
 _log = logging.getLogger(__name__)
@@ -141,7 +142,8 @@ async def _why_not(viewer: TraceViewer, span_id: str) -> str | None:
         _log.warning(
             "The trace viewer did not say if it holds a span: %s", held.message
         )
-        return VIEWER_DOWN if held.kind == "unavailable" else NOT_CHECKED
+        said = {"unavailable": VIEWER_DOWN, "timeout": VIEWER_SLOW}
+        return said.get(held.kind, NOT_CHECKED)
     return None if held else GONE
 
 

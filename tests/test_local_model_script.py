@@ -156,8 +156,30 @@ def test_llama_server_is_given_the_one_file_of_a_folder(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    "weights",
+    [("Qwen4-00001-of-00002.gguf", "Qwen4-00002-of-00002.gguf"), ("Qwen4.gguf",)],
+)
+def test_llama_server_is_given_the_file_a_model_sees_with(
+    tmp_path: Path, weights: tuple[str, ...]
+) -> None:
+    found = started_from_folder(tmp_path, *weights, "mmproj-F16.gguf")
+    args, _ = args_and_env(found)
+    folder = tmp_path / "Qwen4-35B-A3B-UD-Q4_K_M"
+    assert f"-m {folder}/{weights[0]} --alias local" in args
+    assert args.endswith(f" --mmproj {folder}/mmproj-F16.gguf")
+
+
+def test_two_files_to_see_with_are_refused(tmp_path: Path) -> None:
+    found = started_from_folder(tmp_path, "a.gguf", "mmproj-a.gguf", "mmproj-b.gguf")
+    assert found.returncode == 1
+    assert "more than one mmproj file in" in found.stderr
+    assert "ARGS" not in found.stdout
+
+
+@pytest.mark.parametrize(
     "parts",
     [
+        ("mmproj-F16.gguf",),
         ("made-up-00002-of-00002.gguf",),
         ("made-up-00001-of-00002.gguf", "other-00001-of-00002.gguf"),
         ("made-up.gguf", "other.gguf"),

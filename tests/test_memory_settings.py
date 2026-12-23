@@ -81,20 +81,13 @@ def test_a_memory_setting_at_the_edge_of_its_range_is_taken(
 def test_the_front_counts_the_whole_budget_of_the_index_when_memory_is_on(
     tmp_path: Path,
 ) -> None:
-    # At 4 bytes a token the built-in tools' front is under a quarter of a
-    # limit of 12,000. The index's 2,000 more take it over, and the refusal
-    # says the budget is in it.
-    least = (
-        ("max_prompt_tokens = 100_000", "max_prompt_tokens = 12_000"),
-        ("estimate_bytes_per_token = 2", "estimate_bytes_per_token = 4"),
-    )
-    assert load_config(written(tmp_path, *least)).memory.enabled is False
-    with pytest.raises(
-        ValueError,
-        match=r"under four times the front's estimate of [45]\d\d\d,"
-        " which counts memory.max_index_tokens of 2000",
-    ):
-        load_config(written(tmp_path, *least, (OFF, ON)))
+    # The front of the built-in tools and memory's is under half of a limit of
+    # 14,000 while the index may take 500 tokens. With 2,000 it is over.
+    least = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 14_000")
+    small = ("max_index_tokens = 2_000", "max_index_tokens = 500")
+    assert load_config(written(tmp_path, least, (OFF, ON), small)).memory.enabled
+    with pytest.raises(ValueError, match="can take 14000 tokens at once"):
+        load_config(written(tmp_path, least, (OFF, ON)))
 
 
 def test_a_skill_that_fits_only_without_the_index_is_left_out(tmp_path: Path) -> None:

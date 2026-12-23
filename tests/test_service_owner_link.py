@@ -22,8 +22,9 @@ from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.adapters.sqlite import SqliteActStore, open_database
 from lamplighter.app import service
+from lamplighter.app.account_models import HostedClients
 from lamplighter.app.config import Config
-from lamplighter.app.config_record import draft_now
+from lamplighter.app.config_record import config_record, draft_now
 from lamplighter.app.link import (
     LinkContext,
     LinkService,
@@ -51,6 +52,7 @@ from lamplighter.app.service import (
     RunningService,
     run_service,
 )
+from lamplighter.app.service_log import log_shown
 from lamplighter.app.ticker import TICK_S
 from lamplighter.app.worker_lanes import WorkerLanes
 from lamplighter.core import MAC_CHANNEL, DayCaps
@@ -80,12 +82,14 @@ from lamplighter.ports.owner_records import (
     WatchSignalParams,
     WritingSignal,
 )
+from tests.account_kit import no_checks, no_client, no_providers
 from tests.fake_bot_api import OWNER_ID
 from tests.fake_clock import FakeClock
 from tests.link.signal_samples import hearing
 from tests.link.test_status_record import FACTS
 from tests.owner_link.greeted import HELLO
 from tests.owner_link.own_parts import no_try
+from tests.rollout_kit import override
 from tests.service_kit import (
     REAL_BOUND_S,
     REVISION,
@@ -100,7 +104,7 @@ from tests.service_kit import (
     wired_to_watch,
 )
 from tests.test_safe_mode import safe_start
-from tests.test_service_run_config import every_event
+from tests.test_service_run_config import append, every_event, own_id, variant_of
 from tests.test_trace_commands import settings
 
 # When a test's owner file says all work was kept here.
@@ -460,6 +464,22 @@ def test_a_mark_moved_by_no_call_is_heard_within_a_tick(
     assert heard == CollectionSignal(name="jobs", rev="second")
 
 
+def test_the_status_names_where_the_service_writes_its_log(short_tmp: Path) -> None:
+    made = served(short_tmp, paired=False)
+
+    async def scene() -> StatusGetReturns:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        client, _ = await _hello(made)
+        status = await _status(client)
+        await client.close()
+        stop_politely()
+        assert await ended(running) == 0
+        return status
+
+    status = asyncio.run(scene())
+    assert status.status.log == log_shown(made.config.service.instance)
+
+
 def test_in_safe_mode_the_status_says_so(short_tmp: Path) -> None:
     async def scene(made: Served) -> tuple[StatusGetReturns, int]:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
@@ -801,14 +821,32 @@ def test_the_running_service_tells_which_model_on_this_mac_is_down(
         assert sources.service is not None
         heard.append(sources.service)
 
-    # Two models on this Mac, each told by its own name: one never answers.
+    # A config you switched to after this one, whose routes call two models on
+    # this Mac. Each is told by its own name, and one never answers.
+    variant = variant_of(made.config)
+    local = next(entry for entry in variant.models if entry.name == "local")
+    larger = dataclasses.replace(local.profile, model="local-large")
+    second = dataclasses.replace(local, name="local-large", profile=larger)
+    models = (*variant.models, second)
+    names = ("local", "local-large")
+    routes = tuple(dataclasses.replace(r, models=names) for r in variant.routes)
+    both = config_record(dataclasses.replace(variant, models=models, routes=routes))
+    stored = asyncio.run(made.parts.configs.put(both))
+    assert isinstance(stored, str), stored
+    append(made, override(stored, own_id(made)))
     health = {"local": check, "local-large": _Answering()}
 
     def with_local(config: Config) -> ModelSet:
         return dataclasses.replace(made.parts.models(config), health=health)
 
     wiring = LinkWiring(made.folder / "made-up-settings.toml", (made_up,))
-    parts = dataclasses.replace(made.parts, wiring=wiring, models=with_local)
+    place = made.parts.place.servers["local"]
+    parts = dataclasses.replace(
+        made.parts,
+        wiring=wiring,
+        models=with_local,
+        servers_now=lambda: {"local-large": place},
+    )
     downs: list[Mapping[str, datetime]] = []
 
     async def scene() -> int:
@@ -826,7 +864,7 @@ def test_the_running_service_tells_which_model_on_this_mac_is_down(
 
     assert asyncio.run(scene()) == 0
     [running] = heard
-    assert running.model_health == health
+    assert running.model_health().keys() == health.keys()
     first, later = downs
     assert first == {}
     assert list(later) == ["local"]
@@ -844,7 +882,11 @@ def test_the_improvement_calls_get_the_loop_main_built(short_tmp: Path) -> None:
         CountingIds("loop"),
         no_try,
     )
-    wiring = LinkWiring(made.folder / "settings.toml", WIRES, OwnParts([built]))
+    wiring = LinkWiring(
+        made.folder / "settings.toml",
+        WIRES,
+        OwnParts([built, no_checks(), HostedClients(no_client)]),
+    )
     parts = dataclasses.replace(made.parts, wiring=wiring)
 
     def linked(context: LinkContext, *rest: Any) -> LinkService:
@@ -894,7 +936,7 @@ def test_the_folders_and_search_wires_read_the_service_s_database(
 ) -> None:
     made = served(short_tmp)
     contexts: list[LinkContext] = []
-    wiring = LinkWiring(made.folder / "made-up-settings.toml", WIRES)
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", WIRES, no_providers())
     parts = dataclasses.replace(made.parts, wiring=wiring)
 
     def linked(context: LinkContext, *rest: Any) -> LinkService:
@@ -926,7 +968,11 @@ def test_a_trace_is_looked_for_in_the_viewer_the_service_was_given(
     made = served(short_tmp)
     contexts: list[LinkContext] = []
     viewer = InMemoryTraceViewer()
-    wiring = LinkWiring(made.folder / "made-up-settings.toml", WIRES)
+    wiring = LinkWiring(
+        made.folder / "made-up-settings.toml",
+        WIRES,
+        OwnParts([no_checks(), HostedClients(no_client)]),
+    )
 
     def viewer_at(address: str) -> InMemoryTraceViewer:
         del address
@@ -966,7 +1012,7 @@ def test_the_move_s_wire_reads_the_paired_phone_at_each_move(
 
     # Every wire the service runs, so a move's left out of them is caught.
     wires = (running_of, *WIRES)
-    wiring = LinkWiring(made.folder / "made-up-settings.toml", wires)
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", wires, no_providers())
     parts = dataclasses.replace(made.parts, wiring=wiring)
 
     def linked(context: LinkContext, *rest: Any) -> LinkService:

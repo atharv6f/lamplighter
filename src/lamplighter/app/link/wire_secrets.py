@@ -8,11 +8,12 @@ from pathlib import Path
 from lamplighter.adapters.heartbeat_ping import PING_NAME
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.app.link.own_parts import WireSources
-from lamplighter.app.model_keys import KeyChecks
+from lamplighter.app.model_keys import KeyChecks, ModelKeys
+from lamplighter.app.model_settings import PROVIDERS
 from lamplighter.app.secret_change import SECRET_NAMES
 from lamplighter.app.telegram_pair import TOKEN_NAME
 from lamplighter.core import Held
-from lamplighter.ports import Failure, KeyCheck, Secret, SecretStore
+from lamplighter.ports import Failure, Secret, SecretStore
 from lamplighter.ports.owner_records import Secret as SecretRecord
 
 _log = logging.getLogger(__name__)
@@ -24,20 +25,22 @@ class SecretsParts:
 
     `keychain` is the store the service read its secrets from, and
     `redaction` the scrubber every store and log line was built with.
-    `held` maps a secret's name to the holder its readers read it from;
-    a secret read at each use, as the git token is, has none. `found`
+    `keys` holds the providers' keys, and says where each account you added
+    is. `held` maps the name of any other secret to the holder its readers
+    read it from; one read at each use, as the git token is, has none. `found`
     is each secret as the service last knew it, by name, in the order
-    the product lists them; `secret.took` replaces one. `folder` is the
-    store's folder, which a scan reads. `checks` asks a model provider
-    whether it takes a key, by the key's name.
+    the product lists them, then your accounts; `secret.took` replaces one.
+    `folder` is the store's folder, which a scan reads. `checks` asks a
+    model provider whether it takes a key.
     """
 
     keychain: SecretStore
     redaction: Redaction
+    keys: ModelKeys
     held: Mapping[str, Held[Secret | None]]
     found: dict[str, SecretRecord]
     folder: Path
-    checks: Mapping[str, KeyCheck]
+    checks: KeyChecks
 
 
 def wire_secrets(sources: WireSources) -> SecretsParts | None:
@@ -55,26 +58,24 @@ def wire_secrets(sources: WireSources) -> SecretsParts | None:
     if service is None:
         return None
     parts = service.parts
-    held = {
-        **parts.held.keys,
-        TOKEN_NAME: parts.held.bot_token,
-        PING_NAME: parts.held.ping_url,
-    }
+    keys = parts.held.keys
+    held = {TOKEN_NAME: parts.held.bot_token, PING_NAME: parts.held.ping_url}
     found: dict[str, SecretRecord] = {}
-    for name in SECRET_NAMES:
-        holder = held.get(name)
+    for name in (*SECRET_NAMES, *keys.addresses):
+        is_key = name in PROVIDERS or name in keys.addresses
+        holder = keys[name] if is_key else held.get(name)
         is_set = (holder is not None and holder.get() is not None) or _in_keychain(
             parts.secrets, parts.redaction, name
         )
         found[name] = SecretRecord(name=name, set=is_set)
-    checks = sources.built.find(KeyChecks)
     return SecretsParts(
         keychain=parts.secrets,
         redaction=parts.redaction,
+        keys=keys,
         held=held,
         found=found,
         folder=sources.folder,
-        checks={} if checks is None else checks.by_provider,
+        checks=sources.built.get(KeyChecks),
     )
 
 

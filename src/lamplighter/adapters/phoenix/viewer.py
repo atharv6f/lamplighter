@@ -40,19 +40,21 @@ class PhoenixViewer:
                 ANSWER_S,
             )
         except TimeoutError:
-            return _failure("unavailable", "Phoenix did not answer within 2 seconds.")
+            return _failure("timeout", "Phoenix did not answer within 2 seconds.")
+        except httpx.ConnectError:
+            return _failure("unavailable", "Nothing listens at Phoenix's address.")
         except httpx.HTTPError:
             # The library's own text stays out: it may hold the request.
-            return _failure("unavailable", "Phoenix did not answer.")
+            return _failure("transient", "Phoenix did not answer.")
         if answer.status_code != 200:
             return _failure(
-                "unavailable", f"Phoenix answered with status {answer.status_code}."
+                "transient", f"Phoenix answered with status {answer.status_code}."
             )
         found = answered(answer.content)
         if found is None or _ASKED not in found:
             return _failure("fatal", "Phoenix's answer cannot be read.")
         if holds_errors(answer.content):
-            return _failure("unavailable", "Phoenix could not look for it.")
+            return _failure("transient", "Phoenix could not look for it.")
         # A span it does not hold is null.
         return found[_ASKED] is not None
 

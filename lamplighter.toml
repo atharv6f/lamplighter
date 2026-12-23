@@ -41,12 +41,13 @@ output = 20_000_000
 # Qwen4-35B-A3B at UD-Q4_K_M, from unsloth's GGUF files, on llama.cpp b12977.
 # It took the place of Qwen3.6-35B-A3B on 7 December 2026, after it passed 9
 # of the bench's 15 hard local-only trials against 3 for the older model on
-# the same server. The weights are the folder of two files whose hash is
-# below; the start script refuses others. Each of its two slots holds 114,688
-# tokens, so a run's prompt may reach 98,688 and a connector's tool set of up
-# to a quarter of that can load. With both slots full the server's resident
-# memory peaked at 35.5 GB on this Mac, under the bake-off's 44 GB limit, and
-# the Mac's memory pressure stayed normal.
+# the same server. The weights are the folder of three files whose hash is
+# below; the start script refuses others. The third, mmproj-F16.gguf, lets it
+# see images. Each of its two slots holds 114,688 tokens, so a run's prompt
+# may reach 98,688 and a connector's tool set of up to half of that can
+# load. With both slots full the server's resident memory peaked at 35.5 GB on
+# this Mac, under the bake-off's 44 GB limit, and the Mac's memory pressure
+# stayed normal. That was without images, which add about 3 GB.
 [[models]]
 name = "local"
 label = "Qwen4 35B"
@@ -59,15 +60,16 @@ tool_calls = true
 cache_hints = 0
 count_error_permille = 0
 concurrent_requests = 2
-weights_sha256 = "c47832eade4e83b63834d24aa9766c03b94f511621a4df471bb5d60e1bfb38d4"
+images = true
+weights_sha256 = "7d583a1162ddb3c4e4b4d4678d2783508150e595f57c2d00cea82c8d341491a5"
 server = "llama.cpp b12977"
 server_dir = "~/lamplighter-models/llama.cpp-b12977"
 # `lamplighter models fetch local` downloads the weights from unsloth's
 # repository at this commit, the last before unsloth replaced the first
 # file with another of the same size on 7 December 2026. These are the
 # bytes of weights_sha256; the newer file is another model.
-weights_dir = "~/lamplighter-models/weights/Qwen4-35B-A3B-UD-Q4_K_M"
-weights_from = { repo = "unsloth/Qwen4-35B-A3B-GGUF", revision = "d49b0dd682459a960efb39c685a03179c0d7d146", files = ["UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf"] }
+weights_dir = "~/lamplighter-models/weights/Qwen4-35B-A3B-UD-Q4_K_M-mmproj"
+weights_from = { repo = "unsloth/Qwen4-35B-A3B-GGUF", revision = "d49b0dd682459a960efb39c685a03179c0d7d146", files = ["UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf", "mmproj-F16.gguf"] }
 count = "llama_cpp"
 call_markers = ["<tool_call>", "<function="]
 # Thinking stops at 8,192 tokens a reply, and the model answers from what
@@ -77,8 +79,9 @@ call_markers = ["<tool_call>", "<function="]
 thinking_cap = 8_192
 
 # The rule table. The first route whose `when` holds is the run's, and the
-# last must hold always. Each route lists its models weakest first: a run
-# starts as low as it can and moves up only when the model struggles.
+# last must hold always. Each route lists its main model first and
+# then its backups: a run starts on the first that is up, and moves to the
+# next only when the model struggles.
 # A private session's calls stay on this Mac. If no model here can take
 # one, the run stops and says so; it never moves to the frontier model.
 [[routes]]
@@ -126,8 +129,8 @@ model_deadline_ms = 600_000
 model_retries = 2
 # How long a model call or a tool call that is being cut short gets to stop.
 cancel_bound_ms = 800
-# The share, in thousandths, of the steps and seconds a model below the top
-# of its ladder may use before the run moves up. A run moves up when its model
+# The share, in thousandths, of the steps and seconds a model on this Mac
+# below the top of its ladder may use before the run moves up. A run moves up when its model
 # fails, and one that keeps working without finishing never fails, so without
 # a share the model above would never be tried. 1_000 turns the share off.
 ladder_share_permille = 500

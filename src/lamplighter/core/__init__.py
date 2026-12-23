@@ -27,6 +27,7 @@ from lamplighter.core.check_drafter import (
     DraftedCheck,
     check_draft_request,
     check_redraft_request,
+    got_wrong_problem,
     read_check_draft,
 )
 from lamplighter.core.coding_spec import (
@@ -127,7 +128,7 @@ from lamplighter.core.jobs_reading import (
     next_reading,
 )
 from lamplighter.core.jobs_report import jobs_lines
-from lamplighter.core.load_tools import sets_too_large
+from lamplighter.core.load_tools import FRONTS_PER_LIMIT, sets_too_large
 from lamplighter.core.loop_limits import (
     LOOP_EXPERIMENT,
     HeldOutUses,
@@ -171,7 +172,9 @@ from lamplighter.core.memory_text import normal
 from lamplighter.core.memory_tools import memory_specs, with_memory
 from lamplighter.core.mode_in_force import auto_mode, looser
 from lamplighter.core.model_choice import allowed, route_for
+from lamplighter.core.model_wait import AwaitingModel
 from lamplighter.core.next_move import STOP_COMMAND
+from lamplighter.core.none_coming import none_coming
 from lamplighter.core.observers import (
     ModelCallEnded,
     ModelCallStarted,
@@ -353,7 +356,7 @@ from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_copy import asked_workspace
 from lamplighter.core.session_front import session_front
 from lamplighter.core.session_lanes import CHAT_LANE, CODE_LANE, Lane, SessionLanes
-from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.session_privacy import private_now, session_is_private
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.shadow_actions import WantedAction, wanted_actions
 from lamplighter.core.shadow_report import (
@@ -414,6 +417,7 @@ from lamplighter.core.token_estimate import Rate, fixed_rate, front_bytes, token
 from lamplighter.core.tool_descriptions import described
 from lamplighter.core.trace_projector import PassDone, TraceProjector
 from lamplighter.core.transcript import rebuild_messages
+from lamplighter.core.turned import PAUSED, Paused, Turned
 from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_offer import (
     cut_off_finished,
@@ -434,6 +438,7 @@ from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.core.workspace_list import HOLDERS_UNKNOWN, workspaces_text
 
 __all__ = [
+    "FRONTS_PER_LIMIT",
     "allowed",
     "with_job_added",
     "with_job_keys",
@@ -535,6 +540,11 @@ __all__ = [
     "LOOP_EXPERIMENT",
     "HeldOutUses",
     "Holding",
+    "AwaitingModel",
+    "PAUSED",
+    "none_coming",
+    "Paused",
+    "Turned",
     "held_out_counts",
     "trials_not_run",
     "cost_per_valid_trial",
@@ -670,6 +680,7 @@ __all__ = [
     "DraftedCheck",
     "check_draft_request",
     "check_redraft_request",
+    "got_wrong_problem",
     "read_check_draft",
     "table_text",
     "changed_keys",
@@ -752,6 +763,7 @@ __all__ = [
     "ask_health",
     "project_while_open",
     "rebuild_messages",
+    "private_now",
     "session_is_private",
     "asked_workspace",
     "route_for",

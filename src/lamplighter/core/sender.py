@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from lamplighter.core.chat_session import Wake
 from lamplighter.core.reply_places import MAC_CHANNEL, PHONE_CHANNEL, ReplyPlaces
-from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.session_privacy import private_now
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.ports import (
     Channel,
@@ -210,15 +210,21 @@ class Sender:
         if through is None:
             return None
         if through.capabilities.leaves_mac:
-            events = await self._parts.log.read(root, 0)
-            if isinstance(events, Failure):
-                return events
-            if session_is_private(events):
+            private = await self._is_private(root)
+            if isinstance(private, Failure):
+                return private
+            if private:
                 if root not in self._held_told:
                     _log.warning("%s Session %s.", HELD_PRIVATE, root[:8])
                     self._held_told.add(root)
                 return None
         return name, through
+
+    async def _is_private(self, root: str) -> bool | Failure:
+        events = await self._parts.log.read(root, 0)
+        if isinstance(events, Failure):
+            return events
+        return await private_now(root, events, self._parts.log)
 
     async def _name_of(self, out: Outbound, root: str) -> str | None | Failure:
         # A notice's two rows name their own places, though both are of the
