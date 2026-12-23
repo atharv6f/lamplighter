@@ -228,7 +228,6 @@ struct SetModelsUses: View {
                 }
             }
         }
-        .zIndex(presses.picking == use ? 1 : 0)
     }
 }
 
@@ -409,9 +408,6 @@ private struct SetModelsOnThisMac: View {
                     ForEach(listed.onThisMac.indices, id: \.self) { index in
                         let model = listed.onThisMac[index]
                         row(model)
-                            // Its menu opens over the rows below. Raised only
-                            // while the menu was open, the row stayed under them.
-                            .zIndex(Double(listed.onThisMac.count - index))
                         if case .delete(let name)? = model.act, presses.deleting == name { card }
                     }
                     if listed.addModel { AddRow(SetModelsWords.addModel, action: add) }

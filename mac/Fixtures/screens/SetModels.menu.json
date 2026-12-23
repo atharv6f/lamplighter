@@ -371,17 +371,7 @@
       "method": "model.downloads",
       "answer": {
         "result": {
-          "downloads": [
-            {
-              "name": "example/Example-24B-GGUF/Example-24B-Q4_K_M.gguf",
-              "repo": "example/Example-24B-GGUF",
-              "file": "Example-24B-Q4_K_M.gguf",
-              "label": "Example 24B",
-              "size_bytes": 14300000000,
-              "done_bytes": 6200000000,
-              "state": "downloading"
-            }
-          ],
+          "downloads": [],
           "rev": "made-up-models-rev",
           "at_pos": 120
         }
