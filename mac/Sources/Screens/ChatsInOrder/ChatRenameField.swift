@@ -16,58 +16,97 @@ extension ScreenContext {
             && source.store.facts?.offers(Calls.sessionRename.row.capability) == true
     }
 
+    /// "Rename": opens the field for the chat's name.
+    @MainActor func beginRenaming(_ session: SessionId, in place: ChatRenamePlace) {
+        guard let acts, let shown = source.store.sessions[session] else { return }
+        chatsInOrder.beginRenaming(shown, in: place, acts: acts)
+    }
+
+    /// The rename to draw in place of the chat's title.
+    @MainActor func rename(inTitleOf session: SessionId) -> ChatRename? {
+        renaming(session).flatMap { chatsInOrder.rename(inTitleOf: session, acts: $0) }
+    }
+
+    /// The rename to draw in place of the chat's row.
+    @MainActor func rename(inRowOf session: SessionId, pageIsOpen: Bool) -> ChatRename? {
+        renaming(session).flatMap {
+            chatsInOrder.rename(inRowOf: session, pageIsOpen: pageIsOpen, acts: $0)
+        }
+    }
+
+    /// The chats whose new name did not go.
+    @MainActor var namesThatDidNotGo: Set<SessionId> {
+        acts.map { chatsInOrder.namesThatDidNotGo(acts: $0) } ?? []
+    }
+
+    /// The runner a rename of the chat goes through. None while its name
+    /// cannot be a field, as while the service's chats are read again.
+    @MainActor private func renaming(_ session: SessionId) -> ActRunner? {
+        guard renamesChats, let acts, let shown = source.store.sessions[session] else {
+            return nil
+        }
+        chatsInOrder.beginSeededRename(of: shown, acts: acts)
+        return acts
+    }
+
     /// What this area keeps for the window.
-    @MainActor var chatsInOrder: ChatsInOrderWindow {
+    @MainActor private var chatsInOrder: ChatsInOrderWindow {
         ChatsInOrderWindow.of(navigation, local: local)
     }
 }
 
 /// The field for the name of the chat being renamed.
 struct ChatRenameField: View {
-    let session: Session
-    let place: ChatRenaming
+    @Bindable var rename: ChatRename
+    /// The style of the words it takes the place of.
     let style: TextStyle
     let context: ScreenContext
-    @State private var rename: ChatRename
     @FocusState private var typing: Bool
 
-    /// The field for the chat's name, set in the `style` of the words it
-    /// takes the place of.
-    init(session: Session, place: ChatRenaming, style: TextStyle, context: ScreenContext) {
-        self.session = session
-        self.place = place
+    init(rename: ChatRename, style: TextStyle, context: ScreenContext) {
+        self.rename = rename
         self.style = style
         self.context = context
-        // Begun here rather than when the field appears, so its first frame
-        // already holds the name.
-        let rename = ChatRename(session.id, acts: context.acts)
-        rename.begin(from: session)
-        _rename = State(initialValue: rename)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.related) {
             field
-            if let control = rename.control {
-                ChatsInOrderActAfter(control: control, zone: context.zone) { await save() }
-                    .lineLimit(nil)
+            ChatsInOrderActAfter(control: rename.control, zone: context.zone) {
+                await rename.save()
             }
-        }
-        .onChange(of: rename.renaming == nil) { _, closed in
-            if closed { context.chatsInOrder.endRenaming(place) }
+            .lineLimit(nil)
+            // Most controls are off while nothing can be sent. This one stays,
+            // or the field would go while the owner types, so it says so.
+            if rename.control.state == .ended(.notSent) {
+                Phrase(ChatsInOrderWords.nameNotSaved, .note).lineLimit(nil)
+                TextLink(ActWords.offer(.pressAgain)) { Task { await rename.save() } }
+            }
         }
         .onChange(of: typing) { before, _ in
             if before { leave() }
         }
-        // Another page, or another chat's rename, took the field's place.
-        .onDisappear {
+        // AppKit leaves the keyboard in the field on a press on an empty part
+        // of the window, and a field that came back has no keyboard to lose.
+        .onPressOutside {
+            typing = false
             leave()
-            context.chatsInOrder.endRenaming(place)
+        }
+        .onAppear { rename.fieldCame() }
+        .onDisappear {
+            rename.fieldWent()
+            // A turn later, a field that only moved is drawn in its new
+            // place, such as the chat's row in another folder.
+            Task {
+                guard !rename.isDrawn else { return }
+                rename.hasNoField()
+                leave()
+            }
         }
     }
 
     private var field: some View {
-        TextField(text: $rename.renaming.typedName) {
+        TextField(text: $rename.typed) {
             Text(verbatim: ChatsInOrderWords.chatName.text)
         }
         .textFieldStyle(.plain)
@@ -84,17 +123,23 @@ struct ChatRenameField: View {
             RoundedRectangle(cornerRadius: Radius.small).strokeBorder(Palette.ink, lineWidth: 1.5)
         )
         .focused($typing)
-        .takesTheKeyboard($typing)
+        .background {
+            if rename.takesTheKeyboard {
+                Color.clear.takesTheKeyboard($typing).id(rename.timesOpened)
+            }
+        }
         .accessibilityLabel(Text(verbatim: ChatsInOrderWords.chatName.text))
-        .onSubmit { Task { await save() } }
+        .onSubmit { Task { await rename.save() } }
         .onExitCommand { rename.cancel() }
     }
 
-    private func save() async {
-        await rename.save(over: session.name)
-    }
-
+    /// The owner went elsewhere. The field also goes when the chat's record
+    /// does, as the service's chats are read again: that is no move of the
+    /// owner's, and must not save a name half typed.
     private func leave() {
-        Task { await rename.leave(over: session.name) }
+        guard context.renamesChats, context.source.store.sessions[rename.session] != nil else {
+            return
+        }
+        Task { await rename.leave() }
     }
 }

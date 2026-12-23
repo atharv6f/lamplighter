@@ -4,8 +4,9 @@
 // chat" on a folder's page names the folder the home page's next chat goes
 // in; a chat's menu opens its list of folders, or a side panel that exports
 // or deletes the chat; "Rename" opens a field in the chat's title or in its
-// row. Each window has its own, found by the window's navigation, and a
-// picture starts it from its fixture's `local`.
+// row, and what was typed there is kept until it is saved or dropped. Each
+// window has its own, found by the window's navigation, and a picture starts
+// it from its fixture's `local`.
 
 import LinkRecords
 import Observation
@@ -22,23 +23,66 @@ import Observation
     public var movingChat = false
     /// The side panel a chat's menu opened, until it closes.
     public var chatPanel: ChatsInOrderPanel?
-    /// The chat being renamed, and where its field is. One for the window,
-    /// so a chat is never named in two places at once.
-    public private(set) var renaming: ChatRenaming?
+    /// The chats being renamed. More than one only while a name that did not
+    /// go waits for the owner.
+    private var renames: [RenameKey: ChatRename] = [:]
+    /// The rename a picture starts with, until its chat is drawn.
+    @ObservationIgnored private var seededRename: (session: SessionId, place: ChatRenamePlace)?
 
     init(namingFolder: Bool) {
         self.namingFolder = namingFolder
     }
 
-    /// Opens the field a chat is renamed in, in place of any other.
-    public func beginRenaming(_ chat: ChatRenaming) {
-        renaming = chat
+    /// Opens the field a chat is renamed in. Every other one of its source
+    /// saves what was typed in it. The chat's own, open already, goes to the
+    /// new place.
+    public func beginRenaming(_ shown: Session, in place: ChatRenamePlace, acts: ActRunner) {
+        let key = RenameKey(shown.id, acts)
+        renames = renames.filter { !$0.value.isOver }
+        for (other, rename) in renames where other != key && other.source == key.source {
+            Task { await rename.leave() }
+        }
+        if let open = renames[key] {
+            open.open(in: place)
+        } else {
+            renames[key] = ChatRename(of: shown, in: place, acts: acts)
+        }
     }
 
-    /// Closes that field. One that another has taken the place of closes
-    /// nothing.
-    public func endRenaming(_ chat: ChatRenaming) {
-        if renaming == chat { renaming = nil }
+    /// Opens the field a picture's fixture starts with, once its chat is
+    /// there to be drawn.
+    public func beginSeededRename(of shown: Session, acts: ActRunner) {
+        guard let seeded = seededRename, seeded.session == shown.id else { return }
+        seededRename = nil
+        beginRenaming(shown, in: seeded.place, acts: acts)
+    }
+
+    /// The rename whose field stands in place of the chat's title.
+    public func rename(inTitleOf session: SessionId, acts: ActRunner) -> ChatRename? {
+        openRename(of: session, acts: acts).flatMap { $0.place == .title ? $0 : nil }
+    }
+
+    /// The rename whose field stands in place of the chat's row. A name that
+    /// did not go from the title shows there while another page is open, or
+    /// the owner would not learn of it.
+    public func rename(inRowOf session: SessionId, pageIsOpen: Bool, acts: ActRunner)
+        -> ChatRename?
+    {
+        openRename(of: session, acts: acts).flatMap {
+            $0.place == .row || ($0.didNotGo && !pageIsOpen) ? $0 : nil
+        }
+    }
+
+    /// The chats of a source whose new name did not go. Their rows stay in
+    /// the side menu when their folder closes.
+    public func namesThatDidNotGo(acts: ActRunner) -> Set<SessionId> {
+        let source = ObjectIdentifier(acts)
+        let kept = renames.filter { $0.key.source == source && $0.value.didNotGo }
+        return Set(kept.keys.map(\.session))
+    }
+
+    private func openRename(of session: SessionId, acts: ActRunner) -> ChatRename? {
+        renames[RenameKey(session, acts)].flatMap { $0.isOver ? nil : $0 }
     }
 
     /// The window's own, made the first time a part of the window asks,
@@ -54,7 +98,7 @@ import Observation
             }
             window.movingChat = local["chats.moving"] == .bool(true)
             window.chatPanel = seededPanel(local["chats.panel"])
-            window.renaming = seededRenaming(local["chats.renaming"])
+            window.seededRename = seededRenaming(local["chats.renaming"])
             return window
         }
     }
@@ -75,12 +119,18 @@ public enum ChatsInOrderPanel: Sendable, Equatable {
     }
 }
 
-/// The chat being renamed, by where the field for its name is.
-public enum ChatRenaming: Sendable, Equatable {
-    /// At the top of the chat's page, in place of its title.
-    case title(SessionId)
-    /// In the side menu, in place of the chat's row.
-    case row(SessionId)
+/// A chat of one source. The window goes from the owner's service to the trial
+/// copy and back, and a name typed for one never goes to the other.
+private struct RenameKey: Hashable {
+    let session: SessionId
+    /// The source's act runner, which the rename holds, so its address is
+    /// never another's.
+    let source: ObjectIdentifier
+
+    init(_ session: SessionId, _ acts: ActRunner) {
+        self.session = session
+        source = ObjectIdentifier(acts)
+    }
 }
 
 /// The panel a picture's fixture opens: `{"delete": "<session>"}` or
@@ -92,9 +142,9 @@ private func seededPanel(_ value: Json?) -> ChatsInOrderPanel? {
 
 /// The rename a picture's fixture opens: `{"title": "<session>"}` or
 /// `{"row": "<session>"}`.
-private func seededRenaming(_ value: Json?) -> ChatRenaming? {
-    seededSession("title", in: value).map(ChatRenaming.title)
-        ?? seededSession("row", in: value).map(ChatRenaming.row)
+private func seededRenaming(_ value: Json?) -> (session: SessionId, place: ChatRenamePlace)? {
+    seededSession("title", in: value).map { (session: $0, place: ChatRenamePlace.title) }
+        ?? seededSession("row", in: value).map { (session: $0, place: ChatRenamePlace.row) }
 }
 
 /// The session a fixture's object holds under a name.

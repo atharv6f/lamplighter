@@ -29,6 +29,7 @@ type HarnessKind = Literal[
     "server_asks",
     "lapsed",
     "must_report",
+    "over_the_most",
 ]
 
 # Why a change's outcome was not known when its result was written.
@@ -148,6 +149,14 @@ def must_report(name: str) -> str:
         " tools. Write your report now from what you have, and say what you did"
         " not get to check."
     )
+
+
+def over_the_most(most: int) -> str:
+    """Tell the model a call was one too many of its reply, so it did not run.
+
+    Short, since one reply may hold hundreds of them and each gets this text.
+    """
+    return f"Not run: one reply may make at most {most} calls."
 
 
 def server_asks(name: str, server: str) -> str:
