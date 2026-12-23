@@ -11,11 +11,7 @@ from collections.abc import Sequence
 
 from lamplighter.core import harness_texts
 from lamplighter.core.claimed_change import reply_differs
-from lamplighter.core.connector_grant import (
-    is_connector_name,
-    server_of,
-    server_opened_by,
-)
+from lamplighter.core.connector_grant import is_connector_name, server_opened_by
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
 from lamplighter.ports import Effect, Event
@@ -27,10 +23,10 @@ def why_sent_back(
     """Give the note a whole reply goes back to the model with, or None.
 
     `text` is what the run would tell you, and `effects` are the session's
-    rows. A reply goes back when the run opened an account and called none
-    of its tools, or when the reply says something was changed and nothing
-    was. A rehearsal's changes are never made, and its model is told to go
-    on as far as it can without them, so what it says of them is left alone.
+    rows. A reply goes back when the run opened an account and looked in
+    none, or when the reply says something was changed and nothing was. A
+    rehearsal's changes are never made, and its model is told to go on as far
+    as it can without them, so what it says of them is left alone.
     """
     reasons: list[str] = []
     unread = opened_and_not_used(view, spec)
@@ -42,23 +38,22 @@ def why_sent_back(
 
 
 def opened_and_not_used(view: RunView, spec: RunSpec) -> tuple[str, ...]:
-    """Give the tools the run opened an account with and then left it at that.
+    """Give the tools the run opened accounts with, if it then looked in none.
 
-    A call of the account's own tool counts whatever came of it: the model
-    looked, and was told what went wrong.
+    A run that looked in one account may have found its answer there, so one
+    it opened beside it and left alone says nothing. A call of an account's
+    own tool counts as a look whatever came of it: the model was told what
+    went wrong.
     """
-    names = [call.key[0] for call in view.calls]
-    used = {server_of(name) for name in names if is_connector_name(name)}
-    opened = {
-        call.key[0]: server_opened_by(call.key[0], spec.connector_sets)
+    if any(is_connector_name(call.key[0]) for call in view.calls):
+        return ()
+    opened = [
+        call.key[0]
         for call in view.calls
-        if call.result is not None and not call.is_error
-    }
-    return tuple(
-        name
-        for name, server in opened.items()
-        if server is not None and server not in used
-    )
+        if not call.is_error
+        and server_opened_by(call.key[0], spec.connector_sets) is not None
+    ]
+    return tuple(dict.fromkeys(opened))
 
 
 def sent_back_note(event: Event) -> str:

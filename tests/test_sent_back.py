@@ -114,16 +114,23 @@ def test_a_look_that_failed_is_a_look() -> None:
     assert notes_of(events) == []
 
 
-def test_only_the_accounts_not_looked_in_are_named() -> None:
-    both = ScriptedReply(
-        (
-            ToolCallPart("c1", open_name("mail"), {}),
-            ToolCallPart("c3", open_name("notes"), {}),
-        ),
-        "tool_calls",
-    )
-    events = ran(both, finds(), says(NOT_FOUND), says(NOT_FOUND))
-    assert notes_of(events) == [not_used("mail")]
+BOTH = ScriptedReply(
+    (
+        ToolCallPart("c1", open_name("mail"), {}),
+        ToolCallPart("c3", open_name("notes"), {}),
+        ToolCallPart("c4", open_name("mail"), {}),
+    ),
+    "tool_calls",
+)
+
+
+def test_an_answer_found_in_one_account_is_sent_though_another_was_opened() -> None:
+    assert notes_of(ran(BOTH, finds(), says("You have one."))) == []
+
+
+def test_every_account_opened_is_named_once_when_none_was_looked_in() -> None:
+    events = ran(BOTH, says(NOT_FOUND), says(NOT_FOUND))
+    assert notes_of(events) == [not_used("mail", "notes")]
 
 
 def test_an_account_that_did_not_open_sends_nothing_back() -> None:
