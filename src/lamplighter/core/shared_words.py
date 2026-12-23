@@ -1,4 +1,4 @@
-"""What a call that reads the web would send that you never said it could. Pure.
+"""What a call that reads the web would send that you never said it could.
 
 What you typed may go out: you chose to say it. So may what a page or a
 search gave, since it is on the web already, and what you said yes to
@@ -16,11 +16,19 @@ from urllib.parse import unquote_plus
 from lamplighter.core import event_types
 from lamplighter.core.policy import PRIVATE_DETAIL, WEB_READS
 from lamplighter.core.private_detail import PrivateDetail, unshared_details
+from lamplighter.core.private_names import names_sent, passages_to_read
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
 from lamplighter.core.sub_run_kinds import READ_PAGES, RESEARCH
 from lamplighter.core.user_message import is_outside
-from lamplighter.ports import Event, JsonObject, JsonValue, read_output_id
+from lamplighter.ports import (
+    Event,
+    Failure,
+    JsonObject,
+    JsonValue,
+    NameFinder,
+    read_output_id,
+)
 
 # A child of these kinds has read nothing but its brief and the web, and its
 # brief was checked as the call that started it.
@@ -32,20 +40,27 @@ class Leaving:
     """The private details a call would send, and those already held back.
 
     `held_back` are the details an earlier call of the open run was
-    refused for. A second call with one of them is put to you.
+    refused for. A second call with one of them is put to you. `unread`
+    says why the names in the call could not be looked for, or is None.
     """
 
     details: tuple[PrivateDetail, ...] = ()
     held_back: tuple[str, ...] = ()
+    unread: Failure | None = None
 
 
-def leaving(
-    call: OpenCall, events: Sequence[Event], view: RunView, spec: RunSpec
+async def leaving(
+    call: OpenCall,
+    events: Sequence[Event],
+    view: RunView,
+    spec: RunSpec,
+    finder: NameFinder | None,
 ) -> Leaving:
     """Give what the call would send that is private, read from the session's events.
 
     Only a call that reads the web is looked at. A connector's call goes
     to an account of yours, and a change others can see asks by itself.
+    With no `finder`, no name is looked for.
     """
     if call.call.name not in WEB_READS or spec.sub_run_kind in _HOLDS_NOTHING_PRIVATE:
         return Leaving()
@@ -55,8 +70,18 @@ def leaving(
     sent = _sent_text(call.call.arguments or {})
     shared = [_every_reading(text) for text in sources.shared]
     private = [_every_reading(text) for text in sources.private]
+    held_back = tuple(sources.held_back)
     found = unshared_details(sent, shared, private)
-    return Leaving(found, tuple(sources.held_back))
+    passages = passages_to_read(sent, shared, private)
+    if finder is None or not passages:
+        return Leaving(found, held_back)
+    people = await finder.people_in(passages)
+    if isinstance(people, Failure):
+        return Leaving(found, held_back, people)
+    names = names_sent(people, passages, sent, shared)
+    # `grant.hollis@example.com` holds the name too, which says nothing more.
+    more = (each for each in names if not any(each.is_in(one.text) for one in found))
+    return Leaving((*found, *more), held_back)
 
 
 def _sent_text(arguments: JsonObject) -> str:

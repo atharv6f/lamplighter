@@ -1,7 +1,8 @@
 """Finds the private details in a text by their shape, such as an address. Pure.
 
 A shape is all this file knows. It cannot tell that a sentence is about
-someone's health, or that a word is someone's first name.
+someone's health, or that two words are someone's name: `private_names.py`
+asks for those.
 """
 
 import re
@@ -11,12 +12,15 @@ from typing import Literal
 
 from lamplighter.core.secret_shapes import card_numbers, tokens
 
-type DetailKind = Literal["email", "email_name", "phone", "street", "card", "key"]
+type DetailKind = Literal[
+    "email", "email_name", "name", "phone", "street", "card", "key"
+]
 
 # How a sentence names each kind.
 KIND_WORDS: dict[DetailKind, str] = {
     "email": "the email address",
     "email_name": "the name of an email address,",
+    "name": "the name",
     "phone": "the phone number",
     "street": "the street address",
     "card": "a card number",

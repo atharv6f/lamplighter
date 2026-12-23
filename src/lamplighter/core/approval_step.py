@@ -336,6 +336,11 @@ def _decided(
     mode: PermissionMode,
     leaving: Leaving,
 ) -> Decision:
+    if leaving.unread is not None:
+        # A name may be in it, and you are told of no name here, so neither
+        # the policy nor your yes can answer for it.
+        _log.warning("No names were looked for: %s", leaving.unread.message)
+        return Decision("deny", POLICY_ERROR, harness_texts.SAFETY_CHECK_FAILED)
     context = PolicyContext(
         tainted=view.tainted,
         private=_is_private(view, spec),

@@ -1,9 +1,11 @@
 """Which words of a session may go out in a search, and which are held back."""
 
+import asyncio
 import dataclasses
 
 import pytest
 
+from lamplighter.adapters import FakeNameFinder
 from lamplighter.core.private_detail import PrivateDetail
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import view_of
@@ -12,6 +14,7 @@ from lamplighter.ports import (
     BlobHandle,
     Failure,
     JsonObject,
+    NameFinder,
     ToolCallPart,
     inbound_event_id,
     output_id,
@@ -27,13 +30,17 @@ READ = call("r1", "read_file", path="notes.md")
 
 
 def _leaving(
-    history: History, made: ToolCallPart = SEARCH, spec: RunSpec = SPEC
+    history: History,
+    made: ToolCallPart = SEARCH,
+    spec: RunSpec = SPEC,
+    finder: NameFinder | None = None,
 ) -> Leaving:
     history.step_with(made)
     view = view_of(history.events)
     assert not isinstance(view, Failure), view
     (open_call,) = view.open_calls
-    return leaving(open_call, tuple(history.events), view, spec)
+    events = tuple(history.events)
+    return asyncio.run(leaving(open_call, events, view, spec, finder))
 
 
 def _ran(history: History, made: ToolCallPart, text: str, **intent: object) -> None:
@@ -168,6 +175,45 @@ def test_a_street_in_the_address_of_a_map_you_were_sent_is_private() -> None:
     made = call("w1", "web_search", query="food near 742 Alder Court Boise")
     street = PrivateDetail("street", "742 Alder Court")
     assert _leaving(history, made).details == (street,)
+
+
+NAME = PrivateDetail("name", "Grant Hollis")
+NAME_SEARCH = call("s1", "web_search", query="grant hollis scam")
+
+
+def test_a_full_name_that_only_a_file_gave_is_held() -> None:
+    finder = FakeNameFinder("Grant Hollis")
+    history = History().start("Who wrote to me?")
+    _ran(history, READ, "Buy milk.\nGrant Hollis wrote.")
+    assert _leaving(history, NAME_SEARCH, finder=finder) == Leaving((NAME,))
+    assert finder.read == ["Grant Hollis wrote."]
+
+
+@pytest.mark.parametrize("typed", [True, False])
+def test_a_name_you_typed_or_a_page_gave_may_go_out(typed: bool) -> None:
+    finder = FakeNameFinder("Grant Hollis")
+    history = History().start("Who is Grant Hollis?" if typed else "Who is it?")
+    _ran(history, READ, "Grant Hollis wrote.")
+    if not typed:
+        page = call("f1", "web_fetch", url="https://example.com")
+        _ran(history, page, _from_outside("By Grant Hollis"))
+    assert _leaving(history, NAME_SEARCH, finder=finder) == Leaving()
+    assert finder.read == []
+
+
+def test_a_name_in_an_address_that_is_held_is_not_named_again() -> None:
+    finder = FakeNameFinder("Priya Raman")
+    history = History().start("Who wrote to me?")
+    _ran(history, READ, f"Priya Raman, {EMAIL}")
+    assert _leaving(history, finder=finder) == Leaving(FOUND)
+
+
+def test_a_finder_that_fails_is_told_of_beside_what_was_found() -> None:
+    finder = FakeNameFinder()
+    finder.failure = Failure("unavailable", "none", "Made up.", "made up")
+    history = History().start("Who wrote to me?")
+    _ran(history, READ, f"Priya Raman, {EMAIL}")
+    assert _leaving(history, finder=finder) == Leaving(FOUND, (), finder.failure)
 
 
 def test_only_a_read_of_the_web_is_looked_at() -> None:

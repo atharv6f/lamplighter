@@ -2,7 +2,10 @@
 
 import dataclasses
 
+import pytest
+
 from lamplighter.adapters import (
+    FakeNameFinder,
     MadeUpWorld,
     ScriptedReply,
     ScriptedTool,
@@ -124,6 +127,37 @@ def test_the_same_detail_sent_again_is_put_to_you_and_your_yes_covers_it() -> No
     events = acted(scene, body)
     assert scene.sent == [again, later]
     assert len(of_type(events, "approval_asked")) == 1
+
+
+def test_a_full_name_from_a_file_is_refused_then_put_to_you() -> None:
+    first, again = "priya raman reno", "Priya Raman address"
+    scene = _scene(asks(READ), asks(_search(first, "s1")), asks(_search(again, "s2")))
+    scene.loop.name_finder = FakeNameFinder("Priya Raman")
+
+    async def body(scene: Scene) -> None:
+        await scene.say(inbound("m1", "Who is in the notes?"))
+        assert isinstance(await scene.turn(), Waiting)
+
+    events = acted(scene, body)
+    assert "it holds the name Priya Raman, which" in str(results(events)[1]["text"])
+    (asked,) = of_type(events, "approval_asked")
+    assert "It holds the name Priya Raman" in str(asked.payload["summary"])
+    assert scene.sent == []
+
+
+def test_a_search_whose_names_cannot_be_looked_for_is_refused(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    finder = FakeNameFinder()
+    finder.failure = Failure("unavailable", "none", "Made up: it broke.", "made up")
+    unsure, other = "priya raman reno", "weather in reno"
+    scene = _scene(asks(READ), asks(_search(unsure, "s1")), asks(_search(other, "s2")))
+    scene.loop.name_finder = finder
+    events = _until_it_stops(scene, "Who is in the notes?")
+    refused = results(events)[1]
+    assert (refused["harness"], refused["rule_id"]) == ("denied", "policy_error")
+    assert scene.sent == [other]
+    assert "it broke" in caplog.text
 
 
 def test_a_number_you_typed_goes_out_at_once() -> None:

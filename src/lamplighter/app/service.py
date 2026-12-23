@@ -171,6 +171,7 @@ from lamplighter.ports import (
     HealthCheck,
     IdSource,
     JobLedger,
+    NameFinder,
     OccurrenceRow,
     OperationStore,
     RolloutLedger,
@@ -369,6 +370,7 @@ class ServiceParts:
     configs: ConfigStore
     place: Place
     reader: Callable[[Config], OpenChild | None]
+    name_finder: NameFinder
     screen_agents: Callable[[float], Awaitable[None]] | None = None
     screen_sweep: Callable[[float], Awaitable[None]] | None = None
     file_sweep: Callable[[float], Awaitable[None]] | None = None
@@ -1571,6 +1573,7 @@ class _Service:
             jobs=self._opened.jobs,
             proofs=self._proofs,
             zone=self._told_zone,
+            name_finder=parts.name_finder,
         )
 
     def _tasks(
