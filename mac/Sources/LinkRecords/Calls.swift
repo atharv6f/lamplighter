@@ -203,7 +203,7 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "kept",
-            reasons: ["local_model_down", "cap_reached"]))
+            reasons: ["local_model_down", "cap_reached", "no_key"]))
 
     /// Send a message to a session. It is saved before the call returns. Sent while a run is open,
     /// it joins that run or starts the next, as today. Sent while a question is open, it sets the

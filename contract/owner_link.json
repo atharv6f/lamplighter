@@ -619,6 +619,14 @@
     "unreadable": "It answers in a way this version does not know."
    }
   },
+  "LinkProblem": {
+   "doc": "Why a link to Hugging Face gave no model.",
+   "values": {
+    "no_such": "No model is there, or not for everyone.",
+    "not_chat": "The model does not chat.",
+    "no_gguf": "Nobody gives the model as a GGUF file, which is what runs on this Mac."
+   }
+  },
   "UnfitReason": {
    "doc": "Why a model cannot be used.",
    "values": {
@@ -2328,6 +2336,11 @@
      "helper",
      "SessionId?",
      "The helper session it started, when it started one."
+    ],
+    [
+     "said",
+     "MarkedText?",
+     "What the model wrote before the calls of this step's model call. Only the first of those calls to become a step has it, so a client draws it once, above that step. Null when the model wrote nothing."
     ]
    ]
   },
@@ -2383,6 +2396,11 @@
      "maybe_repeat",
      "bool",
      "True when the service cannot rule out that it was shown before a kill."
+    ],
+    [
+     "answer",
+     "MarkedText?",
+     "What `text` holds after the words its run's steps have in `said`, for a client that draws those with their steps. Empty when nothing follows them. Null when `text` begins with none of them."
     ]
    ]
   },
@@ -6501,6 +6519,11 @@
      "images",
      "[string]?",
      "The ids of the images to send with it, in order, each as `image.add` gave it in `image.blob.id`."
+    ],
+    [
+     "model",
+     "string?",
+     "The name in the settings of the model that answers it, as `session.set_model` sets one. Left out: the main model."
     ]
    ],
    "result": [
@@ -6524,7 +6547,8 @@
    "safe_mode": "kept",
    "reasons": [
     "local_model_down",
-    "cap_reached"
+    "cap_reached",
+    "no_key"
    ]
   },
   "session.send": {
@@ -9600,7 +9624,7 @@
     [
      "words",
      "string",
-     "What to look for, or a link to a model there. Empty gives a short list of popular models that fit this Mac."
+     "What to look for, or a link to a model or to someone's models there. Empty gives a short list of popular models that fit this Mac."
     ]
    ],
    "result": [
@@ -9608,6 +9632,11 @@
      "offers",
      "[ModelOffer]",
      "The models found, best match first."
+    ],
+    [
+     "why_none",
+     "LinkProblem?",
+     "Why there are none, when the words were a link."
     ]
    ],
    "reasons": [

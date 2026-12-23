@@ -92,7 +92,9 @@ struct ChatView: View {
             .modifier(StretchRead(session: chat.session, around: around, context: context))
             .holdingModels(in: context.source.loader)
             .task { await chat.timeline.open() }
-            .onChange(of: chat.model.adding.isGiven) { Task { await chat.model.added() } }
+            .onChange(of: chat.model.own.adding.isGiven) {
+                Task { await chat.model.own.added() }
+            }
             .onChange(of: around) { if around == nil { toldToEnd += 1 } }
             // Nothing is confirmed, or sent again, on a page the owner left.
             .onDisappear {
@@ -165,7 +167,7 @@ struct ChatView: View {
         // A stretch shows the item found, so it never gives way to its end.
         ChatPage(
             scroll: scroll, toEnd: (chat.sends?.sends.count ?? 0) + toldToEnd,
-            follows: state.stretch == nil
+            follows: state.stretch == nil, toEndWords: ChatWords.goToNewest
         ) {
             HStack(spacing: Space.related) {
                 if state.isPrivate {
@@ -203,11 +205,12 @@ struct ChatView: View {
                 }
                 .id(state.rows.first?.id)
             }
+            let found = state.foundRow(word: word)
             ForEach(Array(zip(state.rows, [nil] + state.rows)), id: \.0.id) { row, above in
                 ChatRowView(row: row, session: state.session, chat: chat, context: context)
                     .padding(.top, row.tie(to: above).closer)
                     .onScreenWhenSent(row, in: sentOnScreen)
-                    .environment(\.foundWord, row.id == state.stretch?.found ? word : nil)
+                    .environment(\.foundWord, row.id == found ? word : nil)
             }
         } above: {
             if state.stretch != nil {
@@ -382,7 +385,9 @@ private struct ChatComposerView<Plugged: View>: View {
     @ViewBuilder let plugged: Plugged
 
     private var note: ImagesNote? {
-        context.imagesNote(chat.images, in: chat.session, isPrivate: isPrivate)
+        context.imagesNote(
+            chat.images, model: context.source.store.sessions[chat.session]?.model,
+            isPrivate: isPrivate)
     }
 
     /// What "Change model" does: the chat's own list, where one can be picked

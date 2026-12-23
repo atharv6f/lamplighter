@@ -15,6 +15,7 @@ public enum Icon: CaseIterable, Sendable {
     case close
     case chev
     case down
+    case toEnd
     case check
     case memory
     case link
@@ -74,6 +75,7 @@ extension Icon {
         case .close: "xmark"
         case .chev: "chevron.right"
         case .down: "chevron.down"
+        case .toEnd: "arrow.down"
         case .check: "checkmark"
         case .memory: "brain.head.profile"
         case .link: "link"

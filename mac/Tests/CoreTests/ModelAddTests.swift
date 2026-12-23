@@ -5,6 +5,7 @@
 import LinkRecords
 import TestKit
 import Testing
+import Words
 
 @testable import Core
 
@@ -45,6 +46,23 @@ private func found(
     #expect(rows[0].size == "20 GB")
     #expect(rows[0].repo == "made-up/fits")
     #expect(rows[0].file == "fits.gguf")
+}
+
+@Test func aSearchThatFindsNothingSaysWhyALinkGaveNone() {
+    let said: [(LinkProblem?, AppWords)] = [
+        (nil, "No models found"),
+        (.noGguf, "This model has no GGUF version, so it can't run on this Mac"),
+        (.notChat, "Not a chat model"),
+        (.noSuch, "No model at this link"),
+        // A reason from a newer service.
+        (LinkProblem(rawValue: "made_up"), "No models found"),
+    ]
+    for (problem, words) in said {
+        let state = modelAddState(
+            .loaded(ModelSearchReturns(offers: [], whyNone: problem, atPos: 2)),
+            downloads: noDownloads, file: .ready, state: .serving, facts: ModelsMadeUp.facts)
+        #expect(state.found == .nothing(words))
+    }
 }
 
 @Test func theSheetSaysWhereTheSearchIs() {

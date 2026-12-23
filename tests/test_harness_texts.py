@@ -252,7 +252,14 @@ _NAMES_IN_CAPITALS = {"API", "MCP", "README"}
 
 @pytest.mark.parametrize(
     "text",
-    [texts.AUTHORITY_ORDER, texts.LOAD_SKILL_LINE, texts.ABOUT_LAMPLIGHTER],
+    [
+        texts.AUTHORITY_ORDER,
+        texts.LOAD_SKILL_LINE,
+        texts.ABOUT_LAMPLIGHTER,
+        texts.MODEL_ON_THIS_MAC,
+        texts.MODEL_AT_A_PROVIDER,
+        texts.WHICH_MODEL,
+    ],
 )
 def test_no_fixed_text_of_the_front_shouts(text: str) -> None:
     # Anthropic's prompting guide says its current models follow plain

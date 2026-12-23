@@ -136,7 +136,7 @@ def step_asked(
         action_class=question.action_class,
         target=question.target,
     )
-    return replace(fold, steps={**fold.steps, place: step}), step
+    return _with_step(fold, place, step), step
 
 
 def tool_intent(fold: SessionFold, event: Event) -> Folded | None:
@@ -175,7 +175,7 @@ def tool_intent(fold: SessionFold, event: Event) -> Folded | None:
     if isinstance(effect, int) and effect not in changed:
         run = replace(run, changes=run.changes + 1)
         changed = {**changed, effect: step}
-    moved = replace(fold, run=run, steps={**fold.steps, place: step}, changed=changed)
+    moved = replace(_with_step(fold, place, step), run=run, changed=changed)
     changes = (
         records.ItemChange(session=fold.session_id, item=step),
         records.RunChange(run=run),
@@ -208,7 +208,7 @@ def tool_result(fold: SessionFold, event: Event) -> Folded | None:
         ended_at=event.at,
         read_outside=payload.get("outside") is True or payload.get("tainted") is True,
     )
-    moved = replace(fold, steps={**fold.steps, place: step})
+    moved = _with_step(fold, place, step)
     moved = replace(moved, changed=_with_changed(moved.changed, step))
     changes: list[records.Change] = [
         records.ItemChange(session=fold.session_id, item=step)
@@ -265,6 +265,13 @@ def _place_of(reply: NewestReply | None, call_id: str) -> int | None:
     return None
 
 
+def _with_step(fold: SessionFold, place: int, step: records.StepItem) -> SessionFold:
+    # The words a new step holds are kept with the run's, once.
+    is_new = place not in fold.steps
+    said = (*fold.said, step.said.text) if is_new and step.said else fold.said
+    return replace(fold, steps={**fold.steps, place: step}, said=said)
+
+
 def _step_id(fold: SessionFold, place: int) -> str:
     reply = fold.reply
     if reply is None:
@@ -298,7 +305,15 @@ def _new_step(
         state="running",
         read_outside=False,
         flagged=False,
+        said=_said(fold),
     )
+
+
+def _said(fold: SessionFold) -> records.MarkedText | None:
+    # The first step of a reply holds the reply's words for all of its calls.
+    if fold.steps or fold.reply is None or not fold.reply.said:
+        return None
+    return marked(fold.reply.said, "model")
 
 
 def _refused_step(

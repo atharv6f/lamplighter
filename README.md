@@ -104,7 +104,7 @@ Whether a model sees images is `images` in its `[[models]]` entry. Left out, it 
 
 ## What the model is told
 
-Every run of a chat, a job or a bench trial sends the model the same system texts at every step, in this order. A text that would be empty is left out. A sub-run, such as the explorer, the researcher or the page reader, gets only its own kind's text and the order of authority.
+Every run of a chat, a job or a bench trial sends the model the same system texts at every step, in this order. A text that would be empty is left out. A sub-run, such as the explorer, the researcher or the page reader, gets only its own kind's text, the order of authority and the name of its model.
 
 1. The system prompt, `run.system` in the settings.
 2. The order of authority: whose words count most. It comes with the code.
@@ -112,7 +112,8 @@ Every run of a chat, a job or a bench trial sends the model the same system text
 4. Your standing instructions, `AGENTS.md` in your own folder (`context.own_dir`).
 5. The index of your skills, from `skills/` in your own folder, with the line on how to load one.
 6. Facts about Lamplighter: one line for each part, and where its knowledge ends. It comes with the code, so the model can answer questions about itself.
-7. The session's memory index, as the session's first run read it.
+7. The name of the model that answers, and whether it runs on this Mac. It comes with the code, and changes only when another model takes over.
+8. The session's memory index, as the session's first run read it.
 
 Who can change them:
 

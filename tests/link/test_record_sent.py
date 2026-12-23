@@ -208,6 +208,7 @@ def test_each_part_is_marked_with_who_wrote_it() -> None:
         ("system", "harness"),
         ("system", "you"),
         ("system", "harness"),
+        ("system", "harness"),
         ("user", "you"),
         ("user", "outside"),
         ("assistant", "model"),
@@ -224,10 +225,10 @@ def test_a_part_is_shown_as_cached_when_the_cache_read_reaches_its_end() -> None
     first = next(e for e in _events(loop) if e.type == "model_request")
     size, estimate = first.payload["size_bytes"], first.payload["estimate"]
     assert isinstance(size, int) and isinstance(estimate, int)
-    # A cache read of the tokens of the tools and the system text, and no
-    # more, marks only the system text.
+    # A cache read of the tokens of the tools and the first system text, and
+    # no more, marks only that text.
     request = model.requests[0]
-    front = front_bytes(request.tools, request.system)
+    front = front_bytes(request.tools, request.system[:1])
     tokens = -(-front * estimate // size)
     usage = Usage(input_uncached=10, cache_read=tokens, cache_write=0, output=5)
     loop, model = two_steps(inbound("n1", "Hi."), usage=usage, spec_texts=(system,))
@@ -258,7 +259,8 @@ def test_a_long_part_is_cut_and_the_answer_stays_inside_its_room() -> None:
     assert size <= PARTS_BYTES
     assert len(saved_json(to_plain(found))) < FRAME_BYTES
     assert found.parts[-1].text.cut
-    assert len(found.parts) == 1 + len(many)
+    # The two system texts, then every message.
+    assert len(found.parts) == 2 + len(many)
 
 
 def test_a_step_out_of_range_or_an_unknown_run_is_refused() -> None:
