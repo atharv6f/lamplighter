@@ -30,6 +30,7 @@ struct ChatHeadMenu: View {
     let parts: [PartLine]
     let context: ScreenContext
     let close: () -> Void
+    @FocusState private var searching: Bool
 
     var body: some View {
         @Bindable var model = chat.model
@@ -39,7 +40,7 @@ struct ChatHeadMenu: View {
         PageMenu(width: list == nil ? .regular : .wide, close: close) {
             if let list {
                 MenuBack(ChatModelWords.title) { model.closeList() }
-                ModelPickRows(list: list, typed: $model.typed) { pick in
+                ModelPickRows(list: list, typed: $model.typed, searching: $searching) { pick in
                     let standard = context.source.chatModelMenu(of: chat.session)?.standardName
                     close()
                     Task { await model.pick(pick, standard: standard) }
