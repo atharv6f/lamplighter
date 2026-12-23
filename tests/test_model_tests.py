@@ -110,8 +110,8 @@ def test_a_model_is_asked_each_question_and_its_result_is_kept(desk: Desk) -> No
     assert result.answers[0].reply.source == "model"
     # Two of two is still too few, since a whole test asks twenty.
     assert result.weakness == "finds_few"
-    # Its start, each answer and its end were told.
-    assert desk.told == 3
+    # Its start, each of its two answers and its end were told.
+    assert desk.told == 4
     assert desk.opened().all() == desk.tests.all()
 
 
@@ -239,12 +239,12 @@ def test_a_test_stopped_as_it_fails_stays_stopped(desk: Desk) -> None:
     looks: list[str] = []
 
     def seen_for_long() -> bool:
-        if desk.one().state != "waiting":
+        if desk.asked:
             looks.append(desk.one().state)
         return len(looks) > 50
 
     desk.run(seen_for_long)
-    assert set(looks) == {"stopped"}
+    assert set(looks[10:]) == {"stopped"}
 
 
 def test_a_model_that_does_not_answer_ends_its_test(desk: Desk) -> None:
@@ -267,11 +267,44 @@ def test_a_fault_ends_the_test_and_not_the_service(desk: Desk) -> None:
     desk.run(lambda: desk.one().state == "failed")
 
 
-def test_a_model_that_is_gone_has_no_test(desk: Desk) -> None:
+def test_a_chat_that_cannot_be_made_ends_the_test_and_not_the_service(
+    desk: Desk,
+) -> None:
+    # A file stands where the folder of the chats goes.
+    desk.scratch.parent.mkdir()
+    desk.scratch.write_text("made up")
+    desk.tests.begin("ollama", "small")
+    desk.run(lambda: desk.one().state == "failed")
+    assert desk.asked == []
+
+
+def test_a_test_is_under_way_from_its_first_question(desk: Desk) -> None:
+    seen: list[str] = []
+
+    async def looks(question: Question) -> str:
+        seen.append(desk.one().state)
+        return RIGHT[question.text]
+
+    desk.answer = looks
+    desk.tests.begin("ollama", "small")
+    desk.run(lambda: desk.one().state == "tested")
+    assert seen == ["testing", "testing"]
+
+
+def test_a_model_that_is_gone_keeps_its_last_result(desk: Desk) -> None:
+    desk.tests.begin("ollama", "small")
+    desk.run(lambda: desk.one().state == "tested")
+    first = desk.one().result
+    desk.asked.clear()
+    # As when its app is not open yet after a restart.
     desk.gone.add("small")
     desk.tests.begin("ollama", "small")
-    desk.run(lambda: not desk.tests.all())
-    assert desk.asked == []
+    desk.run(lambda: desk.one().state == "failed")
+    assert desk.asked == [] and desk.one().result == first
+    # Choosing it again tries again, now that it is back.
+    desk.gone.clear()
+    desk.tests.begin_first("ollama", "small")
+    desk.run(lambda: desk.one().state == "tested")
 
 
 def test_a_test_cut_off_by_a_restart_starts_again(desk: Desk) -> None:

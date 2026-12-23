@@ -100,7 +100,8 @@ class ModelTests:
 
     def begin_first(self, app: ModelApp, name: str) -> None:
         """Let the model be tested, unless it has been, or its test was stopped."""
-        if (app, name) not in self._tests:
+        known = self._tests.get((app, name))
+        if known is None or known.state == "failed":
             self.begin(app, name)
 
     def stop(self, app: ModelApp, name: str) -> bool:
@@ -138,7 +139,7 @@ class ModelTests:
         config = await self._parts.settings_for(*key)
         if config is None:
             _log.warning("The model %s is not here to be tested.", key[1])
-            self._end(key, test, None)
+            self._end(key, test, _Test("failed", test.result))
             return
         for number, question in enumerate(self._parts.questions):
             folder = self._parts.scratch / str(number)
@@ -149,7 +150,6 @@ class ModelTests:
                 _log.warning("A model's test failed: %s", reply.message)
                 self._end(key, test, _Test("failed", test.result))
                 return
-            test.state = "testing"
             test.answers.append(_answer(question, reply))
             self._tell()
         result = ModelTestResult(
@@ -159,15 +159,11 @@ class ModelTests:
         )
         self._end(key, test, _Test("tested", result))
 
-    def _end(self, key: ModelKey, test: _Test, then: _Test | None) -> None:
+    def _end(self, key: ModelKey, test: _Test, then: _Test) -> None:
         # You may have stopped the test since.
-        if self._tests.get(key) is not test:
-            return
-        if then is None:
-            del self._tests[key]
-        else:
+        if self._tests.get(key) is test:
             self._tests[key] = then
-        self._changed()
+            self._changed()
 
     async def _reply(
         self,
@@ -182,7 +178,9 @@ class ModelTests:
             await self._quiet()
             if self._tests.get(key) is not test:
                 return None
-            self._parts.scratch.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if test.state == "waiting":
+                test.state = "testing"
+                self._tell()
             task = asyncio.ensure_future(self._asked(config, question, folder))
             self._asking = key, task
             try:
@@ -197,6 +195,7 @@ class ModelTests:
         self, config: Config, question: Question, folder: Path
     ) -> str | Failure:
         try:
+            self._parts.scratch.mkdir(mode=0o700, parents=True, exist_ok=True)
             return await self._parts.ask(config, question, folder)
         except Exception:
             # A bug here must not end the service, and the chats with it.
