@@ -14,9 +14,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: xcodebuild -version
-      - run: cd mac && swift test --filter probeTogether
-        continue-on-error: true
-      - run: cd mac && swift test --filter probeInTurn
-        continue-on-error: true
-      - run: cd mac && swift test --filter probeAtOnce
-        continue-on-error: true
+      # The whole of the design's tests, three times.
+      - run: cd mac && for turn in 1 2 3; do swift test --filter DesignTests; done
+      # The same presses with the button broken: only its mark takes one.
+      - run: |
+          sed -i '' 's/mark.frame(width: 34, height: 34).contentShape(Circle())/mark/' mac/Sources/Design/Blocks/Composer.swift
+          git diff --stat
+          cd mac && ! swift test --filter theRoundButtonTakesAPressAnywhereOnItsRound

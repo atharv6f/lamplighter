@@ -14,7 +14,7 @@ import Testing
 /// Clicks a round button this far from its middle, and gives how many
 /// presses it took.
 @MainActor private func presses(
-    of kind: SendKind, at offset: CGPoint, apart: Bool = true, way: String = ""
+    of kind: SendKind, at offset: CGPoint
 ) async throws -> Int {
     let taken = Presses()
     let side: CGFloat = 60
@@ -31,6 +31,8 @@ import Testing
     window.orderFrontRegardless()
     defer { window.orderOut(nil) }
     let place = CGPoint(x: side / 2 + offset.x, y: side / 2 + offset.y)
+    // Nothing waits between the two: tests take turns, and while one window
+    // is held down, macOS 27 gives no other window's button its press.
     for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
         let event = try #require(
             NSEvent.mouseEvent(
@@ -38,28 +40,22 @@ import Testing
                 timestamp: ProcessInfo.processInfo.systemUptime,
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
                 pressure: kind == .leftMouseDown ? 1 : 0))
-        print("PROBE \(way) \(kind == .leftMouseDown ? "down" : "up") \(offset)")
         window.sendEvent(event)
-        if apart { try await Task.sleep(for: .milliseconds(20)) }
     }
-    if !apart { try await Task.sleep(for: .milliseconds(20)) }
-    print("PROBE \(way) took \(taken.count) at \(offset)")
+    try await Task.sleep(for: .milliseconds(20))
     return taken.count
 }
 
-private let places = [
-    CGPoint(x: 14, y: 0), CGPoint(x: 0, y: 0), CGPoint(x: -14, y: 0), CGPoint(x: 0, y: 14),
+@MainActor
+@Test(arguments: [
+    CGPoint(x: 0, y: 0), CGPoint(x: 14, y: 0), CGPoint(x: -14, y: 0), CGPoint(x: 0, y: 14),
     CGPoint(x: 0, y: -14), CGPoint(x: 10, y: 10),
-]
-
-@MainActor @Test(arguments: places) func probeTogether(offset: CGPoint) async throws {
-    #expect(try await presses(of: .stop, at: offset, way: "together") == 1)
+])
+func theRoundButtonTakesAPressAnywhereOnItsRound(offset: CGPoint) async throws {
+    #expect(try await presses(of: .stop, at: offset) == 1)
+    #expect(try await presses(of: .send, at: offset) == 1)
 }
 
-@MainActor @Test(.serialized, arguments: places) func probeInTurn(offset: CGPoint) async throws {
-    #expect(try await presses(of: .stop, at: offset, way: "in turn") == 1)
-}
-
-@MainActor @Test(arguments: places) func probeAtOnce(offset: CGPoint) async throws {
-    #expect(try await presses(of: .stop, at: offset, apart: false, way: "at once") == 1)
+@MainActor @Test func aPressBesideTheRoundIsNotTheButtons() async throws {
+    #expect(try await presses(of: .stop, at: CGPoint(x: 16, y: 16)) == 0)
 }
