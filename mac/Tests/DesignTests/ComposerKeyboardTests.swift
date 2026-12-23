@@ -41,7 +41,11 @@ private struct Page: View {
             if state.namesAFolder {
                 NamingField(
                     .constant("Made up"), icon: .folder, label: "Made up", hint: "Made up",
-                    onSave: {}, onCancel: {})
+                    onSave: {}, onCancel: {}
+                )
+                // Off, so that it takes no keys itself: it could take them from
+                // the field of another test's window, as `OtherText` says.
+                .disabled(true)
             }
             OtherText(isEditable: true).frame(height: 20)
             OtherText(isEditable: false).frame(height: 20)
@@ -233,9 +237,12 @@ private struct Page: View {
     defer { window.orderOut(nil) }
     #expect(try await composer(in: window) != nil)
     state.namesAFolder = true
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(!(window.firstResponder is PlainTextView))
+    #expect(
+        try await comes(window) {
+            isCovered(window.contentView) && !(window.firstResponder is PlainTextView)
+        })
     state.namesAFolder = false
+    #expect(try await comes(window) { !isCovered(window.contentView) })
     // The keyboard is nowhere once the field that had it is gone.
     window.makeFirstResponder(nil)
     #expect(try await composer(in: window) != nil)
