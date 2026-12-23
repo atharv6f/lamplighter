@@ -139,7 +139,7 @@ def _text(payload: JsonObject) -> str:
     if not isinstance(text, str):
         return ""
     # Outside text is saved as JSON, in which a line's end is the two
-    # characters `\\n`: read as it is, the n would join the next line's word.
+    # characters `\n`: read as it is, the n would join the next line's word.
     try:
         wrapped = cast(JsonValue, json.JSONDecoder().raw_decode(text)[0])
     except ValueError:
