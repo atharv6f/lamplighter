@@ -50,7 +50,8 @@ private struct FixtureNotAChat: Error {}
 
 @MainActor @Test func chatWorkingListsItsStepsAndStopsItsRun() throws {
     let state = try chat("ChatWorking")
-    #expect(state.note == "Working, step 3")
+    // The page shows the work, so nothing beside the title says it too.
+    #expect(state.note == nil)
     guard case .working = state.rows.last, case .work(let work) = state.rows.dropLast().last else {
         Issue.record("no steps above a line at work")
         return
@@ -96,7 +97,7 @@ private struct FixtureNotAChat: Error {}
 
 @MainActor @Test func aHeldRunSaysWhatItWaitsForAndNeverThatItWorks() throws {
     let state = try chat("ChatWorking.held")
-    #expect(state.note == "On hold")
+    #expect(state.note == nil)
     guard case .working(let working) = state.rows.last else {
         Issue.record("no line for the run")
         return
@@ -107,7 +108,7 @@ private struct FixtureNotAChat: Error {}
 
 @MainActor @Test func chatWaitingSaysTheJobItWaitsBehind() throws {
     let state = try chat("ChatWaiting")
-    #expect(state.note == "Waiting")
+    #expect(state.note == nil)
     #expect(!state.isPrivate)
     guard case .message(let message) = state.rows.last else {
         Issue.record("no waiting message")
