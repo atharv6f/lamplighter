@@ -169,7 +169,7 @@ private struct HomeComposer<Plugged: View>: View {
     }
 
     private var note: ImagesNote? {
-        context.imagesNote(start.images, isPrivate: start.isPrivate)
+        context.imagesNote(start.images, in: nil, isPrivate: start.isPrivate)
     }
 
     private func send() {

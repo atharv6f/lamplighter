@@ -37,19 +37,28 @@ public enum ImagesNote: Sendable, Equatable {
 
 /// The models that may answer the next message of a chat, in the order the
 /// service tries them. A message with an image goes to the first that sees.
-func modelsAnswering(isPrivate: Bool, _ models: ModelListReturns) -> [Model] {
+/// `own` is the model the owner set for the chat, by its name.
+func modelsAnswering(own: String?, isPrivate: Bool, _ models: ModelListReturns) -> [Model] {
     // Only a model on this Mac answers a private chat.
-    let route = (isPrivate ? models.routes["private"] : nil) ?? models.routes["default"]
     let usable = models.models.filter { !isPrivate || $0.onThisMac }
-    return (route ?? []).compactMap { name in usable.first { $0.name == name } }
+    let main = models.routes["default"] ?? []
+    var route = (isPrivate ? models.routes["private"] : nil) ?? main
+    if let own, usable.contains(where: { $0.name == own }) {
+        // It takes the main model's place, in a private chat too, and the
+        // backups stay behind it. One that can't answer here is passed over.
+        route = [own] + main.dropFirst().filter { $0 != own }
+    }
+    return route.compactMap { name in usable.first { $0.name == name } }
 }
 
 extension Source {
-    /// The models that may answer the next message. None while they are read.
-    public func modelsAnswering(isPrivate: Bool) -> [Model] {
+    /// The models that may answer the next message of one of its chats, or of
+    /// a chat not started yet. None while they are read.
+    public func modelsAnswering(_ chat: SessionId?, isPrivate: Bool) -> [Model] {
         guard case .loaded(let models) = loader.state(Calls.modelList, ModelListParams())
         else { return [] }
-        return Core.modelsAnswering(isPrivate: isPrivate, models)
+        let own = chat.flatMap { store.sessions[$0]?.model }
+        return Core.modelsAnswering(own: own, isPrivate: isPrivate, models)
     }
 }
 

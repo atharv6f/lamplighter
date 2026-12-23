@@ -225,6 +225,10 @@ struct ChatView: View {
                 chat: chat, composer: state.composer, isPrivate: state.isPrivate,
                 context: context,
                 afterSend: state.stretch == nil ? {} : goToNewest,
+                pickModel: {
+                    chat.model.openList()
+                    menuOpen = true
+                },
                 plugged: { PartsHost(kind: .chatComposer, plugged: parts, context: context) }
             )
             .overlay(alignment: .topLeading) {
@@ -373,10 +377,21 @@ private struct ChatComposerView<Plugged: View>: View {
     let context: ScreenContext
     /// What follows the owner's send: from a stretch, the newest items.
     let afterSend: () -> Void
+    /// Opens the list in the chat's menu that its model is picked from.
+    let pickModel: () -> Void
     @ViewBuilder let plugged: Plugged
 
     private var note: ImagesNote? {
-        context.imagesNote(chat.images, isPrivate: isPrivate)
+        context.imagesNote(chat.images, in: chat.session, isPrivate: isPrivate)
+    }
+
+    /// What "Change model" does: the chat's own list, where one can be picked
+    /// now, or else the settings. A chat with a model of its own does not go
+    /// by the settings, so there is nothing to open for it while a run works.
+    private var changeModel: (() -> Void)? {
+        let menu = context.source.chatModelMenu(of: chat.session)
+        if menu?.canChange == true, chat.model.set != nil { return pickModel }
+        return menu?.own == nil ? context.openModels : nil
     }
 
     private var canSend: Bool {
@@ -387,7 +402,7 @@ private struct ChatComposerView<Plugged: View>: View {
         Composer(
             ChatWords.message, prompt: composer.prompt, text: $chat.draft, onReturn: send,
             added: { DraftImages(added: chat.images, context: context) },
-            note: { if let note { ImagesNoteLine(note: note, changeModel: context.openModels) } },
+            note: { if let note { ImagesNoteLine(note: note, changeModel: changeModel) } },
             controls: {
                 AddImageButton(added: chat.images)
                 plugged
