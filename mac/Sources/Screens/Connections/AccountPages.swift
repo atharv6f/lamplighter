@@ -344,9 +344,11 @@ struct AccountReviewPage: View {
                     LabelledPart(ConnectionsWords.whatChanged) {
                         LinedCard {
                             ForEach(page.changed) { row in
-                                ReviewRowView(row: row, isOn: !off.contains(row.id)) {
-                                    flip([row.id], $0)
-                                }
+                                ReviewRowView(
+                                    row: row, isOn: !off.contains(row.id),
+                                    isOpen: context.local["connections.open"]
+                                        == .string(row.id)
+                                ) { flip([row.id], $0) }
                             }
                         }
                     }
@@ -395,7 +397,17 @@ private struct ReviewRowView: View {
     let row: ReviewRow
     let isOn: Bool
     let flip: @MainActor (Bool) -> Void
-    @State private var isOpen = false
+    @State private var isOpen: Bool
+
+    /// `isOpen` is whether the words show from the start, as in a picture.
+    init(
+        row: ReviewRow, isOn: Bool, isOpen: Bool, flip: @escaping @MainActor (Bool) -> Void
+    ) {
+        self.row = row
+        self.isOn = isOn
+        self.flip = flip
+        _isOpen = State(initialValue: isOpen)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -429,6 +441,11 @@ private struct ReviewRowView: View {
                 boxed: row.tool.words, role: .itemDetail,
                 outsideLabel: row.approved == nil
                     ? ConnectionsWords.serversDescription : ConnectionsWords.wordingNow)
+            if let changes = row.otherChanges {
+                OutsideBox(from: ConnectionsWords.otherChanges) {
+                    CodeBox { DiffLinesView(change: changes) }
+                }
+            }
         }
         .padding(.horizontal, Space.inCard)
         .padding(.bottom, Space.inCard)

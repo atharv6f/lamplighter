@@ -221,7 +221,8 @@ private let threeSteps = [
                 description: "Publishes a page to the web."),
             madeUpTool(
                 "notion_create", .reversibleWrite, change: .changed,
-                description: "Creates a page in any space.", approved: "Creates a private page."),
+                description: "Creates a page in any space.", approved: "Creates a private page.",
+                otherChanges: "+ \"space\": \"Any space.\""),
             madeUpTool("notion_old", change: .gone, on: false),
         ])
     guard case .review(let review) = state else {
@@ -237,6 +238,10 @@ private let threeSteps = [
     #expect(
         review.changed.map(\.approved) == [
             nil, memoryWords("Creates a private page.", source: .outside), nil,
+        ])
+    #expect(
+        review.changed.map(\.otherChanges) == [
+            nil, memoryWords("+ \"space\": \"Any space.\"", source: .outside), nil,
         ])
     #expect(
         review.changed[1].tool.words
