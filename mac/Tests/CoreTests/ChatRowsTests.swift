@@ -615,3 +615,52 @@ private func madeUpTitle(_ text: String) -> MarkedText {
     #expect(line?.result == nil)
     #expect(line?.changed == [])
 }
+
+/// The chat `s1` as its page shows it, in this state and with these fields.
+@MainActor private func shownChat(state: String = "idle", _ fields: String = "") throws -> ChatState
+{
+    let session = sessionJSON(state: state).replacingOccurrences(
+        of: #""id": "s1","#, with: #""id": "s1", \#(fields)"#)
+    let store = try chatStore(session: session, items: [], runs: [])
+    let inputs = ChatInputs(
+        session: SessionId(rawValue: "s1"), sessionRead: .loaded(InTheStore()),
+        timelineRead: .loaded(InTheStore()), sends: [], leftAlone: [])
+    guard case .shown(let shown) = chatPage(inputs, store: store) else {
+        throw ChatNotShown()
+    }
+    return shown
+}
+
+private struct ChatNotShown: Error {}
+
+@MainActor
+@Test(arguments: [
+    (
+        "Make a file lamps.txt with three lines about lamps",
+        "Make a file lamps.txt with three lines…"
+    ),
+    // Forty characters to the end of a word, then one more word.
+    (
+        "Write a made-up story about a lighthouse keeper",
+        "Write a made-up story about a lighthouse…"
+    ),
+    ("Plan my week", "Plan my week"),
+])
+func aChatsTitleIsAFewOfItsFirstWords(message: String, title: String) throws {
+    let chat = try shownChat(#""first_words": \#(madeUpWords(message, source: "you")),"#)
+    guard case .firstWords(let words) = chat.title else {
+        Issue.record("the title is not the first words")
+        return
+    }
+    #expect(words.text == title)
+}
+
+@MainActor @Test func aNameTheOwnerGaveIsTheTitleWhole() throws {
+    let name = "A made-up name that is longer than forty characters"
+    #expect(try shownChat(#""name": "\#(name)","#).title == .named(RecordText(name)))
+}
+
+@MainActor @Test(arguments: ["working", "asking", "waiting"])
+func nothingBesideTheTitleSaysWhatTheChatDoesNow(state: String) throws {
+    #expect(try shownChat(state: state).note == nil)
+}

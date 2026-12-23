@@ -300,7 +300,8 @@ def _model_span_name(request: Event) -> str:
     asked_for = (
         names.SUMMARY_SPAN if request.type == COMPACTION_REQUEST else names.MODEL_SPAN
     )
-    return _named(asked_for, _text(request.payload, "model"))
+    label = _text(request.payload, "model_label")
+    return _named(asked_for, label or _text(request.payload, "model"))
 
 
 def _model_attributes(step: _Step) -> dict[str, JsonValue]:
@@ -314,6 +315,7 @@ def _model_attributes(step: _Step) -> dict[str, JsonValue]:
     }
     _put(attributes, names.PROVIDER, _text(request, "provider"))
     _put(attributes, names.REQUEST_MODEL, _text(request, "model"))
+    _put(attributes, names.MODEL_LABEL, _text(request, "model_label"))
     if step.reply is None:
         return attributes
     reply = step.reply.payload

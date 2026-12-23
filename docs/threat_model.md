@@ -51,7 +51,7 @@ The bottom line: assume an attacker's text reaches the model and changes what th
 | `web_fetch` | Yes | Yes, and its text is wrapped as `outside_text`. Words a page hides from people are left out. A PDF is read by a program of its own, which is stopped at the fetch's time limit |
 | `web_search` | Yes | Yes, and wrapped. Every line a page wrote is indented, so a page cannot fake another result or its address |
 | `research_web`, the report of a researcher | Yes | Yes, and wrapped. The researcher holds only its brief and what it finds on the web: no file, no message and no memory. So its reads do not ask, and a page that steers one can only send on the brief |
-| `search_chats`, words from your past chats | Yes | Yes, and wrapped, since an old chat may hold a page's words. A private chat's words are given only to another private chat, so none of them reaches a model off this Mac |
+| `search_chats`, words from your past chats | Yes | Yes, and wrapped, when a passage may hold a page's words: a message you passed on or that has an image, or a reply its chat gave after it had read text from outside. Your own messages, and replies from before any such text, do not mark the session. A private chat's words are given only to another private chat, so none of them reaches a model off this Mac |
 | `read_output`, the rest of a long result | Yes | Yes, and wrapped |
 | `read_file`, `search_files` | Yes | Yes |
 | An image `read_file` opens or a connector gives, and `zoom_image` on any image of the chat | Yes | Yes, with the same note beside it as an image you add |

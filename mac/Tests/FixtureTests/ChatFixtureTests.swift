@@ -50,7 +50,8 @@ private struct FixtureNotAChat: Error {}
 
 @MainActor @Test func chatWorkingListsItsStepsAndStopsItsRun() throws {
     let state = try chat("ChatWorking")
-    #expect(state.note == "Working, step 3")
+    // The page shows the work, so nothing beside the title says it too.
+    #expect(state.note == nil)
     // What the model wrote on its way parts the steps before it, which are
     // folded, from those it is at.
     #expect(
@@ -102,7 +103,7 @@ private struct FixtureNotAChat: Error {}
 
 @MainActor @Test func aHeldRunSaysWhatItWaitsForAndNeverThatItWorks() throws {
     let state = try chat("ChatWorking.held")
-    #expect(state.note == "On hold")
+    #expect(state.note == nil)
     guard case .working(let working) = state.rows.last else {
         Issue.record("no line for the run")
         return
@@ -113,7 +114,7 @@ private struct FixtureNotAChat: Error {}
 
 @MainActor @Test func chatWaitingSaysTheJobItWaitsBehind() throws {
     let state = try chat("ChatWaiting")
-    #expect(state.note == "Waiting")
+    #expect(state.note == nil)
     #expect(!state.isPrivate)
     guard case .message(let message) = state.rows.last else {
         Issue.record("no waiting message")
@@ -391,6 +392,14 @@ private struct FixtureNotAChat: Error {}
     #expect(inPrivate.chatModels(of: chat, typed: "")?.groups.count == 1)
     let failed = try #require(try offers("ChatFailed.ownModel"))
     #expect(failed.standard == RecordText("Claude Opus 5.6") && !failed.changeModel)
+}
+
+@MainActor @Test func theModelsAnsweringAChatStartWithItsOwn() throws {
+    let (source, session) = try chatSource("Chat.ownModel")
+    #expect(source.modelsAnswering(session, isPrivate: false).map(\.name) == ["local"])
+    // A chat not started yet goes by the settings.
+    let new = source.modelsAnswering(nil, isPrivate: false).map(\.name)
+    #expect(new == ["claude-opus-5-6", "local"])
 }
 
 /// Gives one chat of a source a model of its own.

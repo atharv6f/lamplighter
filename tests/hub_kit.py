@@ -23,10 +23,17 @@ class Repo:
     window: int | None = 262_144
     gated: object = False
     job: str = "text-generation"
+    architecture: str = "made"
+    numbers: int | None = None
 
     def facts(self, name: str) -> dict[str, Any]:
         """Give what a list says of it."""
-        read = {"chat_template": self.template, "context_length": self.window}
+        read = {
+            "chat_template": self.template,
+            "context_length": self.window,
+            "architecture": self.architecture,
+            "total": self.numbers,
+        }
         gguf = {key: value for key, value in read.items() if value is not None}
         said = {"gated": self.gated, "pipeline_tag": self.job}
         return {"_id": "1", "id": name, **said, "gguf": gguf}

@@ -184,6 +184,7 @@ async def _exchange(
         "model_name": named.name,
         "model": named.profile.model,
         "provider": named.profile.adapter,
+        **({} if named.label is None else {"model_label": named.label}),
         "built_under": built.built_under,
         "size_bytes": built.size_bytes,
         # With the front and the history, these make the request whole, so

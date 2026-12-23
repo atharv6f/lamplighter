@@ -180,7 +180,8 @@ async def tool_payload(
     so its result is written all the same, with a note that the rest is
     gone. Outside text is wrapped as one JSON object after the cut, and
     marked `outside`. A result from a tool that taints is marked `tainted`,
-    whatever it says, failures included, and so is one with an image. The
+    whatever it says, failures included, and so is one with an image. A
+    result the tool says is clean gets neither mark for its text. The
     images are saved as `images`. A `Failure` saves its kind as
     `failure_kind`, and this is the one place that writes the field. A
     `Failure` with a detail saves it too, as `failure_detail`. What a tool
@@ -199,6 +200,7 @@ async def tool_payload(
     payload: dict[str, JsonValue] = {"call_id": call.call.id, "is_error": is_error}
     if isinstance(outcome, Failure):
         payload.update(_failure_fields(outcome))
+    clean = isinstance(outcome, ToolResult) and outcome.clean
     shown, note = text, None
     cut = fit(text, entry.output_cap)
     if cut is not None:
@@ -209,12 +211,12 @@ async def tool_payload(
         else:
             note = harness_texts.saved_note(cut.total, cut.dropped, output_id(saved))
             payload["full_output"] = to_plain(saved)
-    if entry.outside:
+    if entry.outside and not clean:
         shown = _wrapped(name, shown, note)
         payload["outside"] = True
     elif note is not None:
         shown = f"{shown}\n\n{note}"
-    if entry.taints:
+    if entry.taints and not clean:
         payload["tainted"] = True
     if isinstance(outcome, ToolResult):
         payload.update(_kept_beside(outcome))

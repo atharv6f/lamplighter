@@ -110,11 +110,45 @@ def test_a_model_in_parts_is_given_with_all_of_them_and_only_whole() -> None:
     [
         Repo({"made-up.gguf": b"m"}, template=None),
         Repo({"mmproj-made-up.gguf": b"m", "made-up.imatrix.gguf": b"m"}),
+        Repo({"MTP/mtp-made-up-Q4_0.gguf": b"m", "dflash2-made-up-Q4_0.gguf": b"m"}),
         Repo({".made-up.gguf": b"m", "../made-up.gguf": b"m"}),
     ],
 )
 def test_a_repository_with_nothing_to_chat_with_is_left_out(repo: Repo) -> None:
     assert found(MadeUpHub({GEMMA: repo}), "31b") == ()
+
+
+def test_a_small_file_that_only_speeds_the_model_up_is_not_taken_for_it() -> None:
+    # As in real repositories: only the helper comes in the size looked for
+    # first, and nothing in its name says what it is.
+    held = {"made-up-MTP-Q4_K_M.gguf": b"h" * 10, "made-up-Q8_0.gguf": b"m" * 100}
+    hub = MadeUpHub({GEMMA: Repo(held, numbers=100)})
+    [model] = found(hub, "31b")
+    assert files(model) == ["made-up-Q8_0.gguf"]
+    # A link to the helper leads to the model too.
+    link = f"https://huggingface.co/{GEMMA}/blob/main/made-up-MTP-Q4_K_M.gguf"
+    [linked] = found(hub, link)
+    assert files(linked) == ["made-up-Q8_0.gguf"]
+
+
+@pytest.mark.parametrize("architecture", ["dflash", "eagle3", "made-assistant"])
+def test_a_repository_of_helpers_alone_is_left_out(architecture: str) -> None:
+    held = {"Made-Up-31B-Draft-Q4_K_M.gguf": b"h" * 50}
+    helpers = Repo(held, architecture=architecture, numbers=100)
+    assert found(MadeUpHub({GEMMA: helpers}), "31b") == ()
+
+
+def test_a_model_is_given_though_the_site_read_the_helper_beside_it() -> None:
+    # 80 bits for each number of the helper, so this file is not the helper.
+    beside = Repo(
+        {"Made-Up-31B-DFlash-Q4_K_M.gguf": b"m" * 1000},
+        architecture="dflash",
+        numbers=100,
+    )
+    # A small model whose size could be a helper's, and that is not named one.
+    small = Repo({"Tiny-31b.gguf": b"m" * 100}, architecture="dflash", numbers=100)
+    models = found(MadeUpHub({"a/31b-one": beside, "a/31b-two": small}), "31b")
+    assert [model.repo for model in models] == ["a/31b-one", "a/31b-two"]
 
 
 def test_a_model_without_tools_or_behind_an_account_is_given_as_such() -> None:
@@ -130,11 +164,15 @@ def test_a_model_without_tools_or_behind_an_account_is_given_as_such() -> None:
     [
         ("a/made-up-one", "feature-extraction"),
         ("a/made-up-one", "text-ranking"),
+        ("a/made-up-one", "text-to-image"),
+        ("a/made-up-one", "automatic-speech-recognition"),
         ("a/Made-Up-Embedding-GGUF", "text-generation"),
         ("a/made-up-reranker", "text-generation"),
     ],
 )
-def test_a_model_for_search_is_given_as_one_without_tools(name: str, job: str) -> None:
+def test_a_model_that_does_not_chat_is_given_as_one_without_tools(
+    name: str, job: str
+) -> None:
     [model] = found(MadeUpHub({name: Repo({"m.gguf": b"m"}, job=job)}), "made-up")
     assert not model.tools
 
@@ -206,3 +244,8 @@ def test_a_file_that_is_not_in_the_repository_is_a_stop() -> None:
 
     gone = asyncio.run(ask())
     assert isinstance(gone, Stop) and not gone.passing
+
+
+def test_a_model_whose_numbers_the_site_did_not_count_is_given() -> None:
+    uncounted = Repo({"made-up-31b-Q4_K_M.gguf": b"m"}, numbers=0)
+    assert len(found(MadeUpHub({GEMMA: uncounted}), "31b")) == 1

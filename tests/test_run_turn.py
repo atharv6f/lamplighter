@@ -290,6 +290,20 @@ def test_the_plain_run_saves_exactly_these_events() -> None:
     asyncio.run(scenario())
 
 
+def test_a_request_to_a_model_on_this_mac_saves_the_name_a_person_knows() -> None:
+    async def scenario() -> None:
+        loop = in_memory(ModelByRequest(three_steps))
+        await ask(loop)
+        here = replace(SPEC.models[0], label="Made-up 35B")
+        await run_turn(SESSION, replace(SPEC, models=(here,)), loop.deps)
+        events = await loop.events(SESSION)
+        saved = [event.payload for event in events if event.type == "model_request"]
+        assert saved[0] == {**ASKED_1, "model_label": "Made-up 35B"}
+        assert all(sent["model_label"] == "Made-up 35B" for sent in saved)
+
+    asyncio.run(scenario())
+
+
 def test_the_model_sees_each_result_and_the_tool_list() -> None:
     async def scenario() -> None:
         model = ModelByRequest(three_steps)

@@ -378,19 +378,21 @@ private struct ChatComposerView<Plugged: View>: View {
     let context: ScreenContext
     /// What follows the owner's send: from a stretch, the newest items.
     let afterSend: () -> Void
-    /// Opens the chat's list of models.
+    /// Opens the list in the chat's menu that its model is picked from.
     let pickModel: () -> Void
     @ViewBuilder let plugged: Plugged
 
-    /// The chat's own list where a model can be picked for it, since another
-    /// main model does not help a chat with its own. Else the settings.
-    private var changeModel: (() -> Void)? {
-        let menu = context.source.chatModelMenu(of: chat.session)
-        return menu?.canChange == true && chat.model.set != nil ? pickModel : context.openModels
-    }
-
     private var note: ImagesNote? {
         context.imagesNote(chat.images, in: chat.session, isPrivate: isPrivate)
+    }
+
+    /// What "Change model" does: the chat's own list, where one can be picked
+    /// now, or else the settings. A chat with a model of its own does not go
+    /// by the settings, so there is nothing to open for it while a run works.
+    private var changeModel: (() -> Void)? {
+        let menu = context.source.chatModelMenu(of: chat.session)
+        if menu?.canChange == true, chat.model.set != nil { return pickModel }
+        return menu?.own == nil ? context.openModels : nil
     }
 
     private var canSend: Bool {

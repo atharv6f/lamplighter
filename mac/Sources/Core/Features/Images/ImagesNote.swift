@@ -35,28 +35,30 @@ public enum ImagesNote: Sendable, Equatable {
     return added.someLeftOut ? .tooMany : nil
 }
 
-/// The models that may answer a chat's next message, in the order the service
-/// tries them. `session` is nil for a chat not started yet. A message with an
-/// image goes to the first of them that sees.
-func modelsAnswering(
-    _ session: Session?, isPrivate: Bool, _ models: ModelListReturns
-) -> [Model] {
+/// The models that may answer the next message of a chat, in the order the
+/// service tries them. A message with an image goes to the first that sees.
+/// `own` is the model the owner set for the chat, by its name.
+func modelsAnswering(own: String?, isPrivate: Bool, _ models: ModelListReturns) -> [Model] {
+    // Only a model on this Mac answers a private chat.
     let usable = models.models.filter { !isPrivate || $0.onThisMac }
-    let own = usable.first { $0.name == session?.model }
-    let first = own?.name ?? (isPrivate ? models.private : models.main)
-    // In a private chat the backup stands only behind the chat's own model.
-    let next = (isPrivate && own == nil) || models.backup == first ? nil : models.backup
-    return [first, next].compactMap { name in usable.first { $0.name == name } }
+    let main = models.routes["default"] ?? []
+    var route = (isPrivate ? models.routes["private"] : nil) ?? main
+    if let own, usable.contains(where: { $0.name == own }) {
+        // It takes the main model's place, in a private chat too, and the
+        // backups stay behind it. One that can't answer here is passed over.
+        route = [own] + main.dropFirst().filter { $0 != own }
+    }
+    return route.compactMap { name in usable.first { $0.name == name } }
 }
 
 extension Source {
     /// The models that may answer the next message of one of its chats, or of
-    /// a new chat. None while they are read.
+    /// a chat not started yet. None while they are read.
     public func modelsAnswering(_ chat: SessionId?, isPrivate: Bool) -> [Model] {
-        let read = loader.state(Calls.modelList, ModelListParams())
-        guard let models = read.answer else { return [] }
-        return Core.modelsAnswering(
-            chat.flatMap { store.sessions[$0] }, isPrivate: isPrivate, models)
+        guard case .loaded(let models) = loader.state(Calls.modelList, ModelListParams())
+        else { return [] }
+        let own = chat.flatMap { store.sessions[$0]?.model }
+        return Core.modelsAnswering(own: own, isPrivate: isPrivate, models)
     }
 }
 

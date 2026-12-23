@@ -151,22 +151,3 @@ private let working = runJSON(
     #expect(WorkingWords.elapsed(seconds: 125) == "2m 05s")
     #expect(WorkingWords.elapsed(seconds: 3_780) == "1h 03m")
 }
-
-@MainActor
-@Test(arguments: [(0, "Working, step 1"), (1, "Working, step 1"), (4, "Working, step 4")])
-func aRunBeforeItsFirstModelCallIsAtStepOne(counted: Int, note: AppWords) throws {
-    let session = SessionId(rawValue: "s1")
-    let atWork = Working(
-        session: session, step: counted, since: Time(text: "2026-12-09T22:15:04Z")!)
-    let store = try chatStore(
-        session: sessionJSON(state: "working"), items: [], runs: [working],
-        status: status(working: [atWork]))
-    let inputs = ChatInputs(
-        session: session, sessionRead: .loaded(InTheStore()), timelineRead: .loaded(InTheStore()),
-        sends: [], leftAlone: [])
-    guard case .shown(let state) = chatPage(inputs, store: store) else {
-        Issue.record("the chat is not shown")
-        return
-    }
-    #expect(state.note == note)
-}

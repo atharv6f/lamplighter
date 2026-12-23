@@ -12,6 +12,16 @@ _QUANT = re.compile(
     re.IGNORECASE,
 )
 
+# Files kept beside a model that are none: what reads its pictures, what it was
+# made smaller with, and a small part that guesses its next words to speed it
+# up. A name with MTP further on is a whole model with that part inside.
+_BESIDE = re.compile(r"mmproj|imatrix|^(?:mtp|dflash\d?|eagle\d?)[-_.]", re.IGNORECASE)
+
+
+def is_beside(path: PurePath) -> bool:
+    """Say whether the name is that of a file beside a model, and not of one."""
+    return _BESIDE.search(path.name) is not None
+
 
 def is_first(path: Path) -> bool:
     """Say whether this is a model file, and the first where it comes in parts."""

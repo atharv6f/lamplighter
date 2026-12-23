@@ -112,7 +112,9 @@ class ToolResult:
     `tests` is what a tool that ran the tests check found, which the
     harness keeps beside the result for the reply's footer. `images` are
     the images it found, already prepared and kept. The model reads only
-    the text and the images.
+    the text and the images. `clean` is for a tool whose entry says that
+    its results hold text from outside: it says that this one does not, so
+    it is not marked or wrapped as such.
     """
 
     text: str
@@ -121,6 +123,7 @@ class ToolResult:
     undo: JsonObject | None = None
     tests: TestsOnTree | None = None
     images: tuple[ImagePart, ...] = ()
+    clean: bool = False
 
 
 @dataclass(frozen=True, slots=True)

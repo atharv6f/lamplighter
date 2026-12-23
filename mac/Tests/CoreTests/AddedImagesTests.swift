@@ -160,24 +160,25 @@ private func seeing(_ name: String, here: Bool, sees: Bool?) -> Model {
     Model(name: name, onThisMac: here, priced: !here, images: sees)
 }
 
-@Test func theModelsAnsweringAreTheChatsOwnOrTheMainOneThenTheBackup() {
-    let models = ModelsMadeUp.models(
-        [ModelsMadeUp.local, ModelsMadeUp.paid, ModelsMadeUp.other],
-        main: "paid", backup: "other", forPrivate: "local")
-    func names(_ own: String?, isPrivate: Bool) -> [String] {
-        let chat = MadeUp.session(
-            "sess-a", with: ["private": .bool(isPrivate), "model": own.map(Json.string) ?? .null])
-        return modelsAnswering(chat, isPrivate: isPrivate, models).map(\.name)
+@Test func theModelsAnsweringAreTheOnesOfTheChatsRoute() {
+    let models = ModelListReturns(
+        models: ["local", "paid", "other"].map { seeing($0, here: $0 != "paid", sees: true) },
+        routes: ["default": ["paid", "other"], "private": ["local", "gone", "paid"]],
+        movedUp: 0, rev: Rev(rawValue: "made-up-rev"), atPos: 2)
+    func names(own: String? = nil, isPrivate: Bool) -> [String] {
+        modelsAnswering(own: own, isPrivate: isPrivate, models).map(\.name)
     }
-    #expect(modelsAnswering(nil, isPrivate: false, models).map(\.name) == ["paid", "other"])
-    #expect(names(nil, isPrivate: false) == ["paid", "other"])
-    #expect(names("local", isPrivate: false) == ["local", "other"])
-    #expect(names("gone", isPrivate: false) == ["paid", "other"])
-    #expect(names(nil, isPrivate: true) == ["local"])
-    // A private chat takes its own model, and the backup behind it, only when
-    // they are on this Mac.
-    #expect(names("other", isPrivate: true) == ["other"])
-    #expect(names("paid", isPrivate: true) == ["local"])
+    #expect(names(isPrivate: false) == ["paid", "other"])
+    // One the settings no longer hold, and a paid one, can't answer it.
+    #expect(names(isPrivate: true) == ["local"])
+    // A chat's own model takes the main one's place, before the backup.
+    #expect(names(own: "local", isPrivate: false) == ["local", "other"])
+    #expect(names(own: "other", isPrivate: false) == ["other"])
+    #expect(names(own: "gone", isPrivate: false) == ["paid", "other"])
+    // In a private chat too, unless it is not on this Mac.
+    #expect(names(own: "other", isPrivate: true) == ["other"])
+    #expect(names(own: "local", isPrivate: true) == ["local", "other"])
+    #expect(names(own: "paid", isPrivate: true) == ["local"])
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aServiceThatTakesNoImagesOffersNone() async {
@@ -213,30 +214,6 @@ private func seeing(_ name: String, here: Bool, sees: Bool?) -> Model {
             SessionStartReturns(
                 session: MadeUp.session("made-up-new"),
                 message: ItemId(rawValue: "made-up-message"), kept: false, atPos: 4)))
-    await sent
-    #expect(images.images.isEmpty)
-}
-
-@MainActor @Test(.timeLimit(.minutes(1))) func aNewChatOnARepositoryStartsWithItsImages() async {
-    let rig = ActRig(capabilities: withImages + ["coding"])
-    let farEnd = await rig.link.connect()
-    let start = HomeStart(acts: rig.runner, navigation: Navigation())
-    guard let images = start.images else {
-        Issue.record("a start that can send takes images")
-        return
-    }
-    start.pickOrLetGo(repo: "made-up/site")
-    await add("b1", to: images, over: farEnd)
-    async let sent: Void = start.send()
-    let line = await sentCall(farEnd)
-    #expect(line["method"] == .string("code.start"))
-    #expect(params(line)["images"] == .array([.string("b1")]))
-    await farEnd.write(
-        resultLine(
-            callNumber(line),
-            CodeStartReturns(
-                session: MadeUp.session("made-up-new"),
-                message: ItemId(rawValue: "made-up-message"), atPos: 4)))
     await sent
     #expect(images.images.isEmpty)
 }

@@ -141,6 +141,13 @@ def test_a_field_of_an_anthropic_model_that_breaks_its_rule_is_refused(
     refused(tmp_path, BOTH.replace(good, wrong, 1), message)
 
 
+def test_the_core_gets_the_label_of_a_model_on_this_mac_only(tmp_path: Path) -> None:
+    text = labelled(labelled(BOTH, "frontier", "Made-up Paid"), "local", "Made-up 35B")
+    frontier, local = load_config(write(tmp_path, text)).models
+    assert frontier.named().label is None
+    assert local.named().label == "Made-up 35B"
+
+
 def test_a_label_says_how_the_app_shows_a_model(tmp_path: Path) -> None:
     text = labelled(BOTH, "frontier", "Made-up Paid Model")
     frontier, local = load_config(write(tmp_path, text)).models

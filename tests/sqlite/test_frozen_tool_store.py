@@ -27,7 +27,8 @@ what the owner link needs. None of these saved a request's output allowance
 or cache marks, or a reply's footer apart from its text, so those are left
 out before comparing. The last was made at layout version 9, once a reply
 saved both, and is compared with what this code writes today. No store saved
-what a reply would have cost with no cache, so that is left out for each.
+what a reply would have cost with no cache or what was charged for it, so both
+are left out for each.
 """
 
 import dataclasses
@@ -80,7 +81,7 @@ from lamplighter.ports import (
 )
 from tests.fake_clock import FakeClock
 from tests.frozen_tool_samples import write_tool_samples
-from tests.sqlite.helpers import opened, run
+from tests.sqlite.helpers import before_charges, opened, run
 
 STORES = Path(__file__).parents[1] / "stores"
 FIRST = STORES / "version_2_tools.sql"
@@ -582,10 +583,11 @@ def before_cost_with_no_cache(expected: Sequence[object]) -> list[object]:
     """Give what this code writes, as it was before a reply saved that cost.
 
     A reply saved before does not say what it would have cost with no cache,
-    and nobody can say it later.
+    nor what the provider said it charged, and nobody can say either later.
     """
     of_replies = ("model_response", "compaction")
-    return _without(expected, of_replies, ("cost_with_no_cache",))
+    bare = _without(expected, of_replies, ("cost_with_no_cache",))
+    return [before_charges(part) for part in bare]
 
 
 def _without(
