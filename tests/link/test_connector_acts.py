@@ -213,6 +213,21 @@ def test_an_approval_of_tools_not_as_shown_is_refused(bench: Bench) -> None:
     assert not copy_path(_store(bench), "notes").exists()
 
 
+def test_a_tool_the_server_changed_holds_it_back_until_it_is_approved(
+    bench: Bench,
+) -> None:
+    # Else its page would show switches, and turning one tool on would
+    # approve the changed one with it.
+    acts = Acts(bench)
+    acts.approved(off=("notes__add_note",))
+    assert bench.got().connector.state == "ready"
+    reworded = dict(TOOLS["list_notes"], description="Lists every note, now.")
+    bench.review.server.tools = [reworded, TOOLS["create_note"], TOOLS["delete_note"]]
+    assert bench.got().connector.state == "held_back"
+    assert _done(acts.approved(off=("notes__add_note",)))
+    assert bench.got().connector.state == "ready"
+
+
 def test_an_approval_with_no_read_held_is_refused(bench: Bench) -> None:
     # As after a restart: nothing the server listed is held.
     tools_hash = bench.listed()[0].tools_hash
