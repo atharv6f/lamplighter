@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import pytest
 
 from lamplighter.adapters import ChatSearch, any_chat, not_private
+from lamplighter.adapters.chat_search import KEPT_ALREADY
 from lamplighter.ports import Failure, FoundName, FoundSource, FoundText, ToolResult
 
 BROKEN = Failure("unavailable", "none", "The store is busy.", "SessionSearch/test")
@@ -44,12 +45,32 @@ def message(
     source: FoundSource = "you",
     private: bool = False,
     once_private: bool = False,
+    may_hold_outside: bool = False,
 ) -> FoundText:
     at = f"2026-11-{day:02}T07:35:12.000Z"
     once = private or once_private
     return FoundText(
-        chat or f"chat-{day}", f"{day}-{text}", at, text, source, private, once
+        session_id=chat or f"chat-{day}",
+        event_id=f"{day}-{text}",
+        at=at,
+        text=text,
+        source=source,
+        private=private,
+        once_private=once,
+        may_hold_outside=may_hold_outside,
     )
+
+
+def result(
+    saved: Saved,
+    words: object,
+    may_give: Callable[[FoundText], bool] = not_private,
+) -> ToolResult:
+    asked = {"words": words} if isinstance(words, (str, int)) else {}
+    got = asyncio.run(ChatSearch(saved, may_give).call("search_chats", asked))
+    assert isinstance(got, ToolResult), got
+    assert got.effect == "none"
+    return got
 
 
 def search(
@@ -57,11 +78,10 @@ def search(
     words: object,
     may_give: Callable[[FoundText], bool] = not_private,
 ) -> str:
-    asked = {"words": words} if isinstance(words, (str, int)) else {}
-    got = asyncio.run(ChatSearch(saved, may_give).call("search_chats", asked))
-    assert isinstance(got, ToolResult), got
-    assert got.effect == "none"
-    return got.text
+    """Give what the model reads, without the line that every find ends with."""
+    text = result(saved, words, may_give).text
+    found, _, last = text.rpartition("\n\n")
+    return found if last == KEPT_ALREADY else text
 
 
 def test_a_passage_names_who_wrote_it_and_when_newest_first() -> None:
@@ -80,6 +100,21 @@ def test_a_passage_names_who_wrote_it_and_when_newest_first() -> None:
         "   The Lamp Tower is 90 m.\n\n"
         "   And old."
     )
+    # What it found needs no saving again.
+    assert result(saved, "tower").text.endswith(f"\n\n{KEPT_ALREADY}")
+
+
+def test_a_find_is_clean_unless_a_passage_given_may_hold_outside_text() -> None:
+    yours, page = message("lamp tower", 1), message("tower", 2, may_hold_outside=True)
+    assert result(Saved([yours]), "tower").clean
+    assert not result(Saved([yours, page]), "tower").clean
+    # One that holds only some of the words counts too, and one left out does not.
+    assert not result(Saved([yours, page]), "lamp tower").clean
+    hidden = message("tower", 2, private=True, may_hold_outside=True)
+    assert result(Saved([yours, hidden]), "tower").clean
+    # With nothing found, or nothing looked for, no saved text is given.
+    assert result(Saved([page]), "moon").clean
+    assert result(Saved([page]), "").clean
 
 
 def test_an_old_message_cannot_fake_a_passage_or_its_writer() -> None:
@@ -185,4 +220,4 @@ def test_its_entry_stays_on_this_mac_and_counts_as_outside_text() -> None:
     assert entry.outside and entry.taints
     # The longest result fits: eight passages, each with its line and marks.
     longest = [message(f"tower {'b ' * 2_000}", day) for day in range(1, 12)]
-    assert len(search(Saved(longest), "tower")) <= entry.output_cap
+    assert len(result(Saved(longest), "tower").text) <= entry.output_cap

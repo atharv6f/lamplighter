@@ -29,6 +29,9 @@ class FoundText:
     `private` says that its session is private now. `once_private` says that
     it is, or that any run of it was: what was said then stays yours after you
     turn Private off, since only that one chat goes to another model.
+    `may_hold_outside` says that it may hold text you did not type: it was
+    not your own message, or it is a reply its chat gave after it had read
+    text from outside.
     """
 
     session_id: str
@@ -38,6 +41,7 @@ class FoundText:
     source: FoundSource
     private: bool
     once_private: bool
+    may_hold_outside: bool
 
 
 class SessionSearch(Protocol):
@@ -55,6 +59,9 @@ class SessionSearch(Protocol):
       them.
     - A session is private when you last set it to private, or when a run of
       it was private since you last set it.
+    - What marks a session as having read outside text marks a text too: the
+      event that saved it, or, for one that is not your message, any event
+      of its session before it.
     - A deleted session's rows are gone, so it is never found.
     - An expected failure is returned, never raised.
     """
