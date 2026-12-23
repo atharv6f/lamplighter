@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import pytest
 
 from lamplighter.adapters import ChatSearch, any_chat, not_private
-from lamplighter.adapters.chat_search import KEPT_ALREADY
+from lamplighter.adapters.chat_search import KEPT_ALREADY, LEFT_OUT
 from lamplighter.ports import Failure, FoundName, FoundSource, FoundText, ToolResult
 
 BROKEN = Failure("unavailable", "none", "The store is busy.", "SessionSearch/test")
@@ -108,13 +108,31 @@ def test_a_find_is_clean_unless_a_passage_given_may_hold_outside_text() -> None:
     yours, page = message("lamp tower", 1), message("tower", 2, may_hold_outside=True)
     assert result(Saved([yours]), "tower").clean
     assert not result(Saved([yours, page]), "tower").clean
-    # One that holds only some of the words counts too, and one left out does not.
-    assert not result(Saved([yours, page]), "lamp tower").clean
+    # One left out does not count.
     hidden = message("tower", 2, private=True, may_hold_outside=True)
     assert result(Saved([yours, hidden]), "tower").clean
     # With nothing found, or nothing looked for, no saved text is given.
     assert result(Saved([page]), "moon").clean
     assert result(Saved([page]), "").clean
+
+
+def test_one_with_some_of_the_words_does_not_alone_mark_a_find() -> None:
+    yours, near = message("lamp tower", 1), message("the tower", 2)
+    page = message("tower of a page", 3, may_hold_outside=True)
+    found = result(Saved([yours, near, page]), "lamp tower")
+    assert found.clean and "of a page" not in found.text and "the tower" in found.text
+    assert LEFT_OUT in found.text
+    # It can be found by the word that it holds.
+    assert "of a page" in search(Saved([yours, near, page]), "tower")
+    # With none that hold every word, or one of them marked already, it is given.
+    half = result(Saved([near, page]), "lamp tower")
+    assert "of a page" in half.text and not half.clean
+    marked = message("lamp tower too", 4, may_hold_outside=True)
+    both = result(Saved([yours, marked, page]), "lamp tower")
+    assert "of a page" in both.text and LEFT_OUT not in both.text
+    # A chat that may not be given is not hinted at.
+    hidden = message("tower", 3, private=True, may_hold_outside=True)
+    assert LEFT_OUT not in result(Saved([yours, hidden]), "lamp tower").text
 
 
 def test_an_old_message_cannot_fake_a_passage_or_its_writer() -> None:

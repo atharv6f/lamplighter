@@ -61,7 +61,12 @@ import Words
     /// Whether the last press started a chat in repositories, so the page
     /// says what came of that act and not of the other one.
     public private(set) var pressedForCode = false
-    private let unsent: NewChatDraft
+    private var unsent: NewChatDraft
+    /// The words the home page was opened with, such as an example.
+    @ObservationIgnored private let given: String
+    /// Where the message goes when the owner leaves, if they made the given
+    /// words into one of their own.
+    @ObservationIgnored private let kept: NewChatDraft?
     @ObservationIgnored private let navigation: Navigation
     /// What an area does with the new chat once the service saved it,
     /// before the chat opens. Done once.
@@ -74,10 +79,12 @@ import Words
         control = acts?.control(for: Calls.sessionStart)
         codeControl = acts?.control(for: Calls.codeStart)
         self.navigation = navigation
-        let given = navigation.takeHomeStart()
+        let start = navigation.takeHomeStart()
         let words = navigation.takeHomeDraft()
-        chosen = given
-        if let unsent, given == nil, words.isEmpty {
+        chosen = start
+        given = words
+        kept = start == nil && !words.isEmpty ? unsent : nil
+        if let unsent, start == nil, words.isEmpty {
             self.unsent = unsent
         } else {
             self.unsent = NewChatDraft(images: acts?.addedImages())
@@ -182,9 +189,21 @@ import Words
         await openIfStarted()
     }
 
+    /// Holds an example the owner made into a message of their own, as one
+    /// they wrote from the start. Only one is held, so a message that waits
+    /// already stays and this one goes.
+    private func holdChangedWords() {
+        guard let kept, !kept.isWritten, !unsent.isGoing,
+            draft != given || images?.images.isEmpty == false
+        else { return }
+        kept.take(from: unsent)
+        unsent = kept
+    }
+
     /// The owner left the page: nothing is confirmed, or sent again, on it.
     /// What they chose for a chat they wrote nothing for goes.
     public func leave() {
+        holdChangedWords()
         if !unsent.isWritten { unsent.empty() }
         control?.leave()
         codeControl?.leave()
