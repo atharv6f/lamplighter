@@ -4734,8 +4734,12 @@ public struct ConnectorTool: Codable, Sendable, Equatable {
     /// The words the owner approved, when they differ.
     public let approvedDescription: MarkedText?
 
+    /// What else the server changed in it since, such as its inputs, in the form git diff writes.
+    /// Outside text.
+    public let otherChanges: MarkedText?
+
     /// Makes the record from its fields.
-    public init(name: String, serverTool: String, actionClass: ActionClass, seenByOthers: Bool, canUndo: Bool, on: Bool, change: ToolChange, allows: MarkedText? = nil, description: MarkedText, approvedDescription: MarkedText? = nil) {
+    public init(name: String, serverTool: String, actionClass: ActionClass, seenByOthers: Bool, canUndo: Bool, on: Bool, change: ToolChange, allows: MarkedText? = nil, description: MarkedText, approvedDescription: MarkedText? = nil, otherChanges: MarkedText? = nil) {
         self.name = name
         self.serverTool = serverTool
         self.actionClass = actionClass
@@ -4746,6 +4750,7 @@ public struct ConnectorTool: Codable, Sendable, Equatable {
         self.allows = allows
         self.description = description
         self.approvedDescription = approvedDescription
+        self.otherChanges = otherChanges
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -4759,6 +4764,7 @@ public struct ConnectorTool: Codable, Sendable, Equatable {
         case allows
         case description
         case approvedDescription = "approved_description"
+        case otherChanges = "other_changes"
     }
 }
 

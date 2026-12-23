@@ -39,13 +39,40 @@ import Observation
     public func beginRenaming(_ shown: Session, in place: ChatRenamePlace, acts: ActRunner) {
         let key = RenameKey(shown.id, acts)
         renames = renames.filter { !$0.value.isOver }
-        for (other, rename) in renames where other != key && other.source == key.source {
-            Task { await rename.leave() }
-        }
+        leaveRenames { other, _ in other.source == key.source && other != key }
         if let open = renames[key] {
             open.open(in: place)
         } else {
             renames[key] = ChatRename(of: shown, in: place, acts: acts)
+        }
+    }
+
+    /// The window's page changed. The names being typed in the titles of other
+    /// chats than the one it shows are saved, since their fields went with
+    /// their pages. A field in a row is still there to be typed in.
+    public func leaveTitles(besides open: SessionId?, acts: ActRunner) {
+        let source = ObjectIdentifier(acts)
+        leaveRenames { chat, rename in
+            chat.source == source && chat.session != open && rename.place == .title
+        }
+    }
+
+    /// The window went to another source, such as the trial copy. The names
+    /// being typed for the ones it no longer shows are saved, each by its own.
+    public func leaveSources(besides shown: ActRunner?) {
+        let source = shown.map(ObjectIdentifier.init)
+        leaveRenames { chat, _ in chat.source != source }
+    }
+
+    /// The window closed, or shows no chats now: every name being typed is
+    /// saved.
+    public func leaveEveryRename() {
+        leaveRenames { _, _ in true }
+    }
+
+    private func leaveRenames(where isLeft: (RenameKey, ChatRename) -> Bool) {
+        for (key, rename) in renames where isLeft(key, rename) {
+            Task { await rename.leave() }
         }
     }
 
@@ -73,11 +100,13 @@ import Observation
         }
     }
 
-    /// The chats of a source whose new name did not go. Their rows stay in
-    /// the side menu when their folder closes.
-    public func namesThatDidNotGo(acts: ActRunner) -> Set<SessionId> {
+    /// The chats of a source whose rows stay in the side menu when their
+    /// folder closes: a name is being typed there, or a new one did not go.
+    public func chatsKeptListed(acts: ActRunner) -> Set<SessionId> {
         let source = ObjectIdentifier(acts)
-        let kept = renames.filter { $0.key.source == source && $0.value.didNotGo }
+        let kept = renames.filter { key, rename in
+            key.source == source && !rename.isOver && (rename.place == .row || rename.didNotGo)
+        }
         return Set(kept.keys.map(\.session))
     }
 

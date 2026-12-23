@@ -314,8 +314,7 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
     window.beginRenaming(chat, in: .title, acts: rig.runner)
     let rename = try #require(window.rename(inTitleOf: chat.id, acts: rig.runner))
     rename.typed = "Taxes"
-    rename.hasNoField()
-    #expect(window.namesThatDidNotGo(acts: rig.runner) == [])
+    #expect(window.chatsKeptListed(acts: rig.runner) == [])
     async let left: Void = rename.leave()
     let line = await sentCall(farEnd)
     // On its way, the row shows the name as it was.
@@ -325,10 +324,84 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
     let inRow = window.rename(inRowOf: chat.id, pageIsOpen: false, acts: rig.runner)
     #expect(inRow?.typed == "Taxes")
     #expect(inRow?.takesTheKeyboard == false)
-    #expect(window.namesThatDidNotGo(acts: rig.runner) == [chat.id])
+    #expect(window.chatsKeptListed(acts: rig.runner) == [chat.id])
     // With its page open it is in the title, and never in both.
     #expect(window.rename(inRowOf: chat.id, pageIsOpen: true, acts: rig.runner) == nil)
     #expect(window.rename(inTitleOf: chat.id, acts: rig.runner) === inRow)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anotherPageSavesTheNameTypedInATitle() async throws {
+    let rig = ActRig()
+    let trial = ActRig()
+    let farEnd = await rig.link.connect()
+    let window = ChatsInOrderWindow.of(Navigation(), local: [:])
+    let chat = shown(name: "Invoices")
+    window.beginRenaming(chat, in: .title, acts: rig.runner)
+    let rename = try #require(window.rename(inTitleOf: chat.id, acts: rig.runner))
+    rename.typed = "Taxes"
+    // A panel beside the chat leaves its title there, and the trial copy's
+    // page is not the owner's service's.
+    window.leaveTitles(besides: chat.id, acts: rig.runner)
+    window.leaveTitles(besides: nil, acts: trial.runner)
+    #expect(await rig.link.nextIsOnlyARead(farEnd))
+    // A save has a turn of its own, so the read alone can be sent before it.
+    #expect(rename.control.state == .ready)
+    window.leaveTitles(besides: nil, acts: rig.runner)
+    let line = await sentCall(farEnd)
+    #expect(params(line)["name"] == .string("Taxes"))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aNameTypedInARowWaitsUntilTheWindowCloses()
+    async throws
+{
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let window = ChatsInOrderWindow.of(Navigation(), local: [:])
+    let chat = shown(name: "Invoices")
+    window.beginRenaming(chat, in: .row, acts: rig.runner)
+    let rename = try #require(
+        window.rename(inRowOf: chat.id, pageIsOpen: false, acts: rig.runner))
+    rename.typed = "Taxes"
+    // The app may open a page itself while the owner types, such as a chat
+    // just started. The row stays, also when its folder closes.
+    window.leaveTitles(besides: nil, acts: rig.runner)
+    #expect(await rig.link.nextIsOnlyARead(farEnd))
+    // A save has a turn of its own, so the read alone can be sent before it.
+    #expect(rename.control.state == .ready)
+    #expect(window.chatsKeptListed(acts: rig.runner) == [chat.id])
+    window.leaveEveryRename()
+    let line = await sentCall(farEnd)
+    #expect(params(line)["name"] == .string("Taxes"))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anotherSourceSavesTheNamesOfTheOneThatWent()
+    async throws
+{
+    let rig = ActRig()
+    let trial = ActRig()
+    let farEnd = await rig.link.connect()
+    let window = ChatsInOrderWindow.of(Navigation(), local: [:])
+    let chat = shown(name: "Invoices")
+    window.beginRenaming(chat, in: .title, acts: rig.runner)
+    let rename = try #require(window.rename(inTitleOf: chat.id, acts: rig.runner))
+    rename.typed = "Taxes"
+    // The source shown is the chat's own: the name is still typed on.
+    window.leaveSources(besides: rig.runner)
+    #expect(await rig.link.nextIsOnlyARead(farEnd))
+    // A save has a turn of its own, so the read alone can be sent before it.
+    #expect(rename.control.state == .ready)
+    window.leaveSources(besides: trial.runner)
+    let line = await sentCall(farEnd)
+    #expect(params(line)["name"] == .string("Taxes"))
+}
+
+@MainActor @Test func aFieldTakesTheKeyboardOnceForEachRename() {
+    let rename = begun(shown(name: "Invoices"), ActRig())
+    #expect(rename.takesTheKeyboard)
+    rename.tookTheKeyboard()
+    #expect(!rename.takesTheKeyboard)
+    rename.open(in: .row)
+    #expect(rename.takesTheKeyboard)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func anotherChatsRenameSavesTheFirst() async {

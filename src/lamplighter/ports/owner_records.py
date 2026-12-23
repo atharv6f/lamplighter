@@ -3452,6 +3452,10 @@ class ConnectorTool:
     # The words the owner approved, when they differ.
     approved_description: MarkedText | None = None
 
+    # What else the server changed in it since, such as its inputs, in the form git diff
+    # writes. Outside text.
+    other_changes: MarkedText | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Site:

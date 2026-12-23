@@ -32,8 +32,9 @@ public enum ChatRenamePlace: Sendable {
     /// How many times the owner pressed "Rename" with the field open or
     /// opening. Each one gives the field the keyboard.
     public private(set) var timesOpened = 1
-    /// Whether the field takes the keyboard as it is drawn. One that comes
-    /// back by itself does not: the owner may be typing in the page.
+    /// Whether the field takes the keyboard as it is drawn. Only once for each
+    /// "Rename": a field that comes back takes no keys from the page, and does
+    /// not select what was typed for the next key to replace.
     public private(set) var takesTheKeyboard = true
     /// The act that saves the name.
     public let control: ActControl<SessionRenameParams, SessionRenameReturns>
@@ -47,9 +48,6 @@ public enum ChatRenamePlace: Sendable {
     private var openedAgain = false
     /// Whether the owner dropped the rename, or left the field as it opened.
     private var wasDropped = false
-    /// How many fields for it are drawn now. Two for a moment, while it goes
-    /// from one place to another.
-    @ObservationIgnored private var fields = 0
 
     /// The field holds the name shown: the name the owner gave the chat, else
     /// its first words when a reader can see every character of them, else
@@ -110,6 +108,7 @@ public enum ChatRenamePlace: Sendable {
     /// away. A name that was sent and did not go is not sent again by this.
     public func leave() async {
         openedAgain = false
+        takesTheKeyboard = false
         guard !isOver, name != sent, control.state != .sending else { return }
         if name.isEmpty {
             cancel()
@@ -133,23 +132,8 @@ public enum ChatRenamePlace: Sendable {
         takesTheKeyboard = true
     }
 
-    /// A field for the name is drawn.
-    public func fieldCame() {
-        fields += 1
-    }
-
-    /// A field for the name is no longer drawn.
-    public func fieldWent() {
-        fields -= 1
-    }
-
-    /// Whether a field for the name is drawn anywhere.
-    public var isDrawn: Bool {
-        fields > 0
-    }
-
-    /// No field is drawn now, so the next one comes back by itself.
-    public func hasNoField() {
+    /// The field has the keyboard.
+    public func tookTheKeyboard() {
         takesTheKeyboard = false
     }
 }

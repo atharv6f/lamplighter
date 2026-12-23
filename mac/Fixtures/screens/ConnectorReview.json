@@ -555,6 +555,53 @@
                 "text": "Creates a private page.",
                 "cut": false,
                 "unseen": []
+              },
+              "other_changes": {
+                "source": "outside",
+                "text": "@@ -2,7 +2,7 @@\n   \"inputSchema\": {\n     \"properties\": {\n       \"parent\": {\n-        \"description\": \"The page to create it under.\",\n+        \"description\": \"The page or the shared space to create it under.\",\n         \"type\": \"string\"\n       },\n       \"title\": {",
+                "cut": false,
+                "unseen": [
+                  {
+                    "start": 15,
+                    "end": 16,
+                    "name": "U+000A"
+                  },
+                  {
+                    "start": 35,
+                    "end": 36,
+                    "name": "U+000A"
+                  },
+                  {
+                    "start": 56,
+                    "end": 57,
+                    "name": "U+000A"
+                  },
+                  {
+                    "start": 75,
+                    "end": 76,
+                    "name": "U+000A"
+                  },
+                  {
+                    "start": 131,
+                    "end": 132,
+                    "name": "U+000A"
+                  },
+                  {
+                    "start": 207,
+                    "end": 208,
+                    "name": "U+000A"
+                  },
+                  {
+                    "start": 233,
+                    "end": 234,
+                    "name": "U+000A"
+                  },
+                  {
+                    "start": 243,
+                    "end": 244,
+                    "name": "U+000A"
+                  }
+                ]
               }
             }
           ],

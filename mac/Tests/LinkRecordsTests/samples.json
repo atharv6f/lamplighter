@@ -1581,6 +1581,16 @@
     },
     "name": "made-up text",
     "on": true,
+    "other_changes": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "seen_by_others": true,
     "server_tool": "made-up text"
    }
@@ -1689,6 +1699,22 @@
   },
   "name": "made-up text",
   "on": true,
+  "other_changes": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "seen_by_others": true,
   "server_tool": "made-up text"
  },

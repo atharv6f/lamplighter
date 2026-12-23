@@ -15,7 +15,9 @@ A tool is one row of your file. How it differs from the approved copy:
   stand in for the server's, so no row is `gone` or changed by the server.
 """
 
+import difflib
 import hashlib
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -39,7 +41,7 @@ from lamplighter.app.connector_file import (
 from lamplighter.app.connector_save import rows_before
 from lamplighter.app.connector_switches import read_switched_off
 from lamplighter.core import CLASS_WORDS, escaped
-from lamplighter.core.link import marked
+from lamplighter.core.link import marked, marked_up_to_limit
 from lamplighter.ports import Failure, JsonObject, canonical_json, utc_text
 from lamplighter.ports import definition_hash as tool_hash
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -48,6 +50,7 @@ from lamplighter.ports.owner_records import (
     ConnectorState,
     ConnectorTool,
     Hash,
+    MarkedText,
     ToolChange,
 )
 
@@ -230,7 +233,48 @@ def _tool(
         approved_description=None
         if was is None or was == said
         else marked(was, "outside"),
+        other_changes=_other_changes(row, now, copy) if change == "changed" else None,
     )
+
+
+def _other_changes(
+    row: MappedRow, now: Mapping[str, JsonObject], copy: ApprovedCopy | None
+) -> MarkedText | None:
+    """Give what the server changed in the row's tools beside the words shown.
+
+    The words of an input reach the model too, so a change there is shown
+    as one of the tool's own words is. A tool that its undo calls has no
+    other place on the page, so its words are part of the change here.
+    """
+    if copy is None:
+        return None
+    # A row edited to name another tool has one the copy does not hold, all
+    # of it new.
+    lines = _definition_diff(
+        _without_words(copy.definitions.get(row.server_tool, {})),
+        _without_words(now.get(row.server_tool, {})),
+    )
+    if row.undo is not None:
+        undo = row.undo.tool
+        lines += _definition_diff(copy.definitions.get(undo, {}), now.get(undo, {}))
+    return marked_up_to_limit("\n".join(lines), "outside", None) if lines else None
+
+
+def _without_words(tool: JsonObject) -> JsonObject:
+    return {key: value for key, value in tool.items() if key != "description"}
+
+
+def _definition_diff(before: JsonObject, now: JsonObject) -> list[str]:
+    # The first two lines name the files compared, and there are none here.
+    return list(
+        difflib.unified_diff(_json_lines(before), _json_lines(now), lineterm="")
+    )[2:]
+
+
+def _json_lines(value: JsonObject) -> list[str]:
+    # Every character as it is, so the marking of the text finds and names
+    # the ones nobody can see.
+    return json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False).split("\n")
 
 
 def _change(
