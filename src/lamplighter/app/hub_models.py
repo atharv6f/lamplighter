@@ -7,14 +7,19 @@ it. A link to one file takes that file.
 
 import asyncio
 import re
-from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
 import httpx
 
-from lamplighter.adapters.model_files import is_first, named, parts_of
+from lamplighter.adapters.model_files import (
+    is_beside,
+    is_draft,
+    is_first,
+    named,
+    parts_of,
+)
 from lamplighter.app.hub_files import (
     HUB,
     OK,
@@ -45,13 +50,27 @@ _LINK = re.compile(
 # The sizes to choose from, best first. More bits than Q4 answer little
 # better for much more memory, and fewer lose a lot.
 _SIZES = ("Q4_K_M", "Q4", "FP4", "Q5", "Q6", "Q8", "Q3")
-# Files beside a model that are none: what reads its pictures, and what a
-# smaller one was made with.
-_NO_MODEL = re.compile(r"mmproj|imatrix", re.IGNORECASE)
-# What a model that only reads text for a search is marked as, or named where
-# nobody marked it. Many have the chat template of the model they come from.
-_SEARCH_JOBS = ("feature-extraction", "sentence-similarity", "text-ranking")
+# What a model is marked as that does not chat: it reads text for a search, or
+# makes pictures, films or speech. Many have the chat template of the model they
+# come from. One for a search is known by its name where nobody marked it.
+_OTHER_JOBS = (
+    "feature-extraction",
+    "sentence-similarity",
+    "text-ranking",
+    "text-to-image",
+    "image-to-image",
+    "text-to-video",
+    "image-to-video",
+    "text-to-speech",
+    "text-to-audio",
+    "automatic-speech-recognition",
+)
 _SEARCH_NAME = re.compile(r"embed|rerank", re.IGNORECASE)
+# How many bits a file has for each number of its model. The smallest kinds have
+# nearly two, and no number is kept in more than 32, with a little beside them.
+_FEWEST_BITS = 1
+_MOST_BITS = 36
+_DRAFT_NAME = re.compile(r"dflash|eagle|draft|speculat", re.IGNORECASE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,7 +180,7 @@ async def _model(
     tree = await _asked(client, path, {"recursive": "true"})
     if isinstance(tree, Stop):
         return tree
-    files = _chosen(tuple(files_listed(tree).values()), file)
+    files = _chosen(_models_in(repo, facts, tree), file)
     if not files:
         return None
     return HubModel(
@@ -169,28 +188,53 @@ async def _model(
         revision=revision,
         files=files,
         window=window if isinstance(window, int) else None,
-        tools="tools" in template and not _is_for_search(repo, info),
+        tools="tools" in template and not _has_other_job(repo, info),
         needs_account=info.get("gated", False) is not False,
     )
 
 
-def _is_for_search(repo: str, info: JsonObject) -> bool:
+def _has_other_job(repo: str, info: JsonObject) -> bool:
     return (
-        info.get("pipeline_tag") in _SEARCH_JOBS
-        or _SEARCH_NAME.search(repo) is not None
+        info.get("pipeline_tag") in _OTHER_JOBS or _SEARCH_NAME.search(repo) is not None
     )
 
 
-def _chosen(files: Sequence[SourceFile], asked: str | None) -> tuple[SourceFile, ...]:
-    by_path = {file.path: file for file in files}
+def _models_in(
+    repo: str, facts: JsonObject, tree: JsonValue
+) -> dict[str, tuple[SourceFile, ...]]:
+    """Give the files of each whole model of a repository, by its first file."""
+    by_path = files_listed(tree)
     models: dict[str, tuple[SourceFile, ...]] = {}
     for path in by_path:
         if not _is_model(path):
             continue
         parts = [by_path.get(str(part)) for part in parts_of(Path(path))]
         whole = tuple(part for part in parts if part is not None)
-        if len(whole) == len(parts):
+        if len(whole) == len(parts) and not _only_helps(repo, facts, whole):
             models[path] = whole
+    return models
+
+
+def _only_helps(repo: str, facts: JsonObject, files: tuple[SourceFile, ...]) -> bool:
+    """Say whether these are a small model that only guesses ahead for another.
+
+    Hugging Face reads one file of the repository and gives its architecture
+    and how many numbers it has. That file may be the model or its helper, and
+    a size far from what it says is that of the other.
+    """
+    numbers = facts.get("total")
+    if not isinstance(numbers, int) or numbers <= 0:
+        return False
+    bits = _bytes(files) * 8 / numbers
+    if not is_draft(facts.get("architecture")):
+        return bits < _FEWEST_BITS
+    named_so = _DRAFT_NAME.search(f"{repo}/{files[0].path}") is not None
+    return named_so and bits < _MOST_BITS
+
+
+def _chosen(
+    models: dict[str, tuple[SourceFile, ...]], asked: str | None
+) -> tuple[SourceFile, ...]:
     if asked is not None:
         return models.get(asked, ())
     for size in _SIZES:
@@ -206,7 +250,7 @@ def _is_model(path: str) -> bool:
         is_plain_path(path)
         and not name.name.startswith(".")
         and is_first(name)
-        and _NO_MODEL.search(name.name) is None
+        and not is_beside(name)
     )
 
 
