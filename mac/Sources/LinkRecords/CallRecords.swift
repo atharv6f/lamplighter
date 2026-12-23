@@ -5282,8 +5282,8 @@ public struct ModelAssignFromProviderReturns: Codable, Sendable, Equatable {
 
 /// Look for models to download on Hugging Face. The words are sent there. Nothing is downloaded.
 public struct ModelSearchParams: Codable, Sendable, Equatable {
-    /// What to look for, or a link to a model there. Empty gives a short list of popular models
-    /// that fit this Mac.
+    /// What to look for, or a link to a model or to someone's models there. Empty gives a short
+    /// list of popular models that fit this Mac.
     public let words: String
 
     /// Makes the record from its fields.
@@ -5301,17 +5301,22 @@ public struct ModelSearchReturns: Codable, Sendable, Equatable {
     /// The models found, best match first.
     public let offers: [ModelOffer]
 
+    /// Why there are none, when the words were a link.
+    public let whyNone: LinkProblem?
+
     /// The place in the event log this answer was read at.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(offers: [ModelOffer], atPos: Pos) {
+    public init(offers: [ModelOffer], whyNone: LinkProblem? = nil, atPos: Pos) {
         self.offers = offers
+        self.whyNone = whyNone
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
         case offers
+        case whyNone = "why_none"
         case atPos = "at_pos"
     }
 }

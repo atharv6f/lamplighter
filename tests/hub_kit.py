@@ -25,6 +25,7 @@ class Repo:
     job: str = "text-generation"
     architecture: str = "made"
     numbers: int | None = None
+    made_from: str = ""
 
     def facts(self, name: str) -> dict[str, Any]:
         """Give what a list says of it."""
@@ -68,12 +69,14 @@ class MadeUpHub:
     """The site. `cuts` drops a file's next downloads after so many bytes.
 
     `gone` is a lost network, and `damaged` gives every file's bytes wrong.
-    `status` answers every call whose path starts with a key with an error.
+    `status` answers every call whose path starts with a key with an error,
+    and `busy_lists` every search, so a repository alone can be read.
     """
 
     repos: dict[str, Repo]
     cuts: dict[str, list[int]] = field(default_factory=dict[str, list[int]])
     status: dict[str, int] = field(default_factory=dict[str, int])
+    busy_lists: bool = False
     gone: bool = False
     damaged: bool = False
     asked: list[httpx.Request] = field(default_factory=list[httpx.Request])
@@ -97,13 +100,16 @@ class MadeUpHub:
             if path.startswith(start):
                 return httpx.Response(status)
         if path == "/api/models":
+            if self.busy_lists:
+                return httpx.Response(503)
             return self._list(request.url.params)
         if path.startswith("/api/models/"):
             return self._about(path.removeprefix("/api/models/"))
         return self._file(request, path.removeprefix("/"))
 
     def _list(self, params: httpx.QueryParams) -> httpx.Response:
-        assert params["filter"] == "gguf"
+        kind, *more = params.get_list("filter")
+        assert kind == "gguf"
         assert params.get_list("expand") == ["gguf", "gated", "pipeline_tag"]
         wanted = params.get("search", "").casefold()
         found = [
@@ -111,6 +117,7 @@ class MadeUpHub:
             for name, repo in self.repos.items()
             if wanted in name.casefold()
             and name.startswith(params.get("author", ""))
+            and all(one == f"base_model:quantized:{repo.made_from}" for one in more)
             and any(path.endswith(".gguf") for path in repo.files)
         ]
         return httpx.Response(200, json=found[: int(params["limit"])])

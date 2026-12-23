@@ -116,8 +116,8 @@ struct ModelSearch: View {
                 Phrase(ModelAddWords.couldNotLook, .note)
                 TextLink(ModelAddWords.tryAgain, icon: .tryAgain, action: tryAgain)
             }
-        case .listed(let rows) where rows.isEmpty:
-            Phrase(ModelAddWords.nothing, .note)
+        case .nothing(let why):
+            Phrase(why, .note)
         case .listed(let rows):
             ScrollView {
                 SettingsCard {

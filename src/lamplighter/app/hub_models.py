@@ -31,13 +31,14 @@ from lamplighter.app.hub_files import (
 )
 from lamplighter.app.weights_source import is_plain_path, is_repo, kept_name
 from lamplighter.ports import JsonObject, JsonValue
+from lamplighter.ports.owner_records import LinkProblem
 
 # LM Studio's team converts the models that people run on their own
 # computers, without changes of its own. Of theirs, those most looked at now
 # are shown before you search, so the list never goes out of date.
 _POPULAR_BY = "lmstudio-community"
-_POPULAR = 20
-_FOUND = 10
+# How many are asked for at once. Many of them turn out not to chat.
+_MOST = 20
 # What each model of a list is given with, beside its name.
 _FACTS = ["gguf", "gated", "pipeline_tag"]
 # A model's address, or one of its files, as copied from the site.
@@ -46,6 +47,11 @@ _LINK = re.compile(
     r"(?P<repo>[^/\s]+/[^/\s?#:]+)"
     r"(?:/(?:blob|resolve)/[^/\s]+/(?P<file>[^\s?#]+))?"
     r"(?:[/?#:]\S*)?"
+)
+# The address of all that one person or company gives there.
+_MAKER_LINK = re.compile(
+    r"(?:https?://)?(?:www\.)?(?:huggingface\.co|hf\.co)/"
+    r"(?P<maker>[^/\s?#]+)(?:/models)?/?(?:[?#]\S*)?"
 )
 # The sizes to choose from, best first. More bits than Q4 answer little
 # better for much more memory, and fewer lose a lot.
@@ -70,7 +76,7 @@ _SEARCH_NAME = re.compile(r"embed|rerank", re.IGNORECASE)
 # nearly two, and no number is kept in more than 32, with a little beside them.
 _FEWEST_BITS = 1
 _MOST_BITS = 36
-_DRAFT_NAME = re.compile(r"dflash|eagle|draft|speculat", re.IGNORECASE)
+_DRAFT_NAME = re.compile(r"dflash|eagle|lilicorr|draft|speculat", re.IGNORECASE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,30 +107,72 @@ class HubModel:
         return sum(file.size for file in self.files)
 
 
+@dataclass(frozen=True, slots=True)
+class Linked:
+    """What a search or a link led to, and why a link led to nothing."""
+
+    models: tuple[HubModel, ...]
+    why_none: LinkProblem | None = None
+
+
 async def popular_models(client: httpx.AsyncClient) -> tuple[HubModel, ...] | Stop:
     """Give the models people look at most now, most looked at first."""
-    params = {"author": _POPULAR_BY, "sort": "trendingScore", "limit": str(_POPULAR)}
+    params = {"author": _POPULAR_BY, "sort": "trendingScore", "limit": str(_MOST)}
     return await _listed(client, params)
 
 
-async def models_for(
-    client: httpx.AsyncClient, query: str
-) -> tuple[HubModel, ...] | Stop:
-    """Give the models a search or a link leads to, most downloaded first.
-
-    A link to a model that comes in another form searches for its name,
-    since others often make the files that run here.
-    """
+async def models_for(client: httpx.AsyncClient, query: str) -> Linked | Stop:
+    """Give the models a search or a link leads to, most downloaded first."""
+    maker = _MAKER_LINK.fullmatch(query)
+    if maker is not None:
+        found = await _listed(client, _most_downloaded(author=maker["maker"]))
+        return found if isinstance(found, Stop) else Linked(found)
     link = _LINK.fullmatch(query)
     if link is not None and is_repo(link["repo"]):
-        linked = await model_at(client, link["repo"], link["file"])
-        if isinstance(linked, HubModel):
-            return (linked,)
-        if linked.passing:
-            return linked
-        query = link["repo"].split("/")[1]
-    params = {"search": query, "sort": "downloads", "limit": str(_FOUND)}
-    return await _listed(client, params)
+        return await _linked(client, link["repo"], link["file"])
+    found = await _listed(client, _most_downloaded(search=query))
+    return found if isinstance(found, Stop) else Linked(found)
+
+
+async def _linked(
+    client: httpx.AsyncClient, repo: str, file: str | None
+) -> Linked | Stop:
+    """Give the model a link names, or those others made of it to run here."""
+    info = await _asked(client, f"/api/models/{repo}", {})
+    if isinstance(info, Stop) and info.passing:
+        return info
+    model = await _model(client, info, file) if isinstance(info, dict) else None
+    if isinstance(model, HubModel):
+        return Linked((model,))
+    if isinstance(model, Stop) and model.passing:
+        return model
+    # Not everyone who makes such files says what they made them from, so its
+    # name is looked for too.
+    for asked in (
+        _most_downloaded(filter=f"base_model:quantized:{repo}"),
+        _most_downloaded(search=repo.split("/")[1]),
+    ):
+        found = await _listed(client, asked)
+        if isinstance(found, Stop):
+            return found
+        if found:
+            return Linked(found)
+    return Linked((), _why_none(info))
+
+
+def _why_none(info: JsonValue | Stop) -> LinkProblem:
+    if not isinstance(info, dict):
+        return "no_such"
+    facts = info.get("gguf")
+    if info.get("pipeline_tag") in _OTHER_JOBS or (
+        isinstance(facts, dict) and "chat_template" not in facts
+    ):
+        return "not_chat"
+    return "no_gguf"
+
+
+def _most_downloaded(**asked: str) -> dict[str, str]:
+    return {**asked, "sort": "downloads", "limit": str(_MOST)}
 
 
 async def model_at(
@@ -143,7 +191,8 @@ async def model_at(
 async def _listed(
     client: httpx.AsyncClient, params: dict[str, str]
 ) -> tuple[HubModel, ...] | Stop:
-    asked = {**params, "filter": "gguf", "expand": _FACTS}
+    kinds = ["gguf", *([params["filter"]] if "filter" in params else [])]
+    asked = {**params, "filter": kinds, "expand": _FACTS}
     found = await _asked(client, "/api/models", asked)
     if isinstance(found, Stop):
         return found
