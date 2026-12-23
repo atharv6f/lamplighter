@@ -221,7 +221,8 @@ private let threeSteps = [
                 description: "Publishes a page to the web."),
             madeUpTool(
                 "notion_create", .reversibleWrite, change: .changed,
-                description: "Creates a page in any space.", approved: "Creates a private page."),
+                description: "Creates a page in any space.", approved: "Creates a private page.",
+                otherChanges: "+ \"space\": \"Any space.\""),
             madeUpTool("notion_old", change: .gone, on: false),
         ])
     guard case .review(let review) = state else {
@@ -239,6 +240,10 @@ private let threeSteps = [
             nil, memoryWords("Creates a private page.", source: .outside), nil,
         ])
     #expect(
+        review.changed.map(\.otherChanges) == [
+            nil, memoryWords("+ \"space\": \"Any space.\"", source: .outside), nil,
+        ])
+    #expect(
         review.changed[1].tool.words
             == memoryWords("Creates a page in any space.", source: .outside))
     #expect(review.unchanged.lines.map(\.id) == ["notion_search", "notion_fetch"])
@@ -246,6 +251,25 @@ private let threeSteps = [
     // A new tool stays off until the owner turns it on, whatever its record
     // says, and one that was off stays off.
     #expect(review.off == ["notion_share", "notion_fetch"])
+}
+
+@Test func aReviewSaysWhenItHoldsOnlyTheStartOfWhatChanged() throws {
+    let start = MarkedText(text: "+ \"a\": 1", source: .outside, unseen: [], cut: true)
+    let whole = MarkedText(text: "+ \"a\": 1", source: .outside, unseen: [], cut: false)
+    let state = page(
+        madeUpConnector("Notion", .heldBack),
+        [start, whole].enumerated().map { place, changes in
+            ConnectorTool(
+                name: "tool_\(place)", serverTool: "tool", actionClass: .read,
+                seenByOthers: false, canUndo: false, on: true, change: .changed,
+                description: memoryWords("Made-up words.", source: .outside),
+                otherChanges: changes)
+        })
+    guard case .review(let review) = state else {
+        Issue.record("A held back connector shows its review")
+        return
+    }
+    #expect(review.changed.map(\.changesNote) == [ConnectionsWords.changesCut, nil])
 }
 
 @Test func aReviewSaysWhatDisconnectingLeavesBehind() throws {

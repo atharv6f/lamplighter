@@ -4415,6 +4415,11 @@
      "approved_description",
      "MarkedText?",
      "The words the owner approved, when they differ."
+    ],
+    [
+     "other_changes",
+     "MarkedText?",
+     "What else the server changed in it since, such as its inputs, in the form git diff writes. Outside text."
     ]
    ]
   },

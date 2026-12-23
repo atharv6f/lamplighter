@@ -34,9 +34,26 @@ extension ScreenContext {
         }
     }
 
-    /// The chats whose new name did not go.
-    @MainActor var namesThatDidNotGo: Set<SessionId> {
-        acts.map { chatsInOrder.namesThatDidNotGo(acts: $0) } ?? []
+    /// The chats whose rows stay listed when their folder closes.
+    @MainActor var chatsKeptListed: Set<SessionId> {
+        acts.map { chatsInOrder.chatsKeptListed(acts: $0) } ?? []
+    }
+
+    /// The window's page changed. Told by the window and not by a field that
+    /// goes: a field also goes when its row moves to another folder, or while
+    /// the chats are read again, and must not save a name half typed then.
+    /// `listsChats` is whether the side menu with the chats is still there.
+    @MainActor func leaveRenames(listsChats: Bool) {
+        if !listsChats {
+            chatsInOrder.leaveEveryRename()
+        } else if let acts {
+            chatsInOrder.leaveTitles(besides: chatSession(of: navigation.current), acts: acts)
+        }
+    }
+
+    /// The window went to another source.
+    @MainActor func leaveOtherSourcesRenames() {
+        chatsInOrder.leaveSources(besides: acts)
     }
 
     /// The runner a rename of the chat goes through. None while its name
@@ -84,24 +101,13 @@ struct ChatRenameField: View {
             }
         }
         .onChange(of: typing) { before, _ in
-            if before { leave() }
+            if before { leave() } else { rename.tookTheKeyboard() }
         }
         // AppKit leaves the keyboard in the field on a press on an empty part
         // of the window, and a field that came back has no keyboard to lose.
         .onPressOutside {
             typing = false
             leave()
-        }
-        .onAppear { rename.fieldCame() }
-        .onDisappear {
-            rename.fieldWent()
-            // A turn later, a field that only moved is drawn in its new
-            // place, such as the chat's row in another folder.
-            Task {
-                guard !rename.isDrawn else { return }
-                rename.hasNoField()
-                leave()
-            }
         }
     }
 
@@ -133,9 +139,8 @@ struct ChatRenameField: View {
         .onExitCommand { rename.cancel() }
     }
 
-    /// The owner went elsewhere. The field also goes when the chat's record
-    /// does, as the service's chats are read again: that is no move of the
-    /// owner's, and must not save a name half typed.
+    /// The owner went elsewhere in the window. A field that loses the keyboard
+    /// because the chat's record went saves nothing.
     private func leave() {
         guard context.renamesChats, context.source.store.sessions[rename.session] != nil else {
             return
