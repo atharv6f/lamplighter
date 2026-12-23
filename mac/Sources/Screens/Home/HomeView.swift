@@ -106,7 +106,8 @@ struct HomeView: View {
                 }
                 PartsHost(kind: .homeBelowComposer, plugged: parts, context: context)
             }
-            // The list a chip opens hangs over what is under the composer.
+            // A list a chip or the model line opens hangs over what is under the
+            // composer.
             .zIndex(1)
             // The starts of a chat of another kind, side by side under
             // the composer. With none plugged in there is no row: an
