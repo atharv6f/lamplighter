@@ -81,6 +81,7 @@ from lamplighter.core.run_tools import run_tools
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.save_step import mark_workspace, save_workspace
 from lamplighter.core.screen_move import screen_results
+from lamplighter.core.shared_words import leaving
 from lamplighter.core.sub_run_carry import carry_child
 from lamplighter.core.tests_check import run_tests_check
 from lamplighter.core.tool_descriptions import described
@@ -539,7 +540,16 @@ async def _tool_move(
     mode = await decision_mode(session_id, events, deps.log)
     if isinstance(mode, Failure):
         return mode
-    return await decide_and_run(session_id, view, move, shown[name], spec, deps, mode)
+    return await decide_and_run(
+        session_id,
+        view,
+        move,
+        shown[name],
+        spec,
+        deps,
+        mode,
+        leaving(move.call, events, view, spec),
+    )
 
 
 async def _wait(

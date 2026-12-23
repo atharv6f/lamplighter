@@ -12,9 +12,11 @@ from lamplighter.core.policy import (
     MODE_ASK,
     MODE_READ_ONLY,
     NO_RULE,
+    PRIVATE_DETAIL,
     PROTECTED_PATH,
     READER_CHANGE,
     RESERVED_IDS,
+    SECRET_DETAIL,
     SHADOW_READ,
     SHADOW_RUN,
     STANDING_CHANGE,
@@ -28,6 +30,7 @@ from lamplighter.core.policy import (
     in_protected,
     with_marks,
 )
+from lamplighter.core.private_detail import DetailKind, PrivateDetail
 from lamplighter.core.shell_words import shell_words
 from lamplighter.ports import Action, ActionClass, FrozenPath, JsonObject, JsonValue
 from lamplighter.ports.owner_records import PERMISSION_MODE_VALUES, PermissionMode
@@ -119,6 +122,48 @@ def test_a_private_session_keeps_the_web_and_your_accounts() -> None:
     assert decide(fetch(), PRIVATE, SHIPPED).decision == "allow"
     for call in (search(), post()):
         assert decide(call, PRIVATE, SHIPPED) == decide(call, CLEAN, SHIPPED)
+
+
+EMAIL = PrivateDetail("email", "priya.raman@example.com")
+STREET = PrivateDetail("street", "1820 Larkspur Lane")
+
+
+def _holding(*details: PrivateDetail, held_back: tuple[str, ...] = ()) -> PolicyContext:
+    return dataclasses.replace(CLEAN, private_details=details, held_back=held_back)
+
+
+def test_a_private_detail_is_refused_first_and_asked_about_when_sent_again() -> None:
+    reason = (
+        "it holds the email address priya.raman@example.com, which nobody typed in"
+        " this chat and no page gave"
+    )
+    first = decide(fetch(), _holding(EMAIL), SHIPPED)
+    assert first == Decision("deny", PRIVATE_DETAIL, reason, (EMAIL.text,))
+    again = decide(fetch(), _holding(EMAIL, held_back=(EMAIL.text,)), SHIPPED)
+    assert again == Decision("ask", PRIVATE_DETAIL, reason, (EMAIL.text,))
+
+
+def test_a_second_detail_beside_a_known_one_is_refused_first_too() -> None:
+    held = _holding(EMAIL, STREET, held_back=(EMAIL.text,))
+    assert decide(fetch(), held, SHIPPED).decision == "deny"
+
+
+@pytest.mark.parametrize("kind", ["card", "key"])
+def test_a_card_or_a_key_is_refused_every_time_and_never_repeated(
+    kind: DetailKind,
+) -> None:
+    secret = PrivateDetail(kind, "made-up-secret")
+    held = _holding(secret, EMAIL, held_back=(secret.text, EMAIL.text))
+    found = decide(fetch(), held, SHIPPED)
+    assert (found.decision, found.rule_id) == ("deny", SECRET_DETAIL)
+    assert secret.text not in found.reason
+    assert found.private_details == ()
+
+
+def test_a_deny_of_the_table_stands_over_a_private_detail() -> None:
+    deny_fetch = (*SHIPPED, Rule(id="no_web", decision="deny", tool="web_fetch"))
+    held = _holding(EMAIL, held_back=(EMAIL.text,))
+    assert decide(fetch(), held, deny_fetch).rule_id == "no_web"
 
 
 def test_an_outward_call_the_table_allows_asks_in_a_tainted_session() -> None:

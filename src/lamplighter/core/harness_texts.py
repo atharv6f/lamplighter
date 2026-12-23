@@ -170,6 +170,23 @@ def denied(name: str, reason: str) -> str:
     )
 
 
+def private_detail(name: str, reason: str) -> str:
+    """Tell the model a call would send a private detail, and how to go on."""
+    return (
+        f"{name} was not run: {reason}. Whoever gets it may keep it. Do it again"
+        " without that detail. If it cannot work without it, send the same call"
+        " again, and the person will be asked."
+    )
+
+
+def secret_detail(name: str, reason: str) -> str:
+    """Tell the model a call would send a card's number or a key, which none may."""
+    return (
+        f"{name} was not run: {reason}. Lamplighter never sends one to a site or a"
+        " search. Do it again without it."
+    )
+
+
 # The result of a change or an outward call in a shadow run, which is a
 # rehearsal: the model is told to carry on without it.
 SHADOW_SKIPPED = (
