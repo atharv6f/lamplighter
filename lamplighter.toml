@@ -55,7 +55,7 @@ adapter = "openai_chat"
 model = "local"
 base_url = "http://127.0.0.1:9951"
 window = 40_960
-max_output = 16_000
+max_output = 4_000
 tool_calls = true
 cache_hints = 0
 count_error_permille = 0
@@ -70,7 +70,7 @@ call_markers = ["<tool_call>", "<function="]
 # it has. With the cap it passed 11 of the bench's 15 hard local-only
 # trials against 9 without, and 6 of 15 very hard ones as without; no reply
 # came back empty or cut at its 16,000 limit, against 3 without.
-thinking_cap = 8_192
+thinking_cap = 2_048
 
 # The rule table. The first route whose `when` holds is the run's, and the
 # last must hold always. Each route lists its main model first and
