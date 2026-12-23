@@ -12,7 +12,7 @@ import Testing
 @MainActor @Test func aLongTitleNeverMakesThePageWiderThanItsWindow() {
     _ = Typefaces.load()
     let long = String(repeating: "made-up words ", count: 12)
-    let page = ChatPage {
+    let page = ChatPage(toEndWords: "Jump to latest") {
         RecordTextView(RecordText(long), role: .chatTitle)
     } note: {
         Text(verbatim: "Has read outside text")
