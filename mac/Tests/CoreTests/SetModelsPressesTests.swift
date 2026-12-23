@@ -151,6 +151,29 @@ import Testing
     #expect(started.presses.last == .download)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aTestIsStartedAndStoppedByTheModelItIsOf() async {
+    let model = ModelOnThisMac(app: .ollama, name: "small")
+    let started = PressRig()
+    started.presses.openTest(of: model)
+    let start = await started.sent(answering: ModelTestReturns(atPos: 4)) {
+        await $0.startTest(of: model)
+    }
+    #expect(start.method == .string("model.test"))
+    #expect(start.params["app"] == .string("ollama"))
+    #expect(start.params["name"] == .string("small"))
+    #expect(started.presses.last == .test)
+    // The results give way to the row, which says how far the test is.
+    #expect(started.presses.testOpen == nil)
+    let stopped = PressRig()
+    let stop = await stopped.sent(answering: ModelStopTestReturns(atPos: 4)) {
+        await $0.endTest(of: model)
+    }
+    #expect(stop.method == .string("model.stop_test"))
+    #expect(stop.params["app"] == .string("ollama"))
+    #expect(stop.params["name"] == .string("small"))
+    #expect(stopped.presses.last == .stopTest)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func anAccountIsRemovedOnlyFromItsCardAndTold() async {
     let rig = PressRig()
     rig.presses.accountAdded("openai")

@@ -23,7 +23,7 @@ private let account = Secret(name: "openai", set: true, works: true)
             providers: .loaded(
                 ModelProvidersReturns(providers: providers, rev: ModelsMadeUp.rev, atPos: 2)),
             secrets: .loaded(SecretListReturns(secrets: secrets, rev: ModelsMadeUp.rev, atPos: 2)),
-            apps: apps, downloads: noDownloads),
+            apps: apps, downloads: noDownloads, tests: .loading),
         presses: SetModelsPresses(acts: nil, steps: nil, source: source))
 }
 

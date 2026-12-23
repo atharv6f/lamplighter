@@ -48,7 +48,7 @@ public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "sites", calls: ["site.list", "site.sign_out", "site.took_sign_in"], after: ["sessions"]),
     CapabilityRow(name: "settings", calls: ["settings.get", "settings.set"], after: ["sessions"]),
     CapabilityRow(name: "rules", calls: ["rule.list", "rule.try", "rule.put", "rule.remove", "instructions.get", "instructions.save"], after: ["settings"]),
-    CapabilityRow(name: "models", calls: ["model.list", "model.choose", "model.assign", "model.on_apps", "model.assign_from_app", "model.providers", "model.other_providers", "model.assign_from_provider", "model.search", "model.downloads", "model.download", "model.cancel_download", "model.delete_file", "model.rename", "model.compare", "model.compared"], after: ["settings"]),
+    CapabilityRow(name: "models", calls: ["model.list", "model.choose", "model.assign", "model.on_apps", "model.assign_from_app", "model.providers", "model.other_providers", "model.assign_from_provider", "model.search", "model.downloads", "model.download", "model.cancel_download", "model.delete_file", "model.rename", "model.compare", "model.compared", "model.tests", "model.test", "model.stop_test"], after: ["settings"]),
     CapabilityRow(name: "usage", calls: ["usage.get", "usage.set_caps"], after: ["settings"]),
     CapabilityRow(name: "privacy", calls: ["privacy.left", "privacy.keep_here", "privacy.set_keep_here"], after: ["sessions"]),
     CapabilityRow(name: "protections", calls: ["protection.list", "protection.drill"], after: ["sessions", "operations"]),

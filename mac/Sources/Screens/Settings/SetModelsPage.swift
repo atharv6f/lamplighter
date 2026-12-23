@@ -49,6 +49,11 @@ struct SetModelsPage: View {
         case .string("model"):
             _model = State(initialValue: Self.modelPresses(context))
         case .string("added"): presses.accountAdded(SettingsSecret.openai.rawValue)
+        case .array(let test):
+            // The test results of a model, by its app and its name there.
+            if case .string(let app)? = test.first, case .string(let name)? = test.last {
+                presses.openTest(of: ModelOnThisMac(app: ModelApp(rawValue: app), name: name))
+            }
         default: break
         }
         _presses = State(initialValue: presses)
@@ -103,6 +108,7 @@ struct SetModelsPage: View {
         .holdingRead(Calls.secretList, SecretListParams(), in: loader)
         .holdingRead(Calls.modelOnApps, ModelOnAppsParams(), in: loader)
         .holdingRead(Calls.modelDownloads, ModelDownloadsParams(), in: loader)
+        .holdingRead(Calls.modelTests, ModelTestsParams(), in: loader)
         .task {
             // Nothing tells of an app the owner opens or a model it adds.
             await loader.sendAgainUntilCancelled(
@@ -126,10 +132,24 @@ struct SetModelsPage: View {
                 },
                 close: { model = nil })
         }
+        .windowSheet(results(in: state)) { results in
+            LocalModelTestSheet(
+                results: results,
+                testAgain: {
+                    guard let model = presses.testOpen else { return }
+                    Task { await presses.startTest(of: model) }
+                },
+                close: { presses.closeTest() })
+        }
         .onDisappear {
             presses.leave()
             rename.leave()
         }
+    }
+
+    private func results(in state: SetModelsState) -> LocalModelTestResults? {
+        guard case .listed(let listed) = state else { return nil }
+        return listed.testResults
     }
 
     private static func accountPresses(_ choices: [SettingsSecret], _ context: ScreenContext)
@@ -151,6 +171,7 @@ struct SetModelsPage: View {
         Task { await loader.tryAgain(Calls.secretList, SecretListParams()) }
         Task { await loader.tryAgain(Calls.modelOnApps, ModelOnAppsParams()) }
         Task { await loader.tryAgain(Calls.modelDownloads, ModelDownloadsParams()) }
+        Task { await loader.tryAgain(Calls.modelTests, ModelTestsParams()) }
     }
 }
 
@@ -243,7 +264,7 @@ struct ModelUseAfter: View {
         case .assign?: answer(presses.assign)
         case .assignFromApp?: answer(presses.assignFromApp)
         case .assignFromAccount?: answer(presses.assignFromAccount)
-        case .download?, .cancelDownload?, .deleteFile?, nil: EmptyView()
+        case .download?, .cancelDownload?, .deleteFile?, .test?, .stopTest?, nil: EmptyView()
         }
     }
 
@@ -435,11 +456,19 @@ private struct SetModelsOnThisMac: View {
                         RecordTextView(RecordText(names.own), role: .itemDetail)
                     }
                 }
-                if let why = model.why { Phrase(why, .itemDetail) }
+                if let why = model.why ?? model.test?.note { Phrase(why, .itemDetail) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let place = model.place { Phrase(place, .said) }
-            controls(model)
+            if let test = model.test, let progress = test.progress {
+                Phrase(progress, .said)
+                TextLink(LocalModelTestWords.stop) {
+                    Task { await presses.endTest(of: test.model) }
+                }
+                .disabled(!test.mayPress)
+            } else {
+                if let place = model.place { Phrase(place, .said) }
+                controls(model)
+            }
         }
     }
 
@@ -460,10 +489,11 @@ private struct SetModelsOnThisMac: View {
     /// The row's dots, with its menu under them while it is open. A row with
     /// nothing to choose has none, nor has one whose name is being typed.
     @ViewBuilder private func more(_ model: SetModelsLocal, delete file: String?) -> some View {
-        if (model.names != nil || file != nil) && !isRenaming(model) {
+        if (model.names != nil || model.test != nil || file != nil) && !isRenaming(model) {
             IconButton(.more, SetModelsWords.more) { menu = menu == model ? nil : model }
                 .menuOverPage(isOpen: menu == model) {
                     PageMenu(close: { menu = nil }) {
+                        if let test = model.test { entry(of: test) }
                         if let names = model.names {
                             MenuEntry(SetModelsWords.rename) {
                                 menu = nil
@@ -481,6 +511,22 @@ private struct SetModelsOnThisMac: View {
                 // The room to press round the dots makes the row no taller, and
                 // the dots end where the other rows' words do.
                 .padding(-Space.related)
+        }
+    }
+
+    /// Opens the test's results, or starts a test when there are none.
+    @ViewBuilder private func entry(of test: LocalModelTestLine) -> some View {
+        if test.hasResults {
+            MenuEntry(LocalModelTestWords.results) {
+                menu = nil
+                presses.openTest(of: test.model)
+            }
+        } else {
+            MenuEntry(LocalModelTestWords.test) {
+                menu = nil
+                Task { await presses.startTest(of: test.model) }
+            }
+            .disabled(!test.mayPress)
         }
     }
 
@@ -503,6 +549,8 @@ private struct SetModelsOnThisMac: View {
         case .download?: answer(presses.download)
         case .cancelDownload?: answer(presses.cancelDownload)
         case .deleteFile?: answer(presses.deleteFile)
+        case .test?: answer(presses.test)
+        case .stopTest?: answer(presses.stopTest)
         case .assign?, .assignFromApp?, .assignFromAccount?, nil: EmptyView()
         }
     }

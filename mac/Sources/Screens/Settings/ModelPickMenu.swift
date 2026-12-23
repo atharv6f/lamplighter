@@ -86,12 +86,13 @@ struct ModelPickRows: View {
 
     private func row(_ model: ModelPickRow) -> some View {
         HStack(spacing: Space.blocks) {
-            Group {
+            VStack(alignment: .leading, spacing: 0) {
                 if let name = model.name {
                     RecordTextView(name, role: .pairValue)
                 } else {
                     Phrase(ModelPickWords.none, .pairValue)
                 }
+                if let weak = model.weak { Phrase(weak, .itemDetail) }
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -108,7 +109,7 @@ struct ModelPickRows: View {
                 .frame(width: Self.tick)
         }
         .padding(.horizontal, Space.blocks)
-        .frame(height: Self.rowHeight)
+        .frame(height: Self.height(of: model))
         .contentShape(RoundedRectangle(cornerRadius: Radius.small))
     }
 
@@ -117,11 +118,13 @@ struct ModelPickRows: View {
     private var rowsHeight: CGFloat {
         list.groups.reduce(0) { height, group in
             height + (group.title == nil ? 0 : Self.titleHeight)
-                + CGFloat(group.rows.count) * Self.rowHeight
+                + group.rows.reduce(0) { $0 + Self.height(of: $1) }
         }
     }
 
-    private static let rowHeight: CGFloat = 32
+    /// A row's height, with room for what is said of a weak model.
+    private static func height(of model: ModelPickRow) -> CGFloat { model.weak == nil ? 32 : 48 }
+
     private static let titleHeight: CGFloat = 32
     static let tallest: CGFloat = 416
     private static let tick: CGFloat = 14

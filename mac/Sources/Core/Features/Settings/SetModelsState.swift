@@ -39,6 +39,8 @@ public struct SetModelsListed: Sendable, Equatable {
     public let newest: ModelPickRow?
     /// The models on this Mac, and those on their way to it.
     public let onThisMac: [SetModelsLocal]
+    /// The results of the test the owner opened, while they are open.
+    public let testResults: LocalModelTestResults?
     /// Whether the models on this Mac could not be read.
     public let macNotRead: Bool
     /// Whether "Add a model" is drawn.
@@ -97,6 +99,9 @@ public struct SetModelsLocal: Sendable, Equatable {
     public let act: SetModelsLocalAct?
     /// What picking it for a use does. None for one that cannot be used.
     public let pick: ModelPick?
+    /// Its test. None for one that cannot be tested: it cannot be used, is
+    /// not here yet, or no app has it now.
+    public var test: LocalModelTestLine?
 }
 
 /// What can be done with a model on this Mac.
@@ -125,6 +130,8 @@ public struct SetModelsInputs: Sendable {
     public let apps: ReadState<ModelOnAppsReturns>
     /// The models on their way.
     public let downloads: ReadState<ModelDownloadsReturns>
+    /// The tests of the models on this Mac.
+    public let tests: ReadState<ModelTestsReturns>
 }
 
 extension SetModelsInputs {
@@ -136,7 +143,8 @@ extension SetModelsInputs {
             providers: loader.state(Calls.modelProviders, ModelProvidersParams()),
             secrets: loader.state(Calls.secretList, SecretListParams()),
             apps: loader.state(Calls.modelOnApps, ModelOnAppsParams()),
-            downloads: loader.state(Calls.modelDownloads, ModelDownloadsParams()))
+            downloads: loader.state(Calls.modelDownloads, ModelDownloadsParams()),
+            tests: loader.state(Calls.modelTests, ModelTestsParams()))
     }
 }
 
@@ -151,7 +159,8 @@ extension SetModelsInputs {
         let sources = ModelSources(
             models: models, providers: providers.providers,
             apps: inputs.apps.answer?.apps,
-            downloads: inputs.downloads.answer?.downloads ?? [])
+            downloads: inputs.downloads.answer?.downloads ?? [],
+            tests: inputs.tests.answer?.tests ?? [])
         return .listed(listed(sources, secrets.secrets, inputs, presses))
     default:
         return .loading
@@ -174,6 +183,10 @@ extension SetModelsInputs {
     let accounts = known + signedIn + added
     let mayPut = Step.secretPut.mayRun(from: presses.source, notSetUp: inputs.state.isNotSetUp)
     let choose = inputs.state.maySend(Calls.modelAssign.row, offered: inputs.facts)
+    let onThisMac = localModels(
+        sources,
+        canRename: inputs.state.maySend(Calls.modelRename.row, offered: inputs.facts).sends,
+        mayTest: inputs.state.maySend(Calls.modelTest.row, offered: inputs.facts).sends)
     return SetModelsListed(
         main: use(sources.models.main, sources),
         backup: accounts.isEmpty && sources.models.backup == nil
@@ -197,9 +210,14 @@ extension SetModelsInputs {
         offersPlan: plan?.keySet == false && mayPut && choose.sends,
         addAccount: mayPut && choose.sends,
         newest: presses.added.flatMap { newestModel(of: $0, sources) },
-        onThisMac: localModels(
-            sources,
-            canRename: inputs.state.maySend(Calls.modelRename.row, offered: inputs.facts).sends),
+        onThisMac: onThisMac,
+        testResults: presses.testOpen.flatMap { open in
+            let row = onThisMac.first { $0.test?.model == open }
+            return row.flatMap {
+                sources.tests.of(open)?.results(
+                    name: $0.name, mayPress: $0.test?.mayPress == true)
+            }
+        },
         macNotRead: inputs.apps.hasFailed || inputs.downloads.hasFailed,
         addModel: inputs.state.maySend(Calls.modelDownload.row, offered: inputs.facts).sends,
         choose: choose)
@@ -214,7 +232,9 @@ private func use(_ name: String?, _ sources: ModelSources) -> SetModelsUse {
         progress: coming.flatMap { $0.state == .failed ? nil : progress($0) })
 }
 
-private func localModels(_ sources: ModelSources, canRename: Bool) -> [SetModelsLocal] {
+private func localModels(_ sources: ModelSources, canRename: Bool, mayTest: Bool)
+    -> [SetModelsLocal]
+{
     let used = [sources.models.main, sources.models.backup].compactMap(\.self)
     let found = sources.offered.map { app, model in
         let inUse = model.model.map(used.contains) ?? false
@@ -226,7 +246,11 @@ private func localModels(_ sources: ModelSources, canRename: Bool) -> [SetModels
             place: SetModelsWords.app.known(app),
             why: model.unfit.flatMap(SetModelsWords.unfit.known),
             act: model.canDelete && !inUse ? .delete(model.name) : nil,
-            pick: model.unfit == nil ? model.pick(in: app) : nil)
+            pick: model.unfit == nil ? model.pick(in: app) : nil,
+            test: model.unfit == nil
+                ? sources.tests.line(
+                    of: ModelOnThisMac(app: app, name: model.name), mayPress: mayTest)
+                : nil)
     }
     // The others have where they are from at the right of their row.
     let names = NamesOnThisMac(sources)

@@ -32,6 +32,12 @@ import Observation
     public let cancelDownload: ActControl<ModelCancelDownloadParams, ModelCancelDownloadReturns>?
     /// The act that deletes a downloaded model.
     public let deleteFile: ActControl<ModelDeleteFileParams, ModelDeleteFileReturns>?
+    /// The act that starts a model's test.
+    public let test: ActControl<ModelTestParams, ModelTestReturns>?
+    /// The act that stops one.
+    public let stopTest: ActControl<ModelStopTestParams, ModelStopTestReturns>?
+    /// The model whose test results are open.
+    public private(set) var testOpen: ModelOnThisMac?
     /// The act pressed last. Only its answer is drawn, so a refusal does not
     /// stay under a press that worked.
     public private(set) var last: SetModelsAct?
@@ -50,6 +56,8 @@ import Observation
         download = acts?.control(for: Calls.modelDownload)
         cancelDownload = acts?.control(for: Calls.modelCancelDownload)
         deleteFile = acts?.control(for: Calls.modelDeleteFile)
+        test = acts?.control(for: Calls.modelTest)
+        stopTest = acts?.control(for: Calls.modelStopTest)
         newAccount = { ModelAccountPresses($0, acts: acts, steps: steps, source: source) }
     }
 
@@ -139,7 +147,7 @@ import Observation
         switch last {
         case .assignFromApp?: assignFromApp?.result?.model
         case .assignFromAccount?: assignFromAccount?.result?.model
-        case .assign?, .download?, .cancelDownload?, .deleteFile?, nil: nil
+        case .assign?, .download?, .cancelDownload?, .deleteFile?, .test?, .stopTest?, nil: nil
         }
     }
 
@@ -156,7 +164,7 @@ import Observation
         case .assign?: assign?.state
         case .assignFromApp?: assignFromApp?.state
         case .assignFromAccount?: assignFromAccount?.state
-        case .download?, .cancelDownload?, .deleteFile?, nil: nil
+        case .download?, .cancelDownload?, .deleteFile?, .test?, .stopTest?, nil: nil
         }
     }
 
@@ -189,6 +197,30 @@ import Observation
         deleting = nil
         last = .deleteFile
         await deleteFile?.press(ModelDeleteFileParams(name: name))
+    }
+
+    /// The owner opened a model's test results.
+    public func openTest(of model: ModelOnThisMac) {
+        testOpen = model
+    }
+
+    /// The owner closed them.
+    public func closeTest() {
+        testOpen = nil
+    }
+
+    /// The owner pressed "Test", or "Test again" on the results, which close:
+    /// the model's row says how far the new test is.
+    public func startTest(of model: ModelOnThisMac) async {
+        testOpen = nil
+        last = .test
+        await test?.press(ModelTestParams(app: model.app, name: model.name))
+    }
+
+    /// The owner pressed "Stop" on a test.
+    public func endTest(of model: ModelOnThisMac) async {
+        last = .stopTest
+        await stopTest?.press(ModelStopTestParams(app: model.app, name: model.name))
     }
 
     /// The owner pressed "Remove" on an account: its card asks for the second
@@ -227,6 +259,8 @@ import Observation
         download?.leave()
         cancelDownload?.leave()
         deleteFile?.leave()
+        test?.leave()
+        stopTest?.leave()
     }
 }
 
@@ -266,6 +300,10 @@ public enum SetModelsAct: Sendable, Equatable {
     case cancelDownload
     /// Delete a downloaded model.
     case deleteFile
+    /// Test a model.
+    case test
+    /// Stop its test.
+    case stopTest
 }
 
 /// The controls of one account's row.

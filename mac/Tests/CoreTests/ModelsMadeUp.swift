@@ -1,6 +1,7 @@
 // Made-up models for the tests of the models page and its sheets: accounts
 // with their models, apps on this Mac, and downloads on their way.
 
+import Foundation
 import LinkRecords
 import TestKit
 import Testing
@@ -67,9 +68,36 @@ enum ModelsMadeUp {
 
     static func sources(
         _ models: ModelListReturns, providers: [ModelProvider] = [], apps: [AppOnThisMac] = [],
-        downloads: [ModelDownload] = []
+        downloads: [ModelDownload] = [], tests: [LocalModelTest] = []
     ) -> ModelSources {
-        ModelSources(models: models, providers: providers, apps: apps, downloads: downloads)
+        ModelSources(
+            models: models, providers: providers, apps: apps, downloads: downloads, tests: tests)
+    }
+
+    /// A test of the model `name` that Ollama has: with no answers it never
+    /// ended.
+    static func test(
+        _ state: LocalTestState, name: String = "a", done: Int = 0,
+        weakness: ModelWeakness? = nil, answers: [AnsweredAs] = []
+    ) -> LocalModelTest {
+        LocalModelTest(
+            app: .ollama, name: name, state: state, done: done, of: 20,
+            result: answers.isEmpty
+                ? nil
+                : ModelTestResult(
+                    testedAt: Time(Date(timeIntervalSince1970: 0)), weakness: weakness,
+                    answers: answers.enumerated().map { index, how in
+                        TestedAnswer(
+                            question: "Question \(index + 1)?",
+                            reply: MarkedText(
+                                text: how == .notKnown ? "" : "Reply \(index + 1)",
+                                source: .model, unseen: [], cut: false),
+                            right: "Right \(index + 1)", answeredAs: how)
+                    }))
+    }
+
+    static func tests(_ tests: [LocalModelTest]) -> ReadState<ModelTestsReturns> {
+        .loaded(ModelTestsReturns(tests: tests, rev: rev, atPos: 2))
     }
 }
 

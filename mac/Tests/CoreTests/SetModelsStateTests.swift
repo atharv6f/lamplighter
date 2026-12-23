@@ -13,7 +13,8 @@ private let account = Secret(name: "anthropic", set: true, works: true)
 @MainActor private func state(
     _ models: ModelListReturns, secrets: [Secret] = [], providers: [ModelProvider] = [],
     apps: ReadState<ModelOnAppsReturns> = .loading, downloads: [ModelDownload] = [],
-    watcher: WatcherState = .serving, presses: SetModelsPresses? = nil
+    tests: [LocalModelTest] = [], watcher: WatcherState = .serving,
+    presses: SetModelsPresses? = nil
 ) -> SetModelsState {
     setModelsState(
         SetModelsInputs(
@@ -24,7 +25,8 @@ private let account = Secret(name: "anthropic", set: true, works: true)
                 SecretListReturns(secrets: secrets, rev: ModelsMadeUp.rev, atPos: 2)),
             apps: apps,
             downloads: .loaded(
-                ModelDownloadsReturns(downloads: downloads, rev: ModelsMadeUp.rev, atPos: 2))),
+                ModelDownloadsReturns(downloads: downloads, rev: ModelsMadeUp.rev, atPos: 2)),
+            tests: ModelsMadeUp.tests(tests)),
         presses: presses ?? SetModelsPresses(acts: nil, steps: nil, source: .main))
 }
 
@@ -167,7 +169,10 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
                 name: RecordText("Fits 7B"),
                 names: ModelNames(model: .onThisMac(.ollama, "a"), own: "Fits 7B", given: nil),
                 place: "Ollama", why: nil, act: nil,
-                pick: .onThisMac(.ollama, "a")),
+                pick: .onThisMac(.ollama, "a"),
+                test: LocalModelTestLine(
+                    model: ModelOnThisMac(app: .ollama, name: "a"), progress: nil, note: nil,
+                    hasResults: false, mayPress: true)),
             SetModelsLocal(
                 name: RecordText("Tiny 2B"), names: nil, place: "Ollama", why: "Can't use tools",
                 act: nil,
@@ -348,7 +353,7 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
         setModelsState(
             SetModelsInputs(
                 state: .serving, facts: ModelsMadeUp.facts, models: models, providers: providers,
-                secrets: secrets, apps: apps, downloads: downloads),
+                secrets: secrets, apps: apps, downloads: downloads, tests: .loading),
             presses: presses)
     }
     #expect(page(.loading, providers, secrets) == .loading)

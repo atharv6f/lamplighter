@@ -205,7 +205,7 @@ private func runsPage(_ id: Int, _ mark: String, next: String?) -> [UInt8] {
         records.contains(
             try! Regex(#"public struct \#(name)Returns: [^{]*\{[^}]*?public let rev: Rev\n"#))
     }
-    #expect(giving.count == 17)
+    #expect(giving.count == 18)
     #expect(Set(giving) == Set(marked))
 }
 
