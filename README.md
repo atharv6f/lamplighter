@@ -160,6 +160,7 @@ uv run lamplighter service stop       # stop every agent; or name one: service, 
 uv run lamplighter service start      # start them again
 uv run lamplighter service restart    # kill the service and start it again
 uv run lamplighter service update     # pull the clone the service runs from, sync it, and restart
+uv run lamplighter service check      # load the settings as the service does
 uv run lamplighter service resume     # leave safe mode, and restart
 uv run lamplighter service uninstall  # stop the agents and remove them
 ```
@@ -187,7 +188,7 @@ uv run lamplighter --config ~/lamplighter-service/trial.toml service install
 uv run lamplighter --config trial.toml service status
 ```
 
-`stop`, `start`, `restart`, `resume` and `uninstall` with `--config trial.toml` act on the trial's agent only, and a terminal chat with it attaches to the trial. `service update` is refused for the trial: it shares your clone, so update with your own settings and then restart the trial. Your own lines in `lamplighter.toml` are kept: `service update` joins them with the new version's file before it restarts, and refuses, changing nothing, when both change the same lines or when any other file in the clone has changed. `install` refuses settings in `~/Documents`, `~/Desktop` or `~/Downloads`, a store whose socket path would be too long, and your own store.
+`stop`, `start`, `restart`, `resume` and `uninstall` with `--config trial.toml` act on the trial's agent only, and a terminal chat with it attaches to the trial. `service update` is refused for the trial: it shares your clone, so update with your own settings and then restart the trial. Your own lines in `lamplighter.toml` are kept: `service update` joins them with the new version's file before it restarts, and refuses, changing nothing, when both change the same lines or when any other file in the clone has changed. Before the restart, the new code loads the settings with `service check`; when they do not load, the service is not restarted, and the clone goes back to the version the service runs, with your own `lamplighter.toml`. `install` refuses settings in `~/Documents`, `~/Desktop` or `~/Downloads`, a store whose socket path would be too long, and your own store.
 
 ## Jobs
 

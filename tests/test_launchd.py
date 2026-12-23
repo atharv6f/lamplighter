@@ -38,6 +38,7 @@ from lamplighter.app.main import main
 from lamplighter.app.safe_mode import STARTS_FILE, count_start
 from lamplighter.app.service_commands import (
     BOOTOUT_S,
+    CHECK_S,
     GIT_S,
     GONE_WAIT_S,
     NOT_LOADED,
@@ -561,12 +562,44 @@ def test_update_pulls_syncs_and_restarts_in_the_clone(scene: Scene) -> None:
     assert update(scene.mac()) == 0
     assert scene.lines() == [
         "git status --porcelain",
+        "git rev-parse HEAD",
         "git pull --ff-only",
         "uv sync --frozen",
+        "uv run --frozen lamplighter service check",
         f"launchctl kickstart -k {target('service')}",
     ]
     clone = scene.clone
-    assert scene.launchd.runs[:3] == [(clone, GIT_S), (clone, GIT_S), (clone, SYNC_S)]
+    assert scene.launchd.runs[:5] == [
+        (clone, GIT_S),
+        (clone, GIT_S),
+        (clone, GIT_S),
+        (clone, SYNC_S),
+        (clone, CHECK_S),
+    ]
+
+
+def test_update_does_not_restart_on_settings_the_new_code_does_not_load(
+    scene: Scene,
+) -> None:
+    scene.launchd.refused["uv run"] = Ran(1, "Traceback\nValueError: made-up.\n")
+    mac = scene.mac()
+    assert update(mac) == 1
+    # The clone goes back to the commit it was on, which the fake gives as "".
+    assert scene.lines()[-4:] == [
+        "uv run --frozen lamplighter service check",
+        "git checkout HEAD -- lamplighter.toml",
+        "git reset --keep ",
+        "uv sync --frozen",
+    ]
+    assert mac.failures == [
+        (
+            "settings_do_not_load",
+            "The new version does not load your settings in"
+            f" {scene.clone / 'lamplighter.toml'}, so the service was not"
+            " restarted and the clone goes back to the version it runs. It said:"
+            " ValueError: made-up.",
+        )
+    ]
 
 
 def test_update_pulls_the_clone_the_service_runs_from_not_its_own(
@@ -580,7 +613,8 @@ def test_update_pulls_the_clone_the_service_runs_from_not_its_own(
     plist.parent.mkdir(parents=True)
     plist.write_bytes(plistlib.dumps({"WorkingDirectory": str(served)}))
     assert update(scene.mac()) == 0
-    assert scene.launchd.runs[:3] == [
+    assert scene.launchd.runs[:4] == [
+        (served, GIT_S),
         (served, GIT_S),
         (served, GIT_S),
         (served, SYNC_S),
@@ -706,6 +740,12 @@ def test_the_commands_from_the_command_line(
         "screen: not installed\n"
         "screen-candidate: not installed\n"
     )
+    assert main([*given, "check"]) == 0
+    assert capsys.readouterr().out == f"The settings in {settings} load.\n"
+    unloadable = tmp_path / "settings" / "unloadable.toml"
+    unloadable.write_text("[[models]]\nname = 1\n")
+    with pytest.raises(ValueError):
+        main(["--config", str(unloadable), "service", "check"])
     assert main([*given, "install", "--model", "local"]) == 2
     assert capsys.readouterr().err == "--model and --weights go together.\n"
     weights = str(tmp_path / "made-up.gguf")

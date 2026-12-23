@@ -58,12 +58,14 @@ class Clones:
     lines: list[list[str]] = field(default_factory=lambda: list[list[str]]())
     out: io.StringIO = field(default_factory=io.StringIO)
     err: io.StringIO = field(default_factory=io.StringIO)
+    # How the new code's check of the settings ends.
+    check: Ran = Ran(0, "")
 
     def run(self, line: Sequence[str], folder: Path | None, seconds: float) -> Ran:
         self.lines.append(list(line))
         if line[0] == "git":
             return run_program(line, folder, seconds)
-        return Ran(0, "")
+        return self.check if line[:2] == ["uv", "run"] else Ran(0, "")
 
     def mac(self) -> Mac:
         return Mac(
@@ -106,7 +108,25 @@ def test_an_update_keeps_your_lines_and_takes_the_new_version_s(
     assert git(clones.clone, "status", "--porcelain") == f" M {MAIN_SETTINGS}\n"
     kept = clones.clone / ".git" / "lamplighter-settings-join" / "yours.toml"
     assert kept.read_text() == yours
-    assert clones.programs()[-2:] == ["uv sync", "launchctl kickstart"]
+    assert clones.programs()[-3:] == ["uv sync", "uv run", "launchctl kickstart"]
+
+
+def test_settings_the_new_code_does_not_load_put_the_clone_back(
+    clones: Clones,
+) -> None:
+    yours = SETTINGS.replace('"made-up-model"', '"your-own-model"')
+    (clones.clone / MAIN_SETTINGS).write_text(yours)
+    commit(clones.upstream, {"made_up.py": "x = 6\n"})
+    before = git(clones.clone, "rev-parse", "HEAD")
+    clones.check = Ran(1, "ValueError: made-up.\n")
+    mac = clones.mac()
+    assert update(mac) == 1
+    assert [reason for reason, _ in mac.failures] == ["settings_do_not_load"]
+    assert git(clones.clone, "rev-parse", "HEAD") == before
+    assert (clones.clone / "made_up.py").read_text() == "x = 1\n"
+    assert clones.settings() == yours
+    assert clones.programs()[-2:] == ["git reset", "uv sync"]
+    assert "is back on the version your service runs" in clones.out.getvalue()
 
 
 def test_a_clash_with_your_lines_changes_nothing(clones: Clones) -> None:

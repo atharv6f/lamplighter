@@ -1111,6 +1111,7 @@ def _parser() -> argparse.ArgumentParser:
     stepped.append(service_steps.add_parser("status", help="show the service's status"))
     stepped.append(service_steps.add_parser("update", help=_UPDATE))
     service_steps.add_parser("resume", help="leave safe mode, and restart")
+    service_steps.add_parser("check", help="load the settings as the service does")
     # The steps the app runs: each prints one line of JSON for it.
     for step in stepped:
         step.add_argument("--json", action="store_true", help="print one JSON line")
@@ -2051,6 +2052,11 @@ def _service_step(args: argparse.Namespace, config: Config, mac: Mac) -> int:
         return status(mac, store, asyncio.run(ask_status(store / SOCKET_FILE)))
     if args.action == "resume":
         return resume(mac, store)
+    if args.action == "check":
+        # The settings were loaded before any command ran, so getting here
+        # means they load; a file that does not raises its ValueError.
+        mac.out.write(f"The settings in {args.config} load.\n")
+        return 0
     if args.action == "stop":
         return stop(mac, args.agent)
     if args.action == "start":
