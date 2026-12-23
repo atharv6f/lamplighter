@@ -299,18 +299,15 @@ private struct ChatTitle: View {
 
     var body: some View {
         if context.renamesChats {
-            if context.chatsInOrder.renaming == .title(session),
-                let record = context.source.store.sessions[session]
-            {
+            if let rename = context.rename(inTitleOf: session) {
                 ChatRenameField(
-                    session: record, place: .title(session), style: .body.semibold,
-                    context: context
+                    rename: rename, place: .title, style: .body.semibold, context: context
                 )
                 .frame(maxWidth: 400)
                 .padding(.leading, -reach)
             } else {
                 Button {
-                    context.chatsInOrder.beginRenaming(.title(session))
+                    context.beginRenaming(session, in: .title)
                 } label: {
                     ChatTitleWords(name: name)
                         .padding(.vertical, Space.inControl)

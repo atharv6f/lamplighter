@@ -80,7 +80,7 @@ struct ChatMenuRename: View {
         let window = ChatsInOrderWindow.of(context.navigation, local: context.local)
         if let part, !window.movingChat, context.renamesChats {
             MenuEntry(ChatsInOrderWords.rename) {
-                window.beginRenaming(.title(part.session))
+                context.beginRenaming(part.session, in: .title)
                 part.closeMenu()
             }
         }

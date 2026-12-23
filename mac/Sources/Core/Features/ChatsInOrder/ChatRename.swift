@@ -1,73 +1,108 @@
 // Renaming a chat, in its title or in its row of the side menu: "Rename" turns
 // the name into a field holding the name shown, and Return sends
-// `session.rename`. A chat's name may be taken away, so Return in an empty
-// field sends no name, and the list goes back to the chat's first words. The
-// same name, or the first words left as they were offered, sends nothing, and
-// a name that did not go stays in the field. Going elsewhere saves what was
-// typed, as in the Finder.
+// `session.rename`. A chat's name may be taken away, so Return in an emptied
+// field sends no name, and the list goes back to the chat's first words. A
+// field left as it opened sends nothing, so it never undoes a name given
+// from elsewhere meanwhile. Going elsewhere saves what was typed, as in the
+// Finder, and a name that did not go stays in the field.
 
 import Foundation
 import LinkRecords
 import Observation
 
-/// The rename of one chat.
+/// Where the field a chat is renamed in is.
+public enum ChatRenamePlace: Sendable {
+    /// At the top of the chat's page, in place of its title.
+    case title
+    /// In the side menu, in place of the chat's row.
+    case row
+}
+
+/// The rename of one chat, from "Rename" until its field closes. The window
+/// keeps it, so it outlives the field: what was typed is still there when the
+/// service sends the chats again, and so is a name that did not go.
 @MainActor @Observable public final class ChatRename {
-    /// The name in the field while the chat is renamed. Nil when the name
-    /// is shown as itself.
-    public var renaming: String?
-    /// The rename. None on the reader, which takes no act.
-    public let control: ActControl<SessionRenameParams, SessionRenameReturns>?
-    @ObservationIgnored private let session: SessionId
-    /// The first words the field was opened with, for a chat with no name.
-    @ObservationIgnored private var firstWordsOffered: String?
+    /// The chat being renamed.
+    public let session: SessionId
+    /// Where the owner opened the field.
+    public private(set) var place: ChatRenamePlace
+    /// The name in the field.
+    public var typed: String
+    /// Whether the field takes the keyboard as it is drawn. Only the owner's
+    /// "Rename" gives it: a field that comes back by itself must not take the
+    /// keys of the page the owner is typing in.
+    public private(set) var takesTheKeyboard = true
+    /// The act that saves the name.
+    public let control: ActControl<SessionRenameParams, SessionRenameReturns>
+    /// What the field held as it opened.
+    @ObservationIgnored private let openedWith: String
+    /// Whether the field closed with nothing sent.
+    private var wasDropped = false
 
-    /// The rename of a chat, with the source's act runner.
-    public init(_ session: SessionId, acts: ActRunner?) {
-        self.session = session
-        control = acts?.control(for: Calls.sessionRename)
+    /// The field holds the name shown: the name the owner gave the chat, else
+    /// its first words when a reader can see every character of them, else
+    /// nothing.
+    init(of shown: Session, in place: ChatRenamePlace, acts: ActRunner) {
+        session = shown.id
+        self.place = place
+        openedWith = shown.name ?? shown.firstWords.flatMap(fieldWords) ?? ""
+        typed = openedWith
+        control = acts.control(for: Calls.sessionRename)
     }
 
-    /// "Rename": the name becomes a field holding the name shown: the name
-    /// the owner gave it, else its first words when a reader can see every
-    /// character of them, else nothing.
-    public func begin(from shown: Session) {
-        guard control != nil else { return }
-        firstWordsOffered = shown.name == nil ? shown.firstWords.flatMap(fieldWords) : nil
-        renaming = shown.name ?? firstWordsOffered ?? ""
+    /// Whether the field is closed: the service took the name, by whichever
+    /// send, or the owner dropped it or asked to see what was saved instead.
+    public var isOver: Bool {
+        wasDropped || control.result != nil || control.state == .ended(.forgotten)
     }
 
-    /// Return in the field. The name goes without the spaces around
-    /// it, and only spaces take the name away; the field closes once the
-    /// service took it.
-    public func save(over name: String?) async {
-        guard let control, let typed = renaming?.trimmingCharacters(in: .whitespaces) else {
-            return
+    /// Whether the name was sent and is not saved, as far as the app knows.
+    var didNotGo: Bool {
+        switch control.state {
+        case .refused, .notConfirmed, .confirming, .ended: true
+        case .ready, .sending, .proving, .done: false
         }
-        let newName = typed.isEmpty ? nil : typed
-        guard newName != name, typed != firstWordsOffered else {
-            renaming = nil
-            return
-        }
-        await control.press(SessionRenameParams(session: session, name: newName))
-        if control.result != nil { renaming = nil }
+    }
+
+    /// Return in the field. The name goes without the spaces around it, and
+    /// only spaces take the name away.
+    public func save() async {
+        guard control.state.isAtAnEnd else { return }
+        let name = typed.trimmingCharacters(in: .whitespaces)
+        guard name != openedWith else { return cancel() }
+        await control.press(
+            SessionRenameParams(session: session, name: name.isEmpty ? nil : name))
     }
 
     /// The owner went elsewhere with the field open. What was typed is
     /// saved, but an emptied field changes nothing: only Return takes a name
     /// away. A rename already on its way is left to end by itself.
-    public func leave(over name: String?) async {
-        guard let control, control.state.isAtAnEnd, let typed = renaming else { return }
+    public func leave() async {
+        guard !isOver, control.state.isAtAnEnd else { return }
         if typed.trimmingCharacters(in: .whitespaces).isEmpty {
             cancel()
         } else {
-            await save(over: name)
+            await save()
         }
     }
 
     /// Escape in the field: the name stays as it was.
     public func cancel() {
-        renaming = nil
-        control?.leave()
+        wasDropped = true
+        control.leave()
+    }
+
+    /// The owner pressed "Rename" again, here or in the other place. The
+    /// field goes there with what was typed.
+    func open(in place: ChatRenamePlace) {
+        self.place = place
+        takesTheKeyboard = true
+    }
+
+    /// The field is no longer drawn. Should it come back, it comes back by
+    /// itself.
+    public func fieldWent() {
+        takesTheKeyboard = false
     }
 }
 

@@ -1,6 +1,7 @@
 // Renaming a chat as the owner would: in its row of the side menu, by its
-// title, from the row's dots, and by a right click. The field takes the keys as it opens, with no
-// click on it, and the new name shows in the title and in the row.
+// title, from the row's dots, and by a right click. The field takes the keys
+// as it opens, with no click on it; Return, or a press on an empty part of the
+// page, saves; and the new name shows in the title and in the row.
 
 import XCTest
 
@@ -38,7 +39,9 @@ final class ChatRenameUITests: XCTestCase {
         title.click()
         XCTAssertTrue(field.waitForExistence(timeout: drawn))
         type("Tax invoices", in: field, of: app)
-        app.typeKey(.return, modifierFlags: [])
+        // Beside the title, on the page's head, there is nothing to press.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: 60, dy: 0)).press(forDuration: 0.05)
         XCTAssertTrue(field.waitForNonExistence(timeout: drawn))
         let renamed = app.buttons.matching(NSPredicate(format: "label == 'Tax invoices'"))
         XCTAssertTrue(renamed.element(boundBy: 1).waitForExistence(timeout: drawn))

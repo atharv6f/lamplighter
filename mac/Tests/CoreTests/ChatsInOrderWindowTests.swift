@@ -41,28 +41,3 @@ import Testing
     #expect(!plain.movingChat)
     #expect(plain.chatPanel == nil)
 }
-
-@MainActor @Test func oneChatIsRenamedAtATime() {
-    let window = ChatsInOrderWindow.of(Navigation(), local: [:])
-    let first = SessionId(rawValue: "ses_made_up_1")
-    let second = SessionId(rawValue: "ses_made_up_2")
-    window.beginRenaming(.row(first))
-    window.beginRenaming(.title(second))
-    #expect(window.renaming == .title(second))
-    // The first field goes once the second one is open, and leaves it open.
-    window.endRenaming(.row(first))
-    #expect(window.renaming == .title(second))
-    window.endRenaming(.title(second))
-    #expect(window.renaming == nil)
-}
-
-@MainActor @Test func aPictureStartsWithAChatBeingRenamed() {
-    let chat = SessionId(rawValue: "ses_made_up_1")
-    let title = ChatsInOrderWindow.of(
-        Navigation(), local: ["chats.renaming": .object(["title": .string("ses_made_up_1")])])
-    #expect(title.renaming == .title(chat))
-    let row = ChatsInOrderWindow.of(
-        Navigation(), local: ["chats.renaming": .object(["row": .string("ses_made_up_1")])])
-    #expect(row.renaming == .row(chat))
-    #expect(ChatsInOrderWindow.of(Navigation(), local: [:]).renaming == nil)
-}
