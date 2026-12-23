@@ -1447,6 +1447,29 @@ public struct ModelAppState: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [ModelAppState] = [ModelAppState.ready, ModelAppState.loading, ModelAppState.needsToken, ModelAppState.closed, ModelAppState.unreadable]
 }
 
+/// Why a link to Hugging Face gave no model.
+public struct LinkProblem: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// No model is there, or not for everyone.
+    public static let noSuch = LinkProblem(rawValue: "no_such")
+
+    /// The model does not chat.
+    public static let notChat = LinkProblem(rawValue: "not_chat")
+
+    /// Nobody gives the model as a GGUF file, which is what runs on this Mac.
+    public static let noGguf = LinkProblem(rawValue: "no_gguf")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [LinkProblem] = [LinkProblem.noSuch, LinkProblem.notChat, LinkProblem.noGguf]
+}
+
 /// Why a model cannot be used.
 public struct UnfitReason: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.

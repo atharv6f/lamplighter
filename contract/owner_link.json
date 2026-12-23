@@ -610,6 +610,14 @@
     "unreadable": "It answers in a way this version does not know."
    }
   },
+  "LinkProblem": {
+   "doc": "Why a link to Hugging Face gave no model.",
+   "values": {
+    "no_such": "No model is there, or not for everyone.",
+    "not_chat": "The model does not chat.",
+    "no_gguf": "Nobody gives the model as a GGUF file, which is what runs on this Mac."
+   }
+  },
   "UnfitReason": {
    "doc": "Why a model cannot be used.",
    "values": {
@@ -6442,6 +6450,11 @@
      "images",
      "[string]?",
      "The ids of the images to send with it, in order, each as `image.add` gave it in `image.blob.id`."
+    ],
+    [
+     "model",
+     "string?",
+     "The name in the settings of the model that answers it, as `session.set_model` sets one. Left out: the main model."
     ]
    ],
    "result": [
@@ -6465,7 +6478,8 @@
    "safe_mode": "kept",
    "reasons": [
     "local_model_down",
-    "cap_reached"
+    "cap_reached",
+    "no_key"
    ]
   },
   "session.send": {
@@ -9503,7 +9517,7 @@
     [
      "words",
      "string",
-     "What to look for, or a link to a model there. Empty gives a short list of popular models that fit this Mac."
+     "What to look for, or a link to a model or to someone's models there. Empty gives a short list of popular models that fit this Mac."
     ]
    ],
    "result": [
@@ -9511,6 +9525,11 @@
      "offers",
      "[ModelOffer]",
      "The models found, best match first."
+    ],
+    [
+     "why_none",
+     "LinkProblem?",
+     "Why there are none, when the words were a link."
     ]
    ],
    "reasons": [

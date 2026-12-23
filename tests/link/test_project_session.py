@@ -227,8 +227,13 @@ def test_the_chat_shows_the_model_set_last_and_no_mark() -> None:
     assert _session(fold(folded.fold, log.model(None))).model is None
 
 
-def test_a_model_set_before_the_session_began_cannot_be_placed() -> None:
-    assert not fold(new_fold(SESSION, Outside()), Log().model("other")).placed
+def test_a_chat_begins_with_the_model_set_before_its_first_event() -> None:
+    log = Log()
+    before = fold(new_fold(SESSION, Outside()), log.model("other"))
+    assert before.placed and before.changes == ()
+    begun = fold(before.fold, log.started())
+    assert _session(begun).model == "other"
+    assert _session(fold(begun.fold, log.model(None))).model is None
 
 
 def test_the_newest_mode_wins_and_the_rule_falls_back_to_auto() -> None:
