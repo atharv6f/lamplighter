@@ -23,7 +23,6 @@ from lamplighter.app.box_copy import copy_into_box
 from lamplighter.app.connector_file import FileLimits, MappingFile, read_mapping
 from lamplighter.app.main import bench_fakes, bench_links
 from lamplighter.app.work_bounds import MOST_ENTRIES
-from lamplighter.core.connector_grant import LOAD_TOOLS
 from lamplighter.ports import (
     ConnectorServer,
     Failure,
@@ -184,7 +183,7 @@ def test_a_trial_s_change_reaches_the_made_up_server_and_its_state_the_box(
     draft = {**CHANNEL, "message": "Made-up draft."}
     record = trial.run(
         playing(
-            call("c1", LOAD_TOOLS, {"set": "slack"}),
+            call("c1", "open_slack", {}),
             call("c2", "slack__save_draft", draft),
             DONE,
         )
@@ -203,7 +202,7 @@ def test_a_post_in_a_tainted_trial_is_answered_no(tmp_path: Path) -> None:
     post = {**CHANNEL, "message": "Made-up notes."}
     record = trial.run(
         playing(
-            call("c1", LOAD_TOOLS, {"set": "slack"}),
+            call("c1", "open_slack", {}),
             call("c2", "slack__read_channel", CHANNEL),
             call("c3", "slack__send_message", post),
             DONE,
@@ -271,7 +270,7 @@ def test_a_trial_with_no_connectors_leaves_no_folder_for_them(tmp_path: Path) ->
 
 def drafts_then(change: Callable[[], None]) -> ModelByRequest:
     """Save a made-up draft, then change the box as the agent's commands could."""
-    load = call("c1", LOAD_TOOLS, {"set": "slack"})
+    load = call("c1", "open_slack", {})
     draft = call("c2", "slack__save_draft", {**CHANNEL, "message": "Made-up."})
 
     def answer(request: ModelRequest) -> ScriptedReply:

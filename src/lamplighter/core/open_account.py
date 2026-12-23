@@ -1,19 +1,24 @@
-"""The load_tools tool: a set of connector tools added to the session's list. Pure.
+"""The tools that open an account: its own tools are added to the session's list. Pure.
 
-It is the one tool the core answers itself, because its answer depends
-on the session: which sets are loaded, and how large the front would be
-with one more. A set stays loaded for the rest of the session, so it is
-checked against every model of every ladder, which a later run of the
-session may route to.
+Each connected account has one, named after it and saying what the account
+is for. So a chat's first request holds a few dozen tokens for an account
+and none of its server's own text, and a model still sees where it can look.
+An account you add yourself is offered in the same way.
+
+The core answers them itself, because an answer depends on the session:
+which accounts are open, and how large the front would be with one more.
+An account stays open for the rest of the session, so it is checked against
+every model of every ladder, which a later run of the session may route to.
 """
 
 from collections.abc import Sequence
 
 from lamplighter.core.connector_grant import (
-    LOAD_TOOLS,
     GrantedSet,
     loaded_sets,
     offered_entries,
+    open_name,
+    server_opened_by,
 )
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.prompt_limit import own_output, prompt_limit
@@ -37,51 +42,44 @@ from lamplighter.ports import (
 # front at start. More than twice would refuse a window of 32,768 tokens, and
 # that is what a Mac with less memory can run and what many servers offer.
 FRONTS_PER_LIMIT = 2
-# The answer names a set's tools. A set has no cap on its rows, so the
-# answer of a very large one is cut as any result is; its tools are listed
-# in the next request all the same.
+# The answer names an account's tools. A server has no cap on its tools, so
+# the answer of a very large one is cut as any result is; its tools are
+# listed in the next request all the same.
 _OUTPUT_CAP = 8_000
-_ABOUT = (
-    "Load one set of connector tools, so you can call them. A set stays"
-    " loaded for the rest of this chat. Load only a set the task needs. The"
-    " sets:"
-)
 
 
 def run_entries(
     listed: Sequence[ToolEntry], spec: RunSpec, loaded: frozenset[str]
 ) -> tuple[ToolEntry, ...]:
-    """Give the entries a run lists, by name, with `load_tools` while a set is left.
+    """Give the entries a run lists, by name, with a tool to open each closed account.
 
     `listed` are every tool's entries, with your descriptions in place.
     """
     shown = list(offered_entries(listed, spec.connector_sets, loaded))
-    if any(granted.name not in loaded for granted in spec.connector_sets):
-        shown.append(load_tools_entry(spec.connector_sets))
+    closed = {each.server for each in spec.connector_sets if each.name not in loaded}
+    shown.extend(open_entry(_of(server, spec)) for server in closed)
     return tuple(sorted(shown, key=lambda entry: entry.spec.name))
 
 
-def load_tools_entry(sets: Sequence[GrantedSet]) -> ToolEntry:
-    """Give the entry of `load_tools`: a read that sends nothing off this Mac."""
-    lines = [
-        f"- {granted.name}: {granted.about} ({len(granted.tools)} tools)"
-        for granted in sets
-    ]
-    schema: JsonObject = {
-        "type": "object",
-        "properties": {
-            "set": {"type": "string", "enum": [granted.name for granted in sets]}
-        },
-        "required": ["set"],
-        "additionalProperties": False,
-    }
+def open_entry(sets: Sequence[GrantedSet]) -> ToolEntry:
+    """Give the entry of the tool that opens the account these sets are of.
+
+    It is a read that sends nothing off this Mac.
+    """
+    account = sets[0].account
+    abouts = " ".join(each.about for each in sets)
     return ToolEntry(
-        spec=ToolSpec(LOAD_TOOLS, "\n".join([_ABOUT, *lines]), schema),
+        spec=ToolSpec(
+            open_name(sets[0].server),
+            f"Open the user's {account} account, so you can use its tools. {abouts}"
+            f" Call it first when the answer may be in {account}.",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+        ),
         action_class="read",
         output_cap=_OUTPUT_CAP,
-        # A load puts the server's own tool descriptions in every request
-        # after it, and they are outside text. A refused load taints too,
-        # which errs on the safe side.
+        # An open account's tools have the server's own descriptions in every
+        # request after it, and they are outside text. A refused opening taints
+        # too, which errs on the safe side.
         taints=True,
         outward=False,
         outside=False,
@@ -89,56 +87,59 @@ def load_tools_entry(sets: Sequence[GrantedSet]) -> ToolEntry:
     )
 
 
-def load_answer(
-    set_name: str,
+def open_answer(
+    server: str,
     spec: RunSpec,
     events: Sequence[Event],
     listed: Sequence[ToolEntry],
 ) -> ToolResult:
-    """Load a set unless it is loaded already, or the front would then be too large.
+    """Open an account unless it is open, or the front would then be too large.
 
-    `set_name` is one of the run's granted sets: the argument check holds
-    it to the schema's list. `events` are the session's. The answer
-    depends on nothing else, so a call run again after a kill gives the
-    same one.
+    `server` is one that `spec` grants sets of. `events` are the session's.
+    The answer depends on nothing else, so a call run again after a kill
+    gives the same one.
     """
-    loaded = loaded_sets(spec.preloaded_sets, events)
-    if set_name in loaded:
-        return ToolResult(f"{set_name} is already loaded.", False, "none")
-    granted = next((one for one in spec.connector_sets if one.name == set_name), None)
-    if granted is None:
-        # Only a call cut off by a kill, run again under settings that no
-        # longer grant the set, can name one.
-        return ToolResult(f"{set_name} is not a set of this chat.", True, "none")
-    size = _front_tokens(spec, events, listed, loaded | {set_name})
+    sets = _of(server, spec)
+    account = sets[0].account
+    names = {each.name for each in sets}
+    loaded = loaded_sets(spec.connector_sets, spec.preloaded_sets, events)
+    if names <= loaded:
+        return ToolResult(f"{account} is already open.", False, "none")
+    size = _front_tokens(spec, events, listed, loaded | names)
     refused = _too_small(spec, size)
     if refused is not None:
         model, limit = refused
         return ToolResult(
-            f"Not loaded: with {set_name} the tools and the system texts would"
+            f"Not opened: with {account} the tools and the system texts would"
             f" take about {size} tokens, and {model} can hold {limit}, which needs"
-            " twice that. A smaller set may still load here, and this one"
-            " in a new chat.",
+            " twice that. It can still be opened in a new chat.",
             True,
             "none",
         )
-    return ToolResult(f"Loaded {set_name}: {', '.join(granted.tools)}.", False, "none")
+    tools = ", ".join(tool for each in sets for tool in each.tools)
+    return ToolResult(f"{account} is open. Its tools: {tools}.", False, "none")
 
 
 def sets_too_large(spec: RunSpec, listed: Sequence[ToolEntry]) -> dict[str, str]:
-    """Give the line that says why, for each granted set that could not load at all.
+    """Give the line that says why, for each granted set its account cannot open with.
 
-    A set is checked alone, as the first load of a new chat would be, so a
-    set that could never load is left out before any run offers it. With
-    memory on, room is kept for the largest index the settings allow, since
-    a new session's index is not known yet and a load counts it.
+    An account is checked alone, as the first one opened in a new chat would
+    be, and its sets are added one by one, by name. One that does not fit
+    beside those before it is left out before any run offers it, so what is
+    left always opens in a new chat. With memory on, room is kept for the
+    largest index the settings allow, since a new session's index is not
+    known yet and an opening counts it.
     """
     index = 0 if spec.memory is None else spec.memory.max_index_tokens
     lines: dict[str, str] = {}
+    kept: dict[str, frozenset[str]] = {}
     for granted in spec.connector_sets:
-        size = _front_tokens(spec, (), listed, frozenset({granted.name})) + index
+        tried = kept.get(granted.server, frozenset()) | {granted.name}
+        size = _front_tokens(spec, (), listed, tried) + index
         refused = _too_small(spec, size)
-        if refused is not None:
+        if refused is None:
+            kept[granted.server] = tried
+        else:
             model, limit = refused
             lines[granted.name] = (
                 f"The set {granted.name} is left out: with it the tools and the"
@@ -148,10 +149,10 @@ def sets_too_large(spec: RunSpec, listed: Sequence[ToolEntry]) -> dict[str, str]
     return lines
 
 
-class WithLoadTools:
-    """A provider's tools, with `load_tools` answered from the session. A ToolProvider.
+class WithOpenings:
+    """A provider's tools, with the `open_` tools answered here. A ToolProvider.
 
-    It is made for one call of `load_tools`, on the events read for it.
+    It is made for one call, on the events read for it.
     """
 
     def __init__(
@@ -161,39 +162,37 @@ class WithLoadTools:
         events: Sequence[Event],
         listed: Sequence[ToolEntry],
     ) -> None:
-        """Answer `load_tools` from `spec` and `events`, and the rest from `tools`."""
+        """Answer the openings from `spec` and `events`, and the rest from `tools`."""
         self._tools = tools
         self._spec = spec
         self._events = tuple(events)
         self._listed = tuple(listed)
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
-        """Give the provider's entries and that of `load_tools`, sorted by name.
+        """Give the provider's entries and every account's `open_` tool, by name.
 
         It is here for the ToolProvider protocol: no run lists through it.
-        A run lists from `run_entries`, with `load_tools` only while a set
-        is left to load.
+        A run lists from `run_entries`, with a tool only for a closed account.
         """
-        entries = (
-            *self._tools.list_tools(),
-            load_tools_entry(self._spec.connector_sets),
-        )
+        servers = {each.server for each in self._spec.connector_sets}
+        openings = (open_entry(_of(server, self._spec)) for server in servers)
+        entries = (*self._tools.list_tools(), *openings)
         return tuple(sorted(entries, key=lambda entry: entry.spec.name))
 
     def target(self, name: str, arguments: JsonObject) -> str:
-        """Give `load_tools/<set>`, or the provider's target."""
-        if name == LOAD_TOOLS:
-            return f"{LOAD_TOOLS}/{arguments['set']}"
+        """Give what the account an `open_` tool opens is called, or the provider's."""
+        server = server_opened_by(name, self._spec.connector_sets)
+        if server is not None:
+            return _of(server, self._spec)[0].account
         return self._tools.target(name, arguments)
 
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
     ) -> ToolResult | ServerQuestion | Failure:
-        """Answer `load_tools`, or run the provider's read."""
-        if name == LOAD_TOOLS:
-            set_name = arguments["set"]
-            assert isinstance(set_name, str), "the argument check holds it to the list"
-            return load_answer(set_name, self._spec, self._events, self._listed)
+        """Open an account, or run the provider's read."""
+        server = server_opened_by(name, self._spec.connector_sets)
+        if server is not None:
+            return open_answer(server, self._spec, self._events, self._listed)
         return await self._tools.call(name, arguments, confirmed)
 
     async def plan(
@@ -211,6 +210,10 @@ class WithLoadTools:
     async def check(self, probe: JsonObject) -> bool | None:
         """Check the provider's probe."""
         return await self._tools.check(probe)
+
+
+def _of(server: str, spec: RunSpec) -> list[GrantedSet]:
+    return [each for each in spec.connector_sets if each.server == server]
 
 
 def _front_tokens(

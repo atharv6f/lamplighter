@@ -137,8 +137,8 @@ class RunSpec:
     `connector_sets` are the sets of connector tools the run is granted,
     each with its granted tools, by name. A run lists a set's tools only
     once the set is loaded in its session: from the start when it is in
-    `preloaded_sets`, or after a `load_tools` call. A run with no sets
-    lists no connector tool.
+    `preloaded_sets`, or after the set's account is opened. A run with no
+    sets lists no connector tool.
 
     `screen` is the screen's settings when the screen is on, and None when
     it is off. With it on, every tainting result is read by the screen

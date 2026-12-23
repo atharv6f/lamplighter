@@ -89,7 +89,7 @@ def front_of(model: str, request: ModelRequest) -> str:
 def _messages(
     model: str, request: ModelRequest, images: LoadedImages
 ) -> list[JsonValue]:
-    # The front changes within a session: a `load_tools` call adds tools, a
+    # The front changes within a session: an opened account adds tools, a
     # run may use another config, and the router may move to another model.
     # Reasoning made before the change is left out, and so is all reasoning
     # before it, because the API takes a block only when every block before

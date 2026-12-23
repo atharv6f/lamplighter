@@ -210,12 +210,12 @@ def test_notion_makes_no_more_pages_than_its_undo_takes(tmp_path: Path) -> None:
     assert pages["pages"]["maxItems"] == undo_takes["page_ids"]["maxItems"] == 20
 
 
-def test_github_is_reached_at_its_own_server_with_a_token_that_ends(
+def test_github_is_reached_at_its_own_server_with_a_typed_token(
     tmp_path: Path,
 ) -> None:
     read = read_shipped("github", tmp_path)
     assert read.transport == HttpServer("http", GITHUB)
-    assert read.sign_in == StaticSignIn("static", True)
+    assert read.sign_in == StaticSignIn("static")
     sets = sorted(found.full_name for found in read.sets)
     assert sets == ["github.code", "github.issues", "github.review"]
 

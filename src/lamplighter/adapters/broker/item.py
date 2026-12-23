@@ -67,7 +67,7 @@ class OAuthItem:
 
 @dataclass(frozen=True, slots=True)
 class StaticItem:
-    """A token you typed, with the date it expires on when you typed one."""
+    """A token you typed, with the day it ends when its service gave one."""
 
     bound: Mapping[str, str]
     token: Secret
@@ -134,10 +134,9 @@ def typed_item(
     server: str,
     record: tuple[StaticSignIn, ServerTransport],
     token: Secret,
-    expires_on: str | None,
     now: datetime,
 ) -> StaticItem | str:
-    """Give the item of a token you typed, or why it cannot be one.
+    """Give the item of a token you typed, with no end, or why it cannot be one.
 
     `record` is the file's sign-in and transport, which the item is bound
     to. Nothing of the token is in the reason.
@@ -148,17 +147,10 @@ def typed_item(
             f"The token for {server} must be 1 to 1,000 printable ASCII characters,"
             " with no space."
         )
-    if sign_in.expires and not _day(expires_on):
-        return f"The expiry date for {server} must be a date, as YYYY-MM-DD."
-    if not sign_in.expires:
-        expires_on = None
-    # The day is a day in UTC, as the token's end is.
-    if expires_on is not None and date.fromisoformat(expires_on) < now.date():
-        return f"The expiry date for {server}, {expires_on}, has passed."
     return StaticItem(
         bound=bound_values(sign_in, transport),
         token=token,
-        expires_on=expires_on,
+        expires_on=None,
         signed_in_at=utc_text(now),
     )
 

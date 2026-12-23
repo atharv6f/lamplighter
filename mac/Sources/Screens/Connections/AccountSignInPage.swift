@@ -57,18 +57,6 @@ struct AccountSignInForm: View {
     let signedIn: () -> Void
     @State private var clientId = ""
     @State private var secret = SecretBox()
-    @State private var ends: Date
-
-    init(
-        page: SignInPage, acts: ConnectorActs, context: ScreenContext,
-        signedIn: @escaping () -> Void
-    ) {
-        self.page = page
-        self.acts = acts
-        self.context = context
-        self.signedIn = signedIn
-        _ends = State(initialValue: tokenEnd(from: context.now(), in: context.zone))
-    }
 
     var body: some View {
         let standing = acts.pictured(context)
@@ -150,15 +138,6 @@ struct AccountSignInForm: View {
                 NamedField(AccountWords.token) {
                     SecretField(AccountWords.token, box: secret)
                 }
-                NamedField(AccountWords.tokenEnds) {
-                    DatePicker(
-                        selection: $ends, in: context.now()..., displayedComponents: .date
-                    ) { Text(verbatim: AccountWords.tokenEnds.text) }
-                    .labelsHidden()
-                    .environment(\.timeZone, context.zone.zone)
-                    .frame(minHeight: 40)
-                }
-                .fixedSize()
             }
         }
     }
@@ -182,7 +161,7 @@ struct AccountSignInForm: View {
         case .nothing: nil
         case .clientId: typedLines([id])
         case .clientIdAndSecret: typedLines([id, secret.lend()])
-        case .token: typedLines([secret.lend(), tokenEndLine(ends, in: context.zone)])
+        case .token: typedLines([secret.lend()])
         }
     }
 

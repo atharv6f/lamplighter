@@ -113,6 +113,15 @@ def test_a_closer_look_at_an_image_has_a_fixed_name() -> None:
     assert _step(fold(state, _intent(log, call))).label == "zoomed_image"
 
 
+def test_opening_any_account_has_one_fixed_name() -> None:
+    # An account you add yourself has it too, whatever its server is called.
+    for tool in ("open_github", "open_madeup"):
+        log = Log()
+        call = ToolCallPart(id="call-1", name=tool, arguments={})
+        state, _ = _replied(log, call)
+        assert _step(fold(state, _intent(log, call))).label == "opened_account"
+
+
 def test_a_tool_with_no_fixed_name_is_named_as_used() -> None:
     log = Log()
     call = ToolCallPart(id="call-1", name="made_up_server__lookup", arguments={})

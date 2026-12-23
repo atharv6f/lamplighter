@@ -4,6 +4,7 @@ import asyncio
 import re
 from collections.abc import Mapping
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 
 import httpx
@@ -39,7 +40,7 @@ ACCESS = "made-up-access-1"
 TYPED = "made-up-typed-token"
 STATIC_FILE = re.sub(
     r"\[server\.sign_in\].*?\n\n",
-    '[server.sign_in]\nkind = "static"\nexpires = true\n\n',
+    '[server.sign_in]\nkind = "static"\n\n',
     HTTP_FILE,
     flags=re.DOTALL,
 )
@@ -62,10 +63,16 @@ class Commands:
         self.said: list[str] = []
         self.told: list[Secret] = []
         self.hidden = TYPED
-        self.answer = "2026-12-31"
+        self.ends: date | None = None
+        self.asked_its_end: list[str] = []
 
     def write(self, text: str) -> None:
         mapping_path(str(self.own), "notes").write_text(text)
+
+    async def token_end(self, transport: ServerTransport, token: Secret) -> date | None:
+        del transport
+        self.asked_its_end.append(token.reveal())
+        return self.ends
 
     async def network(self, sent: httpx.Request) -> httpx.Response:
         if sent.url.host == "mcp.example.invalid" and sent.url.path == "/mcp":
@@ -126,8 +133,8 @@ class Commands:
             sign_in=sign_in,
             link_for=self.link_for,
             read_hidden=lambda prompt: self.hidden,
-            ask=lambda prompt: self.answer,
             on_new_secret=self.told.append,
+            token_end=self.token_end,
             clock=clock,
             say=self.said.append,
         )
@@ -167,15 +174,27 @@ def test_a_sign_in_stopped_by_a_check_saves_nothing(tmp_path: Path) -> None:
     assert commands.browser.opened == []
 
 
-def test_a_typed_token_is_tried_then_saved_with_its_date(tmp_path: Path) -> None:
+def test_a_typed_token_is_tried_then_saved_with_the_day_its_service_gives(
+    tmp_path: Path,
+) -> None:
     commands = Commands(tmp_path, STATIC_FILE)
     commands.notes.token = TYPED
+    commands.ends = date(2026, 12, 31)
     assert asyncio.run(sign_in_command("notes", False, commands.parts())) == 0
     assert commands.said[-1] == "Signed in to notes."
     item = commands.saved()
     assert isinstance(item, StaticItem)
     assert item.token.reveal() == TYPED and item.expires_on == "2026-12-31"
     assert [secret.reveal() for secret in commands.told] == [TYPED]
+    assert commands.asked_its_end == [TYPED]
+
+
+def test_a_typed_token_with_no_day_given_is_saved_without_one(tmp_path: Path) -> None:
+    commands = Commands(tmp_path, STATIC_FILE)
+    commands.notes.token = TYPED
+    assert asyncio.run(sign_in_command("notes", False, commands.parts())) == 0
+    item = commands.saved()
+    assert isinstance(item, StaticItem) and item.expires_on is None
 
 
 class OpenNotesServer(NotesServer):
@@ -222,15 +241,6 @@ def test_a_typed_sign_in_says_an_old_grant_still_holds(tmp_path: Path) -> None:
     ]
 
 
-def test_a_typed_token_s_day_that_has_passed_is_refused(tmp_path: Path) -> None:
-    commands = Commands(tmp_path, STATIC_FILE)
-    commands.notes.token = TYPED
-    commands.answer = "2026-01-01"
-    assert asyncio.run(sign_in_command("notes", False, commands.parts())) == 1
-    assert commands.said == ["The expiry date for notes, 2026-01-01, has passed."]
-    assert commands.notes.methods == [] and commands.saved() is None
-
-
 def test_a_typed_token_the_server_refuses_is_still_scanned_for(
     tmp_path: Path,
 ) -> None:
@@ -246,10 +256,10 @@ def test_a_typed_token_the_server_refuses_is_never_saved(tmp_path: Path) -> None
     assert commands.said[-1] == (
         "notes refused the new sign-in. Sign in again. Nothing was saved."
     )
-    assert commands.saved() is None
+    assert commands.saved() is None and commands.asked_its_end == []
 
 
-def test_a_typed_token_or_date_that_is_not_one_is_refused_before_any_call(
+def test_a_typed_token_that_is_not_one_is_refused_before_any_call(
     tmp_path: Path,
 ) -> None:
     commands = Commands(tmp_path, STATIC_FILE)
@@ -258,11 +268,6 @@ def test_a_typed_token_or_date_that_is_not_one_is_refused_before_any_call(
     assert commands.said[-1] == (
         "The token for notes must be 1 to 1,000 printable ASCII characters, with"
         " no space."
-    )
-    commands.hidden, commands.answer = TYPED, "31/12/2026"
-    assert asyncio.run(sign_in_command("notes", False, commands.parts())) == 1
-    assert commands.said[-1] == (
-        "The expiry date for notes must be a date, as YYYY-MM-DD."
     )
     assert commands.notes.methods == [] and commands.saved() is None
 
@@ -345,6 +350,7 @@ def test_the_list_says_a_sign_in_that_could_not_be_read(tmp_path: Path) -> None:
 
 def test_the_list_names_a_typed_token_s_end(tmp_path: Path) -> None:
     commands = Commands(tmp_path, STATIC_FILE)
+    commands.ends = date(2026, 12, 31)
     commands.notes.token = TYPED
     asyncio.run(sign_in_command("notes", False, commands.parts()))
     commands.said = []

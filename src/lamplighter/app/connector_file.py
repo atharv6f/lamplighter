@@ -372,8 +372,10 @@ def _sign_in(table: dict[str, Any], transport: ServerTransport) -> SignIn:
         return _oauth(table, transport.url)
     _refuse_keys(table, _OAUTH_KEYS, "server.sign_in", "for kind oauth only")
     if kind == "static":
-        expires = _flag(table, "expires", "server.sign_in")
-        return StaticSignIn("static", True if expires is None else expires)
+        # It once said whether to ask for the token's last day. Files that
+        # hold it still read, so no account has to be connected again.
+        _flag(table, "expires", "server.sign_in")
+        return StaticSignIn("static")
     _refuse_keys(table, {"expires"}, "server.sign_in", "for kind static only")
     if transport.kind != "stdio":
         raise _Refused("server.sign_in.kind", "none is for the bench's servers only")

@@ -1,13 +1,14 @@
 """Which connector tools a run lists: the granted ones of the loaded sets.
 
 Pure. A run is given its sets at start, and a set is loaded either then
-or by a `load_tools` call whose answer was not an error. Every other
-connector tool is left out of the list, so a call of it is answered as
-an unknown tool, whatever the run's text asks.
+or as its account is opened, by a call of the account's `open_` tool whose
+answer was not an error. Every other connector tool is left out of the
+list, so a call of it is answered as an unknown tool, whatever the run's
+text asks.
 """
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 
 from lamplighter.core.event_types import MODEL_RESPONSE, TOOL_RESULT
 from lamplighter.core.reply import Reply
@@ -15,7 +16,6 @@ from lamplighter.core.reply_shape import is_whole, tool_calls
 from lamplighter.ports import (
     ConnectorServer,
     Event,
-    ToolCallPart,
     ToolEntry,
     from_stored,
 )
@@ -23,7 +23,10 @@ from lamplighter.ports import (
 # A connector tool's model name is `<server>__<tool>`. No built-in tool,
 # memory tool or job tool has two underscores in a row in its name.
 SERVER_SEPARATOR = "__"
-LOAD_TOOLS = "load_tools"
+# The tool that opens an account is named after its server, as `open_gmail`.
+# A model finds what it wants by the names it is shown, so each account it can
+# use has one there.
+_OPEN = "open_"
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,23 +34,41 @@ class GrantedSet:
     """One set a run may load: its full name, what it is for, and its granted tools.
 
     `name` is `<server>.<set>`. `tools` are the model names of the set's
-    rows that the run is granted, sorted, never empty.
+    rows that the run is granted, sorted, never empty. `title` is what the
+    app calls the account, and None for a server you added yourself.
     """
 
     name: str
     about: str
     tools: tuple[str, ...]
+    title: str | None = None
+
+    @property
+    def server(self) -> str:
+        """The server the set is of."""
+        return server_of(self.tools[0])
+
+    @property
+    def account(self) -> str:
+        """What to call the account in a text."""
+        return self.title or self.server.capitalize()
 
 
-def granted_sets(servers: Sequence[ConnectorServer]) -> tuple[GrantedSet, ...]:
-    """Give every set of the servers, with all its rows granted, by full name."""
+def granted_sets(
+    servers: Sequence[ConnectorServer], titles: Mapping[str, str]
+) -> tuple[GrantedSet, ...]:
+    """Give every set of the servers, with all its rows granted, by full name.
+
+    `titles` holds what the app calls the accounts it knows, by server.
+    """
     granted: list[GrantedSet] = []
     for server in servers:
         for each in server.sets:
             tools = sorted(
                 row.model_name for row in server.rows if row.set_name == each.full_name
             )
-            granted.append(GrantedSet(each.full_name, each.about, tuple(tools)))
+            title = titles.get(server.name)
+            granted.append(GrantedSet(each.full_name, each.about, tuple(tools), title))
     return tuple(sorted(granted, key=lambda one: one.name))
 
 
@@ -61,8 +82,7 @@ def narrowed_sets(
     """
     asked = set(tools)
     narrowed = (
-        GrantedSet(each.name, each.about, tuple(t for t in each.tools if t in asked))
-        for each in sets
+        replace(each, tools=tuple(t for t in each.tools if t in asked)) for each in sets
     )
     return tuple(each for each in narrowed if each.tools)
 
@@ -77,16 +97,35 @@ def is_connector_name(name: str) -> bool:
     return SERVER_SEPARATOR in name
 
 
-def loaded_sets(preloaded: Sequence[str], events: Sequence[Event]) -> frozenset[str]:
-    """Give the sets loaded in a session: those given at start, and those loaded since.
+def open_name(server: str) -> str:
+    """Give the name of the tool that opens the server's account."""
+    return _OPEN + server
 
-    A set is loaded by a `load_tools` call whose result is not an error.
-    The events are the session's, read whole, so a set stays loaded across
+
+def opens_account(name: str) -> bool:
+    """Say whether a tool of this name opens an account. Nothing else is so named."""
+    return name.startswith(_OPEN)
+
+
+def server_opened_by(name: str, sets: Sequence[GrantedSet]) -> str | None:
+    """Give the server of the sets that a tool of this name opens, if any."""
+    servers = {each.server for each in sets}
+    return next((each for each in servers if open_name(each) == name), None)
+
+
+def loaded_sets(
+    sets: Sequence[GrantedSet], preloaded: Sequence[str], events: Sequence[Event]
+) -> frozenset[str]:
+    """Give the sets loaded in a session: those given at start, and those opened since.
+
+    An account is opened by a call of its `open_` tool whose result is not
+    an error, and every one of `sets` that is its own is loaded then. The
+    events are the session's, read whole, so a set stays loaded across
     runs and compactions. A result belongs to the first call of the newest
     whole reply that has its id and no result yet, as the run's view has
     it, since two calls of one reply may share an id.
     """
-    loaded = set(preloaded)
+    opened: set[str] = set()
     calls: list[_Call] = []
     for event in events:
         if event.type == MODEL_RESPONSE:
@@ -94,46 +133,40 @@ def loaded_sets(preloaded: Sequence[str], events: Sequence[Event]) -> frozenset[
             # A reply that is not whole is never answered: its results
             # are the earlier whole reply's.
             if is_whole(reply):
-                calls = [_Call(call.id, _set_asked(call)) for call in tool_calls(reply)]
+                calls = [_Call(call.id, call.name) for call in tool_calls(reply)]
         elif event.type == TOOL_RESULT:
             call = _unanswered(calls, str(event.payload.get("call_id")))
             if call is None:
                 continue
             call.answered = True
-            if call.set_name is not None and event.payload.get("is_error") is False:
-                loaded.add(call.set_name)
-    return frozenset(loaded)
+            if event.payload.get("is_error") is False:
+                opened.add(call.name)
+    since = (each.name for each in sets if open_name(each.server) in opened)
+    return frozenset((*preloaded, *since))
 
 
 def loaded_before_reply(
-    preloaded: Sequence[str], events: Sequence[Event]
+    sets: Sequence[GrantedSet], preloaded: Sequence[str], events: Sequence[Event]
 ) -> frozenset[str]:
     """Give the sets that were loaded when the newest whole reply was asked for.
 
-    Its calls are checked against the tools its request listed, so a set
-    one of its calls loads lists its tools only from the next request.
+    Its calls are checked against the tools its request listed, so an
+    account one of its calls opens lists its tools only from the next request.
     """
     for place in range(len(events) - 1, -1, -1):
         event = events[place]
         if event.type == MODEL_RESPONSE and is_whole(from_stored(Reply, event.payload)):
-            return loaded_sets(preloaded, events[:place])
-    return loaded_sets(preloaded, events)
+            return loaded_sets(sets, preloaded, events[:place])
+    return loaded_sets(sets, preloaded, events)
 
 
 @dataclass(slots=True)
 class _Call:
-    """A call of the newest whole reply: its id, the set it loads, if any."""
+    """A call of the newest whole reply: its id and its tool."""
 
     call_id: str
-    set_name: str | None
+    name: str
     answered: bool = False
-
-
-def _set_asked(call: ToolCallPart) -> str | None:
-    if call.name != LOAD_TOOLS or call.arguments is None:
-        return None
-    set_name = call.arguments.get("set")
-    return set_name if isinstance(set_name, str) else None
 
 
 def _unanswered(calls: Sequence[_Call], call_id: str) -> _Call | None:

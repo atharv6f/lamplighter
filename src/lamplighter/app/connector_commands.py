@@ -6,9 +6,9 @@ escaped before it is shown, so none can move the cursor.
 """
 
 import asyncio
-from collections.abc import Callable
-from dataclasses import dataclass, field
-from datetime import timedelta
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field, replace
+from datetime import date, timedelta
 
 from lamplighter.adapters.broker import (
     OAuthBroker,
@@ -37,6 +37,7 @@ from lamplighter.ports import (
     HttpServer,
     OAuthSignIn,
     Secret,
+    ServerTransport,
     StaticSignIn,
 )
 
@@ -50,10 +51,11 @@ class ConnectorParts:
     """What the commands need. `app/main.py` builds these.
 
     `link_for` is as for a review. `read_hidden(prompt)` reads a line with
-    nothing shown, and `ask(prompt)` one that is shown. `on_new_secret` is
-    told of a token you type before it is first sent. `say` prints one
-    line. `refusals` gets the fixed reason and the line of each failure of
-    a sign-in, for the app's JSON form.
+    nothing shown. `on_new_secret` is told of a token you type before it is
+    first sent. `token_end` gives the day such a token ends, when its
+    server's service says. `say` prints one line. `refusals` gets the fixed
+    reason and the line of each failure of a sign-in, for the app's JSON
+    form.
     """
 
     own_dir: str
@@ -63,8 +65,8 @@ class ConnectorParts:
     sign_in: SignInParts
     link_for: LinkFor
     read_hidden: Callable[[str], str]
-    ask: Callable[[str], str]
     on_new_secret: Callable[[Secret], None]
+    token_end: Callable[[ServerTransport, Secret], Awaitable[date | None]]
     clock: Clock
     say: Callable[[str], None]
     refusals: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
@@ -214,12 +216,7 @@ async def _typed_sign_in(
     server = mapping.server
     token = Secret(f"connector_{server}_token", parts.read_hidden("Token: ").strip())
     parts.on_new_secret(token)
-    expires_on = (
-        parts.ask("Expiry date, YYYY-MM-DD: ").strip() if sign_in.expires else None
-    )
-    item = typed_item(
-        server, (sign_in, mapping.transport), token, expires_on, parts.clock.now()
-    )
+    item = typed_item(server, (sign_in, mapping.transport), token, parts.clock.now())
     if isinstance(item, str):
         return _refused(item, "bad_request", parts)
     # A typed token is tried before it is saved, so one the server refuses
@@ -232,6 +229,10 @@ async def _typed_sign_in(
             f"{server} lists its tools with no token too, so this one could not"
             " be tried. Its first call will show whether it works."
         )
+    # Asked only once the token works, so a mistyped one is sent nowhere else.
+    ends = await parts.token_end(mapping.transport, token)
+    if ends is not None:
+        item = replace(item, expires_on=ends.isoformat())
     written = await parts.broker.save_sign_in(server, item)
     if isinstance(written, Failure):
         line = f"The sign-in was not saved: {escaped(written.message)}"
