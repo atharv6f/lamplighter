@@ -66,6 +66,11 @@ import Testing
     expectPicture(of: view, width: 1000, named: "Chat page at night", in: "blocks")
 }
 
+@Test @MainActor func theWayBackToTheEnd() {
+    let view = ToEndButton("Jump to latest") {}.padding(24)
+    expectPicture(of: view, width: 80, named: "To the end", in: "blocks")
+}
+
 @Test @MainActor func theHomePage() {
     let view = HomeCentre {
         Band(.calm, "Checking the runs that were open when it stopped.")
@@ -90,7 +95,7 @@ import Testing
 }
 
 @MainActor private var chatPage: some View {
-    ChatPage {
+    ChatPage(toEndWords: "Jump to latest") {
         Text(verbatim: "Invoices for 2026")
     } note: {
         Text(verbatim: "9 files edited")

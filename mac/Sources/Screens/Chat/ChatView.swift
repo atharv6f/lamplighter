@@ -167,7 +167,7 @@ struct ChatView: View {
         // A stretch shows the item found, so it never gives way to its end.
         ChatPage(
             scroll: scroll, toEnd: (chat.sends?.sends.count ?? 0) + toldToEnd,
-            follows: state.stretch == nil
+            follows: state.stretch == nil, toEndWords: ChatWords.goToNewest
         ) {
             HStack(spacing: Space.related) {
                 if state.isPrivate {
