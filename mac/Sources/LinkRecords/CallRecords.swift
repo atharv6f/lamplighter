@@ -5600,7 +5600,8 @@ public struct ModelTestParams: Codable, Sendable, Equatable {
     /// The app that has the model.
     public let app: ModelApp
 
-    /// What the app calls the model, or the path of its file.
+    /// What the app calls the model, or the path of its file. For one that this repo's scripts
+    /// serve, its name in the settings, with the app `lamplighter`.
     public let name: String
 
     /// Makes the record from its fields.
@@ -5639,7 +5640,8 @@ public struct ModelStopTestParams: Codable, Sendable, Equatable {
     /// The app that has the model.
     public let app: ModelApp
 
-    /// What the app calls the model, or the path of its file.
+    /// What the app calls the model, or the path of its file. For one that this repo's scripts
+    /// serve, its name in the settings, with the app `lamplighter`.
     public let name: String
 
     /// Makes the record from its fields.

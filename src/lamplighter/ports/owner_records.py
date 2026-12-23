@@ -3810,7 +3810,8 @@ class LocalModelTest:
     # The app that has the model.
     app: ModelApp
 
-    # What the app calls the model, or the path of its file.
+    # What the app calls the model, or the path of its file. For one that this repo's
+    # scripts serve, its name in the settings, with the app `lamplighter`.
     name: str
 
     # Where it stands.
@@ -8280,7 +8281,8 @@ class ModelTestParams:
     # The app that has the model.
     app: ModelApp
 
-    # What the app calls the model, or the path of its file.
+    # What the app calls the model, or the path of its file. For one that this repo's
+    # scripts serve, its name in the settings, with the app `lamplighter`.
     name: str
 
     # The id the client made for this act. A repeat with the same id gives the first
@@ -8311,7 +8313,8 @@ class ModelStopTestParams:
     # The app that has the model.
     app: ModelApp
 
-    # What the app calls the model, or the path of its file.
+    # What the app calls the model, or the path of its file. For one that this repo's
+    # scripts serve, its name in the settings, with the app `lamplighter`.
     name: str
 
     # The id the client made for this act. A repeat with the same id gives the first

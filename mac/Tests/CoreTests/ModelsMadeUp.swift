@@ -74,14 +74,14 @@ enum ModelsMadeUp {
             models: models, providers: providers, apps: apps, downloads: downloads, tests: tests)
     }
 
-    /// A test of the model `name` that Ollama has: with no answers it never
+    /// A test of the model `name` that `app` has: with no answers it never
     /// ended.
     static func test(
-        _ state: LocalTestState, name: String = "a", done: Int = 0,
+        _ state: LocalTestState, app: ModelApp = .ollama, name: String = "a", done: Int = 0,
         weakness: ModelWeakness? = nil, answers: [AnsweredAs] = []
     ) -> LocalModelTest {
         LocalModelTest(
-            app: .ollama, name: name, state: state, done: done, of: 20,
+            app: app, name: name, state: state, done: done, of: 20,
             result: answers.isEmpty
                 ? nil
                 : ModelTestResult(

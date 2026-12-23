@@ -212,7 +212,9 @@ private func onThisMacGroup(_ sources: ModelSources) -> Offers {
     let others = namedOnly(sources).map { model in
         Offer(
             label: names.ofSettings(model), inSettings: model.name, input: nil, output: nil,
-            away: sources.whyAway(model), pick: .named(model.name))
+            away: sources.whyAway(model),
+            weak: model.servedByScripts.flatMap(sources.tests.of)?.weak,
+            pick: .named(model.name))
     }
     return Offers(
         title: .words(ModelPickWords.onThisMac), text: ModelPickWords.onThisMac.text,

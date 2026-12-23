@@ -19,6 +19,7 @@ from lamplighter.app.model_test_questions import QUESTIONS
 from lamplighter.app.model_test_run import (
     ModelTestParts,
     config_for,
+    entry_of,
     reply_to,
 )
 from lamplighter.app.own_context import NOTHING_OF_YOURS
@@ -96,7 +97,7 @@ def asked(tmp_path: Path, choose: Choose) -> tuple[str | Failure, Probing]:
     own = dataclasses.replace(NOTHING_OF_YOURS, instructions="Made up: call me Kit.")
     probing.config = dataclasses.replace(probing.config, own=own)
     parts = parts_of(probing, choose)
-    config = config_for(parts.config, OLLAMA, SMALL, 64 * GIB)
+    config = config_for(parts.config, entry_of(OLLAMA, SMALL, 64 * GIB))
     reply = asyncio.run(reply_to(parts, config, QUESTION, probing.folder / "0"))
     # Nothing of the chat is left.
     assert list(probing.folder.iterdir()) == []
@@ -161,16 +162,14 @@ def test_the_settings_hold_the_one_model_and_short_limits(
 ) -> None:
     probing = Probing(tmp_path)
     model = dataclasses.replace(SMALL, name="/models/made-up-7b.gguf")
-    config = config_for(probing.config, server, model, 64 * GIB)
+    config = config_for(probing.config, entry_of(server, model, 64 * GIB))
     [entry] = config.models
     assert entry.profile.stays_on_mac and entry.base_url == where
     assert [route.models for route in config.routes] == [(entry.name,)]
     long = dataclasses.replace(
         probing.config.run, max_steps=40, max_seconds=1_200, model_max_output=16_000
     )
-    cut = config_for(
-        dataclasses.replace(probing.config, run=long), server, model, 64 * GIB
-    ).run
+    cut = config_for(dataclasses.replace(probing.config, run=long), entry).run
     assert (cut.max_steps, cut.max_seconds, cut.model_max_output) == (10, 180, 4_000)
     if server is FILES:
         assert entry.yours is not None and entry.yours.file == model.name

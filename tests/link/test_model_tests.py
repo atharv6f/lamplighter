@@ -51,6 +51,7 @@ from tests.link.version_kit import (
     version_link,
     version_stores,
 )
+from tests.settings_text import GOOD, with_local
 from tests.test_model_tests import TurnClock
 
 GIB = 1024**3
@@ -67,16 +68,12 @@ def link_on(folder: Path, room: Callable[[int], bool] | None = None) -> VersionL
     """Give a link whose tests ask a made-up model that knows each answer."""
     config = load_config(settings_file(folder))
 
-    async def settings_for(app: ModelApp, name: str) -> Config:
-        del app, name
-        return config
+    async def settings_for(app: ModelApp, name: str) -> Config | None:
+        return config if (app, name) == ("ollama", "small") else None
 
     async def ask(config: Config, question: Question, folder: Path) -> str:
         del config, folder
         return question.right
-
-    async def find(app: ModelApp, name: str) -> tuple[FoundServer, FoundModel] | None:
-        return (OLLAMA, SMALL) if (app, name) == ("ollama", "small") else None
 
     tests = ModelTests(
         ModelTestsParts(
@@ -93,7 +90,7 @@ def link_on(folder: Path, room: Callable[[int], bool] | None = None) -> VersionL
     link = version_link(
         folder,
         stores=version_stores(folder),
-        more=[apps, ModelTesting(tests, find, room or (lambda size: True))],
+        more=[apps, ModelTesting(tests, settings_for, room or (lambda size: True))],
     )
     link.draft_put_in_use()
     return link
@@ -238,8 +235,10 @@ def states_now(link: VersionLink) -> list[str]:
 # The wire.
 
 
-def wired(tmp_path: Path, free: int | None = 50) -> tuple[ModelTesting, WireSources]:
-    config = load_config(settings_file(tmp_path))
+def wired(
+    tmp_path: Path, free: int | None = 50, text: str = GOOD
+) -> tuple[ModelTesting, WireSources]:
+    config = load_config(settings_file(tmp_path, text))
     built = OwnParts(
         [
             AppModelsParts(FakeModelServers((OLLAMA,)), tuple, (), 64 * GIB),
@@ -271,13 +270,32 @@ def test_only_the_service_tests_models(tmp_path: Path) -> None:
     assert wire_model_tests in WIRES
 
 
-def test_only_a_model_a_chat_can_use_is_found(tmp_path: Path) -> None:
+def test_only_a_model_a_chat_can_use_is_tested(tmp_path: Path) -> None:
     testing, _ = wired(tmp_path)
 
     async def scene() -> None:
-        assert await testing.find("ollama", "small") == (OLLAMA, SMALL)
-        assert await testing.find("ollama", "talker") is None
-        assert await testing.find("lm_studio", "small") is None
+        found = await testing.settings_for("ollama", "small")
+        assert found is not None and found.models[0].profile.model == "small"
+        assert await testing.settings_for("ollama", "talker") is None
+        assert await testing.settings_for("lm_studio", "small") is None
+
+    asyncio.run(scene())
+
+
+def test_a_model_on_a_server_of_the_scripts_is_tested_by_its_settings_name(
+    tmp_path: Path,
+) -> None:
+    testing, sources = wired(tmp_path, text=with_local(GOOD))
+    models = sources.built.get(ModelTestParts).config.models
+    [own] = [entry for entry in models if entry.local is not None]
+    hosted = next(entry for entry in models if not entry.profile.stays_on_mac)
+
+    async def scene() -> None:
+        found = await testing.settings_for("lamplighter", own.name)
+        assert found is not None and found.models == (own,)
+        assert await testing.settings_for("ollama", own.name) is None
+        # A paid model is never asked.
+        assert await testing.settings_for("lamplighter", hosted.name) is None
 
     asyncio.run(scene())
 

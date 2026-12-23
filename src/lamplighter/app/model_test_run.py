@@ -77,15 +77,12 @@ async def reply_to(
     return probe_answer(events).reply if ended.reason == "done" else ""
 
 
-def config_for(
-    config: Config, server: FoundServer, model: FoundModel, memory_bytes: int
-) -> Config:
+def config_for(config: Config, entry: ModelEntry) -> Config:
     """Give the settings a model is tested with: yours, with this one model.
 
     Nothing of your own folder and no memory is in them, so a reply holds
     nothing of yours.
     """
-    entry = _entry(server, model, memory_bytes)
     run = dataclasses.replace(
         config.run,
         max_steps=min(config.run.max_steps, _MOST_STEPS),
@@ -99,6 +96,19 @@ def config_for(
         run=run,
         own=NOTHING_OF_YOURS,
     )
+
+
+def entry_of(server: FoundServer, model: FoundModel, memory_bytes: int) -> ModelEntry:
+    """Give the entry that choosing a model of an app would put in the settings."""
+    label = label_of(model)
+    fields = entry_fields(server.kind, model, free_name(label, ()), memory_bytes)
+    place = (
+        {MODEL_FILE: model.name}
+        if server.kind == "lamplighter"
+        else {"base_url": server.address}
+    )
+    [entry] = read_models([{**fields, LABEL: label, **place}])
+    return entry
 
 
 def web_with(question: Question) -> WebAccess:
@@ -140,15 +150,3 @@ class _OnePage:
         del query, most
         asked = self._question
         return WebHits("Web", (WebHit(asked.address, asked.title, asked.page),))
-
-
-def _entry(server: FoundServer, model: FoundModel, memory_bytes: int) -> ModelEntry:
-    label = label_of(model)
-    fields = entry_fields(server.kind, model, free_name(label, ()), memory_bytes)
-    place = (
-        {MODEL_FILE: model.name}
-        if server.kind == "lamplighter"
-        else {"base_url": server.address}
-    )
-    [entry] = read_models([{**fields, LABEL: label, **place}])
-    return entry

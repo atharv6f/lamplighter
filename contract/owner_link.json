@@ -4955,7 +4955,7 @@
     [
      "name",
      "string",
-     "What the app calls the model, or the path of its file."
+     "What the app calls the model, or the path of its file. For one that this repo's scripts serve, its name in the settings, with the app `lamplighter`."
     ],
     [
      "state",
@@ -9838,7 +9838,7 @@
     [
      "name",
      "string",
-     "What the app calls the model, or the path of its file."
+     "What the app calls the model, or the path of its file. For one that this repo's scripts serve, its name in the settings, with the app `lamplighter`."
     ]
    ],
    "confirm": "none",
@@ -9857,7 +9857,7 @@
     [
      "name",
      "string",
-     "What the app calls the model, or the path of its file."
+     "What the app calls the model, or the path of its file. For one that this repo's scripts serve, its name in the settings, with the app `lamplighter`."
     ]
    ],
    "confirm": "none",

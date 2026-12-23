@@ -181,7 +181,10 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
                 name: RecordText("Made-Up Local 9B"),
                 names: ModelNames(model: .named("local"), own: "Made-Up Local 9B", given: nil),
                 place: nil, why: nil, act: nil,
-                pick: .named("local")),
+                pick: .named("local"),
+                test: LocalModelTestLine(
+                    model: ModelOnThisMac(app: .lamplighter, name: "local"), progress: nil,
+                    note: nil, hasResults: false, mayPress: true)),
         ])
 }
 
@@ -241,7 +244,10 @@ private func onApps(_ models: [AppModel], _ app: ModelApp = .lamplighter)
                 name: RecordText("down"),
                 names: ModelNames(model: .named("down"), own: "down", given: nil),
                 place: "Not running", why: nil, act: nil,
-                pick: .named("down"))
+                pick: .named("down"),
+                test: LocalModelTestLine(
+                    model: ModelOnThisMac(app: .lamplighter, name: "down"), progress: nil,
+                    note: nil, hasResults: false, mayPress: false))
         ])
 }
 

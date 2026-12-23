@@ -53,7 +53,7 @@ async def model_test(
     testing = context.own.find(ModelTesting)
     if testing is None:
         return _nothing_tests()
-    if await testing.find(params.app, params.name) is None:
+    if await testing.settings_for(params.app, params.name) is None:
         return refusal("no_such", "No model of that name can be used here.")
 
     async def write() -> ModelTestReturns:
@@ -88,7 +88,7 @@ async def chosen_is_tested(
     if testing is None or "refusal" in answer:
         return answer
     # One still on its way here is tested once it arrives.
-    if await testing.find(params.app, params.name) is not None:
+    if await testing.settings_for(params.app, params.name) is not None:
         testing.tests.begin_first(params.app, params.name)
     return answer
 

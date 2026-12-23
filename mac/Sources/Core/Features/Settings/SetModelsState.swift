@@ -100,7 +100,7 @@ public struct SetModelsLocal: Sendable, Equatable {
     /// What picking it for a use does. None for one that cannot be used.
     public let pick: ModelPick?
     /// Its test. None for one that cannot be tested: it cannot be used, is
-    /// not here yet, or no app has it now.
+    /// not here yet, or its app does not have it now.
     public var test: LocalModelTestLine?
 }
 
@@ -261,7 +261,10 @@ private func localModels(_ sources: ModelSources, canRename: Bool, mayTest: Bool
                 ? ModelNames(model: .named(model.name), own: model.ownName, given: model.shownAs)
                 : nil,
             place: sources.whyAway(model),
-            why: nil, act: nil, pick: .named(model.name))
+            why: nil, act: nil, pick: .named(model.name),
+            test: model.servedByScripts.map {
+                sources.tests.line(of: $0, mayPress: mayTest && model.up != false)
+            })
     }
     return found + others + sources.downloads.map(coming)
 }
@@ -287,6 +290,14 @@ extension Model {
     /// Whether it can answer: a paid model with no key cannot, nor can one
     /// that was never downloaded.
     var canAnswer: Bool { onThisMac ? here != false : keySet != false }
+}
+
+extension Model {
+    /// How its test names a model on this Mac that no app of the owner's has:
+    /// the repository's scripts serve it. Nil for any other.
+    var servedByScripts: ModelOnThisMac? {
+        onThisMac && app == nil ? ModelOnThisMac(app: .lamplighter, name: name) : nil
+    }
 }
 
 extension ModelListReturns {
