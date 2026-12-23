@@ -143,6 +143,15 @@ private let withAPaidModel = StatusReads(
             == .model(RecordText("Made-Up Local 9B"), allWorkRunsOnIt: true))
 }
 
+@Test func aModelTheOwnerRenamedIsShownByItsNewName() {
+    let renamed = Model(
+        name: "local", label: "Made-Up Local 9B", shownAs: "Work", onThisMac: true,
+        priced: false, up: true)
+    let reads = StatusReads(listsNotices: true, modelsOnThisMac: [renamed], onlyThisMac: true)
+    let page = statusState(status(), notices: [], reads: reads, now: now, zone: london)
+    #expect(page.programs.first?.detail == .model(RecordText("Work"), allWorkRunsOnIt: true))
+}
+
 @Test func eachOfSeveralLocalModelsIsNamedFromItsOwnProgram() {
     let page = statusState(
         status(programs: #"[{"name": "Local model local"}, {"name": "Local model large"}]"#),
