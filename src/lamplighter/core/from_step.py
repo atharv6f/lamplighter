@@ -22,7 +22,6 @@ from lamplighter.core.event_types import COMPACTION_REQUEST, MODEL_REQUEST
 from lamplighter.core.job_runs import JOB_SENDER
 from lamplighter.core.next_move import STOP_COMMAND
 from lamplighter.core.schedule import KEY_TIME
-from lamplighter.core.session_privacy import session_is_private
 from lamplighter.ports import (
     RUN_STARTED,
     SHADOW_CHANNEL,
@@ -124,12 +123,9 @@ def stays_on_this_mac(events: Sequence[Event], run_id: str) -> bool:
     """Say whether a run is asked again, or re-run, only on a model of this Mac.
 
     `events` is its session's log. As the run loop reads it: a private
-    session, a run that was private, or one asked to use only the model on
-    this Mac. Read strictly: a run whose start does not say it was not
-    private is.
+    run, or one asked to use only the model on this Mac. Read strictly: a
+    run whose start does not say it was not private is.
     """
-    if session_is_private(events):
-        return True
     for event in events:
         if event.type == RUN_STARTED and event.run_id == run_id:
             started = event.payload

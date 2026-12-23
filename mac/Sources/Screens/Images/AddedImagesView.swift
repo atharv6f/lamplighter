@@ -24,10 +24,13 @@ struct DraftImages: View {
 }
 
 extension ScreenContext {
-    /// The line for the images beside a draft.
-    @MainActor func imagesNote(_ added: AddedImages?, isPrivate: Bool) -> ImagesNote? {
+    /// The line for the images beside a draft. `chat` is nil for a chat not
+    /// started yet.
+    @MainActor func imagesNote(
+        _ added: AddedImages?, in chat: SessionId?, isPrivate: Bool
+    ) -> ImagesNote? {
         added.flatMap {
-            Core.imagesNote($0, answering: source.modelsAnswering(isPrivate: isPrivate))
+            Core.imagesNote($0, answering: source.modelsAnswering(chat, isPrivate: isPrivate))
         }
     }
 
@@ -42,7 +45,7 @@ extension ScreenContext {
 struct AddedImagesView: View {
     let added: AddedImages
     let files: ImageFiles
-    @Environment(\.openImages) private var openImages
+    @Environment(\.openedImages) private var openedImages
 
     var body: some View {
         FlowRow(spacing: Space.blocks) {
@@ -88,7 +91,7 @@ struct AddedImagesView: View {
     private func open(_ id: AddedImage.ID) {
         let ready = added.images.filter { $0.image != nil }
         guard let index = ready.firstIndex(where: { $0.id == id }) else { return }
-        openImages(OpenedImages(images: ready.compactMap(\.image), index: index))
+        openedImages?.wrappedValue = OpenedImages(images: ready.compactMap(\.image), index: index)
     }
 }
 

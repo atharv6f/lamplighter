@@ -1,0 +1,208 @@
+"""Tests for finding models to download, on a made-up Hugging Face."""
+
+import asyncio
+
+import httpx
+import pytest
+
+from lamplighter.app.hub_files import Stop
+from lamplighter.app.hub_models import HubModel, model_at, models_for, popular_models
+from tests.hub_kit import COMMIT, MadeUpHub, Repo, weights
+
+GEMMA = "lmstudio-community/made-up-31B-it-GGUF"
+OURS = Repo(
+    {
+        "README.md": b"made up",
+        "made-up-31B-it-Q8_0.gguf": weights(80),
+        "made-up-31B-it-Q4_K_M.gguf": weights(40),
+        "made-up-31B-it-Q3_K_L.gguf": weights(30),
+        "mmproj-made-up-31B-it-BF16.gguf": weights(5),
+    }
+)
+
+
+def found(hub: MadeUpHub, query: str) -> tuple[HubModel, ...]:
+    async def ask() -> tuple[HubModel, ...] | Stop:
+        async with hub.client() as client:
+            return await models_for(client, query)
+
+    models = asyncio.run(ask())
+    assert not isinstance(models, Stop), models
+    return models
+
+
+def stopped(hub: MadeUpHub, query: str) -> Stop:
+    async def ask() -> tuple[HubModel, ...] | Stop:
+        async with hub.client() as client:
+            return await models_for(client, query)
+
+    models = asyncio.run(ask())
+    assert isinstance(models, Stop), models
+    return models
+
+
+def files(model: HubModel) -> list[str]:
+    return [file.path for file in model.files]
+
+
+def test_a_search_gives_each_model_in_one_size() -> None:
+    hub = MadeUpHub({GEMMA: OURS, "someone/other-GGUF": Repo({"other.gguf": b"o"})})
+    [model] = found(hub, "31b")
+    assert model.repo == GEMMA
+    assert model.label == "made up 31B it"
+    assert files(model) == ["made-up-31B-it-Q4_K_M.gguf"]
+    assert model.size_bytes == 40
+    assert (model.window, model.tools, model.needs_account) == (262_144, True, False)
+    [listed] = [request for request in hub.asked if request.url.path == "/api/models"]
+    assert listed.url.params["sort"] == "downloads"
+
+
+def test_the_popular_ones_are_lm_studio_s_own_most_looked_at_first() -> None:
+    hub = MadeUpHub({GEMMA: OURS, "someone/other-GGUF": Repo({"other.gguf": b"o"})})
+
+    async def ask() -> tuple[HubModel, ...] | Stop:
+        async with hub.client() as client:
+            return await popular_models(client)
+
+    models = asyncio.run(ask())
+    assert not isinstance(models, Stop)
+    assert [model.repo for model in models] == [GEMMA]
+    assert hub.asked[0].url.params["sort"] == "trendingScore"
+
+
+def test_one_model_that_several_people_uploaded_is_given_once() -> None:
+    names = ["first/made-up-31B-it-GGUF", GEMMA]
+    hub = MadeUpHub(dict.fromkeys(names, OURS))
+    assert [model.repo for model in found(hub, "31b")] == names[:1]
+
+
+@pytest.mark.parametrize(
+    ("sizes", "chosen"),
+    [
+        ({"Q8_0": 80, "Q4_K_S": 38, "Q4_0": 37, "Q2_K": 20}, "Q4_K_S"),
+        ({"UD-Q4_K_M": 41, "UD-Q4_K_XL": 44}, "UD-Q4_K_M"),
+        ({"BF16": 160, "MXFP4": 40}, "MXFP4"),
+        ({"Q8_0": 80, "Q6_K": 60, "Q5_K_M": 50, "Q2_K": 20}, "Q5_K_M"),
+        ({"Q8_0": 80, "Q2_K": 20}, "Q8_0"),
+        ({"Q2_K": 20, "Q3_K_M": 30, "Q3_K_L": 32}, "Q3_K_L"),
+        ({"F16": 160, "BF16": 161, "Q2_K": 20}, "Q2_K"),
+    ],
+)
+def test_the_size_chosen_is_the_nearest_to_q4_k_m(
+    sizes: dict[str, int], chosen: str
+) -> None:
+    made = {f"made-up-{size}.gguf": weights(count) for size, count in sizes.items()}
+    [model] = found(MadeUpHub({GEMMA: Repo(made)}), "31b")
+    assert files(model) == [f"made-up-{chosen}.gguf"]
+
+
+def test_a_model_in_parts_is_given_with_all_of_them_and_only_whole() -> None:
+    parts = {f"Q4/big-Q4_K_M-0000{n}-of-00003.gguf": weights(n) for n in (3, 1, 2)}
+    [model] = found(MadeUpHub({GEMMA: Repo(parts)}), "31b")
+    assert files(model) == sorted(parts)
+    assert model.size_bytes == 6
+    del parts["Q4/big-Q4_K_M-00002-of-00003.gguf"]
+    assert found(MadeUpHub({GEMMA: Repo(parts)}), "31b") == ()
+
+
+@pytest.mark.parametrize(
+    "repo",
+    [
+        Repo({"made-up.gguf": b"m"}, template=None),
+        Repo({"mmproj-made-up.gguf": b"m", "made-up.imatrix.gguf": b"m"}),
+        Repo({".made-up.gguf": b"m", "../made-up.gguf": b"m"}),
+    ],
+)
+def test_a_repository_with_nothing_to_chat_with_is_left_out(repo: Repo) -> None:
+    assert found(MadeUpHub({GEMMA: repo}), "31b") == ()
+
+
+def test_a_model_without_tools_or_behind_an_account_is_given_as_such() -> None:
+    plain = Repo({"plain.gguf": b"p"}, template="{{ messages }}", window=None)
+    kept = Repo({"kept.gguf": b"k"}, gated="manual")
+    first, second = found(MadeUpHub({"a/31b-one": plain, "a/31b-two": kept}), "31b")
+    assert (first.tools, first.window, first.needs_account) == (False, None, False)
+    assert (second.tools, second.needs_account) == (True, True)
+
+
+@pytest.mark.parametrize(
+    ("name", "job"),
+    [
+        ("a/made-up-one", "feature-extraction"),
+        ("a/made-up-one", "text-ranking"),
+        ("a/Made-Up-Embedding-GGUF", "text-generation"),
+        ("a/made-up-reranker", "text-generation"),
+    ],
+)
+def test_a_model_for_search_is_given_as_one_without_tools(name: str, job: str) -> None:
+    [model] = found(MadeUpHub({name: Repo({"m.gguf": b"m"}, job=job)}), "made-up")
+    assert not model.tools
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        GEMMA,
+        f"https://huggingface.co/{GEMMA}",
+        f"huggingface.co/{GEMMA}/tree/main",
+        f"https://hf.co/{GEMMA}?library=llama.cpp",
+        f"{GEMMA}:Q4_K_M",
+    ],
+)
+def test_a_link_gives_that_model_alone(link: str) -> None:
+    hub = MadeUpHub({"first/made-up-31B-it-GGUF": OURS, GEMMA: OURS})
+    [model] = found(hub, link)
+    assert (model.repo, model.revision) == (GEMMA, COMMIT)
+    assert "/api/models" not in hub.paths()
+
+
+def test_a_link_to_a_file_takes_that_file() -> None:
+    hub = MadeUpHub({GEMMA: OURS})
+    name = "made-up-31B-it-Q8_0.gguf"
+    link = f"https://huggingface.co/{GEMMA}/blob/main/{name}?download=true"
+    [model] = found(hub, link)
+    assert files(model) == [name]
+
+
+def test_a_link_to_a_model_in_another_form_searches_for_its_name() -> None:
+    maker = Repo({"model.safetensors": b"m"})
+    hub = MadeUpHub({"maker/made-up-31B-it": maker, GEMMA: OURS})
+    assert [model.repo for model in found(hub, "maker/made-up-31B-it")] == [GEMMA]
+    assert found(hub, "nobody/nothing") == ()
+
+
+def test_a_site_that_does_not_answer_is_a_stop_that_passes() -> None:
+    lost = stopped(MadeUpHub({}, gone=True), "31b")
+    assert lost.passing and "made-up lost network" in lost.message
+    assert stopped(MadeUpHub({}, gone=True), GEMMA).passing
+    busy = MadeUpHub({GEMMA: OURS}, status={"/api/models": 429})
+    assert stopped(busy, "31b").passing
+    assert not stopped(MadeUpHub({}, status={"/api/models": 400}), "31b").passing
+    # A link is not looked for by its name while its own page is only busy.
+    busy = MadeUpHub({GEMMA: OURS}, status={f"/api/models/{GEMMA}": 503})
+    assert stopped(busy, GEMMA).passing
+
+
+def test_a_model_that_is_not_answered_for_is_left_out_of_a_list() -> None:
+    hub = MadeUpHub({"a/31b-one": OURS, GEMMA: OURS})
+    hub.status[f"/api/models/{GEMMA}"] = 500
+    assert [model.repo for model in found(hub, "31b")] == ["a/31b-one"]
+
+
+@pytest.mark.parametrize("body", [b"<html>", b"{}", b'"text"'])
+def test_an_answer_in_another_form_is_a_stop(body: bytes) -> None:
+    async def ask() -> object:
+        answer = httpx.MockTransport(lambda _: httpx.Response(200, content=body))
+        async with httpx.AsyncClient(transport=answer) as client:
+            return await models_for(client, "31b")
+
+    assert isinstance(asyncio.run(ask()), Stop)
+
+
+def test_a_file_that_is_not_in_the_repository_is_a_stop() -> None:
+    async def ask() -> object:
+        async with MadeUpHub({GEMMA: OURS}).client() as client:
+            return await model_at(client, GEMMA, "other.gguf")
+
+    gone = asyncio.run(ask())
+    assert isinstance(gone, Stop) and not gone.passing

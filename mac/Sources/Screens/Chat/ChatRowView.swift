@@ -229,7 +229,7 @@ private struct NoticeRowView: View {
                     .buttonStyle(.canvas(.line, height: .small))
                     .disabled(!again.state.isAtAnEnd)
                 }
-            case nil:
+            case .noAnswer?, nil:
                 EmptyView()
             }
         }
@@ -260,6 +260,13 @@ private struct RunLineView: View {
             WorkPartsView(parts: line.changed, role: .chatChanged)
             if let undone = line.undone {
                 Text(verbatim: undone.text)
+            }
+            if let model = line.tookOver {
+                HStack(spacing: 0) {
+                    Text(verbatim: ChatWords.answeredBy.text)
+                    RecordTextView(
+                        context.source.loader.modelName(model), role: TextRole.chatLine.on(ground))
+                }
             }
             ForEach(line.skills, id: \.rawValue) { skill in
                 HStack(spacing: 0) {

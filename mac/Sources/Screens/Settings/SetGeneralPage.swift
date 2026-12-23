@@ -34,8 +34,7 @@ struct SetGeneralPage: View {
         let state = setGeneralState(
             SetGeneralInputs(
                 state: context.state, settings: settings, facts: context.source.store.facts,
-                macZone: macZone.isEmpty ? nil : macZone, version: context.appVersion,
-                setUpOpens: context.opens(.setUp(.welcome)), setUpRuns: context.setUp != nil),
+                macZone: macZone.isEmpty ? nil : macZone, version: context.appVersion),
             switches: context.switches, presses: presses)
         ScrollViewReader { page in
             PlacePage(SetGeneralWords.title) {
@@ -210,12 +209,6 @@ private struct SetGeneralLamplighter: View {
                     .labelsHidden()
                     .disabled(true)
                 })
-            if state.setUpAgain {
-                SettingsLinkRow(
-                    title: { Phrase(SetGeneralWords.setUpAgain, .itemTitle) },
-                    detail: { Phrase(SetGeneralWords.setUpAgainDetail, .itemDetail) },
-                    action: { context.navigation.openTop(.setUp(.welcome)) })
-            }
             SettingsRow(
                 title: { Phrase(SetGeneralWords.uninstall, .itemTitle) },
                 detail: { Phrase(SetGeneralWords.uninstallDetail, .itemDetail) },

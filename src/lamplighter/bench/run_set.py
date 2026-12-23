@@ -28,7 +28,7 @@ class ConfigModel:
 
 @dataclass(frozen=True, slots=True)
 class ConfigLadder:
-    """One route of a run set's settings: its id and its ladder, weakest first."""
+    """One route of a run set's settings: its id and its ladder, main model first."""
 
     route: str
     models: tuple[str, ...]

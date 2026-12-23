@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from lamplighter.core import asked_workspace, session_is_private
+from lamplighter.core import asked_workspace, private_now
 from lamplighter.ports import EventLog, Failure, Inbox
 
 
@@ -34,7 +34,10 @@ async def session_kind(
     events = await log.read(session_id, 0)
     if isinstance(events, Failure):
         return events
+    private = await private_now(session_id, events, log)
+    if isinstance(private, Failure):
+        return private
     return SessionKind(
         coding=asked_workspace(events, rows) is not None,
-        private=session_is_private(events) or any(row.inbound.private for row in rows),
+        private=private or any(row.inbound.private for row in rows),
     )

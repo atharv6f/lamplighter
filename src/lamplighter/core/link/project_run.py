@@ -14,6 +14,7 @@ from lamplighter.core.link.session_fold import (
     SessionFold,
     session_mode,
 )
+from lamplighter.core.next_move import REPEATED_CALL
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import said_beside_calls, tool_calls
 from lamplighter.core.run_end_words import why_it_ended
@@ -39,12 +40,27 @@ _LINES: dict[records.SecondLookReason | None, str] = {
 }
 
 
+# What kept a failed run from an answer, by the detail its end saved. Any
+# other failure of a model is saved as `model_<kind>`.
+_TROUBLES: dict[str, records.RunTrouble] = {
+    "no_model": "no_model",
+    "no_key": "no_key",
+    "model_out_of_credit": "out_of_credit",
+    "model_needs_user": "key_refused",
+    "empty_reply": "model_failed",
+    "reply_cut": "model_failed",
+    REPEATED_CALL: "model_failed",
+    "compaction_failed": "model_failed",
+    "context_too_large": "model_failed",
+}
+
+
 def run_started(fold: SessionFold, event: Event) -> Folded | None:
     """Make the run, and make it the session's run.
 
     A session's first run decides between a chat, a coding session and a
     review, by the copy it works in. A private run makes the session
-    private for good.
+    private, until you turn that off.
     """
     payload = event.payload
     session = fold.session
@@ -237,6 +253,7 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
         ended_at=event.at,
         reason=reason,
         detail=_end_words(reason, detail),
+        trouble=_trouble(detail),
         totals=_totals(fold),
         second_look=_second_looks(event.payload.get("second_look"), run.attempt),
         can_undo=can_undo(fold, run.id),
@@ -250,6 +267,13 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
     else:
         changes.append(records.SessionChange(session=session))
     return Folded(ended, tuple(changes), True)
+
+
+def _trouble(detail: str) -> records.RunTrouble | None:
+    # Only a failed run is saved with one of these details.
+    if detail in _TROUBLES:
+        return _TROUBLES[detail]
+    return "model_failed" if detail.startswith("model_") else None
 
 
 def _end_words(reason: records.RunReason, detail: str) -> records.MarkedText | None:
@@ -366,6 +390,7 @@ def _totals(fold: SessionFold) -> records.RunTotals | None:
         cache_saved=summary.cache_saved if summary.micro_dollars else None,
         models=summary.models_called,
         moved_up=summary.escalated,
+        took_over=summary.took_over,
         skills=summary.skills_loaded,
     )
 

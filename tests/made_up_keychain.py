@@ -2,12 +2,14 @@
 
 import re
 
-from lamplighter.ports import NAME_PATTERN, Failure, Secret
+from lamplighter.ports import MISSING, NAME_PATTERN, Failure, Secret
 
 # The Keychain adapter's own rules for a value: one line of printable
 # ASCII, at most 4,096 characters, and not all hex.
 ONE_LINE = re.compile(r"[\x21-\x7e]{1,4096}")
 HEX = re.compile(r"(?:[0-9a-f]{2})+")
+# It gives the value to a program that reads quotes and a backslash as its own.
+QUOTED = re.compile(r"[\"'\\]")
 
 
 class MadeUpKeychain:
@@ -33,7 +35,9 @@ class MadeUpKeychain:
         if self.locked:
             return _locked()
         if value is None:
-            return Failure("needs_user", "none", "There is no item.", "made-up")
+            return Failure(
+                "needs_user", "none", "There is no item.", "made-up", detail=MISSING
+            )
         if not ONE_LINE.fullmatch(value) or HEX.fullmatch(value):
             return Failure("unavailable", "none", "Not one line of text.", "made-up")
         return Secret(name, value)
@@ -42,6 +46,8 @@ class MadeUpKeychain:
         assert NAME_PATTERN.fullmatch(name), name
         if self.locked:
             return _locked()
+        if QUOTED.search(value.reveal()):
+            return Failure("invalid_input", "none", "Not one word.", "made-up")
         self.changed.append(name)
         if name in self.refuse:
             return Failure("unavailable", "unknown", "Did not read back.", "made-up")

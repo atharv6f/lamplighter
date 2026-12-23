@@ -194,6 +194,43 @@ def test_a_new_sessions_first_mode_makes_no_mark() -> None:
     assert _markers(folded) == []
 
 
+@pytest.mark.parametrize(
+    ("to", "text"),
+    [(True, harness_texts.PRIVATE_ON), (False, harness_texts.PRIVATE_OFF)],
+)
+def test_private_turned_on_or_off_is_shown_and_marked(to: bool, text: str) -> None:
+    log = Log()
+    folded = fold(_start(log).fold, log.private(to))
+    session = _session(folded)
+    assert session.private is to
+    assert folded.changes[0] == SessionChange(session=session)
+    [mark] = _markers(folded)
+    assert (mark.id, mark.marker, mark.at, mark.run) == (
+        "e2",
+        "privacy_changed",
+        at(2),
+        None,
+    )
+    assert (mark.line.text, mark.line.source) == (text, "harness")
+
+
+def test_private_set_before_the_session_began_cannot_be_placed() -> None:
+    folded = fold(new_fold(SESSION, Outside()), Log().private(True))
+    assert not folded.placed
+
+
+def test_the_chat_shows_the_model_set_last_and_no_mark() -> None:
+    log = Log()
+    folded = fold(_start(log).fold, log.model("other"))
+    assert _session(folded).model == "other"
+    assert _markers(folded) == []
+    assert _session(fold(folded.fold, log.model(None))).model is None
+
+
+def test_a_model_set_before_the_session_began_cannot_be_placed() -> None:
+    assert not fold(new_fold(SESSION, Outside()), Log().model("other")).placed
+
+
 def test_the_newest_mode_wins_and_the_rule_falls_back_to_auto() -> None:
     log = Log()
     state = _start(log, mode="ask").fold

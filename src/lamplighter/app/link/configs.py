@@ -34,9 +34,15 @@ from lamplighter.app.draft_in_use import (
 )
 from lamplighter.app.link.act_runner import ActRow, Plan, Unchanged, Written
 from lamplighter.app.link.context import LinkContext, ReadHandler
+from lamplighter.app.model_catalog import models_as_listed
 from lamplighter.app.part_sources import PartSources, part_sources
 from lamplighter.core.link import level_of, marked
-from lamplighter.core.link.levels_draft import DRAFT_ROW, HELD_CHANGES, ON_THIS_MAC
+from lamplighter.core.link.levels_draft import (
+    AS_LISTED,
+    DRAFT_ROW,
+    HELD_CHANGES,
+    ON_THIS_MAC,
+)
 from lamplighter.ports import Failure, JsonObject, config_record_id
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
@@ -140,7 +146,11 @@ async def parts_of_versions(
     if isinstance(sources, Failure):
         return sources
     old, new = sides
-    facts: JsonObject = {HELD_CHANGES: False, ON_THIS_MAC: models_on_this_mac(old, new)}
+    facts: JsonObject = {
+        HELD_CHANGES: False,
+        ON_THIS_MAC: models_on_this_mac(old, new),
+        AS_LISTED: models_as_listed(new),
+    }
     return tuple(_config_part(part, sources, facts) for part in parts_between(old, new))
 
 

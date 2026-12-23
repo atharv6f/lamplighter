@@ -81,17 +81,20 @@ def unfit(row: Inbound, max_record_bytes: int) -> Refusal | None:
 async def why_it_ends(
     context: LinkContext,
     private: bool,
+    own_model: str | None,
     starts_run: Callable[[], Awaitable[bool | Failure]],
 ) -> Refusal | None | Failure:
     """Give why the run a message goes to would end at once, or None.
 
     `private` is whether the run uses only the model on this Mac, as a
     private session's runs do. Such a run spends no dollars, so the lane
-    holds it to the runs cap only. `starts_run` says whether the message
+    holds it to the runs cap only. `own_model` is the model you set for the
+    chat. The watch asks only the models every chat starts on, so whether
+    that one answers is found by the run. `starts_run` says whether the message
     starts a run rather than joining one. The watch's last answer is
     read, so the act lock never waits on a program that does not answer.
     """
-    if private:
+    if private and own_model is None:
         up = await _local_model_up(context)
         if isinstance(up, Failure):
             return up

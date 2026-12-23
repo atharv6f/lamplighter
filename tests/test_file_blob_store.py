@@ -184,6 +184,19 @@ def test_the_sweep_waits_while_a_put_holds_the_lock(tmp_path: Path) -> None:
     )
 
 
+def test_the_blobs_put_or_renewed_lately_are_named(tmp_path: Path) -> None:
+    clock = FakeClock()
+    store = FileBlobStore(tmp_path / "blobs", clock, 1_000)
+    assert store.put_within(60) == frozenset()
+    old, renewed = put(store, b"old"), put(store, b"renewed")
+    clock.wall += timedelta(hours=2)
+    young = put(store, b"young")
+    assert run(store.renew(renewed)) is True
+    clock.wall += timedelta(minutes=1)
+    assert store.put_within(60) == {young.sha256, renewed.sha256}
+    assert store.put_within(8_000) == {old.sha256, young.sha256, renewed.sha256}
+
+
 def test_the_totals_count_only_blobs(tmp_path: Path) -> None:
     store = FileBlobStore(tmp_path / "blobs", FakeClock(), 1_000)
     assert store.totals() == BlobTotals(count=0, total_bytes=0)

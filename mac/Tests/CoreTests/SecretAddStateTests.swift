@@ -81,29 +81,6 @@ private let madeUpSecret = "sk-made-up-0000"
     #expect(page(fromMain).save == .drawn(.atRest))
 }
 
-@MainActor @Test func onlyASaveThatPutTheValueInTheKeychainGoesOn() async {
-    var goneOn = 0
-    let saved = SecretAddPresses(
-        acts: nil, steps: SettingsStepRig(output(#"{"ok": true}"#)).runner, source: .main,
-        picked: .anthropic, whenSaved: { goneOn += 1 })
-    await saved.save(Array(madeUpSecret.utf8))
-    #expect(goneOn == 1)
-    let failed = SecretAddPresses(
-        acts: nil,
-        steps: SettingsStepRig(output(#"{"ok": false, "reason": "made_up_reason"}"#)).runner,
-        source: .main, picked: .anthropic, whenSaved: { goneOn += 1 })
-    await failed.save(Array(madeUpSecret.utf8))
-    #expect(goneOn == 1)
-}
-
-@Test func theFormGoesBackIntoTheSetUpOnlyFromTheFirstRun() {
-    let form = Route.settings(.secretAdd(name: "anthropic"))
-    #expect(secretAddOpenedFromFirstRun([.setUp(.firstRun), form]))
-    #expect(!secretAddOpenedFromFirstRun([.settings(.secrets), form]))
-    #expect(!secretAddOpenedFromFirstRun([.setUp(.models), form]))
-    #expect(!secretAddOpenedFromFirstRun([form]))
-}
-
 @Test func theScanSaysWhatItLooksForUntilThePageHasLooked() {
     func shown(_ progress: SettingsWork<ScanResult>?) -> SecretAddState {
         SecretAddState(

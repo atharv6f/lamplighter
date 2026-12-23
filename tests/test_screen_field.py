@@ -3,11 +3,16 @@
 import argparse
 import asyncio
 import dataclasses
+from collections.abc import Sequence
 from pathlib import Path
 
+import pytest
+
 from lamplighter.adapters.in_memory import InMemoryConfigStore, InMemoryRolloutLedger
+from lamplighter.app import main
 from lamplighter.app.config import read_place
 from lamplighter.app.config_record import refused_config
+from lamplighter.app.launchd import Ran
 from lamplighter.app.screen_commands import add_screen_parts, screen_command
 from lamplighter.app.served_screens import Screens, agent_line, served_screens
 from lamplighter.app.single_instance import lock_store
@@ -15,7 +20,7 @@ from lamplighter.core import OFF, ScreenSettings, field_line
 from lamplighter.ports import Failure, JsonObject
 from tests.config_kit import made_up_record, settings_file
 from tests.rollout_kit import candidate, gate_passed, override
-from tests.settings_text import GOOD
+from tests.settings_text import GOOD, with_local
 from tests.test_screen_commands import made_up_parts
 from tests.test_screen_settings import ON, SCREEN_ON
 
@@ -110,6 +115,34 @@ def test_a_config_that_cannot_run_here_is_a_failure_not_a_raise(
     found = asyncio.run(served_screens(ledger, configs, place))
     assert isinstance(found, tuple) and isinstance(found[0], Failure)
     assert found[0].message.startswith(f"The config {put} cannot run here: ")
+
+
+def test_the_service_serves_the_screen_of_a_model_added_while_it_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started: list[str] = []
+
+    def launchctl(line: Sequence[str], *_: object) -> Ran:
+        started.append(line[-1])
+        return Ran(0, "")
+
+    monkeypatch.setattr(main, "run_program", launchctl)
+    settings = settings_file(tmp_path / "service")
+    place = read_place(settings)
+    watching = main.screen_agents(settings, place)
+    # The model is put in the settings, then a config that starts on it is in use.
+    text = with_local() + ON
+    settings.write_text(text)
+    record = made_up_record(tmp_path / "made", text)
+    config = asyncio.run(main.config_store(place.store.dir).put(record))
+    assert isinstance(config, str)
+    ledger = main.rollout_ledger(place.store.dir)
+    asyncio.run(ledger.append(override(config, None)))
+    asyncio.run(watching(0.0))
+    assert [agent.rsplit(".", 1)[-1] for agent in started] == [
+        "screen",
+        "screen-candidate",
+    ]
 
 
 def test_each_agent_s_line_needs_only_what_it_serves() -> None:

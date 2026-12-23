@@ -559,7 +559,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     /// The first message.
     public let text: String
 
-    /// Whether the session is private. It cannot be changed later.
+    /// Whether the session is private. `session.set_private` changes it later.
     public let `private`: Bool
 
     /// Its permission mode. Left out: the owner's default.
@@ -923,6 +923,94 @@ public struct SessionMoveParams: Codable, Sendable, Equatable {
 /// Move where a session's replies and questions are pushed: "Carry this on here". The move is
 /// saved, so it survives a restart.
 public struct SessionMoveReturns: Codable, Sendable, Equatable {
+    /// The session as it now is.
+    public let session: Session
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(session: Session, atPos: Pos) {
+        self.session = session
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case atPos = "at_pos"
+    }
+}
+
+/// Turn Private on or off for a chat, from its next message on. Once it is off, the next message
+/// sends the whole chat to the main model, which may be a paid one, so a control that turns it off
+/// says so first.
+public struct SessionSetPrivateParams: Codable, Sendable, Equatable {
+    /// Which. Only a chat: a job and a coding session keep what they began with.
+    public let session: SessionId
+
+    /// True to use only a model on this Mac.
+    public let `private`: Bool
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, `private`: Bool) {
+        self.session = session
+        self.`private` = `private`
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case `private`
+    }
+}
+
+/// Turn Private on or off for a chat, from its next message on. Once it is off, the next message
+/// sends the whole chat to the main model, which may be a paid one, so a control that turns it off
+/// says so first.
+public struct SessionSetPrivateReturns: Codable, Sendable, Equatable {
+    /// The session as it now is.
+    public let session: Session
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(session: Session, atPos: Pos) {
+        self.session = session
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case atPos = "at_pos"
+    }
+}
+
+/// Set the model that answers a chat, from its next message on. The backup model still takes over
+/// when it cannot finish.
+public struct SessionSetModelParams: Codable, Sendable, Equatable {
+    /// Which. Only a chat.
+    public let session: SessionId
+
+    /// The model's name in the settings. Null for the main model.
+    public let model: String?
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, model: String? = nil) {
+        self.session = session
+        self.model = model
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case model
+    }
+}
+
+/// Set the model that answers a chat, from its next message on. The backup model still takes over
+/// when it cannot finish.
+public struct SessionSetModelReturns: Codable, Sendable, Equatable {
     /// The session as it now is.
     public let session: Session
 
@@ -4859,6 +4947,15 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
     /// Each route by its name, as the list of models it tries in order.
     public let routes: [String: [String]]
 
+    /// The name of the model that chats and jobs start on. Null while no config is in use.
+    public let main: String?
+
+    /// The name of the model that takes over when the main one cannot finish, if any.
+    public let backup: String?
+
+    /// The name of the model on this Mac that answers private chats, if any.
+    public let `private`: String?
+
     /// Runs that moved up to the paid model in the last 7 days.
     public let movedUp: Int
 
@@ -4869,10 +4966,13 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(models: [Model], choice: RouteChoice? = nil, routes: [String: [String]], movedUp: Int, rev: Rev, atPos: Pos) {
+    public init(models: [Model], choice: RouteChoice? = nil, routes: [String: [String]], main: String? = nil, backup: String? = nil, `private`: String? = nil, movedUp: Int, rev: Rev, atPos: Pos) {
         self.models = models
         self.choice = choice
         self.routes = routes
+        self.main = main
+        self.backup = backup
+        self.`private` = `private`
         self.movedUp = movedUp
         self.rev = rev
         self.atPos = atPos
@@ -4882,6 +4982,9 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
         case models
         case choice
         case routes
+        case main
+        case backup
+        case `private`
         case movedUp = "moved_up"
         case rev
         case atPos = "at_pos"
@@ -4910,6 +5013,436 @@ public struct ModelChooseParams: Codable, Sendable, Equatable {
 
 /// Choose which model does the work that is not private. It is a change to the config in use.
 public struct ModelChooseReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Set the main model or the backup. It is a change to the config in use. A new main model that was
+/// the backup leaves no backup.
+public struct ModelAssignParams: Codable, Sendable, Equatable {
+    /// The use to set.
+    public let use: ModelUse
+
+    /// The model's name in the settings. Null only for `backup`, which then has none. The backup
+    /// may not be the main model: that is refused with `bad_request`.
+    public let model: String?
+
+    /// The `models` mark the owner saw.
+    public let rev: Rev
+
+    /// Makes the record from its fields.
+    public init(use: ModelUse, model: String? = nil, rev: Rev) {
+        self.use = use
+        self.model = model
+        self.rev = rev
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case use
+        case model
+        case rev
+    }
+}
+
+/// Set the main model or the backup. It is a change to the config in use. A new main model that was
+/// the backup leaves no backup.
+public struct ModelAssignReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// The models that other apps on this Mac offer now. The apps are asked at each read. Nothing is
+/// loaded or started, and nothing leaves this Mac.
+public struct ModelOnAppsParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// The models that other apps on this Mac offer now. The apps are asked at each read. Nothing is
+/// loaded or started, and nothing leaves this Mac.
+public struct ModelOnAppsReturns: Codable, Sendable, Equatable {
+    /// The apps found, in a fixed order.
+    public let apps: [AppOnThisMac]
+
+    /// The mark of the `models` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(apps: [AppOnThisMac], rev: Rev, atPos: Pos) {
+        self.apps = apps
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case apps
+        case rev
+        case atPos = "at_pos"
+    }
+}
+
+/// Set the main model or the backup to a model of an app on this Mac. The model is written into the
+/// settings first, if they do not name it. It is a change to the config in use.
+public struct ModelAssignFromAppParams: Codable, Sendable, Equatable {
+    /// The use to set. Null only writes the model into the settings, for `session.set_model`.
+    public let use: ModelUse?
+
+    /// The app.
+    public let app: ModelApp
+
+    /// What the app calls the model, or the path of its file.
+    public let name: String
+
+    /// The `models` mark the owner saw.
+    public let rev: Rev
+
+    /// Makes the record from its fields.
+    public init(use: ModelUse? = nil, app: ModelApp, name: String, rev: Rev) {
+        self.use = use
+        self.app = app
+        self.name = name
+        self.rev = rev
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case use
+        case app
+        case name
+        case rev
+    }
+}
+
+/// Set the main model or the backup to a model of an app on this Mac. The model is written into the
+/// settings first, if they do not name it. It is a change to the config in use.
+public struct ModelAssignFromAppReturns: Codable, Sendable, Equatable {
+    /// The model's name in the settings.
+    public let model: String
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(model: String, atPos: Pos) {
+        self.model = model
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case model
+        case atPos = "at_pos"
+    }
+}
+
+/// The providers of models that an API key can be added for, and the models of each one that has a
+/// key. The owner's ChatGPT plan, `chatgpt`, comes after them, and is signed in to with no key. The
+/// accounts the owner added at other providers come last. Only the plan and an account added by its
+/// address are asked for their models.
+public struct ModelProvidersParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// The providers of models that an API key can be added for, and the models of each one that has a
+/// key. The owner's ChatGPT plan, `chatgpt`, comes after them, and is signed in to with no key. The
+/// accounts the owner added at other providers come last. Only the plan and an account added by its
+/// address are asked for their models.
+public struct ModelProvidersReturns: Codable, Sendable, Equatable {
+    /// The providers, in a fixed order.
+    public let providers: [ModelProvider]
+
+    /// The mark of the `models` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(providers: [ModelProvider], rev: Rev, atPos: Pos) {
+        self.providers = providers
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case providers
+        case rev
+        case atPos = "at_pos"
+    }
+}
+
+/// The other providers the owner can add an account at, by name. The list comes with the service,
+/// and nothing is asked of a provider.
+public struct ModelOtherProvidersParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// The other providers the owner can add an account at, by name. The list comes with the service,
+/// and nothing is asked of a provider.
+public struct ModelOtherProvidersReturns: Codable, Sendable, Equatable {
+    /// The providers, by the name to show.
+    public let providers: [OtherProvider]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(providers: [OtherProvider], atPos: Pos) {
+        self.providers = providers
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case providers
+        case atPos = "at_pos"
+    }
+}
+
+/// Set the main model or the backup to a model of a provider. The model is written into the
+/// settings first, if they do not name it. It is a change to the config in use. A model of an
+/// account added by its address is given one small job first, which its account may bill.
+public struct ModelAssignFromProviderParams: Codable, Sendable, Equatable {
+    /// The use to set. Null only writes the model into the settings, for `session.set_model`.
+    public let use: ModelUse?
+
+    /// The provider's name.
+    public let provider: String
+
+    /// What the provider calls the model.
+    public let name: String
+
+    /// The `models` mark the owner saw.
+    public let rev: Rev
+
+    /// Makes the record from its fields.
+    public init(use: ModelUse? = nil, provider: String, name: String, rev: Rev) {
+        self.use = use
+        self.provider = provider
+        self.name = name
+        self.rev = rev
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case use
+        case provider
+        case name
+        case rev
+    }
+}
+
+/// Set the main model or the backup to a model of a provider. The model is written into the
+/// settings first, if they do not name it. It is a change to the config in use. A model of an
+/// account added by its address is given one small job first, which its account may bill.
+public struct ModelAssignFromProviderReturns: Codable, Sendable, Equatable {
+    /// The model's name in the settings.
+    public let model: String
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(model: String, atPos: Pos) {
+        self.model = model
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case model
+        case atPos = "at_pos"
+    }
+}
+
+/// Look for models to download on Hugging Face. The words are sent there. Nothing is downloaded.
+public struct ModelSearchParams: Codable, Sendable, Equatable {
+    /// What to look for, or a link to a model there. Empty gives a short list of popular models
+    /// that fit this Mac.
+    public let words: String
+
+    /// Makes the record from its fields.
+    public init(words: String) {
+        self.words = words
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case words
+    }
+}
+
+/// Look for models to download on Hugging Face. The words are sent there. Nothing is downloaded.
+public struct ModelSearchReturns: Codable, Sendable, Equatable {
+    /// The models found, best match first.
+    public let offers: [ModelOffer]
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(offers: [ModelOffer], atPos: Pos) {
+        self.offers = offers
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case offers
+        case atPos = "at_pos"
+    }
+}
+
+/// The models on their way to this Mac. One that has arrived is a model of `model.on_apps`, under
+/// the app `lamplighter`.
+public struct ModelDownloadsParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// The models on their way to this Mac. One that has arrived is a model of `model.on_apps`, under
+/// the app `lamplighter`.
+public struct ModelDownloadsReturns: Codable, Sendable, Equatable {
+    /// In the order they were asked for.
+    public let downloads: [ModelDownload]
+
+    /// The mark of the `downloads` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(downloads: [ModelDownload], rev: Rev, atPos: Pos) {
+        self.downloads = downloads
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case downloads
+        case rev
+        case atPos = "at_pos"
+    }
+}
+
+/// Download a model. It goes on by itself after a lost network and after a restart. One that is on
+/// its way, or here, is left as it is.
+public struct ModelDownloadParams: Codable, Sendable, Equatable {
+    /// Its repository, as the offer gives it.
+    public let repo: String
+
+    /// The path of its first file there.
+    public let file: String
+
+    /// Makes the record from its fields.
+    public init(repo: String, file: String) {
+        self.repo = repo
+        self.file = file
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case repo
+        case file
+    }
+}
+
+/// Download a model. It goes on by itself after a lost network and after a restart. One that is on
+/// its way, or here, is left as it is.
+public struct ModelDownloadReturns: Codable, Sendable, Equatable {
+    /// The path its file has once it is here.
+    public let name: String
+
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(name: String, atPos: Pos) {
+        self.name = name
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case atPos = "at_pos"
+    }
+}
+
+/// Stop a download and remove what is here of it.
+public struct ModelCancelDownloadParams: Codable, Sendable, Equatable {
+    /// The path of its file.
+    public let name: String
+
+    /// Makes the record from its fields.
+    public init(name: String) {
+        self.name = name
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+    }
+}
+
+/// Stop a download and remove what is here of it.
+public struct ModelCancelDownloadReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Delete a downloaded model from this Mac. The main model and the backup are refused with
+/// `bad_request`, and so is a file that another app keeps.
+public struct ModelDeleteFileParams: Codable, Sendable, Equatable {
+    /// The path of its file.
+    public let name: String
+
+    /// Makes the record from its fields.
+    public init(name: String) {
+        self.name = name
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+    }
+}
+
+/// Delete a downloaded model from this Mac. The main model and the backup are refused with
+/// `bad_request`, and so is a file that another app keeps.
+public struct ModelDeleteFileReturns: Codable, Sendable, Equatable {
     /// The newest place in the event log once the act was saved. A client that has applied this
     /// place on the watch has seen the act's own changes.
     public let atPos: Pos

@@ -103,8 +103,8 @@ class JobParts:
     """What the jobs are read from, written to and started through.
 
     `folder` is the store's, which holds the jobs file. `local_models()`
-    gives the health checks of the models that stay on this Mac in the
-    config a private job would run on now, one of which it needs, or None
+    gives the health checks of the models on this Mac that runs may call on
+    the config a private job would run on now, one of which it needs, or None
     when no config is in use. `tell`
     sends a service notice to Telegram, and `wake` wakes the workers and
     the sender once a tick has put work in. `rehearse(row)` puts the rehearsal

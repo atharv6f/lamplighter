@@ -218,16 +218,8 @@ private struct QuestionsCodeComposer: View {
             repoChip
             startFromChip
         }
-        HStack(spacing: Space.related) {
-            Toggle(isOn: $start.isPrivate) {
-                Text(verbatim: QuestionsStartWords.privateChat.text)
-            }
-            .toggleStyle(.canvasSwitch)
+        StartPrivateSwitch(isOn: $start.isPrivate, context: context)
             .disabled(start.privateIsHeld)
-            Text(verbatim: QuestionsStartWords.privateChat.text)
-                .role(.switchLabel)
-                .accessibilityHidden(true)
-        }
     }
 
     private var repoChip: some View {

@@ -1,0 +1,231 @@
+"""Runs llama.cpp on a model file while the model is in use, one model at a time.
+
+The server is started by the first call that needs it and stays up for
+the next. A call for another file waits until the calls it has are over,
+then takes its place, since two models rarely fit in memory together. It
+listens on a socket in a folder that only you can open. It runs in this
+process's own group, not a group of its own: launchd ends every process
+of the service's group when the service ends, so a kill of the service
+ends the server too.
+"""
+
+import asyncio
+import contextlib
+import dataclasses
+import subprocess
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+import httpx
+
+from lamplighter.app.tried_server import stop_tried
+from lamplighter.ports import Clock, Failure, FailureKind
+
+_SOURCE = "model file"
+_SOCKET = "model.sock"
+_PAUSE_SECONDS = 0.25
+_ANSWER_SECONDS = 5.0
+_OK = 200
+# After this long with no call the server lets go of the model's memory, and
+# the next call loads it again.
+_IDLE_SECONDS = 30 * 60
+# The prompts of past calls are kept in memory up to this many MiB. With one
+# call at a time, a small one between two turns of a chat would otherwise
+# make the whole chat be read again.
+_PROMPTS_MIB = 2048
+# The most tokens a reply may think for, and the note that then ends its
+# thinking. Both are what this repo's own local model was measured with.
+_THINKING = 8192
+_THOUGHT_LONG = (
+    "Considering the limited time, I have to give the solution based on the"
+    " thinking directly now."
+)
+# The end of what the server wrote, where it says why it could not start.
+_LAST_WORDS = 2000
+
+
+@dataclass(frozen=True, slots=True)
+class ServedFile:
+    """A model file to run, the name requests call it by, and its window."""
+
+    path: Path
+    name: str
+    window: int
+
+
+@dataclass(frozen=True, slots=True)
+class FileServerParts:
+    """What the servers are started with.
+
+    `program` finds llama.cpp's `llama-server`, and may download it first, or
+    gives why there is none. `folder` makes a new folder only you can open, for the
+    socket. `log` is the file the server's own output goes to, written anew
+    at each start.
+    """
+
+    program: Callable[[], Awaitable[Path | Failure]]
+    folder: Callable[[], Path]
+    log: Path
+    home: Path
+    clock: Clock
+
+
+@dataclass(frozen=True, slots=True)
+class _Running:
+    file: ServedFile
+    child: subprocess.Popen[bytes]
+    socket: Path
+
+
+class FileServer:
+    """The one server of this process that runs model files.
+
+    It stays up once a call has started it, and lets go of the model's
+    memory by itself when no call comes. `end` stops it, and belongs at the
+    end of the process.
+    """
+
+    def __init__(self, parts: FileServerParts) -> None:
+        """Take what a server is started with. Nothing is started yet."""
+        self._parts = parts
+        self._calls = 0
+        self._running: _Running | None = None
+        # Held while a call finds or starts its server, so two calls never
+        # start two, and calls take their turn in the order they came.
+        self._turn = asyncio.Lock()
+        self._idle = asyncio.Event()
+        self._idle.set()
+
+    def end(self) -> None:
+        """Stop the server, if one is up, without waiting for its calls."""
+        running, self._running = self._running, None
+        if running is not None:
+            running.child.kill()
+            running.child.wait()
+            _remove_folder(running.socket)
+
+    def ready(self, file: ServedFile) -> Failure | None:
+        """Say why the file could not be run now, or None. It starts nothing."""
+        if not file.path.is_file():
+            return _failed("fatal", f"The model's file {file.path} is not there.")
+        return None
+
+    @contextlib.asynccontextmanager
+    async def serving(
+        self, file: ServedFile, seconds: float
+    ) -> AsyncGenerator[Path | Failure]:
+        """Keep a server of the file up while entered, and give its socket.
+
+        It gives a failure when none answers within the seconds.
+        """
+        try:
+            async with asyncio.timeout(seconds), self._turn:
+                socket = await self._socket_of(file)
+        except TimeoutError:
+            socket = _failed("timeout", "The model did not start in time.")
+        if isinstance(socket, Failure):
+            yield socket
+            return
+        self._calls += 1
+        self._idle.clear()
+        try:
+            yield socket
+        finally:
+            self._calls -= 1
+            if self._calls == 0:
+                self._idle.set()
+
+    async def _socket_of(self, file: ServedFile) -> Path | Failure:
+        running = self._running
+        if (
+            running is not None
+            and running.file == file
+            and running.child.poll() is None
+        ):
+            return running.socket
+        await self._idle.wait()
+        await self._stopped()
+        why = self.ready(file)
+        if why is not None:
+            return why
+        program = await self._parts.program()
+        if isinstance(program, Failure):
+            return program
+        return await self._started(program, file)
+
+    async def _stopped(self) -> None:
+        running, self._running = self._running, None
+        if running is not None:
+            await stop_tried(running.child, self._parts.clock)
+            _remove_folder(running.socket)
+
+    async def _started(self, program: Path, file: ServedFile) -> Path | Failure:
+        socket = self._parts.folder() / _SOCKET
+        running = _Running(file, self._child(program, file, socket), socket)
+        self._running = running
+        try:
+            failed = await self._answered(running)
+        except BaseException:
+            # A call given up while it waited leaves no half-started server.
+            await self._stopped()
+            raise
+        # One that ended by itself is cleared away by the next call.
+        return socket if failed is None else failed
+
+    def _child(
+        self, program: Path, file: ServedFile, socket: Path
+    ) -> subprocess.Popen[bytes]:
+        self._parts.log.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with self._parts.log.open("wb") as log:
+            return subprocess.Popen(
+                [
+                    str(program),
+                    *("--host", str(socket)),
+                    *("--model", str(file.path)),
+                    *("--alias", file.name),
+                    *("--ctx-size", str(file.window)),
+                    *("--parallel", "1"),
+                    *("--cache-ram", str(_PROMPTS_MIB)),
+                    *("--sleep-idle-seconds", str(_IDLE_SECONDS)),
+                    *("--reasoning-budget", str(_THINKING)),
+                    *("--reasoning-budget-message", _THOUGHT_LONG),
+                    "--jinja",
+                    "--no-webui",
+                    # It never downloads anything by itself.
+                    "--offline",
+                ],
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                # None of your shell's variables, some of which it reads as
+                # settings, and some of which may be secrets.
+                env={"HOME": str(self._parts.home), "PATH": "/usr/bin:/bin"},
+            )
+
+    async def _answered(self, running: _Running) -> Failure | None:
+        """Wait until the server is ready, or give why it stopped."""
+        transport = httpx.AsyncHTTPTransport(uds=str(running.socket))
+        async with httpx.AsyncClient(
+            transport=transport, trust_env=False, timeout=_ANSWER_SECONDS
+        ) as http:
+            while running.child.poll() is None:
+                # Nothing listens yet, or it is still loading the model.
+                with contextlib.suppress(httpx.RequestError):
+                    answer = await http.get("http://127.0.0.1:1/health")
+                    if answer.status_code == _OK:
+                        return None
+                await self._parts.clock.sleep(_PAUSE_SECONDS)
+        said = self._parts.log.read_bytes()[-_LAST_WORDS:].decode("utf-8", "replace")
+        why = _failed("fatal", f"llama.cpp could not run {running.file.path.name}.")
+        return dataclasses.replace(why, detail={"output": said})
+
+
+def _remove_folder(socket: Path) -> None:
+    # The server leaves its socket behind when it ends.
+    socket.unlink(missing_ok=True)
+    socket.parent.rmdir()
+
+
+def _failed(kind: FailureKind, message: str) -> Failure:
+    return Failure(kind=kind, effect="none", message=message, source=_SOURCE)

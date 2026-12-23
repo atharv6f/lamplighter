@@ -150,14 +150,16 @@ def choose_repair(
     repaired: LastChoice | None,
     health: Mapping[str, bool],
 ) -> Choice | NoModel:
-    """Give a repair run's first model: one up from the attempt it repairs.
+    """Give a repair run's first model, from the attempt it repairs.
 
-    `repaired` is the last choice of that attempt. On the same route as
-    now, the repair takes the first name above it that fits, or else the
-    name at its place when the veto left it and it fits, with the reason
-    `check_failed`, and with neither no model. So a repair at the top
-    keeps its model, and never names one the veto struck. On another
-    route, or with no choice to start from, it starts as any run does.
+    `repaired` is the last choice of that attempt. After a model on this
+    Mac, the repair takes the first name above it that fits, or else the
+    name at its place. After a model off this Mac, what stands above is a
+    backup and may be a weaker one, so the repair takes the name at its
+    place first, and one above only when that does not fit. The reason is
+    `check_failed`. With neither there is no model, and a name the veto
+    struck is never given. On another route, or with no choice to start
+    from, it starts as any run does.
     """
     route = route_for(routes, call.private)
     ladder = allowed(route, models, call.private)
@@ -166,7 +168,9 @@ def choose_repair(
         return _start(route, ladder, models, call, fresh)
     above = [entry for entry in ladder if entry[0] > repaired.position]
     same = [entry for entry in ladder if entry[0] == repaired.position]
-    for place, name in (*above, *same):
+    on_this_mac = models[route.models[repaired.position]].stays_on_mac
+    order = (*above, *same) if on_this_mac else (*same, *above)
+    for place, name in order:
         if _fits(models[name], name, call, fresh):
             return Choice(route.id, name, place, "check_failed")
     # A name below the attempt's may be up, but a repair never moves down.

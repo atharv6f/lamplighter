@@ -1,12 +1,12 @@
 """Watches Phoenix and the local model beside the service, and says when one is down."""
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime
 
 from lamplighter.app.link.tell import Telling, Told
 from lamplighter.core import Health
-from lamplighter.ports import Clock, Failure, HealthCheck
+from lamplighter.ports import Clock, Failure, HealthCheck, JsonObject
 
 # One tick that fails may be a program starting again; three in a row is down.
 DOWN_AFTER_TICKS = 3
@@ -16,7 +16,9 @@ _log = logging.getLogger(__name__)
 class HealthWatch:
     """Asks each program at every tick, and tells you once when it goes and comes back.
 
-    `checks` holds each program's check by the name you are told. Once a
+    `first` holds each program's check by the name you are told, and
+    `now()` gives them anew at each tick, since you may choose another
+    model. One that was down as it left is told as no longer used. Once a
     program has failed three ticks in a row, `teller` is told that it began
     to be down, `<name> is not answering.`, and once it answers again, that
     it ended, `<name> is answering again.` Each stretch is told once, a
@@ -26,13 +28,18 @@ class HealthWatch:
     """
 
     def __init__(
-        self, checks: Mapping[str, HealthCheck], clock: Clock, teller: Telling
+        self,
+        first: Mapping[str, HealthCheck],
+        now: Callable[[], Awaitable[Mapping[str, HealthCheck]]],
+        clock: Clock,
+        teller: Telling,
     ) -> None:
-        """Watch `checks`, telling `teller`, with the times of `clock`."""
-        self._checks = checks
+        """Watch the programs, telling `teller`, with the times of `clock`."""
+        self._checks = first
+        self._now = now
         self._clock = clock
         self._teller = teller
-        self._failed: dict[str, int] = dict.fromkeys(checks, 0)
+        self._failed: dict[str, int] = {}
         self._first_failed: dict[str, datetime] = {}
         self._down_since: dict[str, datetime] = {}
         # The programs that have answered since the start.
@@ -41,6 +48,11 @@ class HealthWatch:
     async def __call__(self, at: float) -> Failure | None:
         """Ask each program once, and give the store's failure if telling met one."""
         del at
+        self._checks = await self._now()
+        for name in sorted(self._down_since.keys() - self._checks.keys()):
+            told = await self._left(name)
+            if told is not None:
+                return told
         for name, check in self._checks.items():
             failed = await check.health()
             if failed is None:
@@ -73,8 +85,16 @@ class HealthWatch:
         )
         return await self._teller.ended(told)
 
+    async def _left(self, name: str) -> Failure | None:
+        self._failed[name] = 0
+        self._first_failed.pop(name)
+        del self._down_since[name]
+        text = f"{name} is no longer used."
+        about: JsonObject = {"program": name}
+        return await self._teller.ended(Told("program_down", text, False, about))
+
     async def _did_not_answer(self, name: str, kind: str) -> Failure | None:
-        self._failed[name] += 1
+        self._failed[name] = self._failed.get(name, 0) + 1
         self._first_failed.setdefault(name, self._clock.now())
         if self._failed[name] != DOWN_AFTER_TICKS:
             return None

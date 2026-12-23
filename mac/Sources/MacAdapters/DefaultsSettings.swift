@@ -43,6 +43,7 @@ public struct DefaultsSettings: AppSettings {
         case .showInMenuBar: "showInMenuBar"
         case .notifyMe: "notifyMe"
         case .showDeveloper: "showDeveloper"
+        case .sawPlanWelcome: "sawPlanWelcome"
         }
     }
 }

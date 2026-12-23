@@ -96,12 +96,15 @@ class ManageSessionsParts:
     `delete_refused` gives the store's refusal of a session's delete now,
     or None. `clear_after_delete` clears what still holds a deleted
     session's words outside its rows, and says whether all of it went.
+    `files_left` is told the export's folder of a deleted session, whose
+    files are now removed from the store where nothing else uses them.
     """
 
     export: Callable[[str, Path], Awaitable[Exported | Refusal | Failure]]
     folder_for: Callable[[str, str], str]
     delete_refused: Callable[[str], Failure | None]
     clear_after_delete: Callable[[str], bool]
+    files_left: Callable[[Path], None]
 
 
 async def session_rename(
@@ -245,6 +248,7 @@ async def clear_deleted(
     if not parts.clear_after_delete(params.session):
         # The rows are gone, so this is told in the log, not undone.
         _log.warning("A deleted session's audit packets could not be removed.")
+    parts.files_left(Path(str(answer["path"])))
     return answer
 
 
@@ -289,9 +293,8 @@ def _deleted(session_id: str, exported: Exported, at: str) -> ActChange:
 
 def _bytes_of_rows(exported: Exported) -> int:
     # The space the rows took, as their export's files measure it. The
-    # files the rows point at are not removed here: a turn going on may
-    # hold one no row names yet, so only the store's delete command, with
-    # no turn going on, sweeps them.
+    # files the rows point at are not counted: another session may use one,
+    # and a sweep after the delete, with no command at work, says which.
     return sum(
         (exported.folder / name).stat().st_size for name in exported.files_sha256
     )
@@ -338,7 +341,12 @@ ACTS: Mapping[str, ActRow] = {
     "session.rename": ActRow(handler=session_rename),
     "session.file": ActRow(handler=session_file),
     "session.export": ActRow(handler=session_export),
+    # A turn writes the session's rows as it goes, so a delete waits for
+    # both lanes to be quiet and holds them until its rows are gone.
     "session.delete": ActRow(
-        handler=session_delete, after_save=clear_deleted, on_repeat=delete_again
+        handler=session_delete,
+        after_save=clear_deleted,
+        on_repeat=delete_again,
+        quiet_lanes=True,
     ),
 }

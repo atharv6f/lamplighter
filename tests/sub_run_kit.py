@@ -12,11 +12,8 @@ from lamplighter.adapters import (
     WorldTools,
 )
 from lamplighter.app.child_tools import ChildToolsMap, OpenedChild
-from lamplighter.core import Deps, RunningSessions, RunSpec, run_turn
-from lamplighter.core.approval_step import Waiting
+from lamplighter.core import Deps, RunningSessions, RunSpec, Turned, run_turn
 from lamplighter.core.harness_texts import READER_SYSTEM
-from lamplighter.core.hold_step import Holding
-from lamplighter.core.run_ending import TurnEnd
 from lamplighter.ports import (
     ChildStart,
     Clock,
@@ -157,9 +154,7 @@ async def ask(loop: Loop, text: str = "How much is the lamp?") -> None:
     assert not isinstance(accepted, Failure), accepted
 
 
-async def turn(
-    deps: Deps, spec: RunSpec = PARENT_SPEC
-) -> TurnEnd | Waiting | Holding | Failure | None:
+async def turn(deps: Deps, spec: RunSpec = PARENT_SPEC) -> Turned:
     return await run_turn(SESSION, spec, deps)
 
 

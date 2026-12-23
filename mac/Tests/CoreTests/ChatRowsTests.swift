@@ -59,10 +59,10 @@ func stepJSON(
         """#
 }
 
-func runJSON(_ id: String = "r1", fields: String) -> String {
+func runJSON(_ id: String = "r1", isPrivate: Bool = false, fields: String) -> String {
     #"""
     {"id": "\#(id)", "session": "s1", "trigger": "message", "attempt": 1,
-     "started_at": "2026-12-09T22:15:04Z", "private": false, "mode": "auto",
+     "started_at": "2026-12-09T22:15:04Z", "private": \#(isPrivate), "mode": "auto",
      "config": "made-up-config", "code_revision": "made-up-revision", "second_look": [],
      "seen": false, \#(fields)}
     """#
@@ -75,11 +75,13 @@ let endedDone = #"""
                 "evidence": []}
     """#
 
-func sessionJSON(state: String = "idle", run: String? = "r1") -> String {
+func sessionJSON(
+    isPrivate: Bool = false, state: String = "idle", run: String? = "r1"
+) -> String {
     let runField = run.map { #""\#($0)""# } ?? "null"
     return #"""
         {"id": "s1", "session_kind": "chat", "began_on": "mac", "reply_place": "mac",
-         "private": false, "read_outside": false, "mode": "auto",
+         "private": \#(isPrivate), "read_outside": false, "mode": "auto",
          "started_at": "2026-12-09T22:15:04Z", "last_at": "2026-12-09T22:15:04Z",
          "state": "\#(state)", "run": \#(runField)}
         """#
@@ -105,11 +107,18 @@ func sessionJSON(state: String = "idle", run: String? = "r1") -> String {
 @MainActor func shownRows(_ store: Store, sends: [MessageRow] = [], leftAlone: Set<RunId> = [])
     -> [ChatRow]
 {
+    shownChat(store, sends: sends, leftAlone: leftAlone)?.rows ?? []
+}
+
+/// The chat as its page draws it, once it is read.
+@MainActor func shownChat(_ store: Store, sends: [MessageRow] = [], leftAlone: Set<RunId> = [])
+    -> ChatState?
+{
     let inputs = ChatInputs(
         session: SessionId(rawValue: "s1"), sessionRead: .loaded(InTheStore()),
         timelineRead: .loaded(InTheStore()), sends: sends, leftAlone: leftAlone)
-    guard case .shown(let state) = chatPage(inputs, store: store) else { return [] }
-    return state.rows
+    guard case .shown(let state) = chatPage(inputs, store: store) else { return nil }
+    return state
 }
 
 /// The run's line among the rows.
@@ -607,4 +616,53 @@ private func madeUpTitle(_ text: String) -> MarkedText {
     #expect(line != nil)
     #expect(line?.result == nil)
     #expect(line?.changed == [])
+}
+
+/// The chat `s1` as its page shows it, in this state and with these fields.
+@MainActor private func shownChat(state: String = "idle", _ fields: String = "") throws -> ChatState
+{
+    let session = sessionJSON(state: state).replacingOccurrences(
+        of: #""id": "s1","#, with: #""id": "s1", \#(fields)"#)
+    let store = try chatStore(session: session, items: [], runs: [])
+    let inputs = ChatInputs(
+        session: SessionId(rawValue: "s1"), sessionRead: .loaded(InTheStore()),
+        timelineRead: .loaded(InTheStore()), sends: [], leftAlone: [])
+    guard case .shown(let shown) = chatPage(inputs, store: store) else {
+        throw ChatNotShown()
+    }
+    return shown
+}
+
+private struct ChatNotShown: Error {}
+
+@MainActor
+@Test(arguments: [
+    (
+        "Make a file lamps.txt with three lines about lamps",
+        "Make a file lamps.txt with three lines…"
+    ),
+    // Forty characters to the end of a word, then one more word.
+    (
+        "Write a made-up story about a lighthouse keeper",
+        "Write a made-up story about a lighthouse…"
+    ),
+    ("Plan my week", "Plan my week"),
+])
+func aChatsTitleIsAFewOfItsFirstWords(message: String, title: String) throws {
+    let chat = try shownChat(#""first_words": \#(madeUpWords(message, source: "you")),"#)
+    guard case .firstWords(let words) = chat.title else {
+        Issue.record("the title is not the first words")
+        return
+    }
+    #expect(words.text == title)
+}
+
+@MainActor @Test func aNameTheOwnerGaveIsTheTitleWhole() throws {
+    let name = "A made-up name that is longer than forty characters"
+    #expect(try shownChat(#""name": "\#(name)","#).title == .named(RecordText(name)))
+}
+
+@MainActor @Test(arguments: ["working", "asking", "waiting"])
+func nothingBesideTheTitleSaysWhatTheChatDoesNow(state: String) throws {
+    #expect(try shownChat(state: state).note == nil)
 }

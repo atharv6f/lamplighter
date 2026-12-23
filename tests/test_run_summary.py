@@ -188,6 +188,36 @@ def test_a_later_escalation_is_found_after_an_earlier_request() -> None:
     assert summary is not None and summary.escalated
 
 
+def test_the_backup_took_over_when_the_last_model_asked_is_not_the_first() -> None:
+    history = History().start()
+    history.chose("local")
+    asked(history, "local")
+    history.chose("frontier", 1, "model_failed")
+    before = run_summary(history.events)
+    asked(history, "frontier")
+    after = run_summary(history.events)
+    assert before is not None and before.took_over is None
+    assert after is not None and after.took_over == "frontier"
+
+
+def test_the_backup_took_over_when_the_main_model_was_skipped() -> None:
+    history = History().start()
+    history.chose("frontier", 1, "skipped")
+    history.add("compaction_request", {"cut": 1, "model_name": "frontier"})
+    summary = run_summary(history.events)
+    assert summary is not None and summary.took_over == "frontier"
+
+
+def test_no_model_took_over_from_one_the_run_went_back_to() -> None:
+    history = History().start()
+    history.chose("frontier", 1, "skipped")
+    asked(history, "frontier")
+    history.chose("local")
+    asked(history, "local")
+    summary = run_summary(history.events)
+    assert summary is not None and summary.took_over is None
+
+
 def test_the_last_reply_s_output_fault_is_kept() -> None:
     history = History().start()
     history.chose("local")

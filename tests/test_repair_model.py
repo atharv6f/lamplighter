@@ -1,4 +1,4 @@
-"""A repair's first model is one up from the attempt it repairs, under the same laws."""
+"""A repair's first model follows from the attempt it repairs, under the same laws."""
 
 import asyncio
 import dataclasses
@@ -36,7 +36,7 @@ TOP = LastChoice("default", 1)
 BOTTOM = LastChoice("default", 0)
 
 
-def test_a_repair_moves_one_model_up_from_its_attempt() -> None:
+def test_a_repair_moves_one_model_up_from_a_model_on_this_mac() -> None:
     answer = choose_repair((DEFAULT,), MODELS, call(), BOTTOM, UP)
     assert answer == Choice("default", "frontier", 1, "check_failed")
 
@@ -70,6 +70,20 @@ def test_a_repair_takes_the_first_model_above_and_not_the_top() -> None:
     models = {**MODELS, "middle": dataclasses.replace(MODELS["frontier"])}
     answer = choose_repair((three,), models, call(), BOTTOM, UP)
     assert answer == Choice("default", "middle", 1, "check_failed")
+
+
+def test_a_repair_after_a_paid_model_keeps_it_and_not_its_backup() -> None:
+    # The backup may be the weaker of the two, such as a model on this Mac.
+    paid_first = Route("default", "always", ("frontier", "local"))
+    answer = choose_repair((paid_first,), MODELS, call(), BOTTOM, UP)
+    assert answer == Choice("default", "frontier", 0, "check_failed")
+
+
+def test_a_repair_after_a_paid_model_that_is_down_takes_its_backup() -> None:
+    paid_first = Route("default", "always", ("frontier", "local"))
+    down = {"local": True, "frontier": False}
+    answer = choose_repair((paid_first,), MODELS, call(), BOTTOM, down)
+    assert answer == Choice("default", "local", 1, "check_failed")
 
 
 def test_a_private_repair_never_moves_to_a_model_the_veto_struck() -> None:

@@ -93,7 +93,7 @@ private let everyRoute = Set(RouteName.allCases)
 }
 
 @Test func aScreenNamedByAPartIsCoveredByItsRoutesLines() {
-    let chat = RouteLine(route: .chat, screens: ["Chat"], needs: ["sessions"])
+    let chat = RouteLine(route: .chat, screens: ["Chat"], needs: ["sessions", "chat_privacy"])
     let code = PartLine(into: .chat, kind: .cardBody, screens: ["ChatCode"], needs: "coding")
     #expect(routeLineProblems(RouteLines(routes: [chat], parts: [code])).isEmpty)
     let bare = PartLine(into: .chat, kind: .cardBody, screens: ["ChatCode"], needs: "made_up")

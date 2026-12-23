@@ -255,7 +255,7 @@ async def _model_answers(tester: MemoryTester, config: Config) -> bool:
     # Only a model on this Mac has a health check; a paid model is asked
     # and its failures end each run as they would in a chat.
     first = config.default_model()
-    if first.local is None:
+    if not first.profile.stays_on_mac:
         return True
     models = tester.probe.models(config)
     try:

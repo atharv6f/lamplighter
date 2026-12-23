@@ -40,6 +40,14 @@ _LONGEST_WAIT = 8.0
 _NETWORK_PROBLEMS = (TimeoutError, httpx.RequestError)
 
 
+class WireReader(Protocol):
+    """Cuts the bytes of a body into the events its format is made of."""
+
+    def feed(self, piece: bytes) -> list[SseEvent]:
+        """Take the next bytes of the body and give every event they complete."""
+        ...
+
+
 class Assembler(Protocol):
     """Turns the events of one stream into model events, and knows when it is over."""
 
@@ -94,12 +102,17 @@ class StreamedHttp:
         clock: Clock,
         words: FailureWords,
         auth: httpx.Auth | None = None,
+        reader: Callable[[], WireReader] = SseReader,
     ) -> None:
-        """Take the HTTP client, the clock, the failure words and what signs a call."""
+        """Take the HTTP client, the clock, the failure words and what signs a call.
+
+        `reader` makes what cuts each streamed body into its events.
+        """
         self._http = http
         self._clock = clock
         self._words = words
         self._auth = auth
+        self._reader = reader
 
     async def stream(
         self,
@@ -180,7 +193,7 @@ class StreamedHttp:
         if isinstance(response, _Refused):
             yield response
             return
-        reader = SseReader()
+        reader = self._reader()
         chunks = response.aiter_bytes()
         usage: UsageEvent | None = None
         gave_content = False
@@ -253,7 +266,7 @@ class StreamedHttp:
     async def _read(
         self,
         chunks: AsyncIterator[bytes],
-        reader: SseReader,
+        reader: WireReader,
         assembler: Assembler,
         deadline: float,
     ) -> list[ModelEvent]:

@@ -11,28 +11,40 @@ SOURCE = Path(__file__).parents[1] / "src" / "lamplighter"
 # its token in a variable, the Keychain adapter writes a value to
 # `security` and compares what it reads back, the broker's item is
 # encoded with each secret's fingerprint, a refresh sends its refresh
-# token and client secret in the request's body, and the browser reads a
+# token and client secret in the request's body, the sign-in to a ChatGPT
+# plan is written as one item, taken apart, renewed and sent in the same
+# ways, and the browser reads a
 # site's sign-in from its pieces, and the git remote writes its token
 # into the pipe its credential helper reads. The link compares a key it
-# just checked with the one in the Keychain by then, and the made-up
-# check of the tests looks a key up in the ones it takes.
+# just checked with the one in the Keychain by then. The accounts are read
+# from an item that says where each one is and holds no key. An
+# account added without one is told by the fixed text saved in its place,
+# and only yes or no leaves that comparison. The made-up check and list of
+# the tests look a key up in the ones they take.
 REVEALS = {
     "adapters/anthropic/client.py",
     "adapters/anthropic/key_check.py",
+    "adapters/bearer_key.py",
     "adapters/browser/sign_ins.py",
     "adapters/broker/item.py",
     "adapters/broker/token_requests.py",
+    "adapters/chatgpt/plan.py",
+    "adapters/chatgpt/saved.py",
+    "adapters/chatgpt/tokens.py",
     "adapters/fake_key_check.py",
+    "adapters/fake_model_list.py",
     "adapters/git_remote/remote.py",
     "adapters/heartbeat_ping.py",
     "adapters/keychain.py",
     "adapters/mcp/launch.py",
     "adapters/mcp_http.py",
+    "adapters/openai_chat/account.py",
     "adapters/redacting/forms.py",
-    "adapters/responses/client.py",
     "adapters/responses/key_check.py",
     "adapters/telegram/api.py",
+    "app/accounts.py",
     "app/link/secrets.py",
+    "app/secret_change.py",
 }
 
 

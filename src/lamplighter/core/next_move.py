@@ -34,7 +34,6 @@ from lamplighter.core.harness_texts import (
     daily_dollars_notice,
     daily_runs_notice,
     limit_notice,
-    model_failed_notice,
     repeated_call_notice,
     reply_cut_notice,
 )
@@ -1008,8 +1007,7 @@ def _too_large_end(view: RunView, failure: ContextTooLarge) -> EndRun:
         # Only the server's refusal forces a reduction the estimate does not
         # ask for. With nothing to reduce, the run ends as that refusal
         # would have ended it before reductions.
-        notice = model_failed_notice(refused.failure.kind, refused.failure.message)
-        return EndRun("failed", f"model_{refused.failure.kind}", "notice", notice)
+        return _model_failed_end(refused.failure)
     notice = context_too_large_notice(failure.limit, failure.estimate)
     return EndRun("failed", "context_too_large", "notice", notice)
 
@@ -1114,5 +1112,10 @@ def _after_a_failed_call(
         return _limit_end(seconds_hit(view, spec))
     if failure.kind in RETRYABLE_KINDS and some_arrived and view.bad_streak == 1:
         return None
-    notice = model_failed_notice(failure.kind, failure.message)
-    return EndRun("failed", f"model_{failure.kind}", "notice", notice)
+    return _model_failed_end(failure)
+
+
+def _model_failed_end(failure: Failure) -> EndRun:
+    # The failure says in full what happened. What you can do about it is the
+    # app's to offer.
+    return EndRun("failed", f"model_{failure.kind}", "notice", failure.message)

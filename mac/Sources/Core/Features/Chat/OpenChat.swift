@@ -21,6 +21,10 @@ import Observation
     /// The act of "Carry on with the model on this Mac" at the day's cap.
     /// Nil where no act can go.
     public let carryOnHere: ActControl<RunAgainParams, RunAgainReturns>?
+    /// The Private switch, and what follows a run that got no answer.
+    public let privacy: ChatPrivacy
+    /// The model of this chat, when the owner sets one for it.
+    public let model: ChatModel
     /// The formatted form of each reply drawn.
     public let replyForms = ReplyForms()
     /// What the owner typed and has not sent.
@@ -53,6 +57,10 @@ import Observation
         images = acts?.addedImages()
         stop = acts?.control(for: Calls.sessionStop)
         carryOnHere = acts?.control(for: Calls.runAgain)
+        privacy = ChatPrivacy(session: session, acts: acts, loader: source.loader) {
+            source.privateOffer(of: session)
+        }
+        model = ChatModel(session: session, acts: acts, loader: source.loader)
         draft = typed
     }
 
@@ -156,6 +164,8 @@ import Observation
         sends?.leave()
         stop?.leave()
         carryOnHere?.leave()
+        privacy.leave()
+        model.leave()
     }
 
     /// Puts a message the service did not save back into the composer, unless

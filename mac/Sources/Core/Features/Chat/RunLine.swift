@@ -19,6 +19,9 @@ public struct RunLine: Sendable, Equatable {
     public let changed: [WorkPart]
     /// How much of that an undo put back, or nil when none of it.
     public let undone: AppWords?
+    /// The model that answered when the first one asked could not, by its
+    /// name in the settings.
+    public let tookOver: String?
     /// The skills the run used, each a link to the skill.
     public let skills: [SkillName]
     /// Whether "Undo" is offered: the ledger holds a change that can be put
@@ -101,7 +104,7 @@ private func endingChoices(_ run: Run, session: Session, leftAlone: Set<RunId>) 
         // not, and has nothing to raise here.
         return .capReached(run.id)
     default:
-        return nil
+        return noAnswer(run, session: session).map(EndingChoices.noAnswer)
     }
 }
 
@@ -125,6 +128,7 @@ private func runLine(
     return RunLine(
         run: run.id, result: result, changed: whatChanged(run, steps: steps),
         undone: undone > 0 ? ChatWords.undone(undone, of: run.changes) : nil,
+        tookOver: run.totals?.tookOver,
         skills: run.totals?.skills ?? [], canUndo: runOffersUndo(run) && !undoInEnding,
         reply: reply)
 }

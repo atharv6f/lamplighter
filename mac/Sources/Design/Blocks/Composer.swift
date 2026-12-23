@@ -135,13 +135,15 @@ public struct SendButton: View {
 
     /// The round button.
     public var body: some View {
-        Button(action: action) { mark }
-            .buttonStyle(.press(.mark(radius: 17)))
-            .frame(width: 34, height: 34)
-            .background(Circle().fill(roundColour))
-            .contentShape(Circle())
-            .accessibilityLabel(Text(verbatim: words.text))
-            .help(Text(verbatim: tip.text))
+        Button(action: action) {
+            // The size and the shape belong to the label: a frame around the
+            // button would leave only the small mark to take a press.
+            mark.frame(width: 34, height: 34).contentShape(Circle())
+        }
+        .buttonStyle(.press(.mark(radius: 17)))
+        .background(Circle().fill(roundColour))
+        .accessibilityLabel(Text(verbatim: words.text))
+        .help(Text(verbatim: tip.text))
     }
 
     @ViewBuilder private var mark: some View {

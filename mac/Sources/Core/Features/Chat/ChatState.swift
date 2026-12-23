@@ -28,6 +28,9 @@ public struct ChatState: Sendable, Equatable {
     public let isPrivate: Bool
     /// The rows, oldest first.
     public let rows: [ChatRow]
+    /// The notice that a model gave the newest run no answer. It is said over
+    /// the composer with what the owner can do, and is no row until then.
+    public internal(set) var stuck: NoticeRow? = nil
     /// Whether older items can be read above the first row.
     public let earlier: Bool
     /// The composer.
@@ -145,19 +148,33 @@ public struct ChatInputs: Sendable, Equatable {
         return .reading
     }
     let ahead = workAhead(of: session, store: store)
-    let rows = chatRows(
+    var rows = chatRows(
         ChatRowsInput(
             items: timeline.items,
             waiting: store.waiting.filter { $0.session.id == session.id }.map(\.message),
             sends: inputs.sends, runs: store.runs, session: session, ahead: ahead,
             leftAlone: inputs.leftAlone, holdsStart: timeline.earlier == nil,
             writing: store.writing.calls[session.id]))
+    let stuck = takeStuck(from: &rows)
     return .shown(
         ChatState(
-            session: session.id, title: chatName(session),
-            note: headNote(session, store: store, items: timeline.items),
-            isPrivate: session.private, rows: rows, earlier: timeline.earlier != nil,
-            composer: composer(session)))
+            session: session.id, title: chatTitle(session),
+            note: headNote(session),
+            isPrivate: session.private, rows: rows, stuck: stuck,
+            earlier: timeline.earlier != nil, composer: composer(session)))
+}
+
+/// Takes the notice of a run that got no answer out of the rows. Only the
+/// newest run's has a choice for the owner, so there is one at most. Once the
+/// owner leaves it, or sends another message, it is a row like any other.
+private func takeStuck(from rows: inout [ChatRow]) -> NoticeRow? {
+    for (index, row) in rows.enumerated() {
+        if case .notice(let notice) = row, case .noAnswer? = notice.ending {
+            rows.remove(at: index)
+            return notice
+        }
+    }
+    return nil
 }
 
 /// The chat page as a stretch read around one item. It is drawn once the
@@ -181,43 +198,30 @@ public struct ChatInputs: Sendable, Equatable {
             runs: told.merging(store.runs) { _, held in held }, session: session, ahead: nil,
             leftAlone: inputs.leftAlone, holdsStart: page.earlier == nil))
     var state = ChatState(
-        session: session.id, title: chatName(session),
-        note: headNote(session, store: store, items: store.timelines[session.id]?.items ?? []),
+        session: session.id, title: chatTitle(session),
+        note: headNote(session),
         isPrivate: session.private, rows: rows, earlier: false, composer: composer(session))
     state.stretch = ChatStretch(found: rows.first { $0.shows(item) }?.id)
     return .shown(state)
 }
 
-/// The one note beside the title, the first that holds: the run held to
-/// keep all work on this Mac, the run at work, the wait for a worker,
-/// private, outside text read, begun on the phone.
-@MainActor private func headNote(_ session: Session, store: Store, items: [Item]) -> AppWords? {
-    switch session.state {
-    case .working where session.held != nil:
-        return ChatWords.onHold
-    case .working, .asking:
-        return ChatWords.working(step: workingStep(session, store: store, items: items))
-    case .waiting:
-        return ChatWords.waiting
-    default:
-        if session.private { return ChatWords.privateChat }
-        if session.readOutside { return ChatWords.readOutside }
-        return session.beganOn == .phone ? ChatWords.beganOnPhone : nil
-    }
+/// The one note beside the title, the first that holds: outside text read,
+/// begun on the phone. What the chat does now, such as work or wait, is not
+/// said here, as the page itself shows it.
+private func headNote(_ session: Session) -> AppWords? {
+    if session.readOutside { return ChatWords.readOutside }
+    return session.beganOn == .phone ? ChatWords.beganOnPhone : nil
 }
 
-/// The step the run is at: the service's own count while it says the chat
-/// works, else the model calls its timeline holds.
-@MainActor private func workingStep(_ session: Session, store: Store, items: [Item]) -> Int {
-    if let working = store.status?.working.first(where: { $0.session == session.id }) {
-        // It counts from 0, before the first model call is saved.
-        return max(1, working.step)
-    }
-    let steps = items.compactMap { item -> StepItem? in
-        guard case .step(let step) = item, step.run == session.run else { return nil }
-        return step
-    }
-    return max(1, modelCalls(of: steps).count)
+/// The most characters of a chat's first words in its page's title. The
+/// message itself stands right under it.
+private let titleCharacters = 40
+
+/// The chat's name over its page: the owner's name for it, else a few of its
+/// first words.
+private func chatTitle(_ session: Session) -> SideChatName {
+    guard session.name == nil, let words = session.firstWords else { return chatName(session) }
+    return .firstWords(firstWords(of: words, within: titleCharacters))
 }
 
 /// What the chat's waiting message waits behind: nil when nothing is ahead

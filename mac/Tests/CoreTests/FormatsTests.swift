@@ -81,3 +81,28 @@ private let moment = Date(timeIntervalSince1970: 1_796_854_504)
     #expect(sizeWords(bytes: 999_950) == "1.0 MB")
     #expect(sizeWords(bytes: 12_000_000_000_000) == "12.0 TB")
 }
+
+@Test func aPriceOfAMillionTokensHasNoZerosThatSayNothing() {
+    #expect(priceWords(4_000_000) == "$4")
+    #expect(priceWords(300_000) == "$0.30")
+    #expect(priceWords(435_000) == "$0.435")
+    #expect(priceWords(15_050_000) == "$15.05")
+    #expect(priceWords(40_000) == "$0.04")
+    #expect(priceWords(500) == "$0.001")
+    #expect(priceWords(499) == "under $0.001")
+    #expect(priceWords(0) == "$0")
+}
+
+@Test func aModelsSizeIsInWholeGigabytes() {
+    #expect(modelSizeWords(bytes: 19_600_000_000) == "20 GB")
+    #expect(modelSizeWords(bytes: 1_000_000_000) == "1 GB")
+    #expect(modelSizeWords(bytes: 640_000_000) == "640.0 MB")
+}
+
+@Test func aModelsProgressIsNeverTheWholeSizeWhileSomeIsMissing() {
+    #expect(modelProgressWords(done: 6_900_000_000, of: 20_000_000_000) == "6 of 20 GB")
+    #expect(modelProgressWords(done: 19_400_000_000, of: 19_450_000_000) == "18 of 19 GB")
+    #expect(modelProgressWords(done: 20_000_000_000, of: 20_000_000_000) == "20 of 20 GB")
+    #expect(
+        modelProgressWords(done: 64_000_000, of: 640_000_000) == "64.0 MB of 640.0 MB")
+}

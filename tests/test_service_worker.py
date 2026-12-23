@@ -16,7 +16,14 @@ from lamplighter.core.coding_start import (
     CopyParts,
     NoCoding,
 )
-from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED, USER_MESSAGE
+from lamplighter.core.event_types import (
+    CHAT_MODEL_SET,
+    PRIVACY_CHANGED,
+    READ_VERSION,
+    ROUTE_DECIDED,
+    SESSION_STARTED,
+    USER_MESSAGE,
+)
 from lamplighter.core.from_step import FromStep, from_step_inbound, from_step_key
 from lamplighter.core.job_runs import job_inbound
 from lamplighter.core.job_sessions import JobSessions
@@ -25,7 +32,7 @@ from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.rehearsals import owner_rehearsal_inbound, shadow_inbound
 from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.run_configs import TurnParts
-from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_spec import NamedModel, RunSpec
 from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_lanes import CHAT_LANE, Lane, SessionLanes
 from lamplighter.core.user_message import user_message_payload
@@ -43,6 +50,7 @@ from lamplighter.ports import (
     Failure,
     Inbound,
     InboxEntry,
+    JsonObject,
     NewEvent,
     OccurrenceRow,
     Outbound,
@@ -51,6 +59,7 @@ from lamplighter.ports import (
     inbound_event_id,
     rehearsal_session_id,
     shadow_session_id,
+    side_log_id,
     utc_text,
 )
 from tests.loop_kit import Loop, in_memory, in_order, note_tools
@@ -357,6 +366,66 @@ def test_a_private_message_runs_its_session_with_the_private_parts() -> None:
         "Done, privately.",
         "Done.",
     ]
+
+
+def test_what_you_set_private_to_decides_the_next_run() -> None:
+    made = service()
+
+    async def set_private(to: bool, place: int) -> None:
+        payload: JsonObject = {"session": "sess-a", "to": to, "client": "Made-up"}
+        event = NewEvent(PRIVACY_CHANGED, READ_VERSION[PRIVACY_CHANGED], payload, AT_2)
+        saved = await made.loop.log.append(side_log_id("sess-a"), [event], place)
+        assert not isinstance(saved, Failure), saved
+
+    async def answered(native_id: str, replies: int) -> None:
+        await made.say(chat(native_id, "sess-a", SCREEN_CHANNEL, AT_1))
+        await made.work_until(lambda: len(made.screen.sent) == replies)
+
+    async def scenario() -> None:
+        await answered("n1", 1)
+        await set_private(True, 0)
+        await answered("n2", 2)
+        await set_private(False, 1)
+        await answered("n3", 3)
+
+    asyncio.run(scenario())
+    assert made.specs == [False, True, False]
+    assert [out.text for out in made.screen.sent] == [
+        "Done.",
+        "Done, privately.",
+        "Done.",
+    ]
+
+
+def test_the_model_you_set_for_a_chat_answers_its_next_run_and_no_other_s() -> None:
+    made = service()
+    two = NamedModel("other", SPEC.models[0].profile, SPEC.models[0].prices)
+    made.spec = dataclasses.replace(SPEC, models=(*SPEC.models, two))
+    client = made.deps.models[MODEL_NAME]
+    made.deps = dataclasses.replace(
+        made.deps, models={MODEL_NAME: client, "other": client}
+    )
+
+    async def scenario() -> list[object]:
+        await made.say(chat("n1", "sess-a", SCREEN_CHANNEL, AT_1))
+        await made.work_until(lambda: len(made.screen.sent) == 1)
+        payload: JsonObject = {"session": "sess-a", "to": "other", "client": "Made-up"}
+        event = NewEvent(CHAT_MODEL_SET, READ_VERSION[CHAT_MODEL_SET], payload, AT_2)
+        saved = await made.loop.log.append(side_log_id("sess-a"), [event], 0)
+        assert not isinstance(saved, Failure), saved
+        await made.say(
+            chat("n2", "sess-a", SCREEN_CHANNEL, AT_2),
+            chat("n3", "sess-b", SCREEN_CHANNEL, AT_3),
+        )
+        await made.work_until(lambda: len(made.screen.sent) == 3)
+        return [
+            event.payload["model"]
+            for session in ("sess-a", "sess-b")
+            for event in await made.events(session)
+            if event.type == ROUTE_DECIDED
+        ]
+
+    assert asyncio.run(scenario()) == [MODEL_NAME, "other", MODEL_NAME]
 
 
 def test_an_open_run_left_by_a_kill_is_made_ready_at_the_start() -> None:

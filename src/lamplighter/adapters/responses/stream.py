@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from lamplighter.adapters.responses.errors import failure, failure_in_stream
+from lamplighter.adapters.provider_errors import failure, failure_in_stream
 from lamplighter.adapters.responses.parts import reasoning_part
 from lamplighter.adapters.responses.provider import Provider
 from lamplighter.adapters.sse import SseEvent

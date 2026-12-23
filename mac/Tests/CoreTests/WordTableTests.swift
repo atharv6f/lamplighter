@@ -30,6 +30,15 @@ private func covers<Value>(_ table: WordTable<Value>, _ known: [Value]) -> Bool 
     #expect(covers(SharedWords.textSource, TextSource.known))
 }
 
+@Test func eachTableOfTheModelsPageCoversItsWholeList() {
+    #expect(covers(SetModelsWords.app, ModelApp.known))
+    #expect(covers(SetModelsWords.unfit, UnfitReason.known))
+    #expect(covers(SetModelsWords.problem, DownloadProblem.known))
+    #expect(covers(SetModelsWords.downloadState, DownloadState.known))
+    #expect(covers(SetModelsWords.appState, ModelAppState.known))
+    #expect(covers(SetModelsWords.use, ModelUse.known))
+}
+
 @Test func theLampsWordsAreTheCanvasOwn() {
     #expect(SharedWords.serviceState.shown(.reading) == .words("Checking open runs"))
     #expect(SharedWords.serviceState.shown(.serving) == .words("Running"))

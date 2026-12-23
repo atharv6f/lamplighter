@@ -291,6 +291,31 @@ public enum Calls {
             safeMode: "works",
             reasons: ["private_stays", "phone_not_paired"]))
 
+    /// Turn Private on or off for a chat, from its next message on. Once it is off, the next
+    /// message sends the whole chat to the main model, which may be a paid one, so a control that
+    /// turns it off says so first.
+    public static let sessionSetPrivate =
+        Call<SessionSetPrivateParams, SessionSetPrivateReturns>(
+        row: CallRow(
+            name: "session.set_private",
+            kind: CallKind.act,
+            capability: "chat_privacy",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["run_open", "private_stays"]))
+
+    /// Set the model that answers a chat, from its next message on. The backup model still takes
+    /// over when it cannot finish.
+    public static let sessionSetModel =
+        Call<SessionSetModelParams, SessionSetModelReturns>(
+        row: CallRow(
+            name: "session.set_model",
+            kind: CallKind.act,
+            capability: "chat_model",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["run_open", "no_key"]))
+
     /// Give a session a name, or take its name away.
     public static let sessionRename =
         Call<SessionRenameParams, SessionRenameReturns>(
@@ -1367,6 +1392,140 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown", "no_key", "no_local_model"]))
 
+    /// Set the main model or the backup. It is a change to the config in use. A new main model that
+    /// was the backup leaves no backup.
+    public static let modelAssign =
+        Call<ModelAssignParams, ModelAssignReturns>(
+        row: CallRow(
+            name: "model.assign",
+            kind: CallKind.act,
+            capability: "models",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "no_key"]))
+
+    /// The models that other apps on this Mac offer now. The apps are asked at each read. Nothing
+    /// is loaded or started, and nothing leaves this Mac.
+    public static let modelOnApps =
+        Call<ModelOnAppsParams, ModelOnAppsReturns>(
+        row: CallRow(
+            name: "model.on_apps",
+            kind: CallKind.read,
+            capability: "models",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Set the main model or the backup to a model of an app on this Mac. The model is written into
+    /// the settings first, if they do not name it. It is a change to the config in use.
+    public static let modelAssignFromApp =
+        Call<ModelAssignFromAppParams, ModelAssignFromAppReturns>(
+        row: CallRow(
+            name: "model.assign_from_app",
+            kind: CallKind.act,
+            capability: "models",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown"]))
+
+    /// The providers of models that an API key can be added for, and the models of each one that
+    /// has a key. The owner's ChatGPT plan, `chatgpt`, comes after them, and is signed in to with
+    /// no key. The accounts the owner added at other providers come last. Only the plan and an
+    /// account added by its address are asked for their models.
+    public static let modelProviders =
+        Call<ModelProvidersParams, ModelProvidersReturns>(
+        row: CallRow(
+            name: "model.providers",
+            kind: CallKind.read,
+            capability: "models",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// The other providers the owner can add an account at, by name. The list comes with the
+    /// service, and nothing is asked of a provider.
+    public static let modelOtherProviders =
+        Call<ModelOtherProvidersParams, ModelOtherProvidersReturns>(
+        row: CallRow(
+            name: "model.other_providers",
+            kind: CallKind.read,
+            capability: "models",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Set the main model or the backup to a model of a provider. The model is written into the
+    /// settings first, if they do not name it. It is a change to the config in use. A model of an
+    /// account added by its address is given one small job first, which its account may bill.
+    public static let modelAssignFromProvider =
+        Call<ModelAssignFromProviderParams, ModelAssignFromProviderReturns>(
+        row: CallRow(
+            name: "model.assign_from_provider",
+            kind: CallKind.act,
+            capability: "models",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "no_key", "failed_try"]))
+
+    /// Look for models to download on Hugging Face. The words are sent there. Nothing is
+    /// downloaded.
+    public static let modelSearch =
+        Call<ModelSearchParams, ModelSearchReturns>(
+        row: CallRow(
+            name: "model.search",
+            kind: CallKind.read,
+            capability: "models",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["hugging_face_down"]))
+
+    /// The models on their way to this Mac. One that has arrived is a model of `model.on_apps`,
+    /// under the app `lamplighter`.
+    public static let modelDownloads =
+        Call<ModelDownloadsParams, ModelDownloadsReturns>(
+        row: CallRow(
+            name: "model.downloads",
+            kind: CallKind.read,
+            capability: "models",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Download a model. It goes on by itself after a lost network and after a restart. One that is
+    /// on its way, or here, is left as it is.
+    public static let modelDownload =
+        Call<ModelDownloadParams, ModelDownloadReturns>(
+        row: CallRow(
+            name: "model.download",
+            kind: CallKind.act,
+            capability: "models",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Stop a download and remove what is here of it.
+    public static let modelCancelDownload =
+        Call<ModelCancelDownloadParams, ModelCancelDownloadReturns>(
+        row: CallRow(
+            name: "model.cancel_download",
+            kind: CallKind.act,
+            capability: "models",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Delete a downloaded model from this Mac. The main model and the backup are refused with
+    /// `bad_request`, and so is a file that another app keeps.
+    public static let modelDeleteFile =
+        Call<ModelDeleteFileParams, ModelDeleteFileReturns>(
+        row: CallRow(
+            name: "model.delete_file",
+            kind: CallKind.act,
+            capability: "models",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
     /// Compare another model on this Mac with the one in use. It takes a long while and uses the
     /// Mac's memory.
     public static let modelCompare =
@@ -1792,6 +1951,8 @@ public enum Calls {
         sessionTakeBack.row,
         sessionSetMode.row,
         sessionMove.row,
+        sessionSetPrivate.row,
+        sessionSetModel.row,
         sessionRename.row,
         sessionFile.row,
         sessionExport.row,
@@ -1885,6 +2046,17 @@ public enum Calls {
         instructionsSave.row,
         modelList.row,
         modelChoose.row,
+        modelAssign.row,
+        modelOnApps.row,
+        modelAssignFromApp.row,
+        modelProviders.row,
+        modelOtherProviders.row,
+        modelAssignFromProvider.row,
+        modelSearch.row,
+        modelDownloads.row,
+        modelDownload.row,
+        modelCancelDownload.row,
+        modelDeleteFile.row,
         modelCompare.row,
         modelCompared.row,
         usageGet.row,

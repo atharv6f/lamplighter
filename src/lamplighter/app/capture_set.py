@@ -106,11 +106,12 @@ def run_requests(
         reply = _reply_after(events[place + 1 :], run_id)
         if reply is None:
             continue
-        messages = rebuild_messages(events[:place])
+        before = events[:place]
+        messages = rebuild_messages(before)
         if isinstance(messages, Failure):
             return messages
-        # A session's memory index was sent in every request of it.
-        front = session_front(Front(rebuild.tools, rebuild.system_texts), events)
+        # Each request was sent with the memory index its run was given.
+        front = session_front(Front(rebuild.tools, rebuild.system_texts), before)
         request = ModelRequest(
             system=front.system,
             messages=messages,

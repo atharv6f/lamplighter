@@ -39,6 +39,14 @@ def private(spec: RunSpec = LADDER) -> RunSpec:
     return dataclasses.replace(spec, private=True)
 
 
+def on_this_mac(spec: RunSpec, private: bool) -> RunSpec:
+    """Give the settings with their one model on this Mac, private or not."""
+    (model,) = spec.models
+    here = dataclasses.replace(model.profile, stays_on_mac=True)
+    models = (dataclasses.replace(model, profile=here),)
+    return dataclasses.replace(spec, models=models, private=private)
+
+
 class SteeredHealth:
     """A health check whose answer the test sets. Satisfies HealthCheck.
 

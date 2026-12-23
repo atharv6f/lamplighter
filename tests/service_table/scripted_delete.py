@@ -32,8 +32,11 @@ from lamplighter.ports.owner_records import (
     WatchChangesParams,
 )
 
-# The refusals that say "not now": the chat moved on, or had work open.
-_NOT_NOW = frozenset({"changed_since_shown", "not_settled", "run_open"})
+# The refusals that say "not now": the chat moved on, had work open, or a
+# turn went on past the delete's wait for quiet lanes.
+_NOT_NOW = frozenset(
+    {"changed_since_shown", "not_settled", "run_open", "work_going_on"}
+)
 # How long you wait before you press delete again.
 AGAIN_S = 5.0
 

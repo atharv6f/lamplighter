@@ -188,7 +188,7 @@ def _with_session_marks(
 
 
 def _is_private(view: RunView, spec: RunSpec) -> bool:
-    return spec.private or view.session_private
+    return spec.private or view.private
 
 
 def _refused_after_yes(

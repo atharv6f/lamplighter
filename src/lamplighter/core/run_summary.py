@@ -48,7 +48,8 @@ class RunSummary:
 
     `models_called` are the names of the models it asked, in the order it
     first asked each. `escalated` says it moved up its ladder on a signal
-    and then asked the model it moved to. `output_fault` is what the
+    and then asked the model it moved to. `took_over` is the model it asked
+    last, when that was not the first on its ladder. `output_fault` is what the
     adapter's end checks found in its last reply, a step's or a summary's,
     such as `call_markup`, or None. `skills_loaded` are the names of the
     skills a `load_skill` call of the run itself loaded, each once, in the
@@ -66,6 +67,7 @@ class RunSummary:
     cache_saved: int | None
     models_called: tuple[str, ...]
     escalated: bool
+    took_over: str | None
     output_fault: str | None
     skills_loaded: tuple[str, ...]
 
@@ -121,6 +123,7 @@ def _summed(run_id: str, events: list[Event]) -> RunSummary:
         cache_saved=sum(saved) if len(saved) == len(replies) else None,
         models_called=_models_called(events),
         escalated=bool(moves_up(events)),
+        took_over=_took_over(events),
         output_fault=_output_fault(events),
         skills_loaded=_skills_loaded(events),
     )
@@ -208,6 +211,20 @@ def moves_up(events: Iterable[Event]) -> tuple[MoveUp, ...]:
             found.append(moved)
             moved = None
     return tuple(found)
+
+
+def _took_over(events: list[Event]) -> str | None:
+    # Every model call comes after the choice that names its model, so the
+    # choice in force at the last call says where that model stands.
+    position: object = None
+    took_over: str | None = None
+    for event in events:
+        if event.type == ROUTE_DECIDED:
+            position = event.payload.get("position")
+        elif event.type in (MODEL_REQUEST, COMPACTION_REQUEST):
+            asked = _text(event.payload.get("model_name"))
+            took_over = asked if isinstance(position, int) and position > 0 else None
+    return took_over
 
 
 def _output_fault(events: list[Event]) -> str | None:

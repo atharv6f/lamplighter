@@ -24,6 +24,9 @@ public struct SetDeveloperState: Sendable, Equatable {
     /// copy's row. Nil, and no row drawn, when the developer place does not
     /// open.
     public let trialCopy: Route?
+    /// Where the row that measures another model goes. Nil when that page does
+    /// not open.
+    public let modelTest: Route?
 }
 
 /// The trace viewer's row.
@@ -56,10 +59,11 @@ public struct SetDeveloperPort: Sendable, Equatable {
 
 /// The developer page from the main source's state, the settings as the
 /// base read holds them, the source's facts, whether the developer place
-/// opens, the app's switches and the page's presses.
+/// and the page that measures another model open, the app's switches and the
+/// page's presses.
 @MainActor public func setDeveloperState(
     state: WatcherState, settings: ReadState<SettingsGetReturns>, facts: LinkFacts?,
-    developerOpens: Bool, switches: AppSwitches, presses: SetDeveloperPresses
+    developerOpens: Bool, modelTestOpens: Bool, switches: AppSwitches, presses: SetDeveloperPresses
 ) -> SetDeveloperState {
     let saved: Int?
     if case .loaded(let answer) = settings {
@@ -81,7 +85,8 @@ public struct SetDeveloperPort: Sendable, Equatable {
             act: presses.port?.state ?? .ready),
         notOpened: presses.lastOpening == .notOpened ? SetDeveloperWords.notOpened : nil,
         opens: presses.canOpen,
-        trialCopy: developerOpens ? .developerTrial : nil)
+        trialCopy: developerOpens ? .developerTrial : nil,
+        modelTest: modelTestOpens ? .settings(.modelTest) : nil)
 }
 
 /// The viewer's row from the settings: off with no port, and otherwise its

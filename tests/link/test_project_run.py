@@ -92,13 +92,24 @@ def test_a_run_start_makes_the_run_and_names_it_in_the_session() -> None:
     assert session.run == "run-1"
 
 
-def test_a_private_run_makes_the_session_private_for_good() -> None:
+def test_a_private_run_makes_the_session_private_until_you_turn_it_off() -> None:
     log = Log()
     private = _fold_all([log.started(), log.run(private=True), _end(log)])
     assert _session(private).private
     later = _fold_all([log.run("run-2")], private.fold)
     assert _session(later).private
     assert not _run(later).private
+    ended: JsonValue = {"reason": "done", "detail": "", "second_look": []}
+    end = log.in_run(RUN_END, ended, run_id="run-2")
+    off = _fold_all([end, log.private(False), log.run("run-3")], later.fold)
+    assert not _session(off).private
+    ended_too = log.in_run(RUN_END, ended, run_id="run-3")
+    again = _fold_all([ended_too, log.run("run-4", private=True)], off.fold)
+    assert _session(again).private
+    # A chat of its own set to private shows so before any private run.
+    fresh = Log()
+    on = _fold_all([fresh.started(), fresh.run(), _end(fresh), fresh.private(True)])
+    assert _session(on).private and not _run(on).private
 
 
 @pytest.mark.parametrize(("mode", "kind"), [("code", "coding"), ("review", "review")])
@@ -229,6 +240,7 @@ def test_a_move_up_shows_in_the_totals() -> None:
     ]
     totals = _run(_fold_all(events)).totals
     assert totals is not None and totals.moved_up
+    assert totals.took_over == "made-up-paid-model"
 
 
 def test_an_event_of_another_run_or_after_the_end_is_not_placed() -> None:
@@ -469,6 +481,30 @@ def test_a_done_run_has_no_end_words_whatever_detail_was_saved() -> None:
     log = Log()
     end = _end(log, "done", "made_up_detail")
     assert _run(_fold_all([log.started(), log.run(), end])).detail is None
+
+
+@pytest.mark.parametrize(
+    ("reason", "detail", "trouble"),
+    [
+        ("failed", "no_model", "no_model"),
+        ("failed", "no_key", "no_key"),
+        ("failed", "model_out_of_credit", "out_of_credit"),
+        ("failed", "model_needs_user", "key_refused"),
+        ("failed", "model_transient", "model_failed"),
+        ("failed", "repeated_call", "model_failed"),
+        ("failed", "reply_cut", "model_failed"),
+        ("failed", "refused", None),
+        ("failed", "config_changed", None),
+        ("cancelled", "", None),
+        ("limit", "steps", None),
+    ],
+)
+def test_a_failed_run_says_what_kept_a_model_from_an_answer(
+    reason: str, detail: str, trouble: str | None
+) -> None:
+    log = Log()
+    run = _run(_fold_all([log.started(), log.run(), _end(log, reason, detail)]))
+    assert run.trouble == trouble
 
 
 @pytest.mark.parametrize(

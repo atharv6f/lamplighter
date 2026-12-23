@@ -9,7 +9,12 @@ import pytest
 from lamplighter.adapters import FakeProofs, made_up_signature
 from lamplighter.core import ProofsNow, TurnEnd, Waiting, harness_texts, no_key
 from lamplighter.core.event_types import MODE_CHANGED, READ_VERSION, SESSION_STARTED
-from lamplighter.core.policy import MODE_ASK, MODE_READ_ONLY, TAINTED_OUTWARD, Rule
+from lamplighter.core.policy import (
+    MODE_ASK,
+    MODE_READ_ONLY,
+    TAINTED_OUTWARD,
+    Rule,
+)
 from lamplighter.core.question import (
     MOST_SUMMARY_CHARS,
     closed_text,

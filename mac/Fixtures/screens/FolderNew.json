@@ -329,5 +329,46 @@
   },
   "local": {
     "folders.naming": true
-  }
+  },
+  "reads": [
+    {
+      "method": "model.list",
+      "answer": {
+        "result": {
+          "models": [
+            {
+              "name": "claude-opus-5-6",
+              "label": "Claude Opus 5.6",
+              "on_this_mac": false,
+              "priced": true,
+              "key_set": true
+            },
+            {
+              "name": "local",
+              "label": "Qwen4 35B",
+              "on_this_mac": true,
+              "priced": false,
+              "up": true
+            }
+          ],
+          "choice": "paid_only",
+          "routes": {
+            "default": [
+              "claude-opus-5-6",
+              "local"
+            ],
+            "private": [
+              "local"
+            ]
+          },
+          "main": "claude-opus-5-6",
+          "backup": "local",
+          "moved_up": 9,
+          "rev": "made-up-models-rev",
+          "at_pos": 120,
+          "private": "local"
+        }
+      }
+    }
+  ]
 }
