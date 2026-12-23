@@ -8,7 +8,7 @@ chat is right only when the model looked in the right place.
 
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import cast
 
@@ -20,7 +20,10 @@ from lamplighter.app.connector_file import FileLimits, read_mapping
 from lamplighter.app.connector_offers import FILES, offer_named
 from lamplighter.ports import (
     ConnectorServer,
+    Failure,
     JsonObject,
+    Plan,
+    ToolEntry,
     ToolResult,
     ToolSpec,
 )
@@ -184,21 +187,56 @@ def accounts(definitions: Path | None) -> dict[str, Account]:
     return {each.server: each for each in (*given, _garden(), _books())}
 
 
+class AccountTools(ScriptedTools):
+    """The accounts' tools, where one that changes something is a change.
+
+    The run then records it, as it does a real account's, so the reply after
+    it is held against a true record. It asks for no yes, since nobody is
+    there to give one.
+    """
+
+    def __init__(self, tools: Sequence[ScriptedTool], changes: frozenset[str]) -> None:
+        super().__init__(tools)
+        self._changes = changes
+
+    def list_tools(self) -> tuple[ToolEntry, ...]:
+        return tuple(
+            replace(entry, action_class="reversible_write")
+            if entry.spec.name in self._changes
+            else entry
+            for entry in super().list_tools()
+        )
+
+    async def plan(
+        self, name: str, arguments: JsonObject
+    ) -> Plan | ToolResult | Failure:
+        if name not in self._changes:
+            return await super().plan(name, arguments)
+        return Plan(target=self.target(name, arguments), probe=None, undo=None)
+
+    async def apply(
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
+    ) -> ToolResult | Failure:
+        if name not in self._changes:
+            return await super().apply(name, arguments, plan, confirmed)
+        return ToolResult("Done.", False, "done")
+
+
 def tools_of(given: Sequence[Account], asked: Asked) -> ScriptedTools:
     """Give the accounts' tools: the right account's reads answer the question."""
 
     def one(account: Account, tool: Tool) -> ScriptedTool:
         async def run(arguments: JsonObject) -> ToolResult:
             del arguments
-            if not tool.reads:
-                return ToolResult("Done.", False, "none")
             found = asked.answer and account.server == asked.account
             return ToolResult(asked.answer if found else NOTHING, False, "none")
 
         spec = ToolSpec(tool.name, tool.description, tool.schema)
         return ScriptedTool(spec, run, taints=True, outward=False, outside=True)
 
-    return ScriptedTools([one(each, tool) for each in given for tool in each.tools])
+    tools = [(each, tool) for each in given for tool in each.tools]
+    changes = frozenset(tool.name for _, tool in tools if not tool.reads)
+    return AccountTools([one(*each) for each in tools], changes)
 
 
 # Some name the account or a word of its service, and some only what they want.

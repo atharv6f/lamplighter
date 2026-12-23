@@ -333,7 +333,8 @@ def sent_back(reasons: Sequence[str]) -> str:
     """Give the note under a whole reply the model is given back, with each reason."""
     return (
         "Note from the harness, not from the user: your last reply hasn't been sent."
-        f" {' '.join(reasons)} Then write the whole reply again."
+        f" {' '.join(reasons)} Then write the whole reply again, and don't mention"
+        " this one."
     )
 
 
