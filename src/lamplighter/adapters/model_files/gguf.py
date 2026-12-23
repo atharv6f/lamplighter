@@ -42,12 +42,23 @@ class ModelHeader:
     `window` is the most tokens the model takes, or None when the file does
     not say. `template` is the text that turns a chat into a prompt, empty
     when there is none. `chats` is False for a file that is no chat model:
-    one that makes embeddings, or the part that reads pictures for another.
+    one that makes embeddings, or the part that reads pictures for another or
+    guesses its next words.
     """
 
     window: int | None
     template: str
     chats: bool
+
+
+def is_draft(kind: object) -> bool:
+    """Say whether this architecture is a small model that only speeds up another.
+
+    It guesses the other's next words, and answers nothing by itself.
+    """
+    return isinstance(kind, str) and (
+        kind in ("dflash", "eagle3") or kind.endswith("-assistant")
+    )
 
 
 def read_header(path: Path) -> ModelHeader | None:
@@ -65,6 +76,7 @@ def read_header(path: Path) -> ModelHeader | None:
         template=template if isinstance(template, str) else "",
         chats=fields.get("general.type", "model") == "model"
         and kind != "clip"
+        and not is_draft(kind)
         and f"{kind}.pooling_type" not in fields,
     )
 
