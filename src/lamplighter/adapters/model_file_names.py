@@ -1,4 +1,4 @@
-"""Reads what a model file's name says: its model, its size class and its parts."""
+"""Reads what a model's name says: its model, its size class and its parts."""
 
 import re
 from pathlib import Path, PurePath
@@ -11,6 +11,22 @@ _QUANT = re.compile(
     r"[-.](?P<quant>(?:UD-)?(?:I?Q\d\w*|T?Q\d\w*|BF16|FP?16|FP?32|MXFP4\w*))",
     re.IGNORECASE,
 )
+
+# What a repository of such files adds to the name of its model.
+_OF_FILES = re.compile(r"[-_.]gguf$", re.IGNORECASE)
+
+# Names and words with capitals that no rule gives.
+_WRITTEN = {
+    "deepseek": "DeepSeek",
+    "it": "IT",
+    "minimax": "MiniMax",
+    "oss": "OSS",
+    "smollm": "SmolLM",
+}
+_AFTER_LETTERS = re.compile(r"[^a-z].*")
+_VERSION = re.compile(r"v\d[\d.]*")
+_NO_VOWEL = re.compile(r"[b-df-hj-np-tv-xz]+")
+_FIRST_LETTER = re.compile(r"(?<![a-z])[a-z]")
 
 # Files kept beside a model that are none: what reads its pictures, what it was
 # made smaller with, and a small part that guesses its next words to speed it
@@ -53,5 +69,35 @@ def named(first: PurePath) -> tuple[str, str]:
     return _spaced(stem[: quant.start()]), quant["quant"]
 
 
+def tagged(name: str) -> str:
+    """Give the name to show for a model that a server calls `name`.
+
+    It is as in `maker/tiny-GGUF:1b-q4_K_M`: a folder or a maker, the model,
+    and a tag that may say which of its sizes this is.
+    """
+    model, _, tag = name.rsplit("/", 1)[-1].partition(":")
+    size, quant = named(PurePath(f"-{tag}{SUFFIX}"))
+    return " ".join(
+        filter(None, (_spaced(_OF_FILES.sub("", model)), size, quant.upper()))
+    )
+
+
 def _spaced(text: str) -> str:
-    return re.sub(r"[-_]+", " ", text).strip()
+    return " ".join(map(_capitalised, re.sub(r"[-_]+", " ", text).split()))
+
+
+def _capitalised(word: str) -> str:
+    """Write a word as makers of models write it, when it is all in small letters.
+
+    Files are often named in small letters only. A word with a capital was
+    written with care, and is kept.
+    """
+    if not word.islower() or _VERSION.fullmatch(word):
+        return word
+    # What comes after them is a version, as in `lfm2.5`.
+    letters = _AFTER_LETTERS.sub("", word)
+    if letters in _WRITTEN:
+        return _WRITTEN[letters] + word[len(letters) :]
+    if _NO_VOWEL.fullmatch(letters):
+        return word.upper()
+    return _FIRST_LETTER.sub(lambda letter: letter[0].upper(), word)

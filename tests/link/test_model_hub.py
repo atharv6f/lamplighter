@@ -119,16 +119,16 @@ def test_a_search_offers_models_with_why_one_cannot_be_used(tmp_path: Path) -> N
         repo=REPO,
         file=FILE,
         name=str(path(tmp_path)),
-        label="made up 31B",
+        label="Made Up 31B",
         size_bytes=500,
         here=False,
     )
     assert {offer.label: offer.unfit for offer in others} == {
-        "big": "too_big",
-        "deaf": "no_tools",
-        "kept": "needs_account",
-        "short": "small_window",
-        "unsaid": None,
+        "Big": "too_big",
+        "Deaf": "no_tools",
+        "Kept": "needs_account",
+        "Short": "small_window",
+        "Unsaid": None,
     }
     path(tmp_path).parent.mkdir(parents=True)
     path(tmp_path).write_bytes(b"made up")
@@ -164,7 +164,7 @@ def test_a_download_is_listed_until_it_is_cancelled(tmp_path: Path) -> None:
         name=name,
         repo=REPO,
         file=FILE,
-        label="made up 31B",
+        label="Made Up 31B",
         size_bytes=500,
         done_bytes=0,
         state="downloading",

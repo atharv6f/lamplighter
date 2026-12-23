@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from pathlib import PurePath
 from typing import Any
 
-from lamplighter.adapters.model_file_names import SUFFIX, named
+from lamplighter.adapters.model_file_names import SUFFIX, named, tagged
 from lamplighter.adapters.wire_json import (
     as_object,
     list_or_empty,
@@ -33,7 +33,7 @@ def ollama_models(answer: dict[str, Any]) -> tuple[FoundModel, ...]:
         models.append(
             FoundModel(
                 name=name,
-                label=name.removesuffix(":latest"),
+                label=tagged(name.removesuffix(":latest")),
                 size_bytes=None if away else whole_or_none(entry, "size"),
                 window=whole_or_none(details, "context_length"),
                 tools=None if can is None else "tools" in can,
@@ -107,9 +107,7 @@ def llama_cpp_models(
 
 def _shown(called: str) -> str:
     # A name that is no file's may hold a dot of its own, as in `Qwen2.5-7B`.
-    if called.endswith(SUFFIX):
-        return named(PurePath(called))[0]
-    return called.rsplit("/", 1)[-1]
+    return named(PurePath(called))[0] if called.endswith(SUFFIX) else tagged(called)
 
 
 def _flag(said: dict[str, Any], name: str) -> bool | None:
