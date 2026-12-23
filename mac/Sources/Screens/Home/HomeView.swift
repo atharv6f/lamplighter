@@ -101,6 +101,8 @@ struct HomeView: View {
                 }
                 PartsHost(kind: .homeBelowComposer, plugged: parts, context: context)
             }
+            // A list open under the composer is over what comes next.
+            .zIndex(1)
             // The starts of a chat of another kind, side by side under
             // the composer. With none plugged in there is no row: an
             // empty one would still take the page's space between parts.
