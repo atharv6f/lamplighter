@@ -245,7 +245,7 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
     #expect(rename.isOver)
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func theOldNameIsSentOnlyOverOneThatMayBeSaved() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func putBackAsItWasARefusedNameSendsNothing() async {
     let rig = ActRig()
     let farEnd = await rig.link.connect()
     // Refused, "Taxes" changed nothing, so there is nothing to put back.
@@ -258,7 +258,10 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
     await refusedOne.save()
     #expect(refusedOne.isOver)
     #expect(await rig.link.nextIsOnlyARead(farEnd))
-    // With no answer it may have been saved, so the old name goes.
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theOldNameIsSentOverOneThatMayBeSaved() async {
+    let rig = ActRig()
     let unknown = await unanswered(rig)
     unknown.typed = "Invoices"
     let back = await rig.link.connect()
