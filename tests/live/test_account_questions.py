@@ -1,7 +1,8 @@
-"""Whether a model on this Mac looks in the connected account with the answer.
+"""Whether a model looks in the connected account with the answer.
 
-Costs no money, and nothing leaves the Mac: every account is made up. The
-default run leaves it out. The model's server must be running.
+Every account is made up, and the default run leaves these tests out. The first
+is for a model on this Mac: it costs no money, nothing leaves the Mac, and the
+model's server must be running.
 LAMPLIGHTER_MEASURE_OUT names a folder that exists, LAMPLIGHTER_MEASURE_MODEL
 is `granite` or `local`, LAMPLIGHTER_MEASURE_URL is the address of its server,
 LAMPLIGHTER_MEASURE_MINUTES is how long it may run, and
@@ -9,6 +10,12 @@ LAMPLIGHTER_MEASURE_DEFINITIONS may name a folder with real servers' tool
 definitions, as `<server>.json`:
 
     uv run pytest -m live_local -s tests/live/test_account_questions.py
+
+The second asks the settings' frontier model, and costs money: about $1.50, and
+it starts no chat once $3 are spent. It needs the key in the Keychain, and only
+the folder, the minutes and the definitions of the settings above:
+
+    uv run pytest -m live -s tests/live/test_account_questions.py
 
 Each question starts new chats, each on a new store, one at a time, with six
 accounts connected. One of the six is a service that does not exist, so no model
@@ -43,9 +50,7 @@ from tests.live.account_questions import (
     accounts,
     tools_of,
 )
-from tests.live.live_chat import LiveChat
-
-pytestmark = pytest.mark.live_local
+from tests.live.live_chat import LiveChat, cost
 
 FIVE = ("calendar", "github", "gmail", "notion", "slack")
 
@@ -56,6 +61,7 @@ ASKED = (
     ((*FIVE, "quillet"), MORE_QUESTIONS),
 )
 SEED = 20261223
+MOST_DOLLARS = 3.0
 GRANITE = """
 [[models]]
 name = "granite"
@@ -85,11 +91,10 @@ def sets_of(given: Sequence[Account]) -> tuple[GrantedSet, ...]:
 
 
 async def one_chat(
-    folder: Path, model: str, asked: Asked, given: Sequence[Account]
+    folder: Path, model: str, key: Secret, asked: Asked, given: Sequence[Account]
 ) -> dict[str, object]:
     """Ask one question in a new chat, and give what the model did."""
-    # A model on this Mac asks for no key, so a made-up one is never sent.
-    chat = LiveChat(folder, Secret("anthropic", "made-up"), model=model)
+    chat = LiveChat(folder, key, model=model)
     (Path(chat.config.tools.work_dir) / "todo.md").write_text(TODO)
     models = chat.recorded()[0]
     started = time.monotonic()
@@ -122,6 +127,7 @@ async def one_chat(
         "wrote": sum(each.output or 0 for each in usages(events)),
         "requests": len(usages(events)),
         "seconds": round(time.monotonic() - started, 1),
+        "dollars": cost(events),
     }
 
 
@@ -191,11 +197,25 @@ def settings_with(folder: Path) -> Path:
     return path
 
 
-def test_a_model_looks_in_the_account_with_the_answer(
+@pytest.mark.live_local
+def test_a_model_on_this_mac_looks_in_the_account_with_the_answer(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(live_chat, "SETTINGS", settings_with(tmp_path))
-    model = os.environ["LAMPLIGHTER_MEASURE_MODEL"]
+    # A model on this Mac asks for no key, so a made-up one is never sent.
+    key = Secret("anthropic", "made-up")
+    ask_all(tmp_path, os.environ["LAMPLIGHTER_MEASURE_MODEL"], key)
+
+
+@pytest.mark.live
+def test_the_frontier_model_looks_in_the_account_with_the_answer(
+    tmp_path: Path, anthropic_key: Secret
+) -> None:
+    ask_all(tmp_path, "frontier", anthropic_key)
+
+
+def ask_all(folder: Path, model: str, key: Secret) -> None:
+    """Ask every question, until the time or the money is up, and print the counts."""
     given = os.environ.get("LAMPLIGHTER_MEASURE_DEFINITIONS")
     every = accounts(None if given is None else Path(given))
     attempts = int(os.environ.get("LAMPLIGHTER_MEASURE_ATTEMPTS", "1"))
@@ -212,12 +232,13 @@ def test_a_model_looks_in_the_account_with_the_answer(
     lines = out.read_text("utf-8").splitlines() if out.exists() else []
     rows: list[dict[str, object]] = [json.loads(line) for line in lines]
     for number, (servers, asked) in enumerate(runs):
-        if number < len(lines) or time.monotonic() > until:
+        spent = sum(float(str(row["dollars"])) for row in rows)
+        if number < len(lines) or time.monotonic() > until or spent > MOST_DOLLARS:
             continue
-        place = tmp_path / str(number)
+        place = folder / str(number)
         place.mkdir()
         connected = [every[name] for name in servers]
-        rows.append(asyncio.run(one_chat(place, model, asked, connected)))
+        rows.append(asyncio.run(one_chat(place, model, key, asked, connected)))
         with out.open("a", encoding="utf-8") as file:
             file.write(json.dumps(rows[-1]) + "\n")
     show(rows)
@@ -238,6 +259,7 @@ def show(rows: Sequence[dict[str, object]]) -> None:
         print(f"{kind}: {sum(bool(r['right']) for r in mine)} of {len(mine)}")
     for key in ("tokens", "read", "requests", "seconds"):
         print(f"{key}, the middle chat: {_middle(rows, key)}")
+    print(f"dollars, in all: {sum(float(str(row['dollars'])) for row in rows):.2f}")
 
 
 def _middle(rows: Sequence[dict[str, object]], key: str) -> float:
