@@ -1,6 +1,7 @@
 """The script that serves the whole service on a socket, run as the app runs it."""
 
 import asyncio
+import json
 import signal
 import subprocess
 import sys
@@ -9,8 +10,10 @@ from pathlib import Path
 
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.ports.json_value import JsonObject, JsonValue
+from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import LinkHelloReturns
 from tests.owner_link.greeted import HELLO
+from tests.owner_link.request_book import CONTRACT
 from tests.owner_link.serve_real import READY
 
 # Far longer than a start or a reply takes, so only a hang reaches it.
@@ -114,4 +117,49 @@ def test_a_folder_reached_through_a_link_is_served_at_its_real_path(
         process.send_signal(signal.SIGTERM)
         code = process.wait(timeout=WAIT_S)
     assert hello.role == "service"
+    assert code == 0
+
+
+def reads_with_nothing_to_give() -> list[str]:
+    # The reads the app may send with no params at all.
+    methods = json.loads(CONTRACT.read_text(encoding="utf-8"))["method"]
+    return [
+        name
+        for name, method in methods.items()
+        if method["kind"] == "read"
+        and name != "watch.close"
+        and all(param[1].endswith("?") for param in method.get("params", []))
+    ]
+
+
+async def unanswered(socket: Path, reads: list[str]) -> dict[str, str]:
+    client = OwnerSocketClient(socket)
+    try:
+        hello = await client.hello(HELLO)
+        assert isinstance(hello, LinkHelloReturns), hello
+        refused: dict[str, str] = {}
+        for read in reads:
+            answer = await client.read(read, {})
+            if isinstance(answer, Refusal):
+                refused[read] = answer.reason
+        return refused
+    finally:
+        await client.close()
+
+
+def test_the_served_service_answers_every_read_that_needs_no_params(
+    short_tmp: Path,
+) -> None:
+    # The app's pages read every capability. A read whose parts the served
+    # service lacks stops it, and the replay of every request after it
+    # fails, so each must answer, as on the service `app/main.py` builds.
+    reads = reads_with_nothing_to_give()
+    process, socket = started(short_tmp)
+    try:
+        refused = asyncio.run(unanswered(socket, reads))
+    finally:
+        process.send_signal(signal.SIGTERM)
+        code = process.wait(timeout=WAIT_S)
+    assert "model.list" in reads
+    assert refused == {}
     assert code == 0
