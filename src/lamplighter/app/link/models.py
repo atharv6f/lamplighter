@@ -97,9 +97,7 @@ async def model_list(
     down = {name: utc_text(at) for name, at in parts.down().items()}
     labels = _labels(now)
     models = tuple(
-        _live(
-            _model(entry, parts.has_key(entry.profile.adapter), labels), answers, down
-        )
+        _live(_model(entry, _key_set(entry, parts), labels), answers, down)
         for entry in entries
     )
     return ModelListReturns(
@@ -183,7 +181,13 @@ def _labels(now: VersionNow) -> Mapping[str, str]:
     return {} if isinstance(now.draft, str) else now.draft.labels
 
 
-def _model(entry: ModelEntry, has_key: bool | None, labels: Mapping[str, str]) -> Model:
+def _key_set(entry: ModelEntry, parts: ModelsParts) -> bool | None:
+    # A model on this Mac takes no key, and the service holds none under its
+    # adapter's name, so asking for one would fail.
+    return None if on_this_mac(entry) else parts.has_key(entry.profile.adapter)
+
+
+def _model(entry: ModelEntry, key_set: bool | None, labels: Mapping[str, str]) -> Model:
     # The model as the settings hold it, before its live reading.
     local = entry.local
     return Model(
@@ -192,7 +196,7 @@ def _model(entry: ModelEntry, has_key: bool | None, labels: Mapping[str, str]) -
         on_this_mac=on_this_mac(entry),
         priced=entry.prices is not None,
         weights_hash=None if local is None else local.weights_sha256,
-        key_set=None if on_this_mac(entry) else has_key,
+        key_set=key_set,
         images=entry.profile.images,
     )
 
