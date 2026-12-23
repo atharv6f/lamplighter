@@ -36,11 +36,11 @@ struct ModelPickRows: View {
             TextField(text: $typed, prompt: Text(verbatim: "")) {
                 Text(verbatim: ModelPickWords.search.text)
             }
+            .focused($searching)
+            .takesTheKeyboard($searching)
             .accessibilityLabel(Text(verbatim: ModelPickWords.search.text))
             .fieldLook()
             .emptyWords(ModelPickWords.search, isEmpty: typed.isEmpty)
-            .focused($searching)
-            .task { searching = true }
         }
         if list.hasPrices { headings }
         if list.groups.isEmpty {

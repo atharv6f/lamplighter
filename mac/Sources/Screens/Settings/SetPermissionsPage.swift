@@ -70,7 +70,6 @@ private struct SetPermissionsModeGroup: View {
                 detail: { if let detail = mode.detail { Phrase(detail, .itemDetail) } },
                 control: { control })
         }
-        .zIndex(1)
         if case .disabled(let off) = mode.pick {
             Phrase(off.controlsOffWords, .note)
         }
@@ -130,7 +129,6 @@ private struct SetPermissionsRulesGroups: View {
                         rule: listed.rules[index], change: listed.change,
                         busy: listed.act == .sending, presses: presses, context: context
                     )
-                    .zIndex(Double(listed.rules.count - index))
                 }
                 if listed.addRule {
                     // The form opens in place, so the arrow turns down while it is
@@ -157,7 +155,6 @@ private struct SetPermissionsRulesGroups: View {
                     }
                 }
             }
-            .zIndex(1)
             if case .disabled(let off) = listed.change {
                 Phrase(off.controlsOffWords, .note)
             }
@@ -308,7 +305,6 @@ private struct SetPermissionsRuleFormView: View {
                     ) { form.actionClass = $0 }
                 }
             }
-            .zIndex(2)
             if form.kind == .tool {
                 SetPermissionsToolsFound(form: $form)
             }
@@ -325,7 +321,6 @@ private struct SetPermissionsRuleFormView: View {
                     .buttonStyle(.canvas(.ink, height: .small))
                     .disabled(!form.canTry)
             }
-            .zIndex(1)
         }
         .padding(
             EdgeInsets(

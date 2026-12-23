@@ -17,6 +17,7 @@ struct SetModelsPage: View {
     /// The sign-in to a ChatGPT plan, while the sheet offers it.
     @State private var plan: PlanSignInPresses?
     @State private var model: ModelAddPresses?
+    @State private var rename: ModelRename
 
     /// The route's view line.
     static let line = ViewLine(route: .settingsModels) { _, _, context in
@@ -51,10 +52,20 @@ struct SetModelsPage: View {
         default: break
         }
         _presses = State(initialValue: presses)
+        let rename = ModelRename(acts: context.acts, loader: context.source.loader)
+        if case .array(let open) = context.local[Self.renaming],
+            case .string(let model)? = open.first, case .string(let name)? = open.last
+        {
+            rename.begin(ModelNames(model: .named(model), own: name, given: nil))
+        }
+        _rename = State(initialValue: rename)
     }
 
     /// What a picture's fixture names for the part of the page that is open.
     private static let open = "settings.models_open"
+    /// The model whose name a picture's fixture draws as a field, by its name in
+    /// the settings, and what is typed there.
+    private static let renaming = "settings.renaming_model"
 
     var body: some View {
         let loader = context.source.loader
@@ -83,7 +94,7 @@ struct SetModelsPage: View {
                         account = Self.accountPresses(listed.canAdd, context)
                     })
                 SetModelsOnThisMac(
-                    listed: listed, presses: presses, context: context,
+                    listed: listed, presses: presses, rename: rename, context: context,
                     add: { model = Self.modelPresses(context) },
                     readAgain: { readAgain() })
             }
@@ -115,7 +126,10 @@ struct SetModelsPage: View {
                 },
                 close: { model = nil })
         }
-        .onDisappear { presses.leave() }
+        .onDisappear {
+            presses.leave()
+            rename.leave()
+        }
     }
 
     private static func accountPresses(_ choices: [SettingsSecret], _ context: ScreenContext)
@@ -360,9 +374,33 @@ private struct SetModelsAccounts: View {
 private struct SetModelsOnThisMac: View {
     let listed: SetModelsListed
     let presses: SetModelsPresses
+    let rename: ModelRename
     let context: ScreenContext
     let add: () -> Void
     let readAgain: () -> Void
+    /// The model whose menu is open. Its row may move as the models are read
+    /// again, so it is not held by its place.
+    @State private var menu: SetModelsLocal?
+
+    init(
+        listed: SetModelsListed, presses: SetModelsPresses, rename: ModelRename,
+        context: ScreenContext, add: @escaping () -> Void, readAgain: @escaping () -> Void
+    ) {
+        self.listed = listed
+        self.presses = presses
+        self.rename = rename
+        self.context = context
+        self.add = add
+        self.readAgain = readAgain
+        if case .string(let name) = context.local[Self.openMenu] {
+            let open = listed.onThisMac.first { $0.names?.model == .named(name) }
+            _menu = State(initialValue: open)
+        }
+    }
+
+    /// The model whose menu a picture's fixture draws open, by its name in the
+    /// settings.
+    private static let openMenu = "settings.model_menu"
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
@@ -378,24 +416,35 @@ private struct SetModelsOnThisMac: View {
             }
             if listed.macNotRead { SettingsNotRead { readAgain() } }
             after
+            ModelUseAfter(presses: rename.adding, zone: context.zone)
+            answer(rename.act)
         }
+        // The settings name a model to rename once its card was answered.
+        .onChange(of: rename.adding.isGiven) { Task { await rename.added() } }
     }
 
     private func row(_ model: SetModelsLocal) -> some View {
         HStack(spacing: Space.blocks) {
             IconView(.thisMac, size: .size16).foregroundStyle(Palette.ink3)
             VStack(alignment: .leading, spacing: Space.inControl) {
-                RecordTextView(model.name, role: .itemTitle)
+                if let names = model.names, isRenaming(model) {
+                    ModelNameField(rename: rename, names: names)
+                } else {
+                    RecordTextView(model.name, role: .itemTitle)
+                    if let names = model.names, names.given != nil {
+                        RecordTextView(RecordText(names.own), role: .itemDetail)
+                    }
+                }
                 if let why = model.why { Phrase(why, .itemDetail) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let place = model.place { Phrase(place, .said) }
-            controls(model.act)
+            controls(model)
         }
     }
 
-    @ViewBuilder private func controls(_ act: SetModelsLocalAct?) -> some View {
-        switch act {
+    @ViewBuilder private func controls(_ model: SetModelsLocal) -> some View {
+        switch model.act {
         case .cancel(let name)?:
             TextLink(SetModelsWords.cancel) { Task { await presses.cancel(name) } }
         case .again(let repo, let file, let name)?:
@@ -403,11 +452,40 @@ private struct SetModelsOnThisMac: View {
                 Task { await presses.downloadAgain(repo: repo, file: file) }
             }
             TextLink(SetModelsWords.remove) { Task { await presses.cancel(name) } }
-        case .delete(let name)?:
-            TextLink(SetModelsWords.delete) { presses.askDelete(name) }
-                .disabled(presses.deleting == name)
-        case nil: EmptyView()
+        case .delete(let name)?: more(model, delete: name)
+        case nil: more(model, delete: nil)
         }
+    }
+
+    /// The row's dots, with its menu under them while it is open. A row with
+    /// nothing to choose has none, nor has one whose name is being typed.
+    @ViewBuilder private func more(_ model: SetModelsLocal, delete file: String?) -> some View {
+        if (model.names != nil || file != nil) && !isRenaming(model) {
+            IconButton(.more, SetModelsWords.more) { menu = menu == model ? nil : model }
+                .menuOverPage(isOpen: menu == model) {
+                    PageMenu(close: { menu = nil }) {
+                        if let names = model.names {
+                            MenuEntry(SetModelsWords.rename) {
+                                menu = nil
+                                rename.begin(names)
+                            }
+                        }
+                        if let file {
+                            MenuEntry(SetModelsWords.delete) {
+                                menu = nil
+                                presses.askDelete(file)
+                            }
+                        }
+                    }
+                }
+                // The room to press round the dots makes the row no taller, and
+                // the dots end where the other rows' words do.
+                .padding(-Space.related)
+        }
+    }
+
+    private func isRenaming(_ model: SetModelsLocal) -> Bool {
+        model.names.map { $0.model == rename.renaming } ?? false
     }
 
     private var card: some View {
@@ -435,6 +513,37 @@ private struct SetModelsOnThisMac: View {
         if let control {
             SettingsActAfter(
                 control: control, zone: context.zone, confirm: { await control.pressConfirming() })
+        }
+    }
+}
+
+/// A model's name as a field: Return saves, Escape cancels, and the line
+/// under it says so. Empty, it shows the model's own name, which saving it
+/// so gives back.
+private struct ModelNameField: View {
+    @Bindable var rename: ModelRename
+    let names: ModelNames
+    @FocusState private var isTyping: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.inControl) {
+            TextField(text: $rename.typed) { Text(verbatim: SetModelsWords.modelName.text) }
+                .labelsHidden()
+                .fieldLook()
+                .overlay(alignment: .leading) {
+                    if rename.typed.isEmpty {
+                        RecordTextView(RecordText(names.own), role: .pairName)
+                            .padding(.horizontal, Space.inCard)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .focused($isTyping)
+                .takesTheKeyboard($isTyping)
+                .accessibilityLabel(Text(verbatim: SetModelsWords.modelName.text))
+                .onSubmit { Task { await rename.save(names) } }
+                .onExitCommand { rename.cancel() }
+            Phrase(ChatsInOrderWords.namingHint, .menuHint)
         }
     }
 }

@@ -4574,7 +4574,12 @@
     [
      "label",
      "string?",
-     "The plain name the settings file gives it to show, such as Qwen4 35B, if any."
+     "The model's own name in plain words, such as Qwen4 35B, if the settings file gives one."
+    ],
+    [
+     "shown_as",
+     "string?",
+     "The name the owner gave it with `model.rename`, to show in its place, if any."
     ],
     [
      "on_this_mac",
@@ -4634,7 +4639,12 @@
     [
      "label",
      "string",
-     "The name to show."
+     "The model's own name in plain words."
+    ],
+    [
+     "shown_as",
+     "string?",
+     "The name the owner gave it with `model.rename`, to show in its place, if any."
     ],
     [
      "size_bytes",
@@ -9635,6 +9645,28 @@
    ],
    "confirm": "press",
    "safe_mode": "works"
+  },
+  "model.rename": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Give a model on this Mac the name the app shows for it. Its own name stays where it tells which model answered: in a run's details, in the traces, and in what the model is told of itself. A paid model is refused with `bad_request`.",
+   "params": [
+    [
+     "model",
+     "string",
+     "The model's name in the settings."
+    ],
+    [
+     "shown_as",
+     "string?",
+     "The name to show, of up to 60 characters. Null shows its own name again."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works",
+   "reasons": [
+    "changed_since_shown"
+   ]
   },
   "model.compare": {
    "kind": "act",

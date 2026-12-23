@@ -1,13 +1,27 @@
 // A model as the owner reads it. The settings name a model in code, such as
 // "local", and the settings file may give it a plain name to show, such as
-// "Qwen4 35B". With none given, the code name is all there is to show.
+// "Qwen4 35B". With none given, the code name is all there is to show. The
+// owner may give a model on this Mac another name, which the app shows in
+// place of its own. What answered a chat is told by the model's own name.
 
 import LinkRecords
 
-/// A model by its plain name when its settings give one, else by its name
-/// in the settings.
+extension Model {
+    /// Its plain name when its settings give one, else its name there.
+    var ownName: String { label ?? name }
+
+    /// The name the owner gave it, else its own.
+    var shownName: String { shownAs ?? ownName }
+}
+
+extension AppModel {
+    /// The name the owner gave it, else its own.
+    var shownName: String { shownAs ?? label }
+}
+
+/// A model by the name the app shows for it.
 func modelShown(_ model: Model) -> RecordText {
-    RecordText(model.label ?? model.name)
+    RecordText(model.shownName)
 }
 
 /// A model that a record names by its name in the settings, drawn as
