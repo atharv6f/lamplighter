@@ -16,7 +16,7 @@ public struct ModelNames: Sendable, Equatable {
     /// The name the owner gave it, if any.
     public let given: String?
 
-    /// The names of one model.
+    /// The model with its names.
     public init(model: ModelPick, own: String, given: String?) {
         self.model = model
         self.own = own
