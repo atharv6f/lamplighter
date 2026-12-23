@@ -31,10 +31,12 @@ class NewestReply:
     """The model's newest reply in the session: its seq and its calls, in order.
 
     A question names its call by the reply's seq and the call's place.
+    `said` is what the model wrote beside the calls, or empty.
     """
 
     seq: int
     calls: tuple[ToolCallPart, ...]
+    said: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,9 +50,9 @@ class SessionFold:
     names, and `changed_mode` the newest `mode_changed`'s.
 
     The side log's newest name, folder and move are kept the same way,
-    in `named`, `filed` and `moved_to`, so a session whose first event
-    comes after them, as one filed when it was started does, begins with
-    them.
+    in `named`, `filed` and `moved_to`, and the model you set for the chat
+    in `chosen_model`, so a session whose first event comes after them, as
+    one filed when it was started does, begins with them.
 
     `run` is the session's newest run, open or ended, and `run_events` the
     events of it that its totals are summed from. `question` is the open
@@ -60,6 +62,8 @@ class SessionFold:
     `steps` holds each step of the newest reply by its call's place in the
     reply, and `changed` each step of the session that made a change, by
     its row in the action ledger, so an undo can mark it put back.
+    `said` is what the steps of the run hold of the model's words, oldest
+    first, so its reply can say which of its words come after them.
 
     `undo` is the undo item of a saved plan whose undo has not ended.
 
@@ -80,6 +84,7 @@ class SessionFold:
     named: str | None = None
     filed: records.FolderId | None = None
     moved_to: records.Place | None = None
+    chosen_model: str | None = None
     run: records.Run | None = None
     run_events: tuple[Event, ...] = ()
     question: records.Question | None = None
@@ -90,6 +95,7 @@ class SessionFold:
     changed: Mapping[int, records.StepItem] = field(
         default_factory=dict[int, records.StepItem]
     )
+    said: tuple[str, ...] = ()
     undo: records.UndoItem | None = None
     older_undoable: Mapping[records.RunId, records.Run] = field(
         default_factory=dict[records.RunId, records.Run]

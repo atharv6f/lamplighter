@@ -21,9 +21,10 @@ from lamplighter.core.context_plan import (
 )
 from lamplighter.core.event_types import CONTEXT_TOO_LARGE, CONTEXT_TRIMMED
 from lamplighter.core.model_step import call_for_summary, call_model
-from lamplighter.core.prompt_front import Front
+from lamplighter.core.prompt_front import Front, model_text
 from lamplighter.core.prompt_limit import own_output, prompt_limit
 from lamplighter.core.repair_context import repair_shown, shown_events
+from lamplighter.core.route_table import NamedModel
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
@@ -55,15 +56,16 @@ async def context_step(
     blobs its stubs name, then `context_trimmed`. A compaction saves the
     text it is shown under and the blobs its request names, then makes the
     summary call. Too large saves `context_too_large`. Gives a store's failure, or
-    the builder's, as it is. With memory on, the front holds the session's
-    memory index, so every plan counts the front that is sent.
+    the builder's, as it is. The front names the run's model and, with memory
+    on, holds the session's memory index, so every plan counts the front that
+    is sent.
     """
     if view.route is None:
         raise ValueError("the context is planned only after the run chose a model")
     named = spec.model(view.route.model)
     output = own_output(named.profile, spec.model_max_output)
     limit = prompt_limit(named.profile.window, output, spec.context.max_prompt_tokens)
-    front = _front(tools, spec, events)
+    front = _front(tools, spec, named, events)
     try:
         repair = repair_shown(events)
     except ValueError:
@@ -126,11 +128,15 @@ async def _shown_blob(
 
 
 def _front(
-    tools: tuple[ToolSpec, ...], spec: RunSpec, events: Sequence[Event]
+    tools: tuple[ToolSpec, ...],
+    spec: RunSpec,
+    model: NamedModel,
+    events: Sequence[Event],
 ) -> Front:
     # With memory on, the front holds the session's memory index, the same
-    # one for every run of the session.
-    front = Front(tools, spec.system_texts)
+    # one for every run of the session. The model's name comes before it, so
+    # other sessions on this model start with the same texts.
+    front = Front(tools, (*spec.system_texts, model_text(model)))
     return front if spec.memory is None else session_front(front, events)
 
 

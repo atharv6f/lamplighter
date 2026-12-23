@@ -119,7 +119,8 @@ def checked_own(
     least 1,000 tokens. With memory on, the front is counted with memory's
     tools, and with the memory index at its whole budget, since a session's
     index may take all of it. The front is counted with the descriptions
-    kept in place of the code's.
+    kept in place of the code's, and without the few dozen tokens that name
+    the model.
     """
     fixed = fixed_rate(context.estimate_bytes_per_token)
     descriptions, unknown = _known_descriptions(folder, tools, memory, offers)

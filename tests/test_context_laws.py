@@ -29,7 +29,7 @@ from lamplighter.adapters import (
 from lamplighter.core import NamedModel, TurnEnd, harness_texts, run_turn
 from lamplighter.core.context_build import build_request
 from lamplighter.core.context_plan import Compact, PlanInput, plan_context
-from lamplighter.core.prompt_front import Front
+from lamplighter.core.prompt_front import Front, model_text
 from lamplighter.core.prompt_limit import prompt_limit
 from lamplighter.core.reductions import reductions_in_force
 from lamplighter.core.reply import Reply
@@ -349,8 +349,8 @@ class Session:
 
 
 def front_of(machine: Machine) -> Front:
-    del machine
-    return Front((FETCH,), SPEC.system_texts)
+    model = machine.spec().models[0]
+    return Front((FETCH,), (*SPEC.system_texts, model_text(model)))
 
 
 def plan_input(machine: Machine) -> PlanInput:

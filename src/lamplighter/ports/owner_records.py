@@ -748,6 +748,14 @@ MODEL_APP_STATE_VALUES: tuple[ModelAppState, ...] = (
     "unreadable",
 )
 
+# Why a link to Hugging Face gave no model.
+type LinkProblem = Literal["no_such", "not_chat", "no_gguf"]
+LINK_PROBLEM_VALUES: tuple[LinkProblem, ...] = (
+    "no_such",
+    "not_chat",
+    "no_gguf",
+)
+
 # Why a model cannot be used.
 type UnfitReason = Literal[
     "not_on_this_mac", "no_tools", "small_window", "too_big", "needs_account"
@@ -2001,6 +2009,11 @@ class StepItem:
     # The helper session it started, when it started one.
     helper: SessionId | None = None
 
+    # What the model wrote before the calls of this step's model call. Only the first of
+    # those calls to become a step has it, so a client draws it once, above that step.
+    # Null when the model wrote nothing.
+    said: MarkedText | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ReplyItem:
@@ -2040,6 +2053,11 @@ class ReplyItem:
 
     # True when the service cannot rule out that it was shown before a kill.
     maybe_repeat: bool
+
+    # What `text` holds after the words its run's steps have in `said`, for a client
+    # that draws those with their steps. Empty when nothing follows them. Null when
+    # `text` begins with none of them.
+    answer: MarkedText | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4666,6 +4684,10 @@ class SessionStartParams:
     # The ids of the images to send with it, in order, each as `image.add` gave it in
     # `image.blob.id`.
     images: tuple[str, ...] | None = None
+
+    # The name in the settings of the model that answers it, as `session.set_model` sets
+    # one. Left out: the main model.
+    model: str | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -8007,8 +8029,8 @@ class ModelSearchParams:
     """Look for models to download on Hugging Face. The words are sent there. Nothing
     is downloaded."""
 
-    # What to look for, or a link to a model there. Empty gives a short list of popular
-    # models that fit this Mac.
+    # What to look for, or a link to a model or to someone's models there. Empty gives a
+    # short list of popular models that fit this Mac.
     words: str
 
 
@@ -8019,6 +8041,9 @@ class ModelSearchReturns:
 
     # The models found, best match first.
     offers: tuple[ModelOffer, ...]
+
+    # Why there are none, when the words were a link.
+    why_none: LinkProblem | None = None
 
     # The place in the event log this answer was read at.
     at_pos: Pos
@@ -9325,6 +9350,7 @@ CALLS = {
         reasons=(
             "local_model_down",
             "cap_reached",
+            "no_key",
         ),
     ),
     "session.send": CallRow(

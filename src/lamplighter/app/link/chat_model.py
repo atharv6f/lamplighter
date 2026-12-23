@@ -59,7 +59,7 @@ async def session_set_model(
     session = found.session
     if session.model == params.model:
         return Unchanged(SessionSetModelReturns(session=session, at_pos=0))
-    refused = _refused(session) or await _refused_model(context, params.model)
+    refused = _refused(session) or await refused_model(context, params.model)
     if refused is not None:
         return refused
     events = await context.log.read(session.id, 0)
@@ -68,13 +68,8 @@ async def session_set_model(
     # Only those up to `head`, where the session was seen at rest: a run
     # that starts after that is one the change would come too late for.
     seen = [event.seq for event in events if event.pos <= head]
-    payload: JsonObject = {
-        "session": session.id,
-        "to": params.model,
-        "client": client,
-    }
     at = utc_text(context.clock.now())
-    changed_to = NewEvent(CHAT_MODEL_SET, READ_VERSION[CHAT_MODEL_SET], payload, at)
+    changed_to = model_set(session.id, params.model, client, at)
     shown = dataclasses.replace(session, model=params.model)
     return Plan(
         Saved(
@@ -90,6 +85,12 @@ async def session_set_model(
     )
 
 
+def model_set(session_id: str, model: str | None, client: str, at: str) -> NewEvent:
+    """Give the event that sets a chat's model. None is your main model."""
+    payload: JsonObject = {"session": session_id, "to": model, "client": client}
+    return NewEvent(CHAT_MODEL_SET, READ_VERSION[CHAT_MODEL_SET], payload, at)
+
+
 def _refused(session: Session) -> Refusal | None:
     if session.session_kind != "chat":
         return refusal("bad_request", NOT_A_CHAT)
@@ -98,7 +99,7 @@ def _refused(session: Session) -> Refusal | None:
     return None
 
 
-async def _refused_model(
+async def refused_model(
     context: LinkContext, model: str | None
 ) -> Refusal | Failure | None:
     """Say why a chat's next run could not start on the model, or None."""

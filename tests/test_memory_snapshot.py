@@ -20,6 +20,7 @@ from lamplighter.core import (
     session_front,
 )
 from lamplighter.core.memory_index import memory_index
+from lamplighter.core.prompt_front import model_text
 from lamplighter.core.run_view import view_of
 from lamplighter.ports import (
     Event,
@@ -47,6 +48,9 @@ FISH = item()
 TEA = item("m-0c41aa9e27d3", "Sam prefers tea to coffee after noon.")
 LETTER = item("m-4d4d4d4d4d4d", "Sam's scan moved to Monday.", private=True)
 CALL = ToolCallPart(id="c1", name="current_time", arguments={})
+
+# The system texts of a request, before the session's memory index.
+SENT_TEXTS = (*SPEC.system_texts, model_text(SPEC.models[0]))
 
 
 class Recorder:
@@ -140,7 +144,7 @@ def test_every_request_of_the_session_ends_with_the_same_index() -> None:
     assert isinstance(text, str) and FISH.text in text and TEA.text not in text
     assert len(recorder.requests) == 3
     for request in recorder.requests:
-        assert request.system == (*SPEC.system_texts, text)
+        assert request.system == (*SENT_TEXTS, text)
 
 
 def test_with_memory_off_nothing_is_read_or_saved_and_the_front_is_as_before() -> None:
@@ -158,7 +162,7 @@ def test_with_memory_off_nothing_is_read_or_saved_and_the_front_is_as_before() -
         "run_started",
         "user_message",
     ]
-    assert recorder.requests[0].system == SPEC.system_texts
+    assert recorder.requests[0].system == SENT_TEXTS
 
 
 def test_an_empty_memory_gives_an_empty_snapshot_and_no_text_in_the_front() -> None:
@@ -170,7 +174,7 @@ def test_an_empty_memory_gives_an_empty_snapshot_and_no_text_in_the_front() -> N
     (snapshot,) = snapshots(asyncio.run(scene()))
     assert snapshot.payload["text"] == ""
     assert snapshot.payload["hash"] == hashlib.sha256(b"").hexdigest()
-    assert recorder.requests[0].system == SPEC.system_texts
+    assert recorder.requests[0].system == SENT_TEXTS
 
 
 def test_a_private_session_lists_private_items_and_an_ordinary_one_never() -> None:
@@ -215,7 +219,7 @@ def test_private_runs_of_a_session_have_an_index_and_its_other_runs_another() ->
     # The run after them, with Private off, never sends the private fact.
     assert len(recorder.requests) == 2
     for request in recorder.requests:
-        assert request.system == (*SPEC.system_texts, ordinary.payload["text"])
+        assert request.system == (*SENT_TEXTS, ordinary.payload["text"])
     starts = [place for place, e in enumerate(events) if e.type == "run_started"]
     front = Front(tools=(), system=())
     given = [session_front(front, events[: place + 1]).system for place in starts]
@@ -239,7 +243,7 @@ def test_memory_that_cannot_be_read_gives_an_empty_index_and_one_notice() -> Non
     assert snapshot.payload["failed"] == "unavailable"
     assert (snapshot.payload["text"], snapshot.payload["listed"]) == ("", [])
     assert notices == (harness_texts.MEMORY_UNREAD_NOTICE,)
-    assert recorder.requests[0].system == SPEC.system_texts
+    assert recorder.requests[0].system == SENT_TEXTS
 
 
 def test_a_rehearsal_whose_memory_cannot_be_read_sends_no_notice() -> None:
@@ -301,7 +305,9 @@ def test_a_rebuilt_request_holds_the_index_its_run_was_sent() -> None:
     )
     run = run_requests(events, run_id, rebuild, "chat")
     assert not isinstance(run, Failure), run
-    assert run.requests[0].request.system == sent.system
+    # All but the name of the model that answered: the set is sent to others.
+    *before, _, index = sent.system
+    assert run.requests[0].request.system == (*before, index)
 
 
 def test_a_trial_with_memory_on_starts_from_an_empty_memory_of_its_own(
