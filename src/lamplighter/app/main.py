@@ -298,7 +298,7 @@ from lamplighter.app.connector_commands import (
 )
 from lamplighter.app.connector_file import SERVER_NAME, FileLimits, server_names
 from lamplighter.app.connector_offers import FILES as CONNECTOR_FILES
-from lamplighter.app.connector_offers import sets_of
+from lamplighter.app.connector_offers import TITLES
 from lamplighter.app.connector_review import LinkFor, ReviewParts, review_command
 from lamplighter.app.connector_servers import ReadyServers, ready_servers
 from lamplighter.app.connector_states import states_needing_you
@@ -499,6 +499,7 @@ from lamplighter.core import (
     deleted_notice,
     described,
     front_texts,
+    granted_sets,
     review_tools,
     run_tools,
     secret_shape,
@@ -3117,7 +3118,7 @@ def _connectors_of(
             link.kill_now()
 
     connectors = Connectors(
-        sets_of(ready.servers),
+        granted_sets(ready.servers, TITLES),
         ready.left_out,
         close,
         held_back,

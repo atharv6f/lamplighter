@@ -13,8 +13,9 @@ from lamplighter.core.approval_step import (
 )
 from lamplighter.core.check_step import run_check
 from lamplighter.core.connector_grant import (
-    LOAD_TOOLS,
-    before_reply,
+    loaded_before_reply,
+    loaded_sets,
+    server_opened_by,
 )
 from lamplighter.core.context_step import context_step
 from lamplighter.core.day_tally import CapsReached
@@ -27,7 +28,6 @@ from lamplighter.core.harness_texts import (
     private_no_model_notice,
 )
 from lamplighter.core.hold_step import hold
-from lamplighter.core.load_tools import WithLoadTools, loaded_now, run_entries
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.model_wait import AwaitingModel, awaiting
 from lamplighter.core.next_move import (
@@ -64,6 +64,7 @@ from lamplighter.core.next_move import (
     next_move,
 )
 from lamplighter.core.not_taken import drop_press, use_up
+from lamplighter.core.open_account import WithOpenings, run_entries
 from lamplighter.core.proofs_taken import ProofsNow
 from lamplighter.core.rehearsals import rehearsal_tools
 from lamplighter.core.route_step import is_private, profiles, route_step
@@ -192,17 +193,14 @@ async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
         if isinstance(read, Failure):
             return read
         view, rows, now, read_limits = read
-        # A load changes the list, so it is worked out again each pass. The
+        # An opened account changes the list, so it is worked out again each pass. The
         # newest reply's calls are checked against the list its request
         # had, and the next request gets the list as it is now.
-        whole = _by_name(listed)
-        before = loaded_now(spec, before_reply(events), listed)
-        # A tool listed in its short form is held to its whole schema.
-        shown = {
-            name: whole.get(name, entry)
-            for name, entry in _by_name(run_entries(listed, spec, before)).items()
-        }
-        entries = _by_name(run_entries(listed, spec, loaded_now(spec, events, listed)))
+        granted = spec.connector_sets, spec.preloaded_sets
+        shown = _by_name(
+            run_entries(listed, spec, loaded_before_reply(*granted, events))
+        )
+        entries = _by_name(run_entries(listed, spec, loaded_sets(*granted, events)))
         caps, out_of_use, keep_here, proofs = read_limits
         move = next_move(
             view, rows, spec, shown, now, caps, out_of_use, keep_here, proofs=proofs
@@ -533,9 +531,9 @@ async def _tool_move(
     if isinstance(move, SettleEffect):
         return await settle_effect(session_id, view, move.call, deps)
     name = move.call.call.name
-    if name == LOAD_TOOLS:
+    if server_opened_by(name, spec.connector_sets) is not None:
         # The core answers it, from the session's events as read this pass.
-        deps = replace(deps, tools=WithLoadTools(deps.tools, spec, events, listed))
+        deps = replace(deps, tools=WithOpenings(deps.tools, spec, events, listed))
     # Read at the decision, so a mode you changed while the run worked is
     # the one its next call is decided under.
     mode = await decision_mode(session_id, events, deps.log)

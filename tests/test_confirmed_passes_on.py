@@ -12,7 +12,7 @@ import pytest
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.visible_results import VisibleResults
-from lamplighter.core.load_tools import WithLoadTools
+from lamplighter.core.open_account import WithOpenings
 from lamplighter.ports import (
     Failure,
     JsonObject,
@@ -106,7 +106,7 @@ WRAPPERS: dict[str, Callable[[ToolProvider], ToolProvider]] = {
     "joined": lambda inner: JoinedTools(Empty(), inner),
     "only": lambda inner: OnlyTools(inner, ["look", "put"]),
     "visible": VisibleResults,
-    "with_load_tools": lambda inner: WithLoadTools(inner, SPEC, (), ()),
+    "with_openings": lambda inner: WithOpenings(inner, SPEC, (), ()),
     # The kill tests wrap the real tools in it, so a confirmed call that
     # lost its yes there would test nothing.
     "counted": lambda inner: CountedTools(inner, Counter()),
