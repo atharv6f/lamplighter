@@ -427,3 +427,4 @@ Lamplighter is under the [Apache License 2.0](LICENSE). The files it takes from 
 - The list of models and providers, from models.dev: [MIT](src/lamplighter/app/model_catalog_license.txt).
 - Highlight and Mermaid, which draw code and diagrams in the Mac app: [BSD](mac/Sources/Screens/Resources/Highlight/LICENSE) and [MIT](mac/Sources/Screens/Resources/Mermaid/LICENSE).
 - Newsreader, a font of the Mac app: [SIL Open Font License](mac/Sources/Design/Resources/Fonts/Newsreader-OFL.txt).
+- GitHub's mark, from its Octicons: [MIT](mac/Sources/Design/Resources/Logos/LICENSE). It is GitHub's trademark, and is there only to show the GitHub account.

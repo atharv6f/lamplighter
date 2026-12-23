@@ -64,6 +64,9 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     "TouchPresence.swift": ("TouchPresence", ["LocalAuthentication", "Security"]),
     // The Mac's notification centre is the UserNotifications framework's.
     "UserNotifier.swift": ("UserNotifier", ["UserNotifications"]),
+    // The workspace, which knows where an app is and what its icon looks
+    // like, is AppKit's.
+    "WorkspaceIcons.swift": ("WorkspaceIcons", ["AppKit"]),
     // The workspace, which opens an address in the browser and shows a file
     // in Finder, is AppKit's.
     "WorkspaceOpener.swift": ("WorkspaceOpener", ["AppKit"]),
