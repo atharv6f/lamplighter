@@ -20,8 +20,10 @@ import Testing
     let ran = Ran()
     let view = DeveloperReadView(ReadState<Int>.notAsked, tryAgain: {}) { _ in EmptyView() }
         .task { ran.yes = true }
+    // Far off every screen, and with no title bar: AppKit moves a window that
+    // has one onto the screen, in front of whoever is working on this Mac.
     let window = NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: 300, height: 120), styleMask: [.titled],
+        contentRect: NSRect(x: -5000, y: -5000, width: 300, height: 120), styleMask: [.borderless],
         backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.contentView = NSHostingView(rootView: view.frame(width: 300))

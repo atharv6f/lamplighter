@@ -43,8 +43,10 @@ private struct OpensAtOnce: View {
     let seen = Seen()
     let page = OpensAtOnce(images: images, seen: seen)
         .opensImages(from: ImageFiles(client: client))
+    // Far off every screen, and with no title bar: AppKit moves a window that
+    // has one onto the screen, in front of whoever is working on this Mac.
     let window = NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
+        contentRect: NSRect(x: -5000, y: -5000, width: 400, height: 300), styleMask: [.borderless],
         backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.contentView = NSHostingView(rootView: page.frame(width: 400, height: 300))
