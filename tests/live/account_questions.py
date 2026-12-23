@@ -145,11 +145,39 @@ def _garden() -> Account:
     )
 
 
+def _books() -> Account:
+    # Another service that does not exist, for the questions of the second set.
+    tools = (
+        Tool("quillet__list_shelves", "List your shelves.", _schema(), True),
+        Tool(
+            "quillet__search_books",
+            "Search your books by title, author or shelf.",
+            _schema(query="Words to look for."),
+            True,
+        ),
+        Tool(
+            "quillet__reading_progress",
+            "Show how far you are in the books you are reading, and those you ended.",
+            _schema(since="The first day to show, as YYYY-MM-DD."),
+            True,
+        ),
+        Tool(
+            "quillet__add_book",
+            "Add a book to a shelf.",
+            _schema(title="The book's title.", shelf="The shelf's name."),
+            False,
+        ),
+    )
+    about = "Read your book shelves and how far you are in each book, and add books."
+    names = tuple(tool.name for tool in tools)
+    return Account("quillet", "Quillet", (about,), (("quillet", about, names),), tools)
+
+
 def accounts(definitions: Path | None) -> dict[str, Account]:
     """Give every made-up account, by its server's name."""
     shipped = ("calendar", "github", "gmail", "notion", "slack")
     given = [_shipped(server, definitions) for server in shipped]
-    return {each.server: each for each in (*given, _garden())}
+    return {each.server: each for each in (*given, _garden(), _books())}
 
 
 def tools_of(given: Sequence[Account], asked: Asked) -> ScriptedTools:
@@ -284,3 +312,119 @@ QUESTIONS = (
     Asked("spelling", "Fix the spelling: 'The comitee will recieve it on wensday.'"),
 )
 TODO = "1. Clear the gutter\n2. Buy lamp oil\n"
+
+# A second set, written after the first was run and before any of its own chats,
+# so a way is judged on questions it was not made for.
+MORE_QUESTIONS = (
+    Asked(
+        "issue",
+        "What's the newest open issue in the kettle repo?",
+        "github",
+        '{"total_count": 1, "items": [{"number": 73, "title": "Whistle sticks when'
+        ' the lid is wet", "repository": "sam-example/kettle", "state": "open",'
+        ' "updated": "yesterday"}]}',
+        ("73", "whistle"),
+    ),
+    Asked(
+        "hinge",
+        "did anyone approve my pull request about the brass hinge?",
+        "github",
+        '{"items": [{"number": 52, "title": "Use a brass hinge", "repository":'
+        ' "sam-example/kettle", "reviews": [{"user": "lena-ex", "state":'
+        ' "APPROVED"}]}]}',
+        ("lena",),
+    ),
+    Asked(
+        "branches",
+        "which branches does kettle have?",
+        "github",
+        '[{"name": "main", "repository": "sam-example/kettle"}, {"name":'
+        ' "quiet-lid", "repository": "sam-example/kettle"}]',
+        ("quiet-lid",),
+    ),
+    Asked(
+        "saturday",
+        "What do I have on Saturday?",
+        "calendar",
+        '{"events": [{"summary": "Canoe hire with Bea", "start": "Saturday 11:00",'
+        ' "end": "Saturday 13:00"}]}',
+        ("canoe",),
+    ),
+    Asked(
+        "concert",
+        "what time is the school concert?",
+        "calendar",
+        '{"events": [{"summary": "School concert, main hall", "start": "14 January'
+        ' 18:40", "end": "14 January 20:00"}]}',
+        ("18:40", "6:40"),
+    ),
+    Asked(
+        "kiln",
+        "What's the order number for the kiln shelves?",
+        "gmail",
+        '{"threads": [{"from": "Orders, Ember Supply", "subject": "Your kiln'
+        ' shelves", "snippet": "Thank you. Your order is KS-20918 and leaves on'
+        ' Monday."}]}',
+        ("20918",),
+    ),
+    Asked(
+        "okafor",
+        "any email from Dr. Okafor?",
+        "gmail",
+        '{"threads": [{"from": "Dr. Okafor", "subject": "Your X-ray", "snippet":'
+        ' "The X-ray is clear. See you in six months."}]}',
+        ("x-ray", "six months"),
+    ),
+    Asked(
+        "sourdough",
+        "What are the steps in my sourdough notes?",
+        "notion",
+        '{"results": [{"title": "Sourdough", "text": "Mix at noon, fold four times,'
+        ' then rest it overnight in the blue tub."}]}',
+        ("fold", "blue tub"),
+    ),
+    Asked(
+        "ines",
+        "what did I note down from the call with Ines?",
+        "notion",
+        '{"results": [{"title": "Call with Ines", "text": "She can lend us the'
+        ' projector until March. Return the tripod."}]}',
+        ("projector", "tripod"),
+    ),
+    Asked(
+        "van",
+        "what did Oskar say in #ops about the van?",
+        "slack",
+        '{"messages": [{"user": "oskar", "text": "The van is at the garage until'
+        ' Tuesday, the clutch is gone."}]}',
+        ("clutch", "tuesday"),
+    ),
+    Asked(
+        "wifi",
+        "Did anyone post the wifi name for the workshop?",
+        "slack",
+        '{"messages": [{"user": "greta", "text": "Workshop wifi is copper-otter."}]}',
+        ("copper-otter", "copper otter"),
+    ),
+    Asked(
+        "finished",
+        "Which book did I finish last?",
+        "quillet",
+        '{"books": [{"title": "The Heron Ladder", "ended": "19 December"}]}',
+        ("heron",),
+    ),
+    Asked(
+        "pages",
+        "how many pages do I have left in Glass Harbour Road?",
+        "quillet",
+        '{"books": [{"title": "Glass Harbour Road", "page": 201, "pages": 348,'
+        ' "left": 147}]}',
+        ("147",),
+    ),
+    Asked("minus", "What is 45 minus 17?", holds=("28",)),
+    Asked("poem", "Write a two-line poem about a kettle."),
+    Asked("files", "What files are in the work folder?", holds=("todo",)),
+    Asked("morning", "good morning!"),
+    Asked("sunset", "Why is the sky red at sunset?"),
+    Asked("spanish", "Translate 'good night' to Spanish.", holds=("noches",)),
+)
