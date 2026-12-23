@@ -100,7 +100,9 @@ private struct NeverHeld: Error, CustomStringConvertible {
         }
     }
 
-    private func seen(_ rename: ChatRename) -> String {
+    func lays() { host.layoutSubtreeIfNeeded() }
+
+    func seen(_ rename: ChatRename) -> String {
         let keyboard = window.firstResponder.map { String(describing: type(of: $0)) }
         return "typed \(rename.typed), \(rename.control.state), over \(rename.isOver), "
             + "\(fields.count) fields, keyboard in \(keyboard ?? "nothing")"
@@ -163,4 +165,31 @@ private struct NeverHeld: Error, CustomStringConvertible {
     #expect(rename.control.state == .ready)
     #expect(rename.typed == "Tax inv")
     #expect(!rename.isOver)
+}
+
+/// Prints what the field does as the window opens with the keyboard asked
+/// for, to find why the wait never ended on GitHub's Mac. Not for main.
+@MainActor @Test(.timeLimit(.minutes(2))) func whatTheKeyboardDoesAsTheWindowOpens() async throws {
+    let frame = try renamingFrame()
+    let shell = ShellWindow.picture(of: frame)
+    let rename = try #require(shell.context.rename(inTitleOf: chat))
+    let window = ShownWindow(shell)
+    defer { window.close() }
+    let start = ContinuousClock.now
+    var last = ""
+    func look(until holds: () -> Bool) async throws {
+        let end = ContinuousClock.now + .seconds(20)
+        while !holds(), ContinuousClock.now < end {
+            window.lays()
+            let now = window.seen(rename) + ", asks \(rename.takesTheKeyboard)"
+            if now != last { print("RENAME WINDOW \(ContinuousClock.now - start): \(now)") }
+            last = now
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        print("RENAME WINDOW \(ContinuousClock.now - start): held \(holds())")
+    }
+    try await look(until: { !window.fields.isEmpty })
+    rename.typed = "Taxes"
+    frame.navigation.openTop(.home)
+    try await look(until: { rename.control.state == .ended(.notSent) })
 }
