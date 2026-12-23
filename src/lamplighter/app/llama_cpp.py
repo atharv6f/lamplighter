@@ -1,7 +1,8 @@
 """Finds llama.cpp's server for model files, and downloads it the first time.
 
-It is the build this repo's own local model was measured with, so a model
-file runs the same on every Mac, whatever else is installed there. The
+It is one fixed build, so a model file runs the same on every Mac, whatever
+else is installed there. b13672 is the first this product uses that reads the
+images of Muse Glimmer 1.5, which llama.cpp learned on 18 December 2026. The
 archive is llama.cpp's own release, checked against its SHA-256.
 """
 

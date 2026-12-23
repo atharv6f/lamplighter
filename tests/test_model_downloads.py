@@ -190,7 +190,9 @@ def test_the_next_service_goes_on_with_what_the_last_one_left(tmp_path: Path) ->
 def test_a_model_on_its_way_is_given_as_it_will_be_found(tmp_path: Path) -> None:
     place = Place(tmp_path)
     place.hub.cuts[FILE] = [1_000]
-    found = FoundModel(str(place.path()), "Made Up 31B", SIZE, 262_144, True, True)
+    found = FoundModel(
+        str(place.path()), "Made Up 31B", SIZE, 262_144, True, True, False
+    )
 
     async def cut() -> None:
         assert place.downloads.coming() == ()
@@ -402,6 +404,70 @@ def test_a_folder_that_cannot_be_written_is_said_at_once(tmp_path: Path) -> None
     refused = place.begin()
     assert isinstance(refused, Stop) and refused.reason == "not_written"
     assert place.downloads.all() == ()
+
+
+def test_what_a_model_sees_with_comes_before_it_and_goes_with_it(
+    tmp_path: Path,
+) -> None:
+    eyes, big = "mmproj-made-up-31B-F16.gguf", "made-up-31B-Q8_0.gguf"
+    made = {name: weights(SIZE) for name in (FILE, big, eyes)}
+    place = Place(tmp_path, made)
+    place.free = SPARE_DISK_BYTES + 2 * SIZE
+    place.hub.cuts[FILE] = [1_000]
+
+    def begin(file: str) -> None:
+        model = model_of(REPO, made, file)
+        seen_with = model_of(REPO, made, eyes).files[0]
+        seeing = dataclasses.replace(model, projector=seen_with)
+        assert place.downloads.begin(seeing) is None
+
+    async def cut() -> None:
+        begin(FILE)
+        assert [each.images for each in place.downloads.coming()] == [True]
+        await place.until(lambda all_: all_[0].state == "waiting")
+        [half] = place.downloads.all()
+        assert (half.size_bytes, half.done_bytes) == (2 * SIZE, SIZE + 1_000)
+        assert place.path(eyes).is_file() and not place.path().exists()
+
+    async def rest() -> None:
+        # The next service reads from its note that there was such a file.
+        assert [each.images for each in place.downloads.coming()] == [True]
+        await place.done()
+        begin(big)
+        # Another size on its way will see with it too.
+        assert place.downloads.delete(str(place.path()))
+        assert place.path(eyes).is_file()
+        await place.done()
+
+    place.served(cut)
+    place.new()
+    place.served(rest)
+    assert place.left() == ["maker", REPO, f"{REPO}/{big}", f"{REPO}/{eyes}"]
+    # Another size that is here sees with it as well.
+    place.path().write_bytes(b"made up")
+    assert place.downloads.delete(str(place.path()))
+    assert place.path(eyes).is_file()
+    assert place.downloads.delete(str(place.path(big)))
+    assert place.left() == []
+
+
+def test_a_cancel_leaves_nothing_of_what_a_model_sees_with(tmp_path: Path) -> None:
+    eyes = "mmproj-made-up-31B-F16.gguf"
+    made = {name: weights(SIZE) for name in (FILE, eyes)}
+    place = Place(tmp_path, made)
+    place.free = SPARE_DISK_BYTES + 2 * SIZE
+    place.hub.cuts[eyes] = [300]
+
+    async def test() -> None:
+        seen_with = model_of(REPO, made, eyes).files[0]
+        model = dataclasses.replace(model_of(REPO, made, FILE), projector=seen_with)
+        place.downloads.begin(model)
+        await place.until(lambda all_: all_[0].state == "waiting")
+        assert f"{REPO}/{eyes}.part" in place.left()
+        assert place.downloads.cancel(str(place.path()))
+
+    place.served(test)
+    assert place.left() == []
 
 
 def test_a_note_that_is_none_is_passed_over(tmp_path: Path) -> None:

@@ -3,6 +3,7 @@
 from lamplighter.adapters.model_file_names import (
     is_beside,
     is_first,
+    is_projector,
     named,
     parts_of,
 )
@@ -21,6 +22,7 @@ __all__ = [
     "is_beside",
     "is_draft",
     "is_first",
+    "is_projector",
     "model_file",
     "model_files",
     "named",

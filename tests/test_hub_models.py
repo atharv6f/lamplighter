@@ -57,7 +57,10 @@ def test_a_search_gives_each_model_in_one_size() -> None:
     assert model.repo == GEMMA
     assert model.label == "Made Up 31B IT"
     assert files(model) == ["made-up-31B-it-Q4_K_M.gguf"]
-    assert model.size_bytes == 40
+    # What it sees images with is downloaded too.
+    assert model.projector is not None
+    assert model.projector.path == "mmproj-made-up-31B-it-BF16.gguf"
+    assert model.size_bytes == 45
     assert (model.window, model.tools, model.needs_account) == (262_144, True, False)
     [listed] = [request for request in hub.asked if request.url.path == "/api/models"]
     assert listed.url.params["sort"] == "downloads"
@@ -111,6 +114,18 @@ def test_a_model_in_parts_is_given_with_all_of_them_and_only_whole() -> None:
     assert model.size_bytes == 6
     del parts["Q4/big-Q4_K_M-00002-of-00003.gguf"]
     assert found(MadeUpHub({GEMMA: Repo(parts)}), "31b") == ()
+
+
+def test_the_smallest_file_to_see_with_is_chosen() -> None:
+    sizes = {"BF16": 9, "Q8_0": 5, "F16": 9}
+    made = {f"mmproj-made-up-{size}.gguf": weights(n) for size, n in sizes.items()}
+    helpers = {".mmproj-made-up.gguf": b"m", "mmproj-made-up.json": b"m"}
+    repo = Repo({"UD-Q4/made-up-Q4_K_M.gguf": weights(40), **made, **helpers})
+    [model] = found(MadeUpHub({GEMMA: repo}), "31b")
+    assert model.projector is not None
+    assert model.projector.path == "mmproj-made-up-Q8_0.gguf"
+    [blind] = found(MadeUpHub({GEMMA: Repo({"made-up-Q4_K_M.gguf": b"m"})}), "31b")
+    assert blind.projector is None
 
 
 @pytest.mark.parametrize(
