@@ -123,6 +123,45 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
     #expect(rename.isOver)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func goingElsewhereDoesNotSendARefusedNameAgain() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    // An empty one too: its refusal and the way to press again stay.
+    for name in ["Taxes", ""] {
+        let rename = begun(shown(name: "Invoices"), rig)
+        rename.typed = name
+        async let ended: Void = rename.save()
+        await farEnd.write(refused(await sentCall(farEnd)))
+        await ended
+        await rename.leave()
+        #expect(!rename.isOver)
+    }
+    #expect(await rig.link.nextIsOnlyARead(farEnd))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aNameTypedOnWhileOneIsSentStaysUntilItIsSavedToo()
+    async
+{
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let rename = begun(shown(name: "Invoices"), rig)
+    rename.typed = "Taxes"
+    async let first: Void = rename.save()
+    let line = await sentCall(farEnd)
+    rename.typed = "Taxes 2026"
+    await farEnd.write(saved(line))
+    await first
+    #expect(rename.control.result != nil)
+    #expect(!rename.isOver)
+    #expect(rename.didNotGo)
+    async let second: Void = rename.save()
+    let next = await sentCall(farEnd)
+    #expect(params(next)["name"] == .string("Taxes 2026"))
+    await farEnd.write(saved(next))
+    await second
+    #expect(rename.isOver)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func goingElsewhereSavesWhatWasTyped() async {
     let rig = ActRig()
     let farEnd = await rig.link.connect()
@@ -211,21 +250,23 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
     let window = ChatsInOrderWindow.of(Navigation(), local: [:])
     let chat = shown(name: "Invoices")
     window.beginRenaming(chat, in: .title, acts: rig.runner)
-    let rename = try #require(window.rename(inTitleOf: chat.id))
+    let rename = try #require(window.rename(inTitleOf: chat.id, acts: rig.runner))
     rename.typed = "Taxes"
-    rename.fieldWent()
+    rename.hasNoField()
+    #expect(window.namesThatDidNotGo(acts: rig.runner) == [])
     async let left: Void = rename.leave()
     let line = await sentCall(farEnd)
     // On its way, the row shows the name as it was.
-    #expect(window.rename(inRowOf: chat.id, pageIsOpen: false) == nil)
+    #expect(window.rename(inRowOf: chat.id, pageIsOpen: false, acts: rig.runner) == nil)
     await farEnd.write(refused(line))
     await left
-    let inRow = window.rename(inRowOf: chat.id, pageIsOpen: false)
+    let inRow = window.rename(inRowOf: chat.id, pageIsOpen: false, acts: rig.runner)
     #expect(inRow?.typed == "Taxes")
     #expect(inRow?.takesTheKeyboard == false)
+    #expect(window.namesThatDidNotGo(acts: rig.runner) == [chat.id])
     // With its page open it is in the title, and never in both.
-    #expect(window.rename(inRowOf: chat.id, pageIsOpen: true) == nil)
-    #expect(window.rename(inTitleOf: chat.id) === inRow)
+    #expect(window.rename(inRowOf: chat.id, pageIsOpen: true, acts: rig.runner) == nil)
+    #expect(window.rename(inTitleOf: chat.id, acts: rig.runner) === inRow)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func anotherChatsRenameSavesTheFirst() async {
@@ -235,12 +276,30 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
     let first = shown(name: "Invoices")
     let second = shown("ses_made_up_2", name: "Trip")
     window.beginRenaming(first, in: .row, acts: rig.runner)
-    window.rename(inRowOf: first.id, pageIsOpen: false)?.typed = "Taxes"
+    window.rename(inRowOf: first.id, pageIsOpen: false, acts: rig.runner)?.typed = "Taxes"
     window.beginRenaming(second, in: .row, acts: rig.runner)
     let line = await sentCall(farEnd)
     #expect(params(line)["session"] == .string("ses_made_up_1"))
     #expect(params(line)["name"] == .string("Taxes"))
-    #expect(window.rename(inRowOf: second.id, pageIsOpen: false)?.typed == "Trip")
+    #expect(window.rename(inRowOf: second.id, pageIsOpen: false, acts: rig.runner)?.typed == "Trip")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aNameTypedForOneServiceNeverGoesToTheOther() async {
+    let owners = ActRig()
+    let trial = ActRig()
+    let farEnd = await owners.link.connect()
+    let window = ChatsInOrderWindow.of(Navigation(), local: [:])
+    let chat = shown(name: "Invoices")
+    window.beginRenaming(chat, in: .row, acts: owners.runner)
+    let first = window.rename(inRowOf: chat.id, pageIsOpen: false, acts: owners.runner)
+    first?.typed = "Taxes"
+    // The trial copy has a chat with the same id, and no field for it yet.
+    #expect(window.rename(inRowOf: chat.id, pageIsOpen: false, acts: trial.runner) == nil)
+    window.beginRenaming(chat, in: .row, acts: trial.runner)
+    let second = window.rename(inRowOf: chat.id, pageIsOpen: false, acts: trial.runner)
+    #expect(second?.typed == "Invoices")
+    #expect(await owners.link.nextIsOnlyARead(farEnd))
+    #expect(first?.control.state == .ready)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func renamingTheSameChatElsewhereTakesTheTypedNameThere()
@@ -251,18 +310,18 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
     let window = ChatsInOrderWindow.of(Navigation(), local: [:])
     let chat = shown(name: "Invoices")
     window.beginRenaming(chat, in: .title, acts: rig.runner)
-    window.rename(inTitleOf: chat.id)?.typed = "Taxes"
+    window.rename(inTitleOf: chat.id, acts: rig.runner)?.typed = "Taxes"
     window.beginRenaming(chat, in: .row, acts: rig.runner)
-    #expect(window.rename(inTitleOf: chat.id) == nil)
-    let inRow = window.rename(inRowOf: chat.id, pageIsOpen: true)
+    #expect(window.rename(inTitleOf: chat.id, acts: rig.runner) == nil)
+    let inRow = window.rename(inRowOf: chat.id, pageIsOpen: true, acts: rig.runner)
     #expect(inRow?.typed == "Taxes")
     #expect(inRow?.takesTheKeyboard == true)
     #expect(await rig.link.nextIsOnlyARead(farEnd))
     // Closed, it starts anew from the name shown.
     inRow?.cancel()
-    #expect(window.rename(inRowOf: chat.id, pageIsOpen: true) == nil)
+    #expect(window.rename(inRowOf: chat.id, pageIsOpen: true, acts: rig.runner) == nil)
     window.beginRenaming(chat, in: .title, acts: rig.runner)
-    #expect(window.rename(inTitleOf: chat.id)?.typed == "Invoices")
+    #expect(window.rename(inTitleOf: chat.id, acts: rig.runner)?.typed == "Invoices")
 }
 
 @MainActor @Test func aPictureStartsWithAChatBeingRenamed() {
@@ -275,12 +334,12 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
         window.beginSeededRename(of: chat, acts: rig.runner)
         return window
     }
-    #expect(window("title").rename(inTitleOf: chat.id) != nil)
+    #expect(window("title").rename(inTitleOf: chat.id, acts: rig.runner) != nil)
     let row = window("row")
-    #expect(row.rename(inRowOf: chat.id, pageIsOpen: true) != nil)
-    #expect(row.rename(inTitleOf: chat.id) == nil)
+    #expect(row.rename(inRowOf: chat.id, pageIsOpen: true, acts: rig.runner) != nil)
+    #expect(row.rename(inTitleOf: chat.id, acts: rig.runner) == nil)
     // Once closed it stays closed.
-    row.rename(inRowOf: chat.id, pageIsOpen: true)?.cancel()
+    row.rename(inRowOf: chat.id, pageIsOpen: true, acts: rig.runner)?.cancel()
     row.beginSeededRename(of: chat, acts: rig.runner)
-    #expect(row.rename(inRowOf: chat.id, pageIsOpen: true) == nil)
+    #expect(row.rename(inRowOf: chat.id, pageIsOpen: true, acts: rig.runner) == nil)
 }

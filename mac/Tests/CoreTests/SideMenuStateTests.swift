@@ -13,12 +13,13 @@ private let lit = Lamp(light: .lit, line: "Running", tone: .quiet)
 
 @MainActor private func state(
     _ store: Store, chats: Store? = nil, chatsRead: ReadState<PagedList<InTheStore>> = .notAsked,
-    route: Route = .home, showsDeveloper: Bool = false, opens: (Route) -> Bool = { _ in true }
+    route: Route = .home, showsDeveloper: Bool = false, staying: Set<SessionId> = [],
+    opens: (Route) -> Bool = { _ in true }
 ) -> SideMenuState {
     sideMenuState(
         from: SideMenuSources(main: store, chats: chats ?? store, chatsRead: chatsRead),
         lamp: lit, live: true,
-        route: route, showsDeveloper: showsDeveloper, opens: opens)
+        route: route, showsDeveloper: showsDeveloper, staying: staying, opens: opens)
 }
 
 @MainActor private func holding(_ sessions: [Session], folders: [Folder] = []) -> Store {
@@ -94,6 +95,18 @@ private func at(_ minute: Int) -> Json {
     #expect(open.folders.first?.chats.map(\.id.rawValue) == ["filed"])
     let page = state(store, route: .folder(FolderId(rawValue: "trips")))
     #expect(page.folders.first?.isOpen == true)
+}
+
+@MainActor @Test func aChatThatStaysListedIsTheOnlyOneInItsClosedFolder() {
+    let store = holding(
+        [
+            MadeUp.session("stays", with: ["folder": .string("trips")]),
+            MadeUp.session("goes", with: ["folder": .string("trips")]),
+        ],
+        folders: [MadeUp.folder("trips", name: "Trips")])
+    let trips = state(store, staying: [SessionId(rawValue: "stays")]).folders.first
+    #expect(trips?.isOpen == false)
+    #expect(trips?.chats.map(\.id.rawValue) == ["stays"])
 }
 
 @MainActor @Test func aChatFiledInAFolderNotHeldIsListedLoose() {

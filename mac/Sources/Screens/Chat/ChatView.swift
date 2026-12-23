@@ -300,11 +300,9 @@ private struct ChatTitle: View {
     var body: some View {
         if context.renamesChats {
             if let rename = context.rename(inTitleOf: session) {
-                ChatRenameField(
-                    rename: rename, place: .title, style: .body.semibold, context: context
-                )
-                .frame(maxWidth: 400)
-                .padding(.leading, -reach)
+                ChatRenameField(rename: rename, style: .body.semibold, context: context)
+                    .frame(maxWidth: 400)
+                    .padding(.leading, -reach)
             } else {
                 Button {
                     context.beginRenaming(session, in: .title)

@@ -100,7 +100,7 @@ struct ShellSideMenu: View {
         if context.renamesChats {
             if let rename = context.rename(inRowOf: chat.id, pageIsOpen: isHere) {
                 ChatRenameField(
-                    rename: rename, place: .row, style: isHere ? .body.semibold : .body,
+                    rename: rename, style: isHere ? .body.semibold : .body,
                     context: context
                 )
                 .sideItemField(level: level)

@@ -149,7 +149,7 @@ public struct ShellWindow: View {
                             Calls.sessionList, SessionListParams())),
                     lamp: frame.lamp, live: frame.live,
                     route: frame.navigation.lightsAs, showsDeveloper: showsDeveloper,
-                    opens: opens),
+                    staying: context.namesThatDidNotGo, opens: opens),
                 navigation: frame.navigation, parts: lines.sideMenuParts(offered: offered),
                 context: context,
                 readChatsAgain: { [source = frame.source] in

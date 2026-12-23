@@ -25,7 +25,7 @@ import Observation
     public var chatPanel: ChatsInOrderPanel?
     /// The chats being renamed. More than one only while a name that did not
     /// go waits for the owner.
-    private var renames: [SessionId: ChatRename] = [:]
+    private var renames: [RenameKey: ChatRename] = [:]
     /// The rename a picture starts with, until its chat is drawn.
     @ObservationIgnored private var seededRename: (session: SessionId, place: ChatRenamePlace)?
 
@@ -33,17 +33,19 @@ import Observation
         self.namingFolder = namingFolder
     }
 
-    /// Opens the field a chat is renamed in. Every other one saves what was
-    /// typed in it. The chat's own, open already, goes to the new place.
+    /// Opens the field a chat is renamed in. Every other one of its source
+    /// saves what was typed in it. The chat's own, open already, goes to the
+    /// new place.
     public func beginRenaming(_ shown: Session, in place: ChatRenamePlace, acts: ActRunner) {
+        let key = RenameKey(shown.id, acts)
         renames = renames.filter { !$0.value.isOver }
-        for (session, rename) in renames where session != shown.id {
+        for (other, rename) in renames where other != key && other.source == key.source {
             Task { await rename.leave() }
         }
-        if let open = renames[shown.id] {
+        if let open = renames[key] {
             open.open(in: place)
         } else {
-            renames[shown.id] = ChatRename(of: shown, in: place, acts: acts)
+            renames[key] = ChatRename(of: shown, in: place, acts: acts)
         }
     }
 
@@ -56,21 +58,31 @@ import Observation
     }
 
     /// The rename whose field stands in place of the chat's title.
-    public func rename(inTitleOf session: SessionId) -> ChatRename? {
-        openRename(of: session).flatMap { $0.place == .title ? $0 : nil }
+    public func rename(inTitleOf session: SessionId, acts: ActRunner) -> ChatRename? {
+        openRename(of: session, acts: acts).flatMap { $0.place == .title ? $0 : nil }
     }
 
     /// The rename whose field stands in place of the chat's row. A name that
     /// did not go from the title shows there while another page is open, or
     /// the owner would not learn of it.
-    public func rename(inRowOf session: SessionId, pageIsOpen: Bool) -> ChatRename? {
-        openRename(of: session).flatMap {
+    public func rename(inRowOf session: SessionId, pageIsOpen: Bool, acts: ActRunner)
+        -> ChatRename?
+    {
+        openRename(of: session, acts: acts).flatMap {
             $0.place == .row || ($0.didNotGo && !pageIsOpen) ? $0 : nil
         }
     }
 
-    private func openRename(of session: SessionId) -> ChatRename? {
-        renames[session].flatMap { $0.isOver ? nil : $0 }
+    /// The chats of a source whose new name did not go. Their rows stay in
+    /// the side menu when their folder closes.
+    public func namesThatDidNotGo(acts: ActRunner) -> Set<SessionId> {
+        let source = ObjectIdentifier(acts)
+        let kept = renames.filter { $0.key.source == source && $0.value.didNotGo }
+        return Set(kept.keys.map(\.session))
+    }
+
+    private func openRename(of session: SessionId, acts: ActRunner) -> ChatRename? {
+        renames[RenameKey(session, acts)].flatMap { $0.isOver ? nil : $0 }
     }
 
     /// The window's own, made the first time a part of the window asks,
@@ -104,6 +116,20 @@ public enum ChatsInOrderPanel: Sendable, Equatable {
         switch self {
         case .export(let session), .delete(let session): session
         }
+    }
+}
+
+/// A chat of one source. The window goes from the owner's service to the trial
+/// copy and back, and a name typed for one never goes to the other.
+private struct RenameKey: Hashable {
+    let session: SessionId
+    /// The source's act runner, which the rename holds, so its address is
+    /// never another's.
+    let source: ObjectIdentifier
+
+    init(_ session: SessionId, _ acts: ActRunner) {
+        self.session = session
+        source = ObjectIdentifier(acts)
     }
 }
 

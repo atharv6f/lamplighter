@@ -1,6 +1,7 @@
 // The field a chat is renamed in, on a real view: a name half typed is saved
-// when the owner goes to another page, and kept when only the chat's record
-// goes, as it does while the service's chats are read again.
+// when the owner goes to another page, and kept when the field only moves, or
+// when only the chat's record goes, as it does while the service's chats are
+// read again.
 
 import AppKit
 import Foundation
@@ -20,9 +21,11 @@ private let renamingTitle = URL(fileURLWithPath: #filePath)
 
 private let chat = SessionId(rawValue: "ses_made_up_1")
 
-/// Whether the chat's page is the one shown.
+/// Whether the chat's page is the one shown, and which of two places on it
+/// holds the title.
 @MainActor @Observable private final class PageShown {
     var isShown = true
+    var titleIsBelow = false
 }
 
 /// The title's part of the chat's page.
@@ -32,7 +35,12 @@ private struct TitlePart: View {
 
     var body: some View {
         if page.isShown, let rename = context.rename(inTitleOf: chat) {
-            ChatRenameField(rename: rename, place: .title, style: .body, context: context)
+            if page.titleIsBelow {
+                ChatRenameField(rename: rename, style: .body, context: context)
+                    .padding(.top, 100)
+            } else {
+                ChatRenameField(rename: rename, style: .body, context: context)
+            }
         }
     }
 }
@@ -103,4 +111,19 @@ private struct TitlePart: View {
     #expect(window.rename.control.state == .ready)
     #expect(window.rename.typed == "Tax inv")
     #expect(!window.rename.isOver)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aNameHalfTypedIsNotSavedWhenItsFieldOnlyMoves()
+    async throws
+{
+    let window = try RenamingWindow()
+    defer { window.close() }
+    #expect(try await holdsSoon { window.rename.isDrawn })
+    window.rename.typed = "Tax inv"
+    window.page.titleIsBelow = true
+    // As long as a save takes to start, and longer.
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(window.showsTheField)
+    #expect(window.rename.isDrawn)
+    #expect(window.rename.control.state == .ready)
 }

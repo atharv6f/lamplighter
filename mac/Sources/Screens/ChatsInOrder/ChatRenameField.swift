@@ -24,24 +24,29 @@ extension ScreenContext {
 
     /// The rename to draw in place of the chat's title.
     @MainActor func rename(inTitleOf session: SessionId) -> ChatRename? {
-        guard isRenamed(session) else { return nil }
-        return chatsInOrder.rename(inTitleOf: session)
+        renaming(session).flatMap { chatsInOrder.rename(inTitleOf: session, acts: $0) }
     }
 
     /// The rename to draw in place of the chat's row.
     @MainActor func rename(inRowOf session: SessionId, pageIsOpen: Bool) -> ChatRename? {
-        guard isRenamed(session) else { return nil }
-        return chatsInOrder.rename(inRowOf: session, pageIsOpen: pageIsOpen)
+        renaming(session).flatMap {
+            chatsInOrder.rename(inRowOf: session, pageIsOpen: pageIsOpen, acts: $0)
+        }
     }
 
-    /// Whether the chat's name can be a field now. It cannot while the
-    /// service's chats are being read again.
-    @MainActor private func isRenamed(_ session: SessionId) -> Bool {
+    /// The chats whose new name did not go.
+    @MainActor var namesThatDidNotGo: Set<SessionId> {
+        acts.map { chatsInOrder.namesThatDidNotGo(acts: $0) } ?? []
+    }
+
+    /// The runner a rename of the chat goes through. None while its name
+    /// cannot be a field, as while the service's chats are read again.
+    @MainActor private func renaming(_ session: SessionId) -> ActRunner? {
         guard renamesChats, let acts, let shown = source.store.sessions[session] else {
-            return false
+            return nil
         }
         chatsInOrder.beginSeededRename(of: shown, acts: acts)
-        return true
+        return acts
     }
 
     /// What this area keeps for the window.
@@ -53,13 +58,16 @@ extension ScreenContext {
 /// The field for the name of the chat being renamed.
 struct ChatRenameField: View {
     @Bindable var rename: ChatRename
-    /// Where this field is drawn. A name that did not go from the title is
-    /// drawn in the row while another page is open.
-    let place: ChatRenamePlace
     /// The style of the words it takes the place of.
     let style: TextStyle
     let context: ScreenContext
     @FocusState private var typing: Bool
+
+    init(rename: ChatRename, style: TextStyle, context: ScreenContext) {
+        self.rename = rename
+        self.style = style
+        self.context = context
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.related) {
@@ -72,11 +80,22 @@ struct ChatRenameField: View {
         .onChange(of: typing) { before, _ in
             if before { leave() }
         }
-        .onDisappear {
-            // Opened in the other place, the rename goes on there.
-            guard rename.place == place else { return }
-            rename.fieldWent()
+        // AppKit leaves the keyboard in the field on a press on an empty part
+        // of the window, and a field that came back has no keyboard to lose.
+        .onPressOutside {
+            typing = false
             leave()
+        }
+        .onAppear { rename.fieldCame() }
+        .onDisappear {
+            rename.fieldWent()
+            // A turn later, a field that only moved is drawn in its new
+            // place, such as the chat's row in another folder.
+            Task {
+                guard !rename.isDrawn else { return }
+                rename.hasNoField()
+                leave()
+            }
         }
     }
 
@@ -99,10 +118,10 @@ struct ChatRenameField: View {
         )
         .focused($typing)
         .background {
-            if rename.takesTheKeyboard { Color.clear.takesTheKeyboard($typing) }
+            if rename.takesTheKeyboard {
+                Color.clear.takesTheKeyboard($typing).id(rename.timesOpened)
+            }
         }
-        // A press on an empty part of the window leaves the keyboard here.
-        .onPressOutside { typing = false }
         .accessibilityLabel(Text(verbatim: ChatsInOrderWords.chatName.text))
         .onSubmit { Task { await rename.save() } }
         .onExitCommand { rename.cancel() }

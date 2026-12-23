@@ -59,7 +59,8 @@ public struct SideFolder: Sendable, Equatable {
     /// A closed folder carries the dot of a chat inside it that is asking,
     /// so filing a chat hides nothing.
     public let asking: Bool
-    /// Its chats, while it is open.
+    /// Its chats while it is open, and only those that stay listed while it
+    /// is closed.
     public let chats: [SideChat]
 }
 
@@ -126,11 +127,11 @@ public struct SideMenuSources {
 }
 
 /// Builds the side menu from its stores, the lamp, the route shown, the
-/// app's switch for the developer's place, and whether the gate opens a
-/// route.
+/// app's switch for the developer's place, the chats that stay listed when
+/// their folder closes, and whether the gate opens a route.
 @MainActor public func sideMenuState(
     from sources: SideMenuSources, lamp: Lamp, live: Bool, route: Route, showsDeveloper: Bool,
-    opens: (Route) -> Bool
+    staying: Set<SessionId> = [], opens: (Route) -> Bool
 ) -> SideMenuState {
     let listed = sources.chats.sessions.values.filter { listedKinds.contains($0.sessionKind) }
     let here = sideRow(of: route)
@@ -140,7 +141,7 @@ public struct SideMenuSources {
         return SideFolder(
             id: folder.id, name: RecordText(folder.name), isOpen: folder.id == open,
             asking: folder.id != open && inside.contains { $0.question != nil },
-            chats: folder.id == open ? sideChats(inside) : [])
+            chats: sideChats(inside.filter { folder.id == open || staying.contains($0.id) }))
     }
     let filed = Set(folders.map(\.id))
     let places = SidePlace.allCases.filter { $0 != .developer || showsDeveloper }
