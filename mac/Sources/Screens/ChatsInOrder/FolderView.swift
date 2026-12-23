@@ -246,7 +246,6 @@ private struct FolderNameField: View {
     @Binding var name: String
     let save: () -> Void
     let cancel: () -> Void
-    @FocusState private var focused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.inControl) {
@@ -256,16 +255,14 @@ private struct FolderNameField: View {
             .labelsHidden()
             .fieldLook()
             .frame(width: 400)
-            .focused($focused)
             .accessibilityLabel(Text(verbatim: ChatsInOrderWords.folderName.text))
             .onSubmit(save)
             .onExitCommand(perform: cancel)
             Phrase(ChatsInOrderWords.namingHint, .menuHint)
         }
-        // The menu the rename was chosen from held the keyboard; asked
-        // once the field is in the window, the focus moves to it.
-        .defaultFocus($focused, true)
-        .task { focused = true }
+        // The menu the rename was chosen from held the keyboard; the field
+        // takes it as it opens.
+        .takesTheKeysAsItOpens()
     }
 }
 
