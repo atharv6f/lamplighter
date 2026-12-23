@@ -220,7 +220,7 @@ private func sideChats(_ sessions: [Session]) -> [SideChat] {
 /// start of its first message up to a whole word, else none.
 public func chatName(_ session: Session) -> SideChatName {
     if let name = session.name { return .named(RecordText(name)) }
-    if let words = session.firstWords { return .firstWords(endedAtAWord(words)) }
+    if let words = session.firstWords { return .firstWords(endedAtAWord(asChatText(words))) }
     return .unnamed
 }
 

@@ -657,6 +657,12 @@ func aChatsTitleIsAFewOfItsFirstWords(message: String, title: String) throws {
     #expect(words.text == title)
 }
 
+@MainActor @Test func aChatsTitleHasNoMarkOnASpace() throws {
+    let chat = try shownChat(#""first_words": \#(narrowWords("you")),"#)
+    let words = MarkedText(text: "4.0 h", source: .you, unseen: [], cut: false)
+    #expect(chat.title == .firstWords(words))
+}
+
 @MainActor @Test func aNameTheOwnerGaveIsTheTitleWhole() throws {
     let name = "A made-up name that is longer than forty characters"
     #expect(try shownChat(#""name": "\#(name)","#).title == .named(RecordText(name)))

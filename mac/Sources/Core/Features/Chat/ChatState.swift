@@ -221,7 +221,7 @@ private let titleCharacters = 40
 /// first words.
 private func chatTitle(_ session: Session) -> SideChatName {
     guard session.name == nil, let words = session.firstWords else { return chatName(session) }
-    return .firstWords(firstWords(of: words, within: titleCharacters))
+    return .firstWords(firstWords(of: asChatText(words), within: titleCharacters))
 }
 
 /// What the chat's waiting message waits behind: nil when nothing is ahead
