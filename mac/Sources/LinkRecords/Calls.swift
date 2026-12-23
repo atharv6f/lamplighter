@@ -1070,7 +1070,7 @@ public enum Calls {
             capability: "coding",
             confirm: "none",
             safeMode: "refused",
-            reasons: ["no_such_repo", "cap_reached", "local_model_down", "copy_problem"]))
+            reasons: ["no_such_repo", "cap_reached", "local_model_down", "copy_problem", "no_key"]))
 
     /// Start a review of one pull request, or of a branch against a base. It needs no message.
     public static let codeReview =

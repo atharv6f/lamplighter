@@ -6935,6 +6935,10 @@ class CodeStartParams:
     # `image.blob.id`.
     images: tuple[str, ...] | None = None
 
+    # The name in the settings of the model that answers it, as `session.set_model` sets
+    # one. Left out: the main model.
+    model: str | None = None
+
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
     request_id: RequestId
@@ -10088,6 +10092,7 @@ CALLS = {
             "cap_reached",
             "local_model_down",
             "copy_problem",
+            "no_key",
         ),
     ),
     "code.review": CallRow(
