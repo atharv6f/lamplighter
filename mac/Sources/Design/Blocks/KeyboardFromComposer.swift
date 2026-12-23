@@ -1,7 +1,8 @@
 // What opens over a page with a composer, such as a menu or an open image,
-// takes the keyboard from the composer's field while it is there. SwiftUI's
-// own focus does not move it off that AppKit view, so what was typed for the
-// menu went into the message.
+// takes the keyboard from the composer's field while it is there, and gives
+// it back as it goes. SwiftUI's own focus did not always move it off that
+// AppKit view, so what was typed for a menu went into the message, and it
+// never gives it back.
 
 import AppKit
 import SwiftUI
