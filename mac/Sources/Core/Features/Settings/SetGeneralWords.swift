@@ -50,11 +50,12 @@ public enum SetGeneralWords {
     /// Under it.
     public static let uninstallDetail: AppWords = "Your saved data stays where it is."
 
-    /// The card before an update: the press pulls new code and restarts the
-    /// service, which cuts the runs open now.
+    /// The card before an update: the press pulls new code into the clone
+    /// the service runs from and restarts it, which cuts the runs open now.
+    /// This app is built from its own clone, which the update leaves alone.
     public static let updateCard: AppWords =
-        "This pulls the newest code into this copy and restarts Lamplighter. "
-        + "Runs that are open now are cut off."
+        "This pulls the newest code into the copy Lamplighter runs from and restarts it. "
+        + "Runs that are open now are cut off. This app keeps its code until you build it again."
     /// The card's control that runs the update.
     public static let updateConfirm: AppWords = "Update and restart"
     /// The card before uninstalling, with the canvas's own line in it.
@@ -66,7 +67,9 @@ public enum SetGeneralWords {
     /// While Lamplighter is uninstalled.
     public static let uninstalling: AppWords = "Uninstalling"
     /// When the update ended well.
-    public static let updated: AppWords = "Updated. Lamplighter restarted with the new code."
+    public static let updated: AppWords =
+        "Updated. Lamplighter restarted with the new code. "
+        + "This app keeps its code until you build it again."
     /// When uninstalling ended well.
     public static let uninstalled: AppWords =
         "Uninstalled. Lamplighter no longer runs. Your saved data stays where it is."

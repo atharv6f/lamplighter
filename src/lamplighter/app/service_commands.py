@@ -101,6 +101,8 @@ REASONS = (
     "not_this_instance",
     # The clone has changes of its own, so it was not updated.
     "clone_changed",
+    # Your service's plist could not be read, or names no folder it starts in.
+    "plist_unreadable",
     # The command's arguments do not fit together.
     "bad_request",
 )
@@ -417,10 +419,12 @@ def _weights_on_mac(home: Path) -> bool:
 
 
 def update(mac: Mac) -> int:
-    """Pull the clone, sync its packages, and start the service again on them.
+    """Pull the clone your service runs from, sync its packages, and restart it.
 
-    Only your instance updates: the trial shares your clone, so a pull for
-    it would change the code your service runs too.
+    The clone is the one the service's plist starts it in, which may not be
+    the clone this command runs from: the app runs it from the clone it was
+    built from. Only your instance updates: the trial shares your clone, so
+    a pull for it would change the code your service runs too.
     """
     if mac.instance != "main":
         return refused(
@@ -429,7 +433,10 @@ def update(mac: Mac) -> int:
             "The trial shares your clone. Update it with your own settings,"
             " then restart the trial.",
         )
-    changes = mac.run(["git", "status", "--porcelain"], mac.clone, GIT_S)
+    clone = installed_clone(mac.home, mac.clone)
+    if isinstance(clone, str):
+        return refused(mac, "plist_unreadable", clone)
+    changes = mac.run(["git", "status", "--porcelain"], clone, GIT_S)
     if changes.status != 0:
         _said_failed(mac, ["git", "status", "--porcelain"], changes, GIT_S)
         return 1
@@ -437,11 +444,13 @@ def update(mac: Mac) -> int:
         return refused(
             mac,
             "clone_changed",
-            f"The clone at {mac.clone} has changes of its own, so it was not updated.",
+            f"The clone at {clone} has changes of its own, so it was not updated."
+            " Commit them or put them aside, then update again.",
         )
     for line, seconds in ((["git", "pull", "--ff-only"], GIT_S), (_SYNC, SYNC_S)):
-        if not _ran(mac, line, mac.clone, seconds):
+        if not _ran(mac, line, clone, seconds):
             return 1
+    mac.out.write(f"Updated the clone at {clone}.\n")
     return restart(mac)
 
 
