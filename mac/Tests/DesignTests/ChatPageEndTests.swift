@@ -87,6 +87,9 @@ private struct MadeUpPage: View {
         let seen = talk.convert(talk.bounds, to: nil)
         let place = CGPoint(
             x: seen.midX, y: seen.minY - Space.parts + Space.inControl + ToEndButton.side / 2)
+        // Nothing waits between the two: tests take turns, and while one
+        // window is held down, macOS 27 gives no other window's button its
+        // press.
         for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let event = try #require(
                 NSEvent.mouseEvent(
@@ -95,7 +98,6 @@ private struct MadeUpPage: View {
                     windowNumber: window.windowNumber, context: nil, eventNumber: 0,
                     clickCount: 1, pressure: kind == .leftMouseDown ? 1 : 0))
             window.sendEvent(event)
-            try await Task.sleep(for: .milliseconds(20))
         }
         try await settle()
     }
