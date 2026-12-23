@@ -100,6 +100,21 @@ private struct TitlePart: View {
     #expect(rename.typed == "Taxes")
 }
 
+@MainActor @Test(.timeLimit(.minutes(2))) func theSettingsSaveTheNameTypedInARow() async throws {
+    let frame = try renamingFrame()
+    let shell = ShellWindow.picture(of: frame)
+    let window = ShownWindow(shell)
+    defer { window.close() }
+    try await window.draws(until: { !window.fields.isEmpty })
+    shell.context.beginRenaming(chat, in: .row)
+    let rename = try #require(shell.context.rename(inRowOf: chat, pageIsOpen: true))
+    rename.typed = "Taxes"
+    // Their side menu takes the place of the one with the chats.
+    frame.navigation.openTop(.settings(.general))
+    try await window.draws(until: { rename.control.state == .ended(.notSent) })
+    #expect(rename.typed == "Taxes")
+}
+
 @MainActor @Test(.timeLimit(.minutes(2))) func aFieldThatGoesByItselfSavesNothing() async throws {
     let context = ShellWindow.picture(of: try renamingFrame()).context
     let place = TitlePlace()

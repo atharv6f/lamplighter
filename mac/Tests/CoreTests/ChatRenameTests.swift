@@ -360,7 +360,25 @@ private func refused(_ line: [String: Json]) -> [UInt8] {
     window.leaveTitles(besides: nil, acts: rig.runner)
     #expect(await rig.link.nextIsOnlyARead(farEnd))
     #expect(window.chatsKeptListed(acts: rig.runner) == [chat.id])
-    window.leaveEveryRename(acts: rig.runner)
+    window.leaveEveryRename()
+    let line = await sentCall(farEnd)
+    #expect(params(line)["name"] == .string("Taxes"))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anotherSourceSavesTheNamesOfTheOneThatWent()
+    async
+{
+    let rig = ActRig()
+    let trial = ActRig()
+    let farEnd = await rig.link.connect()
+    let window = ChatsInOrderWindow.of(Navigation(), local: [:])
+    let chat = shown(name: "Invoices")
+    window.beginRenaming(chat, in: .title, acts: rig.runner)
+    window.rename(inTitleOf: chat.id, acts: rig.runner)?.typed = "Taxes"
+    // Back from the reader, which has no runner: the name is still typed on.
+    window.leaveSources(besides: rig.runner)
+    #expect(await rig.link.nextIsOnlyARead(farEnd))
+    window.leaveSources(besides: trial.runner)
     let line = await sentCall(farEnd)
     #expect(params(line)["name"] == .string("Taxes"))
 }

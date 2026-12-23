@@ -39,17 +39,21 @@ extension ScreenContext {
         acts.map { chatsInOrder.chatsKeptListed(acts: $0) } ?? []
     }
 
-    /// The window's page changed to this route. Told by the window and not by
-    /// a field that goes: a field also goes when its row moves to another
-    /// folder, or while the chats are read again, and must not save a name
-    /// half typed then.
-    @MainActor func leaveTitles(for route: Route) {
-        if let acts { chatsInOrder.leaveTitles(besides: chatSession(of: route), acts: acts) }
+    /// The window's page changed. Told by the window and not by a field that
+    /// goes: a field also goes when its row moves to another folder, or while
+    /// the chats are read again, and must not save a name half typed then.
+    /// `listsChats` is whether the side menu with the chats is still there.
+    @MainActor func leaveRenames(listsChats: Bool) {
+        if !listsChats {
+            chatsInOrder.leaveEveryRename()
+        } else if let acts {
+            chatsInOrder.leaveTitles(besides: chatSession(of: navigation.current), acts: acts)
+        }
     }
 
-    /// The window closed.
-    @MainActor func leaveEveryRename() {
-        if let acts { chatsInOrder.leaveEveryRename(acts: acts) }
+    /// The window went to another source.
+    @MainActor func leaveOtherSourcesRenames() {
+        chatsInOrder.leaveSources(besides: acts)
     }
 
     /// The runner a rename of the chat goes through. None while its name
