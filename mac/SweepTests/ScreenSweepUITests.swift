@@ -12,7 +12,8 @@
 // texts drawn over each other, and the side menu's Chats heading and
 // Settings always there on a page that has the side menu. Each is judged by
 // the part of it in sight: a row scrolled out of a scroll view keeps a
-// frame past the scroll view's edge, but none of it shows.
+// frame past the scroll view's edge, but none of it shows. A size with a
+// finding keeps a picture of the window, so the finding can be seen.
 //
 // With a request book asked for, the trial app writes every line it sends
 // into it, for the nightly job to replay on the whole service.
@@ -36,10 +37,23 @@ private let laidOut: Set<XCUIElement.ElementType> = [.staticText, .button, .link
 
 /// Words on a control that leaves a page: one of them, or the side menu,
 /// must be on every page a press opens. "Not now" leaves a set-up page,
-/// "Start a chat" its last one, and "Open" the menu bar's panel.
+/// "Start a chat" its last one, "Get started" the welcome page before them,
+/// and "Open" the menu bar's panel.
 private let waysOut: Set<String> = [
-    "Back", "Cancel", "Close", "Done", "New chat", "Not now", "Open", "Settings", "Start a chat",
+    "Back", "Cancel", "Close", "Done", "Get started", "New chat", "Not now", "Open", "Settings",
+    "Start a chat",
 ]
+
+/// The window macOS opens to choose a file. Its buttons are drawn by
+/// another program, so the test cannot see its Cancel; Escape closes it.
+private let openPanel = "open-panel"
+
+/// Pages whose side menu has no chats by design: an older service that does
+/// not offer the chats list draws none, and so no Chats heading.
+private let noChatsList: Set<String> = ["needs_newer"]
+
+/// How tall the window's title bar is, above the page.
+private let titleBarHeight: CGFloat = 28
 
 final class ScreenSweepUITests: XCTestCase {
     /// How long the sweep waits for the app to draw what it waits for.
@@ -96,6 +110,7 @@ final class ScreenSweepUITests: XCTestCase {
     /// Writes down what is cut off, what overlaps, and a missing side menu
     /// landmark, on the window as it is now.
     @MainActor private func checkLayout(_ place: String, in app: XCUIApplication) {
+        let before = findings.count
         let window = app.windows.firstMatch
         let tree: XCUIElementSnapshot
         do {
@@ -109,20 +124,35 @@ final class ScreenSweepUITests: XCTestCase {
         for item in seen where item.frame.intersects(bounds) && !bounds.contains(item.frame) {
             findings.append("\(place): '\(item.label)' is cut off by the window's edge")
         }
-        let texts = seen.filter { $0.isText && bounds.contains($0.frame) }.map(\.frame)
+        let texts = seen.filter { $0.isText && bounds.contains($0.frame) }
         for (index, one) in texts.enumerated() {
-            for other in texts[(index + 1)...] where overlaps(one, other) {
-                findings.append("\(place): two texts overlap at \(one.integral)")
+            for other in texts[(index + 1)...] where overlaps(one.frame, other.frame) {
+                findings.append(
+                    "\(place): '\(one.label)' and '\(other.label)' overlap at"
+                        + " \(one.frame.intersection(other.frame).integral)")
             }
         }
         if window.buttons["New chat"].exists {
             for landmark in ["Settings"] where !window.buttons[landmark].isHittable {
-                findings.append("\(place): the side menu's \(landmark) cannot be reached")
+                findings.append(
+                    "\(place): the side menu's \(landmark) cannot be reached, at"
+                        + " \(window.buttons[landmark].frame.integral)")
             }
-            if !window.staticTexts["Chats"].exists {
+            let page = place.prefix { $0 != " " }
+            if !window.staticTexts["Chats"].exists && !noChatsList.contains(String(page)) {
                 findings.append("\(place): the side menu's Chats heading is missing")
             }
         }
+        if findings.count > before { keepPicture(of: window, named: place) }
+    }
+
+    /// Keeps a picture of the window with the results, so a layout finding
+    /// can be seen and not only read.
+    @MainActor private func keepPicture(of window: XCUIElement, named place: String) {
+        let picture = XCTAttachment(screenshot: window.screenshot())
+        picture.name = "layout \(place)"
+        picture.lifetime = .keepAlways
+        add(picture)
     }
 
     @MainActor private func launched() -> XCUIApplication {
@@ -158,10 +188,13 @@ final class ScreenSweepUITests: XCTestCase {
 
     /// Apple's audit, minus contrast, which the Design tests measure from
     /// the colours. Every issue is written down instead of failing at once,
-    /// so one screen's issue does not hide the next screen's.
+    /// so one screen's issue does not hide the next screen's. Issues on what
+    /// macOS draws around the page are passed over: the app draws none of it.
     @MainActor private func audit(_ name: String, in app: XCUIApplication) {
+        let window = app.windows.firstMatch.frame
         do {
             try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { issue in
+                if isMacOwn(issue, in: window) { return true }
                 let label = issue.element.map { "\($0.elementType.rawValue) '\($0.label)'" }
                 let kind = "\(issue.compactDescription) on \(label ?? "no element")"
                 self.findings.append("\(name): audit: \(kind)")
@@ -173,13 +206,33 @@ final class ScreenSweepUITests: XCTestCase {
         }
     }
 
+    /// Whether an audit issue is on something macOS draws, not the app: the
+    /// Touch Bar and what is on it, which lie outside the window; the title
+    /// bar's buttons; and the window's own content group, which fills the
+    /// whole window. An issue with no element at all names nothing the app
+    /// could change.
+    @MainActor private func isMacOwn(_ issue: XCUIAccessibilityAuditIssue, in window: CGRect)
+        -> Bool
+    {
+        guard let element = issue.element else { return true }
+        let frame = element.frame
+        // The Touch Bar's frame meets the window's top edge, so an element
+        // counts as in the window only with some area inside it.
+        let inWindow = window.intersection(frame)
+        let titleBar = CGRect(
+            x: window.minX, y: window.minY, width: window.width, height: titleBarHeight)
+        return inWindow.isNull || inWindow.isEmpty || titleBar.contains(frame) || frame == window
+    }
+
     /// Keeps the audit's whole account of an issue, and the element's place
-    /// in the window, the first time its kind is met: a finding names an
-    /// element only by its type and label, which is not enough to find it.
+    /// in the window, the first time its kind is met on a page: a finding
+    /// names an element only by its type and label, which is not enough to
+    /// find it.
     @MainActor private func describeOnce(
         _ kind: String, _ issue: XCUIAccessibilityAuditIssue, on name: String
     ) {
-        guard described.insert(kind).inserted else { return }
+        let page = name.prefix { $0 != "." }
+        guard described.insert("\(page): \(kind)").inserted else { return }
         let element = issue.element?.debugDescription ?? "No element."
         let account = XCTAttachment(
             string: "\(name): \(kind)\n\(issue.detailedDescription)\n\n\(element)")
@@ -265,10 +318,12 @@ final class ScreenSweepUITests: XCTestCase {
         return !common.isNull && common.width > 2 && common.height > 2
     }
 
-    /// Whether the window shows a control that leaves the page: the side
-    /// menu's, or a Back, Cancel, Close or Done.
+    /// Whether the window in front shows a control that leaves the page: the
+    /// side menu's, or a Back, Cancel, Close or Done. The window to choose a
+    /// file always has its Cancel.
     @MainActor private func hasAWayOut(_ app: XCUIApplication) -> Bool {
         let window = app.windows.firstMatch
+        if window.identifier == openPanel { return true }
         return (window.buttons.allElementsBoundByIndex + window.links.allElementsBoundByIndex)
             .contains { waysOut.contains($0.label) }
     }
