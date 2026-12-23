@@ -282,8 +282,8 @@ private struct TimelineRowView: View {
     }
 }
 
-/// The run's tokens: a bar split between those read from the cache and those
-/// sent anew, then each count.
+/// The run's tokens: a bar filled as far as the input came from the cache,
+/// then each count.
 private struct TokensView: View {
     let tokens: RunTokens
 
@@ -291,25 +291,17 @@ private struct TokensView: View {
         VStack(alignment: .leading, spacing: Space.related) {
             if let cache = tokens.cache {
                 GeometryReader { room in
-                    HStack(spacing: 0) {
-                        Rectangle().fill(Palette.teal)
-                            .frame(width: room.size.width * min(max(cache.share, 0), 1))
-                        Rectangle().fill(Palette.tan)
-                    }
-                    .clipShape(Capsule())
+                    Rectangle().fill(Palette.teal)
+                        .frame(width: room.size.width * min(max(cache.share, 0), 1))
                 }
                 .frame(height: 8)
+                .background(Palette.fill)
+                .clipShape(Capsule())
                 .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: Space.inControl) {
                 total(ChatWords.tokensInput, tokens.input)
-                if let cache = tokens.cache {
-                    part(
-                        ChatWords.tokensCached, cache.cached, cache.cachedPercent, Palette.teal)
-                    part(
-                        ChatWords.tokensNotCached, cache.notCached, cache.notCachedPercent,
-                        Palette.tan)
-                }
+                if let cache = tokens.cache { cached(cache) }
                 total(ChatWords.tokensOutput, tokens.output)
             }
         }
@@ -323,14 +315,13 @@ private struct TokensView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func part(
-        _ name: AppWords, _ count: AppWords, _ percent: AppWords, _ colour: Color
-    ) -> some View {
+    private func cached(_ cache: CachedInput) -> some View {
         HStack(spacing: Space.related) {
-            ColourKeyMark(colour: colour)
-            Phrase(name, .chatDetailText).frame(maxWidth: .infinity, alignment: .leading)
-            Phrase(percent, .timelineTime)
-            Phrase(count, .detailCount).frame(minWidth: 56, alignment: .trailing)
+            ColourKeyMark(colour: Palette.teal)
+            Phrase(ChatWords.tokensCached, .chatDetailText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Phrase(cache.cachedPercent, .timelineTime)
+            Phrase(cache.cached, .detailCount).frame(minWidth: 56, alignment: .trailing)
         }
         .padding(.leading, Space.inCard)
         .accessibilityElement(children: .combine)

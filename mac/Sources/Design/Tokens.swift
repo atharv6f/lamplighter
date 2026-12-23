@@ -46,8 +46,6 @@ public enum Palette {
     public static let amberInk = rgb(0x6B4400)
     /// Running well, and passed.
     public static let teal = rgb(0x1D6B66)
-    /// What the model read anew, in a bar beside what came from its cache.
-    public static let tan = rgb(0xC9A45C)
     /// A failure.
     public static let fail = rgb(0xAD4827)
     /// The ground of a band or a card about a failure.
