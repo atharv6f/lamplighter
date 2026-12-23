@@ -16,12 +16,21 @@ import Testing
     var showsMenu = false
 }
 
+/// Another field of the page. It is a text view of its own, because the
+/// text fields of all windows of a program can share one that types for them:
+/// another test's field would take the keyboard from this one.
+private struct NameField: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSTextView { NSTextView() }
+
+    func updateNSView(_ view: NSTextView, context: Context) {}
+}
+
 private struct Page: View {
     @Bindable var state: PageState
 
     var body: some View {
         VStack {
-            TextField("Made-up name", text: .constant("Made up"))
+            NameField().frame(height: 20)
             if state.showsComposer {
                 Composer(
                     "Message", prompt: "Made up", text: $state.text, onReturn: {},
@@ -100,11 +109,11 @@ private struct Page: View {
     let window = open(Page(state: state).composerTakesTheKeyboard())
     defer { window.orderOut(nil) }
     window.layoutIfNeeded()
-    let name = try #require(first(NSTextField.self, under: window.contentView))
+    let name = try #require(first(NSTextView.self, under: window.contentView))
     window.makeFirstResponder(name)
     state.showsComposer = true
     #expect(try await composer(in: window) == nil)
-    #expect(name.currentEditor() != nil)
+    #expect(window.firstResponder === name)
     // It asks once: the field is left, and the keyboard stays where it went.
     window.makeFirstResponder(nil)
     state.text = "Made-up words"
