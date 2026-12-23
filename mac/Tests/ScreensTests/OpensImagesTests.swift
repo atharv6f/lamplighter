@@ -96,7 +96,7 @@ func anOpenImageHasTheComposersKeyboardUntilItCloses() async throws {
         blob: BlobRef(id: "made-up", bytes: 1), mediaType: "image/png", width: 40, height: 30)
     let viewing = Viewing()
     let window = NSWindow(
-        contentRect: NSRect(x: -5000, y: -5000, width: 400, height: 300), styleMask: [.titled],
+        contentRect: NSRect(x: -5000, y: -5000, width: 400, height: 300), styleMask: [.borderless],
         backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.contentView = NSHostingView(

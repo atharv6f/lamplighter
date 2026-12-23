@@ -31,7 +31,8 @@ struct ComposerField: NSViewRepresentable {
         view.setUpAsComposerField(style: Self.style)
         view.delegate = context.coordinator
         view.setAccessibilityLabel(name.text)
-        view.awaitsKeyboard = context.environment.composerTakesTheKeyboard
+        view.takesKeyboard = context.environment.composerTakesTheKeyboard
+        view.awaitsKeyboard = view.takesKeyboard
         let scroll = NSScrollView()
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
@@ -126,8 +127,10 @@ extension View {
 final class PlainTextView: NSTextView {
     var onReturn: () -> Void = {}
     var imagePaste: ComposerImagePaste?
-    /// Whether the field still has to take the keyboard, which it does once as
-    /// its page opens, and once more after a menu over the page closed.
+    /// Whether the field takes the keyboard: once as its page opens, and once
+    /// each time a menu or an image over the page closes.
+    var takesKeyboard = false
+    /// Whether it still has to.
     var awaitsKeyboard = false
     /// What was copied. A test sets its own.
     var copied: NSPasteboard = .general
@@ -143,6 +146,12 @@ final class PlainTextView: NSTextView {
         if awaitsKeyboard { takeAwaitedKeyboard() }
     }
 
+    /// Something over the page is closing, and the owner goes on typing here.
+    func awaitKeyboard() {
+        awaitsKeyboard = true
+        takeAwaitedKeyboard()
+    }
+
     /// Takes the keyboard once the page around the field has settled: as the
     /// page opens, a field of the page before it, such as a search the owner
     /// typed in, can still be in the window. A field that is off, as while the
@@ -152,7 +161,9 @@ final class PlainTextView: NSTextView {
             guard awaitsKeyboard, isEditable, let window else { return }
             awaitsKeyboard = false
             // The owner is typing in another field, such as a chat's new name.
-            if window.firstResponder is NSTextView { return }
+            // A reply's text can have the keyboard too, as AppKit hands it on
+            // when a menu that had it closes, but nobody types there.
+            if let other = window.firstResponder as? NSTextView, other.isEditable { return }
             window.makeFirstResponder(self)
         }
     }
