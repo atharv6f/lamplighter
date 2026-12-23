@@ -2,6 +2,7 @@
 // the account once it is connected, or what changed in its tools. Which of
 // them shows is the account's own state, so the page moves on by itself.
 
+import AppKit
 import Core
 import Design
 import LinkRecords
@@ -109,10 +110,19 @@ struct AccountFrame<Content: View>: View {
     }
 }
 
-/// An account's tile, in its own icon and colours.
+extension EnvironmentValues {
+    /// The icons of the companies' own apps on this Mac, or nil where the
+    /// Mac may not be asked, as in a saved picture.
+    @Entry var accountPictures: AccountPictures? = nil
+}
+
+/// An account's tile: its company's own picture where the app may show it,
+/// and an icon and colours of ours where it may not.
 struct AccountTile: View {
     let account: AccountIcon
     let size: TileSize
+    @Environment(\.accountPictures) private var pictures
+    @State private var appIcon: NSImage?
 
     init(_ account: AccountIcon, size: TileSize = .row) {
         self.account = account
@@ -120,12 +130,25 @@ struct AccountTile: View {
     }
 
     var body: some View {
+        Group {
+            if let appIcon {
+                AppIconTile(appIcon, size: size)
+            } else {
+                drawn
+            }
+        }
+        .onChange(of: account, initial: true) {
+            appIcon = pictures?.picture(of: account).flatMap(NSImage.init(data:))
+        }
+    }
+
+    @ViewBuilder private var drawn: some View {
         switch account {
         case .mail: Tile(.mail, .mail, size: size)
         case .calendar: Tile(.calendar, .calendar, size: size)
         case .page: Tile(.page, .page, size: size)
         case .messages: Tile(.messages, .messages, size: size)
-        case .code: Tile(.code, .code, size: size)
+        case .github: GitHubTile(size: size)
         case .other: Tile(.other, size: size)
         }
     }

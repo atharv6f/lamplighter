@@ -8,7 +8,7 @@ import SwiftUI
 public enum TileTint: Sendable, CaseIterable {
     /// Grey, for anything that is not an account.
     case plain
-    case mail, calendar, page, messages, code
+    case mail, calendar, page, messages
 
     /// The ground and the mark. Not private, so the contrast test reads the
     /// colours the tile draws.
@@ -19,7 +19,6 @@ public enum TileTint: Sendable, CaseIterable {
         case .calendar: (Palette.calendarTile, Palette.calendarMark)
         case .page: (Palette.hover, Palette.ink)
         case .messages: (Palette.messagesTile, Palette.messagesMark)
-        case .code: (Palette.codeTile, Palette.codeMark)
         }
     }
 }

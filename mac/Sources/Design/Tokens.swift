@@ -105,10 +105,8 @@ public enum Palette {
     public static let messagesTile = rgb(0xF2E8F1)
     /// The mark on that tile.
     public static let messagesMark = rgb(0x6F3169)
-    /// The tile of an account of code.
-    public static let codeTile = rgb(0xE8EAED)
-    /// The mark on that tile.
-    public static let codeMark = rgb(0x30363D)
+    /// The tile under GitHub's mark, which is black.
+    public static let githubTile = rgb(0xE8EAED)
 
     // The colours of code, by what each part is. Each reads at 4.5 to 1 or
     // more on a code block's ground: the first ones on the side's colour,

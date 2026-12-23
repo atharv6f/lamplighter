@@ -103,6 +103,7 @@ public struct ShellWindow: View {
         .overlayPreferenceValue(WindowSheetKey.self) { sheet in sheet?.view }
         .deadLinks()
         .environment(\.webPageOpener, frame.services.opener.map(WebPageOpener.init))
+        .environment(\.accountPictures, frame.services.icons.map(AccountPictures.init))
     }
 
     /// Whether the page fills the window with no side menu or bands: a

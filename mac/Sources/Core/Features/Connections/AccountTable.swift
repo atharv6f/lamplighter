@@ -9,7 +9,7 @@ import Words
 
 /// The icon and the tint an account is drawn with.
 public enum AccountIcon: Sendable, Equatable, CaseIterable {
-    case mail, calendar, page, messages, code
+    case mail, calendar, page, messages, github
     /// An account this app has no icon for.
     case other
 }
@@ -152,7 +152,7 @@ private let slack = AccountEntry(
     ])
 
 private let github = AccountEntry(
-    server: "github", icon: .code, company: "GitHub",
+    server: "github", icon: .github, company: "GitHub",
     example: "Which pull requests are waiting for my review?",
     limit: "Only works in the repositories you picked for the token",
     kept: "The token works until you delete it at GitHub.",
