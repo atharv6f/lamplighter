@@ -15,8 +15,10 @@
       "folders",
       "jobs",
       "models",
+      "chat_model",
       "audit",
       "modes",
+      "connectors",
       "coding",
       "settings"
     ],
