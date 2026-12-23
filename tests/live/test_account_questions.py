@@ -462,7 +462,10 @@ def settings_with(folder: Path) -> Path:
     """Give the repository's settings with the measured model's server in them."""
     text = (REPO_ROOT / "lamplighter.toml").read_text("utf-8")
     entry = GRANITE.format(url=os.environ["LAMPLIGHTER_MEASURE_URL"])
-    path = folder / "settings.toml"
+    # In a folder of its own: the app lets no tool write where its settings are,
+    # so beside the chats' folders it would leave their tools unable to work.
+    path = folder / "settings" / "settings.toml"
+    path.parent.mkdir()
     path.write_text(text.replace("\n[[routes]]", entry + "[[routes]]", 1))
     return path
 
