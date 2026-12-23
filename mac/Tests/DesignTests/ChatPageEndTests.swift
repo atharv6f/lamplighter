@@ -101,9 +101,11 @@ private struct MadeUpPage: View {
     }
 
     /// Lets the page draw what changed. Each change takes a few turns of
-    /// the main loop: the new rows, then the scroll to them.
+    /// the main loop: the new rows, then the scroll to them. The page looks
+    /// at its end once more 400 ms after a change, and this waits until that
+    /// is over: a test that went on at the same moment lost its scroll to it.
     func settle() async throws {
-        for _ in 0..<20 {
+        for _ in 0..<35 {
             window.contentView?.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(20))
         }
