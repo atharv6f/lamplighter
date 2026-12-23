@@ -42,6 +42,7 @@ from lamplighter.ports import (
     JsonObject,
     ModelClient,
     ModelRequest,
+    NameFinder,
     Outbound,
     Outbox,
     ToolProvider,
@@ -84,6 +85,7 @@ class Loop:
     # What a strong yes is taken with: as a service with no key, until a
     # test anchors one.
     proofs: Callable[[], ProofsNow] = no_key
+    name_finder: NameFinder | None = None
 
     @property
     def deps(self) -> Deps:
@@ -107,6 +109,7 @@ class Loop:
             keep_here=self.keep_here,
             coming=self.coming,
             proofs=self.proofs,
+            name_finder=self.name_finder,
         )
 
     async def events(self, session_id: str) -> tuple[Event, ...]:

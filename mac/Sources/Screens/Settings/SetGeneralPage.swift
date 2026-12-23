@@ -34,7 +34,8 @@ struct SetGeneralPage: View {
         let state = setGeneralState(
             SetGeneralInputs(
                 state: context.state, settings: settings, facts: context.source.store.facts,
-                macZone: macZone.isEmpty ? nil : macZone, version: context.appVersion),
+                macZone: macZone.isEmpty ? nil : macZone, version: context.appVersion,
+                working: context.source.store.status?.working ?? []),
             switches: context.switches, presses: presses)
         ScrollViewReader { page in
             PlacePage(SetGeneralWords.title) {
@@ -184,16 +185,23 @@ private struct SetGeneralLamplighter: View {
             SettingsRow(
                 title: { Phrase(SetGeneralWords.appVersion, .itemTitle) },
                 detail: {
-                    HStack(spacing: 0) {
-                        RecordTextView(state.version, role: .itemDetail)
-                        Phrase(SetGeneralWords.builtHere, .itemDetail)
+                    VStack(alignment: .leading, spacing: Space.related) {
+                        HStack(spacing: 0) {
+                            RecordTextView(state.version, role: .itemDetail)
+                            Phrase(SetGeneralWords.builtHere, .itemDetail)
+                        }
+                        if let waits = state.updateWaits {
+                            Phrase(waits, .itemDetail)
+                        }
                     }
                 },
                 control: {
                     if case .drawn(let stage) = state.update {
                         SettingsStepButton(
                             words: SetGeneralWords.checkNow, kind: .line, stage: stage,
-                            ask: { presses.update.ask() })
+                            ask: { presses.update.ask() }
+                        )
+                        .disabled(state.updateWaits != nil)
                     }
                 })
             SettingsRow(
@@ -226,7 +234,8 @@ private struct SetGeneralLamplighter: View {
                 words: SettingsStepWords(
                     card: SetGeneralWords.updateCard, confirm: SetGeneralWords.updateConfirm,
                     running: SetGeneralWords.updating, done: SetGeneralWords.updated),
-                confirm: { await presses.update.confirm() }, cancel: { presses.update.cancel() }
+                confirm: { await presses.update.confirm() }, cancel: { presses.update.cancel() },
+                confirmShut: state.updateWaits != nil
             )
             .id(SetGeneralCard.update)
         }

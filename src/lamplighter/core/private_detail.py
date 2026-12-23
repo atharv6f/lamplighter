@@ -1,7 +1,8 @@
 """Finds the private details in a text by their shape, such as an address. Pure.
 
 A shape is all this file knows. It cannot tell that a sentence is about
-someone's health, or that a word is someone's first name.
+someone's health, or that two words are someone's name: `private_names.py`
+asks for those.
 """
 
 import re
@@ -11,12 +12,15 @@ from typing import Literal
 
 from lamplighter.core.secret_shapes import card_numbers, tokens
 
-type DetailKind = Literal["email", "email_name", "phone", "street", "card", "key"]
+type DetailKind = Literal[
+    "email", "email_name", "name", "phone", "street", "card", "key"
+]
 
 # How a sentence names each kind.
 KIND_WORDS: dict[DetailKind, str] = {
     "email": "the email address",
     "email_name": "the name of an email address,",
+    "name": "the name",
     "phone": "the phone number",
     "street": "the street address",
     "card": "a card number",
@@ -101,11 +105,11 @@ class PrivateDetail:
             return self.text in text
         if self.kind == "email_name":
             return self.text.casefold() in text.casefold()
-        words = _words(self.text)
+        words = plain_words(self.text)
         if self.kind == "street" and _HOUSE.match(words):
             # The number and the name find the house, with no "Road" after them.
             words = words.rpartition(" ")[0]
-        return f" {words} " in f" {_words(text)} "
+        return f" {words} " in f" {plain_words(text)} "
 
 
 def details_in(text: str) -> tuple[PrivateDetail, ...]:
@@ -162,6 +166,14 @@ def unshared_details(
     return tuple(found)
 
 
+def plain_words(text: str) -> str:
+    """Give the text's words in one way of writing them, to compare two texts by."""
+    # Small letters, each run of anything else made one space, and the short
+    # forms of a street's words written out.
+    words: list[str] = re.findall(r"[^\W_]+", text.casefold())
+    return " ".join(_SHORT_FORMS.get(word, word) for word in words)
+
+
 def _emails(text: str) -> list[str]:
     found = _EMAIL.findall(text)
     return [each for each in found if not each.startswith(_NOT_A_PERSON)]
@@ -182,10 +194,3 @@ def _phones(text: str) -> list[str]:
 
 def _digits(text: str) -> str:
     return "".join(char for char in text if char.isdigit())
-
-
-def _words(text: str) -> str:
-    # Small letters, each run of anything else made one space, and the short
-    # forms of a street's words written out.
-    words: list[str] = re.findall(r"\w+", text.casefold())
-    return " ".join(_SHORT_FORMS.get(word, word) for word in words)

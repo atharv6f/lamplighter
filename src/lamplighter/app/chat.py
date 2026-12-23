@@ -84,6 +84,7 @@ from lamplighter.ports import (
     Inbox,
     JsonObject,
     MemoryStore,
+    NameFinder,
     Outbox,
     RolloutLedger,
     ToolEntry,
@@ -248,7 +249,8 @@ class ChatParts:
     `configs` holds each stored config, which `place` turns into settings
     for this Mac.
     `reader` builds the reader's tools of a config, and gives None for a
-    config with no browser.
+    config with no browser. `name_finder` finds the people's names a search
+    would send.
     """
 
     models: Callable[[Config], ModelSet]
@@ -266,6 +268,7 @@ class ChatParts:
     configs: ConfigStore
     place: Place
     reader: Callable[[Config], OpenChild | None]
+    name_finder: NameFinder
 
 
 def chat(
@@ -588,6 +591,7 @@ class ChatConfigs:
             check=tooling.check,
             screen=models.screen,
             zone=self._told_zone,
+            name_finder=parts.name_finder,
         )
         spec, too_large = fitted_spec(
             run_spec(config, tooling, parts.code_revision, self._private),

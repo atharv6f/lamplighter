@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters import (
     ChatSearch,
     CountingIds,
+    FakeNameFinder,
     JobProposals,
     NotifyingInbox,
     NotifyingLog,
@@ -299,6 +300,7 @@ def served(
         skill_tools=skills,
         clock=clock,
         ids=ids,
+        name_finder=FakeNameFinder(),
         open_stores=open_stores,
         held=HeldSecrets(held_keys(), Held(MadeUpToken()), Held(None)),
         secrets=FakeSecrets({}),
