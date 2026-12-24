@@ -209,7 +209,7 @@ def _cached_upto(asked: Event, cache_read: int) -> int:
 def _system_source(place: int, text: str) -> records.TextSource:
     # The system prompt and the harness's own texts are the harness's. The
     # facts name the model, so they are known by their start, and so is the
-    # text that named it on its own in requests sent before the facts did.
+    # text that names it after another model has answered.
     # Your standing instructions are yours. The skills index and the
     # memory index hold texts others wrote, so they are shown as outside.
     if (

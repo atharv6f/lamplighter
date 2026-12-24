@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from lamplighter.core.harness_texts import (
     ABOUT_LAMPLIGHTER,
+    AFTER_ANOTHER_MODEL,
     AUTHORITY_ORDER,
     LOAD_SKILL_LINE,
     MODEL_AT_A_PROVIDER,
@@ -30,6 +31,7 @@ FIXED_TEXTS = (
     ABOUT_LAMPLIGHTER,
     MODEL_ON_THIS_MAC,
     MODEL_AT_A_PROVIDER,
+    AFTER_ANOTHER_MODEL,
 )
 
 
@@ -85,9 +87,7 @@ def texts_for(texts: Sequence[str], model: NamedModel) -> tuple[str, ...]:
     switch would not have lost. Only the facts are filled in, so your own
     texts are sent as you wrote them, whatever they hold.
     """
-    where = MODEL_ON_THIS_MAC if model.profile.stays_on_mac else MODEL_AT_A_PROVIDER
-    named = where.format(name=model.label or model.profile.model)
-    facts = ABOUT_LAMPLIGHTER.replace(MODEL_IN_USE, named)
+    facts = ABOUT_LAMPLIGHTER.replace(MODEL_IN_USE, _named(model))
     return tuple(facts if text == ABOUT_LAMPLIGHTER else text for text in texts)
 
 
@@ -95,6 +95,16 @@ def texts_for_any_model(texts: Sequence[str]) -> tuple[str, ...]:
     """Give the system texts with no model named, to send to several and compare."""
     facts = ABOUT_LAMPLIGHTER.replace(f"{MODEL_IN_USE} ", "")
     return tuple(facts if text == ABOUT_LAMPLIGHTER else text for text in texts)
+
+
+def switch_text(model: NamedModel) -> str:
+    """Give the text for `model` in a chat where another model has answered."""
+    return f"{_named(model)} {AFTER_ANOTHER_MODEL}"
+
+
+def _named(model: NamedModel) -> str:
+    where = MODEL_ON_THIS_MAC if model.profile.stays_on_mac else MODEL_AT_A_PROVIDER
+    return where.format(name=model.label or model.profile.model)
 
 
 def skills_index(skills: Sequence[SkillEntry]) -> str:

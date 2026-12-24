@@ -4,19 +4,25 @@ import asyncio
 import dataclasses
 
 from lamplighter.core import run_turn
-from lamplighter.core.prompt_front import front_texts, texts_for
+from lamplighter.core.prompt_front import Front, front_texts, texts_for
 from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.session_front import after_a_switch, shared_texts
 from lamplighter.ports import ModelRequest, TextPart, Usage
 from tests.ladder_kit import DOWN, FRONTIER, LADDER, LOCAL, SteeredHealth, private
 from tests.loop_kit import Loop, in_memory
 from tests.model_by_request import ModelByRequest, ScriptedReply
-from tests.run_history import SESSION, inbound
+from tests.run_history import SESSION, History, inbound
 
 USAGE = Usage(input_uncached=100, cache_read=0, cache_write=0, output=20)
 HERE = "- Models: The model answering now is Made-up Tiny, which runs on this Mac."
 AWAY = (
     "- Models: The model answering now is made-up-1, which runs at a provider and"
     " not on this Mac."
+)
+# What a model is told last in a chat that another model has answered in.
+SWITCHED = (
+    "The model answering now is {}. When the user asks which model this is, give"
+    " this name. Some earlier replies in this conversation are from another model."
 )
 # Standing instructions that hold the words the facts keep the name's place with.
 YOURS = "Write {model_in_use} where a template needs it."
@@ -61,9 +67,18 @@ class Chat:
 
 
 def told(texts: tuple[str, ...]) -> str:
-    """Give the line of the facts, the last text, that is about models."""
-    (line,) = [one for one in texts[-1].splitlines() if one.startswith("- Models:")]
+    """Give the line of the facts that is about models."""
+    lines = [line for text in texts for line in text.splitlines()]
+    (line,) = [one for one in lines if one.startswith("- Models:")]
     return line
+
+
+def answered_by(model: object, *words: TextPart) -> History:
+    """Give a chat whose one request went to `model`, which replied with `words`."""
+    history = History().start("hello")
+    history.add("model_request", {"deadline_ms": 600_000, "model": model})
+    history.reply(*words)
+    return history
 
 
 def test_a_model_on_this_mac_is_told_the_name_a_person_knows_it_by() -> None:
@@ -91,14 +106,43 @@ def test_a_backup_that_takes_over_is_told_its_own_name_and_not_the_first_ones() 
         second = await chat.says(NAMED)
         chat.local.answer = None
         third = await chat.says(NAMED)
+        fourth = await chat.says(NAMED)
         assert told(first).startswith(HERE)
         assert told(second).startswith(AWAY)
-        # The same bytes as before the switch, so what the first model's
-        # server kept of them is read again.
-        assert third == first
-        assert second[:-1] == first[:-1]
+        # Only the facts, which come last before a switch, name another model.
+        assert second[:-2] == first[:-1]
+        assert second[-1] == SWITCHED.format(
+            "made-up-1, which runs at a provider and not on this Mac"
+        )
+        # The first model's texts stay as they were, and what is new comes
+        # last, so what its server kept of them is read again.
+        assert third[:-1] == first
+        assert third[-1] == SWITCHED.format("Made-up Tiny, which runs on this Mac")
+        assert fourth == third
 
     asyncio.run(scenario())
+
+
+def test_only_a_reply_with_words_by_another_model_is_a_switch() -> None:
+    local = NAMED.models[0]
+    front = Front((), ("A made-up prompt.",))
+    words = TextPart(text="I am made-up-1.")
+    ours = answered_by(local.profile.model, words)
+    unknown = answered_by(None, words)
+    silent = answered_by("made-up-1")
+    for history in (ours, unknown, silent):
+        assert after_a_switch(front, history.events, local) == front
+    theirs = answered_by("made-up-1", words)
+    assert len(after_a_switch(front, theirs.events, local).system) == 2
+
+
+def test_the_text_on_a_switch_is_not_among_those_every_chat_shares() -> None:
+    local = NAMED.models[0]
+    front = Front((), ("A made-up prompt.", "More of it."))
+    chat = answered_by("made-up-1", TextPart(text="Hello."))
+    switched = after_a_switch(front, chat.events, local)
+    assert shared_texts(front, chat.events, local) == 2
+    assert shared_texts(switched, chat.events, local) == 2
 
 
 def test_a_private_message_is_answered_by_a_model_told_it_is_on_this_mac() -> None:

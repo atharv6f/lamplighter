@@ -652,6 +652,14 @@ MODEL_ON_THIS_MAC = "The model answering now is {name}, which runs on this Mac."
 MODEL_AT_A_PROVIDER = (
     "The model answering now is {name}, which runs at a provider and not on this Mac."
 )
+# Follows the name, in a text of its own at the end, once another model has
+# answered in the chat. A model that read an earlier one's "I am ..." there took
+# that name for its own now and then, with its right name in the facts. Only such
+# a chat gets it, since a text at the end makes a model think longer.
+AFTER_ANOTHER_MODEL = (
+    "When the user asks which model this is, give this name. Some earlier replies"
+    " in this conversation are from another model."
+)
 
 # The line after the skills index in the system texts.
 LOAD_SKILL_LINE = (

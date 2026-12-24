@@ -29,7 +29,7 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
-from lamplighter.core.session_front import session_front
+from lamplighter.core.session_front import after_a_switch, session_front
 from lamplighter.ports import (
     BlobHandle,
     Event,
@@ -134,10 +134,12 @@ def _front(
     events: Sequence[Event],
 ) -> Front:
     # With memory on, the front holds the session's memory index, the same
-    # one for every run of the session. It comes last, so other sessions on
-    # this model start with the same texts.
+    # one for every run of the session. It comes after the texts all sessions
+    # share, so other sessions on this model start with the same texts.
     front = Front(tools, texts_for(spec.system_texts, model))
-    return front if spec.memory is None else session_front(front, events)
+    if spec.memory is not None:
+        front = session_front(front, events)
+    return after_a_switch(front, events, model)
 
 
 async def _trim(
