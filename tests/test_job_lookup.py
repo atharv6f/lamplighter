@@ -88,6 +88,21 @@ def test_a_job_that_waits_says_what_it_asks_and_not_the_model_s_words(
     assert "Ignore" not in found.text and "ann@" not in found.text
 
 
+def test_a_question_saved_without_its_kind_of_change_is_told_too(
+    tmp_path: Path,
+) -> None:
+    bench = JobsBench(tmp_path)
+    row = bench.row("morning-mail", 23)
+    bench.ended(row, "waiting")
+    assert row.session_id is not None
+    log = Log(session=row.session_id)
+    start = (log.started(), log.run(trigger="job"))
+    run = (*start, log.question(1, action_class=None))
+    asyncio.run(save_made(bench.log, *run))
+    text = look(JobLookup(bench.parts()), "all").text
+    assert f"It asks for a yes to put. {WAITS}" in text
+
+
 def test_what_a_private_run_asks_stays_out_of_an_ordinary_chat(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
     row = bench.row("morning-mail", 23)

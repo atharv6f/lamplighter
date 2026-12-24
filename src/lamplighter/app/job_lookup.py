@@ -305,7 +305,11 @@ def _asked(events: Sequence[Event]) -> str:
     if not asked:
         return ""
     tool, _, _ = str(asked[-1].get("summary")).partition(" ")
-    kind = CLASS_WORDS[cast(ActionClass, asked[-1].get("action_class"))]
+    action_class = asked[-1].get("action_class")
+    if action_class is None:
+        # A question saved before questions held the kind of change.
+        return f"It asks for a yes to {tool}. "
+    kind = CLASS_WORDS[cast(ActionClass, action_class)]
     return f"It asks for a yes to {tool}, {kind}. "
 
 
