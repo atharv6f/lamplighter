@@ -64,7 +64,8 @@ struct ActivityScreen: View {
     {
         let params = ActivityBoardParams(day: shown.day)
         let loader = context.source.loader
-        let read = loader.state(Calls.activityBoard, params)
+        let asked = loader.state(Calls.activityBoard, params)
+        let read = shown == choices.first ? asked : activityLookingBack(asked)
         let drawn = activityDrawerShown(opened, on: loadedBoard(read), last: lastDrawer)
         return PlacePage(
             ActivityWords.title, width: .board,

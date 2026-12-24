@@ -161,6 +161,18 @@ public struct ActivityStop: Sendable, Hashable {
     }
 }
 
+/// The board's records for a day the owner looks back on. Up next is about
+/// now, whatever day was asked, so only today shows it.
+public func activityLookingBack(_ read: ReadState<ActivityBoardReturns>)
+    -> ReadState<ActivityBoardReturns>
+{
+    guard case .loaded(let board) = read else { return read }
+    return .loaded(
+        ActivityBoardReturns(
+            upNext: [], running: board.running, needsYou: board.needsYou, done: board.done,
+            didNotRun: board.didNotRun, atPos: board.atPos))
+}
+
 /// The board when the service offers no jobs. `activity.board` needs them,
 /// so the page draws Needs you alone, from the attention records the watcher
 /// keeps: the same entries the side menu and Home count for Activity, so a

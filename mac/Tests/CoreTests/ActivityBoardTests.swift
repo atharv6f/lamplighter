@@ -61,6 +61,19 @@ private let now = Date(timeIntervalSince1970: 1_796_825_764)
     #expect(cards(.didNotRun, drawn).map(\.id) == ["missed occ_1"])
 }
 
+@Test func aDayLookedBackOnShowsNothingUpNextAndTheRestAsItCame() {
+    let board = ActivityMadeUp.board(
+        upNext: [ActivityMadeUp.due("release-watch", at: "2026-12-10T15:00:00Z")],
+        done: [ActivityMadeUp.run("run_notes", session: "ses_notes", outcome: "pass")])
+    guard case .loaded(let back) = activityLookingBack(.loaded(board)) else {
+        Issue.record("the board was read")
+        return
+    }
+    #expect(back.upNext.isEmpty)
+    #expect(back.done == board.done && back.atPos == board.atPos)
+    #expect(activityLookingBack(.loading) == .loading)
+}
+
 @MainActor @Test func aBoardNotYetReadIsLoadingAndOneThatFailedSaysSo() {
     let store = Store()
     #expect(activityBoardState(.notAsked, store: store, now: now, zone: london) == .loading)

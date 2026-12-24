@@ -20,6 +20,7 @@ from lamplighter.core.link import (
     job_record,
     job_runs_mark,
     jobs_mark,
+    next_times,
     occurrence_record,
     use_sums,
 )
@@ -182,10 +183,11 @@ class _Jobs:
         )
 
     async def board(self, params: ActivityBoardParams) -> ActivityBoardReturns:
-        start = datetime.fromisoformat(params.day).replace(tzinfo=UTC)
+        del params
+        # As the service: each job's next time, whatever the day.
         now = self.world.clock.now()
         return ActivityBoardReturns(
-            up_next=self.due(self.file, max(start, now), start + _DAY),
+            up_next=next_times(self.file, now, self.skipped()),
             running=(),
             needs_you=(),
             done=(),
