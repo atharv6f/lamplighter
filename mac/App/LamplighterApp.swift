@@ -36,6 +36,11 @@ struct LamplighterApp: App {
         // What the window held is not saved between runs, so no chat is
         // written to disk to restore it. Its size and place are kept above.
         .restorationBehavior(.disabled)
+        // Each start opens the window. Left to the Mac, a start after the
+        // app was ended by a signal, as by Force Quit, put back
+        // a state with no window, and with no window the app never links to
+        // the service.
+        .defaultLaunchBehavior(.presented)
     }
 
     @MainActor private static func makeApp() -> OwnersApp {
