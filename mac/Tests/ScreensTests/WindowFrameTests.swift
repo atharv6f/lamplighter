@@ -28,7 +28,11 @@ private let madeUpName = "Made-up window kept by a test"
     defer { forgetTheSavedFrame() }
     let first = window()
     keepFrame(of: first, as: madeUpName)
-    let moved = NSRect(x: 120, y: 90, width: 640, height: 420)
+    // Inside the main screen's visible area. On a Mac with two screens the
+    // frame at a fixed place came back moved, which fits that place lying
+    // on the screen the Mac did not save the frame against.
+    let screen = NSScreen.main?.visibleFrame ?? .zero
+    let moved = NSRect(x: screen.minX + 120, y: screen.minY + 90, width: 640, height: 420)
     first.setFrame(moved, display: false)
     // The first run ends.
     first.setFrameAutosaveName("")
