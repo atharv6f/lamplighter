@@ -368,8 +368,11 @@ private let invoiceSteps = [
             .details(run),
             items: [
                 stepJSON("w1", step: 1, label: "wrote_file", state: "refused"),
-                stepJSON("e1", step: 2, label: "edited_file", state: "failed"),
-                stepJSON("e2", step: 2, label: "edited_file"),
+                stepJSON(
+                    "e1", step: 2, label: "edited_file", state: "failed",
+                    actionClass: "reversible_write"),
+                stepJSON(
+                    "e2", step: 2, label: "edited_file", actionClass: "reversible_write"),
                 replyJSON("rp1"),
             ],
             runs: [endedRun(totals: totals(steps: 3))]))
@@ -377,6 +380,35 @@ private let invoiceSteps = [
         timeline(shown).filter { $0.opens != nil }.map(\.name) == [
             .words("1 write blocked"), .words("1 of 2 edits didn't happen"),
         ])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aFailedReadIsNoChangeThatDidntHappen()
+    async throws
+{
+    let shown = details(
+        try await panel(
+            .details(run),
+            items: [
+                stepJSON("a1", step: 1, label: "made_up_label", state: "failed"),
+                stepJSON("f1", step: 2, label: "read_file", state: "failed"),
+                stepJSON("f2", step: 2, label: "read_file"),
+                stepJSON("f3", step: 2, label: "read_file"),
+                stepJSON("s1", step: 3, label: "searched_files", state: "failed"),
+                stepJSON("s2", step: 3, label: "searched_files", state: "failed"),
+                stepJSON(
+                    "m1", step: 4, label: "edited_file", state: "failed",
+                    actionClass: "reversible_write"),
+                replyJSON("rp1"),
+            ],
+            runs: [endedRun(totals: totals(steps: 5))]))
+    let calls = timeline(shown).filter { $0.opens != nil }
+    #expect(
+        calls.map(\.name) == [
+            .tool(RecordText("Made up tool")), .words("1 of 3 reads failed"),
+            .words("2 searches failed"), .words("1 of 1 edit didn't happen"),
+        ])
+    // One failed read is named, with the same quiet word as in the chat.
+    #expect(calls.map(\.aside) == ["failed", nil, nil, nil])
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aNoticeInTheReplysPlaceIsNoStep() async throws {
