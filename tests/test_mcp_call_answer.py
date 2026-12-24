@@ -67,11 +67,12 @@ def text(*texts: str) -> dict[str, Any]:
                     {"type": "image", "data": "aGVsbG8=", "mimeType": "image/png"},
                     {"type": "text", "text": "after"},
                     {"type": "resource", "resource": {"uri": "x:", "text": "héllo"}},
+                    {"type": "resource", "resource": {"uri": "x:", "blob": "AA=="}},
                     {"type": "resource_link", "uri": "x:", "name": "made-up"},
                 ],
             },
-            "[image block, 8 bytes, not shown]\n\nafter\n\n"
-            "[resource block, 6 bytes, not shown]\n\n"
+            "[image block, 8 bytes, not shown]\n\nafter\n\nhéllo\n\n"
+            "[resource block, 4 bytes, not shown]\n\n"
             "[resource_link block, 0 bytes, not shown]",
         ),
         (
@@ -93,7 +94,7 @@ def text(*texts: str) -> dict[str, Any]:
         "one empty text",
     ],
 )
-def test_the_model_reads_texts_structure_and_one_line_per_other_block(
+def test_the_model_reads_texts_structure_and_one_line_per_block_with_neither(
     result: dict[str, Any], shown: str
 ) -> None:
     assert result_text(result) == shown
