@@ -44,6 +44,7 @@ public struct PageMenu<Entries: View>: View {
             .frame(width: width == .regular ? 264 : 400, alignment: .leading)
             .background(shape.fill(Palette.bg).dropShadow(.menu))
             .overlay(shape.strokeBorder(Palette.line))
+            .liesOverThePage()
             .focusable()
             .focusEffectDisabled()
             .focused($focused)

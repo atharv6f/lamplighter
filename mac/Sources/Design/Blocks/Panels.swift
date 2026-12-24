@@ -106,6 +106,7 @@ public struct Drawer<Title: View, Content: View>: View {
         .background(Palette.bg.dropShadow(.drawer))
         .overlay(alignment: .leading) { Rectangle().fill(Palette.line).frame(width: 1) }
         .accessibilityElement(children: .contain)
+        .liesOverThePage()
         .focusable()
         .focusEffectDisabled()
         .focused($focused)

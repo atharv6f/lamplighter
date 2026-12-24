@@ -64,6 +64,9 @@ struct SkillsTargetTitle: View {
             Phrase(": ", role)
             PlainNameView(target, role: role)
         }
+        // Read as one line, "A setting: settings/run.json": the name alone
+        // is a path, which VoiceOver cannot read as words.
+        .accessibilityElement(children: .combine)
     }
 }
 
