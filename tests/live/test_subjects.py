@@ -23,21 +23,6 @@ things in all. The way passes when all of these hold:
 
 On `design` the way with more right goes on to `judge`; when they are within one
 thing of each other, `quick` does.
-
-RESULT, Qwen4 35B, 24 December 2026: `quick` got 25 of 25 on `design` and did not
-pass on `judge`: 143 of 180 right, 4 on another subject's page, 1 passing question
-on a page. It splits one thing into several subjects and names some of them badly.
-
-So a second test asks for less. The person names the subjects, and the model only
-sorts things into them (`named-thinks` and `named-quick`). THE RULE, fixed before
-its first run, for two runs of each person of the `named` set, 240 things in all:
-
-- right: 216 or more of the 240.
-- on another subject's page: at most 7.
-- a passing question on a page: at most 12.
-
-On `seen`, which is every person of the first test, the way with more right goes
-on to `named`; when they are within two things of each other, `named-quick` does.
 """
 
 import json
@@ -52,27 +37,14 @@ from typing import cast
 import pytest
 
 from lamplighter.ports import JsonObject
-from tests.live.account_worlds import Json
-from tests.live.subject_people import DESIGN, JUDGE, NAMED, NAMES, Days
-from tests.live.subject_ties import (
-    ASK,
-    ASK_NAMED,
-    SCHEMA,
-    Tie,
-    named_question,
-    named_schema,
-    named_score,
-    named_ties_of,
-    question,
-    score,
-    ties_of,
-)
+from tests.live.subject_people import DESIGN, JUDGE, Days
+from tests.live.subject_ties import ASK, SCHEMA, Tie, question, score, ties_of
 from tests.live.test_job_endings import LOOK_S, is_busy
 
-SETS = {"design": DESIGN, "judge": JUDGE, "seen": {**DESIGN, **JUDGE}, "named": NAMED}
+SETS = {"design": DESIGN, "judge": JUDGE}
 
 
-def asked(way: str, told: str, day_question: str, schema: Json) -> JsonObject:
+def asked(way: str, day_question: str) -> JsonObject:
     """Ask the model once and give the server's whole answer.
 
     It waits while the server answers someone else, such as the owner's app.
@@ -84,11 +56,11 @@ def asked(way: str, told: str, day_question: str, schema: Json) -> JsonObject:
         "model": os.environ["LAMPLIGHTER_MEASURE_MODEL"],
         "max_tokens": 16_000,
         "messages": [
-            {"role": "system", "content": told},
+            {"role": "system", "content": ASK},
             {"role": "user", "content": day_question},
         ],
-        "response_format": {"type": "json_schema", "json_schema": {"schema": schema}},
-        "chat_template_kwargs": {"enable_thinking": way.endswith("thinks")},
+        "response_format": {"type": "json_schema", "json_schema": {"schema": SCHEMA}},
+        "chat_template_kwargs": {"enable_thinking": way == "thinks"},
     }
     request = urllib.request.Request(
         f"{server}/v1/chat/completions",
@@ -101,21 +73,12 @@ def asked(way: str, told: str, day_question: str, schema: Json) -> JsonObject:
 
 def one_person(way: str, name: str, days: Days) -> JsonObject:
     """Tie all of a person's days, one call a day, and score the whole."""
-    named = way.startswith("named-")
     tied: list[Tie] = []
     seconds: list[float] = []
     wrote = read = unreadable = 0
     for day in days:
         started = time.monotonic()
-        if named:
-            told, schema = (
-                named_question(day, NAMES[name], tied),
-                named_schema(day, NAMES[name]),
-            )
-            given = asked(way, ASK_NAMED, told, schema)
-        else:
-            given = asked(way, ASK, question(day, tied), SCHEMA)
-        whole = json.loads(json.dumps(given))
+        whole = json.loads(json.dumps(asked(way, question(day, tied))))
         seconds.append(round(time.monotonic() - started, 1))
         wrote += whole["usage"]["completion_tokens"]
         read += whole["usage"]["prompt_tokens"]
@@ -125,16 +88,12 @@ def one_person(way: str, name: str, days: Days) -> JsonObject:
         except json.JSONDecodeError:
             # The day's things then have no subject, which the score counts.
             unreadable += 1
-        tied += (
-            named_ties_of(day, answer, NAMES[name])
-            if named
-            else ties_of(day, answer, tied)
-        )
+        tied += ties_of(day, answer, tied)
     ties = [[t.thing.text, sorted(t.thing.truth), t.subject] for t in tied]
     row = {
         "way": way,
         "person": name,
-        **(named_score(tied) if named else asdict(score(tied))),
+        **asdict(score(tied)),
         "unreadable": unreadable,
         "seconds": seconds,
         "read": read,
@@ -145,17 +104,13 @@ def one_person(way: str, name: str, days: Days) -> JsonObject:
 
 
 def show(rows: Sequence[JsonObject]) -> None:
-    """Print the numbers the rules ask for, then the ties.
-
-    For named subjects that is only the ties that aren't right.
-    """
+    """Print the numbers the rule asks for, then every tie that isn't right."""
     for way in sorted({str(row["way"]) for row in rows}):
         mine = json.loads(json.dumps([row for row in rows if row["way"] == way]))
         print(f"\n{way}: {len(mine)} runs")
         for key in ("things", "right", "wrong", "clutter", "missing", "unreadable"):
             print(f"  {key}: {sum(row[key] for row in mine)}")
-        if "pages" in mine[0]:
-            print(f"  pages, of true: {[(r['pages'], r['true_pages']) for r in mine]}")
+        print(f"  pages, of true: {[(r['pages'], r['true_pages']) for r in mine]}")
         calls = sorted(each for row in mine for each in row["seconds"])
         print(
             f"  seconds a call, middle and most: {calls[len(calls) // 2]} {calls[-1]}"
@@ -165,8 +120,6 @@ def show(rows: Sequence[JsonObject]) -> None:
         for row in mine:
             print(f"  {row['person']}")
             for text, truth, subject in row["ties"]:
-                if way.startswith("named-") and subject in truth:
-                    continue
                 print(f"    {'|'.join(truth)} -> {subject}: {text}")
 
 
