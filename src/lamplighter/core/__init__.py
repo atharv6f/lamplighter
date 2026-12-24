@@ -103,6 +103,7 @@ from lamplighter.core.intake import (
     run_safe_intake,
     take,
 )
+from lamplighter.core.job_ending import job_run_spec
 from lamplighter.core.job_form import form_job, keeps_its_check, new_job_id
 from lamplighter.core.job_runs import (
     MAX_REPAIRS,
@@ -653,6 +654,7 @@ __all__ = [
     "TickPlan",
     "tick",
     "Settled",
+    "job_run_spec",
     "job_ask",
     "job_inbound",
     "run_is_open",

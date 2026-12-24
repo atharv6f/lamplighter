@@ -658,6 +658,30 @@ public struct RunTrouble: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [RunTrouble] = [RunTrouble.noModel, RunTrouble.noKey, RunTrouble.outOfCredit, RunTrouble.keyRefused, RunTrouble.modelFailed]
 }
 
+/// How a job's own run said the job went. It is the model's word: `could_not_finish` can be taken
+/// at that, and `done` never makes a run verified.
+public struct JobEndingKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// It did all that was asked, also when what it found is bad news.
+    public static let done = JobEndingKind(rawValue: "done")
+
+    /// It looked, and there was nothing to report.
+    public static let nothingNew = JobEndingKind(rawValue: "nothing_new")
+
+    /// Some part of it couldn't be done. The headline names what was missing.
+    public static let couldNotFinish = JobEndingKind(rawValue: "could_not_finish")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [JobEndingKind] = [JobEndingKind.done, JobEndingKind.nothingNew, JobEndingKind.couldNotFinish]
+}
+
 /// A check's answer.
 public struct CheckOutcome: RawRepresentable, Codable, Sendable, Hashable {
     /// The value's text, as the contract writes it.

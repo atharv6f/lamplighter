@@ -342,6 +342,14 @@
     "model_failed": "The model it asked failed, or could not finish the work."
    }
   },
+  "JobEndingKind": {
+   "doc": "How a job's own run said the job went. It is the model's word: `could_not_finish` can be taken at that, and `done` never makes a run verified.",
+   "values": {
+    "done": "It did all that was asked, also when what it found is bad news.",
+    "nothing_new": "It looked, and there was nothing to report.",
+    "could_not_finish": "Some part of it couldn't be done. The headline names what was missing."
+   }
+  },
   "CheckOutcome": {
    "doc": "A check's answer.",
    "values": {
@@ -1834,6 +1842,21 @@
     ]
    ]
   },
+  "JobEnding": {
+   "doc": "What a job's own run said of how the job went.",
+   "fields": [
+    [
+     "ending",
+     "JobEndingKind",
+     "How it went."
+    ],
+    [
+     "headline",
+     "MarkedText",
+     "What it did, or what was missing, in one line of at most 120 characters. The model wrote it, so its source is `model`."
+    ]
+   ]
+  },
   "RunTotals": {
    "doc": "What a run used. It follows the code's `RunSummary`.",
    "fields": [
@@ -1996,6 +2019,11 @@
      "tests",
      "TestsResult?",
      "What the tests the run itself ran said of the copy, as the run left it. Null when it ran none, or changed the copy after them."
+    ],
+    [
+     "job_ending",
+     "JobEnding?",
+     "How a job's own run said the job went, set at its end. Null for any other run, and for one that never said."
     ],
     [
      "differs",

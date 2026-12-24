@@ -4,7 +4,8 @@ A model can stop before the work is done and write as if it were: it opens
 your calendar, looks at nothing in it, and says you have no concert, or it
 says an event was added and never adds it. The log and the effect ledger
 show both, whatever the reply says, so it is they that decide, and the
-model is told what they hold.
+model is told what they hold. They also show a job's run that ends without
+saying how the job went, which is asked for it.
 """
 
 from collections.abc import Sequence
@@ -12,6 +13,8 @@ from collections.abc import Sequence
 from lamplighter.core import harness_texts
 from lamplighter.core.claimed_change import reply_differs
 from lamplighter.core.connector_grant import is_connector_name, server_opened_by
+from lamplighter.core.job_ending import job_ending, must_say_how_it_went
+from lamplighter.core.limits import near_a_limit
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
 from lamplighter.ports import Effect, Event
@@ -30,7 +33,9 @@ def why_sent_back(
     rows. A reply goes back when the run opened an account and looked in
     none, or when the reply says something was changed and nothing was. A
     rehearsal's changes are never made, and its model is told to go on as far
-    as it can without them, so what it says of them is left alone.
+    as it can without them, so what it says of them is left alone. A job's
+    own run goes back when it never said how the job went, unless it is near a
+    limit.
     """
     reasons: list[str] = []
     unread = opened_and_not_used(view, spec)
@@ -38,7 +43,19 @@ def why_sent_back(
         reasons.append(harness_texts.opened_and_not_used(unread))
     if spec.kind != "shadow" and reply_differs(text, view, effects):
         reasons.append(harness_texts.CLAIMED_AND_NOT_DONE)
+    if _never_said_how_it_went(view, spec):
+        reasons.append(harness_texts.JOB_END_UNSAID)
     return harness_texts.sent_back(reasons) if reasons else None
+
+
+def _never_said_how_it_went(view: RunView, spec: RunSpec) -> bool:
+    # Saying it takes a call and then the reply again. A run with too little
+    # left for both would lose the reply it has, which matters more.
+    return (
+        must_say_how_it_went(view, spec)
+        and job_ending(view.calls) is None
+        and not near_a_limit(view, spec)
+    )
 
 
 def opened_and_not_used(view: RunView, spec: RunSpec) -> tuple[str, ...]:

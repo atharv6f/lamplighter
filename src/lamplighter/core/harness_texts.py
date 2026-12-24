@@ -346,6 +346,12 @@ CLAIMED_AND_NOT_DONE = (
 )
 
 
+JOB_END_UNSAID = (
+    "You haven't said how the job went. Call end_job now, with done, nothing_new or"
+    " could_not_finish and a headline of at most eight words."
+)
+
+
 def opened_and_not_used(names: Sequence[str]) -> str:
     """Tell the model it opened accounts, by their tools' names, and looked in none."""
     return (

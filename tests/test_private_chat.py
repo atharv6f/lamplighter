@@ -219,8 +219,13 @@ def test_going_private_ends_an_open_ordinary_run_as_changed_settings(
     events = made.events()
     ends = [e.payload for e in events if e.type == "run_end"]
     assert ends == [
-        {"reason": "failed", "detail": "config_changed", "second_look": []},
-        {"reason": "done", "detail": "", "second_look": []},
+        {
+            "reason": "failed",
+            "detail": "config_changed",
+            "second_look": [],
+            "job_ending": None,
+        },
+        {"reason": "done", "detail": "", "second_look": [], "job_ending": None},
     ]
     assert started(events) == [False, True]
     assert (len(made.local.requests), len(made.frontier.requests)) == (1, 0)

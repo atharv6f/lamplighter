@@ -17,7 +17,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryInbox,
     InMemoryOutbox,
 )
-from lamplighter.app.chat import Connectors, run_spec
+from lamplighter.app.chat import Config, Connectors, Tooling, run_spec
 from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.config_record import config_record
 from lamplighter.app.job_ticker import (
@@ -35,8 +35,10 @@ from lamplighter.core import (
     MAX_REPAIRS,
     UPCASTERS,
     GrantedSet,
+    RunSpec,
     WakePages,
     by_hand_row,
+    job_run_spec,
 )
 from lamplighter.ports import (
     JOBS_CHANNEL,
@@ -1125,6 +1127,20 @@ class OneTool(StubTools):
         return super().list_tools()[:1]
 
 
+def expected_of(settings: Config, each: Tooling, private: bool) -> RunSpec:
+    """Give the spec of a job's run on these settings and tools."""
+    return job_run_spec(
+        run_spec(settings, each, "rev", private, max_repairs=MAX_REPAIRS)
+    )
+
+
+def test_a_job_s_run_has_the_tool_that_says_how_the_job_went(tmp_path: Path) -> None:
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    assert job_spec(config, job_row(), tooling, tooling, "rev", False).for_job
+    assert not run_spec(config, tooling, "rev", False).for_job
+
+
 def test_a_private_job_runs_on_the_private_tools(tmp_path: Path) -> None:
     config = service_config(tmp_path)
     blobs = InMemoryBlobStore(MOST)
@@ -1137,13 +1153,13 @@ def test_a_private_job_runs_on_the_private_tools(tmp_path: Path) -> None:
         row = job_row(*fields)
         spec = job_spec(config, row, tooling, private_tooling, "rev", False)
         settings = job_settings(config, row)
-        expected = run_spec(settings, each, "rev", private, max_repairs=MAX_REPAIRS)
+        expected = expected_of(settings, each, private)
         assert (spec.config_id, spec.private) == (expected.config_id, private)
     # A session made private keeps the job's run private too.
     row = job_row()
     spec = job_spec(config, row, tooling, private_tooling, "rev", True)
     settings = job_settings(config, row)
-    expected = run_spec(settings, private_tooling, "rev", True, max_repairs=MAX_REPAIRS)
+    expected = expected_of(settings, private_tooling, True)
     assert (spec.config_id, spec.private) == (expected.config_id, True)
     # A job's run may be repaired, so its config id is not a chat's.
     assert spec.max_repairs == MAX_REPAIRS
@@ -1169,10 +1185,7 @@ def test_a_job_naming_no_connector_tool_is_granted_no_set_of_the_chat(
     spec = job_spec(config, row, granted, plain, "rev", False)
     assert spec.connector_sets == ()
     assert (
-        spec.config_id
-        == run_spec(
-            job_settings(config, row), plain, "rev", False, max_repairs=MAX_REPAIRS
-        ).config_id
+        spec.config_id == expected_of(job_settings(config, row), plain, False).config_id
     )
 
 
@@ -1190,13 +1203,8 @@ def test_a_job_is_granted_only_the_tools_it_names_with_their_sets_loaded(
     assert spec.connector_sets == (narrowed,)
     assert spec.preloaded_sets == ("notes",)
     only = Connectors(sets=(narrowed,), preloaded=("notes",))
-    expected = run_spec(
-        job_settings(config, row),
-        dataclasses.replace(plain, connectors=only),
-        "rev",
-        False,
-        max_repairs=MAX_REPAIRS,
-    )
+    each = dataclasses.replace(plain, connectors=only)
+    expected = expected_of(job_settings(config, row), each, False)
     assert spec.config_id == expected.config_id
 
 

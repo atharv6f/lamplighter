@@ -35,6 +35,7 @@ from lamplighter.core import (
     job_ask,
     job_inbound,
     job_of,
+    job_run_spec,
     narrowed_sets,
     next_reading,
     refusal_notice,
@@ -581,7 +582,8 @@ def job_spec(
     the wake test are the ones its row kept at the claim, never the files'
     now, so every run of the occurrence is judged by the same scripts. A
     call it holds while you keep all work on this Mac is given up once
-    the occurrence's time to catch up ends.
+    the occurrence's time to catch up ends. Its runs have the tool that
+    says how the job went.
     """
     job = job_of(row)[0]
     private = job.private or session_private
@@ -594,7 +596,9 @@ def job_spec(
     each = dataclasses.replace(each, connectors=granted)
     settings = job_settings(config, row)
     check = _check_of(row, job)
-    spec = run_spec(settings, each, code_revision, private, check, MAX_REPAIRS)
+    spec = job_run_spec(
+        run_spec(settings, each, code_revision, private, check, MAX_REPAIRS)
+    )
     lapses_at = catch_up_ends(row.due_at, job.catch_up_hours)
     return dataclasses.replace(spec, wake=_wake_of(row, job), hold_lapses_at=lapses_at)
 
