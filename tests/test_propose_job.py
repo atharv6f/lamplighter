@@ -418,7 +418,8 @@ def test_the_probe_finds_the_job_once_it_is_in_the_file(tmp_path: Path) -> None:
 def asked_for(**fields: JsonValue) -> JsonObject:
     """Give the job as the model asks for it, with no marks."""
     marks = ("private", "outside")
-    return {k: v for k, v in proposed(**fields).items() if k not in marks}
+    asked: JsonObject = {"accounts": [], **proposed(**fields)}
+    return {k: v for k, v in asked.items() if k not in marks}
 
 
 def job_call(arguments: JsonObject) -> ScriptedReply:
@@ -452,6 +453,17 @@ def test_a_job_in_a_run_asks_whatever_the_table_and_needs_the_code(
     assert asked.payload["rule_id"] == "standing_change"
     assert asked.payload["code_reason"] == "standing_change"
     assert not (tmp_path / "jobs.toml").exists()
+
+
+def test_a_job_that_does_not_say_which_accounts_it_needs_is_sent_back(
+    tmp_path: Path,
+) -> None:
+    unsaid = {k: v for k, v in asked_for().items() if k != "accounts"}
+    ended, events = run_with_job_tool(tmp_path, SPEC, unsaid)
+    assert isinstance(ended, TurnEnd)
+    assert of_type(events, "approval_asked") == []
+    (result,) = of_type(events, "tool_result")
+    assert "accounts" in str(result.payload["text"])
 
 
 def test_a_trial_answers_no_to_a_job_and_writes_nothing(tmp_path: Path) -> None:

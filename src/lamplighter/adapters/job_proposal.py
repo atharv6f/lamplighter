@@ -121,17 +121,18 @@ _SCHEMA: JsonObject = {
         "every_minutes": {**_WHOLE, "description": "Divides 1440, at least 5."},
         "once": {"type": "string", "description": "YYYY-MM-DD HH:MM, local."},
         "brief": {"type": "string", "description": "What the run is to do."},
+        # Required, so that a model says none rather than forgets: a job
+        # without its account runs, and can't do what it is for.
+        _ACCOUNTS: {
+            "type": "array",
+            "description": "The connected accounts the brief needs, such as"
+            " gmail for open_gmail, or [] for none. A run can use no other.",
+        },
         "channel": {
             "type": "string",
             "enum": ["telegram", "terminal"],
             "description": "Where its replies go: telegram is their phone,"
             " terminal this Mac. Left out, the phone if it can get them.",
-        },
-        _ACCOUNTS: {
-            "type": "array",
-            "description": "The connected accounts its runs use, such as gmail"
-            " for open_gmail. Name each one the brief needs: a run can use no"
-            " other.",
         },
         "catch_up_hours": _WHOLE,
         "wait_hours": _WHOLE,
@@ -166,7 +167,7 @@ _SCHEMA: JsonObject = {
             " changed since its last good run.",
         },
     },
-    "required": ["id", "brief"],
+    "required": ["id", "brief", _ACCOUNTS],
     "additionalProperties": False,
 }
 _SPEC = ToolSpec(
@@ -566,7 +567,8 @@ def added_as_written(old: str, new: str, proposed: JsonObject) -> bool:
 
 def _accounts_of(arguments: JsonObject) -> list[str]:
     # The schema's check lets through a list of anything, so a value that is
-    # no text is read as one, which no account has for a name.
+    # no text is read as one, which no account has for a name. A question put
+    # before an update of Lamplighter may hold a call that names none.
     return [str(name) for name in cast(list[object], arguments.get(_ACCOUNTS, []))]
 
 
