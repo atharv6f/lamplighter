@@ -262,6 +262,11 @@ def superseded(name: str) -> str:
 # The reasons of the refusals the loop itself gives, beside the policy's.
 SAFETY_CHECK_FAILED = "the safety check failed"
 CHANGED_AFTER_YES = "the call changed after it was approved"
+SHOWN_HAS_CHANGED = (
+    "Nothing was changed. After the person was asked, something else changed what"
+    " this call would save, so their yes was for something else. Look at it as it"
+    " is now, then make the call again if it is still wanted."
+)
 TOO_LONG_TO_READ = "the question for it would be too long to read"
 
 
