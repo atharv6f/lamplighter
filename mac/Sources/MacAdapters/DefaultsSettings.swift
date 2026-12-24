@@ -1,5 +1,6 @@
 // The app's own switches and the owner's text size, kept in the app's
-// defaults: the only place in the app that reads or writes them.
+// defaults, and the default that keeps the Mac from putting back windows:
+// the only place in the app that reads or writes them.
 
 import Foundation
 import Ports
@@ -68,4 +69,15 @@ public struct KeptTextScale: DynamicProperty {
 
     /// The size for the View menu to change.
     public var projectedValue: Binding<Double> { $scale }
+}
+
+/// Tells the Mac to put back no window it kept from an earlier run, before
+/// the app's first window opens. After the app was ended by a signal, as by
+/// Force Quit, the Mac held windows to put back and put back none, so the
+/// app started with no window and never linked to the service. Given on the
+/// command line, the same default made that start open its window. It goes
+/// in the defaults' lowest layer, so a value given on the command line still
+/// wins.
+@MainActor public func putBackNoKeptWindows() {
+    UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
 }

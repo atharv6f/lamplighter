@@ -40,6 +40,7 @@ struct TrialApp: App {
     init() {
         // As the owner's app does, before its window first opens.
         NSApplication.shared.takeTheLightAppearance()
+        putBackNoKeptWindows()
     }
 
     var body: some Scene {
