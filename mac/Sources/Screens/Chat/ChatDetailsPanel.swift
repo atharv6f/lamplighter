@@ -248,7 +248,13 @@ private struct TimelineRowView: View {
         HStack(spacing: Space.related) {
             IconView(icon, size: .size14).foregroundStyle(Palette.ink3)
             VStack(alignment: .leading, spacing: 0) {
-                ChatStepName(name: row.name, role: .timelineName)
+                HStack(spacing: Space.inControl) {
+                    // The name shortens and the panel keeps its width.
+                    ChatStepName(name: row.name, role: .timelineName).lineLimit(1)
+                    if let aside = row.aside {
+                        Phrase("· " + aside, .chatQuiet).fixedSize()
+                    }
+                }
                 if row.waitedForYou { Phrase(ChatWords.waitedForYou, .chatQuiet) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
