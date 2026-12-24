@@ -58,6 +58,7 @@ struct JobFormScreen: View {
         .pickLists()
         .holdingRead(Calls.jobList, JobListParams(), in: context.source.loader)
         .holdingModels(in: context.source.loader)
+        .holdingAccounts(in: context.source.loader)
         .onChange(of: Self.leftEarlier(draft, in: context)) { _, left in
             if let left { flow.reopen(left) }
         }

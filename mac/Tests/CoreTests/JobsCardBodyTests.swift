@@ -171,9 +171,13 @@ private func text(_ words: String) -> Json {
     // they leave out: a limit of the job's own. The call's brief is cut here,
     // and the yes needs only the brief the card draws.
     let rig = ActRig()
+    var job = fieldsOf(
+        JobsMadeUp.draft("draft_1", job: "inbox-digest", checkDrafted: true).job)
+    job["connector_tools"] = .array([.string("gmail__search_threads")])
     let question = proposing(
-        [:],
+        ["job": .object(job)],
         arguments: [
+            argument("accounts", text("[\"gmail\"]")),
             argument("brief", cutText("Sum up the made-up inbox")),
             argument("id", text("inbox-digest")), argument("max_dollars", text("2")),
             argument("outside", text("true")), argument("private", text("false")),
@@ -182,6 +186,9 @@ private func text(_ words: String) -> Json {
     let body = JobsCardBody(question: question, client: rig.link.client)
     let card = rig.card(question, parts: [.job: body])
     #expect(card.named.map(\.argument.name) == ["max_dollars"])
+    // The account is not listed because the job's lines name it.
+    let lines = body.lines(zone: DrawingZone(ownerZone: nil, orThisMacs: "UTC"))
+    #expect(lines.contains { $0.name.text == "May use" })
     #expect(
         question.heading
             == .setsUp(
@@ -192,5 +199,5 @@ private func text(_ words: String) -> Json {
     await rig.arm(card)
     #expect(card.controls(.yes, pick: nil, now: beforeItCloses).yes == .enabled)
     // With no part to draw the job, the card lists all the call gives.
-    #expect(rig.card(question).named.count == 6)
+    #expect(rig.card(question).named.count == 7)
 }

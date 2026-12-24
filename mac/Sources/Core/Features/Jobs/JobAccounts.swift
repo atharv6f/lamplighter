@@ -30,8 +30,8 @@ public func jobAccounts(_ listed: ConnectorListReturns, chosen: [String]) -> [Jo
     }
 }
 
-/// The tools a job gets with an account: each one the owner has on. A run
-/// can't use one that is off, and a job that names it doesn't start.
+/// The tools a job gets with an account: each one the owner has on, since a
+/// run can't use one that is off.
 public func jobAccountTools(_ tools: [ConnectorTool]) -> [String] {
     tools.filter { $0.on && $0.change != .gone }.map(\.name)
 }

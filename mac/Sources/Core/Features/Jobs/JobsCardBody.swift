@@ -78,7 +78,8 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
         guard draft != nil else { return [] }
         return [
             "id", "brief", "times", "days", "every_minutes", "once", "catch_up_hours",
-            "channel", "private", "outside", "check", "wake_test", "wake_on_change",
+            "channel", "private", "outside", "accounts", "check", "wake_test",
+            "wake_on_change",
         ]
     }
 

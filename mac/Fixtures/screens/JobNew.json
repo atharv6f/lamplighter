@@ -435,6 +435,15 @@
           "action_class": "reversible_write",
           "arguments": [
             {
+              "name": "accounts",
+              "value": {
+                "source": "model",
+                "text": "[]",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
               "name": "brief",
               "value": {
                 "source": "model",
