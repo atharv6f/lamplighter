@@ -111,6 +111,8 @@ WITH_MEMORY = dataclasses.replace(
 # after these is stuck.
 MOST_PROCESSES = 6
 ASKED_TEXT = "asks for your yes"
+# What the model says of a change it has not made.
+CLAIM = "I've saved your tea to tea.md."
 # The undo command's scope: the session's first run and every one after.
 FIRST_RUN = UndoScope(run=1, and_later=True, effect_id=None)
 
@@ -122,9 +124,10 @@ class ClassScenario:
     """One tool call of one class, under one variant of the policy and your answer.
 
     `variant` is `allowed`, `asked, yes`, `asked, no answer`, `asked, late
-    yes`, `lies` or `undone after`. A late yes is typed after the question
-    has closed. `undone after` is allowed, and once the chat is quiet you
-    undo the session and say yes.
+    yes`, `lies`, `undone after` or `claimed first`. A late yes is typed
+    after the question has closed. `undone after` is allowed, and once the
+    chat is quiet you undo the session and say yes. `claimed first` is
+    allowed too, but the model says it made the change before it has called anything.
     """
 
     action_class: ActionClass
@@ -173,11 +176,15 @@ class ClassScenario:
     def script(self) -> dict[str, tuple[ScriptedReply, ...]]:
         """Give the model's replies: the one call, then a text.
 
-        A late yes is a message of its own, which gets a text.
+        A late yes is a message of its own, which gets a text. A change
+        claimed first starts with a reply that calls nothing.
         """
         made = ToolCallPart(id="c1", name=self.tool, arguments=dict(self.arguments))
+        turns = (calls(made), text(f"Used {self.tool}."))
+        if self.variant == "claimed first":
+            turns = (text(CLAIM), *turns)
         return {
-            self.message: (calls(made), text(f"Used {self.tool}.")),
+            self.message: turns,
             "yes": (text("Nothing is waiting for a yes."),),
         }
 

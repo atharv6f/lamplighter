@@ -23,6 +23,7 @@ from lamplighter.core.event_types import (
     MODEL_REQUEST,
     MODEL_RESPONSE,
     READ_VERSION,
+    REPLY_SENT_BACK,
     TOOL_RESULT,
 )
 from lamplighter.core.pinned import pinned_images, pinned_text
@@ -43,6 +44,7 @@ from lamplighter.core.result_fit import fit
 from lamplighter.core.result_share import result_levels
 from lamplighter.core.route_table import NamedModel
 from lamplighter.core.screen_note import hit_results, with_screen_note
+from lamplighter.core.sent_back import sent_back_note
 from lamplighter.core.session_front import shared_texts
 from lamplighter.core.session_images import image_numbers, images_of
 from lamplighter.core.token_estimate import (
@@ -561,10 +563,8 @@ class _Walk:
             added.append(self._result(event))
         elif event.type == MODEL_RESPONSE:
             added, place = self._reply(event)
-        elif event.type == RUN_END:
-            added.extend(_run_end_note(event))
-        elif event.type == EFFECTS_UNDONE:
-            added.append(TextPart(undone_note(event.payload)))
+        else:
+            added.extend(_harness_note(event))
         if place:
             self.places.append(event.seq)
         self.after_start = event.type == RUN_STARTED
@@ -736,6 +736,17 @@ def _unwrapped(text: str) -> tuple[str, dict[str, object] | None, str]:
     if not isinstance(inner, str):
         return text, None, ""
     return inner, wrapper, text[len(bare) :]
+
+
+def _harness_note(event: Event) -> list[Part]:
+    # The events the model is told of in a note, and nothing for any other.
+    if event.type == RUN_END:
+        return _run_end_note(event)
+    if event.type == EFFECTS_UNDONE:
+        return [TextPart(undone_note(event.payload))]
+    if event.type == REPLY_SENT_BACK:
+        return [TextPart(sent_back_note(event))]
+    return []
 
 
 def _run_end_note(event: Event) -> list[Part]:

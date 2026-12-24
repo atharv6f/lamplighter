@@ -315,10 +315,12 @@ def test_what_a_server_says_of_its_tools_is_not_read_before_its_account_is_open(
     None
 ):
     async def scenario() -> None:
-        model = ModelByRequest(calls_then_ends((opening("call_1", "notes"),)))
+        model = ModelByRequest(
+            calls_then_ends((opening("call_1", "notes"),), (find("call_2"),))
+        )
         loop = in_memory(model, tools=tools("The server's own words."))
         await one_run(loop, GRANTED)
-        closed, opened = (str(request) for request in model.requests)
+        closed, opened, _ = (str(request) for request in model.requests)
         assert "The server's own words." not in closed
         assert "The server's own words." in opened
 
