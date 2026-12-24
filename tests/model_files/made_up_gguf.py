@@ -21,10 +21,24 @@ FIELDS: dict[str, Field] = {
 }
 
 
-def header(fields: Mapping[str, Field] = FIELDS, version: int = 3) -> bytes:
-    """Give the bytes of a header with these fields and no weights after it."""
+def header(
+    fields: Mapping[str, Field] = FIELDS,
+    version: int = 3,
+    tensors: Mapping[str, int] | None = None,
+) -> bytes:
+    """Give the bytes of a header with these fields and no weights after it.
+
+    `tensors` has where each block of weights is said to start.
+    """
+    blocks = tensors or {}
     body = b"".join(text(name) + value(each) for name, each in fields.items())
-    return b"GGUF" + struct.pack("<IQQ", version, 0, len(fields)) + body
+    # Two dimensions of a made-up size, and a made-up type.
+    said = b"".join(
+        text(name) + struct.pack("<IQQIQ", 2, 128, 7, 20, start)
+        for name, start in blocks.items()
+    )
+    counts = struct.pack("<IQQ", version, len(blocks), len(fields))
+    return b"GGUF" + counts + body + said
 
 
 def text(words: str) -> bytes:

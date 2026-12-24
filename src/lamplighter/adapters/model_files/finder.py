@@ -12,7 +12,7 @@ from lamplighter.adapters.model_file_names import (
     named,
     parts_of,
 )
-from lamplighter.adapters.model_files.gguf import read_header
+from lamplighter.adapters.model_files.gguf import read_header, table_bytes
 from lamplighter.ports import FoundModel
 
 # Where LM Studio keeps its models. The second is where it did before 2025.
@@ -76,6 +76,7 @@ def model_file(path: Path) -> FoundModel | None:
         tools="tools" in header.template,
         on_this_mac=True,
         images=projector_of(path) is not None,
+        table_bytes=sum(table_bytes(file) for file in parts_of(path)),
     )
 
 

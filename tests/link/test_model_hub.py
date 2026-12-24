@@ -143,6 +143,27 @@ def test_with_no_words_a_short_list_of_those_that_fit_is_given(tmp_path: Path) -
     assert [offer.repo for offer in offers(link_on(tmp_path, hub), " ")] == names[:8]
 
 
+@pytest.mark.parametrize(("held", "offered"), [(600, True), (601, False)])
+def test_qwen4_is_offered_first_where_what_it_holds_in_memory_fits(
+    tmp_path: Path, held: int, offered: bool
+) -> None:
+    qwen = "unsloth/Qwen4-35B-A3B-GGUF"
+    part = "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-0000{}-of-00002.gguf"
+    sizes = {1: held, 2: 300}
+    files = {part.format(n): weights(size) for n, size in sizes.items()}
+    link = link_on(tmp_path, site(**{qwen: Repo(files)}))
+    assert [offer.repo for offer in offers(link)] == [qwen] * offered + [REPO]
+    # On its way it is as fit to be used as it was to be offered.
+    link.act("model.download", repo=qwen, file=part.format(1))
+    name = downloads(link).downloads[0].name
+    given = {"use": "main", "app": "lamplighter", "name": name}
+    chosen = link.act("model.assign_from_app", **given, rev=listed(link).rev)
+    if offered:
+        done(chosen)
+    else:
+        refused(chosen, "bad_request")
+
+
 def test_a_search_that_cannot_be_made_is_refused(tmp_path: Path) -> None:
     lost = link_on(tmp_path, MadeUpHub({}, gone=True))
     refused(searched(lost, "31b"), "hugging_face_down")

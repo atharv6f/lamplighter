@@ -42,9 +42,14 @@ _THOUGHT_LONG = (
     "Considering the limited time, I have to give the solution based on the"
     " thinking directly now."
 )
-# How hard a model is told to think, for those whose own setting is to think
-# as long as they can, by the name llama.cpp has for their kind.
-_EFFORT = {"muse-glimmer": "low"}
+# What a kind of model is started with beside that, by the name llama.cpp has
+# for the kind. Muse Glimmer thinks as long as it can unless told how hard to.
+# Qwen4's files give the rest of their maker's sampling, but not its `min_p` of
+# 0, and llama.cpp would take 0.05.
+_OWN_FLAGS = {
+    "muse-glimmer": ("--reasoning-effort", "low"),
+    "qwen4exp": ("--min-p", "0"),
+}
 # The end of what the server wrote, where it says why it could not start.
 _LAST_WORDS = 2000
 
@@ -199,7 +204,7 @@ class FileServer:
                     *("--reasoning-budget", str(_THINKING)),
                     *("--reasoning-budget-message", _THOUGHT_LONG),
                     *_projected(file),
-                    *_effort(file),
+                    *_own_flags(file),
                     "--jinja",
                     "--no-webui",
                     # It never downloads anything by itself.
@@ -235,10 +240,9 @@ def _projected(file: ServedFile) -> tuple[str, ...]:
     return () if file.projector is None else ("--mmproj", str(file.projector))
 
 
-def _effort(file: ServedFile) -> tuple[str, ...]:
+def _own_flags(file: ServedFile) -> tuple[str, ...]:
     header = read_header(file.path)
-    effort = None if header is None else _EFFORT.get(header.kind or "")
-    return () if effort is None else ("--reasoning-effort", effort)
+    return () if header is None else _OWN_FLAGS.get(header.kind or "", ())
 
 
 def _remove_folder(socket: Path) -> None:

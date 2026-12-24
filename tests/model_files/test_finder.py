@@ -9,7 +9,7 @@ from lamplighter.adapters.model_files import (
     projector_of,
 )
 from lamplighter.ports import FoundModel
-from tests.model_files.made_up_gguf import write
+from tests.model_files.made_up_gguf import header, write
 
 HUB = ".cache/huggingface/hub/models--maker--Made-Up-8B-GGUF"
 
@@ -61,6 +61,19 @@ def test_a_model_in_parts_is_one_model_of_their_whole_size(tmp_path: Path) -> No
     # Half a model cannot be run.
     parts[1].unlink()
     assert model_files(tmp_path, MODEL_FOLDERS) == ()
+
+
+def test_a_table_in_a_later_part_is_noted(tmp_path: Path) -> None:
+    table = 5 * 1024**3
+    folder = tmp_path / MODEL_FOLDERS[0]
+    write(folder / "big-00001-of-00002.gguf")
+    second = folder / "big-00002-of-00002.gguf"
+    raw = header(tensors={"per_layer_token_embd.weight": 0})
+    second.write_bytes(raw)
+    with second.open("r+b") as file:
+        file.truncate(len(raw) + table)
+    [model] = model_files(tmp_path, MODEL_FOLDERS)
+    assert model.table_bytes == table
 
 
 def test_the_label_leaves_out_which_part_a_file_is(tmp_path: Path) -> None:
