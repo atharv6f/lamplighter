@@ -3,9 +3,9 @@
 The act saves the re-run's brief in the inbox with its long work, in one
 transaction, as a rehearsal of a job does. The workers carry it on in a
 session of its own, which sees the first run's events before that call
-and saves only its own. Its run takes the config in use, and the policy
-skips every change and every outward action. The work waits for the
-run's end and gives what it showed.
+and saves only its own. Its run takes the config in use and makes its
+reads, and the policy skips every change. The work waits for the run's
+end and gives what it showed.
 """
 
 from collections.abc import Mapping, Sequence

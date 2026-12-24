@@ -155,9 +155,9 @@ private struct JobRehearsalView: View {
 enum JobRehearseWords {
     static let rehearsalOf: AppWords = "Rehearsal of "
     static let leadBefore: AppWords =
-        "A rehearsal runs the job once with every change and every outward action refused, outward reads too, and shows what it would have done. Nothing changes and nothing is sent. It uses a model, so it counts against your limits."
+        "Runs the job once. It reads what the job reads, and changes or sends nothing. It counts against your limits."
     static let leadAfter: AppWords =
-        "Lamplighter ran the job with every change and every outward action refused. This is what it would have done. Nothing has changed, and nothing was sent."
+        "Nothing was changed or sent."
     static let rehearse: AppWords = "Rehearse it"
     static let again: AppWords = "Rehearse it again"
     static let rehearsing: AppWords = "Rehearsing"

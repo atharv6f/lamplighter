@@ -3505,12 +3505,12 @@
     [
      "refused",
      "int",
-     "Changes and outward actions it would have made, each refused."
+     "Changes, and calls that would have asked first, each refused."
     ],
     [
      "saw_nothing",
      "bool",
-     "True when the job needs the web or an account, which a rehearsal cannot reach."
+     "True when it needed the web or an account while all work is kept on this Mac."
     ]
    ]
   },
@@ -7949,7 +7949,7 @@
   "job.rehearse": {
    "kind": "act",
    "needs": "rehearsal",
-   "doc": "Rehearse a job once. Every change and every outward action, outward reads too, is refused. It uses a model and counts against the caps.",
+   "doc": "Rehearse a job once. It reads the web and the job's accounts as the job would, and every change is refused. It uses a model and counts against the caps.",
    "params": [
     [
      "job",
@@ -10686,7 +10686,7 @@
   "rerun.from_step": {
    "kind": "act",
    "needs": "reruns",
-   "doc": "Run again from one step, as a rehearsal: every change and every outward action is refused. It never runs on the trial copy, which would move data between stores.",
+   "doc": "Run again from one step, as a rehearsal: it reads the web and accounts, and every change is refused. It never runs on the trial copy, which would move data between stores.",
    "params": [
     [
      "run",
