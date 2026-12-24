@@ -71,6 +71,7 @@ public struct NamingField: View {
             .accessibilityLabel(Text(verbatim: label.text))
             .onSubmit(save)
             .onExitCommand(perform: cancel)
+            .takesTheKeyboardFromTheComposer()
     }
 }
 

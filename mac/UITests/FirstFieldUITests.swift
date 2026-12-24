@@ -17,6 +17,9 @@ final class FirstFieldUITests: XCTestCase {
 
     /// The trial app on one screen's fixture.
     @MainActor private func launched(on fixture: String) -> XCUIApplication {
+        // A step that went wrong ends the test there, so a later step cannot
+        // press something else with the same words and pass.
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [
             "--fixture", screens.appendingPathComponent("\(fixture).json").path,
@@ -27,11 +30,17 @@ final class FirstFieldUITests: XCTestCase {
         return app
     }
 
-    /// Types with no click on the field, and waits for the words to reach it.
-    /// Taking the focus may select the words already there, so the new ones
-    /// replace them or follow them; either way they end the field's value.
-    @MainActor private func typeIntoTheFocus(_ words: String, reaching field: XCUIElement) {
-        field.application.typeText(words)
+    /// Waits for the field to take the keys, types with no click on it, and
+    /// waits for the words to reach it. Taking the focus may select the words
+    /// already there, so the new ones replace them or follow them; either way
+    /// they end the field's value.
+    @MainActor private func typeIntoTheFocus(
+        _ words: String, of app: XCUIApplication, reaching field: XCUIElement
+    ) {
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        expectation(for: focused, evaluatedWith: field)
+        waitForExpectations(timeout: drawn)
+        app.typeText(words)
         let typed = NSPredicate(format: "value ENDSWITH %@", words)
         expectation(for: typed, evaluatedWith: field)
         waitForExpectations(timeout: drawn)
@@ -45,14 +54,14 @@ final class FirstFieldUITests: XCTestCase {
         addRule.click()
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: drawn))
-        typeIntoTheFocus("made-up-command", reaching: field)
+        typeIntoTheFocus("made-up-command", of: app, reaching: field)
     }
 
     @MainActor func testANewSkillsNameTakesTheKeysAsTheFormOpens() throws {
         let app = launched(on: "SkillWrite")
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: drawn))
-        typeIntoTheFocus("made-up-skill", reaching: field)
+        typeIntoTheFocus("made-up-skill", of: app, reaching: field)
     }
 
     @MainActor func testANewFoldersNameTakesTheKeysInTheSideMenu() throws {
@@ -63,19 +72,20 @@ final class FirstFieldUITests: XCTestCase {
         newFolder.click()
         let field = app.textFields["Name of the new folder"]
         XCTAssertTrue(field.waitForExistence(timeout: drawn))
-        typeIntoTheFocus("made-up-folder", reaching: field)
+        typeIntoTheFocus("made-up-folder", of: app, reaching: field)
     }
 
     @MainActor func testANewFoldersNameTakesTheKeysInTheChatsMenu() throws {
+        // The fixture opens with the chat's menu open at its folders. Its
+        // New folder is at the right of the page; the side menu's own New
+        // folder is further left.
         let app = launched(on: "ChatMove")
-        // The chat's own menu is at the right of its page; the side menu's
-        // rows have the same words, further left.
-        pressRightmost("More about this chat", in: app)
-        pressRightmost("Move to folder", in: app)
         pressRightmost("New folder", in: app)
         let field = app.textFields["Name of the new folder"]
         XCTAssertTrue(field.waitForExistence(timeout: drawn))
-        typeIntoTheFocus("made-up-folder", reaching: field)
+        let sideMenu = app.buttons["Search"].firstMatch.frame
+        XCTAssertGreaterThan(field.frame.minX, sideMenu.maxX, "The field is in the chat's menu")
+        typeIntoTheFocus("made-up-folder", of: app, reaching: field)
     }
 
     /// Presses the rightmost element with these words, once one is drawn.
@@ -90,6 +100,6 @@ final class FirstFieldUITests: XCTestCase {
         let app = launched(on: "SetUsage")
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: drawn))
-        typeIntoTheFocus("7", reaching: field)
+        typeIntoTheFocus("7", of: app, reaching: field)
     }
 }
