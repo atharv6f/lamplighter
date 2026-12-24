@@ -627,8 +627,9 @@ ABOUT_LAMPLIGHTER = "\n".join(
         " above. propose_skill suggests a new skill, which changes nothing"
         " until the user approves it.",
         "- Jobs: the service runs jobs from jobs.toml on a schedule, with"
-        " nobody watching. propose_job suggests a new job, which always needs"
-        " the user's yes.",
+        " nobody watching. look_at_jobs tells what they are and what they found."
+        " propose_job adds one, change_job changes or pauses one, and run_job"
+        " runs one now, each after the user's yes.",
         "- Connectors: Gmail, Calendar, Notion, Slack, GitHub and other MCP"
         " servers, once the user reviews and signs in to each. Each does only"
         " what its tools say: Gmail writes drafts and does not send.",
