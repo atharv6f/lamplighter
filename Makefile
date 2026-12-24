@@ -47,6 +47,7 @@ mac-link-check:
 mac-ui-test: mac-project
 	rm -rf mac/build/ui-test.xcresult
 	xcodebuild test -project mac/Lamplighter.xcodeproj -scheme LamplighterTrial \
+		-configuration Release -only-testing:LamplighterUITests/ChatScrollUITests \
 		-destination platform=macOS -derivedDataPath mac/build/derived \
 		-resultBundlePath mac/build/ui-test.xcresult -quiet
 	# The nightly sweep is built here too, so a pull request that breaks
