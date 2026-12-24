@@ -22,6 +22,7 @@ final class FocusRingUITests: XCTestCase {
     /// of the focus ring's colour lay round it.
     private struct Stop {
         let what: String
+        /// Where it is, or zero for a control that does not say.
         let frame: CGRect
         let ring: Int
     }
@@ -58,12 +59,24 @@ final class FocusRingUITests: XCTestCase {
         for press in 0..<mostTabs {
             app.typeKey(.tab, modifierFlags: [])
             guard let focused = keyboardsElement(in: app) else {
-                stops.append(Stop(what: "nothing", frame: .zero, ring: 0))
+                // Some controls do not say that the keyboard is on them, so
+                // the ring is looked for in the whole window, which holds no
+                // other blue.
+                let window = app.windows.firstMatch
+                let ring = try ringPoints(
+                    round: window, in: app, named: "focus_stop_\(press)", outside: false)
+                stops.append(Stop(what: "a control that does not say", frame: .zero, ring: ring))
                 continue
             }
-            if let first = stops.first, first.frame == focused.frame { break }
+            if let first = stops.first(where: { $0.frame != .zero }), first.frame == focused.frame {
+                break
+            }
+            // A field the owner types in shows where the keyboard is by its
+            // blinking insertion point, as on every Mac.
+            if focused.elementType == .textView { continue }
             let what = "\(focused.elementType.rawValue) '\(focused.label)'"
-            let ring = try ringPoints(round: focused, in: app, named: "focus_stop_\(press)")
+            let ring = try ringPoints(
+                round: focused, in: app, named: "focus_stop_\(press)", outside: true)
             stops.append(Stop(what: what, frame: focused.frame, ring: ring))
         }
         return stops
@@ -78,9 +91,11 @@ final class FocusRingUITests: XCTestCase {
     }
 
     /// How many points of the focus ring's colour lie in a band round the
-    /// element's edge, on a picture of the window it keeps.
+    /// element's edge, or anywhere in it when not `outside`, on a picture of
+    /// the window it keeps.
     @MainActor private func ringPoints(
-        round element: XCUIElement, in app: XCUIApplication, named name: String
+        round element: XCUIElement, in app: XCUIApplication, named name: String,
+        outside: Bool
     ) throws -> Int {
         let window = app.windows.firstMatch
         let shot = window.screenshot()
@@ -92,8 +107,8 @@ final class FocusRingUITests: XCTestCase {
             shot.image.cgImage(forProposedRect: nil, context: nil, hints: nil))
         let scale = CGFloat(image.width) / window.frame.width
         let frame = element.frame.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY)
-        let band = frame.insetBy(dx: -5, dy: -5)
-        let inside = frame.insetBy(dx: 2, dy: 2)
+        let band = outside ? frame.insetBy(dx: -5, dy: -5) : frame
+        let inside = outside ? frame.insetBy(dx: 2, dy: 2) : .null
         let colours = try XCTUnwrap(NSBitmapImageRep(cgImage: image))
         var count = 0
         for y in stride(from: band.minY, to: band.maxY, by: 1 / scale) {
