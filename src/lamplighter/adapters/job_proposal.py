@@ -11,14 +11,18 @@ whole in the question, so one that holds a character that does not show
 as itself there is refused, and nothing is written. After your yes each
 is linked into the checks folder under its name, which never writes over
 another script, and only then is the job saved.
+
+A job names the connected accounts it uses by their names, as `gmail`.
+The file holds each one's tools as they are at your yes, so a tool the
+account gets later is not the job's until you change the job.
 """
 
 import fcntl
 import os
 import tomllib
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 from lamplighter.adapters.drive import flush_folder, replace_flushed, write_flushed
 from lamplighter.ports import (
@@ -57,6 +61,10 @@ ADDED_SINCE = (
     "A check named {name} was added after this was proposed. Nothing was saved."
 )
 NO_PHONE = "No phone is paired, so a job can only reply on this Mac. Leave out channel."
+DAYS_UNSAID = (
+    "Say which days it runs on: give days with times, all seven for every day."
+)
+NO_SUCH_ACCOUNT = "No account named {name} is connected. The connected ones: {others}."
 PRIVATE_STAYS = (
     "This chat is private, so its job can only reply on this Mac. Leave out channel."
 )
@@ -66,6 +74,8 @@ _CHECKS_FOLDER = "checks"
 # The two keys whose value is a script, written to the checks folder and
 # named in the file.
 _SCRIPT_KEYS = ("check", "wake_test")
+_ACCOUNTS = "accounts"
+_ACCOUNT_TOOLS = "connector_tools"
 _PROBE_KIND = "job_in_file"
 # A result is short, so this is room enough.
 _OUTPUT_CAP = 2_000
@@ -89,6 +99,7 @@ _KEYS = (
     "check",
     "wake_test",
     "wake_on_change",
+    _ACCOUNT_TOOLS,
 )
 _WHOLE = {"type": "integer"}
 _SCRIPT_NAME = "1 to 40 of a-z, 0-9 and -, starting with a letter, and not claims."
@@ -102,17 +113,24 @@ _SCHEMA: JsonObject = {
         },
         "times": {
             "type": "array",
-            "description": "Local times HH:MM it runs at. Give one of times,"
-            " every_minutes and once.",
+            "description": "Local times HH:MM it runs at, such as 08:30, given"
+            " with days. Give one of times, every_minutes and once.",
         },
         "days": {
             "type": "array",
-            "description": "Only with times: days of mon, tue, wed, thu, fri,"
-            " sat, sun. Every day when left out.",
+            "description": "Needed with times, and only then: days of mon, tue,"
+            " wed, thu, fri, sat, sun. All seven for every day.",
         },
         "every_minutes": {**_WHOLE, "description": "Divides 1440, at least 5."},
         "once": {"type": "string", "description": "YYYY-MM-DD HH:MM, local."},
         "brief": {"type": "string", "description": "What the run is to do."},
+        # Required, so that a model says none rather than forgets: a job
+        # without its account runs, and can't do what it is for.
+        _ACCOUNTS: {
+            "type": "array",
+            "description": "The connected accounts the brief needs, such as"
+            " gmail for open_gmail, or [] for none. A run can use no other.",
+        },
         "channel": {
             "type": "string",
             "enum": ["telegram", "terminal"],
@@ -152,7 +170,7 @@ _SCHEMA: JsonObject = {
             " changed since its last good run.",
         },
     },
-    "required": ["id", "brief"],
+    "required": ["id", "brief", _ACCOUNTS],
     "additionalProperties": False,
 }
 _SPEC = ToolSpec(
@@ -169,7 +187,8 @@ class JobProposals:
     `store` is the store's folder, which holds jobs.toml. `zone` gives the
     zone that starts a file that does not exist yet, as you set it now,
     and None means no zone is known. `phone_paired` says whether a job's
-    replies can go to your phone.
+    replies can go to your phone. `account_tools` gives the names of the
+    tools of each account connected now, by the account's name.
     """
 
     def __init__(
@@ -177,6 +196,7 @@ class JobProposals:
         store: Path,
         zone: Callable[[], str | None],
         phone_paired: Callable[[], bool],
+        account_tools: Callable[[], Mapping[str, Sequence[str]]],
         limits: JobLimits,
         ledger: JobLedger,
     ) -> None:
@@ -186,6 +206,7 @@ class JobProposals:
         self._lock = store / f"{_JOBS_FILE}.lock"
         self._zone = zone
         self._phone_paired = phone_paired
+        self._account_tools = account_tools
         self._limits = limits
         self._ledger = ledger
         # The ids whose apply has started and not ended, which `check`
@@ -224,14 +245,20 @@ class JobProposals:
     ) -> Plan | ToolResult | Failure:
         """Give the job's target, and a probe that finds its id in the file.
 
-        Replies to a phone that cannot get them, a script that was not
-        shown as itself, and one whose name another script has are refused
-        here, before anything is written.
+        Replies to a phone that cannot get them, an account that is not
+        connected, a script that was not shown as itself, and one whose
+        name another script has are refused here, before anything is
+        written. So is a job the file could not take, for the reason the
+        apply would give: nobody is asked for a yes that would do nothing.
         """
         if _name_of(arguments, "check") == _name_of(arguments, "wake_test") != "":
             # One name is one file, which the job would name twice. The
             # same script as both is refused too: no job needs it.
             return _refused(SAME_NAME)
+        if "times" in arguments and "days" not in arguments:
+            # The file reads this as every day, which the question would not
+            # say: a job meant for Sundays would be saved for all seven.
+            return _refused(DAYS_UNSAID)
         nowhere = self._phone_problem(arguments)
         if nowhere is not None:
             return _refused(nowhere)
@@ -240,6 +267,12 @@ class JobProposals:
                 problem = self._script_problem(key, arguments[key])
                 if problem is not None:
                     return _refused(problem)
+        newest = await self._ledger.newest_due()
+        if isinstance(newest, Failure):
+            return newest
+        new = self._file_with(arguments, newest)
+        if isinstance(new, ToolResult):
+            return new
         probe: JsonObject = {
             "kind": _PROBE_KIND,
             "path": str(self._file),
@@ -249,26 +282,17 @@ class JobProposals:
             target=self.target(name, arguments),
             probe=probe,
             undo=None,
-            whole=self._job_as_saved(arguments),
+            whole=self._job_as_saved(arguments, new),
         )
 
-    def _job_as_saved(self, arguments: JsonObject) -> JsonObject | None:
-        """Give the job as the file would hold it, with its scripts whole.
+    def _job_as_saved(self, arguments: JsonObject, new: str) -> JsonObject:
+        """Give the job as `new`, the file with it, holds it, its scripts whole.
 
         The job's JSON text has every field filled in and the file's zone,
-        so the question shows each default the job would get. None when the
-        job would not read back from the file: the apply then says why, and
-        the question shows only the arguments.
+        so the question shows each default the job would get.
         """
-        old = self._old_text()
-        if isinstance(old, ToolResult):
-            return None
-        new = _with_job(old, self._fields_of(arguments))
-        if new is None:
-            return None
         read = read_jobs_file(new.encode("utf-8"), self._limits)
-        if isinstance(read, Failure):
-            return None
+        assert not isinstance(read, Failure), read
         # The job is added at the file's end, so it is read last.
         job = read.jobs[-1]
         return {
@@ -285,14 +309,28 @@ class JobProposals:
             return PRIVATE_STAYS
         return None if self._phone_paired() else NO_PHONE
 
+    def _account_problem(self, arguments: JsonObject) -> str | None:
+        # Why the job cannot use the accounts it names, or None.
+        connected = self._account_tools()
+        for name in _accounts_of(arguments):
+            if name not in connected:
+                others = ", ".join(sorted(connected)) or "none"
+                return NO_SUCH_ACCOUNT.format(name=name, others=others)
+        return None
+
     def _fields_of(self, arguments: JsonObject) -> JsonObject:
         # The job as the file holds it: each script by its name alone. A job
         # with no channel replies on the phone, so this Mac is written down
-        # when the phone cannot get its replies.
+        # when the phone cannot get its replies. An account is written as
+        # its tools, which are what the file and the job's runs go by.
         fields = {
             key: _script_of(value)[0] if key in _SCRIPT_KEYS else value
             for key, value in arguments.items()
         }
+        connected = self._account_tools()
+        tools = {t for name in _accounts_of(arguments) for t in connected[name]}
+        if tools:
+            fields[_ACCOUNT_TOOLS] = list[JsonValue](sorted(tools))
         on_this_mac = arguments.get("private") is True or not self._phone_paired()
         if on_this_mac and "channel" not in fields:
             fields["channel"] = "terminal"
@@ -358,6 +396,21 @@ class JobProposals:
     def _added_held(
         self, job_id: str, arguments: JsonObject, newest: Mapping[str, str]
     ) -> ToolResult | Failure:
+        # Looked at again: the file, the ids used and the accounts may have
+        # changed while the question was open.
+        new = self._file_with(arguments, newest)
+        if isinstance(new, ToolResult):
+            return new
+        return self._saved(job_id, arguments, new)
+
+    def _file_with(
+        self, arguments: JsonObject, newest: Mapping[str, str]
+    ) -> str | ToolResult:
+        """Give the file's text with the job added, or why it can't be.
+
+        `newest` holds every id that a run was ever due for.
+        """
+        job_id = str(arguments.get("id"))
         old = self._old_text()
         if isinstance(old, ToolResult):
             return old
@@ -370,14 +423,15 @@ class JobProposals:
             # An id is never used again, so a new job never takes an old
             # one's rows in the ledger.
             return _refused(f"The id {job_id} was used before. Pick a new one.")
+        unknown = self._account_problem(arguments)
+        if unknown is not None:
+            return _refused(unknown)
         fields = self._fields_of(arguments)
         new = _with_job(old, fields)
         if new is None:
             return _refused(NOT_WRITABLE)
         problem = self._problem(old, new, fields)
-        if problem is not None:
-            return _refused(problem)
-        return self._saved(job_id, arguments, new)
+        return new if problem is None else _refused(problem)
 
     def _saved(
         self, job_id: str, arguments: JsonObject, new: str
@@ -391,9 +445,13 @@ class JobProposals:
             replace_flushed(self._file, new.encode("utf-8"))
         except OSError as error:
             return _unwritten(f"jobs.toml could not be written: {error.strerror}.")
+        # The file reads no channel as the phone. Said here, since a model that
+        # wasn't told has promised Telegram with no phone paired.
+        channel = self._fields_of(arguments).get("channel", "telegram")
+        where = "their phone" if channel == "telegram" else "this Mac"
         return ToolResult(
-            f"Saved job {job_id}. The service runs it from its next tick, and"
-            " lamplighter jobs list shows its next time.",
+            f"Saved job {job_id}. Its replies go to {where}. The service runs it"
+            " from its next tick, and lamplighter jobs list shows its next time.",
             is_error=False,
             effect="done",
         )
@@ -523,6 +581,13 @@ def added_as_written(old: str, new: str, proposed: JsonObject) -> bool:
     jobs_before: list[object] = list(before.get("jobs", []))
     same_top = _top(before) == _top(after)
     return same_top and after.get("jobs") == [*jobs_before, proposed]
+
+
+def _accounts_of(arguments: JsonObject) -> list[str]:
+    # The schema's check lets through a list of anything, so a value that is
+    # no text is read as one, which no account has for a name. A question put
+    # before an update of Lamplighter may hold a call that names none.
+    return [str(name) for name in cast(list[object], arguments.get(_ACCOUNTS, []))]
 
 
 def _script_of(value: JsonValue) -> tuple[str, str]:

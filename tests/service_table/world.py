@@ -1305,8 +1305,8 @@ def _parts(
     return ServiceParts(
         models=lambda each: model_set(each, counted_model),
         tooling=lambda _, blobs: tooling(blobs),
-        job_tools=lambda ledger, zone, phone: JobProposals(
-            world.store, zone, phone, run_limits(config), ledger
+        job_tools=lambda ledger, zone, phone, accounts: JobProposals(
+            world.store, zone, phone, accounts, run_limits(config), ledger
         ),
         skill_tools=SkillProposals(
             rollout, configs, clock, world.ids, REVISION, str(world.store)

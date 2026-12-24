@@ -24,7 +24,12 @@ ARGUMENTS: JsonObject = {
 
 def jobs(store: Path) -> JobProposals:
     return JobProposals(
-        store, lambda: "Pacific/Auckland", lambda: True, LIMITS, InMemoryJobLedger()
+        store,
+        lambda: "Pacific/Auckland",
+        lambda: True,
+        dict,
+        LIMITS,
+        InMemoryJobLedger(),
     )
 
 

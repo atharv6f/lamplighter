@@ -104,6 +104,14 @@ def narrowed_sets(
     return tuple(each for each in narrowed if each.tools)
 
 
+def account_tools(sets: Sequence[GrantedSet]) -> dict[str, tuple[str, ...]]:
+    """Give the granted tools of each account, by its server's name."""
+    found: dict[str, tuple[str, ...]] = {}
+    for each in sets:
+        found[each.server] = (*found.get(each.server, ()), *each.tools)
+    return found
+
+
 def server_of(name: str) -> str:
     """Give the server of a connector tool's name, the part before `__`."""
     return name.split(SERVER_SEPARATOR, 1)[0]

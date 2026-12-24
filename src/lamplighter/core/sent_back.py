@@ -16,6 +16,10 @@ from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
 from lamplighter.ports import Effect, Event
 
+# The tool that proposes a job. Its name is written here too, since core
+# never imports an adapter.
+_PROPOSE_JOB = "propose_job"
+
 
 def why_sent_back(
     text: str, view: RunView, spec: RunSpec, effects: Sequence[Effect]
@@ -43,9 +47,11 @@ def opened_and_not_used(view: RunView, spec: RunSpec) -> tuple[str, ...]:
     A run that looked in one account may have found its answer there, so one
     it opened beside it and left alone says nothing. A call of an account's
     own tool counts as a look whatever came of it: the model was told what
-    went wrong.
+    went wrong. A run that proposed a job opened the account for the job to
+    use, and its reply is about the job.
     """
-    if any(is_connector_name(call.key[0]) for call in view.calls):
+    used = [call.key[0] for call in view.calls]
+    if _PROPOSE_JOB in used or any(is_connector_name(name) for name in used):
         return ()
     opened = [
         call.key[0]

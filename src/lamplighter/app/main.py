@@ -2244,8 +2244,8 @@ def service_parts(
         tooling=lambda each, blobs: connectors.joined(
             each, blobs, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
-        job_tools=lambda ledger, zone, phone: JobProposals(
-            Path(config.store.dir), zone, phone, run_limits(config), ledger
+        job_tools=lambda ledger, zone, phone, accounts: JobProposals(
+            Path(config.store.dir), zone, phone, accounts, run_limits(config), ledger
         ),
         skill_tools=skills,
         clock=clock,
