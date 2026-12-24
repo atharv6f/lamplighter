@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import replace
 
+from lamplighter.core.account_calls import USE_ACCOUNT_TOOL
 from lamplighter.core.approval_step import (
     Waiting,
     close_question,
@@ -64,7 +65,7 @@ from lamplighter.core.next_move import (
     next_move,
 )
 from lamplighter.core.not_taken import drop_press, use_up
-from lamplighter.core.open_account import WithOpenings, run_entries
+from lamplighter.core.open_account import WithOpenings, request_tools, run_entries
 from lamplighter.core.proofs_taken import ProofsNow
 from lamplighter.core.rehearsals import rehearsal_tools
 from lamplighter.core.route_step import is_private, profiles, route_step
@@ -194,9 +195,9 @@ async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
         if isinstance(read, Failure):
             return read
         view, rows, now, read_limits = read
-        # An opened account changes the list, so it is worked out again each pass. The
-        # newest reply's calls are checked against the list its request
-        # had, and the next request gets the list as it is now.
+        # An opened account's tools can be called from the next reply on, so
+        # what may be called is worked out again each pass. The newest reply's
+        # calls are checked against what its request offered.
         granted = spec.connector_sets, spec.preloaded_sets
         shown = _by_name(
             run_entries(listed, spec, loaded_before_reply(*granted, events))
@@ -288,9 +289,9 @@ async def _carry_out(
     spec: RunSpec,
     deps: Deps,
 ) -> AwaitingModel | Failure | None:
-    # `listed` is every tool's entry, `shown` the ones the newest reply's
-    # request listed, and `entries` the ones the next request lists.
-    tools = tuple(entry.spec for entry in entries.values())
+    # `listed` is every tool's entry, `shown` the ones the newest reply could
+    # call, and `entries` the ones the next can.
+    tools = request_tools(tuple(entries.values()), spec)
     match move:
         case (
             FinishRouting()
@@ -544,7 +545,8 @@ async def _tool_move(
     if isinstance(move, SettleEffect):
         return await settle_effect(session_id, view, move.call, deps)
     name = move.call.call.name
-    if server_opened_by(name, spec.connector_sets) is not None:
+    opens = server_opened_by(name, spec.connector_sets) is not None
+    if opens or name == USE_ACCOUNT_TOOL:
         # The core answers it, from the session's events as read this pass.
         deps = replace(deps, tools=WithOpenings(deps.tools, spec, events, listed))
     # Read at the decision, so a mode you changed while the run worked is

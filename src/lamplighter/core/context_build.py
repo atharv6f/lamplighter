@@ -16,7 +16,9 @@ from dataclasses import dataclass, replace
 from typing import cast
 
 from lamplighter.core import harness_texts
+from lamplighter.core.account_calls import as_model_called
 from lamplighter.core.cache_hints import hints_for, worth_keeping
+from lamplighter.core.connector_grant import opening_results
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.event_types import (
     EFFECTS_UNDONE,
@@ -166,8 +168,9 @@ class HistoryRules:
 
     Events with a seq below `start` add nothing; it is at least the cut in
     force. A result below the trim's reach is stubbed when it is longer
-    than `stub_over` characters, is not an unknown outcome and does not
-    answer `load_skill`; with `stub_over` None every such result is stubbed.
+    than `stub_over` characters, is not an unknown outcome and answers
+    neither `load_skill` nor the opening of an account; with `stub_over` None
+    every result is stubbed.
     With `cut_yours` a message of yours over a result's share is cut as a
     result is. `repair` is what a repair run is shown of the attempt it
     repairs, or None for any other run.
@@ -449,12 +452,16 @@ class _Walk:
         # The pinned part reads the whole log, so a summary request shows
         # the summary message as the step's request does.
         self.whole = whole
+        self.tools = front.tools
         self.context = context
         self.rules = rules
         self.fixed = fixed_rate(context.estimate_bytes_per_token)
         self.room = room_of(front, context, limit)
         self.cap_tokens = self.room * context.result_permille // 1_000
-        self.levels = result_levels(events, self.fixed, self.cap_tokens)
+        # The answers that describe an account's tools. The room for them was
+        # checked as the account was opened, so none is cut.
+        self.openings = opening_results(whole)
+        self.levels = result_levels(events, self.fixed, self.cap_tokens, self.openings)
         # What each result of the newest whole reply may keep. Set at each
         # whole reply, from the levels of all its results together.
         self.result_cap = self.cap_tokens
@@ -592,7 +599,7 @@ class _Walk:
             self.result_cap = self.levels.get(event.seq, self.cap_tokens)
             self.image_room = self.cap_tokens
             self._close_user_side()
-            message = as_sent_back(reply.message)
+            message = as_model_called(as_sent_back(reply.message), self.tools)
             # A reply whose request is not in the log answered something
             # unknown, so it goes back with no reasoning.
             asked_at = self.asked_at.get(event.cause or "", 0)
@@ -637,7 +644,9 @@ class _Walk:
             text = harness_texts.stub(name, len(part.text), output_id(named.handle))
             return replace(part, text=text)
         tainted = event.payload.get("tainted") is True
-        text = self._within_share(part.text, tainted, self.result_cap)
+        text = part.text
+        if event.seq not in self.openings:
+            text = self._within_share(text, tainted, self.result_cap)
         if event.seq in self.hits:
             # After the wrapper, the repeat warning and any cut. A stub has
             # none, since the text it is about is not in the prompt.
@@ -668,7 +677,8 @@ class _Walk:
         if over is None:
             return True
         unsettled = event.payload.get("harness") in harness_texts.UNSETTLED_REASONS
-        return len(text) > over and not unsettled and name != _LOAD_SKILL
+        kept = name == _LOAD_SKILL or event.seq in self.openings
+        return len(text) > over and not unsettled and not kept
 
     def _message(self, event: Event) -> list[Part]:
         # A repair's first message is followed by what it is told of the

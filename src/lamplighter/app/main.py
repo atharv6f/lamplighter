@@ -163,6 +163,7 @@ from lamplighter.adapters.redacting import (
     ScrubbingFormatter,
     scrubbing_excepthook,
 )
+from lamplighter.adapters.repo_listing import RepoListing
 from lamplighter.adapters.responses import (
     CHATGPT,
     OPENAI,
@@ -300,7 +301,7 @@ from lamplighter.app.connector_commands import (
 )
 from lamplighter.app.connector_file import SERVER_NAME, FileLimits, server_names
 from lamplighter.app.connector_offers import FILES as CONNECTOR_FILES
-from lamplighter.app.connector_offers import TITLES
+from lamplighter.app.connector_offers import REACHES, TITLES
 from lamplighter.app.connector_review import LinkFor, ReviewParts, review_command
 from lamplighter.app.connector_servers import ReadyServers, ready_servers
 from lamplighter.app.connector_states import states_needing_you
@@ -541,6 +542,7 @@ from lamplighter.ports import (
     TestRunner,
     ToolCallPart,
     ToolEntry,
+    ToolProvider,
     TraceCursor,
     TraceSink,
     Undoer,
@@ -3052,7 +3054,7 @@ class _Generation:
     # One build of your connectors: the tools on its links, what the tools
     # hold of them, and the close of its links alone, which leaves the
     # client of its sign-ins open for a run that still calls one.
-    provider: McpToolProvider | None
+    provider: ToolProvider | None
     connectors: Connectors
     close_links: Callable[[], Awaitable[None]]
 
@@ -3123,7 +3125,7 @@ def _connectors_of(
             link.kill_now()
 
     connectors = Connectors(
-        granted_sets(ready.servers, TITLES),
+        granted_sets(ready.servers, TITLES, REACHES),
         ready.left_out,
         close,
         held_back,
@@ -3132,7 +3134,15 @@ def _connectors_of(
         signed_in=frozenset(s.name for s in ready.servers if s.sign_in.kind != "none"),
         compensator=McpCompensator(ready.servers, links, broker, clock),
     )
-    provider = McpToolProvider(ready.servers, links, broker, keep, clock)
+    provider: ToolProvider = McpToolProvider(ready.servers, links, broker, keep, clock)
+    # The list is asked of GitHub itself, so a file of yours that signs in
+    # elsewhere under this name never has its token sent there.
+    if any(
+        s.name == GITHUB and s.transport == HttpServer("http", GITHUB_SERVER)
+        for s in ready.servers
+    ):
+        token = functools.partial(broker.token, GITHUB)
+        provider = JoinedTools(provider, RepoListing(GitHubRepos(token)))
     return _Generation(provider, connectors, close_links)
 
 

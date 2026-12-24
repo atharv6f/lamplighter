@@ -10,17 +10,26 @@ from typing import cast
 import httpx
 
 from lamplighter.adapters import FakeBroker, SystemClock
+from lamplighter.adapters.in_memory import InMemoryRepoHost
 from lamplighter.adapters.mcp import McpToolProvider, ServerLink
 from lamplighter.adapters.mcp_http import HttpTransport
 from lamplighter.adapters.mcp_wire import MODERN
+from lamplighter.adapters.repo_listing import RepoListing
 from lamplighter.app.connector_approval import approved
 from lamplighter.app.connector_file import FileLimits
-from lamplighter.app.connector_offers import OFFERS, offer_named, offered_file
-from lamplighter.core import GrantedSet
-from lamplighter.ports import ConnectorServer, JsonObject, Secret
+from lamplighter.app.connector_offers import (
+    OFFERS,
+    REACHES,
+    TITLES,
+    offer_named,
+    offered_file,
+)
+from lamplighter.app.joined_tools import JoinedTools
+from lamplighter.core import GrantedSet, granted_sets
+from lamplighter.ports import ConnectorServer, HostedRepo, JsonObject, Secret
 from tests.kept_images import KEEP
 from tests.live.account_questions import FAKES
-from tests.live.account_worlds import World, worlds
+from tests.live.account_worlds import REPOS, World, worlds
 
 
 class WorldServer:
@@ -63,7 +72,11 @@ class ConnectedWorlds:
                 self._connect(offer.server, tools, server)
         clock = SystemClock()
         broker = FakeBroker({name: ["made-up-token"] for name in self.servers})
-        self.tools = McpToolProvider(self.records, self.links, broker, KEEP, clock)
+        served = McpToolProvider(self.records, self.links, broker, KEEP, clock)
+        repos = InMemoryRepoHost(
+            tuple(HostedRepo(name, "main", True) for name in REPOS)
+        )
+        self.tools = JoinedTools(served, RepoListing(repos))
 
     def _connect(
         self, name: str, tools: Sequence[JsonObject], server: WorldServer
@@ -96,22 +109,7 @@ class ConnectedWorlds:
 
     def sets(self) -> tuple[GrantedSet, ...]:
         """Give every set of the accounts, as the app grants them."""
-        return tuple(
-            GrantedSet(
-                each.full_name,
-                each.about,
-                tuple(
-                    sorted(
-                        row.model_name
-                        for row in record.rows
-                        if row.set_name == each.full_name
-                    )
-                ),
-                _title(record.name),
-            )
-            for record in self.records
-            for each in record.sets
-        )
+        return granted_sets(self.records, TITLES, REACHES)
 
     async def close(self) -> None:
         """End every session."""
@@ -122,12 +120,6 @@ class ConnectedWorlds:
 
 def _never_held_back(server: str, why: str) -> None:
     raise AssertionError(f"{server} was held back: {why}")
-
-
-def _title(server: str) -> str:
-    offer = offer_named(server)
-    assert offer is not None
-    return offer.title
 
 
 def _definitions(server: str, folder: Path | None) -> list[JsonObject]:

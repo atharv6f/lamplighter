@@ -577,6 +577,28 @@ def test_a_result_over_its_share_of_the_room_is_cut_with_the_saved_note() -> Non
     assert [named.text for named in built.named] == [text]
 
 
+def test_the_answer_that_describes_an_account_s_tools_is_always_shown_whole() -> None:
+    # Nothing else tells the model of them, and the room was checked before.
+    described = "z" * 20_000
+    history = History().start("Look.")
+    made = call("call_a", "open_notes"), call("call_b")
+    history.request()
+    history.reply(*made, reason="tool_calls")
+    for each, text in zip(made, (described, "y" * 20_000), strict=True):
+        history.intent(each)
+        history.result(each, text)
+    alone = History().start("Look.")
+    one_result(alone, "y" * 20_000)
+    opened, beside = results_of(built_of(history, 10_000))
+    assert opened == described
+    # It takes nothing of the share of the results beside it.
+    assert [beside] == results_of(built_of(alone, 10_000))
+    history.trimmed(len(history.events) + 1)
+    trimmed, stub = results_of(built_of(history, 10_000))
+    assert trimmed == described
+    assert stub == harness_texts.stub("wait", 20_000, blob_id("y" * 20_000))
+
+
 def test_a_tainted_result_is_cut_inside_its_wrapper() -> None:
     history = History().start("Fetch it.")
     made = call("call_a", "web_fetch")

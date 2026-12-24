@@ -19,14 +19,17 @@ from lamplighter.adapters import (
 from lamplighter.adapters.browser.provider import BrowserTools
 from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
 from lamplighter.adapters.in_memory import (
+    InMemoryRepoHost,
     InMemoryRepoRemote,
     InMemoryTestRunner,
     InMemoryWorkspace,
     MadeUpStage,
 )
+from lamplighter.adapters.repo_listing import LIST_REPOSITORIES, RepoListing
 from lamplighter.core.arguments_check import unsupported
 from lamplighter.ports import (
     Failure,
+    HostedRepo,
     JsonObject,
     Plan,
     ServerQuestion,
@@ -374,7 +377,21 @@ def _mcp(folder: Path, clock: WaitingClock) -> Made:
     return Made(built.provider, lambda: None, clock)
 
 
+def _repo_listing(folder: Path, clock: WaitingClock) -> Made:
+    del folder
+    host = InMemoryRepoHost((HostedRepo("sam-example/lantern", "main", True),))
+    return Made(RepoListing(host), lambda: None, clock)
+
+
 KINDS = {
+    "repository list": ToolKind(
+        make=_repo_listing,
+        read=(LIST_REPOSITORIES, {}),
+        bad=(LIST_REPOSITORIES, {"owner": 7}),
+        taints=(LIST_REPOSITORIES,),
+        outward=(LIST_REPOSITORIES,),
+        outside=(LIST_REPOSITORIES,),
+    ),
     "scripted": ToolKind(
         make=_scripted,
         read=("echo", {"text": "tea"}),
