@@ -38,7 +38,7 @@ from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import TurnEnd, Waiting, account_tools
 from lamplighter.core.connector_grant import server_of
-from lamplighter.core.event_types import APPROVAL_ASKED, REPLY_READY, TOOL_RESULT
+from lamplighter.core.event_types import REPLY_READY, TOOL_RESULT
 from lamplighter.ports import (
     Failure,
     JobsFile,
@@ -413,7 +413,7 @@ class JobsPlace:
         if "said" in more:
             events.append(log.in_run(REPLY_READY, {"text": more["said"]}))
         if "asks" in more:
-            events.append(log.in_run(APPROVAL_ASKED, {"summary": more["asks"]}))
+            events.append(log.question(1, summary=more["asks"]))
         await save_made(self.log, *events)
 
     async def fill(self) -> None:
