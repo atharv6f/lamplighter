@@ -460,7 +460,8 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
 
     async def proposed(fields: JsonObject) -> object:
         plan = await jobs.plan("propose_job", fields)
-        assert isinstance(plan, Plan)
+        if not isinstance(plan, Plan):
+            return plan
         return await jobs.apply("propose_job", fields, plan)
 
     over = {**arguments, "max_steps": config.run.max_steps + 1}

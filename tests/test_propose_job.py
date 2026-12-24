@@ -12,6 +12,7 @@ from lamplighter.adapters import JobProposals, ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.job_proposal import (
     ADDED_SINCE,
+    DAYS_UNSAID,
     NO_PHONE,
     NO_SUCH_ACCOUNT,
     NO_ZONE,
@@ -70,6 +71,7 @@ def proposed(**fields: JsonValue) -> JsonObject:
     made_up: JsonObject = {
         "id": "evening-walk",
         "times": ["18:00"],
+        "days": ["sun"],
         "brief": "Remind me to walk.",
         "private": False,
         "outside": False,
@@ -207,6 +209,15 @@ def test_a_job_the_reader_refuses_is_not_written(tmp_path: Path) -> None:
     assert (tmp_path / "jobs.toml").read_text() == OLD
 
 
+def test_a_job_with_times_says_its_days_or_is_sent_back(tmp_path: Path) -> None:
+    # The file reads no days as every day, which the question would not say.
+    unsaid = {k: v for k, v in proposed().items() if k != "days"}
+    assert refused(propose(tool(tmp_path), unsaid)) == DAYS_UNSAID
+    assert not (tmp_path / "jobs.toml").exists()
+    hourly = {**{k: v for k, v in unsaid.items() if k != "times"}, "every_minutes": 60}
+    assert propose(tool(tmp_path), hourly) == saved("evening-walk")
+
+
 def test_a_value_no_job_holds_is_refused(tmp_path: Path) -> None:
     for fields in ({"times": [7]}, {"days": [None]}, {"max_dollars": float("inf")}):
         assert refused(propose(tool(tmp_path), proposed(**fields))) == NOT_WRITABLE
@@ -261,9 +272,14 @@ def test_a_save_of_yours_while_the_ledger_is_read_is_kept(tmp_path: Path) -> Non
     yours = OLD + '\n[[jobs]]\nid = "yours"\nonce = "2030-01-01 09:00"\nbrief = "Hi."\n'
 
     class SavedMeanwhile(InMemoryJobLedger):
+        reads = 0
+
         async def newest_due(self) -> Mapping[str, str] | Failure:
-            # You save the file by hand while the tool waits on the ledger.
-            jobs.write_text(yours)
+            # The plan reads it first. You save the file by hand while the
+            # apply waits on it.
+            self.reads += 1
+            if self.reads == 2:
+                jobs.write_text(yours)
             return await super().newest_due()
 
     assert propose(tool(tmp_path, ledger=SavedMeanwhile()), proposed()) == saved(
@@ -366,6 +382,7 @@ def test_the_probe_cannot_be_answered_while_its_apply_is_in_flight(
     tmp_path: Path,
 ) -> None:
     held = asyncio.Event()
+    held.set()
 
     class HeldLedger(InMemoryJobLedger):
         async def newest_due(self) -> Mapping[str, str] | Failure:
@@ -377,6 +394,7 @@ def test_the_probe_cannot_be_answered_while_its_apply_is_in_flight(
     async def both() -> tuple[bool | None, bool | None]:
         plan = await made.plan(PROPOSE_JOB, proposed())
         assert isinstance(plan, Plan) and plan.probe is not None
+        held.clear()
         applying = asyncio.ensure_future(made.apply(PROPOSE_JOB, proposed(), plan))
         await asyncio.sleep(0)
         during = await made.check(plan.probe)
@@ -690,20 +708,28 @@ def test_the_plan_shows_the_job_as_the_file_would_hold_it(tmp_path: Path) -> Non
     assert (bare.whole["check"], bare.whole["first_look"]) == (None, None)
 
 
-def test_a_job_the_file_would_not_hold_shows_only_its_arguments(
+def test_a_job_that_cannot_be_saved_is_refused_before_you_are_asked(
     tmp_path: Path,
 ) -> None:
-    # No zone is known for a first job, a file that does not read, and a
-    # job the reader refuses: the apply says why, so the plan shows none.
-    plan = asyncio.run(tool(tmp_path, zone=None).plan(PROPOSE_JOB, proposed()))
-    assert isinstance(plan, Plan) and plan.whole is None
-    (tmp_path / "jobs.toml").write_text("v = ")
-    plan = asyncio.run(tool(tmp_path).plan(PROPOSE_JOB, proposed()))
-    assert isinstance(plan, Plan) and plan.whole is None
+    # A yes to it would do nothing, and you would be asked a second time.
+    def planned(made: JobProposals, **fields: JsonValue) -> str:
+        found = asyncio.run(made.plan(PROPOSE_JOB, proposed(**fields)))
+        assert not isinstance(found, Plan), found
+        return refused(found)
+
+    assert planned(tool(tmp_path, zone=None)) == NO_ZONE
     (tmp_path / "jobs.toml").write_text(OLD)
-    unread = proposed(times=["25:00"])
-    plan = asyncio.run(tool(tmp_path).plan(PROPOSE_JOB, unread))
-    assert isinstance(plan, Plan) and plan.whole is None
+    used = "was used before"
+    assert used in planned(tool(tmp_path), id="morning-notes")
+    assert "times must be" in planned(tool(tmp_path), times=["8:30"])
+    assert planned(tool(tmp_path), times=[7]) == NOT_WRITABLE
+    (tmp_path / "jobs.toml").write_text("v = ")
+    assert planned(tool(tmp_path)) == OLD_FILE_PROBLEM
+    # A job taken out of the file keeps its rows, so its id is used too.
+    (tmp_path / "jobs.toml").unlink()
+    ledger = InMemoryJobLedger()
+    assert asyncio.run(ledger.record_tick((job_row(),), {}, ())) is None
+    assert used in planned(tool(tmp_path, ledger=ledger), id="morning-notes")
 
 
 def test_the_question_saves_the_job_its_plan_showed(tmp_path: Path) -> None:

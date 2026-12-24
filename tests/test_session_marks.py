@@ -36,6 +36,7 @@ LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
 JOB: JsonObject = {
     "id": "evening-walk",
     "times": ["18:00"],
+    "days": ["sun"],
     "brief": "Remind me to walk.",
     "accounts": [],
 }

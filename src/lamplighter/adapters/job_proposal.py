@@ -61,6 +61,9 @@ ADDED_SINCE = (
     "A check named {name} was added after this was proposed. Nothing was saved."
 )
 NO_PHONE = "No phone is paired, so a job can only reply on this Mac. Leave out channel."
+DAYS_UNSAID = (
+    "Say which days it runs on: give days with times, all seven for every day."
+)
 NO_SUCH_ACCOUNT = "No account named {name} is connected. The connected ones: {others}."
 PRIVATE_STAYS = (
     "This chat is private, so its job can only reply on this Mac. Leave out channel."
@@ -110,13 +113,13 @@ _SCHEMA: JsonObject = {
         },
         "times": {
             "type": "array",
-            "description": "Local times HH:MM it runs at. Give one of times,"
-            " every_minutes and once.",
+            "description": "Local times HH:MM it runs at, such as 08:30. Give one"
+            " of times, every_minutes and once.",
         },
         "days": {
             "type": "array",
-            "description": "Only with times: days of mon, tue, wed, thu, fri,"
-            " sat, sun. Every day when left out.",
+            "description": "Given with times, and only then: days of mon, tue,"
+            " wed, thu, fri, sat, sun. All seven for every day.",
         },
         "every_minutes": {**_WHOLE, "description": "Divides 1440, at least 5."},
         "once": {"type": "string", "description": "YYYY-MM-DD HH:MM, local."},
@@ -245,23 +248,31 @@ class JobProposals:
         Replies to a phone that cannot get them, an account that is not
         connected, a script that was not shown as itself, and one whose
         name another script has are refused here, before anything is
-        written.
+        written. So is a job the file could not take, for the reason the
+        apply would give: nobody is asked for a yes that would do nothing.
         """
         if _name_of(arguments, "check") == _name_of(arguments, "wake_test") != "":
             # One name is one file, which the job would name twice. The
             # same script as both is refused too: no job needs it.
             return _refused(SAME_NAME)
+        if "times" in arguments and "days" not in arguments:
+            # The file reads this as every day, which the question would not
+            # say: a job meant for Sundays would be saved for all seven.
+            return _refused(DAYS_UNSAID)
         nowhere = self._phone_problem(arguments)
         if nowhere is not None:
             return _refused(nowhere)
-        unknown = self._account_problem(arguments)
-        if unknown is not None:
-            return _refused(unknown)
         for key in _SCRIPT_KEYS:
             if key in arguments:
                 problem = self._script_problem(key, arguments[key])
                 if problem is not None:
                     return _refused(problem)
+        newest = await self._ledger.newest_due()
+        if isinstance(newest, Failure):
+            return newest
+        new = self._file_with(arguments, newest)
+        if isinstance(new, ToolResult):
+            return new
         probe: JsonObject = {
             "kind": _PROBE_KIND,
             "path": str(self._file),
@@ -271,26 +282,17 @@ class JobProposals:
             target=self.target(name, arguments),
             probe=probe,
             undo=None,
-            whole=self._job_as_saved(arguments),
+            whole=self._job_as_saved(arguments, new),
         )
 
-    def _job_as_saved(self, arguments: JsonObject) -> JsonObject | None:
-        """Give the job as the file would hold it, with its scripts whole.
+    def _job_as_saved(self, arguments: JsonObject, new: str) -> JsonObject:
+        """Give the job as `new`, the file with it, holds it, its scripts whole.
 
         The job's JSON text has every field filled in and the file's zone,
-        so the question shows each default the job would get. None when the
-        job would not read back from the file: the apply then says why, and
-        the question shows only the arguments.
+        so the question shows each default the job would get.
         """
-        old = self._old_text()
-        if isinstance(old, ToolResult):
-            return None
-        new = _with_job(old, self._fields_of(arguments))
-        if new is None:
-            return None
         read = read_jobs_file(new.encode("utf-8"), self._limits)
-        if isinstance(read, Failure):
-            return None
+        assert not isinstance(read, Failure), read
         # The job is added at the file's end, so it is read last.
         job = read.jobs[-1]
         return {
@@ -394,6 +396,21 @@ class JobProposals:
     def _added_held(
         self, job_id: str, arguments: JsonObject, newest: Mapping[str, str]
     ) -> ToolResult | Failure:
+        # Looked at again: the file, the ids used and the accounts may have
+        # changed while the question was open.
+        new = self._file_with(arguments, newest)
+        if isinstance(new, ToolResult):
+            return new
+        return self._saved(job_id, arguments, new)
+
+    def _file_with(
+        self, arguments: JsonObject, newest: Mapping[str, str]
+    ) -> str | ToolResult:
+        """Give the file's text with the job added, or why it can't be.
+
+        `newest` holds every id that a run was ever due for.
+        """
+        job_id = str(arguments.get("id"))
         old = self._old_text()
         if isinstance(old, ToolResult):
             return old
@@ -408,16 +425,13 @@ class JobProposals:
             return _refused(f"The id {job_id} was used before. Pick a new one.")
         unknown = self._account_problem(arguments)
         if unknown is not None:
-            # Disconnected while the question was open.
             return _refused(unknown)
         fields = self._fields_of(arguments)
         new = _with_job(old, fields)
         if new is None:
             return _refused(NOT_WRITABLE)
         problem = self._problem(old, new, fields)
-        if problem is not None:
-            return _refused(problem)
-        return self._saved(job_id, arguments, new)
+        return new if problem is None else _refused(problem)
 
     def _saved(
         self, job_id: str, arguments: JsonObject, new: str
