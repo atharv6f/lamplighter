@@ -1,4 +1,4 @@
-"""Finds models to download on Hugging Face: popular ones, by a search, or by a link.
+"""Finds models to download on Hugging Face: a few to start with, a search, or a link.
 
 A repository often holds one model at many sizes. One is chosen for you:
 Q4_K_M, which llama.cpp takes too when no size is named, or the nearest to
@@ -34,9 +34,16 @@ from lamplighter.app.weights_source import is_plain_path, is_repo, kept_name
 from lamplighter.ports import JsonObject, JsonValue
 from lamplighter.ports.owner_records import LinkProblem
 
+# The model offered first, before you search. It is this product's own choice for
+# a Mac that has the memory: the one `lamplighter.toml` has, in the same size.
+_FIRST = "unsloth/Qwen4-35B-A3B-GGUF"
+# Its second file holds only a table that llama.cpp reads from the disk, a few
+# rows at a time. Hugging Face's list does not say so, and once the model is
+# here its files do.
+_FIRST_TABLE = "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf"
 # LM Studio's team converts the models that people run on their own
 # computers, without changes of its own. Of theirs, those most looked at now
-# are shown before you search, so the list never goes out of date.
+# follow it, so the list never goes out of date.
 _POPULAR_BY = "lmstudio-community"
 # How many are asked for at once. Many of them turn out not to chat.
 _MOST = 20
@@ -107,8 +114,15 @@ class HubModel:
 
     @property
     def size_bytes(self) -> int:
-        """What it takes on the disk, and about what it takes in memory."""
+        """What it takes on the disk."""
         return _bytes(self.wanted)
+
+    @property
+    def table_bytes(self) -> int:
+        """What of that is known to stay on the disk while it runs."""
+        if self.repo != _FIRST:
+            return 0
+        return _bytes(tuple(file for file in self.files if file.path == _FIRST_TABLE))
 
     @property
     def wanted(self) -> tuple[SourceFile, ...]:
@@ -128,10 +142,19 @@ class Linked:
     why_none: LinkProblem | None = None
 
 
-async def popular_models(client: httpx.AsyncClient) -> tuple[HubModel, ...] | Stop:
-    """Give the models people look at most now, most looked at first."""
+async def models_to_start_with(
+    client: httpx.AsyncClient,
+) -> tuple[HubModel, ...] | Stop:
+    """Give this product's own choice, then the models people look at most now."""
     params = {"author": _POPULAR_BY, "sort": "trendingScore", "limit": str(_MOST)}
-    return await _listed(client, params)
+    first, popular = await asyncio.gather(
+        model_at(client, _FIRST, None), _listed(client, params)
+    )
+    if isinstance(first, Stop) or isinstance(popular, Stop):
+        return popular
+    # The popular ones have it too, as someone else made it.
+    others = (m for m in popular if m.label.casefold() != first.label.casefold())
+    return (first, *others)
 
 
 async def models_for(client: httpx.AsyncClient, query: str) -> Linked | Stop:

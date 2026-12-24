@@ -162,9 +162,16 @@ def test_a_model_is_given_the_file_it_sees_images_with(tmp_path: Path) -> None:
     scene(place, test)
 
 
-@pytest.mark.parametrize(("kind", "effort"), [("muse-glimmer", "low"), ("made", None)])
-def test_a_model_that_would_think_as_long_as_it_can_is_told_not_to(
-    tmp_path: Path, kind: str, effort: str | None
+@pytest.mark.parametrize(
+    ("kind", "flags"),
+    [
+        ("muse-glimmer", {"--reasoning-effort": "low"}),
+        ("qwen4exp", {"--min-p": "0"}),
+        ("made", {}),
+    ],
+)
+def test_a_kind_of_model_is_started_with_flags_of_its_own(
+    tmp_path: Path, kind: str, flags: dict[str, str]
 ) -> None:
     place = Place(tmp_path, "a")
     write(place.models / "a.gguf", {"general.architecture": kind})
@@ -173,9 +180,8 @@ def test_a_model_that_would_think_as_long_as_it_can_is_told_not_to(
         assert isinstance(await place.call("a"), Path)
         [start] = starts(place.models)
         args = start["args"]
-        given = "--reasoning-effort" in args
-        assert given == (effort is not None)
-        assert not given or args[args.index("--reasoning-effort") + 1] == effort
+        own = {"--reasoning-effort", "--min-p"}
+        assert {f: args[args.index(f) + 1] for f in own if f in args} == flags
 
     scene(place, test)
 

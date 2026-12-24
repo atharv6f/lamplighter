@@ -5,7 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters.model_files.gguf import ModelHeader, read_header
+from lamplighter.adapters.model_files.gguf import (
+    ModelHeader,
+    read_header,
+    table_bytes,
+)
 from tests.model_files.made_up_gguf import CHAT, FIELDS, Field, header, text, write
 
 
@@ -79,3 +83,45 @@ def test_a_file_that_is_no_whole_gguf_gives_nothing(tmp_path: Path, raw: bytes) 
 
 def test_a_file_that_is_not_there_gives_nothing(tmp_path: Path) -> None:
     assert read_header(tmp_path / "gone.gguf") is None
+
+
+GIB = 1024**3
+TABLE = "per_layer_token_embd.weight"
+
+
+def with_weights(folder: Path, tensors: dict[str, int], size: int) -> Path:
+    """Write a model whose weights take `size` bytes, none of them on the disk."""
+    path = folder / "made.gguf"
+    raw = header(tensors=tensors)
+    path.write_bytes(raw)
+    with path.open("r+b") as file:
+        file.truncate(len(raw) + size)
+    return path
+
+
+@pytest.mark.parametrize(
+    ("tensors", "size", "table"),
+    [
+        # Alone in its file, first of others, last of others.
+        ({TABLE: 0}, 5 * GIB, 5 * GIB),
+        ({TABLE: 0, "output.weight": 5 * GIB}, 7 * GIB, 5 * GIB),
+        ({TABLE: 2 * GIB, "output.weight": 0}, 7 * GIB, 5 * GIB),
+        # llama.cpp holds a small one in memory, and any other large block.
+        ({TABLE: 0}, 4 * GIB, 0),
+        ({"token_embd.weight": 0}, 5 * GIB, 0),
+        ({}, 5 * GIB, 0),
+        # It is said to start after the end of the file.
+        ({TABLE: 9 * GIB}, 5 * GIB, 0),
+    ],
+)
+def test_a_large_lookup_table_stays_on_the_disk(
+    tmp_path: Path, tensors: dict[str, int], size: int, table: int
+) -> None:
+    assert table_bytes(with_weights(tmp_path, tensors, size)) == table
+
+
+def test_a_file_that_is_cut_or_gone_has_no_table(tmp_path: Path) -> None:
+    path = tmp_path / "made.gguf"
+    assert table_bytes(path) == 0
+    path.write_bytes(header(tensors={TABLE: 0})[:-1])
+    assert table_bytes(path) == 0

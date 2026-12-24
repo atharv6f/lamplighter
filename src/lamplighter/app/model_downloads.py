@@ -156,6 +156,7 @@ class ModelDownloads:
                 tools=wanted.model.tools,
                 on_this_mac=True,
                 images=wanted.model.projector is not None,
+                table_bytes=wanted.model.table_bytes,
             )
             for path, wanted in self._wanted.items()
             if wanted.state != "failed"

@@ -18,7 +18,8 @@ _GIB = 1024**3
 # local model was measured there, and a smaller Mac gets half.
 _MUCH_MEMORY = 48 * _GIB
 _WIDE, _NARROW = 65_536, 32_768
-# The most of the Mac's memory a model's weights may take, in percent. The
+# The most of the Mac's memory a model's weights may take, in percent. What
+# stays on the disk while the model runs is not counted. The
 # rest is for its window, for macOS and for what else is open: 41 GB of
 # weights on a Mac of 64 GB, where this repo's own limit for a whole model
 # server is 44.
@@ -85,7 +86,9 @@ def unfit(kind: ServerKind, model: FoundModel, memory_bytes: int) -> UnfitReason
     if model.window is None or model.window < LEAST_WINDOW:
         return "small_window"
     # A llama.cpp server of yours has its model in memory already.
-    if kind != "llama_cpp" and _too_big(model.size_bytes, memory_bytes):
+    if kind != "llama_cpp" and _too_big(
+        model.size_bytes, model.table_bytes, memory_bytes
+    ):
         return "too_big"
     return None
 
@@ -101,13 +104,14 @@ def offer_unfit(model: HubModel, memory_bytes: int) -> UnfitReason | None:
         return "no_tools"
     if model.window is not None and model.window < LEAST_WINDOW:
         return "small_window"
-    return "too_big" if _too_big(model.size_bytes, memory_bytes) else None
+    big = _too_big(model.size_bytes, model.table_bytes, memory_bytes)
+    return "too_big" if big else None
 
 
-def _too_big(size_bytes: int | None, memory_bytes: int) -> bool:
+def _too_big(size_bytes: int | None, table_bytes: int, memory_bytes: int) -> bool:
     if size_bytes is None:
         return False
-    return size_bytes * 100 > memory_bytes * _MOST_PERCENT
+    return (size_bytes - table_bytes) * 100 > memory_bytes * _MOST_PERCENT
 
 
 def window_for(kind: ServerKind, most: int, memory_bytes: int) -> int:
