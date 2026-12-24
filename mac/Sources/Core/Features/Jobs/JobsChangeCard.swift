@@ -44,6 +44,12 @@ func jobsChangeLines(
         lines += jobsChange(
             "May use", from: jobsUses(before.connectorTools), to: jobsUses(after.connectorTools))
     }
+    if before.check != after.check {
+        // A chat never makes a check. A new brief takes off the old one's.
+        lines += jobsChange(
+            "Check", from: [.line(JobsLine("Made for the old words"))],
+            to: [.line(JobsLine("None"))])
+    }
     if before.enabled != after.enabled {
         lines += jobsChange("It is", from: [jobsIsOn(before)], to: [jobsIsOn(after)])
     }

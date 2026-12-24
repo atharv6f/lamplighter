@@ -12,6 +12,7 @@ from lamplighter.adapters import ScriptedReply
 from lamplighter.app.job_changing import (
     BRIEF_STAYS_PRIVATE,
     CHANGE_JOB,
+    CHECK_TAKEN_OFF,
     MOVED,
     NO_SUCH_ACCOUNT,
     NOT_CLEAN,
@@ -27,6 +28,7 @@ from lamplighter.core import run_turn
 from lamplighter.core.harness_texts import SHOWN_HAS_CHANGED
 from lamplighter.core.job_change import DAYS_UNSAID, NO_TIMES, NOT_WRITABLE
 from lamplighter.ports import (
+    CLAIMS,
     Event,
     Failure,
     JsonObject,
@@ -213,6 +215,26 @@ def test_a_brief_written_after_outside_text_marks_the_job(tmp_path: Path) -> Non
     # Once marked it stays so, whoever writes the next brief.
     changed(tool, "tide-watch", brief="Something of mine.")
     assert bench.job("tide-watch").outside
+
+
+def test_a_new_brief_takes_off_the_check_made_for_the_old_one(tmp_path: Path) -> None:
+    has_check = JOBS.replace(
+        "every_minutes = 30", 'every_minutes = 30\ncheck = "tides"'
+    )
+    bench = JobsBench(tmp_path, has_check)
+    tool = JobChanges(bench.parts())
+    told = changed(tool, "tide-watch", every_minutes=60)
+    assert bench.job("tide-watch").check == "tides"
+    assert CHECK_TAKEN_OFF not in told
+    plan = planned(tool, "tide-watch", brief="Say when the made-up ferry leaves.")
+    # The question shows it, so the yes is for that too.
+    assert isinstance(plan, Plan) and plan.whole is not None
+    assert job_from_json(str(plan.whole["job"]))[0].check == CLAIMS
+    told = changed(tool, "tide-watch", brief="Say when the made-up ferry leaves.")
+    assert bench.job("tide-watch").check == CLAIMS
+    assert told.endswith(f"{CHECK_TAKEN_OFF} {REST_KEPT}")
+    # A job with no check of its own has none to lose.
+    assert CHECK_TAKEN_OFF not in changed(tool, "tide-watch", brief="Say when.")
 
 
 def test_a_job_changed_since_the_plan_is_left_as_it_is(tmp_path: Path) -> None:

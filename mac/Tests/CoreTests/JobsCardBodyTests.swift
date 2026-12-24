@@ -283,6 +283,16 @@ private func yes(_ question: Question) -> String {
     #expect(lines[0][1] == "No account" && lines[1][1].hasPrefix("Gmail"))
 }
 
+@MainActor @Test func aNewBriefShowsThatTheCheckMadeForTheOldOneGoes() {
+    let question = changing(
+        ["brief", "check"],
+        from: ["brief": text("Sum up the inbox"), "check": .string("inbox-summed-up")],
+        to: ["brief": text("Sum up unread mail"), "check": .string("claims")])
+    let lines = linesOf(question)
+    #expect(lines.map(\.first) == ["Does", "Becomes", "Check", "Becomes"])
+    #expect(lines[2][1] == "Made for the old words" && lines[3][1] == "None")
+}
+
 @MainActor @Test func pausingAJobSaysSoInItsHeadingAndNamesTheJobsWork() {
     let on: [String: Json] = ["enabled": .bool(true)]
     let off: [String: Json] = ["enabled": .bool(false)]
