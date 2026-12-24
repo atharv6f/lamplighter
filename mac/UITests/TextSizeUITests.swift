@@ -1,5 +1,6 @@
-// The View menu's text sizes on a chat that asks a question: Bigger makes a
-// reply's line wider, still one line, above the question's card; Command-0
+// The View menu's text sizes on a chat that asks a question: Bigger, up to
+// the largest size, makes a reply's line wider, still one line, above the
+// question's card; Command-0
 // brings it back to its own size, and Command-plus, typed with or without
 // Shift, makes it bigger again.
 
@@ -29,9 +30,9 @@ final class TextSizeUITests: XCTestCase {
         choose("Actual Size", in: app)
         let actual = reply.frame
 
-        choose("Bigger", in: app)
-        choose("Bigger", in: app)
-        waitUntil("the reply's line grows") { reply.frame.width > actual.width * 1.15 }
+        // Four steps up from the canvas's own size reach the largest, 1.5.
+        for _ in 0..<4 { choose("Bigger", in: app) }
+        waitUntil("the reply's line grows") { reply.frame.width > actual.width * 1.4 }
         XCTAssertLessThan(
             reply.frame.height, actual.height * 1.5, "The reply is still one line")
         let question = app.showing("Read this web page?")
