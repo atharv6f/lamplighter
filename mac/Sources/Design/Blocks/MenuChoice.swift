@@ -48,7 +48,6 @@ private struct MenuChoice: ViewModifier {
 /// last. It stops at either end, as a Mac menu's does.
 func highlightMoved(_ highlighted: Int?, by step: Int, among count: Int) -> Int? {
     guard count > 0 else { return nil }
-    return nil
     guard let highlighted, highlighted < count else { return step > 0 ? 0 : count - 1 }
     return min(max(highlighted + step, 0), count - 1)
 }
