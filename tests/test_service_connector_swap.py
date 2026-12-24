@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from unittest.mock import patch
 
@@ -10,7 +11,8 @@ from lamplighter.app.chat import Connectors
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.link import LinkWiring, OwnParts, WireSources
 from lamplighter.app.service import RunningService, run_service
-from lamplighter.ports import service_session_id
+from lamplighter.core import GrantedSet
+from lamplighter.ports import JobLedger, ToolProvider, service_session_id
 from tests.service_kit import ended, served, stop_politely, until_in_time
 from tests.test_service_jobs import session_events
 
@@ -29,7 +31,8 @@ def test_a_change_gives_the_ticker_the_new_connectors_and_drops_each_config_s_to
 ) -> None:
     made = served(short_tmp)
     held_back = HeldBackNotices()
-    swapped = Connectors(left_out=("made up",), held_back=held_back)
+    mail = GrantedSet("mail.read", "Read made-up mail.", ("mail__find",))
+    swapped = Connectors((mail,), left_out=("made up",), held_back=held_back)
     swaps: list[None] = []
 
     async def swap() -> Connectors | None:
@@ -44,7 +47,20 @@ def test_a_change_gives_the_ticker_the_new_connectors_and_drops_each_config_s_to
         return _Running(sources.service)
 
     wiring = LinkWiring(made.folder / "settings.toml", (wire,), OwnParts())
-    parts = dataclasses.replace(made.parts, wiring=wiring, swap_connectors=swap)
+    given: list[Callable[[], Mapping[str, Sequence[str]]]] = []
+
+    def job_tools(
+        ledger: JobLedger,
+        zone: Callable[[], str | None],
+        phone: Callable[[], bool],
+        accounts: Callable[[], Mapping[str, Sequence[str]]],
+    ) -> ToolProvider:
+        given.append(accounts)
+        return made.parts.job_tools(ledger, zone, phone, accounts)
+
+    parts = dataclasses.replace(
+        made.parts, wiring=wiring, swap_connectors=swap, job_tools=job_tools
+    )
     forgotten: list[None] = []
     forget = BuiltConfigs[object].forget
 
@@ -61,8 +77,11 @@ def test_a_change_gives_the_ticker_the_new_connectors_and_drops_each_config_s_to
         )
         [service] = heard
         before = service.connectors()
+        assert [accounts() for accounts in given] == [{}]
         await service.connectors_changed()
         assert service.connectors() is swapped is not before
+        # The tool that proposes a job knows the new account at once.
+        assert [accounts() for accounts in given] == [{"mail": ("mail__find",)}]
         # A server held back on the new links is told as any connector's.
         held_back.say("notes", HELD)
         for _ in range(5):

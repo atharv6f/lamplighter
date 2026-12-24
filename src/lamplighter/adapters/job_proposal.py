@@ -11,14 +11,18 @@ whole in the question, so one that holds a character that does not show
 as itself there is refused, and nothing is written. After your yes each
 is linked into the checks folder under its name, which never writes over
 another script, and only then is the job saved.
+
+A job names the connected accounts it uses by their names, as `gmail`.
+The file holds each one's tools as they are at your yes, so a tool the
+account gets later is not the job's until you change the job.
 """
 
 import fcntl
 import os
 import tomllib
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 from lamplighter.adapters.drive import flush_folder, replace_flushed, write_flushed
 from lamplighter.ports import (
@@ -57,6 +61,7 @@ ADDED_SINCE = (
     "A check named {name} was added after this was proposed. Nothing was saved."
 )
 NO_PHONE = "No phone is paired, so a job can only reply on this Mac. Leave out channel."
+NO_SUCH_ACCOUNT = "No account named {name} is connected. The connected ones: {others}."
 PRIVATE_STAYS = (
     "This chat is private, so its job can only reply on this Mac. Leave out channel."
 )
@@ -66,6 +71,8 @@ _CHECKS_FOLDER = "checks"
 # The two keys whose value is a script, written to the checks folder and
 # named in the file.
 _SCRIPT_KEYS = ("check", "wake_test")
+_ACCOUNTS = "accounts"
+_ACCOUNT_TOOLS = "connector_tools"
 _PROBE_KIND = "job_in_file"
 # A result is short, so this is room enough.
 _OUTPUT_CAP = 2_000
@@ -89,6 +96,7 @@ _KEYS = (
     "check",
     "wake_test",
     "wake_on_change",
+    _ACCOUNT_TOOLS,
 )
 _WHOLE = {"type": "integer"}
 _SCRIPT_NAME = "1 to 40 of a-z, 0-9 and -, starting with a letter, and not claims."
@@ -118,6 +126,12 @@ _SCHEMA: JsonObject = {
             "enum": ["telegram", "terminal"],
             "description": "Where its replies go: telegram is their phone,"
             " terminal this Mac. Left out, the phone if it can get them.",
+        },
+        _ACCOUNTS: {
+            "type": "array",
+            "description": "The connected accounts its runs use, such as gmail"
+            " for open_gmail. Name each one the brief needs: a run can use no"
+            " other.",
         },
         "catch_up_hours": _WHOLE,
         "wait_hours": _WHOLE,
@@ -169,7 +183,8 @@ class JobProposals:
     `store` is the store's folder, which holds jobs.toml. `zone` gives the
     zone that starts a file that does not exist yet, as you set it now,
     and None means no zone is known. `phone_paired` says whether a job's
-    replies can go to your phone.
+    replies can go to your phone. `account_tools` gives the names of the
+    tools of each account connected now, by the account's name.
     """
 
     def __init__(
@@ -177,6 +192,7 @@ class JobProposals:
         store: Path,
         zone: Callable[[], str | None],
         phone_paired: Callable[[], bool],
+        account_tools: Callable[[], Mapping[str, Sequence[str]]],
         limits: JobLimits,
         ledger: JobLedger,
     ) -> None:
@@ -186,6 +202,7 @@ class JobProposals:
         self._lock = store / f"{_JOBS_FILE}.lock"
         self._zone = zone
         self._phone_paired = phone_paired
+        self._account_tools = account_tools
         self._limits = limits
         self._ledger = ledger
         # The ids whose apply has started and not ended, which `check`
@@ -224,9 +241,10 @@ class JobProposals:
     ) -> Plan | ToolResult | Failure:
         """Give the job's target, and a probe that finds its id in the file.
 
-        Replies to a phone that cannot get them, a script that was not
-        shown as itself, and one whose name another script has are refused
-        here, before anything is written.
+        Replies to a phone that cannot get them, an account that is not
+        connected, a script that was not shown as itself, and one whose
+        name another script has are refused here, before anything is
+        written.
         """
         if _name_of(arguments, "check") == _name_of(arguments, "wake_test") != "":
             # One name is one file, which the job would name twice. The
@@ -235,6 +253,9 @@ class JobProposals:
         nowhere = self._phone_problem(arguments)
         if nowhere is not None:
             return _refused(nowhere)
+        unknown = self._account_problem(arguments)
+        if unknown is not None:
+            return _refused(unknown)
         for key in _SCRIPT_KEYS:
             if key in arguments:
                 problem = self._script_problem(key, arguments[key])
@@ -285,14 +306,28 @@ class JobProposals:
             return PRIVATE_STAYS
         return None if self._phone_paired() else NO_PHONE
 
+    def _account_problem(self, arguments: JsonObject) -> str | None:
+        # Why the job cannot use the accounts it names, or None.
+        connected = self._account_tools()
+        for name in _accounts_of(arguments):
+            if name not in connected:
+                others = ", ".join(sorted(connected)) or "none"
+                return NO_SUCH_ACCOUNT.format(name=name, others=others)
+        return None
+
     def _fields_of(self, arguments: JsonObject) -> JsonObject:
         # The job as the file holds it: each script by its name alone. A job
         # with no channel replies on the phone, so this Mac is written down
-        # when the phone cannot get its replies.
+        # when the phone cannot get its replies. An account is written as
+        # its tools, which are what the file and the job's runs go by.
         fields = {
             key: _script_of(value)[0] if key in _SCRIPT_KEYS else value
             for key, value in arguments.items()
         }
+        connected = self._account_tools()
+        tools = {t for name in _accounts_of(arguments) for t in connected[name]}
+        if tools:
+            fields[_ACCOUNT_TOOLS] = list[JsonValue](sorted(tools))
         on_this_mac = arguments.get("private") is True or not self._phone_paired()
         if on_this_mac and "channel" not in fields:
             fields["channel"] = "terminal"
@@ -370,6 +405,10 @@ class JobProposals:
             # An id is never used again, so a new job never takes an old
             # one's rows in the ledger.
             return _refused(f"The id {job_id} was used before. Pick a new one.")
+        unknown = self._account_problem(arguments)
+        if unknown is not None:
+            # Disconnected while the question was open.
+            return _refused(unknown)
         fields = self._fields_of(arguments)
         new = _with_job(old, fields)
         if new is None:
@@ -523,6 +562,12 @@ def added_as_written(old: str, new: str, proposed: JsonObject) -> bool:
     jobs_before: list[object] = list(before.get("jobs", []))
     same_top = _top(before) == _top(after)
     return same_top and after.get("jobs") == [*jobs_before, proposed]
+
+
+def _accounts_of(arguments: JsonObject) -> list[str]:
+    # The schema's check lets through a list of anything, so a value that is
+    # no text is read as one, which no account has for a name.
+    return [str(name) for name in cast(list[object], arguments.get(_ACCOUNTS, []))]
 
 
 def _script_of(value: JsonValue) -> tuple[str, str]:

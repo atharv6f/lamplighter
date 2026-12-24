@@ -67,6 +67,7 @@ In a chat you can ask Lamplighter to set up a job, and it may propose one with i
 
 - The job carries the session's marks, which the service puts in and the model is never asked for. A job from a private session is private, and one from a session that has read text from outside starts its runs as having read outside text, so its questions ask as that session's would.
 - Its replies go to your phone when one is paired, and to this Mac when none is or the session is private, unless the job says where.
+- It names the connected accounts its runs use, and a run can use no other. The file gets each account's tools as they are then, in `connector_tools`, and the question shows them. In a run a read goes ahead by itself. A change that no rule of yours allows, such as a draft, waits for your yes.
 - An id is never used twice, even after its job is taken out of the file, so a new job never mixes with an old job's rows.
 - The brief can be about 3,300 characters, since it is shown whole in the question. Write a longer one in `jobs.toml` by hand, which takes 4,000.
 - The bench never says yes to a job.

@@ -52,7 +52,7 @@ EVERY_SESSION = [(False, False), (False, True), (True, False), (True, True)]
 
 def job_tool(store: Path) -> JobProposals:
     ledger = InMemoryJobLedger()
-    return JobProposals(store, lambda: "UTC", lambda: True, LIMITS, ledger)
+    return JobProposals(store, lambda: "UTC", lambda: True, dict, LIMITS, ledger)
 
 
 def run_to_a_yes(

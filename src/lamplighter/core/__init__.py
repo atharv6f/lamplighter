@@ -45,6 +45,7 @@ from lamplighter.core.coding_start import (
 from lamplighter.core.config_id import config_id
 from lamplighter.core.connector_grant import (
     GrantedSet,
+    account_tools,
     granted_sets,
     is_connector_name,
     narrowed_sets,
@@ -438,6 +439,7 @@ from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.core.workspace_list import HOLDERS_UNKNOWN, workspaces_text
 
 __all__ = [
+    "account_tools",
     "FRONTS_PER_LIMIT",
     "allowed",
     "with_job_added",

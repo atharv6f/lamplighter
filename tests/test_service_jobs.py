@@ -6,7 +6,7 @@ import hashlib
 import json
 import re
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from lamplighter.adapters import (
@@ -396,10 +396,13 @@ def _job_tool_given(folder: Path, paired: bool) -> tuple[JobLedger, str | None, 
     build = made.parts.job_tools
 
     def recorded(
-        ledger: JobLedger, zone: Callable[[], str | None], phone: Callable[[], bool]
+        ledger: JobLedger,
+        zone: Callable[[], str | None],
+        phone: Callable[[], bool],
+        accounts: Callable[[], Mapping[str, Sequence[str]]],
     ) -> ToolProvider:
         given.append((ledger, zone(), phone()))
-        return build(ledger, zone, phone)
+        return build(ledger, zone, phone, accounts)
 
     parts = dataclasses.replace(made.parts, job_tools=recorded)
 
@@ -439,7 +442,10 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
         no_reader,
     )
     jobs = built.job_tools(
-        InMemoryJobLedger(), lambda: "Pacific/Auckland", lambda: True
+        InMemoryJobLedger(),
+        lambda: "Pacific/Auckland",
+        lambda: True,
+        lambda: {"mail": ("mail__find",)},
     )
     store = Path(config.store.dir)
     store.mkdir(parents=True, exist_ok=True)
@@ -447,6 +453,7 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
         "id": "made-up",
         "once": "2030-01-01 09:00",
         "brief": "Hi.",
+        "accounts": ["mail"],
         "private": False,
         "outside": False,
     }
@@ -471,7 +478,7 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
     assert make_tool_folders(made.config.tools) is None
     opened = made.parts.open_stores(made.folder)
     assert not isinstance(opened, Failure), opened
-    on_store = store_tools(made.parts, opened, lambda: "UTC", lambda: True)
+    on_store = store_tools(made.parts, opened, lambda: "UTC", lambda: True, dict)
     blobs = opened.stores.blobs
     return opened, *session_toolings(made.parts, made.config, blobs, on_store)
 

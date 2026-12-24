@@ -5,7 +5,7 @@ import dataclasses
 import fcntl
 import os
 import threading
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from lamplighter.adapters import JobProposals, ScriptedReply
@@ -13,6 +13,7 @@ from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.job_proposal import (
     ADDED_SINCE,
     NO_PHONE,
+    NO_SUCH_ACCOUNT,
     NO_ZONE,
     NOT_WRITABLE,
     OLD_FILE_PROBLEM,
@@ -53,6 +54,11 @@ OLD = (
     f'v = 1\nzone = "{ZONE}"\n\n'
     '[[jobs]]\nid = "morning-notes"\ntimes = ["07:30"]\nbrief = "Read my notes."\n'
 )
+# The tools of two made-up connected accounts.
+ACCOUNTS = {
+    "mail": ("mail__find", "mail__draft"),
+    "notes": ("notes__find",),
+}
 SAVED = (
     "Saved job {}. The service runs it from its next tick, and lamplighter jobs"
     " list shows its next time."
@@ -76,9 +82,12 @@ def tool(
     zone: str | None = ZONE,
     ledger: InMemoryJobLedger | None = None,
     phone_paired: bool = True,
+    accounts: Mapping[str, Sequence[str]] = ACCOUNTS,
 ) -> JobProposals:
     kept = ledger or InMemoryJobLedger()
-    return JobProposals(store, lambda: zone, lambda: phone_paired, LIMITS, kept)
+    return JobProposals(
+        store, lambda: zone, lambda: phone_paired, lambda: accounts, LIMITS, kept
+    )
 
 
 def propose(made: JobProposals, arguments: JsonObject) -> ToolResult | Failure:
@@ -164,7 +173,7 @@ def test_a_first_job_takes_the_zone_known_when_it_is_written(
     # The tool is built before you set a zone, and reads it at the write.
     zones: list[str | None] = [None]
     made = JobProposals(
-        tmp_path, lambda: zones[0], lambda: True, LIMITS, InMemoryJobLedger()
+        tmp_path, lambda: zones[0], lambda: True, dict, LIMITS, InMemoryJobLedger()
     )
     zones[0] = ZONE
     assert propose(made, proposed()) == saved("evening-walk")
@@ -283,6 +292,61 @@ def test_a_job_replies_on_this_mac_when_the_phone_cannot_get_its_replies(
         assert propose(made, proposed(**fields)) == saved("evening-walk")
         (job,) = jobs_in(store).jobs
         assert (shown.channel, job.channel) == (channel, channel), place
+
+
+def test_a_job_that_names_an_account_is_saved_with_each_of_its_tools(
+    tmp_path: Path,
+) -> None:
+    assert propose(tool(tmp_path), proposed(accounts=["mail"])) == saved("evening-walk")
+    (job,) = jobs_in(tmp_path).jobs
+    assert job.connector_tools == ("mail__draft", "mail__find")
+
+
+def test_a_job_that_names_no_account_is_saved_with_no_account_s_tool(
+    tmp_path: Path,
+) -> None:
+    for number, given in enumerate((proposed(), proposed(accounts=[]))):
+        made = {**given, "id": f"walk-{number}"}
+        assert propose(tool(tmp_path), made) == saved(f"walk-{number}")
+    assert [job.connector_tools for job in jobs_in(tmp_path).jobs] == [(), ()]
+
+
+def test_the_question_shows_the_tools_of_the_accounts_a_job_names(
+    tmp_path: Path,
+) -> None:
+    asked = tool(tmp_path).plan(PROPOSE_JOB, proposed(accounts=["notes"]))
+    plan = asyncio.run(asked)
+    assert isinstance(plan, Plan) and plan.whole is not None
+    job, _ = job_from_json(str(plan.whole["job"]))
+    assert job.connector_tools == ("notes__find",)
+
+
+def test_an_account_that_is_not_connected_is_refused_with_those_that_are(
+    tmp_path: Path,
+) -> None:
+    found = propose(tool(tmp_path), proposed(accounts=["mail", "chat"]))
+    assert refused(found) == NO_SUCH_ACCOUNT.format(name="chat", others="mail, notes")
+    none = propose(tool(tmp_path, accounts={}), proposed(accounts=[["mail"]]))
+    assert refused(none) == NO_SUCH_ACCOUNT.format(name="['mail']", others="none")
+    assert not (tmp_path / "jobs.toml").exists()
+
+
+def test_an_account_disconnected_while_the_question_was_open_is_refused(
+    tmp_path: Path,
+) -> None:
+    connected = dict(ACCOUNTS)
+    made = tool(tmp_path, accounts=connected)
+    arguments = proposed(accounts=["mail"])
+
+    async def scene() -> ToolResult | Failure:
+        plan = await made.plan(PROPOSE_JOB, arguments)
+        assert isinstance(plan, Plan)
+        del connected["mail"]
+        return await made.apply(PROPOSE_JOB, arguments, plan)
+
+    found = asyncio.run(scene())
+    assert refused(found) == NO_SUCH_ACCOUNT.format(name="mail", others="notes")
+    assert not (tmp_path / "jobs.toml").exists()
 
 
 def test_a_job_that_asks_for_a_phone_that_cannot_get_its_replies_is_refused(
