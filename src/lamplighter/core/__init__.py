@@ -103,7 +103,7 @@ from lamplighter.core.intake import (
     run_safe_intake,
     take,
 )
-from lamplighter.core.job_form import form_job, new_job_id
+from lamplighter.core.job_form import form_job, keeps_its_check, new_job_id
 from lamplighter.core.job_runs import (
     MAX_REPAIRS,
     NO_CONFIG_REASON,
@@ -678,6 +678,7 @@ __all__ = [
     "job_of",
     "job_keys",
     "form_job",
+    "keeps_its_check",
     "new_job_id",
     "DraftedCase",
     "DraftedCheck",

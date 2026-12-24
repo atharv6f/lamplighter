@@ -73,7 +73,7 @@ enum JobsMadeUp {
     static func draft(
         _ id: String, job: String, checkDrafted: Bool, jobFields: [String: Json] = [:],
         planted: [(wrong: Bool, caught: Bool)] = [], replaces: String? = nil,
-        fromChat: String? = nil
+        fromChat: String? = nil, changed: [String] = []
     ) -> JobDraft {
         let check: Json =
             checkDrafted
@@ -85,6 +85,7 @@ enum JobsMadeUp {
             draftBase,
             [
                 "draft": .string(id), "check_text": check,
+                "changed": .array(changed.map(Json.string)),
                 "replaces": replaces.map(Json.string) ?? .null,
                 "from_chat": fromChat.map(Json.string) ?? .null,
                 "job": encoded(Self.job(job, jobFields)),

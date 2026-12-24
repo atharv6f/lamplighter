@@ -2704,7 +2704,8 @@ class JobDraft:
     # For a change, the names of the fields that differ.
     changed: tuple[str, ...]
 
-    # The drafted check, whole. Null until it is drafted.
+    # The drafted check, whole. Null until it is drafted, and for a change that keeps
+    # the job's check.
     check_text: MarkedText | None = None
 
     # The drafted first-look script, whole.
@@ -6017,9 +6018,10 @@ class JobRemoveReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobDraftParams:
-    """Draft a new job or a change to one from a form. The service drafts or re-
-    drafts the check and tries it on planted cases, which takes a while, so this
-    starts an operation. Nothing is in force until the draft is saved."""
+    """Draft a new job or a change to one from a form. The service drafts the check
+    and tries it on planted cases, which takes a while, so this starts an operation.
+    A change that leaves the job's words alone keeps the job's check, and its draft
+    is ready at once. Nothing is in force until the draft is saved."""
 
     # The form.
     form: JobForm
@@ -6034,9 +6036,10 @@ class JobDraftParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobDraftReturns:
-    """Draft a new job or a change to one from a form. The service drafts or re-
-    drafts the check and tries it on planted cases, which takes a while, so this
-    starts an operation. Nothing is in force until the draft is saved."""
+    """Draft a new job or a change to one from a form. The service drafts the check
+    and tries it on planted cases, which takes a while, so this starts an operation.
+    A change that leaves the job's words alone keeps the job's check, and its draft
+    is ready at once. Nothing is in force until the draft is saved."""
 
     # The drafting.
     operation: Operation

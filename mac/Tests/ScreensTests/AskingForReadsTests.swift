@@ -39,6 +39,7 @@ private let screens = URL(fileURLWithPath: #filePath)
     .timeLimit(.minutes(2)),
     arguments: [
         ("JobForm", "connector.list"), ("JobEdit", "connector.list"),
+        ("Job", "job.list"), ("JobEdit", "job.list"),
         ("ModelDown", "job.list"), ("ChatReview", "copy.list"),
         ("ChatCodeDetails", "copy.changes"),
     ])

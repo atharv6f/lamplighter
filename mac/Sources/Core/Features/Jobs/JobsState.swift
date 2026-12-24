@@ -38,8 +38,11 @@ public struct JobsRow: Sendable, Equatable {
 
 /// A draft not saved yet, as the list shows it.
 public struct JobsDraftRow: Sendable, Equatable {
-    /// The draft's id, which the row opens.
+    /// The draft's id.
     public let draft: String
+    /// The page it is saved on, which the row opens: the job's own for a
+    /// change to one, else a new job's form.
+    public let opens: Route
     /// The name the job would have.
     public let name: RecordText
     /// Why it is not in force.
@@ -73,7 +76,9 @@ public struct JobsDraftRow: Sendable, Equatable {
         return JobsState(
             problem: answer.problem,
             list: .loaded(
-                jobs: jobsFirstWhatNeedsTheOwner(rows), drafts: answer.drafts.map(jobsDraftRow)))
+                jobs: jobsFirstWhatNeedsTheOwner(rows), drafts: answer.drafts.map { draft in
+                    jobsDraftRow(draft, jobs: answer.jobs)
+                }))
     }
 }
 
@@ -99,9 +104,15 @@ func jobsFirstWhatNeedsTheOwner(_ rows: [JobsRow]) -> [JobsRow] {
     return first + rows.filter { ![.needs, .fail].contains($0.outcome?.mark) }
 }
 
-private func jobsDraftRow(_ draft: JobDraft) -> JobsDraftRow {
-    JobsDraftRow(
-        draft: draft.draft, name: RecordText(draft.job.id.rawValue),
+private func jobsDraftRow(_ draft: JobDraft, jobs: [Job]) -> JobsDraftRow {
+    let name = RecordText(draft.job.id.rawValue)
+    if draft.replaces != nil, jobs.contains(where: { $0.id == draft.job.id }) {
+        return JobsDraftRow(
+            draft: draft.draft, opens: .jobEdit(draft.job.id), name: name,
+            words: "A change that isn't saved")
+    }
+    return JobsDraftRow(
+        draft: draft.draft, opens: .jobForm(draft: draft.draft), name: name,
         words: draft.checkText == nil
             ? "Not saved: its check is being drafted" : "Not saved: check not read yet")
 }

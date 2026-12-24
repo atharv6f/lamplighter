@@ -4,7 +4,7 @@ import dataclasses
 
 import pytest
 
-from lamplighter.core import form_job, new_job_id
+from lamplighter.core import form_job, keeps_its_check, new_job_id
 from lamplighter.ports import (
     CodingJobLimits,
     Failure,
@@ -116,6 +116,28 @@ def test_a_change_keeps_what_the_form_does_not_hold() -> None:
     form = JobForm(brief="New", reply_place="phone", private=False, mode="auto")
     job = formed(form, before)
     assert job == dataclasses.replace(before, brief="New", check="claims")
+
+
+def test_a_change_that_leaves_the_words_alone_keeps_the_check() -> None:
+    before = job_of(
+        'id = "notes"\ntimes = ["07:30"]\nbrief = "Read my made-up notes."\n'
+        'check = "notes-ok"'
+    )
+    form = dataclasses.replace(FORM, times=("09:00",), connector_tools=("mail__read",))
+    job = formed(form, before)
+    assert job.check == "notes-ok"
+    assert keeps_its_check(before, job)
+    assert (job.times, job.connector_tools) == (("09:00",), ("mail__read",))
+
+
+def test_a_job_that_starts_or_stops_coding_keeps_no_check() -> None:
+    plain = job_of(
+        'id = "notes"\ntimes = ["07:30"]\nbrief = "Read my made-up notes."\n'
+        'check = "notes-ok"'
+    )
+    coding = formed(dataclasses.replace(FORM, repo="shop"), plain)
+    assert (coding.check, keeps_its_check(plain, coding)) == ("claims", False)
+    assert not keeps_its_check(coding, plain)
 
 
 def test_a_change_with_a_new_schedule_takes_the_old_one_away() -> None:

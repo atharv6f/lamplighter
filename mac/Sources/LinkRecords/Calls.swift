@@ -670,9 +670,10 @@ public enum Calls {
             safeMode: "works",
             reasons: ["job_running"]))
 
-    /// Draft a new job or a change to one from a form. The service drafts or re-drafts the check
-    /// and tries it on planted cases, which takes a while, so this starts an operation. Nothing is
-    /// in force until the draft is saved.
+    /// Draft a new job or a change to one from a form. The service drafts the check and tries it on
+    /// planted cases, which takes a while, so this starts an operation. A change that leaves the
+    /// job's words alone keeps the job's check, and its draft is ready at once. Nothing is in force
+    /// until the draft is saved.
     public static let jobDraft =
         Call<JobDraftParams, JobDraftReturns>(
         row: CallRow(

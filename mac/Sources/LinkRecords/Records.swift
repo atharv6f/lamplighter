@@ -3473,7 +3473,8 @@ public struct JobDraft: Codable, Sendable, Equatable {
     /// For a change, the names of the fields that differ.
     public let changed: [String]
 
-    /// The drafted check, whole. Null until it is drafted.
+    /// The drafted check, whole. Null until it is drafted, and for a change that keeps the job's
+    /// check.
     public let checkText: MarkedText?
 
     /// The drafted first-look script, whole.

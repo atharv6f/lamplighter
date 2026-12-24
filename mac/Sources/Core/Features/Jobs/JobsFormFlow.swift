@@ -1,6 +1,8 @@
 // A new job, or a change to one, from a form: the owner fills it in, the service drafts the job's
 // check and tries it on planted answers, which is long work, and the review
-// shows the draft before anything is saved. Saving takes the service's
+// shows the draft before anything is saved. A change that leaves the job's
+// words alone keeps its check, so there is nothing to wait for or read: it
+// goes on to be saved by the one press. Saving takes the service's
 // confirmation, whose lines then stand on the card in place of the page's
 // own. "Back to the form" throws that draft away and keeps what the owner
 // typed; "Cancel" throws it away and leaves. A change carries the mark of the
@@ -138,8 +140,26 @@ public enum JobsReviewCard {
     public var whySetUpIsOff: AppWords? {
         guard case .review(let draft) = stage else { return nil }
         if saving == nil { return ActWords.notRunning }
-        if draft.checkText == nil { return JobsWords.noCheckToRead }
+        if !isOfTheJobShown(draft) { return JobsWords.jobChangedSince }
+        if draft.checkText == nil, !draft.keepsItsCheck { return JobsWords.noCheckToRead }
         return reviewIsWhole ? nil : JobsWords.readItAllFirst
+    }
+
+    /// Whether the form as it stands needs a check drafted: a new job's does,
+    /// and a change's only when it changes what the job is asked to do.
+    public var needsACheck: Bool {
+        guard values.repo == nil else { return false }
+        guard let editing else { return true }
+        return editing.repo != nil || values.brief != editing.brief.text
+    }
+
+    /// The draft this page's own press made that has nothing to read, so the
+    /// press goes on to save it. A draft left earlier waits for a press.
+    public var draftToSaveAtOnce: Hash? {
+        guard started != nil, case .review(let draft) = stage, draft.keepsItsCheck else {
+            return nil
+        }
+        return draft.draftHash
     }
 
     /// What the check under review got wrong on its planted answers, or nil
@@ -184,6 +204,13 @@ public enum JobsReviewCard {
         values.job = draft.replaces == nil ? nil : draft.job.id
     }
 
+    /// Opens a change that waits on the job this page edits at its review.
+    /// Once the owner has changed the form it stays theirs.
+    public func openWaitingChange(_ draft: JobDraft) {
+        guard let editing, values == Self.values(of: editing) else { return }
+        reopen(draft)
+    }
+
     /// Fills the form in from a job a chat proposed, as a new job of its
     /// own: the owner changes the details and drafts its check here, while
     /// the chat's question stays for its own yes or no.
@@ -217,10 +244,15 @@ public enum JobsReviewCard {
 
     private func fill(from job: Job) {
         editing = job
-        let filled = JobsFormValues(job)
-        cannotEdit = filled == nil
-        values = filled ?? JobsFormValues()
-        values.job = job.id
+        cannotEdit = JobsFormValues(job) == nil
+        values = Self.values(of: job)
+    }
+
+    /// The form of a change to the job, before the owner changes anything.
+    private static func values(of job: Job) -> JobsFormValues {
+        var filled = JobsFormValues(job) ?? JobsFormValues()
+        filled.job = job.id
+        return filled
     }
 
     /// "Draft its check": sends the form, and waits on the long work.
