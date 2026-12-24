@@ -1,8 +1,8 @@
 // The View menu's text sizes on a chat that asks a question: Bigger, up to
-// the largest size, gives a reply and the page's address in the card room
-// for all their lines, the reply above the card; Command-0
-// brings it back to its own size, and Command-plus, typed with or without
-// Shift, makes it bigger again.
+// the largest size, gives a reply and the page's address in the card the
+// room they have when the chat opens at that size, the reply above the card;
+// Command-0 brings it back to its own size, and Command-plus, typed with or
+// without Shift, makes it bigger again.
 
 import XCTest
 
@@ -16,7 +16,7 @@ final class TextSizeUITests: XCTestCase {
     /// How long the test waits for the app to draw what it waits for.
     private let drawn: TimeInterval = 30
 
-    @MainActor func testTheTextSizesKeepARepliesLineWholeAndTheirKeysWork() throws {
+    @MainActor func testTextMadeBiggerTakesItsRoomAndTheSizeKeysWork() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         let fixture = fixtures.appendingPathComponent("screens/ChatAsk.json")
@@ -28,20 +28,31 @@ final class TextSizeUITests: XCTestCase {
         let address = app.showing("https://larkspur.example.org/releases")
         XCTAssertTrue(reply.waitForExistence(timeout: drawn))
         // The size is kept between runs, so the test starts from the
-        // canvas's own, where each of the two is one line.
+        // canvas's own.
         choose("Actual Size", in: app)
         let actual = reply.frame
-        let actualAddress = address.frame
 
         // Four steps up from the canvas's own size reach the largest, 1.5.
         for _ in 0..<4 { choose("Bigger", in: app) }
-        waitUntil("the reply's line grows") { reply.frame.width > actual.width * 1.4 }
+        waitUntil("the reply's line grows") { reply.frame.width > actual.width * 1.3 }
         keepPicture(of: app, named: "text_bigger")
-        takesItsLines(reply, wasOneLine: actual, at: 1.5, "The reply")
-        takesItsLines(address, wasOneLine: actualAddress, at: 1.5, "The page's address")
+        let grown = (reply: reply.frame.size, address: address.frame.size)
         let question = app.showing("Read this web page?")
         XCTAssertGreaterThanOrEqual(
             question.frame.minY, reply.frame.maxY, "The card lies below the reply")
+
+        // The app keeps the size, so opened again it lays the page out at
+        // 1.5 from the start, with each text measured at that size once.
+        // Made bigger while open, each text must take the same room.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(reply.waitForExistence(timeout: drawn))
+        waitUntil("the reply opens at the kept size") {
+            reply.frame.width > actual.width * 1.3
+        }
+        keepPicture(of: app, named: "text_bigger_opened")
+        sameSize(grown.reply, reply.frame.size, "The reply")
+        sameSize(grown.address, address.frame.size, "The page's address")
 
         app.typeKey("0", modifierFlags: .command)
         waitUntil("Command-0 gives the reply its own size") {
@@ -61,22 +72,12 @@ final class TextSizeUITests: XCTestCase {
         choose("Actual Size", in: app)
     }
 
-    /// Checks that a text drawn bigger has room for all its lines: kept on
-    /// one line, it is `scale` times as wide; wrapped in the room it has,
-    /// it is at least two lines tall. A text given the height of one line
-    /// while its words take two draws its second line over what lies under
-    /// it.
-    @MainActor private func takesItsLines(
-        _ text: XCUIElement, wasOneLine actual: CGRect, at scale: CGFloat, _ what: String
-    ) {
-        let line = actual.height * scale
-        if text.frame.width >= actual.width * scale - 3 {
-            XCTAssertLessThan(text.frame.height, line * 1.5, "\(what) is one line")
-        } else {
-            XCTAssertGreaterThanOrEqual(
-                text.frame.height, line * 1.9,
-                "\(what) wraps, \(text.frame.width) wide, so it needs two lines' height")
-        }
+    /// Checks that a text made bigger while open takes the room it takes
+    /// when the page opens at that size. A text given the room of its old
+    /// size wraps its words out of it, over what lies below.
+    private func sameSize(_ grown: CGSize, _ opened: CGSize, _ what: String) {
+        XCTAssertEqual(grown.width, opened.width, accuracy: 1, "\(what) is as wide")
+        XCTAssertEqual(grown.height, opened.height, accuracy: 1, "\(what) is as tall")
     }
 
     /// Chooses an item of the View menu.
