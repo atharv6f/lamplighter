@@ -251,10 +251,14 @@ final class ChatScrollUITests: XCTestCase {
             if frames != nil { Thread.sleep(forTimeInterval: recordWritten) }
             let before = frames.map { frameTimes(in: $0).count } ?? 0
             Thread.sleep(forTimeInterval: turningBetweenLooks)
+            var batchFrames: [Double] = []
             if let frames {
                 Thread.sleep(forTimeInterval: recordWritten)
-                turned.frames += frameTimes(in: frames).dropFirst(before)
+                batchFrames = Array(frameTimes(in: frames).dropFirst(before))
+                turned.frames += batchFrames
             }
+            let sortedBatch = batchFrames.sorted()
+            let batchTenth = sortedBatch.isEmpty ? 0 : sortedBatch[sortedBatch.count * 9 / 10]
             let pagesBefore = pages
             let newestWasAt = newestAt
             pages = pagesRead(in: book)
@@ -263,7 +267,9 @@ final class ChatScrollUITests: XCTestCase {
             turned.log.append(
                 "batch \(turned.batches): \(pages) pages,"
                     + " newest at y \(Int(newestAt)) in a window to y \(Int(window.maxY)),"
-                    + " line \(line.exists ? (line.isHittable ? "in view" : "out of view") : "gone")"
+                    + " line \(line.exists ? (line.isHittable ? "in view" : "out of view") : "gone"),"
+                    + " \(sortedBatch.count) frames, nine in ten within \(Int(batchTenth)) ms,"
+                    + " longest \(Int(sortedBatch.last ?? 0)) ms"
             )
             turned.reached = oldest.exists && oldest.isHittable
             // A batch that read no page and left the newest reply where it
