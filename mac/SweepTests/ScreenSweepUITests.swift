@@ -8,9 +8,14 @@
 // the test fails when there is any.
 //
 // A second pass sets the window to three sizes on each fixture and looks
-// at the layout: no text or control cut off by the window's edge outside a
-// scroll view, no two texts drawn over each other, and the side menu's
-// Chats heading and Settings always there on a page that has the side menu.
+// at the layout: no text or control cut off by the window's edge, no two
+// texts drawn over each other, and the side menu's Chats heading and
+// Settings always there on a page that has the side menu. Each is judged by
+// the part of it in sight: a row scrolled out of a scroll view keeps a
+// frame past the scroll view's edge, but none of it shows. A menu or drawer
+// drawn over the page covers the words under it, which is not an overlap.
+// A size with a finding keeps a picture of the window, so the finding can be
+// seen.
 //
 // With a request book asked for, the trial app writes every line it sends
 // into it, for the nightly job to replay on the whole service.
@@ -29,14 +34,41 @@ private let fixtures = URL(fileURLWithPath: #filePath)
 /// The words typed into each field: plain, and found again by its start.
 private let typed = "sweep words"
 
+/// The kinds the layout pass looks at: texts and the controls a press reaches.
+private let laidOut: Set<XCUIElement.ElementType> = [.staticText, .button, .link]
+
 /// Words on a control that leaves a page: one of them, or the side menu,
-/// must be on every page a press opens.
-private let waysOut: Set<String> = ["Back", "Cancel", "Close", "Done", "New chat", "Settings"]
+/// must be on every page a press opens. "Not now" leaves a set-up page,
+/// "Start a chat" its last one, "Get started" the welcome page before them,
+/// "Open" the menu bar's panel, and "Got it" a card that tells the owner
+/// something, such as the one after a ChatGPT plan is added.
+private let waysOut: Set<String> = [
+    "Back", "Cancel", "Close", "Done", "Get started", "Got it", "New chat", "Not now", "Open",
+    "Settings", "Start a chat",
+]
+
+/// The window macOS opens to choose a file. Its buttons are drawn by
+/// another program, so the test cannot see its Cancel; Escape closes it.
+private let openPanel = "open-panel"
+
+/// Pages whose side menu has no chats by design: an older service that does
+/// not offer the chats list draws none, and so no Chats heading.
+private let noChatsList: Set<String> = ["needs_newer"]
+
+/// The name the app gives a card it draws over the page on purpose, such
+/// as a menu or a drawer (Design's `liesOverThePage()`). Its words cover
+/// the page's words under it, and are not an overlap.
+private let overThePage = "over-the-page"
+
+/// How tall the window's title bar is, above the page.
+private let titleBarHeight: CGFloat = 28
 
 final class ScreenSweepUITests: XCTestCase {
     /// How long the sweep waits for the app to draw what it waits for.
     private let drawn: TimeInterval = 10
     private var findings: [String] = []
+    /// The kinds of audit issue already described in full, each once.
+    private var described: Set<String> = []
 
     @MainActor func testEveryScreenPassesTheSweep() throws {
         var app = launched()
@@ -86,28 +118,50 @@ final class ScreenSweepUITests: XCTestCase {
     /// Writes down what is cut off, what overlaps, and a missing side menu
     /// landmark, on the window as it is now.
     @MainActor private func checkLayout(_ place: String, in app: XCUIApplication) {
+        let before = findings.count
         let window = app.windows.firstMatch
-        let bounds = window.frame
-        let scrolls = window.scrollViews.allElementsBoundByIndex.map(\.frame)
-        let texts = window.staticTexts.allElementsBoundByIndex.filter { !$0.frame.isEmpty }
-        let controls = window.buttons.allElementsBoundByIndex + window.links.allElementsBoundByIndex
-        for element in texts + controls where cutOff(element.frame, in: bounds, scrolls: scrolls) {
-            findings.append("\(place): '\(element.label)' is cut off by the window's edge")
+        let tree: XCUIElementSnapshot
+        do {
+            tree = try window.snapshot()
+        } catch {
+            findings.append("\(place): the window could not be read: \(error)")
+            return
         }
-        let shown = texts.map(\.frame).filter { bounds.contains($0) }
-        for (index, one) in shown.enumerated() {
-            for other in shown[(index + 1)...] where overlaps(one, other) {
-                findings.append("\(place): two texts overlap at \(one.integral)")
+        let bounds = tree.frame
+        let seen = inSight(tree, within: .infinite, overThePage: false)
+        for item in seen where item.frame.intersects(bounds) && !bounds.contains(item.frame) {
+            findings.append("\(place): '\(item.label)' is cut off by the window's edge")
+        }
+        let texts = seen.filter { $0.isText && bounds.contains($0.frame) }
+        for (index, one) in texts.enumerated() {
+            for other in texts[(index + 1)...]
+            where one.isOverThePage == other.isOverThePage && overlaps(one.frame, other.frame) {
+                findings.append(
+                    "\(place): '\(one.label)' and '\(other.label)' overlap at"
+                        + " \(one.frame.intersection(other.frame).integral)")
             }
         }
         if window.buttons["New chat"].exists {
             for landmark in ["Settings"] where !window.buttons[landmark].isHittable {
-                findings.append("\(place): the side menu's \(landmark) cannot be reached")
+                findings.append(
+                    "\(place): the side menu's \(landmark) cannot be reached, at"
+                        + " \(window.buttons[landmark].frame.integral)")
             }
-            if !window.staticTexts["Chats"].exists {
+            let page = place.prefix { $0 != " " }
+            if !window.staticTexts["Chats"].exists && !noChatsList.contains(String(page)) {
                 findings.append("\(place): the side menu's Chats heading is missing")
             }
         }
+        if findings.count > before { keepPicture(of: window, named: place) }
+    }
+
+    /// Keeps a picture of the window with the results, so a layout finding
+    /// can be seen and not only read.
+    @MainActor private func keepPicture(of window: XCUIElement, named place: String) {
+        let picture = XCTAttachment(screenshot: window.screenshot())
+        picture.name = "layout \(place)"
+        picture.lifetime = .keepAlways
+        add(picture)
     }
 
     @MainActor private func launched() -> XCUIApplication {
@@ -143,18 +197,57 @@ final class ScreenSweepUITests: XCTestCase {
 
     /// Apple's audit, minus contrast, which the Design tests measure from
     /// the colours. Every issue is written down instead of failing at once,
-    /// so one screen's issue does not hide the next screen's.
+    /// so one screen's issue does not hide the next screen's. Issues on what
+    /// macOS draws around the page are passed over: the app draws none of it.
     @MainActor private func audit(_ name: String, in app: XCUIApplication) {
+        let window = app.windows.firstMatch.frame
         do {
             try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { issue in
+                if self.isMacOwn(issue, in: window) { return true }
                 let label = issue.element.map { "\($0.elementType.rawValue) '\($0.label)'" }
-                self.findings.append(
-                    "\(name): audit: \(issue.compactDescription) on \(label ?? "no element")")
+                let kind = "\(issue.compactDescription) on \(label ?? "no element")"
+                self.findings.append("\(name): audit: \(kind)")
+                self.describeOnce(kind, issue, on: name)
                 return true
             }
         } catch {
             findings.append("\(name): the audit could not run: \(error)")
         }
+    }
+
+    /// Whether an audit issue is on something macOS draws, not the app: the
+    /// Touch Bar and what is on it, which lie outside the window; the title
+    /// bar's buttons; and the window's own content group, which fills the
+    /// whole window. An issue with no element at all names nothing the app
+    /// could change.
+    @MainActor private func isMacOwn(_ issue: XCUIAccessibilityAuditIssue, in window: CGRect)
+        -> Bool
+    {
+        guard let element = issue.element else { return true }
+        let frame = element.frame
+        // The Touch Bar's frame meets the window's top edge, so an element
+        // counts as in the window only with some area inside it.
+        let inWindow = window.intersection(frame)
+        let titleBar = CGRect(
+            x: window.minX, y: window.minY, width: window.width, height: titleBarHeight)
+        return inWindow.isNull || inWindow.isEmpty || titleBar.contains(frame) || frame == window
+    }
+
+    /// Keeps the audit's whole account of an issue, and the element's place
+    /// in the window, the first time its kind is met on a page: a finding
+    /// names an element only by its type and label, which is not enough to
+    /// find it.
+    @MainActor private func describeOnce(
+        _ kind: String, _ issue: XCUIAccessibilityAuditIssue, on name: String
+    ) {
+        let page = name.prefix { $0 != "." }
+        guard described.insert("\(page): \(kind)").inserted else { return }
+        let element = issue.element?.debugDescription ?? "No element."
+        let account = XCTAttachment(
+            string: "\(name): \(kind)\n\(issue.detailedDescription)\n\n\(element)")
+        account.name = "audit-issue"
+        account.lifetime = .keepAlways
+        add(account)
     }
 
     /// Clicks every text field and text view, types, and reads the words
@@ -191,8 +284,13 @@ final class ScreenSweepUITests: XCTestCase {
                 findings.append("\(name): pressing '\(label)' quit the app")
                 return false
             }
-            if !hasAWayOut(app) {
-                findings.append("\(name): pressing '\(label)' opened a page with no way out")
+            if !hasAWayOut(app) && !hasAWayOutOnceInFront(app) {
+                // The window in front, as a press may open a window or panel
+                // of its own over the page.
+                let front = app.windows.firstMatch
+                findings.append(
+                    "\(name): pressing '\(label)' opened a page with no way out,"
+                        + " in the window '\(front.identifier)' titled '\(front.title)'")
             }
             // Whatever the press opened, the fixture is drawn afresh.
             app.typeKey(.escape, modifierFlags: [])
@@ -201,25 +299,67 @@ final class ScreenSweepUITests: XCTestCase {
         return true
     }
 
-    /// Whether a frame runs past the window's edge, other than inside a
-    /// scroll view whose content runs on past its own edge on purpose.
-    private func cutOff(_ frame: CGRect, in window: CGRect, scrolls: [CGRect]) -> Bool {
-        guard frame.intersects(window), !window.contains(frame) else { return false }
-        return !scrolls.contains { $0.intersects(frame) && !$0.contains(frame) }
+    /// Every text, button and link under `node`, each cut down to the part
+    /// the scroll views around it leave in sight: `sight` is what the scroll
+    /// views above `node` show. One with no part in sight is left out. Each
+    /// says whether it is on a card over the page, as `node` is when it or
+    /// a view above it is one.
+    @MainActor private func inSight(
+        _ node: XCUIElementSnapshot, within sight: CGRect, overThePage above: Bool
+    ) -> [InSight] {
+        let isOver = above || node.identifier == overThePage
+        var found: [InSight] = []
+        if laidOut.contains(node.elementType) {
+            let part = node.frame.intersection(sight)
+            if !part.isNull && !part.isEmpty {
+                found.append(
+                    InSight(
+                        label: node.label, isText: node.elementType == .staticText, frame: part,
+                        isOverThePage: isOver))
+            }
+        }
+        let inner = node.elementType == .scrollView ? sight.intersection(node.frame) : sight
+        for child in node.children {
+            found += inSight(child, within: inner, overThePage: isOver)
+        }
+        return found
     }
 
-    /// Whether two texts cover each other by more than two points each way:
-    /// a touch at a line's edge is not an overlap.
+    /// Whether two texts cover each other by more than two points across
+    /// and more than a quarter of the shorter one's height: a line's box
+    /// reaches past its letters, so a title's box can touch the line under
+    /// it by a few points with no letter drawn over another.
     private func overlaps(_ one: CGRect, _ other: CGRect) -> Bool {
         let common = one.intersection(other)
-        return !common.isNull && common.width > 2 && common.height > 2
+        let shorter = min(one.height, other.height)
+        return !common.isNull && common.width > 2 && common.height > max(2, shorter / 4)
     }
 
-    /// Whether the window shows a control that leaves the page: the side
-    /// menu's, or a Back, Cancel, Close or Done.
+    /// Whether the window shows a way out once the app is brought to the
+    /// front again: a link that opens a web page puts the browser in front,
+    /// and the app's window cannot be read behind it.
+    @MainActor private func hasAWayOutOnceInFront(_ app: XCUIApplication) -> Bool {
+        app.activate()
+        return hasAWayOut(app)
+    }
+
+    /// Whether the window in front shows a control that leaves the page: the
+    /// side menu's, or a Back, Cancel, Close or Done. The window to choose a
+    /// file always has its Cancel.
     @MainActor private func hasAWayOut(_ app: XCUIApplication) -> Bool {
         let window = app.windows.firstMatch
+        if window.identifier == openPanel { return true }
         return (window.buttons.allElementsBoundByIndex + window.links.allElementsBoundByIndex)
             .contains { waysOut.contains($0.label) }
     }
+}
+
+/// A text or control as the window shows it: its frame is the part of it
+/// in sight.
+private struct InSight {
+    let label: String
+    let isText: Bool
+    let frame: CGRect
+    /// Whether it is on a card the app draws over the page.
+    let isOverThePage: Bool
 }

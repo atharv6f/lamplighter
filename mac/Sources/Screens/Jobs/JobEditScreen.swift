@@ -80,7 +80,7 @@ struct JobEditScreen: View {
                 }
             }
         }
-        .jobFormPickLists()
+        .pickLists()
         .holdingRead(Calls.jobGet, read, in: loader)
         .holdingModels(in: loader)
         .task(id: Self.shownJob(state)) {

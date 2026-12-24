@@ -90,6 +90,7 @@ private struct SkillFormView: View {
                 TextField(text: $form.description, prompt: Text(verbatim: "")) {
                     Text(verbatim: SkillsWords.description.text)
                 }
+                .accessibilityLabel(Text(verbatim: SkillsWords.description.text))
                 .fieldLook()
                 .emptyWords(SkillsWords.descriptionPrompt, isEmpty: form.description.isEmpty)
                 .skillsMarked(form.descriptionNote)
@@ -160,6 +161,7 @@ private struct SkillFormView: View {
                 TextField(text: $form.name, prompt: Text(verbatim: "")) {
                     Text(verbatim: SkillsWords.name.text)
                 }
+                .accessibilityLabel(Text(verbatim: SkillsWords.name.text))
                 .fieldLook()
                 .takesTheKeysAsItOpens()
                 .emptyWords(SkillsWords.namePrompt, isEmpty: form.name.isEmpty)
