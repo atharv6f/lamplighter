@@ -122,17 +122,29 @@ struct SelectableText: NSViewRepresentable {
         let ground = context.environment.ground
         view.webPageOpener = context.environment.webPageOpener
         view.linkTextAttributes = LinkLook.appKitAttributes(on: ground)
-        let drawn = shown.drawn.atTextScale(context.environment.textScale)
-        // Setting the same text again would drop the owner's selection.
-        guard let storage = view.textStorage, !ShownText.sameText(storage, drawn) else { return }
-        storage.setAttributedString(drawn)
+        hold(in: view, atScale: context.environment.textScale)
     }
 
     func sizeThatFits(
         _ proposal: ProposedViewSize, nsView view: SelectableTextView, context: Context
     ) -> CGSize? {
+        // SwiftUI can ask for a size before it hands the view a new text
+        // size, as after View > Bigger. Measured on the text the view still
+        // held, the words got the room of their old size and wrapped out of
+        // it, so the view takes the text at the new size first.
+        let scale = context.environment.textScale
+        if view.heldScale != scale { hold(in: view, atScale: scale) }
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? .greatestFiniteMagnitude
         return view.size(within: width)
+    }
+
+    /// Gives the view the text at a text size, unless it holds it already:
+    /// setting the same text again would drop the owner's selection.
+    private func hold(in view: SelectableTextView, atScale scale: CGFloat) {
+        view.heldScale = scale
+        let drawn = shown.drawn.atTextScale(scale)
+        guard let storage = view.textStorage, !ShownText.sameText(storage, drawn) else { return }
+        storage.setAttributedString(drawn)
     }
 }
 
@@ -162,6 +174,9 @@ final class SelectableTextView: NSTextView {
 
     /// What opens a reply's link, or nil where nothing may.
     var webPageOpener: WebPageOpener?
+
+    /// The text size the view's text was last drawn at.
+    var heldScale: CGFloat?
 
     /// Centres the words in their lines.
     private let centredLines = CentredLines()
