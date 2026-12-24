@@ -13,7 +13,13 @@ import httpx
 
 from lamplighter.adapters.broker.item import OAuthItem, item_name
 from lamplighter.adapters.json_ask import ask_json
-from lamplighter.ports import Failure, FailureKind, OAuthSignIn, Secret
+from lamplighter.ports import (
+    Failure,
+    FailureKind,
+    OAuthSignIn,
+    Secret,
+    where_to_sign_in,
+)
 
 _SOURCE = "CredentialBroker/oauth"
 # An access token that says nothing of its life lasts an hour, as the
@@ -193,8 +199,8 @@ def _refused(server: str, status: int, body: object) -> Failure:
     if status in (400, 401) and error in _SIGN_IN_AGAIN:
         return _failed(
             "needs_user",
-            f"{server} turned down the saved sign-in ({error}). Sign in again:"
-            f" lamplighter connectors sign-in {server}.",
+            f"{server} turned down the saved sign-in ({error}). Sign in again"
+            f" {where_to_sign_in(server)}.",
         )
     if status == 429:
         return _failed("throttled", f"{server}'s token endpoint asked to wait (429).")

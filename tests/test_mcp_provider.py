@@ -287,7 +287,8 @@ def test_a_token_refused_twice_asks_you_to_sign_in_again() -> None:
     assert isinstance(got, Failure)
     assert (got.kind, got.effect) == ("needs_user", "none")
     assert got.message == (
-        "notes needs you to sign in again: lamplighter connectors sign-in notes."
+        "notes needs you to sign in again in the app, under Connections, or with"
+        " lamplighter connectors sign-in notes."
     )
     assert built.broker.calls == [("token", "notes"), ("renew", "notes")]
 

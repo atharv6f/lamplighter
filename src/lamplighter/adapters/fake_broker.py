@@ -3,7 +3,7 @@
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 
-from lamplighter.ports import Failure, FreshnessReport, Secret
+from lamplighter.ports import Failure, FreshnessReport, Secret, where_to_sign_in
 
 _SOURCE = "CredentialBroker/fake"
 
@@ -61,8 +61,7 @@ class FakeBroker:
             return Failure(
                 "needs_user",
                 "none",
-                f"{server} needs you to sign in again: lamplighter connectors"
-                f" sign-in {server}.",
+                f"{server} needs you to sign in again {where_to_sign_in(server)}.",
                 _SOURCE,
             )
         return values[place]
