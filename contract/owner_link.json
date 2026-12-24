@@ -3668,6 +3668,26 @@
     ]
    ]
   },
+  "FactLookUp": {
+   "doc": "A fact in use, and where a run looked it up last.",
+   "fields": [
+    [
+     "fact",
+     "Fact",
+     "The fact."
+    ],
+    [
+     "session",
+     "SessionId",
+     "The chat or the job's run that looked it up."
+    ],
+    [
+     "at",
+     "Time",
+     "When."
+    ]
+   ]
+  },
   "MemoryTestResult": {
    "doc": "What a memory test showed. The counts are kept only when the questions come from the owner's own facts.",
    "fields": [
@@ -8110,6 +8130,11 @@
      "look_again",
      "[MemoryId]",
      "Facts not confirmed for 90 days, offered for another look."
+    ],
+    [
+     "looked_up",
+     "[FactLookUp]",
+     "The facts in use that runs looked up last, the newest first, five at most. Every page gives the same."
     ],
     [
      "unreadable",

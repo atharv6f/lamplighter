@@ -2810,6 +2810,10 @@ public struct MemoryListReturns: Codable, Sendable, Equatable {
     /// Facts not confirmed for 90 days, offered for another look.
     public let lookAgain: [MemoryId]
 
+    /// The facts in use that runs looked up last, the newest first, five at most. Every page gives
+    /// the same.
+    public let lookedUp: [FactLookUp]
+
     /// A line for each file in the memory folder that could not be read.
     public let unreadable: [String]
 
@@ -2823,9 +2827,10 @@ public struct MemoryListReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(facts: [Fact], lookAgain: [MemoryId], unreadable: [String], next: Cursor? = nil, rev: Rev, atPos: Pos) {
+    public init(facts: [Fact], lookAgain: [MemoryId], lookedUp: [FactLookUp], unreadable: [String], next: Cursor? = nil, rev: Rev, atPos: Pos) {
         self.facts = facts
         self.lookAgain = lookAgain
+        self.lookedUp = lookedUp
         self.unreadable = unreadable
         self.next = next
         self.rev = rev
@@ -2835,6 +2840,7 @@ public struct MemoryListReturns: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case facts
         case lookAgain = "look_again"
+        case lookedUp = "looked_up"
         case unreadable
         case next
         case rev

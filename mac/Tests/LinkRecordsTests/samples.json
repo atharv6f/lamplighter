@@ -2280,6 +2280,73 @@
   "memory": "made-up MemoryId",
   "run": "made-up RunId"
  },
+ "FactLookUp": {
+  "at": "2026-12-09T22:15:04Z",
+  "fact": {
+   "confirmed_at": "2026-12-09T22:15:04Z",
+   "created_at": "2026-12-09T22:15:04Z",
+   "discard_at": "2026-12-09T22:15:04Z",
+   "fact_rev": "made-up Rev",
+   "id": "made-up MemoryId",
+   "memory_type": "reference",
+   "private": true,
+   "quote": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "read_outside": true,
+   "reason": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "replaced_by": "made-up MemoryId",
+   "replaces": "made-up MemoryId",
+   "said_by": "made-up text",
+   "session": "made-up SessionId",
+   "status": "replaced",
+   "text": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   }
+  },
+  "session": "made-up SessionId"
+ },
  "FactUse": {
   "at": "2026-12-09T22:15:04Z",
   "looked_up": true,
@@ -4167,6 +4234,45 @@
   ],
   "look_again": [
    "made-up MemoryId"
+  ],
+  "looked_up": [
+   {
+    "at": "2026-12-09T22:15:04Z",
+    "fact": {
+     "confirmed_at": "2026-12-09T22:15:04Z",
+     "created_at": "2026-12-09T22:15:04Z",
+     "discard_at": "2026-12-09T22:15:04Z",
+     "fact_rev": "made-up Rev",
+     "id": "made-up MemoryId",
+     "memory_type": "reference",
+     "private": true,
+     "quote": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "read_outside": true,
+     "reason": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "replaced_by": "made-up MemoryId",
+     "replaces": "made-up MemoryId",
+     "said_by": "made-up text",
+     "session": "made-up SessionId",
+     "status": "replaced",
+     "text": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
+    "session": "made-up SessionId"
+   }
   ],
   "next": "made-up Cursor",
   "rev": "made-up Rev",

@@ -38,10 +38,11 @@ func memoryFact(
 
 /// One page of facts, the last unless a next page is named.
 func memoryPage(
-    _ facts: [Fact], lookAgain: [String] = [], next: String? = nil, unreadable: [String] = []
+    _ facts: [Fact], lookAgain: [String] = [], lookedUp: [FactLookUp] = [], next: String? = nil,
+    unreadable: [String] = []
 ) -> MemoryListReturns {
     MemoryListReturns(
-        facts: facts, lookAgain: lookAgain.map { MemoryId(rawValue: $0) },
+        facts: facts, lookAgain: lookAgain.map { MemoryId(rawValue: $0) }, lookedUp: lookedUp,
         unreadable: unreadable, next: next.map { Cursor(rawValue: $0) },
         rev: Rev(rawValue: "memory-1"), atPos: 3)
 }

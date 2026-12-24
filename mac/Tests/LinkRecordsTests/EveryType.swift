@@ -91,6 +91,7 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
     "Rehearsal": { try JSONEncoder().encode(try JSONDecoder().decode(Rehearsal.self, from: $0)) },
     "Fact": { try JSONEncoder().encode(try JSONDecoder().decode(Fact.self, from: $0)) },
     "FactUse": { try JSONEncoder().encode(try JSONDecoder().decode(FactUse.self, from: $0)) },
+    "FactLookUp": { try JSONEncoder().encode(try JSONDecoder().decode(FactLookUp.self, from: $0)) },
     "MemoryTestResult": { try JSONEncoder().encode(try JSONDecoder().decode(MemoryTestResult.self, from: $0)) },
     "Skill": { try JSONEncoder().encode(try JSONDecoder().decode(Skill.self, from: $0)) },
     "SkillUse": { try JSONEncoder().encode(try JSONDecoder().decode(SkillUse.self, from: $0)) },

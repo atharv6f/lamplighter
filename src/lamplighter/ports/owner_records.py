@@ -2944,6 +2944,20 @@ class FactUse:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class FactLookUp:
+    """A fact in use, and where a run looked it up last."""
+
+    # The fact.
+    fact: Fact
+
+    # The chat or the job's run that looked it up.
+    session: SessionId
+
+    # When.
+    at: Time
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class MemoryTestResult:
     """What a memory test showed. The counts are kept only when the questions come
     from the owner's own facts."""
@@ -6377,6 +6391,10 @@ class MemoryListReturns:
 
     # Facts not confirmed for 90 days, offered for another look.
     look_again: tuple[MemoryId, ...]
+
+    # The facts in use that runs looked up last, the newest first, five at most. Every
+    # page gives the same.
+    looked_up: tuple[FactLookUp, ...]
 
     # A line for each file in the memory folder that could not be read.
     unreadable: tuple[str, ...]

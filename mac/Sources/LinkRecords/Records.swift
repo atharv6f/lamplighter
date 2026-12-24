@@ -3870,6 +3870,31 @@ public struct FactUse: Codable, Sendable, Equatable {
     }
 }
 
+/// A fact in use, and where a run looked it up last.
+public struct FactLookUp: Codable, Sendable, Equatable {
+    /// The fact.
+    public let fact: Fact
+
+    /// The chat or the job's run that looked it up.
+    public let session: SessionId
+
+    /// When.
+    public let at: Time
+
+    /// Makes the record from its fields.
+    public init(fact: Fact, session: SessionId, at: Time) {
+        self.fact = fact
+        self.session = session
+        self.at = at
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case fact
+        case session
+        case at
+    }
+}
+
 /// What a memory test showed. The counts are kept only when the questions come from the owner's own
 /// facts.
 public struct MemoryTestResult: Codable, Sendable, Equatable {

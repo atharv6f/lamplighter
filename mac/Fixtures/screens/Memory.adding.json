@@ -582,6 +582,7 @@
             }
           ],
           "look_again": [],
+          "looked_up": [],
           "unreadable": [],
           "rev": "memory-1",
           "at_pos": 3
