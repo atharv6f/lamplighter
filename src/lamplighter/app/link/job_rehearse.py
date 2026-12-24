@@ -2,10 +2,10 @@
 
 The act saves the rehearsal's brief in the inbox with its long work, in
 one transaction. The workers carry the rehearsal on as any session: its
-run takes the config in use and reads the web and the job's accounts as the
-job would, and the policy skips every change. The work waits for the run's end and
-gives what it showed. No ledger row is written: a rehearsal is not a run
-of the job.
+run takes the config in use and reads the web and the job's accounts as
+the job would, and the policy skips every change. The work waits for the
+run's end and gives what it showed. No ledger row is written: a rehearsal
+is not a run of the job.
 """
 
 from collections.abc import Mapping

@@ -46,9 +46,9 @@ async def from_step_parts(
 
     The run takes the config in use and the tools of a chat, as a shadow
     run you asked for, so every change is skipped, reads are made, and
-    nobody watches it. It is private when the first run stays on this Mac, so it runs
-    only on a model of this Mac. Its log is seen after the first run's
-    events before the call.
+    nobody watches it. It is private when the first run stays on this Mac,
+    so it runs only on a model of this Mac. Its log is seen after the first
+    run's events before the call.
 
     When the first run's session no longer holds the call, a re-run not
     started gets `NotStarted`. One already started is given a stop, so its
