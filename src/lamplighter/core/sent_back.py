@@ -1,0 +1,68 @@
+"""Why a run's whole reply is given back to the model instead of to you. Pure.
+
+A model can stop before the work is done and write as if it were: it opens
+your calendar, looks at nothing in it, and says you have no concert, or it
+says an event was added and never adds it. The log and the effect ledger
+show both, whatever the reply says, so it is they that decide, and the
+model is told what they hold.
+"""
+
+from collections.abc import Sequence
+
+from lamplighter.core import harness_texts
+from lamplighter.core.claimed_change import reply_differs
+from lamplighter.core.connector_grant import is_connector_name, server_opened_by
+from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_view import RunView
+from lamplighter.ports import Effect, Event
+
+
+def why_sent_back(
+    text: str, view: RunView, spec: RunSpec, effects: Sequence[Effect]
+) -> str | None:
+    """Give the note a whole reply goes back to the model with, or None.
+
+    `text` is what the run would tell you, and `effects` are the session's
+    rows. A reply goes back when the run opened an account and looked in
+    none, or when the reply says something was changed and nothing was. A
+    rehearsal's changes are never made, and its model is told to go on as far
+    as it can without them, so what it says of them is left alone.
+    """
+    reasons: list[str] = []
+    unread = opened_and_not_used(view, spec)
+    if unread:
+        reasons.append(harness_texts.opened_and_not_used(unread))
+    if spec.kind != "shadow" and reply_differs(text, view, effects):
+        reasons.append(harness_texts.CLAIMED_AND_NOT_DONE)
+    return harness_texts.sent_back(reasons) if reasons else None
+
+
+def opened_and_not_used(view: RunView, spec: RunSpec) -> tuple[str, ...]:
+    """Give the tools the run opened accounts with, if it then looked in none.
+
+    A run that looked in one account may have found its answer there, so one
+    it opened beside it and left alone says nothing. A call of an account's
+    own tool counts as a look whatever came of it: the model was told what
+    went wrong.
+    """
+    if any(is_connector_name(call.key[0]) for call in view.calls):
+        return ()
+    opened = [
+        call.key[0]
+        for call in view.calls
+        if not call.is_error
+        and server_opened_by(call.key[0], spec.connector_sets) is not None
+    ]
+    return tuple(dict.fromkeys(opened))
+
+
+def sent_back_note(event: Event) -> str:
+    """Give the note a saved `reply_sent_back` holds, as the model reads it.
+
+    It is saved with the event, so a later change of its words never
+    changes a request the session already made.
+    """
+    note = event.payload.get("note")
+    if not isinstance(note, str):
+        raise ValueError("a reply_sent_back holds its note")
+    return note

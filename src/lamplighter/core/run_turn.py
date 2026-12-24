@@ -81,6 +81,7 @@ from lamplighter.core.run_tools import run_tools
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.save_step import mark_workspace, save_workspace
 from lamplighter.core.screen_move import screen_results
+from lamplighter.core.send_back_step import send_back
 from lamplighter.core.shared_words import leaving
 from lamplighter.core.sub_run_carry import carry_child
 from lamplighter.core.tests_check import run_tests_check
@@ -333,14 +334,26 @@ async def _closing_move(
 ) -> Failure | None:
     # The moves that close a piece of work: a run's check and end, or an undo.
     match move:
-        case RunCheck() if view.check.name.startswith(TESTS_PREFIX):
-            return await run_tests_check(session_id, view, move, spec, deps)
         case RunCheck():
-            return await run_check(session_id, view, move, deps)
+            return await _check(session_id, view, move, spec, deps)
         case FinishUndo():
             return await finish_undo(session_id, view, move.pending, deps)
         case EndRun():
             return await _end_in_copy(session_id, view, move, spec, deps)
+
+
+async def _check(
+    session_id: str, view: RunView, move: RunCheck, spec: RunSpec, deps: Deps
+) -> Failure | None:
+    # A reply that goes back to the model is not the run's last, so nothing
+    # is checked yet.
+    if move.may_send_back:
+        sent = await send_back(session_id, view, move, spec, deps)
+        if sent is not False:
+            return sent if isinstance(sent, Failure) else None
+    if view.check.name.startswith(TESTS_PREFIX):
+        return await run_tests_check(session_id, view, move, spec, deps)
+    return await run_check(session_id, view, move, deps)
 
 
 async def _row_move(

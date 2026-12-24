@@ -224,11 +224,14 @@ class RunCheck:
 
     `stop_pending` says a stop of yours waits in the inbox. The claim check
     runs all the same, as the reply is whole; a check by the tests runs
-    none, since your stop would cut them at once.
+    none, since your stop would cut them at once. `may_send_back` says the
+    run can still make a model call, so a reply its record does not bear
+    out may be given back to the model instead.
     """
 
     end: EndRun
     stop_pending: bool
+    may_send_back: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -691,12 +694,31 @@ def _ending_move(
     if ending.reason == "done" and view.verdict is None:
         # The check runs after the last action and before the reply is
         # final. A stop waits for it: the reply is already whole.
-        return RunCheck(ending, stop_pending)
+        may = not stop_pending and _may_send_back(view, spec, caps, out_of_use)
+        return RunCheck(ending, stop_pending, may)
     if stop_pending:
         # A stop asks for no more work, so no repair follows: the reply is
         # sent with its failed check, and the stop is used up by the end.
         ending = replace(ending, repair=False, held=False)
     return _or_escalate(view, spec, ending, stop_pending, caps, out_of_use)
+
+
+def _may_send_back(
+    view: RunView, spec: RunSpec, caps: CapsReached, out_of_use: frozenset[str]
+) -> bool:
+    # Once in a run: a second reply is sent whatever it says, so no model
+    # is asked for ever. Whatever would end the run before its next model
+    # call comes first, or a whole reply would be lost to a notice.
+    if spec.kind == "shadow":
+        spent = caps.half_spent
+    else:
+        spent = caps.micro_dollars is not None and not is_private(view, spec)
+    return (
+        not view.sent_back
+        and not spent
+        and _config_end(view, spec, out_of_use) is None
+        and first_limit_reached(view, spec) is None
+    )
 
 
 def _for_started_call(
@@ -1045,9 +1067,10 @@ def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
     last = view.last_reply
     if last is None:
         return None
-    if view.route is not None and last.seq < view.route.seq:
-        # The run moved to another model since this reply, which leads to
-        # nothing now.
+    moved = view.route.seq if view.route is not None else 0
+    if last.seq < max(moved, view.sent_back):
+        # The run moved to another model since this reply, or gave it back
+        # to the model, so it leads to nothing now.
         return None
     reply = last.reply
     if is_cut(reply):
