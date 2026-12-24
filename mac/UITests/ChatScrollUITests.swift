@@ -46,6 +46,7 @@ final class ChatScrollUITests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let fixture = try longChat(of: items, in: folder)
         let frames = folder.appendingPathComponent("frames.txt")
+        let book = try bookFolder(in: folder)
 
         let app = XCUIApplication()
         // The wheel's flag, which has no value, comes last: macOS reads the
@@ -53,20 +54,19 @@ final class ChatScrollUITests: XCTestCase {
         // the persistence pair would take its name as a value, so a window
         // state an earlier test left would be kept.
         app.launchArguments = [
-            "--fixture", fixture.path, "--frame-times", frames.path,
+            "--fixture", fixture.path, "--frame-times", frames.path, "--book", book.path,
             "-ApplePersistenceIgnoreState", "YES", "--turn-wheel",
         ]
         app.launch()
         let newest = app.showing("Made-up reply number \(items / 2).")
         XCTAssertTrue(newest.waitForExistence(timeout: drawn))
-        // Throwaway: where the app's time goes while the wheel turns.
-        let sampled = folder.appendingPathComponent("sample.txt")
         let wheel = wheelToOldest(
-            in: app, newest: newest, messages: items / 2, frames: frames,
-            for: scrollingAtMost)
+            in: app, newest: newest, book: book, frames: frames, for: scrollingAtMost)
+        // Throwaway: where the app's time went, sampled by the app itself.
         let sample = XCTAttachment(
             string: String(
-                decoding: FileManager.default.contents(atPath: sampled.path)
+                decoding: FileManager.default.contents(
+                    atPath: folder.appendingPathComponent("sample.txt").path)
                     ?? Data("no sample".utf8),
                 as: UTF8.self))
         sample.name = "main_thread_sample"
@@ -180,18 +180,19 @@ final class ChatScrollUITests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let fivePages = 5 * pageItems
         let fixture = try longChat(of: fivePages, in: folder)
+        let book = try bookFolder(in: folder)
 
         let app = XCUIApplication()
-        app.launchEnvironment["LAMPLIGHTER_ALL_MADE"] = "1"
         // The wheel's flag comes last, as in the measurement.
         app.launchArguments = [
-            "--fixture", fixture.path, "-ApplePersistenceIgnoreState", "YES", "--turn-wheel",
+            "--fixture", fixture.path, "--book", book.path, "-ApplePersistenceIgnoreState", "YES",
+            "--turn-wheel",
         ]
         app.launch()
         let newest = app.showing("Made-up reply number \(fivePages / 2).")
         XCTAssertTrue(newest.waitForExistence(timeout: drawn))
         let wheel = wheelToOldest(
-            in: app, newest: newest, messages: fivePages / 2, frames: nil, for: 3 * 60)
+            in: app, newest: newest, book: book, frames: nil, for: 3 * 60)
         let log = XCTAttachment(string: wheel.log.joined(separator: "\n"))
         log.name = "chat_wheel_pages"
         log.lifetime = .keepAlways
@@ -218,7 +219,7 @@ final class ChatScrollUITests: XCTestCase {
     }
 
     /// What turning the wheel toward the oldest item came to: whether the
-    /// first message showed, how many pages were drawn, the batches turned,
+    /// first message showed, how many pages were read, the batches turned,
     /// a line for each batch, and the app's frame times while it turned.
     private struct WheelTurned {
         var reached = false
@@ -230,19 +231,19 @@ final class ChatScrollUITests: XCTestCase {
 
     /// Lets the app's wheel turn over the chat, a batch of time at a time,
     /// until its first message shows or the time is up. After each batch it
-    /// notes the pages drawn, and where the newest reply and the line above
+    /// notes the pages read, and where the newest reply and the line above
     /// the first row are, so a run that stops short says where it stopped.
     /// Only the frames while the wheel turns are kept: a look at the app's
     /// views holds its main thread for the test's sake.
     @MainActor private func wheelToOldest(
-        in app: XCUIApplication, newest: XCUIElement, messages: Int, frames: URL?,
+        in app: XCUIApplication, newest: XCUIElement, book: URL, frames: URL?,
         for seconds: TimeInterval
     ) -> WheelTurned {
         // The period ends the number, so message 10 is not message 1.
         let oldest = app.showing("Made-up message number 1.")
         let line = app.showing("Reading earlier messages")
         var turned = WheelTurned()
-        var pages = pagesDrawn(in: app, messages: messages)
+        var pages = pagesRead(in: book)
         var newestAt = newest.frame.minY
         let window = app.windows.firstMatch.frame
         let stop = Date().addingTimeInterval(seconds)
@@ -256,7 +257,7 @@ final class ChatScrollUITests: XCTestCase {
             }
             let pagesBefore = pages
             let newestWasAt = newestAt
-            pages = pagesDrawn(in: app, messages: messages)
+            pages = pagesRead(in: book)
             newestAt = newest.frame.minY
             turned.batches += 1
             turned.log.append(
@@ -272,28 +273,31 @@ final class ChatScrollUITests: XCTestCase {
                 break
             }
         }
-        turned.pages = pagesDrawn(in: app, messages: messages)
+        turned.pages = pagesRead(in: book)
         return turned
     }
 
-    /// The pages of the long chat drawn so far, newest first: each page of
-    /// the service's holds 100 runs, a message and its reply each, so the
-    /// first message of the oldest page drawn tells how many came. Found by
-    /// halving, since each look walks every row drawn.
-    @MainActor private func pagesDrawn(in app: XCUIApplication, messages: Int) -> Int {
-        let runsPerPage = pageItems / 2
-        let pages = messages / runsPerPage
-        // The first message of the page that many pages back from the newest.
-        func drawn(_ page: Int) -> Bool {
-            app.showing("Made-up message number \(messages - page * runsPerPage + 1).").exists
+    /// A folder for the trial app's request book, which must be there
+    /// before the app starts.
+    private func bookFolder(in folder: URL) throws -> URL {
+        let book = folder.appendingPathComponent("book", isDirectory: true)
+        try FileManager.default.createDirectory(at: book, withIntermediateDirectories: true)
+        return book
+    }
+
+    /// The pages of the long chat read so far, the newest included: the
+    /// asks for the chat's timeline in the trial app's request book. Rows
+    /// far from the window are not made, so the rows drawn cannot tell.
+    private func pagesRead(in book: URL) -> Int {
+        let files =
+            (try? FileManager.default.contentsOfDirectory(at: book, includingPropertiesForKeys: nil))
+            ?? []
+        return files.reduce(0) { count, file in
+            let lines = (FileManager.default.contents(atPath: file.path)).map {
+                String(decoding: $0, as: UTF8.self).split(separator: "\n")
+            }
+            return count + (lines?.filter { $0.contains("\"session.timeline\"") }.count ?? 0)
         }
-        var least = 0
-        var most = pages - 1
-        while least < most {
-            let middle = (least + most + 1) / 2
-            if drawn(middle) { least = middle } else { most = middle - 1 }
-        }
-        return drawn(least) ? least + 1 : 0
     }
 
     /// The times between frames the trial app wrote, in milliseconds.

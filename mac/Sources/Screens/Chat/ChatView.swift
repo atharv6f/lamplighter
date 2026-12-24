@@ -282,11 +282,9 @@ extension ChatView {
     /// rows still hold it. Rows read again from the start, as after the
     /// stream was lost, may not hold it; the rule then picks again.
     fileprivate func madeAtOnce(_ state: ChatState) -> Int {
-        // Throwaway: every row made, as before the fix, to see the test fail.
-        if ProcessInfo.processInfo.environment["LAMPLIGHTER_ALL_MADE"] == "1" { return 0 }
-        let first = state.rows.firstIndex { $0.id == firstMadeAtOnce }
+        if let kept = state.rows.firstIndex(where: { $0.id == firstMadeAtOnce }) { return kept }
         let picked = state.firstRowMadeAtOnce(word: word)
-        return first ?? state.rows.firstIndex { $0.id == picked } ?? 0
+        return state.rows.firstIndex { $0.id == picked } ?? 0
     }
 
     /// Leaves the stretch for the chat's newest items. "Back" comes back to
