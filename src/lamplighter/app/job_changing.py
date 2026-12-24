@@ -60,9 +60,9 @@ _OUTPUT_CAP = 2_000
 _SPEC = ToolSpec(
     CHANGE_JOB,
     "Change one of the person's jobs from now on, pause it, or turn it back on."
-    " Give its id and only what changes. For a new brief, look at the job's"
-    " setup first. The person is asked for a yes. It can't remove a job: they do"
-    " that on the Jobs page.",
+    " Give its id and only what changes. If their words fit two jobs, ask which"
+    " one first. For a new brief, look at the job's setup first. The person is"
+    " asked for a yes. It can't remove a job: they do that on the Jobs page.",
     {
         "type": "object",
         "properties": {
