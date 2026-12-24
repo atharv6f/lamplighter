@@ -708,6 +708,21 @@ def test_the_plan_shows_the_job_as_the_file_would_hold_it(tmp_path: Path) -> Non
     assert (bare.whole["check"], bare.whole["first_look"]) == (None, None)
 
 
+def test_an_id_used_while_the_question_was_open_is_refused(tmp_path: Path) -> None:
+    ledger = InMemoryJobLedger()
+    made = tool(tmp_path, ledger=ledger)
+    arguments = proposed(id="morning-notes")
+
+    async def scene() -> ToolResult | Failure:
+        plan = await made.plan(PROPOSE_JOB, arguments)
+        assert isinstance(plan, Plan)
+        assert await ledger.record_tick((job_row(),), {}, ()) is None
+        return await made.apply(PROPOSE_JOB, arguments, plan)
+
+    assert "was used before" in refused(asyncio.run(scene()))
+    assert not (tmp_path / "jobs.toml").exists()
+
+
 def test_a_job_that_cannot_be_saved_is_refused_before_you_are_asked(
     tmp_path: Path,
 ) -> None:
