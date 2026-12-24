@@ -26,6 +26,8 @@ extension TextRole {
     static let dayNowTime = TextRole(.small.semibold, Palette.ink)
     /// The word at the line's end.
     static let dayNowWord = TextRole(.small.semibold, Palette.ink)
+    /// Why a pass is worth a second look, under its flag.
+    static let boardCardFlagWhy = TextRole(.small, Palette.ink2)
     /// The foot of a card on the board: what it is, then when.
     static let boardCardFoot = TextRole(.small, Palette.ink3)
     /// The head of a sampled run in the audit: its name and when it ran.

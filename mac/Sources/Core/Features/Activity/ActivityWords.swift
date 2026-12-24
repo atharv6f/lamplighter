@@ -34,6 +34,13 @@ public enum ActivityWords {
 
     /// The flag on a pass that is worth a second look.
     public static let secondLook: AppWords = "Worth a second look"
+    /// Why, under the flag.
+    public static let secondLookReason = WordTable<SecondLookReason>([
+        .afterRepair: "Passed after a repair", .ranLate: "Ran late",
+        .movedUp: "Moved to a larger model", .nearLimit: "Close to a limit",
+        .stepRefused: "A step was refused", .flaggedText: "Read flagged text",
+        .firstAfterChange: "First run since a change", .unlikeUsual: "Unlike its usual runs",
+    ])
 
     /// What a session is, on a card's foot.
     public static let sessionKind = WordTable<SessionKind>([
@@ -108,6 +115,10 @@ public enum ActivityWords {
     /// Under the drawer of a failed run whose job was removed.
     public static let removedJobsRunNote: AppWords =
         "Its job was removed, so it cannot run again. Mark as seen takes it out of Needs you. "
+        + "Opening it alone moves nothing."
+    /// Under the drawer of a failed run.
+    public static let failedNote: AppWords =
+        "Mark as seen takes it out of Needs you. Run it again starts a new run. "
         + "Opening it alone moves nothing."
     /// What each act does to a run that could not be checked.
     public static let uncheckedNote: AppWords =
