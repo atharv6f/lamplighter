@@ -65,18 +65,21 @@ final class ChatScrollUITests: XCTestCase {
         sampler.executableURL = URL(fileURLWithPath: "/bin/sh")
         sampler.arguments = [
             "-c",
-            "sleep 60; /usr/bin/sample $(pgrep -n -f 'Trial.app/Contents/MacOS/') 10 -mayDie"
-                + " -file '\(sampled.path)'",
+            "sleep 60; ps -axo pid,comm | grep -i -e trial -e lamplighter;"
+                + " pid=$(ps -axo pid,comm | grep -i 'Trial.app/Contents/MacOS' | head -1 | awk '{print $1}');"
+                + " echo pid $pid; /usr/bin/sample $pid 10 -mayDie -file '\(sampled.path).full'; echo exit $?;"
+                + " cat '\(sampled.path).full'",
         ]
+        let out = Pipe()
+        sampler.standardOutput = out
+        sampler.standardError = out
         try sampler.run()
         let wheel = wheelToOldest(
             in: app, newest: newest, messages: items / 2, frames: frames,
             for: scrollingAtMost)
+        let sampleText = out.fileHandleForReading.readDataToEndOfFile()
         sampler.waitUntilExit()
-        let sample = XCTAttachment(
-            string: String(
-                decoding: FileManager.default.contents(atPath: sampled.path) ?? Data(),
-                as: UTF8.self))
+        let sample = XCTAttachment(string: String(decoding: sampleText, as: UTF8.self))
         sample.name = "main_thread_sample"
         sample.lifetime = .keepAlways
         add(sample)
