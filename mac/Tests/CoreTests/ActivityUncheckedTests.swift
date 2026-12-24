@@ -176,6 +176,19 @@ private func read(_ fields: String = "") -> ReadState<RunGetReturns> {
         }
         #expect(jobFacts.acts == acts)
     }
+    // A run that ended failed, with a verdict no check could reach, is
+    // still said as failed.
+    let unreached = ActivityMadeUp.run(
+        "run_chat", session: "ses_chat", outcome: "unknown", check: "claims",
+        fields: #""reason": "failed","#)
+    let fromUnreached = activityUncheckedState(
+        chat, run: .loaded(ActivityMadeUp.decoded(#"{"run": \#(unreached), "at_pos": 1}"#)),
+        store: auditStore(), now: now, zone: london, jobsInForce: nil)
+    guard case .read(let unreachedFacts) = fromUnreached.run else {
+        Issue.record("the run was read")
+        return
+    }
+    #expect(unreachedFacts.mark == .fail && unreachedFacts.check == ActivityWords.failed)
     guard case .read(let seen) = drawer(chat, jobsInForce: nil, fields: #""seen": true,"#).run
     else {
         Issue.record("the run was read")

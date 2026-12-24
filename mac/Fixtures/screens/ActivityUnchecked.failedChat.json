@@ -62,7 +62,7 @@
       {
         "id": "ses_photos",
         "session_kind": "chat",
-        "name": "Rename the holiday photos",
+        "name": "Rename the holiday photos from the trip to the coast by date",
         "began_on": "mac",
         "reply_place": "mac",
         "private": false,
@@ -264,7 +264,15 @@
             "seen": false,
             "ended_at": "2026-12-03T12:25:00Z",
             "reason": "failed",
-            "verdict": null,
+            "verdict": {
+              "outcome": "unknown",
+              "strength": "necessary_only",
+              "measured": "clean",
+              "check": "claims",
+              "check_hash": "made-up",
+              "read_outside": false,
+              "evidence": []
+            },
             "detail": {
               "source": "harness",
               "text": "The run ended because the model did not answer in time.",

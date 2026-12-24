@@ -15,7 +15,7 @@ import Words
 public struct ActivityUncheckedState: Sendable, Equatable {
     /// The job's or the chat's name.
     public let title: ActivityName
-    /// When it waits since, after the title: "Tue 21:00".
+    /// When it waits since, under the title: "Tue 21:00".
     public let when: AppWords
     /// The run, once read.
     public let run: ActivityUncheckedRun
@@ -108,27 +108,24 @@ private func uncheckedFacts(_ run: Run, audit: Bool) -> ActivityUncheckedFacts {
 
 /// A failed run: how it failed, "Mark as seen" until it is, and then the
 /// acts `again` holds. A failed run is no audit's, so it takes no label.
+///
+/// It is said as failed whatever its verdict. Needs you lists a run as
+/// failed when it ended `failed` or its check failed, and a run that ended
+/// `failed` may carry a verdict no check could reach ("unknown"), which
+/// would read as "Not checked".
 private func failedFacts(_ run: Run, again: [ActivityUncheckedAct]) -> ActivityUncheckedFacts {
-    let (mark, check) = failedCheck(run)
-    return ActivityUncheckedFacts(
-        mark: mark, check: check, detail: run.detail,
+    ActivityUncheckedFacts(
+        mark: .fail, check: ActivityWords.failed, detail: run.detail,
         acts: (run.seen ? [] : [.markSeen]) + again, note: ActivityWords.failedNote,
         labels: false)
-}
-
-/// A run that failed before any check judged it has no verdict, and is
-/// said as failed, never as still running.
-private func failedCheck(_ run: Run) -> (ActivityMark, AppWords) {
-    run.verdict == nil ? (.fail, ActivityWords.failed) : activityCheck(run)
 }
 
 /// A removed job's failed run: how it failed, and only "Mark as seen", as
 /// the job cannot run again. A failed run is no audit's, so it takes no
 /// label.
 private func removedJobsFacts(_ run: Run) -> ActivityUncheckedFacts {
-    let (mark, check) = failedCheck(run)
-    return ActivityUncheckedFacts(
-        mark: mark, check: check, detail: run.detail,
+    ActivityUncheckedFacts(
+        mark: .fail, check: ActivityWords.failed, detail: run.detail,
         acts: run.seen ? [] : [.markSeen], note: ActivityWords.removedJobsRunNote, labels: false)
 }
 

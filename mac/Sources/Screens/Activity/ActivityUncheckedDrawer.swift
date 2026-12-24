@@ -27,9 +27,11 @@ struct ActivityUncheckedDrawer: View {
             closeWords: ActivityWords.closeDrawer, closeTip: ActivityWords.closeDrawerTip,
             close: close
         ) {
-            HStack(spacing: 0) {
+            // The time goes under the name: a name of two lines would leave
+            // it beside the first, halfway down.
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 ActivityNameView(name: state.title, role: .activityDrawerTitle)
-                Text(verbatim: ", " + state.when.text)
+                Phrase(state.when, .note)
             }
         } content: {
             switch state.run {
