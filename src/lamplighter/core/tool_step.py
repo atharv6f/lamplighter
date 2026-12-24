@@ -11,6 +11,11 @@ from collections.abc import Callable
 from lamplighter.core import harness_texts
 from lamplighter.core.action import action_hash
 from lamplighter.core.arguments_check import problems
+from lamplighter.core.connector_grant import (
+    is_connector_name,
+    open_name,
+    server_of,
+)
 from lamplighter.core.event_types import TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.harness_texts import HarnessKind, with_repeat_warning
 from lamplighter.core.interruptible import CutShort, Finished, NotStarted, interruptible
@@ -333,17 +338,22 @@ def _harness_text(
     call: OpenCall, harness: HarnessKind, tools: tuple[ToolSpec, ...]
 ) -> str:
     name = call.call.name
+    opens = _opened_with(name, tools)
     match harness:
         case "arguments_unparsed":
             return harness_texts.arguments_unparsed(name, call.call.parse_error or "")
         case "unknown_tool":
+            if opens is not None:
+                return harness_texts.unknown_account_tool(name, opens)
             return harness_texts.unknown_tool(name, [tool.name for tool in tools])
         case "over_the_most":
             return harness_texts.over_the_most(MOST_CALLS_OF_A_REPLY)
         case "arguments_invalid":
             (schema,) = [t.arguments_schema for t in tools if t.name == name]
             found = problems(schema, call.call.arguments or {})
-            return harness_texts.arguments_invalid(name, found)
+            wrong = harness_texts.arguments_invalid(name, found)
+            again = "" if opens is None else harness_texts.arguments_again(opens)
+            return wrong + again
         case (
             "cut_off"
             | "interrupted"
@@ -374,6 +384,15 @@ def _harness_text(
             # change, with its count or the save, and the tool step a
             # server's question, with the question.
             raise ValueError(f"a call is never answered {harness} by the loop")
+
+
+def _opened_with(name: str, tools: tuple[ToolSpec, ...]) -> str | None:
+    # The tool that describes the tools of the account `name` is of, if the
+    # model has it. Those of an account given at start are in the request.
+    if not is_connector_name(name):
+        return None
+    opens = open_name(server_of(name))
+    return opens if any(tool.name == opens for tool in tools) else None
 
 
 def warned_if_repeated(view: RunView, call: OpenCall, text: str) -> str:

@@ -10,6 +10,7 @@ import pytest
 
 from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
 from lamplighter.core import NamedModel, Route, RunningSessions, RunSpec, run_turn
+from lamplighter.core.account_calls import USE_ACCOUNT_TOOL
 from lamplighter.core.connector_grant import (
     GrantedSet,
     granted_sets,
@@ -47,6 +48,7 @@ from lamplighter.ports import (
     ToolCallPart,
     ToolEntry,
     ToolResult,
+    ToolResultPart,
     ToolSpec,
     to_plain,
 )
@@ -65,7 +67,13 @@ GRANTED = replace(SPEC, connector_sets=SETS)
 
 
 # What a chat with both accounts closed lists.
-CLOSED = ["note", "open_files", "open_notes"]
+CLOSED = ["note", "open_files", "open_notes", "use_account_tool"]
+# What opening the notes answers, with their one tool described.
+NOTES_OPEN = (
+    "Notes is open. Call them with use_account_tool:\n"
+    "notes__find: Find a made-up note.\n"
+    'Arguments: {"type":"object","properties":{}}'
+)
 
 
 async def answered(arguments: JsonObject) -> ToolResult:
@@ -104,7 +112,9 @@ def opening(call_id: str, server: str) -> ToolCallPart:
 
 
 def find(call_id: str) -> ToolCallPart:
-    return ToolCallPart(call_id, "notes__find", {})
+    """Give a call of the notes' tool, as a model makes it."""
+    asked: JsonObject = {"tool": "notes__find", "arguments": {}}
+    return ToolCallPart(call_id, USE_ACCOUNT_TOOL, asked)
 
 
 async def one_run(loop: Loop, spec: RunSpec, native_id: str = "n1") -> None:
@@ -121,6 +131,18 @@ def listed_names(request: ModelRequest) -> list[str]:
     return [tool.name for tool in request.tools]
 
 
+def told(request: ModelRequest) -> str:
+    """Give what a request says of tools: its list, and what its tools answered."""
+    described = [tool.description for tool in request.tools]
+    answers = [
+        part.text
+        for message in request.messages
+        for part in message.parts
+        if isinstance(part, ToolResultPart)
+    ]
+    return "\n".join([*described, *answers])
+
+
 def test_a_closed_account_s_tool_is_unknown_and_a_tool_to_open_it_is_listed() -> None:
     async def scenario() -> None:
         model = ModelByRequest(calls_then_ends((find("call_1"),)))
@@ -129,11 +151,15 @@ def test_a_closed_account_s_tool_is_unknown_and_a_tool_to_open_it_is_listed() ->
         assert listed_names(model.requests[0]) == CLOSED
         [result] = results(await loop.events(SESSION))
         assert result["harness"] == "unknown_tool" and result["is_error"] is True
+        assert result["text"] == (
+            "There is no open account's tool named notes__find. open_notes lists"
+            " that account's."
+        )
 
     asyncio.run(scenario())
 
 
-def test_a_load_lists_the_set_s_granted_tools_from_the_next_request() -> None:
+def test_an_opening_describes_the_account_s_tools_and_the_list_stays_the_same() -> None:
     async def scenario() -> None:
         model = ModelByRequest(
             calls_then_ends((opening("call_1", "notes"),), (find("call_1"),))
@@ -141,15 +167,19 @@ def test_a_load_lists_the_set_s_granted_tools_from_the_next_request() -> None:
         loop = in_memory(model, tools=tools())
         await one_run(loop, GRANTED)
         loaded, found = results(await loop.events(SESSION))
-        assert loaded["text"] == "Notes is open. Its tools: notes__find."
+        assert loaded["text"] == NOTES_OPEN
         assert loaded["is_error"] is False
         # The descriptions it brings are the server's words, not yours.
         assert loaded["tainted"] is True
         assert found["text"] == "A made-up answer."
-        # The files are still closed, so the tool to open them stays listed.
-        assert listed_names(model.requests[1]) == ["note", "notes__find", "open_files"]
-        # A tool of no granted set is never listed, whatever is loaded.
-        assert all("files__delete" not in listed_names(r) for r in model.requests)
+        # The model is shown the call as it made it, not as it was saved.
+        *_, asked, _ = model.requests[2].messages
+        assert asked.parts == (find("call_1"),)
+        # So a provider's cache of the tools holds for the whole chat.
+        assert [listed_names(sent) for sent in model.requests] == [CLOSED] * 3
+        assert all(sent.tools == model.requests[0].tools for sent in model.requests)
+        # A tool of no granted set is never told of, whatever is loaded.
+        assert all("files__delete" not in told(sent) for sent in model.requests)
 
     asyncio.run(scenario())
 
@@ -177,12 +207,19 @@ def test_a_run_with_no_sets_lists_no_connector_tool() -> None:
 
 def test_a_set_stays_loaded_for_a_later_run_of_the_session() -> None:
     async def scenario() -> None:
-        model = ModelByRequest(calls_then_ends((opening("call_1", "notes"),)))
-        loop = in_memory(model, tools=tools())
+        by_turn = {0: opening("call_1", "notes"), 2: find("call_2")}
+
+        def choose(request: ModelRequest) -> ScriptedReply:
+            call = by_turn.get(assistant_turns(request))
+            if call is None:
+                return ScriptedReply((TextPart("Done."),), "end")
+            return ScriptedReply((call,), "tool_calls")
+
+        loop = in_memory(ModelByRequest(choose), tools=tools())
         await one_run(loop, GRANTED)
-        first_run = len(model.requests)
         await one_run(loop, GRANTED, "n2")
-        assert "notes__find" in listed_names(model.requests[first_run])
+        *_, found = results(await loop.events(SESSION))
+        assert found["text"] == "A made-up answer."
 
     asyncio.run(scenario())
 
@@ -206,7 +243,6 @@ def test_a_set_too_large_for_a_model_s_limit_is_not_loaded() -> None:
             " be opened in a new chat."
         )
         assert unknown["harness"] == "unknown_tool"
-        assert "notes__find" not in listed_names(model.requests[1])
 
     asyncio.run(scenario())
 
@@ -278,7 +314,7 @@ def test_a_kill_before_the_result_gives_the_same_answer_again() -> None:
     first = open_answer("notes", GRANTED, events, listed)
     intent = event(2, "tool_intent", {"call_id": "call_1", "name": "open_notes"})
     assert open_answer("notes", GRANTED, [*events, intent], listed) == first
-    assert first == ToolResult("Notes is open. Its tools: notes__find.", False, "none")
+    assert first == ToolResult(NOTES_OPEN, False, "none")
 
 
 def test_only_a_name_with_two_underscores_is_a_connector_tool_s() -> None:
@@ -320,7 +356,7 @@ def test_what_a_server_says_of_its_tools_is_not_read_before_its_account_is_open(
         )
         loop = in_memory(model, tools=tools("The server's own words."))
         await one_run(loop, GRANTED)
-        closed, opened, _ = (str(request) for request in model.requests)
+        closed, opened, _ = (told(request) for request in model.requests)
         assert "The server's own words." not in closed
         assert "The server's own words." in opened
 
@@ -407,27 +443,20 @@ def test_a_reply_s_calls_are_checked_against_the_list_its_request_had() -> None:
         loaded, unknown = results(await loop.events(SESSION))
         assert loaded["is_error"] is False
         assert unknown["harness"] == "unknown_tool"
-        # It names the tools the reply could see, not those it loaded.
-        assert unknown["text"] == (
-            "There is no tool named notes__find. The tools are: note, open_notes."
-        )
-        assert "notes__find" in listed_names(model.requests[1])
 
     asyncio.run(scenario())
 
 
-def test_a_second_load_in_one_reply_is_answered_and_not_unknown() -> None:
+def test_opening_an_open_account_describes_its_tools_again() -> None:
     async def scenario() -> None:
-        # Once the account is open, its tool leaves the next list, but
-        # the reply that called it twice still had it.
+        # A summary may have taken the place of the answer that did.
         model = ModelByRequest(
             calls_then_ends((opening("call_1", "notes"), opening("call_2", "notes")))
         )
         loop = in_memory(model, tools=tools())
         await one_run(loop, replace(SPEC, connector_sets=(NOTES,)))
-        _, again = results(await loop.events(SESSION))
-        assert again["text"] == "Notes is already open."
-        assert "open_notes" not in listed_names(model.requests[1])
+        first, again = results(await loop.events(SESSION))
+        assert again["text"] == first["text"] == NOTES_OPEN
 
     asyncio.run(scenario())
 
@@ -489,7 +518,7 @@ def test_a_load_cut_off_by_a_kill_is_answered_once_on_the_next_start() -> None:
         loop.log, loop.running = inner, RunningSessions()
         await run_turn(SESSION, GRANTED, loop.deps)
         loaded, found = results(await loop.events(SESSION))
-        assert loaded["text"] == "Notes is open. Its tools: notes__find."
+        assert loaded["text"] == NOTES_OPEN
         assert found["text"] == "A made-up answer."
 
     asyncio.run(scenario())

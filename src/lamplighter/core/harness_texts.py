@@ -61,6 +61,18 @@ def unknown_tool(name: str, tool_names: Sequence[str]) -> str:
     return f"There is no tool named {name}. The tools are: {names}."
 
 
+def unknown_account_tool(name: str, opens: str) -> str:
+    """Tell the model an account has no such tool open, and what lists those it has."""
+    return (
+        f"There is no open account's tool named {name}. {opens} lists that account's."
+    )
+
+
+def arguments_again(opens: str) -> str:
+    """Tell the model where an account's tool's arguments are, after a wrong call."""
+    return f" {opens} lists them again."
+
+
 def arguments_invalid(name: str, problems: Sequence[str]) -> str:
     """Tell the model its arguments for a call do not fit the tool's schema."""
     return (

@@ -5,9 +5,13 @@ or as its account is opened, by a call of the account's `open_` tool whose
 answer was not an error. Every other connector tool is left out of the
 list, so a call of it is answered as an unknown tool, whatever the run's
 text asks.
+
+A set given at start is listed in the request itself. One that is opened is
+described in the answer to its opening, and called through one tool, so the
+tools of a chat's requests never change (`account_calls`).
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from lamplighter.core.event_types import MODEL_RESPONSE, TOOL_RESULT
@@ -121,11 +125,29 @@ def loaded_sets(
     An account is opened by a call of its `open_` tool whose result is not
     an error, and every one of `sets` that is its own is loaded then. The
     events are the session's, read whole, so a set stays loaded across
-    runs and compactions. A result belongs to the first call of the newest
-    whole reply that has its id and no result yet, as the run's view has
-    it, since two calls of one reply may share an id.
+    runs and compactions.
     """
-    opened: set[str] = set()
+    opened = {name for _, name in _answered(events)}
+    since = (each.name for each in sets if open_name(each.server) in opened)
+    return frozenset((*preloaded, *since))
+
+
+def opening_results(events: Sequence[Event]) -> frozenset[int]:
+    """Give the seqs of the results that opened an account.
+
+    Each holds the only description of the account's tools that the model is
+    given, so a request shows it whole.
+    """
+    return frozenset(seq for seq, name in _answered(events) if opens_account(name))
+
+
+def _answered(events: Sequence[Event]) -> Iterator[tuple[int, str]]:
+    """Give the seq of each result that is no error, with its call's tool.
+
+    A result belongs to the first call of the newest whole reply that has
+    its id and no result yet, as the run's view has it, since two calls of
+    one reply may share an id.
+    """
     calls: list[_Call] = []
     for event in events:
         if event.type == MODEL_RESPONSE:
@@ -140,9 +162,7 @@ def loaded_sets(
                 continue
             call.answered = True
             if event.payload.get("is_error") is False:
-                opened.add(call.name)
-    since = (each.name for each in sets if open_name(each.server) in opened)
-    return frozenset((*preloaded, *since))
+                yield event.seq, call.name
 
 
 def loaded_before_reply(
