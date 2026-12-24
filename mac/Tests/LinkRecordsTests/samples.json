@@ -183,6 +183,16 @@
     "memory": "made-up MemoryId",
     "question": "made-up QuestionId",
     "run": "made-up RunId",
+    "said": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "session": "made-up SessionId",
     "since": "2026-12-09T22:15:04Z"
    }
@@ -337,6 +347,22 @@
   "memory": "made-up MemoryId",
   "question": "made-up QuestionId",
   "run": "made-up RunId",
+  "said": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "session": "made-up SessionId",
   "since": "2026-12-09T22:15:04Z"
  },
@@ -363,6 +389,16 @@
     "memory": "made-up MemoryId",
     "question": "made-up QuestionId",
     "run": "made-up RunId",
+    "said": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "session": "made-up SessionId",
     "since": "2026-12-09T22:15:04Z"
    }
@@ -10381,6 +10417,16 @@
     "memory": "made-up MemoryId",
     "question": "made-up QuestionId",
     "run": "made-up RunId",
+    "said": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "session": "made-up SessionId",
     "since": "2026-12-09T22:15:04Z"
    }
