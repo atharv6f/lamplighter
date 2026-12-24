@@ -12,8 +12,10 @@
 // texts drawn over each other, and the side menu's Chats heading and
 // Settings always there on a page that has the side menu. Each is judged by
 // the part of it in sight: a row scrolled out of a scroll view keeps a
-// frame past the scroll view's edge, but none of it shows. A size with a
-// finding keeps a picture of the window, so the finding can be seen.
+// frame past the scroll view's edge, but none of it shows. A menu or drawer
+// drawn over the page covers the words under it, which is not an overlap.
+// A size with a finding keeps a picture of the window, so the finding can be
+// seen.
 //
 // With a request book asked for, the trial app writes every line it sends
 // into it, for the nightly job to replay on the whole service.
@@ -51,6 +53,11 @@ private let openPanel = "open-panel"
 /// Pages whose side menu has no chats by design: an older service that does
 /// not offer the chats list draws none, and so no Chats heading.
 private let noChatsList: Set<String> = ["needs_newer"]
+
+/// The name the app gives a card it draws over the page on purpose, such
+/// as a menu or a drawer (Design's `liesOverThePage()`). Its words cover
+/// the page's words under it, and are not an overlap.
+private let overThePage = "over-the-page"
 
 /// How tall the window's title bar is, above the page.
 private let titleBarHeight: CGFloat = 28
@@ -120,13 +127,14 @@ final class ScreenSweepUITests: XCTestCase {
             return
         }
         let bounds = tree.frame
-        let seen = inSight(tree, within: .infinite)
+        let seen = inSight(tree, within: .infinite, overThePage: false)
         for item in seen where item.frame.intersects(bounds) && !bounds.contains(item.frame) {
             findings.append("\(place): '\(item.label)' is cut off by the window's edge")
         }
         let texts = seen.filter { $0.isText && bounds.contains($0.frame) }
         for (index, one) in texts.enumerated() {
-            for other in texts[(index + 1)...] where overlaps(one.frame, other.frame) {
+            for other in texts[(index + 1)...]
+            where one.isOverThePage == other.isOverThePage && overlaps(one.frame, other.frame) {
                 findings.append(
                     "\(place): '\(one.label)' and '\(other.label)' overlap at"
                         + " \(one.frame.intersection(other.frame).integral)")
@@ -275,7 +283,7 @@ final class ScreenSweepUITests: XCTestCase {
                 findings.append("\(name): pressing '\(label)' quit the app")
                 return false
             }
-            if !hasAWayOut(app) {
+            if !hasAWayOut(app) && !hasAWayOutOnceInFront(app) {
                 // The window in front, as a press may open a window or panel
                 // of its own over the page.
                 let front = app.windows.firstMatch
@@ -292,30 +300,46 @@ final class ScreenSweepUITests: XCTestCase {
 
     /// Every text, button and link under `node`, each cut down to the part
     /// the scroll views around it leave in sight: `sight` is what the scroll
-    /// views above `node` show. One with no part in sight is left out.
-    @MainActor private func inSight(_ node: XCUIElementSnapshot, within sight: CGRect) -> [InSight]
-    {
+    /// views above `node` show. One with no part in sight is left out. Each
+    /// says whether it is on a card over the page, as `node` is when it or
+    /// a view above it is one.
+    @MainActor private func inSight(
+        _ node: XCUIElementSnapshot, within sight: CGRect, overThePage above: Bool
+    ) -> [InSight] {
+        let isOver = above || node.identifier == overThePage
         var found: [InSight] = []
         if laidOut.contains(node.elementType) {
             let part = node.frame.intersection(sight)
             if !part.isNull && !part.isEmpty {
                 found.append(
-                    InSight(label: node.label, isText: node.elementType == .staticText, frame: part)
-                )
+                    InSight(
+                        label: node.label, isText: node.elementType == .staticText, frame: part,
+                        isOverThePage: isOver))
             }
         }
         let inner = node.elementType == .scrollView ? sight.intersection(node.frame) : sight
         for child in node.children {
-            found += inSight(child, within: inner)
+            found += inSight(child, within: inner, overThePage: isOver)
         }
         return found
     }
 
-    /// Whether two texts cover each other by more than two points each way:
-    /// a touch at a line's edge is not an overlap.
+    /// Whether two texts cover each other by more than two points across
+    /// and more than a quarter of the shorter one's height: a line's box
+    /// reaches past its letters, so a title's box can touch the line under
+    /// it by a few points with no letter drawn over another.
     private func overlaps(_ one: CGRect, _ other: CGRect) -> Bool {
         let common = one.intersection(other)
-        return !common.isNull && common.width > 2 && common.height > 2
+        let shorter = min(one.height, other.height)
+        return !common.isNull && common.width > 2 && common.height > max(2, shorter / 4)
+    }
+
+    /// Whether the window shows a way out once the app is brought to the
+    /// front again: a link that opens a web page puts the browser in front,
+    /// and the app's window cannot be read behind it.
+    @MainActor private func hasAWayOutOnceInFront(_ app: XCUIApplication) -> Bool {
+        app.activate()
+        return hasAWayOut(app)
     }
 
     /// Whether the window in front shows a control that leaves the page: the
@@ -335,4 +359,6 @@ private struct InSight {
     let label: String
     let isText: Bool
     let frame: CGRect
+    /// Whether it is on a card the app draws over the page.
+    let isOverThePage: Bool
 }
