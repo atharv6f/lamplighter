@@ -293,8 +293,8 @@ def _standing_ask(context: PolicyContext) -> Decision:
         return Decision(
             "ask",
             TAINTED_STANDING,
-            "this session has read text from outside, and this call sets up a job or a"
-            " skill",
+            "this session has read text from outside, and this call sets up or changes"
+            " a job or a skill",
         )
     return Decision(
         "ask",
