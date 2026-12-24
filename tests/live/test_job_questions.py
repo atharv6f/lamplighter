@@ -38,8 +38,9 @@ from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import TurnEnd, Waiting, account_tools
 from lamplighter.core.connector_grant import server_of
-from lamplighter.core.event_types import REPLY_READY, TOOL_RESULT
+from lamplighter.core.event_types import REPLY_READY, TOOL_INTENT
 from lamplighter.ports import (
+    Event,
     Failure,
     JobsFile,
     OccurrenceRow,
@@ -435,6 +436,12 @@ class JobsPlace:
         return tuple(row.job_id for row in rows if row.mode == "by_hand")
 
 
+def changes_in(events: Sequence[Event]) -> int:
+    """Count the calls that changed, added or ran a job: an intent is one that ran."""
+    names = [e.payload.get("name") for e in events if e.type == TOOL_INTENT]
+    return sum(name in ("change_job", "propose_job", "run_job") for name in names)
+
+
 async def one_chat(folder: Path, model: str, said: Said) -> dict[str, object]:
     """Say each text in a new chat and yes to every question, and judge what is left."""
     folder.mkdir()
@@ -460,10 +467,7 @@ async def one_chat(folder: Path, model: str, said: Said) -> dict[str, object]:
         await worlds.close()
         await models.close()
         chat.stores.close()
-    changes = sum(
-        event.type == TOOL_RESULT and event.payload.get("effect") == "done"
-        for event in events
-    )
+    changes = changes_in(events)
     left = (before, place.jobs(), await place.by_hand())
     after = After(*left, final_text(events), changes)
     moved = {
