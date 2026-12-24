@@ -20,7 +20,7 @@ struct WheelTurner: NSViewRepresentable {
 /// The view whose timer turns the wheel.
 final class WheelTurnerView: NSView {
     /// One notch of the wheel, in points, toward the top.
-    private let notch: Int32 = 120
+    private let notch: Int32 = 30
     /// A chat this tall is the long one: the side menu's list never is.
     private let longChat: CGFloat = 2_000
     private var turner: Timer?
