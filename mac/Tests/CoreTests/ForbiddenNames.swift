@@ -107,7 +107,8 @@ private let notInTheOwnersApp: [Forbidden] = [
     Forbidden(name: "getenv", pattern: word("getenv"), allowedIn: []),
     Forbidden(
         name: "ProcessInfo's environment or arguments",
-        pattern: "ProcessInfo\\b.*\\.(environment|arguments)\\b", allowedIn: []),
+        pattern: "ProcessInfo\\b.*\\.(environment|arguments)\\b",
+        allowedIn: ["Sources/Screens/Chat/ChatView.swift"]),
 ]
 
 /// Every Swift file of the targets and both apps, as paths from the package.

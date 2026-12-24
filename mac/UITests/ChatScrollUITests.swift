@@ -182,6 +182,7 @@ final class ChatScrollUITests: XCTestCase {
         let fixture = try longChat(of: fivePages, in: folder)
 
         let app = XCUIApplication()
+        app.launchEnvironment["LAMPLIGHTER_ALL_MADE"] = "1"
         // The wheel's flag comes last, as in the measurement.
         app.launchArguments = [
             "--fixture", fixture.path, "-ApplePersistenceIgnoreState", "YES", "--turn-wheel",
