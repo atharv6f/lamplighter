@@ -16,9 +16,10 @@ MOST_TEXT_BYTES = 8_388_608
 def result_text(result: Mapping[str, Any], shown: Collection[int] = ()) -> str:
     """Give the text of a result whose shape `call_answer` has checked.
 
-    Each text block gives its text, and each other block one line that
-    names its type and size, in the result's order, with a blank line
-    between. A result with no text block shows its `structuredContent`
+    Each text block gives its text, and so does each embedded file that
+    holds text, which is how GitHub gives a file. Each other block gives one
+    line that names its type and size. They are in the result's order, with
+    a blank line between. A result with no text block shows its `structuredContent`
     first, as saved JSON, so a server that answers only in structure is
     still read. `shown` holds the places of the blocks whose image the model
     is shown after the text. An empty result gives `[No text.]`. A text longer than
@@ -51,17 +52,24 @@ def _within_cap(text: str) -> str:
 def _block_text(block: Mapping[str, Any]) -> str:
     if block["type"] == "text":
         return cast(str, block["text"])
+    embedded = _embedded(block, "text")
+    if embedded is not None:
+        return embedded
     # An image or a file's bytes mean nothing to the model as text, and
     # base64 of them would only fill its context.
     return f"[{block['type']} block, {_size(block)} bytes, not shown]"
 
 
-def _size(block: Mapping[str, Any]) -> int:
-    # An image or audio block holds `data`; an embedded resource holds its
-    # `text` or `blob` one level down. A link to a resource holds neither.
-    held: object = block.get("data")
+def _embedded(block: Mapping[str, Any], key: str) -> str | None:
+    # An embedded resource holds its `text` or `blob` one level down.
     resource = block.get("resource")
-    if held is None and isinstance(resource, dict):
-        inner = cast(dict[str, object], resource)
-        held = inner.get("text", inner.get("blob"))
+    if block["type"] != "resource" or not isinstance(resource, dict):
+        return None
+    held = cast(dict[str, object], resource).get(key)
+    return held if isinstance(held, str) else None
+
+
+def _size(block: Mapping[str, Any]) -> int:
+    # An image or audio block holds `data`. A link to a resource holds none.
+    held: object = block.get("data", _embedded(block, "blob"))
     return len(held.encode("utf-8")) if isinstance(held, str) else 0
