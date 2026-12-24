@@ -120,15 +120,27 @@ case $server in
         "Considering the limited time, I have to give the solution based on the thinking directly now."
     fi
     [ -z "$projector" ] || set -- "$@" --mmproj "$projector"
-    # llama-server keeps a cache of past prompts in memory, 8 GiB unless
-    # told, beside each slot's own KV cache. It is off, so the server's
-    # memory is the weights, the slots and their buffers, as for the others.
+    # llama-server can keep past prompts in memory beside each slot's own KV
+    # cache, up to 8 GiB unless told. Qwen4 gets 4 GiB: without it, going back
+    # to an earlier chat of 27,000 tokens read them all again for 21 seconds,
+    # and with it for under 1. At 2 GiB two such chats pushed each other out.
+    # Qwen4's file also holds a small head that guesses the next tokens, 2 at
+    # a time. The model checks each guess and keeps only those it would have
+    # written, so its answers are as good, and come at 66 tokens a second
+    # in place of 52. Reading a prompt gets about 15% slower. Both were
+    # measured with Qwen4 only, so for the others the cache is off, and their
+    # memory is the weights, the slots and their buffers.
+    case $(basename "$weights") in
+      *Qwen4-35B-A3B*)
+        set -- --cache-ram 4096 --spec-type draft-mtp --spec-draft-n-max 2 "$@"
+        ;;
+      *) set -- --cache-ram 0 "$@" ;;
+    esac
     bin="$dir/bin"
     exec env -i HOME="$HOME" PATH="$bin:/usr/bin:/bin" \
       HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
       "$bin/llama-server" --host 127.0.0.1 --port "$port" -m "$file" \
       --alias "$model" --jinja -np "$slots" -c "$((window * slots))" --no-webui \
-      --cache-ram 0 \
       --temp "$temp" --top-p "$top_p" --top-k "$top_k" --min-p "$min_p" "$@"
     ;;
   vllm-metal)
