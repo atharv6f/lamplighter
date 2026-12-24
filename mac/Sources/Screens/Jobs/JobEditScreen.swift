@@ -83,6 +83,7 @@ struct JobEditScreen: View {
         .pickLists()
         .holdingRead(Calls.jobGet, read, in: loader)
         .holdingModels(in: loader)
+        .holdingAccounts(in: loader)
         .task(id: Self.shownJob(state)) {
             if let job = Self.shownJob(state) { await flow.jobRead(job) }
         }

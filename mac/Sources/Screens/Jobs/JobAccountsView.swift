@@ -7,37 +7,42 @@ import LinkRecords
 import SwiftUI
 import Words
 
-/// The accounts a job may use, drawn once there is one to pick.
+/// The accounts a job may use, drawn once there is one to pick. The page it is
+/// on holds their read, with `holdingAccounts`: this part draws nothing before
+/// the answer, and a task on a view that draws nothing never runs.
 struct JobAccountsGroup: View {
     @Bindable var flow: JobsFormFlow
     let context: ScreenContext
 
     var body: some View {
         let loader = context.source.loader
-        Group {
-            switch loader.state(Calls.connectorList, ConnectorListParams()) {
-            case .notAsked, .loading:
-                EmptyView()
-            case .failed:
-                LabelledPart(JobAccountsWords.accounts) {
-                    MemoryReadFailed {
-                        Task { await loader.tryAgain(Calls.connectorList, ConnectorListParams()) }
-                    }
+        switch loader.state(Calls.connectorList, ConnectorListParams()) {
+        case .notAsked, .loading:
+            EmptyView()
+        case .failed:
+            LabelledPart(JobAccountsWords.accounts) {
+                MemoryReadFailed {
+                    Task { await loader.tryAgain(Calls.connectorList, ConnectorListParams()) }
                 }
-            case .loaded(let listed):
-                let accounts = jobAccounts(listed, chosen: flow.values.connectorTools ?? [])
-                if !accounts.isEmpty {
-                    SettingsGroup(JobAccountsWords.accounts) {
-                        ForEach(accounts) { account in
-                            JobAccountRow(flow: flow, account: account, context: context)
-                        }
+            }
+        case .loaded(let listed):
+            let accounts = jobAccounts(listed, chosen: flow.values.connectorTools ?? [])
+            if !accounts.isEmpty {
+                SettingsGroup(JobAccountsWords.accounts) {
+                    ForEach(accounts) { account in
+                        JobAccountRow(flow: flow, account: account, context: context)
                     }
                 }
             }
         }
-        .background {
-            Color.clear.holdingRead(Calls.connectorList, ConnectorListParams(), in: loader)
-        }
+    }
+}
+
+extension View {
+    /// Holds what `JobAccountsGroup` shows, while a page that has it is on
+    /// screen.
+    func holdingAccounts(in loader: ReadLoader) -> some View {
+        holdingRead(Calls.connectorList, ConnectorListParams(), in: loader)
     }
 }
 
