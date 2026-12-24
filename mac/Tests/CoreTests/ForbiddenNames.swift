@@ -39,7 +39,9 @@ private let fileWriters: Set<String> = [
 
 private let onlyIn: [Forbidden] =
     [
-        Forbidden(name: "Process", pattern: word("Process"), allowedIn: [processRunner]),
+        Forbidden(
+            name: "Process", pattern: word("Process"),
+            allowedIn: [processRunner, "TrialApp/TrialApp.swift"]),
         Forbidden(name: "posix_spawn", pattern: word("posix_spawn"), allowedIn: [processRunner]),
         Forbidden(
             name: "the Network framework", pattern: "import\\s+Network\\b",
