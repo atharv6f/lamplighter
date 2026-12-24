@@ -24,6 +24,7 @@ from lamplighter.core.job_table import changed_keys, job_keys
 from lamplighter.core.job_words import schedule_words, time_words
 from lamplighter.core.schedule import next_after
 from lamplighter.ports import (
+    CLAIMS,
     Failure,
     JobsFile,
     JsonObject,
@@ -43,6 +44,7 @@ NOTHING_NEW = "That is how the job is already, so nothing was changed."
 NO_SUCH_ACCOUNT = "No account named {name} is connected. The connected ones: {others}."
 TIME_PASSED = "That time has passed, so the job would never run."
 REST_KEPT = "Everything else about it, and every other job, is as it was."
+CHECK_TAKEN_OFF = "Its check was made for the old brief, so it was taken off."
 MOVED = "The job was changed by someone else just now. Look at it again."
 NOT_CLEAN = (
     "jobs.toml could not be changed without touching other lines. The person"
@@ -242,11 +244,10 @@ class JobChanges:
         if new is None:
             return refused(NOT_CLEAN)
         write_jobs_file(self._parts.folder, new)
-        return ToolResult(
-            f"Changed job {after.id}. {self._runs_words(after, jobs.zone)} {REST_KEPT}",
-            is_error=False,
-            effect="done",
-        )
+        told = [f"Changed job {after.id}.", self._runs_words(after, jobs.zone)]
+        if after.check != before.check:
+            told.append(CHECK_TAKEN_OFF)
+        return ToolResult(" ".join((*told, REST_KEPT)), is_error=False, effect="done")
 
     def _change(self, arguments: JsonObject, at: str) -> _Change | ToolResult | Failure:
         jobs = jobs_now(self._parts)
@@ -270,7 +271,9 @@ class JobChanges:
             # A brief written after the chat read outside text may hold it,
             # so the job's runs start as ones that read it too.
             outside = before.outside or arguments.get("outside") is True
-            after = dataclasses.replace(after, outside=outside)
+            # A check judges whether a run did what the brief asks. The old
+            # brief's would fail good runs of the new one, or pass bad ones.
+            after = dataclasses.replace(after, outside=outside, check=CLAIMS)
         if after == before:
             return refused(NOTHING_NEW)
         if any(key in given for key in SCHEDULE) and self._never_runs(after, jobs):
