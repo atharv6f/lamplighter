@@ -42,25 +42,48 @@ public struct RunLine: Sendable, Equatable {
     }
 }
 
-/// What follows the last item of a run.
-func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
-    var rows = rows
-    let steps = input.items.compactMap { item -> StepItem? in
-        guard case .step(let step) = item, step.run == run.id else { return nil }
-        return step
-    }
-    guard run.state == .ended else {
-        let replied = input.items.contains { item in
-            guard case .reply(let reply) = item else { return false }
-            return reply.run == run.id
+/// What each run's items hold, read once for all of a chat's runs: a chat of
+/// thousands of items read again for each of its runs took seconds.
+struct RunItems {
+    /// Each run's steps, oldest first.
+    private(set) var steps: [RunId: [StepItem]] = [:]
+    /// The runs with a reply among the items.
+    private(set) var replied: Set<RunId> = []
+    /// The run of each reply item, by the item's id, which a notice row
+    /// carries as its own.
+    private(set) var replyRuns: [String: RunId] = [:]
+
+    /// Reads the items.
+    init(_ items: [Item]) {
+        for item in items {
+            switch item {
+            case .step(let step): steps[step.run, default: []].append(step)
+            case .reply(let reply):
+                guard let run = reply.run else { continue }
+                replied.insert(run)
+                replyRuns[reply.id.rawValue] = run
+            default: continue
+            }
         }
+    }
+}
+
+/// Adds what follows the last item of a run to `rows`. The run's own rows
+/// all stand from `first` on, so only those are looked through.
+func afterRun(
+    _ run: Run, rows: inout [ChatRow], from first: Int, items: RunItems, input: ChatRowsInput
+) {
+    let steps = items.steps[run.id] ?? []
+    guard run.state == .ended else {
         let working = workingNow(
-            run, session: input.session, steps: steps, replied: replied, writing: input.writing)
-        return working.map { rows + [.working($0)] } ?? rows
+            run, session: input.session, steps: steps, replied: items.replied.contains(run.id),
+            writing: input.writing)
+        if let working { rows.append(.working(working)) }
+        return
     }
     var saysItStopped = run.reason == .cancelled
     let ending = endingChoices(run, session: input.session, leftAlone: input.leftAlone)
-    if let at = rows.lastIndex(where: { $0.isNotice(of: run.id, in: input.items) }) {
+    if let at = rows[first...].lastIndex(where: { $0.isNotice(of: run.id, in: items) }) {
         if case .notice(var notice) = rows[at] {
             notice.ending = ending
             rows[at] = .notice(notice)
@@ -86,8 +109,7 @@ func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
             runLine(
                 run, result: saysItStopped ? nil : runResult(run), steps: steps,
                 undoInEnding: undoInEnding,
-                reply: lastReply(of: run.id, in: rows))))
-    return rows
+                reply: lastReply(of: run.id, in: rows[first...]))))
 }
 
 /// What the owner can do about how the run ended: only for the chat's
@@ -111,7 +133,7 @@ private func endingChoices(_ run: Run, session: Session, leftAlone: Set<RunId>) 
 /// The run's last reply among the rows: the reply row nearest above the
 /// run's line, of this run. A notice is not a reply, and neither is what the
 /// model wrote before a step.
-private func lastReply(of run: RunId, in rows: [ChatRow]) -> ReplyRow? {
+private func lastReply(of run: RunId, in rows: ArraySlice<ChatRow>) -> ReplyRow? {
     for row in rows.reversed() {
         if case .reply(let reply) = row, reply.run == run, !reply.beforeStep { return reply }
     }
@@ -173,11 +195,8 @@ private func kinds(_ steps: [StepItem]) -> [StepCount] {
 
 extension ChatRow {
     /// Whether the row is a notice the service sent in the run's own items.
-    fileprivate func isNotice(of run: RunId, in items: [Item]) -> Bool {
+    fileprivate func isNotice(of run: RunId, in items: RunItems) -> Bool {
         guard case .notice(let notice) = self else { return false }
-        return items.contains { item in
-            guard case .reply(let reply) = item else { return false }
-            return reply.id.rawValue == notice.id && reply.run == run
-        }
+        return items.replyRuns[notice.id] == run
     }
 }
