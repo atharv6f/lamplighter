@@ -146,6 +146,12 @@ def _run_end_from_1(payload: JsonObject, at: str) -> JsonObject:
     return {**payload, "second_look": []}
 
 
+def _run_end_from_2(payload: JsonObject, at: str) -> JsonObject:
+    # Before a job's run was asked how the job went, none said.
+    del at
+    return {**payload, "job_ending": None}
+
+
 def _reply_from_1(payload: JsonObject, at: str) -> JsonObject:
     # Before the cache was kept for an hour, no reply stored a token for one.
     # A reply whose server gave no counts has none to add to.
@@ -166,6 +172,7 @@ UPCASTERS: Upcasters = {
     (USER_MESSAGE, 3): _user_message_from_3,
     (APPROVAL_ANSWERED, 1): _approval_answered_from_1,
     (RUN_END, 1): _run_end_from_1,
+    (RUN_END, 2): _run_end_from_2,
     (REPLY_READY, 1): _reply_ready_from_1,
     (REPLY_READY, 2): _reply_ready_from_2,
     (MODEL_REQUEST, 1): _model_request_from_1,

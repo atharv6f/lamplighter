@@ -91,6 +91,15 @@
      "private": true,
      "rehearsal": true
     },
+    "job_ending": {
+     "ending": "could_not_finish",
+     "headline": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
     "label": "made-up text",
     "limit": {
      "allowed": 7,
@@ -439,6 +448,19 @@
     "private": true,
     "rehearsal": true
    },
+   "job_ending": {
+    "ending": "could_not_finish",
+    "headline": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "label": "made-up text",
    "limit": {
     "allowed": 7,
@@ -576,6 +598,15 @@
       "job": "made-up JobId",
       "private": true,
       "rehearsal": true
+     },
+     "job_ending": {
+      "ending": "could_not_finish",
+      "headline": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      }
      },
      "label": "made-up text",
      "limit": {
@@ -2887,6 +2918,25 @@
    "state": "cancelled"
   }
  },
+ "JobEnding": {
+  "ending": "could_not_finish",
+  "headline": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
+ },
  "JobForm": {
   "base": "made-up text",
   "brief": "made-up text",
@@ -3385,6 +3435,15 @@
      "job": "made-up JobId",
      "private": true,
      "rehearsal": true
+    },
+    "job_ending": {
+     "ending": "could_not_finish",
+     "headline": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
     },
     "label": "made-up text",
     "limit": {
@@ -6258,6 +6317,15 @@
      "private": true,
      "rehearsal": true
     },
+    "job_ending": {
+     "ending": "could_not_finish",
+     "headline": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
     "label": "made-up text",
     "limit": {
      "allowed": 7,
@@ -6495,6 +6563,19 @@
     "job": "made-up JobId",
     "private": true,
     "rehearsal": true
+   },
+   "job_ending": {
+    "ending": "could_not_finish",
+    "headline": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
    },
    "label": "made-up text",
    "limit": {
@@ -7012,6 +7093,25 @@
    "private": true,
    "rehearsal": true
   },
+  "job_ending": {
+   "ending": "could_not_finish",
+   "headline": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   }
+  },
   "label": "made-up text",
   "limit": {
    "allowed": 7,
@@ -7144,6 +7244,19 @@
     "job": "made-up JobId",
     "private": true,
     "rehearsal": true
+   },
+   "job_ending": {
+    "ending": "could_not_finish",
+    "headline": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
    },
    "label": "made-up text",
    "limit": {
@@ -7393,6 +7506,19 @@
     "job": "made-up JobId",
     "private": true,
     "rehearsal": true
+   },
+   "job_ending": {
+    "ending": "could_not_finish",
+    "headline": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
    },
    "label": "made-up text",
    "limit": {
@@ -8816,6 +8942,15 @@
      "job": "made-up JobId",
      "private": true,
      "rehearsal": true
+    },
+    "job_ending": {
+     "ending": "could_not_finish",
+     "headline": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
     },
     "label": "made-up text",
     "limit": {

@@ -45,7 +45,8 @@ def test_a_job_is_rehearsed_on_the_candidate_and_only_the_real_run_is_sent(
         running = asyncio.ensure_future(run_service(made.config, made.parts))
 
         def both_ran() -> bool:
-            return made.model.begun >= 2 and bool(sent_starting(made.api, "Answer 1."))
+            # Each says how the job went, and then replies.
+            return made.model.begun >= 4 and bool(sent_starting(made.api, "Answer 1."))
 
         await until_in_time(both_ran, made.clock, "run the job and its rehearsal")
         # A tick or two more, so both runs end and the reply settles.

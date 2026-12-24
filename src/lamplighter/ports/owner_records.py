@@ -426,6 +426,15 @@ RUN_TROUBLE_VALUES: tuple[RunTrouble, ...] = (
     "model_failed",
 )
 
+# How a job's own run said the job went. It is the model's word: `could_not_finish` can
+# be taken at that, and `done` never makes a run verified.
+type JobEndingKind = Literal["done", "nothing_new", "could_not_finish"]
+JOB_ENDING_KIND_VALUES: tuple[JobEndingKind, ...] = (
+    "done",
+    "nothing_new",
+    "could_not_finish",
+)
+
 # A check's answer.
 type CheckOutcome = Literal["pass", "fail", "unknown"]
 CHECK_OUTCOME_VALUES: tuple[CheckOutcome, ...] = (
@@ -1680,6 +1689,18 @@ class LimitHit:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class JobEnding:
+    """What a job's own run said of how the job went."""
+
+    # How it went.
+    ending: JobEndingKind
+
+    # What it did, or what was missing, in one line of at most 120 characters. The model
+    # wrote it, so its source is `model`.
+    headline: MarkedText
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class RunTotals:
     """What a run used. It follows the code's `RunSummary`."""
 
@@ -1789,6 +1810,10 @@ class Run:
     # What the tests the run itself ran said of the copy, as the run left it. Null when
     # it ran none, or changed the copy after them.
     tests: TestsResult | None = None
+
+    # How a job's own run said the job went, set at its end. Null for any other run, and
+    # for one that never said.
+    job_ending: JobEnding | None = None
 
     # True when the reply says it changed something and the record of the run holds no
     # change. False says only that no such claim was found, not that the reply is right.

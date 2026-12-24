@@ -94,6 +94,7 @@ def test_a_run_that_reaches_the_spend_cap_part_way_ends_at_its_next_call() -> No
             "reason": "limit",
             "detail": "daily_cap",
             "second_look": [],
+            "job_ending": None,
         }
         # The cap was read again before the third call, which never came.
         assert len(capped.model.requests) == 2
@@ -129,6 +130,7 @@ def test_the_run_that_is_one_too_many_today_does_not_start() -> None:
             "reason": "limit",
             "detail": "daily_cap",
             "second_look": [],
+            "job_ending": None,
         }
         assert len(capped.model.requests) == 1
         assert await capped.told(OTHER) == [RUNS_NOTICE]
