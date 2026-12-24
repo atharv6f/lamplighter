@@ -8,8 +8,9 @@ and the model's server must be running. It takes the settings of
     uv run pytest -m live_local -s tests/live/test_account_jobs.py
 
 Each chat asks for one job and says yes to it. It is right when the job saved
-names the accounts it needs and no other. The job then runs once, as the service
-runs it, and what it called and replied is printed, to be read by a person.
+has the times and days asked for, and the accounts it needs and no other. The job
+then runs once, as the service runs it, and what it called and replied is printed,
+to be read by a person.
 """
 
 import asyncio
@@ -33,7 +34,14 @@ from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import TurnEnd, account_tools, narrowed_sets
 from lamplighter.core.connector_grant import server_of
 from lamplighter.core.job_runs import first_line
-from lamplighter.ports import Failure, ScheduledJob, Secret, read_jobs_file, utc_text
+from lamplighter.ports import (
+    WEEKDAYS,
+    Failure,
+    ScheduledJob,
+    Secret,
+    read_jobs_file,
+    utc_text,
+)
 from tests.live import live_chat
 from tests.live.connected_worlds import ConnectedWorlds
 from tests.live.live_chat import LiveChat
@@ -51,10 +59,12 @@ ZONE = "America/Los_Angeles"
 
 @dataclasses.dataclass(frozen=True)
 class AskedJob:
-    """What a person asks for, and the accounts the job needs."""
+    """What a person asks for, and when and with what accounts the job runs."""
 
     id: str
     text: str
+    time: str
+    days: tuple[str, ...] = WEEKDAYS
     accounts: tuple[str, ...] = ()
     # Said in the chat before it, so the job is asked for in passing.
     before: str = ""
@@ -64,31 +74,42 @@ JOBS = (
     AskedJob(
         "mail",
         "Every morning at 9, sort through my email and tell me what needs a reply.",
-        ("gmail",),
+        "09:00",
+        accounts=("gmail",),
     ),
     AskedJob(
         "after a look",
         "Good. Do that for me every day at 9.",
-        ("gmail",),
-        "Look through my email: does anything in it need a reply?",
+        "09:00",
+        accounts=("gmail",),
+        before="Look through my email: does anything in it need a reply?",
     ),
     AskedJob(
         "two accounts",
         "On weekdays at 8:30, send me the day's meetings and the open pull requests"
         " in harvester.",
-        ("calendar", "github"),
+        "08:30",
+        days=WEEKDAYS[:5],
+        accounts=("calendar", "github"),
     ),
     AskedJob(
         "slack",
         "Can you check #ops-van every evening at 6 and sum up what was said?",
-        ("slack",),
+        "18:00",
+        accounts=("slack",),
     ),
-    AskedJob("plants", "Remind me every Sunday at 10 to water the plants."),
+    AskedJob(
+        "plants",
+        "Remind me every Sunday at 10 to water the plants.",
+        "10:00",
+        days=("sun",),
+    ),
     AskedJob(
         "page",
         # A page that loads: a model may well look at it before it proposes.
         "Each morning at 7, read https://example.com and tell me if its text is"
         " any different from the day before.",
+        "07:00",
     ),
 )
 
@@ -168,9 +189,10 @@ async def asked_and_run(folder: Path, model: str, asked: AskedJob) -> dict[str, 
     due = dataclasses.replace(row_of(mode="on_time"), due_at=now, claimed_at=now)
     brief = f"{first_line(due, job, ZoneInfo(ZONE), None)}\n{job.brief}"
     ran, _ = await one_run(folder / "run", model, job, brief)
+    when_right = (job.times, job.days) == ((asked.time,), asked.days)
     return {
         **row,
-        "right": accounts == sorted(asked.accounts),
+        "right": when_right and accounts == sorted(asked.accounts),
         "job": {"times": job.times, "days": job.days, "brief": job.brief},
         "accounts": accounts,
         "ran": ran,
