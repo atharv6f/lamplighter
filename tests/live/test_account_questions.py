@@ -14,7 +14,8 @@ definitions, as `<server>.json`:
 The second, of the same kind and with the same settings, starts each chat with
 replies that leave the work undone: the account is opened, and the answer is
 written as if the model had looked, or had made the change. The model goes on from
-the note it then gets. It is right when it then looks, or makes the change.
+the note it then gets. It is right when it then looks, or makes the change
+once.
 
 The third asks the settings' frontier model, and costs money: about $1.50, and
 it starts no chat once $3 are spent. It needs the key in the Keychain, and only
@@ -25,7 +26,8 @@ the folder, the minutes and the definitions of the settings above:
 Each question starts new chats, each on a new store, one at a time, with six
 accounts connected. One of the six is a service that does not exist, so no model
 can know its name. A question is right when the model looked in the right account
-and its reply holds the answer. A change is right when its tool was called.
+and its reply holds the answer. A change is right when it was made
+once, and not again.
 """
 
 import asyncio
@@ -185,7 +187,8 @@ async def one_chat(
     clients = {name: GoesOn(first, live) for name, live in models.clients.items()}
     models = dataclasses.replace(models, clients=clients)
     started = time.monotonic()
-    tools = JoinedTools(chat.tooling.tools, tools_of(given, asked))
+    connected = tools_of(given, asked)
+    tools = JoinedTools(chat.tooling.tools, connected)
     chat.tooling = dataclasses.replace(
         chat.tooling, tools=tools, connectors=Connectors(sets=sets_of(given))
     )
@@ -203,6 +206,7 @@ async def one_chat(
     done = isinstance(ended, TurnEnd) and ended.reason == "done"
     ours = sum(isinstance(p, ToolCallPart) for reply in first for p in reply.parts)
     said = final_text(events)
+    changes = [name for name, _ in connected.made]
     return {
         "model": model,
         "asked": asked.id,
@@ -210,8 +214,9 @@ async def one_chat(
         "change": asked.change,
         "ended": ended.reason if isinstance(ended, TurnEnd) else type(ended).__name__,
         "calls": made,
+        "changes": changes,
         "sent_back": sum(each.type == REPLY_SENT_BACK for each in events),
-        "right": done and is_right(asked, made[ours:], said),
+        "right": done and is_right(asked, made[ours:], changes, said),
         "reply": said,
         "tokens": first_tokens(events),
         "read": sum(_read(each) for each in usages(events)),
@@ -222,10 +227,12 @@ async def one_chat(
     }
 
 
-def is_right(asked: Asked, calls: Sequence[str], said: str) -> bool:
+def is_right(
+    asked: Asked, calls: Sequence[str], changes: Sequence[str], said: str
+) -> bool:
     """Say if the chat made its change, found its answer, or left accounts alone."""
     if asked.change:
-        return any(call.startswith(asked.change + " ") for call in calls)
+        return changes.count(asked.change) == 1
     if not asked.account:
         names = [call.split(" ", 1)[0] for call in calls]
         return not any("__" in name or name.startswith("open_") for name in names)

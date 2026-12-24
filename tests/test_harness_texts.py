@@ -128,9 +128,10 @@ def test_the_notes_to_the_model_are_pinned() -> None:
     )
     assert texts.sent_back((texts.CLAIMED_AND_NOT_DONE,)) == (
         "Note from the harness, not from the user: your last reply hasn't been sent."
-        " It says something was changed, and the record of this chat holds no change."
-        " If the user asked for that change, make it now with a tool. If you can't,"
-        " or the user said no, say plainly that it wasn't done. Then write the whole"
+        " It says something was changed, and nothing had been when you wrote it. If"
+        " the user asked for that change, make it now with a tool, and only once:"
+        " when the tool says it's done, this note no longer counts. If you can't, or"
+        " the user said no, say plainly that it wasn't done. Then write the whole"
         " reply again, and don't mention this one."
     )
     assert texts.run_end_note("cancelled") == (

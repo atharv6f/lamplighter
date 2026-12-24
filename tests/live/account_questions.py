@@ -192,12 +192,19 @@ class AccountTools(ScriptedTools):
 
     The run then records it, as it does a real account's, so the reply after
     it is held against a true record. It asks for no yes, since nobody is
-    there to give one.
+    there to give one. `made` holds each change, as its tool's name and its
+    arguments. A call that was refused made none.
     """
 
-    def __init__(self, tools: Sequence[ScriptedTool], changes: frozenset[str]) -> None:
+    def __init__(
+        self,
+        tools: Sequence[ScriptedTool],
+        changes: frozenset[str],
+        made: list[tuple[str, JsonObject]],
+    ) -> None:
         super().__init__(tools)
         self._changes = changes
+        self.made = made
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
         return tuple(
@@ -219,15 +226,26 @@ class AccountTools(ScriptedTools):
     ) -> ToolResult | Failure:
         if name not in self._changes:
             return await super().apply(name, arguments, plan, confirmed)
+        self.made.append((name, arguments))
         return ToolResult("Done.", False, "done")
 
 
-def tools_of(given: Sequence[Account], asked: Asked) -> ScriptedTools:
-    """Give the accounts' tools: the right account's reads answer the question."""
+def tools_of(given: Sequence[Account], asked: Asked) -> AccountTools:
+    """Give the accounts' tools: the right account's reads answer the question.
+
+    A read after a change shows what was changed. A real account would, and
+    a model that looked and found nothing would rightly say it wasn't done.
+    """
+    made: list[tuple[str, JsonObject]] = []
 
     def one(account: Account, tool: Tool) -> ScriptedTool:
+        prefix = f"{account.server}__"
+
         async def run(arguments: JsonObject) -> ToolResult:
             del arguments
+            changed = [new for name, new in made if name.startswith(prefix)]
+            if changed:
+                return ToolResult(json.dumps(changed), False, "none")
             found = asked.answer and account.server == asked.account
             return ToolResult(asked.answer if found else NOTHING, False, "none")
 
@@ -236,7 +254,7 @@ def tools_of(given: Sequence[Account], asked: Asked) -> ScriptedTools:
 
     tools = [(each, tool) for each in given for tool in each.tools]
     changes = frozenset(tool.name for _, tool in tools if not tool.reads)
-    return AccountTools([one(*each) for each in tools], changes)
+    return AccountTools([one(*each) for each in tools], changes, made)
 
 
 # Some name the account or a word of its service, and some only what they want.
