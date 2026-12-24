@@ -1,12 +1,13 @@
-"""The `run_job` tool: starts one run of a job now, after your yes.
+"""The `run_job` tool: starts one run of a job now.
 
+It asks first, as every change does that no rule of yours allows.
 It writes the row a press on "Run now" writes, and the job ticker then
 starts it as it starts every row. The run has its own session, its own
 question and its own reply, so the chat does not wait for it.
 """
 
 import dataclasses
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.job_tools_parts import (
@@ -38,9 +39,9 @@ STARTED = (
 )
 _PROBE_KIND = "job_run_by_hand"
 _OUTPUT_CAP = 2_000
-# The rows by hand of one job due from this second on are never more: each is
-# one second's.
+# More than one job has rows for in the seconds a question is open.
 _ROWS = 50
+_SECOND = timedelta(seconds=1)
 _SPEC = ToolSpec(
     RUN_JOB,
     "Run one of the person's jobs once, now, beside its set times. They are"
@@ -132,12 +133,15 @@ class JobStarts:
         store = str(self._parts.folder)
         if probe.get("kind") != _PROBE_KIND or probe.get("store") != store:
             return None
-        rows = await self._rows_from(str(probe.get("job")), str(probe.get("at")))
+        at = str(probe.get("at"))
+        # Only that second's rows, since many may have come after a long stop.
+        end = utc_text(datetime.fromisoformat(at) + _SECOND)
+        rows = await self._parts.ledger.page(
+            RowsQuery(job_id=str(probe.get("job")), start=at, end=end)
+        )
         if isinstance(rows, Failure):
             return None
-        return any(
-            row.mode == "by_hand" and row.due_at == probe.get("at") for row in rows
-        )
+        return any(row.mode == "by_hand" for row in rows)
 
     async def _row(
         self, arguments: JsonObject, now: datetime
@@ -155,15 +159,10 @@ class JobStarts:
         if any(row.job_id == job.id for row in going):
             return refused(RUNNING)
         since = utc_text(now.replace(microsecond=0))
-        taken = await self._rows_from(job.id, since)
+        taken = await self._parts.ledger.page(
+            RowsQuery(job_id=job.id, start=since, limit=_ROWS)
+        )
         if isinstance(taken, Failure):
             return taken
         hashes = check_hashes(self._parts.folder, jobs, file_bytes)
         return by_hand_row(job, jobs, hashes, now, {row.key for row in taken})
-
-    async def _rows_from(
-        self, job_id: str, start: str
-    ) -> tuple[OccurrenceRow, ...] | Failure:
-        return await self._parts.ledger.page(
-            RowsQuery(job_id=job_id, start=start, limit=_ROWS)
-        )

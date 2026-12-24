@@ -6,6 +6,7 @@ run ledger and the log of each run's own session.
 
 from collections.abc import Sequence
 from dataclasses import replace
+from typing import cast
 from zoneinfo import ZoneInfo
 
 from lamplighter.app.job_tools_parts import (
@@ -25,10 +26,12 @@ from lamplighter.core.job_words import (
     time_words,
 )
 from lamplighter.core.link.due_times import day_span
+from lamplighter.core.question import CLASS_WORDS
 from lamplighter.core.schedule import next_after
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import (
     RUN_STARTED,
+    ActionClass,
     Event,
     Failure,
     JobsFile,
@@ -45,6 +48,7 @@ from lamplighter.ports import (
 
 LOOK_AT_JOBS = "look_at_jobs"
 SAY_WHICH = "Say which job: give job, its id as show all gives it."
+WAITS = "It waits for the person's answer on its card. You can't give it."
 NOT_A_DAY = "day must be a day written YYYY-MM-DD, such as 2026-11-27."
 # The runs one look gives, newest first. A person asks about the last few.
 MOST_RUNS = 5
@@ -168,7 +172,9 @@ class JobLookup:
                 events = await self._events_of(row)
                 if isinstance(events, Failure):
                     return events
-                lines.append(f"{_INDENT}Waits for the person: {_asked(events)}")
+                hidden = not self._may_see_run(job, events)
+                asks = "" if hidden else _asked(events)
+                lines.append(f"{_INDENT}{asks}{WAITS}")
         return lines if newest else [*lines, f"{_INDENT}It has not run yet."]
 
     def _setup(self, jobs: JobsFile, job: ScheduledJob) -> ToolResult:
@@ -218,13 +224,21 @@ class JobLookup:
             reply = _reply_of(events)
             if reply is None:
                 continue
-            if not self._parts.may_see(replace(job, private=_was_private(events))):
+            if not self._may_see_run(job, events):
                 lines.append("This run was private, so what it said is left out here.")
                 continue
             clean = clean and not any(map(holds_outside_text, events))
             lines.extend(("It said:", *_indented(_cut(reply, room))))
             room = OLDER_REPLY_CHARS
         return ToolResult("\n".join(lines), is_error=False, effect="none", clean=clean)
+
+    def _may_see_run(self, job: ScheduledJob, events: Sequence[Event]) -> bool:
+        # What was said in a private run stays private after the job no longer is.
+        was_private = any(
+            event.type == RUN_STARTED and event.payload.get("private") is True
+            for event in events
+        )
+        return self._parts.may_see(replace(job, private=was_private))
 
     async def _events_of(self, row: OccurrenceRow) -> Sequence[Event] | Failure:
         # A time that was skipped has no session, so nothing was said.
@@ -284,23 +298,15 @@ def _reply_of(events: Sequence[Event]) -> str | None:
     return newest if isinstance(newest, str) and newest.strip() else None
 
 
-def _was_private(events: Sequence[Event]) -> bool:
-    # What was said in a private run stays private after the job no longer is.
-    return any(
-        event.type == RUN_STARTED and event.payload.get("private") is True
-        for event in events
-    )
-
-
 def _asked(events: Sequence[Event]) -> str:
-    # The first line of a question is the harness's own: the tool, the kind
-    # of change and the rule that asked. The lines after it hold the model's
-    # arguments, which may repeat outside text, so they are left out.
+    # Only the tool and the kind of change. The reason and the arguments may
+    # repeat outside text, such as an address a rule found in a search.
     asked = [event.payload for event in events if event.type == APPROVAL_ASKED]
-    summary = asked[-1].get("summary") if asked else None
-    if not isinstance(summary, str):
-        return "it is held until they answer in the app."
-    return f"{summary.splitlines()[0]} They answer on its card, you can't."
+    if not asked:
+        return ""
+    tool, _, _ = str(asked[-1].get("summary")).partition(" ")
+    kind = CLASS_WORDS[cast(ActionClass, asked[-1].get("action_class"))]
+    return f"It asks for a yes to {tool}, {kind}. "
 
 
 def _on_one_line(text: str) -> str:

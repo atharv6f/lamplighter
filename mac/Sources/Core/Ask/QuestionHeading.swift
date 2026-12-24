@@ -6,8 +6,9 @@
 // characters marked. A press on a page is named by the part it presses,
 // "Submit order", which the service checked against the page before it
 // asked; its target would name only the page, which the box shows. A job is
-// named inside its question, "Set up the job evening-notes?". A label this
-// app has no question for keeps the title the harness wrote.
+// named inside its question, "Set up the job evening-notes?" or "Change the
+// job evening-notes?". A label this app has no question for keeps the title
+// the harness wrote.
 
 import LinkRecords
 import Words
@@ -29,6 +30,7 @@ extension Question {
     /// is the model's text.
     public var heading: QuestionHeading {
         if let draft = proposesJob {
+            guard draft.before == nil else { return .setsUp(jobsChangeHeading(draft)) }
             // As the form's review asks it, since both set up a job.
             let name = JobsLine([.record(RecordText(draft.job.id.rawValue))])
             return .setsUp(JobsLine("Set up the job ") + name + "?")

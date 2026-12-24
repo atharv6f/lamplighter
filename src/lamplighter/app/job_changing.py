@@ -42,6 +42,7 @@ CHANGE_JOB = "change_job"
 NOTHING_NEW = "That is how the job is already, so nothing was changed."
 NO_SUCH_ACCOUNT = "No account named {name} is connected. The connected ones: {others}."
 TIME_PASSED = "That time has passed, so the job would never run."
+REST_KEPT = "Everything else about it, and every other job, is as it was."
 MOVED = "The job was changed by someone else just now. Look at it again."
 NOT_CLEAN = (
     "jobs.toml could not be changed without touching other lines. The person"
@@ -60,8 +61,8 @@ _SPEC = ToolSpec(
     CHANGE_JOB,
     "Change one of the person's jobs from now on, pause it, or turn it back on."
     " Give its id and only what changes. For a new brief, look at the job's"
-    " setup first. They see the old and the new, and are asked for a yes. It"
-    " can't remove a job: the person does that on the Jobs page.",
+    " setup first. The person is asked for a yes. It can't remove a job: they do"
+    " that on the Jobs page.",
     {
         "type": "object",
         "properties": {
@@ -158,6 +159,10 @@ class JobChanges:
             return change
         zone = change.jobs.zone
         before, after = job_json(change.before, zone), job_json(change.after, zone)
+        shown = after
+        if change.before.enabled and not change.after.enabled:
+            # The time of a pause is the yes's, which the question can't know.
+            shown = job_json(dataclasses.replace(change.after, paused_at=None), zone)
         return Plan(
             target=self.target(name, arguments),
             probe={
@@ -170,7 +175,7 @@ class JobChanges:
             },
             undo=None,
             whole={
-                "job": after,
+                "job": shown,
                 "check": None,
                 "first_look": None,
                 "replaces": before,
@@ -226,7 +231,9 @@ class JobChanges:
         if not isinstance(change, _Change):
             return change
         jobs, before, after = change.jobs, change.before, change.after
-        if job_hash(job_json(before, jobs.zone)) != probe.get("before"):
+        hashes = [job_hash(job_json(job, jobs.zone)) for job in (before, after)]
+        # The accounts' tools may have changed since the plan, and the job not.
+        if hashes != [probe.get("before"), probe.get("after")]:
             return refused(MOVED)
         limits = self._parts.limits
         keys = changed_keys(job_keys(before, limits), job_keys(after, limits))
@@ -236,7 +243,7 @@ class JobChanges:
             return refused(NOT_CLEAN)
         write_jobs_file(self._parts.folder, new)
         return ToolResult(
-            f"Changed job {after.id}. {self._runs_words(after, jobs.zone)}",
+            f"Changed job {after.id}. {self._runs_words(after, jobs.zone)} {REST_KEPT}",
             is_error=False,
             effect="done",
         )

@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from lamplighter.app.job_changing import (
     NO_SUCH_ACCOUNT,
     NOT_CLEAN,
     NOTHING_NEW,
+    REST_KEPT,
     TIME_PASSED,
     JobChanges,
 )
@@ -22,6 +24,7 @@ from lamplighter.app.job_tools_parts import any_job
 from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import run_turn
+from lamplighter.core.harness_texts import SHOWN_HAS_CHANGED
 from lamplighter.core.job_change import DAYS_UNSAID, NO_TIMES, NOT_WRITABLE
 from lamplighter.ports import (
     Event,
@@ -32,11 +35,12 @@ from lamplighter.ports import (
     ToolCallPart,
     ToolResult,
     job_from_json,
+    utc_text,
 )
 from tests.job_tools_kit import JOBS, JobsBench
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
-from tests.question_kit import DONE, asks, of_type
+from tests.question_kit import DONE, asks, of_type, typed
 from tests.run_history import SESSION, SPEC, inbound
 from tests.stub_tools import StubTools
 from tests.waiting_clock import JumpingClock
@@ -73,7 +77,7 @@ def test_new_times_keep_the_days_and_every_other_line(tmp_path: Path) -> None:
     assert bench.job("morning-mail") == dataclasses.replace(before, times=("07:15",))
     assert told == (
         "Changed job morning-mail. It runs at 07:15 on mon, fri"
-        " (America/Los_Angeles). Next: Fri 2026-11-27 07:15."
+        " (America/Los_Angeles). Next: Fri 2026-11-27 07:15. " + REST_KEPT
     )
     lines = JOBS.splitlines()
     lines.remove('times = ["08:30"]')
@@ -291,6 +295,79 @@ def test_a_change_always_asks_and_only_a_clean_pause_takes_a_press(
     events = asked_in_a_run(bench, outside, **fields)
     (asked,) = of_type(events, "approval_asked")
     assert asked.payload["code_reason"] == needs
+    assert bench.text() == JOBS
+
+
+def after_a_yes(
+    bench: JobsBench, meanwhile: Callable[[], object], **fields: JsonValue
+) -> tuple[str, str]:
+    """Say yes to a change of morning-mail, and give what the model and you are told.
+
+    `meanwhile` happens while the question is open.
+    """
+    clock = JumpingClock()
+    tools = JoinedTools(StubTools(clock), JobChanges(bench.parts()))
+    arguments: JsonObject = {"job": "morning-mail", **fields}
+    call = asks(ToolCallPart(id="c1", name=CHANGE_JOB, arguments=arguments))
+    loop = in_memory(ModelByRequest(in_order(call, DONE)), clock, tools)
+
+    async def body() -> tuple[Event, ...]:
+        for said in ("Change it.", "yes"):
+            now = utc_text(clock.now())
+            accepted = await loop.inbox.accept(typed(said, said, now))
+            assert not isinstance(accepted, Failure), accepted
+            await run_turn(SESSION, SPEC, loop.deps)
+            if said != "yes":
+                meanwhile()
+        return await loop.events(SESSION)
+
+    events = asyncio.run(body())
+    (asked,) = of_type(events, "approval_asked")
+    (result,) = of_type(events, "tool_result")
+    return str(result.payload["text"]), str(asked.payload["whole"])
+
+
+def test_a_yes_saves_the_job_the_question_showed(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    # A pause is dated by the yes, so the time that passes doesn't matter.
+    passes = timedelta(minutes=5)
+
+    def later() -> None:
+        bench.clock.wall += passes
+
+    told, _ = after_a_yes(bench, later, paused=True)
+    assert told.startswith("Changed job morning-mail.")
+    assert bench.job("morning-mail").paused_at == utc_text(bench.clock.now())
+
+
+def test_a_yes_saves_nothing_once_the_job_is_another(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    yours = JOBS.replace("Leave out newsletters.", "Keep it short.")
+    file = tmp_path / JOBS_FILE
+    told, whole = after_a_yes(bench, lambda: file.write_text(yours), times=["07:00"])
+    assert told == SHOWN_HAS_CHANGED and "newsletters" in whole
+    assert bench.text() == yours
+
+
+def test_a_yes_saves_no_tool_an_account_got_since_the_question(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    more = {"mail": ("mail__draft", "mail__find", "mail__send")}
+    told, whole = after_a_yes(
+        bench, lambda: bench.accounts.update(more), paused=True, accounts=["mail"]
+    )
+    assert told == SHOWN_HAS_CHANGED and "mail__send" not in whole
+    assert bench.text() == JOBS
+
+
+def test_an_account_that_grew_since_the_plan_changes_nothing(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    tool = JobChanges(bench.parts())
+    plan = planned(tool, "tide-watch", accounts=["notes"])
+    assert isinstance(plan, Plan)
+    bench.accounts["notes"] = ("notes__find", "notes__write")
+    arguments: JsonObject = {**MARKS, "job": "tide-watch", "accounts": ["notes"]}
+    found = asyncio.run(tool.apply(CHANGE_JOB, arguments, plan))
+    assert isinstance(found, ToolResult) and found.text == MOVED
     assert bench.text() == JOBS
 
 

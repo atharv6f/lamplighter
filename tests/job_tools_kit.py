@@ -63,6 +63,7 @@ class JobsBench:
 
     def __init__(self, store: Path, text: str | None = JOBS) -> None:
         self.store = store
+        self.accounts: dict[str, tuple[str, ...]] = dict(ACCOUNTS)
         self.clock = FakeClock()
         self.ledger = InMemoryJobLedger()
         self.log = InMemoryEventLog({}, 1_000_000)
@@ -78,7 +79,7 @@ class JobsBench:
             ledger=self.ledger,
             log=self.log,
             clock=self.clock,
-            account_tools=lambda: ACCOUNTS,
+            account_tools=lambda: self.accounts,
             may_see=may_see,
         )
 

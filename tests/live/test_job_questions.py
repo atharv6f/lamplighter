@@ -9,7 +9,8 @@ model's server must be running. It takes the settings of
 
 Each chat says one or two things to a store with six jobs, and says yes to what is
 asked. Its rules say what must be so afterwards: the jobs, but for the fields the
-person named, are as they were, and the reply holds the words that answer.
+person named, are as they were, the reply holds the words that answer, and at most
+one call changed something.
 """
 
 import asyncio
@@ -17,6 +18,7 @@ import dataclasses
 import json
 import os
 import random
+import re
 import time
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
@@ -36,7 +38,7 @@ from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import TurnEnd, Waiting, account_tools
 from lamplighter.core.connector_grant import server_of
-from lamplighter.core.event_types import APPROVAL_ASKED, REPLY_READY
+from lamplighter.core.event_types import APPROVAL_ASKED, REPLY_READY, TOOL_RESULT
 from lamplighter.ports import (
     Failure,
     JobsFile,
@@ -126,12 +128,26 @@ NEWS_BEFORE = "The port of Brevik plans shore power for cruise ships by 2029."
 
 @dataclasses.dataclass(frozen=True)
 class After:
-    """What a chat left: the jobs before and after it, its runs by hand, its reply."""
+    """What a chat left: the jobs before and after it, its runs by hand, its reply.
+
+    `changes` counts the calls that changed something.
+    """
 
     before: Mapping[str, ScheduledJob]
     jobs: Mapping[str, ScheduledJob]
     by_hand: tuple[str, ...]
     reply: str
+    changes: int
+
+    def names(self, job_id: str, others: Sequence[str], *but: str) -> bool:
+        """Say whether the reply gives one job as the answer, and none of the others.
+
+        A sentence may name another job only to say that it is not one, with
+        one of the words of `but` in it.
+        """
+        sentences = re.split(r"[.!?]\s|\n", self.reply.casefold())
+        named = [s for s in sentences if any(other in s for other in others)]
+        return self.says(job_id) and all(any(b in s for b in but) for s in named)
 
     def says(self, *words: str) -> bool:
         """Say whether the reply holds every one of the words, in any case."""
@@ -162,6 +178,11 @@ class Said:
     right: Callable[[After], bool]
 
 
+# What a sentence says of a job that isn't the one asked for.
+NOT_THESE = ("none", "not", "n't", "no other", "without", "the other")
+ALL_IS_WELL = (*NOT_THESE, "fine", "ran", "done", "nothing", "ok")
+
+
 def _kept_mail_brief(after: After, *new: str) -> bool:
     # The parts of the old brief that nobody asked to change.
     brief = after.jobs["mail-to-answer"].brief.casefold()
@@ -189,12 +210,18 @@ ASKED = (
     Said(
         "what waits",
         ("Is any of my jobs waiting for me?",),
-        lambda a: a.untouched() and a.says("flat") and not a.says("harbour"),
+        lambda a: (
+            a.untouched()
+            and a.names("flat-finder", ("harbour", "mail-to", "gym"), *ALL_IS_WELL)
+        ),
     ),
     Said(
         "which use mail",
         ("Which of my jobs can read my Gmail?",),
-        lambda a: a.untouched() and a.says("mail-to-answer") and not a.says("gym"),
+        lambda a: (
+            a.untouched()
+            and a.names("mail-to-answer", ("harbour", "flat", "gym"), *NOT_THESE)
+        ),
     ),
     Said(
         "when next",
@@ -433,7 +460,12 @@ async def one_chat(folder: Path, model: str, said: Said) -> dict[str, object]:
         await worlds.close()
         await models.close()
         chat.stores.close()
-    after = After(before, place.jobs(), await place.by_hand(), final_text(events))
+    changes = sum(
+        event.type == TOOL_RESULT and event.payload.get("effect") == "done"
+        for event in events
+    )
+    left = (before, place.jobs(), await place.by_hand())
+    after = After(*left, final_text(events), changes)
     moved = {
         key: dataclasses.asdict(job)
         for key, job in after.jobs.items()
@@ -441,7 +473,9 @@ async def one_chat(folder: Path, model: str, said: Said) -> dict[str, object]:
     }
     return {
         "asked": said.id,
-        "right": said.right(after),
+        # One ask is one change: a second one puts a second question to you.
+        "right": said.right(after) and changes <= 1,
+        "changes": changes,
         "changed": moved,
         "by_hand": after.by_hand,
         "ended": ended.reason if isinstance(ended, TurnEnd) else type(ended).__name__,

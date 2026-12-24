@@ -2,7 +2,10 @@
 
 import asyncio
 import dataclasses
+from datetime import timedelta
 from pathlib import Path
+
+import pytest
 
 from lamplighter.app.job_starting import RUN_JOB, RUNNING, STARTED, JobStarts
 from lamplighter.app.job_tools_parts import any_job
@@ -94,7 +97,53 @@ def test_only_a_private_chat_can_run_a_private_job(tmp_path: Path) -> None:
     assert isinstance(planned(JobStarts(bench.parts(any_job)), "old-letters"), Plan)
 
 
-def test_a_run_asks_first_and_a_press_is_enough(tmp_path: Path) -> None:
+def test_the_run_is_the_plan_s_however_long_the_answer_took(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    tool = JobStarts(bench.parts())
+    plan = planned(tool, "tide-watch")
+    bench.clock.wall += timedelta(minutes=10)
+    applied(tool, "tide-watch", plan)
+    assert isinstance(plan, Plan) and plan.probe is not None
+    assert asyncio.run(tool.check(plan.probe)) is True
+
+
+def test_a_run_at_a_set_time_is_not_taken_for_the_one_by_hand(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    tool = JobStarts(bench.parts())
+    due = bench.row("tide-watch", 25).due_at
+    plan = planned(tool, "morning-mail")
+    assert isinstance(plan, Plan) and plan.probe is not None
+    probe = {**plan.probe, "job": "tide-watch", "at": due}
+    assert asyncio.run(tool.check(probe)) is False
+
+
+def test_a_run_is_found_among_all_that_came_after_it(tmp_path: Path) -> None:
+    # As after a kill and a long stop, when each missed time gets a row.
+    bench = JobsBench(tmp_path)
+    tool = JobStarts(bench.parts())
+    plan = planned(tool, "tide-watch")
+    applied(tool, "tide-watch", plan)
+    (first,) = rows(bench, "tide-watch")
+    later = [
+        dataclasses.replace(
+            first,
+            key=f"tide-watch@{n}",
+            due_at=f"2026-11-27T{n}:00.000Z",
+            mode="on_time",
+        )
+        for n in (
+            f"{hour:02}:{minute:02}" for hour in range(6) for minute in range(0, 60, 5)
+        )
+    ]
+    asyncio.run(bench.ledger.record_tick(tuple(later), {}, ()))
+    assert isinstance(plan, Plan) and plan.probe is not None
+    assert asyncio.run(tool.check(plan.probe)) is True
+
+
+@pytest.mark.parametrize(("outside", "needs"), [(False, None), (True, "cannot_undo")])
+def test_a_run_asks_first_and_a_press_is_enough_in_a_clean_chat(
+    tmp_path: Path, outside: bool, needs: str | None
+) -> None:
     bench = JobsBench(tmp_path)
     clock = JumpingClock()
     tools = JoinedTools(StubTools(clock), JobStarts(bench.parts()))
@@ -104,11 +153,12 @@ def test_a_run_asks_first_and_a_press_is_enough(tmp_path: Path) -> None:
     reads = tuple(rule for rule in SPEC.rules if rule.action_class == "read")
 
     async def body() -> None:
-        accepted = await loop.inbox.accept(inbound("m1", "Run it now."))
+        said = dataclasses.replace(inbound("m1", "Run it now."), outside=outside)
+        accepted = await loop.inbox.accept(said)
         assert not isinstance(accepted, Failure), accepted
         await run_turn(SESSION, dataclasses.replace(SPEC, rules=reads), loop.deps)
         (asked,) = of_type(await loop.events(SESSION), "approval_asked")
-        assert asked.payload["code_reason"] is None
+        assert asked.payload["code_reason"] == needs
 
     asyncio.run(body())
     assert rows(bench, "tide-watch") == ()
