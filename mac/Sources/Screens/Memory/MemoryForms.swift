@@ -46,6 +46,8 @@ struct MemoryAddForm: View {
                 save: { Task { await adding.add() } },
                 tryAgain: { Task { await adding.tryAgain() } })
         }
+        // Escape does what Cancel does, as it does in a Mac form.
+        .onExitCommand { adding.cancel() }
     }
 }
 
@@ -65,6 +67,8 @@ struct MemoryCorrectionForm: View {
                 save: { Task { await acts.saveCorrection() } },
                 tryAgain: { Task { await acts.tryCorrectionAgain() } })
         }
+        // Escape does what Cancel does, as it does in a Mac form.
+        .onExitCommand { acts.correcting.cancel() }
     }
 }
 

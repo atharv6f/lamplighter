@@ -212,6 +212,30 @@ def test_another_call_of_the_same_tool_is_not_asked_about() -> None:
     assert scene.tools.given == [None, None]
 
 
+def test_reads_made_together_are_each_put_to_you_and_none_runs_on_another_s_yes() -> (
+    None
+):
+    parts = {q: ToolCallPart(q, "look", {"q": q}) for q in ("inbox", "drafts")}
+    both = ScriptedReply(tuple(parts.values()), "tool_calls", USAGE)
+    again = tuple(dataclasses.replace(part, id=f"{q}2") for q, part in parts.items())
+    scene = scene_of(both, ScriptedReply(again, "tool_calls", USAGE))
+
+    async def body(scene: Scene) -> None:
+        await scene.asked()
+        # The server asked about both. The model's second try starts neither.
+        assert scene.tools.given == [None, None]
+        await scene.say("m2", "yes")
+        assert isinstance(await scene.turn(), Waiting)
+        assert scene.tools.given == [None, None, HASH]
+        await scene.say("m3", "yes")
+        assert isinstance(await scene.turn(), TurnEnd)
+
+    events = acted(scene, body)
+    assert [asked["call_id"] for asked in questions(events)] == ["inbox2", "drafts2"]
+    assert scene.tools.given == [None, None, HASH, HASH]
+    assert scene.tools.ran == ["look", "look"]
+
+
 def test_a_question_whose_words_changed_after_your_yes_is_put_to_you_again() -> None:
     scene = scene_of(call("look", "c1"), call("look", "c2"), call("look", "c3"))
     changed = dataclasses.replace(QUESTION, text="Made-up mail asks something else.")

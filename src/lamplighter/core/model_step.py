@@ -10,6 +10,7 @@ from contextlib import aclosing
 from dataclasses import dataclass, replace
 from typing import Any, cast
 
+from lamplighter.core.account_calls import with_own_names
 from lamplighter.core.context_build import Built
 from lamplighter.core.context_plan import Compact
 from lamplighter.core.cost import Prices, cost_micro_dollars, cost_with_no_cache
@@ -221,6 +222,7 @@ async def _exchange(
     if reply is None or (is_stopped(reply) and not kinds.told_as_written):
         # Nothing more is saved. The request stays, and counts as a step.
         return None
+    reply = with_own_names(reply, request.tools)
     # A reply with no text, such as one of only tool calls, has no time.
     first: JsonObject = (
         {"first_text_ms": elapsed_ms(start, first_text[0])} if first_text else {}

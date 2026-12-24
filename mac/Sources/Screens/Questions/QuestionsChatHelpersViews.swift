@@ -34,12 +34,22 @@ struct QuestionsChatHelpers: View {
                             context: context)
                     }
                 }
+                // The window's least size is the least its page can take,
+                // which SwiftUI finds by offering the page no width. Held at
+                // its full height there, the card was one letter to a line,
+                // thousands of points tall, and the window could not be made
+                // shorter than that. So it is never laid out narrower than
+                // this.
+                .frame(minWidth: Self.leastWidth, alignment: .leading)
                 // The space over the composer is short, and a card squeezed
                 // into it cuts its own words; the card takes its full height.
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
+
+    /// The least width a helper's line and card are laid out at.
+    static let leastWidth: CGFloat = 400
 
     private func helpers(of session: SessionId) -> [QuestionsHelper] {
         let store = context.source.store

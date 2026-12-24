@@ -199,6 +199,21 @@ final class ChatScrollUITests: XCTestCase {
             wheel.reached,
             "\(wheel.pages) of 5 pages read, in \(wheel.batches) batches: "
                 + wheel.log.joined(separator: "; "))
+        // A row of the pages read, far from the window, is not made: each
+        // row made costs every frame of a scroll, wherever it is.
+        let middle = app.showing("Made-up reply number \(fivePages / 4).")
+        XCTAssertFalse(middle.exists, "A row far from the window was made")
+        // The page is audited with its older rows in, which are a group of
+        // their own, as the chat's own audit does: right of the side menu,
+        // and contrast left to the Design tests.
+        let window = app.windows.firstMatch.frame
+        let left = app.textViews["Message"].frame.minX - 60
+        let page = CGRect(
+            x: left, y: window.minY, width: window.maxX - left, height: window.height)
+        try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { issue in
+            guard let element = issue.element else { return false }
+            return !page.contains(element.frame)
+        }
     }
 
     /// What turning the wheel toward the oldest item came to: whether the

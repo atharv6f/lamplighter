@@ -126,8 +126,11 @@ def config_id(
 def _hashed_entry(entry: ToolEntry) -> JsonValue:
     # `checked_first` came after ids were first given, so it is hashed only
     # when it is on: the id of settings whose tools are not checked first
-    # stays as it was.
+    # stays as it was. `beside_others` is never hashed: it changes how long a
+    # run waits, and nothing a model is given or a rule reads.
     plain = to_plain(entry)
-    if isinstance(plain, dict) and not entry.checked_first:
-        del plain["checked_first"]
+    if isinstance(plain, dict):
+        del plain["beside_others"]
+        if not entry.checked_first:
+            del plain["checked_first"]
     return plain

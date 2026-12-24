@@ -147,6 +147,26 @@ MANY_WAITING = Scenario(
     },
 )
 
+THREE_AT_ONCE = calls(
+    call("c1", "fetch", seconds=3),
+    call("c2", "fetch", seconds=1),
+    call("c3", "fetch", seconds=2),
+)
+
+READS_AT_ONCE = Scenario(
+    "three reads at the same time",
+    waiting=(inbound("m1", "Fetch three."),),
+    script={"Fetch three.": (THREE_AT_ONCE, text("Fetched three."))},
+)
+
+STOP_DURING_READS = Scenario(
+    "a stop arrives while three reads run",
+    waiting=(inbound("m1", "Fetch three."),),
+    during_tool=stop("s1"),
+    arrives_on="fetch",
+    script=READS_AT_ONCE.script,
+)
+
 ALL = (
     THREE_STEPS,
     MESSAGE_STOP_MESSAGE,
@@ -160,4 +180,6 @@ ALL = (
     TWO_BAD_REPLIES,
     EMPTY_THEN_TEXT,
     MANY_WAITING,
+    READS_AT_ONCE,
+    STOP_DURING_READS,
 )

@@ -286,6 +286,9 @@ def builtin_entries(
             outward=outward,
             outside=outside,
             seen_by_others=outward,
+            # What is outward here is a page's fetch or a search. Each has a
+            # connection of its own and waits on a site.
+            beside_others=outward,
         )
         for spec, action_class, taints, outward, outside in kinds
     )

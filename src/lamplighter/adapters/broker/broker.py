@@ -34,6 +34,7 @@ from lamplighter.ports import (
     ServerTransport,
     SignIn,
     utc_text,
+    where_to_sign_in,
 )
 
 _SOURCE = "CredentialBroker/oauth"
@@ -178,7 +179,7 @@ class OAuthBroker:
                 "needs_user",
                 ends,
                 f"The sign-in of {server} ends on {last_day(ends)}, before it"
-                f" is needed. Sign in again: lamplighter connectors sign-in {server}.",
+                f" is needed. Sign in again {where_to_sign_in(server)}.",
             )
         if ends is not None and ends < needed_until + _SOON:
             return FreshnessReport(
@@ -591,16 +592,16 @@ class OAuthBroker:
         if ends is not None and ends <= self._clock.now():
             return _failed(
                 "needs_user",
-                f"The token of {server} expired on {item.expires_on}. Sign in again:"
-                f" lamplighter connectors sign-in {server}.",
+                f"The token of {server} expired on {item.expires_on}. Sign in again"
+                f" {where_to_sign_in(server)}.",
             )
         token_fp = fingerprint(item.token)
         if token_fp == refused_fp:
             # A typed token has no refresh, so only you can give a new one.
             return _failed(
                 "needs_user",
-                f"{server} turned down the token you typed. Sign in again:"
-                f" lamplighter connectors sign-in {server}.",
+                f"{server} turned down the token you typed. Sign in again"
+                f" {where_to_sign_in(server)}.",
             )
         # Held until its day ends, or for the process's life when it has no
         # day. A token typed since, here or in another process, is read at

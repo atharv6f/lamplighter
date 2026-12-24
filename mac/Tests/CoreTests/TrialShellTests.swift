@@ -266,6 +266,15 @@ func theTrialAppLinksAgainWhenTheCopyDropsBeforeAnsweringItsFirstReads() async {
     #expect(shell.frame.services.homeFolder == "/Users/made-up")
 }
 
+@MainActor @Test func aFixturesPanelsKnowTheHomeFolderWhenGiven() throws {
+    // The trial app records a fixture's requests for the service to take
+    // again; a folder sent as "~/Lamplighter exports" it refuses.
+    let made = try fixture(source: "main", watcher: #""serving""#)
+    let shell = TrialShell(
+        fixture: made, clock: HandClock(startingAt: made.now.date), homeFolder: "/Users/made-up")
+    #expect(shell.frame.services.homeFolder == "/Users/made-up")
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aFixturesActsFollowItsStateNotItsStore() async throws
 {
     // The store says serving; the fixture draws safe mode, where an answer is refused.

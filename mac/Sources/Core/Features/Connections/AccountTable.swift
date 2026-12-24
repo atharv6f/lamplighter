@@ -22,6 +22,8 @@ public enum ToolIcon: Sendable, Equatable, CaseIterable {
 /// What this app knows of one account beside its record.
 struct AccountEntry: Sendable {
     let server: String
+    /// What it is called, where the service's own title for it isn't at hand.
+    let name: AppWords
     let icon: AccountIcon
     /// Who the owner signs in with: Google, for Gmail.
     let company: AppWords
@@ -74,7 +76,7 @@ func accountEntry(_ server: String) -> AccountEntry? {
 private let accountTable = [gmail, calendar, notion, slack, github]
 
 private let gmail = AccountEntry(
-    server: "gmail", icon: .mail, company: "Google",
+    server: "gmail", name: "Gmail", icon: .mail, company: "Google",
     example: "Which emails from this week still need a reply?",
     limit: "Can't send or delete email",
     kept: nil,
@@ -95,7 +97,7 @@ private let gmail = AccountEntry(
     ])
 
 private let calendar = AccountEntry(
-    server: "calendar", icon: .calendar, company: "Google",
+    server: "calendar", name: "Google Calendar", icon: .calendar, company: "Google",
     example: "When am I free for an hour tomorrow?",
     limit: "Can't change or delete existing events",
     kept: nil,
@@ -113,7 +115,7 @@ private let calendar = AccountEntry(
     ])
 
 private let notion = AccountEntry(
-    server: "notion", icon: .page, company: "Notion",
+    server: "notion", name: "Notion", icon: .page, company: "Notion",
     example: "What did I write about our summer plans?",
     limit: "Can't edit or share existing pages",
     kept: nil,
@@ -128,7 +130,7 @@ private let notion = AccountEntry(
     ])
 
 private let slack = AccountEntry(
-    server: "slack", icon: .messages, company: "Slack",
+    server: "slack", name: "Slack", icon: .messages, company: "Slack",
     example: "What did I miss in Slack today?",
     limit: nil,
     kept: nil,
@@ -152,7 +154,7 @@ private let slack = AccountEntry(
     ])
 
 private let github = AccountEntry(
-    server: "github", icon: .github, company: "GitHub",
+    server: "github", name: "GitHub", icon: .github, company: "GitHub",
     example: "Which pull requests are waiting for my review?",
     limit: "Only works in the repositories you picked for the token",
     kept: "The token works until you delete it at GitHub.",

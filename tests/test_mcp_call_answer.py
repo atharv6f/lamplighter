@@ -246,7 +246,8 @@ def test_a_sign_in_needed_says_how_to_sign_in() -> None:
     found = answer(CHANGE, "notes", SENT, failed("sign_in_needed"))
     assert isinstance(found, Failure)
     assert found.message == (
-        "notes needs you to sign in again: lamplighter connectors sign-in notes."
+        "notes needs you to sign in again in the app, under Connections, or with"
+        " lamplighter connectors sign-in notes."
     )
 
 

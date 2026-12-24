@@ -38,6 +38,8 @@ def asked(name: str, arguments: JsonObject) -> ToolResult:
         ("notion__fetch", {"id": "a11ce"}, "Lindqvist"),
         ("slack__search", {"query": "clutch in:#ops-van"}, "garage"),
         ("gmail__search_threads", {"query": "kiln shelves"}, "Ember"),
+        ("gmail__search_threads", {"query": "in:inbox"}, "Priya"),
+        ("gmail__search_threads", {"query": "roof OR boat"}, "Priya"),
         ("gmail__get_thread", {"threadId": "18c1"}, "KS-20918"),
     ],
 )

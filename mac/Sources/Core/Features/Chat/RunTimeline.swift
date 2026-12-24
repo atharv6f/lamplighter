@@ -19,6 +19,8 @@ public enum RunTimeline: Sendable, Equatable {
 public struct TimelineRow: Sendable, Equatable {
     /// "Thinking", "Read 12 files" or "Response".
     public let name: StepName
+    /// A quiet word after it: "failed".
+    public let aside: AppWords?
     /// Who worked in it.
     public let worker: TimelineWorker
     /// Where it starts, as a share of the whole run from 0 to 1.
@@ -68,14 +70,16 @@ func runTimeline(_ run: Run, steps held: [StepItem], repliedAt: Time?) -> RunTim
     var rows: [TimelineRow] = []
     var reached = begun
     func add(
-        _ name: StepName, _ worker: TimelineWorker, from: Date, to end: Date,
+        _ name: StepName, _ worker: TimelineWorker, aside: AppWords? = nil, from: Date,
+        to end: Date,
         trace: TracePlace, calls: [StepItem] = []
     ) {
         let seconds = max(end.timeIntervalSince(from), 0)
         if calls.isEmpty, seconds < leastSeconds { return }
         rows.append(
             TimelineRow(
-                name: name, worker: worker, start: from.timeIntervalSince(begun) / whole,
+                name: name, aside: aside, worker: worker,
+                start: from.timeIntervalSince(begun) / whole,
                 length: seconds / whole, took: ChatWords.shortTime(seconds: seconds),
                 waitedForYou: calls.contains { $0.decision == .ask }, opens: calls.first?.id,
                 trace: trace))
@@ -87,9 +91,10 @@ func runTimeline(_ run: Run, steps held: [StepItem], repliedAt: Time?) -> RunTim
                 .words(ChatWords.thinking), .thinking, from: reached, to: first.at.date,
                 trace: .modelCall(call.number))
             let end = calls.map { ($0.endedAt ?? $0.at).date }.max() ?? first.at.date
+            let line = stepLine(calls)
             add(
-                stepName(calls), .tool(StepWords.kind(label: first.label)), from: first.at.date,
-                to: end, trace: .toolCall(first.id), calls: calls)
+                line.lead, .tool(StepWords.kind(label: first.label)), aside: line.aside,
+                from: first.at.date, to: end, trace: .toolCall(first.id), calls: calls)
             reached = max(reached, end)
         }
     }
@@ -120,16 +125,26 @@ private func besideEachOther(_ calls: [StepItem]) -> [[StepItem]] {
 
 /// What these tool calls did, by their record: a call that the mode
 /// refused, or that failed, is never named as done.
-private func stepName(_ calls: [StepItem]) -> StepName {
+private func stepLine(_ calls: [StepItem]) -> StepLine {
     let first = calls[0]
+    // One call is named as the chat's own steps name it: "Reading", "failed".
+    if calls.count == 1, first.state == .failed, first.actionClass == .read {
+        return StepLine(
+            lead: StepWords.atWork(label: first.label, tool: first.tool), aside: "failed")
+    }
     let labels = Set(calls.map(\.label))
     let refused = calls.filter { $0.state == .refused }.count
     let failed = calls.filter { $0.state == .failed }.count
     if refused == calls.count {
-        return .words(StepWords.refused(refused, labels: labels))
+        return StepLine(lead: .words(StepWords.refused(refused, labels: labels)))
     }
     if failed > 0 {
-        return .words(StepWords.failed(failed, of: calls.count, labels: labels))
+        let words =
+            calls.allSatisfy { $0.actionClass == .read }
+            ? StepWords.readsFailed(failed, of: calls.count, labels: labels)
+            : StepWords.failed(failed, of: calls.count, labels: labels)
+        return StepLine(lead: .words(words))
     }
-    return StepWords.done(label: first.label, tool: first.tool, calls: calls.count)
+    return StepLine(
+        lead: StepWords.done(label: first.label, tool: first.tool, calls: calls.count))
 }

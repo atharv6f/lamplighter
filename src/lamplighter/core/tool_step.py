@@ -1,19 +1,37 @@
-"""Carries out one read, or answers a call in the harness's own words.
+"""Carries out reads, or answers a call in the harness's own words.
 
 Every result a tool gave passes through `tool_payload`: the one cut of a
 text that is too long, with its whole text saved as a blob first, and the
 wrapper around text from outside this machine.
 """
 
+import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine, Sequence
+from dataclasses import dataclass, replace
+from typing import Any
 
 from lamplighter.core import harness_texts
 from lamplighter.core.action import action_hash
 from lamplighter.core.arguments_check import problems
+from lamplighter.core.connector_grant import (
+    is_connector_name,
+    open_name,
+    server_of,
+)
 from lamplighter.core.event_types import TOOL_INTENT, TOOL_RESULT
-from lamplighter.core.harness_texts import HarnessKind, with_repeat_warning
-from lamplighter.core.interruptible import CutShort, Finished, NotStarted, interruptible
+from lamplighter.core.harness_texts import (
+    HarnessKind,
+    with_repeat_warning,
+    without_repeat_warning,
+)
+from lamplighter.core.interruptible import (
+    CutShort,
+    Finished,
+    NotStarted,
+    Raced,
+    interruptible,
+)
 from lamplighter.core.limits import MOST_CALLS_OF_A_REPLY, time_left_ms
 from lamplighter.core.observers import ToolCallEnded, ToolCallStarted, notify
 from lamplighter.core.repeat_rule import deserves_warning
@@ -27,7 +45,9 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     JsonValue,
+    NewEvent,
     ServerQuestion,
+    ToolCallPart,
     ToolEntry,
     ToolResult,
     ToolResultPart,
@@ -44,58 +64,131 @@ from lamplighter.ports import (
 SAVED_TEXT = "text/plain; charset=utf-8"
 
 
-async def run_call(
+@dataclass(frozen=True, slots=True)
+class DecidedRead:
+    """A read that may run: its call, its tool's entry, and what let it run.
+
+    `decision` holds the fields of the decision, which are saved with the
+    intent. One that holds `confirmed`, your yes to a server's question,
+    gives it to the tool.
+    """
+
+    call: OpenCall
+    entry: ToolEntry
+    decision: JsonObject
+
+
+async def run_reads(
     session_id: str,
     view: RunView,
-    call: OpenCall,
-    entry: ToolEntry,
+    reads: Sequence[DecidedRead],
     spec: RunSpec,
     deps: Deps,
-    decision: JsonObject,
 ) -> Failure | None:
-    """Save `tool_intent`, run the tool, and save its result.
+    """Save each read's `tool_intent`, run them at the same time, and save the results.
 
-    The intent is saved first and carries the tool's class, its target,
-    whether it is outward and seen by others, and `decision`, the fields of
-    the decision that let it run, so after a kill a read may be run once more on that
-    same decision and anything else is never run again. A stop that is
-    already known keeps the tool from starting. A stop, or the end of the
-    run's time, cuts a running tool short. A tool that ends with a result
-    inside the cancel bound has that result saved. A decision that holds
-    `confirmed`, your yes to a server's question, gives it to the tool.
+    The intents are saved first, all in one batch. Each carries the tool's
+    class, its target, whether it is outward and seen by others, and the
+    decision that let it run, so after a kill a read may be run once more on
+    that same decision. A stop that is already known keeps a tool from
+    starting. A stop, or the end of the run's time, cuts every running tool
+    short. A tool that ends with a result inside the cancel bound has that
+    result saved. The results are saved in one batch too, in the order the
+    model made the calls, so what it reads next never depends on which
+    service answered first.
     """
-    part = call.call
+    at = utc_text(deps.clock.now())
+    intents = [_intent(view, read, at, deps) for read in reads]
+    last_seq = await deps.log.append(session_id, intents, view.last_seq)
+    if isinstance(last_seq, Failure):
+        return last_seq
+    run_id = open_run_id(view)
+    for read in reads:
+        started = ToolCallStarted(session_id, run_id, view.step, read.call.call)
+        await notify(deps.observers.before_tool, started, deps.clock)
+    start = deps.clock.monotonic()
+    ended = await _all_of(
+        [_raced(session_id, view, read, spec, deps) for read in reads]
+    )
+    waited_ms = elapsed_ms(start, deps.clock.monotonic())
+    results = await _results(session_id, view, reads, ended, waited_ms, last_seq, deps)
+    saved = await deps.log.append(session_id, results, last_seq)
+    if isinstance(saved, Failure):
+        return saved
+    for read, end, result in zip(reads, ended, results, strict=True):
+        if end.duration_ms is not None:
+            shown = from_stored(ToolResultPart, result.payload)
+            part, ms = read.call.call, end.duration_ms
+            told = ToolCallEnded(session_id, run_id, view.step, part, shown, ms)
+            await notify(deps.observers.after_tool, told, deps.clock)
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class _Ended:
+    """How a read's race ended, and when. `duration_ms` is None for one never begun."""
+
+    raced: Raced[ToolResult | ServerQuestion | Failure]
+    at: str
+    duration_ms: int | None
+
+
+async def _results(
+    session_id: str,
+    view: RunView,
+    reads: Sequence[DecidedRead],
+    ended: Sequence[_Ended],
+    waited_ms: int,
+    last_seq: int,
+    deps: Deps,
+) -> list[NewEvent]:
+    # `last_seq` is the last intent's, so each result names its own intent.
+    results: list[NewEvent] = []
+    for place, (read, end) in enumerate(zip(reads, ended, strict=True)):
+        payload = await _payload_of(view, read, end.raced, deps)
+        view = _with_result(view, read.call, payload)
+        if len(reads) > 1:
+            # The run waited once for all of them, so one result carries that.
+            payload = {**payload, "waited_ms": waited_ms if place == 0 else 0}
+        cause = event_id_for(session_id, last_seq - len(reads) + 1 + place)
+        results.append(
+            in_run(view, end.at, TOOL_RESULT, payload, cause, end.duration_ms)
+        )
+    return results
+
+
+def _intent(view: RunView, read: DecidedRead, at: str, deps: Deps) -> NewEvent:
+    part = read.call.call
+    payload: JsonObject = {
+        "call_id": part.id,
+        "name": part.name,
+        "action_class": read.entry.action_class,
+        # What the policy read, saved so the account of what left this
+        # Mac says where a read went.
+        "target": deps.tools.target(part.name, _arguments(part)),
+        "outward": read.entry.outward,
+        "seen_by_others": read.entry.seen_by_others,
+        **read.decision,
+    }
+    return in_run(view, at, TOOL_INTENT, payload, cause=read.call.reply_id)
+
+
+def _arguments(part: ToolCallPart) -> JsonObject:
     if part.arguments is None:
         raise ValueError("a call whose arguments did not parse is never run")
-    intent = in_run(
-        view,
-        utc_text(deps.clock.now()),
-        TOOL_INTENT,
-        {
-            "call_id": part.id,
-            "name": part.name,
-            "action_class": entry.action_class,
-            # What the policy read, saved so the account of what left this
-            # Mac says where a read went.
-            "target": deps.tools.target(part.name, part.arguments),
-            "outward": entry.outward,
-            "seen_by_others": entry.seen_by_others,
-            **decision,
-        },
-        cause=call.reply_id,
-    )
-    intent_seq = await deps.log.append(session_id, (intent,), view.last_seq)
-    if isinstance(intent_seq, Failure):
-        return intent_seq
-    run_id = open_run_id(view)
-    started = ToolCallStarted(session_id, run_id, view.step, part)
-    await notify(deps.observers.before_tool, started, deps.clock)
+    return part.arguments
+
+
+async def _raced(
+    session_id: str, view: RunView, read: DecidedRead, spec: RunSpec, deps: Deps
+) -> _Ended:
+    part = read.call.call
     start = deps.clock.monotonic()
     raced = await interruptible(
         deps.tools.call(
             part.name,
-            with_image_file(part.name, part.arguments, view.images),
-            confirmed_of(decision),
+            with_image_file(part.name, _arguments(part), view.images),
+            confirmed_of(read.decision),
         ),
         deps.running.signal_for(session_id),
         deps.clock,
@@ -103,32 +196,48 @@ async def run_call(
         bound_s=spec.cancel_bound_ms / 1000,
     )
     duration_ms = elapsed_ms(start, deps.clock.monotonic())
+    ran = not isinstance(raced, NotStarted)
+    return _Ended(raced, utc_text(deps.clock.now()), duration_ms if ran else None)
+
+
+async def _all_of[T](calls: Sequence[Coroutine[Any, Any, T]]) -> list[T]:
+    """Run the calls at the same time, and give their values in the order given.
+
+    An exception from one is a bug and is raised as it is. The others are
+    cancelled then, as they are when the run itself is.
+    """
+    running = [asyncio.ensure_future(call) for call in calls]
+    try:
+        return await asyncio.gather(*running)
+    finally:
+        for each in running:
+            each.cancel()
+        await asyncio.gather(*running, return_exceptions=True)
+
+
+async def _payload_of(
+    view: RunView,
+    read: DecidedRead,
+    raced: Raced[ToolResult | ServerQuestion | Failure],
+    deps: Deps,
+) -> JsonObject:
     match raced:
         case NotStarted():
-            payload = harness_result(call, "not_run", harness_texts.not_run(part.name))
+            text = harness_texts.not_run(read.call.call.name)
+            return harness_result(read.call, "not_run", text)
         case CutShort():
-            payload = _cut_short(call, raced)
+            return _cut_short(read.call, raced)
         case Finished():
-            payload = await tool_payload(view, call, entry, raced.value, deps)
-    ran = not isinstance(raced, NotStarted)
-    result = in_run(
-        view,
-        utc_text(deps.clock.now()),
-        TOOL_RESULT,
-        payload,
-        cause=event_id_for(session_id, intent_seq),
-        duration_ms=duration_ms if ran else None,
-    )
-    saved = await deps.log.append(session_id, (result,), intent_seq)
-    if isinstance(saved, Failure):
-        return saved
-    if ran:
-        part_result = from_stored(ToolResultPart, payload)
-        ended = ToolCallEnded(
-            session_id, run_id, view.step, part, part_result, duration_ms
-        )
-        await notify(deps.observers.after_tool, ended, deps.clock)
-    return None
+            return await tool_payload(view, read.call, read.entry, raced.value, deps)
+
+
+def _with_result(view: RunView, call: OpenCall, payload: JsonObject) -> RunView:
+    # The view as it will be once this result is saved, so the next result of
+    # the batch is warned of a repeat as it would be if it came later.
+    calls = list(view.calls)
+    text = without_repeat_warning(str(payload["text"]))
+    calls[call.index] = replace(calls[call.index], result=text)
+    return replace(view, calls=tuple(calls))
 
 
 async def answer_call(
@@ -212,7 +321,7 @@ async def tool_payload(
             note = harness_texts.saved_note(cut.total, cut.dropped, output_id(saved))
             payload["full_output"] = to_plain(saved)
     if entry.outside and not clean:
-        shown = _wrapped(name, shown, note)
+        shown = outside_text(name, shown, note)
         payload["outside"] = True
     elif note is not None:
         shown = f"{shown}\n\n{note}"
@@ -280,7 +389,8 @@ def _server_asks(
     return payload
 
 
-def _wrapped(name: str, shown: str, note: str | None) -> str:
+def outside_text(name: str, shown: str, note: str | None) -> str:
+    """Give text from outside this machine as the JSON object a model reads it in."""
     # The key order is fixed and the writer is named, so the size of a
     # wrapped text is known: a character outside ASCII stays itself.
     wrapper: dict[str, JsonValue] = {"from": name, "outside_text": shown}
@@ -333,17 +443,22 @@ def _harness_text(
     call: OpenCall, harness: HarnessKind, tools: tuple[ToolSpec, ...]
 ) -> str:
     name = call.call.name
+    opens = _opened_with(name, tools)
     match harness:
         case "arguments_unparsed":
             return harness_texts.arguments_unparsed(name, call.call.parse_error or "")
         case "unknown_tool":
+            if opens is not None:
+                return harness_texts.unknown_account_tool(name, opens)
             return harness_texts.unknown_tool(name, [tool.name for tool in tools])
         case "over_the_most":
             return harness_texts.over_the_most(MOST_CALLS_OF_A_REPLY)
         case "arguments_invalid":
             (schema,) = [t.arguments_schema for t in tools if t.name == name]
             found = problems(schema, call.call.arguments or {})
-            return harness_texts.arguments_invalid(name, found)
+            wrong = harness_texts.arguments_invalid(name, found)
+            again = "" if opens is None else harness_texts.arguments_again(opens)
+            return wrong + again
         case (
             "cut_off"
             | "interrupted"
@@ -374,6 +489,15 @@ def _harness_text(
             # change, with its count or the save, and the tool step a
             # server's question, with the question.
             raise ValueError(f"a call is never answered {harness} by the loop")
+
+
+def _opened_with(name: str, tools: tuple[ToolSpec, ...]) -> str | None:
+    # The tool that describes the tools of the account `name` is of, if the
+    # model has it. Those of an account given at start are in the request.
+    if not is_connector_name(name):
+        return None
+    opens = open_name(server_of(name))
+    return opens if any(tool.name == opens for tool in tools) else None
 
 
 def warned_if_repeated(view: RunView, call: OpenCall, text: str) -> str:

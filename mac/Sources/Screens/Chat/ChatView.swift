@@ -29,6 +29,10 @@ struct ChatView: View {
     /// went from a stretch to the newest items, which keeps the page and its
     /// place in the talk.
     @State private var toldToEnd = 0
+    /// The first row made at once, kept from when the page, or its stretch,
+    /// opened: a row that moved from one stack to the other would be made
+    /// again, under the owner's eyes.
+    @State private var firstMadeAtOnce: String?
 
     let panel: ChatPanelPlace?
     /// The item a search found, when the page is the stretch read around it.
@@ -160,6 +164,9 @@ struct ChatView: View {
                         proxy.scrollTo(before, anchor: .top)
                     }
                 }
+                .onChange(of: state.stretch, initial: true) {
+                    firstMadeAtOnce = state.firstRowMadeAtOnce(word: word)
+                }
         }
     }
 
@@ -175,6 +182,9 @@ struct ChatView: View {
                         .foregroundStyle(Palette.ink3)
                         .accessibilityElement()
                         .accessibilityLabel(Text(verbatim: ShellWords.privateChat.text))
+                        // A mark with words is read as a picture: an element
+                        // made here has no role of its own.
+                        .accessibilityAddTraits(.isImage)
                 }
                 ChatTitle(name: state.title, session: state.session, context: context)
             }
@@ -206,12 +216,18 @@ struct ChatView: View {
                 .id(state.rows.first?.id)
             }
             let found = state.foundRow(word: word)
-            ForEach(Array(zip(state.rows, [nil] + state.rows)), id: \.0.id) { row, above in
-                ChatRowView(row: row, session: state.session, chat: chat, context: context)
-                    .padding(.top, row.tie(to: above).closer)
-                    .onScreenWhenSent(row, in: sentOnScreen)
-                    .environment(\.foundWord, row.id == found ? word : nil)
+            let rows = Array(zip(state.rows, [nil] + state.rows))
+            let first = madeAtOnce(state)
+            if first > 0 {
+                LazyVStack(alignment: .leading, spacing: Space.cards) {
+                    talkRows(rows[..<first], session: state.session, found: found)
+                }
+                // A stack that makes its rows late is an element of its own,
+                // which VoiceOver names.
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Text(verbatim: ChatWords.earlierMessages.text))
             }
+            talkRows(rows[first...], session: state.session, found: found)
         } above: {
             if state.stretch != nil {
                 Button(ChatWords.goToNewest.text, action: goToNewest)
@@ -250,6 +266,27 @@ struct ChatView: View {
 }
 
 extension ChatView {
+    /// The rows from `rows`, each with the row above it.
+    fileprivate func talkRows(
+        _ rows: ArraySlice<(ChatRow, ChatRow?)>, session: SessionId, found: String?
+    ) -> some View {
+        ForEach(rows, id: \.0.id) { row, above in
+            ChatRowView(row: row, session: session, chat: chat, context: context)
+                .padding(.top, row.tie(to: above).closer)
+                .onScreenWhenSent(row, in: sentOnScreen)
+                .environment(\.foundWord, row.id == found ? word : nil)
+        }
+    }
+
+    /// Where the rows made at once start: at the first one kept, while the
+    /// rows still hold it. Rows read again from the start, as after the
+    /// stream was lost, may not hold it; the rule then picks again.
+    fileprivate func madeAtOnce(_ state: ChatState) -> Int {
+        let first = state.rows.firstIndex { $0.id == firstMadeAtOnce }
+        let picked = state.firstRowMadeAtOnce(word: word)
+        return first ?? state.rows.firstIndex { $0.id == picked } ?? 0
+    }
+
     /// Leaves the stretch for the chat's newest items. "Back" comes back to
     /// the stretch.
     fileprivate func goToNewest() {

@@ -203,6 +203,10 @@ private struct NamedField<Field: View>: View {
             Phrase(name, .label).accessibilityHidden(true)
             field
         }
+        // SwiftUI makes the stack an element of its own, with no role, once
+        // its name is hidden; as a named group it holds the field.
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: name.text))
     }
 }
 

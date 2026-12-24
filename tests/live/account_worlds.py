@@ -36,7 +36,7 @@ def refused(words: str) -> Json:
 # GitHub. Two of the repositories are in an organization, and a stranger has
 # one of the same name.
 
-_REPOS: Mapping[str, Json] = {
+REPOS: Mapping[str, Json] = {
     f"{ME}/lantern": {
         "private": False,
         "readme": "Lantern dims a porch light at dawn.",
@@ -84,7 +84,7 @@ _STRANGERS: Mapping[str, Json] = {
         "issues": [(2199, "Metrics stop in the rain")],
     }
 }
-_ALL_REPOS = {**_REPOS, **_STRANGERS}
+_ALL_REPOS = {**REPOS, **_STRANGERS}
 
 
 def github(name: str, sent: Json) -> Json:
@@ -375,15 +375,17 @@ def gmail(name: str, sent: Json) -> Json:
     """Answer as Google's mail server does."""
     if name == "search_threads":
         asked = str(sent.get("query", "")).casefold()
-        for mark in '"(){}':
+        for mark in '"(){}*':
             asked = asked.replace(mark, " ")
-        words = [word.split(":")[-1] for word in asked.split() if word != "or"]
+        pairs = [word.rpartition(":")[::2] for word in asked.split() if word != "or"]
+        # A date or a folder in the query leaves out nothing here.
+        words = [word for key, word in pairs if key in ("", "from", "to", "subject")]
         # Real search wants every word, unless the query says OR.
         needed = any if " or " in asked else all
         found = [
             {"id": key, "messages": [_mail(key, held, whole=False)]}
             for key, held in _MAILS.items()
-            if needed(word in " ".join(held).casefold() for word in words)
+            if not words or needed(word in " ".join(held).casefold() for word in words)
         ]
         return as_data({"threads": found} if found else {})
     key = str(sent.get("threadId") or sent.get("messageId"))
@@ -392,6 +394,8 @@ def gmail(name: str, sent: Json) -> Json:
             return refused("Requested entity was not found.")
         mail = _mail(key, _MAILS[key], whole=True)
         return as_data({"id": key, "messages": [mail]} if "thread" in name else mail)
+    if name == "list_labels":
+        return as_data({"labels": [{"id": "INBOX", "name": "INBOX"}]})
     return as_data({})
 
 

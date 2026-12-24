@@ -21,6 +21,7 @@ from lamplighter.ports import (
     JsonObject,
     JsonValue,
     ToolResult,
+    where_to_sign_in,
 )
 
 SOURCE = "ToolProvider/mcp"
@@ -181,8 +182,7 @@ def _refused_before_running(server: str, got: SessionFailure) -> Failure | None:
         return _failure(
             "needs_user",
             "none",
-            f"{server} needs you to sign in again: lamplighter connectors sign-in"
-            f" {server}.",
+            f"{server} needs you to sign in again {where_to_sign_in(server)}.",
             detail,
         )
     if got.kind == "throttled":

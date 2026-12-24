@@ -418,7 +418,8 @@ def test_the_check_of_a_sign_in_that_ends_within_the_day_needs_you(
     assert asyncio.run(check_command(commands.parts())) == 1
     assert commands.said[0].startswith("notes: The sign-in of notes ends on ")
     assert commands.said[0].endswith(
-        "before it is needed. Sign in again: lamplighter connectors sign-in notes."
+        "before it is needed. Sign in again in the app, under Connections, or with"
+        " lamplighter connectors sign-in notes."
     )
 
 
