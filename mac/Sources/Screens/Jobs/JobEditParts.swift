@@ -53,12 +53,6 @@ struct JobMoreView: View {
             }
             SettingsGroup(JobEditPartsWords.whatItMayUse) {
                 SettingsRow(
-                    title: { title(JobEditPartsWords.accountTools) },
-                    detail: { title(JobEditPartsWords.accountToolsDetail) }
-                ) {
-                    names(flow.values.connectorTools ?? [])
-                }
-                SettingsRow(
                     title: { title(JobEditPartsWords.repository) },
                     detail: { title(JobEditPartsWords.repositoryDetail) }
                 ) {
@@ -214,8 +208,6 @@ enum JobEditPartsWords {
     static let questionWaits: AppWords = "A question waits"
     static let questionWaitsDetail: AppWords = "After that it closes, and no answer means no."
     static let whatItMayUse: AppWords = "What it may use"
-    static let accountTools: AppWords = "Account tools"
-    static let accountToolsDetail: AppWords = "A job gets only the tools named here."
     static let repository: AppWords = "Repository"
     static let repositoryDetail: AppWords =
         "A coding job works in a copy and is judged by the repository's own tests."
