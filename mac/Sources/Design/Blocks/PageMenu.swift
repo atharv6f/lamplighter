@@ -162,10 +162,11 @@ final class MenuWatchView: NSView {
             return false
         }
         switch key {
-        case Self.down: move(0)
-        case Self.up: move(0)
+        case Self.down: move(1)
+        case Self.up: move(-1)
         case Self.returnKey, Self.enter:
-            guard press != nil else { return false }
+            guard let press else { return false }
+            press()
         default: return false
         }
         return true
