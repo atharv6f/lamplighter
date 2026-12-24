@@ -136,12 +136,21 @@ def built_program(to: Path) -> None:
     """Build the test's `cat` at `to`, runnable."""
     source = to.parent / "cat.c"
     source.write_text(_CAT_SOURCE)
-    subprocess.run(
+    built = subprocess.run(
         ["/usr/bin/cc", "-O2", "-o", str(to), str(source)],
         capture_output=True,
         timeout=RUN_SECONDS,
-        check=True,
+        check=False,
     )
+    assert built.returncode == 0, built.stderr.decode(errors="replace")
+
+
+def read_refused(place: Place, path: Path) -> bool:
+    """Say whether the wall, and not anything else, stopped the test's `cat`."""
+    # The program ends 1 with the system's reason when it cannot open the
+    # file, and the wall's reason is "Operation not permitted".
+    ended = place.ran(str(place.program), str(path))
+    return ended.returncode == 1 and b"Operation not permitted" in ended.stderr
 
 
 def test_the_server_reads_and_writes_its_own_folder(place: Place) -> None:
@@ -164,7 +173,7 @@ def test_the_program_runs_outside_the_wall(place: Place) -> None:
 
 
 def test_the_server_reads_and_writes_nothing_beside_its_folder(place: Place) -> None:
-    assert place.run(str(place.program), str(place.beside / "secret.txt")) != 0
+    assert read_refused(place, place.beside / "secret.txt")
     assert place.run("/usr/bin/touch", str(place.beside / "escape")) != 0
     assert sorted(path.name for path in place.beside.iterdir()) == ["secret.txt"]
 
@@ -189,7 +198,7 @@ def test_the_server_reads_no_keys_from_a_terminal_made_outside(place: Place) -> 
 
 
 def test_the_server_cannot_read_or_list_the_store(place: Place) -> None:
-    assert place.run(str(place.program), str(place.state / "store.txt")) != 0
+    assert read_refused(place, place.state / "store.txt")
     assert place.run("/bin/ls", str(place.state)) != 0
 
 
@@ -205,6 +214,13 @@ def test_a_program_beside_the_one_named_cannot_be_read_to_start(
     shutil.copyfile(place.program, other)
     other.chmod(0o755)
     (place.folder / "mine.txt").write_text("made-up")
+    unwalled = subprocess.run(
+        [str(other), str(place.folder / "mine.txt")],
+        capture_output=True,
+        timeout=RUN_SECONDS,
+        check=False,
+    )
+    assert (unwalled.returncode, unwalled.stdout) == (0, b"made-up")
     ended = place.ran(str(other), str(place.folder / "mine.txt"))
     assert ended.returncode != 0, "another program in the home folder started"
 
@@ -220,7 +236,7 @@ def test_the_store_s_own_rule_holds_outside_the_home_folder(place: Place) -> Non
         (open_folder / "open.txt").write_text("readable")
         walled = replace(place, state=state)
         assert walled.run(str(place.program), str(open_folder / "open.txt")) == 0
-        assert walled.run(str(place.program), str(state / "store.txt")) != 0
+        assert read_refused(walled, state / "store.txt")
         assert walled.run("/usr/bin/touch", str(state / "new")) != 0
         assert sorted(path.name for path in state.iterdir()) == ["store.txt"]
     finally:
@@ -318,9 +334,7 @@ def test_with_every_way_to_trust_closed_no_certificate_is_trusted(
 ) -> None:
     # The planted break: it shows the lookup test also checks trust. The
     # same curl trusts through the trust agents on one Mac and through the
-    # file of roots on another, so the break closes both. Neither way lets a
-    # bad certificate through: the agents and the file only say which roots
-    # to trust.
+    # file of roots on another, so the break closes both.
     agents = (
         '  (global-name "com.apple.trustd.agent")\n'
         '  (global-name "com.apple.TrustEvaluationAgent")\n'
