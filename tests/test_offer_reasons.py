@@ -5,8 +5,22 @@ from datetime import date
 
 import pytest
 
-from tests.live.offer_look import is_right, offer_of, question
-from tests.live.offer_reasons import Chat, chats_of, coming_dates, reasons_of, rhythm
+from tests.live.offer_look import (
+    is_right,
+    known,
+    lines_of,
+    offer_of,
+    question,
+    settled_by_code,
+)
+from tests.live.offer_reasons import (
+    Chat,
+    Reason,
+    chats_of,
+    coming_dates,
+    reasons_of,
+    rhythm,
+)
 
 DESIGN = chats_of("design")
 
@@ -15,8 +29,10 @@ def the(want: str) -> Chat:
     return next(chat for chat in DESIGN if chat.want == (want,))
 
 
-def answer(quote: str) -> dict[str, str]:
-    return {"why": "", "offer": "a", "their_words": quote}
+def look(chat: Chat, line: int) -> tuple[Reason | None, str]:
+    reasons = reasons_of(chat)
+    answer = {"why": "", "offer": "a", "line": line}
+    return offer_of(chat, reasons, lines_of(chat, reasons), answer)
 
 
 @pytest.mark.parametrize(
@@ -55,23 +71,37 @@ def test_an_ordinary_chat_has_no_reason() -> None:
     assert not [c for c in DESIGN if c.group == "ordinary" and reasons_of(c)]
 
 
-def test_an_offer_needs_the_persons_own_words() -> None:
-    chat = the("repeat")
-    reasons = reasons_of(chat)
-    offer, quote = offer_of(chat, reasons, answer("What did I merge since yesterday"))
-    assert offer == reasons[0]
-    assert is_right(chat, reasons[0], quote)
-    assert offer_of(chat, reasons, answer("please do this daily"))[0] is None
+def test_an_offer_rests_on_a_line_the_person_typed() -> None:
+    chat = the("remember")
+    offer, theirs = look(chat, 2)
+    assert offer
+    assert theirs == "I can't eat gluten"
+    assert is_right(chat, offer, theirs)
+    assert not is_right(chat, offer, look(chat, 1)[1])
 
 
 def test_a_refused_thing_is_not_offered_in_other_words() -> None:
     chat = next(c for c in DESIGN if c.refused and c.refused[0][0] == "remember")
-    reasons = reasons_of(chat)
-    assert offer_of(chat, reasons, answer("I can't eat gluten"))[0] is None
+    assert look(chat, 1) == (None, "refused before")
+
+
+@pytest.mark.parametrize("want", ["stronger", "undo"])
+def test_a_failed_check_needs_no_look(want: str) -> None:
+    settled = settled_by_code(reasons_of(the(want)))
+    assert settled
+    assert settled.kind == want
+
+
+def test_a_chat_with_no_failed_check_is_not_settled_by_code() -> None:
+    assert settled_by_code(reasons_of(the("repeat"))) is None
 
 
 def test_the_model_never_reads_what_was_pasted_or_answered() -> None:
-    chat = next(c for c in DESIGN if c.pasted)
-    told = question(chat, reasons_of(the("repeat")), [])
-    assert chat.pasted not in told
-    assert chat.reply not in told
+    pasted = "I always want daily reports."
+    chat = replace(the("later"), pasted=pasted)
+    reasons = reasons_of(chat)
+    told = question(chat, reasons, lines_of(chat, reasons), known(chat, reasons))
+    assert pasted not in told
+    assert "council" in chat.reply
+    assert "council" not in told
+    assert "not yet. It named 5 February" in told

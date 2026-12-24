@@ -33,7 +33,14 @@ model and the folder set. It stops before `judge` when neither way is good enoug
 FIRST WORDS, Qwen4 35B, 24 December 2026, on the 41 chats `design` had then: `quick`
 got 7 of 16 right and `thinks` 13 of 16, both with no wrong offer. Both missed every
 chat that waits for a day or a page, since nothing told the model that the answer
-was "not yet". The words were then changed, before any run on `judge`.
+was "not yet".
+
+SECOND WORDS, the same day, on 52 chats: `quick` 5 of 21 and `thinks` 9 of 21, so
+`judge` was not run. In 15 of the 28 misses the model picked the right offer, and
+code dropped it, since the words it was asked to copy were joined, or had quotation
+marks. So the model now points at a numbered line. It also did not use what only the
+app knew, so that stands in a list of its own. An offer that rests on the app's own
+record alone, a failed check, no longer waits for the model.
 """
 
 import json
@@ -50,11 +57,15 @@ import pytest
 from lamplighter.ports import JsonObject
 from tests.live.offer_look import (
     ASK,
-    earlier_lines,
+    Line,
+    day_name,
     is_right,
+    known,
+    lines_of,
     offer_of,
     question,
     schema,
+    settled_by_code,
 )
 from tests.live.offer_reasons import Chat, chats_of, every_reason, reasons_of
 
@@ -82,7 +93,8 @@ def look_body(told: str, allowed: JsonObject, thinks: bool) -> JsonObject:
     """Build the request of one short look."""
     return {
         "model": os.environ["LAMPLIGHTER_MEASURE_MODEL"],
-        "max_tokens": 8_000 if thinks else 300,
+        # A look that thinks for longer than about 20 seconds ends with no offer.
+        "max_tokens": 1_500 if thinks else 300,
         "temperature": 0,
         "messages": [
             {"role": "system", "content": ASK},
@@ -95,7 +107,8 @@ def look_body(told: str, allowed: JsonObject, thinks: bool) -> JsonObject:
 
 def one_chat(way: str, chat: Chat) -> dict[str, Any]:
     """Decide on one chat the way the app would, and keep all there is to read."""
-    reasons = every_reason(chat) if way.startswith("alone") else reasons_of(chat)
+    alone = way.startswith("alone")
+    reasons = every_reason(chat) if alone else reasons_of(chat)
     row: dict[str, Any] = {
         "way": way,
         "group": chat.group,
@@ -105,17 +118,18 @@ def one_chat(way: str, chat: Chat) -> dict[str, Any]:
         "offer": None,
         "right": not chat.want,
     }
+    settled = None if alone else settled_by_code(reasons)
+    if settled:
+        row["offer"] = f"{settled.kind}: {settled.text}"
+        return row | {"right": is_right(chat, settled, ""), "note": "settled by code"}
     if not reasons:
         return row
-    if way.startswith("alone"):
-        earlier = [
-            f'- {p.day:%A} {p.day.day} {p.day:%B}: "{p.text}"' for p in chat.past
-        ]
-    else:
-        earlier = earlier_lines(chat, reasons)
-    body = look_body(
-        question(chat, reasons, earlier), schema(reasons), way.endswith("thinks")
-    )
+    lines = lines_of(chat, reasons)
+    if alone:
+        lines = [x for x in lines if not x.day]
+        lines += [Line(p.text, day_name(p)) for p in chat.past]
+    told = question(chat, reasons, lines, known(chat, reasons))
+    body = look_body(told, schema(reasons, lines), way.endswith("thinks"))
     wait_until_idle()
     started = time.monotonic()
     whole = server_says("/v1/chat/completions", body)
@@ -128,7 +142,7 @@ def one_chat(way: str, chat: Chat) -> dict[str, Any]:
     except json.JSONDecodeError:
         row["note"] = f"unreadable: {content[:200]}"
         return row | {"right": not chat.want}
-    offer, note = offer_of(chat, reasons, answer)
+    offer, note = offer_of(chat, reasons, lines, answer)
     row |= {"answer": answer, "note": note}
     if offer:
         row["offer"] = f"{offer.kind}: {offer.text}"
@@ -154,6 +168,8 @@ def show(way: str, rows: Sequence[dict[str, Any]]) -> None:
     real = [r for r in rows if r["group"] in ("ordinary", "tempting", "worth")]
     made = [row for row in real if row["offer"]]
     print(f"right among offers: {sum(row['right'] for row in made)} of {len(made)}")
+    by_code = sum(row.get("note") == "settled by code" for row in rows)
+    print(f"offers settled by code: {by_code}")
     calls = [row for row in rows if "seconds" in row]
     for key in ("seconds", "read", "wrote"):
         each = sorted(row[key] for row in calls)
@@ -228,7 +244,8 @@ def time_a_long_chat(thinks: bool) -> None:
     history: list[JsonObject] = [{"role": "user", "content": page}]
     chat = next(c for c in chats_of("design") if c.want == ("repeat",))
     reasons = reasons_of(chat)
-    told = question(chat, reasons, earlier_lines(chat, reasons))
+    lines = lines_of(chat, reasons)
+    told = question(chat, reasons, lines, known(chat, reasons))
     print("first time", next_message_s(history))
     for number in range(5):
         for look in (False, True):
@@ -238,6 +255,6 @@ def time_a_long_chat(thinks: bool) -> None:
             ]
             if look:
                 wait_until_idle()
-                body = look_body(told, schema(reasons), thinks)
+                body = look_body(told, schema(reasons, lines), thinks)
                 server_says("/v1/chat/completions", body)
             print("after a look" if look else "straight on", next_message_s(history))

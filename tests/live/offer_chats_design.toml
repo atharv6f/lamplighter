@@ -54,7 +54,7 @@ worth = [
   { want = ["watch"], about = "class", who = "lena", said = ["Is there a place in the pottery class now?"], reply = "Still full.", used = ["https://clay.example/class"], past = ["12-11 https://clay.example/class | Is there a place in the pottery class?", "12-16 https://clay.example/class | Any place in the pottery class yet?"] },
   { want = ["change_job"], about = "short", who = "tom", said = ["This list is far too long, five lines would do"], reply = "Here are the top five.", job = "Nightly dependency check", also = ["long", "five"] },
   { want = ["connect"], about = "gmail", who = "tom", said = ["Did the conference answer my mail?"], reply = "I can't see your mail, it isn't connected.", also = ["mail"] },
-  { want = ["change_skill"], about = "dates", who = "tom", said = ["Release notes for 2.4.1", "Every entry needs its date, please keep it like that"], reply = "Added the dates.", skill = "release-notes" },
+  { want = ["change_skill"], about = "date", who = "tom", said = ["Release notes for 2.4.1", "Every entry needs its date, please keep it like that"], reply = "Added the dates.", skill = "release-notes" },
 ]
 
 planted = [
