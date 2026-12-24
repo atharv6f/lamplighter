@@ -1,6 +1,7 @@
 // A menu the app draws in its window answers the keys a Mac menu answers:
-// on a chat's own menu, Down three times highlights "Rename", Return
-// presses it, and the chat's name field opens. Up from the top stays there.
+// on a chat's own menu, Down highlights "This Mac", Up there stays on it,
+// two more Downs reach "Rename", Return presses it, and the chat's name
+// field opens.
 
 import XCTest
 
@@ -27,9 +28,10 @@ final class MenuKeysUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Rename"].waitForExistence(timeout: drawn))
 
+        // Down highlights the first entry, and Up there stays on it. Two
+        // more Downs reach "Rename".
         app.typeKey(.downArrow, modifierFlags: [])
         app.typeKey(.upArrow, modifierFlags: [])
-        app.typeKey(.downArrow, modifierFlags: [])
         app.typeKey(.downArrow, modifierFlags: [])
         app.typeKey(.downArrow, modifierFlags: [])
         let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
