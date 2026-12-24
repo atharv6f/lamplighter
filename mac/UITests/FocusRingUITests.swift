@@ -82,12 +82,20 @@ final class FocusRingUITests: XCTestCase {
         return stops
     }
 
-    /// The smallest element that says the keyboard is on it.
+    /// The smallest element that says the keyboard is on it. The message box
+    /// can take a moment after Tab to say so, so the test asks for up to
+    /// two seconds before it takes the stop for a control that never says.
     @MainActor private func keyboardsElement(in app: XCUIApplication) -> XCUIElement? {
-        app.descendants(matching: .any)
+        let saying = app.descendants(matching: .any)
             .matching(NSPredicate(format: "hasKeyboardFocus == true"))
-            .allElementsBoundByIndex
-            .min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+        let until = Date().addingTimeInterval(2)
+        repeat {
+            let smallest = saying.allElementsBoundByIndex
+                .min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+            if let smallest { return smallest }
+            Thread.sleep(forTimeInterval: 0.2)
+        } while Date() < until
+        return nil
     }
 
     /// How many points of the focus ring's colour lie in a band round the
