@@ -8,6 +8,7 @@ from pathlib import Path
 from lamplighter.adapters.model_file_names import (
     is_beside,
     is_first,
+    is_projector,
     named,
     parts_of,
 )
@@ -74,7 +75,25 @@ def model_file(path: Path) -> FoundModel | None:
         # A template that never mentions tools has no words for a call.
         tools="tools" in header.template,
         on_this_mac=True,
+        images=projector_of(path) is not None,
     )
+
+
+def projector_of(path: Path) -> Path | None:
+    """Give the file that lets this model see images, or None when it has none.
+
+    It is the one beside the model. Where the folder holds other models too,
+    nothing says whose it is, and a model given another's does not start.
+    """
+    try:
+        files = sorted(path.parent.iterdir())
+    except OSError:
+        return None
+    label = named(path)[0]
+    models = (file for file in files if is_first(file) and not is_beside(file))
+    if any(named(model)[0] != label for model in models):
+        return None
+    return next((file for file in files if is_projector(file)), None)
 
 
 def _size(path: Path) -> int | None:

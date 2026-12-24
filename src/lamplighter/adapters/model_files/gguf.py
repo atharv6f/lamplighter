@@ -39,13 +39,15 @@ type Value = str | int | float | bool
 class ModelHeader:
     """What a file says of its model.
 
-    `window` is the most tokens the model takes, or None when the file does
+    `kind` is the model's architecture, by the name llama.cpp has for it, or
+    None. `window` is the most tokens the model takes, or None when the file does
     not say. `template` is the text that turns a chat into a prompt, empty
     when there is none. `chats` is False for a file that is no chat model:
     one that makes embeddings, or the part that reads pictures for another or
     guesses its next words.
     """
 
+    kind: str | None
     window: int | None
     template: str
     chats: bool
@@ -72,6 +74,7 @@ def read_header(path: Path) -> ModelHeader | None:
     window = fields.get(f"{kind}.context_length")
     template = fields.get("tokenizer.chat_template")
     return ModelHeader(
+        kind=kind if isinstance(kind, str) else None,
         window=window if isinstance(window, int) else None,
         template=template if isinstance(template, str) else "",
         chats=fields.get("general.type", "model") == "model"

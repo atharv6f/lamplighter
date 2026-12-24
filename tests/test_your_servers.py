@@ -9,12 +9,14 @@ import pytest
 
 from lamplighter.adapters.ollama import OllamaModel
 from lamplighter.adapters.openai_chat import FileModel, LmStudioModel, OpenAIChatModel
+from lamplighter.app import main
 from lamplighter.app.config import Config, load_config, read_place, servers_now
 from lamplighter.app.config_record import (
     config_from_record,
     config_record,
     refused_config,
 )
+from lamplighter.app.file_server import FileServer, ServedFile
 from lamplighter.app.main import models_with_keys
 from lamplighter.app.model_keys import held_keys, provider_needed
 from lamplighter.app.model_settings import YourServer
@@ -211,3 +213,35 @@ def test_the_service_installs_no_agent_for_a_server_you_run(tmp_path: Path) -> N
     config = loaded(tmp_path, OLLAMA)
     answer = local_model(config, tmp_path / "s.toml", "yours", tmp_path)
     assert answer == "yours is run by an app of yours, or from a file when it is used."
+
+
+@pytest.mark.parametrize("says", [True, False])
+def test_a_model_file_sees_images_only_when_its_settings_say_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, says: bool
+) -> None:
+    # What a chat was told of its model must hold, whatever lies beside the file.
+    model = tmp_path / "a.gguf"
+    projector = tmp_path / "mmproj-a.gguf"
+    for file in (model, projector):
+        file.write_bytes(b"made up")
+    given: list[ServedFile] = []
+
+    class Seen(FileServer):
+        def __init__(self) -> None:
+            pass
+
+        def ready(self, file: ServedFile) -> Failure | None:
+            given.append(file)
+            return None
+
+    monkeypatch.setattr(main, "file_server", Seen)
+    text = FROM_FILE.replace("/made up/a.gguf", str(model))
+    config = loaded(tmp_path, text + f"images = {str(says).lower()}\n")
+    models = models_with_keys(config, held_keys(), FakeClock())
+
+    async def ask() -> None:
+        assert await models.health["yours"].health() is None
+        await models.close()
+
+    asyncio.run(ask())
+    assert [file.projector for file in given] == [projector if says else None]

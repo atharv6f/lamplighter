@@ -18,12 +18,14 @@ def of(folder: Path, raw: bytes) -> ModelHeader | None:
 @pytest.mark.parametrize("version", [2, 3])
 def test_the_window_and_the_template_are_read(tmp_path: Path, version: int) -> None:
     found = of(tmp_path, header(version=version))
-    assert found == ModelHeader(window=131_072, template=CHAT, chats=True)
+    assert found == ModelHeader("made", window=131_072, template=CHAT, chats=True)
 
 
 def test_what_a_file_does_not_say_is_not_made_up(tmp_path: Path) -> None:
     found = of(tmp_path, header({"general.architecture": "made"}))
-    assert found == ModelHeader(window=None, template="", chats=True)
+    assert found == ModelHeader("made", window=None, template="", chats=True)
+    nameless = of(tmp_path, header({"made.number": 7}))
+    assert nameless is not None and nameless.kind is None
 
 
 @pytest.mark.parametrize(

@@ -17,6 +17,7 @@ from lamplighter.adapters.model_files import (
     is_beside,
     is_draft,
     is_first,
+    is_projector,
     named,
     parts_of,
 )
@@ -83,10 +84,12 @@ _DRAFT_NAME = re.compile(r"dflash|eagle|lilicorr|draft|speculat", re.IGNORECASE)
 class HubModel:
     """One model on Hugging Face, in the size chosen.
 
-    `files` are its files, the first of them first. `window` is the most
-    tokens it takes, or None when Hugging Face does not say. `tools` says
-    whether it chats and its chat template has words for a tool call. `needs_account`
-    is one whose owner gives it only to accounts they let in.
+    `files` are its files, the first of them first. `projector` is the file
+    beside them that it sees images with, or None when it sees none. `window`
+    is the most tokens it takes, or None when Hugging Face does not say.
+    `tools` says whether it chats and its chat template has words for a tool
+    call. `needs_account` is one whose owner gives it only to accounts they
+    let in.
     """
 
     repo: str
@@ -95,6 +98,7 @@ class HubModel:
     window: int | None
     tools: bool
     needs_account: bool
+    projector: SourceFile | None = None
 
     @property
     def label(self) -> str:
@@ -104,7 +108,16 @@ class HubModel:
     @property
     def size_bytes(self) -> int:
         """What it takes on the disk, and about what it takes in memory."""
-        return sum(file.size for file in self.files)
+        return _bytes(self.wanted)
+
+    @property
+    def wanted(self) -> tuple[SourceFile, ...]:
+        """All that is downloaded for it.
+
+        What it sees with comes first: once its own files are here it can be
+        picked, and what it can do is noted then.
+        """
+        return self.files if self.projector is None else (self.projector, *self.files)
 
 
 @dataclass(frozen=True, slots=True)
@@ -239,6 +252,7 @@ async def _model(
         window=window if isinstance(window, int) else None,
         tools="tools" in template and not _has_other_job(repo, info),
         needs_account=info.get("gated", False) is not False,
+        projector=_projector_in(tree),
     )
 
 
@@ -262,6 +276,21 @@ def _models_in(
         if len(whole) == len(parts) and not _only_helps(repo, facts, whole):
             models[path] = whole
     return models
+
+
+def _projector_in(tree: JsonValue) -> SourceFile | None:
+    """Give the smallest file of a repository that its models see images with.
+
+    A repository has it at a few sizes, and all of them work with each model.
+    """
+    found = [
+        file
+        for path, file in files_listed(tree).items()
+        if is_plain_path(path)
+        and not kept_name(path).startswith(".")
+        and is_projector(Path(kept_name(path)))
+    ]
+    return min(found, key=lambda file: (file.size, file.path), default=None)
 
 
 def _only_helps(repo: str, facts: JsonObject, files: tuple[SourceFile, ...]) -> bool:
