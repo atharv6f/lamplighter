@@ -14,11 +14,11 @@ private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 private let now = Date(timeIntervalSince1970: 1_796_825_764)
 
 @MainActor private func columns(
-    _ board: ActivityBoardReturns, store: Store = Store(), jobsInForce: Set<JobId>? = nil
+    _ board: ActivityBoardReturns, store: Store = Store()
 ) -> [ActivityColumn] {
     guard
         case .columns(let columns) = activityBoardState(
-            .loaded(board), store: store, now: now, zone: london, jobsInForce: jobsInForce)
+            .loaded(board), store: store, now: now, zone: london)
     else {
         Issue.record("The board was not drawn")
         return []
@@ -360,7 +360,7 @@ private let now = Date(timeIntervalSince1970: 1_796_825_764)
     let opens = cards(.needsYou, columns(ActivityMadeUp.board(needsYou: entries))).map(\.opens)
     #expect(
         opens == [
-            .route(.job(JobId(rawValue: "bills-reminder"))),
+            .unchecked(RunId(rawValue: "run_bills")),
             .route(.candidate(ConfigId(rawValue: "cfg_7"))),
             .route(.improvement),
             .route(.memoryFact(MemoryId(rawValue: "mem_4"))),
@@ -371,22 +371,19 @@ private let now = Date(timeIntervalSince1970: 1_796_825_764)
         ])
 }
 
-@MainActor @Test func aRemovedJobsFailedRunOpensInTheDrawer() {
+@MainActor @Test func everyFailedRunOpensInTheDrawerThatMarksItSeen() {
     let failed = ActivityMadeUp.board(needsYou: [
         ActivityMadeUp.entry(
             "att_bills", kind: "failed_run",
-            fields: #", "session": "ses_bills", "run": "run_bills", "job": "bills-reminder""#)
+            fields: #", "session": "ses_bills", "run": "run_bills", "job": "bills-reminder""#),
+        ActivityMadeUp.entry(
+            "att_chat", kind: "failed_run", since: "2026-12-03T12:25:00Z",
+            fields: #", "session": "ses_chat", "run": "run_chat""#),
     ])
-    func opens(_ jobsInForce: Set<JobId>?) -> ActivityOpening? {
-        cards(.needsYou, columns(failed, jobsInForce: jobsInForce)).first?.opens
-    }
-    let bills = JobId(rawValue: "bills-reminder")
-    // In force, or not known yet: the job's page, as before.
-    #expect(opens([bills]) == .route(.job(bills)))
-    #expect(opens(nil) == .route(.job(bills)))
-    // Removed: the run's drawer, as the job has no page.
-    #expect(opens([JobId(rawValue: "inbox-digest")]) == .unchecked(RunId(rawValue: "run_bills")))
-    #expect(opens([]) == .unchecked(RunId(rawValue: "run_bills")))
+    #expect(
+        cards(.needsYou, columns(failed)).map(\.opens) == [
+            .unchecked(RunId(rawValue: "run_bills")), .unchecked(RunId(rawValue: "run_chat")),
+        ])
 }
 
 @Test func aRunsDrawerStaysWhileRunningListsItsSession() {

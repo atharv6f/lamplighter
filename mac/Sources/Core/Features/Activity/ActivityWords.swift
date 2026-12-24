@@ -116,6 +116,10 @@ public enum ActivityWords {
     public static let removedJobsRunNote: AppWords =
         "Its job was removed, so it cannot run again. Mark as seen takes it out of Needs you. "
         + "Opening it alone moves nothing."
+    /// Under the drawer of a failed run.
+    public static let failedNote: AppWords =
+        "Mark as seen takes it out of Needs you. Run it again starts a new run. "
+        + "Opening it alone moves nothing."
     /// What each act does to a run that could not be checked.
     public static let uncheckedNote: AppWords =
         "Mark as seen moves it to Done as \"Not checked. Seen by you\", never as passed. "

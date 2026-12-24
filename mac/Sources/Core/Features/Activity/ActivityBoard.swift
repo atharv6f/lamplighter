@@ -146,10 +146,9 @@ public struct ActivityStop: Sendable, Hashable {
 }
 
 /// The board for the read's state, with the store naming what each card is
-/// about, and the jobs in force once `job.list` has said which they are.
+/// about.
 @MainActor public func activityBoardState(
-    _ read: ReadState<ActivityBoardReturns>, store: Store, now: Date, zone: DrawingZone,
-    jobsInForce: Set<JobId>? = nil
+    _ read: ReadState<ActivityBoardReturns>, store: Store, now: Date, zone: DrawingZone
 ) -> ActivityBoardState {
     switch read {
     case .notAsked, .loading: return .loading
@@ -163,7 +162,7 @@ public struct ActivityStop: Sendable, Hashable {
                 kind: .running, cards: board.running.map { runningCard($0, names, clock) }),
             ActivityColumn(
                 kind: .needsYou,
-                cards: board.needsYou.map { needsYouCard($0, names, clock, jobsInForce) }),
+                cards: board.needsYou.map { needsYouCard($0, names, clock) }),
             ActivityColumn(kind: .done, cards: board.done.map { doneCard($0, names, clock) }),
             ActivityColumn(kind: .didNotRun, cards: didNotRunCards(board.didNotRun, clock)),
         ])
@@ -192,7 +191,7 @@ public func activityLookingBack(_ read: ReadState<ActivityBoardReturns>)
     let names = ActivityNames(store: store)
     let clock = ActivityClock(now: now, zone: zone)
     let cards = activityNeedsYouWithoutJobs(store).needsYou.map {
-        needsYouCard($0, names, clock, nil)
+        needsYouCard($0, names, clock)
     }
     return .columns([ActivityColumn(kind: .needsYou, cards: cards)])
 }
@@ -244,8 +243,7 @@ private func upNextCard(_ due: DueTime, _ clock: ActivityClock) -> ActivityBoard
 }
 
 @MainActor private func needsYouCard(
-    _ entry: AttentionEntry, _ names: ActivityNames, _ clock: ActivityClock,
-    _ jobsInForce: Set<JobId>?
+    _ entry: AttentionEntry, _ names: ActivityNames, _ clock: ActivityClock
 ) -> ActivityBoardCard {
     let question = entry.question.flatMap { names.store.openQuestions[$0] }
     return ActivityBoardCard(
@@ -256,7 +254,7 @@ private func upNextCard(_ due: DueTime, _ clock: ActivityClock) -> ActivityBoard
         foot: ActivityFoot(
             kind: names.kind(of: entry, question: question),
             when: needsYouWhen(entry, question: question, clock)),
-        opens: names.opening(of: entry, question: question, jobsInForce: jobsInForce),
+        opens: names.opening(of: entry, question: question),
         stops: nil)
 }
 

@@ -106,7 +106,8 @@ private func read(_ fields: String = "") -> ReadState<RunGetReturns> {
             "run_bills", session: "ses_bills", outcome: outcome, fields: fields)
         return activityUncheckedState(
             entry, run: .loaded(ActivityMadeUp.decoded(#"{"run": \#(run), "at_pos": 1}"#)),
-            store: auditStore(), now: now, zone: london)
+            store: auditStore(), now: now, zone: london,
+            jobsInForce: [JobId(rawValue: "inbox-digest")])
     }
     let failed = drawer(#""detail": \#(detail),"#, outcome: "fail")
     guard case .read(let facts) = failed.run else {
@@ -129,6 +130,60 @@ private func read(_ fields: String = "") -> ReadState<RunGetReturns> {
     #expect(seen.acts.isEmpty)
 }
 
+@MainActor @Test func aFailedRunOffersMarkAsSeenAndRunningItAgain() {
+    let chat: AttentionEntry = ActivityMadeUp.decoded(
+        ActivityMadeUp.entry(
+            "att_chat", kind: "failed_run", since: "2026-12-03T12:25:00Z",
+            fields: #", "session": "ses_chat", "run": "run_chat""#))
+    let job: AttentionEntry = ActivityMadeUp.decoded(
+        ActivityMadeUp.entry(
+            "att_bills", kind: "failed_run",
+            fields: #", "session": "ses_bills", "run": "run_bills", "job": "bills-reminder""#))
+    func drawer(
+        _ entry: AttentionEntry, jobsInForce: Set<JobId>?, fields: String = ""
+    ) -> ActivityUncheckedState {
+        let run = ActivityMadeUp.run(
+            entry.run?.rawValue ?? "", session: entry.session?.rawValue ?? "", outcome: "fail",
+            fields: fields)
+        return activityUncheckedState(
+            entry, run: .loaded(ActivityMadeUp.decoded(#"{"run": \#(run), "at_pos": 1}"#)),
+            store: auditStore(), now: now, zone: london, jobsInForce: jobsInForce)
+    }
+    let fromChat = drawer(chat, jobsInForce: [])
+    guard case .read(let facts) = fromChat.run else {
+        Issue.record("the run was read")
+        return
+    }
+    #expect(facts.mark == .fail && facts.check == ActivityWords.failed)
+    #expect(facts.acts == [.markSeen, .runAgain])
+    #expect(facts.note == ActivityWords.failedNote)
+    #expect(!facts.labels)
+    #expect(fromChat.when == "Thu 12:25")
+    #expect(
+        fromChat.opens
+            == ActivityLink(route: .chat(SessionId(rawValue: "ses_chat")), words: "Open the chat"))
+    // A job in force, or before `job.list` has said: the job's page. Only
+    // a job known to be in force may run again.
+    let bills = JobId(rawValue: "bills-reminder")
+    for (inForce, acts) in [(Set([bills]), [.markSeen, .runAgain]), (nil, [.markSeen])]
+        as [(Set<JobId>?, [ActivityUncheckedAct])]
+    {
+        let fromJob = drawer(job, jobsInForce: inForce)
+        #expect(fromJob.opens == ActivityLink(route: .job(bills), words: "Open the job"))
+        guard case .read(let jobFacts) = fromJob.run else {
+            Issue.record("the run was read")
+            return
+        }
+        #expect(jobFacts.acts == acts)
+    }
+    guard case .read(let seen) = drawer(chat, jobsInForce: nil, fields: #""seen": true,"#).run
+    else {
+        Issue.record("the run was read")
+        return
+    }
+    #expect(seen.acts == [.runAgain])
+}
+
 @MainActor @Test func theRunsDrawerStaysOnlyWhileNeedsYouHoldsIt() {
     let opened = activityOpened(.object(["unchecked": .string("run_watch")]))
     #expect(opened == .unchecked(RunId(rawValue: "run_watch")))
@@ -142,8 +197,8 @@ private func read(_ fields: String = "") -> ReadState<RunGetReturns> {
     // Marked as seen, run again or labelled: the board moves it, and the
     // drawer closes.
     #expect(opened.flatMap { activityDrawer($0, on: ActivityMadeUp.board()) } == nil)
-    // A failed run opens here only once its job was removed, and the drawer
-    // stays while Needs you holds it.
+    // A failed run opens here too, and the drawer stays while Needs you
+    // holds it.
     let failedEntry = ActivityMadeUp.entry(
         "att_watch", kind: "failed_run", fields: #", "run": "run_watch""#)
     let failed = ActivityMadeUp.board(needsYou: [failedEntry])
