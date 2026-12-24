@@ -12,11 +12,11 @@ from lamplighter.core import (
 )
 from lamplighter.core.harness_texts import (
     ABOUT_LAMPLIGHTER,
+    AFTER_ANOTHER_MODEL,
     AUTHORITY_ORDER,
     LOAD_SKILL_LINE,
     MODEL_AT_A_PROVIDER,
     MODEL_ON_THIS_MAC,
-    WHICH_MODEL,
 )
 from lamplighter.ports import Event
 
@@ -98,7 +98,7 @@ def test_every_text_the_code_puts_in_the_front_is_one_of_the_fixed_texts() -> No
         ABOUT_LAMPLIGHTER,
         MODEL_ON_THIS_MAC,
         MODEL_AT_A_PROVIDER,
-        WHICH_MODEL,
+        AFTER_ANOTHER_MODEL,
     }
 
 

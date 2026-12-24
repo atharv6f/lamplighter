@@ -20,6 +20,7 @@ from lamplighter.core import (
 from lamplighter.core.account_calls import USE_ACCOUNT_TOOL
 from lamplighter.core.connector_grant import (
     GrantedSet,
+    account_tools,
     granted_sets,
     is_connector_name,
     loaded_before_reply,
@@ -150,6 +151,14 @@ def told(request: ModelRequest) -> str:
         if isinstance(part, ToolResultPart)
     ]
     return "\n".join([*described, *answers])
+
+
+def test_an_account_s_tools_are_those_of_all_its_sets() -> None:
+    more = GrantedSet("notes.write", "Write made-up notes.", ("notes__add",))
+    assert account_tools((*SETS, more)) == {
+        "files": ("files__get",),
+        "notes": ("notes__find", "notes__add"),
+    }
 
 
 def test_a_closed_account_s_tool_is_unknown_and_a_tool_to_open_it_is_listed() -> None:

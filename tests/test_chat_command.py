@@ -1363,12 +1363,14 @@ def test_your_own_folder_reaches_the_front_and_each_skill_left_out_is_said(
     )
     assert (code, errors) == (0, own.refused[0] + "\n")
     (request,) = seen
-    # The name of the model that answers is the last text.
-    assert request.system[:-1] == front_texts(
+    texts = front_texts(
         config.run.system,
         own.instructions,
         (SkillEntry("pdf-forms", "Made-up skill."),),
     )
+    # The facts, which come last, name the model that answers.
+    assert request.system[:-1] == texts[:-1]
+    assert "- Models: The model answering now is " in request.system[-1]
 
 
 @pytest.mark.parametrize(

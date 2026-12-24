@@ -36,7 +36,9 @@ LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
 JOB: JsonObject = {
     "id": "evening-walk",
     "times": ["18:00"],
+    "days": ["sun"],
     "brief": "Remind me to walk.",
+    "accounts": [],
 }
 SKILL: JsonObject = {
     "name": "whole-log",
@@ -52,7 +54,7 @@ EVERY_SESSION = [(False, False), (False, True), (True, False), (True, True)]
 
 def job_tool(store: Path) -> JobProposals:
     ledger = InMemoryJobLedger()
-    return JobProposals(store, lambda: "UTC", lambda: True, LIMITS, ledger)
+    return JobProposals(store, lambda: "UTC", lambda: True, dict, LIMITS, ledger)
 
 
 def run_to_a_yes(

@@ -40,6 +40,7 @@ struct TrialApp: App {
     init() {
         // As the owner's app does, before its window first opens.
         NSApplication.shared.takeTheLightAppearance()
+        putBackNoKeptWindows()
         // Throwaway: sample this app 60 s in, beside the frame times.
         if Self.turnsTheWheel, let path = Self.frameTimes {
             let out = URL(fileURLWithPath: path).deletingLastPathComponent()

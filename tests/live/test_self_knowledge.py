@@ -54,6 +54,7 @@ from lamplighter.core import (
     fold_reply,
     harness_texts,
 )
+from lamplighter.core.prompt_front import texts_for
 from lamplighter.ports import (
     ErrorEvent,
     Event,
@@ -442,11 +443,15 @@ async def _grade_all(key: Secret, results: Results, spend: Spend) -> None:
     models = build_models(config, key, SystemClock())
     grader = models.clients["grader"]
     gate = asyncio.Semaphore(4)
+    # The facts as the model was sent them, with its name in.
+    (told,) = texts_for(
+        (harness_texts.ABOUT_LAMPLIGHTER,), settings.default_model().named()
+    )
 
     async def one(answer: Answer) -> None:
         if answer.text is None:
             return
-        facts = true_facts(harness_texts.ABOUT_LAMPLIGHTER, answer.tools)
+        facts = true_facts(told, answer.tools)
         async with gate:
             if not spend.allows():
                 return
