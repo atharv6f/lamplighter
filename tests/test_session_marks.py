@@ -37,6 +37,7 @@ JOB: JsonObject = {
     "id": "evening-walk",
     "times": ["18:00"],
     "brief": "Remind me to walk.",
+    "accounts": [],
 }
 SKILL: JsonObject = {
     "name": "whole-log",
