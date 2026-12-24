@@ -115,8 +115,8 @@ def place() -> Iterator[Place]:
 # A `cat` of the test's own. A copy of /bin/cat keeps Apple's signature, and
 # a Mac with System Integrity Protection on kills it at start under Apple's
 # launch rules, wall or no wall. Then every check that a read is refused
-# passed whatever the wall did. A program built here is signed by the
-# linker alone, as a downloaded server is.
+# passed whatever the wall did. A program built here is not Apple's, as
+# no connector server is, so only the wall can stop it.
 _CAT_SOURCE = """
 #include <stdio.h>
 int main(int argc, char **argv) {
