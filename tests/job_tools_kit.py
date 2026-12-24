@@ -9,7 +9,7 @@ from pathlib import Path
 from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryJobLedger
 from lamplighter.app.job_tools_parts import JobToolsParts, not_private
 from lamplighter.app.jobs_file_lock import JOBS_FILE
-from lamplighter.core.event_types import REPLY_READY, TOOL_RESULT
+from lamplighter.core.event_types import REPLY_READY, RUN_END, TOOL_RESULT
 from lamplighter.ports import (
     Event,
     Failure,
@@ -129,12 +129,18 @@ class JobsBench:
         trigger: str = "job",
         read_outside: bool = False,
         private: bool = False,
+        ending: str | None = None,
     ) -> None:
-        """Save a run in the row's session that replied `text`."""
+        """Save a run in the row's session that replied `text`.
+
+        `ending` is how the run said the job went, if it did.
+        """
         assert row.session_id is not None
         log = Log(session=row.session_id)
         events: list[Event] = [log.started(), log.run(trigger=trigger, private=private)]
         if read_outside:
             events.append(log.in_run(TOOL_RESULT, {"tainted": True}))
         events.append(log.in_run(REPLY_READY, {"text": text}))
+        how = None if ending is None else {"ending": ending, "headline": "Made up."}
+        events.append(log.in_run(RUN_END, {"job_ending": how}))
         asyncio.run(save_made(self.log, *events))

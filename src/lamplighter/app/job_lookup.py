@@ -18,6 +18,7 @@ from lamplighter.app.job_tools_parts import (
     refused,
 )
 from lamplighter.core.event_types import APPROVAL_ASKED, REPLY_READY
+from lamplighter.core.job_ending import JobEnding, JobEndingKind
 from lamplighter.core.job_run_before import JOB_TRIGGERS
 from lamplighter.core.job_words import (
     accounts_words,
@@ -30,6 +31,7 @@ from lamplighter.core.question import CLASS_WORDS
 from lamplighter.core.schedule import next_after
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import (
+    RUN_END,
     RUN_STARTED,
     ActionClass,
     Event,
@@ -43,6 +45,7 @@ from lamplighter.ports import (
     ToolEntry,
     ToolResult,
     ToolSpec,
+    from_stored,
     utc_text,
 )
 
@@ -166,12 +169,14 @@ class JobLookup:
         else:
             lines.append(f"{_INDENT}Brief: {_cut(_on_one_line(job.brief))}")
         for row in newest:
-            went = f"{time_words(row.due_at, zone)}, {outcome_words(row)}"
-            lines.append(f"{_INDENT}Last run: {went}.")
+            events = await self._events_of(row)
+            if isinstance(events, Failure):
+                return events
+            outcome = outcome_words(row, _said_how(events))
+            lines.append(
+                f"{_INDENT}Last run: {time_words(row.due_at, zone)}, {outcome}."
+            )
             if row.state == "waiting":
-                events = await self._events_of(row)
-                if isinstance(events, Failure):
-                    return events
                 hidden = not self._may_see_run(job, events)
                 asks = "" if hidden else _asked(events)
                 lines.append(f"{_INDENT}{asks}{WAITS}")
@@ -217,10 +222,11 @@ class JobLookup:
         clean = True
         room = MOST_REPLY_CHARS
         for row in rows:
-            lines.append(f"- {time_words(row.due_at, zone)}: {outcome_words(row)}.")
             events = await self._events_of(row)
             if isinstance(events, Failure):
                 return events
+            outcome = outcome_words(row, _said_how(events))
+            lines.append(f"- {time_words(row.due_at, zone)}: {outcome}.")
             reply = _reply_of(events)
             if reply is None:
                 continue
@@ -281,14 +287,33 @@ class JobLookup:
 _PLACES = {"telegram": "the person's phone", "terminal": "this Mac"}
 
 
-def _reply_of(events: Sequence[Event]) -> str | None:
-    # What the job's newest run said. A run the person started in the job's
-    # session with a message of their own is no run of the job.
-    ours = {
+def _runs_of_the_job(events: Sequence[Event]) -> set[str | None]:
+    # A run the person started in the job's session with a message of their
+    # own is no run of the job.
+    return {
         event.run_id
         for event in events
         if event.type == RUN_STARTED and event.payload.get("trigger") in JOB_TRIGGERS
     }
+
+
+def _said_how(events: Sequence[Event]) -> JobEndingKind | None:
+    # How the job's newest run said the job went. Its headline is left out,
+    # since it may repeat outside text, and the whole reply says more.
+    ours = _runs_of_the_job(events)
+    said = [
+        event.payload.get("job_ending")
+        for event in events
+        if event.type == RUN_END and event.run_id in ours
+    ]
+    if not said or said[-1] is None:
+        return None
+    return from_stored(JobEnding, said[-1]).ending
+
+
+def _reply_of(events: Sequence[Event]) -> str | None:
+    # What the job's newest run said.
+    ours = _runs_of_the_job(events)
     said = [
         event.payload.get("text")
         for event in events

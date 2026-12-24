@@ -116,6 +116,43 @@ def test_what_a_private_run_asks_stays_out_of_an_ordinary_chat(tmp_path: Path) -
     assert "asks for a yes to put" in look(JobLookup(bench.parts(any_job)), "all").text
 
 
+@pytest.mark.parametrize(
+    ("ending", "words"),
+    [
+        ("could_not_finish", "ended, saying that it could not finish"),
+        ("nothing_new", "done, with nothing new to report"),
+        ("done", "done"),
+        (None, "done"),
+    ],
+)
+def test_a_run_is_told_of_as_it_said_its_job_went(
+    tmp_path: Path, ending: str | None, words: str
+) -> None:
+    bench = JobsBench(tmp_path)
+    row = bench.row("morning-mail", 23)
+    bench.said(row, "I have no mail account here.", ending=ending)
+    bench.ended(row, "ok")
+    tool = JobLookup(bench.parts())
+    listed = look(tool, "all")
+    assert f"Last run: Mon 2026-11-23 08:30, {words}.\n" in listed.text
+    # The headline may repeat outside text, and the list counts as clean.
+    assert listed.clean and "Made up." not in listed.text
+    found = look(tool, "results", job="morning-mail").text
+    assert f"- Mon 2026-11-23 08:30: {words}.\n" in found
+
+
+def test_a_reply_that_never_arrived_still_says_how_the_job_went(
+    tmp_path: Path,
+) -> None:
+    bench = JobsBench(tmp_path)
+    row = bench.row("morning-mail", 23)
+    bench.said(row, "I have no mail account here.", ending="could_not_finish")
+    bench.ended(row, "delivery_failed")
+    assert (
+        "ended, saying that it could not finish, but its reply could not be delivered."
+    ) in look(JobLookup(bench.parts()), "all").text
+
+
 def test_a_brief_from_outside_is_kept_out_of_the_list_and_marks_its_setup(
     tmp_path: Path,
 ) -> None:

@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import cast
 from zoneinfo import ZoneInfo
 
+from lamplighter.core.job_ending import JobEndingKind
 from lamplighter.core.run_end_words import why_it_ended
 from lamplighter.core.run_view import RunReason
 from lamplighter.ports import WEEKDAYS, OccurrenceRow, ScheduledJob
@@ -57,8 +58,13 @@ def time_words(at: str, zone: ZoneInfo) -> str:
     return f"{datetime.fromisoformat(at).astimezone(zone):%a %Y-%m-%d %H:%M}"
 
 
-def outcome_words(row: OccurrenceRow) -> str:
-    """Give how one time of a job went, with why when it did not go well."""
+def outcome_words(row: OccurrenceRow, said: JobEndingKind | None) -> str:
+    """Give how one time of a job went, with why when it did not go well.
+
+    `said` is how the run itself said the job went, or None when it never did.
+    A run that ends with a whole reply is "ok" to the ledger, also when the
+    reply is that the job could not be done.
+    """
     reason = row.reason or ""
     match row.state:
         case "running":
@@ -66,17 +72,27 @@ def outcome_words(row: OccurrenceRow) -> str:
         case "waiting":
             return "waiting for the person's answer to its question"
         case "ok":
-            return "done"
+            return _said_words(said)
         case "failed":
             return f"failed, because {_failed(reason)}"
         case "delivery_failed":
-            return "done, but its reply could not be delivered"
+            return f"{_said_words(said)}, but its reply could not be delivered"
         case "refused":
             return f"not run, because {_REFUSED.get(reason, 'it could not start')}"
         case "skipped":
             return f"skipped, because {_SKIPPED.get(reason, 'it could not start')}"
         case "expired":
             return "ended with a question nobody answered in time"
+
+
+def _said_words(said: JobEndingKind | None) -> str:
+    match said:
+        case "could_not_finish":
+            return "ended, saying that it could not finish"
+        case "nothing_new":
+            return "done, with nothing new to report"
+        case "done" | None:
+            return "done"
 
 
 def accounts_words(
