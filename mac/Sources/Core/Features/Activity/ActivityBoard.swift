@@ -40,14 +40,23 @@ public struct ActivityBoardCard: Sendable, Equatable, Identifiable {
     public let line: ActivityLine
     /// The dot before the line, when the card has one.
     public let mark: ActivityMark?
-    /// The flag of a pass worth a second look.
-    public let flag: AppWords?
+    /// The flag of a pass worth a second look, with why.
+    public let flag: ActivityFlag?
     /// The foot: what it is and when.
     public let foot: ActivityFoot
     /// What pressing the card opens.
     public let opens: ActivityOpening
     /// For a running card: the run its stop control stops.
     public let stops: ActivityStop?
+}
+
+/// The flag on a pass worth a second look. The words alone beside
+/// "Verified" read as a contradiction, so the flag always says why.
+public struct ActivityFlag: Sendable, Equatable {
+    /// "Worth a second look".
+    public let words: AppWords
+    /// Why: "First run since a change", or "Ran late, and 1 more".
+    public let why: [ActivityPiece]
 }
 
 /// What a card or a row is about, as its title.
@@ -287,9 +296,23 @@ private func needsYouWhen(
         id: "done \(run.id.rawValue)",
         title: names.title(job: run.job?.job, session: run.session),
         line: .words(words), mark: mark,
-        flag: !run.secondLook.isEmpty && !run.seen ? ActivityWords.secondLook : nil,
+        flag: run.seen ? nil : secondLookFlag(run.secondLook),
         foot: ActivityFoot(kind: names.kind(of: run), when: ended),
         opens: .route(run.job.map { .job($0.job) } ?? .chat(run.session)), stops: nil)
+}
+
+/// The flag of a pass worth a second look, with its first reason and how
+/// many more there are.
+private func secondLookFlag(_ looks: [SecondLook]) -> ActivityFlag? {
+    guard let first = looks.first else { return nil }
+    let more: AppWords = looks.count > 1 ? ", and \(looks.count - 1) more" : ""
+    let why: [ActivityPiece] =
+        switch ActivityWords.secondLookReason.shown(first.reason) {
+        case .words(let words): [.words(words + more)]
+        // A reason this app does not know is drawn as its own text.
+        case .notKnown(let text): [.value(text)] + (looks.count > 1 ? [.words(more)] : [])
+        }
+    return ActivityFlag(words: ActivityWords.secondLook, why: why)
 }
 
 /// How a run's check went, as a dot and its words. Only a pass is ever said

@@ -34,6 +34,13 @@ public enum ActivityWords {
 
     /// The flag on a pass that is worth a second look.
     public static let secondLook: AppWords = "Worth a second look"
+    /// Why, under the flag.
+    public static let secondLookReason = WordTable<SecondLookReason>([
+        .afterRepair: "Passed after a repair", .ranLate: "Ran late",
+        .movedUp: "Moved to a larger model", .nearLimit: "Close to a limit",
+        .stepRefused: "A step was refused", .flaggedText: "Read flagged text",
+        .firstAfterChange: "First run since a change", .unlikeUsual: "Unlike its usual runs",
+    ])
 
     /// What a session is, on a card's foot.
     public static let sessionKind = WordTable<SessionKind>([

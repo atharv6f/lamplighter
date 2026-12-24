@@ -212,7 +212,28 @@ private let now = Date(timeIntervalSince1970: 1_796_825_764)
             "run_seen", session: "s", outcome: "pass", fields: reason + #""seen": true,"#),
     ]
     let done = cards(.done, columns(ActivityMadeUp.board(done: runs)))
-    #expect(done.map(\.flag) == ["Worth a second look", nil])
+    #expect(done.map(\.flag?.words) == ["Worth a second look", nil])
+}
+
+@MainActor @Test func theFlagSaysWhyThePassIsWorthASecondLook() {
+    func looks(_ reasons: String...) -> String {
+        let each = reasons.map { #"{"reason": "\#($0)", "line": \#(ActivityMadeUp.harnessText)}"# }
+        return #""second_look": [\#(each.joined(separator: ", "))],"#
+    }
+    let runs = [
+        ActivityMadeUp.run(
+            "run_new", session: "s", outcome: "pass", fields: looks("first_after_change")),
+        ActivityMadeUp.run(
+            "run_two", session: "s", outcome: "pass", fields: looks("ran_late", "moved_up")),
+        ActivityMadeUp.run(
+            "run_later", session: "s", outcome: "pass", fields: looks("a_reason_from_later")),
+    ]
+    let done = cards(.done, columns(ActivityMadeUp.board(done: runs)))
+    #expect(
+        done.map { $0.flag?.why } == [
+            [.words("First run since a change")], [.words("Ran late, and 1 more")],
+            [.value(RecordText("a_reason_from_later", look: .mono))],
+        ])
 }
 
 @MainActor @Test func timesInARowThatDidNotRunForOneReasonAreOneCard() {
