@@ -570,14 +570,14 @@ def test_every_secret_the_broker_holds_reaches_the_scan(tmp_path: Path) -> None:
 def files_world(tmp_path: Path, expires_on: str | None) -> tuple[World, ServerSignIn]:
     world = World(tmp_path, None)
     world.store_item("files", static_item(expires_on))
-    return world, ServerSignIn(LOCAL, StaticSignIn("static", expires_on is not None))
+    return world, ServerSignIn(LOCAL, StaticSignIn("static"))
 
 
 def test_an_oauth_item_for_a_server_whose_file_now_says_static_needs_you(
     tmp_path: Path,
 ) -> None:
     world = World(tmp_path, oauth_item())
-    record = ServerSignIn(HTTP, StaticSignIn("static", False))
+    record = ServerSignIn(HTTP, StaticSignIn("static"))
     got = asyncio.run(world.broker({"notes": record}).token("notes"))
     assert isinstance(got, Failure) and got.kind == "needs_user"
     assert world.endpoint.urls == []

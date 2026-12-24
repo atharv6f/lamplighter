@@ -375,7 +375,7 @@ def test_the_chat_never_offers_a_set_too_large_to_load(tmp_path: Path) -> None:
     assert code == 0
     assert "The set notes is left out: with it the tools" in screen.getvalue()
     [names] = offered
-    assert "load_tools" not in names and "notes__find" not in names
+    assert "open_notes" not in names and "notes__find" not in names
 
 
 def test_a_kill_of_the_chat_kills_the_local_servers_before_it_leaves(

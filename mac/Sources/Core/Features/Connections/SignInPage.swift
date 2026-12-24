@@ -144,16 +144,6 @@ private func ended(_ connector: Connector, zone: DrawingZone) -> AppWords? {
 
 // What the owner types.
 
-/// The days a new token lasts, as the page it is made on is filled in.
-private let tokenDays = 90
-
-/// The day a token made now ends, for the field to start at.
-public func tokenEnd(from now: Date, in zone: DrawingZone) -> Date {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = zone.zone
-    return calendar.date(byAdding: .day, value: tokenDays, to: now) ?? now
-}
-
 /// What the owner typed, as the sign-in's command reads it: a line for each
 /// value. An id, a secret or a token holds no space, so one copied over
 /// with a line's end or a space loses it. Otherwise the rest of a value
@@ -165,15 +155,4 @@ public func tokenEnd(from now: Date, in zone: DrawingZone) -> Date {
         lines.append(UInt8(ascii: "\n"))
     }
     return SecretHolder(lines)
-}
-
-/// A token's last day, as the sign-in's command reads it: 2027-03-22.
-public func tokenEndLine(_ day: Date, in zone: DrawingZone) -> [UInt8] {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = zone.zone
-    let parts = calendar.dateComponents([.year, .month, .day], from: day)
-    let year = AppWords(parts.year ?? 0, digits: 4)
-    let month = AppWords(parts.month ?? 0, digits: 2)
-    let dayOfMonth = AppWords(parts.day ?? 0, digits: 2)
-    return Array("\(year)-\(month)-\(dayOfMonth)".utf8)
 }

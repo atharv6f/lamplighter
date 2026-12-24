@@ -100,6 +100,10 @@ _GITHUB_TOKEN = {
 }
 
 
+# What the app calls each account, by its server's name.
+TITLES = {offer.server: offer.title for offer in OFFERS}
+
+
 def offer_named(server: str) -> Offer | None:
     """Give the offer of the server of this name, or None when it is not offered."""
     return next((offer for offer in OFFERS if offer.server == server), None)

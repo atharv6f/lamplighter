@@ -77,7 +77,6 @@ public enum ToolNames {
         ("run_tests", "Run the tests"),
         ("push_branch", "Push the change to its branch"),
         ("load_skill", "Use a skill"),
-        ("load_tools", "Load a connector's tools"),
         ("remember", "Remember a fact"),
         ("recall", "Look up a fact"),
         ("search_chats", "Search past chats"),

@@ -54,7 +54,7 @@ HELD_BACK = (
 def loads_then_finds(request: ModelRequest) -> ScriptedReply:
     turn = assistant_turns(request)
     if turn == 0:
-        load = ToolCallPart("c1", "load_tools", {"set": "notes"})
+        load = ToolCallPart("c1", "open_notes", {})
         return ScriptedReply((load,), "tool_calls")
     if turn == 1:
         return ScriptedReply((ToolCallPart("c2", "notes__find", {}),), "tool_calls")
@@ -124,7 +124,7 @@ def test_a_set_too_large_to_load_is_never_offered_to_a_service_chat(
     assert asyncio.run(answered_then_stopped(made)) == 0
     [request] = made.model.requests
     names = [tool.name for tool in request.tools]
-    assert "load_tools" not in names and "notes__find" not in names
+    assert "open_notes" not in names and "notes__find" not in names
 
 
 def test_main_gives_the_service_s_chats_your_reviewed_servers(tmp_path: Path) -> None:
@@ -180,7 +180,7 @@ def test_a_service_job_runs_with_the_tool_it_names_loaded_from_the_start(
     # The service's own connectors reached the job's start, so it ran.
     (row,) = ledger_rows(made.folder)
     assert row.reason != "connector_missing"
-    assert "notes__find" in offered[0] and "load_tools" not in offered[0]
+    assert "notes__find" in offered[0] and "open_notes" not in offered[0]
 
 
 def test_a_close_past_its_bound_kills_the_local_programs_and_still_exits_0(

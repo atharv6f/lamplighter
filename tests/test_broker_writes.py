@@ -204,7 +204,7 @@ def test_an_old_item_of_a_file_no_longer_oauth_is_said_to_hold(
     tmp_path: Path,
 ) -> None:
     world = World(tmp_path, oauth_item())
-    broker = world.broker({"notes": ServerSignIn(HTTP, StaticSignIn("static", False))})
+    broker = world.broker({"notes": ServerSignIn(HTTP, StaticSignIn("static"))})
     assert asyncio.run(broker.sign_out("notes")) == SignInWritten(ANOTHER_PLACE)
     assert world.endpoint.urls == []
 
@@ -739,7 +739,7 @@ def test_a_saved_sign_in_is_read_with_nothing_sent(tmp_path: Path) -> None:
 def test_a_typed_token_s_end_is_the_end_of_its_day_in_utc(tmp_path: Path) -> None:
     world = World(tmp_path, None)
     world.store_item("files", static_item("2026-11-26"))
-    broker = world.broker({"files": ServerSignIn(LOCAL, StaticSignIn("static", True))})
+    broker = world.broker({"files": ServerSignIn(LOCAL, StaticSignIn("static"))})
     assert asyncio.run(broker.saved_sign_in("files")) == SavedSignIn(
         SINCE, datetime(2026, 11, 27, tzinfo=UTC)
     )
