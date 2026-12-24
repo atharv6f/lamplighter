@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
+from lamplighter.adapters.repo_listing import LIST_REPOSITORIES
 from lamplighter.app.connector_file import FileLimits, MappingFile, read_mapping
 from lamplighter.ports import OAuthSignIn, SignIn, StaticSignIn
 from lamplighter.ports.owner_records import SetUpStep, SignInNeeds
@@ -26,19 +27,25 @@ FILES = Path(__file__).with_name("connector_files")
 
 @dataclass(frozen=True, slots=True)
 class Offer:
-    """An account to connect: its server's name, and what you call it."""
+    """An account to connect: its server's name, and what you call it.
+
+    `reach` is the read that names what the account reaches, whose answer a
+    chat is given as it opens the account. It is None where none names it: a
+    mailbox is reached whole, and Notion and Slack have only a search.
+    """
 
     server: str
     title: str
+    reach: str | None = None
 
 
 # In the order the app shows them.
 OFFERS = (
     Offer("gmail", "Gmail"),
-    Offer("calendar", "Google Calendar"),
+    Offer("calendar", "Google Calendar", "calendar__list_calendars"),
     Offer("notion", "Notion"),
     Offer("slack", "Slack"),
-    Offer("github", "GitHub"),
+    Offer("github", "GitHub", LIST_REPOSITORIES),
 )
 
 # Google's page for a client that only your own account can use. It turns on
@@ -102,6 +109,8 @@ _GITHUB_TOKEN = {
 
 # What the app calls each account, by its server's name.
 TITLES = {offer.server: offer.title for offer in OFFERS}
+# The read that names what each account reaches, by its server's name.
+REACHES = {offer.server: offer.reach for offer in OFFERS if offer.reach is not None}
 
 
 def offer_named(server: str) -> Offer | None:

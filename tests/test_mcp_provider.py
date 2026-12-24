@@ -287,7 +287,8 @@ def test_a_token_refused_twice_asks_you_to_sign_in_again() -> None:
     assert isinstance(got, Failure)
     assert (got.kind, got.effect) == ("needs_user", "none")
     assert got.message == (
-        "notes needs you to sign in again: lamplighter connectors sign-in notes."
+        "notes needs you to sign in again in the app, under Connections, or with"
+        " lamplighter connectors sign-in notes."
     )
     assert built.broker.calls == [("token", "notes"), ("renew", "notes")]
 
@@ -554,6 +555,12 @@ def test_two_calls_at_once_share_one_new_session() -> None:
     assert all(isinstance(each, ToolResult) for each in got)
     assert built.opened == 1
     assert built.server.methods.count("tools/list") == 1
+
+
+def test_a_read_may_run_beside_others_and_a_change_may_not() -> None:
+    beside = {e.spec.name: e.beside_others for e in build().provider.list_tools()}
+    assert beside["notes__list_notes"]
+    assert not beside["notes__add_note"]
 
 
 def test_a_server_held_back_stays_held_back_though_its_tools_change_back() -> None:

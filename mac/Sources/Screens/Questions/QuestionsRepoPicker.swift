@@ -112,6 +112,7 @@ private struct RepoChoice: View {
         }
         .buttonStyle(.press(.row))
         .accessibilityAddTraits(isPicked ? .isSelected : [])
+        .menuChoice(action: press)
     }
 
     private var box: some View {

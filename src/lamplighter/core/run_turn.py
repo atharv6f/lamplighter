@@ -3,10 +3,12 @@
 from collections.abc import Mapping
 from dataclasses import replace
 
+from lamplighter.core.account_calls import USE_ACCOUNT_TOOL
 from lamplighter.core.approval_step import (
     Waiting,
     close_question,
     decide_and_run,
+    decide_and_run_reads,
     enqueue_question,
     make_way,
     save_answer,
@@ -51,6 +53,7 @@ from lamplighter.core.next_move import (
     Move,
     RunCall,
     RunCheck,
+    RunReads,
     SaveAnswer,
     SaveWorkspace,
     ScreenResults,
@@ -64,7 +67,7 @@ from lamplighter.core.next_move import (
     next_move,
 )
 from lamplighter.core.not_taken import drop_press, use_up
-from lamplighter.core.open_account import WithOpenings, run_entries
+from lamplighter.core.open_account import WithOpenings, request_tools, run_entries
 from lamplighter.core.proofs_taken import ProofsNow
 from lamplighter.core.rehearsals import rehearsal_tools
 from lamplighter.core.route_step import is_private, profiles, route_step
@@ -81,6 +84,7 @@ from lamplighter.core.run_tools import run_tools
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.save_step import mark_workspace, save_workspace
 from lamplighter.core.screen_move import screen_results
+from lamplighter.core.send_back_step import send_back
 from lamplighter.core.shared_words import leaving
 from lamplighter.core.sub_run_carry import carry_child
 from lamplighter.core.tests_check import run_tests_check
@@ -150,6 +154,9 @@ async def run_turn(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
       the same events, byte for byte.
     - A second call for a session this process is already running returns
       `conflict` and writes nothing.
+    - Reads of one reply that wait on services outside run at the same time,
+      while the reply has no change left. Their results are saved in the
+      order the model asked. Every other call runs alone.
     - A run uses one config id from its start to its end.
     - A review's reply, a run in a copy of mode `review`, is sent with each
       hidden character shown as its code point. It is cut, with a note, only
@@ -193,9 +200,9 @@ async def _passes(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
         if isinstance(read, Failure):
             return read
         view, rows, now, read_limits = read
-        # An opened account changes the list, so it is worked out again each pass. The
-        # newest reply's calls are checked against the list its request
-        # had, and the next request gets the list as it is now.
+        # An opened account's tools can be called from the next reply on, so
+        # what may be called is worked out again each pass. The newest reply's
+        # calls are checked against what its request offered.
         granted = spec.connector_sets, spec.preloaded_sets
         shown = _by_name(
             run_entries(listed, spec, loaded_before_reply(*granted, events))
@@ -287,9 +294,9 @@ async def _carry_out(
     spec: RunSpec,
     deps: Deps,
 ) -> AwaitingModel | Failure | None:
-    # `listed` is every tool's entry, `shown` the ones the newest reply's
-    # request listed, and `entries` the ones the next request lists.
-    tools = tuple(entry.spec for entry in entries.values())
+    # `listed` is every tool's entry, `shown` the ones the newest reply could
+    # call, and `entries` the ones the next can.
+    tools = request_tools(tuple(entries.values()), spec)
     match move:
         case (
             FinishRouting()
@@ -302,7 +309,7 @@ async def _carry_out(
             return await _routing_move(session_id, view, move, spec, deps)
         case CallModel() | Escalate() | ScreenResults():
             return await _model_move(session_id, view, move, events, tools, spec, deps)
-        case RunCall() | SettleEffect():
+        case RunCall() | RunReads() | SettleEffect():
             return await _tool_move(
                 session_id, view, move, events, listed, shown, spec, deps
             )
@@ -333,14 +340,26 @@ async def _closing_move(
 ) -> Failure | None:
     # The moves that close a piece of work: a run's check and end, or an undo.
     match move:
-        case RunCheck() if view.check.name.startswith(TESTS_PREFIX):
-            return await run_tests_check(session_id, view, move, spec, deps)
         case RunCheck():
-            return await run_check(session_id, view, move, deps)
+            return await _check(session_id, view, move, spec, deps)
         case FinishUndo():
             return await finish_undo(session_id, view, move.pending, deps)
         case EndRun():
             return await _end_in_copy(session_id, view, move, spec, deps)
+
+
+async def _check(
+    session_id: str, view: RunView, move: RunCheck, spec: RunSpec, deps: Deps
+) -> Failure | None:
+    # A reply that goes back to the model is not the run's last, so nothing
+    # is checked yet.
+    if move.may_send_back:
+        sent = await send_back(session_id, view, move, spec, deps)
+        if sent is not False:
+            return sent if isinstance(sent, Failure) else None
+    if view.check.name.startswith(TESTS_PREFIX):
+        return await run_tests_check(session_id, view, move, spec, deps)
+    return await run_check(session_id, view, move, deps)
 
 
 async def _row_move(
@@ -520,7 +539,7 @@ async def _question_move(
 async def _tool_move(
     session_id: str,
     view: RunView,
-    move: RunCall | SettleEffect,
+    move: RunCall | RunReads | SettleEffect,
     events: tuple[Event, ...],
     listed: tuple[ToolEntry, ...],
     shown: Mapping[str, ToolEntry],
@@ -530,15 +549,24 @@ async def _tool_move(
     # A change is settled from its saved intent, so it needs no entry.
     if isinstance(move, SettleEffect):
         return await settle_effect(session_id, view, move.call, deps)
-    name = move.call.call.name
-    if server_opened_by(name, spec.connector_sets) is not None:
-        # The core answers it, from the session's events as read this pass.
-        deps = replace(deps, tools=WithOpenings(deps.tools, spec, events, listed))
     # Read at the decision, so a mode you changed while the run worked is
     # the one its next call is decided under.
     mode = await decision_mode(session_id, events, deps.log)
     if isinstance(mode, Failure):
         return mode
+    if isinstance(move, RunReads):
+        sends = [
+            await leaving(call, events, view, spec, deps.name_finder)
+            for call in move.calls
+        ]
+        return await decide_and_run_reads(
+            session_id, view, move, shown, spec, deps, mode, sends
+        )
+    name = move.call.call.name
+    opens = server_opened_by(name, spec.connector_sets) is not None
+    if opens or name == USE_ACCOUNT_TOOL:
+        # The core answers it, from the session's events as read this pass.
+        deps = replace(deps, tools=WithOpenings(deps.tools, spec, events, listed))
     return await decide_and_run(
         session_id,
         view,

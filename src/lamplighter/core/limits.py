@@ -12,6 +12,9 @@ _REPORT_STEPS = 2
 # The most calls of one reply that are run. A small model once wrote 709 in one
 # reply, the same few web searches over and over, and each would have been sent.
 MOST_CALLS_OF_A_REPLY = 32
+# The most reads that wait on their services at the same time. Services limit
+# how fast one account may ask, and a refused read costs more than it saves.
+MOST_READS_AT_ONCE = 4
 
 
 @dataclass(frozen=True, slots=True)

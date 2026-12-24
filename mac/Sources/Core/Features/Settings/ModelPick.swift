@@ -288,6 +288,8 @@ public enum ModelPickWords {
     public static let output: AppWords = "Output"
     /// In the search box while it is empty.
     public static let search: AppWords = "Search models"
+    /// The list of models, as VoiceOver names it.
+    public static let models: AppWords = "Models"
     /// When no model holds what was typed.
     public static let nothingFound: AppWords = "No models found"
 }

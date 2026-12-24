@@ -197,8 +197,8 @@ def test_a_grant_turned_down_needs_you_and_leaves_the_item(
     got = asyncio.run(world.broker().token("notes"))
     assert isinstance(got, Failure) and got.kind == "needs_user"
     assert got.message == (
-        f"notes turned down the saved sign-in ({error}). Sign in again:"
-        " lamplighter connectors sign-in notes."
+        f"notes turned down the saved sign-in ({error}). Sign in again in the"
+        " app, under Connections, or with lamplighter connectors sign-in notes."
     )
     assert world.secrets.saved[item_name("notes")] is before
     no_secret_in(got)
@@ -539,8 +539,8 @@ def test_an_item_made_for_another_place_is_never_sent(
     got = asyncio.run(world.broker().token("notes"))
     assert isinstance(got, Failure) and got.kind == "needs_user"
     assert got.message == (
-        f"The saved sign-in of notes was made for another {what}. Sign in again:"
-        " lamplighter connectors sign-in notes."
+        f"The saved sign-in of notes was made for another {what}. Sign in again in the"
+        " app, under Connections, or with lamplighter connectors sign-in notes."
     )
     assert world.endpoint.urls == []
     assert world.told == []
@@ -598,8 +598,8 @@ def test_a_static_token_past_its_day_needs_you(tmp_path: Path) -> None:
     got = asyncio.run(world.broker({"files": record}).token("files"))
     assert isinstance(got, Failure) and got.kind == "needs_user"
     assert got.message == (
-        "The token of files expired on 2026-11-25. Sign in again:"
-        " lamplighter connectors sign-in files."
+        "The token of files expired on 2026-11-25. Sign in again in the"
+        " app, under Connections, or with lamplighter connectors sign-in files."
     )
     no_secret_in(got)
 
@@ -702,7 +702,8 @@ def test_a_refresh_token_that_ends_before_the_time_asked_needs_you(
     assert got.state == "needs_user"
     assert got.message == (
         "The sign-in of notes ends on 2026-11-26, before it is needed. Sign in"
-        " again: lamplighter connectors sign-in notes."
+        " again in the app, under Connections, or with"
+        " lamplighter connectors sign-in notes."
     )
 
 
@@ -747,8 +748,8 @@ def test_a_static_token_turned_down_needs_you(tmp_path: Path) -> None:
     got = asyncio.run(scenario())
     assert isinstance(got, Failure) and got.kind == "needs_user"
     assert got.message == (
-        "files turned down the token you typed. Sign in again:"
-        " lamplighter connectors sign-in files."
+        "files turned down the token you typed. Sign in again in the"
+        " app, under Connections, or with lamplighter connectors sign-in files."
     )
 
 

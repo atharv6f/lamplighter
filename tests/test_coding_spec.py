@@ -15,7 +15,12 @@ from lamplighter.core.coding_spec import (
     trial_coding_spec,
     trial_review_spec,
 )
-from lamplighter.core.coding_text import REVIEW_ADVICE, coding_text, trial_coding_text
+from lamplighter.core.coding_text import (
+    REVIEW_ADVICE,
+    coding_text,
+    job_coding_text,
+    trial_coding_text,
+)
 from lamplighter.core.connector_grant import GrantedSet
 from lamplighter.core.harness_texts import AUTHORITY_ORDER
 from lamplighter.core.memory_settings import MemorySettings
@@ -329,9 +334,8 @@ def test_a_coding_run_keeps_the_chat_s_reader_and_its_sites() -> None:
     # It is offered a reviewer of its change as well.
     assert spec.sub_runs == ("read_pages", "explore", "review")
     assert spec.site_names == ("made-up-docs",)
-    # Its text says when to call it, after the copy's own text.
-    copy_text = coding_text(HANDLE, CODE_RULES)
-    assert f"{copy_text}\n\n{REVIEW_ADVICE}" in spec.system_texts
+    # You read its change yourself, so no text tells it to ask for a review.
+    assert coding_text(HANDLE, CODE_RULES) in spec.system_texts
     # A chat that may start no sub-run gets no reviewer, and no word of one.
     none = coding_spec(
         dataclasses.replace(OFFERS_READER, sub_runs=()),
@@ -341,7 +345,16 @@ def test_a_coding_run_keeps_the_chat_s_reader_and_its_sites() -> None:
         WALL,
     )
     assert none.sub_runs == ()
-    assert REVIEW_ADVICE not in " ".join(none.system_texts)
+
+
+def test_a_job_is_told_when_to_call_its_reviewer_if_it_is_offered_one() -> None:
+    copy_text = job_coding_text(HANDLE, CODE_RULES)
+    job = job_coding_spec(OFFERS_READER, HANDLE, CODE_RULES, LIMITS, WALL)
+    assert job.sub_runs == ("read_pages", "explore", "review")
+    assert f"{copy_text}\n\n{REVIEW_ADVICE}" in job.system_texts
+    alone = dataclasses.replace(OFFERS_READER, sub_runs=())
+    none = job_coding_spec(alone, HANDLE, CODE_RULES, LIMITS, WALL)
+    assert none.sub_runs == () and copy_text in none.system_texts
 
 
 def test_a_private_review_is_granted_the_same_tools() -> None:

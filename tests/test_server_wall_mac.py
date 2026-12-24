@@ -3,7 +3,9 @@
 These run under the `sandbox` marker, on a Mac and in the macOS job. The
 places sit in a folder of the test's own in the home folder, as a real
 server's program and folder would. Every file a server tries to read is a
-decoy the test wrote.
+decoy the test wrote. The program is a small `cat` the test builds with the
+Mac's C compiler, so the Mac needs Apple's developer tools, as Homebrew
+does.
 """
 
 import os
@@ -104,20 +106,51 @@ def place() -> Iterator[Place]:
         (made.beside / "secret.txt").write_text(DECOY)
         (made.state / "store.txt").write_text(DECOY)
         # A program under the home folder, as a downloaded release would be.
-        copied_program(made.program)
+        built_program(made.program)
         yield made
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
 
-def copied_program(to: Path) -> None:
-    """Copy /bin/cat's bytes to `to`, runnable.
+# A `cat` of the test's own. A copy of /bin/cat keeps Apple's signature, and
+# a Mac with System Integrity Protection on kills it at start under Apple's
+# launch rules, wall or no wall. Then every check that a read is refused
+# passed whatever the wall did. A program built here is not Apple's, as
+# no connector server is, so only the wall can stop it.
+_CAT_SOURCE = """
+#include <stdio.h>
+int main(int argc, char **argv) {
+    if (argc != 2) return 2;
+    FILE *file = fopen(argv[1], "rb");
+    if (file == NULL) { perror(argv[1]); return 1; }
+    char chunk[4096];
+    size_t got;
+    while ((got = fread(chunk, 1, sizeof chunk, file)) > 0)
+        fwrite(chunk, 1, got, stdout);
+    return ferror(file) ? 1 : 0;
+}
+"""
 
-    Only the bytes: macOS refuses to copy the system file's own flags, so
-    `shutil.copy2` fails there.
-    """
-    shutil.copyfile("/bin/cat", to)
-    to.chmod(0o755)
+
+def built_program(to: Path) -> None:
+    """Build the test's `cat` at `to`, runnable."""
+    source = to.parent / "cat.c"
+    source.write_text(_CAT_SOURCE)
+    built = subprocess.run(
+        ["/usr/bin/cc", "-O2", "-o", str(to), str(source)],
+        capture_output=True,
+        timeout=RUN_SECONDS,
+        check=False,
+    )
+    assert built.returncode == 0, built.stderr.decode(errors="replace")
+
+
+def read_refused(place: Place, path: Path) -> bool:
+    """Say whether the wall, and not anything else, stopped the test's `cat`."""
+    # The program ends 1 with the system's reason when it cannot open the
+    # file, and the wall's reason is "Operation not permitted".
+    ended = place.ran(str(place.program), str(path))
+    return ended.returncode == 1 and b"Operation not permitted" in ended.stderr
 
 
 def test_the_server_reads_and_writes_its_own_folder(place: Place) -> None:
@@ -127,8 +160,20 @@ def test_the_server_reads_and_writes_its_own_folder(place: Place) -> None:
     assert (place.folder / "made.txt").is_file()
 
 
+def test_the_program_runs_outside_the_wall(place: Place) -> None:
+    # Each refusal below means something only if the program itself runs.
+    (place.beside / "open.txt").write_text("made-up")
+    ended = subprocess.run(
+        [str(place.program), str(place.beside / "open.txt")],
+        capture_output=True,
+        timeout=RUN_SECONDS,
+        check=False,
+    )
+    assert (ended.returncode, ended.stdout) == (0, b"made-up")
+
+
 def test_the_server_reads_and_writes_nothing_beside_its_folder(place: Place) -> None:
-    assert place.run(str(place.program), str(place.beside / "secret.txt")) != 0
+    assert read_refused(place, place.beside / "secret.txt")
     assert place.run("/usr/bin/touch", str(place.beside / "escape")) != 0
     assert sorted(path.name for path in place.beside.iterdir()) == ["secret.txt"]
 
@@ -153,7 +198,7 @@ def test_the_server_reads_no_keys_from_a_terminal_made_outside(place: Place) -> 
 
 
 def test_the_server_cannot_read_or_list_the_store(place: Place) -> None:
-    assert place.run(str(place.program), str(place.state / "store.txt")) != 0
+    assert read_refused(place, place.state / "store.txt")
     assert place.run("/bin/ls", str(place.state)) != 0
 
 
@@ -166,8 +211,16 @@ def test_a_program_beside_the_one_named_cannot_be_read_to_start(
     place: Place,
 ) -> None:
     other = place.program.parent / "other-cat"
-    copied_program(other)
+    shutil.copyfile(place.program, other)
+    other.chmod(0o755)
     (place.folder / "mine.txt").write_text("made-up")
+    unwalled = subprocess.run(
+        [str(other), str(place.folder / "mine.txt")],
+        capture_output=True,
+        timeout=RUN_SECONDS,
+        check=False,
+    )
+    assert (unwalled.returncode, unwalled.stdout) == (0, b"made-up")
     ended = place.ran(str(other), str(place.folder / "mine.txt"))
     assert ended.returncode != 0, "another program in the home folder started"
 
@@ -183,7 +236,7 @@ def test_the_store_s_own_rule_holds_outside_the_home_folder(place: Place) -> Non
         (open_folder / "open.txt").write_text("readable")
         walled = replace(place, state=state)
         assert walled.run(str(place.program), str(open_folder / "open.txt")) == 0
-        assert walled.run(str(place.program), str(state / "store.txt")) != 0
+        assert read_refused(walled, state / "store.txt")
         assert walled.run("/usr/bin/touch", str(state / "new")) != 0
         assert sorted(path.name for path in state.iterdir()) == ["store.txt"]
     finally:
@@ -276,14 +329,19 @@ def test_with_name_lookup_s_socket_closed_no_name_is_found(
     assert not https_works(place)
 
 
-def test_with_the_trust_agent_closed_no_certificate_is_trusted(
+def test_with_every_way_to_trust_closed_no_certificate_is_trusted(
     place: Place, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The planted break: it shows the certificate is trusted through the
-    # agent, so the rule is not one a server could do without.
-    rule = '  (global-name "com.apple.TrustEvaluationAgent")\n'
-    assert rule in profile.CONNECTOR_SERVER
-    closed = profile.CONNECTOR_SERVER.replace(rule, "")
+    # The planted break: it shows the lookup test also checks trust. The
+    # same curl trusts through the trust agents on one Mac and through the
+    # file of roots on another, so the break closes both.
+    agents = (
+        '  (global-name "com.apple.trustd.agent")\n'
+        '  (global-name "com.apple.TrustEvaluationAgent")\n'
+    )
+    assert agents in profile.CONNECTOR_SERVER
+    roots = '(deny file-read* (literal "/private/etc/ssl/cert.pem"))\n'
+    closed = profile.CONNECTOR_SERVER.replace(agents, "") + "\n" + roots
     monkeypatch.setattr(profile, "CONNECTOR_SERVER", closed)
     assert not https_works(place)
 

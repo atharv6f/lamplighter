@@ -16,6 +16,7 @@ from lamplighter.app.file_server import (
     ServedFile,
 )
 from lamplighter.ports import Failure
+from tests.child_env import ADDED_ON_A_MAC
 from tests.made_up_llama_server import starts, write_server
 from tests.model_files.made_up_gguf import write
 from tests.test_tried_server import PacedClock
@@ -139,7 +140,8 @@ def test_the_server_is_given_the_file_a_socket_and_nothing_of_your_shell(
         assert (given["--alias"], given["--ctx-size"]) == ("a", "32768")
         assert "--port" not in given
         assert "--offline" in start["args"]
-        assert set(start["env"]) <= {"HOME", "PATH", "LC_CTYPE"}
+        allowed = {"HOME", "PATH", "LC_CTYPE", ADDED_ON_A_MAC}
+        assert set(start["env"]) <= allowed
         assert place.sockets[0].stat().st_mode & 0o077 == 0
         assert place.log.read_text().startswith("made-up words\n")
 

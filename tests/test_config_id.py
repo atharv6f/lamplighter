@@ -360,6 +360,10 @@ def test_a_change_to_any_part_gives_another_id() -> None:
     assert len(set(changed)) == len(changed)
 
 
+def test_a_tool_that_may_run_beside_others_gives_the_same_id() -> None:
+    assert made(tools=(dataclasses.replace(ENTRY, beside_others=True),)) == made()
+
+
 def test_the_same_settings_always_give_the_same_id() -> None:
     again = RunSettings(**dataclasses.asdict(RUN))
     assert made(run=again) == made()

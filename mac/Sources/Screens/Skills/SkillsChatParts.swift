@@ -140,6 +140,7 @@ private struct SkillsPickCard: View {
         .frame(width: 420, alignment: .leading)
         .background(shape.fill(Palette.bg).dropShadow(.card))
         .overlay(shape.strokeBorder(Palette.line))
+        .liesOverThePage()
         .holdingRead(Calls.skillList, SkillListParams(), in: loader)
     }
 }

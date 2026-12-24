@@ -203,6 +203,7 @@ private struct ChatMenuFolder: View {
         }
         .buttonStyle(.press(.row))
         .accessibilityAddTraits(folder.holdsTheChat ? .isSelected : [])
+        .menuChoice(action: action)
     }
 }
 

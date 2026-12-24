@@ -14,6 +14,10 @@ private let screens = URL(fileURLWithPath: #filePath)
 final class ChatRenameUITests: XCTestCase {
     /// How long the test waits for the app to draw what it waits for.
     private let drawn: TimeInterval = 30
+    /// How wide a side row's dots are, and the gap after them at the row's
+    /// right, in points, as Design draws them.
+    private let dotsWidth: CGFloat = 23
+    private let gapAfterDots: CGFloat = 8
 
     @MainActor func testAChatIsRenamedFromItsRowAndByItsTitle() throws {
         let app = XCUIApplication()
@@ -64,22 +68,20 @@ final class ChatRenameUITests: XCTestCase {
         }
     }
 
-    /// Presses the dots that a row shows while the pointer is over it.
+    /// Presses the dots that a row shows while the pointer is over it. They
+    /// are hidden from VoiceOver, and so from the test, so it presses where
+    /// they are drawn: at the row's right, half their width and the gap
+    /// after them in from its edge.
     @MainActor private func pressDots(of row: XCUIElement, in app: XCUIApplication) {
         row.hover()
-        // The chat's own menu, at the right of its page, has the same words.
-        let dots = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label == 'More about this chat'"))
-        let inTheRow = NSPredicate { _, _ in
-            dots.allElementsBoundByIndex.contains { row.frame.intersects($0.frame) }
-        }
-        expectation(for: inTheRow, evaluatedWith: nil)
-        waitForExpectations(timeout: drawn)
+        let dots = row.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: -(dotsWidth / 2 + gapAfterDots), dy: 0))
+        dots.hover()
         let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
         picture.name = "chat_row_dots"
         picture.lifetime = .keepAlways
         add(picture)
-        dots.allElementsBoundByIndex.first { row.frame.intersects($0.frame) }?.click()
+        dots.click()
     }
 
     @MainActor private func rightClick(on row: XCUIElement, in app: XCUIApplication) {

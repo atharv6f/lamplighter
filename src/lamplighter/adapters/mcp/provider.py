@@ -224,6 +224,9 @@ def _entry(row: ConnectorRow) -> ToolEntry:
         outward=True,
         outside=True,
         seen_by_others=row.seen_by_others,
+        # A session tells its answers apart by the id of each request, so
+        # several reads can wait on one server together.
+        beside_others=row.action_class == "read",
     )
 
 

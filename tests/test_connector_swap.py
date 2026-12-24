@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import httpx
@@ -12,16 +13,27 @@ from lamplighter.adapters import FakeSecrets, SystemClock
 from lamplighter.adapters.broker.item import StaticItem, encoded, item_name
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.mcp.server_link import ServerLink
+from lamplighter.adapters.repo_listing import LIST_REPOSITORIES
+from lamplighter.app import main
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.connector_approval import copy_path
 from lamplighter.app.connector_file import mapping_path
+from lamplighter.app.connector_servers import ReadyServers
 from lamplighter.app.current_compensator import CurrentCompensator
-from lamplighter.app.main import ProcessConnectors
-from lamplighter.ports import Compensated, Compensator, Failure, JsonObject, Secret
+from lamplighter.app.main import GITHUB_SERVER, ProcessConnectors
+from lamplighter.ports import (
+    Compensated,
+    Compensator,
+    ConnectorServer,
+    Failure,
+    HttpServer,
+    JsonObject,
+    Secret,
+)
 from tests.stub_tools import StubTools
 from tests.test_chat_connectors import with_folders
-from tests.test_connector_approval import copy_text
+from tests.test_connector_approval import TOOLS, approved, copy_text, mapping
 from tests.test_connector_file import HTTP_FILE, URL
 from tests.tooling_kit import tooling_for
 
@@ -212,3 +224,26 @@ def test_with_no_github_connection_there_is_no_token(tmp_path: Path) -> None:
     token = asyncio.run(connectors.github_token(config))
     assert isinstance(token, Failure) and token.kind == "needs_user"
     assert token.message == "Connect GitHub on the Connections page first."
+
+
+@pytest.mark.parametrize(
+    ("url", "listed"),
+    [(GITHUB_SERVER, True), ("https://made-up.example.com/mcp", False)],
+)
+def test_only_github_s_own_server_has_its_repositories_listed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, url: str, listed: bool
+) -> None:
+    # The list is asked of GitHub with the server's token, so a server of
+    # yours under the same name must not have its token sent there.
+    notes = approved(mapping(tmp_path), TOOLS)
+    assert isinstance(notes, ConnectorServer)
+    server = replace(notes, name="github", transport=HttpServer("http", url))
+
+    def ready(*given: object) -> ReadyServers:
+        return ReadyServers((server,), ())
+
+    monkeypatch.setattr(main, "ready_servers", ready)
+    config = with_folders(tmp_path, None)
+    connectors = ProcessConnectors(FakeSecrets({}), lambda secret: None)
+    names = [entry.spec.name for entry in joined(connectors, config).tools.list_tools()]
+    assert (LIST_REPOSITORIES in names) is listed

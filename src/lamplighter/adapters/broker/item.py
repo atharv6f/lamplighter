@@ -26,6 +26,7 @@ from lamplighter.ports import (
     StaticSignIn,
     saved_json,
     utc_text,
+    where_to_sign_in,
 )
 
 # The whole `security` line must fit in 4,095 bytes, and its fixed part
@@ -162,7 +163,7 @@ def binding_refusal(server: str, item: Item, bound: Mapping[str, str]) -> str | 
             what = _BOUND_WORDS.get(key, "server")
             return (
                 f"The saved sign-in of {server} was made for another {what}."
-                f" Sign in again: lamplighter connectors sign-in {server}."
+                f" Sign in again {where_to_sign_in(server)}."
             )
     return None
 
@@ -185,8 +186,8 @@ def decoded(server: str, value: Secret) -> Item | str:
     No part of the value is ever in the reason.
     """
     refusal = (
-        f"The saved sign-in of {server} cannot be read. Sign in again:"
-        f" lamplighter connectors sign-in {server}."
+        f"The saved sign-in of {server} cannot be read. Sign in again"
+        f" {where_to_sign_in(server)}."
     )
     try:
         text = value.reveal()

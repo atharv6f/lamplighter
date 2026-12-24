@@ -61,6 +61,29 @@ def unknown_tool(name: str, tool_names: Sequence[str]) -> str:
     return f"There is no tool named {name}. The tools are: {names}."
 
 
+def unknown_account_tool(name: str, opens: str) -> str:
+    """Tell the model an account has no such tool open, and what lists those it has."""
+    return (
+        f"There is no open account's tool named {name}. {opens} lists that account's."
+    )
+
+
+def arguments_again(opens: str) -> str:
+    """Tell the model where an account's tool's arguments are, after a wrong call."""
+    return f" {opens} lists them again."
+
+
+# The last words of the answer to opening an account, whichever it is. A
+# service says "not found" for what it hides too, so a model that reads it as
+# "there is none" tells you something false about your own things.
+NOT_FOUND_THERE = (
+    "If you don't find something here, say where you looked and that you couldn't"
+    " find it, not that it doesn't exist: this connection may not reach it."
+)
+REACH_LINE = "What this connection reaches:"
+REACH_UNREAD = "What this connection reaches could not be read now."
+
+
 def arguments_invalid(name: str, problems: Sequence[str]) -> str:
     """Tell the model its arguments for a call do not fit the tool's schema."""
     return (
@@ -312,6 +335,34 @@ EMPTY_REPLY_NOTE = (
     "Note from the harness, not from the user: your last reply was empty."
     " Carry on with the task, or say plainly that you are done."
 )
+
+# The note stays in the chat after the change is made, and a model that reads it
+# again then must not take it for a second order.
+CLAIMED_AND_NOT_DONE = (
+    "It says something was changed, and nothing had been when you wrote it. If the"
+    " user asked for that change, make it now with a tool, and only once: when the"
+    " tool says it's done, this note no longer counts. If you can't, or the user"
+    " said no, say plainly that it wasn't done."
+)
+
+
+def opened_and_not_used(names: Sequence[str]) -> str:
+    """Tell the model it opened accounts, by their tools' names, and looked in none."""
+    return (
+        f"You called {' and '.join(names)} and then none of the tools that gave you,"
+        " so you haven't looked at anything there. If the answer may be there, look"
+        " now. If not, answer without saying what is or isn't there."
+    )
+
+
+def sent_back(reasons: Sequence[str]) -> str:
+    """Give the note under a whole reply the model is given back, with each reason."""
+    return (
+        "Note from the harness, not from the user: your last reply hasn't been sent."
+        f" {' '.join(reasons)} Then write the whole reply again, and don't mention"
+        " this one."
+    )
+
 
 _RUN_END_NOTES = {
     "cancelled": "Note from the harness, not from the user: the user stopped the run"

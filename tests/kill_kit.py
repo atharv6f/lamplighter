@@ -13,6 +13,7 @@ import re
 from collections import Counter as Tally
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from functools import partial
 from typing import Literal
 
 from lamplighter.adapters import (
@@ -116,6 +117,7 @@ def _spec(name: str, properties: JsonObject) -> ToolSpec:
 NOTE = _spec("note", {"n": {"type": "integer"}})
 TICK = _spec("tick", {})
 WAIT = _spec("wait", {"seconds": {"type": "integer"}})
+FETCH = _spec("fetch", {"seconds": {"type": "integer"}})
 
 
 @dataclass(frozen=True)
@@ -241,9 +243,9 @@ def _tools(world: World, arrive: "Arrival") -> ScriptedTools:
             effect="none",
         )
 
-    async def wait(arguments: JsonObject) -> ToolResult:
-        world.started.append(("wait", canonical_json(arguments)))
-        await arrive.now("wait")
+    async def waited(name: str, arguments: JsonObject) -> ToolResult:
+        world.started.append((name, canonical_json(arguments)))
+        await arrive.now(name)
         seconds = arguments.get("seconds")
         assert isinstance(seconds, int)
         await world.clock.sleep(seconds)
@@ -252,7 +254,13 @@ def _tools(world: World, arrive: "Arrival") -> ScriptedTools:
         )
 
     return ScriptedTools(
-        [ScriptedTool(NOTE, note), ScriptedTool(TICK, tick), ScriptedTool(WAIT, wait)]
+        [
+            ScriptedTool(NOTE, note),
+            ScriptedTool(TICK, tick),
+            ScriptedTool(WAIT, partial(waited, "wait")),
+            # A read of a service, which runs beside others like it.
+            ScriptedTool(FETCH, partial(waited, "fetch"), beside_others=True),
+        ]
     )
 
 

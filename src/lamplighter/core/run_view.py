@@ -22,6 +22,7 @@ from lamplighter.core.event_types import (
     OUTWARD_HELD,
     READ_VERSION,
     REPLY_READY,
+    REPLY_SENT_BACK,
     ROUTE_DECIDED,
     SCREEN_RESULT,
     SESSION_STARTED,
@@ -91,16 +92,18 @@ _CODE_REASONS = ("cannot_undo", "outside_text", "standing_change")
 
 @dataclass(frozen=True, slots=True)
 class CallRecord:
-    """One tool call of the run's whole replies, for the repeat rule.
+    """One tool call of the run's whole replies, for the rules that look back at them.
 
     `key` is the tool name with the arguments as saved text, or the raw text
     when they did not parse. `result` is the text of its result without the
-    repeat warning, or None while it has none.
+    repeat warning, or None while it has none, and `is_error` says that
+    result is an error.
     """
 
     key: tuple[str, str, str]
     reply_seq: int
     result: str | None
+    is_error: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -385,7 +388,9 @@ class RunView:
     and `saved_copy` is the open run's newest save, or None.
     `said_before` is the visible text of each whole reply of the open run
     that also made calls, oldest first: what the model told you on its way,
-    which its last reply alone would leave out.
+    which its last reply alone would leave out. `sent_back` is the seq of
+    the open run's `reply_sent_back`, or 0: the whole reply before it was
+    given back to the model and answers nothing.
     """
 
     last_seq: int
@@ -443,6 +448,7 @@ class RunView:
     copy_saved: bool = False
     saved_copy: SavedCopy | None = None
     said_before: tuple[str, ...] = ()
+    sent_back: int = 0
 
 
 @dataclass
@@ -471,6 +477,7 @@ class _Tally:
     copy_saved: bool = False
     saved_copy: SavedCopy | None = None
     said_before: list[str] = dataclasses.field(default_factory=list[str])
+    sent_back: int = 0
 
 
 def view_of(events: Sequence[Event]) -> RunView | Failure:
@@ -662,6 +669,7 @@ def _run_view(
         copy_saved=tally.copy_saved,
         saved_copy=tally.saved_copy,
         said_before=tuple(tally.said_before),
+        sent_back=tally.sent_back,
     )
 
 
@@ -765,7 +773,12 @@ def _count(
 
 
 def _count_result(tally: _Tally, calls: list[CallRecord], event: Event) -> None:
-    tally.used_ms += event.duration_ms or 0
+    # Reads that ran at the same time each keep their own length, and the
+    # run's time went by only once.
+    if "waited_ms" in event.payload:
+        tally.used_ms += _whole(event, "waited_ms")
+    else:
+        tally.used_ms += event.duration_ms or 0
     # A result of a call that was not run is only ever written for a call
     # that never started, so it changed nothing. The end batch writes one
     # for each open call, after the save, which needs no second save.
@@ -775,7 +788,9 @@ def _count_result(tally: _Tally, calls: list[CallRecord], event: Event) -> None:
     place = _unanswered(tally, calls, _text(event, "call_id"))
     if place is not None:
         calls[place] = dataclasses.replace(
-            calls[place], result=without_repeat_warning(_text(event, "text"))
+            calls[place],
+            result=without_repeat_warning(_text(event, "text")),
+            is_error=event.payload.get("is_error") is True,
         )
 
 
@@ -796,8 +811,8 @@ def _count_child(tally: _Tally, event: Event) -> None:
 def _count_mark(tally: _Tally, event: Event) -> None:
     # The events that mark where the run is: its choice, its verdict, its
     # ending, how many facts it has proposed for memory, its copy's save,
-    # and the time its screening took, which the first event of each batch
-    # carries.
+    # the reply given back to the model, and the time its screening took,
+    # which the first event of each batch carries.
     if event.type == ROUTE_DECIDED:
         tally.route = RouteFact(
             route_id=_text(event, "route_id"),
@@ -834,6 +849,8 @@ def _count_mark(tally: _Tally, event: Event) -> None:
     elif event.type == WORKSPACE_SAVED:
         tally.copy_saved = True
         tally.saved_copy = _saved_copy(event)
+    elif event.type == REPLY_SENT_BACK:
+        tally.sent_back = event.seq
 
 
 def _footer(event: Event) -> str | None:

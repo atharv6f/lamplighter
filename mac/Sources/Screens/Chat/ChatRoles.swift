@@ -43,7 +43,7 @@ extension TextRole {
     /// The press that opens the run in Phoenix.
     static let openTrace = TextRole(.body.semibold, Palette.teal, oneLine: true)
     /// A stretch of the run in its timeline, and the time it took.
-    static let timelineName = TextRole(.body, Palette.ink, oneLine: true)
+    static let timelineName = TextRole(.body, Palette.ink)
     static let timelineTime = TextRole(.small, Palette.ink3, oneLine: true)
     /// A count of the run's tokens, and the two that hold the others.
     static let detailCount = TextRole(.body, Palette.ink, oneLine: true)

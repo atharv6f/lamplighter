@@ -11,6 +11,7 @@ import dataclasses
 import os
 import shutil
 from collections.abc import AsyncGenerator, Sequence
+from datetime import UTC
 from pathlib import Path
 
 from lamplighter.adapters import SystemClock, SystemIds
@@ -159,6 +160,8 @@ class LiveChat:
             observers=Observers(),
             running=RunningSessions(),
             looks_secret=self.stores.looks_secret,
+            # So the model is told the day, as it is in the app.
+            zone=lambda: UTC,
         )
         return await run_turn(SESSION, self.spec, deps)
 

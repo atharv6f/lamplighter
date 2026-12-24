@@ -97,6 +97,10 @@ public enum SkillsWords {
     public static let whatDiffers: AppWords = "What differs between"
     /// Between the two versions compared.
     public static let and: AppWords = "and"
+    /// The first pick of a version to compare, as VoiceOver names it.
+    public static let firstVersion: AppWords = "First version"
+    /// The second pick of a version to compare, as VoiceOver names it.
+    public static let secondVersion: AppWords = "Second version"
     /// Two versions with nothing between them.
     public static let nothingDiffers: AppWords = "Nothing differs between these two."
     /// A part where the second allows what the first did not.

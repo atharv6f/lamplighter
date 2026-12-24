@@ -66,6 +66,7 @@ from lamplighter.ports import (
     config_record_id,
     job_notice_out_id,
     utc_text,
+    where_to_sign_in,
 )
 
 PROBLEM_NOTICE = (
@@ -359,7 +360,11 @@ class JobTicker:
             return None
         connectors = self._parts.connectors()
         offered = {tool for each in connectors.sets for tool in each.tools}
-        missing = [tool for tool in job.connector_tools if tool not in offered]
+        # One you switched off since the job was saved is left out of its
+        # runs, as it is out of your chats. A server that offers none of
+        # those named is not connected, so its part of the job can't be done.
+        there = {server_of(tool) for tool in job.connector_tools if tool in offered}
+        missing = [each for each in job.connector_tools if server_of(each) not in there]
         if missing:
             return "connector_missing", f"it names {', '.join(missing)}, {NOT_OFFERED}"
         # A server whose tools changed refuses every call until you review
@@ -395,7 +400,7 @@ class JobTicker:
             report = await broker.ensure_fresh(server, until)
             if report.state == "needs_user":
                 return "sign_in_needed", (
-                    f"{server} {NEEDS_SIGN_IN}: lamplighter connectors sign-in {server}"
+                    f"{server} {NEEDS_SIGN_IN} {where_to_sign_in(server)}"
                 )
         return None
 

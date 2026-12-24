@@ -138,8 +138,8 @@ def test_a_damaged_oauth_item_is_not_read(change: dict[str, object]) -> None:
     table = {**plain(oauth_item()), **change}
     got = decoded("notes", saved_as(table))
     assert got == (
-        "The saved sign-in of notes cannot be read. Sign in again:"
-        " lamplighter connectors sign-in notes."
+        "The saved sign-in of notes cannot be read. Sign in again in the"
+        " app, under Connections, or with lamplighter connectors sign-in notes."
     )
 
 
@@ -192,14 +192,15 @@ def test_each_bound_value_must_be_the_file_s_own() -> None:
         "notes", item, {**bound, "revocation_endpoint": "https://x.invalid/"}
     ) == (
         "The saved sign-in of notes was made for another revocation endpoint. Sign"
-        " in again: lamplighter connectors sign-in notes."
+        " in again in the app, under Connections, or with"
+        " lamplighter connectors sign-in notes."
     )
     for key in bound:
         moved = {**bound, key: "https://elsewhere.invalid/"}
         assert binding_refusal("notes", item, moved) is not None, key
     assert binding_refusal("notes", item, {**bound, "command_sha256": "b" * 64}) == (
-        "The saved sign-in of notes was made for another program. Sign in again:"
-        " lamplighter connectors sign-in notes."
+        "The saved sign-in of notes was made for another program. Sign in again in the"
+        " app, under Connections, or with lamplighter connectors sign-in notes."
     )
 
 
@@ -210,8 +211,8 @@ def test_a_static_token_is_bound_to_its_program_or_its_address() -> None:
     item = static_item()
     moved = replace(LOCAL, command_sha256="b" * 64)
     assert binding_refusal("files", item, bound_values(static, moved)) == (
-        "The saved sign-in of files was made for another program. Sign in again:"
-        " lamplighter connectors sign-in files."
+        "The saved sign-in of files was made for another program. Sign in again in the"
+        " app, under Connections, or with lamplighter connectors sign-in files."
     )
 
 

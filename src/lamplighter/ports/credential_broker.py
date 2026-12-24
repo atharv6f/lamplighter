@@ -28,6 +28,17 @@ class FreshnessReport:
     message: str
 
 
+def where_to_sign_in(server: str) -> str:
+    """Say where you sign in, as the end of a sentence that says you have to.
+
+    The app comes first: someone who only has the app has no command.
+    """
+    return (
+        "in the app, under Connections, or with"
+        f" lamplighter connectors sign-in {server}"
+    )
+
+
 class CredentialBroker(Protocol):
     """Gives the token a connector server's requests carry.
 
@@ -39,8 +50,8 @@ class CredentialBroker(Protocol):
     - `renew` is called after the server refused `refused`. It gives a
       newer token, made by a refresh unless another caller already made
       one. At most one refresh of one server runs at a time.
-    - `needs_user` means only you can fix it, by signing in again with
-      `lamplighter connectors sign-in <server>`. The broker never deletes
+    - `needs_user` means only you can fix it, by signing in again, and
+      its message ends with `where_to_sign_in`. The broker never deletes
       a sign-in on its own.
     - `ensure_fresh` says yes, with `fresh`, `refreshed` or
       `expires_soon`, only when the sign-in holds until the time asked,
