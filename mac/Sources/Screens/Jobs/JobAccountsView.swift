@@ -1,0 +1,88 @@
+// The accounts on a job's form, new or a change: one switch for each. A run
+// can use no account that is off here, and nobody is there to ask for one.
+
+import Core
+import Design
+import LinkRecords
+import SwiftUI
+import Words
+
+/// The accounts a job may use, drawn once there is one to pick.
+struct JobAccountsGroup: View {
+    @Bindable var flow: JobsFormFlow
+    let context: ScreenContext
+
+    var body: some View {
+        let loader = context.source.loader
+        Group {
+            switch loader.state(Calls.connectorList, ConnectorListParams()) {
+            case .notAsked, .loading:
+                EmptyView()
+            case .failed:
+                LabelledPart(JobAccountsWords.accounts) {
+                    MemoryReadFailed {
+                        Task { await loader.tryAgain(Calls.connectorList, ConnectorListParams()) }
+                    }
+                }
+            case .loaded(let listed):
+                let accounts = jobAccounts(listed, chosen: flow.values.connectorTools ?? [])
+                if !accounts.isEmpty {
+                    SettingsGroup(JobAccountsWords.accounts) {
+                        ForEach(accounts) { account in
+                            JobAccountRow(flow: flow, account: account, context: context)
+                        }
+                    }
+                }
+            }
+        }
+        .background {
+            Color.clear.holdingRead(Calls.connectorList, ConnectorListParams(), in: loader)
+        }
+    }
+}
+
+/// One account's switch. Turning it on names the account's tools on the job,
+/// so it waits until they are read.
+private struct JobAccountRow: View {
+    @Bindable var flow: JobsFormFlow
+    let account: JobAccount
+    let context: ScreenContext
+
+    private var read: ConnectorGetParams { ConnectorGetParams(server: account.id) }
+
+    var body: some View {
+        let loader = context.source.loader
+        let state = loader.state(Calls.connectorGet, read)
+        SettingsRow {
+            RecordTextView(account.head.title, role: .itemTitle)
+        } detail: {
+            if case .failed = state, !account.isOn {
+                MemoryReadFailed { Task { await loader.tryAgain(Calls.connectorGet, read) } }
+            }
+        } control: {
+            Toggle(
+                isOn: Binding(
+                    get: { account.isOn },
+                    set: { flow.values.setAccount(account.id, tools: $0 ? tools(state) ?? [] : []) }
+                )
+            ) {
+                Text(MemoryLineText.drawn([.record(account.head.title)]))
+            }
+            .toggleStyle(.canvasSwitch)
+            .labelsHidden()
+            .disabled(!account.isOn && tools(state) == nil)
+        }
+        .holdingRead(Calls.connectorGet, read, in: loader)
+    }
+
+    /// The tools the job would get, or nil while they are not known.
+    private func tools(_ state: ReadState<ConnectorGetReturns>) -> [String]? {
+        guard case .loaded(let answer) = state else { return nil }
+        return jobAccountTools(answer.tools)
+    }
+}
+
+/// The words only this part says.
+private enum JobAccountsWords {
+    static let accounts: AppWords = "Accounts"
+}

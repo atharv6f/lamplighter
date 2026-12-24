@@ -14,6 +14,7 @@
     "role": "service",
     "capabilities": [
       "checks",
+      "connectors",
       "folders",
       "job_edit",
       "jobs",
@@ -382,7 +383,15 @@
             },
             "enabled": true,
             "check": "check-release-watch",
-            "connector_tools": [],
+            "connector_tools": [
+              "gmail__create_draft",
+              "gmail__get_draft",
+              "gmail__get_message",
+              "gmail__get_thread",
+              "gmail__list_drafts",
+              "gmail__list_labels",
+              "gmail__search_threads"
+            ],
             "mode": "auto",
             "telling": "always",
             "every_minutes": 120,
@@ -624,6 +633,228 @@
           ],
           "rev": "made-up-models-rev",
           "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "connector.list",
+      "answer": {
+        "result": {
+          "connectors": [
+            {
+              "server": "gmail",
+              "state": "ready",
+              "tools": 8,
+              "tools_hash": "hash-gmail-1",
+              "signed_in_since": "2026-11-02T09:40:00Z",
+              "approved_at": "2026-11-02T10:00:00Z"
+            }
+          ],
+          "offered": [
+            {
+              "server": "gmail",
+              "title": "Gmail",
+              "added": true,
+              "needs": "nothing",
+              "steps": [
+                {
+                  "title": "Sign in",
+                  "say": "Use the Google account you created the key with, and tick every box."
+                }
+              ]
+            }
+          ],
+          "rev": "connectors-1",
+          "at_pos": 3
+        }
+      }
+    },
+    {
+      "method": "connector.get",
+      "params": {
+        "server": "gmail"
+      },
+      "answer": {
+        "result": {
+          "connector": {
+            "server": "gmail",
+            "state": "ready",
+            "tools": 8,
+            "tools_hash": "hash-gmail-1",
+            "signed_in_since": "2026-11-02T09:40:00Z",
+            "approved_at": "2026-11-02T10:00:00Z"
+          },
+          "tools": [
+            {
+              "name": "gmail__search_threads",
+              "server_tool": "search_threads",
+              "action_class": "read",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__search_threads: a read, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Searches mail and lists the matching threads.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "gmail__get_thread",
+              "server_tool": "get_thread",
+              "action_class": "read",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__get_thread: a read, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Gets one thread with its messages.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "gmail__get_message",
+              "server_tool": "get_message",
+              "action_class": "read",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__get_message: a read, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Gets one message.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "gmail__list_labels",
+              "server_tool": "list_labels",
+              "action_class": "read",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__list_labels: a read, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Lists the labels of the mailbox.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "gmail__list_drafts",
+              "server_tool": "list_drafts",
+              "action_class": "read",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__list_drafts: a read, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Lists the drafts.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "gmail__get_draft",
+              "server_tool": "get_draft",
+              "action_class": "read",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__get_draft: a read, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Gets one draft.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "gmail__create_draft",
+              "server_tool": "create_draft",
+              "action_class": "irreversible",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__create_draft: a change that cannot be undone, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Creates a draft.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "gmail__star",
+              "server_tool": "label_message",
+              "action_class": "compensable",
+              "seen_by_others": false,
+              "can_undo": true,
+              "on": false,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__star: a change that can be made up for, not seen by others; your file gives a way to put it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Adds labels to a message.",
+                "cut": false,
+                "unseen": []
+              }
+            }
+          ],
+          "at_pos": 3
         }
       }
     }
