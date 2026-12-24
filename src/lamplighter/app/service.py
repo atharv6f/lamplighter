@@ -143,6 +143,7 @@ from lamplighter.core import (
     Wake,
     Worker,
     WorkerParts,
+    account_tools,
     day_caps,
     none_coming,
     project_while_open,
@@ -274,10 +275,16 @@ async def _no_swap() -> Connectors | None:
     return None
 
 
-# Builds the tool that proposes a job, from the store's ledger, your zone and
-# whether a phone is paired.
+# Builds the tool that proposes a job, from the store's ledger, your zone,
+# whether a phone is paired and the tools of each account connected now.
 type JobTools = Callable[
-    [JobLedger, Callable[[], str | None], Callable[[], bool]], ToolProvider
+    [
+        JobLedger,
+        Callable[[], str | None],
+        Callable[[], bool],
+        Callable[[], Mapping[str, Sequence[str]]],
+    ],
+    ToolProvider,
 ]
 
 
@@ -610,9 +617,10 @@ def store_tools(
     opened: ServiceStores,
     zone: Callable[[], str | None],
     phone_paired: Callable[[], bool],
+    account_tools: Callable[[], Mapping[str, Sequence[str]]],
 ) -> StoreTools:
     """Give the tools on the store, which are the same whatever the config."""
-    jobs = parts.job_tools(opened.jobs, zone, phone_paired)
+    jobs = parts.job_tools(opened.jobs, zone, phone_paired, account_tools)
     return StoreTools(
         (jobs, opened.chat_search, parts.skill_tools),
         (jobs, opened.private_chat_search),
@@ -1369,9 +1377,7 @@ class _Service:
         # tools as a session's tools have them, but a review's, so a run in
         # a copy can call each tool its spec lists.
         blobs = self._opened.stores.blobs
-        on_store = store_tools(
-            self._parts, self._opened, self._zone_named, self._phone_paired
-        )
+        on_store = self._store_tools()
 
         def with_store(
             build: Callable[
@@ -1491,9 +1497,7 @@ class _Service:
             parts,
             config,
             stores.blobs,
-            store_tools(
-                self._parts, self._opened, self._zone_named, self._phone_paired
-            ),
+            self._store_tools(),
         )
         # The private one has the same tools but the store's, so its commands
         # end and its folder closes with this one's.
@@ -1758,6 +1762,17 @@ class _Service:
         channel = self._phone.line.channel
         taken = channel is not None and channel.taken_since is not None
         return self._safe or taken
+
+    def _store_tools(self) -> StoreTools:
+        # The accounts are read at each call, so a job may name one you
+        # connected after these were made.
+        return store_tools(
+            self._parts,
+            self._opened,
+            self._zone_named,
+            self._phone_paired,
+            lambda: account_tools(self._connectors.sets),
+        )
 
     def _chat_connectors(self) -> Connectors:
         return self._connectors
