@@ -4772,7 +4772,7 @@ public struct RuleListReturns: Codable, Sendable, Equatable {
     /// The three fixed rules.
     public let fixed: [FixedRule]
 
-    /// How long a question stays open. The settings ship with 30.
+    /// How long a question stays open. The settings ship with 4320, three days.
     public let questionMinutes: Int
 
     /// Rules offered for a yes the owner keeps giving. Never one for a fixed rule, for an action

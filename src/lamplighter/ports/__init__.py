@@ -234,6 +234,7 @@ from lamplighter.ports.job_ledger import (
 )
 from lamplighter.ports.job_result import Change, JobResult, group_of
 from lamplighter.ports.jobs_file import (
+    DEFAULT_WAIT_HOURS,
     WEEKDAYS,
     CodingJobLimits,
     DeliverTo,
@@ -827,6 +828,7 @@ __all__ = [
     "is_zone",
     "file_hash",
     "WEEKDAYS",
+    "DEFAULT_WAIT_HOURS",
     "DeliverTo",
     "END_STATES",
     "MISSING_CHECK",

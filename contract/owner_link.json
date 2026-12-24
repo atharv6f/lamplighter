@@ -9369,7 +9369,7 @@
     [
      "question_minutes",
      "int",
-     "How long a question stays open. The settings ship with 30."
+     "How long a question stays open. The settings ship with 4320, three days."
     ],
     [
      "suggested",

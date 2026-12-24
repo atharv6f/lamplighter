@@ -7732,7 +7732,7 @@ class RuleListReturns:
     # The three fixed rules.
     fixed: tuple[FixedRule, ...]
 
-    # How long a question stays open. The settings ship with 30.
+    # How long a question stays open. The settings ship with 4320, three days.
     question_minutes: int
 
     # Rules offered for a yes the owner keeps giving. Never one for a fixed rule, for an
