@@ -13,7 +13,7 @@ from typing import Any
 
 HERE = Path(__file__).parent
 ACCOUNTS = {
-    "gmail": r"\b(gmail|e-?mails?|inbox)\b",
+    "gmail": r"\b(gmail|(e-?)?mails?|inbox)\b",
     "calendar": r"\bcalendars?\b",
     "notion": r"\bnotion\b",
     "slack": r"\bslack\b",
@@ -40,6 +40,8 @@ CORRECTS = re.compile(
     r"first|last time|next time|from now on|in future|missing|should)\b",
     re.I,
 )
+# A reply that says no or not yet. The model is told only that, never the reply.
+NOT_YET = re.compile(r"\b(no|not|none|still|yet)\b|n't\b", re.I)
 
 
 @dataclass(frozen=True)
@@ -203,8 +205,8 @@ def repeats(chat: Chat) -> list[Reason]:
 
 
 def looks_later(chat: Chat) -> list[Reason]:
-    """A question whose reply names a day that is still to come."""
-    if not chat.said[-1].rstrip().endswith("?"):
+    """A question whose reply says not yet, and names a day that is to come."""
+    if not chat.said[-1].rstrip().endswith("?") or not NOT_YET.search(chat.reply):
         return []
     days = [shown(day) for day in coming_dates(chat.reply, chat.day)]
     return [Reason("later", f"Look again on {day}", day) for day in days]

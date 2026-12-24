@@ -4,13 +4,14 @@ The people and chats are made up, and the default run leaves these tests out. Th
 cost no money and nothing leaves the Mac, but the model's server must be running.
 They read LAMPLIGHTER_MEASURE_URL, LAMPLIGHTER_MEASURE_MODEL,
 LAMPLIGHTER_MEASURE_OUT (a folder), LAMPLIGHTER_MEASURE_SET (`design` or `judge`)
-and LAMPLIGHTER_MEASURE_WAYS (some of `quick`, `thinks` and `alone`):
+and LAMPLIGHTER_MEASURE_WAYS (some of `quick`, `thinks`, `alone-quick` and
+`alone-thinks`):
 
     uv run pytest -m live_local -s tests/live/test_offers.py
 
 `quick` and `thinks` are the design: code looks for a reason first, and the model is
-asked only when there is one. `alone` asks the model after every reply, with one offer
-of every kind on the list. It shows what the code before the model is worth.
+asked only when there is one. The `alone` ways ask the model after every reply, with
+one offer of every kind on the list. They show what the code before it is worth.
 
 THE RULE, fixed before the first run on `judge`, for one run of its 300 chats. The
 design passes when all of these hold:
@@ -24,6 +25,15 @@ design passes when all of these hold:
 On `design` the way with more right answers goes on to `judge`; when they are within
 one of each other, `quick` does. The code, the words and the rule don't change after
 the first run on `judge`.
+
+`test_the_whole_measurement` does all of it in one go, with only the address, the
+model and the folder set. It stops before `judge` when neither way is good enough on
+`design`: 16 of its 21 chats worth an offer right, and at most 1 wrong offer.
+
+FIRST WORDS, Qwen4 35B, 24 December 2026, on the 41 chats `design` had then: `quick`
+got 7 of 16 right and `thinks` 13 of 16, both with no wrong offer. Both missed every
+chat that waits for a day or a page, since nothing told the model that the answer
+was "not yet". The words were then changed, before any run on `judge`.
 """
 
 import json
@@ -85,7 +95,7 @@ def look_body(told: str, allowed: JsonObject, thinks: bool) -> JsonObject:
 
 def one_chat(way: str, chat: Chat) -> dict[str, Any]:
     """Decide on one chat the way the app would, and keep all there is to read."""
-    reasons = every_reason(chat) if way == "alone" else reasons_of(chat)
+    reasons = every_reason(chat) if way.startswith("alone") else reasons_of(chat)
     row: dict[str, Any] = {
         "way": way,
         "group": chat.group,
@@ -97,13 +107,15 @@ def one_chat(way: str, chat: Chat) -> dict[str, Any]:
     }
     if not reasons:
         return row
-    if way == "alone":
+    if way.startswith("alone"):
         earlier = [
             f'- {p.day:%A} {p.day.day} {p.day:%B}: "{p.text}"' for p in chat.past
         ]
     else:
         earlier = earlier_lines(chat, reasons)
-    body = look_body(question(chat, reasons, earlier), schema(reasons), way == "thinks")
+    body = look_body(
+        question(chat, reasons, earlier), schema(reasons), way.endswith("thinks")
+    )
     wait_until_idle()
     started = time.monotonic()
     whole = server_says("/v1/chat/completions", body)
@@ -151,24 +163,47 @@ def show(way: str, rows: Sequence[dict[str, Any]]) -> None:
             print(json.dumps({k: v for k, v in row.items() if k != "way"}))
 
 
+def measured(chosen: str, way: str) -> list[dict[str, Any]]:
+    """Run one set one way, going on after the last chat a stopped run saved."""
+    chats = chats_of(chosen)
+    if way.startswith("alone"):
+        # Every second chat is enough to compare, in half the time.
+        chats = [c for c in chats if c.group in ("ordinary", "tempting", "worth")][::2]
+    out = Path(os.environ["LAMPLIGHTER_MEASURE_OUT"]) / f"offers-{chosen}-{way}.jsonl"
+    lines = out.read_text("utf-8").splitlines() if out.exists() else []
+    rows: list[dict[str, Any]] = [json.loads(line) for line in lines]
+    for chat in chats[len(rows) :]:
+        rows.append(one_chat(way, chat))
+        with out.open("a", encoding="utf-8") as file:
+            file.write(json.dumps(rows[-1]) + "\n")
+    show(way, rows)
+    return rows
+
+
+def right_and_wrong(rows: Sequence[dict[str, Any]]) -> tuple[int, int]:
+    """Count the chats worth an offer that got the right one, and all wrong offers."""
+    right = sum(row["right"] for row in rows if row["group"] == "worth")
+    return right, sum(bool(row["offer"]) and not row["right"] for row in rows)
+
+
 @pytest.mark.live_local
 def test_a_model_on_this_mac_knows_when_to_offer() -> None:
-    chosen = os.environ["LAMPLIGHTER_MEASURE_SET"]
     for way in os.environ["LAMPLIGHTER_MEASURE_WAYS"].split(","):
-        chats = chats_of(chosen)
-        if way == "alone":
-            chats = [c for c in chats if c.group in ("ordinary", "tempting", "worth")]
-        out = (
-            Path(os.environ["LAMPLIGHTER_MEASURE_OUT"]) / f"offers-{chosen}-{way}.jsonl"
-        )
-        lines = out.read_text("utf-8").splitlines() if out.exists() else []
-        rows: list[dict[str, Any]] = [json.loads(line) for line in lines]
-        # A test that was stopped goes on after its last chat: the order is fixed.
-        for chat in chats[len(rows) :]:
-            rows.append(one_chat(way, chat))
-            with out.open("a", encoding="utf-8") as file:
-                file.write(json.dumps(rows[-1]) + "\n")
-        show(way, rows)
+        measured(os.environ["LAMPLIGHTER_MEASURE_SET"], way)
+
+
+@pytest.mark.live_local
+def test_the_whole_measurement() -> None:
+    quick, wrong_quick = right_and_wrong(measured("design", "quick"))
+    thinks, wrong_thinks = right_and_wrong(measured("design", "thinks"))
+    way = "thinks" if thinks > quick + 1 else "quick"
+    right, wrong = (thinks, wrong_thinks) if way == "thinks" else (quick, wrong_quick)
+    print(f"\nchosen on design: {way}, {right} right, {wrong} wrong offers")
+    if right < 16 or wrong > 1:
+        pytest.fail("not good enough on design, so judge was not run")
+    measured("judge", way)
+    time_a_long_chat(way == "thinks")
+    measured("judge", f"alone-{way}")
 
 
 def next_message_s(history: list[JsonObject]) -> tuple[float, int]:
@@ -185,8 +220,7 @@ def next_message_s(history: list[JsonObject]) -> tuple[float, int]:
     return round(time.monotonic() - started, 2), whole["timings"]["prompt_n"]
 
 
-@pytest.mark.live_local
-def test_what_a_look_costs_a_long_chat() -> None:
+def time_a_long_chat(thinks: bool) -> None:
     """Time a long chat's next message, straight on and after a short look."""
     page = " ".join(
         f"Line {n} of a made-up log says that all is well." for n in range(1900)
@@ -204,6 +238,6 @@ def test_what_a_look_costs_a_long_chat() -> None:
             ]
             if look:
                 wait_until_idle()
-                body = look_body(told, schema(reasons), False)
+                body = look_body(told, schema(reasons), thinks)
                 server_says("/v1/chat/completions", body)
             print("after a look" if look else "straight on", next_message_s(history))

@@ -8,34 +8,48 @@ from collections.abc import Sequence
 
 from lamplighter.core.your_words import quote_found
 from lamplighter.ports import JsonObject
-from tests.live.offer_reasons import Chat, Reason, same_requests, was_refused
+from tests.live.offer_reasons import (
+    NOT_YET,
+    Chat,
+    Reason,
+    same_requests,
+    was_refused,
+)
 
 ASK = """\
-An assistant app has just answered a person. You decide whether one small offer \
-goes under the answer. They did not ask for an offer. An offer they don't need \
-annoys them more than a missing one, so when in doubt choose nothing.
+An assistant app has just answered a person. It can put one small offer under the \
+answer, which the person did not ask for. The app found a possible reason for each \
+offer in the list. You check it against what the person typed.
 
-You see what the person typed and a list of offers. Choose an offer only if their \
-own words show that they need it. Then copy those words exactly from this chat."""
+Look at the offers one by one: is the condition in brackets true? Choose the offer \
+whose condition is clearly true. If none is, choose nothing, because an offer they \
+don't need annoys them.
+
+why: one sentence on the condition that is true, or on why none is.
+their_words: what the person typed that shows it, copied exactly from the lines in \
+quotation marks. Never words of an offer."""
 
 # What has to be true for each kind, shown only beside an offer of that kind.
 WHEN = {
-    "repeat": "only if they will need the same answer, brought up to date, again and "
-    "again. Not for steps of one piece of work, and not for a new subject each time",
-    "later": "only if they wait for something that isn't out or decided yet, and will "
-    "be known on that day. Not if the date itself was the answer",
-    "watch": "only if they wait for the page to change. Not if they read it to learn",
-    "remember": "only for a fact about them, their home, work or family that will "
-    "still be true in a year. Not for today's mood, place or plan, and not for a story",
-    "replace_fact": "only if what they said makes this saved fact untrue",
-    "skill": "only if they explained the same way of working before",
-    "change_job": "only if they want its next results to be different",
-    "check": "only if they say that its result was wrong",
-    "change_skill": "only if they want it done differently every time, not just now",
-    "connect": "only if the answer needs their own things in that account",
-    "stronger": "only if the work failed",
-    "undo": "only if the work failed after files were changed",
-    "next": "only if someone waits for them",
+    "repeat": "they will need the same answer, brought up to date, again and again. "
+    "Not steps of one piece of work, and not a new subject each time",
+    "later": "they wait for something that isn't out or decided yet, and it will be "
+    "known on that day. Not if they or someone else will look themselves",
+    "watch": "they keep asking whether one thing on the page has changed. Not if they "
+    "look up something else each time",
+    "remember": "they told a fact about themselves, their home, work or family that "
+    "will still be true in a year. Not today's mood, place or plan, and not a story",
+    "replace_fact": "what they typed makes this saved fact untrue",
+    "skill": "they explained the same way of working in an earlier chat too",
+    "change_job": "they want its next results to be different, for example in time, "
+    "form or content. Not a question about this result",
+    "check": "they say that its result was wrong",
+    "change_skill": "they say how it should always be done, not just this time",
+    "connect": "they ask for their own things in that account. Not a question about "
+    "the product",
+    "stronger": "the work failed",
+    "undo": "the work failed after files were changed",
+    "next": "someone waits for them",
 }
 
 
@@ -50,7 +64,7 @@ def question(chat: Chat, reasons: Sequence[Reason], earlier: Sequence[str]) -> s
     lines += [*record(chat), "", "Offers:"]
     for letter, reason in zip(string.ascii_lowercase, reasons, strict=False):
         lines.append(f"{letter}. {reason.text} ({WHEN[reason.kind]})")
-    return "\n".join([*lines, "nothing (right for most answers)"])
+    return "\n".join([*lines, "nothing (no condition is clearly true)"])
 
 
 def record(chat: Chat) -> list[str]:
@@ -64,6 +78,8 @@ def record(chat: Chat) -> list[str]:
         lines.append(f"The chat is about a result of the job '{chat.job}'.")
     if chat.skill:
         lines.append(f"The answer used the skill '{chat.skill}'.")
+    if NOT_YET.search(chat.reply):
+        lines.append("The answer was that it isn't so, or not yet.")
     if chat.waits:
         lines.append(f"Something in the answer waits for them: {chat.waits}.")
     return ["", *lines] if lines else []
@@ -86,7 +102,7 @@ def schema(reasons: Sequence[Reason]) -> JsonObject:
     return {
         "type": "object",
         "properties": {
-            "why": {"type": "string", "maxLength": 160},
+            "why": {"type": "string", "maxLength": 400},
             "offer": {"type": "string", "enum": [*letters, "nothing"]},
             "their_words": {"type": "string", "maxLength": 200},
         },
@@ -104,7 +120,9 @@ def offer_of(
         return None, "the model chose nothing"
     picked = reasons[string.ascii_lowercase.index(letter)]
     quote = str(answer.get("their_words", ""))
-    if not quote_found(quote, [(0, text) for text in chat.said], 1):
+    # An earlier chat's words are theirs as well, and a skill rests on them.
+    typed = [*chat.said, *(p.text for p in chat.past)]
+    if not quote_found(quote, [(0, text) for text in typed], 1):
         return None, "the words aren't theirs"
     if was_refused(chat, picked.kind, quote):
         return None, "refused before"

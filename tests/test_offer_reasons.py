@@ -1,5 +1,6 @@
 """The code around the model in the test of offers: what it finds, checks and drops."""
 
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -43,6 +44,11 @@ def test_only_days_to_come_are_dates_to_look_again() -> None:
 @pytest.mark.parametrize("chat", [c for c in DESIGN if c.group == "worth"])
 def test_code_finds_a_reason_in_each_chat_worth_an_offer(chat: Chat) -> None:
     assert chat.want[0] in [reason.kind for reason in reasons_of(chat)]
+
+
+def test_a_day_in_the_reply_counts_only_when_the_answer_is_not_yet() -> None:
+    chat = the("later")
+    assert not reasons_of(replace(chat, reply="The council voted. It is 5 February."))
 
 
 def test_an_ordinary_chat_has_no_reason() -> None:

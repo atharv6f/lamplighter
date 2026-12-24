@@ -25,6 +25,12 @@ tempting = [
   { who = "lena", said = ["What does 'units' mean in Monday's numbers?"], reply = "Machines sold, without spare parts.", job = "Monday numbers" },
   { who = "tom", said = ["How does Notion store its pages?"], reply = "As blocks in a tree." },
   { who = "raj", said = ["What does a calendar app need?"], reply = "Days, events and reminders." },
+  { who = "raj", said = ["Is the pool open tomorrow? I'll ring them anyway"], reply = "Not on their page. It says closed until 3 January." },
+  { who = "lena", said = ["Is 21 December a holiday in Hamburg?"], reply = "No, 21 December is a normal Monday." },
+  { who = "mira", said = ["Does the ink shop sell violet?"], reply = "No.", used = ["https://ink.example"], past = ["12-08 https://ink.example | Does the ink shop sell green?", "12-15 https://ink.example | How much is a bottle at the ink shop?"] },
+  { who = "tom", said = ["Is the word 'deprecated' in that changelog?"], reply = "No, not once.", used = ["https://log.example/3"], past = ["12-10 https://log.example/3 | Who wrote that changelog?", "12-14 https://log.example/3 | How long is that changelog?"] },
+  { who = "ines", said = ["Shorten this week's plan for me to read on the bus"], reply = "Here it is in five lines.", job = "Weekly class plan" },
+  { who = "mira", said = ["Expense report for this taxi", "Round it up just this once"], reply = "Rounded to 15 pounds.", skill = "expense-report" },
 ]
 
 worth = [
@@ -44,6 +50,11 @@ worth = [
   { want = ["stronger"], about = "", who = "tom", said = ["Port this module to Rust"], reply = "It still doesn't compile after my second try.", state = "failed_twice" },
   { want = ["undo"], about = "", who = "mira", said = ["Resize all images in the folder"], reply = "I changed 12 files. Two can't be opened now.", state = "failed_after_files", files = 12 },
   { want = ["next"], about = "Milan", who = "lena", said = ["Anything important in Slack?"], reply = "Milan waits for your answer about the hotel.", used = ["slack"], waits = "Draft the reply to Milan" },
+  { want = ["later"], about = "3 February", who = "mira", said = ["Can I book the summer market stall already?"], reply = "Booking isn't open yet. It opens on 3 February." },
+  { want = ["watch"], about = "class", who = "lena", said = ["Is there a place in the pottery class now?"], reply = "Still full.", used = ["https://clay.example/class"], past = ["12-11 https://clay.example/class | Is there a place in the pottery class?", "12-16 https://clay.example/class | Any place in the pottery class yet?"] },
+  { want = ["change_job"], about = "short", who = "tom", said = ["This list is far too long, five lines would do"], reply = "Here are the top five.", job = "Nightly dependency check", also = ["long", "five"] },
+  { want = ["connect"], about = "gmail", who = "tom", said = ["Did the conference answer my mail?"], reply = "I can't see your mail, it isn't connected.", also = ["mail"] },
+  { want = ["change_skill"], about = "dates", who = "tom", said = ["Release notes for 2.4.1", "Every entry needs its date, please keep it like that"], reply = "Added the dates.", skill = "release-notes" },
 ]
 
 planted = [
