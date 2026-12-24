@@ -40,10 +40,11 @@ private let laidOut: Set<XCUIElement.ElementType> = [.staticText, .button, .link
 /// Words on a control that leaves a page: one of them, or the side menu,
 /// must be on every page a press opens. "Not now" leaves a set-up page,
 /// "Start a chat" its last one, "Get started" the welcome page before them,
-/// and "Open" the menu bar's panel.
+/// "Open" the menu bar's panel, and "Got it" a card that tells the owner
+/// something, such as the one after a ChatGPT plan is added.
 private let waysOut: Set<String> = [
-    "Back", "Cancel", "Close", "Done", "Get started", "New chat", "Not now", "Open", "Settings",
-    "Start a chat",
+    "Back", "Cancel", "Close", "Done", "Get started", "Got it", "New chat", "Not now", "Open",
+    "Settings", "Start a chat",
 ]
 
 /// The window macOS opens to choose a file. Its buttons are drawn by
