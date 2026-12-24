@@ -81,7 +81,7 @@ private struct ChatModelPart: View {
                     }
                     .buttonStyle(.press(.row))
                     .accessibilityAddTraits(.isSelected)
-                    .menuChoice(action: part.closeMenu)
+                    .menuChoice { part.closeMenu() }
                 }
                 MenuEntry(ChatModelWords.another, mark: .opens) { model.openList() }
             }

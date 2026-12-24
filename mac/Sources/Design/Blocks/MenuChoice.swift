@@ -10,7 +10,7 @@ import SwiftUI
 /// An entry of an open menu: where it is drawn, and what pressing it does.
 struct MenuChoiceSpot {
     let bounds: Anchor<CGRect>
-    let press: @MainActor () -> Void
+    let press: () -> Void
 }
 
 /// The entries of an open menu, in the order it draws them.
@@ -27,13 +27,13 @@ extension View {
     /// highlight it in its turn, and Return while it is highlighted does
     /// `action`, as a press does. An entry that cannot be pressed is passed
     /// over.
-    public func menuChoice(action: @escaping @MainActor () -> Void) -> some View {
+    public func menuChoice(action: @escaping () -> Void) -> some View {
         modifier(MenuChoice(action: action))
     }
 }
 
 private struct MenuChoice: ViewModifier {
-    let action: @MainActor () -> Void
+    let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
 
     func body(content: Content) -> some View {

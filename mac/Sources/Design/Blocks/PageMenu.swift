@@ -79,7 +79,7 @@ public struct PageMenu<Entries: View>: View {
     /// Presses the highlighted entry, or nil while none is. The press may
     /// put other entries in the menu, as "Move to folder" does, so nothing
     /// is highlighted after it.
-    private func pressHighlighted(among choices: [MenuChoiceSpot]) -> (@MainActor () -> Void)? {
+    private func pressHighlighted(among choices: [MenuChoiceSpot]) -> (() -> Void)? {
         guard let highlighted, highlighted < choices.count else { return nil }
         let press = choices[highlighted].press
         return {
@@ -96,8 +96,8 @@ public struct PageMenu<Entries: View>: View {
 /// highlighted, while one is.
 private struct MenuWatch: NSViewRepresentable {
     let close: () -> Void
-    let move: @MainActor (Int) -> Void
-    let press: (@MainActor () -> Void)?
+    let move: (Int) -> Void
+    let press: (() -> Void)?
 
     func makeNSView(context: Context) -> MenuWatchView {
         let view = MenuWatchView()
@@ -120,8 +120,8 @@ private struct MenuWatch: NSViewRepresentable {
 /// the menu is in it.
 final class MenuWatchView: NSView {
     var close: () -> Void = {}
-    var move: @MainActor (Int) -> Void = { _ in }
-    var press: (@MainActor () -> Void)?
+    var move: (Int) -> Void = { _ in }
+    var press: (() -> Void)?
     private var watcher: Any?
 
     override func viewDidMoveToWindow() {
