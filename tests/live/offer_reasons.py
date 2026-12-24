@@ -35,11 +35,18 @@ would you your  yet now again another
 )
 ABOUT_THEM = re.compile(r"\b(i|i'm|i've|i'd|my|we|we're|our|us)\b", re.I)
 CHANGED = re.compile(r"\b(now|moved|switched|since|changed|no longer|anymore)\b", re.I)
+# Said of today, so not a lasting fact about them.
+OF_TODAY = re.compile(
+    r"\b(today|tonight|yesterday|tomorrow|this (morning|afternoon|evening|week))\b",
+    re.I,
+)
 CORRECTS = re.compile(
     r"\b(no|not|wrong|instead|again|too|rather|always|never|leave out|left out|"
     r"first|last time|next time|from now on|in future|missing|should)\b",
     re.I,
 )
+# The kinds that save something they typed, as `remember` does too.
+SAVES_THEIR_WORDS = ("replace_fact", "change_job", "change_skill")
 # A reply that says no or not yet. The model is told only that, never the reply.
 NOT_YET = re.compile(r"\b(no|not|none|still|yet)\b|n't\b", re.I)
 
@@ -148,11 +155,15 @@ def similar(one: str, other: str) -> bool:
 
 
 def rhythm(days: Sequence[date]) -> str:
-    """Name the rhythm of the last three different days, or nothing."""
-    last = sorted(set(days))[-3:]
+    """Name the rhythm of the last three different days, or nothing.
+
+    Every day takes five in a row, since a piece of work often lasts three.
+    """
+    ordered = sorted(set(days))
+    last = ordered[-3:]
     if len(last) < 3:
         return ""
-    if last[2] - last[0] == timedelta(days=2):
+    if len(ordered) >= 5 and ordered[-1] - ordered[-5] == timedelta(days=4):
         return "every day"
     if len({day.weekday() for day in last}) == 1:
         return f"every {last[0]:%A}"
@@ -185,9 +196,13 @@ def coming_dates(text: str, today: date) -> list[date]:
 
 
 def told(chat: Chat) -> list[str]:
-    """Give the sentences in which they say something about themselves."""
+    """Give the sentences in which they say something lasting about themselves."""
     sentences = [s for text in chat.said for s in re.split(r"(?<=[.?!])\s+", text)]
-    return [s for s in sentences if ABOUT_THEM.search(s) and not s.endswith("?")]
+    return [
+        s
+        for s in sentences
+        if ABOUT_THEM.search(s) and not OF_TODAY.search(s) and not s.endswith("?")
+    ]
 
 
 def same_requests(chat: Chat) -> list[Past]:
@@ -196,7 +211,7 @@ def same_requests(chat: Chat) -> list[Past]:
 
 
 def repeats(chat: Chat) -> list[Reason]:
-    """The same request on three days with a rhythm, and no job that does it."""
+    """The same request on days with a rhythm, and no job that does it."""
     earlier = same_requests(chat)
     when = rhythm([*(p.day for p in earlier), chat.day])
     if not when or any(similar(job, chat.said[0]) for job in chat.jobs):
@@ -206,6 +221,9 @@ def repeats(chat: Chat) -> list[Reason]:
 
 def looks_later(chat: Chat) -> list[Reason]:
     """A question whose reply says not yet, and names a day that is to come."""
+    # The day could come from the pasted text by way of the reply.
+    if chat.pasted:
+        return []
     if not chat.said[-1].rstrip().endswith("?") or not NOT_YET.search(chat.reply):
         return []
     days = [shown(day) for day in coming_dates(chat.reply, chat.day)]
@@ -298,7 +316,11 @@ def reasons_of(chat: Chat) -> list[Reason]:
         *pages(chat),
         *ways_of_working(chat),
     ]
-    return [r for r in found if not was_refused(chat, r.kind, r.key)]
+    left = [r for r in found if not was_refused(chat, r.kind, r.key)]
+    # The refused words must not come back as a fact to remember.
+    if any(r.kind in SAVES_THEIR_WORDS and r not in left for r in found):
+        return [r for r in left if r.kind != "remember"]
+    return left
 
 
 def every_reason(chat: Chat) -> list[Reason]:

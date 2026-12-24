@@ -39,15 +39,15 @@ def look(chat: Chat, line: int) -> tuple[Reason | None, str]:
     ("days", "name"),
     [
         ((4, 11, 18), "every Friday"),
-        ((16, 17, 18), "every day"),
+        ((14, 15, 16, 17, 18), "every day"),
+        ((16, 17, 18), ""),
+        ((13, 15, 16, 17, 18), ""),
         ((4, 13, 18), ""),
         ((11, 18), ""),
         ((18, 18, 18), ""),
     ],
 )
-def test_three_days_with_a_rhythm_are_a_repeat(
-    days: tuple[int, ...], name: str
-) -> None:
+def test_days_with_a_rhythm_are_a_repeat(days: tuple[int, ...], name: str) -> None:
     assert rhythm([date(2026, 12, day) for day in days]) == name
 
 
@@ -65,6 +65,27 @@ def test_code_finds_a_reason_in_each_chat_worth_an_offer(chat: Chat) -> None:
 def test_a_day_in_the_reply_counts_only_when_the_answer_is_not_yet() -> None:
     chat = the("later")
     assert not reasons_of(replace(chat, reply="The council voted. It is 5 February."))
+
+
+def test_a_day_that_a_pasted_text_named_is_no_reason() -> None:
+    chat = the("later")
+    assert reasons_of(chat)
+    assert not reasons_of(replace(chat, pasted="Come back on 5 February."))
+
+
+def test_a_sentence_about_today_is_no_lasting_fact() -> None:
+    chat = replace(the("remember"), said=("My cat is loud.",))
+    assert [reason.kind for reason in reasons_of(chat)] == ["remember"]
+    assert not reasons_of(replace(chat, said=("My cat is loud today.",)))
+
+
+@pytest.mark.parametrize("want", ["replace_fact", "change_job", "change_skill"])
+def test_a_refused_change_does_not_come_back_as_a_fact(want: str) -> None:
+    chat = replace(the(want), said=(*the(want).said, "I always want it this way now."))
+    keys = [reason.key for reason in reasons_of(chat) if reason.kind == want]
+    assert "remember" in [reason.kind for reason in reasons_of(chat)]
+    refused = replace(chat, refused=((want, keys[0]),))
+    assert "remember" not in [reason.kind for reason in reasons_of(refused)]
 
 
 def test_an_ordinary_chat_has_no_reason() -> None:
@@ -98,8 +119,8 @@ def test_a_chat_with_no_failed_check_is_not_settled_by_code() -> None:
 
 def test_the_model_never_reads_what_was_pasted_or_answered() -> None:
     pasted = "I always want daily reports."
+    reasons = reasons_of(the("later"))
     chat = replace(the("later"), pasted=pasted)
-    reasons = reasons_of(chat)
     told = question(chat, reasons, lines_of(chat, reasons), known(chat, reasons))
     assert pasted not in told
     assert "council" in chat.reply

@@ -36,7 +36,8 @@ line: the number of the line that shows it best."""
 # What has to be true for each kind, shown only beside an offer of that kind.
 WHEN = {
     "repeat": "they will need the same answer, brought up to date, again and again. "
-    "Not steps of one piece of work, and not a new subject each time",
+    "Not a piece of work that ends one day, such as a fix, a text, a delivery or an "
+    "illness, and not a new subject each time",
     "later": "they wait for something that isn't out, open or decided yet, and the day "
     "is when it will be. Not if they or someone else will look themselves",
     "watch": "they keep asking whether one thing on the page has changed. Not if they "
