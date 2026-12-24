@@ -41,13 +41,21 @@ final class KeysTakerView: NSView {
     private func takeTheKeys() {
         guard let window, let root = window.contentView else { return }
         let here = convert(bounds, to: nil)
-        let middle = CGPoint(x: here.midX, y: here.midY)
+        // The field and this view cover about the same place, but either can
+        // be the larger: padding around a field makes this view larger, and a
+        // fixed height can make it smaller than the field AppKit draws. So
+        // either one's middle lies inside the other.
         let field = editableFields(in: root).first {
-            $0.convert($0.bounds, to: nil).contains(middle)
+            let there = $0.convert($0.bounds, to: nil)
+            return there.contains(middle(of: here)) || here.contains(middle(of: there))
         }
         guard let field else { return }
         took = window.makeFirstResponder(field)
     }
+}
+
+private func middle(of rect: CGRect) -> CGPoint {
+    CGPoint(x: rect.midX, y: rect.midY)
 }
 
 /// Every field the owner can type in, at any depth under a view.

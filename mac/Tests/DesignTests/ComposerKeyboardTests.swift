@@ -14,6 +14,7 @@ import Testing
     var isOn = true
     var showsComposer = true
     var showsMenu = false
+    var namesAFolder = false
 }
 
 /// Another text of the page: a field, or a reply, which can only be read. It
@@ -37,6 +38,15 @@ private struct Page: View {
 
     var body: some View {
         VStack {
+            if state.namesAFolder {
+                NamingField(
+                    .constant("Made up"), icon: .folder, label: "Made up", hint: "Made up",
+                    onSave: {}, onCancel: {}
+                )
+                // Off, so that it takes no keys itself: it could take them from
+                // the field of another test's window, as `OtherText` says.
+                .disabled(true)
+            }
             OtherText(isEditable: true).frame(height: 20)
             OtherText(isEditable: false).frame(height: 20)
             if state.showsComposer {
@@ -94,10 +104,11 @@ private struct Page: View {
     return false
 }
 
-/// Whether what opens over the page is there: its view that takes the keyboard.
-@MainActor private func isCovered(_ view: NSView?) -> Bool {
-    guard let view else { return false }
-    return view is KeyboardFromComposerView || view.subviews.contains { isCovered($0) }
+/// How many things that take the keyboard from the composer are open.
+@MainActor private func covers(under view: NSView?) -> Int {
+    guard let view else { return 0 }
+    return (view is KeyboardFromComposerView ? 1 : 0)
+        + view.subviews.reduce(0) { $0 + covers(under: $1) }
 }
 
 /// Waits for the menu to open over the page, and for the composer to have no
@@ -106,14 +117,14 @@ private struct Page: View {
     state.showsMenu = true
     #expect(
         try await comes(window) {
-            isCovered(window.contentView) && !(window.firstResponder is PlainTextView)
+            covers(under: window.contentView) == 1 && !(window.firstResponder is PlainTextView)
         })
 }
 
 /// Waits for the menu to be gone.
 @MainActor private func theMenuCloses(over state: PageState, in window: NSWindow) async throws {
     state.showsMenu = false
-    #expect(try await comes(window) { !isCovered(window.contentView) })
+    #expect(try await comes(window) { covers(under: window.contentView) == 0 })
 }
 
 /// The page's other text of this kind.
@@ -219,6 +230,36 @@ private struct Page: View {
     try await theMenuCloses(over: state, in: window)
     #expect(try await !composerTakesTheKeyboard(in: window))
     #expect(window.firstResponder === name)
+}
+
+@MainActor @Test func theOwnerGoesOnTypingAfterNamingAFolder() async throws {
+    let state = PageState()
+    let window = open(Page(state: state).composerTakesTheKeyboard())
+    defer { window.orderOut(nil) }
+    #expect(try await composer(in: window) != nil)
+    state.namesAFolder = true
+    #expect(
+        try await comes(window) {
+            covers(under: window.contentView) == 1 && !(window.firstResponder is PlainTextView)
+        })
+    state.namesAFolder = false
+    #expect(try await comes(window) { covers(under: window.contentView) == 0 })
+    #expect(try await composer(in: window) != nil)
+}
+
+@MainActor @Test func theMenuAFolderWasNamedInKeepsTheKeyboard() async throws {
+    let state = PageState()
+    let window = open(Page(state: state).composerTakesTheKeyboard())
+    defer { window.orderOut(nil) }
+    #expect(try await composer(in: window) != nil)
+    try await theMenuOpens(over: state, in: window)
+    state.namesAFolder = true
+    #expect(try await comes(window) { covers(under: window.contentView) == 2 })
+    state.namesAFolder = false
+    #expect(try await comes(window) { covers(under: window.contentView) == 1 })
+    #expect(try await !composerTakesTheKeyboard(in: window))
+    try await theMenuCloses(over: state, in: window)
+    #expect(try await composer(in: window) != nil)
 }
 
 @MainActor @Test func aMenuOverAPageToReadLeavesItsComposerAlone() async throws {
