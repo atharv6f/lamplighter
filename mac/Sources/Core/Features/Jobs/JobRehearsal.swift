@@ -1,7 +1,7 @@
 // Rehearsing a job: the service runs it once, reading what the job reads and
-// with every change refused, and says what it would have done. It uses a model, so it starts only at the owner's press, and it is
-// long work: the page follows the operation in the store until it ends with
-// the rehearsal.
+// with every change refused, and says what it would have done. It uses a
+// model, so it starts only at the owner's press, and it is long work: the
+// page follows the operation in the store until it ends with the rehearsal.
 
 import Foundation
 import LinkRecords

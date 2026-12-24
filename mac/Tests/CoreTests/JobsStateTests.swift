@@ -210,27 +210,30 @@ private func facts(
         ])
 }
 
-@MainActor @Test func aChangeNotSavedOpensTheJobItChanges() {
-    let changes = ["flat-rota", "gone-job"].map {
+@MainActor @Test func aChangeNotSavedOpensTheJobItChangesWhileItCanBeSaved() {
+    let change = { (id: String, job: String, replaces: String) in
         JobsMadeUp.draft(
-            "drf_\($0)", job: $0, checkDrafted: false, replaces: "hash-first",
-            changed: ["connector_tools"])
+            id, job: job, checkDrafted: false, replaces: replaces, changed: ["connector_tools"])
     }
+    let rota = JobsMadeUp.job("flat-rota", ["job_hash": .string("hash-now")])
     let list = JobListReturns(
-        jobs: [JobsMadeUp.job("flat-rota")], drafts: changes, problem: nil,
-        rev: Rev(rawValue: "made-up"), atPos: 1)
+        jobs: [rota],
+        drafts: [
+            change("drf_older", "flat-rota", "hash-older"), change("drf_gone", "gone-job", "hash-now"),
+            change("drf_now", "flat-rota", "hash-now"),
+        ], problem: nil, rev: Rev(rawValue: "made-up"), atPos: 1)
     let state = jobsState(
         list: .loaded(list), today: .notAsked, store: Store(), now: now, zone: london)
     guard case .loaded(_, let drafts) = state.list else {
         Issue.record("The list did not load")
         return
     }
-    // A job that is gone has no page to save its change on.
     #expect(
-        drafts.map(\.opens) == [
-            .jobEdit(JobId(rawValue: "flat-rota")), .jobForm(draft: "drf_gone-job"),
+        drafts == [
+            JobsDraftRow(
+                draft: "drf_now", opens: .jobEdit(rota.id), name: RecordText("flat-rota"),
+                words: "A change that isn't saved")
         ])
-    #expect(drafts.first?.words == "A change that isn't saved")
 }
 
 @MainActor @Test func theListWaitsForItsReadAndSaysWhyItFailed() {

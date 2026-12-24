@@ -65,9 +65,10 @@ private func done(_ draft: JobDraft) throws -> LinkOperation {
     let newJob = JobsMadeUp.draft("drf_new", job: "mail-sort", checkDrafted: true)
     let other = JobsMadeUp.draft(
         "drf_other", job: "flat-rota", checkDrafted: true, replaces: "hash-first")
-    let read = jobs([change("drf_old"), change("drf_newest"), newJob, other])
+    let ofAnEarlierJob = change("drf_past", replacing: "hash-older")
+    let read = jobs([change("drf_old"), change("drf_newest"), ofAnEarlierJob, newJob, other])
     #expect(jobsChangeWaiting(on: mail.id, in: read)?.draft == "drf_newest")
-    #expect(jobsChangeWaiting(on: mail.id, in: jobs([newJob, other])) == nil)
+    #expect(jobsChangeWaiting(on: mail.id, in: jobs([ofAnEarlierJob, newJob, other])) == nil)
     #expect(jobsChangeWaiting(on: mail.id, in: .loading) == nil)
 }
 

@@ -76,7 +76,7 @@ public struct JobsDraftRow: Sendable, Equatable {
         return JobsState(
             problem: answer.problem,
             list: .loaded(
-                jobs: jobsFirstWhatNeedsTheOwner(rows), drafts: answer.drafts.map { draft in
+                jobs: jobsFirstWhatNeedsTheOwner(rows), drafts: answer.drafts.compactMap { draft in
                     jobsDraftRow(draft, jobs: answer.jobs)
                 }))
     }
@@ -104,9 +104,11 @@ func jobsFirstWhatNeedsTheOwner(_ rows: [JobsRow]) -> [JobsRow] {
     return first + rows.filter { ![.needs, .fail].contains($0.outcome?.mark) }
 }
 
-private func jobsDraftRow(_ draft: JobDraft, jobs: [Job]) -> JobsDraftRow {
+/// The row of a draft, or nil for a change that can't be saved any more.
+private func jobsDraftRow(_ draft: JobDraft, jobs: [Job]) -> JobsDraftRow? {
     let name = RecordText(draft.job.id.rawValue)
-    if draft.replaces != nil, jobs.contains(where: { $0.id == draft.job.id }) {
+    if draft.replaces != nil {
+        guard jobsCanSaveChange(draft, to: jobs) else { return nil }
         return JobsDraftRow(
             draft: draft.draft, opens: .jobEdit(draft.job.id), name: name,
             words: "A change that isn't saved")
