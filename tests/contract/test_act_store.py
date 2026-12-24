@@ -46,6 +46,7 @@ from lamplighter.ports import (
     Outbound,
     OutboxRow,
     OutboxRowOpen,
+    PutOffRow,
     RunOpen,
     SavedAct,
     SavedProof,
@@ -567,6 +568,17 @@ BROKEN_CHANGES = {
         folders=(FolderRow("fold-a", "Plans", "today"),)
     ),
     "a folder to remove with a bad id": ActChange(remove_folders=("has space",)),
+    "a thing brought back with no id": ActChange(bring_back=("",)),
+    "a thing put off with no id": ActChange(put_off=(PutOffRow("", AT, AT),)),
+    "a thing put off since no saved time": ActChange(
+        put_off=(PutOffRow("question:q1", "today", AT),)
+    ),
+    "a thing put off until no saved time": ActChange(
+        put_off=(PutOffRow("question:q1", AT, "tomorrow"),)
+    ),
+    "a thing put off that is not UTF-8": ActChange(
+        put_off=(PutOffRow("\ud800", AT, AT),)
+    ),
     "work to cancel with a bad id": ActChange(cancel_asked=("has space",)),
     "a skip of a bad job id": ActChange(skips=(JobSkip("Not A Job", AT),)),
     "a skip whose time is not saved form": ActChange(skips=(JobSkip("water", "x"),)),

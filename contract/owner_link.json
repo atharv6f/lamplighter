@@ -1492,6 +1492,16 @@
      "What was missing, in the run's own words, for a run that said it couldn't finish."
     ],
     [
+     "due",
+     "Time?",
+     "When it is too late: an open question closes, or a sign-in ends. Null when nothing ends."
+    ],
+    [
+     "put_off_until",
+     "Time?",
+     "Until when the owner put it off. Null once that time has come."
+    ],
+    [
      "session",
      "SessionId?",
      "The session, when it is about one."
@@ -6427,6 +6437,39 @@
      "The mark of the `attention` collection."
     ]
    ]
+  },
+  "attention.put_off": {
+   "kind": "act",
+   "needs": "watch",
+   "doc": "Put one thing that needs the owner off until a time. It stays in the list with that time on it. It is back sooner if the same thing happens again. An open question still closes at its own time.",
+   "params": [
+    [
+     "entry",
+     "string",
+     "The entry's id."
+    ],
+    [
+     "until",
+     "Time",
+     "When it is back. A time to come."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "attention.bring_back": {
+   "kind": "act",
+   "needs": "watch",
+   "doc": "Bring back now one thing that was put off. Nothing changes when it was not.",
+   "params": [
+    [
+     "entry",
+     "string",
+     "The entry's id."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
   },
   "notice.list": {
    "kind": "read",

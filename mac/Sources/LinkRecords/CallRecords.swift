@@ -258,6 +258,77 @@ public struct AttentionListReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Put one thing that needs the owner off until a time. It stays in the list with that time on it.
+/// It is back sooner if the same thing happens again. An open question still closes at its own
+/// time.
+public struct AttentionPutOffParams: Codable, Sendable, Equatable {
+    /// The entry's id.
+    public let entry: String
+
+    /// When it is back. A time to come.
+    public let until: Time
+
+    /// Makes the record from its fields.
+    public init(entry: String, until: Time) {
+        self.entry = entry
+        self.until = until
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case entry
+        case until
+    }
+}
+
+/// Put one thing that needs the owner off until a time. It stays in the list with that time on it.
+/// It is back sooner if the same thing happens again. An open question still closes at its own
+/// time.
+public struct AttentionPutOffReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Bring back now one thing that was put off. Nothing changes when it was not.
+public struct AttentionBringBackParams: Codable, Sendable, Equatable {
+    /// The entry's id.
+    public let entry: String
+
+    /// Makes the record from its fields.
+    public init(entry: String) {
+        self.entry = entry
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case entry
+    }
+}
+
+/// Bring back now one thing that was put off. Nothing changes when it was not.
+public struct AttentionBringBackReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// The service's notices, newest first. New ones also arrive on the stream.
 public struct NoticeListParams: Codable, Sendable, Equatable {
     /// Where the page starts.

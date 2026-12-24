@@ -1118,6 +1118,12 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
     /// What was missing, in the run's own words, for a run that said it couldn't finish.
     public let said: MarkedText?
 
+    /// When it is too late: an open question closes, or a sign-in ends. Null when nothing ends.
+    public let due: Time?
+
+    /// Until when the owner put it off. Null once that time has come.
+    public let putOffUntil: Time?
+
     /// The session, when it is about one.
     public let session: SessionId?
 
@@ -1140,12 +1146,14 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
     public let connector: String?
 
     /// Makes the record from its fields.
-    public init(id: String, kind: AttentionKind, since: Time, line: MarkedText, said: MarkedText? = nil, session: SessionId? = nil, run: RunId? = nil, job: JobId? = nil, question: QuestionId? = nil, memory: MemoryId? = nil, candidate: ConfigId? = nil, connector: String? = nil) {
+    public init(id: String, kind: AttentionKind, since: Time, line: MarkedText, said: MarkedText? = nil, due: Time? = nil, putOffUntil: Time? = nil, session: SessionId? = nil, run: RunId? = nil, job: JobId? = nil, question: QuestionId? = nil, memory: MemoryId? = nil, candidate: ConfigId? = nil, connector: String? = nil) {
         self.id = id
         self.kind = kind
         self.since = since
         self.line = line
         self.said = said
+        self.due = due
+        self.putOffUntil = putOffUntil
         self.session = session
         self.run = run
         self.job = job
@@ -1161,6 +1169,8 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
         case since
         case line
         case said
+        case due
+        case putOffUntil = "put_off_until"
         case session
         case run
         case job

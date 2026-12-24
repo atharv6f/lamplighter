@@ -15,6 +15,7 @@ from lamplighter.core.link.attention import (
     attention_of,
     kept_entry,
     question_entry,
+    with_put_off,
 )
 from lamplighter.core.link.audit_rates import check_rates, second_look_rates
 from lamplighter.core.link.audit_runs import audit_run, week_of
@@ -202,6 +203,7 @@ __all__ = [
     "KEPT_LINE",
     "kept_entry",
     "question_entry",
+    "with_put_off",
     "request_hash",
     "runs_of",
     "session_as_sent",

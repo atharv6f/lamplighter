@@ -349,6 +349,7 @@ from lamplighter.ports.outbox_check import (
 from lamplighter.ports.output_id import output_id, read_output_id
 from lamplighter.ports.plain import from_plain, from_stored, to_plain
 from lamplighter.ports.proof_check import ProofCheck
+from lamplighter.ports.put_off_store import PutOffRow, PutOffStore
 from lamplighter.ports.repo_host import HostedRepo, RepoHost
 from lamplighter.ports.repo_names import (
     MOST_TOGETHER,
@@ -584,6 +585,8 @@ __all__ = [
     "SESSION_ATTRIBUTE",
     "FolderRow",
     "FolderStore",
+    "PutOffRow",
+    "PutOffStore",
     "OperationEnd",
     "OperationEndState",
     "OperationRow",

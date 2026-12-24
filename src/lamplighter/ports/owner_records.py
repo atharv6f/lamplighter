@@ -1442,6 +1442,13 @@ class AttentionEntry:
     # What was missing, in the run's own words, for a run that said it couldn't finish.
     said: MarkedText | None = None
 
+    # When it is too late: an open question closes, or a sign-in ends. Null when nothing
+    # ends.
+    due: Time | None = None
+
+    # Until when the owner put it off. Null once that time has come.
+    put_off_until: Time | None = None
+
     # The session, when it is about one.
     session: SessionId | None = None
 
@@ -4595,6 +4602,61 @@ class AttentionListReturns:
     rev: Rev
 
     # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AttentionPutOffParams:
+    """Put one thing that needs the owner off until a time. It stays in the list with
+    that time on it. It is back sooner if the same thing happens again. An open
+    question still closes at its own time."""
+
+    # The entry's id.
+    entry: str
+
+    # When it is back. A time to come.
+    until: Time
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AttentionPutOffReturns:
+    """Put one thing that needs the owner off until a time. It stays in the list with
+    that time on it. It is back sooner if the same thing happens again. An open
+    question still closes at its own time."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AttentionBringBackParams:
+    """Bring back now one thing that was put off. Nothing changes when it was not."""
+
+    # The entry's id.
+    entry: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AttentionBringBackReturns:
+    """Bring back now one thing that was put off. Nothing changes when it was not."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
     at_pos: Pos
 
 
@@ -9441,6 +9503,26 @@ CALLS = {
         safe_mode=None,
         reasons=(),
     ),
+    "attention.put_off": CallRow(
+        name="attention.put_off",
+        kind="act",
+        capability="watch",
+        params=AttentionPutOffParams,
+        returns=AttentionPutOffReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "attention.bring_back": CallRow(
+        name="attention.bring_back",
+        kind="act",
+        capability="watch",
+        params=AttentionBringBackParams,
+        returns=AttentionBringBackReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
     "notice.list": CallRow(
         name="notice.list",
         kind="read",
@@ -11201,6 +11283,8 @@ CAPABILITIES = {
             "watch.close",
             "delivery.shown",
             "attention.list",
+            "attention.put_off",
+            "attention.bring_back",
         ),
         ("link",),
     ),

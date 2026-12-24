@@ -31,6 +31,7 @@ from lamplighter.app.link.wire_models import wire_models
 from lamplighter.app.link.wire_phone import wire_phone
 from lamplighter.app.link.wire_privacy import wire_privacy
 from lamplighter.app.link.wire_protections import wire_protections
+from lamplighter.app.link.wire_put_off import wire_put_off
 from lamplighter.app.link.wire_quiet_lanes import wire_quiet_lanes
 from lamplighter.app.link.wire_reply_place import wire_reply_place
 from lamplighter.app.link.wire_reruns import wire_reruns
@@ -50,6 +51,7 @@ WIRES: tuple[Wire, ...] = (
     wire_sessions,
     wire_session_shelf,
     wire_folders,
+    wire_put_off,
     wire_images,
     wire_run_record,
     wire_idle_folds,
