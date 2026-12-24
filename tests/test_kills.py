@@ -38,6 +38,8 @@ ENDS = {
     "an empty reply, then text": ["done"],
     # Both stops are waiting when the first run closes, so it uses up both.
     "message, message, stop, message, stop": ["cancelled", "done"],
+    "three reads at the same time": ["done"],
+    "a stop arrives while three reads run": ["cancelled"],
 }
 
 

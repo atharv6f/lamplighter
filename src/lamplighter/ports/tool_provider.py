@@ -42,6 +42,9 @@ class ToolEntry:
     the world as it is, refuses it at once if it does not fit, and a
     question is put only for a call that does. A press on a page is
     checked so, so its question names the part the page holds.
+    `beside_others` says a read may run at the same time as other such
+    reads, its own tool's included: each call is whole by itself, and most
+    of its time is spent waiting for a service to answer.
     """
 
     spec: ToolSpec
@@ -54,6 +57,7 @@ class ToolEntry:
     standing: bool = False
     saves_first: bool = False
     checked_first: bool = False
+    beside_others: bool = False
 
 
 @dataclass(frozen=True, slots=True)

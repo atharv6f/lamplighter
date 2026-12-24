@@ -43,7 +43,7 @@ class AskingTools:
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
         return (
-            ToolEntry(LOOK, "read", 1_000, True, True, True, False),
+            ToolEntry(LOOK, "read", 1_000, True, True, True, False, beside_others=True),
             ToolEntry(PUT, "reversible_write", 1_000, True, True, True, False),
         )
 

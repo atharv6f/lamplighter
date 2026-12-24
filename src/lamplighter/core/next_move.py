@@ -40,6 +40,7 @@ from lamplighter.core.harness_texts import (
 from lamplighter.core.ladder_share import share_used
 from lamplighter.core.limits import (
     MOST_CALLS_OF_A_REPLY,
+    MOST_READS_AT_ONCE,
     LimitHit,
     first_limit_reached,
     must_report,
@@ -256,6 +257,19 @@ class RunCall:
 
 
 @dataclass(frozen=True, slots=True)
+class RunReads:
+    """Decide the next reads of a reply, and run them at the same time.
+
+    `calls` are two or more, in the order the model made them. Nothing was
+    asked about any of them, and none has started. `messages_waiting` is as
+    for `RunCall`.
+    """
+
+    calls: tuple[OpenCall, ...]
+    messages_waiting: bool
+
+
+@dataclass(frozen=True, slots=True)
 class CarryChild:
     """Carry on the child of a call whose intent holds a sub-run's brief.
 
@@ -396,6 +410,7 @@ type Move = (
     | RunCheck
     | SettleEffect
     | RunCall
+    | RunReads
     | CarryChild
     | MarkWorkspace
     | SaveWorkspace
@@ -477,7 +492,48 @@ def next_move(
     move = _in_open_run(view, yours, spec, entries, now, (caps, out_of_use, proofs))
     if keep_here:
         move = _kept_here(move, bool(yours), spec, entries, now)
+    elif isinstance(move, RunCall):
+        move = _with_reads_beside(view, move, yours, spec, entries, (now, proofs))
     return _in_copy(view, spec, entries, move)
+
+
+def _with_reads_beside(
+    view: RunView,
+    first: RunCall,
+    rows: Sequence[InboxEntry],
+    spec: RunSpec,
+    entries: Mapping[str, ToolEntry],
+    read: tuple[str, ProofsNow],
+) -> RunCall | RunReads:
+    # The reads right after `first` that would each be the next move in its
+    # turn, so a reply's reads wait for their services together. Only while
+    # every call the reply has left is a read: a change always runs alone,
+    # after the results of the calls before it are saved. A read run once
+    # more after a kill, or on your yes, runs alone too.
+    if first.call.intents or first.approved is not None:
+        return first
+    if not all(_is_read(call, entries) for call in view.open_calls):
+        return first
+    calls: list[OpenCall] = []
+    for call in view.open_calls[:MOST_READS_AT_ONCE]:
+        # A log tells two calls of one id apart only by the order of their
+        # results, so they never run together.
+        if call.call.id in {each.call.id for each in calls}:
+            break
+        if not entries[call.call.name].beside_others:
+            break
+        alone = _for_open_call(view, call, spec, entries, rows, read)
+        if not isinstance(alone, RunCall) or alone.approved is not None:
+            break
+        calls.append(call)
+    if len(calls) < 2:
+        return first
+    return RunReads(tuple(calls), first.messages_waiting)
+
+
+def _is_read(call: OpenCall, entries: Mapping[str, ToolEntry]) -> bool:
+    entry = entries.get(call.call.name)
+    return entry is not None and entry.action_class == "read"
 
 
 def _kept_here(

@@ -26,7 +26,7 @@ class ScriptedTool:
     """One read: its spec, the function that answers it, and how it takes a cancel.
 
     A tool with `ignores_cancel` set goes on to its end when it is
-    cancelled, as a badly made tool might. The three flags and
+    cancelled, as a badly made tool might. The other flags and
     `output_cap` go into its entry.
     """
 
@@ -37,6 +37,7 @@ class ScriptedTool:
     outward: bool = False
     outside: bool = False
     output_cap: int = SCRIPTED_CAP
+    beside_others: bool = False
 
     @property
     def entry(self) -> ToolEntry:
@@ -49,6 +50,7 @@ class ScriptedTool:
             self.outward,
             self.outside,
             self.outward,
+            beside_others=self.beside_others,
         )
 
 

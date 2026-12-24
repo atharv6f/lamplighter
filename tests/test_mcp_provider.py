@@ -557,6 +557,12 @@ def test_two_calls_at_once_share_one_new_session() -> None:
     assert built.server.methods.count("tools/list") == 1
 
 
+def test_a_read_may_run_beside_others_and_a_change_may_not() -> None:
+    beside = {e.spec.name: e.beside_others for e in build().provider.list_tools()}
+    assert beside["notes__list_notes"]
+    assert not beside["notes__add_note"]
+
+
 def test_a_server_held_back_stays_held_back_though_its_tools_change_back() -> None:
     built = build()
     approved_tool = built.server.tools[0]
