@@ -115,12 +115,16 @@ def test_a_run_by_hand_shows_in_the_runs_and_on_its_day() -> None:
     assert day.upcoming[0].at == "2026-11-26T08:00:00.000Z"
 
 
-def test_the_board_shows_what_is_up_next_today() -> None:
+def test_the_board_shows_each_job_s_next_time() -> None:
     service = FakeService()
     board = answer(service, "activity.board", ActivityBoardParams(day="2026-11-26"))
     assert isinstance(board, ActivityBoardReturns)
-    # Every half hour from 08:00 to 23:30.
-    assert len(board.up_next) == 32 and board.done == ()
+    # Each job's next time: the half-hourly one's today, the other's tomorrow.
+    assert [(due.job.job, due.at) for due in board.up_next] == [
+        ("page-watch", "2026-11-26T08:00:00.000Z"),
+        ("morning-notes", "2026-11-27T07:30:00.000Z"),
+    ]
+    assert board.done == ()
 
 
 def test_a_job_s_use_is_three_made_up_runs() -> None:

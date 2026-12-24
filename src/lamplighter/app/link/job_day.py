@@ -2,7 +2,8 @@
 
 A day is yours: it runs from midnight to midnight in the zone your times
 are shown in, UTC when you set none. The rows come from the run ledger,
-and the times still to come from the jobs in force.
+and the times still to come from the jobs in force. The board's Up next
+is about now, whatever day is asked: each job's next time, however far off.
 """
 
 from collections.abc import Mapping
@@ -13,7 +14,7 @@ from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.job_runs import occurrence_now
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.owner import zone_in_use
-from lamplighter.core.link import day_span, due_times
+from lamplighter.core.link import day_span, due_times, next_times
 from lamplighter.ports import Failure, utc_text
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -57,7 +58,11 @@ async def activity_board(
     """Give Activity's five columns for the day, all read at one place in the log.
 
     Done holds only runs whose check passed: a run that failed, was
-    stopped or could not be checked needs you, and is never done.
+    stopped or could not be checked needs you, and is never done. Up next
+    holds each job's next time, whatever day is asked, so a job set up
+    tonight for tomorrow shows there. It does not look at the day: when the
+    owner set no zone, the service's day is UTC's and the app's is the
+    Mac's, so "has this day ended" would have two answers.
     """
     span = _span_of(context, params.day)
     if isinstance(span, Refusal):
@@ -68,7 +73,7 @@ async def activity_board(
     rows = await _day_rows(context, span)
     if isinstance(rows, Failure):
         return rows
-    up_next = await _still_due(context, span)
+    up_next = await _up_next(context)
     if isinstance(up_next, Failure):
         return up_next
     status = await context.status()
@@ -128,6 +133,20 @@ async def _still_due(
     skipped = {(skip.job_id, skip.due_at) for skip in skips}
     start, end = span
     return due_times(in_force, max(start, context.clock.now()), end, skipped)
+
+
+async def _up_next(context: LinkContext) -> tuple[records.DueTime, ...] | Failure:
+    # The same next time as each job's own record gives, so Up next and
+    # the Jobs page agree.
+    parts = context.own.get(JobsParts)
+    in_force = parts.reading().in_force
+    if in_force is None:
+        return ()
+    skips = await parts.ledger.skips()
+    if isinstance(skips, Failure):
+        return skips
+    skipped = {(skip.job_id, skip.due_at) for skip in skips}
+    return next_times(in_force, context.clock.now(), skipped)
 
 
 def _passed(run: records.Run) -> bool:

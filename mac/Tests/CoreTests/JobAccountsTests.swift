@@ -41,20 +41,44 @@ extension RecordText {
     }
 }
 
+/// Each account of the form as "server: why it can't be used".
+private func problems(_ accounts: [JobAccount]) -> [String] {
+    accounts.map { "\($0.id): \($0.problem?.text ?? "works")" }
+}
+
 @Test func theFormShowsTheAccountsThatWorkNow() {
     let listed = list(
-        [madeUpConnector("gmail"), madeUpConnector("slack", .signInNeeded)],
+        [madeUpConnector("gmail"), madeUpConnector("slack", .notApproved, approved: nil)],
         offered: [madeUpOffer("gmail", added: true), madeUpOffer("notion")])
-    let accounts = jobAccounts(listed, chosen: [])
-    #expect(accounts.map(\.id) == ["gmail"])
+    let accounts = jobAccounts(listed, chosen: [], zone: london)
+    #expect(problems(accounts) == ["gmail: works"])
     #expect(accounts.map(\.head.title.plain) == ["Made-up gmail"])
     #expect(accounts.map(\.isOn) == [false])
 }
 
-@Test func anAccountTheJobNamesStaysOnTheFormWhenItStopsWorking() {
-    let listed = list([madeUpConnector("gmail"), madeUpConnector("slack", .signInNeeded)])
-    let accounts = jobAccounts(listed, chosen: ["slack__search", "gone__look"])
-    #expect(accounts.map(\.id) == ["gmail", "gone", "slack"])
+@Test func anAccountThatStoppedWorkingStaysOnTheFormAndSaysWhy() {
+    let listed = list([
+        madeUpConnector("notion", .heldBack), madeUpConnector("slack", .signInNeeded),
+        madeUpConnector("github", .down), madeUpConnector("gmail"),
+    ])
+    let accounts = jobAccounts(listed, chosen: ["notion__search"], zone: london)
+    #expect(
+        problems(accounts) == [
+            "gmail: works", "notion: Its tools have changed", "slack: Signed out",
+            "github: \(AccountWords.notAnswering.text)",
+        ])
+    #expect(accounts.map(\.isOn) == [false, true, false, false])
+}
+
+@Test func anAccountTheJobNamesCanBeTakenOffOnceItIsGone() {
+    let listed = list([
+        madeUpConnector("gmail"), madeUpConnector("slack", .notApproved, approved: nil),
+    ])
+    let accounts = jobAccounts(listed, chosen: ["slack__search", "gone__look"], zone: london)
+    #expect(
+        problems(accounts) == [
+            "gmail: works", "slack: Setup isn't finished", "gone: Not connected",
+        ])
     #expect(accounts.map(\.isOn) == [false, true, true])
 }
 

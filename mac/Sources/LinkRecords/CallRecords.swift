@@ -1916,7 +1916,9 @@ public struct ActivityBoardParams: Codable, Sendable, Equatable {
 /// The five columns of Activity, read at one moment so that they agree. A card is never moved by a
 /// client: the record moves it.
 public struct ActivityBoardReturns: Codable, Sendable, Equatable {
-    /// What is due next, soonest first.
+    /// Each job's next time, soonest first, however far off, with any time the owner skipped before
+    /// it. It is the time the job's own `next_due` gives. It is about now, whatever the day asked:
+    /// a client shows it only on today.
     public let upNext: [DueTime]
 
     /// What is running now.
