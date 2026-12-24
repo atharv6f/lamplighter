@@ -59,9 +59,27 @@ final class ChatScrollUITests: XCTestCase {
         app.launch()
         let newest = app.showing("Made-up reply number \(items / 2).")
         XCTAssertTrue(newest.waitForExistence(timeout: drawn))
+        // Throwaway: where the app's time goes while the wheel turns.
+        let sampled = folder.appendingPathComponent("sample.txt")
+        let sampler = Process()
+        sampler.executableURL = URL(fileURLWithPath: "/bin/sh")
+        sampler.arguments = [
+            "-c",
+            "sleep 60; /usr/bin/sample $(pgrep -n -f 'Trial.app/Contents/MacOS/') 10 -mayDie"
+                + " -file '\(sampled.path)'",
+        ]
+        try sampler.run()
         let wheel = wheelToOldest(
             in: app, newest: newest, messages: items / 2, frames: frames,
             for: scrollingAtMost)
+        sampler.waitUntilExit()
+        let sample = XCTAttachment(
+            string: String(
+                decoding: FileManager.default.contents(atPath: sampled.path) ?? Data(),
+                as: UTF8.self))
+        sample.name = "main_thread_sample"
+        sample.lifetime = .keepAlways
+        add(sample)
         let reach = "\(wheel.pages) of \(items / pageItems) pages read, in \(wheel.batches) batches"
         let reachNote = XCTAttachment(
             string: ([reach] + wheel.log).joined(separator: "\n"))
