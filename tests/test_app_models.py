@@ -52,9 +52,17 @@ def test_a_model_here_with_tools_and_a_window_is_fit() -> None:
         (dataclasses.replace(MODEL, window=32_767), "small_window"),
         (dataclasses.replace(MODEL, window=None), "small_window"),
         (dataclasses.replace(MODEL, size_bytes=39 * GIB), "too_big"),
+        # What stays on the disk is not held against it, and the rest is.
+        (
+            dataclasses.replace(MODEL, size_bytes=50 * GIB, table_bytes=11 * GIB),
+            "too_big",
+        ),
+        (dataclasses.replace(MODEL, size_bytes=49 * GIB, table_bytes=11 * GIB), None),
     ],
 )
-def test_a_model_that_cannot_be_used_says_why(model: FoundModel, why: str) -> None:
+def test_a_model_that_cannot_be_used_says_why(
+    model: FoundModel, why: str | None
+) -> None:
     assert unfit("ollama", model, 64 * GIB) == why
 
 

@@ -23,6 +23,8 @@ class FoundModel:
     None when the server does not say.
     `on_this_mac` is True only when it was shown that the model runs here,
     and False when it runs elsewhere or nothing shows where.
+    `table_bytes` is the part of its size that stays on the disk while it
+    runs, and takes no memory. It is 0 when the server does not say.
     """
 
     name: str
@@ -32,6 +34,7 @@ class FoundModel:
     tools: bool | None
     on_this_mac: bool
     images: bool | None = None
+    table_bytes: int = 0
 
 
 @dataclass(frozen=True)

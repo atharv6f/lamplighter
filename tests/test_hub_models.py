@@ -11,10 +11,12 @@ from lamplighter.app.hub_models import (
     Linked,
     model_at,
     models_for,
-    popular_models,
+    models_to_start_with,
 )
 from tests.hub_kit import COMMIT, MadeUpHub, Repo, weights
 
+QWEN = "unsloth/Qwen4-35B-A3B-GGUF"
+QWEN_PARTS = "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-0000{}-of-00002.gguf"
 GEMMA = "lmstudio-community/made-up-31B-it-GGUF"
 OURS = Repo(
     {
@@ -57,23 +59,55 @@ def test_a_search_gives_each_model_in_one_size() -> None:
     assert model.repo == GEMMA
     assert model.label == "Made Up 31B IT"
     assert files(model) == ["made-up-31B-it-Q4_K_M.gguf"]
-    assert model.size_bytes == 40
+    # What it sees images with is downloaded too.
+    assert model.projector is not None
+    assert model.projector.path == "mmproj-made-up-31B-it-BF16.gguf"
+    assert model.size_bytes == 45
     assert (model.window, model.tools, model.needs_account) == (262_144, True, False)
     [listed] = [request for request in hub.asked if request.url.path == "/api/models"]
     assert listed.url.params["sort"] == "downloads"
 
 
-def test_the_popular_ones_are_lm_studio_s_own_most_looked_at_first() -> None:
-    hub = MadeUpHub({GEMMA: OURS, "someone/other-GGUF": Repo({"other.gguf": b"o"})})
-
+def started_with(hub: MadeUpHub) -> tuple[HubModel, ...] | Stop:
     async def ask() -> tuple[HubModel, ...] | Stop:
         async with hub.client() as client:
-            return await popular_models(client)
+            return await models_to_start_with(client)
 
-    models = asyncio.run(ask())
+    return asyncio.run(ask())
+
+
+def qwen() -> Repo:
+    sizes = {1: 24, 2: 11}
+    parts = {QWEN_PARTS.format(n): weights(size) for n, size in sizes.items()}
+    return Repo({**parts, "mmproj-F16.gguf": weights(2)})
+
+
+def test_qwen4_is_first_then_lm_studio_s_own_most_looked_at_first() -> None:
+    other = {"someone/other-GGUF": Repo({"other.gguf": b"o"})}
+    again = Repo({"Qwen4-35B-A3B-Q4_K_M.gguf": weights(36)})
+    theirs = {GEMMA: OURS, "lmstudio-community/Qwen4-35B-A3B-GGUF": again}
+    hub = MadeUpHub({**theirs, QWEN: qwen(), **other})
+    models = started_with(hub)
+    assert not isinstance(models, Stop)
+    # Theirs of Qwen4 is the same model, and is left out.
+    assert [model.repo for model in models] == [QWEN, GEMMA]
+    [listed] = [request for request in hub.asked if request.url.path == "/api/models"]
+    assert listed.url.params["sort"] == "trendingScore"
+
+
+def test_the_popular_ones_are_given_when_qwen4_is_gone() -> None:
+    models = started_with(MadeUpHub({GEMMA: OURS}))
     assert not isinstance(models, Stop)
     assert [model.repo for model in models] == [GEMMA]
-    assert hub.asked[0].url.params["sort"] == "trendingScore"
+
+
+def test_qwen4_s_table_is_known_to_stay_on_the_disk() -> None:
+    copied = "someone/Qwen4-35B-A3B-GGUF"
+    models = found(MadeUpHub({QWEN: qwen(), GEMMA: OURS}), "")
+    assert [(m.size_bytes, m.table_bytes) for m in models] == [(37, 11), (45, 0)]
+    # Anyone may give a file that name, with other weights in it.
+    [copy] = found(MadeUpHub({copied: qwen()}), "")
+    assert copy.table_bytes == 0
 
 
 def test_one_model_that_several_people_uploaded_is_given_once() -> None:
@@ -111,6 +145,18 @@ def test_a_model_in_parts_is_given_with_all_of_them_and_only_whole() -> None:
     assert model.size_bytes == 6
     del parts["Q4/big-Q4_K_M-00002-of-00003.gguf"]
     assert found(MadeUpHub({GEMMA: Repo(parts)}), "31b") == ()
+
+
+def test_the_smallest_file_to_see_with_is_chosen() -> None:
+    sizes = {"BF16": 9, "Q8_0": 5, "F16": 9}
+    made = {f"mmproj-made-up-{size}.gguf": weights(n) for size, n in sizes.items()}
+    helpers = {".mmproj-made-up.gguf": b"m", "mmproj-made-up.json": b"m"}
+    repo = Repo({"UD-Q4/made-up-Q4_K_M.gguf": weights(40), **made, **helpers})
+    [model] = found(MadeUpHub({GEMMA: repo}), "31b")
+    assert model.projector is not None
+    assert model.projector.path == "mmproj-made-up-Q8_0.gguf"
+    [blind] = found(MadeUpHub({GEMMA: Repo({"made-up-Q4_K_M.gguf": b"m"})}), "31b")
+    assert blind.projector is None
 
 
 @pytest.mark.parametrize(

@@ -23,7 +23,7 @@ from lamplighter.app.hub_models import (
     Linked,
     model_at,
     models_for,
-    popular_models,
+    models_to_start_with,
 )
 from lamplighter.app.link.act_runner import ActRow, Plan, Written
 from lamplighter.app.link.app_models import entry_for_file, files_named
@@ -51,7 +51,7 @@ from lamplighter.ports.owner_records import (
     ModelSearchReturns,
 )
 
-# How many popular models are shown before you search.
+# How many models are shown before you search.
 _SHORT = 8
 _LONGEST_WORDS = 300
 # What each reason a download stops for is called in the contract. A failed
@@ -69,7 +69,7 @@ _PROBLEMS: Mapping[str, DownloadProblem] = {
 async def model_search(
     context: LinkContext, params: ModelSearchParams
 ) -> ModelSearchReturns | Refusal | Failure:
-    """Give the models a search or a link leads to, or with no words popular ones."""
+    """Give the models a search or a link leads to, or a few to start with."""
     hub = context.own.find(ModelHub)
     if hub is None:
         return _nothing_downloads()
@@ -81,8 +81,8 @@ async def model_search(
         return at_pos
     async with hub.http() as client:
         if not words:
-            popular = await popular_models(client)
-            found = popular if isinstance(popular, Stop) else Linked(popular)
+            first = await models_to_start_with(client)
+            found = first if isinstance(first, Stop) else Linked(first)
         else:
             found = await models_for(client, words)
     if isinstance(found, Stop):

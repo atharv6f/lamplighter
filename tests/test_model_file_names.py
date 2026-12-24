@@ -13,6 +13,7 @@ from lamplighter.adapters.model_file_names import named, tagged
         ("granite-4.0-h-tiny-Q4_K_M.gguf", "Granite 4.0 H Tiny", "Q4_K_M"),
         ("gemma-3-12b-it-Q8_0.gguf", "Gemma 3 12B IT", "Q8_0"),
         ("gpt-oss-20b-MXFP4.gguf", "GPT OSS 20B", "MXFP4"),
+        ("Made-Up-1.5-30B-INT4-Q4_K.gguf", "Made Up 1.5 30B", "INT4-Q4_K"),
         ("lfm2.5-8b-a1b.gguf", "LFM2.5 8B A1B", ""),
         ("smollm3-3b.gguf", "SmolLM3 3B", ""),
         ("made-up-v1.5.gguf", "Made Up v1.5", ""),

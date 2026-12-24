@@ -1,4 +1,4 @@
-"""Finds models to download on Hugging Face: popular ones, by a search, or by a link.
+"""Finds models to download on Hugging Face: a few to start with, a search, or a link.
 
 A repository often holds one model at many sizes. One is chosen for you:
 Q4_K_M, which llama.cpp takes too when no size is named, or the nearest to
@@ -17,6 +17,7 @@ from lamplighter.adapters.model_files import (
     is_beside,
     is_draft,
     is_first,
+    is_projector,
     named,
     parts_of,
 )
@@ -33,9 +34,16 @@ from lamplighter.app.weights_source import is_plain_path, is_repo, kept_name
 from lamplighter.ports import JsonObject, JsonValue
 from lamplighter.ports.owner_records import LinkProblem
 
+# The model offered first, before you search. It is this product's own choice for
+# a Mac that has the memory: the one `lamplighter.toml` has, in the same size.
+_FIRST = "unsloth/Qwen4-35B-A3B-GGUF"
+# Its second file holds only a table that llama.cpp reads from the disk, a few
+# rows at a time. Hugging Face's list does not say so, and once the model is
+# here its files do.
+_FIRST_TABLE = "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf"
 # LM Studio's team converts the models that people run on their own
 # computers, without changes of its own. Of theirs, those most looked at now
-# are shown before you search, so the list never goes out of date.
+# follow it, so the list never goes out of date.
 _POPULAR_BY = "lmstudio-community"
 # How many are asked for at once. Many of them turn out not to chat.
 _MOST = 20
@@ -83,10 +91,12 @@ _DRAFT_NAME = re.compile(r"dflash|eagle|lilicorr|draft|speculat", re.IGNORECASE)
 class HubModel:
     """One model on Hugging Face, in the size chosen.
 
-    `files` are its files, the first of them first. `window` is the most
-    tokens it takes, or None when Hugging Face does not say. `tools` says
-    whether it chats and its chat template has words for a tool call. `needs_account`
-    is one whose owner gives it only to accounts they let in.
+    `files` are its files, the first of them first. `projector` is the file
+    beside them that it sees images with, or None when it sees none. `window`
+    is the most tokens it takes, or None when Hugging Face does not say.
+    `tools` says whether it chats and its chat template has words for a tool
+    call. `needs_account` is one whose owner gives it only to accounts they
+    let in.
     """
 
     repo: str
@@ -95,6 +105,7 @@ class HubModel:
     window: int | None
     tools: bool
     needs_account: bool
+    projector: SourceFile | None = None
 
     @property
     def label(self) -> str:
@@ -103,8 +114,24 @@ class HubModel:
 
     @property
     def size_bytes(self) -> int:
-        """What it takes on the disk, and about what it takes in memory."""
-        return sum(file.size for file in self.files)
+        """What it takes on the disk."""
+        return _bytes(self.wanted)
+
+    @property
+    def table_bytes(self) -> int:
+        """What of that is known to stay on the disk while it runs."""
+        if self.repo != _FIRST:
+            return 0
+        return _bytes(tuple(file for file in self.files if file.path == _FIRST_TABLE))
+
+    @property
+    def wanted(self) -> tuple[SourceFile, ...]:
+        """All that is downloaded for it.
+
+        What it sees with comes first: once its own files are here it can be
+        picked, and what it can do is noted then.
+        """
+        return self.files if self.projector is None else (self.projector, *self.files)
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,10 +142,19 @@ class Linked:
     why_none: LinkProblem | None = None
 
 
-async def popular_models(client: httpx.AsyncClient) -> tuple[HubModel, ...] | Stop:
-    """Give the models people look at most now, most looked at first."""
+async def models_to_start_with(
+    client: httpx.AsyncClient,
+) -> tuple[HubModel, ...] | Stop:
+    """Give this product's own choice, then the models people look at most now."""
     params = {"author": _POPULAR_BY, "sort": "trendingScore", "limit": str(_MOST)}
-    return await _listed(client, params)
+    first, popular = await asyncio.gather(
+        model_at(client, _FIRST, None), _listed(client, params)
+    )
+    if isinstance(first, Stop) or isinstance(popular, Stop):
+        return popular
+    # The popular ones have it too, as someone else made it.
+    others = (m for m in popular if m.label.casefold() != first.label.casefold())
+    return (first, *others)
 
 
 async def models_for(client: httpx.AsyncClient, query: str) -> Linked | Stop:
@@ -239,6 +275,7 @@ async def _model(
         window=window if isinstance(window, int) else None,
         tools="tools" in template and not _has_other_job(repo, info),
         needs_account=info.get("gated", False) is not False,
+        projector=_projector_in(tree),
     )
 
 
@@ -262,6 +299,21 @@ def _models_in(
         if len(whole) == len(parts) and not _only_helps(repo, facts, whole):
             models[path] = whole
     return models
+
+
+def _projector_in(tree: JsonValue) -> SourceFile | None:
+    """Give the smallest file of a repository that its models see images with.
+
+    A repository has it at a few sizes, and all of them work with each model.
+    """
+    found = [
+        file
+        for path, file in files_listed(tree).items()
+        if is_plain_path(path)
+        and not kept_name(path).startswith(".")
+        and is_projector(Path(kept_name(path)))
+    ]
+    return min(found, key=lambda file: (file.size, file.path), default=None)
 
 
 def _only_helps(repo: str, facts: JsonObject, files: tuple[SourceFile, ...]) -> bool:

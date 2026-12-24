@@ -19,6 +19,7 @@ from pathlib import Path
 
 import httpx
 
+from lamplighter.adapters.model_files import read_header
 from lamplighter.app.tried_server import stop_tried
 from lamplighter.ports import Clock, Failure, FailureKind
 
@@ -41,17 +42,29 @@ _THOUGHT_LONG = (
     "Considering the limited time, I have to give the solution based on the"
     " thinking directly now."
 )
+# What a kind of model is started with beside that, by the name llama.cpp has
+# for the kind. Muse Glimmer thinks as long as it can unless told how hard to.
+# Qwen4's files give the rest of their maker's sampling, but not its `min_p` of
+# 0, and llama.cpp would take 0.05.
+_OWN_FLAGS = {
+    "muse-glimmer": ("--reasoning-effort", "low"),
+    "qwen4exp": ("--min-p", "0"),
+}
 # The end of what the server wrote, where it says why it could not start.
 _LAST_WORDS = 2000
 
 
 @dataclass(frozen=True, slots=True)
 class ServedFile:
-    """A model file to run, the name requests call it by, and its window."""
+    """A model file to run, the name requests call it by, and its window.
+
+    `projector` is the file it sees images with, or None when it sees none.
+    """
 
     path: Path
     name: str
     window: int
+    projector: Path | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,6 +203,8 @@ class FileServer:
                     *("--sleep-idle-seconds", str(_IDLE_SECONDS)),
                     *("--reasoning-budget", str(_THINKING)),
                     *("--reasoning-budget-message", _THOUGHT_LONG),
+                    *_projected(file),
+                    *_own_flags(file),
                     "--jinja",
                     "--no-webui",
                     # It never downloads anything by itself.
@@ -219,6 +234,15 @@ class FileServer:
         said = self._parts.log.read_bytes()[-_LAST_WORDS:].decode("utf-8", "replace")
         why = _failed("fatal", f"llama.cpp could not run {running.file.path.name}.")
         return dataclasses.replace(why, detail={"output": said})
+
+
+def _projected(file: ServedFile) -> tuple[str, ...]:
+    return () if file.projector is None else ("--mmproj", str(file.projector))
+
+
+def _own_flags(file: ServedFile) -> tuple[str, ...]:
+    header = read_header(file.path)
+    return () if header is None else _OWN_FLAGS.get(header.kind or "", ())
 
 
 def _remove_folder(socket: Path) -> None:

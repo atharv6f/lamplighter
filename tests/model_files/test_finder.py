@@ -6,9 +6,10 @@ from lamplighter.adapters.model_files import (
     LM_STUDIO_FOLDERS,
     MODEL_FOLDERS,
     model_files,
+    projector_of,
 )
 from lamplighter.ports import FoundModel
-from tests.model_files.made_up_gguf import write
+from tests.model_files.made_up_gguf import header, write
 
 HUB = ".cache/huggingface/hub/models--maker--Made-Up-8B-GGUF"
 
@@ -27,6 +28,7 @@ def test_a_file_is_given_with_what_it_says(tmp_path: Path) -> None:
             window=131_072,
             tools=True,
             on_this_mac=True,
+            images=False,
         ),
     )
 
@@ -59,6 +61,19 @@ def test_a_model_in_parts_is_one_model_of_their_whole_size(tmp_path: Path) -> No
     # Half a model cannot be run.
     parts[1].unlink()
     assert model_files(tmp_path, MODEL_FOLDERS) == ()
+
+
+def test_a_table_in_a_later_part_is_noted(tmp_path: Path) -> None:
+    table = 5 * 1024**3
+    folder = tmp_path / MODEL_FOLDERS[0]
+    write(folder / "big-00001-of-00002.gguf")
+    second = folder / "big-00002-of-00002.gguf"
+    raw = header(tensors={"per_layer_token_embd.weight": 0})
+    second.write_bytes(raw)
+    with second.open("r+b") as file:
+        file.truncate(len(raw) + table)
+    [model] = model_files(tmp_path, MODEL_FOLDERS)
+    assert model.table_bytes == table
 
 
 def test_the_label_leaves_out_which_part_a_file_is(tmp_path: Path) -> None:
@@ -98,3 +113,30 @@ def test_a_helper_beside_a_model_is_passed_over(tmp_path: Path) -> None:
     write(folder / "MTP" / "mtp-Made-Up-8B-Q4_0.gguf")
     write(folder / "Made-Up-8B-MTP-Q4_K_M.gguf")
     assert list(found(tmp_path)) == ["Made Up 8B MTP"]
+
+
+def test_a_model_sees_images_with_the_file_beside_it(tmp_path: Path) -> None:
+    folder = tmp_path / MODEL_FOLDERS[0] / "maker" / "a"
+    # Two sizes of one model see with the same file.
+    model = write(folder / "Made-Up-8B-Q4_K_M.gguf")
+    write(folder / "Made-Up-8B-Q8_0.gguf")
+    write(folder / "Made-Up-8B-imatrix.gguf")
+    assert projector_of(model) is None
+    (folder / "mmproj-half.gguf.part").write_bytes(b"made up")
+    assert projector_of(model) is None
+    projector = write(folder / "mmproj-Made-Up-8B.gguf", {"general.type": "mmproj"})
+    assert projector_of(model) == projector
+    assert [each.images for each in found(tmp_path).values()] == [True, True]
+
+
+def test_a_file_to_see_with_among_several_models_is_nobody_s(tmp_path: Path) -> None:
+    # llama.cpp's old cache keeps every repository's files in one folder.
+    folder = tmp_path / "Library/Caches/llama.cpp"
+    model = write(folder / "Made-Up-8B-Q4_K_M.gguf")
+    write(folder / "Other-9B-Q4_K_M.gguf")
+    write(folder / "mmproj-Other-9B.gguf", {"general.type": "mmproj"})
+    assert projector_of(model) is None
+
+
+def test_a_model_whose_folder_is_gone_sees_nothing(tmp_path: Path) -> None:
+    assert projector_of(tmp_path / "gone" / "made.gguf") is None

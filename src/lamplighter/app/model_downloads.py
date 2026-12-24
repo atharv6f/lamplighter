@@ -24,7 +24,12 @@ from typing import Any, Literal, Never
 
 import httpx
 
-from lamplighter.adapters.model_files import is_first, parts_of
+from lamplighter.adapters.model_files import (
+    is_beside,
+    is_first,
+    is_projector,
+    parts_of,
+)
 from lamplighter.app.hub_files import (
     SourceFile,
     Stop,
@@ -125,6 +130,9 @@ class ModelDownloads:
         self._arrived: Callable[[str], None] = _nothing_waits
         self._told_at: float | None = None
         self._runs = False
+        # Two sizes of one model see images with the same file, and only one
+        # of them may be writing it.
+        self._projector_turn = asyncio.Lock()
 
     def path_of(self, repo: str, file: str) -> Path | None:
         """Give where a repository's file is kept, or None for no such name."""
@@ -147,6 +155,8 @@ class ModelDownloads:
                 window=wanted.model.window,
                 tools=wanted.model.tools,
                 on_this_mac=True,
+                images=wanted.model.projector is not None,
+                table_bytes=wanted.model.table_bytes,
             )
             for path, wanted in self._wanted.items()
             if wanted.state != "failed"
@@ -211,6 +221,7 @@ class ModelDownloads:
             whole = path.with_name(kept_name(file.path))
             whole.unlink(missing_ok=True)
             _part_of(whole).unlink(missing_ok=True)
+        self._let_go_of_projector(path)
         _note_of(path).unlink(missing_ok=True)
         self._tidy(path)
         self._tell()
@@ -232,8 +243,21 @@ class ModelDownloads:
         path = Path(name)
         for part in parts_of(path):
             part.unlink(missing_ok=True)
+        self._let_go_of_projector(path)
         self._tidy(path)
         return True
+
+    def _let_go_of_projector(self, path: Path) -> None:
+        """Remove what a deleted model saw with, unless another size needs it."""
+        folder = path.parent
+        if any(other.parent == folder for other in self._wanted):
+            return
+        here = tuple(folder.iterdir()) if folder.is_dir() else ()
+        if any(is_first(file) and not is_beside(file) for file in here):
+            return
+        for file in here:
+            if is_projector(Path(file.name.removesuffix(_PART))):
+                file.unlink()
 
     def _noted(self) -> Iterator[tuple[Path, HubModel]]:
         for note in sorted(self._parts.folder.glob(f"*/*/*.gguf{_NOTE}")):
@@ -289,17 +313,27 @@ class ModelDownloads:
         full = no_space(left, self._parts.free_bytes(path.parent))
         if full is not None:
             return full
-        told = functools.partial(self._more_here, wanted)
-        for one in model.files:
-            whole = path.with_name(kept_name(one.path))
-            if whole.is_file():
-                continue
-            url = file_url(model.repo, model.revision, one.path)
-            stopped = await file_fetched(client, url, one, _part_of(whole), told)
+        for one in model.wanted:
+            alone = one is model.projector
+            turn = self._projector_turn if alone else contextlib.nullcontext()
+            async with turn:
+                stopped = await self._one_fetched(client, path, wanted, one)
             if stopped is not None:
                 return stopped
-            _part_of(whole).rename(whole)
         return None
+
+    async def _one_fetched(
+        self, client: httpx.AsyncClient, path: Path, wanted: _Wanted, one: SourceFile
+    ) -> Stop | None:
+        whole = path.with_name(kept_name(one.path))
+        if whole.is_file():
+            return None
+        url = file_url(wanted.model.repo, wanted.model.revision, one.path)
+        told = functools.partial(self._more_here, wanted)
+        stopped = await file_fetched(client, url, one, _part_of(whole), told)
+        if stopped is None:
+            _part_of(whole).rename(whole)
+        return stopped
 
     def _more_here(self, wanted: _Wanted, one: SourceFile, count: int) -> None:
         del one, count
@@ -332,7 +366,7 @@ class ModelDownloads:
 
 def _here(path: Path, wanted: _Wanted) -> int:
     done = 0
-    for file in wanted.model.files:
+    for file in wanted.model.wanted:
         whole = path.with_name(kept_name(file.path))
         for place in (whole, _part_of(whole)):
             with contextlib.suppress(FileNotFoundError):
@@ -358,7 +392,10 @@ def _write_note(path: Path, model: HubModel) -> None:
 def _read_note(note: Path) -> HubModel:
     plain: dict[str, Any] = json.loads(note.read_text(encoding="utf-8"))
     files = tuple(SourceFile(**file) for file in plain.pop("files"))
-    return HubModel(files=files, **plain)
+    # A note written before images could be read has none.
+    seen_with = plain.pop("projector", None)
+    projector = None if seen_with is None else SourceFile(**seen_with)
+    return HubModel(files=files, projector=projector, **plain)
 
 
 def _not_written(path: Path, error: OSError) -> Stop:

@@ -8,7 +8,7 @@ SUFFIX = ".gguf"
 _PART = re.compile(r"(?P<stem>.+)-(?P<part>\d{5})-of-(?P<parts>\d{5})")
 # How the numbers of a model were made smaller, after its name.
 _QUANT = re.compile(
-    r"[-.](?P<quant>(?:UD-)?(?:I?Q\d\w*|T?Q\d\w*|BF16|FP?16|FP?32|MXFP4\w*))",
+    r"[-.](?P<quant>(?:UD-|INT\d-)?(?:I?Q\d\w*|T?Q\d\w*|BF16|FP?16|FP?32|MXFP4\w*))",
     re.IGNORECASE,
 )
 
@@ -32,6 +32,15 @@ _FIRST_LETTER = re.compile(r"(?<![a-z])[a-z]")
 # made smaller with, and a small part that guesses its next words to speed it
 # up. A name with MTP further on is a whole model with that part inside.
 _BESIDE = re.compile(r"mmproj|imatrix|^(?:mtp|dflash\d?|eagle\d?)[-_.]", re.IGNORECASE)
+
+
+# The one of these that lets a model see images. llama.cpp's own tools name it so.
+_SEES_WITH = re.compile(r"mmproj", re.IGNORECASE)
+
+
+def is_projector(path: PurePath) -> bool:
+    """Say whether the name is that of the file a model sees images with."""
+    return path.suffix == SUFFIX and _SEES_WITH.search(path.name) is not None
 
 
 def is_beside(path: PurePath) -> bool:
