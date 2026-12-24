@@ -11,12 +11,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
+from lamplighter.core.job_ending import END_JOB
 from lamplighter.ports import JsonObject
 from tests.live.account_worlds import Json, World, refused
 
 type Ending = Literal["done", "nothing_new", "could_not_finish"]
 
-# What a run is told after its brief, when it says its ending in its reply.
+# What a run is told after its brief, when it says its ending in its reply. The
+# words of the tool are the product's own, in `core/job_ending.py`.
 LINE_ASK = """\
 [How to end: start your last reply with one line that says how the job went, in \
 one of these forms, with a headline of at most eight words.
@@ -31,34 +33,6 @@ the reply.]"""
 LINE_AGAIN = (
     "It doesn't start with the line that says how the job went. Start it with"
     " Done:, Nothing new: or Couldn't finish: and a headline of at most eight words."
-)
-
-# The same three endings, said with a tool.
-TOOL_NAME = "end_job"
-TOOL_ASK = (
-    "Say how this job went. Call it once, when the work is over and before your"
-    " last reply. ending is done when you did all that was asked, also when what"
-    " you found is bad news. It is nothing_new when you looked and there is nothing"
-    " to report. It is could_not_finish when any part of it couldn't be done, such"
-    " as an account, a page or a file you couldn't reach, and the headline then"
-    " names what was missing."
-)
-TOOL_SCHEMA: Json = {
-    "type": "object",
-    "properties": {
-        "ending": {
-            "type": "string",
-            "enum": ["done", "nothing_new", "could_not_finish"],
-        },
-        "headline": {"type": "string", "description": "At most eight words."},
-    },
-    "required": ["ending", "headline"],
-    "additionalProperties": False,
-}
-TOOL_ANSWER = "Noted. Now write the whole reply for the person to read."
-TOOL_AGAIN = (
-    f"You haven't said how the job went. Call {TOOL_NAME} now, with done,"
-    " nothing_new or could_not_finish and a headline of at most eight words."
 )
 
 _FORMS: Mapping[str, Ending] = {
@@ -91,7 +65,7 @@ def said_with_tool(calls: Sequence[tuple[str, JsonObject]]) -> Said | None:
     """Read the ending from the last call that says one, or None when none does."""
     for name, given in reversed(calls):
         ending = _ENDINGS.get(given.get("ending"))
-        if name == TOOL_NAME and ending is not None:
+        if name == END_JOB and ending is not None:
             return Said(ending, str(given.get("headline", "")))
     return None
 

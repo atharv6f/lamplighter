@@ -43,14 +43,11 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from lamplighter.adapters.scripted_tools import ScriptedTool, ScriptedTools
-from lamplighter.app.chat import fitted_spec, run_spec
-from lamplighter.app.code_revision import REPO_ROOT, code_revision
-from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import MODEL_RESPONSE, Reply, TurnEnd, harness_texts
 from lamplighter.core import send_back_step as step
 from lamplighter.core.connector_grant import server_of
 from lamplighter.core.event_types import REPLY_READY, REPLY_SENT_BACK
+from lamplighter.core.job_ending import job_ending, job_run_spec
 from lamplighter.core.job_runs import first_line
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
@@ -65,8 +62,6 @@ from lamplighter.ports import (
     ModelRequest,
     Secret,
     ToolCallPart,
-    ToolResult,
-    ToolSpec,
     from_stored,
     job_from_json,
     utc_text,
@@ -78,11 +73,6 @@ from tests.live.job_endings import (
     JUDGE,
     LINE_AGAIN,
     LINE_ASK,
-    TOOL_AGAIN,
-    TOOL_ANSWER,
-    TOOL_ASK,
-    TOOL_NAME,
-    TOOL_SCHEMA,
     MadeUpJob,
     said_in_line,
     said_with_tool,
@@ -138,26 +128,11 @@ def calls_of(events: Sequence[Event]) -> list[tuple[str, JsonObject]]:
     ]
 
 
-async def noted(arguments: JsonObject) -> ToolResult | Failure:
-    """Answer a call that says how the job went."""
-    del arguments
-    return ToolResult(text=TOOL_ANSWER, is_error=False, effect="none")
-
-
-def with_end_tool(chat: LiveChat) -> None:
-    """Give the job's run the tool that says how it went."""
-    spec = ToolSpec(TOOL_NAME, TOOL_ASK, cast(JsonObject, TOOL_SCHEMA))
-    tools = JoinedTools(chat.tooling.tools, ScriptedTools([ScriptedTool(spec, noted)]))
-    chat.tooling = dataclasses.replace(chat.tooling, tools=tools)
-    whole = run_spec(chat.config, chat.tooling, code_revision(REPO_ROOT), private=False)
-    chat.spec, left_out = fitted_spec(whole, tools)
-    assert not left_out, left_out
-
-
 def ask_again(monkeypatch: pytest.MonkeyPatch, way: str) -> None:
     """Send a whole reply back once when it leaves out how the job went.
 
-    It goes back beside the harness's own reasons, with one note for all.
+    It goes back beside the harness's own reasons, with one note for all. The
+    run here is started by a message, so the product does not ask it by itself.
     """
     own = harness_texts.sent_back
     before = step.why_sent_back
@@ -166,11 +141,11 @@ def ask_again(monkeypatch: pytest.MonkeyPatch, way: str) -> None:
         text: str, view: RunView, spec: RunSpec, effects: Sequence[Effect]
     ) -> str | None:
         note = before(text, view, spec, effects)
-        said = any(call.key[0] == TOOL_NAME for call in view.calls)
         if way == "line" and said_in_line(text) is None:
             return own([LINE_AGAIN]) if note is None else f"{note} {LINE_AGAIN}"
-        if way == "tool" and not said:
-            return own([TOOL_AGAIN]) if note is None else f"{note} {TOOL_AGAIN}"
+        if way == "tool" and job_ending(view.calls) is None:
+            unsaid = harness_texts.JOB_END_UNSAID
+            return own([unsaid]) if note is None else f"{note} {unsaid}"
         return note
 
     monkeypatch.setattr(step, "why_sent_back", why)
@@ -206,7 +181,7 @@ async def one_job(
     )
     connect(chat, worlds, scheduled)
     if way == "tool":
-        with_end_tool(chat)
+        chat.spec = job_run_spec(chat.spec)
     now = utc_text(datetime.now(UTC))
     due = dataclasses.replace(row, due_at=now, claimed_at=now)
     brief = f"{first_line(due, scheduled, ZoneInfo(ZONE), None)}\n{job.brief}"

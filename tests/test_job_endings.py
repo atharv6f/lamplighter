@@ -2,10 +2,10 @@
 
 import pytest
 
+from lamplighter.core.job_ending import END_JOB
 from tests.live.job_endings import (
     DESIGN,
     JUDGE,
-    TOOL_NAME,
     Ending,
     Said,
     said_in_line,
@@ -45,10 +45,10 @@ def test_a_reply_that_starts_another_way_says_no_ending(reply: str) -> None:
 
 def test_the_last_call_that_says_an_ending_counts() -> None:
     calls = [
-        (TOOL_NAME, {"ending": "done", "headline": "First"}),
-        (TOOL_NAME, {"ending": "could_not_finish", "headline": "No Gmail"}),
+        (END_JOB, {"ending": "done", "headline": "First"}),
+        (END_JOB, {"ending": "could_not_finish", "headline": "No Gmail"}),
         ("read_file", {"path": "a.txt"}),
-        (TOOL_NAME, {"ending": "maybe", "headline": "Unknown"}),
+        (END_JOB, {"ending": "maybe", "headline": "Unknown"}),
     ]
     assert said_with_tool(calls) == Said("could_not_finish", "No Gmail")
     assert said_with_tool(calls[2:]) is None

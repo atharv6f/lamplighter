@@ -30,6 +30,7 @@ from lamplighter.core.harness_texts import (
     private_no_model_notice,
 )
 from lamplighter.core.hold_step import hold
+from lamplighter.core.job_ending import END_JOB, WithJobEnd, with_end_job
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.model_wait import AwaitingModel, awaiting
 from lamplighter.core.next_move import (
@@ -188,6 +189,8 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
         spec.sub_run_output_cap,
         spec.site_names,
     )
+    if spec.for_job:
+        provided = with_end_job(provided)
     listed = described(provided, dict(spec.tool_descriptions))
     return rehearsal_tools(listed) if shadow else listed
 
@@ -567,6 +570,9 @@ async def _tool_move(
     if opens or name == USE_ACCOUNT_TOOL:
         # The core answers it, from the session's events as read this pass.
         deps = replace(deps, tools=WithOpenings(deps.tools, spec, events, listed))
+    if name == END_JOB:
+        # Listed only for a job's run, and answered by the core as well.
+        deps = replace(deps, tools=WithJobEnd(deps.tools))
     return await decide_and_run(
         session_id,
         view,
