@@ -72,7 +72,7 @@ public struct PageMenu<Entries: View>: View {
                     move: {
                         highlighted = highlightMoved(highlighted, by: $0, among: choices.count)
                     },
-                    press: pressHighlighted(among: []))
+                    press: pressHighlighted(among: choices))
             }
     }
 
