@@ -144,6 +144,7 @@ private struct QuestionsModeRow: View {
         }
         .buttonStyle(.press(.card(radius: Radius.control)))
         .accessibilityAddTraits(entry.isInUse ? .isSelected : [])
+        .menuChoice(action: pick)
     }
 }
 

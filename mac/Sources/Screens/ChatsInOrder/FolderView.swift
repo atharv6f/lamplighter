@@ -235,6 +235,7 @@ private struct FolderMenuEntry: View {
             .contentShape(RoundedRectangle(cornerRadius: Radius.small))
         }
         .buttonStyle(.press(.row))
+        .menuChoice(action: action)
     }
 }
 
