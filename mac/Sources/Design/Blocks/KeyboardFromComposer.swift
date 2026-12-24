@@ -53,7 +53,6 @@ final class KeyboardFromComposerView: NSView {
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         if newWindow == nil, isDone(), let page = window?.contentView {
             Task {
-                guard !isCovered(page) else { return }
                 composerToTypeIn(under: page)?.awaitKeyboard()
             }
         }
