@@ -5,7 +5,9 @@
 // and the pointing hand; a mark, such as an icon button, takes the shade
 // only, as a button keeps the arrow. A control that cannot be pressed shows
 // none of it, and its label is drawn at half strength, as the Mac's plain
-// button draws one.
+// button draws one. While the keyboard is on the control, as Tab puts it
+// there with Keyboard navigation on, the Mac's focus ring goes round it: a
+// hand trial found SwiftUI drew none round these controls.
 
 import SwiftUI
 
@@ -68,6 +70,7 @@ private struct PressAnswer<Label: View>: View {
     let held: Bool
     let label: Label
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isFocused) private var isFocused
     @State private var hovering = false
 
     init(look: PressLook, held: Bool, @ViewBuilder label: () -> Label) {
@@ -77,7 +80,25 @@ private struct PressAnswer<Label: View>: View {
     }
 
     var body: some View {
-        answer.opacity(PressShade.labelOpacity(enabled: isEnabled))
+        answer
+            .opacity(PressShade.labelOpacity(enabled: isEnabled))
+            .overlay(
+                RoundedRectangle(cornerRadius: ringRadius)
+                    .strokeBorder(Palette.focusRing, lineWidth: 3)
+                    .padding(-3)
+                    .opacity(isFocused ? 1 : 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            )
+    }
+
+    /// The focus ring's corners, which follow the control's own, 3 points
+    /// out.
+    private var ringRadius: CGFloat {
+        switch look {
+        case .row, .link: Radius.small + 3
+        case .card(let radius), .mark(let radius): radius + 3
+        }
     }
 
     /// The label answering the pointer in the way of its look.
