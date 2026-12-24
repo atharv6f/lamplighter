@@ -136,5 +136,6 @@ struct DeveloperPickEntry<Words: View>: View {
         }
         .buttonStyle(.press(.row))
         .accessibilityAddTraits(chosen ? .isSelected : [])
+        .menuChoice(action: action)
     }
 }

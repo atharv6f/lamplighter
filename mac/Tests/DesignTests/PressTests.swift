@@ -2,7 +2,8 @@
 // it, a deeper one while held, none at rest, and a label at half strength
 // when it cannot be pressed; and a menu in the window closes
 // on a click outside it or on Escape, never on a click inside it or in another
-// window.
+// window. Down and Up move its highlight and Return presses the entry
+// highlighted, unless the keyboard is in a field of the menu.
 
 import AppKit
 import Testing
@@ -51,4 +52,76 @@ import Testing
         "k", selectedRange: NSRange(location: 1, length: 0),
         replacementRange: NSRange(location: NSNotFound, length: 0))
     #expect(!menu.isEscape(MenuWatchView.escape, inWindow: number))
+}
+
+@Test func theHighlightStartsAtAnEndAndStopsAtEither() {
+    #expect(highlightMoved(nil, by: 1, among: 3) == 0)
+    #expect(highlightMoved(nil, by: -1, among: 3) == 2)
+    #expect(highlightMoved(0, by: 1, among: 3) == 1)
+    #expect(highlightMoved(0, by: -1, among: 3) == 0)
+    #expect(highlightMoved(2, by: 1, among: 3) == 2)
+    #expect(highlightMoved(nil, by: 1, among: 0) == nil)
+    // A place past the entries, as when a shorter menu takes the place of
+    // a longer one.
+    #expect(highlightMoved(5, by: 1, among: 3) == 0)
+}
+
+/// A menu in a window, with a message box under it that has the keyboard,
+/// and what its keys did.
+@MainActor private final class MenuKeys {
+    let window = NSWindow(
+        contentRect: CGRect(x: 0, y: 0, width: 400, height: 400), styleMask: [.titled],
+        backing: .buffered, defer: false)
+    let menu = MenuWatchView(frame: CGRect(x: 100, y: 100, width: 200, height: 150))
+    let composer = PlainTextView(frame: CGRect(x: 0, y: 300, width: 400, height: 60))
+    var moves: [Int] = []
+    var presses = 0
+    var closes = 0
+
+    init() {
+        window.contentView?.addSubview(composer)
+        window.contentView?.addSubview(menu)
+        window.makeFirstResponder(composer)
+        menu.move = { [unowned self] in moves.append($0) }
+        menu.press = { [unowned self] in presses += 1 }
+        menu.close = { [unowned self] in closes += 1 }
+    }
+
+    func takes(_ key: UInt16) -> Bool {
+        menu.takes(key, inWindow: window.windowNumber)
+    }
+}
+
+@MainActor @Test func downUpAndReturnMoveThroughTheMenuNotTheMessageBox() {
+    let keys = MenuKeys()
+    #expect(keys.takes(MenuWatchView.down))
+    #expect(keys.takes(MenuWatchView.up))
+    #expect(keys.moves == [1, -1])
+    #expect(keys.takes(MenuWatchView.returnKey))
+    #expect(keys.takes(MenuWatchView.enter))
+    #expect(keys.presses == 2)
+    #expect(keys.takes(MenuWatchView.escape))
+    #expect(keys.closes == 1)
+    // A letter is the message box's.
+    #expect(!keys.takes(0))
+    #expect(!keys.menu.takes(MenuWatchView.down, inWindow: keys.window.windowNumber + 1))
+}
+
+@MainActor @Test func returnWithNothingHighlightedIsLeftToTheWindow() {
+    let keys = MenuKeys()
+    keys.menu.press = nil
+    #expect(!keys.takes(MenuWatchView.returnKey))
+}
+
+@MainActor @Test func aFieldInTheMenuKeepsItsKeys() {
+    let keys = MenuKeys()
+    let name = PlainTextView(frame: CGRect(x: 110, y: 110, width: 180, height: 24))
+    keys.window.contentView?.addSubview(name)
+    keys.window.makeFirstResponder(name)
+    #expect(!keys.takes(MenuWatchView.down))
+    #expect(!keys.takes(MenuWatchView.returnKey))
+    #expect(keys.moves.isEmpty)
+    #expect(keys.presses == 0)
+    // Escape still closes the menu.
+    #expect(keys.takes(MenuWatchView.escape))
 }

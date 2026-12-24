@@ -3,7 +3,8 @@
 // with no window cannot draw a native menu, so a native one could not be in
 // the gallery. The screen places it over the page and says what closing it
 // does. Escape closes it, and so does a click anywhere outside it, as a Mac
-// menu closes; the arrow keys move between its entries.
+// menu closes; Down and Up move a highlight between its entries, and Return
+// presses the highlighted one (`menuChoice`).
 
 import AppKit
 import SwiftUI
@@ -24,6 +25,8 @@ public struct PageMenu<Entries: View>: View {
     let close: () -> Void
     let entries: Entries
     @FocusState private var focused: Bool
+    /// The place of the entry highlighted by Down and Up, if any.
+    @State private var highlighted: Int?
 
     /// The menu, its width, what closing it does, and its entries.
     public init(
@@ -36,10 +39,23 @@ public struct PageMenu<Entries: View>: View {
     }
 
     /// The card, raised above the page by the menu's shadow. It takes the
-    /// keyboard when it opens, so Escape and the arrow keys reach it.
+    /// keyboard when it opens, so the keys reach it rather than the message
+    /// box.
     public var body: some View {
         let shape = RoundedRectangle(cornerRadius: Radius.card)
         return VStack(alignment: .leading, spacing: Space.inControl) { entries }
+            .overlayPreferenceValue(MenuChoicesKey.self) { choices in
+                GeometryReader { menu in
+                    if let highlighted, highlighted < choices.count {
+                        let place = menu[choices[highlighted].bounds]
+                        RoundedRectangle(cornerRadius: Radius.small)
+                            .fill(Palette.ink.opacity(PressShade.held))
+                            .frame(width: place.width, height: place.height)
+                            .offset(x: place.minX, y: place.minY)
+                            .allowsHitTesting(false)
+                    }
+                }
+            }
             .padding(Space.related)
             .frame(width: width == .regular ? 264 : 400, alignment: .leading)
             .background(shape.fill(Palette.bg).dropShadow(.menu))
@@ -50,19 +66,26 @@ public struct PageMenu<Entries: View>: View {
             .focused($focused)
             .onAppear { focused = true }
             .onExitCommand(perform: close)
-            .onMoveCommand(perform: moveBetweenEntries)
             .takesTheKeyboardFromTheComposer()
-            .background(MenuWatch(close: close))
+            .backgroundPreferenceValue(MenuChoicesKey.self) { choices in
+                MenuWatch(
+                    close: close,
+                    move: {
+                        highlighted = highlightMoved(highlighted, by: $0, among: choices.count)
+                    },
+                    press: pressHighlighted(among: choices))
+            }
     }
 
-    /// Up and down move the keyboard's focus to the entry before or after,
-    /// as Shift-Tab and Tab do.
-    private func moveBetweenEntries(_ direction: MoveCommandDirection) {
-        let window = NSApp.keyWindow
-        switch direction {
-        case .down: window?.selectNextKeyView(nil)
-        case .up: window?.selectPreviousKeyView(nil)
-        default: break
+    /// Presses the highlighted entry, or nil while none is. The press may
+    /// put other entries in the menu, as "Move to folder" does, so nothing
+    /// is highlighted after it.
+    private func pressHighlighted(among choices: [MenuChoiceSpot]) -> (() -> Void)? {
+        guard let highlighted, highlighted < choices.count else { return nil }
+        let press = choices[highlighted].press
+        return {
+            self.highlighted = nil
+            press()
         }
     }
 }
@@ -70,18 +93,23 @@ public struct PageMenu<Entries: View>: View {
 /// Closes a menu when a click lands in its window outside it, or on Escape.
 /// As with a Mac menu, that click only closes it: it does not also press what
 /// it landed on, so a click on the control that opened the menu does not open
-/// it again.
+/// it again. Down and Up move the highlight, and Return presses the entry
+/// highlighted, while one is.
 private struct MenuWatch: NSViewRepresentable {
     let close: () -> Void
+    let move: (Int) -> Void
+    let press: (() -> Void)?
 
     func makeNSView(context: Context) -> MenuWatchView {
         let view = MenuWatchView()
-        view.close = close
+        updateNSView(view, context: context)
         return view
     }
 
     func updateNSView(_ view: MenuWatchView, context: Context) {
         view.close = close
+        view.move = move
+        view.press = press
     }
 
     static func dismantleNSView(_ view: MenuWatchView, coordinator: ()) {
@@ -93,6 +121,8 @@ private struct MenuWatch: NSViewRepresentable {
 /// the menu is in it.
 final class MenuWatchView: NSView {
     var close: () -> Void = {}
+    var move: (Int) -> Void = { _ in }
+    var press: (() -> Void)?
     private var watcher: Any?
 
     override func viewDidMoveToWindow() {
@@ -106,19 +136,41 @@ final class MenuWatchView: NSView {
             let place = event.locationInWindow
             let windowNumber = event.windowNumber
             // AppKit calls a local watcher on the main thread.
-            let closes = MainActor.assumeIsolated { () -> Bool in
+            let taken = MainActor.assumeIsolated { () -> Bool in
                 guard let self else { return false }
-                let closes =
-                    if let key {
-                        self.isEscape(key, inWindow: windowNumber)
-                    } else {
-                        self.isOutside(place, inWindow: windowNumber)
-                    }
+                if let key {
+                    return self.takes(key, inWindow: windowNumber)
+                }
+                let closes = self.isOutside(place, inWindow: windowNumber)
                 if closes { self.close() }
                 return closes
             }
-            return closes ? nil : event
+            return taken ? nil : event
         }
+    }
+
+    /// Does what a key pressed in the window numbered so does in the menu,
+    /// and says whether the menu took it: Escape closes it, Down and Up move
+    /// its highlight, and Return presses the highlighted entry. A key typed
+    /// into a field of the menu, such as a new folder's name, is the field's;
+    /// the message box under the menu gets none.
+    func takes(_ key: UInt16, inWindow windowNumber: Int) -> Bool {
+        if isEscape(key, inWindow: windowNumber) {
+            close()
+            return true
+        }
+        guard let window, window.windowNumber == windowNumber, !isTypingInside(window) else {
+            return false
+        }
+        switch key {
+        case Self.down: move(1)
+        case Self.up: move(-1)
+        case Self.returnKey, Self.enter:
+            guard let press else { return false }
+            press()
+        default: return false
+        }
+        return true
     }
 
     /// Whether a key pressed in the window numbered so is an Escape for the
@@ -130,13 +182,28 @@ final class MenuWatchView: NSView {
         return key == Self.escape && !composing
     }
 
+    /// Whether the keyboard is in a field that lies in the menu. This view
+    /// lies behind the whole card.
+    private func isTypingInside(_ window: NSWindow) -> Bool {
+        guard let typing = window.firstResponder as? NSTextView, typing.isEditable else {
+            return false
+        }
+        return convert(bounds, to: nil).intersects(typing.convert(typing.bounds, to: nil))
+    }
+
     func stopWatching() {
         if let watcher { NSEvent.removeMonitor(watcher) }
         watcher = nil
     }
 
-    /// The number of the Escape key on every Mac keyboard.
+    /// The numbers of the keys a menu answers, the same on every Mac
+    /// keyboard.
     static let escape: UInt16 = 53
+    static let down: UInt16 = 125
+    static let up: UInt16 = 126
+    static let returnKey: UInt16 = 36
+    /// The Enter key of a keypad.
+    static let enter: UInt16 = 76
 }
 
 /// The small heading over a part of a menu.
@@ -209,6 +276,7 @@ public struct MenuEntry: View {
         }
         .buttonStyle(.press(.row))
         .accessibilityAddTraits(mark == .chosen ? .isSelected : [])
+        .menuChoice(action: action)
     }
 }
 
@@ -238,6 +306,7 @@ public struct MenuBack: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.press(.link))
+        .menuChoice(action: action)
     }
 }
 

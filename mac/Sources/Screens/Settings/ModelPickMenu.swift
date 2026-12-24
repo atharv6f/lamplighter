@@ -85,6 +85,7 @@ struct ModelPickRows: View {
             }
             .buttonStyle(.press(.row))
             .accessibilityAddTraits(model.isChosen ? .isSelected : [])
+            .menuChoice { pick(model.pick) }
         }
     }
 
