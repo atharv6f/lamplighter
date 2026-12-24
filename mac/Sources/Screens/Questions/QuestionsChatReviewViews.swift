@@ -51,7 +51,9 @@ struct QuestionsCopyNoteView: View {
         if let session = chat.flatMap({ context.source.store.sessions[$0.session] }),
             session.workspace != nil
         {
-            Group {
+            // A stack with nothing in it is still there to ask for the read;
+            // a group with nothing in it isn't.
+            ZStack {
                 if let note = note(for: session) {
                     HStack(spacing: Space.inControl) {
                         Phrase(note.words, TextRole.note.on(ground))
