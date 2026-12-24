@@ -140,7 +140,7 @@ def test_a_file_that_does_not_read_keeps_a_shared_client_s_grant(
 
 
 @pytest.mark.parametrize(
-    "prompt", ["ask", "read_hidden", "review", "client id", "client secret"]
+    "prompt", ["read_hidden", "review", "client id", "client secret"]
 )
 def test_a_ctrl_c_at_each_prompt_stops_the_command_at_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, prompt: str
@@ -159,9 +159,7 @@ def test_a_ctrl_c_at_each_prompt_stops_the_command_at_once(
     async def command() -> None:
         async with httpx.AsyncClient() as http:
             parts = connector_parts(config, http, FakeSecrets({}), Redaction((), print))
-            if prompt == "ask":
-                acted_on.append(parts.ask("Expiry date: "))
-            elif prompt == "read_hidden":
+            if prompt == "read_hidden":
                 acted_on.append(parts.read_hidden("Token: "))
             elif prompt == "review":
                 acted_on.append(review_parts(parts).ask())
@@ -176,7 +174,7 @@ def test_a_ctrl_c_at_each_prompt_stops_the_command_at_once(
 
 def test_a_local_server_with_a_sign_in_runs_in_its_wall(tmp_path: Path) -> None:
     config = load_config(with_notes(tmp_path))
-    wall = connector_wall(config, StaticSignIn("static", False))
+    wall = connector_wall(config, StaticSignIn("static"))
     words = wall("/usr/bin/true", str(tmp_path / "home"))
     assert words[0] == "/usr/bin/sandbox-exec" and words[-1] == "--"
     assert f"-DSTATE={os.path.realpath(config.store.dir)}" in words

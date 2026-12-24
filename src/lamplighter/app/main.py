@@ -104,6 +104,7 @@ from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
 from lamplighter.adapters.github_repos import GitHubRepos
+from lamplighter.adapters.github_token_end import github_token_end
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
@@ -298,6 +299,7 @@ from lamplighter.app.connector_commands import (
 )
 from lamplighter.app.connector_file import SERVER_NAME, FileLimits, server_names
 from lamplighter.app.connector_offers import FILES as CONNECTOR_FILES
+from lamplighter.app.connector_offers import TITLES
 from lamplighter.app.connector_review import LinkFor, ReviewParts, review_command
 from lamplighter.app.connector_servers import ReadyServers, ready_servers
 from lamplighter.app.connector_states import states_needing_you
@@ -1276,7 +1278,7 @@ def piped_parts(parts: ConnectorParts) -> ConnectorParts:
     )
     sign_in = dataclasses.replace(parts.sign_in, say=to_log, typed_client=client)
     return dataclasses.replace(
-        parts, sign_in=sign_in, read_hidden=_piped_line, ask=_piped_line, say=to_log
+        parts, sign_in=sign_in, read_hidden=_piped_line, say=to_log
     )
 
 
@@ -1316,11 +1318,22 @@ def connector_parts(
         # A command prints a link's refusal itself, so a link says nothing.
         link_for=connector_link_for(config, lambda server, text: None),
         read_hidden=stops_at_ctrl_c(getpass.getpass),
-        ask=stops_at_ctrl_c(input),
         on_new_secret=redaction.add,
+        token_end=token_end,
         clock=clock,
         say=print,
     )
+
+
+async def token_end(transport: ServerTransport, token: Secret) -> date | None:
+    """Give the day a token you typed ends, when its server is GitHub's own.
+
+    GitHub is the one service known to say. A token for any other server is
+    never sent to GitHub.
+    """
+    if not isinstance(transport, HttpServer) or transport.url != GITHUB_SERVER:
+        return None
+    return await github_token_end(token)
 
 
 def connector_broker(
@@ -2903,6 +2916,8 @@ def copy_tooling(
 
 # The name of the GitHub connector's file, and so of its server.
 GITHUB = "github"
+# The address its shipped file gives, GitHub's own.
+GITHUB_SERVER = "https://api.githubcopilot.com/mcp/"
 
 
 class ProcessConnectors:
@@ -3105,7 +3120,7 @@ def _connectors_of(
             link.kill_now()
 
     connectors = Connectors(
-        granted_sets(ready.servers),
+        granted_sets(ready.servers, TITLES),
         ready.left_out,
         close,
         held_back,

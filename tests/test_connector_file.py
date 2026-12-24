@@ -180,7 +180,7 @@ def test_a_stdio_file_gives_its_program_its_variables_and_a_default_set(
         "MADE_UP_TOKEN",
         {"MADE_UP_MODE": "quiet"},
     )
-    assert found.sign_in == StaticSignIn("static", True)
+    assert found.sign_in == StaticSignIn("static")
     assert found.timeout_seconds == 30
     assert found.sets == (ConnectorSet("github", "Tools of github."),)
     assert found.rows[0].model_name == "github__search"

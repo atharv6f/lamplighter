@@ -77,7 +77,7 @@ def oauth_item(**changes: Any) -> OAuthItem:
 
 def static_item(expires_on: str | None = None) -> StaticItem:
     return StaticItem(
-        bound=bound_values(StaticSignIn("static", expires_on is not None), LOCAL),
+        bound=bound_values(StaticSignIn("static"), LOCAL),
         token=Secret("connector_files_token", STATIC_TOKEN),
         expires_on=expires_on,
         signed_in_at=utc_text(START),

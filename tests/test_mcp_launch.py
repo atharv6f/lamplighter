@@ -58,7 +58,7 @@ class Place:
         env: dict[str, str] | None = None,
     ) -> ConnectorServer:
         command = tuple(command or (sys.executable, "-I", str(self.script), "made-up"))
-        shown = sign_in or StaticSignIn("static", expires=False)
+        shown = sign_in or StaticSignIn("static")
         hashed = command[1] if shown.kind == "none" else command[0]
         transport = StdioServer(
             "stdio",

@@ -11,6 +11,7 @@ from the model's account of what it did.
 from collections.abc import Mapping
 from dataclasses import replace
 
+from lamplighter.core.connector_grant import opens_account
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import Folded, NewestReply, SessionFold
@@ -47,7 +48,6 @@ LABELS = {
     "run_tests": "ran_tests",
     "push_branch": "pushed_branch",
     "load_skill": "loaded_skill",
-    "load_tools": "loaded_tools",
     "remember": "remembered_fact",
     "recall": "recalled_facts",
     "forget": "forgot_fact",
@@ -71,6 +71,8 @@ LABELS = {
     "slack__send_message": "sent_slack_message",
 }
 OTHER_LABEL = "used_tool"
+# Every account has a tool of its own that opens it.
+OPENED_ACCOUNT = "opened_account"
 # The argument that says what a call asked for, for a tool whose target does
 # not say it.
 _ASKED_FOR = {
@@ -363,6 +365,8 @@ def _with_changed(
 
 def step_label(tool: str) -> str:
     """Give the fixed name of what a call of the tool does."""
+    if opens_account(tool):
+        return OPENED_ACCOUNT
     return LABELS.get(tool, OTHER_LABEL)
 
 

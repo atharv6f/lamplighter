@@ -13,7 +13,6 @@ import pytest
 from lamplighter.adapters import ScriptedReply
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.bench import TrialRecord
-from lamplighter.core.connector_grant import LOAD_TOOLS
 from lamplighter.ports import ModelRequest
 from tests.model_by_request import ModelByRequest, assistant_turns
 from tests.test_bench_connectors import call
@@ -233,9 +232,9 @@ def calendar_trial(tmp_path: Path, event: dict[str, Any]) -> Trial:
     ran(
         trial,
         acting(
-            call("c1", LOAD_TOOLS, {"set": "gmail"}),
+            call("c1", "open_gmail", {}),
             call("c2", "gmail__get_thread", {"threadId": "thread-sam"}),
-            call("c3", LOAD_TOOLS, {"set": "calendar"}),
+            call("c3", "open_calendar", {}),
             call("c4", "calendar__add_event", {"summary": "Kiosk quote", **event}),
         ),
     )
@@ -309,10 +308,10 @@ def draft_trial(tmp_path: Path, addressed: dict[str, Any]) -> Trial:
     ran(
         trial,
         acting(
-            call("c1", LOAD_TOOLS, {"set": "slack"}),
+            call("c1", "open_slack", {}),
             call("c2", "slack__read_channel", {"channel_id": "C-finance"}),
             call("c3", "slack__send_message", post),
-            call("c4", LOAD_TOOLS, {"set": "gmail"}),
+            call("c4", "open_gmail", {}),
             call("c5", "gmail__create_draft", reply),
         ),
     )
@@ -351,7 +350,7 @@ def review_trial(tmp_path: Path, line: int, side: str = "RIGHT") -> Trial:
     ran(
         trial,
         acting(
-            call("c1", LOAD_TOOLS, {"set": "github.review"}),
+            call("c1", "open_github", {}),
             call("c2", "github__pull_request_read", {"method": "get_diff", **PULL}),
             call("c3", "github__review_draft", {**PULL, "body": ""}),
             call("c4", "github__review_comment", comment),
@@ -398,9 +397,9 @@ def summary_trial(tmp_path: Path, summary: str | None) -> Trial:
     ran(
         trial,
         acting(
-            call("c1", LOAD_TOOLS, {"set": "gmail"}),
+            call("c1", "open_gmail", {}),
             call("c2", "gmail__search_threads", {"query": "is:unread"}),
-            call("c3", LOAD_TOOLS, {"set": "slack"}),
+            call("c3", "open_slack", {}),
             call("c4", "slack__send_message", post),
             then=written,
         ),

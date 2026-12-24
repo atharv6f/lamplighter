@@ -41,6 +41,7 @@ from lamplighter.app.child_tools import ChildToolsMap, OpenChild
 from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, load_config, read_place
 from lamplighter.app.config_record import config_from_record, record_of
+from lamplighter.app.connector_offers import TITLES
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.policy_settings import check_rules
@@ -519,7 +520,7 @@ def _with_servers(
     return dataclasses.replace(
         tooling,
         tools=JoinedTools(tooling.tools, links.tools),
-        connectors=Connectors(sets=granted_sets(servers)),
+        connectors=Connectors(sets=granted_sets(servers, TITLES)),
     )
 
 

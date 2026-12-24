@@ -716,8 +716,8 @@ def _held_end(item: OAuthItem) -> datetime | None:
 def _static_end(item: StaticItem) -> datetime | None:
     """Give when a typed token ends.
 
-    A service gives a typed token's day with no hour, so the token lasts
-    to the end of that day in UTC.
+    Only the day is kept, so the token is held to last to the end of it in
+    UTC. One that ends earlier that day is turned down by its server.
     """
     if item.expires_on is None:
         return None
@@ -729,7 +729,7 @@ def last_day(ends: datetime) -> str:
     """Give the last day a sign-in that ends at `ends` is good, as YYYY-MM-DD in UTC.
 
     A typed token ends at the start of the day after its date, so its own
-    date is the day shown, as you typed it.
+    date is the day shown.
     """
     return utc_text(ends - timedelta(microseconds=1))[:10]
 

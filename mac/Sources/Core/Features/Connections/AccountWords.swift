@@ -34,8 +34,6 @@ public enum AccountWords {
     public static let clientSecret: AppWords = "Client secret"
     /// The field for a token.
     public static let token: AppWords = "Token"
-    /// The field for the day a token ends.
-    public static let tokenEnds: AppWords = "Expires on"
     /// Under the steps, where a secret is typed.
     public static let keptInKeychain: AppWords = "Saved in your Mac's Keychain"
 
