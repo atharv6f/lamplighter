@@ -34,7 +34,8 @@ private let screens = URL(fileURLWithPath: #filePath)
     frame.source.loader.entries.contains { $0.key.call == method && $0.value.screens > 0 }
 }
 
-@MainActor @Test(
+@MainActor
+@Test(
     .timeLimit(.minutes(2)),
     arguments: [
         ("JobForm", "connector.list"), ("JobEdit", "connector.list"),
