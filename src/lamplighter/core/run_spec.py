@@ -126,6 +126,9 @@ class RunSpec:
     shown, is kept to fit. It is in no config id, as it changes only where
     such a reply is cut.
 
+    `for_job` is True for the runs of a job's session and of its rehearsal,
+    which have the tool that says how the job went. A child's is False.
+
     `sub_runs` are the kinds of sub-run this run may start, each through
     its tool, at most `max_sub_runs` times, and a sub-run's report is cut
     to `sub_run_output_cap` characters. `sub_run_kind` is the kind of a
@@ -165,6 +168,10 @@ class RunSpec:
     keep all work on this Mac, is given up then. It is None for a run that
     is not a job's, whose held step waits until you let it go. It is not
     in the config id, as it says nothing of how a run behaves.
+
+    `reads_off_mac` lets a rehearsal, a run of the kind `shadow`, read the web
+    and your accounts, as one you asked for does. It is not in the config id,
+    as a rehearsal is of the config the real runs have.
     """
 
     config_id: str
@@ -207,10 +214,12 @@ class RunSpec:
     tests: TestRules | None = None
     site_names: tuple[str, ...] = ()
     shows_reply: bool = False
+    for_job: bool = False
     connector_sets: tuple[GrantedSet, ...] = ()
     preloaded_sets: tuple[str, ...] = ()
     screen: ScreenSettings | None = None
     hold_lapses_at: str | None = None
+    reads_off_mac: bool = False
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

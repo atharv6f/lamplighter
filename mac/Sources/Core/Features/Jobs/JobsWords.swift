@@ -64,6 +64,14 @@ public enum JobsWords {
     /// Why a draft cannot be set up: the service sent no check with it.
     public static let noCheckToRead: AppWords =
         "The draft came with no check to read, so it cannot be set up."
+    /// Why a change left earlier can't be saved: the job isn't the one it
+    /// was made from any more.
+    public static let jobChangedSince: AppWords =
+        "The job changed after this. Go back to the form and save it again."
+    /// On a job's page: a change was drafted and is not in force.
+    public static let changeWaiting: AppWords = "You have a change that isn't saved."
+    /// Opens that change where it can be saved.
+    public static let openTheChange: AppWords = "Open"
     /// Why a draft cannot be set up yet: part of a text is still unread.
     public static let readItAllFirst: AppWords =
         "Read every text of the draft to its end first. Show all of it opens the rest."

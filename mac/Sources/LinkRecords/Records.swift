@@ -1541,6 +1541,27 @@ public struct LimitHit: Codable, Sendable, Equatable {
     }
 }
 
+/// What a job's own run said of how the job went.
+public struct JobEnding: Codable, Sendable, Equatable {
+    /// How it went.
+    public let ending: JobEndingKind
+
+    /// What it did, or what was missing, in one line of at most 120 characters. The model wrote it,
+    /// so its source is `model`.
+    public let headline: MarkedText
+
+    /// Makes the record from its fields.
+    public init(ending: JobEndingKind, headline: MarkedText) {
+        self.ending = ending
+        self.headline = headline
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case ending
+        case headline
+    }
+}
+
 /// What a run used. It follows the code's `RunSummary`.
 public struct RunTotals: Codable, Sendable, Equatable {
     /// Model calls.
@@ -1689,6 +1710,10 @@ public struct Run: Codable, Sendable, Equatable {
     /// none, or changed the copy after them.
     public let tests: TestsResult?
 
+    /// How a job's own run said the job went, set at its end. Null for any other run, and for one
+    /// that never said.
+    public let jobEnding: JobEnding?
+
     /// True when the reply says it changed something and the record of the run holds no change.
     /// False says only that no such claim was found, not that the reply is right.
     public let differs: Bool
@@ -1734,7 +1759,7 @@ public struct Run: Codable, Sendable, Equatable {
     public let trace: String?
 
     /// Makes the record from its fields.
-    public init(id: RunId, session: SessionId, trigger: RunTrigger, attempt: Int, state: RunState, startedAt: Time, endedAt: Time? = nil, reason: RunReason? = nil, detail: MarkedText? = nil, trouble: RunTrouble? = nil, limit: LimitHit? = nil, check: String? = nil, verdict: Verdict? = nil, tests: TestsResult? = nil, differs: Bool, `private`: Bool, mode: PermissionMode, config: ConfigId, codeRevision: String, totals: RunTotals? = nil, changes: Int, canUndo: Bool, secondLook: [SecondLook], seen: Bool, label: String? = nil, job: JobName? = nil, trace: String? = nil) {
+    public init(id: RunId, session: SessionId, trigger: RunTrigger, attempt: Int, state: RunState, startedAt: Time, endedAt: Time? = nil, reason: RunReason? = nil, detail: MarkedText? = nil, trouble: RunTrouble? = nil, limit: LimitHit? = nil, check: String? = nil, verdict: Verdict? = nil, tests: TestsResult? = nil, jobEnding: JobEnding? = nil, differs: Bool, `private`: Bool, mode: PermissionMode, config: ConfigId, codeRevision: String, totals: RunTotals? = nil, changes: Int, canUndo: Bool, secondLook: [SecondLook], seen: Bool, label: String? = nil, job: JobName? = nil, trace: String? = nil) {
         self.id = id
         self.session = session
         self.trigger = trigger
@@ -1749,6 +1774,7 @@ public struct Run: Codable, Sendable, Equatable {
         self.check = check
         self.verdict = verdict
         self.tests = tests
+        self.jobEnding = jobEnding
         self.differs = differs
         self.`private` = `private`
         self.mode = mode
@@ -1779,6 +1805,7 @@ public struct Run: Codable, Sendable, Equatable {
         case check
         case verdict
         case tests
+        case jobEnding = "job_ending"
         case differs
         case `private`
         case mode
@@ -3473,7 +3500,8 @@ public struct JobDraft: Codable, Sendable, Equatable {
     /// For a change, the names of the fields that differ.
     public let changed: [String]
 
-    /// The drafted check, whole. Null until it is drafted.
+    /// The drafted check, whole. Null until it is drafted, and for a change that keeps the job's
+    /// check.
     public let checkText: MarkedText?
 
     /// The drafted first-look script, whole.
@@ -3684,10 +3712,10 @@ public struct Rehearsal: Codable, Sendable, Equatable {
     /// The rehearsal run.
     public let run: Run
 
-    /// Changes and outward actions it would have made, each refused.
+    /// Changes, and calls that would have asked first, each refused.
     public let refused: Int
 
-    /// True when the job needs the web or an account, which a rehearsal cannot reach.
+    /// True when it needed the web or an account while all work is kept on this Mac.
     public let sawNothing: Bool
 
     /// Makes the record from its fields.

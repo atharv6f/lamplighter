@@ -70,7 +70,7 @@ async def re_run(scene: Scene, step: int) -> tuple[str, TurnEnd]:
         parts_of(scene),
     )
     assert isinstance(turn, TurnParts), turn
-    assert turn.spec.kind == "shadow"
+    assert (turn.spec.kind, turn.spec.reads_off_mac) == ("shadow", True)
     ended = await run_turn(session_id, turn.spec, turn.deps)
     assert isinstance(ended, TurnEnd), ended
     return session_id, ended

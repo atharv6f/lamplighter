@@ -135,6 +135,7 @@ ADDED: dict[tuple[str, int], dict[str, object]] = {
     (USER_MESSAGE, 3): {"channel": None, "skill": None},
     (APPROVAL_ANSWERED, 1): {"channel": None, "unexpected": False, "proof": None},
     (RUN_END, 1): {"second_look": []},
+    (RUN_END, 2): {"job_ending": None},
 }
 # The replies of the frozen stores with verdicts end with a footer, which
 # the upcaster gives apart; the first line of each starts like this.
@@ -855,10 +856,12 @@ def test_the_newest_frozen_tool_store_reads_as_this_code_writes_it(
     written, actions = fakes()
     expected = before_cost_with_no_cache(written)
     assert list(read_through_this_code(connection, actions)) == expected
-    # Every event was saved at the version read today, so no upcaster runs.
+    # Every event was saved at the version read today, so no upcaster runs, but
+    # for a run's end: it was saved before a job's run said how the job went.
+    saved_at = {**READ_VERSION, RUN_END: 2}
     for session in SESSIONS:
         for event in rows_as_events(connection, session):
-            assert event.v == READ_VERSION[event.type], (event.type, event.v)
+            assert event.v == saved_at[event.type], (event.type, event.v)
 
 
 @pytest.mark.parametrize(

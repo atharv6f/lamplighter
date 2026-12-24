@@ -125,8 +125,11 @@ class RunConfigs:
         # Nobody watches a rehearsal, so no line of it is shown anywhere.
         chosen = parts.private_deps if private else parts.deps
         deps = dataclasses.replace(chosen, observers=Observers())
+        spec = parts.shadow_spec(row, private)
+        if origin == "rehearsal":
+            spec = dataclasses.replace(spec, reads_off_mac=True)
         # A rehearsal is never carried on in a copy.
-        return TurnParts(parts.shadow_spec(row, private), deps, None)
+        return TurnParts(spec, deps, None)
 
 
 def is_no_config(failure: Failure) -> bool:

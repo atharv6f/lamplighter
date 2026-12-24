@@ -2400,9 +2400,10 @@ public struct JobRemoveReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Draft a new job or a change to one from a form. The service drafts or re-drafts the check and
-/// tries it on planted cases, which takes a while, so this starts an operation. Nothing is in force
-/// until the draft is saved.
+/// Draft a new job or a change to one from a form. The service drafts the check and tries it on
+/// planted cases, which takes a while, so this starts an operation. A change that leaves the job's
+/// words alone keeps the job's check, and its draft is ready at once. Nothing is in force until the
+/// draft is saved.
 public struct JobDraftParams: Codable, Sendable, Equatable {
     /// The form.
     public let form: JobForm
@@ -2417,9 +2418,10 @@ public struct JobDraftParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Draft a new job or a change to one from a form. The service drafts or re-drafts the check and
-/// tries it on planted cases, which takes a while, so this starts an operation. Nothing is in force
-/// until the draft is saved.
+/// Draft a new job or a change to one from a form. The service drafts the check and tries it on
+/// planted cases, which takes a while, so this starts an operation. A change that leaves the job's
+/// words alone keeps the job's check, and its draft is ready at once. Nothing is in force until the
+/// draft is saved.
 public struct JobDraftReturns: Codable, Sendable, Equatable {
     /// The drafting.
     public let operation: LinkOperation
@@ -2666,8 +2668,8 @@ public struct AuditLabelReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Rehearse a job once. Every change and every outward action, outward reads too, is refused. It
-/// uses a model and counts against the caps.
+/// Rehearse a job once. It reads the web and the job's accounts as the job would, and every change
+/// is refused. It uses a model and counts against the caps.
 public struct JobRehearseParams: Codable, Sendable, Equatable {
     /// Which.
     public let job: JobId
@@ -2682,8 +2684,8 @@ public struct JobRehearseParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Rehearse a job once. Every change and every outward action, outward reads too, is refused. It
-/// uses a model and counts against the caps.
+/// Rehearse a job once. It reads the web and the job's accounts as the job would, and every change
+/// is refused. It uses a model and counts against the caps.
 public struct JobRehearseReturns: Codable, Sendable, Equatable {
     /// The rehearsal.
     public let operation: LinkOperation
@@ -6934,8 +6936,8 @@ public struct RerunAskAgainReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Run again from one step, as a rehearsal: every change and every outward action is refused. It
-/// never runs on the trial copy, which would move data between stores.
+/// Run again from one step, as a rehearsal: it reads the web and accounts, and every change is
+/// refused. It never runs on the trial copy, which would move data between stores.
 public struct RerunFromStepParams: Codable, Sendable, Equatable {
     /// The run.
     public let run: RunId
@@ -6955,8 +6957,8 @@ public struct RerunFromStepParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Run again from one step, as a rehearsal: every change and every outward action is refused. It
-/// never runs on the trial copy, which would move data between stores.
+/// Run again from one step, as a rehearsal: it reads the web and accounts, and every change is
+/// refused. It never runs on the trial copy, which would move data between stores.
 public struct RerunFromStepReturns: Codable, Sendable, Equatable {
     /// The rehearsal.
     public let operation: LinkOperation

@@ -23,7 +23,10 @@ struct JobFormReviewView: View {
         PlacePage(
             words.title,
             back: { BackLink(words.back) { Task { await flow.backToTheForm() } } },
-            lead: { Phrase(words.lead, .lead) }
+            lead: {
+                Phrase(
+                    draft.keepsItsCheck ? JobFormReviewWords.notSavedYet : words.lead, .lead)
+            }
         ) {
             JobFormPlantedView(planted: draft.planted.filter(\.wrong), wrong: true)
             JobFormPlantedView(planted: draft.planted.filter { !$0.wrong }, wrong: false)
@@ -193,6 +196,7 @@ enum JobFormReviewWords {
     static let changeTitle: AppWords = "Read the change"
     static let changeLead: AppWords =
         "Lamplighter drafted the job as it would be, and tried its check again on planted answers. Nothing changes until you save it."
+    static let notSavedYet: AppWords = "Nothing changes until you save it."
     static let changeTheJob: AppWords = "Change the job "
     static let changeWhy: AppWords =
         "A change to what a job does, when, what it reaches, where it replies or its limits takes the stronger confirmation. A change that only takes power away is a press."

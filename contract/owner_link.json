@@ -342,6 +342,14 @@
     "model_failed": "The model it asked failed, or could not finish the work."
    }
   },
+  "JobEndingKind": {
+   "doc": "How a job's own run said the job went. It is the model's word: `could_not_finish` can be taken at that, and `done` never makes a run verified.",
+   "values": {
+    "done": "It did all that was asked, also when what it found is bad news.",
+    "nothing_new": "It looked, and there was nothing to report.",
+    "could_not_finish": "Some part of it couldn't be done. The headline names what was missing."
+   }
+  },
   "CheckOutcome": {
    "doc": "A check's answer.",
    "values": {
@@ -1834,6 +1842,21 @@
     ]
    ]
   },
+  "JobEnding": {
+   "doc": "What a job's own run said of how the job went.",
+   "fields": [
+    [
+     "ending",
+     "JobEndingKind",
+     "How it went."
+    ],
+    [
+     "headline",
+     "MarkedText",
+     "What it did, or what was missing, in one line of at most 120 characters. The model wrote it, so its source is `model`."
+    ]
+   ]
+  },
   "RunTotals": {
    "doc": "What a run used. It follows the code's `RunSummary`.",
    "fields": [
@@ -1996,6 +2019,11 @@
      "tests",
      "TestsResult?",
      "What the tests the run itself ran said of the copy, as the run left it. Null when it ran none, or changed the copy after them."
+    ],
+    [
+     "job_ending",
+     "JobEnding?",
+     "How a job's own run said the job went, set at its end. Null for any other run, and for one that never said."
     ],
     [
      "differs",
@@ -3330,7 +3358,7 @@
     [
      "check_text",
      "MarkedText?",
-     "The drafted check, whole. Null until it is drafted."
+     "The drafted check, whole. Null until it is drafted, and for a change that keeps the job's check."
     ],
     [
      "first_look_script",
@@ -3505,12 +3533,12 @@
     [
      "refused",
      "int",
-     "Changes and outward actions it would have made, each refused."
+     "Changes, and calls that would have asked first, each refused."
     ],
     [
      "saw_nothing",
      "bool",
-     "True when the job needs the web or an account, which a rehearsal cannot reach."
+     "True when it needed the web or an account while all work is kept on this Mac."
     ]
    ]
   },
@@ -7785,7 +7813,7 @@
   "job.draft": {
    "kind": "act",
    "needs": "job_edit",
-   "doc": "Draft a new job or a change to one from a form. The service drafts or re-drafts the check and tries it on planted cases, which takes a while, so this starts an operation. Nothing is in force until the draft is saved.",
+   "doc": "Draft a new job or a change to one from a form. The service drafts the check and tries it on planted cases, which takes a while, so this starts an operation. A change that leaves the job's words alone keeps the job's check, and its draft is ready at once. Nothing is in force until the draft is saved.",
    "params": [
     [
      "form",
@@ -7949,7 +7977,7 @@
   "job.rehearse": {
    "kind": "act",
    "needs": "rehearsal",
-   "doc": "Rehearse a job once. Every change and every outward action, outward reads too, is refused. It uses a model and counts against the caps.",
+   "doc": "Rehearse a job once. It reads the web and the job's accounts as the job would, and every change is refused. It uses a model and counts against the caps.",
    "params": [
     [
      "job",
@@ -10686,7 +10714,7 @@
   "rerun.from_step": {
    "kind": "act",
    "needs": "reruns",
-   "doc": "Run again from one step, as a rehearsal: every change and every outward action is refused. It never runs on the trial copy, which would move data between stores.",
+   "doc": "Run again from one step, as a rehearsal: it reads the web and accounts, and every change is refused. It never runs on the trial copy, which would move data between stores.",
    "params": [
     [
      "run",

@@ -227,8 +227,8 @@ private enum RerunWords {
     static let askAgainButton: AppWords = "Ask again"
     static let fromStep: AppWords = "Re-run from here"
     static let fromStepDetail: AppWords =
-        "Carries on from this step in rehearsal. Reads run for real, and every change and every"
-        + " outward action is refused and saved as \"would have\". Where would the run have gone?"
+        "Carries on from this step in rehearsal. Reads run for real, and every change is refused"
+        + " and saved as \"would have\". Where would the run have gone?"
     static let fromStepButton: AppWords = "Re-run in rehearsal"
     static let firstTime: AppWords = "The first time"
     static let thisTime: AppWords = "This time. No tool ran"
@@ -238,7 +238,7 @@ private enum RerunWords {
     static let noCalls: AppWords = "None"
     static let cost: AppWords = "Asking cost "
     static let sawNothing: AppWords =
-        "It needed the web or an account, which a rehearsal cannot reach, so it saw nothing there."
+        "All work is kept on this Mac, so it couldn't reach the web or an account."
     static let compare: AppWords = "Compare it with the first run"
     static let foot: AppWords =
         "Both are saved beside the first run, marked as re-runs, never mixed with real ones, and"

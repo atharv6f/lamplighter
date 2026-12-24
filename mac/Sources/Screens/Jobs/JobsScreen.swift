@@ -88,7 +88,7 @@ private struct JobsListView: View {
                 }
                 ForEach(drafts, id: \.draft) { row in
                     JobsRowView(name: row.name, detail: JobsLine(row.words), outcome: nil) {
-                        open(.jobForm(draft: row.draft))
+                        open(row.opens)
                     }
                 }
             }
