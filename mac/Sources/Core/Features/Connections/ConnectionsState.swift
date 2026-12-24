@@ -95,9 +95,9 @@ public func connectionsState(_ reads: ConnectionsReads, zone: DrawingZone) -> Co
         sites: reads.sites.map(sitesState))
 }
 
-private func accountsList(_ read: ReadState<ConnectorListReturns>, zone: DrawingZone)
-    -> AccountsList
-{
+/// The accounts of `connector.list`, as the connections page and a job's form
+/// tell them apart.
+func accountsList(_ read: ReadState<ConnectorListReturns>, zone: DrawingZone) -> AccountsList {
     switch read {
     case .notAsked, .loading: return .loading
     case .failed(let failure): return .failed(failure)
