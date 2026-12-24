@@ -494,6 +494,34 @@ def test_a_job_naming_a_tool_no_reviewed_server_offers_is_refused(
     ]
 
 
+def test_a_job_starts_when_a_tool_it_names_was_switched_off_since(
+    tmp_path: Path,
+) -> None:
+    both = 'connector_tools = ["notes__drop", "notes__find"]\n'
+    jobs = Jobs(tmp_path, connectors=Connectors(sets=(NOTES,)))
+    jobs.write(HEAD + EVERY + both)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure) and len(pending) == 1
+    assert notices(jobs) == []
+
+
+def test_a_job_is_refused_when_one_of_its_servers_offers_none_of_its_tools(
+    tmp_path: Path,
+) -> None:
+    both = 'connector_tools = ["mail__read", "notes__find"]\n'
+    jobs = Jobs(tmp_path, connectors=Connectors(sets=(NOTES,)))
+    jobs.write(HEAD + EVERY + both)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "connector_missing")
+    assert "it names mail__read, which" in notices(jobs)[0]
+
+
 def test_a_job_whose_server_needs_a_sign_in_is_refused_and_says_how(
     tmp_path: Path,
 ) -> None:
