@@ -174,7 +174,7 @@ private struct ActivityColumnView: View {
     }
 }
 
-/// One card: its title, its line with its dot, a flag, and its foot.
+/// One card: its title, its line with its dot, a flag with why, and its foot.
 private struct ActivityCardView: View {
     let card: ActivityBoardCard
     /// Whether its drawer is open: it is drawn with a ring and raised.
@@ -189,12 +189,13 @@ private struct ActivityCardView: View {
             ActivityNameView(name: card.title, role: .boardCardTitle)
             line
             if let flag = card.flag {
-                Text(verbatim: flag.text)
+                Text(verbatim: flag.words.text)
                     .textStyle(.small.semibold)
                     .foregroundStyle(Palette.amberInk)
                     .padding(.vertical, Space.inControl)
                     .padding(.horizontal, Space.related)
                     .background(Capsule().fill(Palette.amberBg))
+                ActivityLineView(line: .said(flag.why), role: .boardCardFlagWhy)
             }
             if let stops = card.stops, let acts = context.acts {
                 ActivityStopFoot(foot: card.foot, stops: stops, acts: acts)

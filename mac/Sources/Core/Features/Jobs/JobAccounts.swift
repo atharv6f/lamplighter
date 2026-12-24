@@ -13,21 +13,55 @@ public struct JobAccount: Sendable, Equatable, Identifiable {
     public let head: AccountHead
     /// Whether the job may use it.
     public let isOn: Bool
+    /// Why it can't be used now, or nil for one that works. The switch of one
+    /// that can't be used only turns off.
+    public let problem: AppWords?
 
     /// The server names the row.
     public var id: String { head.server }
 }
 
-/// The accounts a job's form shows: each one that works now, and each one the
-/// job already names, so that one that stopped working can be taken off.
-public func jobAccounts(_ listed: ConnectorListReturns, chosen: [String]) -> [JobAccount] {
-    let named = Set(chosen.compactMap(serverOfTool))
-    let ready = listed.connectors.filter { $0.state == .ready }.map(\.server)
-    let others = named.subtracting(ready).sorted()
-    return (ready + others).map { server in
-        let offered = listed.offered?.first { $0.server == server }
-        return JobAccount(head: AccountHead(server, offered), isOn: named.contains(server))
+/// The accounts a job's form shows: each one that works now, then each one of
+/// the owner's that stopped, with why, so that none goes from the form without
+/// a word. One the job names that is no longer connected comes last, to be
+/// taken off.
+public func jobAccounts(
+    _ listed: ConnectorListReturns, chosen: [String], zone: DrawingZone
+) -> [JobAccount] {
+    guard case .accounts(let yours, _) = accountsList(.loaded(listed), zone: zone) else {
+        return []
     }
+    let named = Set(chosen.compactMap(serverOfTool))
+    let accounts = yours.map { row in
+        JobAccount(head: row.head, isOn: named.contains(row.id), problem: whyNotUsable(row))
+    }
+    // One whose set-up was never finished has never worked, so it is left out.
+    let unfinished = Set(yours.filter { $0.control == .finish }.map(\.id)).subtracting(named)
+    let shown = accounts.filter { !unfinished.contains($0.id) }
+    let gone = named.subtracting(yours.map(\.id)).sorted().map { server in
+        let offered = listed.offered?.first { $0.server == server }
+        return JobAccount(
+            head: AccountHead(server, offered), isOn: true, problem: JobAccountWords.notConnected)
+    }
+    return shown.filter { $0.problem == nil } + shown.filter { $0.problem != nil } + gone
+}
+
+/// Why the account can't be used, as its row on the connections page says it.
+/// That row's button says some of it, and the form has no such button.
+private func whyNotUsable(_ row: AccountRow) -> AppWords? {
+    if let line = row.line { return line }
+    return switch row.control {
+    case .signIn: JobAccountWords.signedOut
+    case .finish: JobAccountWords.notSetUp
+    case .review, .connect, .open: nil
+    }
+}
+
+/// The words only a job's form says of an account.
+private enum JobAccountWords {
+    static let signedOut: AppWords = "Signed out"
+    static let notSetUp: AppWords = "Setup isn't finished"
+    static let notConnected: AppWords = "Not connected"
 }
 
 /// The tools a job gets with an account: each one the owner has on, since a

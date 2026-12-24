@@ -26,7 +26,8 @@ struct JobAccountsGroup: View {
                 }
             }
         case .loaded(let listed):
-            let accounts = jobAccounts(listed, chosen: flow.values.connectorTools ?? [])
+            let accounts = jobAccounts(
+                listed, chosen: flow.values.connectorTools ?? [], zone: context.zone)
             if !accounts.isEmpty {
                 SettingsGroup(JobAccountsWords.accounts) {
                     ForEach(accounts) { account in
@@ -61,7 +62,12 @@ private struct JobAccountRow: View {
         SettingsRow {
             RecordTextView(account.head.title, role: .itemTitle)
         } detail: {
-            if case .failed = state, !account.isOn {
+            if let problem = account.problem {
+                HStack(spacing: Space.related) {
+                    Dot(.needs)
+                    Phrase(problem, .itemDetail)
+                }
+            } else if case .failed = state, !account.isOn {
                 MemoryReadFailed { Task { await loader.tryAgain(Calls.connectorGet, read) } }
             }
         } control: {
@@ -75,7 +81,7 @@ private struct JobAccountRow: View {
             }
             .toggleStyle(.canvasSwitch)
             .labelsHidden()
-            .disabled(!account.isOn && tools(state) == nil)
+            .disabled(!account.isOn && (account.problem != nil || tools(state) == nil))
         }
         .holdingRead(Calls.connectorGet, read, in: loader)
     }

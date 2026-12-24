@@ -3,15 +3,15 @@
 // run out of Needs you: mark it as seen, run it again, or say whether it was
 // right. Opening it alone moves nothing. `run.get` gives the run.
 //
-// A failed run of a job that was since removed opens here too, as its job
-// has no page: it says how the run failed and offers only to mark it as
-// seen, since a removed job cannot run again.
+// A failed run opens here too: it says how the run failed and offers to
+// mark it as seen or run it again. A failed run of a job that was since
+// removed offers only to mark it as seen, since that job cannot run again.
 
 import Foundation
 import LinkRecords
 import Words
 
-/// The drawer of a run that could not be checked.
+/// The drawer of a run that failed or could not be checked.
 public struct ActivityUncheckedState: Sendable, Equatable {
     /// The job's or the chat's name.
     public let title: ActivityName
@@ -58,24 +58,34 @@ public struct ActivityUncheckedFacts: Sendable, Equatable {
     public let labels: Bool
 }
 
-/// An act the drawer offers on a run that could not be checked.
+/// An act the drawer offers on a run that failed or could not be checked.
 public enum ActivityUncheckedAct: Sendable, Equatable {
     case markSeen, runAgain
 }
 
-/// The drawer for an unchecked run in Needs you, or a removed job's failed
-/// run, with what `run.get` gave.
+/// The drawer for a run in Needs you that failed or could not be checked,
+/// with what `run.get` gave, and the jobs in force once `job.list` has said
+/// which they are. Until it has, a job's failed run links to its job and is
+/// not offered to run again, which the service would refuse if the job was
+/// removed.
 @MainActor public func activityUncheckedState(
     _ entry: AttentionEntry, run read: ReadState<RunGetReturns>, store: Store, now: Date,
-    zone: DrawingZone
+    zone: DrawingZone, jobsInForce: Set<JobId>? = nil
 ) -> ActivityUncheckedState {
-    let removed = entry.kind == .failedRun
+    let failed = entry.kind == .failedRun
+    let removed = failed && entry.job.map { jobsInForce?.contains($0) == false } == true
+    // A chat's run can always run again; a job's only once it is known to
+    // be in force.
+    let again: [ActivityUncheckedAct] =
+        entry.job.map { jobsInForce?.contains($0) == true } ?? true ? [.runAgain] : []
     let run: ActivityUncheckedRun =
         switch read {
         case .notAsked, .loading: .loading
         case .failed: .failed
         case .loaded(let answer) where removed:
             .read(removedJobsFacts(answer.run))
+        case .loaded(let answer) where failed:
+            .read(failedFacts(answer.run, again: again))
         case .loaded(let answer):
             .read(uncheckedFacts(answer.run, audit: store.facts?.offers("audit") == true))
         }
@@ -96,14 +106,29 @@ private func uncheckedFacts(_ run: Run, audit: Bool) -> ActivityUncheckedFacts {
         note: ActivityWords.uncheckedNote, labels: audit && run.label == nil)
 }
 
+/// A failed run: how it failed, "Mark as seen" until it is, and then the
+/// acts `again` holds. A failed run is no audit's, so it takes no label.
+private func failedFacts(_ run: Run, again: [ActivityUncheckedAct]) -> ActivityUncheckedFacts {
+    let (mark, check) = failedCheck(run)
+    return ActivityUncheckedFacts(
+        mark: mark, check: check, detail: run.detail,
+        acts: (run.seen ? [] : [.markSeen]) + again, note: ActivityWords.failedNote,
+        labels: false)
+}
+
+/// A run that failed before any check judged it has no verdict, and is
+/// said as failed, never as still running.
+private func failedCheck(_ run: Run) -> (ActivityMark, AppWords) {
+    run.verdict == nil ? (.fail, ActivityWords.failed) : activityCheck(run)
+}
+
 /// A removed job's failed run: how it failed, and only "Mark as seen", as
 /// the job cannot run again. A failed run is no audit's, so it takes no
 /// label.
 private func removedJobsFacts(_ run: Run) -> ActivityUncheckedFacts {
-    let (mark, check) = activityCheck(run)
+    let (mark, check) = failedCheck(run)
     return ActivityUncheckedFacts(
-        mark: run.verdict == nil ? .fail : mark,
-        check: run.verdict == nil ? ActivityWords.failed : check, detail: run.detail,
+        mark: mark, check: check, detail: run.detail,
         acts: run.seen ? [] : [.markSeen], note: ActivityWords.removedJobsRunNote, labels: false)
 }
 

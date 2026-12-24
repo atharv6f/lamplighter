@@ -3,8 +3,8 @@
 // one read, `activity.board`, which the page holds while it is shown; the
 // loader reads it again when one of its marks moves. While the service
 // offers no jobs, which that read needs, the page shows Needs you alone.
-// It holds `job.list` too, so a failed run of a job since removed opens in
-// a drawer, not on a job page that is gone.
+// It holds `job.list` too, so the drawer of a failed run of a job since
+// removed links to its chat, not to a job page that is gone.
 
 import Core
 import Design
@@ -64,7 +64,8 @@ struct ActivityScreen: View {
     {
         let params = ActivityBoardParams(day: shown.day)
         let loader = context.source.loader
-        let read = loader.state(Calls.activityBoard, params)
+        let asked = loader.state(Calls.activityBoard, params)
+        let read = shown == choices.first ? asked : activityLookingBack(asked)
         let drawn = activityDrawerShown(opened, on: loadedBoard(read), last: lastDrawer)
         return PlacePage(
             ActivityWords.title, width: .board,
@@ -72,8 +73,7 @@ struct ActivityScreen: View {
         ) {
             ActivityBoardView(
                 state: activityBoardState(
-                    read, store: context.source.store, now: now, zone: context.zone,
-                    jobsInForce: jobsInForce),
+                    read, store: context.source.store, now: now, zone: context.zone),
                 opened: opened,
                 context: context,
                 open: open,
@@ -128,7 +128,9 @@ struct ActivityScreen: View {
         case .upNext(let due):
             ActivityUpNextDrawer(due: due, context: context) { self.opened = nil }
         case .unchecked(let entry, let run):
-            ActivityUncheckedDrawer(entry: entry, run: run, context: context) {
+            ActivityUncheckedDrawer(
+                entry: entry, run: run, jobsInForce: jobsInForce, context: context
+            ) {
                 self.opened = nil
             }
         case .running(let stop):

@@ -1,5 +1,5 @@
-// The drawer of a run that could not be checked, over the board's right
-// side: how its check went and why, and what moves it out of Needs you.
+// The drawer of a run that failed or could not be checked, over the board's
+// right side: how it went and why, and what moves it out of Needs you.
 // Opening it alone moves nothing.
 
 import Core
@@ -8,10 +8,12 @@ import LinkRecords
 import SwiftUI
 import Words
 
-/// The drawer of an unchecked run in Needs you.
+/// The drawer of a failed or unchecked run in Needs you.
 struct ActivityUncheckedDrawer: View {
     let entry: AttentionEntry
     let run: RunId
+    /// The jobs in force, once `job.list` has answered.
+    let jobsInForce: Set<JobId>?
     let context: ScreenContext
     let close: @MainActor () -> Void
 
@@ -20,7 +22,7 @@ struct ActivityUncheckedDrawer: View {
         let loader = context.source.loader
         let state = activityUncheckedState(
             entry, run: loader.state(Calls.runGet, params), store: context.source.store,
-            now: context.now(), zone: context.zone)
+            now: context.now(), zone: context.zone, jobsInForce: jobsInForce)
         Drawer(
             closeWords: ActivityWords.closeDrawer, closeTip: ActivityWords.closeDrawerTip,
             close: close

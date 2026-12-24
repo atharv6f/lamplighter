@@ -36,7 +36,7 @@ from lamplighter.core.link.copies import (
     unread_copies_mark,
 )
 from lamplighter.core.link.day_cap import cap_ends_its_run
-from lamplighter.core.link.due_times import day_span, due_times
+from lamplighter.core.link.due_times import day_span, due_times, next_times
 from lamplighter.core.link.fact_record import (
     FORGOTTEN_IN_APP,
     MOST_LOOK_AGAIN,
@@ -126,6 +126,7 @@ __all__ = [
     "use_sums",
     "day_span",
     "due_times",
+    "next_times",
     "job_runs_mark",
     "occurrence_record",
     "job_record",

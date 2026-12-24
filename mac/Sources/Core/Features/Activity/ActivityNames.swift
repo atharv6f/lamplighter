@@ -76,21 +76,15 @@ import Words
     /// Where a thing that needs the owner opens. A job's question is
     /// answered on its own page above the board, and only while it is
     /// still open: once it closed, its card opens the chat, which shows how
-    /// it ended. A job's failed run opens its job, unless the jobs in force
-    /// are known and the job is not one of them: a removed job has no page,
-    /// so its run opens in the drawer, which can mark it as seen.
-    func opening(of entry: AttentionEntry, question: Question?, jobsInForce: Set<JobId>?)
-        -> ActivityOpening
-    {
+    /// it ended. A run that failed or could not be checked opens in the
+    /// run's drawer, which can mark it as seen.
+    func opening(of entry: AttentionEntry, question: Question?) -> ActivityOpening {
         switch entry.kind {
         case .question:
             if let question, question.job != nil { return .question(question.id) }
-        case .failedRun:
-            if let job = entry.job, jobsInForce?.contains(job) != false {
-                return .route(.job(job))
-            }
-            if entry.job != nil, let run = entry.run { return .unchecked(run) }
-        case .uncheckedRun:
+        case .failedRun, .uncheckedRun:
+            // The run's drawer, which offers "Mark as seen": neither a
+            // chat's page nor a job's has a way to take it out of Needs you.
             if let run = entry.run { return .unchecked(run) }
         case .candidateReady:
             return .route(entry.candidate.map { .candidate($0) } ?? .improvement)

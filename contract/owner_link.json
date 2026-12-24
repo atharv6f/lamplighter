@@ -7467,7 +7467,7 @@
     [
      "up_next",
      "[DueTime]",
-     "What is due next, soonest first."
+     "Each job's next time, soonest first, however far off, with any time the owner skipped before it. It is the time the job's own `next_due` gives. It is about now, whatever the day asked: a client shows it only on today."
     ],
     [
      "running",

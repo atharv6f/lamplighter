@@ -14,11 +14,11 @@ private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 private let now = Date(timeIntervalSince1970: 1_796_825_764)
 
 @MainActor private func columns(
-    _ board: ActivityBoardReturns, store: Store = Store(), jobsInForce: Set<JobId>? = nil
+    _ board: ActivityBoardReturns, store: Store = Store()
 ) -> [ActivityColumn] {
     guard
         case .columns(let columns) = activityBoardState(
-            .loaded(board), store: store, now: now, zone: london, jobsInForce: jobsInForce)
+            .loaded(board), store: store, now: now, zone: london)
     else {
         Issue.record("The board was not drawn")
         return []
@@ -59,6 +59,19 @@ private let now = Date(timeIntervalSince1970: 1_796_825_764)
     #expect(cards(.needsYou, drawn).map(\.id) == ["needs att_bills"])
     #expect(cards(.done, drawn).map(\.id) == ["done run_notes"])
     #expect(cards(.didNotRun, drawn).map(\.id) == ["missed occ_1"])
+}
+
+@Test func aDayLookedBackOnShowsNothingUpNextAndTheRestAsItCame() {
+    let board = ActivityMadeUp.board(
+        upNext: [ActivityMadeUp.due("release-watch", at: "2026-12-10T15:00:00Z")],
+        done: [ActivityMadeUp.run("run_notes", session: "ses_notes", outcome: "pass")])
+    guard case .loaded(let back) = activityLookingBack(.loaded(board)) else {
+        Issue.record("the board was read")
+        return
+    }
+    #expect(back.upNext.isEmpty)
+    #expect(back.done == board.done && back.atPos == board.atPos)
+    #expect(activityLookingBack(.loading) == .loading)
 }
 
 @MainActor @Test func aBoardNotYetReadIsLoadingAndOneThatFailedSaysSo() {
@@ -199,7 +212,28 @@ private let now = Date(timeIntervalSince1970: 1_796_825_764)
             "run_seen", session: "s", outcome: "pass", fields: reason + #""seen": true,"#),
     ]
     let done = cards(.done, columns(ActivityMadeUp.board(done: runs)))
-    #expect(done.map(\.flag) == ["Worth a second look", nil])
+    #expect(done.map(\.flag?.words) == ["Worth a second look", nil])
+}
+
+@MainActor @Test func theFlagSaysWhyThePassIsWorthASecondLook() {
+    func looks(_ reasons: String...) -> String {
+        let each = reasons.map { #"{"reason": "\#($0)", "line": \#(ActivityMadeUp.harnessText)}"# }
+        return #""second_look": [\#(each.joined(separator: ", "))],"#
+    }
+    let runs = [
+        ActivityMadeUp.run(
+            "run_new", session: "s", outcome: "pass", fields: looks("first_after_change")),
+        ActivityMadeUp.run(
+            "run_two", session: "s", outcome: "pass", fields: looks("ran_late", "moved_up")),
+        ActivityMadeUp.run(
+            "run_later", session: "s", outcome: "pass", fields: looks("a_reason_from_later")),
+    ]
+    let done = cards(.done, columns(ActivityMadeUp.board(done: runs)))
+    #expect(
+        done.map { $0.flag?.why } == [
+            [.words("First run since a change")], [.words("Ran late, and 1 more")],
+            [.value(RecordText("a_reason_from_later", look: .mono))],
+        ])
 }
 
 @MainActor @Test func timesInARowThatDidNotRunForOneReasonAreOneCard() {
@@ -326,7 +360,7 @@ private let now = Date(timeIntervalSince1970: 1_796_825_764)
     let opens = cards(.needsYou, columns(ActivityMadeUp.board(needsYou: entries))).map(\.opens)
     #expect(
         opens == [
-            .route(.job(JobId(rawValue: "bills-reminder"))),
+            .unchecked(RunId(rawValue: "run_bills")),
             .route(.candidate(ConfigId(rawValue: "cfg_7"))),
             .route(.improvement),
             .route(.memoryFact(MemoryId(rawValue: "mem_4"))),
@@ -337,22 +371,19 @@ private let now = Date(timeIntervalSince1970: 1_796_825_764)
         ])
 }
 
-@MainActor @Test func aRemovedJobsFailedRunOpensInTheDrawer() {
+@MainActor @Test func everyFailedRunOpensInTheDrawerThatMarksItSeen() {
     let failed = ActivityMadeUp.board(needsYou: [
         ActivityMadeUp.entry(
             "att_bills", kind: "failed_run",
-            fields: #", "session": "ses_bills", "run": "run_bills", "job": "bills-reminder""#)
+            fields: #", "session": "ses_bills", "run": "run_bills", "job": "bills-reminder""#),
+        ActivityMadeUp.entry(
+            "att_chat", kind: "failed_run", since: "2026-12-03T12:25:00Z",
+            fields: #", "session": "ses_chat", "run": "run_chat""#),
     ])
-    func opens(_ jobsInForce: Set<JobId>?) -> ActivityOpening? {
-        cards(.needsYou, columns(failed, jobsInForce: jobsInForce)).first?.opens
-    }
-    let bills = JobId(rawValue: "bills-reminder")
-    // In force, or not known yet: the job's page, as before.
-    #expect(opens([bills]) == .route(.job(bills)))
-    #expect(opens(nil) == .route(.job(bills)))
-    // Removed: the run's drawer, as the job has no page.
-    #expect(opens([JobId(rawValue: "inbox-digest")]) == .unchecked(RunId(rawValue: "run_bills")))
-    #expect(opens([]) == .unchecked(RunId(rawValue: "run_bills")))
+    #expect(
+        cards(.needsYou, columns(failed)).map(\.opens) == [
+            .unchecked(RunId(rawValue: "run_bills")), .unchecked(RunId(rawValue: "run_chat")),
+        ])
 }
 
 @Test func aRunsDrawerStaysWhileRunningListsItsSession() {
