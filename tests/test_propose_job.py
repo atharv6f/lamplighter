@@ -61,8 +61,8 @@ ACCOUNTS = {
     "notes": ("notes__find",),
 }
 SAVED = (
-    "Saved job {}. The service runs it from its next tick, and lamplighter jobs"
-    " list shows its next time."
+    "Saved job {}. Its replies go to {}. The service runs it from its next tick,"
+    " and lamplighter jobs list shows its next time."
 )
 
 
@@ -109,8 +109,8 @@ def jobs_in(store: Path) -> JobsFile:
     return found
 
 
-def saved(job_id: str) -> ToolResult:
-    return ToolResult(SAVED.format(job_id), is_error=False, effect="done")
+def saved(job_id: str, where: str = "their phone") -> ToolResult:
+    return ToolResult(SAVED.format(job_id, where), is_error=False, effect="done")
 
 
 def refused(found: ToolResult | Failure) -> str:
@@ -305,7 +305,8 @@ def test_a_job_replies_on_this_mac_when_the_phone_cannot_get_its_replies(
         # The question shows the place that the file then holds.
         assert isinstance(plan, Plan) and plan.whole is not None
         shown, _ = job_from_json(str(plan.whole["job"]))
-        assert propose(made, proposed(**fields)) == saved("evening-walk")
+        where = "their phone" if channel == "telegram" else "this Mac"
+        assert propose(made, proposed(**fields)) == saved("evening-walk", where)
         (job,) = jobs_in(store).jobs
         assert (shown.channel, job.channel) == (channel, channel), place
 

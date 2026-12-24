@@ -445,9 +445,13 @@ class JobProposals:
             replace_flushed(self._file, new.encode("utf-8"))
         except OSError as error:
             return _unwritten(f"jobs.toml could not be written: {error.strerror}.")
+        # The file reads no channel as the phone. Said here, since a model that
+        # wasn't told has promised Telegram with no phone paired.
+        channel = self._fields_of(arguments).get("channel", "telegram")
+        where = "their phone" if channel == "telegram" else "this Mac"
         return ToolResult(
-            f"Saved job {job_id}. The service runs it from its next tick, and"
-            " lamplighter jobs list shows its next time.",
+            f"Saved job {job_id}. Its replies go to {where}. The service runs it"
+            " from its next tick, and lamplighter jobs list shows its next time.",
             is_error=False,
             effect="done",
         )
