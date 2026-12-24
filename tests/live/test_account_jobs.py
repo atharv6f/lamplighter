@@ -1,9 +1,8 @@
 """Whether a job asked for in a chat gets the connected accounts it needs.
 
 Every account is made up, and the default run leaves this test out. It is for a
-model on this Mac: it costs no money, the only page read is https://example.com,
-and the model's server must be running. It takes the settings of
-`test_account_questions.py`:
+model on this Mac: it costs no money, nothing leaves the Mac, and the model's
+server must be running. It takes the settings of `test_account_questions.py`:
 
     uv run pytest -m live_local -s tests/live/test_account_jobs.py
 
@@ -105,10 +104,8 @@ JOBS = (
         days=("sun",),
     ),
     AskedJob(
-        "page",
-        # A page that loads: a model may well look at it before it proposes.
-        "Each morning at 7, read https://example.com and tell me if its text is"
-        " any different from the day before.",
+        "word",
+        "Each morning at 7, give me a Spanish word to learn, with an example.",
         "07:00",
     ),
 )

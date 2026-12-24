@@ -113,12 +113,12 @@ _SCHEMA: JsonObject = {
         },
         "times": {
             "type": "array",
-            "description": "Local times HH:MM it runs at, such as 08:30. Give one"
-            " of times, every_minutes and once.",
+            "description": "Local times HH:MM it runs at, such as 08:30, given"
+            " with days. Give one of times, every_minutes and once.",
         },
         "days": {
             "type": "array",
-            "description": "Given with times, and only then: days of mon, tue,"
+            "description": "Needed with times, and only then: days of mon, tue,"
             " wed, thu, fri, sat, sun. All seven for every day.",
         },
         "every_minutes": {**_WHOLE, "description": "Divides 1440, at least 5."},
