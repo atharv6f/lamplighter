@@ -1,8 +1,7 @@
-// Rehearsing a job: the service runs it once with every change and every
-// outward action, outward reads too, refused, and says what it would have
-// done. It uses a model, so it starts only at the owner's press, and it is
-// long work: the page follows the operation in the store until it ends with
-// the rehearsal.
+// Rehearsing a job: the service runs it once, reading what the job reads and
+// with every change refused, and says what it would have done. It uses a
+// model, so it starts only at the owner's press, and it is long work: the
+// page follows the operation in the store until it ends with the rehearsal.
 
 import Foundation
 import LinkRecords
@@ -77,8 +76,7 @@ public enum JobRehearsalStage: Sendable, Equatable {
 public struct JobRehearsalFacts: Sendable, Equatable {
     /// What it would have done in the world, each refused.
     public let refused: AppWords
-    /// Said when the job needs the web or an account, which a rehearsal
-    /// cannot reach.
+    /// Said when the job needed the web or an account and couldn't reach it.
     public let sawNothing: AppWords?
     /// "Used 9 steps and 48 seconds, and no money".
     public let used: AppWords?
@@ -99,8 +97,7 @@ public func jobRehearsalFacts(_ rehearsal: Rehearsal) -> JobRehearsalFacts {
     return JobRehearsalFacts(
         refused: refused,
         sawNothing: rehearsal.sawNothing
-            ? "This job needs the web or an account, which a rehearsal cannot reach, so it saw"
-                + " nothing there. A run for real may do more than this." : nil,
+            ? "All work is kept on this Mac, so it couldn't reach the web or an account." : nil,
         used: jobRehearsalUsed(rehearsal.run), line: rehearsal.run.detail)
 }
 
