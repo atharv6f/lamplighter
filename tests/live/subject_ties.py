@@ -32,6 +32,19 @@ as it is written there, also when today's line calls it something else.
 most three words.
 - A passing question that belongs to nothing in their life is "none"."""
 
+ASK_NAMED = """\
+You keep a person's things in order for their assistant. You get the subjects of \
+their life that they have named, and what came up today: chats, results of jobs \
+and saved memories, one a line. Say for each line which subject it belongs to.
+
+- Lines rarely name the subject. Think of what the person is doing: a question \
+about what a subject needs, or a message from someone who has to do with it, \
+belongs to it.
+- Answer "none" when it belongs to none of them. That is right for a passing \
+question, and for something of theirs that has no subject here. Never put a line \
+under a subject only because it is the nearest.
+Answer for every line."""
+
 SCHEMA: Json = {
     "type": "object",
     "properties": {
@@ -73,6 +86,60 @@ def question(day: Sequence[Thing], tied: Sequence[Tie]) -> str:
     lines = [f"{number}. {thing.text}" for number, thing in enumerate(day, 1)]
     known = "\n".join(subjects) or "(none yet)"
     return f"Subjects so far:\n{known}\n\nToday:\n" + "\n".join(lines)
+
+
+def named_question(
+    day: Sequence[Thing],
+    names: Mapping[str, tuple[str, str]],
+    tied: Sequence[Tie],
+) -> str:
+    """Write what the model is asked for one day, with the person's own subjects."""
+    held = {name: [t.thing.text for t in tied if t.subject == name] for name in names}
+    subjects = [
+        f"- {name} ({line}): " + " / ".join(held[word][-SHOWN:])
+        for word, (name, line) in names.items()
+    ]
+    lines = [f"{number}. {thing.text}" for number, thing in enumerate(day, 1)]
+    return "Subjects:\n" + "\n".join(subjects) + "\n\nToday:\n" + "\n".join(lines)
+
+
+def named_schema(day: Sequence[Thing], names: Mapping[str, tuple[str, str]]) -> Json:
+    """Let the model answer only with a subject the person named, once a line."""
+    allowed = [name for name, _ in names.values()]
+    lines = [str(number) for number in range(1, len(day) + 1)]
+    return {
+        "type": "object",
+        "properties": {
+            line: {"type": "string", "enum": [*allowed, NONE]} for line in lines
+        },
+        "required": lines,
+        "additionalProperties": False,
+    }
+
+
+def named_ties_of(
+    day: Sequence[Thing], answer: JsonObject, names: Mapping[str, tuple[str, str]]
+) -> list[Tie]:
+    """Read a model's answer as the true subjects' own words."""
+    words = {name: word for word, (name, _) in names.items()}
+    return [
+        Tie(thing, words.get(str(answer.get(str(number))), NONE))
+        for number, thing in enumerate(day, 1)
+    ]
+
+
+def named_score(ties: Sequence[Tie]) -> dict[str, int]:
+    """Count the ties to subjects the person named, each in exactly one of four."""
+    counts = {"right": 0, "wrong": 0, "clutter": 0, "missing": 0}
+    for tie in ties:
+        truth = tie.thing.truth
+        if tie.subject in truth:
+            counts["right"] += 1
+        elif tie.subject == NONE:
+            counts["missing"] += 1
+        else:
+            counts["clutter" if truth == frozenset({NONE}) else "wrong"] += 1
+    return {"things": len(ties), **counts}
 
 
 def ties_of(day: Sequence[Thing], answer: JsonObject, tied: Sequence[Tie]) -> list[Tie]:

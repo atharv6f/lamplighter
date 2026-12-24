@@ -1,7 +1,16 @@
 """How a model's ties of things to subjects are read and scored."""
 
-from tests.live.subject_people import DESIGN, JUDGE, NONE, Thing
-from tests.live.subject_ties import Tie, question, score, ties_of
+from tests.live.subject_people import DESIGN, JUDGE, NAMED, NAMES, NONE, Thing
+from tests.live.subject_ties import (
+    Tie,
+    named_question,
+    named_schema,
+    named_score,
+    named_ties_of,
+    question,
+    score,
+    ties_of,
+)
 
 
 def thing(text: str, *truth: str) -> Thing:
@@ -71,3 +80,48 @@ def test_every_true_subject_comes_up_often_enough_for_a_page() -> None:
 def test_a_thing_whose_subject_was_not_given_is_missing() -> None:
     found = score([Tie(each, "Moth") for each in BOAT[1:]] + [Tie(BOAT[0], NONE)])
     assert (found.right, found.missing) == (3, 1)
+
+
+GIVEN = {"boat": ("The boat", "Moth"), "flat": ("The flat", "With Jo")}
+
+
+def test_named_ties_count_each_kind_of_mistake() -> None:
+    ties = [
+        Tie(BOAT[0], "boat"),
+        Tie(BOAT[1], "flat"),
+        Tie(BOAT[2], NONE),
+        Tie(ASIDE, "flat"),
+        Tie(ASIDE, NONE),
+    ]
+    assert named_score(ties) == {
+        "things": 5,
+        "right": 2,
+        "wrong": 1,
+        "clutter": 1,
+        "missing": 1,
+    }
+
+
+def test_a_named_answer_is_read_by_the_name_the_person_gave() -> None:
+    day = [BOAT[0], ASIDE, BOAT[1]]
+    found = named_ties_of(day, {"1": "The boat", "2": "none"}, GIVEN)
+    assert [tie.subject for tie in found] == ["boat", NONE, NONE]
+
+
+def test_only_the_named_subjects_can_be_answered_for_each_line() -> None:
+    schema = named_schema([BOAT[0], ASIDE], GIVEN)
+    assert schema["required"] == ["1", "2"]
+    assert schema["properties"]["1"]["enum"] == ["The boat", "The flat", NONE]
+
+
+def test_the_named_question_shows_the_persons_words_and_what_is_there() -> None:
+    asked = named_question([ASIDE], GIVEN, [Tie(BOAT[0], "boat")])
+    assert "- The boat (Moth): Chat: boat 0" in asked
+    assert "- The flat (With Jo): \n" in asked
+
+
+def test_every_true_subject_has_a_name() -> None:
+    for name, days in [*DESIGN.items(), *JUDGE.items(), *NAMED.items()]:
+        for thing_ in (each for day in days for each in day):
+            assert thing_.truth & {*NAMES[name], NONE}, thing_.text
+    assert sum(len(day) for days in NAMED.values() for day in days) == 120
