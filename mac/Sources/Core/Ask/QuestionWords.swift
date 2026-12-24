@@ -39,12 +39,14 @@ public func askWords(for question: Question, in zone: DrawingZone) -> AskWords {
 /// plugged in for wins over the class of the act.
 private enum AskKind {
     case push, job, skill, post, read, other
+    /// A change to a job there is, with the words of its yes.
+    case jobChange(yes: AppWords)
 
     init(of question: Question) {
         if question.changedFiles != nil || question.change != nil {
             self = .push
-        } else if question.proposesJob != nil {
-            self = .job
+        } else if let draft = question.proposesJob {
+            self = draft.before == nil ? .job : .jobChange(yes: jobsChangeYes(draft))
         } else if question.proposesSkill != nil {
             self = .skill
         } else if question.actionClass == .externalMessage {
@@ -60,6 +62,7 @@ private enum AskKind {
         switch self {
         case .push: ("Push", "Don't push")
         case .job: ("Set up", "Don't")
+        case .jobChange(let yes): (yes, "Don't")
         case .skill: ("Keep and try it", "Don't")
         case .post: ("Post", "Don't post")
         // "once" says a press is for this act alone. The strong yes says how
@@ -112,6 +115,8 @@ private func strongWords(_ question: Question, kind: AskKind) -> AppWords {
         case .job:
             return "A job runs without you, so setting one up needs the stronger confirmation."
                 + " You can pause or remove it at any time."
+        case .jobChange:
+            return "A job runs without you, so changing one needs the stronger confirmation."
         case .skill: return "A skill Lamplighter wrote outlasts this chat, " + needs
         default: return "This outlasts this chat, " + needs
         }

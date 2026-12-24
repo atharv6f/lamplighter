@@ -24,11 +24,17 @@ public enum JobsCardValue: Sendable, Equatable {
     case marked(MarkedText)
 }
 
-/// The lines of a drafted job's card.
-public func jobsCardLines(_ draft: JobDraft, zone: DrawingZone) -> [JobsCardLine] {
+/// The lines of a drafted job's card. `brief` is the job's words once they
+/// were read whole, in place of the ones the draft came with.
+public func jobsCardLines(
+    _ draft: JobDraft, brief: MarkedText? = nil, zone: DrawingZone
+) -> [JobsCardLine] {
+    if let before = draft.before {
+        return jobsChangeLines(draft, before: before, brief: brief, zone: zone)
+    }
     let job = draft.job
     var lines = [
-        JobsCardLine(name: "Does", value: .marked(job.brief)),
+        JobsCardLine(name: "Does", value: .marked(brief ?? job.brief)),
         JobsCardLine(name: "When", value: .line(jobsCardWhen(job, zone: zone))),
         JobsCardLine(name: "Replies to", value: .line(jobsCardReply(job))),
         JobsCardLine(name: "Mode", value: .line(jobsCardMode(job.mode))),

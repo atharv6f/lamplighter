@@ -9,12 +9,13 @@ import TestKit
 import Testing
 
 /// A question of the chat that proposes a job.
-private func proposing(_ id: String, session: String) -> Question {
+private func proposing(_ id: String, session: String, changes: Bool = false) -> Question {
     let draft = JobsMadeUp.draft("draft_1", job: "evening-notes", checkDrafted: true)
     guard let data = try? JSONEncoder().encode(draft),
-        let written = try? JSONDecoder().decode(Json.self, from: data)
+        case .object(var written)? = try? JSONDecoder().decode(Json.self, from: data)
     else { preconditionFailure("A draft is written as JSON") }
-    return MadeUp.question(id, session: session, with: ["proposes_job": written])
+    if changes { written["before"] = written["job"] }
+    return MadeUp.question(id, session: session, with: ["proposes_job": .object(written)])
 }
 
 private func open(_ questions: Question...) -> [QuestionId: Question] {
@@ -33,6 +34,12 @@ private let chat = SessionId(rawValue: "made-up-chat")
     let elsewhere = proposing("made-up-proposal", session: "made-up-other-chat")
     #expect(!chatProposesAJob(chat, open: open(read, elsewhere)))
     #expect(!chatProposesAJob(chat, open: [:]))
+}
+
+@Test func aChangeToAJobOffersNoFormForANewOne() {
+    let change = proposing("made-up-change", session: "made-up-chat", changes: true)
+    #expect(newJob(in: change) == nil)
+    #expect(!chatProposesAJob(chat, open: open(change)))
 }
 
 @Test func aProposalIsFoundByItsDraftAmongTheOpenQuestions() {

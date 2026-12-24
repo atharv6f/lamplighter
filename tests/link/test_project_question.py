@@ -465,6 +465,19 @@ def test_a_question_that_sets_up_a_job_shows_the_job_whole() -> None:
     assert (draft.planted, draft.strength, draft.changed) == ((), None, ())
 
 
+def test_a_question_that_changes_a_job_shows_the_job_as_it_is_too() -> None:
+    before = _whole(check=None)["job"]
+    assert isinstance(before, str)
+    after = before.replace("18:00", "19:30").replace("to walk", "to walk far")
+    question = _question(_asked(Log(), whole={"job": after, "replaces": before}))
+    draft = question.proposes_job
+    assert draft is not None and draft.before is not None
+    assert (draft.before.times, draft.job.times) == (("18:00",), ("19:30",))
+    assert draft.before.brief.text == "Remind me to walk."
+    assert draft.changed == ("brief", "times")
+    assert draft.replaces == draft.before.job_hash != draft.job.job_hash
+
+
 def test_a_job_with_no_scripts_shows_none_and_other_questions_set_up_none() -> None:
     draft = _question(_asked(Log(), whole=_whole(check=None))).proposes_job
     assert draft is not None and draft.level == "press"

@@ -28,14 +28,14 @@ extension JobsViews {
 }
 
 /// "Change the details first", for the question the chat's row hands on
-/// when it proposes a job. It opens a new job's form filled in from the
+/// when it proposes a new job. It opens a new job's form filled in from the
 /// proposal, whose own draft is a job of its own.
 struct JobsDraftLinks: View {
     let context: ScreenContext
     @Environment(\.chatItem) private var item
 
     var body: some View {
-        if case .question(let question) = item, let draft = question.proposesJob {
+        if case .question(let question) = item, let draft = newJob(in: question) {
             let route = Route.jobForm(draft: draft.draft)
             if context.opens(route) {
                 ChatLink(JobsWords.changeTheDetails) { context.navigation.open(route) }
