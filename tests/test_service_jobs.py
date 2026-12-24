@@ -21,7 +21,13 @@ from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteEventLog, SqliteJobLedger, open_database
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
-from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE, PROBLEM_NOTICE
+from lamplighter.app.job_ticker import (
+    JOBS_FILE,
+    LAST_GOOD_FILE,
+    PROBLEM_NOTICE,
+    run_limits,
+)
+from lamplighter.app.job_tools_parts import JobToolsParts, any_job
 from lamplighter.app.main import service_parts
 from lamplighter.app.model_keys import held_keys
 from lamplighter.app.service import (
@@ -479,7 +485,16 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
     assert make_tool_folders(made.config.tools) is None
     opened = made.parts.open_stores(made.folder)
     assert not isinstance(opened, Failure), opened
-    on_store = store_tools(made.parts, opened, lambda: "UTC", lambda: True, dict)
+    on_jobs = JobToolsParts(
+        folder=made.folder,
+        limits=run_limits(made.config),
+        ledger=opened.jobs,
+        log=opened.stores.log,
+        clock=made.parts.clock,
+        account_tools=dict,
+        may_see=any_job,
+    )
+    on_store = store_tools(made.parts, opened, lambda: "UTC", lambda: True, on_jobs)
     blobs = opened.stores.blobs
     return opened, *session_toolings(made.parts, made.config, blobs, on_store)
 

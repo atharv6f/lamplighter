@@ -1,0 +1,114 @@
+"""The `run_job` tool: the row it writes, each refusal, and its question."""
+
+import asyncio
+import dataclasses
+from pathlib import Path
+
+from lamplighter.app.job_starting import RUN_JOB, RUNNING, STARTED, JobStarts
+from lamplighter.app.job_tools_parts import any_job
+from lamplighter.app.joined_tools import JoinedTools
+from lamplighter.core import run_turn
+from lamplighter.ports import (
+    Failure,
+    OccurrenceRow,
+    Plan,
+    RowsQuery,
+    ToolCallPart,
+    ToolResult,
+    job_from_json,
+)
+from tests.job_tools_kit import JobsBench
+from tests.loop_kit import in_memory, in_order
+from tests.model_by_request import ModelByRequest
+from tests.question_kit import DONE, asks, of_type
+from tests.run_history import SESSION, SPEC, inbound
+from tests.stub_tools import StubTools
+from tests.waiting_clock import JumpingClock
+
+
+def planned(tool: JobStarts, job: str) -> Plan | str:
+    found = asyncio.run(tool.plan(RUN_JOB, {"job": job}))
+    if isinstance(found, Plan):
+        return found
+    assert isinstance(found, ToolResult) and found.is_error, found
+    return found.text
+
+
+def applied(tool: JobStarts, job: str, plan: Plan | str) -> ToolResult:
+    assert isinstance(plan, Plan), plan
+    found = asyncio.run(tool.apply(RUN_JOB, {"job": job}, plan))
+    assert isinstance(found, ToolResult), found
+    return found
+
+
+def rows(bench: JobsBench, job: str) -> tuple[OccurrenceRow, ...]:
+    found = asyncio.run(bench.ledger.page(RowsQuery(job_id=job)))
+    assert not isinstance(found, Failure), found
+    return found
+
+
+def test_a_run_by_hand_is_written_for_the_ticker_to_start(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    tool = JobStarts(bench.parts())
+    plan = planned(tool, "tide-watch")
+    assert isinstance(plan, Plan) and plan.probe is not None and plan.press_is_enough
+    assert rows(bench, "tide-watch") == ()
+    assert asyncio.run(tool.check(plan.probe)) is False
+    found = applied(tool, "tide-watch", plan)
+    assert found.text == STARTED.format(id="tide-watch")
+    (row,) = rows(bench, "tide-watch")
+    assert (row.mode, row.state) == ("by_hand", "running")
+    assert row.due_at == "2026-11-26T07:35:12.000Z"
+    assert job_from_json(row.job_json)[0] == bench.job("tide-watch")
+    assert asyncio.run(tool.check(plan.probe)) is True
+    assert asyncio.run(tool.check({"kind": "job_changed"})) is None
+
+
+def test_a_job_whose_run_is_going_is_not_started_again(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    tool = JobStarts(bench.parts())
+    plan = planned(tool, "tide-watch")
+    # The run began while the question was open.
+    going = bench.row("tide-watch", 25)
+    found = applied(tool, "tide-watch", plan)
+    assert (found.text, found.effect) == (RUNNING, "none")
+    assert planned(tool, "tide-watch") == RUNNING
+    assert rows(bench, "tide-watch") == (going,)
+    # Another job's run stands in no one's way.
+    assert isinstance(planned(tool, "morning-mail"), Plan)
+
+
+def test_two_runs_in_one_second_take_two_seconds(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    tool = JobStarts(bench.parts())
+    applied(tool, "tide-watch", planned(tool, "tide-watch"))
+    bench.ended(rows(bench, "tide-watch")[0], "ok")
+    applied(tool, "tide-watch", planned(tool, "tide-watch"))
+    assert [row.due_at[17:19] for row in rows(bench, "tide-watch")] == ["13", "12"]
+
+
+def test_only_a_private_chat_can_run_a_private_job(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    found = planned(JobStarts(bench.parts()), "old-letters")
+    assert str(found).startswith("No job has the id old-letters.")
+    assert isinstance(planned(JobStarts(bench.parts(any_job)), "old-letters"), Plan)
+
+
+def test_a_run_asks_first_and_a_press_is_enough(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    clock = JumpingClock()
+    tools = JoinedTools(StubTools(clock), JobStarts(bench.parts()))
+    call = asks(ToolCallPart(id="c1", name=RUN_JOB, arguments={"job": "tide-watch"}))
+    loop = in_memory(ModelByRequest(in_order(call, DONE)), clock, tools)
+    # As the settings that come with Lamplighter: no rule allows such a change.
+    reads = tuple(rule for rule in SPEC.rules if rule.action_class == "read")
+
+    async def body() -> None:
+        accepted = await loop.inbox.accept(inbound("m1", "Run it now."))
+        assert not isinstance(accepted, Failure), accepted
+        await run_turn(SESSION, dataclasses.replace(SPEC, rules=reads), loop.deps)
+        (asked,) = of_type(await loop.events(SESSION), "approval_asked")
+        assert asked.payload["code_reason"] is None
+
+    asyncio.run(body())
+    assert rows(bench, "tide-watch") == ()

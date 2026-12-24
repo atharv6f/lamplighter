@@ -9,7 +9,7 @@ text are never on the form.
 """
 
 import re
-from collections.abc import Set
+from collections.abc import Mapping, Set
 
 from lamplighter.core.job_table import dollars_of, job_keys, table_text
 from lamplighter.ports import (
@@ -66,7 +66,14 @@ def form_job(
     )
     keys.pop("check", None)
     keys.update(_form_keys(form))
-    text = f"v = 1\nzone = {toml_string(zone)}\n{table_text(_without_none(keys))}"
+    return job_from_keys(_without_none(keys), zone, limits)
+
+
+def job_from_keys(
+    keys: Mapping[str, JsonValue], zone: str, limits: JobLimits
+) -> ScheduledJob | str:
+    """Give the job a table of these keys reads as, or why it reads as none."""
+    text = f"v = 1\nzone = {toml_string(zone)}\n{table_text(keys)}"
     read = read_jobs_file(text.encode("utf-8"), limits)
     if isinstance(read, Failure):
         return read.message

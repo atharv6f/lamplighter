@@ -1,0 +1,169 @@
+"""The `run_job` tool: starts one run of a job now, after your yes.
+
+It writes the row a press on "Run now" writes, and the job ticker then
+starts it as it starts every row. The run has its own session, its own
+question and its own reply, so the chat does not wait for it.
+"""
+
+import dataclasses
+from datetime import datetime
+
+from lamplighter.app.check_hashes import check_hashes, file_bytes
+from lamplighter.app.job_tools_parts import (
+    JobToolsParts,
+    job_named,
+    jobs_now,
+    no_such_job,
+    refused,
+)
+from lamplighter.core import by_hand_row
+from lamplighter.ports import (
+    Failure,
+    JobsFile,
+    JsonObject,
+    OccurrenceRow,
+    Plan,
+    RowsQuery,
+    ToolEntry,
+    ToolResult,
+    ToolSpec,
+    utc_text,
+)
+
+RUN_JOB = "run_job"
+RUNNING = "A run of this job is going on. Its next one can start when that ends."
+STARTED = (
+    "Started a run of job {id}. It works on its own, and its reply comes to the"
+    " person from the job, not here."
+)
+_PROBE_KIND = "job_run_by_hand"
+_OUTPUT_CAP = 2_000
+# The rows by hand of one job due from this second on are never more: each is
+# one second's.
+_ROWS = 50
+_SPEC = ToolSpec(
+    RUN_JOB,
+    "Run one of the person's jobs once, now, beside its set times. They are"
+    " asked for a yes. Its reply comes from the job later, not as this call's"
+    " result.",
+    {
+        "type": "object",
+        "properties": {"job": {"type": "string", "description": "The job's id."}},
+        "required": ["job"],
+        "additionalProperties": False,
+    },
+)
+
+
+class JobStarts:
+    """The one tool that runs a job now. Satisfies ToolProvider."""
+
+    def __init__(self, parts: JobToolsParts) -> None:
+        """Read the jobs and write the run's row through `parts`."""
+        self._parts = parts
+
+    def list_tools(self) -> tuple[ToolEntry, ...]:
+        """Give the tool's entry: a change with no undo, checked before it asks."""
+        return (
+            ToolEntry(
+                _SPEC,
+                "irreversible",
+                _OUTPUT_CAP,
+                taints=False,
+                outward=False,
+                outside=False,
+                seen_by_others=False,
+                checked_first=True,
+            ),
+        )
+
+    def target(self, name: str, arguments: JsonObject) -> str:
+        """Give `job:<id>`."""
+        del name
+        return f"job:{arguments.get('job')}"
+
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
+        """Refuse: the tool is a change, which is planned and applied."""
+        del arguments, confirmed
+        return refused(f"{name} is not a read.")
+
+    async def plan(
+        self, name: str, arguments: JsonObject
+    ) -> Plan | ToolResult | Failure:
+        """Give the run's row as its probe, or say why no run can start."""
+        row = await self._row(arguments, self._parts.clock.now())
+        if not isinstance(row, OccurrenceRow):
+            return row
+        return Plan(
+            target=self.target(name, arguments),
+            probe={
+                "kind": _PROBE_KIND,
+                "store": str(self._parts.folder),
+                "job": row.job_id,
+                "at": row.due_at,
+            },
+            undo=None,
+            press_is_enough=True,
+        )
+
+    async def apply(
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
+    ) -> ToolResult | Failure:
+        """Write the row of the run, due at the second of the plan.
+
+        A run that began while the question was open refuses this one. The
+        ledger answers in one step each, with nothing between the look and
+        the write, so the ticker can't start another run in between.
+        """
+        del name, confirmed
+        at = str((plan.probe or {}).get("at"))
+        row = await self._row(arguments, datetime.fromisoformat(at))
+        if not isinstance(row, OccurrenceRow):
+            return row
+        written = await self._parts.ledger.record_tick((row,), {}, ())
+        if isinstance(written, Failure):
+            return dataclasses.replace(written, source=RUN_JOB)
+        return ToolResult(STARTED.format(id=row.job_id), is_error=False, effect="done")
+
+    async def check(self, probe: JsonObject) -> bool | None:
+        """Say whether the ledger holds the probe's run, or None for another probe."""
+        store = str(self._parts.folder)
+        if probe.get("kind") != _PROBE_KIND or probe.get("store") != store:
+            return None
+        rows = await self._rows_from(str(probe.get("job")), str(probe.get("at")))
+        if isinstance(rows, Failure):
+            return None
+        return any(
+            row.mode == "by_hand" and row.due_at == probe.get("at") for row in rows
+        )
+
+    async def _row(
+        self, arguments: JsonObject, now: datetime
+    ) -> OccurrenceRow | ToolResult | Failure:
+        jobs = jobs_now(self._parts)
+        if not isinstance(jobs, JobsFile):
+            return jobs
+        job_id = str(arguments.get("job"))
+        job = job_named(self._parts, jobs, job_id)
+        if job is None:
+            return no_such_job(self._parts, jobs, job_id)
+        going = await self._parts.ledger.unsettled()
+        if isinstance(going, Failure):
+            return going
+        if any(row.job_id == job.id for row in going):
+            return refused(RUNNING)
+        since = utc_text(now.replace(microsecond=0))
+        taken = await self._rows_from(job.id, since)
+        if isinstance(taken, Failure):
+            return taken
+        hashes = check_hashes(self._parts.folder, jobs, file_bytes)
+        return by_hand_row(job, jobs, hashes, now, {row.key for row in taken})
+
+    async def _rows_from(
+        self, job_id: str, start: str
+    ) -> tuple[OccurrenceRow, ...] | Failure:
+        return await self._parts.ledger.page(
+            RowsQuery(job_id=job_id, start=start, limit=_ROWS)
+        )
