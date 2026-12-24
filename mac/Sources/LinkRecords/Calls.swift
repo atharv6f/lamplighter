@@ -753,8 +753,8 @@ public enum Calls {
             safeMode: "works",
             reasons: ["already_labelled"]))
 
-    /// Rehearse a job once. Every change and every outward action, outward reads too, is refused.
-    /// It uses a model and counts against the caps.
+    /// Rehearse a job once. It reads the web and the job's accounts as the job would, and every
+    /// change is refused. It uses a model and counts against the caps.
     public static let jobRehearse =
         Call<JobRehearseParams, JobRehearseReturns>(
         row: CallRow(
@@ -1921,8 +1921,8 @@ public enum Calls {
             safeMode: "refused",
             reasons: ["confirmation_needed", "cap_reached", "local_model_down", "private_stays"]))
 
-    /// Run again from one step, as a rehearsal: every change and every outward action is refused.
-    /// It never runs on the trial copy, which would move data between stores.
+    /// Run again from one step, as a rehearsal: it reads the web and accounts, and every change is
+    /// refused. It never runs on the trial copy, which would move data between stores.
     public static let rerunFromStep =
         Call<RerunFromStepParams, RerunFromStepReturns>(
         row: CallRow(

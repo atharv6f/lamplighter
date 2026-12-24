@@ -402,6 +402,7 @@ def _decided(
         frozen=spec.frozen,
         sub_run_kind=spec.sub_run_kind,
         shadow=spec.kind == "shadow",
+        reads_off_mac=spec.reads_off_mac,
         mode=mode,
         private_details=leaving.details,
         held_back=leaving.held_back,

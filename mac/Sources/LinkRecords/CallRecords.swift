@@ -2668,8 +2668,8 @@ public struct AuditLabelReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Rehearse a job once. Every change and every outward action, outward reads too, is refused. It
-/// uses a model and counts against the caps.
+/// Rehearse a job once. It reads the web and the job's accounts as the job would, and every change
+/// is refused. It uses a model and counts against the caps.
 public struct JobRehearseParams: Codable, Sendable, Equatable {
     /// Which.
     public let job: JobId
@@ -2684,8 +2684,8 @@ public struct JobRehearseParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Rehearse a job once. Every change and every outward action, outward reads too, is refused. It
-/// uses a model and counts against the caps.
+/// Rehearse a job once. It reads the web and the job's accounts as the job would, and every change
+/// is refused. It uses a model and counts against the caps.
 public struct JobRehearseReturns: Codable, Sendable, Equatable {
     /// The rehearsal.
     public let operation: LinkOperation
@@ -6936,8 +6936,8 @@ public struct RerunAskAgainReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Run again from one step, as a rehearsal: every change and every outward action is refused. It
-/// never runs on the trial copy, which would move data between stores.
+/// Run again from one step, as a rehearsal: it reads the web and accounts, and every change is
+/// refused. It never runs on the trial copy, which would move data between stores.
 public struct RerunFromStepParams: Codable, Sendable, Equatable {
     /// The run.
     public let run: RunId
@@ -6957,8 +6957,8 @@ public struct RerunFromStepParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Run again from one step, as a rehearsal: every change and every outward action is refused. It
-/// never runs on the trial copy, which would move data between stores.
+/// Run again from one step, as a rehearsal: it reads the web and accounts, and every change is
+/// refused. It never runs on the trial copy, which would move data between stores.
 public struct RerunFromStepReturns: Codable, Sendable, Equatable {
     /// The rehearsal.
     public let operation: LinkOperation

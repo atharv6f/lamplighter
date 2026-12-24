@@ -58,6 +58,18 @@ def test_a_change_in_a_rehearsal_is_recorded_and_not_done() -> None:
     assert started(events).payload["trigger"] == "shadow"
 
 
+def test_a_read_off_this_mac_runs_only_in_a_rehearsal_you_asked_for() -> None:
+    async def yours(scene: Scene) -> None:
+        await rehearsed(scene, dataclasses.replace(SHADOW, reads_off_mac=True))
+
+    scene = scene_of(asks(send("notes: made-up")), asks(put("notes", "made-up")))
+    read, change = results(acted(scene, yours))
+    assert "harness" not in read
+    assert len(scene.sent) == 1
+    assert change["harness"] == "shadow_skipped"
+    assert scene.world.texts == {}
+
+
 def test_a_send_in_a_rehearsal_is_recorded_and_not_sent() -> None:
     scene = scene_of(asks(send("notes: made-up")))
     events = acted(scene, rehearsed)

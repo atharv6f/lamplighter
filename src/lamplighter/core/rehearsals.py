@@ -16,7 +16,6 @@ from lamplighter.core.event_types import (
 from lamplighter.core.job_runs import job_inbound
 from lamplighter.core.memory_tools import FORGET, REMEMBER
 from lamplighter.core.occurrence_facts import REHEARSAL_KEY_END, facts_of
-from lamplighter.core.policy import SHADOW_READ
 from lamplighter.core.progress_text import open_run_id
 from lamplighter.core.rollout_reads import met_a_wall, session_cost
 from lamplighter.core.run_view import RunReason
@@ -170,24 +169,19 @@ def _end_of(events: Sequence[Event]) -> RunEnd | None:
 
 
 def rehearsal_refused(events: Sequence[Event]) -> tuple[int, bool]:
-    """Give how many calls a rehearsal did not do, and if it read off this Mac.
+    """Give how many calls a rehearsal did not do, and if any was kept on this Mac.
 
-    The count is of every change and outward action the rehearsal skipped
-    or answered no to, and of every outward call held because all work is
-    kept on this Mac, which a rehearsal gives up at once. The second says a
-    call to read something off this Mac, such as a page or an account, was
-    skipped, so the rehearsal saw nothing of what the job reads there.
+    The count is of every change the rehearsal skipped, every call it
+    answered no to, and every outward call held because all work is kept on
+    this Mac, which a rehearsal gives up at once. The second says there was
+    one of those, so the rehearsal saw nothing of the web or an account.
     """
-    read_off = any(
-        event.type == TOOL_RESULT and event.payload.get("rule_id") == SHADOW_READ
-        for event in events
-    )
     given_up = sum(
         1
         for event in events
         if event.type == TOOL_RESULT and event.payload.get("harness") == "lapsed"
     )
-    return len(wanted_actions(events)) + given_up, read_off
+    return len(wanted_actions(events)) + given_up, given_up > 0
 
 
 def rehearsal_ended(events: Sequence[Event]) -> bool:

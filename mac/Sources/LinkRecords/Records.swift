@@ -3685,10 +3685,10 @@ public struct Rehearsal: Codable, Sendable, Equatable {
     /// The rehearsal run.
     public let run: Run
 
-    /// Changes and outward actions it would have made, each refused.
+    /// Changes, and calls that would have asked first, each refused.
     public let refused: Int
 
-    /// True when the job needs the web or an account, which a rehearsal cannot reach.
+    /// True when it needed the web or an account while all work is kept on this Mac.
     public let sawNothing: Bool
 
     /// Makes the record from its fields.
