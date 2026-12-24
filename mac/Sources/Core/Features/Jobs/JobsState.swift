@@ -76,7 +76,8 @@ public struct JobsDraftRow: Sendable, Equatable {
         return JobsState(
             problem: answer.problem,
             list: .loaded(
-                jobs: jobsFirstWhatNeedsTheOwner(rows), drafts: answer.drafts.map { draft in
+                jobs: jobsFirstWhatNeedsTheOwner(rows),
+                drafts: answer.drafts.map { draft in
                     jobsDraftRow(draft, jobs: answer.jobs)
                 }))
     }

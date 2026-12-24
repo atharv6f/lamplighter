@@ -84,7 +84,7 @@ func aChangeThatKeepsItsCheckGoesOnToTheConfirmation() async throws {
         resultLine(
             callNumber(line), JobDraftReturns(operation: try done(change()), atPos: 2)))
     await sent
-    #expect(flow.draftToSaveAtOnce == "made-up-draft-hash")
+    #expect(flow.draftToSaveAtOnce == Hash(rawValue: "made-up-draft-hash"))
     #expect(flow.whySetUpIsOff == nil)
     async let pressed: Void = flow.setUp()
     let save = await sentCall(farEnd)
