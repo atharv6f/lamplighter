@@ -24,6 +24,7 @@ struct LamplighterApp: App {
             MainWindow(app: app, dockAndMenuBar: dockAndMenuBar)
                 .keepsItsWindowFrame(as: "Lamplighter main window")
                 .drawsText(atScale: textScale)
+                .biggerOnCommandEquals($textScale)
         }
         .commands {
             ShellCommands(

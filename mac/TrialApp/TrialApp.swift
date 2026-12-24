@@ -73,6 +73,7 @@ struct TrialApp: App {
                 }
             }
             .drawsText(atScale: textScale)
+            .biggerOnCommandEquals($textScale)
         }
         .commands {
             ShellCommands(
