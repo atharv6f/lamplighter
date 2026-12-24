@@ -97,8 +97,8 @@ def test_llama_server_starts_on_loopback_with_a_window_for_each_slot(
     weights = "/made-up/Qwen3.6-35B-A3B-Q4_K_M.gguf"
     assert args == (
         f"ARGS: --host 127.0.0.1 --port 9931 -m {weights} --alias local --jinja"
-        " -np 2 -c 131072 --no-webui --cache-ram 0"
-        " --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0"
+        " -np 2 -c 131072 --no-webui"
+        " --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0 --cache-ram 0"
     )
     home = tmp_path / "home"
     server_bin = home / "lamplighter-models" / "server" / "bin"
@@ -121,7 +121,7 @@ def started_from_folder(
     return started(tmp_path, str(folder))
 
 
-def test_llama_server_is_given_the_first_part_of_split_weights(
+def test_qwen4_is_given_its_first_part_a_prompt_cache_and_its_drafting_head(
     tmp_path: Path,
 ) -> None:
     first = "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf"
@@ -130,8 +130,9 @@ def test_llama_server_is_given_the_first_part_of_split_weights(
     folder = tmp_path / "Qwen4-35B-A3B-UD-Q4_K_M"
     assert args == (
         f"ARGS: --host 127.0.0.1 --port 9931 -m {folder}/{first} --alias local"
-        " --jinja -np 2 -c 131072 --no-webui --cache-ram 0"
+        " --jinja -np 2 -c 131072 --no-webui"
         " --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0"
+        " --cache-ram 4096 --spec-type draft-mtp --spec-draft-n-max 2"
     )
 
 
