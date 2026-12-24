@@ -17,6 +17,9 @@ final class FirstFieldUITests: XCTestCase {
 
     /// The trial app on one screen's fixture.
     @MainActor private func launched(on fixture: String) -> XCUIApplication {
+        // A step that went wrong ends the test there, so a later step cannot
+        // press something else with the same words and pass.
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [
             "--fixture", screens.appendingPathComponent("\(fixture).json").path,
@@ -73,14 +76,15 @@ final class FirstFieldUITests: XCTestCase {
     }
 
     @MainActor func testANewFoldersNameTakesTheKeysInTheChatsMenu() throws {
+        // The fixture opens with the chat's menu open at its folders. Its
+        // New folder is at the right of the page; the side menu's own New
+        // folder is further left.
         let app = launched(on: "ChatMove")
-        // The chat's own menu is at the right of its page; the side menu's
-        // rows have the same words, further left.
-        pressRightmost("More about this chat", in: app)
-        pressRightmost("Move to folder", in: app)
         pressRightmost("New folder", in: app)
         let field = app.textFields["Name of the new folder"]
         XCTAssertTrue(field.waitForExistence(timeout: drawn))
+        let sideMenu = app.buttons["Search"].firstMatch.frame
+        XCTAssertGreaterThan(field.frame.minX, sideMenu.maxX, "The field is in the chat's menu")
         typeIntoTheFocus("made-up-folder", of: app, reaching: field)
     }
 
