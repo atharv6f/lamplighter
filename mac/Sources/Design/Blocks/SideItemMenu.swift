@@ -7,8 +7,7 @@ import SwiftUI
 import Words
 
 extension View {
-    /// Gives a `SideItem` a menu. `words` is what VoiceOver and the tooltip
-    /// say for its dots.
+    /// Gives a `SideItem` a menu. `words` is the tooltip of its dots.
     public func sideItemMenu(_ words: AppWords, @ViewBuilder entries: () -> some View)
         -> some View
     {
@@ -48,6 +47,9 @@ private struct SideItemMenu<Entries: View>: ViewModifier {
 
     /// The dots are there unseen while the pointer is elsewhere: taken away,
     /// they would take their open menu with them as the pointer goes into it.
+    /// VoiceOver never meets them. The Mac's own menu button offers it no
+    /// press, only a way to show the menu, and the row's right-click menu
+    /// holds the same entries, which VoiceOver opens on the row itself.
     private var dots: some View {
         Menu {
             entries
@@ -62,8 +64,7 @@ private struct SideItemMenu<Entries: View>: ViewModifier {
         .menuIndicator(.hidden)
         .fixedSize()
         .help(Text(verbatim: words.text))
-        .accessibilityLabel(Text(verbatim: words.text))
-        .accessibilityHidden(!pointedAt)
+        .accessibilityHidden(true)
         .opacity(pointedAt ? 1 : 0)
         .padding(.trailing, Space.related)
     }

@@ -30,9 +30,9 @@ public struct ProgressBar<Trailing: View>: View {
                     }
                 }
                 .clipShape(Capsule())
-                .accessibilityElement()
-                .accessibilityValue(
-                    Text(verbatim: "\(Int((Self.shownPart(part) * 100).rounded()))%"))
+                // Read as the Mac's own progress bar, which says how far it
+                // is: shapes alone made an element with no role.
+                .accessibilityRepresentation { ProgressView(value: Self.shownPart(part)) }
             trailing
         }
     }

@@ -40,6 +40,7 @@ struct TrialApp: App {
     init() {
         // As the owner's app does, before its window first opens.
         NSApplication.shared.takeTheLightAppearance()
+        putBackNoKeptWindows()
     }
 
     var body: some Scene {
@@ -73,6 +74,7 @@ struct TrialApp: App {
                 }
             }
             .drawsText(atScale: textScale)
+            .biggerOnCommandEquals($textScale)
         }
         .commands {
             ShellCommands(
@@ -183,11 +185,13 @@ struct TrialApp: App {
         }
         let clock = FixtureClock(startingAt: fixture.now.date, counting: SystemClock())
         let book = requestBookFile(CommandLine.arguments, fixturePath: path, drawing: UUID())
+        let home = DiskFacts().homeFolder()
         guard trialAsksTouchID(CommandLine.arguments) else {
-            return TrialShell(fixture: fixture, clock: clock, recordingInto: book)
+            return TrialShell(fixture: fixture, clock: clock, recordingInto: book, homeFolder: home)
         }
         return TrialShell(
-            fixture: fixture, clock: clock, presence: TouchPresence(), recordingInto: book)
+            fixture: fixture, clock: clock, presence: TouchPresence(), recordingInto: book,
+            homeFolder: home)
     }
 }
 

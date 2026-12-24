@@ -61,6 +61,7 @@ struct ConfigsPage: View {
                 }
             }
         }
+        .pickLists()
         .holdingRead(Calls.configList, ConfigListParams(), in: loader)
         .holdingRead(Calls.improvementGet, ImprovementGetParams(), in: loader)
         .readingAgain(after: acts.states) { tryAgain() }
@@ -230,11 +231,17 @@ private struct ConfigsCompareView: View {
             VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(SkillsWords.whatDiffers, .label)
                 HStack(spacing: Space.blocks) {
-                    ConfigsChoice(picked: compare.from, choices: compare.choices) {
+                    ConfigsChoice(
+                        side: SkillsWords.firstVersion, picked: compare.from,
+                        choices: compare.choices
+                    ) {
                         pick($0, compare.to)
                     }
                     Phrase(SkillsWords.and, .label)
-                    ConfigsChoice(picked: compare.to, choices: compare.choices) {
+                    ConfigsChoice(
+                        side: SkillsWords.secondVersion, picked: compare.to,
+                        choices: compare.choices
+                    ) {
                         pick(compare.from, $0)
                     }
                 }
@@ -260,25 +267,35 @@ private struct ConfigsCompareView: View {
     }
 }
 
-/// One side of the comparison: a version's id, or the draft, as a menu of
-/// every choice.
+/// One side of the comparison, called `side`: a version's id, or the draft,
+/// as a pick of every choice.
 private struct ConfigsChoice: View {
+    let side: AppWords
     let picked: String
     let choices: [String]
     let pick: (String) -> Void
 
     var body: some View {
-        Menu {
-            ForEach(choices, id: \.self) { choice in
-                Button(action: { pick(choice) }) { name(choice, showing: choice) }
-            }
-        } label: {
-            // The closed menu shows the id's first 12 characters, as a run's
-            // version is shown, so two fit beside each other.
+        // The closed pick shows the id's first 12 characters, as a run's
+        // version is shown, so two fit beside each other.
+        PickButton(side, chosen: spoken(picked)) {
             name(picked, showing: String(picked.prefix(12)))
+        } entries: { close in
+            ForEach(choices, id: \.self) { choice in
+                Button {
+                    pick(choice)
+                    close()
+                } label: {
+                    name(choice, showing: choice)
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
+    }
+
+    /// What VoiceOver says is picked: the draft in words, or the id.
+    private func spoken(_ choice: String) -> String {
+        choice == configsDraftName ? SkillsWords.draft.text : choice
     }
 
     /// The choice's name: the draft in words, a version by `id`, its id or

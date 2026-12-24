@@ -21,6 +21,7 @@ from lamplighter.ports import (
     StopEvent,
     TextPart,
     ToolCallPart,
+    ToolResult,
     ToolSpec,
 )
 from tests.loop_kit import in_memory
@@ -125,6 +126,33 @@ def test_a_wrong_call_is_answered_with_where_the_right_ones_are() -> None:
             " Send the call again with arguments that fit. open_notes lists them"
             " again.",
         ]
+
+    asyncio.run(scenario())
+
+
+def test_reads_of_an_open_account_in_one_reply_run_at_the_same_time() -> None:
+    # Nobody answers the first until the second has started too.
+    both = asyncio.Barrier(2)
+
+    async def meets(arguments: JsonObject) -> ToolResult:
+        await both.wait()
+        return ToolResult(f"{arguments['words']} found.", False, "none")
+
+    async def scenario() -> None:
+        asked = [
+            through(call_id, {"tool": "notes__find", "arguments": {"words": words}})
+            for call_id, words in (("c2", "kiln"), ("c3", "glaze"))
+        ]
+        model = ModelByRequest(
+            calls_then_ends((opening("c1", "notes"),), (asked[0], asked[1]))
+        )
+        find = ScriptedTool(FIND, meets, beside_others=True)
+        loop = in_memory(model, tools=ScriptedTools([find]))
+        async with asyncio.timeout(10):
+            await one_run(loop, replace(GRANTED, connector_sets=(NOTES,)))
+        _, *answers = results(await loop.events(SESSION))
+        texts = [answer["text"] for answer in answers]
+        assert texts == ["kiln found.", "glaze found."]
 
     asyncio.run(scenario())
 

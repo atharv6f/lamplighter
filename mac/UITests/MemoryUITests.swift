@@ -1,7 +1,8 @@
 // The memory page's UI test: the trial app started on the page's fixture,
 // driven as the owner would drive it. "Add a fact" opens the form, whose
 // field VoiceOver finds by its name and which takes the keys typed as it
-// opens, and "Add" waits for a fact. A fault on the add is said under it.
+// opens, and "Add" waits for a fact. Escape closes the form, as Cancel does,
+// and a fault on the add is said under it.
 
 import XCTest
 
@@ -43,6 +44,30 @@ final class MemoryUITests: XCTestCase {
         let took = XCTWaiter.wait(for: [typed], timeout: drawn) == .completed
         keepAPicture(of: app, named: "memory_form_focus")
         XCTAssertTrue(took, "The keys typed as the form opens do not reach the fact field")
+    }
+
+    @MainActor func testEscapeClosesTheForm() throws {
+        let app = launched(on: "Memory")
+        let addAFact = app.buttons["Add a fact"]
+        XCTAssertTrue(addAFact.waitForExistence(timeout: drawn))
+        addAFact.click()
+        let fact = app.textFields["The fact"]
+        XCTAssertTrue(fact.waitForExistence(timeout: drawn))
+        app.typeKey(.escape, modifierFlags: [])
+        let closed = fact.waitForNonExistence(timeout: drawn)
+        keepAPicture(of: app, named: "memory_form_escape")
+        XCTAssertTrue(closed, "Escape left the form open")
+    }
+
+    @MainActor func testEscapeClosesTheCorrection() throws {
+        let app = launched(on: "MemoryFact")
+        let correctIt = app.buttons["Correct it"]
+        XCTAssertTrue(correctIt.waitForExistence(timeout: drawn))
+        correctIt.click()
+        let fact = app.textFields["The fact as it should be"]
+        XCTAssertTrue(fact.waitForExistence(timeout: drawn))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(fact.waitForNonExistence(timeout: drawn), "Escape left the correction open")
     }
 
     @MainActor func testAFaultOnAddIsSaidUnderAdd() throws {

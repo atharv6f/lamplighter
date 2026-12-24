@@ -38,9 +38,11 @@ final class JobsUITests: XCTestCase {
 
     @MainActor func testAPickOnTheFormOpensItsListAndTakesTheChoice() throws {
         let app = launched(on: "JobForm")
-        // The pick's words end in a space, where the time would go.
-        let runs = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Every day at'"))
-            .firstMatch
+        // The pick is named for its row, and says what is chosen as its
+        // value, whose words end in a space, where the time would go.
+        let runs = app.buttons.matching(
+            NSPredicate(format: "label == 'Runs' AND value BEGINSWITH 'Every day at'")
+        ).firstMatch
         XCTAssertTrue(runs.waitForExistence(timeout: drawn))
         // Its list opens under it, so it is brought up the page first: on a
         // small screen the list would open below the screen's bottom.
@@ -55,7 +57,8 @@ final class JobsUITests: XCTestCase {
         let weekdays = app.buttons["Weekdays"]
         XCTAssertTrue(weekdays.waitForExistence(timeout: drawn))
         weekdays.click()
-        let chosen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Weekdays at'"))
+        let chosen = app.buttons.matching(
+            NSPredicate(format: "label == 'Runs' AND value BEGINSWITH 'Weekdays at'"))
         XCTAssertTrue(chosen.firstMatch.waitForExistence(timeout: drawn))
         // The list closes once a choice is taken.
         XCTAssertFalse(app.buttons["Weekends"].exists)

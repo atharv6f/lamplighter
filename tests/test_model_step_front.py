@@ -7,7 +7,7 @@ from lamplighter.adapters import ScriptedReply
 from lamplighter.core import NamedModel, TurnEnd, prompt_limit, run_turn
 from lamplighter.core.cache_hints import hints_for
 from lamplighter.core.context_build import shown_under
-from lamplighter.core.prompt_front import Front, model_text
+from lamplighter.core.prompt_front import Front
 from lamplighter.core.token_estimate import front_bytes, messages_bytes
 from lamplighter.ports import (
     Failure,
@@ -67,10 +67,7 @@ def test_every_request_of_a_long_run_has_the_same_front_and_its_hints() -> None:
             for request in model.requests
         }
         assert len(fronts) == 1
-        assert model.requests[0].system == (
-            *HINTING.system_texts,
-            model_text(HINTING.models[0]),
-        )
+        assert model.requests[0].system == HINTING.system_texts
         events = await loop.events(SESSION)
         saved = [event.payload for event in events if event.type == "model_request"]
         shown = shown_under(

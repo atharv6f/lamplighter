@@ -11,7 +11,7 @@ same closing on the next pass and the outbox keeps one copy.
 """
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import timedelta
 
@@ -29,7 +29,13 @@ from lamplighter.core.event_types import (
 from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
 from lamplighter.core.memory_call import run_memory_call
 from lamplighter.core.memory_tools import MEMORY_TARGET, MEMORY_TOOL_NAMES
-from lamplighter.core.next_move import Expire, RunCall, SaveAnswer, SetAside
+from lamplighter.core.next_move import (
+    Expire,
+    RunCall,
+    RunReads,
+    SaveAnswer,
+    SetAside,
+)
 from lamplighter.core.policy import (
     APPROVAL_MISMATCH,
     MODE_READ_ONLY,
@@ -66,7 +72,12 @@ from lamplighter.core.sub_run_kinds import (
     sub_run_target,
 )
 from lamplighter.core.sub_run_start import start_sub_run
-from lamplighter.core.tool_step import harness_result, run_call, warned_if_repeated
+from lamplighter.core.tool_step import (
+    DecidedRead,
+    harness_result,
+    run_reads,
+    warned_if_repeated,
+)
 from lamplighter.ports import (
     Action,
     ApprovalAsk,
@@ -179,6 +190,47 @@ async def decide_and_run(
             return await _asked(
                 session_id, view, move, action, entry, decision, spec, deps
             )
+
+
+async def decide_and_run_reads(
+    session_id: str,
+    view: RunView,
+    move: RunReads,
+    entries: Mapping[str, ToolEntry],
+    spec: RunSpec,
+    deps: Deps,
+    mode: PermissionMode,
+    leaving: Sequence[Leaving],
+) -> Failure | None:
+    """Decide each read, and run at the same time those that need no word of yours.
+
+    `leaving` holds what each call would send, in the calls' order. Each read
+    is decided as if the ones before it had already brought in outside text,
+    so none runs here that would be asked about after them. The first that
+    is not simply allowed, and all after it, wait for a later pass, which
+    decides them with the results in place. With fewer than two left, the
+    first call goes the way of any other call.
+    """
+    allowed: list[DecidedRead] = []
+    seen = view
+    for call, sends in zip(move.calls, leaving, strict=True):
+        entry = entries[call.call.name]
+        action = _action(session_id, call, entry, spec, deps)
+        decision = _decided(action, entry, seen, spec, mode, sends)
+        asked = action.action_hash in view.server_questions
+        if decision.decision != "allow" or asked:
+            break
+        fields: JsonObject = {"decision": "allow", "rule_id": decision.rule_id}
+        allowed.append(DecidedRead(call, entry, fields))
+        seen = replace(seen, tainted=seen.tainted or entry.taints)
+    if len(allowed) > 1:
+        return await run_reads(session_id, view, allowed, spec, deps)
+    first = move.calls[0]
+    alone = RunCall(first, None, move.messages_waiting)
+    entry = entries[first.call.name]
+    return await decide_and_run(
+        session_id, view, alone, entry, spec, deps, mode, leaving[0]
+    )
 
 
 def _with_session_marks(
@@ -395,7 +447,8 @@ async def _read(
         return await start_sub_run(
             session_id, view, call, entry, kind, spec, deps, fields
         )
-    return await run_call(session_id, view, call, entry, spec, deps, fields)
+    read = DecidedRead(call, entry, fields)
+    return await run_reads(session_id, view, (read,), spec, deps)
 
 
 def _is_memory(call: OpenCall, spec: RunSpec) -> bool:

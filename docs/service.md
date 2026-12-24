@@ -59,7 +59,7 @@ When the Mac was off or asleep through several occurrences, only the newest runs
 
 A private job runs only on the model on this Mac. When that model is not answering, the occurrence is refused, and the job's session says so.
 
-A job's runs may call only the connector tools it names in `connector_tools`, and those tools are loaded from the start, since nobody is there to load them. Their servers' descriptions are outside text, so such a run starts as having read outside text, and a question it asks is marked so. The other tools of their sets, and every other server, stay out of its runs. Before a run starts, each tool must be a row of a reviewed server that is not held back, and each server that needs a sign-in must have one that lasts through the run: its seconds from the start, and one wait for your yes. When any of these fails, the occurrence is refused, and the notice says which tool is missing, which server to review, or which server to sign in to again. A server that cannot be reached at that moment does not stop the run, since it may answer by the time of the call. `lamplighter jobs check` checks the tools against the reviewed servers too.
+A job's runs may call only the connector tools it names in `connector_tools`, and those tools are loaded from the start, since nobody is there to load them. Their servers' descriptions are outside text, so such a run starts as having read outside text, and a question it asks is marked so. The other tools of their sets, and every other server, stay out of its runs. Before a run starts, each server whose tools the job names must be reviewed, not held back, and offer at least one of them. A tool you switched off since the job was saved is left out of its runs. Each server that needs a sign-in must have one that lasts through the run: its seconds from the start, and one wait for your yes. When any of these fails, the occurrence is refused, and the notice says which tools are missing, which server to review, or which server to sign in to again. A server that cannot be reached at that moment does not stop the run, since it may answer by the time of the call. `lamplighter jobs check` checks the tools against the reviewed servers too.
 
 ### Asking for a job
 
@@ -67,6 +67,9 @@ In a chat you can ask Lamplighter to set up a job, and it may propose one with i
 
 - The job carries the session's marks, which the service puts in and the model is never asked for. A job from a private session is private, and one from a session that has read text from outside starts its runs as having read outside text, so its questions ask as that session's would.
 - Its replies go to your phone when one is paired, and to this Mac when none is or the session is private, unless the job says where.
+- It names the connected accounts its runs use, and a run can use no other. The file gets each account's tools as they are then, in `connector_tools`, and the question shows them. In a run a read goes ahead by itself. A change that no rule of yours allows, such as a draft, waits for your yes.
+- A job with times says its days too, all seven for every day, so the question shows them. In `jobs.toml` itself, no days still means every day.
+- A job the file could not take, such as one with an id used before, is refused before you are asked, so no yes is for nothing.
 - An id is never used twice, even after its job is taken out of the file, so a new job never mixes with an old job's rows.
 - The brief can be about 3,300 characters, since it is shown whole in the question. Write a longer one in `jobs.toml` by hand, which takes 4,000.
 - The bench never says yes to a job.

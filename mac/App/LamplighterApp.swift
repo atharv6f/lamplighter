@@ -19,11 +19,16 @@ struct LamplighterApp: App {
     /// The owner's text size from the View menu, kept between runs.
     @KeptTextScale private var textScale
 
+    init() {
+        putBackNoKeptWindows()
+    }
+
     var body: some Scene {
         Window("Lamplighter", id: "main") {
             MainWindow(app: app, dockAndMenuBar: dockAndMenuBar)
                 .keepsItsWindowFrame(as: "Lamplighter main window")
                 .drawsText(atScale: textScale)
+                .biggerOnCommandEquals($textScale)
         }
         .commands {
             ShellCommands(

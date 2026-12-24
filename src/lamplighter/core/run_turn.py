@@ -8,6 +8,7 @@ from lamplighter.core.approval_step import (
     Waiting,
     close_question,
     decide_and_run,
+    decide_and_run_reads,
     enqueue_question,
     make_way,
     save_answer,
@@ -52,6 +53,7 @@ from lamplighter.core.next_move import (
     Move,
     RunCall,
     RunCheck,
+    RunReads,
     SaveAnswer,
     SaveWorkspace,
     ScreenResults,
@@ -152,6 +154,9 @@ async def run_turn(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
       the same events, byte for byte.
     - A second call for a session this process is already running returns
       `conflict` and writes nothing.
+    - Reads of one reply that wait on services outside run at the same time,
+      while the reply has no change left. Their results are saved in the
+      order the model asked. Every other call runs alone.
     - A run uses one config id from its start to its end.
     - A review's reply, a run in a copy of mode `review`, is sent with each
       hidden character shown as its code point. It is cut, with a note, only
@@ -304,7 +309,7 @@ async def _carry_out(
             return await _routing_move(session_id, view, move, spec, deps)
         case CallModel() | Escalate() | ScreenResults():
             return await _model_move(session_id, view, move, events, tools, spec, deps)
-        case RunCall() | SettleEffect():
+        case RunCall() | RunReads() | SettleEffect():
             return await _tool_move(
                 session_id, view, move, events, listed, shown, spec, deps
             )
@@ -534,7 +539,7 @@ async def _question_move(
 async def _tool_move(
     session_id: str,
     view: RunView,
-    move: RunCall | SettleEffect,
+    move: RunCall | RunReads | SettleEffect,
     events: tuple[Event, ...],
     listed: tuple[ToolEntry, ...],
     shown: Mapping[str, ToolEntry],
@@ -544,16 +549,24 @@ async def _tool_move(
     # A change is settled from its saved intent, so it needs no entry.
     if isinstance(move, SettleEffect):
         return await settle_effect(session_id, view, move.call, deps)
-    name = move.call.call.name
-    opens = server_opened_by(name, spec.connector_sets) is not None
-    if opens or name == USE_ACCOUNT_TOOL:
-        # The core answers it, from the session's events as read this pass.
-        deps = replace(deps, tools=WithOpenings(deps.tools, spec, events, listed))
     # Read at the decision, so a mode you changed while the run worked is
     # the one its next call is decided under.
     mode = await decision_mode(session_id, events, deps.log)
     if isinstance(mode, Failure):
         return mode
+    if isinstance(move, RunReads):
+        sends = [
+            await leaving(call, events, view, spec, deps.name_finder)
+            for call in move.calls
+        ]
+        return await decide_and_run_reads(
+            session_id, view, move, shown, spec, deps, mode, sends
+        )
+    name = move.call.call.name
+    opens = server_opened_by(name, spec.connector_sets) is not None
+    if opens or name == USE_ACCOUNT_TOOL:
+        # The core answers it, from the session's events as read this pass.
+        deps = replace(deps, tools=WithOpenings(deps.tools, spec, events, listed))
     return await decide_and_run(
         session_id,
         view,

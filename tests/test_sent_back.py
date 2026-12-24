@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
+from lamplighter.adapters.job_proposal import PROPOSE_JOB
 from lamplighter.core import RunSpec, harness_texts, run_turn
 from lamplighter.core.connector_grant import GrantedSet, open_name
 from lamplighter.core.harness_texts import CLAIMED_AND_NOT_DONE, sent_back
@@ -126,6 +127,21 @@ BOTH = ScriptedReply(
 
 def test_an_answer_found_in_one_account_is_sent_though_another_was_opened() -> None:
     assert notes_of(ran(BOTH, finds(), says("You have one."))) == []
+
+
+def test_an_account_opened_to_set_up_a_job_sends_nothing_back() -> None:
+    # Qwen4, told it hadn't looked there, once proposed the same job again.
+    async def saved(arguments: JsonObject) -> ToolResult:
+        del arguments
+        return ToolResult("Saved job evening-notes.", False, "none")
+
+    tools = ScriptedTools(
+        [ScriptedTool(ToolSpec(PROPOSE_JOB, "Set up a job.", SCHEMA), saved)]
+    )
+    proposes = ScriptedReply((ToolCallPart("c2", PROPOSE_JOB, {}),), "tool_calls")
+    events = ran(opens("notes"), proposes, says("Your job is set."), tools=tools)
+    assert notes_of(events) == []
+    assert told(events) == ["Your job is set."]
 
 
 def test_every_account_opened_is_named_once_when_none_was_looked_in() -> None:

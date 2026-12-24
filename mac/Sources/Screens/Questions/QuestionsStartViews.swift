@@ -282,6 +282,7 @@ private struct QuestionsMenuRow<Label: View>: View {
         }
         .buttonStyle(.press(.row))
         .accessibilityAddTraits(isChosen ? .isSelected : [])
+        .menuChoice(action: action)
     }
 }
 

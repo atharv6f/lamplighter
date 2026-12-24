@@ -11,6 +11,7 @@
     "minor": 0,
     "role": "service",
     "capabilities": [
+      "connectors",
       "folders",
       "job_edit",
       "jobs",
@@ -583,6 +584,237 @@
           ],
           "rev": "made-up-models-rev",
           "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "connector.list",
+      "answer": {
+        "result": {
+          "connectors": [
+            {
+              "server": "gmail",
+              "state": "ready",
+              "tools": 3,
+              "tools_hash": "hash-gmail-1",
+              "signed_in_since": "2026-11-02T09:40:00Z",
+              "approved_at": "2026-11-02T10:00:00Z"
+            },
+            {
+              "server": "github",
+              "state": "ready",
+              "tools": 3,
+              "tools_hash": "hash-github-1",
+              "signed_in_since": "2026-11-02T09:40:00Z",
+              "approved_at": "2026-11-02T10:00:00Z",
+              "sign_in_ends": "2027-01-31T00:00:00Z"
+            }
+          ],
+          "offered": [
+            {
+              "server": "gmail",
+              "title": "Gmail",
+              "added": true,
+              "needs": "nothing",
+              "steps": [
+                {
+                  "title": "Sign in",
+                  "say": "Use the Google account you created the key with, and tick every box."
+                }
+              ]
+            },
+            {
+              "server": "github",
+              "title": "GitHub",
+              "added": true,
+              "needs": "token",
+              "steps": [
+                {
+                  "title": "Create a token at GitHub",
+                  "say": "The form is filled in. Pick your repositories, then click Generate token.",
+                  "page": "https://github.com/settings/personal-access-tokens/new?name=Lamplighter&description=Lets%20Lamplighter%20read%20and%20change%20the%20repositories%20you%20pick.&expires_in=90&contents=write&pull_requests=write&issues=read&metadata=read"
+                },
+                {
+                  "title": "Paste the token here",
+                  "say": "GitHub shows it only once."
+                },
+                {
+                  "title": "Connect"
+                }
+              ]
+            }
+          ],
+          "rev": "connectors-1",
+          "at_pos": 3
+        }
+      }
+    },
+    {
+      "method": "connector.get",
+      "params": {
+        "server": "gmail"
+      },
+      "answer": {
+        "result": {
+          "connector": {
+            "server": "gmail",
+            "state": "ready",
+            "tools": 3,
+            "tools_hash": "hash-gmail-1",
+            "signed_in_since": "2026-11-02T09:40:00Z",
+            "approved_at": "2026-11-02T10:00:00Z"
+          },
+          "tools": [
+            {
+              "name": "gmail__search_threads",
+              "server_tool": "search_threads",
+              "action_class": "read",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__search_threads: a read, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Searches mail and lists the matching threads.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "gmail__get_thread",
+              "server_tool": "get_thread",
+              "action_class": "read",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__get_thread: a read, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Gets one thread with its messages.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "gmail__get_message",
+              "server_tool": "get_message",
+              "action_class": "read",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call gmail__get_message: a read, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Gets one message.",
+                "cut": false,
+                "unseen": []
+              }
+            }
+          ],
+          "at_pos": 3
+        }
+      }
+    },
+    {
+      "method": "connector.get",
+      "params": {
+        "server": "github"
+      },
+      "answer": {
+        "result": {
+          "connector": {
+            "server": "github",
+            "state": "ready",
+            "tools": 3,
+            "tools_hash": "hash-github-1",
+            "signed_in_since": "2026-11-02T09:40:00Z",
+            "approved_at": "2026-11-02T10:00:00Z",
+            "sign_in_ends": "2027-01-31T00:00:00Z"
+          },
+          "tools": [
+            {
+              "name": "github__pull_request_read",
+              "server_tool": "pull_request_read",
+              "action_class": "read",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call github__pull_request_read: a read, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Pull request read, in the words of a made-up server.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "github__get_file_contents",
+              "server_tool": "get_file_contents",
+              "action_class": "read",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call github__get_file_contents: a read, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "Get file contents, in the words of a made-up server.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "name": "github__list_pull_requests",
+              "server_tool": "list_pull_requests",
+              "action_class": "read",
+              "seen_by_others": false,
+              "can_undo": false,
+              "on": true,
+              "change": "same",
+              "allows": {
+                "source": "harness",
+                "text": "With it on, a run may call github__list_pull_requests: a read, not seen by others; nothing puts it back.",
+                "cut": false,
+                "unseen": []
+              },
+              "description": {
+                "source": "outside",
+                "text": "List pull requests, in the words of a made-up server.",
+                "cut": false,
+                "unseen": []
+              }
+            }
+          ],
+          "at_pos": 3
         }
       }
     }

@@ -176,7 +176,7 @@ async def _the_child_runs_on_its_kinds_texts_and_tools_alone() -> None:
     parent_requests = [r for r in model.requests if READER_SYSTEM not in r.system]
     assert child_requests and parent_requests
     for request in child_requests:
-        assert request.system[:-1] == (READER_SYSTEM, AUTHORITY_ORDER)
+        assert request.system == (READER_SYSTEM, AUTHORITY_ORDER)
         assert [tool.name for tool in request.tools] == ["browser_open"]
     for request in parent_requests:
         assert "read_pages" in [tool.name for tool in request.tools]

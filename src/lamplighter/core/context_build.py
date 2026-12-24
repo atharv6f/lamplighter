@@ -423,7 +423,7 @@ def _hints(
     # not be told.
     priced = model.prices is not None and model.prices.cache_write_hour is not None
     kept_for = worth_keeping(events) if priced else ("five_minutes", "five_minutes")
-    system = (shared_texts(front, events), len(front.system))
+    system = (shared_texts(front, events, model), len(front.system))
     return hints_for(model.profile.cache_hints, system, message_count, kept_for)
 
 

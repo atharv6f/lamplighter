@@ -1,7 +1,8 @@
 // The app's own items in the Mac's menus, with their usual keys: Settings in
 // the app's menu (Command-comma), New Chat in the File menu (Command-N), Find
 // in the Edit menu (Command-F), which opens Search, and the text's size in
-// the View menu (Command-plus, Command-minus, Command-0). Each that opens a
+// the View menu (Command-plus, Command-minus, Command-0), with Command-= for
+// Bigger as well. Each that opens a
 // page brings the window forward first, so it works with the window closed.
 
 import Core
@@ -74,6 +75,25 @@ enum ShellCommandWords {
 }
 
 extension View {
+    /// Makes Command-= a key for Bigger too. The View menu's Bigger is
+    /// Command-plus, which takes Shift on most keyboards; the Mac's own apps
+    /// take the same key without it. The button behind the window's page
+    /// is there only for its key: it is never seen, clicked, focused or read.
+    public func biggerOnCommandEquals(_ textScale: Binding<Double>) -> some View {
+        background {
+            Button(ShellCommandWords.bigger.text) {
+                textScale.wrappedValue = Double(
+                    TextScale.bigger(than: CGFloat(textScale.wrappedValue)))
+            }
+            .keyboardShortcut("=", modifiers: .command)
+            .focusable(false)
+            .opacity(0)
+            .frame(width: 0, height: 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
     /// Draws this view's text at the owner's text size, a share of the
     /// canvas's sizes, kept within the View menu's smallest and largest.
     public func drawsText(atScale scale: Double) -> some View {

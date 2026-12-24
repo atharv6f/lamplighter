@@ -319,8 +319,8 @@ def _front_tokens(
 
     An opened account's tools are in an answer and not in the front. They are
     counted all the same, as they stay in every request until a summary. The
-    text that names the model is left out: it is a few dozen tokens, and
-    the limit it is held to is twice the front.
+    model's name is not in the facts yet: it is a few tokens, and the limit
+    it is held to is twice the front.
     """
     after = run_entries(listed, spec, loaded)
     front = Front(tuple(entry.spec for entry in after), spec.system_texts)

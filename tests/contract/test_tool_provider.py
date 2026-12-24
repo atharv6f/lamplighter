@@ -97,6 +97,7 @@ class ToolKind:
     outside: tuple[str, ...] = field(default=())
     seen_by_others: tuple[str, ...] = field(default=())
     saves_first: tuple[str, ...] = field(default=())
+    beside_others: tuple[str, ...] = field(default=())
     # False for a provider whose changes have no probe, cannot be held by
     # the clock, and give no value when cancelled, as the browser's do.
     probes_and_holds: bool = True
@@ -438,6 +439,7 @@ KINDS = {
         outward=("web_fetch", "web_search"),
         outside=("read_output", "web_fetch", "web_search"),
         seen_by_others=("web_fetch", "web_search"),
+        beside_others=("web_fetch", "web_search"),
         change=Change(
             call=("write_file", {"path": "tea.txt", "content": "mint\n"}),
             held=("write_file", {"path": "tea.txt", "content": "mint\n"}),
@@ -489,6 +491,7 @@ KINDS["mcp"] = ToolKind(
     outward=("notes__add_note", "notes__list_notes"),
     outside=("notes__add_note", "notes__list_notes"),
     seen_by_others=("notes__add_note",),
+    beside_others=("notes__list_notes",),
 )
 KINDS["coding"] = ToolKind(
     make=_coding,
@@ -569,8 +572,31 @@ def test_exactly_the_listed_tools_have_each_flag(
     assert seen == set(kind.seen_by_others)
     saved = {entry.spec.name for entry in entries if entry.saves_first}
     assert saved == set(kind.saves_first)
+    beside = {entry.spec.name for entry in entries if entry.beside_others}
+    assert beside == set(kind.beside_others)
+    # A change always runs alone.
+    assert beside <= {e.spec.name for e in entries if e.action_class == "read"}
     # Only what leaves this Mac can be seen by someone else.
     assert seen <= set(kind.outward)
+
+
+@pytest.mark.parametrize(
+    "beside", [k for k in KINDS.values() if k.read[0] in k.beside_others]
+)
+def test_a_read_that_runs_beside_others_answers_as_it_does_alone(
+    beside: ToolKind, tmp_path: Path
+) -> None:
+    made = beside.make(tmp_path, WaitingClock())
+    name, arguments = beside.read
+
+    async def body() -> tuple[object, list[object]]:
+        alone = await made.tools.call(name, arguments)
+        calls = [made.tools.call(name, arguments) for _ in range(3)]
+        return alone, list(await asyncio.gather(*calls))
+
+    alone, together = asyncio.run(body())
+    assert isinstance(alone, ToolResult) and not alone.is_error
+    assert together == [alone, alone, alone]
 
 
 def test_a_target_is_the_same_twice_and_leaves_the_world(

@@ -64,23 +64,24 @@ private struct ChatModelPart: View {
             let model = part.chat.model
             MenuHeading(ChatModelWords.title)
             Group {
-                Button {
+                let useStandard = {
                     part.closeMenu()
                     guard shown.own != nil else { return }
                     Task { await model.own.useStandard() }
-                } label: {
+                }
+                Button(action: useStandard) {
                     row(shown.standard, isMain: shown.isMain, isChosen: shown.own == nil)
                 }
                 .buttonStyle(.press(.row))
                 .accessibilityAddTraits(shown.own == nil ? .isSelected : [])
+                .menuChoice(action: useStandard)
                 if let own = shown.own {
-                    Button {
-                        part.closeMenu()
-                    } label: {
+                    Button(action: part.closeMenu) {
                         row(own, isMain: false, isChosen: true)
                     }
                     .buttonStyle(.press(.row))
                     .accessibilityAddTraits(.isSelected)
+                    .menuChoice { part.closeMenu() }
                 }
                 MenuEntry(ChatModelWords.another, mark: .opens) { model.openList() }
             }
