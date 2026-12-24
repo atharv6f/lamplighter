@@ -137,7 +137,8 @@ def unsent(server: str, got: SessionFailure) -> Failure:
 
 def _well_formed(result: Mapping[str, Any]) -> bool:
     # Only what this file and the text rules read is checked: the rest of
-    # a result is the server's business.
+    # a result is the server's business. MCP lets `structuredContent` be any
+    # JSON value, so a list or a `null` is as good as an object.
     content = result.get("content", [])
     if not isinstance(content, list):
         return False
@@ -149,10 +150,7 @@ def _well_formed(result: Mapping[str, Any]) -> bool:
             return False
         if held["type"] == "text" and not isinstance(held.get("text"), str):
             return False
-    structured = result.get("structuredContent", {})
-    return isinstance(result.get("isError", False), bool) and isinstance(
-        structured, dict
-    )
+    return isinstance(result.get("isError", False), bool)
 
 
 def _failed(row: ConnectorRow, server: str, got: SessionFailure) -> Failure:
