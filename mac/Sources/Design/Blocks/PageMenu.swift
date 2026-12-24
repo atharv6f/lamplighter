@@ -161,6 +161,7 @@ final class MenuWatchView: NSView {
         guard let window, window.windowNumber == windowNumber, !isTypingInside(window) else {
             return false
         }
+        return false
         switch key {
         case Self.down: move(1)
         case Self.up: move(-1)
