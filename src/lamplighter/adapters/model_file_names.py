@@ -8,7 +8,7 @@ SUFFIX = ".gguf"
 _PART = re.compile(r"(?P<stem>.+)-(?P<part>\d{5})-of-(?P<parts>\d{5})")
 # How the numbers of a model were made smaller, after its name.
 _QUANT = re.compile(
-    r"[-.](?P<quant>(?:UD-)?(?:I?Q\d\w*|T?Q\d\w*|BF16|FP?16|FP?32|MXFP4\w*))",
+    r"[-.](?P<quant>(?:UD-|INT\d-)?(?:I?Q\d\w*|T?Q\d\w*|BF16|FP?16|FP?32|MXFP4\w*))",
     re.IGNORECASE,
 )
 
