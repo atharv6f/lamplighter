@@ -42,7 +42,8 @@ type Source = Literal["chat", "trial"]
 class Rebuild:
     """What a request takes from the settings it ran under, beside its messages.
 
-    `system_texts` are the front's system texts, as the run spec holds them.
+    `system_texts` are the front's system texts, with no model named, since the
+    requests are sent to several.
     """
 
     system_texts: tuple[str, ...]
@@ -95,10 +96,9 @@ def run_requests(
     The messages are those rebuilt from every event of the session before
     the request, with no reduction or cut applied, and the rest is from
     the settings. So a request the loop sent after a reduction, or with a
-    long result cut, is rebuilt longer than it was sent. The text that names
-    the model that answered is left out, since the set is sent to other
-    models. A request whose reply was never saved is left out too, because
-    there is nothing to compare its new reply with.
+    long result cut, is rebuilt longer than it was sent. A request whose
+    reply was never saved is left out, because there is nothing to compare
+    its new reply with.
     """
     found: list[Captured] = []
     for place, event in enumerate(events):

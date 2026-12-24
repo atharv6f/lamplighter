@@ -507,6 +507,7 @@ from lamplighter.core import (
     run_tools,
     secret_shape,
     service_session_started,
+    texts_for_any_model,
 )
 from lamplighter.core.kept_image import keep_image, keep_image_part
 from lamplighter.ports import (
@@ -4200,8 +4201,8 @@ def rebuild_of(config: Config) -> Rebuild:
     run = config.run
     offers = offers_of(config.sub_runs, config.browser, config.models)
     return Rebuild(
-        system_texts=front_texts(
-            run.system, config.own.instructions, config.own.index()
+        system_texts=texts_for_any_model(
+            front_texts(run.system, config.own.instructions, config.own.index())
         ),
         tools=tuple(
             entry.spec

@@ -52,9 +52,13 @@ def test_the_capture_rebuild_holds_the_front_a_run_sends(tmp_path: Path) -> None
         config, tooling_for(config, tools)(InMemoryBlobStore(1_000)), "", False
     )
     rebuild = rebuild_of(config)
-    assert rebuild.system_texts == spec.system_texts
+    # The set is sent to several models, so its facts name none.
+    assert rebuild.system_texts[:-1] == spec.system_texts[:-1]
     assert len(rebuild.system_texts) == 5
-    assert rebuild.system_texts[-1] == harness_texts.ABOUT_LAMPLIGHTER
+    assert spec.system_texts[-1] == harness_texts.ABOUT_LAMPLIGHTER
+    facts = rebuild.system_texts[-1]
+    assert "- Models: The user picks one in the app or settings" in facts
+    assert harness_texts.MODEL_IN_USE not in facts
     # A run lists memory's tools and the explorer beside the built-in ones,
     # as the loop lists them from its spec.
     run_lists = run_tools(
