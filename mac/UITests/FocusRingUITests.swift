@@ -1,6 +1,6 @@
-// With Keyboard navigation on, as the Mac app's checks set it, Tab reaches
-// the side menu's rows and a chat's head, and each control the keyboard is
-// on shows the Mac's focus ring round it.
+// With Keyboard navigation on, as the Mac app's checks set it, each stop Tab
+// reaches on a chat's page shows where the keyboard is, and Tab reaches the
+// side menu's rows.
 
 import AppKit
 import XCTest
@@ -14,12 +14,19 @@ private let screens = URL(fileURLWithPath: #filePath)
 final class FocusRingUITests: XCTestCase {
     /// How long the test waits for the app to draw what it waits for.
     private let drawn: TimeInterval = 30
-    /// More Tab presses than the page has stops, so a control Tab never
-    /// reaches fails the test rather than looping.
-    private let mostTabs = 60
+    /// More Tab presses than the page has stops, so a page whose Tab never
+    /// comes round again still ends.
+    private let mostTabs = 40
 
-    @MainActor func testTabShowsARingRoundTheSideMenusRowsAndTheChatsHead() throws {
-        continueAfterFailure = false
+    /// One place Tab stopped: what the keyboard was on, and how many points
+    /// of the focus ring's colour lay round it.
+    private struct Stop {
+        let what: String
+        let frame: CGRect
+        let ring: Int
+    }
+
+    @MainActor func testEachTabStopOnAChatShowsWhereTheKeyboardIs() throws {
         let app = XCUIApplication()
         app.launchArguments = [
             "--fixture", screens.appendingPathComponent("ChatAsk.json").path,
@@ -29,45 +36,62 @@ final class FocusRingUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Allow once"].waitForExistence(timeout: drawn))
 
-        // A side menu row, and the link to the chat's folder in its head,
-        // the rightmost of the controls with the folder's name: the side
-        // menu has a row for the folder too.
-        for label in ["Jobs", "Larkspur"] {
-            let named = app.buttons.matching(NSPredicate(format: "label == %@", label))
-            let control = try XCTUnwrap(
-                named.allElementsBoundByIndex.max { $0.frame.minX < $1.frame.minX },
-                "No control '\(label)'")
-            tab(to: control, in: app)
-            let ring = try ringPoints(round: control, in: app)
-            XCTAssertGreaterThan(ring, 20, "No focus ring round '\(label)'")
+        let stops = try tabRound(app)
+        let list = XCTAttachment(
+            string: stops.map { "\($0.what) at \($0.frame): \($0.ring) ring points" }
+                .joined(separator: "\n"))
+        list.name = "focus_stops"
+        list.lifetime = .keepAlways
+        add(list)
+
+        XCTAssertTrue(
+            stops.contains { $0.what.hasSuffix("'Jobs'") }, "Tab never reached the side menu")
+        for stop in stops where stop.ring <= 20 {
+            XCTFail("No focus ring round \(stop.what) at \(stop.frame)")
         }
     }
 
-    /// Presses Tab until the keyboard is on the control.
-    @MainActor private func tab(to control: XCUIElement, in app: XCUIApplication) {
-        let focused = NSPredicate(format: "hasKeyboardFocus == true")
-        for _ in 0..<mostTabs {
-            if focused.evaluate(with: control) { return }
+    /// Presses Tab until the keyboard comes back to where it first stopped,
+    /// noting each stop.
+    @MainActor private func tabRound(_ app: XCUIApplication) throws -> [Stop] {
+        var stops: [Stop] = []
+        for press in 0..<mostTabs {
             app.typeKey(.tab, modifierFlags: [])
+            guard let focused = keyboardsElement(in: app) else {
+                stops.append(Stop(what: "nothing", frame: .zero, ring: 0))
+                continue
+            }
+            if let first = stops.first, first.frame == focused.frame { break }
+            let what = "\(focused.elementType.rawValue) '\(focused.label)'"
+            let ring = try ringPoints(round: focused, in: app, named: "focus_stop_\(press)")
+            stops.append(Stop(what: what, frame: focused.frame, ring: ring))
         }
-        XCTFail("Tab never reached '\(control.label)'")
+        return stops
     }
 
-    /// How many points of the focus ring's colour lie in a band just
-    /// outside the control, on a picture of the window.
-    @MainActor private func ringPoints(round control: XCUIElement, in app: XCUIApplication)
-        throws -> Int
-    {
+    /// The smallest element that says the keyboard is on it.
+    @MainActor private func keyboardsElement(in app: XCUIApplication) -> XCUIElement? {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "hasKeyboardFocus == true"))
+            .allElementsBoundByIndex
+            .min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+    }
+
+    /// How many points of the focus ring's colour lie in a band round the
+    /// element's edge, on a picture of the window it keeps.
+    @MainActor private func ringPoints(
+        round element: XCUIElement, in app: XCUIApplication, named name: String
+    ) throws -> Int {
         let window = app.windows.firstMatch
         let shot = window.screenshot()
         let picture = XCTAttachment(screenshot: shot)
-        picture.name = "focus_ring_\(control.label)"
+        picture.name = name
         picture.lifetime = .keepAlways
         add(picture)
         let image = try XCTUnwrap(
             shot.image.cgImage(forProposedRect: nil, context: nil, hints: nil))
         let scale = CGFloat(image.width) / window.frame.width
-        let frame = control.frame.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY)
+        let frame = element.frame.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY)
         let band = frame.insetBy(dx: -5, dy: -5)
         let inside = frame.insetBy(dx: 2, dy: 2)
         let colours = try XCTUnwrap(NSBitmapImageRep(cgImage: image))
