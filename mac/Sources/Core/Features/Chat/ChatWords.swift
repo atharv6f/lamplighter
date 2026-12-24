@@ -30,6 +30,9 @@ public enum ChatWords {
     public static let more: AppWords = "More about this chat"
     /// What VoiceOver calls the composer's field.
     public static let message: AppWords = "Message"
+    /// What VoiceOver calls the older rows, which are made only near the
+    /// window and so are a group of their own.
+    public static let earlierMessages: AppWords = "Earlier messages"
     /// What VoiceOver calls the round button that sends.
     public static let send: AppWords = "Send"
     /// What VoiceOver calls the round button that stops the run.

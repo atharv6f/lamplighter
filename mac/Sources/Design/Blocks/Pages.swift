@@ -269,10 +269,12 @@ public struct ChatPage<
         .padding(.bottom, Space.related)
     }
 
-    /// The talk scrolls, and opens at its newest part, at the foot. Its rows
-    /// are all made, not only those near the window: a lazy stack held at
-    /// the foot never settled once a reply came under the newest message,
-    /// and laid the page out again on every turn of the main loop.
+    /// The talk scrolls, and opens at its newest part, at the foot. This
+    /// stack makes all it holds, not only what is near the window: a lazy
+    /// stack held at the foot never settled once a reply came under the
+    /// newest message, and laid the page out again on every turn of the main
+    /// loop. The screen hands in a long talk's older rows in a lazy stack of
+    /// their own, above the newest.
     private var talkColumn: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.cards) { talk }
