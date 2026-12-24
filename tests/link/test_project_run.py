@@ -32,6 +32,7 @@ from lamplighter.ports import (
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import (
     ItemChange,
+    JobEnding,
     JobName,
     MarkerItem,
     Run,
@@ -461,6 +462,28 @@ def test_the_end_gives_each_reason_for_a_second_look_its_line() -> None:
             None,
         ),
     ]
+
+
+def test_the_end_gives_what_a_jobs_run_said_of_how_it_went() -> None:
+    log = Log()
+    said: JsonObject = {"ending": "could_not_finish", "headline": "No Gmail"}
+    saved: JsonObject = {
+        "reason": "done",
+        "detail": "",
+        "second_look": [],
+        "job_ending": said,
+    }
+    end = log.in_run(RUN_END, saved)
+    run = _run(_fold_all([log.started(), log.run(trigger="job"), end]))
+    assert run.job_ending == JobEnding(
+        ending="could_not_finish", headline=marked("No Gmail", "model")
+    )
+
+
+def test_an_end_with_no_word_of_how_the_job_went_gives_none() -> None:
+    log = Log()
+    run = _run(_fold_all([log.started(), log.run(trigger="job"), _end(log)]))
+    assert run.job_ending is None
 
 
 def test_one_repair_is_counted_in_the_singular() -> None:

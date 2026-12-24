@@ -35,6 +35,7 @@ from lamplighter.core import UPCASTERS
 from lamplighter.core.event_types import READ_VERSION, REPLY_READY
 from lamplighter.ports import (
     NOTHING_NEW,
+    RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
     BlobStore,
@@ -133,6 +134,8 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     assert offered and all("propose_job" in names for names in offered)
     assert all("propose_skill" in names for names in offered)
     assert all("search_chats" in names for names in offered)
+    # A job's run says how the job went, and what it said is kept with its end.
+    assert all("end_job" in names for names in offered)
     # Chatham, the owner's zone, is 13 hours and 45 minutes ahead in summer.
     (reply,) = sent_starting(made.api, "Answer 1.")
     assert reply == "Answer 1.\n\n(job notes, due 21:25)"
@@ -151,6 +154,8 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     assert str(brief.payload["text"]).endswith("\nRead my made-up notes.")
     # The model is told the time in the owner's zone.
     assert str(brief.payload["told_time"]).endswith(", 21:25, Pacific/Chatham")
+    (end,) = [e for e in events if e.type == RUN_END]
+    assert end.payload["job_ending"] == {"ending": "done", "headline": "Notes read"}
 
 
 SCRIPT = b"#!/bin/sh\nexit 1\n"

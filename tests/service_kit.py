@@ -57,6 +57,7 @@ from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import NO_CODE_SETTINGS, Held, NoCoding, Wake
+from lamplighter.core.job_ending import END_JOB
 from lamplighter.core.kept_image import keep_image
 from lamplighter.ports import (
     Accepted,
@@ -65,10 +66,12 @@ from lamplighter.ports import (
     Inbound,
     Inbox,
     InboxEntry,
+    JsonObject,
     ModelEvent,
     ModelRequest,
     Secret,
     TextPart,
+    ToolCallPart,
     Usage,
     config_record_id,
 )
@@ -98,8 +101,17 @@ REAL_BOUND_S = 10.0
 
 
 def answers(request: ModelRequest) -> ScriptedReply:
-    """Answer each message with its count in the session."""
-    turn = assistant_turns(request)
+    """Answer each message with its count in the session.
+
+    A job's run first says how the job went, as it is told to.
+    """
+    parts = [part for message in request.messages for part in message.parts]
+    said = sum(isinstance(p, ToolCallPart) and p.name == END_JOB for p in parts)
+    if not said and any(tool.name == END_JOB for tool in request.tools):
+        ending: JsonObject = {"ending": "done", "headline": "Notes read"}
+        call = ToolCallPart("end-1", END_JOB, ending)
+        return ScriptedReply((call,), "tool_calls", USAGE)
+    turn = assistant_turns(request) - said
     return ScriptedReply((TextPart(text=f"Answer {turn + 1}."),), "end", USAGE)
 
 

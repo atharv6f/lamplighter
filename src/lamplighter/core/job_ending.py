@@ -1,0 +1,175 @@
+"""How a job's run says it went: the tool it says it with, and what it said.
+
+A run ends the same way whether it did the job or only wrote that it
+couldn't: with a whole reply. Only the model knows which it was, so a job's
+run is given one more tool to say it with, and is asked for it once when it
+ends without. What it says is the model's word and never a check's: it can
+show that a job wasn't done, and never that one was.
+"""
+
+import hashlib
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from typing import Literal
+
+from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_view import CallRecord, RunView
+from lamplighter.ports import (
+    Failure,
+    JsonObject,
+    Plan,
+    ServerQuestion,
+    ToolEntry,
+    ToolProvider,
+    ToolResult,
+    ToolSpec,
+    from_plain,
+    saved_json,
+)
+
+END_JOB = "end_job"
+type JobEndingKind = Literal["done", "nothing_new", "could_not_finish"]
+
+# These words were measured with a model on this Mac: see
+# `tests/live/test_job_endings.py`. Change one only with a new measurement.
+END_JOB_SPEC = ToolSpec(
+    name=END_JOB,
+    description=(
+        "Say how this job went. Call it once, when the work is over and before your"
+        " last reply. ending is done when you did all that was asked, also when what"
+        " you found is bad news. It is nothing_new when you looked and there is"
+        " nothing to report. It is could_not_finish when any part of it couldn't be"
+        " done, such as an account, a page or a file you couldn't reach, and the"
+        " headline then names what was missing."
+    ),
+    arguments_schema={
+        "type": "object",
+        "properties": {
+            "ending": {
+                "type": "string",
+                "enum": ["done", "nothing_new", "could_not_finish"],
+            },
+            "headline": {"type": "string", "description": "At most eight words."},
+        },
+        "required": ["ending", "headline"],
+        "additionalProperties": False,
+    },
+)
+NOTED = "Noted. Now write the whole reply for the person to read."
+# What a policy reads as the thing the call touches.
+_TARGET = "job"
+# The headline is one line in a list. A model asked for eight words may still
+# write a paragraph.
+MOST_HEADLINE_CHARS = 120
+
+_ENTRY = ToolEntry(
+    spec=END_JOB_SPEC,
+    action_class="read",
+    output_cap=len(NOTED),
+    taints=False,
+    outward=False,
+    outside=False,
+    seen_by_others=False,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class JobEnding:
+    """How a job's run said it went, in the model's own words. Nothing checked it."""
+
+    ending: JobEndingKind
+    headline: str
+
+
+def job_run_spec(spec: RunSpec) -> RunSpec:
+    """Give the spec of a job's run, which has the tool to say how it went. Pure.
+
+    Its config id is worked out from `spec`'s and the tool, so a job's run
+    found open after the tool's words changed is ended, and not carried on
+    under words it did not start with.
+    """
+    hashed = saved_json({"job": spec.config_id, "tool": END_JOB_SPEC})
+    config_id = hashlib.sha256(hashed.encode("utf-8")).hexdigest()
+    return replace(spec, config_id=config_id, for_job=True)
+
+
+def with_end_job(entries: Sequence[ToolEntry]) -> tuple[ToolEntry, ...]:
+    """Give the entries with the tool that says how the job went, by name.
+
+    Raises ValueError when another tool has its name, since a call could
+    then reach either one.
+    """
+    if any(entry.spec.name == END_JOB for entry in entries):
+        raise ValueError(
+            f"a tool is named {END_JOB}, which a job's run uses: rename it"
+        )
+    return tuple(sorted((*entries, _ENTRY), key=lambda entry: entry.spec.name))
+
+
+def must_say_how_it_went(view: RunView, spec: RunSpec) -> bool:
+    """Say whether a job started the open run: its brief, a repair or a rehearsal.
+
+    A message of yours in the job's session runs with the same tools, but
+    it asks for something else, so nothing is asked of its run.
+    """
+    return spec.for_job and view.trigger != "message"
+
+
+def job_ending(calls: Sequence[CallRecord]) -> JobEnding | None:
+    """Give what the run said last of how its job went, or None when it never did.
+
+    `calls` are the run's, oldest first. A call that failed, as when its
+    arguments were wrong, said nothing.
+    """
+    for call in reversed(calls):
+        name, _, arguments = call.key
+        if name == END_JOB and call.result is not None and not call.is_error:
+            said = from_plain(JobEnding, json.loads(arguments))
+            line = " ".join(said.headline.split())
+            return replace(said, headline=line[:MOST_HEADLINE_CHARS])
+    return None
+
+
+class WithJobEnd:
+    """A provider's tools, with `end_job` answered here. A ToolProvider.
+
+    The answer only sends the model on to its reply: what the call said is
+    read from the saved call when the run ends.
+    """
+
+    def __init__(self, tools: ToolProvider) -> None:
+        """Answer `end_job`, and leave every other call to `tools`."""
+        self._tools = tools
+
+    def list_tools(self) -> tuple[ToolEntry, ...]:
+        """Give the provider's entries and `end_job`'s, by name."""
+        return with_end_job(self._tools.list_tools())
+
+    def target(self, name: str, arguments: JsonObject) -> str:
+        """Give the job as what `end_job` touches, or the provider's target."""
+        return _TARGET if name == END_JOB else self._tools.target(name, arguments)
+
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | ServerQuestion | Failure:
+        """Send the model on to its reply, or run the provider's read."""
+        if name == END_JOB:
+            return ToolResult(text=NOTED, is_error=False, effect="none")
+        return await self._tools.call(name, arguments, confirmed)
+
+    async def plan(
+        self, name: str, arguments: JsonObject
+    ) -> Plan | ToolResult | Failure:
+        """Plan the provider's change."""
+        return await self._tools.plan(name, arguments)
+
+    async def apply(
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
+    ) -> ToolResult | ServerQuestion | Failure:
+        """Apply the provider's change."""
+        return await self._tools.apply(name, arguments, plan, confirmed)
+
+    async def check(self, probe: JsonObject) -> bool | None:
+        """Check the provider's probe."""
+        return await self._tools.check(probe)
