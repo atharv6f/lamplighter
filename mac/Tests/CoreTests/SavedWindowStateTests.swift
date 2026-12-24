@@ -1,6 +1,8 @@
 // macOS writes what a window held to disk, to put it back at the next start,
-// unless the window says not to. Both apps' windows say not to, and this test
-// reads their `main` files to check it, since no test here can start an app.
+// unless the window says not to. Both apps' windows say not to, and each app
+// tells the Mac to put back no window at all, whatever the last run left.
+// This test reads their `main` files to check it, since no test here can
+// start the owner's app.
 
 import Foundation
 import Testing
@@ -25,4 +27,10 @@ func everyWindowOfAnAppKeepsNoSavedState(path: String) throws {
     let turnedOff = text.components(separatedBy: ".restorationBehavior(.disabled)").count - 1
     #expect(windows > 0, "\(path) has no window")
     #expect(turnedOff == windows, "\(path)")
+}
+
+@Test(arguments: ["App/LamplighterApp.swift", "TrialApp/TrialApp.swift"])
+func eachAppPutsBackNoKeptWindow(path: String) throws {
+    let text = try appFile(path)
+    #expect(text.contains("putBackNoKeptWindows()"), "\(path)")
 }
