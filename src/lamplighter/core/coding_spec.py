@@ -5,7 +5,12 @@ import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from lamplighter.core.coding_text import REVIEW_ADVICE, coding_text, trial_coding_text
+from lamplighter.core.coding_text import (
+    REVIEW_ADVICE,
+    coding_text,
+    job_coding_text,
+    trial_coding_text,
+)
 from lamplighter.core.connector_grant import narrowed_sets
 from lamplighter.core.policy import Rule
 from lamplighter.core.review_text import PULL_REQUEST_READ, review_text
@@ -78,7 +83,7 @@ def coding_spec(
     limits: CodingLimits,
     wall: JsonObject,
 ) -> RunSpec:
-    """Give the spec of a run in the copy a handle names. Pure.
+    """Give the spec of a chat's run in the copy a handle names. Pure.
 
     The run works in the copy, behind `wall`, the copy's executor's record
     of its wall, with the copy's frozen set and the repository's test
@@ -89,15 +94,16 @@ def coding_spec(
     restart is carried on only in the same copy under the same rules. Its
     portable config id stays the chat's: `[code]` is a setting of this
     Mac, as the work folder is, so it is in the full id alone. A run that
-    may start sub-runs is offered a reviewer of its change as well, and
-    its text says when to call it.
+    may start sub-runs is offered a reviewer of its change as well.
     """
     text = coding_text(handle, rules)
-    if not spec.sub_runs:
-        return _in_copy(spec, handle, rules, limits, wall, text)
-    text = f"{text}\n\n{REVIEW_ADVICE}"
-    copy = _in_copy(spec, handle, rules, limits, wall, text)
-    return dataclasses.replace(copy, sub_runs=(*spec.sub_runs, REVIEW))
+    return _with_reviewer(_in_copy(spec, handle, rules, limits, wall, text))
+
+
+def _with_reviewer(copy: RunSpec) -> RunSpec:
+    if not copy.sub_runs:
+        return copy
+    return dataclasses.replace(copy, sub_runs=(*copy.sub_runs, REVIEW))
 
 
 def job_coding_spec(
@@ -112,7 +118,8 @@ def job_coding_spec(
     It is a coding run's, as `coding_spec` gives it, with the job's own
     budgets where they are lower than `[code]`'s, and it is judged by the
     repository's tests, under the rules' hash of now. `spec` is the job's,
-    which keeps the job's repairs.
+    which keeps the job's repairs. Its text also asks for the notes the
+    job's next run reads, and says when to call the reviewer.
     """
     own = CodingLimits(
         max_steps=min(spec.max_steps, limits.max_steps),
@@ -121,7 +128,11 @@ def job_coding_spec(
         max_micro_dollars=min(spec.max_micro_dollars, limits.max_micro_dollars),
     )
     check = CheckRef(check_id_of_tests(rules.repo), rules_hash(rules))
-    return dataclasses.replace(coding_spec(spec, handle, rules, own, wall), check=check)
+    text = job_coding_text(handle, rules)
+    if spec.sub_runs:
+        text = f"{text}\n\n{REVIEW_ADVICE}"
+    copy = _with_reviewer(_in_copy(spec, handle, rules, own, wall, text))
+    return dataclasses.replace(copy, check=check)
 
 
 def trial_coding_spec(
