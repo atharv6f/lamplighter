@@ -193,7 +193,7 @@ enum JobEditWords {
     static let open: AppWords = "Open"
     static let limits: AppWords = "Limits for one run"
     static let moreDetail: AppWords =
-        "How much it tells you, how long a question waits, account tools, a repository"
+        "How much it tells you, how long a question waits, a repository"
     static let save: AppWords = "Save"
     static let rehearse: AppWords = "Rehearse"
     static let remove: AppWords = "Remove this job"
