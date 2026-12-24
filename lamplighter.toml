@@ -48,6 +48,10 @@ output = 20_000_000
 # load. With both slots full the server's resident memory peaked at 35.5 GB on
 # this Mac, under the bake-off's 44 GB limit, and the Mac's memory pressure
 # stayed normal. That was without images, which add about 3 GB.
+# The start script has since given it a cache for earlier chats and faster
+# writing: with four chats of 27,700 tokens in turn it peaked at 39 GB, images
+# loaded, and the pressure stayed normal. With a second local model of 5 GB
+# open, it was above normal for over 3 minutes.
 [[models]]
 name = "local"
 label = "Qwen3 4B"
