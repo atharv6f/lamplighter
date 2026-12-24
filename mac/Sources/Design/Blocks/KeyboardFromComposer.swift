@@ -46,14 +46,24 @@ final class KeyboardFromComposerView: NSView {
         }
     }
 
-    /// The composer is looked for as this view goes, and not remembered from
-    /// when it came: the menu's own focus may have taken the keyboard first.
+    /// The composer is looked for once this view is gone, and not remembered
+    /// from when it came: the menu's own focus may have taken the keyboard
+    /// first. Something else may still be open, such as the menu a new folder
+    /// was named in. Then the composer waits for that to close.
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         if newWindow == nil, isDone(), let page = window?.contentView {
-            composerToTypeIn(under: page)?.awaitKeyboard()
+            Task {
+                guard !isCovered(page) else { return }
+                composerToTypeIn(under: page)?.awaitKeyboard()
+            }
         }
         super.viewWillMove(toWindow: newWindow)
     }
+}
+
+/// Whether something that keeps the keyboard from the composer is open.
+@MainActor private func isCovered(_ view: NSView) -> Bool {
+    view is KeyboardFromComposerView || view.subviews.contains { isCovered($0) }
 }
 
 /// The composer under a view whose page is opened to write on.

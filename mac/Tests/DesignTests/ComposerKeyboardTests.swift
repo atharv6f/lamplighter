@@ -104,10 +104,11 @@ private struct Page: View {
     return false
 }
 
-/// Whether what opens over the page is there: its view that takes the keyboard.
-@MainActor private func isCovered(_ view: NSView?) -> Bool {
-    guard let view else { return false }
-    return view is KeyboardFromComposerView || view.subviews.contains { isCovered($0) }
+/// How many things that take the keyboard from the composer are open.
+@MainActor private func covers(under view: NSView?) -> Int {
+    guard let view else { return 0 }
+    return (view is KeyboardFromComposerView ? 1 : 0)
+        + view.subviews.reduce(0) { $0 + covers(under: $1) }
 }
 
 /// Waits for the menu to open over the page, and for the composer to have no
@@ -116,14 +117,14 @@ private struct Page: View {
     state.showsMenu = true
     #expect(
         try await comes(window) {
-            isCovered(window.contentView) && !(window.firstResponder is PlainTextView)
+            covers(under: window.contentView) == 1 && !(window.firstResponder is PlainTextView)
         })
 }
 
 /// Waits for the menu to be gone.
 @MainActor private func theMenuCloses(over state: PageState, in window: NSWindow) async throws {
     state.showsMenu = false
-    #expect(try await comes(window) { !isCovered(window.contentView) })
+    #expect(try await comes(window) { covers(under: window.contentView) == 0 })
 }
 
 /// The page's other text of this kind.
@@ -239,10 +240,25 @@ private struct Page: View {
     state.namesAFolder = true
     #expect(
         try await comes(window) {
-            isCovered(window.contentView) && !(window.firstResponder is PlainTextView)
+            covers(under: window.contentView) == 1 && !(window.firstResponder is PlainTextView)
         })
     state.namesAFolder = false
-    #expect(try await comes(window) { !isCovered(window.contentView) })
+    #expect(try await comes(window) { covers(under: window.contentView) == 0 })
+    #expect(try await composer(in: window) != nil)
+}
+
+@MainActor @Test func theMenuAFolderWasNamedInKeepsTheKeyboard() async throws {
+    let state = PageState()
+    let window = open(Page(state: state).composerTakesTheKeyboard())
+    defer { window.orderOut(nil) }
+    #expect(try await composer(in: window) != nil)
+    try await theMenuOpens(over: state, in: window)
+    state.namesAFolder = true
+    #expect(try await comes(window) { covers(under: window.contentView) == 2 })
+    state.namesAFolder = false
+    #expect(try await comes(window) { covers(under: window.contentView) == 1 })
+    #expect(try await !composerTakesTheKeyboard(in: window))
+    try await theMenuCloses(over: state, in: window)
     #expect(try await composer(in: window) != nil)
 }
 
