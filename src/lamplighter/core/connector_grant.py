@@ -40,12 +40,15 @@ class GrantedSet:
     `name` is `<server>.<set>`. `tools` are the model names of the set's
     rows that the run is granted, sorted, never empty. `title` is what the
     app calls the account, and None for a server you added yourself.
+    `reach` is the read that names what the account reaches, such as its
+    repositories or calendars, and None for an account with no such read.
     """
 
     name: str
     about: str
     tools: tuple[str, ...]
     title: str | None = None
+    reach: str | None = None
 
     @property
     def server(self) -> str:
@@ -59,11 +62,14 @@ class GrantedSet:
 
 
 def granted_sets(
-    servers: Sequence[ConnectorServer], titles: Mapping[str, str]
+    servers: Sequence[ConnectorServer],
+    titles: Mapping[str, str],
+    reaches: Mapping[str, str],
 ) -> tuple[GrantedSet, ...]:
     """Give every set of the servers, with all its rows granted, by full name.
 
-    `titles` holds what the app calls the accounts it knows, by server.
+    `titles` holds what the app calls the accounts it knows, by server, and
+    `reaches` the read that names what an account reaches.
     """
     granted: list[GrantedSet] = []
     for server in servers:
@@ -71,8 +77,15 @@ def granted_sets(
             tools = sorted(
                 row.model_name for row in server.rows if row.set_name == each.full_name
             )
-            title = titles.get(server.name)
-            granted.append(GrantedSet(each.full_name, each.about, tuple(tools), title))
+            granted.append(
+                GrantedSet(
+                    each.full_name,
+                    each.about,
+                    tuple(tools),
+                    titles.get(server.name),
+                    reaches.get(server.name),
+                )
+            )
     return tuple(sorted(granted, key=lambda one: one.name))
 
 

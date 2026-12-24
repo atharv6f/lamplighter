@@ -9,7 +9,14 @@ from typing import cast
 import pytest
 
 from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
-from lamplighter.core import NamedModel, Route, RunningSessions, RunSpec, run_turn
+from lamplighter.core import (
+    NamedModel,
+    Route,
+    RunningSessions,
+    RunSpec,
+    harness_texts,
+    run_turn,
+)
 from lamplighter.core.account_calls import USE_ACCOUNT_TOOL
 from lamplighter.core.connector_grant import (
     GrantedSet,
@@ -74,6 +81,8 @@ NOTES_OPEN = (
     "notes__find: Find a made-up note.\n"
     'Arguments: {"type":"object","properties":{}}'
 )
+# The last words of every opening.
+UNSEEN = f"\n\n{harness_texts.NOT_FOUND_THERE}"
 
 
 async def answered(arguments: JsonObject) -> ToolResult:
@@ -167,7 +176,7 @@ def test_an_opening_describes_the_account_s_tools_and_the_list_stays_the_same() 
         loop = in_memory(model, tools=tools())
         await one_run(loop, GRANTED)
         loaded, found = results(await loop.events(SESSION))
-        assert loaded["text"] == NOTES_OPEN
+        assert loaded["text"] == NOTES_OPEN + UNSEEN
         assert loaded["is_error"] is False
         # The descriptions it brings are the server's words, not yours.
         assert loaded["tainted"] is True
@@ -456,7 +465,7 @@ def test_opening_an_open_account_describes_its_tools_again() -> None:
         loop = in_memory(model, tools=tools())
         await one_run(loop, replace(SPEC, connector_sets=(NOTES,)))
         first, again = results(await loop.events(SESSION))
-        assert again["text"] == first["text"] == NOTES_OPEN
+        assert again["text"] == first["text"] == NOTES_OPEN + UNSEEN
 
     asyncio.run(scenario())
 
@@ -518,7 +527,7 @@ def test_a_load_cut_off_by_a_kill_is_answered_once_on_the_next_start() -> None:
         loop.log, loop.running = inner, RunningSessions()
         await run_turn(SESSION, GRANTED, loop.deps)
         loaded, found = results(await loop.events(SESSION))
-        assert loaded["text"] == NOTES_OPEN
+        assert loaded["text"] == NOTES_OPEN + UNSEEN
         assert found["text"] == "A made-up answer."
 
     asyncio.run(scenario())
@@ -615,7 +624,9 @@ def test_every_set_of_the_servers_is_granted_with_all_its_rows(
             replace(listing, model_name="aa__find", set_name="aa"),
         ),
     )
-    assert granted_sets((notes, split), {"notes": "My notes"}) == (
+    assert granted_sets(
+        (notes, split), {"notes": "My notes"}, {"notes": "notes__list_notes"}
+    ) == (
         GrantedSet("aa", "Read.", ("aa__find", "aa__list")),
         GrantedSet("aa.write", "Write.", ("aa__add",)),
         GrantedSet(
@@ -623,9 +634,10 @@ def test_every_set_of_the_servers_is_granted_with_all_its_rows(
             "Read your notes, and add ones that nobody else sees.",
             ("notes__add_note", "notes__list_notes"),
             "My notes",
+            "notes__list_notes",
         ),
     )
-    assert granted_sets((), {}) == ()
+    assert granted_sets((), {}, {}) == ()
 
 
 def test_a_set_too_large_to_load_alone_is_named_at_start() -> None:

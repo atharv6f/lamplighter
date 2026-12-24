@@ -73,6 +73,17 @@ def arguments_again(opens: str) -> str:
     return f" {opens} lists them again."
 
 
+# The last words of the answer to opening an account, whichever it is. A
+# service says "not found" for what it hides too, so a model that reads it as
+# "there is none" tells you something false about your own things.
+NOT_FOUND_THERE = (
+    "If you don't find something here, say where you looked and that you couldn't"
+    " find it, not that it doesn't exist: this connection may not reach it."
+)
+REACH_LINE = "What this connection reaches:"
+REACH_UNREAD = "What this connection reaches could not be read now."
+
+
 def arguments_invalid(name: str, problems: Sequence[str]) -> str:
     """Tell the model its arguments for a call do not fit the tool's schema."""
     return (

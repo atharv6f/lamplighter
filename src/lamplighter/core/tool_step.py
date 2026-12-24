@@ -217,7 +217,7 @@ async def tool_payload(
             note = harness_texts.saved_note(cut.total, cut.dropped, output_id(saved))
             payload["full_output"] = to_plain(saved)
     if entry.outside and not clean:
-        shown = _wrapped(name, shown, note)
+        shown = outside_text(name, shown, note)
         payload["outside"] = True
     elif note is not None:
         shown = f"{shown}\n\n{note}"
@@ -285,7 +285,8 @@ def _server_asks(
     return payload
 
 
-def _wrapped(name: str, shown: str, note: str | None) -> str:
+def outside_text(name: str, shown: str, note: str | None) -> str:
+    """Give text from outside this machine as the JSON object a model reads it in."""
     # The key order is fixed and the writer is named, so the size of a
     # wrapped text is known: a character outside ASCII stays itself.
     wrapper: dict[str, JsonValue] = {"from": name, "outside_text": shown}

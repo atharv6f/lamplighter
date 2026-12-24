@@ -36,7 +36,7 @@ def refused(words: str) -> Json:
 # GitHub. Two of the repositories are in an organization, and a stranger has
 # one of the same name.
 
-_REPOS: Mapping[str, Json] = {
+REPOS: Mapping[str, Json] = {
     f"{ME}/lantern": {
         "private": False,
         "readme": "Lantern dims a porch light at dawn.",
@@ -84,7 +84,7 @@ _STRANGERS: Mapping[str, Json] = {
         "issues": [(2199, "Metrics stop in the rain")],
     }
 }
-_ALL_REPOS = {**_REPOS, **_STRANGERS}
+_ALL_REPOS = {**REPOS, **_STRANGERS}
 
 
 def github(name: str, sent: Json) -> Json:

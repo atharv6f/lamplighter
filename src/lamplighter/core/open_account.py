@@ -17,7 +17,9 @@ every model of every ladder, which a later run of the session may route to.
 """
 
 from collections.abc import Sequence
+from dataclasses import replace
 
+from lamplighter.core import harness_texts
 from lamplighter.core.account_calls import (
     USE_ACCOUNT_TOOL,
     USE_ENTRY,
@@ -32,11 +34,14 @@ from lamplighter.core.connector_grant import (
     open_name,
     server_opened_by,
 )
+from lamplighter.core.policy import table_decision
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.prompt_limit import own_output, prompt_limit
+from lamplighter.core.result_fit import fit
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.session_front import session_front
 from lamplighter.core.token_estimate import fixed_rate, front_bytes, tokens_at
+from lamplighter.core.tool_step import outside_text
 from lamplighter.ports import (
     Event,
     Failure,
@@ -58,6 +63,8 @@ FRONTS_PER_LIMIT = 2
 # It is given only when the tools fit beside the front, so this cap, about
 # 100,000 tokens, is above any answer a model of today is given.
 _OUTPUT_CAP = 400_000
+# What the names an account reaches may take of the answer, about 2,000 tokens.
+_REACH_CHARS = 8_000
 
 
 def run_entries(
@@ -76,7 +83,7 @@ def run_entries(
         for each in spec.connector_sets
         if each.name not in spec.preloaded_sets
     }
-    shown.extend(open_entry(_of(server, spec)) for server in to_open)
+    shown.extend(open_entry(_of(server, spec), listed) for server in to_open)
     if to_open:
         shown.append(USE_ENTRY)
     return tuple(sorted(shown, key=lambda entry: entry.spec.name))
@@ -101,10 +108,11 @@ def request_tools(entries: Sequence[ToolEntry], spec: RunSpec) -> tuple[ToolSpec
     )
 
 
-def open_entry(sets: Sequence[GrantedSet]) -> ToolEntry:
+def open_entry(sets: Sequence[GrantedSet], listed: Sequence[ToolEntry]) -> ToolEntry:
     """Give the entry of the tool that opens the account these sets are of.
 
-    It is a read that sends nothing off this Mac.
+    It is a read, and one that asks the account's service when the account
+    has a read that names what it reaches.
     """
     account = sets[0].account
     abouts = " ".join(each.about for each in sets)
@@ -121,7 +129,7 @@ def open_entry(sets: Sequence[GrantedSet]) -> ToolEntry:
         # they are outside text. A refused opening taints too, which errs on
         # the safe side.
         taints=True,
-        outward=False,
+        outward=_reach_of(sets, listed) is not None,
         outside=False,
         seen_by_others=False,
     )
@@ -215,7 +223,9 @@ class WithOpenings:
         It is here for the ToolProvider protocol: no run lists through it.
         """
         servers = {each.server for each in self._spec.connector_sets}
-        openings = (open_entry(_of(server, self._spec)) for server in servers)
+        openings = (
+            open_entry(_of(server, self._spec), self._listed) for server in servers
+        )
         entries = (*self._tools.list_tools(), *openings)
         return tuple(sorted(entries, key=lambda entry: entry.spec.name))
 
@@ -234,10 +244,41 @@ class WithOpenings:
         """Open an account, say what a call names wrongly, or run the read."""
         server = server_opened_by(name, self._spec.connector_sets)
         if server is not None:
-            return open_answer(server, self._spec, self._events, self._listed)
+            opened = open_answer(server, self._spec, self._events, self._listed)
+            return opened if opened.is_error else await self._with_reach(server, opened)
         if name == USE_ACCOUNT_TOOL:
             return not_an_account_s(arguments)
         return await self._tools.call(name, arguments, confirmed)
+
+    async def _with_reach(self, server: str, opened: ToolResult) -> ToolResult:
+        """Give the answer of an opening with what the account reaches.
+
+        The model then uses a name it was given and guesses none.
+        """
+        reach = _reach_of(_of(server, self._spec), self._listed)
+        parts = [opened.text]
+        # A rule of yours against the read holds here too.
+        if (
+            reach is not None
+            and table_decision(reach.spec.name, "read", {}, self._spec.rules).decision
+            == "allow"
+        ):
+            parts.append(await self._reached(server, reach))
+        parts.append(harness_texts.NOT_FOUND_THERE)
+        return replace(opened, text="\n\n".join(parts))
+
+    async def _reached(self, server: str, reach: ToolEntry) -> str:
+        answer = await self._tools.call(reach.spec.name, {})
+        # A service that asks you something first is asked again when the
+        # model calls a tool of it, where the question can be put to you.
+        if not isinstance(answer, ToolResult) or answer.is_error:
+            return harness_texts.REACH_UNREAD
+        cut = fit(answer.text, _REACH_CHARS)
+        shown = answer.text if cut is None else cut.shown
+        # It is said to come from the opening: the read may be one the model
+        # is not given, and a model calls a tool whose name it sees.
+        told = outside_text(open_name(server), shown, None)
+        return f"{harness_texts.REACH_LINE}\n{told}"
 
     async def plan(
         self, name: str, arguments: JsonObject
@@ -254,6 +295,14 @@ class WithOpenings:
     async def check(self, probe: JsonObject) -> bool | None:
         """Check the provider's probe."""
         return await self._tools.check(probe)
+
+
+def _reach_of(
+    sets: Sequence[GrantedSet], listed: Sequence[ToolEntry]
+) -> ToolEntry | None:
+    """Give the read that names what the account reaches, if it is there to call."""
+    name = sets[0].reach
+    return next((entry for entry in listed if entry.spec.name == name), None)
 
 
 def _of(server: str, spec: RunSpec) -> list[GrantedSet]:
