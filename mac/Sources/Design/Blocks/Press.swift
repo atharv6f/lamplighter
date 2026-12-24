@@ -86,7 +86,7 @@ private struct PressAnswer<Label: View>: View {
                 RoundedRectangle(cornerRadius: ringRadius)
                     .strokeBorder(Palette.focusRing, lineWidth: 3)
                     .padding(-3)
-                    .opacity(isFocused ? 1 : 0)
+                    .opacity(isFocused ? 0 : 0)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             )
