@@ -773,7 +773,12 @@ def _count(
 
 
 def _count_result(tally: _Tally, calls: list[CallRecord], event: Event) -> None:
-    tally.used_ms += event.duration_ms or 0
+    # Reads that ran at the same time each keep their own length, and the
+    # run's time went by only once.
+    if "waited_ms" in event.payload:
+        tally.used_ms += _whole(event, "waited_ms")
+    else:
+        tally.used_ms += event.duration_ms or 0
     # A result of a call that was not run is only ever written for a call
     # that never started, so it changed nothing. The end batch writes one
     # for each open call, after the save, which needs no second save.
