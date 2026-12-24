@@ -127,7 +127,8 @@ private struct JobFormNameField: View {
 }
 
 /// The settings a job's form has, new or a change: what to do, when, the
-/// reply, and the permission mode, with the page's own rows under it.
+/// reply, the accounts it may use, and the permission mode, with the page's
+/// own rows under it.
 struct JobFormFields<Safeguards: View>: View {
     @Bindable var flow: JobsFormFlow
     let context: ScreenContext
@@ -184,6 +185,9 @@ struct JobFormFields<Safeguards: View>: View {
                         name: JobFormWords.private, isOn: $flow.values.isPrivate, context: context)
                 }
             }
+        }
+        if context.memoryOffered.contains("connectors") {
+            JobAccountsGroup(flow: flow, context: context)
         }
         SettingsGroup(JobFormWords.safeguards) {
             SettingsRow(
