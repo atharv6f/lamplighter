@@ -40,14 +40,23 @@ public struct ActivityBoardCard: Sendable, Equatable, Identifiable {
     public let line: ActivityLine
     /// The dot before the line, when the card has one.
     public let mark: ActivityMark?
-    /// The flag of a pass worth a second look.
-    public let flag: AppWords?
+    /// The flag of a pass worth a second look, with why.
+    public let flag: ActivityFlag?
     /// The foot: what it is and when.
     public let foot: ActivityFoot
     /// What pressing the card opens.
     public let opens: ActivityOpening
     /// For a running card: the run its stop control stops.
     public let stops: ActivityStop?
+}
+
+/// The flag on a pass worth a second look. The words alone beside
+/// "Verified" read as a contradiction, so the flag always says why.
+public struct ActivityFlag: Sendable, Equatable {
+    /// "Worth a second look".
+    public let words: AppWords
+    /// Why: "First run since a change", or "Ran late, and 1 more".
+    public let why: [ActivityPiece]
 }
 
 /// What a card or a row is about, as its title.
@@ -137,10 +146,9 @@ public struct ActivityStop: Sendable, Hashable {
 }
 
 /// The board for the read's state, with the store naming what each card is
-/// about, and the jobs in force once `job.list` has said which they are.
+/// about.
 @MainActor public func activityBoardState(
-    _ read: ReadState<ActivityBoardReturns>, store: Store, now: Date, zone: DrawingZone,
-    jobsInForce: Set<JobId>? = nil
+    _ read: ReadState<ActivityBoardReturns>, store: Store, now: Date, zone: DrawingZone
 ) -> ActivityBoardState {
     switch read {
     case .notAsked, .loading: return .loading
@@ -154,11 +162,23 @@ public struct ActivityStop: Sendable, Hashable {
                 kind: .running, cards: board.running.map { runningCard($0, names, clock) }),
             ActivityColumn(
                 kind: .needsYou,
-                cards: board.needsYou.map { needsYouCard($0, names, clock, jobsInForce) }),
+                cards: board.needsYou.map { needsYouCard($0, names, clock) }),
             ActivityColumn(kind: .done, cards: board.done.map { doneCard($0, names, clock) }),
             ActivityColumn(kind: .didNotRun, cards: didNotRunCards(board.didNotRun, clock)),
         ])
     }
+}
+
+/// The board's records for a day the owner looks back on. Up next is about
+/// now, whatever day was asked, so only today shows it.
+public func activityLookingBack(_ read: ReadState<ActivityBoardReturns>)
+    -> ReadState<ActivityBoardReturns>
+{
+    guard case .loaded(let board) = read else { return read }
+    return .loaded(
+        ActivityBoardReturns(
+            upNext: [], running: board.running, needsYou: board.needsYou, done: board.done,
+            didNotRun: board.didNotRun, atPos: board.atPos))
 }
 
 /// The board when the service offers no jobs. `activity.board` needs them,
@@ -171,7 +191,7 @@ public struct ActivityStop: Sendable, Hashable {
     let names = ActivityNames(store: store)
     let clock = ActivityClock(now: now, zone: zone)
     let cards = activityNeedsYouWithoutJobs(store).needsYou.map {
-        needsYouCard($0, names, clock, nil)
+        needsYouCard($0, names, clock)
     }
     return .columns([ActivityColumn(kind: .needsYou, cards: cards)])
 }
@@ -223,8 +243,7 @@ private func upNextCard(_ due: DueTime, _ clock: ActivityClock) -> ActivityBoard
 }
 
 @MainActor private func needsYouCard(
-    _ entry: AttentionEntry, _ names: ActivityNames, _ clock: ActivityClock,
-    _ jobsInForce: Set<JobId>?
+    _ entry: AttentionEntry, _ names: ActivityNames, _ clock: ActivityClock
 ) -> ActivityBoardCard {
     let question = entry.question.flatMap { names.store.openQuestions[$0] }
     return ActivityBoardCard(
@@ -235,7 +254,7 @@ private func upNextCard(_ due: DueTime, _ clock: ActivityClock) -> ActivityBoard
         foot: ActivityFoot(
             kind: names.kind(of: entry, question: question),
             when: needsYouWhen(entry, question: question, clock)),
-        opens: names.opening(of: entry, question: question, jobsInForce: jobsInForce),
+        opens: names.opening(of: entry, question: question),
         stops: nil)
 }
 
@@ -275,9 +294,23 @@ private func needsYouWhen(
         id: "done \(run.id.rawValue)",
         title: names.title(job: run.job?.job, session: run.session),
         line: .words(words), mark: mark,
-        flag: !run.secondLook.isEmpty && !run.seen ? ActivityWords.secondLook : nil,
+        flag: run.seen ? nil : secondLookFlag(run.secondLook),
         foot: ActivityFoot(kind: names.kind(of: run), when: ended),
         opens: .route(run.job.map { .job($0.job) } ?? .chat(run.session)), stops: nil)
+}
+
+/// The flag of a pass worth a second look, with its first reason and how
+/// many more there are.
+private func secondLookFlag(_ looks: [SecondLook]) -> ActivityFlag? {
+    guard let first = looks.first else { return nil }
+    let more: AppWords = looks.count > 1 ? ", and \(looks.count - 1) more" : ""
+    let why: [ActivityPiece] =
+        switch ActivityWords.secondLookReason.shown(first.reason) {
+        case .words(let words): [.words(words + more)]
+        // A reason this app does not know is drawn as its own text.
+        case .notKnown(let text): [.value(text)] + (looks.count > 1 ? [.words(more)] : [])
+        }
+    return ActivityFlag(words: ActivityWords.secondLook, why: why)
 }
 
 /// How a run's check went, as a dot and its words. Only a pass is ever said

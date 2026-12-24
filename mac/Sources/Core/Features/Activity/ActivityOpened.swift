@@ -10,7 +10,7 @@ import LinkRecords
 public enum ActivityOpened: Sendable, Hashable {
     /// The drawer of a job's due time in Up next.
     case upNext(job: JobId, at: Time)
-    /// The drawer of a run in Needs you that could not be checked.
+    /// The drawer of a run in Needs you that failed or could not be checked.
     case unchecked(RunId)
     /// The drawer of a job's run at work in Running.
     case running(ActivityStop)

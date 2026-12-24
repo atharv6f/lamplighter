@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 from lamplighter.app.link.job_day import activity_board, job_day
 from lamplighter.app.owner import Owner
 from lamplighter.core import JobsReading
-from lamplighter.core.link import day_span, due_times
+from lamplighter.core.link import day_span, due_times, job_record
 from lamplighter.ports import JobSkip
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal
@@ -22,12 +22,16 @@ from lamplighter.ports.owner_records import (
 )
 from tests.link.jobs_bench import NOTES, PAGE_WATCH, JobsBench, claimed, skipped
 from tests.owner_link.samples import sample_record
-from tests.schedule_kit import jobs_file, utc
+from tests.schedule_kit import job, jobs_file, utc
 
 # The bench's clock reads 2026-11-26 07:35:12 UTC. Lisbon is on UTC in
 # winter, so that is your day too.
 DAY = "2026-11-26"
 LINE = MarkedText(text="Made-up line.", source="harness", unseen=(), cut=False)
+# Two jobs of a morning, and one on Mondays. 2026-11-26 is a Thursday.
+BREW = job("brew-notes", times=("08:00",))
+SORT = job("sort-mail", times=("09:00",))
+MONDAYS = job("week-plan", times=("10:00",), days=("mon",))
 
 
 def at(hour: int) -> str:
@@ -191,5 +195,66 @@ def test_the_board_s_other_columns_come_from_one_read() -> None:
     assert found.running == (working,)
     assert [entry.id for entry in found.needs_you] == ["question:q1", "failed_run:r1"]
     assert [o.key for o in found.did_not_run] == [refused.key, collapsed.key]
-    assert found.up_next == bench.day().upcoming
+    assert [(due.at, due.job.job) for due in found.up_next] == [
+        ("2026-11-26T08:00:00.000Z", "notes"),
+        ("2026-11-26T08:00:00.000Z", "page-watch"),
+    ]
     assert found.done == ()
+
+
+def late_evening(*jobs: Any) -> Bench:
+    # 22:53 on the Thursday, after the last morning job of the day ran.
+    bench = Bench(reading=in_force(*jobs), owner=Owner(zone="UTC"))
+    bench.clock.wall = utc("2026-11-26 22:53")
+    bench.status = sample_record(records.Status, working=())
+    return bench
+
+
+def test_late_in_the_evening_up_next_holds_tomorrow_s_times() -> None:
+    bench = late_evening(SORT, BREW)
+    assert bench.day().upcoming == ()
+    assert [(due.at, due.job.job) for due in bench.board().up_next] == [
+        ("2026-11-27T08:00:00.000Z", "brew-notes"),
+        ("2026-11-27T09:00:00.000Z", "sort-mail"),
+    ]
+
+
+def test_up_next_gives_each_job_once_at_the_time_its_own_record_calls_next() -> None:
+    bench = late_evening(NOTES, BREW, MONDAYS)
+    now = bench.clock.now()
+    found = {due.job.job: due.at for due in bench.board().up_next}
+    for each in (NOTES, BREW, MONDAYS):
+        assert found[each.id] == job_record(each, "UTC", None, now).next_due
+    # The weekly job is next due on Monday, four days on.
+    assert found["week-plan"] == "2026-11-30T10:00:00.000Z"
+
+
+def test_a_paused_job_is_never_up_next() -> None:
+    bench = late_evening(dataclasses.replace(BREW, enabled=False), SORT)
+    assert [due.job.job for due in bench.board().up_next] == ["sort-mail"]
+
+
+def test_skipped_times_are_up_next_marked_with_the_time_after_them() -> None:
+    bench = late_evening(BREW)
+    bench.ledger.skipped = (
+        JobSkip("brew-notes", "2026-11-27T08:00:00.000Z"),
+        JobSkip("brew-notes", "2026-11-28T08:00:00.000Z"),
+    )
+    assert [(due.at, due.skipped) for due in bench.board().up_next] == [
+        ("2026-11-27T08:00:00.000Z", True),
+        ("2026-11-28T08:00:00.000Z", True),
+        ("2026-11-29T08:00:00.000Z", False),
+    ]
+
+
+def test_up_next_is_about_now_whatever_day_is_asked() -> None:
+    # No zone set, and the Mac west of UTC: at 18:00 there on the 26th it is
+    # already the 27th in UTC, the service's day. Up next must still show
+    # tomorrow's time on the day the app calls today.
+    bench = late_evening(BREW)
+    bench.owner = Owner(zone=None)
+    bench.clock.wall = utc("2026-11-27 02:00")
+    for day in ("2026-11-26", "2026-11-27"):
+        assert [due.at for due in bench.board(day).up_next] == [
+            "2026-11-27T08:00:00.000Z"
+        ]
