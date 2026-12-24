@@ -507,7 +507,8 @@ def test_a_job_whose_server_needs_a_sign_in_is_refused_and_says_how(
     assert (row.state, row.reason) == ("refused", "sign_in_needed")
     assert notices(jobs) == [
         "Job notes, due 07:40: not run, because notes needs you to sign in"
-        " again: lamplighter connectors sign-in notes."
+        " again in the app, under Connections, or with"
+        " lamplighter connectors sign-in notes."
     ]
     # The sign-in must hold through the run from its start: its seconds,
     # capped by the run settings, and one wait for your yes.

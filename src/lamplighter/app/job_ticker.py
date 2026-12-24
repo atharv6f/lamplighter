@@ -66,6 +66,7 @@ from lamplighter.ports import (
     config_record_id,
     job_notice_out_id,
     utc_text,
+    where_to_sign_in,
 )
 
 PROBLEM_NOTICE = (
@@ -395,7 +396,7 @@ class JobTicker:
             report = await broker.ensure_fresh(server, until)
             if report.state == "needs_user":
                 return "sign_in_needed", (
-                    f"{server} {NEEDS_SIGN_IN}: lamplighter connectors sign-in {server}"
+                    f"{server} {NEEDS_SIGN_IN} {where_to_sign_in(server)}"
                 )
         return None
 

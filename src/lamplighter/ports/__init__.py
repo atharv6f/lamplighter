@@ -76,6 +76,7 @@ from lamplighter.ports.credential_broker import (
     CredentialBroker,
     Freshness,
     FreshnessReport,
+    where_to_sign_in,
 )
 from lamplighter.ports.derived_ids import (
     approval_code,
@@ -663,6 +664,7 @@ __all__ = [
     "TestRules",
     "visible_text",
     "visible_within",
+    "where_to_sign_in",
     "ChangedFile",
     "ChangeStatus",
     "Snapshot",
