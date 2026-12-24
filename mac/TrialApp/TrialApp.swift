@@ -85,7 +85,7 @@ struct TrialApp: App {
         .defaultSize(width: 1440, height: 900)
         .restorationBehavior(.disabled)
         // Each start opens the window, whatever an earlier run left.
-        .defaultLaunchBehavior(.automatic)
+        .defaultLaunchBehavior(.presented)
         .commands {
             CommandMenu("Fixture") { fixtureMenu }
             CommandMenu("Window Size") { windowSizeMenu }
