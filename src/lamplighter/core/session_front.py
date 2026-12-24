@@ -1,17 +1,22 @@
-"""The front of a session's prompts: the run's front, with the session's memory index.
+"""The front of a session's prompts: the run's front, and the session's own texts.
 
-Pure. The index is the one saved at the session's first run, so the front
-is the same at every step of the session that one model answers, whatever
-is saved to memory during it. Turning Private on or off gives the next run
-the other index.
+Pure. They are its memory index and, once two models have answered in it,
+a text that says so. The index is the one saved at the session's first run,
+so the front is the same at every step of the session that one model
+answers, whatever is saved to memory during it. Turning Private on or off
+gives the next run the other index.
 """
 
 import dataclasses
 from collections.abc import Sequence
 
+from lamplighter.core.event_types import MODEL_REQUEST, MODEL_RESPONSE
 from lamplighter.core.memory_snapshot import index_of_newest_run
-from lamplighter.core.prompt_front import Front
-from lamplighter.ports import Event
+from lamplighter.core.prompt_front import Front, switch_text
+from lamplighter.core.reply import Reply
+from lamplighter.core.reply_shape import final_text
+from lamplighter.core.route_table import NamedModel
+from lamplighter.ports import Event, from_stored
 
 
 def session_front(front: Front, events: Sequence[Event]) -> Front:
@@ -26,14 +31,43 @@ def session_front(front: Front, events: Sequence[Event]) -> Front:
     return dataclasses.replace(front, system=(*front.system, text))
 
 
-def shared_texts(front: Front, events: Sequence[Event]) -> int:
+def after_a_switch(front: Front, events: Sequence[Event], model: NamedModel) -> Front:
+    """Give `front` with a last text on the switch, if another model replied before.
+
+    A session only `model` answered gets `front` as it is. The text comes
+    after all the others, so what the session shares with others stays first.
+    A model that takes over again gets it too, from then on: that changes its
+    front once, and its server reads the chat again once.
+    """
+    if not _another_replied(events, model.profile.model):
+        return front
+    return dataclasses.replace(front, system=(*front.system, switch_text(model)))
+
+
+def shared_texts(front: Front, events: Sequence[Event], model: NamedModel) -> int:
     """Give how many system texts of a session's `front` every session has.
 
-    They are all but the memory index, which is the session's own.
+    They are all but the session's own: its memory index, and what it says
+    of a switch of models.
     """
-    index = _index_of(events)
-    has_index = bool(index) and front.system[-1:] == (index,)
-    return len(front.system) - has_index
+    own = (_index_of(events), switch_text(model))
+    return sum(text not in own for text in front.system)
+
+
+def _another_replied(events: Sequence[Event], model: str) -> bool:
+    # Only a reply with words can give another model's name, so a model that
+    # was asked and was down is not counted.
+    asked: object = None
+    for event in events:
+        if event.type == MODEL_REQUEST:
+            asked = event.payload.get("model")
+        elif (
+            event.type == MODEL_RESPONSE
+            and asked not in (None, model)
+            and final_text(from_stored(Reply, event.payload))
+        ):
+            return True
+    return False
 
 
 def _index_of(events: Sequence[Event]) -> str:

@@ -208,12 +208,19 @@ def test_each_part_is_marked_with_who_wrote_it() -> None:
         ("system", "harness"),
         ("system", "you"),
         ("system", "harness"),
-        ("system", "harness"),
         ("user", "you"),
         ("user", "outside"),
         ("assistant", "model"),
         ("tool", "outside"),
     ]
+
+
+def test_a_request_sent_when_the_model_was_named_on_its_own_marks_it_as_ours() -> None:
+    texts = ("You are a made-up helper.", "The model answering now is Made-up Tiny.")
+    loop, _ = two_steps(inbound("n1", "What time is it?"), spec_texts=texts)
+    found = _found(_context(loop), _run_of(loop), 1)
+    sources = [part.text.source for part in found.parts]
+    assert sources == ["harness", "harness", "you"]
 
 
 def test_a_part_is_shown_as_cached_when_the_cache_read_reaches_its_end() -> None:
@@ -259,8 +266,8 @@ def test_a_long_part_is_cut_and_the_answer_stays_inside_its_room() -> None:
     assert size <= PARTS_BYTES
     assert len(saved_json(to_plain(found))) < FRAME_BYTES
     assert found.parts[-1].text.cut
-    # The two system texts, then every message.
-    assert len(found.parts) == 2 + len(many)
+    # The system text, then every message.
+    assert len(found.parts) == 1 + len(many)
 
 
 def test_a_step_out_of_range_or_an_unknown_run_is_refused() -> None:
