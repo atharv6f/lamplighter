@@ -41,9 +41,6 @@ final class ChatScrollUITests: XCTestCase {
     private let recordWritten: TimeInterval = 1.5
 
     @MainActor func testAChatOfFiveThousandItemsScrollsSmoothly() throws {
-        try XCTSkipUnless(
-            ProcessInfo.processInfo.environment["LAMPLIGHTER_MEASURE_SCROLL"] == "1",
-            "The scrolling measurement runs only on the owner's Mac, when asked")
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("chat-scroll-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
