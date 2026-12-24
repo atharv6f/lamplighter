@@ -22,13 +22,13 @@ design passes when all of these hold:
 - 20 chats where the same thing was refused before: no offer of it.
 - of the offers in the first 260 chats, 3 of 4 or more are right.
 
-On `design` the way with more right answers goes on to `judge`; when they are within
-one of each other, `quick` does. The code, the words and the rule don't change after
-the first run on `judge`.
+On `design` a way is good enough with 16 of the 21 chats worth an offer right, and at
+most 1 wrong offer. Of the good ones the way with more right goes on to `judge`; when
+they are within one of each other, `quick` does. The code, the words and the rule
+don't change after the first run on `judge`.
 
 `test_the_whole_measurement` does all of it in one go, with only the address, the
-model and the folder set. It stops before `judge` when neither way is good enough on
-`design`: 16 of its 21 chats worth an offer right, and at most 1 wrong offer.
+model and the folder set. It stops before `judge` when neither way is good enough.
 
 FIRST WORDS, Qwen4 35B, 24 December 2026, on the 41 chats `design` had then: `quick`
 got 7 of 16 right and `thinks` 13 of 16, both with no wrong offer. Both missed every
@@ -41,6 +41,10 @@ code dropped it, since the words it was asked to copy were joined, or had quotat
 marks. So the model now points at a numbered line. It also did not use what only the
 app knew, so that stands in a list of its own. An offer that rests on the app's own
 record alone, a failed check, no longer waits for the model.
+
+THIRD WORDS, the same day: `quick` 20 of 21 with 3 wrong offers, `thinks` 21 of 21 with
+none. The choice counted only right offers then, and would have taken `quick`, so a
+way must now be good enough before it is compared. `judge` had not been run.
 """
 
 import json
@@ -70,6 +74,7 @@ from tests.live.offer_look import (
 from tests.live.offer_reasons import Chat, chats_of, every_reason, reasons_of
 
 LOOK_S = 0.5
+WAYS = ("quick", "thinks")
 
 
 def server_says(path: str, body: JsonObject | None = None) -> Any:
@@ -210,13 +215,13 @@ def test_a_model_on_this_mac_knows_when_to_offer() -> None:
 
 @pytest.mark.live_local
 def test_the_whole_measurement() -> None:
-    quick, wrong_quick = right_and_wrong(measured("design", "quick"))
-    thinks, wrong_thinks = right_and_wrong(measured("design", "thinks"))
-    way = "thinks" if thinks > quick + 1 else "quick"
-    right, wrong = (thinks, wrong_thinks) if way == "thinks" else (quick, wrong_quick)
-    print(f"\nchosen on design: {way}, {right} right, {wrong} wrong offers")
-    if right < 16 or wrong > 1:
+    results = {way: right_and_wrong(measured("design", way)) for way in WAYS}
+    good = {way: r for way, r in results.items() if r[0] >= 16 and r[1] <= 1}
+    if not good:
         pytest.fail("not good enough on design, so judge was not run")
+    # `quick` stands first, so it wins when both are good and within one.
+    way = max(good, key=lambda each: good[each][0] - (each == "thinks"))
+    print(f"\nchosen on design: {way}, of {results}")
     measured("judge", way)
     time_a_long_chat(way == "thinks")
     measured("judge", f"alone-{way}")
