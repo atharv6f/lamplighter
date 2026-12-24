@@ -43,6 +43,7 @@ from lamplighter.app.link.wire_self_tests import wire_self_tests
 from lamplighter.app.link.wire_sessions import wire_session_shelf, wire_sessions
 from lamplighter.app.link.wire_signed_confirmation import wire_signed_confirmation
 from lamplighter.app.link.wire_sites import wire_sites
+from lamplighter.app.link.wire_skills import wire_skill_uses
 from lamplighter.app.link.wire_undo import wire_undo
 from lamplighter.app.link.wire_usage import wire_usage
 from lamplighter.app.link.wire_version import wire_version
@@ -70,6 +71,7 @@ WIRES: tuple[Wire, ...] = (
     wire_safe_mode_messages,
     wire_search,
     wire_version,
+    wire_skill_uses,
     wire_models,
     wire_app_models,
     wire_model_hub,

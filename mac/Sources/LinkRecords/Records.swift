@@ -3937,8 +3937,14 @@ public struct Skill: Codable, Sendable, Equatable {
     /// Since when it is in use.
     public let inUseSince: Time?
 
-    /// How many runs loaded it. Null when the service does not count it.
+    /// How many runs loaded it. Null when the answer does not count it.
     public let loaded: Int?
+
+    /// In how many of those the owner's message named it. Null when `loaded` is.
+    public let asked: Int?
+
+    /// Its newest use.
+    public let lastUsed: SkillUse?
 
     /// Why it is left out, when it is.
     public let problem: MarkedText?
@@ -3947,7 +3953,7 @@ public struct Skill: Codable, Sendable, Equatable {
     public let skillRev: Rev
 
     /// Makes the record from its fields.
-    public init(name: SkillName, description: MarkedText, author: SkillAuthor, state: SkillState, notMeasured: Bool, readOutside: Bool, candidate: ConfigId? = nil, inUseSince: Time? = nil, loaded: Int? = nil, problem: MarkedText? = nil, skillRev: Rev) {
+    public init(name: SkillName, description: MarkedText, author: SkillAuthor, state: SkillState, notMeasured: Bool, readOutside: Bool, candidate: ConfigId? = nil, inUseSince: Time? = nil, loaded: Int? = nil, asked: Int? = nil, lastUsed: SkillUse? = nil, problem: MarkedText? = nil, skillRev: Rev) {
         self.name = name
         self.description = description
         self.author = author
@@ -3957,6 +3963,8 @@ public struct Skill: Codable, Sendable, Equatable {
         self.candidate = candidate
         self.inUseSince = inUseSince
         self.loaded = loaded
+        self.asked = asked
+        self.lastUsed = lastUsed
         self.problem = problem
         self.skillRev = skillRev
     }
@@ -3971,8 +3979,36 @@ public struct Skill: Codable, Sendable, Equatable {
         case candidate
         case inUseSince = "in_use_since"
         case loaded
+        case asked
+        case lastUsed = "last_used"
         case problem
         case skillRev = "skill_rev"
+    }
+}
+
+/// One run that loaded a skill.
+public struct SkillUse: Codable, Sendable, Equatable {
+    /// The chat or the job's run it was used in. A helper's use names the one that started the
+    /// helper.
+    public let session: SessionId
+
+    /// When it was loaded.
+    public let at: Time
+
+    /// True when the owner's message named it. False when Lamplighter picked it.
+    public let asked: Bool
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, at: Time, asked: Bool) {
+        self.session = session
+        self.at = at
+        self.asked = asked
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case at
+        case asked
     }
 }
 

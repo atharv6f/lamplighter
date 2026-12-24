@@ -9005,6 +9005,7 @@
   "at_pos": 7
  },
  "Skill": {
+  "asked": 7,
   "author": "lamplighter",
   "candidate": "made-up ConfigId",
   "description": {
@@ -9024,6 +9025,11 @@
    }
   },
   "in_use_since": "2026-12-09T22:15:04Z",
+  "last_used": {
+   "asked": true,
+   "at": "2026-12-09T22:15:04Z",
+   "session": "made-up SessionId"
+  },
   "loaded": 7,
   "name": "made-up SkillName",
   "not_measured": true,
@@ -9053,6 +9059,7 @@
  "SkillGetReturns": {
   "at_pos": 7,
   "skill": {
+   "asked": 7,
    "author": "lamplighter",
    "candidate": "made-up ConfigId",
    "description": {
@@ -9072,6 +9079,11 @@
     }
    },
    "in_use_since": "2026-12-09T22:15:04Z",
+   "last_used": {
+    "asked": true,
+    "at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId"
+   },
    "loaded": 7,
    "name": "made-up SkillName",
    "not_measured": true,
@@ -9136,6 +9148,7 @@
  "SkillGoBackReturns": {
   "at_pos": 7,
   "skill": {
+   "asked": 7,
    "author": "lamplighter",
    "candidate": "made-up ConfigId",
    "description": {
@@ -9155,6 +9168,11 @@
     }
    },
    "in_use_since": "2026-12-09T22:15:04Z",
+   "last_used": {
+    "asked": true,
+    "at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId"
+   },
    "loaded": 7,
    "name": "made-up SkillName",
    "not_measured": true,
@@ -9185,6 +9203,7 @@
   "rev": "made-up Rev",
   "skills": [
    {
+    "asked": 7,
     "author": "lamplighter",
     "candidate": "made-up ConfigId",
     "description": {
@@ -9198,6 +9217,11 @@
      }
     },
     "in_use_since": "2026-12-09T22:15:04Z",
+    "last_used": {
+     "asked": true,
+     "at": "2026-12-09T22:15:04Z",
+     "session": "made-up SessionId"
+    },
     "loaded": 7,
     "name": "made-up SkillName",
     "not_measured": true,
@@ -9232,6 +9256,7 @@
  "SkillSaveReturns": {
   "at_pos": 7,
   "skill": {
+   "asked": 7,
    "author": "lamplighter",
    "candidate": "made-up ConfigId",
    "description": {
@@ -9251,6 +9276,11 @@
     }
    },
    "in_use_since": "2026-12-09T22:15:04Z",
+   "last_used": {
+    "asked": true,
+    "at": "2026-12-09T22:15:04Z",
+    "session": "made-up SessionId"
+   },
    "loaded": 7,
    "name": "made-up SkillName",
    "not_measured": true,
@@ -9274,6 +9304,11 @@
    "skill_rev": "made-up Rev",
    "state": "left_out"
   }
+ },
+ "SkillUse": {
+  "asked": true,
+  "at": "2026-12-09T22:15:04Z",
+  "session": "made-up SessionId"
  },
  "SkillVersion": {
   "author": "lamplighter",

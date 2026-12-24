@@ -3749,7 +3749,17 @@
     [
      "loaded",
      "int?",
-     "How many runs loaded it. Null when the service does not count it."
+     "How many runs loaded it. Null when the answer does not count it."
+    ],
+    [
+     "asked",
+     "int?",
+     "In how many of those the owner's message named it. Null when `loaded` is."
+    ],
+    [
+     "last_used",
+     "SkillUse?",
+     "Its newest use."
     ],
     [
      "problem",
@@ -3760,6 +3770,26 @@
      "skill_rev",
      "Rev",
      "Changes whenever its text does."
+    ]
+   ]
+  },
+  "SkillUse": {
+   "doc": "One run that loaded a skill.",
+   "fields": [
+    [
+     "session",
+     "SessionId",
+     "The chat or the job's run it was used in. A helper's use names the one that started the helper."
+    ],
+    [
+     "at",
+     "Time",
+     "When it was loaded."
+    ],
+    [
+     "asked",
+     "bool",
+     "True when the owner's message named it. False when Lamplighter picked it."
     ]
    ]
   },

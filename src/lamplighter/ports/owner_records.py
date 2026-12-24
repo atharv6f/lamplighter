@@ -2995,14 +2995,35 @@ class Skill:
     # Since when it is in use.
     in_use_since: Time | None = None
 
-    # How many runs loaded it. Null when the service does not count it.
+    # How many runs loaded it. Null when the answer does not count it.
     loaded: int | None = None
+
+    # In how many of those the owner's message named it. Null when `loaded` is.
+    asked: int | None = None
+
+    # Its newest use.
+    last_used: SkillUse | None = None
 
     # Why it is left out, when it is.
     problem: MarkedText | None = None
 
     # Changes whenever its text does.
     skill_rev: Rev
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillUse:
+    """One run that loaded a skill."""
+
+    # The chat or the job's run it was used in. A helper's use names the one that
+    # started the helper.
+    session: SessionId
+
+    # When it was loaded.
+    at: Time
+
+    # True when the owner's message named it. False when Lamplighter picked it.
+    asked: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
