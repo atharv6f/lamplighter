@@ -14,7 +14,7 @@ extension View {
         // The view is made only while the keyboard is on the control, so a
         // long page of controls holds no extra AppKit view per control.
         background {
-            if focused { InSight() }
+            if focused { InSight().border(Palette.fail, width: 4) }
         }
     }
 }
@@ -34,7 +34,11 @@ final class InSightView: NSView {
         // so the place is known only on the next turn of the main loop.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            self.scrollToVisible(self.bounds)
+            let scroller = self.enclosingScrollView
+            let moved = self.scrollToVisible(self.bounds)
+            self.window?.title =
+                "probe: scroller \(scroller.map { String(describing: type(of: $0)) } ?? "none")"
+                + " moved \(moved) frame \(self.convert(self.bounds, to: nil))"
         }
     }
 }
