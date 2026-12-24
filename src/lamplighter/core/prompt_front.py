@@ -1,7 +1,7 @@
 """The front of every prompt: the tools and the system texts, the same at every step.
 
 The front is built once from the settings and your own folder, and the
-name of the model that answers is added to it. It holds no date and no
+name of the model that answers is put into its facts. It holds no date and no
 count that grows, and no id but a coding run's copy's, which stays the
 same for the run, so the provider's cache of it holds from one step to the
 next. Pure.
@@ -15,8 +15,8 @@ from lamplighter.core.harness_texts import (
     AUTHORITY_ORDER,
     LOAD_SKILL_LINE,
     MODEL_AT_A_PROVIDER,
+    MODEL_IN_USE,
     MODEL_ON_THIS_MAC,
-    WHICH_MODEL,
 )
 from lamplighter.core.route_table import NamedModel
 from lamplighter.ports import ToolSpec
@@ -30,7 +30,6 @@ FIXED_TEXTS = (
     ABOUT_LAMPLIGHTER,
     MODEL_ON_THIS_MAC,
     MODEL_AT_A_PROVIDER,
-    WHICH_MODEL,
 )
 
 
@@ -76,18 +75,26 @@ def front_texts(
     return tuple(texts)
 
 
-def model_text(model: NamedModel) -> str:
-    """Give the system text that tells `model` its own name, and where it runs.
+def texts_for(texts: Sequence[str], model: NamedModel) -> tuple[str, ...]:
+    """Give the system texts as `model` is sent them: the facts name it.
 
-    It goes in when a request is built, since only then is it known which
-    model answers: a chat may have its own, Private changes it, and a backup
-    may take over. A provider keeps each model's cache apart, so a front that
-    differs from one model to the next costs no cache that a switch would
-    not have lost.
+    The name goes in when a request is built, since only then is it known
+    which model answers: a chat may have its own, Private changes it, and a
+    backup may take over. A provider keeps each model's cache apart, so a
+    front that differs from one model to the next costs no cache that a
+    switch would not have lost. Only the facts are filled in, so your own
+    texts are sent as you wrote them, whatever they hold.
     """
     where = MODEL_ON_THIS_MAC if model.profile.stays_on_mac else MODEL_AT_A_PROVIDER
-    name = model.label or model.profile.model
-    return f"{where.format(name=name)} {WHICH_MODEL}"
+    named = where.format(name=model.label or model.profile.model)
+    facts = ABOUT_LAMPLIGHTER.replace(MODEL_IN_USE, named)
+    return tuple(facts if text == ABOUT_LAMPLIGHTER else text for text in texts)
+
+
+def texts_for_any_model(texts: Sequence[str]) -> tuple[str, ...]:
+    """Give the system texts with no model named, to send to several and compare."""
+    facts = ABOUT_LAMPLIGHTER.replace(f"{MODEL_IN_USE} ", "")
+    return tuple(facts if text == ABOUT_LAMPLIGHTER else text for text in texts)
 
 
 def skills_index(skills: Sequence[SkillEntry]) -> str:

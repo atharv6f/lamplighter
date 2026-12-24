@@ -4,7 +4,7 @@ import asyncio
 import dataclasses
 
 from lamplighter.core import run_turn
-from lamplighter.core.prompt_front import model_text
+from lamplighter.core.prompt_front import front_texts, texts_for
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import ModelRequest, TextPart, Usage
 from tests.ladder_kit import DOWN, FRONTIER, LADDER, LOCAL, SteeredHealth, private
@@ -13,14 +13,18 @@ from tests.model_by_request import ModelByRequest, ScriptedReply
 from tests.run_history import SESSION, inbound
 
 USAGE = Usage(input_uncached=100, cache_read=0, cache_write=0, output=20)
-HERE = "The model answering now is Made-up Tiny, which runs on this Mac."
+HERE = "- Models: The model answering now is Made-up Tiny, which runs on this Mac."
 AWAY = (
-    "The model answering now is made-up-1, which runs at a provider and not on"
-    " this Mac."
+    "- Models: The model answering now is made-up-1, which runs at a provider and"
+    " not on this Mac."
 )
-# The ladder with the name a person knows its model on this Mac by.
+# Standing instructions that hold the words the facts keep the name's place with.
+YOURS = "Write {model_in_use} where a template needs it."
+# The ladder with the system texts of a chat, and the name a person knows its
+# model on this Mac by.
 NAMED = dataclasses.replace(
     LADDER,
+    system_texts=front_texts("You are a made-up helper.", YOURS, ()),
     models=tuple(
         dataclasses.replace(entry, label="Made-up Tiny")
         if entry.name == LOCAL
@@ -56,13 +60,27 @@ class Chat:
         return self.model.requests[-1].system
 
 
+def told(texts: tuple[str, ...]) -> str:
+    """Give the line of the facts, the last text, that is about models."""
+    (line,) = [one for one in texts[-1].splitlines() if one.startswith("- Models:")]
+    return line
+
+
 def test_a_model_on_this_mac_is_told_the_name_a_person_knows_it_by() -> None:
     local, frontier = NAMED.models
-    assert model_text(local).startswith(HERE)
-    assert model_text(frontier).startswith(AWAY)
+    assert told(texts_for(NAMED.system_texts, local)).startswith(HERE)
+    assert told(texts_for(NAMED.system_texts, frontier)).startswith(AWAY)
     # With no such name, it is told the one its server calls it by.
     bare = dataclasses.replace(local, label=None)
-    assert "made-up-local, which runs on this Mac" in model_text(bare)
+    line = told(texts_for(NAMED.system_texts, bare))
+    assert "made-up-local, which runs on this Mac" in line
+
+
+def test_only_the_facts_change_and_your_own_words_are_sent_as_written() -> None:
+    texts = texts_for(NAMED.system_texts, NAMED.models[0])
+    assert texts[:-1] == NAMED.system_texts[:-1]
+    assert YOURS in texts[-2]
+    assert "{model_in_use}" not in texts[-1]
 
 
 def test_a_backup_that_takes_over_is_told_its_own_name_and_not_the_first_ones() -> None:
@@ -73,8 +91,8 @@ def test_a_backup_that_takes_over_is_told_its_own_name_and_not_the_first_ones() 
         second = await chat.says(NAMED)
         chat.local.answer = None
         third = await chat.says(NAMED)
-        assert first[-1].startswith(HERE)
-        assert second[-1].startswith(AWAY)
+        assert told(first).startswith(HERE)
+        assert told(second).startswith(AWAY)
         # The same bytes as before the switch, so what the first model's
         # server kept of them is read again.
         assert third == first
@@ -94,7 +112,7 @@ def test_a_private_message_is_answered_by_a_model_told_it_is_on_this_mac() -> No
             ),
         )
         chat = Chat()
-        assert (await chat.says(paid_first))[-1].startswith(AWAY)
-        assert (await chat.says(private(paid_first)))[-1].startswith(HERE)
+        assert told(await chat.says(paid_first)).startswith(AWAY)
+        assert told(await chat.says(private(paid_first))).startswith(HERE)
 
     asyncio.run(scenario())

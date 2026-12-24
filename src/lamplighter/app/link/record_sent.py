@@ -208,17 +208,14 @@ def _cached_upto(asked: Event, cache_read: int) -> int:
 
 def _system_source(place: int, text: str) -> records.TextSource:
     # The system prompt and the harness's own texts are the harness's. The
-    # one that names the model holds the name, so it is known by its end.
+    # facts name the model, so they are known by their start, and so is the
+    # text that named it on its own in requests sent before the facts did.
     # Your standing instructions are yours. The skills index and the
     # memory index hold texts others wrote, so they are shown as outside.
     if (
         place == 0
-        or text
-        in (
-            harness_texts.AUTHORITY_ORDER,
-            harness_texts.ABOUT_LAMPLIGHTER,
-        )
-        or text.endswith(harness_texts.WHICH_MODEL)
+        or text == harness_texts.AUTHORITY_ORDER
+        or text.startswith(("<about_lamplighter>\n", "The model answering now is "))
     ):
         return "harness"
     if text.startswith("<standing_instructions>\n"):

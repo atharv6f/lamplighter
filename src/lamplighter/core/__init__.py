@@ -215,6 +215,7 @@ from lamplighter.core.prompt_front import (
     SkillEntry,
     front_texts,
     skills_index,
+    texts_for_any_model,
 )
 from lamplighter.core.prompt_limit import own_output, prompt_limit
 from lamplighter.core.proofs_taken import (
@@ -785,6 +786,7 @@ __all__ = [
     "fixed_rate",
     "front_bytes",
     "front_texts",
+    "texts_for_any_model",
     "own_output",
     "prompt_limit",
     "skills_index",

@@ -287,7 +287,6 @@ _NAMES_IN_CAPITALS = {"API", "MCP", "README"}
         texts.ABOUT_LAMPLIGHTER,
         texts.MODEL_ON_THIS_MAC,
         texts.MODEL_AT_A_PROVIDER,
-        texts.WHICH_MODEL,
     ],
 )
 def test_no_fixed_text_of_the_front_shouts(text: str) -> None:

@@ -21,7 +21,7 @@ from lamplighter.core.context_plan import (
 )
 from lamplighter.core.event_types import CONTEXT_TOO_LARGE, CONTEXT_TRIMMED
 from lamplighter.core.model_step import call_for_summary, call_model
-from lamplighter.core.prompt_front import Front, model_text
+from lamplighter.core.prompt_front import Front, texts_for
 from lamplighter.core.prompt_limit import own_output, prompt_limit
 from lamplighter.core.repair_context import repair_shown, shown_events
 from lamplighter.core.route_table import NamedModel
@@ -134,9 +134,9 @@ def _front(
     events: Sequence[Event],
 ) -> Front:
     # With memory on, the front holds the session's memory index, the same
-    # one for every run of the session. The model's name comes before it, so
-    # other sessions on this model start with the same texts.
-    front = Front(tools, (*spec.system_texts, model_text(model)))
+    # one for every run of the session. It comes last, so other sessions on
+    # this model start with the same texts.
+    front = Front(tools, texts_for(spec.system_texts, model))
     return front if spec.memory is None else session_front(front, events)
 
 
