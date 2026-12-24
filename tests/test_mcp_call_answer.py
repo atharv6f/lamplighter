@@ -258,7 +258,6 @@ def test_a_sign_in_needed_says_how_to_sign_in() -> None:
         {"content": [{"type": "text", "text": 1}]},
         {"content": [{"type": "text"}]},
         {"content": [], "isError": "yes"},
-        {"content": [], "structuredContent": [1]},
     ],
     ids=[
         "content a text",
@@ -267,7 +266,6 @@ def test_a_sign_in_needed_says_how_to_sign_in() -> None:
         "a text block's text a number",
         "a text block with no text",
         "isError a text",
-        "structure a list",
     ],
 )
 def test_a_result_of_no_known_shape_is_an_answer_not_read(
@@ -280,6 +278,24 @@ def test_a_result_of_no_known_shape_is_an_answer_not_read(
         "none",
     )
     assert isinstance(change, Failure) and change.effect == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("structure", "shown"),
+    [([{"name": "main"}], '[{"name":"main"}]'), (None, "null"), (3, "3")],
+    ids=["a list", "null", "a number"],
+)
+def test_a_structure_that_is_no_object_is_an_answer_like_any(
+    structure: object, shown: str
+) -> None:
+    result: dict[str, Any] = {"content": [], "structuredContent": structure}
+    read = answer(READ, "notes", SENT, result)
+    change = answer(CHANGE, "notes", SENT, result)
+    assert isinstance(read, ToolResult) and (read.text, read.is_error) == (shown, False)
+    # A change that worked is never saved as one that may not have.
+    assert isinstance(change, ToolResult) and change.effect == "done"
+    beside = answer(READ, "notes", SENT, {**result, **text("words")})
+    assert isinstance(beside, ToolResult) and beside.text == "words"
 
 
 # The undo recipe.
