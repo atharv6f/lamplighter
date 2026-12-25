@@ -100,6 +100,7 @@ public struct PlacePage<
                     .padding(.top, Space.blocks)
                     .padding(.horizontal, Space.parts)
                     .padding(.bottom, Space.cards)
+                    .overlay(alignment: .top) { FadeOverTheFoot() }
             }
             panel
         }
@@ -143,6 +144,21 @@ extension PlacePage where Title == PageTitle {
         self.init(
             title: { PageTitle(title) }, width: width, back: back, action: action, lead: lead,
             panel: panel, foot: foot, content: content)
+    }
+}
+
+/// Fades out the lines that run on behind a page's foot, just above it. Cut
+/// off straight, a line there reads as broken, and a card as a part of the
+/// foot.
+private struct FadeOverTheFoot: View {
+    var body: some View {
+        LinearGradient(
+            colors: [Palette.bg.opacity(0), Palette.bg], startPoint: .top, endPoint: .bottom
+        )
+        .frame(height: Space.parts)
+        .offset(y: -Space.parts)
+        // What it fades can still be pressed.
+        .allowsHitTesting(false)
     }
 }
 
