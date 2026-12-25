@@ -8,7 +8,7 @@
 extension ChatState {
     /// How many of the newest rows are made at once. More than any window
     /// shows, so the page opens on rows that are all made.
-    public static let newestMadeAtOnce = 100
+    public static let newestMadeAtOnce = 40
 
     /// The first row the page makes at once; every row after it is made at
     /// once too, and every row before it only near the window. It is the

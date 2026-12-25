@@ -221,6 +221,8 @@ public struct ChatPage<
     let toEnd: Int
     let follows: Bool
     let toEndWords: AppWords
+    /// Throwaway: false when the talk scrolls itself.
+    let talkScrolls: Bool
     @Environment(\.ground) private var ground
 
     /// The page. The title is the chat's name, which the service gave, so
@@ -237,6 +239,7 @@ public struct ChatPage<
         toEnd: Int = 0,
         follows: Bool = true,
         toEndWords: AppWords,
+        talkScrolls: Bool = true,
         @ViewBuilder title: () -> Title,
         @ViewBuilder note: () -> Note = { EmptyView() },
         @ViewBuilder controls: () -> Controls,
@@ -258,6 +261,7 @@ public struct ChatPage<
         self.toEnd = toEnd
         self.follows = follows
         self.toEndWords = toEndWords
+        self.talkScrolls = talkScrolls
     }
 
     /// The band, then the chat's column beside the panel.
@@ -269,7 +273,11 @@ public struct ChatPage<
                     // Above the talk, so a menu opened from the head's
                     // controls is drawn over the rows rather than under them.
                     head.zIndex(1)
-                    talkColumn
+                    if talkScrolls {
+                        talkColumn
+                    } else {
+                        talk.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                     composerColumn
                 }
                 panel

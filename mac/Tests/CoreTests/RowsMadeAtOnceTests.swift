@@ -15,7 +15,7 @@ private func messages(_ count: Int) -> [String] {
     let store = try chatStore(session: sessionJSON(run: nil), items: messages(250), runs: [])
     let state = try #require(shownChat(store))
     #expect(state.rows.count == 250)
-    #expect(state.firstRowMadeAtOnce(word: nil) == "message:m150")
+    #expect(state.firstRowMadeAtOnce(word: nil) == "message:m210")
 }
 
 @MainActor @Test func aShortChatMakesEveryRowAtOnce() throws {

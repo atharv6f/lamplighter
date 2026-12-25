@@ -41,6 +41,20 @@ struct TrialApp: App {
         // As the owner's app does, before its window first opens.
         NSApplication.shared.takeTheLightAppearance()
         putBackNoKeptWindows()
+        // Throwaway: sample this app 20 s in, beside the frame times.
+        if Self.turnsTheWheel, let path = Self.frameTimes {
+            let out = URL(fileURLWithPath: path).deletingLastPathComponent()
+                .appendingPathComponent("sample.txt").path
+            let pid = ProcessInfo.processInfo.processIdentifier
+            let sampler = Process()
+            sampler.executableURL = URL(fileURLWithPath: "/bin/sh")
+            sampler.arguments = [
+                "-c",
+                "sleep 20; /usr/bin/sample \(pid) 10 -mayDie -file '\(out).part' > '\(out).log' 2>&1;"
+                    + " echo exit $? >> '\(out).log'; cat '\(out).log' '\(out).part' > '\(out)'",
+            ]
+            try? sampler.run()
+        }
     }
 
     var body: some Scene {

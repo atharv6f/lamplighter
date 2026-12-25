@@ -197,7 +197,7 @@ struct ChatView: View {
         ChatPage(
             scroll: scroll, toEnd: (chat.sends?.sends.count ?? 0) + toldToEnd,
             follows: state.stretch == nil && !state.isEarlierVersion,
-            toEndWords: ChatWords.goToNewest
+            toEndWords: ChatWords.goToNewest, talkScrolls: !ChatTable.drawn
         ) {
             HStack(spacing: Space.related) {
                 if state.isPrivate {
@@ -230,30 +230,36 @@ struct ChatView: View {
         } banner: {
             PartsHost(kind: .chatBand, plugged: parts, context: context)
         } talk: {
-            if state.earlier {
-                // A new line for each page read, so the next page is asked
-                // for only once the owner scrolls up to it again.
-                ChatEarlier(older: chat.timeline.older) {
-                    Task { await chat.timeline.readOlder() }
+            // Throwaway: the talk in AppKit's table, or with `--stack-talk` in
+            // the page's own stack, so one run times both.
+            if ChatTable.drawn {
+                ChatTable(
+                    rows: tableRows(state),
+                    readOlder: state.earlier && chat.timeline.older != .reading
+                        ? { Task { await chat.timeline.readOlder() } } : nil)
+            } else {
+                if state.earlier {
+                    ChatEarlier(older: chat.timeline.older) {
+                        Task { await chat.timeline.readOlder() }
+                    }
+                    .id(chat.timeline.oldest)
                 }
-                .id(chat.timeline.oldest)
-            }
-            let found = state.foundRow(word: word)
-            let rows = Array(zip(state.rows, [nil] + state.rows))
-            let first = madeAtOnce(state)
-            // What goes once the message the owner changes is sent.
-            let fading = chat.edit.map { state.rows(after: $0.message) } ?? []
-            if first > 0 {
-                LazyVStack(alignment: .leading, spacing: Space.cards) {
-                    talkRows(
-                        rows[..<first], session: state.session, found: found, fading: fading)
+                let found = state.foundRow(word: word)
+                let rows = Array(zip(state.rows, [nil] + state.rows))
+                let first = madeAtOnce(state)
+                // What goes once the message the owner changes is sent.
+                let fading = chat.edit.map { state.rows(after: $0.message) } ?? []
+                if first > 0 {
+                    LazyVStack(alignment: .leading, spacing: Space.cards) {
+                        talkRows(
+                            rows[..<first], session: state.session, found: found,
+                            fading: fading)
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(Text(verbatim: ChatWords.earlierMessages.text))
                 }
-                // A stack that makes its rows late is an element of its own,
-                // which VoiceOver names.
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(Text(verbatim: ChatWords.earlierMessages.text))
+                talkRows(rows[first...], session: state.session, found: found, fading: fading)
             }
-            talkRows(rows[first...], session: state.session, found: found, fading: fading)
         } above: {
             if state.stretch != nil, !state.isEarlierVersion {
                 Button(ChatWords.goToNewest.text, action: goToNewest)
@@ -302,6 +308,26 @@ struct ChatView: View {
 }
 
 extension ChatView {
+    /// Throwaway: the table's rows, the line above them first while older
+    /// items can be read.
+    fileprivate func tableRows(_ state: ChatState) -> [ChatTable.Row] {
+        let found = state.foundRow(word: word)
+        var rows: [ChatTable.Row] = []
+        if state.earlier {
+            rows.append(
+                ChatTable.Row(
+                    id: "earlier", view: AnyView(ChatEarlier(older: chat.timeline.older) {})))
+        }
+        for (row, above) in zip(state.rows, [nil] + state.rows) {
+            let view = ChatRowView(row: row, session: state.session, chat: chat, context: context)
+                .padding(.top, row.tie(to: above).closer)
+                .environment(\.foundWord, row.id == found ? word : nil)
+                .environment(\.chatParts, parts)
+            rows.append(ChatTable.Row(id: row.id, view: AnyView(view)))
+        }
+        return rows
+    }
+
     /// The rows from `rows`, each with the row above it.
     fileprivate func talkRows(
         _ rows: ArraySlice<(ChatRow, ChatRow?)>, session: SessionId, found: String?,

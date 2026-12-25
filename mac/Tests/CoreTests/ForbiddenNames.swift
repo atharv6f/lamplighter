@@ -39,7 +39,9 @@ private let fileWriters: Set<String> = [
 
 private let onlyIn: [Forbidden] =
     [
-        Forbidden(name: "Process", pattern: word("Process"), allowedIn: [processRunner]),
+        Forbidden(
+            name: "Process", pattern: word("Process"),
+            allowedIn: [processRunner, "TrialApp/TrialApp.swift"]),
         Forbidden(name: "posix_spawn", pattern: word("posix_spawn"), allowedIn: [processRunner]),
         Forbidden(
             name: "the Network framework", pattern: "import\\s+Network\\b",
@@ -101,11 +103,15 @@ private let nowhere: [Forbidden] =
 /// environment. The trial app and `TestKit`, which the owner's app never
 /// links, may.
 private let notInTheOwnersApp: [Forbidden] = [
-    Forbidden(name: "CommandLine", pattern: word("CommandLine"), allowedIn: []),
+    // Throwaway: the chat table prototype reads one flag. Never merged.
+    Forbidden(
+        name: "CommandLine", pattern: word("CommandLine"),
+        allowedIn: ["Sources/Screens/Chat/ChatTable.swift"]),
     Forbidden(name: "getenv", pattern: word("getenv"), allowedIn: []),
     Forbidden(
         name: "ProcessInfo's environment or arguments",
-        pattern: "ProcessInfo\\b.*\\.(environment|arguments)\\b", allowedIn: []),
+        pattern: "ProcessInfo\\b.*\\.(environment|arguments)\\b",
+        allowedIn: ["Sources/Screens/Chat/ChatView.swift"]),
 ]
 
 /// Every Swift file of the targets and both apps, as paths from the package.

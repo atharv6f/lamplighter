@@ -49,7 +49,24 @@ final class WheelTurnerView: NSView {
                 wheel2: 0, wheel3: 0),
             let event = NSEvent(cgEvent: made)
         else { return }
+        if roomAbove(in: scroller) { Self.turnsWithRoom += 1 }
         scroller.scrollWheel(with: event)
+    }
+
+    /// Throwaway: how many turns came while the chat had room to scroll up,
+    /// so the measuring test can tell a scrolling chat from one at its top.
+    /// A view may move its content after the turn, so the room is counted,
+    /// not the points moved.
+    static var turnsWithRoom = 0
+
+    /// Whether any of the chat is above the window.
+    private func roomAbove(in scroller: NSScrollView) -> Bool {
+        guard let document = scroller.documentView else { return false }
+        let seen = scroller.documentVisibleRect
+        let above =
+            document.isFlipped
+            ? seen.minY - document.bounds.minY : document.bounds.maxY - seen.maxY
+        return above > 1
     }
 
     /// The long chat's scrolling view, once the window shows it. Nothing

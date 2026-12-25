@@ -40,10 +40,16 @@ final class ChatScrollUITests: XCTestCase {
     /// The trial app writes its record of frames once a second.
     private let recordWritten: TimeInterval = 1.5
 
+    /// Throwaway: the same, with the talk in the page's own stack.
+    @MainActor func testAChatOfFiveThousandItemsScrollsSmoothlyInTheStack() throws {
+        try measureScrolling(stack: true)
+    }
+
     @MainActor func testAChatOfFiveThousandItemsScrollsSmoothly() throws {
-        try XCTSkipUnless(
-            ProcessInfo.processInfo.environment["LAMPLIGHTER_MEASURE_SCROLL"] == "1",
-            "The scrolling measurement runs only on the owner's Mac, when asked")
+        try measureScrolling(stack: false)
+    }
+
+    @MainActor private func measureScrolling(stack: Bool) throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("chat-scroll-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -56,19 +62,30 @@ final class ChatScrollUITests: XCTestCase {
         // arguments as pairs of a name and a value, and a flag just before
         // the persistence pair would take its name as a value, so a window
         // state an earlier test left would be kept.
-        app.launchArguments = [
-            "--fixture", fixture.path, "--frame-times", frames.path, "--book", book.path,
-            "-ApplePersistenceIgnoreState", "YES", "--turn-wheel",
-        ]
+        app.launchArguments =
+            [
+                "--fixture", fixture.path, "--frame-times", frames.path, "--book", book.path,
+                "-ApplePersistenceIgnoreState", "YES",
+            ] + (stack ? ["--stack-talk"] : []) + ["--turn-wheel"]
         app.launch()
         let newest = app.showing("Made-up reply number \(items / 2).")
         XCTAssertTrue(newest.waitForExistence(timeout: drawn))
         let wheel = wheelToOldest(
             in: app, newest: newest, book: book, frames: frames, for: scrollingAtMost)
+        // Throwaway: where the app's time went, sampled by the app itself.
+        let sample = XCTAttachment(
+            string: String(
+                decoding: FileManager.default.contents(
+                    atPath: folder.appendingPathComponent("sample.txt").path)
+                    ?? Data("no sample".utf8),
+                as: UTF8.self))
+        sample.name = "main_thread_sample"
+        sample.lifetime = .keepAlways
+        add(sample)
         let reach = "\(wheel.pages) of \(items / pageItems) pages read, in \(wheel.batches) batches"
         let reachNote = XCTAttachment(
             string: ([reach] + wheel.log).joined(separator: "\n"))
-        reachNote.name = "chat_scroll_reach"
+        reachNote.name = stack ? "chat_scroll_reach_stack" : "chat_scroll_reach"
         reachNote.lifetime = .keepAlways
         add(reachNote)
         XCTAssertTrue(
@@ -85,7 +102,7 @@ final class ChatScrollUITests: XCTestCase {
             format: "%d frames: nine in ten within %.1f ms, the longest %.1f ms",
             scrolled.count, ninthTenth, scrolled.last ?? 0)
         let note = XCTAttachment(string: summary)
-        note.name = "chat_scroll"
+        note.name = stack ? "chat_scroll_stack" : "chat_scroll"
         note.lifetime = .keepAlways
         add(note)
         XCTAssertLessThanOrEqual(ninthTenth, 16.7, summary)
@@ -237,31 +254,45 @@ final class ChatScrollUITests: XCTestCase {
         let line = app.showing("Reading earlier messages")
         var turned = WheelTurned()
         var pages = pagesRead(in: book)
-        var newestAt = newest.frame.minY
+        // Throwaway: while frames are timed, nothing asks the app's views,
+        // since a table answers for every row it holds and makes each.
+        let measuring = frames != nil
+        var newestAt = measuring ? -1 : (newest.exists ? newest.frame.minY : -1)
         let window = app.windows.firstMatch.frame
         let stop = Date().addingTimeInterval(seconds)
         while !turned.reached, Date() < stop {
             if frames != nil { Thread.sleep(forTimeInterval: recordWritten) }
             let before = frames.map { frameTimes(in: $0).count } ?? 0
+            let turnsBefore = frames.map { turnsWithRoom(beside: $0) } ?? 0
             Thread.sleep(forTimeInterval: turningBetweenLooks)
+            var batchFrames: [Double] = []
             if let frames {
                 Thread.sleep(forTimeInterval: recordWritten)
-                turned.frames += frameTimes(in: frames).dropFirst(before)
+                batchFrames = Array(frameTimes(in: frames).dropFirst(before))
+                turned.frames += batchFrames
             }
+            let sortedBatch = batchFrames.sorted()
+            let batchTenth = sortedBatch.isEmpty ? 0 : sortedBatch[sortedBatch.count * 9 / 10]
             let pagesBefore = pages
             let newestWasAt = newestAt
             pages = pagesRead(in: book)
-            newestAt = newest.frame.minY
+            newestAt = measuring ? -1 : (newest.exists ? newest.frame.minY : -1)
             turned.batches += 1
             turned.log.append(
                 "batch \(turned.batches): \(pages) pages,"
                     + " newest at y \(Int(newestAt)) in a window to y \(Int(window.maxY)),"
-                    + " line \(line.exists ? (line.isHittable ? "in view" : "out of view") : "gone")"
+                    + " line \(measuring ? "not looked at" : line.exists ? (line.isHittable ? "in view" : "out of view") : "gone"),"
+                    + " \(sortedBatch.count) frames, nine in ten within \(Int(batchTenth)) ms,"
+                    + " longest \(Int(sortedBatch.last ?? 0)) ms,"
+                    + " \((frames.map { turnsWithRoom(beside: $0) } ?? 0) - turnsBefore)"
+                    + " turns with room to scroll up"
             )
-            turned.reached = oldest.exists && oldest.isHittable
+            turned.reached =
+                measuring
+                ? pages == pagesBefore && pages > 1 : oldest.exists && oldest.isHittable
             // A batch that read no page and left the newest reply where it
             // was scrolled nothing, and more time would not either.
-            if !turned.reached, pages == pagesBefore, newestAt == newestWasAt {
+            if !turned.reached, pages == pagesBefore, newestAt == newestWasAt, newestAt != -1 {
                 turned.log.append("the wheel moved nothing")
                 break
             }
@@ -291,6 +322,12 @@ final class ChatScrollUITests: XCTestCase {
             }
             return count + (lines?.filter { $0.contains("\"session.timeline\"") }.count ?? 0)
         }
+    }
+
+    /// Throwaway: how many of the trial app's wheel turns had room to scroll.
+    private func turnsWithRoom(beside frames: URL) -> Int {
+        FileManager.default.contents(atPath: frames.path + ".moved")
+            .flatMap { Int(String(decoding: $0, as: UTF8.self)) } ?? 0
     }
 
     /// The times between frames the trial app wrote, in milliseconds.
