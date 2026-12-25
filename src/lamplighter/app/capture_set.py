@@ -18,6 +18,7 @@ from lamplighter.core import (
     rebuild_messages,
     session_front,
 )
+from lamplighter.core.live_path import live_path
 from lamplighter.ports import (
     Event,
     Failure,
@@ -107,7 +108,15 @@ def run_requests(
         reply = _reply_after(events[place + 1 :], run_id)
         if reply is None:
             continue
-        before = events[:place]
+        try:
+            before = live_path(events[:place])
+        except ValueError:
+            return Failure(
+                kind="fatal",
+                effect="none",
+                message="A changed message of the session replaces none before it.",
+                source="capture_set",
+            )
         messages = rebuild_messages(before)
         if isinstance(messages, Failure):
             return messages

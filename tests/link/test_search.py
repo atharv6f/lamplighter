@@ -158,6 +158,15 @@ def test_text_hits_come_newest_first_with_their_item(bench: Bench) -> None:
     assert answer.hits[0].at == AT
 
 
+def test_a_hit_in_what_you_changed_since_says_it_was_replaced(bench: Bench) -> None:
+    old = bench.said("sess-a", "the plan for Monday")
+    payload: JsonObject = {"text": "a plan for Friday", "replaces": old}
+    own_id = inbound_event_id("mac", "n-2")
+    new = bench.save("sess-a", USER_MESSAGE, payload, event_id=own_id)
+    hits = bench.found("plan").hits
+    assert [(hit.item, hit.replaced) for hit in hits] == [(new, None), (old, True)]
+
+
 def test_the_limit_counts_names_and_texts_together(bench: Bench) -> None:
     bench.named("sess-a", "Plan A")
     bench.named("sess-b", "Plan B")

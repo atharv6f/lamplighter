@@ -32,8 +32,8 @@ from tests.mail_kit import (
     sending,
 )
 from tests.model_by_request import ModelByRequest
-from tests.question_kit import asks, of_type, results, typed
-from tests.run_history import AT, SESSION
+from tests.question_kit import DONE, asks, of_type, results, typed
+from tests.run_history import AT, SESSION, changed
 
 BEFORE = "2026-11-26T07:00:00.000Z"
 LATER = "2026-11-26T09:00:00.000Z"
@@ -257,3 +257,24 @@ def test_a_stop_ends_a_run_that_waits() -> None:
     ended = asyncio.run(scenario())
     assert isinstance(ended, TurnEnd) and ended.reason == "cancelled"
     assert chat.requests == 1
+
+
+def test_a_message_you_change_ends_the_wait_and_its_run_reads_nothing_of_it() -> None:
+    chat = waits(asks(listing()), DONE)
+
+    async def scenario() -> None:
+        await chat.say(typed("m1", "What came today?", AT))
+        assert isinstance(await chat.turn(), AwaitingSignIn)
+        await chat.say(changed("m2", "What is a made-up word?", of="m1"))
+        stopped = await chat.turn()
+        assert isinstance(stopped, TurnEnd) and stopped.reason == "cancelled"
+        answered = await chat.turn()
+        assert isinstance(answered, TurnEnd) and answered.reason == "done"
+        assert isinstance(chat.loop.model, ModelByRequest)
+        assert len(chat.loop.model.requests[-1].messages) == 1
+        # A sign-in made later finds no run that waits for it.
+        chat.sign_in()
+        assert await chat.turn() is None
+        assert of_type(await chat.events(), "signed_in_again") == []
+
+    asyncio.run(scenario())

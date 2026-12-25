@@ -1,8 +1,9 @@
 """What a model was sent is built again from the log, in every form a plan sends."""
 
-from lamplighter.core.context_plan import Compact, Send, plan_context
+from lamplighter.core.context_plan import Compact, Send
 from lamplighter.core.sent_request import SentRequest, ShownUnder, sent_request
 from lamplighter.ports import Event, TextPart
+from tests.planned import planned
 from tests.run_history import CONTEXT, History
 from tests.test_context_plan import FRONT, LIMIT, TOO_LARGE, answered, given, step
 
@@ -18,7 +19,7 @@ def _asked(history: History, kind: str, size: int, cut: int | None = None) -> Ev
 
 def _summary_sent(history: History, window: int) -> None:
     # The plan's summary request, saved, is built again to the same messages.
-    plan = plan_context(history.events, given(window=window))
+    plan = planned(history.events, given(window=window))
     assert isinstance(plan, Compact), plan
     before = list(history.events)
     asked = _asked(history, "compaction_request", plan.request.size_bytes, cut=plan.cut)
@@ -32,7 +33,7 @@ def test_a_step_s_request_is_built_again_as_the_plan_sent_it() -> None:
     history = History().start("Look.")
     for n in range(3):
         step(history, f"{n}" * 500)
-    plan = plan_context(history.events, given())
+    plan = planned(history.events, given())
     assert isinstance(plan, Send)
     before = list(history.events)
     asked = _asked(history, "model_request", plan.built.size_bytes)

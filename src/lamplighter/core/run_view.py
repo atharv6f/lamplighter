@@ -33,6 +33,7 @@ from lamplighter.core.event_types import (
 )
 from lamplighter.core.harness_texts import without_repeat_warning
 from lamplighter.core.late_yes import LateYes, late_yeses
+from lamplighter.core.live_path import live_path
 from lamplighter.core.memory_snapshot import saved_indexes
 from lamplighter.core.model_choice import LastChoice, Signal
 from lamplighter.core.reductions import forced_compaction, summary_of
@@ -314,7 +315,9 @@ class RunView:
 
     `private` says the open run was started as private. It keeps to that to
     its end: whether the session is private changes only between runs.
-    `images` are the session's, in the order of their numbers.
+    `images` are the session's, in the order of their numbers. They, the
+    `session_size` and `your_words` leave out what a message you changed
+    replaced, as the model's requests do; every other field counts it.
     `session_size` is the estimate saved on the session's newest model
     request that has one, in this run or an earlier one, or on a newer
     `context_too_large` of the open run, which says what did not fit. A
@@ -515,6 +518,10 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
                 source=_SOURCE,
             )
     try:
+        # What the model is shown and what you still say. Text from outside
+        # stays marked for the whole session: a file that a replaced run
+        # wrote can hold it still.
+        live = live_path(events)
         tainted_from = next(
             (event.seq for event in events if holds_outside_text(event)), None
         )
@@ -528,15 +535,15 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             session_job=_session_job(events),
             wake_checks=_wake_checks(events),
             server_questions=server_questions(events),
-            images=session_images(events),
+            images=session_images(live),
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
             workspace_marks=_workspace_marks(events),
             tests=_newest_tests(events),
-            your_words=_your_words(events),
+            your_words=_your_words(live),
             open_requests=sum(not request.closed for request in requests.values()),
             memory_indexes=saved_indexes(events),
-            session_size=_session_size(*_outside_repairs(events)),
+            session_size=_session_size(*_outside_repairs(live)),
             had_run=any(event.type == RUN_STARTED for event in events),
             pending_undo=pending_undo(events),
             unscreened=unscreened_results(events),

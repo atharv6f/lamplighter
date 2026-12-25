@@ -152,10 +152,12 @@ class Inbound:
     not expected; both come only with an approval answer. `skill` is the
     skill you picked for a message. `about` is what a message is about, when
     you typed it with a job or a fact open. `on_this_mac` asks for the run a
-    message starts to use only the model on this Mac. A row saved before
+    message starts to use only the model on this Mac. `replaces` is set on a
+    message you changed: the event id of the message it is sent in place of,
+    which started a run on the session's live path. A row saved before
     these existed reads as your own words, answering nothing, not private,
     no child's, no coding session's, no images, no repair, no proof, no skill, about
-    nothing open and not kept on this Mac.
+    nothing open, not kept on this Mac and replacing nothing.
     """
 
     channel: str
@@ -181,4 +183,5 @@ class Inbound:
     skill: str | None = None
     on_this_mac: bool = False
     about: AboutThing | None = None
+    replaces: str | None = None
     v: int = 1

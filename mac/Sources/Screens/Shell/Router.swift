@@ -55,9 +55,10 @@ struct Router: View {
 
 /// In place of a route this service or this build cannot draw: which of
 /// the two is older, what that means, and the way on. A service older than
-/// the app is updated from here when the page's source may run the update;
-/// otherwise the page names the command. A view line handed a route it does
-/// not draw, which the gate never does, says this build has no page for it.
+/// the app, or an app older than its service, is updated from here when the
+/// page's source may run the update; otherwise the page names the command. A
+/// view line handed a route it does not draw, which the gate never does, says
+/// this build has no page for it.
 struct NeedsNewerPage: View {
     let why: RouteShut
     /// What the update is run with. None where a view line was handed a
@@ -70,8 +71,9 @@ struct NeedsNewerPage: View {
         self.why = why
         self.context = context
         _update = State(
-            initialValue: SettingsStepPress(
-                .serviceUpdate, steps: context.steps, from: context.stepSource))
+            initialValue: context.update
+                ?? SettingsStepPress(
+                    .serviceUpdate, steps: context.steps, from: context.stepSource))
     }
 
     /// The page for a route this build has no page for.
@@ -83,26 +85,31 @@ struct NeedsNewerPage: View {
     var body: some View {
         PlacePage(NeedsNewerWords.title(why)) {
             Phrase(NeedsNewerWords.reason(why), .lead)
-            if why == .notOfferedHere {
-                serviceWayOn
-            } else {
-                Phrase(NeedsNewerWords.buildTheApp, .note)
-            }
+            wayOn
         }
+        .reopens(onNewAppOf: control, context)
+        .onDisappear { update?.cancel() }
+    }
+
+    private var control: SettingsStepControl {
+        guard let update, let context else { return .leftOut }
+        return update.control(context.state)
     }
 
     /// The update and its card where this source may run it, else the
     /// command to type.
-    @ViewBuilder private var serviceWayOn: some View {
-        if let update, let context, case .drawn(let stage) = update.control(context.state) {
+    @ViewBuilder private var wayOn: some View {
+        if let update, let context, case .drawn(let stage) = control {
             SettingsStepButton(
                 words: NeedsNewerWords.update, kind: .line, stage: stage, ask: { update.ask() })
             SettingsStepAfter(
                 stage: stage,
-                words: SettingsStepWords(
-                    card: SetGeneralWords.updateCard, confirm: SetGeneralWords.updateConfirm,
-                    running: SetGeneralWords.updating, done: SetGeneralWords.updated),
-                confirm: { await update.confirm() }, cancel: { update.cancel() })
+                words: .update(stage),
+                confirm: { await update.confirm() }, cancel: { update.cancel() }
+            )
+            if control.newAppIsIn {
+                UpdateReopen(context: context)
+            }
         } else {
             Phrase(NeedsNewerWords.typeTheUpdate, .note)
         }
@@ -131,12 +138,9 @@ enum NeedsNewerWords {
         }
     }
 
-    /// The control that updates the service.
+    /// The control that updates Lamplighter.
     static let update: AppWords = "Update Lamplighter"
     /// Where the page's source may not run the update.
     static let typeTheUpdate: AppWords =
         "To update it, run lamplighter service update in Terminal, in your Lamplighter folder."
-    /// The way on for an app older than its service.
-    static let buildTheApp: AppWords =
-        "Build the app again from your Lamplighter folder to get the newest pages."
 }

@@ -38,6 +38,13 @@ for key in CFBundleURLTypes CFBundleDocumentTypes UTExportedTypeDeclarations \
     fi
 done
 
+# `lamplighter service update` tells by this commit whether the app is old.
+revision="$(/usr/libexec/PlistBuddy -c "Print :LamplighterRevision" \
+    "$owner/Contents/Info.plist" 2>/dev/null || true)"
+if [ "$revision" != "$(git -C "$mac" rev-parse HEAD)" ]; then
+    fail "the owner's app says it was built from \"$revision\", not this commit."
+fi
+
 # Shortcuts actions are written into this folder when an app has any.
 if [ -e "$owner/Contents/Resources/Metadata.appintents" ]; then
     fail "the owner's app has Shortcuts actions."

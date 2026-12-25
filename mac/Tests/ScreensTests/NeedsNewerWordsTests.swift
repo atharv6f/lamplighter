@@ -1,5 +1,5 @@
 // The page in place of a route the gate shut says which side is older and
-// the way on: the update for an older service, a new build for an older app.
+// that Lamplighter can be updated from there.
 
 import Core
 import Testing
@@ -13,7 +13,7 @@ import Testing
     #expect(NeedsNewerWords.update == "Update Lamplighter")
 }
 
-@Test func anOlderAppIsSaidToNeedANewBuild() {
+@Test func anOlderAppIsSaidToBeOlder() {
     #expect(NeedsNewerWords.title(.notInThisApp) == "This needs a newer Lamplighter app")
     #expect(NeedsNewerWords.reason(.notInThisApp).text.contains("no page for this"))
 }

@@ -55,7 +55,8 @@ public enum ChatUndoPage: Sendable, Equatable {
 
 /// One run's undo, while its panel is open.
 @MainActor @Observable public final class ChatUndo {
-    /// The read of the plan: the run's own changes, and nothing after it.
+    /// The read of the plan: the run's own changes, or those of every run
+    /// after it too.
     public let plan: UndoPlanParams
     /// The owner's yes. Nil where no act can go.
     public let apply: ActControl<UndoApplyParams, UndoApplyReturns>?
@@ -64,9 +65,12 @@ public enum ChatUndoPage: Sendable, Equatable {
 
     @ObservationIgnored private let loader: ReadLoader
 
-    /// The undo of the run, on a source and its acts.
-    public init(session: SessionId, run: RunId, loader: ReadLoader, acts: ActRunner?) {
-        plan = UndoPlanParams(session: session, run: run)
+    /// The undo of the run, on a source and its acts, `andLater` with every
+    /// run after it.
+    public init(
+        session: SessionId, run: RunId, andLater: Bool? = nil, loader: ReadLoader, acts: ActRunner?
+    ) {
+        plan = UndoPlanParams(session: session, run: run, andLater: andLater)
         self.loader = loader
         apply = acts?.control(for: Calls.undoApply)
     }
@@ -143,10 +147,17 @@ private func undoPlan(_ plan: UndoPlan) -> ChatUndoPlan {
 }
 
 private func undoLine(_ line: UndoLine) -> ChatUndoLine {
+    ChatUndoLine(
+        effect: line.effect, target: line.command ?? line.target, reason: line.reason,
+        notes: undoNotes(line))
+}
+
+/// What the app adds to a line of an undo plan.
+func undoNotes(_ line: UndoLine) -> [AppWords] {
     var notes: [AppWords] = []
     if line.makesUp { notes.append(ChatWords.putRightBySecondAction) }
-    if line.unsure { notes.append(ChatWords.notKnownForSure) }
-    return ChatUndoLine(
-        effect: line.effect, target: line.command ?? line.target, reason: line.reason,
-        notes: notes)
+    if line.unsure {
+        notes.append(line.makesUp ? ChatWords.mayBeUndoneTwice : ChatWords.notKnownForSure)
+    }
+    return notes
 }

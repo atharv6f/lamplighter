@@ -28,7 +28,7 @@ from lamplighter.core.job_runs import (
 )
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.model_wait import AwaitingModel
-from lamplighter.core.next_move import is_stop
+from lamplighter.core.next_move import ends_the_open_run
 from lamplighter.core.not_run import tell_not_run
 from lamplighter.core.not_taken import late_notice
 from lamplighter.core.occurrence_facts import is_rehearsal_key
@@ -153,10 +153,11 @@ class Worker:
       closed, as `CodingStarts` says.
     - A sub-run's child is never carried on by itself: its rows and its
       open run make its root ready, whose pass carries it. A root that
-      waits on its child's question is woken only by a row for that child
-      or a stop, so a message to it waits for the child without the root
-      being carried on again and again. A child's row that is left when
-      its root's turn is over answers nothing, and is used up.
+      waits on its child's question is woken only by a row for that child,
+      a stop or a message you changed, so any other message to it waits for
+      the child without the root being carried on again and again. A
+      child's row that is left when its root's turn is over answers nothing,
+      and is used up.
     - A run your message starts in a job's session is a chat's, with a
       chat's accounts and limits, and it is private when the job is. One
       you send while the job works joins the job's run. The job's own brief
@@ -422,7 +423,8 @@ class Worker:
 
     def _wakes(self, root: str, inbound: Inbound) -> bool:
         child = self._child_asking.get(root)
-        return child is None or inbound.conversation == child or is_stop(inbound)
+        mine = child is None or inbound.conversation == child
+        return mine or ends_the_open_run(inbound)
 
     async def _hold_early_rehearsals(
         self, rows: Mapping[str, Sequence[InboxEntry]]
@@ -875,8 +877,9 @@ class Worker:
         until: str | None,
     ) -> None:
         # No question was put, so none is shown. Only a row of the child
-        # that waits, or a stop, wakes a root whose child waits, as for a
-        # child's question, since the root's turn would carry the child on.
+        # that waits, or one that ends the root's run, wakes a root whose child
+        # waits, as for a child's question, since the root's turn would carry
+        # the child on.
         self._parts.ready.park(session_id, until)
         if paused.session_id != session_id:
             self._child_asking[session_id] = paused.session_id

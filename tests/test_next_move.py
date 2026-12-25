@@ -957,6 +957,28 @@ def test_a_request_too_large_for_the_limit_ends_the_run_with_the_numbers() -> No
     )
 
 
+def test_a_job_whose_accounts_do_not_fit_its_model_says_so_before_it_starts() -> None:
+    job = dataclasses.replace(SPEC, for_job=True, preloaded_sets=("notes.read",))
+    history = opened()
+    history.too_large(18_000, 16_768)
+    said = (
+        "This job couldn't start. Its accounts and instructions need about 18,000"
+        " tokens, and its model can hold 16,768. Turn off an account for this job, or"
+        " pick a larger model."
+    )
+    assert move(history, spec=job) == ended("failed", "context_too_large", said)
+    # With no account it is the instructions, and later in the run what it read.
+    usual = context_too_large_notice(16_768, 18_000)
+    without = dataclasses.replace(job, preloaded_sets=())
+    assert move(history, spec=without) == ended("failed", "context_too_large", usual)
+    history = opened()
+    history.request()
+    history.reply(call("call_a"), reason="tool_calls")
+    history.ran(call("call_a"), "x")
+    history.too_large(18_000, 16_768)
+    assert move(history, spec=job) == ended("failed", "context_too_large", usual)
+
+
 def test_too_large_below_the_top_moves_the_run_to_a_larger_window() -> None:
     history = History().start()
     history.chose(LOCAL, 0)

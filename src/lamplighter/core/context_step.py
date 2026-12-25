@@ -5,7 +5,8 @@ so a pass killed before any write changed nothing. Every blob a request
 names is saved before the event that first lists it, so a kill leaves at
 worst a blob that nothing names yet. Only a send calls the model for the
 step. The other answers end the move, and the next pass plans again from
-the log, so one pass makes at most one model call.
+the log, so one pass makes at most one model call. A request that seems too
+large is counted by its model first, which writes nothing.
 """
 
 from collections.abc import Sequence
@@ -13,13 +14,18 @@ from collections.abc import Sequence
 from lamplighter.core.context_build import Built, NamedText
 from lamplighter.core.context_plan import (
     Compact,
+    Count,
+    Plan,
     PlanInput,
     Send,
     TooLarge,
     Trim,
     plan_context,
+    plan_counted,
 )
+from lamplighter.core.count_request import count_request
 from lamplighter.core.event_types import CONTEXT_TOO_LARGE, CONTEXT_TRIMMED
+from lamplighter.core.live_path import live_path
 from lamplighter.core.model_step import call_for_summary, call_model
 from lamplighter.core.prompt_front import Front, texts_for
 from lamplighter.core.prompt_limit import own_output, prompt_limit
@@ -58,10 +64,11 @@ async def context_step(
     summary call. Too large saves `context_too_large`. Gives a store's failure, or
     the builder's, as it is. The front names the run's model and, with memory
     on, holds the session's memory index, so every plan counts the front that
-    is sent.
+    is sent. What a message you changed replaced is left out of all of it.
     """
     if view.route is None:
         raise ValueError("the context is planned only after the run chose a model")
+    events = live_path(events)
     named = spec.model(view.route.model)
     output = own_output(named.profile, spec.model_max_output)
     limit = prompt_limit(named.profile.window, output, spec.context.max_prompt_tokens)
@@ -78,9 +85,11 @@ async def context_step(
         output,
         repair,
     )
-    plan = plan_context(shown_events(events, repair), given)
+    plan = await _plan(
+        session_id, view, shown_events(events, repair), given, spec, deps
+    )
     match plan:
-        case Failure():
+        case Failure() | None:
             return plan
         case Send():
             blobs = await _sent_blobs(plan.built, events, deps)
@@ -96,6 +105,22 @@ async def context_step(
             return await call_for_summary(session_id, view, plan, blobs, spec, deps)
         case TooLarge():
             return await _too_large(session_id, view, named.name, plan, deps)
+
+
+async def _plan(
+    session_id: str,
+    view: RunView,
+    events: Sequence[Event],
+    given: PlanInput,
+    spec: RunSpec,
+    deps: Deps,
+) -> Plan | Failure | None:
+    # None when you asked for a stop, which the next pass finds.
+    plan = plan_context(events, given)
+    if not isinstance(plan, Count):
+        return plan
+    tokens = await count_request(session_id, view, plan.built, spec, deps)
+    return None if tokens is None else plan_counted(events, given, plan, tokens)
 
 
 async def _sent_blobs(

@@ -25,6 +25,7 @@ from lamplighter.core.event_types import (
     SESSION_NAMED,
     TOOL_RESULT,
 )
+from lamplighter.core.live_path import live_path
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import (
     RUN_STARTED,
@@ -217,6 +218,46 @@ def test_a_reply_after_outside_text_may_hold_it(
     assert found == {"note four of sess-a", "note five of sess-a"}
     itself = {hit.session_id: hit.may_hold_outside for hit in world.texts("tide")}
     assert itself == ({"sess-a": True, "sess-b": False} if "text" in marks else {})
+
+
+def asked(
+    world: World, session: str, native_id: str, replaces: str | None = None
+) -> None:
+    """Save a run of one message, in place of another when it names one."""
+    begun = {"run_id": f"run-{native_id}"}
+    world.save(session, RUN_STARTED, {"trigger": "message"}, **begun)
+    payload: dict[str, JsonValue] = {"text": f"note {native_id}", "outside": False}
+    if replaces is not None:
+        payload["replaces"] = inbound_event_id("mac", replaces)
+    own_id = inbound_event_id("mac", native_id)
+    world.save(session, USER_MESSAGE, payload, event_id=own_id, **begun)
+    world.replied(session, f"note on {native_id}")
+
+
+# The messages of a chat in order, each with the one it replaces.
+CHANGES: tuple[tuple[tuple[str, str | None], ...], ...] = (
+    (("a", None), ("b", None)),
+    (("a", None), ("b", None), ("c", "b"), ("d", None)),
+    (("a", None), ("b", "a"), ("c", "b")),
+    (("a", None), ("b", None), ("c", "b"), ("d", "a"), ("e", None), ("f", "e")),
+)
+
+
+@pytest.mark.parametrize("messages", CHANGES)
+def test_a_text_is_replaced_when_its_chat_no_longer_goes_on_from_it(
+    world: World, messages: tuple[tuple[str, str | None], ...]
+) -> None:
+    for native_id, replaces in messages:
+        asked(world, "sess-a", native_id, replaces)
+    # The same words in another chat, where nothing was changed.
+    world.replied("sess-b", "note on a")
+    held = run(world.log.read("sess-a", 0))
+    assert not isinstance(held, Failure), held
+    said = {e.event_id for e in held if e.type in (USER_MESSAGE, REPLY_READY)}
+    # The search and the model's context agree on what was replaced.
+    still_said = {event.event_id for event in live_path(held)}
+    found = {hit.event_id for hit in world.texts("note") if hit.replaced}
+    assert found == said - still_said
 
 
 def test_a_session_with_a_private_run_is_private(world: World) -> None:

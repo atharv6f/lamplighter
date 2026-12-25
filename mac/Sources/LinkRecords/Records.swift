@@ -2069,8 +2069,13 @@ public struct MessageItem: Codable, Sendable, Equatable {
     /// What was open where it was typed, which it is about. Left out when nothing was.
     public let about: OpenThing?
 
+    /// The message it was sent in place of, when the owner changed one. All from that message up to
+    /// this one is an earlier version of the session: it stays in the record, and the model no
+    /// longer reads it. A client shows it only when asked. Left out for any other message.
+    public let replaces: ItemId?
+
     /// Makes the record from its fields.
-    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil, images: [MessageImage]? = nil, about: OpenThing? = nil) {
+    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil, images: [MessageImage]? = nil, about: OpenThing? = nil, replaces: ItemId? = nil) {
         self.id = id
         self.at = at
         self.text = text
@@ -2081,6 +2086,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.skill = skill
         self.images = images
         self.about = about
+        self.replaces = replaces
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -2095,6 +2101,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         case skill
         case images
         case about
+        case replaces
     }
 
     /// Reads the record. The tagged record that holds it read its tag.
@@ -2110,6 +2117,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.skill = try container.decodeIfPresent(SkillName.self, forKey: .skill)
         self.images = try container.decodeIfPresent([MessageImage].self, forKey: .images)
         self.about = try container.decodeIfPresent(OpenThing.self, forKey: .about)
+        self.replaces = try container.decodeIfPresent(ItemId.self, forKey: .replaces)
     }
 
     /// Writes the record with its fixed tag.
@@ -2126,6 +2134,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         try container.encodeIfPresent(skill, forKey: .skill)
         try container.encodeIfPresent(images, forKey: .images)
         try container.encodeIfPresent(about, forKey: .about)
+        try container.encodeIfPresent(replaces, forKey: .replaces)
     }
 }
 
@@ -3144,14 +3153,19 @@ public struct SearchHit: Codable, Sendable, Equatable {
     /// Whether it is from a private session or job.
     public let `private`: Bool
 
+    /// True when the words are in an earlier version of the session: the owner has changed a
+    /// message since. Left out otherwise.
+    public let replaced: Bool?
+
     /// Makes the record from its fields.
-    public init(what: String, id: String, item: ItemId? = nil, line: MarkedText, at: Time? = nil, `private`: Bool) {
+    public init(what: String, id: String, item: ItemId? = nil, line: MarkedText, at: Time? = nil, `private`: Bool, replaced: Bool? = nil) {
         self.what = what
         self.id = id
         self.item = item
         self.line = line
         self.at = at
         self.`private` = `private`
+        self.replaced = replaced
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -3161,6 +3175,7 @@ public struct SearchHit: Codable, Sendable, Equatable {
         case line
         case at
         case `private`
+        case replaced
     }
 }
 

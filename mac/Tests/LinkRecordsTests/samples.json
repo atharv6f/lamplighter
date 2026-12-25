@@ -2679,6 +2679,7 @@
    ],
    "kept": true,
    "kind": "message",
+   "replaces": "made-up ItemId",
    "run": "made-up RunId",
    "sent_from": "phone",
    "skill": "made-up SkillName",
@@ -4571,6 +4572,7 @@
   ],
   "kept": true,
   "kind": "message",
+  "replaces": "made-up ItemId",
   "run": "made-up RunId",
   "sent_from": "phone",
   "skill": "made-up SkillName",
@@ -8124,6 +8126,7 @@
      }
     },
     "private": true,
+    "replaced": true,
     "what": "made-up text"
    }
   ]
@@ -8149,6 +8152,7 @@
    }
   },
   "private": true,
+  "replaced": true,
   "what": "made-up text"
  },
  "SecondLook": {
@@ -8870,6 +8874,7 @@
   "images": [
    "made-up text"
   ],
+  "replaces": "made-up ItemId",
   "session": "made-up SessionId",
   "skill": "made-up SkillName",
   "text": "made-up text"
@@ -9233,6 +9238,7 @@
     ],
     "kept": true,
     "kind": "message",
+    "replaces": "made-up ItemId",
     "run": "made-up RunId",
     "sent_from": "phone",
     "skill": "made-up SkillName",
@@ -9364,6 +9370,7 @@
      "images": [],
      "kept": true,
      "kind": "message",
+     "replaces": "made-up ItemId",
      "run": "made-up RunId",
      "sent_from": "phone",
      "skill": "made-up SkillName",
@@ -10756,6 +10763,7 @@
    ],
    "kept": true,
    "kind": "message",
+   "replaces": "made-up ItemId",
    "run": "made-up RunId",
    "sent_from": "phone",
    "skill": "made-up SkillName",
@@ -10859,6 +10867,7 @@
      "images": [],
      "kept": true,
      "kind": "message",
+     "replaces": "made-up ItemId",
      "run": "made-up RunId",
      "sent_from": "phone",
      "skill": "made-up SkillName",
@@ -11321,6 +11330,7 @@
      "images": [],
      "kept": true,
      "kind": "message",
+     "replaces": "made-up ItemId",
      "run": "made-up RunId",
      "sent_from": "phone",
      "skill": "made-up SkillName",
