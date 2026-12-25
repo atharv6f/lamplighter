@@ -143,6 +143,12 @@ async def skill_get(
     )
 
 
+async def is_in_use(context: LinkContext, name: str) -> bool | Failure:
+    """Say whether the config in use holds the skill `name`."""
+    now = await version_now(version_stores(context))
+    return now if isinstance(now, Failure) else _in_use_text(now, name) is not None
+
+
 async def skill_save(
     context: LinkContext, params: SkillSaveParams, client: str
 ) -> Plan | Refusal | Failure:

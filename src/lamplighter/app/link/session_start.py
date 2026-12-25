@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
+from lamplighter.app.link.about_open import opened
 from lamplighter.app.link.act_runner import Plan, Saved, SavedRefusal
 from lamplighter.app.link.chat_model import model_set, refused_model
 from lamplighter.app.link.chat_parts import ChatParts
@@ -46,7 +47,8 @@ async def session_start(
     the inbox would not take, and as `session.set_model` is for a model
     the chat could not start on. At the cap, or private with the model on
     this Mac down, the chat is saved and the answer says so. A chat filed
-    in a folder that is not there is `no_such`.
+    in a folder that is not there is `no_such`, and so is one about a job, a
+    fact or a skill that is gone. A chat about a private one is private.
     """
     if params.folder is not None:
         # Looked up under the act lock, which keeps the folder there until
@@ -61,16 +63,19 @@ async def session_start(
     images = await images_named(context, params.images)
     if isinstance(images, Refusal | Failure):
         return images
-    now = utc_text(context.clock.now())
+    about = await opened(context, params.about)
+    if isinstance(about, Refusal | Failure):
+        return about
     row = mac_message(
         params.request_id,
         session_id,
-        params.private,
+        params.private or about.private,
         params.text,
         params.skill,
-        now,
+        utc_text(context.clock.now()),
         images,
     )
+    row = replace(row, about=about.thing)
 
     def answer(session: records.Session, kept: bool) -> records.SessionStartReturns:
         message = inbound_event_id(MAC_CHANNEL, params.request_id)

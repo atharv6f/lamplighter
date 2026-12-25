@@ -579,8 +579,13 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     /// out: the main model.
     public let model: String?
 
+    /// What was open where the owner typed the message. The model is told it, and a private job or
+    /// fact makes the chat private. One that is not there any more is `no_such`, and no chat is
+    /// made.
+    public let about: OpenThing?
+
     /// Makes the record from its fields.
-    public init(text: String, `private`: Bool, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, model: String? = nil) {
+    public init(text: String, `private`: Bool, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, model: String? = nil, about: OpenThing? = nil) {
         self.text = text
         self.`private` = `private`
         self.mode = mode
@@ -588,6 +593,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         self.skill = skill
         self.images = images
         self.model = model
+        self.about = about
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -598,6 +604,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         case skill
         case images
         case model
+        case about
     }
 }
 

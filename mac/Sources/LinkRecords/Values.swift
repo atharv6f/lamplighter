@@ -254,6 +254,29 @@ public struct PermissionMode: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [PermissionMode] = [PermissionMode.readOnly, PermissionMode.ask, PermissionMode.auto]
 }
 
+/// What a message can be about.
+public struct AboutKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// One of the owner's jobs.
+    public static let job = AboutKind(rawValue: "job")
+
+    /// A saved fact.
+    public static let fact = AboutKind(rawValue: "fact")
+
+    /// A skill in use.
+    public static let skill = AboutKind(rawValue: "skill")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AboutKind] = [AboutKind.job, AboutKind.fact, AboutKind.skill]
+}
+
 /// The five states the app can always tell apart. The link reports three; the app works out the
 /// other two with Mac steps.
 public struct ServiceState: RawRepresentable, Codable, Sendable, Hashable {

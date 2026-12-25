@@ -19,6 +19,7 @@ from lamplighter.core.routing import session_started
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
     USER_MESSAGE,
+    AboutThing,
     Event,
     Inbound,
     Sender,
@@ -26,6 +27,7 @@ from lamplighter.ports import (
     out_id_for,
     to_plain,
 )
+from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_records import (
     BlobRef,
@@ -94,6 +96,21 @@ def test_a_message_shows_its_images_by_the_files_they_are_kept_in() -> None:
     assert _item(fold(_started(Log()), _said(log)), MessageItem).images is None
 
 
+def test_a_message_shows_what_was_open_where_it_was_typed() -> None:
+    fact = AboutThing("fact", "m-0123456789ab", "It closes at six.", outside=True)
+    folded = fold(_started(Log()), _said(Log(), about=to_plain(fact)))
+    about = _item(folded, MessageItem).about
+    assert about is not None and about.words is not None
+    assert (about.about_kind, about.id) == ("fact", "m-0123456789ab")
+    assert (about.words.text, about.words.source) == ("It closes at six.", "outside")
+    waiting = waiting_message(
+        replace(_row(), about=AboutThing("job", "notes")),
+        new_fold(SESSION, Outside()),
+        "auto",
+    )
+    assert waiting.message.about == records.AboutThing(about_kind="job", id="notes")
+
+
 def test_a_forwarded_message_is_marked_outside() -> None:
     log = Log()
     folded = fold(_started(log), log.message("Forwarded words", outside=True))
@@ -132,7 +149,7 @@ def test_the_first_message_gives_the_session_its_first_words_and_start() -> None
 
 @pytest.mark.parametrize(
     "more",
-    [{"text": None}, {"outside": "no"}, {"channel": 3}, {"skill": 3}],
+    [{"text": None}, {"outside": "no"}, {"channel": 3}, {"skill": 3}, {"about": 3}],
 )
 def test_a_message_that_does_not_fit_is_not_placed(more: dict[str, JsonValue]) -> None:
     log = Log()

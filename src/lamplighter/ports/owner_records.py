@@ -244,6 +244,14 @@ PERMISSION_MODE_VALUES: tuple[PermissionMode, ...] = (
     "auto",
 )
 
+# What a message can be about.
+type AboutKind = Literal["job", "fact", "skill"]
+ABOUT_KIND_VALUES: tuple[AboutKind, ...] = (
+    "job",
+    "fact",
+    "skill",
+)
+
 # The five states the app can always tell apart. The link reports three; the app works
 # out the other two with Mac steps.
 type ServiceState = Literal[
@@ -1970,6 +1978,35 @@ class MessageItem:
 
     # Its images, in order. Left out when it has none.
     images: tuple[MessageImage, ...] | None = None
+
+    # What was open where it was typed, which it is about. Left out when nothing was.
+    about: AboutThing | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AboutThing:
+    """The thing a message is about: what was open in the app where the owner typed
+    it."""
+
+    # What it is.
+    about_kind: AboutKind
+
+    # The job's or the fact's id, or the skill's name.
+    id: str
+
+    # What the fact said when the message was sent. Null for a job or a skill.
+    words: MarkedText | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OpenThing:
+    """A thing open in the app, named by its kind and its id."""
+
+    # What it is.
+    about_kind: AboutKind
+
+    # The job's or the fact's id, or the skill's name.
+    id: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4803,6 +4840,11 @@ class SessionStartParams:
     # The name in the settings of the model that answers it, as `session.set_model` sets
     # one. Left out: the main model.
     model: str | None = None
+
+    # What was open where the owner typed the message. The model is told it, and a
+    # private job or fact makes the chat private. One that is not there any more is
+    # `no_such`, and no chat is made.
+    about: OpenThing | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.

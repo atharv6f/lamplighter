@@ -18,6 +18,7 @@ from lamplighter.app.link.mac_rows import mac_message, unfit, why_it_ends
 from lamplighter.app.link.quiet_lanes import going_on
 from lamplighter.core import job_of
 from lamplighter.core.session_images import images_of
+from lamplighter.core.user_message import about_of
 from lamplighter.ports import (
     USER_MESSAGE,
     ActChange,
@@ -175,6 +176,7 @@ def _row(
         images=images_of(payload),
         outside=payload.get("outside") is True,
         on_this_mac=on_this_mac,
+        about=about_of(payload),
     )
 
 

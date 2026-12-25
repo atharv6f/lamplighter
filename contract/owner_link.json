@@ -206,6 +206,14 @@
     "auto": "The owner's rules decide, as today. The default."
    }
   },
+  "AboutKind": {
+   "doc": "What a message can be about.",
+   "values": {
+    "job": "One of the owner's jobs.",
+    "fact": "A saved fact.",
+    "skill": "A skill in use."
+   }
+  },
   "ServiceState": {
    "doc": "The five states the app can always tell apart. The link reports three; the app works out the other two with Mac steps.",
    "values": {
@@ -2259,6 +2267,46 @@
      "images",
      "[MessageImage]?",
      "Its images, in order. Left out when it has none."
+    ],
+    [
+     "about",
+     "AboutThing?",
+     "What was open where it was typed, which it is about. Left out when nothing was."
+    ]
+   ]
+  },
+  "AboutThing": {
+   "doc": "The thing a message is about: what was open in the app where the owner typed it.",
+   "fields": [
+    [
+     "about_kind",
+     "AboutKind",
+     "What it is."
+    ],
+    [
+     "id",
+     "string",
+     "The job's or the fact's id, or the skill's name."
+    ],
+    [
+     "words",
+     "MarkedText?",
+     "What the fact said when the message was sent. Null for a job or a skill."
+    ]
+   ]
+  },
+  "OpenThing": {
+   "doc": "A thing open in the app, named by its kind and its id.",
+   "fields": [
+    [
+     "about_kind",
+     "AboutKind",
+     "What it is."
+    ],
+    [
+     "id",
+     "string",
+     "The job's or the fact's id, or the skill's name."
     ]
    ]
   },
@@ -6652,6 +6700,11 @@
      "model",
      "string?",
      "The name in the settings of the model that answers it, as `session.set_model` sets one. Left out: the main model."
+    ],
+    [
+     "about",
+     "OpenThing?",
+     "What was open where the owner typed the message. The model is told it, and a private job or fact makes the chat private. One that is not there any more is `no_such`, and no chat is made."
     ]
    ],
    "result": [
