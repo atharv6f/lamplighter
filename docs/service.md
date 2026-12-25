@@ -57,6 +57,8 @@ Each time a job is due, the ledger in `state.db` gets one row for that occurrenc
 
 You can reply under a job's result. Your reply starts an ordinary chat run in the job's session: it has your chats' accounts, limits and tools, and not the job's. A job's session starts in the job's permission mode, and your reply moves it to your default mode when that one is tighter. You can change it there. A reply under a private job stays on the model on this Mac. A message you send while the job still works joins the job's run.
 
+A chat can start on a job or on a saved fact. The app sends only which one it is, and the service looks it up. The model is told that your message is about it, and a fact's own words. A chat on a private job or fact is private. A job or fact that is gone starts no chat.
+
 When the Mac was off or asleep through several occurrences, only the newest runs, as a catch-up, and only when it is at most `catch_up_hours` late. The others are written to the ledger as skipped, with the reason. A job never runs twice at once: an occurrence that comes due while the last one is still open is skipped as `overlap`.
 
 A private job runs only on the model on this Mac. When that model is not answering, the occurrence is refused, and the job's session says so.
