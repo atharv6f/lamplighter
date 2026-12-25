@@ -45,10 +45,7 @@ public func jobFailedFacts(
     let cost: AppWords? =
         costs.contains(nil) || costs.isEmpty
         ? nil : moneyWords(costs.compactMap(\.self).reduce(0, +))
-    let reply = items.reversed().lazy.compactMap { item -> MarkedText? in
-        if case .reply(let reply) = item { return reply.text }
-        return nil
-    }.first
+    let reply = occurrence.run.flatMap { jobReply(items, run: $0) }
     let due = occurrence.dueAt.date
     let today = jobsDaysApart(from: now, to: due, in: zone) == 0
     let day: AppWords = today ? "today" : "on " + dayAndMonth(due, in: zone)
@@ -82,7 +79,7 @@ private func jobTryRow(_ run: Run, zone: DrawingZone) -> JobTryRow {
     let who = run.totals?.movedUp == true ? attempt + ", moved up a model" : attempt
     return JobTryRow(
         when: clockTime(run.startedAt.date, in: zone), who: who,
-        text: run.verdict?.evidence.first?.text ?? run.detail,
+        text: jobRunFailedWhy(run),
         outcome: jobTryOutcome(run.verdict))
 }
 
@@ -92,12 +89,4 @@ private func jobTryOutcome(_ verdict: Verdict?) -> JobsOutcome {
     case .fail: JobsOutcome(.fail, "Check failed")
     default: JobsOutcome(.unknown, "Could not be checked")
     }
-}
-
-/// The job's last occurrence that ran or was refused, when it failed: the
-/// page then shows what it tried. A rehearsal and the times that were
-/// skipped do not count.
-public func jobLastFailed(_ occurrences: [Occurrence]) -> Occurrence? {
-    let last = occurrences.first { $0.state != .skipped && !$0.job.rehearsal }
-    return last?.state == .failed ? last : nil
 }

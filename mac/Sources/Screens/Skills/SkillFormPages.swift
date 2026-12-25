@@ -22,7 +22,7 @@ struct SkillEditPage: View {
             title: {
                 HStack(spacing: 0) {
                     PageTitle(SkillsWords.editTitle)
-                    RecordTextView(RecordText(form.name), role: .pageTitle)
+                    RecordTextView(skillName(SkillName(rawValue: form.name)), role: .pageTitle)
                 }
             },
             back: {

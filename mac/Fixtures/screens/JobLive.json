@@ -486,16 +486,19 @@
                 "read_outside": false,
                 "evidence": []
               },
-              "detail": {
-                "source": "harness",
-                "text": "9 new mails, 2 that need an answer.",
-                "cut": false,
-                "unseen": []
-              },
               "job": {
                 "job": "inbox-digest",
                 "private": false,
                 "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "done",
+                "headline": {
+                  "source": "model",
+                  "text": "9 new mails, 2 that need an answer",
+                  "cut": false,
+                  "unseen": []
+                }
               }
             },
             {
@@ -525,16 +528,19 @@
                 "read_outside": false,
                 "evidence": []
               },
-              "detail": {
-                "source": "harness",
-                "text": "14 new mails, none that need an answer.",
-                "cut": false,
-                "unseen": []
-              },
               "job": {
                 "job": "inbox-digest",
                 "private": false,
                 "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "done",
+                "headline": {
+                  "source": "model",
+                  "text": "14 new mails, none that need an answer.",
+                  "cut": false,
+                  "unseen": []
+                }
               }
             }
           ],
@@ -676,6 +682,78 @@
                 ],
                 "moved_up": false,
                 "skills": []
+              }
+            }
+          ],
+          "at_pos": 1
+        }
+      }
+    },
+    {
+      "method": "session.timeline",
+      "params": {
+        "session": "ses_inbox_8"
+      },
+      "answer": {
+        "result": {
+          "items": [
+            {
+              "kind": "reply",
+              "id": "item_inbox_reply_8",
+              "run": "run_inbox_8",
+              "at": "2026-12-08T14:16:10Z",
+              "reply_kind": "reply",
+              "text": {
+                "source": "model",
+                "text": "Two need an answer:\n\n- **Harbour Council** wants the mooring form by Friday.\n- **Nora** asks whether the survey can move to January.\n\nThe other seven are receipts and newsletters.",
+                "cut": false,
+                "unseen": []
+              },
+              "held": false,
+              "maybe_repeat": false
+            }
+          ],
+          "runs": [
+            {
+              "id": "run_release_9",
+              "session": "ses_release_9",
+              "trigger": "job",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-09T09:00:00Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "cfg-made-up",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": false,
+              "ended_at": "2026-12-09T09:01:10Z",
+              "reason": "done",
+              "verdict": {
+                "outcome": "pass",
+                "strength": "verifies",
+                "measured": "clean",
+                "check": "check-made-up",
+                "check_hash": "hash-check",
+                "read_outside": false,
+                "evidence": []
+              },
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "done",
+                "headline": {
+                  "source": "model",
+                  "text": "Larkspur 4.2 is out, with a sign-in fix",
+                  "cut": false,
+                  "unseen": []
+                }
               }
             }
           ],

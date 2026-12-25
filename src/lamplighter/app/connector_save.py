@@ -14,6 +14,7 @@ from typing import Any, cast
 
 from lamplighter.adapters import flush_folder, replace_flushed
 from lamplighter.app.connector_approval import ApprovedCopy, copy_path
+from lamplighter.app.connector_changed import changed_path, drop_changed
 from lamplighter.app.connector_file import (
     FileLimits,
     MappedRow,
@@ -60,16 +61,17 @@ def rows_new_since(
 
 
 def drop_approval(store_dir: str, server: str) -> None:
-    """Delete a server's approved copy and its switches, so nothing of it is used.
+    """Delete a server's approved copy and what is kept beside it, so none is used.
 
     The copy goes first: with no copy, no run is given the server, whatever
-    a kill leaves of the switches. The next approval is then a first one.
+    a kill leaves of the rest. The next approval is then a first one.
     """
     copy = copy_path(store_dir, server)
     if not copy.parent.is_dir():
         return
     copy.unlink(missing_ok=True)
     switches_path(store_dir, server).unlink(missing_ok=True)
+    changed_path(store_dir, server).unlink(missing_ok=True)
     flush_folder(copy.parent)
 
 
@@ -109,4 +111,6 @@ def save_approval(
     # The rename inside is the yes taking effect: a kill before it leaves
     # the old copy, and after it the new one, read whole or not at all.
     replace_flushed(path, saved_json(cast(Any, copy)).encode("utf-8"))
+    # A change found before was a change from the old copy.
+    drop_changed(store_dir, server)
     return None

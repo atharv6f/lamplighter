@@ -159,13 +159,14 @@ def held_fact_entry(item: MemoryItem) -> records.AttentionEntry:
     """Give a held item's entry on the attention list, named in the harness's words.
 
     The line does not quote the fact: the model wrote it, and the line is
-    the harness's.
+    the harness's. The fact is in `said`, with the mark of who wrote it.
     """
     return records.AttentionEntry(
         id=f"held_fact:{item.id}",
         kind="held_fact",
         since=item.created_at,
         line=marked("A fact waits for your yes before it is used.", "harness"),
+        said=fact_of(item).text,
         session=item.session_id,
         memory=item.id,
     )

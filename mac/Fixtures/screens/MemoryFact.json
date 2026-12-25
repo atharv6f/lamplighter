@@ -386,7 +386,7 @@
               "session": "ses_made_up_11",
               "run": "run_made_up_3",
               "at": "2026-12-07T09:12:00Z",
-              "looked_up": false
+              "looked_up": true
             }
           ],
           "at_pos": 3

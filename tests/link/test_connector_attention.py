@@ -16,7 +16,7 @@ from lamplighter.ports import utc_text
 from lamplighter.ports.owner_records import AttentionEntry
 from tests.fake_clock import START
 from tests.link.act_kit import run
-from tests.link.test_connectors import Bench, made_bench
+from tests.link.test_connectors import Bench, made_bench, restarted
 from tests.test_connector_approval import TOOLS
 from tests.test_connector_file import HTTP_FILE
 
@@ -77,6 +77,8 @@ def test_a_server_that_changed_a_tool_needs_you_since_it_was_read(
     bench.got()
     [entry] = _held(bench)
     assert entry.since == utc_text(START)
+    # A restart neither forgets it nor makes it newer.
+    assert _held(restarted(bench)) == [entry]
 
 
 @pytest.mark.parametrize(
@@ -96,6 +98,7 @@ def test_a_sign_in_ending_within_a_week_needs_you(
         "notes",
     )
     assert entry.since == utc_text(end - timedelta(days=7))
+    assert entry.due == utc_text(end)
     assert entry.line.text == f"The sign-in of notes {said}. Sign in again at the Mac."
 
 

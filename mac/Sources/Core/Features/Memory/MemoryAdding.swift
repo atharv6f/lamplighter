@@ -16,6 +16,8 @@ import Observation
     public var kind = MemoryType.user
     /// Whether only private chats see it.
     public var isPrivate = false
+    /// What the form opened with: nothing, or the fact that is changed.
+    private var opened = ""
     /// The act, or nil on a source with no act runner.
     public let control: ActControl<MemoryAddParams, MemoryAddReturns>?
 
@@ -24,14 +26,17 @@ import Observation
         control = acts?.control(for: Calls.memoryAdd)
     }
 
-    /// Whether there is a fact to add: words with more than spaces.
+    /// Whether there is a fact to add: words with more than spaces, which
+    /// aren't those the form opened with.
     public var hasFact: Bool {
-        text.contains { !$0.isWhitespace }
+        text != opened && text.contains { !$0.isWhitespace }
     }
 
-    /// The owner opened the form: it starts empty.
-    public func open() {
-        text = ""
+    /// The owner opened the form: it starts empty, or with the fact they
+    /// change, so a small change is a few keys.
+    public func open(with fact: String = "") {
+        opened = fact
+        text = fact
         kind = .user
         isPrivate = false
         isOpen = true
