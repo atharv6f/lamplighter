@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 from lamplighter.core.approval_step import Waiting
@@ -48,6 +49,7 @@ from lamplighter.core.session_lanes import Lane, SessionLanes
 from lamplighter.core.session_model import model_now, with_chat_model
 from lamplighter.core.session_privacy import private_now
 from lamplighter.core.session_roots import SessionRoots
+from lamplighter.core.sign_in_wait import AwaitingSignIn
 from lamplighter.core.turned import Paused, Turned
 from lamplighter.core.whose_run import is_your_run
 from lamplighter.core.worker_queue import (
@@ -76,6 +78,10 @@ LOOK_S = 15.0
 # When the first progress line of a run is shown, and how often after.
 FIRST_PROGRESS_S = 10.0
 PROGRESS_EVERY_S = 15.0
+# How often a run that waits for your sign-in looks for one, since a sign-in
+# made in the terminal tells the service nothing. Each look starts the
+# Keychain's program once, so it is not made at every pick.
+SIGN_IN_LOOK = timedelta(seconds=60)
 _log = logging.getLogger(__name__)
 
 
@@ -136,6 +142,8 @@ class Worker:
       question closes or a message comes, and its question is put in the
       map of open questions. A question this process has not shown is
       shown again, once, marked as a repeat.
+    - A run that waits for you to sign in again is looked at every
+      `SIGN_IN_LOOK`, and at once after `look_at_sign_ins`.
     - A parked session whose run's config is taken out of use is ready at
       the next pick, so its run ends then and not when its question closes.
     - A session whose undo a kill cut off is carried on before any other,
@@ -192,6 +200,8 @@ class Worker:
         # The parked sessions whose run waits for a model being downloaded,
         # woken once it is here or its download failed.
         self._parked_awaiting: dict[str, AwaitingModel] = {}
+        # The accounts each parked session's run waits for you to sign in to.
+        self._parked_sign_ins: dict[str, tuple[tuple[str, str], ...]] = {}
         self._roots = SessionRoots(parts.deps.log)
         # The occurrence each shadow session seen rehearses, by session.
         self._rehearsing: dict[str, str] = {}
@@ -210,6 +220,19 @@ class Worker:
     def holders(self) -> dict[str, str]:
         """Give each copy an open run of this lane holds, with that run's session."""
         return self._coding.holders()
+
+    def look_at_sign_ins(self) -> None:
+        """Make ready each run that waits for a sign-in, as you may have made one."""
+        now = utc_text(self._parts.deps.clock.now())
+        for session_id in sorted(self._parked_sign_ins):
+            self._parts.ready.mark_ready(session_id, now)
+        self._parked_sign_ins.clear()
+        self.wake.wake()
+
+    def awaited_accounts(self) -> frozenset[tuple[str, str]]:
+        """Give each account a parked run waits for, and when it was refused."""
+        waits = self._parked_sign_ins.values()
+        return frozenset(account for accounts in waits for account in accounts)
 
     async def mark_unfinished(self) -> Failure | None:
         """Make ready each session with a run or undo open, or an effect unsettled."""
@@ -760,6 +783,7 @@ class Worker:
         self._child_asking.pop(session_id, None)
         self._parked_held.discard(session_id)
         self._parked_awaiting.pop(session_id, None)
+        self._parked_sign_ins.pop(session_id, None)
         used = await self._use_up_children_rows(session_id, _waiting_on(turned))
         if used is not None:
             return used
@@ -773,6 +797,10 @@ class Worker:
         if isinstance(turned, AwaitingModel):
             self._parked_awaiting[session_id] = turned
             self._park_unasked(session_id, turned, None)
+            return None
+        if isinstance(turned, AwaitingSignIn):
+            self._parked_sign_ins[session_id] = turned.accounts
+            self._park_unasked(session_id, turned, self._next_look(turned.until))
             return None
         self._parked_configs.pop(session_id, None)
         # A message still waiting makes it ready again at the next pick.
@@ -838,8 +866,15 @@ class Worker:
             return await parts.sender.show_again(waiting.question)
         return None
 
+    def _next_look(self, lapses: str | None) -> str:
+        look = utc_text(self._parts.deps.clock.now() + SIGN_IN_LOOK)
+        return look if lapses is None else min(look, lapses)
+
     def _park_unasked(
-        self, session_id: str, paused: Holding | AwaitingModel, until: str | None
+        self,
+        session_id: str,
+        paused: Holding | AwaitingModel | AwaitingSignIn,
+        until: str | None,
     ) -> None:
         # No question was put, so none is shown. Only a row of the child
         # that waits, or one that ends the root's run, wakes a root whose child
@@ -856,10 +891,10 @@ class Worker:
 
 def _waiting_on(turned: TurnEnd | Paused | None) -> str | None:
     # The session whose question is open, whose call is held, or whose run
-    # waits for a model.
+    # waits for a model or a sign-in.
     if isinstance(turned, Waiting):
         return turned.question.session_id
-    if isinstance(turned, (Holding, AwaitingModel)):
+    if isinstance(turned, (Holding, AwaitingModel, AwaitingSignIn)):
         return turned.session_id
     return None
 

@@ -99,8 +99,9 @@ class SqliteJobLedger:
     async def move(
         self, key: str, state: OccurrenceState, reason: str | None, at: str
     ) -> None | Failure:
-        """Move a row to a new state, with the reason and time of an end state."""
+        """Move a row to a new state, with its reason, and the time of an end state."""
         ended = state in END_STATES
+        kept = None if state == "running" else reason
 
         def body(connection: sqlite3.Connection) -> None | Failure:
             found = connection.execute(
@@ -108,12 +109,12 @@ class SqliteJobLedger:
             ).fetchone()
             before = None if found is None else cast(OccurrenceState, found[0])
             refused = check_move(before, state, reason, at, _SOURCE)
-            if refused is not None or before == state:
+            if refused is not None or before == state != "waiting":
                 return refused
             connection.execute(
                 "UPDATE occurrences SET state = ?, reason = ?, ended_at = ?"
                 " WHERE key = ?",
-                (state, reason if ended else None, at if ended else None, key),
+                (state, kept, at if ended else None, key),
             )
             return None
 

@@ -89,6 +89,14 @@ def test_a_job_that_waits_says_what_it_asks_and_not_the_model_s_words(
     assert "Ignore" not in found.text and "ann@" not in found.text
 
 
+def test_a_job_that_waits_for_a_sign_in_asks_for_no_answer(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    bench.ended(bench.row("morning-mail", 23), "waiting", "sign_in_needed:mail")
+    text = look(JobLookup(bench.parts()), "all").text
+    assert "waiting for the person to sign in again to an account it uses" in text
+    assert WAITS not in text
+
+
 def test_a_question_saved_without_its_kind_of_change_is_told_too(
     tmp_path: Path,
 ) -> None:

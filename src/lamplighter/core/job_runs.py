@@ -47,6 +47,7 @@ from lamplighter.ports import (
     job_notice_out_id,
     job_workspace_id,
     out_id_for,
+    sign_in_wait_reason,
     workspace_notice_out_id,
 )
 
@@ -188,6 +189,8 @@ def repair_inbound(row: OccurrenceRow, repair: Repair) -> Inbound:
     settling again after a kill puts the same row, which the inbox keeps
     once. It is seen when the occurrence was claimed, as its first
     attempt's row is, so the reply's stamp says on time or catch-up alike.
+    Only a job that waited for a sign-in differs: its first row says when it
+    started, and that it was late.
     """
     # A repair is a run in the job's session, which keeps the copy its
     # first run asked for, so its row asks for none.
@@ -335,8 +338,12 @@ def _while_open(row: OccurrenceRow, events: Sequence[Event]) -> Settled | None:
     # A call held while all work is kept on this Mac waits as a question
     # does: for you.
     held = any(call.held_at is not None for call in view.open_calls)
-    state: OccurrenceState = "waiting" if view.open_requests or held else "running"
-    return None if state == row.state else Settled(state, None)
+    now = Settled("waiting" if view.open_requests or held else "running", None)
+    # So does a run that needs you to sign in again.
+    need = view.sign_in_need
+    if need is not None and need.awaited:
+        now = Settled("waiting", sign_in_wait_reason(need.awaited[0]))
+    return None if now == Settled(row.state, row.reason) else now
 
 
 def _after_end(

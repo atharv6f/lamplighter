@@ -1478,6 +1478,25 @@ class AttentionEntry:
     # The connector server, when it is about one.
     connector: str | None = None
 
+    # Each chat and job that waits for it and goes on by itself once the owner has done
+    # it, the longest wait first. Null when nothing does.
+    holds_up: tuple[HeldUp, ...] | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class HeldUp:
+    """A chat or a job that waits for something the owner has to do once for all of
+    them."""
+
+    # The session whose run waits. Null for a job that has not started.
+    session: SessionId | None = None
+
+    # The job, when it is a job's.
+    job: JobName | None = None
+
+    # Since when it waits: for a job that has not started, when it was due.
+    since: Time
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Notice:
@@ -1619,6 +1638,22 @@ class Session:
     # When its run waits because all work is kept on this Mac: what the run wants that
     # would leave this Mac, and since when. Null otherwise. Its state stays `working`.
     held: HeldWork | None = None
+
+    # When its run waits for the owner to sign in to an account again. Null otherwise.
+    # Its state stays `working`.
+    sign_in_wait: SignInWait | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SignInWait:
+    """A run that waits until the owner has signed in again. It goes on by itself
+    after that, and a message sets the wait aside."""
+
+    # The connector servers whose sign-in it needs.
+    accounts: tuple[str, ...]
+
+    # Since when.
+    since: Time
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -2641,10 +2676,12 @@ class Occurrence:
     # How it stands.
     state: OccurrenceState
 
-    # Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`,
-    # `nothing_new`, `check_missing`, `skill_missing`, `no_config`, `local_model_down`,
-    # `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one
-    # the owner skipped.
+    # Why it was skipped or refused, or waits for a new sign-in. Known values:
+    # `collapsed`, `overlap`, `too_late`, `nothing_new`, `check_missing`,
+    # `skill_missing`, `no_config`, `local_model_down`, `connector_missing`,
+    # `connector_held_back`, `sign_in_needed`, `called_off` for one the owner paused or
+    # removed while it waited, and `you` for one the owner skipped. One that waits for a
+    # sign-in has `sign_in_needed:` and the account's name.
     reason: str | None = None
 
     # True when it ran as a catch-up after its time.

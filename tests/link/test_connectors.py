@@ -90,6 +90,8 @@ class Bench:
     link: Linked
     parts: ConnectorParts
     rebuilt: list[str]
+    # One entry for each time the runs that wait were told to look.
+    looks: list[str]
 
     def listed(self) -> list[Connector]:
         found = run(connector_list(self.link.context, ConnectorListParams()))
@@ -127,6 +129,7 @@ def restarted(bench: Bench) -> Bench:
 
 def _bench(review: Review, broker: EndsBroker, acts: Path) -> Bench:
     rebuilt: list[str] = []
+    looks: list[str] = []
 
     @asynccontextmanager
     async def brokers() -> AsyncGenerator[FolderBroker]:
@@ -146,9 +149,10 @@ def _bench(review: Review, broker: EndsBroker, acts: Path) -> Bench:
         {},
         functools.partial(keep_changed, str(review.store)),
         changed,
+        lambda: looks.append("looked"),
     )
     link = linked(acts, FakeClock(), parts)
-    return Bench(review, broker, link, parts, rebuilt)
+    return Bench(review, broker, link, parts, rebuilt, looks)
 
 
 @pytest.fixture

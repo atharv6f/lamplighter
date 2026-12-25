@@ -5,7 +5,7 @@ from typing import Any
 
 from lamplighter.app.link.job_runs import job_runs
 from lamplighter.app.link.marks import marks_of
-from lamplighter.ports import Failure
+from lamplighter.ports import Failure, sign_in_wait_reason
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import JobRunsParams, JobRunsReturns
 from tests.link.jobs_bench import NOTES, PAGE_WATCH, JobsBench, claimed, skipped
@@ -119,6 +119,11 @@ def test_the_mark_moves_when_a_row_comes_ends_or_moves_on_and_not_otherwise() ->
     )
     waiting = bench.mark()
     assert waiting != started
+    signed_out = sign_in_wait_reason("mail")
+    at = "2026-12-01T09:01:30.000Z"
+    assert asyncio.run(bench.ledger.move(row.key, "waiting", signed_out, at)) is None
+    assert bench.mark() != waiting
+    waiting = bench.mark()
     bench.ran(row, "repair")
     repaired = bench.mark()
     assert repaired != waiting

@@ -366,6 +366,21 @@ def test_a_rehearsal_s_questions_and_skipped_actions_are_counted_apart() -> None
     assert "  tool denied: 3" in lines
 
 
+def test_a_call_that_waits_for_a_look_after_a_late_yes_is_no_error() -> None:
+    log = questions_day()
+    before = report(log.events)
+    run = log.run()
+    run.start()
+    run.request()
+    run.reply(TextPart(text="Looking again."))
+    payload = {"call_id": "c4", "text": "Look first.", "is_error": True}
+    run.add("tool_result", {**payload, "harness": "late_yes", "approval_id": "ap-1"})
+    run.end()
+    lines = report(log.events)
+    assert not any("late_yes" in line for line in lines)
+    assert section(lines) == section(before)
+
+
 def test_the_questions_add_up_by_ending_and_rule_with_the_refusals() -> None:
     lines = report(questions_day().events)
     assert section(lines) == QUESTIONS

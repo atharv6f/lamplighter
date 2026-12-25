@@ -5,7 +5,7 @@ would end within a day is renewed first, as `connectors check` does, and
 then the server lists its tools. Under the lock the service holds what
 the call found: the state a list shows, the tools an approval writes,
 and the sign-in as the Keychain has it now, so a sign-in made at
-the Mac shows from then on.
+the Mac shows from then on, and a run that waits for it goes on.
 
 What a handler expects to fail, and what each becomes:
 - No file of your folder has the name: `no_such`.
@@ -18,6 +18,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from lamplighter.adapters.broker import SavedSignIn
 from lamplighter.app.connector_changed import LiveRead
 from lamplighter.app.connector_commands import CHECK_AHEAD
 from lamplighter.app.connector_file import MappingFile
@@ -147,6 +148,8 @@ def _held(
             parts.sign_ins.forget(server)
         else:
             parts.sign_ins.hold(server, found.sign_in)
+        if isinstance(found.sign_in, SavedSignIn):
+            parts.sign_in_seen()
         definitions = parts.definitions(files)
         called = parts.called.get(server)
         now = context.clock.now()

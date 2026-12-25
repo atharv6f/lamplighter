@@ -264,7 +264,7 @@
     "candidate_ready": "A change Lamplighter suggests has finished its trial and waits for the owner.",
     "held_fact": "A fact is held until the owner says it may be used.",
     "connector_held_back": "A connector's tools changed and are held back.",
-    "sign_in_ending": "A sign-in ends within a week or has ended.",
+    "sign_in_ending": "A sign-in ends within a week, has ended, or was refused while a chat or a job needed it.",
     "kept_message": "A message was kept in safe mode and waits."
    }
   },
@@ -414,7 +414,7 @@
     "failed": "It ran and failed.",
     "unknown": "It is not known whether it ran.",
     "refused": "A rule, a mode or a no refused it. It did not run.",
-    "skipped": "It was not run because an earlier call in the same step was refused or failed.",
+    "skipped": "It was not run. An earlier call in the same step was refused or failed, or the owner's yes came hours after its question, and the model looks again before it makes the call anew.",
     "undone": "It ran and was put back."
    }
   },
@@ -479,7 +479,7 @@
    "doc": "How one occurrence of a job stands.",
    "values": {
     "running": "Its run is open.",
-    "waiting": "It waits on a question.",
+    "waiting": "It waits for the owner: for an answer to a question, or for a new sign-in, which `reason` says.",
     "ok": "It ran and its result reached the owner.",
     "failed": "It ran and failed, or its check failed.",
     "delivery_failed": "It ran and its result could not be delivered.",
@@ -1542,6 +1542,31 @@
      "connector",
      "string?",
      "The connector server, when it is about one."
+    ],
+    [
+     "holds_up",
+     "[HeldUp]?",
+     "Each chat and job that waits for it and goes on by itself once the owner has done it, the longest wait first. Null when nothing does."
+    ]
+   ]
+  },
+  "HeldUp": {
+   "doc": "A chat or a job that waits for something the owner has to do once for all of them.",
+   "fields": [
+    [
+     "session",
+     "SessionId?",
+     "The session whose run waits. Null for a job that has not started."
+    ],
+    [
+     "job",
+     "JobName?",
+     "The job, when it is a job's."
+    ],
+    [
+     "since",
+     "Time",
+     "Since when it waits: for a job that has not started, when it was due."
     ]
    ]
   },
@@ -1747,6 +1772,26 @@
      "held",
      "HeldWork?",
      "When its run waits because all work is kept on this Mac: what the run wants that would leave this Mac, and since when. Null otherwise. Its state stays `working`."
+    ],
+    [
+     "sign_in_wait",
+     "SignInWait?",
+     "When its run waits for the owner to sign in to an account again. Null otherwise. Its state stays `working`."
+    ]
+   ]
+  },
+  "SignInWait": {
+   "doc": "A run that waits until the owner has signed in again. It goes on by itself after that, and a message sets the wait aside.",
+   "fields": [
+    [
+     "accounts",
+     "[string]",
+     "The connector servers whose sign-in it needs."
+    ],
+    [
+     "since",
+     "Time",
+     "Since when."
     ]
    ]
   },
@@ -3221,7 +3266,7 @@
     [
      "reason",
      "string?",
-     "Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`, `nothing_new`, `check_missing`, `skill_missing`, `no_config`, `local_model_down`, `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped."
+     "Why it was skipped or refused, or waits for a new sign-in. Known values: `collapsed`, `overlap`, `too_late`, `nothing_new`, `check_missing`, `skill_missing`, `no_config`, `local_model_down`, `connector_missing`, `connector_held_back`, `sign_in_needed`, `called_off` for one the owner paused or removed while it waited, and `you` for one the owner skipped. One that waits for a sign-in has `sign_in_needed:` and the account's name."
     ],
     [
      "late",

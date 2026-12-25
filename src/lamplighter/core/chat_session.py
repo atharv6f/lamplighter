@@ -15,6 +15,7 @@ from lamplighter.core.question import stays_open_text
 from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_turn import run_turn
+from lamplighter.core.sign_in_wait import AwaitingSignIn
 from lamplighter.core.turned import PAUSED, Paused, Turned
 from lamplighter.ports import Channel, Clock, Event, Failure
 
@@ -164,6 +165,8 @@ async def _wait_out(
             return await _wait_while_held(turned, deps, wake, screen)
         case AwaitingModel():
             raise ValueError("only the service, which downloads models, waits for one")
+        case AwaitingSignIn():
+            raise ValueError("only the service, which you sign in beside, waits for it")
 
 
 async def _wait_for_answer(
