@@ -245,11 +245,10 @@ PERMISSION_MODE_VALUES: tuple[PermissionMode, ...] = (
 )
 
 # What a message can be about.
-type AboutKind = Literal["job", "fact", "skill"]
+type AboutKind = Literal["job", "fact"]
 ABOUT_KIND_VALUES: tuple[AboutKind, ...] = (
     "job",
     "fact",
-    "skill",
 )
 
 # The five states the app can always tell apart. The link reports three; the app works
@@ -1991,10 +1990,10 @@ class AboutThing:
     # What it is.
     about_kind: AboutKind
 
-    # The job's or the fact's id, or the skill's name.
+    # The job's or the fact's id.
     id: str
 
-    # What the fact said when the message was sent. Null for a job or a skill.
+    # What the fact said when the message was sent. Null for a job.
     words: MarkedText | None = None
 
 
@@ -2005,7 +2004,7 @@ class OpenThing:
     # What it is.
     about_kind: AboutKind
 
-    # The job's or the fact's id, or the skill's name.
+    # The job's or the fact's id.
     id: str
 
 

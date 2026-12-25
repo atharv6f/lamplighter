@@ -270,11 +270,8 @@ public struct AboutKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A saved fact.
     public static let fact = AboutKind(rawValue: "fact")
 
-    /// A skill in use.
-    public static let skill = AboutKind(rawValue: "skill")
-
     /// Every value this app knows, in the contract's order.
-    public static let known: [AboutKind] = [AboutKind.job, AboutKind.fact, AboutKind.skill]
+    public static let known: [AboutKind] = [AboutKind.job, AboutKind.fact]
 }
 
 /// The five states the app can always tell apart. The link reports three; the app works out the

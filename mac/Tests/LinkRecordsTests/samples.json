@@ -1,6 +1,6 @@
 {
  "AboutThing": {
-  "about_kind": "skill",
+  "about_kind": "fact",
   "id": "made-up text",
   "words": {
    "cut": true,
@@ -2508,7 +2508,7 @@
  "ItemChange": {
   "item": {
    "about": {
-    "about_kind": "skill",
+    "about_kind": "fact",
     "id": "made-up text",
     "words": {
      "cut": true,
@@ -4352,7 +4352,7 @@
  },
  "MessageItem": {
   "about": {
-   "about_kind": "skill",
+   "about_kind": "fact",
    "id": "made-up text",
    "words": {
     "cut": true,
@@ -4936,7 +4936,7 @@
   "title": "made-up text"
  },
  "OpenThing": {
-  "about_kind": "skill",
+  "about_kind": "fact",
   "id": "made-up text"
  },
  "OperationCancelParams": {
@@ -8859,7 +8859,7 @@
  },
  "SessionStartParams": {
   "about": {
-   "about_kind": "skill",
+   "about_kind": "fact",
    "id": "made-up text"
   },
   "folder": "made-up FolderId",
@@ -8965,7 +8965,7 @@
   "items": [
    {
     "about": {
-     "about_kind": "skill",
+     "about_kind": "fact",
      "id": "made-up text",
      "words": {
       "cut": true,
@@ -9111,7 +9111,7 @@
    {
     "message": {
      "about": {
-      "about_kind": "skill",
+      "about_kind": "fact",
       "id": "made-up text"
      },
      "at": "2026-12-09T22:15:04Z",
@@ -10448,7 +10448,7 @@
  "WaitingMessage": {
   "message": {
    "about": {
-    "about_kind": "skill",
+    "about_kind": "fact",
     "id": "made-up text",
     "words": {
      "cut": true,
@@ -10565,7 +10565,7 @@
    {
     "message": {
      "about": {
-      "about_kind": "skill",
+      "about_kind": "fact",
       "id": "made-up text"
      },
      "at": "2026-12-09T22:15:04Z",
@@ -11002,7 +11002,7 @@
    {
     "message": {
      "about": {
-      "about_kind": "skill",
+      "about_kind": "fact",
       "id": "made-up text"
      },
      "at": "2026-12-09T22:15:04Z",

@@ -210,8 +210,7 @@
    "doc": "What a message can be about.",
    "values": {
     "job": "One of the owner's jobs.",
-    "fact": "A saved fact.",
-    "skill": "A skill in use."
+    "fact": "A saved fact."
    }
   },
   "ServiceState": {
@@ -2286,12 +2285,12 @@
     [
      "id",
      "string",
-     "The job's or the fact's id, or the skill's name."
+     "The job's or the fact's id."
     ],
     [
      "words",
      "MarkedText?",
-     "What the fact said when the message was sent. Null for a job or a skill."
+     "What the fact said when the message was sent. Null for a job."
     ]
    ]
   },
@@ -2306,7 +2305,7 @@
     [
      "id",
      "string",
-     "The job's or the fact's id, or the skill's name."
+     "The job's or the fact's id."
     ]
    ]
   },

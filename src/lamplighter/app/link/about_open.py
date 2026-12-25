@@ -8,7 +8,6 @@ from dataclasses import dataclass
 
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.jobs_parts import JobsParts
-from lamplighter.app.link.skills import is_in_use
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.ports import AboutThing, Failure, MemoryStatus
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -17,7 +16,6 @@ from lamplighter.ports.owner_records import OpenThing
 _GONE = {
     "job": "This job is not there any more, so the chat did not start.",
     "fact": "This fact is not kept any more, so the chat did not start.",
-    "skill": "This skill is not in use any more, so the chat did not start.",
 }
 
 # A held fact waits for your yes, and you may ask about it before you give
@@ -47,8 +45,6 @@ async def opened(
             found = _job(context, about.id)
         case "fact":
             found = await _fact(context, about.id)
-        case "skill":
-            found = await _skill(context, about.id)
     if found is None:
         return refusal("no_such", _GONE[about.about_kind])
     return found
@@ -71,10 +67,3 @@ async def _fact(context: LinkContext, fact_id: str) -> Opened | Failure | None:
         return None
     thing = AboutThing("fact", fact_id, words=item.text, outside=item.tainted)
     return Opened(thing, item.private)
-
-
-async def _skill(context: LinkContext, name: str) -> Opened | Failure | None:
-    in_use = await is_in_use(context, name)
-    if isinstance(in_use, Failure):
-        return in_use
-    return Opened(AboutThing("skill", name)) if in_use else None

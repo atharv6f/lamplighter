@@ -2054,10 +2054,10 @@ public struct AboutThing: Codable, Sendable, Equatable {
     /// What it is.
     public let aboutKind: AboutKind
 
-    /// The job's or the fact's id, or the skill's name.
+    /// The job's or the fact's id.
     public let id: String
 
-    /// What the fact said when the message was sent. Null for a job or a skill.
+    /// What the fact said when the message was sent. Null for a job.
     public let words: MarkedText?
 
     /// Makes the record from its fields.
@@ -2079,7 +2079,7 @@ public struct OpenThing: Codable, Sendable, Equatable {
     /// What it is.
     public let aboutKind: AboutKind
 
-    /// The job's or the fact's id, or the skill's name.
+    /// The job's or the fact's id.
     public let id: String
 
     /// Makes the record from its fields.

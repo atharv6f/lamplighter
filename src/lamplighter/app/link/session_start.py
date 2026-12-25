@@ -47,8 +47,8 @@ async def session_start(
     the inbox would not take, and as `session.set_model` is for a model
     the chat could not start on. At the cap, or private with the model on
     this Mac down, the chat is saved and the answer says so. A chat filed
-    in a folder that is not there is `no_such`, and so is one about a job, a
-    fact or a skill that is gone. A chat about a private one is private.
+    in a folder that is not there is `no_such`, and so is one about a job or
+    a fact that is gone. A chat about a private one is private.
     """
     if params.folder is not None:
         # Looked up under the act lock, which keeps the folder there until

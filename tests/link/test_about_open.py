@@ -1,4 +1,4 @@
-"""You start a chat on what is open: a job, a saved fact or a skill."""
+"""You start a chat on what is open: a job or a saved fact."""
 
 from dataclasses import replace
 from pathlib import Path
@@ -24,7 +24,6 @@ from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.memory_link import memory_bench
-from tests.link.version_kit import in_use_link
 from tests.memory_kit import by_command
 from tests.schedule_kit import RUN_LIMITS, job, jobs_file
 
@@ -101,27 +100,6 @@ def test_a_chat_on_a_private_fact_is_private(bench: ChatBench) -> None:
     _facts(bench, by_command(FACT_ID, WORDS, private=True))
     assert isinstance(_start(bench, "fact", FACT_ID), dict)
     assert [row.private for row in _saved(bench)] == [True]
-
-
-def test_a_chat_on_a_skill_names_the_skill(bench: ChatBench, tmp_path: Path) -> None:
-    link = in_use_link(tmp_path / "version")
-    kept = link.act(
-        "skill.save",
-        name="careful",
-        description="Care.",
-        text="Read.\n",
-        skill_rev=None,
-    )
-    assert isinstance(kept, dict), kept
-    _with(bench, link.stores)
-    assert isinstance(_start(bench, "skill", "careful"), dict)
-    assert [row.about for row in _saved(bench)] == [AboutThing("skill", "careful")]
-
-
-def test_a_skill_not_in_use_starts_no_chat(bench: ChatBench, tmp_path: Path) -> None:
-    _with(bench, in_use_link(tmp_path / "version").stores)
-    _refused(_start(bench, "skill", "other"), "This skill is not in use any more")
-    assert _saved(bench) == []
 
 
 def _refused(found: object, start: str) -> None:
