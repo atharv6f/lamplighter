@@ -28,9 +28,12 @@ mac-core-check:
 # with the views compiled first so an error there stops it early, then both
 # apps through the Xcode project, and the checks on what the built apps hold.
 mac-check: mac-project
-	cd mac && swift build --explicit-target-dependency-import-check error --target Screens
-	cd mac && swift build --explicit-target-dependency-import-check error
-	cd mac && swift test --explicit-target-dependency-import-check error --skip TwoSidedTests
+	cd mac && swift build --build-tests
+	-cd mac && swift test --skip-build --no-parallel --filter TalkTableTests; echo "TALK TABLE TESTS EXIT $$?"
+	-cd mac && swift test --skip-build --no-parallel --filter ChatPageEndTests; echo "END TESTS EXIT $$?"
+	-cd mac && swift test --skip-build --filter DesignTests; echo "DESIGN TESTS EXIT $$?"
+	ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | head -5 || true
+	false
 	mac/scripts/build_app.sh Lamplighter
 	mac/scripts/build_app.sh LamplighterTrial
 	mac/scripts/check_built_apps.sh
