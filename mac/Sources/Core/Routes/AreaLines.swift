@@ -5,7 +5,7 @@
 /// Every area's route lines and part lines.
 public let areaLines = RouteLines(
     routes: HomeRoutes.lines + ChatRoutes.lines + QuestionsRoutes.lines
-        + ChatsInOrderRoutes.lines + ActivityRoutes.lines + JobsRoutes.lines
+        + ChatsInOrderRoutes.lines + ActivityRoutes.lines + DashboardRoutes.lines + JobsRoutes.lines
         + MemoryRoutes.lines + ConnectionsRoutes.lines + SkillsRoutes.lines
         + SettingsRoutes.lines + StatusRoutes.lines + SetUpRoutes.lines
         + MenuBarRoutes.lines + DeveloperRoutes.lines + SignedConfirmationRoutes.lines,

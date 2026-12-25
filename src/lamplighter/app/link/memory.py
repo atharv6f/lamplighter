@@ -45,6 +45,7 @@ from lamplighter.ports.owner_link import PAGE, TEXT_CHARS, Refusal, refusal
 from lamplighter.ports.owner_records import (
     AttentionEntry,
     CollectionName,
+    FactLookUp,
     MarkedText,
     MemoryAddParams,
     MemoryAddReturns,
@@ -96,13 +97,31 @@ async def memory_list(
     if rest is None:
         return refusal("bad_request", "cursor: not one this service gave.")
     page = rest[:limit]
+    looked_up = await _looked_up(context, stored.items)
+    if isinstance(looked_up, Failure):
+        return looked_up
     return MemoryListReturns(
         facts=tuple(fact_of(item) for item in page),
         look_again=look_again(stored.items, context.clock.now()),
+        looked_up=looked_up,
         unreadable=stored.skipped,
         next=cursor_of(page[-1]) if len(rest) > limit else None,
         rev=memory_mark(stored.items, stored.skipped),
         at_pos=at_pos,
+    )
+
+
+async def _looked_up(
+    context: LinkContext, items: Sequence[MemoryItem]
+) -> tuple[FactLookUp, ...] | Failure:
+    # The facts in use that runs looked up last.
+    tally = await context.own.get(MemoryParts).uses.caught_up()
+    if isinstance(tally, Failure):
+        return tally
+    in_use = {item.id: item for item in items if item.status == "active"}
+    return tuple(
+        FactLookUp(fact=fact_of(in_use[memory_id]), session=use.session, at=use.at)
+        for memory_id, use in tally.last_looked_up(in_use)
     )
 
 

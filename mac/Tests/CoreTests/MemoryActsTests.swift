@@ -32,8 +32,10 @@ private let heldFact = memoryFact(
     let page = MemoryPage(loader: rig.link.loader, acts: rig.runner)
     await openList(rig, farEnd, memoryPage([heldFact]))
     let card = try #require(
-        memoryState(page.reads, showsAll: false, offered: [], now: memoryNow, zone: memoryZone)
-            .held.first)
+        memoryState(
+            rig.link.loader.list(Calls.memoryList, MemoryPage.list), by: .subject, store: Store(),
+            now: memoryNow, zone: memoryZone
+        ).held.first)
     async let decided: Void = page.decide(card, keep: true)
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("memory.decide"))
@@ -54,8 +56,10 @@ private let heldFact = memoryFact(
     let page = MemoryPage(loader: rig.link.loader, acts: rig.runner)
     await openList(rig, farEnd, memoryPage([heldFact]))
     let card = try #require(
-        memoryState(page.reads, showsAll: false, offered: [], now: memoryNow, zone: memoryZone)
-            .held.first)
+        memoryState(
+            rig.link.loader.list(Calls.memoryList, MemoryPage.list), by: .subject, store: Store(),
+            now: memoryNow, zone: memoryZone
+        ).held.first)
     async let decided: Void = page.decide(card, keep: false)
     let line = await sentCall(farEnd)
     #expect(memoryParams(line)["keep"] == .bool(false))

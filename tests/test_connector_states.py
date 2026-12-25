@@ -12,7 +12,13 @@ from lamplighter.app.connector_commands import sign_in_command
 from lamplighter.app.connector_file import mapping_path
 from lamplighter.app.connector_states import ENDS_SOON, states_needing_you
 from tests.fake_clock import START
-from tests.test_connector_commands import STATIC_FILE, TYPED, Commands, reviewed
+from tests.test_connector_commands import (
+    STATIC_FILE,
+    TYPED,
+    Commands,
+    changed_a_tool,
+    reviewed,
+)
 from tests.test_connector_file import HTTP_FILE, limits, stdio_file
 from tests.test_connector_review import Review
 
@@ -50,6 +56,15 @@ def test_a_file_that_does_not_read_is_held_back_with_its_line(tmp_path: Path) ->
     assert states(commands) == [
         "calendar: held back: connectors/calendar.toml: the file: it is not TOML"
         " (TOMLDecodeError)."
+    ]
+
+
+def test_a_server_that_changed_a_tool_needs_you(tmp_path: Path) -> None:
+    commands = reviewed(tmp_path)
+    changed_a_tool(commands)
+    assert states(commands) == [
+        "notes changed its tools since you approved them:"
+        " lamplighter connectors review notes"
     ]
 
 

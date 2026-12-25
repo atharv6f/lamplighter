@@ -190,3 +190,33 @@ private func pageParams(_ cursor: String?, _ limit: Int) -> Json {
     await farEnd.write(page(callNumber(call), next: nil))
     await more
 }
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aListIsReadToItsEndInOneGo() async {
+    let rig = LoaderRig()
+    let farEnd = await rig.connect()
+    await openFirstPage(rig, farEnd, next: "c1")
+    async let whole: Void = rig.loader.readToTheEnd(Calls.experimentList, experiments)
+    let second = await sentCall(farEnd)
+    #expect(second["params"] == pageParams("c1", 200))
+    await farEnd.write(page(callNumber(second), next: "c2"))
+    let third = await sentCall(farEnd)
+    #expect(third["params"] == pageParams("c2", 200))
+    await farEnd.write(page(callNumber(third), next: nil))
+    await whole
+    #expect(held(rig)?.pages == 3)
+    #expect(held(rig)?.more == .end)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func readingToTheEndStopsAtAPageThatFails() async {
+    let rig = LoaderRig()
+    let farEnd = await rig.connect()
+    await openFirstPage(rig, farEnd, next: "c1")
+    async let whole: Void = rig.loader.readToTheEnd(Calls.experimentList, experiments)
+    let second = await sentCall(farEnd)
+    await farEnd.write(refusalLine(callNumber(second), kind: "unavailable", reason: "made_up"))
+    await whole
+    guard case .failed(.refused) = held(rig)?.more else {
+        Issue.record("more did not fail")
+        return
+    }
+}

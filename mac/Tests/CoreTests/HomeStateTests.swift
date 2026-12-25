@@ -31,44 +31,22 @@ private func entries(_ kinds: [String]) -> [AttentionEntry] {
     #expect(hourOfDay(afternoon, in: DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC")) == 23)
 }
 
-@Test func theLineSaysWhatTheCanvasSaysForEightThings() {
-    let line = needsYouLine(
-        entries(Array(repeating: "question", count: 6) + ["held_fact", "connector_held_back"]))
+@Test func theLineSaysHowManyThingsNeedTheOwnerToday() {
     #expect(
-        line == [
-            .words("Eight things need you: "), .words("six in "), .place(.activity),
-            .words(", and "), .words("one each in "), .place(.memory), .words(" and "),
-            .place(.connections), .words("."),
-        ])
-}
-
-@Test func oneThingInOnePlaceIsSaidWithoutACount() {
-    #expect(
-        needsYouLine(entries(["held_fact"]))
-            == [.words("One thing needs you, in "), .place(.memory), .words(".")])
-    #expect(
-        needsYouLine(entries(["question", "failed_run"]))
-            == [.words("Two things need you, in "), .place(.activity), .words(".")])
-}
-
-@Test func threeDifferentCountsAreListedWithCommas() {
-    let line = needsYouLine(
-        entries(["question", "question", "question", "held_fact", "held_fact", "sign_in_ending"]))
-    #expect(
-        line == [
-            .words("Six things need you: "), .words("three in "), .place(.activity),
-            .words(", "), .words("two in "), .place(.memory), .words(", and "),
-            .words("one in "), .place(.connections), .words("."),
-        ])
-}
-
-@Test func aCountAboveTwelveIsInFigures() {
-    let line = needsYouLine(entries(Array(repeating: "question", count: 13)))
-    #expect(line?.first == .words("13 things need you, in "))
+        needsYouLine(5)
+            == [.words("Five things need you today, in "), .place(.activity), .words(".")])
+    #expect(needsYouLine(1)?.first == .words("One thing needs you today, in "))
+    #expect(needsYouLine(13)?.first == .words("13 things need you today, in "))
 }
 
 @Test func nothingThatNeedsTheOwnerDrawsNoLine() {
-    #expect(needsYouLine([]) == nil)
+    #expect(needsYouLine(0) == nil)
+}
+
+@MainActor @Test func whatCanWaitIsNotCountedAtHome() {
+    let home = homeState(
+        state: .serving, store: store(["question", "held_fact"]), now: afternoon, zone: london)
+    #expect(home.needsYou == needsYouLine(1))
 }
 
 @MainActor private func store(_ kinds: [String], capabilities: [String] = ["link", "sessions"])
@@ -90,7 +68,7 @@ private func entries(_ kinds: [String]) -> [AttentionEntry] {
 
 @MainActor @Test func whileReadingTheLineIsSaidAndAMessageCanStillBeSent() {
     let home = homeState(state: .reading, store: store(["question"]), now: afternoon, zone: london)
-    #expect(home.needsYou == needsYouLine(entries(["question"])))
+    #expect(home.needsYou == needsYouLine(1))
     #expect(home.prompt == "What should I take care of?")
     #expect(home.composer == .yes)
 }

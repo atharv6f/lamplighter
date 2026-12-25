@@ -31,6 +31,7 @@ from lamplighter.app.link.wire_models import wire_models
 from lamplighter.app.link.wire_phone import wire_phone
 from lamplighter.app.link.wire_privacy import wire_privacy
 from lamplighter.app.link.wire_protections import wire_protections
+from lamplighter.app.link.wire_put_off import wire_put_off
 from lamplighter.app.link.wire_quiet_lanes import wire_quiet_lanes
 from lamplighter.app.link.wire_reply_place import wire_reply_place
 from lamplighter.app.link.wire_reruns import wire_reruns
@@ -42,6 +43,7 @@ from lamplighter.app.link.wire_self_tests import wire_self_tests
 from lamplighter.app.link.wire_sessions import wire_session_shelf, wire_sessions
 from lamplighter.app.link.wire_signed_confirmation import wire_signed_confirmation
 from lamplighter.app.link.wire_sites import wire_sites
+from lamplighter.app.link.wire_skills import wire_skill_uses
 from lamplighter.app.link.wire_undo import wire_undo
 from lamplighter.app.link.wire_usage import wire_usage
 from lamplighter.app.link.wire_version import wire_version
@@ -50,6 +52,7 @@ WIRES: tuple[Wire, ...] = (
     wire_sessions,
     wire_session_shelf,
     wire_folders,
+    wire_put_off,
     wire_images,
     wire_run_record,
     wire_idle_folds,
@@ -68,6 +71,7 @@ WIRES: tuple[Wire, ...] = (
     wire_safe_mode_messages,
     wire_search,
     wire_version,
+    wire_skill_uses,
     wire_models,
     wire_app_models,
     wire_model_hub,

@@ -101,6 +101,7 @@ def _ending(server: str, end: datetime, now: datetime) -> AttentionEntry:
         kind="sign_in_ending",
         since=utc_text(end - ENDING_AHEAD),
         line=marked(line, "harness"),
+        due=utc_text(end),
         connector=server,
     )
 

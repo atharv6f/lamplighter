@@ -18,6 +18,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from lamplighter.app.connector_changed import LiveRead
 from lamplighter.app.connector_commands import CHECK_AHEAD
 from lamplighter.app.connector_file import MappingFile
 from lamplighter.app.connector_review import NotListed
@@ -35,7 +36,6 @@ from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.wire_connectors import (
     ConnectorParts,
     FolderBroker,
-    LiveRead,
     SignInFound,
 )
 from lamplighter.core import escaped
@@ -142,7 +142,7 @@ def _held(
 ) -> Callable[[], Awaitable[object]]:
     async def write() -> object:
         server = files.server
-        parts.hold(server, found.read)
+        parts.hold(files, found.read)
         if found.sign_in is None:
             parts.sign_ins.forget(server)
         else:

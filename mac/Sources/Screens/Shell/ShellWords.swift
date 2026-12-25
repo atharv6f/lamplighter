@@ -32,6 +32,7 @@ enum ShellWords {
     static func place(_ place: SidePlace) -> AppWords {
         switch place {
         case .activity: "Activity"
+        case .dashboard: "Dashboard"
         case .jobs: "Jobs"
         case .memory: "Memory"
         case .skills: "Skills"

@@ -41,6 +41,9 @@ _TELLINGS: tuple[Telling, ...] = ("always", "news_or_problem")
 
 WEEKDAYS: tuple[Weekday, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 MOST_BRIEF_CHARS = 4_000
+# How long a job's question waits when its table does not say: three days, so
+# one asked on a Friday can still be answered on Monday.
+DEFAULT_WAIT_HOURS = 72
 _SOURCE = "jobs_file"
 _TIME = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 # The years 2000 to 2999. A year at either end of what Python's dates hold
@@ -393,7 +396,7 @@ def _filled(item: Mapping[str, object], limits: JobLimits) -> ScheduledJob:
         private=cast(bool, item.get("private", False)),
         outside=cast(bool, item.get("outside", False)),
         catch_up_hours=cast(int, item.get("catch_up_hours", 12)),
-        wait_hours=cast(int, item.get("wait_hours", 12)),
+        wait_hours=cast(int, item.get("wait_hours", DEFAULT_WAIT_HOURS)),
         max_steps=cast(int, item.get("max_steps", limits.max_steps)),
         max_seconds=cast(int, item.get("max_seconds", limits.max_seconds)),
         max_micro_dollars=limits.max_micro_dollars
@@ -649,7 +652,7 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
     ("code", _check_code),
     ("base", _check_base),
     ("catch_up_hours", _whole("catch_up_hours", 0, 168)),
-    ("wait_hours", _whole("wait_hours", 1, 24)),
+    ("wait_hours", _whole("wait_hours", 1, 168)),
     ("max_steps", _budget("max_steps")),
     ("max_seconds", _budget("max_seconds")),
     ("max_dollars", _check_dollars),

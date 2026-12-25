@@ -15,6 +15,7 @@ from lamplighter.core.link.attention import (
     attention_of,
     kept_entry,
     question_entry,
+    with_put_off,
 )
 from lamplighter.core.link.audit_rates import check_rates, second_look_rates
 from lamplighter.core.link.audit_runs import audit_run, week_of
@@ -100,6 +101,7 @@ from lamplighter.core.link.session_fold import (
     session_mode,
 )
 from lamplighter.core.link.session_state import StateFacts, session_state
+from lamplighter.core.link.skill_uses import SkillUses, SkillUseTally
 from lamplighter.core.link.status_record import status_record
 from lamplighter.core.link.step_in_full import step_in_full, step_place
 from lamplighter.core.link.timeline import (
@@ -165,6 +167,8 @@ __all__ = [
     "Outside",
     "ServiceNow",
     "SessionFold",
+    "SkillUseTally",
+    "SkillUses",
     "StateFacts",
     "Timeline",
     "as_sent",
@@ -204,6 +208,7 @@ __all__ = [
     "KEPT_LINE",
     "kept_entry",
     "question_entry",
+    "with_put_off",
     "request_hash",
     "runs_of",
     "session_as_sent",

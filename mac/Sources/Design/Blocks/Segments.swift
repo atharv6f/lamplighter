@@ -36,6 +36,7 @@ public struct Segments<Value: Hashable>: View {
                         .textStyle(.body)
                         .foregroundStyle(isPicked ? Palette.ink : Palette.ink2)
                         .lineLimit(1)
+                        .padding(.horizontal, Space.blocks)
                         .frame(maxWidth: .infinity, minHeight: 32)
                         .background { if isPicked { raised } }
                         .contentShape(RoundedRectangle(cornerRadius: Radius.small))

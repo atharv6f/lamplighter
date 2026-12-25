@@ -258,6 +258,77 @@ public struct AttentionListReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Put one thing that needs the owner off until a time. It stays in the list with that time on it.
+/// It is back sooner if the same thing happens again. An open question still closes at its own
+/// time.
+public struct AttentionPutOffParams: Codable, Sendable, Equatable {
+    /// The entry's id.
+    public let entry: String
+
+    /// When it is back. A time to come.
+    public let until: Time
+
+    /// Makes the record from its fields.
+    public init(entry: String, until: Time) {
+        self.entry = entry
+        self.until = until
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case entry
+        case until
+    }
+}
+
+/// Put one thing that needs the owner off until a time. It stays in the list with that time on it.
+/// It is back sooner if the same thing happens again. An open question still closes at its own
+/// time.
+public struct AttentionPutOffReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Bring back now one thing that was put off. Nothing changes when it was not.
+public struct AttentionBringBackParams: Codable, Sendable, Equatable {
+    /// The entry's id.
+    public let entry: String
+
+    /// Makes the record from its fields.
+    public init(entry: String) {
+        self.entry = entry
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case entry
+    }
+}
+
+/// Bring back now one thing that was put off. Nothing changes when it was not.
+public struct AttentionBringBackReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// The service's notices, newest first. New ones also arrive on the stream.
 public struct NoticeListParams: Codable, Sendable, Equatable {
     /// Where the page starts.
@@ -2739,6 +2810,10 @@ public struct MemoryListReturns: Codable, Sendable, Equatable {
     /// Facts not confirmed for 90 days, offered for another look.
     public let lookAgain: [MemoryId]
 
+    /// The facts in use that runs looked up last, the newest first, five at most. Every page gives
+    /// the same.
+    public let lookedUp: [FactLookUp]
+
     /// A line for each file in the memory folder that could not be read.
     public let unreadable: [String]
 
@@ -2752,9 +2827,10 @@ public struct MemoryListReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(facts: [Fact], lookAgain: [MemoryId], unreadable: [String], next: Cursor? = nil, rev: Rev, atPos: Pos) {
+    public init(facts: [Fact], lookAgain: [MemoryId], lookedUp: [FactLookUp], unreadable: [String], next: Cursor? = nil, rev: Rev, atPos: Pos) {
         self.facts = facts
         self.lookAgain = lookAgain
+        self.lookedUp = lookedUp
         self.unreadable = unreadable
         self.next = next
         self.rev = rev
@@ -2764,6 +2840,7 @@ public struct MemoryListReturns: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case facts
         case lookAgain = "look_again"
+        case lookedUp = "looked_up"
         case unreadable
         case next
         case rev
@@ -4701,7 +4778,7 @@ public struct RuleListReturns: Codable, Sendable, Equatable {
     /// The three fixed rules.
     public let fixed: [FixedRule]
 
-    /// How long a question stays open. The settings ship with 30.
+    /// How long a question stays open. The settings ship with 4320, three days.
     public let questionMinutes: Int
 
     /// Rules offered for a yes the owner keeps giving. Never one for a fixed rule, for an action

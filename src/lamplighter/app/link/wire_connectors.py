@@ -1,5 +1,6 @@
 """What the capability `connectors` is given: your folder, the store, the sign-ins."""
 
+import functools
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
@@ -7,7 +8,8 @@ from datetime import datetime
 from typing import Protocol
 
 from lamplighter.adapters.broker import SavedSignIn, SignInWritten
-from lamplighter.app.connector_file import FileLimits
+from lamplighter.app.connector_changed import LiveRead, keep_changed, read_changed
+from lamplighter.app.connector_file import SERVER_NAME, FileLimits, server_names
 from lamplighter.app.connector_review import LinkFor, NotListed
 from lamplighter.app.link.connector_shown import (
     ServerFiles,
@@ -57,15 +59,6 @@ class ConnectorSources:
 # A server's sign-in: when it was made and ends, why that is not known, or
 # None for a server that needs none.
 type SignInFound = SavedSignIn | Failure | None
-
-
-@dataclass(frozen=True)
-class LiveRead:
-    """A server's live tools as last read: its revision, the ones used, and when."""
-
-    revision: str
-    definitions: Mapping[str, JsonObject]
-    read_at: datetime
 
 
 class SignInsHeld:
@@ -123,10 +116,12 @@ class ConnectorParts:
 
     `live` holds each server's live tools as the last call to it read
     them, until its next call: an approval writes what was shown, never
-    what the server says later. `called` holds the state the last call
-    found when the server did not list its tools: `down`, or
-    `sign_in_needed`. `changed()` builds the service's connectors again
-    after an act changed one, for the runs that start from then on.
+    what the server says later. `keep` saves the ones not as approved, or
+    None when they are, so the next start holds them too. `called` holds
+    the state the last call found when the server did not list its tools:
+    `down`, or `sign_in_needed`. `changed()` builds the service's
+    connectors again after an act changed one, for the runs that start
+    from then on.
     """
 
     own_dir: str
@@ -135,18 +130,24 @@ class ConnectorParts:
     sign_ins: SignInsHeld
     live: dict[str, LiveRead]
     called: dict[str, ConnectorState]
+    keep: Callable[[str, LiveRead | None], None]
     changed: Callable[[], Awaitable[None]]
 
-    def hold(self, server: str, found: LiveRead | NotListed | None) -> None:
+    def hold(self, files: ServerFiles, found: LiveRead | NotListed | None) -> None:
         """Hold what the last call to a server found, in place of what was held.
 
         None is a server that could not be called, as its file does not
-        read, so nothing found before still stands.
+        read, so nothing found before still stands. What is kept for the
+        next start goes only when the tools are read again: a server that
+        does not answer has not put a changed tool back.
         """
+        server = files.server
         self.live.pop(server, None)
         self.called.pop(server, None)
         if isinstance(found, LiveRead):
             self.live[server] = found
+            same = same_as_approved(files, found.definitions)
+            self.keep(server, None if same else found)
         elif isinstance(found, NotListed):
             asked = found.sign_in_needed
             self.called[server] = "sign_in_needed" if asked else "down"
@@ -165,8 +166,8 @@ class ConnectorParts:
     def changed_by_server(self, files: ServerFiles) -> datetime | None:
         """Give when a read last found the tools not as you approved them, else None.
 
-        None too where nothing was read since the start, or nothing is
-        approved: there is then nothing to compare.
+        None too where no read is held, or nothing is approved: there is
+        then nothing to compare.
         """
         kept = self.live.get(files.server)
         if kept is None or same_as_approved(files, kept.definitions):
@@ -178,21 +179,36 @@ def wire_connectors(sources: WireSources) -> ConnectorParts | None:
     """Give the parts on the sources `app/main.py` built, or None with none.
 
     The reader gets them too, with no service to build again: it refuses
-    every act.
+    every act, and writes nothing to the store.
     """
     built = sources.built.find(ConnectorSources)
     if built is None:
         return None
     config, service = sources.config, sources.service
+    own_dir, store_dir = config.context.own_dir, config.store.dir
     return ConnectorParts(
-        config.context.own_dir,
-        config.store.dir,
+        own_dir,
+        store_dir,
         built,
         SignInsHeld(built.brokers),
+        changed_before(own_dir, store_dir),
         {},
-        {},
+        _nothing_kept
+        if service is None
+        else functools.partial(keep_changed, store_dir),
         _nothing_built if service is None else service.connectors_changed,
     )
+
+
+def changed_before(own_dir: str, store_dir: str) -> dict[str, LiveRead]:
+    """Give each server's tools found changed before this start, by its name."""
+    names = [name for name in server_names(own_dir) if SERVER_NAME.fullmatch(name)]
+    kept = {name: read_changed(store_dir, name) for name in names}
+    return {name: read for name, read in kept.items() if read is not None}
+
+
+def _nothing_kept(server: str, read: LiveRead | None) -> None:
+    del server, read
 
 
 async def _nothing_built() -> None:

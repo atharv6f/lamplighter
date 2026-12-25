@@ -13,6 +13,7 @@ from lamplighter.adapters.sqlite import (
     SqliteFolderStore,
     SqliteMissedRunSearch,
     SqliteOperationStore,
+    SqlitePutOffStore,
     SqliteSessionSearch,
 )
 from lamplighter.ports import (
@@ -26,6 +27,7 @@ from lamplighter.ports import (
     OperationStart,
     OperationStore,
     ProofCheck,
+    PutOffStore,
     SavedAct,
     SessionSearch,
 )
@@ -39,6 +41,7 @@ from tests.port_counter import (
     CountedMissedRunSearch,
     CountedOperations,
     CountedProofs,
+    CountedPutOff,
     CountedSessionSearch,
     Counter,
 )
@@ -59,6 +62,7 @@ def test_each_call_of_the_link_s_stores_is_counted_by_its_point(
         SqliteOperationStore(connection, 2_000), counter
     )
     folders: FolderStore = CountedFolders(SqliteFolderStore(connection), counter)
+    put_off: PutOffStore = CountedPutOff(SqlitePutOffStore(connection), counter)
     proofs: ProofCheck = CountedProofs(FakeProofs("key"), counter)
     search: SessionSearch = CountedSessionSearch(
         SqliteSessionSearch(connection), counter
@@ -85,6 +89,7 @@ def test_each_call_of_the_link_s_stores_is_counted_by_its_point(
     assert run(operations.all()) != ()
     assert run(operations.drop_ended_before(AT)) == 0
     assert run(folders.all()) == ()
+    assert run(put_off.after(AT)) == ()
     assert proofs.signed("key", made_up_signature("key", "yes"), "yes")
     assert run(search.names(["trip"], 1)) == ()
     assert run(search.texts(["trip"], 1)) == ()
@@ -106,6 +111,7 @@ def test_each_call_of_the_link_s_stores_is_counted_by_its_point(
         "operations.get": (),
         "operations.all": (),
         "folders.all": (),
+        "put_off.after": (),
         "proofs.signed": (),
         "search.names": (),
         "search.texts": (),

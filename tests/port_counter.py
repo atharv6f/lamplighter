@@ -74,6 +74,8 @@ from lamplighter.ports import (
     Plan,
     ProofCheck,
     PutBack,
+    PutOffRow,
+    PutOffStore,
     RolloutLedger,
     RolloutRow,
     RowsQuery,
@@ -770,6 +772,15 @@ class CountedFolders:
 
     async def filed(self) -> Mapping[str, str] | Failure:
         return await self.counter.around("folders.filed", self.inner.filed)
+
+
+class CountedPutOff:
+    # A read, counted so a process that has died dies at it too.
+    def __init__(self, inner: PutOffStore, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def after(self, now: str) -> tuple[PutOffRow, ...] | Failure:
+        return await self.counter.around("put_off.after", lambda: self.inner.after(now))
 
 
 class CountedSessionSearch:
