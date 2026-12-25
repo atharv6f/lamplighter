@@ -114,12 +114,14 @@ class _Form:
     """The job the form makes, where it comes from, and the jobs file's zone.
 
     `keeps_check` says that it changes a job whose check stays in force.
+    `new_skill` is the skill it gives a job that did not have it, or None.
     """
 
     job: ScheduledJob
     zone: str
     replaces: str | None
     keeps_check: bool
+    new_skill: str | None
 
 
 async def job_draft(
@@ -137,7 +139,7 @@ async def job_draft(
     formed = await _formed(parts, drafting, params)
     if not isinstance(formed, _Form):
         return formed
-    unknown = await _skill_refused(drafting, params.form.skill)
+    unknown = await _skill_refused(drafting, formed.new_skill)
     if unknown is not None:
         return unknown
     if formed.job.code is None and not formed.keeps_check:
@@ -189,16 +191,18 @@ async def _formed(
     if isinstance(job, str):
         return refusal("bad_job", job)
     keeps = before is not None and keeps_its_check(before, job)
-    return _Form(job, zone, replaces, keeps)
+    # An app sends back the skill the job already has. It is not asked about,
+    # so a job whose skill has gone can still be given a new time.
+    held = before is not None and job.skill == before.skill
+    return _Form(job, zone, replaces, keeps, None if held else job.skill)
 
 
 async def _skill_refused(
     drafting: JobDrafting, skill: str | None
 ) -> Refusal | Failure | None:
-    # A skill the form names must be in use now, or every run of the job
-    # would be refused. One the job kept is not asked about, so a job whose
-    # skill has gone can still be given a new time.
-    if not skill:
+    # A skill the form gives the job must be in use now, or every run of the
+    # job would be refused.
+    if skill is None:
         return None
     config = await drafting.config()
     if isinstance(config, Failure):
