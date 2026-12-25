@@ -120,7 +120,8 @@ enum JobsMadeUp {
         MadeUp.run(
             id, session: "ses_failed",
             with: [
-                "attempt": .int(attempt), "started_at": .string(started), "state": .string("ended"),
+                "trigger": .string(attempt == 1 ? "job" : "repair"), "attempt": .int(attempt),
+                "started_at": .string(started), "state": .string("ended"),
                 "reason": .string("done"), "changes": .int(changes),
                 "verdict": .object([
                     "outcome": .string(outcome), "strength": .string("verifies"),

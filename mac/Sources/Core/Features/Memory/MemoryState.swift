@@ -103,9 +103,14 @@ public enum MemoryOrder: Sendable, Equatable {
                 more: held.more)
         }
     return MemoryState(
-        held: facts.filter { $0.status == .quarantined }.map { heldCard($0, now: now, zone: zone) },
+        held: memoryHeld(facts, now: now, zone: zone),
         // Every page names the same files.
         list: list, unreadable: (pages.last?.unreadable ?? []).map { RecordText($0) })
+}
+
+/// A card for each fact that waits for the owner's OK, in the list's order.
+func memoryHeld(_ facts: [Fact], now: Date, zone: DrawingZone) -> [MemoryHeldCard] {
+    facts.filter { $0.status == .quarantined }.map { heldCard($0, now: now, zone: zone) }
 }
 
 private func heldCard(_ fact: Fact, now: Date, zone: DrawingZone) -> MemoryHeldCard {

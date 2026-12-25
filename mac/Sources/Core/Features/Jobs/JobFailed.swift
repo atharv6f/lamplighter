@@ -1,8 +1,8 @@
 // A job's last run that failed, as its page draws it: each try with its
 // check's verdict, what they cost together, and the reply that reached the
 // owner marked as failed. A failed check gets at most two repairs, each one
-// more try, so the tries are the runs of the occurrence's own chat, which
-// its timeline brings with its items.
+// more try, so the tries are the runs of the occurrence's own chat that the
+// owner didn't start by writing there.
 
 import Foundation
 import LinkRecords
@@ -40,7 +40,7 @@ public struct JobTryRow: Sendable, Equatable {
 public func jobFailedFacts(
     _ occurrence: Occurrence, items: [Item], runs: [Run], now: Date, zone: DrawingZone
 ) -> JobFailedFacts {
-    let tries = runs.sorted { $0.attempt < $1.attempt }
+    let tries = runs.filter { $0.trigger != .message }.sorted { $0.attempt < $1.attempt }
     let costs = tries.map { $0.totals?.cost }
     let cost: AppWords? =
         costs.contains(nil) || costs.isEmpty

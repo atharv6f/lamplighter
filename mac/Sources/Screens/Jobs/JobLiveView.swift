@@ -24,27 +24,25 @@ struct JobLiveView: View {
         _stopping = State(initialValue: context.acts?.control(for: Calls.sessionStop))
     }
 
-    private var timeline: SessionTimelineParams { SessionTimelineParams(session: working.session) }
-
     var body: some View {
         let loader = context.source.loader
         Group {
-            switch loader.state(Calls.sessionTimeline, timeline) {
+            switch loader.chatSoFar(working.session) {
             case .notAsked, .loading:
                 drawn(unread)
             case .failed(let failure):
                 drawn(unread)
                 JobsReadFailedView(failure) {
-                    Task { await loader.tryAgain(Calls.sessionTimeline, timeline) }
+                    Task { await loader.readChatAgain(working.session) }
                 }
-            case .loaded(let answer):
+            case .loaded(let chat):
                 drawn(
                     jobLiveFacts(
-                        working, job: job, items: answer.items, runs: answer.runs,
+                        working, job: job, items: chat.items, runs: chat.runs,
                         now: context.now(), zone: context.zone))
             }
         }
-        .holdingRead(Calls.sessionTimeline, timeline, in: loader)
+        .holdingChat(working.session, in: loader)
         // Nothing is sent again from a page the owner left.
         .onDisappear { stopping?.leave() }
     }

@@ -53,7 +53,7 @@ extension ReadLoader {
 
 /// Returns once the task it runs in is cancelled: a task's sleep ends at
 /// once when the task is cancelled. It reads no time.
-private func untilCancelled() async {
+func untilCancelled() async {
     while !Task.isCancelled {
         try? await Task.sleep(nanoseconds: 3_600_000_000_000)
     }
