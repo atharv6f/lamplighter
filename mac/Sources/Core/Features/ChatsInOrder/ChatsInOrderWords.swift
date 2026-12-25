@@ -132,7 +132,7 @@ public enum ChatsInOrderWords {
     public static let deleteTitle: AppWords = "Delete this chat?"
     /// Under the chat's name there: what goes for good and what stays.
     public static let deleteLead: AppWords =
-        "You can't undo this, and you can't undo the chat's changes any more. The files it changed and memories from it stay."
+        "Once deleted, this chat can't be brought back and its changes can't be undone. Files it changed and memories from it stay."
     /// Over the field that holds the folder a deleted chat's copy goes to.
     public static let exportACopyTo: AppWords = "Export a copy to"
     /// Closes the sheet and deletes nothing.
