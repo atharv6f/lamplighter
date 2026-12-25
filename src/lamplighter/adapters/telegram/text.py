@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+from lamplighter.core.shown_time import time_seen_on
 from lamplighter.ports import ApprovalAsk, CodeReason, JsonObject, Stamp, approval_code
 
 # The longest text one message may hold.
@@ -72,17 +73,10 @@ def with_repeat_line(text: str, maybe_duplicate: bool) -> str:
     return f"{REPEAT_LINE}\n{text}" if maybe_duplicate else text
 
 
-def local_time(at: str, zone: ZoneInfo, today: date) -> str:
-    """Give a saved time in your zone as HH:MM, with its date when not today."""
-    local = datetime.fromisoformat(at).astimezone(zone)
-    shown = local.strftime("%H:%M")
-    return shown if local.date() == today else f"{local:%Y-%m-%d} {shown}"
-
-
 def stamp_line(stamp: Stamp, zone: ZoneInfo, today: date) -> str:
     """Give the last line of a reply: when its message was sent and seen."""
-    sent = local_time(stamp.sent_at, zone, today)
-    seen = local_time(stamp.seen_at, zone, today)
+    sent = time_seen_on(today, datetime.fromisoformat(stamp.sent_at), zone)
+    seen = time_seen_on(today, datetime.fromisoformat(stamp.seen_at), zone)
     if stamp.job_id is not None:
         if stamp.catch_up:
             return f"(job {stamp.job_id}, due {sent}, ran {seen} as a catch-up)"
@@ -104,10 +98,10 @@ def question_of(
     The lines of the summary that show the call's arguments are in one
     `pre` entity, so nothing in them is ever shown as a link.
     """
-    closes = local_time(ask.expires_at, zone, today)
+    closes = time_seen_on(today, datetime.fromisoformat(ask.expires_at), zone)
     aside = " A message you send sets it aside." if ask.message_sets_aside else ""
     if ask.code_reason is None:
-        how = f"Press Yes to run it once, or No.{aside} It closes at {closes}."
+        how = f"Press Yes to run it once, or No.{aside} Answer by {closes}."
         row = [
             _button("Yes", f"y:{ask.approval_id}"),
             _button("No", f"n:{ask.approval_id}"),
@@ -116,8 +110,8 @@ def question_of(
         other = " Any other message sets it aside." if ask.message_sets_aside else ""
         how = (
             f"{_WHY[ask.code_reason]}. To run it once, type"
-            f" {approval_code(ask.approval_id)}. Press No to refuse.{other} It"
-            f" closes at {closes}."
+            f" {approval_code(ask.approval_id)}. Press No to refuse.{other}"
+            f" Answer by {closes}."
         )
         row = [_button("No", f"n:{ask.approval_id}")]
     head = with_repeat_line("", maybe_duplicate)

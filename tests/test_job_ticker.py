@@ -388,7 +388,7 @@ def test_a_private_job_with_the_local_model_down_is_refused_and_says_so(
     )
     assert notice.session_id == row.session_id
     assert notice.text == (
-        "Job diary, due 07:40: not run, because the local model is not answering."
+        "Job diary, due 7:40 AM: not run, because the local model is not answering."
     )
 
 
@@ -411,7 +411,7 @@ def test_a_private_job_with_no_config_in_use_is_refused_and_says_so(
         row.session_id or "", row.key, "no_config"
     )
     assert notice.text == (
-        "Job diary, due 07:40: not run, because no config is in use:"
+        "Job diary, due 7:40 AM: not run, because no config is in use:"
         " type lamplighter config use at the Mac."
     )
 
@@ -491,7 +491,7 @@ def test_a_job_naming_a_tool_no_reviewed_server_offers_is_refused(
     assert (row.state, row.reason) == ("refused", "connector_missing")
     assert run(jobs.inbox.pending()) == ()
     assert notices(jobs) == [
-        "Job notes, due 07:40: not run, because it names notes__find, which no"
+        "Job notes, due 7:40 AM: not run, because it names notes__find, which no"
         " reviewed server offers now: lamplighter connectors list."
     ]
 
@@ -536,7 +536,7 @@ def test_a_job_whose_server_needs_a_sign_in_is_refused_and_says_how(
     (row,) = jobs.rows()
     assert (row.state, row.reason) == ("refused", "sign_in_needed")
     assert notices(jobs) == [
-        "Job notes, due 07:40: not run, because notes needs you to sign in"
+        "Job notes, due 7:40 AM: not run, because notes needs you to sign in"
         " again in the app, under Connections, or with"
         " lamplighter connectors sign-in notes."
     ]
@@ -609,7 +609,7 @@ def test_a_job_naming_a_held_back_server_s_tool_is_refused_and_says_how(
     (row,) = jobs.rows()
     assert (row.state, row.reason) == ("refused", "connector_held_back")
     assert notices(jobs) == [
-        "Job notes, due 07:40: not run, because notes is held back until you"
+        "Job notes, due 7:40 AM: not run, because notes is held back until you"
         " review it: lamplighter connectors review notes."
     ]
     assert broker.asked == []
@@ -725,7 +725,7 @@ def test_a_job_whose_check_is_not_there_is_refused_and_says_so(
         row.session_id or "", row.key, "check_missing"
     )
     assert notice.text == (
-        f"Job notes, due 07:40: not run, because its check {name} is not in the"
+        f"Job notes, due 7:40 AM: not run, because its check {name} is not in the"
         " checks folder, or cannot be read."
     )
 

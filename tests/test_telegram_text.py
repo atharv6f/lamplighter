@@ -11,7 +11,6 @@ from lamplighter.adapters.telegram.text import (
     MOST_FIRST_UNITS,
     MOST_UNITS,
     REPEAT_LINE,
-    local_time,
     parts_of,
     question_of,
     stamp_line,
@@ -36,8 +35,8 @@ def test_a_length_is_counted_in_utf16_units() -> None:
 
 
 def test_a_short_text_is_one_message_with_its_stamp_after_an_empty_line() -> None:
-    parts = parts_of("The kettle is on.", "(seen 09:00)")
-    assert parts.message == "The kettle is on.\n\n(seen 09:00)"
+    parts = parts_of("The kettle is on.", "(seen 9:00 AM)")
+    assert parts.message == "The kettle is on.\n\n(seen 9:00 AM)"
     assert parts.file_text is None
 
 
@@ -46,7 +45,7 @@ def test_a_text_with_no_stamp_is_sent_as_it_is() -> None:
 
 
 def test_a_text_that_fills_the_message_exactly_is_not_split() -> None:
-    stamp = "(seen 09:00)"
+    stamp = "(seen 9:00 AM)"
     text = "a" * (MOST_UNITS - units(stamp) - 2)
     parts = parts_of(text, stamp)
     assert units(parts.message) == MOST_UNITS and parts.file_text is None
@@ -65,8 +64,8 @@ def test_a_long_text_is_cut_at_the_last_empty_line_before_the_limit() -> None:
     second = "b" * 1400
     third = "c" * 3000
     text = f"{first}\n\n{second}\n\n{third}"
-    parts = parts_of(text, "(seen 09:00)")
-    assert parts.message == f"{first}\n\n{second}\n\n{FILE_LINE}\n\n(seen 09:00)"
+    parts = parts_of(text, "(seen 9:00 AM)")
+    assert parts.message == f"{first}\n\n{second}\n\n{FILE_LINE}\n\n(seen 9:00 AM)"
     assert parts.file_text == text
 
 
@@ -96,9 +95,7 @@ def test_a_text_that_starts_with_an_empty_line_still_has_a_first_part() -> None:
 
 
 def test_the_first_part_with_its_lines_always_fits_one_message() -> None:
-    stamp = (
-        "(job made-up-job, due 2026-11-26 07:00, ran 2026-11-26 09:30 as a catch-up)"
-    )
+    stamp = "(job made-up-job, due Nov 26, 7:00 AM, ran Nov 26, 9:30 AM as a catch-up)"
     for text in ["😀" * 5000, "a\n\n" * 3000, "a" * 9000]:
         assert units(parts_of(text, stamp).message) <= MOST_UNITS
 
@@ -108,22 +105,16 @@ def test_a_repeat_is_said_on_its_first_line() -> None:
     assert with_repeat_line("Hi.", False) == "Hi."
 
 
-def test_a_time_today_shows_only_the_clock_and_another_day_its_date() -> None:
-    assert local_time("2026-11-26T20:00:00.000Z", ZONE, TODAY) == "09:45"
-    assert local_time("2026-11-26T10:00:00.000Z", ZONE, TODAY) == "2026-11-26 23:45"
-    assert local_time("2026-11-27T12:00:00.000Z", ZONE, TODAY) == "2026-11-28 01:45"
-
-
 @pytest.mark.parametrize(
     ("seen_at", "line"),
     [
-        ("2026-11-26T20:00:00.000Z", "(seen 09:45)"),
-        ("2026-11-26T20:05:00.000Z", "(seen 09:50)"),
-        ("2026-11-26T20:05:01.000Z", "(seen 09:50, 5 min after you sent it)"),
-        ("2026-11-26T21:04:59.000Z", "(seen 10:49, 1 h 4 min after you sent it)"),
+        ("2026-11-26T20:00:00.000Z", "(seen 9:45 AM)"),
+        ("2026-11-26T20:05:00.000Z", "(seen 9:50 AM)"),
+        ("2026-11-26T20:05:01.000Z", "(seen 9:50 AM, 5 min after you sent it)"),
+        ("2026-11-26T21:04:59.000Z", "(seen 10:49 AM, 1 h 4 min after you sent it)"),
         (
             "2026-11-28T20:00:00.000Z",
-            "(seen 2026-11-29 09:45, 48 h 0 min after you sent it)",
+            "(seen Nov 29, 9:45 AM, 48 h 0 min after you sent it)",
         ),
     ],
 )
@@ -141,7 +132,7 @@ def test_a_stamp_of_a_job_says_when_it_was_due_and_when_a_catch_up_ran() -> None
         job_id="made-up-job",
         catch_up=False,
     )
-    assert stamp_line(on_time, ZONE, TODAY) == "(job made-up-job, due 09:45)"
+    assert stamp_line(on_time, ZONE, TODAY) == "(job made-up-job, due 9:45 AM)"
     late = Stamp(
         sent_at="2026-11-26T08:00:00.000Z",
         seen_at="2026-11-26T20:30:00.000Z",
@@ -149,7 +140,7 @@ def test_a_stamp_of_a_job_says_when_it_was_due_and_when_a_catch_up_ran() -> None
         catch_up=True,
     )
     assert stamp_line(late, ZONE, TODAY) == (
-        "(job made-up-job, due 2026-11-26 21:45, ran 10:15 as a catch-up)"
+        "(job made-up-job, due Nov 26, 9:45 PM, ran 10:15 AM as a catch-up)"
     )
 
 
@@ -166,7 +157,7 @@ def test_a_question_has_yes_and_no_buttons() -> None:
     question = question_of(ask("Run a made-up command?"), False, ZONE, TODAY)
     assert question.text == (
         "Run a made-up command?\nPress Yes to run it once, or No. A message you"
-        " send sets it aside. It closes at 10:45."
+        " send sets it aside. Answer by 10:45 AM."
     )
     assert question.buttons == {
         "inline_keyboard": [
@@ -200,7 +191,7 @@ def test_a_question_that_needs_the_code_says_why_and_has_only_no(
     assert question.text == (
         f"Delete a made-up file?\n{why}. To run it once, type"
         f" {approval_code(APPROVAL)}. Press No to refuse. Any other message sets"
-        " it aside. It closes at 2026-11-28 10:45."
+        " it aside. Answer by Nov 28, 10:45 AM."
     )
     assert question.buttons == {
         "inline_keyboard": [[{"text": "No", "callback_data": f"n:{APPROVAL}"}]]
@@ -236,11 +227,11 @@ def test_a_question_of_the_longest_summary_is_one_message(reason: CodeReason) ->
 def test_a_childs_question_does_not_say_a_message_sets_it_aside() -> None:
     plain = dataclasses.replace(ask("Open a made-up page?"), message_sets_aside=False)
     assert question_of(plain, False, ZONE, TODAY).text == (
-        "Open a made-up page?\nPress Yes to run it once, or No. It closes at 10:45."
+        "Open a made-up page?\nPress Yes to run it once, or No. Answer by 10:45 AM."
     )
     coded = dataclasses.replace(plain, code_reason="outside_text")
     assert question_of(coded, False, ZONE, TODAY).text == (
         "Open a made-up page?\nThis session has read text from outside. To run it"
-        f" once, type {approval_code(APPROVAL)}. Press No to refuse. It closes at"
-        " 10:45."
+        f" once, type {approval_code(APPROVAL)}. Press No to refuse. Answer by"
+        " 10:45 AM."
     )
