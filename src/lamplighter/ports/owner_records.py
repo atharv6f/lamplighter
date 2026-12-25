@@ -1439,7 +1439,8 @@ class AttentionEntry:
     # One line that names it, in the harness's words.
     line: MarkedText
 
-    # What was missing, in the run's own words, for a run that said it couldn't finish.
+    # What a run that couldn't finish said was missing, or why a run failed: the
+    # harness's sentence, or else what its check found.
     said: MarkedText | None = None
 
     # When it is too late: an open question closes, or a sign-in ends. Null when nothing
