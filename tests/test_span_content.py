@@ -17,6 +17,7 @@ from lamplighter.ports import (
     to_plain,
 )
 from tests.span_kit import MadeUpLog, MadeUpRun, plain_run, tool_call
+from tests.store_samples import REPORT
 
 
 def of_kind(run: MadeUpRun, kind: str) -> list[Span]:
@@ -96,6 +97,21 @@ def test_a_tool_call_holds_its_arguments_and_its_result() -> None:
         given='{"path": "é.md", "share": 0.5}', gave="Result of c1."
     )
     assert note.content == TextContent(given='{"n": ', gave="Result of c2.")
+
+
+def test_a_run_names_the_files_that_came_with_its_message() -> None:
+    run = MadeUpLog().run()
+    run.add("run_started", {"trigger": "message"})
+    run.add("user_message", {"text": "Read it.", "files": [to_plain(REPORT)]})
+    run.answered()
+    run.end()
+
+    (made,) = of_kind(run, "run")
+
+    assert isinstance(made.content, TextContent)
+    # Its second page is a scan, so the model was sent a picture of it.
+    lines = ["Read it.", "[image, 1120 by 840 pixels]", "[file, tea.pdf]"]
+    assert made.content.given == "\n\n".join(lines)
 
 
 def test_a_tool_call_says_which_images_its_result_held() -> None:

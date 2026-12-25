@@ -204,6 +204,41 @@ func draftItAgainSendsTheSameFormAndThrowsTheDraftAway() async {
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
+func aJobNoFairCheckWasDraftedForSaysSoAndCanBeSetUp() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let none = JobsMadeUp.draft(
+        "draft_1", job: "garden-water", checkDrafted: false,
+        jobFields: ["check": .string("claims")])
+    let (flow, _) = await reviewing(rig, farEnd, of: none)
+    #expect(flow.reviewHasNoCheck == JobsWords.noFairCheck)
+    #expect(flow.reviewGotWrong == nil)
+    #expect(flow.whySetUpIsOff == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aJobItsRepositoryJudgesCanBeSetUpWithNoWordOfACheck() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let coding = JobsMadeUp.draft(
+        "draft_1", job: "garden-water", checkDrafted: false,
+        jobFields: ["check": .string("tests:made-up"), "repo": .string("made-up/repo")])
+    let (flow, _) = await reviewing(rig, farEnd, of: coding)
+    #expect(flow.reviewHasNoCheck == nil)
+    #expect(flow.whySetUpIsOff == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aDraftWhoseCheckIsMissingCannotBeSetUp() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let lost = JobsMadeUp.draft("draft_1", job: "garden-water", checkDrafted: false)
+    let (flow, _) = await reviewing(rig, farEnd, of: lost)
+    #expect(flow.reviewHasNoCheck == nil)
+    #expect(flow.whySetUpIsOff == JobsWords.noCheckToRead)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
 func cancelThrowsTheDraftAwayAndGoesBackToTheJobs() async {
     let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
     let farEnd = await rig.link.connect()

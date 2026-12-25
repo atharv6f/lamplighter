@@ -146,15 +146,15 @@ def test_a_reference_over_the_characters_of_a_result_is_left_out(
 
 def test_a_front_over_half_of_the_limit_stops_everything(tmp_path: Path) -> None:
     # 8,000 bytes of instructions are 4,000 tokens, and the front of about
-    # 8,000 is over half of a limit of 15,000. With 4,000 bytes the front is
-    # about 6,000, under the half of 7,500.
+    # 9,600 is over half of a limit of 16,000. With 4,000 bytes the front is
+    # about 7,600, under the half of 8,000.
     own = tmp_path / "own"
     own.mkdir()
     (own / "AGENTS.md").write_text("a" * 8_000)
-    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 15_000")
+    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 16_000")
     with pytest.raises(
         ValueError,
-        match="^frontier can take 15000 tokens at once, and",
+        match="^frontier can take 16000 tokens at once, and",
     ):
         loaded(tmp_path, smaller)
     (own / "AGENTS.md").write_text("a" * 4_000)
@@ -255,18 +255,18 @@ def test_a_load_skill_description_goes_when_every_skill_is_left_out(
 
 
 def test_the_front_is_counted_with_the_descriptions_in_place(tmp_path: Path) -> None:
-    # As above, a front of about 6,000 tokens fits a limit of 15,000. Five
+    # As above, a front of about 7,600 tokens fits a limit of 16,000. Five
     # descriptions of 1,000 characters each add about 1,700 tokens over the
-    # code's own, and the front of about 7,700 no longer fits half of it.
+    # code's own, and the front of about 9,300 no longer fits half of it.
     own = tmp_path / "own"
     own.mkdir()
     (own / "AGENTS.md").write_text("a" * 4_000)
-    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 15_000")
+    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 16_000")
     assert loaded(tmp_path, smaller).own.instructions == "a" * 4_000
     for tool in ("shell", "read_file", "write_file", "edit_file", "web_fetch"):
         write_tool_description(own, f"{tool}.md", "b" * 1_000)
     with pytest.raises(
         ValueError,
-        match="^frontier can take 15000 tokens at once, and",
+        match="^frontier can take 16000 tokens at once, and",
     ):
         loaded(tmp_path, smaller)

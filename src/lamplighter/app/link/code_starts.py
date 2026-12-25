@@ -13,9 +13,9 @@ from dataclasses import replace
 
 from lamplighter.app.copy_info import info_of
 from lamplighter.app.link.act_runner import Plan
+from lamplighter.app.link.attached import attached
 from lamplighter.app.link.chat_model import refused_model
 from lamplighter.app.link.context import LinkContext
-from lamplighter.app.link.images import images_named
 from lamplighter.app.link.link_coding import Copies, LinkCoding
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message
 from lamplighter.app.link.session_start import Beside, new_session_plan
@@ -84,9 +84,9 @@ async def code_start(
     unusable = await refused_model(context, params.model)
     if unusable is not None:
         return unusable
-    images = await images_named(context, params.images)
-    if isinstance(images, Refusal | Failure):
-        return images
+    added = await attached(context, params.images, params.files)
+    if isinstance(added, Refusal | Failure):
+        return added
     session_id = session_id_for(MAC_CHANNEL, params.request_id)
     request = WorkspaceRequest(
         repo=repo,
@@ -102,7 +102,7 @@ async def code_start(
     row = _first_row(
         context, params.request_id, params.private, params.text, ask, params.skill
     )
-    row = replace(row, images=images)
+    row = replace(row, images=added.images, files=added.files)
 
     def answer(session: records.Session, kept: bool) -> records.CodeStartReturns:
         del kept

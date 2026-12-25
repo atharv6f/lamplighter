@@ -96,6 +96,13 @@ func jobsNext(_ job: Job, now: Date, zone: DrawingZone) -> AppWords {
     return ". Next: " + jobsWhen(next.date, now: now, zone: zone)
 }
 
+/// Why a new job's draft waits.
+private func jobsDraftWords(_ draft: JobDraft) -> AppWords {
+    if draft.hasNoCheckOfItsOwn { return "Not saved" }
+    return draft.checkText == nil
+        ? "Not saved: its check is being drafted" : "Not saved: check not read yet"
+}
+
 /// The row of a draft, or nil for a change that can't be saved any more.
 private func jobsDraftRow(_ draft: JobDraft, jobs: [Job]) -> JobsDraftRow? {
     let name = jobsName(draft.job.id)
@@ -107,7 +114,6 @@ private func jobsDraftRow(_ draft: JobDraft, jobs: [Job]) -> JobsDraftRow? {
     }
     return JobsDraftRow(
         draft: draft.draft, opens: .jobForm(draft: draft.draft), name: name,
-        words: draft.checkText == nil
-            ? "Not saved: its check is being drafted" : "Not saved: check not read yet",
+        words: jobsDraftWords(draft),
         isHeld: true)
 }

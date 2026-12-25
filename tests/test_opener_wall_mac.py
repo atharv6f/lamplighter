@@ -1,4 +1,4 @@
-"""The real wall around the image program on macOS: what it may and may not reach.
+"""The real wall around the programs that open images and PDFs on macOS.
 
 These run under the `sandbox` marker, on a Mac and in the macOS job. Each
 probe is run without the wall too, where it must succeed, so a probe that
@@ -16,12 +16,15 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters.pdfium_reader import CHILD as PDF_CHILD
+from lamplighter.adapters.pdfium_reader import PdfiumReader
 from lamplighter.adapters.pillow_images import CHILD, PillowImagePreparer
-from lamplighter.adapters.seatbelt import image_wall
+from lamplighter.adapters.seatbelt import opener_wall
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import load_config
 from lamplighter.app.main import image_preparer
-from lamplighter.ports import PreparedImage
+from lamplighter.ports import PdfPages, PreparedImage
+from tests.made_pdf import SCAN, drawn_pdf, made_pdf
 from tests.made_up_images import png, two_halves, written
 
 pytestmark = pytest.mark.sandbox
@@ -39,10 +42,10 @@ def home_folder() -> Iterator[Path]:
         shutil.rmtree(root, ignore_errors=True)
 
 
-def wall_for(root: Path) -> tuple[str, ...]:
+def wall_for(root: Path, program: Path = CHILD) -> tuple[str, ...]:
     # As the app builds it: the checkout is protected, though it holds the
     # program and often the packages.
-    return image_wall(str(CHILD), str(root / "state"), (str(REPO_ROOT),))
+    return opener_wall(str(program), str(root / "state"), (str(REPO_ROOT),))
 
 
 def ends_well(wall: tuple[str, ...], code: str) -> bool:
@@ -75,9 +78,18 @@ def test_the_same_image_comes_out_with_and_without_the_wall(home_folder: Path) -
     assert walled == asyncio.run(PillowImagePreparer(()).prepare(data))
 
 
+@pytest.mark.parametrize("data", [made_pdf("Green tea", "Black tea"), drawn_pdf(SCAN)])
+def test_a_pdf_is_read_the_same_with_and_without_the_wall(
+    home_folder: Path, data: bytes
+) -> None:
+    walled = asyncio.run(PdfiumReader(wall_for(home_folder, PDF_CHILD)).read(data))
+    assert isinstance(walled, PdfPages), walled
+    assert walled == asyncio.run(PdfiumReader(()).read(data))
+
+
 def test_python_itself_starts_behind_the_wall(home_folder: Path) -> None:
     # Without this, every refusal below could be Python failing to start.
-    assert ends_well(wall_for(home_folder), "import PIL.Image")
+    assert ends_well(wall_for(home_folder), "import PIL.Image, pypdfium2")
 
 
 def test_the_image_program_reads_no_file_of_yours(home_folder: Path) -> None:

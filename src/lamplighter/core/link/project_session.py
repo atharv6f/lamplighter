@@ -26,7 +26,7 @@ from lamplighter.core.session_privacy import privacy_change
 from lamplighter.core.sign_in_wait import ENDS_THE_NEED, servers_of
 from lamplighter.core.status_text import job_name_of
 from lamplighter.core.taint import holds_outside_text
-from lamplighter.ports import JOBS_CHANNEL, Event, ImagePart, Inbound
+from lamplighter.ports import JOBS_CHANNEL, Event, ImagePart, Inbound, SentFile
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject, JsonValue
 
@@ -267,7 +267,7 @@ def waiting_session(
         id=side.session_id,
         session_kind=kind,
         name=side.named,
-        first_words=first_words(typed_text(row), row.outside, row.images),
+        first_words=first_words(typed_text(row), row.outside, row.images, row.files),
         began_on=began,
         reply_place=side.moved_to or side.outside.place or began,
         private=row.private,
@@ -290,14 +290,19 @@ def typed_text(row: Inbound) -> str:
 
 
 def first_words(
-    text: str, outside: bool, images: Sequence[ImagePart]
+    text: str,
+    outside: bool,
+    images: Sequence[ImagePart],
+    files: Sequence[SentFile],
 ) -> records.MarkedText:
     """Give the start of a session's first message, as a list shows it.
 
     A longer message is marked cut. Its whole text is the session's first
     message item, so no blob is named for it. A message of images alone is
-    named by their count.
+    named by their count, and one with files by the first one's name.
     """
+    if files and not text.strip():
+        return marked(files[0].file.name, "outside")
     if images and not text.strip():
         words = "Image" if len(images) == 1 else f"{len(images)} images"
         return marked(words, "harness")

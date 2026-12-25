@@ -158,6 +158,20 @@ private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListRe
     #expect(drafts.map(\.draft) == ["drf_2", "op_draft"])
 }
 
+@MainActor @Test func aDraftWithNoCheckToWaitForIsOnlyNotSaved() {
+    let none = JobsMadeUp.draft(
+        "drf_2", job: "garden-water", checkDrafted: false,
+        jobFields: ["check": .string("claims")])
+    let state = jobsListState(
+        list: list([], drafts: [none]), today: ran(), left: [], store: Store(), now: now,
+        zone: london)
+    guard case .loaded(_, _, let drafts) = state else {
+        Issue.record("The list did not load")
+        return
+    }
+    #expect(drafts.first?.words == "Not saved")
+}
+
 @MainActor @Test func aDraftWhoseCheckIsNotDraftedYetSaysSo() {
     let state = jobsListState(
         list: list(

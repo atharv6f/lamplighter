@@ -90,7 +90,7 @@ def test_an_image_comes_in_pieces_and_is_ready_with_the_last(bench: ChatBench) -
     assert last.received == len(PICTURE)
     assert (last.image.width, last.image.height) == (280, 140)
     assert last.image.media_type == "image/png"
-    assert _parts(bench).coming == {}
+    assert _parts(bench).pieces.coming == {}
 
 
 def test_two_images_can_come_at_once(bench: ChatBench) -> None:
@@ -141,14 +141,14 @@ def test_a_file_that_cannot_be_opened_is_refused_with_the_preparer_s_words(
 
 def test_a_file_over_the_limit_is_refused_at_its_first_piece(bench: ChatBench) -> None:
     assert _reason(_piece(bench, b"x", size=MOST_IMAGE_BYTES + 1)) == "bad_image"
-    assert _parts(bench).coming == {}
+    assert _parts(bench).pieces.coming == {}
 
 
 def test_images_left_part_way_never_hold_more_than_the_bound(bench: ChatBench) -> None:
     half = b"x" * (MOST_IMAGE_BYTES // 2)
     for number in range(6):
         _piece(bench, half, size=MOST_IMAGE_BYTES, upload=f"up-{number}")
-    coming = _parts(bench).coming
+    coming = _parts(bench).pieces.coming
     assert sum(len(held) for _, held in coming.values()) <= MOST_HELD_BYTES
     # The oldest went first.
     assert list(coming) == ["up-2", "up-3", "up-4", "up-5"]

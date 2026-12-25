@@ -61,6 +61,28 @@ private func done(_ draft: JobDraft) throws -> LinkOperation {
     #expect(jobsCardCheck(change()) == "Stays the same")
 }
 
+@Test func aJobHasNoCheckOfItsOwnWhenNoneWasFairOrItsRepositoryJudgesIt() {
+    let drafted = { (fields: [String: Json], checkDrafted: Bool) in
+        JobsMadeUp.draft(
+            "drf_1", job: "mail-sort", checkDrafted: checkDrafted, jobFields: fields)
+    }
+    let none = drafted(["check": .string("claims")], false)
+    #expect(none.hasNoCheckOfItsOwn)
+    #expect(jobsCardCheck(none) == "None")
+    let coding = drafted(
+        ["check": .string("tests:made-up"), "repo": .string("made-up/repo")], false)
+    #expect(coding.hasNoCheckOfItsOwn)
+    #expect(jobsCardCheck(coding) == "Its repository's tests")
+    // It names a check that is not there, so it has one that is missing.
+    #expect(!drafted([:], false).hasNoCheckOfItsOwn)
+    #expect(!drafted(["check": .string("claims")], true).hasNoCheckOfItsOwn)
+    // A change that keeps the built-in check had none drafted, so none failed.
+    let kept = JobsMadeUp.draft(
+        "drf_1", job: "mail-sort", checkDrafted: false, jobFields: ["check": .string("claims")],
+        replaces: "hash-first", changed: ["connector_tools"])
+    #expect(!kept.hasNoCheckOfItsOwn)
+}
+
 @Test func theNewestChangeToTheJobWaitsOnIt() {
     let newJob = JobsMadeUp.draft("drf_new", job: "mail-sort", checkDrafted: true)
     let other = JobsMadeUp.draft(

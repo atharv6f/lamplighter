@@ -255,6 +255,20 @@ public enum Calls {
             safeMode: nil,
             reasons: ["bad_image"]))
 
+    /// Add a PDF or a text file, in pieces small enough for one line each. What it is goes by its
+    /// bytes. The last piece opens it and reads its text. Nothing else is changed: the file is part
+    /// of a chat only once a message names it. A file not sent within an hour may have to be added
+    /// again.
+    public static let fileAdd =
+        Call<FileAddParams, FileAddReturns>(
+        row: CallRow(
+            name: "file.add",
+            kind: CallKind.read,
+            capability: "files",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["bad_file"]))
+
     /// Stop a session's open run. It ends as `cancelled`, and what it had already done stays in the
     /// record.
     public static let sessionStop =
@@ -2012,6 +2026,7 @@ public enum Calls {
         sessionStart.row,
         sessionSend.row,
         imageAdd.row,
+        fileAdd.row,
         sessionStop.row,
         sessionWaiting.row,
         sessionTakeBack.row,

@@ -82,6 +82,7 @@ from lamplighter.core.link.operations import (
 )
 from lamplighter.core.link.project_message import (
     is_waiting,
+    message_file,
     message_image,
     model_reply,
     waiting_message,
@@ -184,6 +185,7 @@ __all__ = [
     "session_mode",
     "level_of",
     "listed",
+    "message_file",
     "message_image",
     "model_reply",
     "marked",

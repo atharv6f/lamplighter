@@ -54,6 +54,7 @@ from lamplighter.core.run_reads import reads_of
 from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.screen_pending import UnscreenedResult, unscreened_results
 from lamplighter.core.server_questions import AskedQuestion, server_questions
+from lamplighter.core.session_files import session_files
 from lamplighter.core.session_images import session_images
 from lamplighter.core.sign_in_wait import SignInNeed, sign_in_need
 from lamplighter.core.taint import holds_outside_text
@@ -65,6 +66,7 @@ from lamplighter.ports import (
     RUN_STARTED,
     USER_MESSAGE,
     WAKE_CHECKED,
+    AttachedFile,
     BlobHandle,
     ChangedFile,
     CheckRef,
@@ -322,7 +324,7 @@ class RunView:
 
     `private` says the open run was started as private. It keeps to that to
     its end: whether the session is private changes only between runs.
-    `images` are the session's, in the order of their numbers. They, the
+    `images` and `files` are the session's, in the order of their numbers. They, the
     `session_size` and `your_words` leave out what a message you changed
     replaced, as the model's requests do; every other field counts it.
     `session_size` is the estimate saved on the session's newest model
@@ -430,6 +432,7 @@ class RunView:
     )
     private: bool = False
     images: tuple[ImagePart, ...] = ()
+    files: tuple[AttachedFile, ...] = ()
     tainted: bool = False
     tainted_from: int | None = None
     workspace_marks: frozenset[WorkspaceMark] = frozenset()
@@ -546,6 +549,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             wake_checks=_wake_checks(events),
             server_questions=server_questions(events),
             images=session_images(live),
+            files=session_files(live),
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
             workspace_marks=_workspace_marks(events),
@@ -668,6 +672,7 @@ def _run_view(
         server_questions=base.server_questions,
         private=first.payload.get("private") is True,
         images=base.images,
+        files=base.files,
         tainted=base.tainted,
         tainted_from=base.tainted_from,
         workspace_marks=base.workspace_marks,
