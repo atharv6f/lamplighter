@@ -35,6 +35,7 @@ STRONG_FIELDS = (
     "connector_tools",
     "repo",
     "base",
+    "skill",
 )
 LIMIT_FIELDS = ("limits.steps", "limits.seconds", "limits.cost")
 

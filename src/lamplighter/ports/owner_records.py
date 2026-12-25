@@ -2599,6 +2599,9 @@ class Job:
     # When it tells the owner. New to build.
     telling: Telling
 
+    # The skill its runs work by. Without it in use, the job does not run.
+    skill: SkillName | None = None
+
     # When it is next due.
     next_due: Time | None = None
 
@@ -2715,6 +2718,10 @@ class JobForm:
 
     # When it tells the owner.
     telling: Telling | None = None
+
+    # The skill its runs work by. An empty text for none. Left out, a change keeps the
+    # job's.
+    skill: str | None = None
 
     # The connector tools it may use.
     connector_tools: tuple[str, ...] | None = None

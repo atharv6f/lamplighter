@@ -3164,6 +3164,11 @@
      "When it tells the owner. New to build."
     ],
     [
+     "skill",
+     "SkillName?",
+     "The skill its runs work by. Without it in use, the job does not run."
+    ],
+    [
      "next_due",
      "Time?",
      "When it is next due."
@@ -3327,6 +3332,11 @@
      "telling",
      "Telling?",
      "When it tells the owner."
+    ],
+    [
+     "skill",
+     "string?",
+     "The skill its runs work by. An empty text for none. Left out, a change keeps the job's."
     ],
     [
      "connector_tools",

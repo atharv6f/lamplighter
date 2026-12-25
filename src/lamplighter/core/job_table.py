@@ -54,6 +54,7 @@ def job_keys(job: ScheduledJob, limits: JobLimits) -> dict[str, JsonValue]:
     keys.update(_flag("base", job.base, None))
     keys.update(_flag("permission_mode", job.permission_mode, "auto"))
     keys.update(_flag("telling", job.telling, "always"))
+    keys.update(_flag("skill", job.skill, None))
     return keys
 
 

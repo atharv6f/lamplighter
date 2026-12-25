@@ -116,6 +116,8 @@ def _form_keys(form: JobForm) -> dict[str, JsonValue]:
     found["permission_mode"] = None if form.mode == "auto" else form.mode
     if form.telling is not None:
         found["telling"] = None if form.telling == "always" else form.telling
+    if form.skill is not None:
+        found["skill"] = form.skill or None
     if form.connector_tools is not None:
         found["connector_tools"] = list(form.connector_tools) or None
     found.update(_given(code=form.repo, base=form.base))

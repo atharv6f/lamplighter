@@ -35,6 +35,7 @@ _LABELS = {
     "base": "The branch it starts from",
     "mode": "Its permission mode",
     "telling": "When it tells you",
+    "skill": "The skill it works by",
     "limits.steps": "Model calls a run may make",
     "limits.seconds": "Seconds a run may take",
     "limits.cost": "Dollars a run may spend",

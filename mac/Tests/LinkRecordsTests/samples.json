@@ -2715,6 +2715,7 @@
   "read_outside": true,
   "reply_place": "phone",
   "repo": "made-up text",
+  "skill": "made-up SkillName",
   "telling": "news_or_problem",
   "times": [
    "made-up text"
@@ -2822,6 +2823,7 @@
    "read_outside": true,
    "reply_place": "phone",
    "repo": "made-up text",
+   "skill": "made-up SkillName",
    "telling": "news_or_problem",
    "times": [
     "made-up text"
@@ -2924,6 +2926,7 @@
    "read_outside": true,
    "reply_place": "phone",
    "repo": "made-up text",
+   "skill": "made-up SkillName",
    "telling": "news_or_problem",
    "times": [
     "made-up text"
@@ -2970,6 +2973,7 @@
    "private": true,
    "reply_place": "phone",
    "repo": "made-up text",
+   "skill": "made-up text",
    "telling": "news_or_problem",
    "times": [
     "made-up text"
@@ -3089,6 +3093,7 @@
   "private": true,
   "reply_place": "phone",
   "repo": "made-up text",
+  "skill": "made-up text",
   "telling": "news_or_problem",
   "times": [
    "made-up text"
@@ -3174,6 +3179,7 @@
    "read_outside": true,
    "reply_place": "phone",
    "repo": "made-up text",
+   "skill": "made-up SkillName",
    "telling": "news_or_problem",
    "times": [
     "made-up text"
@@ -3234,6 +3240,7 @@
      "read_outside": true,
      "reply_place": "phone",
      "repo": "made-up text",
+     "skill": "made-up SkillName",
      "telling": "news_or_problem",
      "times": [],
      "wait_hours": 7,
@@ -3296,6 +3303,7 @@
      "read_outside": true,
      "reply_place": "phone",
      "repo": "made-up text",
+     "skill": "made-up SkillName",
      "telling": "news_or_problem",
      "times": [],
      "wait_hours": 7,
@@ -3360,6 +3368,7 @@
     "read_outside": true,
     "reply_place": "phone",
     "repo": "made-up text",
+    "skill": "made-up SkillName",
     "telling": "news_or_problem",
     "times": [
      "made-up text"
@@ -3698,6 +3707,7 @@
    "read_outside": true,
    "reply_place": "phone",
    "repo": "made-up text",
+   "skill": "made-up SkillName",
    "telling": "news_or_problem",
    "times": [
     "made-up text"
@@ -5704,6 +5714,7 @@
     "read_outside": true,
     "reply_place": "phone",
     "repo": "made-up text",
+    "skill": "made-up SkillName",
     "telling": "news_or_problem",
     "times": [
      "made-up text"
@@ -5794,6 +5805,7 @@
     "read_outside": true,
     "reply_place": "phone",
     "repo": "made-up text",
+    "skill": "made-up SkillName",
     "telling": "news_or_problem",
     "times": [
      "made-up text"
@@ -5997,6 +6009,7 @@
      "read_outside": true,
      "reply_place": "phone",
      "repo": "made-up text",
+     "skill": "made-up SkillName",
      "telling": "news_or_problem",
      "times": [],
      "wait_hours": 7,
@@ -6059,6 +6072,7 @@
      "read_outside": true,
      "reply_place": "phone",
      "repo": "made-up text",
+     "skill": "made-up SkillName",
      "telling": "news_or_problem",
      "times": [],
      "wait_hours": 7,
