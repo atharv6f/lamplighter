@@ -679,6 +679,11 @@ LOAD_SKILL_LINE = (
 )
 
 
+def picked_skill(name: str) -> str:
+    """Give the line over a message for which you picked a skill by name."""
+    return f"[Use the skill {name} for this message: load it before you answer.]"
+
+
 SUMMARY_NOTE = (
     "Note from the harness, not from the user: the conversation before this point"
     " was replaced by the summary below, to keep the prompt inside its limit. The"
