@@ -19,7 +19,9 @@ import pytest
 from lamplighter.app.config import load_config
 from lamplighter.app.heartbeat_file import write_heartbeat
 from lamplighter.app.launchd import (
+    CANNOT_RUN,
     LAUNCHCTL_S,
+    UV_FOLDERS,
     Ran,
     agent_plist,
     agents_of,
@@ -651,6 +653,18 @@ def test_update_refuses_a_clone_with_changes_and_stops_at_a_failure(
     assert scene.lines()[-1] == "git pull --ff-only"
 
 
+def test_update_names_the_program_it_could_not_run(scene: Scene) -> None:
+    scene.launchd.refused["uv sync"] = Ran(CANNOT_RUN, "No such file or directory")
+    mac = scene.mac()
+    assert update(mac) == 1
+    # The first failure is the one the app shows.
+    assert mac.failures[0] == (
+        "program_failed",
+        "uv could not be run, so uv sync --frozen did nothing:"
+        " No such file or directory.",
+    )
+
+
 def test_resume_empties_the_count_of_starts_then_restarts(scene: Scene) -> None:
     store = scene.home / ".lamplighter"
     store.mkdir()
@@ -713,7 +727,23 @@ def test_only_launchctl_git_and_uv_are_run_with_their_output_and_a_bound(
     with pytest.raises(ValueError, match="made-up is not a program"):
         run_program(["made-up", "x"], None, 1.0)
     monkeypatch.setenv("PATH", "")
-    assert run_program(["git", "--version"], None, 1.0).status == 127
+    assert run_program(["git", "--version"], None, 1.0).status == CANNOT_RUN
+
+
+def test_uv_is_found_where_it_is_installed_when_the_path_does_not_name_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert "/opt/homebrew/bin" in UV_FOLDERS
+    # The PATH the Mac app gives the commands it runs.
+    monkeypatch.setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr("lamplighter.app.launchd.UV_FOLDERS", ("~/made-up-bin",))
+    assert run_program(["uv", "sync"], None, 10.0).status == CANNOT_RUN
+    uv = tmp_path / "made-up-bin" / "uv"
+    uv.parent.mkdir()
+    uv.write_text('#!/bin/sh\necho "made-up uv: $*"\n')
+    uv.chmod(0o700)
+    assert run_program(["uv", "sync"], None, 10.0) == Ran(0, "made-up uv: sync\n")
 
 
 def test_the_commands_from_the_command_line(
