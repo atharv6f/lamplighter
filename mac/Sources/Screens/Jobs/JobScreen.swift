@@ -21,11 +21,13 @@ struct JobScreen: View {
     /// The result picked, by its time's key, or nil for the newest.
     @State private var picked: OccurrenceKey?
 
+    /// The route's view line. Another job gets a page of its own, or its page
+    /// would keep the controls and the box of the one before it.
     static let line = ViewLine(route: .job) { route, parts, context in
         guard case .job(let job) = route else { return AnyView(EmptyView()) }
         return AnyView(
             JobScreen(context: context, job: job, plugged: parts)
-                .id(ObjectIdentifier(context.source)))
+                .id(JobPageId(job: job, source: ObjectIdentifier(context.source))))
     }
 
     init(context: ScreenContext, job: JobId, plugged: [PartLine]) {
@@ -189,6 +191,12 @@ struct JobScreen: View {
                 }
             })
     }
+}
+
+/// What makes a job's page another one.
+private struct JobPageId: Hashable {
+    let job: JobId
+    let source: ObjectIdentifier
 }
 
 /// The box at the foot: it asks in the chat of the result shown, or in a new

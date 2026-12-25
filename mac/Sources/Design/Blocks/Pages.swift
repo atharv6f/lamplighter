@@ -1,9 +1,10 @@
 // The page frames: what sits right of the side menu. A chat's page has its
 // head, its talk and the composer at the foot. A place's page has its title,
 // perhaps a way back, an action and a lead line, then its lists, perhaps a
-// foot that stays in view, with room for a panel at the right. A plain page is only its content. The home page
-// centres its greeting and composer. The settings' pages are place pages
-// beside the settings' menu, so they need no frame of their own.
+// foot that stays in view, with room for a panel at the right. A plain page is
+// only its content. The home page centres its greeting and composer. The
+// settings' pages are place pages beside the settings' menu, so they need no
+// frame of their own.
 
 import SwiftUI
 import Words
