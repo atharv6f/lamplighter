@@ -63,6 +63,7 @@ _OUTSIDE = """(
     json_extract({event}.payload, '$.outside') = 1
     OR json_type({event}.payload, '$.repair') <> 'null'
     OR json_array_length({event}.payload, '$.images') > 0
+    OR json_array_length({event}.payload, '$.files') > 0
   )
   OR {event}.type = '{run}' AND (
     json_array_length({event}.payload, '$.preloaded_sets') > 0

@@ -1,10 +1,10 @@
 """The capability `images`: an image added in pieces, then named by a message."""
 
-import base64
 import dataclasses
 from collections.abc import Mapping, Sequence
 
 from lamplighter.app.link.context import LinkContext, ReadHandler
+from lamplighter.app.link.pieces import Pieces
 from lamplighter.core.kept_image import keep_image
 from lamplighter.core.link import message_image
 from lamplighter.ports import (
@@ -18,15 +18,10 @@ from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal, refusal
 
 # The most bytes held of images whose pieces are still coming: two of the
-# largest. Past it, the image started first is dropped, so a client that stops
-# part way cannot fill the memory.
+# largest.
 MOST_HELD_BYTES = 2 * MOST_IMAGE_BYTES
 
 _TOO_LARGE = f"This image is over {MOST_IMAGE_BYTES // 1_000_000} MB."
-_BAD_SIZE = "size: must be 1 or more, and the same for every piece."
-_NOT_BASE64 = "base64: not base64."
-_OUT_OF_ORDER = "offset: must be where the last piece ended, or 0 to start over."
-_PAST_THE_END = "base64: goes past the image's size."
 IMAGE_NOT_HERE = "An image of this message isn't here any more. Add it again."
 
 
@@ -37,8 +32,7 @@ class ImageParts:
         """Hold no image yet. `blobs` is where a ready one is saved."""
         self.preparer = preparer
         self.blobs = blobs
-        # What came so far of each image, oldest first, by its upload's id.
-        self.coming: dict[str, tuple[int, bytearray]] = {}
+        self.pieces = Pieces(MOST_HELD_BYTES)
         # Every image made ready since the service started, by its blob's id.
         # Only these can be sent: a message that named any other file would
         # be refused by the provider at every later step of its chat.
@@ -57,55 +51,20 @@ async def image_add(
     head = await context.log.head()
     if isinstance(head, Failure):
         return head
-    whole = _with_piece(parts, params)
-    if isinstance(whole, Refusal):
-        return whole
-    received = len(whole)
+    if params.size > MOST_IMAGE_BYTES:
+        return refusal("bad_image", _TOO_LARGE)
+    held = parts.pieces.add(params.upload, params.size, params.offset, params.base64)
+    if isinstance(held, Refusal):
+        return held
+    received = len(held)
     if received < params.size:
         return records.ImageAddReturns(received=received, image=None, at_pos=head)
-    del parts.coming[params.upload]
-    image = await _made_ready(parts, bytes(whole))
+    image = await _made_ready(parts, bytes(held))
     if isinstance(image, Refusal | Failure):
         return image
     return records.ImageAddReturns(
         received=received, image=message_image(image), at_pos=head
     )
-
-
-def _with_piece(
-    parts: ImageParts, params: records.ImageAddParams
-) -> bytearray | Refusal:
-    if params.size < 1:
-        return refusal("bad_request", _BAD_SIZE)
-    if params.size > MOST_IMAGE_BYTES:
-        return refusal("bad_image", _TOO_LARGE)
-    try:
-        piece = base64.b64decode(params.base64, validate=True)
-    # Also the error for a letter outside ASCII.
-    except ValueError:
-        return refusal("bad_request", _NOT_BASE64)
-    if params.offset == 0:
-        # Taken out first, so an image started over is the newest again.
-        parts.coming.pop(params.upload, None)
-        parts.coming[params.upload] = (params.size, bytearray())
-    size, held = parts.coming.get(params.upload, (params.size, bytearray()))
-    if size != params.size:
-        return refusal("bad_request", _BAD_SIZE)
-    if params.offset != len(held):
-        return refusal("bad_request", _OUT_OF_ORDER)
-    if len(held) + len(piece) > size:
-        return refusal("bad_request", _PAST_THE_END)
-    held.extend(piece)
-    _drop_oldest(parts, params.upload)
-    return held
-
-
-def _drop_oldest(parts: ImageParts, keep: str) -> None:
-    total = sum(len(held) for _, held in parts.coming.values())
-    for upload in [upload for upload in parts.coming if upload != keep]:
-        if total <= MOST_HELD_BYTES:
-            return
-        total -= len(parts.coming.pop(upload)[1])
 
 
 async def _made_ready(parts: ImageParts, data: bytes) -> ImagePart | Refusal | Failure:

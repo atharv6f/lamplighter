@@ -1,6 +1,12 @@
 """Checks the input of an inbox call, so every inbox refuses the same things."""
 
+from lamplighter.ports.attached_file import (
+    MOST_FILE_NAME,
+    MOST_MESSAGE_FILES,
+    AttachedFile,
+)
 from lamplighter.ports.blob_check import check_handle
+from lamplighter.ports.blob_store import BlobHandle
 from lamplighter.ports.event_check import invalid
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.inbound import (
@@ -25,8 +31,9 @@ def check_accept(
     problem = _inbound_problem(inbound) or _kind_problem(inbound)
     if problem is not None:
         return invalid(problem, source)
-    for image in inbound.images:
-        refused = check_handle(image.handle, source)
+    files = (handle for sent in inbound.files for handle in _handles(sent.file))
+    for handle in (*(image.handle for image in inbound.images), *files):
+        refused = check_handle(handle, source)
         if refused is not None:
             return refused
     try:
@@ -120,10 +127,20 @@ def _answer_problem(inbound: Inbound) -> str | None:
     return _images_problem(inbound)
 
 
+def _handles(file: AttachedFile) -> tuple[BlobHandle, ...]:
+    pictures = (picture.image.handle for picture in file.pictures)
+    return (file.original, file.text, *pictures)
+
+
 def _images_problem(inbound: Inbound) -> str | None:
-    if inbound.images and inbound.kind != "message":
-        return "Only a message has images."
-    if len(inbound.images) > MOST_MESSAGE_IMAGES:
+    if (inbound.images or inbound.files) and inbound.kind != "message":
+        return "Only a message has images or files."
+    if len(inbound.files) > MOST_MESSAGE_FILES:
+        return f"A message has at most {MOST_MESSAGE_FILES} files."
+    if any(not 1 <= len(sent.file.name) <= MOST_FILE_NAME for sent in inbound.files):
+        return f"A file's name must be 1 to {MOST_FILE_NAME} long."
+    pages = sum(sent.pictured for sent in inbound.files)
+    if len(inbound.images) + pages > MOST_MESSAGE_IMAGES:
         return f"A message has at most {MOST_MESSAGE_IMAGES} images."
     if any(image.width < 1 or image.height < 1 for image in inbound.images):
         return "An image is at least 1 pixel wide and high."

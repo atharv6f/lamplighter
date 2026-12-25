@@ -718,6 +718,13 @@
     "signed_keychain": "A keychain group that only programs signed by Lamplighter's maker can write. No password is asked. Later, once a run on the Mac has shown it holds.",
     "store": "A file in the store folder. Any program running as the owner could replace it, so it proves nothing. For the trial copy and for tests only. A service that takes it says `signed_confirmation` is false in `protection.list`."
    }
+  },
+  "AttachedFileKind": {
+   "doc": "What a file of a message is.",
+   "values": {
+    "pdf": "A PDF.",
+    "text": "A text file of any kind, such as notes, a table or code."
+   }
   }
  },
  "record": {
@@ -2335,6 +2342,11 @@
      "Its images, in order. Left out when it has none."
     ],
     [
+     "files",
+     "[MessageFile]?",
+     "Its files, in order. Left out when it has none."
+    ],
+    [
      "about",
      "OpenThing?",
      "What was open where it was typed, which it is about. Left out when nothing was."
@@ -2383,6 +2395,36 @@
      "height",
      "int",
      "In pixels."
+    ]
+   ]
+  },
+  "MessageFile": {
+   "doc": "A file of a message, such as a PDF. The model is given its text, and pictures of pages that hold none.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "The file's name, with no folder."
+    ],
+    [
+     "file_kind",
+     "AttachedFileKind",
+     "What it is."
+    ],
+    [
+     "blob",
+     "BlobRef",
+     "The file as it was added. `record.blob` reads it."
+    ],
+    [
+     "pages",
+     "int?",
+     "How many pages a PDF has."
+    ],
+    [
+     "pictures",
+     "int",
+     "How many of its pages go to the model as pictures. A model that sees no images can't read those."
     ]
    ]
   },
@@ -5986,6 +6028,13 @@
     "run_record"
    ]
   },
+  "files": {
+   "doc": "Files in messages: PDFs and text files. Add one, then name it as you send.",
+   "after": [
+    "sessions",
+    "run_record"
+   ]
+  },
   "run_record": {
    "doc": "A run read in full: each step's call, decision and result, and each change before and after.",
    "after": [
@@ -6277,6 +6326,10 @@
   "bad_image": {
    "kind": "invalid_input",
    "doc": "The image cannot be opened: it is damaged, of a kind that is not taken, or too large. `message` says which."
+  },
+  "bad_file": {
+   "kind": "invalid_input",
+   "doc": "The file can't be opened: it is damaged, needs a password, is of a kind that is not taken, or is too large. `message` says which."
   },
   "private_stays": {
    "kind": "denied",
@@ -6851,6 +6904,11 @@
      "The ids of the images to send with it, in order, each as `image.add` gave it in `image.blob.id`."
     ],
     [
+     "files",
+     "[string]?",
+     "The ids of the files to send with it, in order, each as `file.add` gave it in `file.blob.id`."
+    ],
+    [
      "model",
      "string?",
      "The name in the settings of the model that answers it, as `session.set_model` sets one. Left out: the main model."
@@ -6912,9 +6970,14 @@
      "The ids of the images to send with it, in order, each as `image.add` gave it in `image.blob.id`."
     ],
     [
+     "files",
+     "[string]?",
+     "The ids of the files to send with it, in order, each as `file.add` gave it in `file.blob.id`."
+    ],
+    [
      "replaces",
      "ItemId?",
-     "The message this one is sent in place of, when the owner changed it: one that started a run and is not in an earlier version. A run that is open is stopped, and all from that message on becomes an earlier version. It stays about the same thing. `images` may name that message's own. Refused with nothing saved at the cap, or when a private session's model is not answering."
+     "The message this one is sent in place of, when the owner changed it: one that started a run and is not in an earlier version. A run that is open is stopped, and all from that message on becomes an earlier version. It stays about the same thing. `images` and `files` may name that message's own. Refused with nothing saved at the cap, or when a private session's model is not answering."
     ]
    ],
    "result": [
@@ -6978,6 +7041,53 @@
    ],
    "reasons": [
     "bad_image"
+   ]
+  },
+  "file.add": {
+   "kind": "read",
+   "needs": "files",
+   "doc": "Add a PDF or a text file, in pieces small enough for one line each. What it is goes by its bytes. The last piece opens it and reads its text. Nothing else is changed: the file is part of a chat only once a message names it. A file not sent within an hour may have to be added again.",
+   "params": [
+    [
+     "upload",
+     "string",
+     "An id the client makes for this file, the same for each of its pieces."
+    ],
+    [
+     "name",
+     "string",
+     "The file's name."
+    ],
+    [
+     "size",
+     "int",
+     "The size of the whole file, in bytes."
+    ],
+    [
+     "offset",
+     "int",
+     "Where this piece starts, in bytes. The pieces are sent in order, and one at 0 starts the file over."
+    ],
+    [
+     "base64",
+     "string",
+     "The piece."
+    ]
+   ],
+   "result": [
+    [
+     "received",
+     "int",
+     "How many bytes of it are here now."
+    ],
+    [
+     "file",
+     "MessageFile?",
+     "The file, once every piece is here and it was read."
+    ]
+   ],
+   "reasons": [
+    "bad_file"
    ]
   },
   "session.stop": {
@@ -9015,6 +9125,11 @@
      "images",
      "[string]?",
      "The ids of the images to send with it, in order, each as `image.add` gave it in `image.blob.id`."
+    ],
+    [
+     "files",
+     "[string]?",
+     "The ids of the files to send with it, in order, each as `file.add` gave it in `file.blob.id`."
     ],
     [
      "model",

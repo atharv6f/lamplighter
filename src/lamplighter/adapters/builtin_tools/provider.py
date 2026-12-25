@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from lamplighter.adapters.builtin_tools import (
     edit_file,
     load_skill,
+    look_at_page,
     read_file,
     read_output,
     search_files,
@@ -93,7 +94,7 @@ class BuiltinTools:
         the tools do not work in. `copies` is None where a copy would not
         be whole, as in a trial, whose commands write outside the work
         folder in their container. `images` is None where no model can see
-        one, and `zoom_image` is then not listed.
+        one, and `zoom_image` and `look_at_page` are then not listed.
         """
         if work.root != settings.work_dir:
             raise ValueError(
@@ -143,6 +144,8 @@ class BuiltinTools:
             return await read_file.read_file(self._work, arguments, cap, self._images)
         if name == zoom_image.NAME and self._images is not None:
             return await zoom_image.zoom_image(self._images, arguments)
+        if name == look_at_page.NAME and self._images is not None:
+            return await look_at_page.look_at_page(self._images, arguments)
         if name == "search_files":
             return await search_files.search_files(
                 self._settings, self._executor, arguments
@@ -259,8 +262,8 @@ def builtin_entries(
     from your own folder, so it has no flag, unless a skill there holds words
     written after text from outside was read. Then it taints, and says of each
     other skill that it is clean.
-    `zoom_image` is one, and `read_file` says it reads images, only when a
-    model `sees_images`.
+    `zoom_image` and `look_at_page` are two, and `read_file` says it reads
+    images, only when a model `sees_images`.
     """
     reads = read_file.SPEC_WITH_IMAGES if sees_images else read_file.SPEC
     kinds: list[tuple[ToolSpec, ActionClass, bool, bool, bool]] = [
@@ -279,6 +282,7 @@ def builtin_entries(
         kinds.append((load_skill.SPEC, "read", taints, False, False))
     if sees_images:
         kinds.append((zoom_image.SPEC, "read", True, False, False))
+        kinds.append((look_at_page.SPEC, "read", True, False, False))
     cap = settings.output_cap_chars
     entries = (
         ToolEntry(

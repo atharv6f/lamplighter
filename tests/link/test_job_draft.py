@@ -45,6 +45,7 @@ from lamplighter.core import CapsReached, JobsReading, cost_micro_dollars
 from lamplighter.core.day_tally import NONE_REACHED
 from lamplighter.core.event_types import SPEND_NOTED
 from lamplighter.ports import (
+    CLAIMS,
     ActChange,
     CodingJobLimits,
     Failure,
@@ -628,16 +629,17 @@ def test_a_private_job_s_check_is_drafted_only_on_this_mac(tmp_path: Path) -> No
     scene(test)
 
 
-def test_a_reply_that_drafts_no_usable_check_keeps_nothing(tmp_path: Path) -> None:
+def test_a_job_whose_every_check_is_refused_is_drafted_with_none(
+    tmp_path: Path,
+) -> None:
     arguments = drafted_arguments(cases=drafted_cases()[:3])
     made = drafting(tmp_path, lambda request: draft_reply(arguments))
 
     async def test() -> None:
-        row = await made.ended(await made.started())
-        assert row.state == "failed" and row.failure is not None
-        assert row.failure.detail == {"reason": "bad_request"}
-        assert "cases" in row.failure.message
-        assert await made.listed() == ()
+        result = await made.drafted()
+        assert (result["check_text"], result["strength"]) == (None, None)
+        assert (result["planted"], result["job"]["check"]) == ([], CLAIMS)
+        assert len(await made.listed()) == 1
         # It was asked again with why, and each call was paid for all the same.
         assert len(made.model.requests) == MOST_DRAFTS
         assert len(made.noted()) == MOST_DRAFTS
@@ -756,26 +758,42 @@ def test_a_check_that_gets_a_planted_case_wrong_is_drafted_again_with_which(
     scene(test)
 
 
-def test_a_check_still_wrong_after_the_last_draft_is_shown_with_what_it_got_wrong(
+# Passes 6, and the wrong total 7 too.
+SIX_OR_SEVEN = TOTAL.replace(b'== "6"', b'in ("6", "7")')
+
+
+def test_a_check_that_still_misses_a_wrong_case_is_shown_with_which(
     tmp_path: Path,
 ) -> None:
     # Every draft is the same check, so each takes the first's name.
-    made = drafting(tmp_path, lambda request: draft_reply(drafted_arguments(SEVEN)))
-    seven = drafted_check_name("tidy-desk", SEVEN.decode())
+    made = drafting(
+        tmp_path, lambda request: draft_reply(drafted_arguments(SIX_OR_SEVEN))
+    )
+    name = drafted_check_name("tidy-desk", SIX_OR_SEVEN.decode())
 
     async def test() -> None:
         result = await made.drafted()
-        assert _got_wrong(result["planted"]) == [
-            "off-by-one",
-            "right-again",
-            "right-late",
-            "right-long",
-            "right-total",
-        ]
+        assert _got_wrong(result["planted"]) == ["off-by-one"]
+        assert result["job"]["check"] == name
         assert len(made.model.requests) == MOST_DRAFTS
         checks = draft_checks(made.store, result["draft"])
-        assert (checks / f"{seven}.sh").read_bytes() == SEVEN
-        assert measured_path(checks, seven).is_file()
+        assert (checks / f"{name}.sh").read_bytes() == SIX_OR_SEVEN
+        assert measured_path(checks, name).is_file()
+
+    scene(test)
+
+
+def test_a_check_that_still_fails_good_work_is_left_out_of_the_draft(
+    tmp_path: Path,
+) -> None:
+    made = drafting(tmp_path, lambda request: draft_reply(drafted_arguments(SEVEN)))
+
+    async def test() -> None:
+        result = await made.drafted()
+        assert len(made.model.requests) == MOST_DRAFTS
+        assert (result["check_text"], result["planted"]) == (None, [])
+        assert result["job"]["check"] == CLAIMS
+        assert list(draft_checks(made.store, result["draft"]).iterdir()) == []
 
     scene(test)
 
@@ -818,18 +836,18 @@ def test_a_check_got_wrong_stays_when_the_later_drafts_are_refused(
     too_few = drafted_arguments(cases=drafted_cases()[:3])
 
     def reply(request: ModelRequest) -> ScriptedReply:
-        first = drafted_arguments(SEVEN)
+        first = drafted_arguments(SIX_OR_SEVEN)
         return draft_reply(first if len(request.messages) == 1 else too_few)
 
     made = drafting(tmp_path, reply)
-    seven = drafted_check_name("tidy-desk", SEVEN.decode())
+    name = drafted_check_name("tidy-desk", SIX_OR_SEVEN.decode())
 
     async def test() -> None:
         result = await made.drafted()
-        assert len(_got_wrong(result["planted"])) == 5
+        assert _got_wrong(result["planted"]) == ["off-by-one"]
         assert len(made.model.requests) == MOST_DRAFTS
         checks = draft_checks(made.store, result["draft"])
-        assert (checks / f"{seven}.sh").read_bytes() == SEVEN
+        assert (checks / f"{name}.sh").read_bytes() == SIX_OR_SEVEN
 
     scene(test)
 

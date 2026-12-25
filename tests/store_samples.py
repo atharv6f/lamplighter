@@ -4,12 +4,16 @@ import dataclasses
 
 from lamplighter.ports import (
     Action,
+    AttachedFile,
     BlobHandle,
     EffectResult,
     ImagePart,
     Inbound,
     Outcome,
+    PagePicture,
+    PageStart,
     Sender,
+    SentFile,
     effect_key,
 )
 
@@ -59,10 +63,26 @@ DID_NOT_HAPPEN = Outcome(happened=False, settled_by="user", evidence={"answer": 
 PHOTO = ImagePart(BlobHandle("9" * 64, 1_204, "image/jpeg"), 1_120, 840)
 
 
+REPORT = SentFile(
+    AttachedFile(
+        "tea.pdf",
+        "pdf",
+        BlobHandle("8" * 64, 9_100, "application/pdf"),
+        BlobHandle("7" * 64, 21, "text/plain; charset=utf-8"),
+        21,
+        2,
+        (PageStart(1, 0),),
+        (PagePicture(2, PHOTO),),
+    ),
+    "[Page 1]\nGreen tea\n\n",
+    1,
+)
+
+
 def with_photo(native_id: str = "8812") -> Inbound:
-    """A made-up message with a photo, asking about it."""
+    """A made-up message with a photo and a PDF, asking about them."""
     return dataclasses.replace(
-        inbound(native_id), text="What does this say?", images=(PHOTO,)
+        inbound(native_id), text="What does this say?", images=(PHOTO,), files=(REPORT,)
     )
 
 

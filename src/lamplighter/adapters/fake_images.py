@@ -63,7 +63,7 @@ def _size_of(data: bytes) -> tuple[int, int] | Failure:
 
 def _blank(before: tuple[int, int], wanted: tuple[int, int]) -> PreparedImage:
     width, height = _shrunk(*wanted)
-    drawn = _white_png(width, height)
+    drawn = white_png(width, height)
     return PreparedImage(drawn, "image/png", width, height, width < before[0])
 
 
@@ -80,7 +80,8 @@ def _fits(size: tuple[int, int]) -> bool:
     return max(size) <= MOST_IMAGE_SIDE and image_squares(*size) <= MOST_IMAGE_SQUARES
 
 
-def _white_png(width: int, height: int) -> bytes:
+def white_png(width: int, height: int) -> bytes:
+    """Give a white PNG of this size."""
     # One grey byte a pixel, and a byte before each row for its filter.
     rows = (b"\0" + b"\xff" * width) * height
     header = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)

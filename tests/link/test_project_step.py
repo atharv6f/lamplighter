@@ -136,6 +136,14 @@ def test_a_fact_not_in_use_is_never_said_to_be_remembered(
     assert (done.label, done.state) == (label, "done")
 
 
+def test_a_look_at_a_page_has_a_fixed_name() -> None:
+    log = Log()
+    asked: JsonObject = {"file": 1, "page": 2}
+    call = ToolCallPart(id="call-1", name="look_at_page", arguments=asked)
+    state, _ = _replied(log, call)
+    assert _step(fold(state, _intent(log, call))).label == "looked_at_page"
+
+
 def test_opening_any_account_has_one_fixed_name() -> None:
     # An account you add yourself has it too, whatever its server is called.
     for tool in ("open_github", "open_madeup"):

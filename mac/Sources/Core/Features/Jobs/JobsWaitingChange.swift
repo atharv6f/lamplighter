@@ -10,6 +10,13 @@ extension JobDraft {
     public var keepsItsCheck: Bool {
         replaces != nil && checkText == nil && !changed.contains("check")
     }
+
+    /// Whether the job would have no check of its own, so there is none to
+    /// read: its repository's tests judge it, or no fair check could be
+    /// drafted.
+    public var hasNoCheckOfItsOwn: Bool {
+        checkText == nil && !keepsItsCheck && (job.repo != nil || job.check == builtInCheck)
+    }
 }
 
 /// The newest change to the job that can be saved, from the jobs' read, whose

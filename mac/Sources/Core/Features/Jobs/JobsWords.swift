@@ -102,6 +102,9 @@ public enum JobsWords {
     /// Why a draft cannot be set up: the service sent no check with it.
     public static let noCheckToRead: AppWords =
         "The draft came with no check to read, so it cannot be set up."
+    /// On the review of a job that no fair check could be drafted for.
+    public static let noFairCheck: AppWords =
+        "No good check could be drafted, so its runs won't be checked."
     /// Why a change left earlier can't be saved: the job isn't the one it
     /// was made from any more.
     public static let jobChangedSince: AppWords =

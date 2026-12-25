@@ -22,6 +22,7 @@ public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "operations", calls: ["operation.list", "operation.get", "operation.cancel"], after: ["watch"]),
     CapabilityRow(name: "sessions", calls: ["session.list", "session.get", "session.timeline", "session.start", "session.send", "session.stop", "session.waiting", "run.get", "run.mark_seen", "run.again", "question.answer", "question.history"], after: ["watch"]),
     CapabilityRow(name: "images", calls: ["image.add"], after: ["sessions", "run_record"]),
+    CapabilityRow(name: "files", calls: ["file.add"], after: ["sessions", "run_record"]),
     CapabilityRow(name: "run_record", calls: ["run.step", "run.changes", "run.change", "record.blob"], after: ["sessions"]),
     CapabilityRow(name: "undo", calls: ["undo.plan", "undo.apply"], after: ["sessions"]),
     CapabilityRow(name: "reply_place", calls: ["session.move"], after: ["sessions"]),

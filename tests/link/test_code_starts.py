@@ -28,6 +28,7 @@ from lamplighter.app.link.code_starts import (
     UNFINISHED,
 )
 from lamplighter.app.link.coding import ACTS
+from lamplighter.app.link.files import FileParts, file_add
 from lamplighter.app.link.images import IMAGE_NOT_HERE, ImageParts, image_add
 from lamplighter.app.link.link_coding import Copies, LinkCoding
 from lamplighter.app.link.mac_rows import CAP_REACHED, LOCAL_MODEL_DOWN
@@ -125,7 +126,8 @@ def bench(tmp_path: Path) -> CodeBench:
     )
     # Coding's parts beside the chat's own, which the new session's plan reads.
     images = chat.context.own.get(ImageParts)
-    own = OwnParts([chat.parts, coding, images])
+    files = chat.context.own.get(FileParts)
+    own = OwnParts([chat.parts, coding, images, files])
     chat.context = dataclasses.replace(chat.context, own=own)
     return made
 
@@ -148,6 +150,7 @@ def _start(
     private: bool = False,
     mode: records.PermissionMode | None = "ask",
     images: tuple[str, ...] | None = None,
+    files: tuple[str, ...] | None = None,
     model: str | None = None,
 ) -> object:
     params = records.CodeStartParams(
@@ -157,6 +160,7 @@ def _start(
         text=TEXT,
         mode=mode,
         images=images,
+        files=files,
         model=model,
         request_id="req-1",
     )
@@ -237,6 +241,26 @@ def test_a_coding_start_carries_the_images_it_names(bench: CodeBench) -> None:
     ((image,),) = [entry.inbound.images for entry in pending]
     assert image.handle.sha256 == added.image.blob.id
     assert [ask is not None for _, _, ask, _ in bench.asks()] == [True]
+
+
+def test_a_coding_start_carries_the_files_it_names(bench: CodeBench) -> None:
+    data = b"Make the made-up button green."
+    params = records.FileAddParams(
+        upload="up-1",
+        name="ask.md",
+        size=len(data),
+        offset=0,
+        base64=base64.b64encode(data).decode("ascii"),
+    )
+    added = run(file_add(bench.chat.context, params))
+    assert isinstance(added, records.FileAddReturns) and added.file, added
+
+    _answer(_start(bench, files=(added.file.blob.id,)))
+
+    pending = run(bench.chat.inbox.pending())
+    assert not isinstance(pending, Failure), pending
+    ((file,),) = [entry.inbound.files for entry in pending]
+    assert (file.file.name, file.shown) == ("ask.md", data.decode())
 
 
 def test_a_coding_start_that_names_no_ready_image_starts_nothing(
