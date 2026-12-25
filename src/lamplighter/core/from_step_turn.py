@@ -45,10 +45,10 @@ async def from_step_parts(
     """Give the parts of a turn of the re-run `key`, whose own log is `own`.
 
     The run takes the config in use and the tools of a chat, as a shadow
-    run, so every change and outward action is skipped, and nobody watches
-    it. It is private when the first run stays on this Mac, so it runs
-    only on a model of this Mac. Its log is seen after the first run's
-    events before the call.
+    run you asked for, so every change is skipped, reads are made, and
+    nobody watches it. It is private when the first run stays on this Mac,
+    so it runs only on a model of this Mac. Its log is seen after the first
+    run's events before the call.
 
     When the first run's session no longer holds the call, a re-run not
     started gets `NotStarted`. One already started is given a stop, so its
@@ -124,5 +124,5 @@ async def _gone(
 def _rehearsing(turn: TurnParts, deps: Deps) -> TurnParts:
     # Nobody watches a rehearsal, so no line of it is shown anywhere, and
     # it is never carried on in a copy.
-    shadow = dataclasses.replace(turn.spec, kind="shadow")
+    shadow = dataclasses.replace(turn.spec, kind="shadow", reads_off_mac=True)
     return TurnParts(shadow, dataclasses.replace(deps, observers=Observers()), None)

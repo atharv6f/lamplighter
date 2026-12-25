@@ -31,7 +31,8 @@ class FoundText:
     turn Private off, since only that one chat goes to another model.
     `may_hold_outside` says that it may hold text you did not type: it was
     not your own message, or it is a reply its chat gave after it had read
-    text from outside.
+    text from outside. `replaced` says that you changed a message since, so
+    that its chat no longer goes on from it.
     """
 
     session_id: str
@@ -42,6 +43,7 @@ class FoundText:
     private: bool
     once_private: bool
     may_hold_outside: bool
+    replaced: bool = False
 
 
 class SessionSearch(Protocol):
@@ -62,6 +64,8 @@ class SessionSearch(Protocol):
     - What marks a session as having read outside text marks a text too: the
       event that saved it, or, for one that is not your message, any event
       of its session before it.
+    - A text is replaced when a later message of its session replaces it, or
+      one before it.
     - A deleted session's rows are gone, so it is never found.
     - An expected failure is returned, never raised.
     """

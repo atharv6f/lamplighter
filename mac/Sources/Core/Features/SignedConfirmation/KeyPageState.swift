@@ -207,7 +207,7 @@ private func keyNotice(_ notices: some Sequence<Notice>, zone: DrawingZone) -> K
     return KeyNotice(text: newest.text, line: "At \(clockTime(newest.at.date, in: zone)). " + shows)
 }
 
-/// "today at 14:15" on the owner's day, otherwise "on 9 Dec, 14:15".
+/// "today at 2:15 PM" on the owner's day, otherwise "on Dec 9, 2:15 PM".
 private func when(_ date: Date, zone: DrawingZone, now: Date) -> AppWords {
     ownerDay(date, in: zone) == ownerDay(now, in: zone)
         ? "today at \(clockTime(date, in: zone))" : "on \(dayAndTime(date, in: zone))"

@@ -36,7 +36,7 @@ public struct HeldRow: Sendable, Equatable {
 public enum HeldName: Sendable, Equatable {
     /// A chat, by its name in the side menu.
     case chat(SideChatName)
-    /// A job, by its name and when it was held: "release-watch, 15:00".
+    /// A job, by its name and when it was held: "release-watch, 3:00 PM".
     case job(RecordText, AppWords)
 }
 

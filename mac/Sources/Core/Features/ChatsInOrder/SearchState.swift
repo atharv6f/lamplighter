@@ -56,8 +56,8 @@ public enum SearchKind: Sendable, Hashable, CaseIterable {
 public struct SearchHitRow: Sendable, Equatable {
     /// What stands on its first line.
     public let title: SearchTitle
-    /// What is said before the words found: "Started on your phone." for a
-    /// chat that began there.
+    /// What is said before the words found: that they are in an earlier
+    /// version of the chat, or that the chat began on the phone.
     public let before: AppWords?
     /// The words found in their surroundings. Nil for a fact, whose words
     /// are its title.
@@ -165,6 +165,13 @@ func searchWords(_ typed: String) -> [String] {
     }
 }
 
+/// The one thing said before a chat's hit, the first that holds. That the chat
+/// no longer goes on from the words matters more than where it began.
+private func said(before hit: SearchHit, in chat: Session?) -> AppWords? {
+    if hit.replaced == true { return ChatsInOrderWords.earlierVersion }
+    return chat?.beganOn == .phone ? ChatsInOrderWords.startedOnPhone : nil
+}
+
 /// The row of a hit, with its kind. A hit of a kind this app does not know
 /// is left out, as the contract's growth rules ask.
 @MainActor private func row(
@@ -182,7 +189,7 @@ func searchWords(_ typed: String) -> [String] {
         let session = store.sessions[SessionId(rawValue: hit.id)]
         row = SearchHitRow(
             title: .chat(session.map(chatName) ?? .unnamed),
-            before: session?.beganOn == .phone ? ChatsInOrderWords.startedOnPhone : nil,
+            before: said(before: hit, in: session),
             line: hit.line, day: day, isPrivate: hit.private,
             opens: .chat(
                 SessionId(rawValue: hit.id), around: hit.item, word: hit.item.map { _ in word }))

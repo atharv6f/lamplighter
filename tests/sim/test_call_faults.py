@@ -232,10 +232,11 @@ def test_a_failed_check_gives_unknown(
     assert len(failed) == 1
     assert failed[0].payload["outcome"] == "unknown"
     assert len(verdicts) > 1
-    # The run's one model call, then the check.
+    # The run's two model calls, then the check: the simulated model never says
+    # how its job went, so it is asked once more.
     (started,) = of(outside.saved().events[failed[0].session_id], "run_started")
     took = datetime.fromisoformat(failed[0].at) - datetime.fromisoformat(started.at)
-    assert took.total_seconds() == MODEL_S + takes_s
+    assert took.total_seconds() == 2 * MODEL_S + takes_s
 
 
 def test_a_message_given_twice_is_taken_once(root: Path) -> None:

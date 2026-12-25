@@ -254,7 +254,8 @@ EXPECTED: list[tuple[object, ...]] = [
       "kind": "reply", "run_reason": "done", "run_detail": "", "held": False,
       "repair": False, "own_text": None, "footer": None, "differs": False},
      RUN, 3, None, None, AFTER_WAIT),
-    (18, "run_end", {"reason": "done", "detail": "", "second_look": []},
+    (18, "run_end",
+     {"reason": "done", "detail": "", "second_look": [], "job_ending": None},
      RUN, 3, None, None, AFTER_WAIT),
 ]  # fmt: skip
 

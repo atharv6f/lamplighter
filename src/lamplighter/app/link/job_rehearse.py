@@ -2,10 +2,10 @@
 
 The act saves the rehearsal's brief in the inbox with its long work, in
 one transaction. The workers carry the rehearsal on as any session: its
-run takes the config in use, and the policy skips every change and every
-outward action, outward reads too. The work waits for the run's end and
-gives what it showed. No ledger row is written: a rehearsal is not a run
-of the job.
+run takes the config in use and reads the web and the job's accounts as
+the job would, and the policy skips every change. The work waits for the
+run's end and gives what it showed. No ledger row is written: a rehearsal
+is not a run of the job.
 """
 
 from collections.abc import Mapping
@@ -39,6 +39,9 @@ LOCAL_MODEL_DOWN = (
     "This job is private, so its rehearsal runs only on a model of this Mac,"
     " and none is up."
 )
+SKILL_GONE = (
+    "The skill {} this job works by is not in use. Put it back, or change the job."
+)
 JOB_GONE = "The job left the jobs in force before its rehearsal started."
 
 
@@ -48,8 +51,9 @@ async def job_rehearse(
     """Plan a rehearsal of the job in force, on the config in use.
 
     It is refused with `cap_reached` once half the day's dollars are spent,
-    since a rehearsal ends there, and with `local_model_down` for a private
-    job when no model of this Mac is up.
+    since a rehearsal ends there, with `no_such` when the job's skill is not
+    in use, and with `local_model_down` for a private job when no model of
+    this Mac is up.
     """
     parts = context.own.get(JobsParts)
     rehearsing = context.own.get(JobRehearsing)
@@ -59,6 +63,8 @@ async def job_rehearse(
     if in_force is None or job is None:
         return refusal("no_such", NO_SUCH_JOB)
     cannot = await cap_reached(rehearsing)
+    if cannot is None and job.skill is not None:
+        cannot = await _skill_gone(rehearsing, job.skill)
     if cannot is None and job.private:
         cannot = await no_local_model(rehearsing, LOCAL_MODEL_DOWN)
     if cannot is not None:
@@ -72,6 +78,19 @@ async def job_rehearse(
         return await _rehearsed(context, rehearsing, row, progress)
 
     return Plan(Started(work, ActChange(accept=(brief,))), state=row.key)
+
+
+async def _skill_gone(
+    rehearsing: JobRehearsing, skill: str
+) -> Refusal | Failure | None:
+    # The job's own runs are refused without it, so a rehearsal that went on
+    # would show what the job never does.
+    names = await rehearsing.skills()
+    if isinstance(names, Failure):
+        return names
+    if names is not None and skill in names:
+        return None
+    return refusal("no_such", SKILL_GONE.format(skill))
 
 
 async def _rehearsed(

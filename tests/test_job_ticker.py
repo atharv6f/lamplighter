@@ -17,7 +17,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryInbox,
     InMemoryOutbox,
 )
-from lamplighter.app.chat import Connectors, run_spec
+from lamplighter.app.chat import Config, Connectors, Tooling, run_spec
 from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.config_record import config_record
 from lamplighter.app.job_ticker import (
@@ -35,8 +35,10 @@ from lamplighter.core import (
     MAX_REPAIRS,
     UPCASTERS,
     GrantedSet,
+    RunSpec,
     WakePages,
     by_hand_row,
+    job_run_spec,
 )
 from lamplighter.ports import (
     JOBS_CHANNEL,
@@ -146,6 +148,8 @@ class Jobs:
         self.health = Health(up)
         # What the config a private job would run on gives, by test.
         self.local: dict[str, HealthCheck] | None | Failure = {"local": self.health}
+        # The skills of the config in use, as a test sets them.
+        self.skills: frozenset[str] | None | Failure = frozenset({"weekly-report"})
         self.telling = FakeTelling()
         self.woken = 0
         # Each row a start asked to rehearse, and what the asking gives.
@@ -163,6 +167,7 @@ class Jobs:
                 clock=self.clock,
                 limits=LIMITS,
                 local_models=self.local_models,
+                skills=self.skills_in_use,
                 tell=self.telling,
                 wake=self.wake,
                 rehearse=self.rehearse,
@@ -180,6 +185,9 @@ class Jobs:
 
     async def local_models(self) -> Mapping[str, HealthCheck] | None | Failure:
         return self.local
+
+    async def skills_in_use(self) -> frozenset[str] | None | Failure:
+        return self.skills
 
     @property
     def told(self) -> list[str]:
@@ -386,7 +394,7 @@ def test_a_private_job_with_the_local_model_down_is_refused_and_says_so(
     )
     assert notice.session_id == row.session_id
     assert notice.text == (
-        "Job diary, due 07:40: not run, because the local model is not answering."
+        "Job diary, due 7:40 AM: not run, because the local model is not answering."
     )
 
 
@@ -409,7 +417,7 @@ def test_a_private_job_with_no_config_in_use_is_refused_and_says_so(
         row.session_id or "", row.key, "no_config"
     )
     assert notice.text == (
-        "Job diary, due 07:40: not run, because no config is in use:"
+        "Job diary, due 7:40 AM: not run, because no config is in use:"
         " type lamplighter config use at the Mac."
     )
 
@@ -473,6 +481,82 @@ def notices(jobs: Jobs) -> list[str]:
     return [notice.text for notice in due]
 
 
+def by_skill(folder: Path) -> Jobs:
+    jobs = Jobs(folder)
+    jobs.write(HEAD + EVERY + 'skill = "weekly-report"\n')
+    started(jobs)
+    jobs.at(5)
+    return jobs
+
+
+def test_a_job_that_works_by_a_skill_names_it_in_its_brief(tmp_path: Path) -> None:
+    jobs = by_skill(tmp_path)
+    jobs.tick()
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure)
+    assert [entry.inbound.skill for entry in pending] == ["weekly-report"]
+
+
+def test_a_job_whose_skill_is_not_in_use_is_not_run_and_says_so(
+    tmp_path: Path,
+) -> None:
+    jobs = by_skill(tmp_path)
+    jobs.skills = frozenset({"trips"})
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "skill_missing")
+    assert run(jobs.inbox.pending()) == ()
+    assert notices(jobs) == [
+        "Job notes, due 7:40 AM: not run, because its skill weekly-report is not in"
+        " use. Put it back, or change the job."
+    ]
+
+
+def test_a_job_with_a_skill_is_refused_with_no_config_in_use(tmp_path: Path) -> None:
+    jobs = by_skill(tmp_path)
+    jobs.skills = None
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "no_config")
+
+
+def test_a_failure_to_read_the_skills_ends_the_tick_and_refuses_nothing(
+    tmp_path: Path,
+) -> None:
+    jobs = by_skill(tmp_path)
+    down = Failure(kind="unavailable", effect="none", message="x", source="test")
+    jobs.skills = down
+    assert run(jobs.ticker.tick()) == down
+    assert notices(jobs) == []
+    # It starts once the skills can be read.
+    jobs.skills = frozenset({"weekly-report"})
+    jobs.tick()
+    assert len(run(jobs.inbox.pending())) == 1  # type: ignore[arg-type]
+
+
+def test_a_kill_after_the_skill_s_notice_still_refuses_once_the_skill_is_back(
+    tmp_path: Path,
+) -> None:
+    jobs = by_skill(tmp_path)
+    jobs.skills = frozenset()
+    move = jobs.ledger.move
+
+    async def killed(*args: Any) -> None | Failure:
+        jobs.ledger.move = move  # type: ignore[method-assign]  # one kill only
+        raise Killed
+
+    jobs.ledger.move = killed  # type: ignore[method-assign]  # a kill
+    with pytest.raises(Killed):
+        run(jobs.ticker.tick())
+    # The skill was put back while the service was down.
+    jobs.skills = frozenset({"weekly-report"})
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "skill_missing")
+    assert run(jobs.inbox.pending()) == ()
+    assert len(notices(jobs)) == 1
+
+
 def signed_in(broker: Broker) -> Connectors:
     return Connectors(sets=(NOTES,), broker=broker, signed_in=frozenset({"notes"}))
 
@@ -489,7 +573,7 @@ def test_a_job_naming_a_tool_no_reviewed_server_offers_is_refused(
     assert (row.state, row.reason) == ("refused", "connector_missing")
     assert run(jobs.inbox.pending()) == ()
     assert notices(jobs) == [
-        "Job notes, due 07:40: not run, because it names notes__find, which no"
+        "Job notes, due 7:40 AM: not run, because it names notes__find, which no"
         " reviewed server offers now: lamplighter connectors list."
     ]
 
@@ -534,7 +618,7 @@ def test_a_job_whose_server_needs_a_sign_in_is_refused_and_says_how(
     (row,) = jobs.rows()
     assert (row.state, row.reason) == ("refused", "sign_in_needed")
     assert notices(jobs) == [
-        "Job notes, due 07:40: not run, because notes needs you to sign in"
+        "Job notes, due 7:40 AM: not run, because notes needs you to sign in"
         " again in the app, under Connections, or with"
         " lamplighter connectors sign-in notes."
     ]
@@ -607,7 +691,7 @@ def test_a_job_naming_a_held_back_server_s_tool_is_refused_and_says_how(
     (row,) = jobs.rows()
     assert (row.state, row.reason) == ("refused", "connector_held_back")
     assert notices(jobs) == [
-        "Job notes, due 07:40: not run, because notes is held back until you"
+        "Job notes, due 7:40 AM: not run, because notes is held back until you"
         " review it: lamplighter connectors review notes."
     ]
     assert broker.asked == []
@@ -723,7 +807,7 @@ def test_a_job_whose_check_is_not_there_is_refused_and_says_so(
         row.session_id or "", row.key, "check_missing"
     )
     assert notice.text == (
-        f"Job notes, due 07:40: not run, because its check {name} is not in the"
+        f"Job notes, due 7:40 AM: not run, because its check {name} is not in the"
         " checks folder, or cannot be read."
     )
 
@@ -1125,6 +1209,20 @@ class OneTool(StubTools):
         return super().list_tools()[:1]
 
 
+def expected_of(settings: Config, each: Tooling, private: bool) -> RunSpec:
+    """Give the spec of a job's run on these settings and tools."""
+    return job_run_spec(
+        run_spec(settings, each, "rev", private, max_repairs=MAX_REPAIRS)
+    )
+
+
+def test_a_job_s_run_has_the_tool_that_says_how_the_job_went(tmp_path: Path) -> None:
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    assert job_spec(config, job_row(), tooling, tooling, "rev", False).for_job
+    assert not run_spec(config, tooling, "rev", False).for_job
+
+
 def test_a_private_job_runs_on_the_private_tools(tmp_path: Path) -> None:
     config = service_config(tmp_path)
     blobs = InMemoryBlobStore(MOST)
@@ -1137,13 +1235,13 @@ def test_a_private_job_runs_on_the_private_tools(tmp_path: Path) -> None:
         row = job_row(*fields)
         spec = job_spec(config, row, tooling, private_tooling, "rev", False)
         settings = job_settings(config, row)
-        expected = run_spec(settings, each, "rev", private, max_repairs=MAX_REPAIRS)
+        expected = expected_of(settings, each, private)
         assert (spec.config_id, spec.private) == (expected.config_id, private)
     # A session made private keeps the job's run private too.
     row = job_row()
     spec = job_spec(config, row, tooling, private_tooling, "rev", True)
     settings = job_settings(config, row)
-    expected = run_spec(settings, private_tooling, "rev", True, max_repairs=MAX_REPAIRS)
+    expected = expected_of(settings, private_tooling, True)
     assert (spec.config_id, spec.private) == (expected.config_id, True)
     # A job's run may be repaired, so its config id is not a chat's.
     assert spec.max_repairs == MAX_REPAIRS
@@ -1169,10 +1267,7 @@ def test_a_job_naming_no_connector_tool_is_granted_no_set_of_the_chat(
     spec = job_spec(config, row, granted, plain, "rev", False)
     assert spec.connector_sets == ()
     assert (
-        spec.config_id
-        == run_spec(
-            job_settings(config, row), plain, "rev", False, max_repairs=MAX_REPAIRS
-        ).config_id
+        spec.config_id == expected_of(job_settings(config, row), plain, False).config_id
     )
 
 
@@ -1190,13 +1285,8 @@ def test_a_job_is_granted_only_the_tools_it_names_with_their_sets_loaded(
     assert spec.connector_sets == (narrowed,)
     assert spec.preloaded_sets == ("notes",)
     only = Connectors(sets=(narrowed,), preloaded=("notes",))
-    expected = run_spec(
-        job_settings(config, row),
-        dataclasses.replace(plain, connectors=only),
-        "rev",
-        False,
-        max_repairs=MAX_REPAIRS,
-    )
+    each = dataclasses.replace(plain, connectors=only)
+    expected = expected_of(job_settings(config, row), each, False)
     assert spec.config_id == expected.config_id
 
 

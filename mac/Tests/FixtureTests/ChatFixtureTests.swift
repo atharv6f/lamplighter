@@ -14,8 +14,9 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()
     .appendingPathComponent("Fixtures/screens")
 
-/// The chat a fixture shows, as its page draws it.
-@MainActor private func chat(_ screen: String) throws -> ChatState {
+/// The chat a fixture shows, as its page draws it, in the version of the
+/// message given.
+@MainActor private func chat(_ screen: String, version: String? = nil) throws -> ChatState {
     let fixture = try Fixture(contentsOf: screensFolder.appendingPathComponent(screen + ".json"))
     let frame = fixture.pictureFrame()
     guard case .chat(let session) = frame.navigation.current else {
@@ -23,6 +24,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         throw FixtureNotAChat()
     }
     let open = OpenChat(session: session, source: frame.source, acts: nil)
+    if let version { open.show(version: ItemId(rawValue: version)) }
     guard case .shown(let state) = open.page else {
         Issue.record("\(screen) does not draw its chat")
         throw FixtureNotAChat()
@@ -99,6 +101,34 @@ private struct FixtureNotAChat: Error {}
     #expect(
         done.summary.parts.map(\.words) == ["Checked Calendar", "Added 1 event", "Saved 1 draft"])
     #expect(line.changed.map(\.words) == ["1 event added", "1 draft saved"])
+}
+
+@MainActor @Test func aChangedMessageShowsInItsPlaceWithItsVersions() throws {
+    let state = try chat("Chat.changed")
+    #expect(
+        state.rows.map(\.id).filter { !$0.hasPrefix("run:") } == [
+            "message:itm_made_up_1", "reply:itm_made_up_2", "message:itm_made_up_5",
+            "reply:itm_made_up_6",
+        ])
+    #expect(!state.isEarlierVersion)
+    let earlier = try chat("Chat.earlierVersion", version: "itm_made_up_3")
+    #expect(
+        earlier.rows.map(\.id).filter { !$0.hasPrefix("run:") } == [
+            "message:itm_made_up_1", "reply:itm_made_up_2", "message:itm_made_up_3",
+            "reply:itm_made_up_4",
+        ])
+    #expect(earlier.isEarlierVersion)
+}
+
+@MainActor @Test func aMessagesBoxListsWhatWasChangedSince() throws {
+    let file = screensFolder.appendingPathComponent("Chat.changingAndUndoing.json")
+    let frame = try Fixture(contentsOf: file).pictureFrame()
+    guard case .chat(let session) = frame.navigation.current else { throw FixtureNotAChat() }
+    let open = OpenChat(session: session, source: frame.source, acts: frame.acts)
+    open.change(ItemId(rawValue: "itm_made_up_1"))
+    let since = try #require(open.edit?.since)
+    #expect(since.changes?.words == "2 files, 1 event added")
+    #expect(since.staying.map(\.why) == ["Stays as it is:", "Can't be undone:"])
 }
 
 @MainActor @Test func aHeldRunSaysWhatItWaitsForAndNeverThatItWorks() throws {
@@ -436,6 +466,10 @@ private struct FixtureNotAChat: Error {}
 @MainActor @Test func aChatNamesTheModelItWaitsForAndTheOneThatSteppedIn() throws {
     let (source, session) = try chatSource("ChatWorking.downloading")
     #expect(source.modelWait(of: session)?.name == RecordText("Qwen4 35B"))
+    // The card says what is going on, and no line says that a model works.
+    let waits = try chat("ChatWorking.downloading")
+    #expect(waits.rows.count == 1)
+    #expect(waits.composer.prompt == "Add to this while it waits")
     let (atWork, running) = try chatSource("ChatWorking")
     #expect(atWork.modelWait(of: running) == nil)
     guard case .runLine(let line) = try chat("Chat.tookOver").rows.last else {

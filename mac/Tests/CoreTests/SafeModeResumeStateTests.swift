@@ -45,7 +45,7 @@ private func waiting(
         zone: london)
     #expect(page.heading == "2 messages are waiting")
     #expect(page.messages.map(\.id.rawValue) == ["itm_1", "itm_2"])
-    #expect(page.messages.map(\.time) == ["13:42", "14:03"])
+    #expect(page.messages.map(\.time) == ["1:42 PM", "2:03 PM"])
     #expect(page.messages.map(\.chat) == [.chat(.named(RecordText("Plant watering"))), .fromPhone])
     #expect(page.inSafeMode)
 }
@@ -89,7 +89,7 @@ private func waiting(
     let chat = session("ses_a", name: "Evening notes")
     let page = safeModeResumeState(
         store: store([waiting("itm_1", in: chat, at: "2026-12-09T13:42:00Z")]), zone: tokyo)
-    #expect(page.messages.map(\.time) == ["22:42"])
+    #expect(page.messages.map(\.time) == ["10:42 PM"])
 }
 
 @MainActor @Test func aServiceNotInSafeModeIsSaid() {

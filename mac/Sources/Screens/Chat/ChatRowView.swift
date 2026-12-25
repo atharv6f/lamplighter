@@ -23,8 +23,12 @@ struct ChatRowView: View {
     var body: some View {
         switch row {
         case .message(let message):
-            MessageRowView(message: message, chat: chat, context: context)
-                .environment(\.chatMessage, message)
+            if let edit = chat.edit, edit.message.rawValue == message.id {
+                MessageEditBox(edit: edit, chat: chat, context: context)
+            } else {
+                MessageRowView(message: message, chat: chat, context: context)
+                    .environment(\.chatMessage, message)
+            }
         case .reply(let reply):
             ReplyRowView(reply: reply, forms: chat.replyForms)
         case .notice(let notice):
@@ -62,10 +66,30 @@ private struct MessageRowView: View {
     let message: MessageRow
     let chat: OpenChat
     let context: ScreenContext
+    /// The message's controls show while the pointer or the keyboard is on
+    /// it, so a chat at rest has none.
+    @State private var pointed = false
     @Environment(\.chatParts) private var parts
     @Environment(\.ground) private var ground
 
     var body: some View {
+        if message.moment == .saved {
+            VStack(alignment: .trailing, spacing: 0) {
+                words
+                MessageTools(message: message, chat: chat, pointed: pointed)
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .contentShape(Rectangle())
+            .onHover { pointed = $0 }
+            // The controls stand in the space the next row leaves above it,
+            // so a message with none showing is as far from its answer.
+            .padding(.bottom, message.versions == nil ? -MessageTools.height : -Space.blocks)
+        } else {
+            words
+        }
+    }
+
+    private var words: some View {
         VStack(alignment: .trailing, spacing: Space.related) {
             if !message.images.isEmpty {
                 MessageImages(
@@ -84,9 +108,30 @@ private struct MessageRowView: View {
                     }
                 }
             }
+            if let about = message.about {
+                aboutLine(about)
+            }
             moment
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    /// What was open where the owner typed it, pressed to go back there.
+    private func aboutLine(_ about: PageThing) -> some View {
+        let open = { context.navigation.open(about.page) }
+        return HStack(spacing: 0) {
+            switch about {
+            case .job(let id):
+                Phrase(ChatWords.aboutJob, TextRole.note.on(ground))
+                ChatLink(record: RecordText(id.rawValue), role: .chatRunLink, action: open)
+            case .fact:
+                ChatLink(ChatWords.aboutFact, role: .chatRunLink, action: open)
+            case .skill(let name):
+                Phrase(ChatWords.used, TextRole.note.on(ground))
+                ChatLink(record: RecordText(name.rawValue), role: .chatRunLink, action: open)
+            }
+        }
+        .disabled(!context.opens(about.page))
     }
 
     @ViewBuilder private var moment: some View {

@@ -248,6 +248,22 @@ def test_the_next_save_takes_away_a_draft_saved_before(edit: Edit) -> None:
     assert drafts == ["draft-2"]
 
 
+def test_saving_a_job_takes_away_its_other_drafts_and_no_other_job_s(
+    edit: Edit,
+) -> None:
+    notes = next(job for job in edit.jobs().jobs if job.id == "notes")
+    before = edit.hash_of("notes")
+    edit.draft(dataclasses.replace(notes, max_steps=10), before, "draft-1")
+    edit.draft(dataclasses.replace(notes, max_steps=12), before, "draft-2")
+    edit.draft(NEW, draft_id="draft-3")
+    shown = next(one for one in edit.listed() if one.draft == "draft-2").draft_hash
+    confirm, _ = asked(edit.save("draft-2", draft_hash=shown), "strong")
+    found = edit.save("draft-2", draft_hash=shown, confirm=present(confirm))
+    assert isinstance(found, dict), found
+    drafts = sorted(path.name for path in (edit.store / DRAFTS_FOLDER).iterdir())
+    assert drafts == ["draft-2", "draft-3"]
+
+
 def test_a_change_that_only_lowers_a_limit_and_tightens_the_mode_is_a_press(
     edit: Edit,
 ) -> None:
@@ -262,18 +278,21 @@ def test_a_change_that_only_lowers_a_limit_and_tightens_the_mode_is_a_press(
     assert shown.changed == ("limits", "check", "mode")
 
 
-def test_a_press_level_change_names_each_difference_and_keeps_your_lines(
-    edit: Edit,
-) -> None:
-    notes = next(job for job in edit.jobs().jobs if job.id == "notes")
-    # The draft's check has the same name as the job's, so only the
-    # limit and the mode differ.
-    named = dataclasses.replace(notes, check="notes-ok")
+def notes_with_its_check(edit: Edit) -> ScheduledJob:
+    # The draft's check has the same name as the job's, so a change of
+    # something else is the only difference.
     text = TEXT.replace("max_steps = 20", 'max_steps = 20\ncheck = "notes-ok"')
     (edit.store / JOBS_FILE).write_text(text)
     checks = edit.store / CHECKS_FOLDER
     checks.mkdir()
     (checks / "notes-ok.sh").write_bytes(SCRIPT)
+    return next(job for job in edit.jobs().jobs if job.id == "notes")
+
+
+def test_a_press_level_change_names_each_difference_and_keeps_your_lines(
+    edit: Edit,
+) -> None:
+    named = notes_with_its_check(edit)
     edit.draft(
         dataclasses.replace(named, max_steps=10, permission_mode="ask"),
         replaces=edit.hash_of("notes"),
@@ -296,12 +315,43 @@ def test_a_press_level_change_names_each_difference_and_keeps_your_lines(
     )
 
 
+def test_giving_a_job_a_skill_takes_the_strong_yes_and_names_it(edit: Edit) -> None:
+    named = notes_with_its_check(edit)
+    edit.draft(
+        dataclasses.replace(named, skill="weekly-report"),
+        replaces=edit.hash_of("notes"),
+    )
+    (shown,) = edit.listed()
+    assert shown.changed == ("skill",)
+    _, lines = asked(edit.save(draft_hash=shown.draft_hash), "strong")
+    assert lines == [
+        ("Change the job notes:", "harness"),
+        ("The skill it works by: none now, weekly-report after.", "harness"),
+    ]
+
+
 def test_a_draft_whose_check_is_not_tried_is_not_ready(edit: Edit) -> None:
     edit.draft(NEW, tried=False)
     (shown,) = edit.listed()
     assert (shown.strength, shown.planted) == (None, ())
     found = refused(edit.save(), "check_not_ready")
     assert found.message.text == NOT_READY
+
+
+def test_a_draft_with_no_check_that_is_not_the_job_s_own_is_not_ready(
+    edit: Edit,
+) -> None:
+    notes = next(job for job in edit.jobs().jobs if job.id == "notes")
+    # Neither names the check in force: one changes it, one is a new job.
+    other = dataclasses.replace(notes, check="notes-other")
+    for job, replaces in ((other, edit.hash_of("notes")), (NEW, None)):
+        write_draft(
+            edit.store,
+            StoredDraft(
+                "draft-1", "2026-12-17T09:00:00.000Z", job, "UTC", replaces, None
+            ),
+        )
+        assert refused(edit.save(), "check_not_ready").message.text == NOT_READY
 
 
 def test_a_draft_shown_otherwise_is_refused(edit: Edit) -> None:
@@ -425,13 +475,17 @@ def test_a_draft_id_that_could_name_another_folder_is_never_one(edit: Edit) -> N
     assert refused(found, "changed_since_shown").message.text == DRAFT_GONE
 
 
-def test_a_removed_job_s_table_goes_and_the_rest_stay(edit: Edit) -> None:
+def test_a_removed_job_s_table_and_drafts_go_and_the_rest_stay(edit: Edit) -> None:
+    notes = next(job for job in edit.jobs().jobs if job.id == "notes")
+    edit.draft(dataclasses.replace(notes, max_steps=10), edit.hash_of("notes"))
+    edit.draft(NEW, draft_id="draft-2")
     params = JobRemoveParams(job="notes", request_id="r-1")
     assert isinstance(edit.link.act("job.remove", params), dict)
     assert (edit.store / JOBS_FILE).read_text() == (
         'v = 1\nzone = "UTC"\n\n[[jobs]]\nid = "water"\nevery_minutes = 60\n'
         'brief = "Remind me to drink water."\n'
     )
+    assert [draft.draft for draft in edit.listed()] == ["draft-2"]
     again = JobRemoveParams(job="notes", request_id="r-2")
     assert isinstance(edit.link.act("job.remove", again), dict)
 

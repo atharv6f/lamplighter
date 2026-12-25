@@ -16,7 +16,8 @@ class JobDrafting:
     """What only the running service gives a draft, as the reader starts no work.
 
     `config` gives the config in use now, whose route a run of the job
-    would take, and `models` builds that config's models for one call.
+    would take, or `needs_user` with none in use and `invalid_input` with why
+    it cannot run here. `models` builds that config's models for one call.
     `caps` gives the caps today has reached. `save` saves a change
     outside any act, as the note of what a drafter's call spent is. `zone`
     gives the zone you set, which a first jobs file is written in.

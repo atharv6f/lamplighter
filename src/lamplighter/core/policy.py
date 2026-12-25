@@ -31,7 +31,8 @@ SECRET_DETAIL = "secret_detail"
 # A change a page reader makes may act as you on the site, so it always asks.
 READER_CHANGE = "reader_change"
 SHADOW_RUN = "shadow_run"
-# A rehearsal's read that would leave this Mac, such as a fetch of a page.
+# A read that would leave this Mac, such as a fetch of a page, in a rehearsal
+# that makes none.
 SHADOW_READ = "shadow_read"
 # The two rules the standing step asks with. A standing tool that others
 # can see, in a tainted session, is asked by tainted_outward first.
@@ -51,6 +52,8 @@ MODE_ASK = "mode_ask"
 # yes to before the mode changed.
 READ_ONLY_REASON = "this session's mode is read only, so it changes nothing"
 _ASK_REASON = "this session's mode asks before each change"
+# The tool that sets up a new job, the only call that keeps its chat.
+_NEW_JOB = "propose_job"
 RESERVED_IDS = (
     PROTECTED_PATH,
     FROZEN_PATH,
@@ -138,10 +141,12 @@ class PolicyContext:
     `frozen` are the paths of a coding session's copy that the file tools
     may read and not change, and is empty outside one. `sub_run_kind` is
     the kind of the sub-run whose child makes the call, or None outside
-    one. `shadow` says the run is a rehearsal of a candidate config, in
-    which nothing is changed or sent. `mode` is the session's permission
-    mode in force. `private_details` are the details the call would send to
-    the web that you did not type and no page gave, and `held_back` those an
+    one. `shadow` says the run is a rehearsal, in which nothing is changed.
+    `reads_off_mac` says it is one you asked for, which may read the web and
+    your accounts as the real run would. A candidate's rehearsal may not: it
+    runs beside each real run, so it would send every read twice. `mode` is the
+    session's permission mode in force. `private_details` are the details the call would
+    send to the web that you did not type and no page gave, and `held_back` those an
     earlier call of the run was refused for.
     """
 
@@ -153,6 +158,7 @@ class PolicyContext:
     frozen: tuple[FrozenPath, ...] = ()
     sub_run_kind: str | None = None
     shadow: bool = False
+    reads_off_mac: bool = False
     mode: PermissionMode = "auto"
     private_details: tuple[PrivateDetail, ...] = ()
     held_back: tuple[str, ...] = ()
@@ -175,20 +181,18 @@ class Decision:
 def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Decision:
     """Give the decision on one action. It reads nothing but its arguments.
 
-    The fixed rules come first: a change to a protected path is refused,
-    and so is a file tool's change to a frozen one. A private session keeps
-    every tool: private says which model may read it, and the marks of what
-    it sets up, and nothing else. In a shadow run a change or an outward action is
-    skipped. A standing action whose marks are not the session's is
-    refused. Then the table gives its answer, and the session's mode is
-    applied to it: under `read_only` a change is refused, and under `ask` a
-    change the table allows asks. A read of the web that would send a private
-    detail is refused once, then asks, in every mode. In a tainted session, an
-    action others can see that the table allows or asks about asks as
-    `tainted_outward`, so its question says why, but for the reads spared
-    below, which keep the table's answer.
-    A standing one the table allows or asks about always asks. No table can
-    make either looser.
+    The fixed rules come first: a change to a protected path is refused, and so is a
+    file tool's change to a frozen one. A private session keeps every tool: private says
+    which model may read it, and the marks of what it sets up, and nothing else. In a
+    rehearsal a change is skipped, and so is a read off this Mac unless `reads_off_mac`
+    lets it read. A standing action whose marks are not the session's is refused. Then
+    the table gives its answer, and the session's mode is applied to it: under
+    `read_only` a change is refused, and under `ask` a change the table allows asks. A
+    read of the web that would send a private detail is refused once, then asks, in
+    every mode. In a tainted session, an action others can see that the table allows or
+    asks about asks as `tainted_outward`, so its question says why, but for the reads
+    spared below, which keep the table's answer. A standing one the table allows or asks
+    about always asks. No table can make either looser.
 
     In a page reader or a researcher, a read is spared `tainted_outward`:
     every page it reads taints it, and its reads are the pages it was
@@ -201,7 +205,7 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
         return Decision("deny", PROTECTED_PATH, f"{action.target} is a protected path")
     if action.tool in _FILE_TOOLS and _frozen_target(action.target, context):
         return Decision("deny", FROZEN_PATH, _FROZEN_REASON)
-    if context.shadow and (action.action_class != "read" or action.outward):
+    if context.shadow and _is_skipped(action, context):
         return _rehearsal_skip(action)
     if context.standing and not _marks_match(action, context):
         return Decision("deny", STANDING_FLAGS, _MARKS_REASON)
@@ -249,9 +253,15 @@ def _private_detail(
     )
 
 
+def _is_skipped(action: Action, context: PolicyContext) -> bool:
+    if action.action_class != "read":
+        return True
+    return action.outward and not context.reads_off_mac
+
+
 def _rehearsal_skip(action: Action) -> Decision:
-    # A read off this Mac has a rule of its own, so a rehearsal can say it
-    # saw nothing of what the job reads there.
+    # A read off this Mac has a rule of its own, so the log tells it from a
+    # change.
     rule = SHADOW_READ if action.action_class == "read" else SHADOW_RUN
     return Decision("skipped", rule, "this run is a rehearsal")
 
@@ -267,15 +277,19 @@ def _moded(table: Decision, action: Action, mode: PermissionMode) -> Decision:
     return table
 
 
-def with_marks(arguments: JsonObject, private: bool, tainted: bool) -> JsonObject:
+def with_marks(
+    name: str, arguments: JsonObject, session_id: str, private: bool, tainted: bool
+) -> JsonObject:
     """Give a standing call's arguments with its session's own marks put in.
 
     A job run later keeps the marks of the session that made it, so a
     private session's job stays private and a tainted one's starts tainted.
     A skill's candidate keeps the outside mark, so the loop treats its
-    text as from outside.
+    text as from outside. A new job keeps the session too, so its page can
+    show the chat that set it up. A changed job keeps the one it has.
     """
-    return {**arguments, "private": private, "outside": tainted}
+    marked = {**arguments, "private": private, "outside": tainted}
+    return {**marked, "from_chat": session_id} if name == _NEW_JOB else marked
 
 
 def _marks_match(action: Action, context: PolicyContext) -> bool:
@@ -293,8 +307,8 @@ def _standing_ask(context: PolicyContext) -> Decision:
         return Decision(
             "ask",
             TAINTED_STANDING,
-            "this session has read text from outside, and this call sets up a job or a"
-            " skill",
+            "this session has read text from outside, and this call sets up or changes"
+            " a job or a skill",
         )
     return Decision(
         "ask",

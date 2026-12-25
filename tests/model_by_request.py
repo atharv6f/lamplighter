@@ -34,6 +34,8 @@ class ModelByRequest:
     With a clock and `seconds`, each call first waits that long on the clock,
     so a call takes time a test can see. `profile` is what the model says
     it is, for a test that runs it in the place of a real model's settings.
+    `counts` gives its count of a request. Without one it can't count, as
+    some servers can't.
     """
 
     def __init__(
@@ -42,11 +44,13 @@ class ModelByRequest:
         clock: Clock | None = None,
         seconds: float = 0.0,
         profile: ModelProfile = PROFILE,
+        counts: Callable[[ModelRequest], int] | None = None,
     ) -> None:
         self._choose = choose
         self._clock = clock
         self._seconds = seconds
         self._profile = profile
+        self._counts = counts
         self.requests: list[ModelRequest] = []
         self.closed = 0
 
@@ -71,7 +75,14 @@ class ModelByRequest:
             self.closed += 1
 
     async def count_tokens(self, request: ModelRequest) -> int | Failure:
-        raise AssertionError("the loop never counts tokens")
+        if self._counts is not None:
+            return self._counts(request)
+        return Failure(
+            kind="unavailable",
+            effect="none",
+            message="This made-up model cannot count.",
+            source="ModelClient/made-up",
+        )
 
 
 def assistant_turns(request: ModelRequest) -> int:

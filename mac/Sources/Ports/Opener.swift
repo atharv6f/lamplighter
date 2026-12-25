@@ -1,6 +1,6 @@
 // The port for the things the app opens outside itself: the trace viewer and
-// a reply's checked web address in the owner's browser, and the settings
-// file in Finder.
+// a reply's checked web address in the owner's browser, the settings file in
+// Finder, and the app itself once a newer one is in its place.
 
 /// A checked address of the trace viewer on this Mac.
 ///
@@ -51,6 +51,9 @@ public struct WebAddress: Sendable, Equatable {
 ///   browser, and nothing else, only when the owner pressed to open it.
 /// - `showSettingsFile` shows the one settings file the opener was made with.
 ///   No path crosses this port.
+/// - `openThisAppAgain` opens the app that is now where this one was opened
+///   from, and then ends this one. When macOS does not open it, this one
+///   goes on.
 public protocol Opener: Sendable {
     /// Opens the address in the owner's browser.
     func open(_ address: TraceAddress) async -> Opening
@@ -58,6 +61,8 @@ public protocol Opener: Sendable {
     func openWebPage(_ address: WebAddress) async -> Opening
     /// Shows the settings file in Finder.
     func showSettingsFile() async -> Opening
+    /// Opens the app in this one's place, and ends this one.
+    func openThisAppAgain() async -> Opening
 }
 
 /// What came of opening.

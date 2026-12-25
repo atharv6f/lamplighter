@@ -1,69 +1,120 @@
-// The list of jobs: one list and one button, as the canvas draws it. Each
-// row opens its job, whose page holds every control; the list has none of
-// its own. A draft left before its check was read is listed under the jobs,
-// not saved.
+// The jobs page: the timeline of what ran today and what is to come, then the
+// jobs with nothing to come and the drafts not saved, or in its place the week.
+// Each row opens its job, whose page holds every control. This page has the
+// switch between the two views, New job, which opens the form, and the box at
+// its foot, where the owner says in their own words what a job should do.
 
 import Core
 import Design
 import LinkRecords
 import SwiftUI
+import Words
 
 /// The page of jobs.
 struct JobsScreen: View {
     let context: ScreenContext
 
+    /// Whether the week shows. It is kept, so the page opens as it was left.
+    private var asWeek: Bool { context.services.switches.value(of: .jobsAsWeek) }
+
     static let line = ViewLine(route: .jobs) { _, _, context in
         AnyView(JobsScreen(context: context))
     }
 
-    /// Today's occurrences, from the start of the owner's day, which say how
-    /// each job stands today.
+    var body: some View {
+        let loader = context.source.loader
+        PlacePage(
+            JobsWords.jobs, action: { controls },
+            foot: { ListPageChatBox(JobsWords.sayAJob, context: context) }
+        ) {
+            if case .loaded(let answer) = loader.state(Calls.jobList, JobListParams()),
+                let problem = answer.problem
+            {
+                VStack(alignment: .leading, spacing: Space.blocks) {
+                    Phrase(JobsWords.jobsFileProblem, .notice)
+                    MarkedTextView(problem, role: .notice, outsideLabel: JobsWords.jobsFile)
+                }
+            }
+            if asWeek { JobsWeekPart(context: context) } else { JobsListPart(context: context) }
+        }
+        .holdingRead(Calls.jobList, JobListParams(), in: loader)
+    }
+
+    private var controls: some View {
+        HStack(spacing: Space.blocks) {
+            DashboardLink(view: .jobs, context: context)
+            Segments(
+                JobsWords.view,
+                choices: [(false, JobsWords.timeline), (true, JobsWords.week)], picked: asWeek
+            ) {
+                context.services.switches.set(.jobsAsWeek, to: $0)
+            }
+            .fixedSize()
+            if context.opens(.jobForm(draft: nil)) {
+                Button(JobsWords.newJob.text) { context.navigation.open(.jobForm(draft: nil)) }
+                    .buttonStyle(.canvas(.line))
+            }
+        }
+    }
+}
+
+/// The timeline and the groups under it, from today's occurrences.
+private struct JobsListPart: View {
+    let context: ScreenContext
+
+    /// Today's occurrences, from the start of the owner's day.
     private var today: JobRunsParams {
         JobRunsParams(from: Time(jobsStartOfDay(context.now(), in: context.zone)))
     }
 
     var body: some View {
         let loader = context.source.loader
-        let failing = jobsWithAFailureWaiting(context.source.store.attention)
-        let state = jobsState(
-            list: loader.state(Calls.jobList, JobListParams()),
-            today: loader.list(Calls.jobRuns, today), store: context.source.store,
-            now: context.now(), zone: context.zone,
-            lastRan: Dictionary(
-                uniqueKeysWithValues: failing.map {
-                    ($0, loader.list(Calls.jobRuns, jobsNewestRunParams($0)))
-                }))
-        PlacePage(
-            JobsWords.jobs,
-            action: {
-                Button(JobsWords.newJob.text) {
-                    context.navigation.openHome(choosing: JobsRoutes.setUpStart)
-                }
-                .buttonStyle(.canvas(.line))
-            }
-        ) {
-            if let problem = state.problem {
-                VStack(alignment: .leading, spacing: Space.blocks) {
-                    Phrase(JobsWords.jobsFileProblem, .notice)
-                    MarkedTextView(problem, role: .notice, outsideLabel: JobsWords.jobsFile)
-                }
-            }
-            JobsListView(list: state.list, open: { context.navigation.open($0) }) {
-                Task { await loader.tryAgain(Calls.jobList, JobListParams()) }
-            }
+        // The stack holds the read: while it loads the list is no view, and
+        // SwiftUI starts no task on one that isn't there.
+        VStack(alignment: .leading, spacing: Space.page) {
+            JobsListView(
+                list: jobsListState(
+                    list: loader.state(Calls.jobList, JobListParams()),
+                    today: loader.list(Calls.jobRuns, today),
+                    left: context.source.jobFormsLeft.rows, store: context.source.store,
+                    now: context.now(), zone: context.zone),
+                open: { context.navigation.open($0) },
+                tryAgain: { jobsTryAgain(today, in: loader) })
         }
-        .holdingRead(Calls.jobList, JobListParams(), in: loader)
-        .holdingList(Calls.jobRuns, today, in: loader)
-        .background {
-            // Each job with a failure that waits reads its newest run.
-            ForEach(failing, id: \.self) { job in
-                Color.clear.holdingList(Calls.jobRuns, jobsNewestRunParams(job), in: loader)
-            }
-        }
+        .holdingWholeList(Calls.jobRuns, today, in: loader)
     }
 }
 
-/// The rows, or where the list's read stands.
+/// The week, from its occurrences since Monday.
+private struct JobsWeekPart: View {
+    let context: ScreenContext
+
+    var body: some View {
+        let loader = context.source.loader
+        let ran = jobsWeekParams(now: context.now(), zone: context.zone)
+        // A stack holds the read, as in the list's part.
+        VStack(alignment: .leading, spacing: 0) {
+            JobsWeekStateView(
+                state: jobsWeekState(
+                    list: loader.state(Calls.jobList, JobListParams()),
+                    week: loader.list(Calls.jobRuns, ran), now: context.now(),
+                    zone: context.zone),
+                open: { context.navigation.open(.job($0)) },
+                tryAgain: { jobsTryAgain(ran, in: loader) })
+        }
+        .holdingWholeList(Calls.jobRuns, ran, in: loader)
+    }
+}
+
+/// Sends the reads of a view again, after one failed.
+@MainActor private func jobsTryAgain(_ ran: JobRunsParams, in loader: ReadLoader) {
+    Task {
+        await loader.tryAgain(Calls.jobList, JobListParams())
+        await loader.tryAgain(Calls.jobRuns, ran)
+    }
+}
+
+/// The page's parts, or where its reads stand.
 private struct JobsListView: View {
     let list: JobsList
     let open: (Route) -> Void
@@ -77,18 +128,24 @@ private struct JobsListView: View {
             EmptyView()
         case .failed(let failure):
             JobsReadFailedView(failure, tryAgain: tryAgain)
-        case .loaded(let jobs, let drafts) where jobs.isEmpty && drafts.isEmpty:
+        case .loaded(let days, let resting, let drafts)
+        where !days.contains(where: \.hasJobs) && resting.isEmpty && drafts.isEmpty:
             Phrase(JobsWords.noJobs, .lead)
-        case .loaded(let jobs, let drafts):
-            RowList {
-                ForEach(jobs, id: \.job) { row in
-                    JobsRowView(name: row.name, detail: row.detail, outcome: row.outcome) {
-                        open(.job(row.job))
+        case .loaded(let days, let resting, let drafts):
+            JobsTimelineView(days: days) { open(.job($0)) }
+            if !resting.isEmpty {
+                JobsGroupView(title: JobsWords.resting) {
+                    ForEach(resting, id: \.job) { row in
+                        JobsRowView(name: row.name, detail: row.detail) { open(.job(row.job)) }
                     }
                 }
-                ForEach(drafts, id: \.draft) { row in
-                    JobsRowView(name: row.name, detail: JobsLine(row.words), outcome: nil) {
-                        open(.jobForm(draft: row.draft))
+            }
+            if !drafts.isEmpty {
+                JobsGroupView(title: JobsWords.notSaved) {
+                    ForEach(drafts, id: \.draft) { row in
+                        JobsRowView(name: row.name, detail: JobsLine(row.words)) {
+                            open(row.opens)
+                        }
                     }
                 }
             }
@@ -96,13 +153,24 @@ private struct JobsListView: View {
     }
 }
 
-/// A row of the list: the name and the line under it, how it stands, and a
-/// chevron, the whole row pressable. The canvas centres the outcome on the
-/// row, where a list row of the design system sets it at the top.
+/// A titled group of rows under the timeline.
+private struct JobsGroupView<Rows: View>: View {
+    let title: AppWords
+    @ViewBuilder let rows: Rows
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.related) {
+            Phrase(title, .jobsDayTitle)
+            RowList { rows }
+        }
+    }
+}
+
+/// A row of a group: the name and the line under it, and a chevron, the whole
+/// row pressable.
 private struct JobsRowView: View {
     let name: RecordText
     let detail: JobsLine
-    let outcome: JobsOutcome?
     let action: () -> Void
 
     var body: some View {
@@ -113,7 +181,6 @@ private struct JobsRowView: View {
                     JobsLineView(detail, role: .itemDetail)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if let outcome { JobsOutcomeView(outcome) }
                 Chevron()
             }
             .contentShape(Rectangle())

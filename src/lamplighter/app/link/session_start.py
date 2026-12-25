@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
+from lamplighter.app.link.about_open import opened
 from lamplighter.app.link.act_runner import Plan, Saved, SavedRefusal
 from lamplighter.app.link.chat_model import model_set, refused_model
 from lamplighter.app.link.chat_parts import ChatParts
@@ -10,7 +11,8 @@ from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folders import folder_row
 from lamplighter.app.link.images import images_named
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message, unfit, why_it_ends
-from lamplighter.core.event_types import MODE_CHANGED, READ_VERSION, SESSION_NAMED
+from lamplighter.core import mode_changed
+from lamplighter.core.event_types import READ_VERSION, SESSION_NAMED
 from lamplighter.core.link import (
     Outside,
     StateFacts,
@@ -45,7 +47,8 @@ async def session_start(
     the inbox would not take, and as `session.set_model` is for a model
     the chat could not start on. At the cap, or private with the model on
     this Mac down, the chat is saved and the answer says so. A chat filed
-    in a folder that is not there is `no_such`.
+    in a folder that is not there is `no_such`, and so is one about a job or
+    a fact that is gone. A chat about a private one is private.
     """
     if params.folder is not None:
         # Looked up under the act lock, which keeps the folder there until
@@ -60,16 +63,19 @@ async def session_start(
     images = await images_named(context, params.images)
     if isinstance(images, Refusal | Failure):
         return images
-    now = utc_text(context.clock.now())
+    about = await opened(context, params.about)
+    if isinstance(about, Refusal | Failure):
+        return about
     row = mac_message(
         params.request_id,
         session_id,
-        params.private,
+        params.private or about.private,
         params.text,
         params.skill,
-        now,
+        utc_text(context.clock.now()),
         images,
     )
+    row = replace(row, about=about.thing)
 
     def answer(session: records.Session, kept: bool) -> records.SessionStartReturns:
         message = inbound_event_id(MAC_CHANNEL, params.request_id)
@@ -124,7 +130,7 @@ async def new_session_plan(
         safe=service.safe, waiting=True, carried=False, asking=False, working=False
     )
     session = replace(waiting_session(row, side, mode), state=session_state(facts))
-    side_events = [_mode_set(session_id, mode, client, row.received_at)]
+    side_events = [mode_changed(session_id, None, mode, client, row.received_at)]
     if beside.folder is not None:
         side_events.append(_filed(session_id, beside.folder, row.received_at))
     if beside.model is not None:
@@ -147,20 +153,6 @@ async def new_session_plan(
     result = answer(session, service.safe)
     way = Saved(change, result) if why is None else SavedRefusal(change, why)
     return Plan(way, state="", session_id=session_id)
-
-
-def _mode_set(
-    session_id: str, mode: records.PermissionMode, client: str, at: str
-) -> NewEvent:
-    # The new session's first mode: it was in none before.
-    payload: JsonObject = {
-        "session": session_id,
-        "to": mode,
-        "was": None,
-        "by": "you",
-        "client": client,
-    }
-    return NewEvent(MODE_CHANGED, READ_VERSION[MODE_CHANGED], payload, at)
 
 
 def _filed(session_id: str, folder: str, at: str) -> NewEvent:

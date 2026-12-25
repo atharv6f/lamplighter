@@ -79,6 +79,16 @@ _MAY_HOLD_OUTSIDE = """(
   )
 )"""
 
+# Whether you changed a message since, from this text's own on or before it.
+# `live_path` in core/live_path.py takes the same texts out of a chat.
+_REPLACED = """EXISTS (
+  SELECT 1 FROM events AS n JOIN events AS o
+    ON o.session_id = n.session_id
+    AND o.event_id = json_extract(n.payload, '$.replaces')
+  WHERE n.session_id = e.session_id AND n.type = '{message}'
+    AND n.seq > e.seq AND o.seq <= e.seq
+)"""
+
 # Each side log's newest `session_named` that has a `name` key, the side
 # log's own rows naming their session in the payload.
 _NAMES = (
@@ -104,7 +114,7 @@ _TEXTS = (
     + """
 SELECT e.session_id, e.event_id, e.at, json_extract(e.payload, '$.text'), e.type,
   json_extract(e.payload, '$.outside'), json_extract(e.payload, '$.kind'), {private},
-  {once}, {may_hold_outside}
+  {once}, {may_hold_outside}, {replaced}
 FROM events AS e
 WHERE e.type IN ('{message}', '{reply}') AND json_type(e.payload, '$.text') = 'text'
   {holds}
@@ -156,6 +166,7 @@ class SqliteSessionSearch:
             may_hold_outside=_MAY_HOLD_OUTSIDE.format(
                 own=_outside("e"), reply=REPLY_READY, before=_outside("b")
             ),
+            replaced=_REPLACED.format(message=USER_MESSAGE),
             changed=PRIVACY_CHANGED,
             message=USER_MESSAGE,
             reply=REPLY_READY,
@@ -178,6 +189,7 @@ class SqliteSessionSearch:
                 private=bool(private),
                 once_private=bool(private or once),
                 may_hold_outside=bool(may_hold_outside),
+                replaced=bool(replaced),
             )
             for (
                 session,
@@ -190,6 +202,7 @@ class SqliteSessionSearch:
                 private,
                 once,
                 may_hold_outside,
+                replaced,
             ) in rows
         )
 

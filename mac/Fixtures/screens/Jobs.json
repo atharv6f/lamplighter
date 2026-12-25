@@ -10,6 +10,7 @@
     "role": "service",
     "capabilities": [
       "folders",
+      "job_edit",
       "jobs",
       "link",
       "models",
@@ -333,6 +334,45 @@
         },
         "connector": "made-up-connector"
       }
+    ],
+    "questions": [
+      {
+        "kind": "question",
+        "id": "qst_rota",
+        "session": "ses_rota",
+        "run": "run_qst_rota",
+        "step": "stp_qst_rota",
+        "at": "2026-12-09T13:58:00Z",
+        "expires_at": "2026-12-09T21:00:00Z",
+        "level": "press",
+        "accepts": [],
+        "summary": {
+          "source": "harness",
+          "text": "Post this week's rota in Slack?",
+          "cut": false,
+          "unseen": []
+        },
+        "tool": "made-up tool",
+        "label": "used_tool",
+        "action_class": "read",
+        "arguments": [],
+        "can_undo": false,
+        "outward": false,
+        "rule": "made-up rule",
+        "rule_reason": {
+          "source": "harness",
+          "text": "Asked because it changes something",
+          "cut": false,
+          "unseen": []
+        },
+        "shown": "hash_qst_rota",
+        "asked_on": "mac",
+        "job": {
+          "job": "flat-rota",
+          "private": false,
+          "rehearsal": false
+        }
+      }
     ]
   },
   "app": {
@@ -560,6 +600,36 @@
                 "02:00"
               ],
               "next_due": "2026-12-10T02:00:00Z"
+            },
+            {
+              "id": "morning-mail",
+              "job_hash": "hash-morning-mail",
+              "brief": {
+                "source": "you",
+                "text": "Sum up the mail that came in overnight and say what needs an answer.",
+                "cut": false,
+                "unseen": []
+              },
+              "zone": "Europe/London",
+              "reply_place": "mac",
+              "private": false,
+              "read_outside": false,
+              "catch_up_hours": 12,
+              "wait_hours": 12,
+              "limits": {
+                "steps": 40,
+                "seconds": 1200,
+                "cost": 1000000
+              },
+              "enabled": true,
+              "check": "check-morning-mail",
+              "connector_tools": [],
+              "mode": "auto",
+              "telling": "always",
+              "times": [
+                "08:00"
+              ],
+              "next_due": "2026-12-10T08:00:00Z"
             }
           ],
           "drafts": [],
@@ -661,6 +731,21 @@
               "session": "ses_flat_9"
             },
             {
+              "key": "morning-mail@2026-12-09T08:00:00Z",
+              "job": {
+                "job": "morning-mail",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T08:00:00Z",
+              "state": "ok",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-09T08:00:00Z",
+              "run": "run_mail",
+              "session": "ses_mail"
+            },
+            {
               "key": "morning-notes@2026-12-09T07:30:00Z",
               "job": {
                 "job": "morning-notes",
@@ -721,6 +806,15 @@
                 "job": "release-watch",
                 "private": false,
                 "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "done",
+                "headline": {
+                  "source": "model",
+                  "text": "Larkspur 4.2 is out, with a sign-in fix",
+                  "cut": false,
+                  "unseen": []
+                }
               }
             },
             {
@@ -748,7 +842,17 @@
                 "check": "check-made-up",
                 "check_hash": "hash-check",
                 "read_outside": false,
-                "evidence": []
+                "evidence": [
+                  {
+                    "evidence_kind": "compare",
+                    "text": {
+                      "source": "harness",
+                      "text": "The reminder names $420.00, for the wrong invoice.",
+                      "cut": false,
+                      "unseen": []
+                    }
+                  }
+                ]
               },
               "job": {
                 "job": "bills-reminder",
@@ -787,6 +891,15 @@
                 "job": "morning-notes",
                 "private": false,
                 "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "done",
+                "headline": {
+                  "source": "model",
+                  "text": "Two meetings and one bill today",
+                  "cut": false,
+                  "unseen": []
+                }
               }
             },
             {
@@ -820,6 +933,57 @@
                 "job": "tidy-downloads",
                 "private": true,
                 "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "done",
+                "headline": {
+                  "source": "model",
+                  "text": "31 files moved, none deleted",
+                  "cut": false,
+                  "unseen": []
+                }
+              }
+            },
+            {
+              "id": "run_mail",
+              "session": "ses_mail",
+              "trigger": "job",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-09T08:00:00Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "cfg-made-up",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": false,
+              "ended_at": "2026-12-09T08:00:40Z",
+              "reason": "done",
+              "verdict": {
+                "outcome": "pass",
+                "strength": "verifies",
+                "measured": "clean",
+                "check": "check-made-up",
+                "check_hash": "hash-check",
+                "read_outside": false,
+                "evidence": []
+              },
+              "job": {
+                "job": "morning-mail",
+                "private": false,
+                "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "could_not_finish",
+                "headline": {
+                  "source": "model",
+                  "text": "No Gmail account is connected, so there was no mail to read",
+                  "cut": false,
+                  "unseen": []
+                }
               }
             }
           ],

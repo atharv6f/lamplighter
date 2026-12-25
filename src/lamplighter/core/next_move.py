@@ -33,6 +33,7 @@ from lamplighter.core.harness_texts import (
     context_too_large_notice,
     daily_dollars_notice,
     daily_runs_notice,
+    job_too_large_notice,
     limit_notice,
     repeated_call_notice,
     reply_cut_notice,
@@ -223,7 +224,8 @@ STOPPED = EndRun("cancelled", "", "notice", STOPPED_NOTICE)
 class RunCheck:
     """Check the run whose whole reply would end it as `end`, and save the verdict.
 
-    `stop_pending` says a stop of yours waits in the inbox. The claim check
+    `stop_pending` says a stop of yours waits in the inbox, or a message you
+    changed, which ends the run as a stop does. The claim check
     runs all the same, as the reply is whole; a check by the tests runs
     none, since your stop would cut them at once. `may_send_back` says the
     run can still make a model call, so a reply its record does not bear
@@ -273,8 +275,8 @@ class RunReads:
 class CarryChild:
     """Carry on the child of a call whose intent holds a sub-run's brief.
 
-    `stop_pending` says a stop waits for the parent, which the child is
-    given too.
+    `stop_pending` says a stop waits for the parent, or a message you
+    changed, and the child is given a stop too.
     """
 
     call: OpenCall
@@ -432,6 +434,16 @@ type Move = (
 def is_stop(inbound: Inbound) -> bool:
     """Say whether an inbox row is a stop: the command named `stop`."""
     return inbound.kind == "command" and inbound.command == STOP_COMMAND
+
+
+def ends_the_open_run(inbound: Inbound) -> bool:
+    """Say whether an inbox row ends the run it finds open, as a stop does.
+
+    A message you changed replaces all that came after the one it is sent
+    in place of, and the open run is always part of that. So the run ends
+    as at a stop, and the message then starts a run of its own.
+    """
+    return is_stop(inbound) or inbound.replaces is not None
 
 
 def next_move(
@@ -603,20 +615,15 @@ def _with_no_run(view: RunView, rows: Sequence[InboxEntry], spec: RunSpec) -> Mo
     if _is_press(rows[0]):
         # A press never starts a run.
         return DropPress(rows[0], new_session=not view.session_exists)
-    wake = _wake_test(view, rows[0], spec)
-    if wake is not None:
-        return wake
-    leading_stop = is_stop(rows[0].inbound)
     if _is_job_brief(rows[0]):
-        # A job's brief, or a repair's, starts a run of its own.
-        return StartRun((rows[0],), new_session=not view.session_exists)
-    front: list[InboxEntry] = []
-    for row in rows:
-        if is_stop(row.inbound) != leading_stop or _is_press(row):
-            break
-        if _is_job_brief(row):
-            break
-        front.append(row)
+        return _for_a_brief(view, rows[0], spec)
+    leading_stop = is_stop(rows[0].inbound)
+    if not leading_stop and spec.for_job and spec.kind != "shadow":
+        # Your message starts a run on a chat's spec, and this turn has the
+        # job's: the brief that was first when it was picked is used up, as
+        # when its wake test found nothing new. It waits for its own turn.
+        return Idle()
+    front = _front(rows, leading_stop)
     if leading_stop:
         return DropStops(tuple(front), new_session=not view.session_exists)
     asks_a_copy = front[0].inbound.workspace is not None
@@ -626,6 +633,21 @@ def _with_no_run(view: RunView, rows: Sequence[InboxEntry], spec: RunSpec) -> Mo
         # for the coding lane's turn.
         return Idle()
     return StartRun(tuple(front), new_session=not view.session_exists)
+
+
+def _front(rows: Sequence[InboxEntry], stops: bool) -> list[InboxEntry]:
+    # The rows used up together: the stops the queue starts with, or the
+    # messages that start one run.
+    front: list[InboxEntry] = []
+    for row in rows:
+        if is_stop(row.inbound) != stops or _is_press(row) or _is_job_brief(row):
+            break
+        if front and row.inbound.replaces is not None:
+            # A message you changed replaces the run it would join. That run
+            # starts, ends with no model call, and stays in the log.
+            break
+        front.append(row)
+    return front
 
 
 def _config_end(
@@ -650,14 +672,25 @@ def _is_job_brief(row: InboxEntry) -> bool:
     return row.inbound.channel == JOBS_CHANNEL
 
 
+def _for_a_brief(view: RunView, row: InboxEntry, spec: RunSpec) -> Move:
+    # A job's brief, or a repair's, starts a run of its own.
+    if spec.leaves_job_briefs:
+        # Your message that was first when this turn was picked is used up,
+        # as when you took it back. The brief waits for a turn on its job's
+        # spec, with the job's limits and check.
+        return Idle()
+    wake = _wake_test(view, row, spec)
+    if wake is not None:
+        return wake
+    return StartRun((row,), new_session=not view.session_exists)
+
+
 def _wake_test(view: RunView, row: InboxEntry, spec: RunSpec) -> WakeTest | None:
     # Only the job's own message is tested, and only once: an answer of
     # nothing new uses the message up, and any other lets the run start. A
     # repair follows an attempt that ran, so it is never tested.
     inbound = row.inbound
-    if spec.wake is None or inbound.channel != JOBS_CHANNEL:
-        return None
-    if inbound.repair is not None:
+    if spec.wake is None or inbound.repair is not None:
         return None
     if _event_id(inbound) in view.wake_checks:
         return None
@@ -676,7 +709,7 @@ def _in_open_run(
     # and the proofs taken now.
     caps, out_of_use, proofs = read
     first = view.open_calls[0] if view.open_calls else None
-    stop_pending = any(is_stop(row.inbound) for row in rows)
+    stop_pending = any(ends_the_open_run(row.inbound) for row in rows)
     if first is not None and first.intents:
         return _for_started_call(view, first, spec, entries, stop_pending, out_of_use)
     if first is None:
@@ -1070,7 +1103,7 @@ def _after_the_context_step(view: RunView, spec: RunSpec) -> EndRun | None:
     # come: a failed summary with a stop pending still ends as failed.
     failure = view.context_failure
     if isinstance(failure, ContextTooLarge):
-        return _too_large_end(view, failure)
+        return _too_large_end(view, spec, failure)
     if failure is None:
         return None
     end = failure.reply.end
@@ -1082,14 +1115,18 @@ def _after_the_context_step(view: RunView, spec: RunSpec) -> EndRun | None:
     return EndRun("failed", "compaction_failed", "notice", notice)
 
 
-def _too_large_end(view: RunView, failure: ContextTooLarge) -> EndRun:
+def _too_large_end(view: RunView, spec: RunSpec, failure: ContextTooLarge) -> EndRun:
     refused = view.last_reply.reply.end if view.last_reply is not None else None
     if failure.estimate <= failure.limit and isinstance(refused, ErrorEvent):
         # Only the server's refusal forces a reduction the estimate does not
         # ask for. With nothing to reduce, the run ends as that refusal
         # would have ended it before reductions.
         return _model_failed_end(refused.failure)
-    notice = context_too_large_notice(failure.limit, failure.estimate)
+    # Only a job brings accounts' tools from its first request. Before its
+    # first reply it has read nothing, so what does not fit is its own setup.
+    at_the_start = view.last_reply is None and bool(spec.preloaded_sets)
+    words = job_too_large_notice if at_the_start else context_too_large_notice
+    notice = words(failure.limit, failure.estimate)
     return EndRun("failed", "context_too_large", "notice", notice)
 
 
@@ -1105,9 +1142,9 @@ def _why_no_summary(failure: FailedCompaction) -> str:
 
 
 def _done_end(view: RunView, spec: RunSpec, text: str) -> EndRun:
-    # Only a job's own attempt is repaired: a run that answers your reply in
-    # its session has the job's spec too. An attempt that took a message of
-    # yours answers you, so its reply is sent even when a repair follows.
+    # Only a job's own attempt is repaired, and not a run you started in its
+    # session. An attempt that took a message of yours answers you, so its
+    # reply is sent even when a repair follows.
     verdict = view.verdict
     repair = (
         view.trigger in ("job", "repair")

@@ -58,6 +58,55 @@ public enum ChatWords {
     /// When the work ahead is no job's, or a private one's.
     public static let waitingBehindOther: AppWords = "Waiting for other work to finish"
 
+    // A message the owner changes, and its versions.
+
+    /// What VoiceOver calls the pencil under a message.
+    public static let change: AppWords = "Edit"
+    /// What VoiceOver calls the field a message is changed in.
+    public static let yourMessage: AppWords = "Your message"
+    /// Which version of a message is shown, between the arrows.
+    public static func version(_ versions: MessageVersions) -> AppWords {
+        "\(countWords(versions.number)) of \(countWords(versions.count))"
+    }
+    /// The arrow to the version before, and the line in place of the
+    /// composer while one is read.
+    public static let earlierVersion: AppWords = "Earlier version"
+    /// The arrow to the version after.
+    public static let laterVersion: AppWords = "Later version"
+    /// Beside that line.
+    public static let backToLatest: AppWords = "Back to the latest"
+
+    /// The tick in the message's box, with what was changed beside it.
+    public static let undoChangesSince: AppWords = "Undo changes made since"
+    /// What VoiceOver calls the control that lists them.
+    public static let showChanges: AppWords = "Show the changes"
+    /// And the control that puts the list away.
+    public static let hideChanges: AppWords = "Hide the changes"
+    /// Under the tick when what was changed could not be read.
+    public static let changesNotRead: AppWords = "Couldn't read the changes"
+    /// Under the tick while an answer is being written.
+    public static let stopToUndo: AppWords = "Stop the answer first to undo its changes"
+    static func files(_ count: Int) -> AppWords {
+        "\(countWords(count)) " + (count == 1 ? "file" : "files")
+    }
+    static func facts(_ count: Int) -> AppWords {
+        "\(countWords(count)) " + (count == 1 ? "fact" : "facts")
+    }
+    /// Before a file that was changed by something else since.
+    static let staysAsItIs: AppWords = "Stays as it is:"
+    /// Before what no undo takes back, such as a message that was sent.
+    static let cannotUndo: AppWords = "Can't be undone:"
+    /// The list of changes is not the one the owner last saw.
+    static let checkTheChanges: AppWords =
+        "Check the changes to undo, then send again."
+    static let changesNotUndone: AppWords =
+        "The changes couldn't be undone. Your message wasn't sent."
+    static func notAllUndone(_ undone: Int, of planned: Int) -> AppWords {
+        guard undone > 0 else { return changesNotUndone }
+        return "\(countWords(undone)) of \(countWords(planned)) changes were undone. "
+            + "Your message wasn't sent."
+    }
+
     // A reply.
 
     /// Above a reply the service cannot rule out was shown before.
@@ -71,6 +120,10 @@ public enum ChatWords {
     public static let undo: AppWords = "Undo"
     /// The link that opens the run's details.
     public static let details: AppWords = "Details"
+    /// Before the name of the job a message is about.
+    public static let aboutJob: AppWords = "About the job "
+    /// Under a message about a saved fact, which it opens.
+    public static let aboutFact: AppWords = "About a saved fact"
     /// Before the skills a run used.
     public static let used: AppWords = "Used "
     /// Before the model that stepped in when the first one asked could not
@@ -269,6 +322,9 @@ public enum ChatWords {
     public static let seeEachFile: AppWords = "See before and after"
     /// Beside an action put right by a second action.
     static let putRightBySecondAction: AppWords = "Reversed with a new action"
+    /// Beside one whose second action may have run already, in an undo that
+    /// was cut off.
+    static let mayBeUndoneTwice: AppWords = "An earlier undo may have done this already"
     /// Beside an action whose earlier state is not known for sure.
     static let notKnownForSure: AppWords = "May not go back exactly as it was"
     /// Over what the undo could not put back.

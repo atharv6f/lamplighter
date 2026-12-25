@@ -58,7 +58,7 @@ FACTS = StatusFacts(
 
 def test_an_idle_service_says_when_it_started_and_what_today_cost() -> None:
     assert status_text(FACTS) == (
-        "Up since 2026-11-26 19:14 (2 h 5 min).\n"
+        "Up since Nov 26, 7:14 PM (2 h 5 min).\n"
         "Nothing is running.\n"
         "Today (UTC): $1.23 of $3.00, 7 of 100 runs.\n"
         "Heartbeat: no ping has got through yet."
@@ -74,7 +74,7 @@ def test_every_line_in_its_order() -> None:
         asking=(
             Asking("shell", "fedcba9876543210", "2026-11-26T07:45:00.000Z", "ap-1"),
             Asking(
-                "write_file", "0011223344556677", "2026-11-26T08:00:00.000Z", "ap-2"
+                "write_file", "0011223344556677", "2026-11-28T08:00:00.000Z", "ap-2"
             ),
         ),
         telegram_stopped="Unauthorized.",
@@ -88,15 +88,15 @@ def test_every_line_in_its_order() -> None:
     )
     assert status_text(facts).splitlines() == [
         "Safe mode: the service crashed again and again.",
-        "Up since 2026-11-26 21:19 (0 min).",
+        "Up since Nov 26, 9:19 PM (0 min).",
         "Working: 01234567, step 3, for 5 min.",
-        "Waiting for your answer: shell in fedcba98, closes 21:30.",
-        "Waiting for your answer: write_file in 00112233, closes 21:45.",
+        "Waiting for your answer: shell in fedcba98, closes 9:30 PM.",
+        "Waiting for your answer: write_file in 00112233, closes Nov 28, 9:45 PM.",
         "Today (UTC): $1.23 of $3.00, 7 of 100 runs.",
-        "Heartbeat: last ping 21:17.",
-        "Phoenix: answering. Local model: not answering since 21:10.",
+        "Heartbeat: last ping 9:17 PM.",
+        "Phoenix: answering. Local model: not answering since 9:10 PM.",
         "Messages from others dropped since the start: 4.",
-        "Telegram: another program is reading this bot's messages since 21:02.",
+        "Telegram: another program is reading this bot's messages since 9:02 PM.",
         "Telegram: stopped, Unauthorized.",
     ]
 
@@ -199,12 +199,12 @@ def test_a_job_s_session_is_named_by_its_job_and_a_private_one_not_off_the_mac()
     on_mac = status_text(facts).splitlines()
     assert on_mac[1:3] == [
         "Working: job notes, step 1, for 5 min.",
-        "Waiting for your answer: shell in job diary, closes 21:30.",
+        "Waiting for your answer: shell in job diary, closes 9:30 PM.",
     ]
     off_mac = status_text(dataclasses.replace(facts, leaves_mac=True)).splitlines()
     assert off_mac[1:3] == [
         "Working: job notes, step 1, for 5 min.",
-        f"Waiting for your answer: shell in {PRIVATE_JOB}, closes 21:30.",
+        f"Waiting for your answer: shell in {PRIVATE_JOB}, closes 9:30 PM.",
     ]
 
 
@@ -215,13 +215,13 @@ def test_the_next_line_and_the_problem_line_come_before_the_day_s_spend() -> Non
     facts = dataclasses.replace(FACTS, next_jobs=(soon, later), jobs_problem=problem)
     on_mac = status_text(facts).splitlines()
     assert on_mac[2:5] == [
-        "Next: job notes at 21:30 Thu, job diary at 21:20 Fri.",
+        "Next: job notes at 9:30 PM Thu, job diary at 9:20 PM Fri.",
         problem,
         "Today (UTC): $1.23 of $3.00, 7 of 100 runs.",
     ]
     off_mac = status_text(dataclasses.replace(facts, leaves_mac=True)).splitlines()
     assert off_mac[2:4] == [
-        f"Next: job notes at 21:30 Thu, {PRIVATE_JOB} at 21:20 Fri.",
+        f"Next: job notes at 9:30 PM Thu, {PRIVATE_JOB} at 9:20 PM Fri.",
         JOBS_PROBLEM_LINE,
     ]
 

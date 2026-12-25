@@ -15,6 +15,9 @@ public enum ChatsInOrderWords {
     public static let beganOnPhone: AppWords = "Began on your phone"
     /// Before the words a search found in a chat that began on the phone.
     public static let startedOnPhone: AppWords = "Started on your phone."
+    /// Before them when they are in an earlier version of the chat: the owner
+    /// changed a message since.
+    static let earlierVersion: AppWords = "Earlier version."
 
     /// What VoiceOver calls the search page's field.
     public static let searchField: AppWords = "Search"
@@ -62,17 +65,18 @@ public enum ChatsInOrderWords {
         }
     }
 
-    /// Under a folder's name on its page.
-    public static let folderLead: AppWords =
-        "A folder only groups chats. It gives Lamplighter no instructions, files or memory of its own."
+    /// Over what a folder's chats wait for.
+    public static let openNow: AppWords = "Open now"
+    /// Over a folder's chats.
+    public static let folderChats: AppWords = "Chats"
+    /// Over the facts that came from a folder's chats.
+    public static let folderFacts: AppWords = "Remembered from these chats"
     /// What VoiceOver calls the folder's menu control.
     public static let moreAboutFolder: AppWords = "More about this folder"
     /// On the page of a folder that was removed while it was open.
     public static let folderGone: AppWords = "This folder was removed. Its chats are in the list."
     /// On the page of a folder with no chat in it.
     public static let noChatsYet: AppWords = "No chats yet"
-    /// Where a chat is asking the owner something.
-    public static let needsYou: AppWords = "Needs you"
     /// Turns the folder's title into a field.
     public static let rename: AppWords = "Rename"
     /// What VoiceOver calls the field a folder is renamed in.
@@ -191,9 +195,9 @@ public enum ChatsInOrderWords {
         default:
             let parts = calendar.dateComponents([.year, .month, .day], from: moment)
             let date: AppWords =
-                "\(parts.day ?? 1) " + AppWords(months[(parts.month ?? 1) - 1])
+                AppWords(months[(parts.month ?? 1) - 1]) + " \(parts.day ?? 1)"
             let sameYear = parts.year == calendar.component(.year, from: now)
-            return sameYear ? date : date + " " + AppWords(parts.year ?? 0)
+            return sameYear ? date : date + ", " + AppWords(parts.year ?? 0)
         }
     }
 }

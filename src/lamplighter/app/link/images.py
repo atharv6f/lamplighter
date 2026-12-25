@@ -119,9 +119,14 @@ async def _made_ready(parts: ImageParts, data: bytes) -> ImagePart | Refusal | F
 
 
 async def images_named(
-    context: LinkContext, ids: Sequence[str] | None
+    context: LinkContext,
+    ids: Sequence[str] | None,
+    held: Sequence[ImagePart] = (),
 ) -> tuple[ImagePart, ...] | Refusal | Failure:
     """Give the images a message names, each kept until the message is saved.
+
+    `held` are those of the message it is sent in place of, which its log
+    keeps, so they need not be added again.
 
     Refused as `no_such` when one is not here, as after the service was
     started again: the client then adds it again.
@@ -130,7 +135,11 @@ async def images_named(
         return ()
     parts = context.own.get(ImageParts)
     found: list[ImagePart] = []
+    by_id = {image.handle.sha256: image for image in held}
     for name in ids:
+        if name in by_id:
+            found.append(by_id[name])
+            continue
         image = parts.ready.get(name)
         kept = None if image is None else await _renewed(parts.blobs, image)
         if isinstance(kept, Failure):

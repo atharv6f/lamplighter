@@ -139,3 +139,23 @@ private func stretchAnswer(earlier: Cursor? = nil) throws -> SessionTimelineRetu
     }
     #expect(chatFoundPlace(newest, word: "reply", forms: forms) == nil)
 }
+
+@MainActor @Test func aHitInAnEarlierVersionIsShownInThatVersion() throws {
+    let store = try chatStore(session: sessionJSON(), items: [], runs: [])
+    let page = SessionTimelineReturns(
+        items: try [
+            messageJSON("i1", "made-up first ask"), replyJSON("i2"),
+            messageJSON("i3", "made-up changed ask", run: "r2", replaces: "i1"),
+        ].map { try chatRecord($0) }, runs: [], earlier: nil, atPos: 90)
+    for (item, rows, isEarlier) in [
+        ("i2", ["message:i1", "reply:i2"], true), ("i3", ["message:i3"], false),
+    ] {
+        let shown = stretch(around: ItemId(rawValue: item), read: .loaded(page), store: store)
+        guard case .shown(let state) = shown else {
+            Issue.record("The stretch is not shown")
+            return
+        }
+        #expect(state.rows.map(\.id) == rows && state.isEarlierVersion == isEarlier)
+        #expect(state.stretch?.found == rows.last)
+    }
+}

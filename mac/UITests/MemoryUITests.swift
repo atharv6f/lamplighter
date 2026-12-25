@@ -26,7 +26,6 @@ final class MemoryUITests: XCTestCase {
         keepAPicture(of: app, named: "memory_form_open")
         XCTAssertTrue(found)
         XCTAssertFalse(app.buttons["Add"].isEnabled)
-        XCTAssertTrue(app.textFields["Search what Lamplighter remembers"].exists)
     }
 
     @MainActor func testTheFactFieldTakesTheKeyboardWhenTheFormOpens() throws {
@@ -61,9 +60,9 @@ final class MemoryUITests: XCTestCase {
 
     @MainActor func testEscapeClosesTheCorrection() throws {
         let app = launched(on: "MemoryFact")
-        let correctIt = app.buttons["Correct it"]
-        XCTAssertTrue(correctIt.waitForExistence(timeout: drawn))
-        correctIt.click()
+        let change = app.buttons["Change"]
+        XCTAssertTrue(change.waitForExistence(timeout: drawn))
+        change.click()
         let fact = app.textFields["The fact as it should be"]
         XCTAssertTrue(fact.waitForExistence(timeout: drawn))
         app.typeKey(.escape, modifierFlags: [])
@@ -86,9 +85,9 @@ final class MemoryUITests: XCTestCase {
 
     @MainActor func testTheCorrectionFieldIsNamed() throws {
         let app = launched(on: "MemoryFact")
-        let correctIt = app.buttons["Correct it"]
-        XCTAssertTrue(correctIt.waitForExistence(timeout: drawn))
-        correctIt.click()
+        let change = app.buttons["Change"]
+        XCTAssertTrue(change.waitForExistence(timeout: drawn))
+        change.click()
         XCTAssertTrue(app.textFields["The fact as it should be"].waitForExistence(timeout: drawn))
     }
 

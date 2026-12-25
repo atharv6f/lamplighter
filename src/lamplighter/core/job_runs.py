@@ -20,6 +20,7 @@ from lamplighter.core.event_types import (
 )
 from lamplighter.core.progress_text import open_run_id
 from lamplighter.core.run_view import view_of
+from lamplighter.core.shown_time import clock_time
 from lamplighter.ports import (
     JOBS_CHANNEL,
     NOTHING_NEW,
@@ -111,7 +112,7 @@ def repair_refusal_notice(
 
 def _notice(row: OccurrenceRow, key: str, what: str, reason: str, why: str) -> Outbound:
     job, zone = job_of(row)
-    due = datetime.fromisoformat(row.due_at).astimezone(zone).strftime("%H:%M")
+    due = clock_time(datetime.fromisoformat(row.due_at), zone)
     session_id = row.session_id or ""
     return Outbound(
         out_id=job_notice_out_id(session_id, key, reason),
@@ -157,7 +158,8 @@ def job_inbound(row: OccurrenceRow, ask: WorkspaceAsk | None) -> Inbound:
 
     Its native id is the occurrence's key, so a start that puts it again
     after a kill puts the same row, which the inbox keeps once. `ask` is
-    the copy a coding job works in, which the row carries, or None.
+    the copy a coding job works in, which the row carries, or None. A job
+    that works by a skill names it as a message you pick a skill for does.
     """
     if row.session_id is None or row.mode is None:
         raise ValueError("only a claimed occurrence starts a run")
@@ -175,6 +177,7 @@ def job_inbound(row: OccurrenceRow, ask: WorkspaceAsk | None) -> Inbound:
         private=job.private,
         workspace=ask,
         on_this_mac=row.on_this_mac,
+        skill=job.skill,
     )
 
 

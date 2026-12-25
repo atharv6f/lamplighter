@@ -84,8 +84,8 @@ private func shown(
     let page = try shown(ConfigListReturns(configs: configs, draftDiffers: false, atPos: 2))
     #expect(page.rows.map(\.control) == [.look, .inUse, .none, .goBack])
     // With the time: versions put in use on one evening must differ.
-    #expect(page.rows[1].detail == "In use since 23 November at 09:00. Promoted by you.")
-    #expect(page.rows[3].detail == "Last put in use on 1 November at 09:00.")
+    #expect(page.rows[1].detail == "In use since November 23 at 9:00 AM. Promoted by you.")
+    #expect(page.rows[3].detail == "Last put in use on November 1 at 9:00 AM.")
     #expect(page.draft == nil)
 }
 

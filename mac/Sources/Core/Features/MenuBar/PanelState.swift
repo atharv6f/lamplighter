@@ -10,7 +10,7 @@ import Words
 
 /// What the panel draws.
 public struct PanelState: Sendable, Equatable {
-    /// How many things need the owner, all of them.
+    /// How many things need the owner today.
     public let needsYouCount: Int
     /// The first two of them, those that close soonest first.
     public let needsYou: [PanelNeed]
@@ -20,7 +20,7 @@ public struct PanelState: Sendable, Equatable {
     public let working: [PanelWorking]
     /// Whether all work is kept on this Mac, as the status says.
     public let keepHere: Bool
-    /// The foot: "Running. Next: release-watch at 15:00".
+    /// The foot: "Running. Next: release-watch at 3:00 PM".
     public let foot: PanelFoot
 }
 
@@ -38,7 +38,7 @@ public struct PanelFoot: Sendable, Equatable {
 public struct PanelNextJob: Sendable, Equatable {
     /// Its name, as the jobs file gives it.
     public let job: RecordText
-    /// "15:00".
+    /// "3:00 PM".
     public let at: AppWords
 }
 
@@ -49,7 +49,7 @@ public struct PanelNeed: Sendable, Equatable {
     public let line: MarkedText
     /// The chat it is in, when it is in one.
     public let chat: SideChatName?
-    /// "Closes at 14:38", for a question.
+    /// "Closes at 2:38 PM", for a question.
     public let closes: AppWords?
     /// Where a press opens the main window.
     public let opens: Route
@@ -62,7 +62,7 @@ public struct PanelWorking: Sendable, Equatable {
     public let session: SessionId
     /// Its job's name, or its chat's.
     public let name: PanelWorkName
-    /// "Step 3, began at 14:02".
+    /// "Step 3, began at 2:02 PM".
     public let line: AppWords
     /// What "Stop" sends: the run that is drawn. Nil while the store holds
     /// no run for it, so there is no "Stop" to press.
@@ -87,7 +87,8 @@ private let needsShown = 2
     _ store: Store, state: WatcherState, now: Date, zone: DrawingZone
 ) -> PanelState {
     let status = store.status
-    let entries = soonestFirst(store.attention, asking: status?.asking ?? [])
+    let entries = soonestFirst(
+        activityToday(store.attention, now: now, zone: zone), asking: status?.asking ?? [])
     return PanelState(
         needsYouCount: entries.count,
         needsYou: entries.prefix(needsShown).map {
@@ -131,16 +132,12 @@ private func closesAt(_ entry: AttentionEntry, asking: [Asking]) -> Time? {
         opens: route(of: entry))
 }
 
-/// The page a thing that needs the owner is on: its chat, its job, or the
-/// place the side menu lists it under.
+/// The page a thing that needs the owner is on: its chat, its job, its
+/// connection's place, or the list of all of them.
 private func route(of entry: AttentionEntry) -> Route {
     if let session = entry.session { return .chat(session) }
     if let job = entry.job { return .job(job) }
-    switch place(of: entry.kind) {
-    case .memory: return .memory
-    case .connections: return .connections
-    default: return .activity
-    }
+    return entry.connector == nil ? .activity : .connections
 }
 
 @MainActor private func panelWorking(

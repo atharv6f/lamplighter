@@ -187,6 +187,20 @@ def test_a_mode_changed_with_the_parent_says_so() -> None:
     assert mark.line.text == harness_texts.mode_follows_parent("auto", "read_only")
 
 
+def test_a_jobs_mode_tightened_for_your_reply_says_so() -> None:
+    log = Log()
+    folded = fold(_start(log).fold, log.mode("ask", "auto", by="harness"))
+    [mark] = _markers(folded)
+    assert mark.line.text == harness_texts.mode_for_your_reply("auto", "ask")
+
+
+def test_a_jobs_mode_put_back_after_your_reply_says_so() -> None:
+    log = Log()
+    folded = fold(_start(log).fold, log.mode("auto", "ask", by="harness"))
+    [mark] = _markers(folded)
+    assert mark.line.text == harness_texts.mode_back_for_the_job("ask", "auto")
+
+
 def test_a_new_sessions_first_mode_makes_no_mark() -> None:
     log = Log()
     folded = fold(_start(log).fold, log.mode("ask", None))

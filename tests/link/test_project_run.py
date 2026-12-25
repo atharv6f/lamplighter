@@ -32,6 +32,7 @@ from lamplighter.ports import (
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import (
     ItemChange,
+    JobEnding,
     JobName,
     MarkerItem,
     Run,
@@ -463,6 +464,28 @@ def test_the_end_gives_each_reason_for_a_second_look_its_line() -> None:
     ]
 
 
+def test_the_end_gives_what_a_jobs_run_said_of_how_it_went() -> None:
+    log = Log()
+    said: JsonObject = {"ending": "could_not_finish", "headline": "No Gmail"}
+    saved: JsonObject = {
+        "reason": "done",
+        "detail": "",
+        "second_look": [],
+        "job_ending": said,
+    }
+    end = log.in_run(RUN_END, saved)
+    run = _run(_fold_all([log.started(), log.run(trigger="job"), end]))
+    assert run.job_ending == JobEnding(
+        ending="could_not_finish", headline=marked("No Gmail", "model")
+    )
+
+
+def test_an_end_with_no_word_of_how_the_job_went_gives_none() -> None:
+    log = Log()
+    run = _run(_fold_all([log.started(), log.run(trigger="job"), _end(log)]))
+    assert run.job_ending is None
+
+
 def test_one_repair_is_counted_in_the_singular() -> None:
     log = Log()
     looks: list[JsonValue] = [{"reason": "after_repair"}]
@@ -524,6 +547,16 @@ def test_a_choice_of_model_alone_sends_the_runs_totals() -> None:
     assert folded.changes == (RunChange(run=_run(folded)),)
     totals = _run(folded).totals
     assert totals is not None and totals.steps == 1
+
+
+def test_a_run_says_when_it_first_had_a_model_to_call() -> None:
+    log = Log()
+    state = _fold_all([log.started(), log.run()]).fold
+    assert state.run is not None and state.run.model_chosen_at is None
+    chose = log.in_run(ROUTE_DECIDED, {"reason": "start", "model": "made-up-model"})
+    moved = log.in_run(ROUTE_DECIDED, {"reason": "move_up", "model": "made-up-paid"})
+    assert chose.at != moved.at
+    assert _run(_fold_all([chose, moved], state)).model_chosen_at == chose.at
 
 
 @pytest.mark.parametrize("more", [{"reason": []}, {"reason": None}, {"model": {}}])

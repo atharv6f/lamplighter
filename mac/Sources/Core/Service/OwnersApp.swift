@@ -117,6 +117,11 @@ public struct BuiltWith: Sendable, Equatable {
     /// The main source's key set-up, one for the run, so leaving the page
     /// part way never loses the key being set up.
     public private(set) lazy var keySetUp = KeySetUp(acts: acts, loader: main.loader)
+    /// The update of Lamplighter, one for the run: it takes minutes, so a page
+    /// that is left and opened again shows it where it is, and starts no
+    /// second one beside it.
+    public private(set) lazy var update = SettingsStepPress(
+        .serviceUpdate, steps: steps, from: .main)
     /// The main source's notifications. A click brings the window forward
     /// at the place it points to.
     public private(set) lazy var alerting = Alerting(
@@ -128,6 +133,11 @@ public struct BuiltWith: Sendable, Equatable {
     /// Brings the window to the front, opening it if it is closed. The
     /// window hands it in when it first opens.
     public var bringWindowForward: @MainActor () -> Void = {}
+
+    /// How many things need the owner today, for the menu bar's lamp.
+    public var needsYouToday: Int {
+        activityTodayCount(main.store, now: ports.clock.now(), zone: LampFacts(of: main).zone)
+    }
 
     /// The ports `main` built; the frame reads the clock.
     let ports: AppPorts

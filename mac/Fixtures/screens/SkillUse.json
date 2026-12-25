@@ -366,13 +366,19 @@
               "cut": false,
               "unseen": []
             },
-            "author": "lamplighter",
+            "author": "you",
             "state": "in_use",
             "not_measured": false,
             "read_outside": false,
             "skill_rev": "rev_made_up_invoice-names",
-            "in_use_since": "2026-11-23T09:00:00Z",
-            "loaded": 6
+            "in_use_since": "2026-12-09T14:20:00Z",
+            "loaded": 6,
+            "asked": 2,
+            "last_used": {
+              "session": "ses_made_up_1",
+              "at": "2026-12-08T10:12:00Z",
+              "asked": false
+            }
           },
           "text": {
             "source": "model",

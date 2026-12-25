@@ -25,7 +25,10 @@ from lamplighter.core import (
     run_turn,
 )
 from lamplighter.core.context_build import SHOWN_UNDER, build_request
-from lamplighter.core.context_plan import Compact, PlanInput, plan_context
+from lamplighter.core.context_plan import (
+    Compact,
+    PlanInput,
+)
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.token_estimate import front_bytes, messages_bytes
@@ -52,6 +55,7 @@ from tests.kill_kit import Killed
 from tests.ladder_kit import FRONTIER, LADDER, LOCAL, private
 from tests.loop_kit import Loop, in_memory, stop_now
 from tests.model_by_request import ModelByRequest
+from tests.planned import planned
 from tests.port_counter import CountedBlobs, CountedLog, Counter, When
 from tests.run_history import SESSION, SPEC, History, call, inbound
 from tests.waiting_clock import WaitingClock
@@ -642,7 +646,7 @@ def test_after_a_compaction_the_task_is_pinned_and_the_approved_call_is_recent()
     front = Front((PAGE,), SPEC.system_texts)
     model = SPEC.models[0]
     given = PlanInput(front, SMALL.context, model, LIMIT, SPEC.model_max_output)
-    plan = plan_context(history.events, given)
+    plan = planned(history.events, given)
     assert isinstance(plan, Compact) and plan.cut <= reply.seq
     history.summarized(plan.cut, TextPart(SUMMARY))
     built = build_request(history.events, front, SMALL.context, model, LIMIT)

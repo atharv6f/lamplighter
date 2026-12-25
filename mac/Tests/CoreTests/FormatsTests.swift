@@ -12,21 +12,31 @@ private let moment = Date(timeIntervalSince1970: 1_796_854_504)
 
 @Test func aTimeIsDrawnInTheOwnersZone() {
     let kolkata = DrawingZone(ownerZone: "Asia/Kolkata", orThisMacs: "UTC")
-    #expect(clockTime(moment, in: kolkata) == "03:45")
-    #expect(dayAndTime(moment, in: kolkata) == "10 Dec, 03:45")
+    #expect(clockTime(moment, in: kolkata) == "3:45 AM")
+    #expect(dayAndTime(moment, in: kolkata) == "Dec 10, 3:45 AM")
     let newYork = DrawingZone(ownerZone: "America/New_York", orThisMacs: "UTC")
-    #expect(clockTime(moment, in: newYork) == "17:15")
+    #expect(clockTime(moment, in: newYork) == "5:15 PM")
     // In July New York is four hours behind, not five.
-    #expect(clockTime(moment.addingTimeInterval(-150 * 86_400), in: newYork) == "18:15")
+    #expect(clockTime(moment.addingTimeInterval(-150 * 86_400), in: newYork) == "6:15 PM")
 }
 
 @Test func withNoZoneOrAnUnknownOneATimeIsInThisMacsZoneAndNamesNoZone() {
     for zone in [nil, "Mars/Olympus_Mons", ""] {
         let drawing = DrawingZone(ownerZone: zone, orThisMacs: "Asia/Tokyo")
         #expect(drawing.zone.identifier == "Asia/Tokyo")
-        #expect(clockTime(moment, in: drawing) == "07:15", "\(zone ?? "nil")")
-        #expect(dayAndTime(moment, in: drawing) == "10 Dec, 07:15")
+        #expect(clockTime(moment, in: drawing) == "7:15 AM", "\(zone ?? "nil")")
+        #expect(dayAndTime(moment, in: drawing) == "Dec 10, 7:15 AM")
     }
+}
+
+@Test func midnightAndNoonAreBothTwelve() {
+    let utc = DrawingZone(ownerZone: "UTC", orThisMacs: "UTC")
+    let midnight = Date(timeIntervalSince1970: 1_796_860_800)
+    #expect(clockTime(midnight, in: utc) == "12:00 AM")
+    #expect(clockTimeOrMidnight(midnight, in: utc) == "midnight")
+    #expect(clockTime(midnight.addingTimeInterval(12 * 3600), in: utc) == "12:00 PM")
+    #expect(clockTime(midnight.addingTimeInterval(13 * 3600 + 300), in: utc) == "1:05 PM")
+    #expect(clockTime(midnight.addingTimeInterval(-60), in: utc) == "11:59 PM")
 }
 
 @Test func theOwnersDayIsTakenInTheirZone() {

@@ -72,11 +72,13 @@ extension Fixture {
             log: LogList(), appVersion: "fixture")
         records.fill(source.store, hello: hello, caughtUp: watcher.caughtUp)
         source.loader.holdAnswers(reads.map(\.held))
+        let switches = AppSwitches(settings: SettingsTable())
+        setSwitches(in: switches)
         // A picture draws the trial copy's entry as the owner first sees it,
-        // and its switches as they start.
+        // and its switches as they start, but for the one its `local` names.
         let services = ShellServices.reachingNothing(
             shell: shellSource, at: route.route, trial: TrialEntry(state: .off, open: {}),
-            switches: AppSwitches(settings: SettingsTable()), appVersion: "fixture",
+            switches: switches, appVersion: "fixture",
             ids: CountingIds())
         let state = watcher.state
         let acts =
@@ -91,9 +93,19 @@ extension Fixture {
             navigation: navigation, clock: clock, services: services, local: local)
     }
 
+    /// Sets the switches the owner left as the fixture's `local` says. A jobs
+    /// page shows the week by `jobs.week`, and a memory page its facts by date
+    /// by `memory.byDate`.
+    @MainActor func setSwitches(in switches: AppSwitches) {
+        if case .bool(let asWeek) = local["jobs.week"] { switches.set(.jobsAsWeek, to: asWeek) }
+        if case .bool(let byDate) = local["memory.byDate"] {
+            switches.set(.memoryByDate, to: byDate)
+        }
+    }
+
     /// The fixture's route open. A home page whose `local` names a start in
-    /// `home.start` opens with that start chosen, as a page's "New" link
-    /// opens it in the app.
+    /// `home.start` opens with that start chosen, as if the
+    /// owner had pressed it there.
     @MainActor private var navigation: Navigation {
         let navigation = Navigation(top: route.route)
         if route.route == .home, case .string(let start) = local["home.start"] {

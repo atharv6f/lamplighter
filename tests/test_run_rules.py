@@ -128,7 +128,12 @@ def ends(
 ) -> None:
     assert (ran.ended.reason, ran.of_type("run_end")[0].payload) == (
         reason,
-        {"reason": reason, "detail": detail, "second_look": looks or []},
+        {
+            "reason": reason,
+            "detail": detail,
+            "second_look": looks or [],
+            "job_ending": None,
+        },
     )
     (verdict,) = ran.of_type("check_verdict")
     if reason != "done":
@@ -519,6 +524,7 @@ def test_a_call_interrupted_again_and_again_is_warned_before_it_is_stopped() -> 
             "reason": "failed",
             "detail": "repeated_call",
             "second_look": [],
+            "job_ending": None,
         }
 
     asyncio.run(scenario())

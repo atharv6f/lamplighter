@@ -87,9 +87,8 @@ def from_step_inbound(key: str, at: str, private: bool) -> Inbound:
     """Give the inbox row that starts the re-run of `key`, saved at `at`.
 
     It goes to a session of its own, on the shadow channel as a rehearsal
-    of a job does, so every change and outward action of its run is
-    skipped. A second put after a kill is the same row, which the inbox
-    keeps once.
+    of a job does, so every change of its run is skipped. A second put
+    after a kill is the same row, which the inbox keeps once.
     """
     return Inbound(
         channel=SHADOW_CHANNEL,

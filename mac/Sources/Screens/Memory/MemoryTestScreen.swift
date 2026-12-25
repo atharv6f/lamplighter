@@ -25,7 +25,9 @@ struct MemoryTestScreen: View {
             operations: context.source.store.operations,
             today: context.source.store.status?.today, now: context.now(), zone: context.zone)
         PlacePage(MemoryWords.testTitle) {
-            BackLink(MemoryWords.title) { context.navigation.back() }
+            BackLink(SetDeveloperWords.title) {
+                context.navigation.openTop(.settings(.developer))
+            }
         } lead: {
             Phrase(state.lead, .lead)
         } content: {

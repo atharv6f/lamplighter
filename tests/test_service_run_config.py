@@ -3,7 +3,7 @@
 import asyncio
 import dataclasses
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 
 import pytest
@@ -18,6 +18,7 @@ from lamplighter.app.config_record import config_record
 from lamplighter.app.job_ticker import JOBS_FILE
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ModelEntry, ServerPlace, YourServer
+from lamplighter.app.own_files import ReadSkill
 from lamplighter.app.service import EXIT_STORE, run_service
 from lamplighter.core import UPCASTERS
 from lamplighter.core.harness_texts import CONFIG_REVERTED_NOTICE
@@ -27,7 +28,9 @@ from lamplighter.ports import (
     BlobStore,
     Event,
     Failure,
+    JobLedger,
     ModelRequest,
+    ToolProvider,
     config_record_id,
 )
 from tests.ladder_kit import DOWN, SteeredHealth
@@ -38,6 +41,7 @@ from tests.service_kit import (
     Served,
     answers,
     ended,
+    in_use,
     sent_starting,
     served,
     stop_politely,
@@ -170,6 +174,17 @@ def test_a_run_starts_on_a_local_model_added_after_the_service_started(
     assert started_on(made.folder) == [stored]
 
 
+async def told_of_models(made: Served) -> list[str]:
+    """Give what the status says of the models on this Mac."""
+    before = len(sent_starting(made.api, "Up since"))
+    made.api.message("/status")
+    await until_in_time(
+        lambda: len(sent_starting(made.api, "Up since")) > before, made.clock, "say"
+    )
+    lines = sent_starting(made.api, "Up since")[-1].splitlines()
+    return [line for line in lines if "answering" in line]
+
+
 def test_a_message_is_answered_once_the_model_s_download_ends(short_tmp: Path) -> None:
     made = served(short_tmp)
     health = SteeredHealth(DOWN)
@@ -189,8 +204,11 @@ def test_a_message_is_answered_once_the_model_s_download_ends(short_tmp: Path) -
         await until_in_time(lambda: health.asked > 0, waits.clock, "ask the model")
         await waits.clock.advance(60.0)
         assert sent_starting(waits.api, "") == []
+        assert await told_of_models(waits) == []
         coming[0], health.answer = frozenset(), None
         await until_in_time(_answered(waits, 1), waits.clock, "answer")
+        await waits.clock.advance(60.0)
+        assert "answering." in " ".join(await told_of_models(waits))
         stop_politely()
         return await ended(running)
 
@@ -397,4 +415,88 @@ def test_a_run_open_on_a_config_a_revert_takes_out_of_use_ends(
     ends = [e.payload for e in every_event(made.folder) if e.type == RUN_END]
     assert [(end["reason"], end["detail"]) for end in ends] == [
         ("failed", "config_reverted")
+    ]
+
+
+# Two jobs due within minutes, one by the skill in use and one by a gone one.
+SKILL_JOBS = (
+    'v = 1\nzone = "UTC"\n'
+    '[[jobs]]\nid = "notes"\nevery_minutes = 5\nbrief = "Read my made-up notes."\n'
+    'skill = "weekly-report"\n'
+    '[[jobs]]\nid = "trips"\nevery_minutes = 5\nbrief = "Read my made-up trips."\n'
+    'skill = "trip-plans"\n'
+)
+
+
+def with_a_skill(made: Served) -> Served:
+    # The config in use holds one skill, as one the owner put in use does.
+    text = "---\nname: weekly-report\ndescription: Writes a report.\n---\nDo it.\n"
+    skill = ReadSkill("weekly-report", "Writes a report.", "Do it.\n", (), (), text)
+    own = dataclasses.replace(made.config.own, skills=(skill,))
+    config = dataclasses.replace(variant_of(made.config), own=own)
+    configs = made.parts.configs
+    assert isinstance(configs, InMemoryConfigStore)
+    assert isinstance(asyncio.run(configs.put(config_record(config))), str)
+    parts = dataclasses.replace(made.parts, rollout=in_use(config))
+    return dataclasses.replace(made, parts=parts)
+
+
+def test_a_job_s_run_is_told_its_skill_and_one_with_a_gone_skill_does_not_run(
+    short_tmp: Path,
+) -> None:
+    made = with_a_skill(served(short_tmp))
+    (made.folder / JOBS_FILE).write_text(SKILL_JOBS)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+
+        def both_told() -> bool:
+            sent = made.api
+            return bool(
+                sent_starting(sent, "Answer 1.") and sent_starting(sent, "Job trips")
+            )
+
+        await until_in_time(both_told, made.clock, "run one job and refuse the other")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    (refusal,) = sent_starting(made.api, "Job trips")
+    assert "its skill trip-plans is not in use" in refusal
+    asked = str(made.model.requests[0].messages)
+    assert (
+        "[Use the skill weekly-report for this message: load it before you answer.]"
+        in asked
+    )
+
+
+def test_a_chat_s_job_tools_know_the_skills_of_the_config_in_use(
+    short_tmp: Path,
+) -> None:
+    made = with_a_skill(served(short_tmp))
+    checks: list[Callable[[str], Awaitable[str | Failure | None]]] = []
+
+    def job_tools(
+        ledger: JobLedger,
+        zone: Callable[[], str | None],
+        phone: Callable[[], bool],
+        accounts: Callable[[], Mapping[str, Sequence[str]]],
+        skill_problem: Callable[[str], Awaitable[str | Failure | None]],
+    ) -> ToolProvider:
+        checks.append(skill_problem)
+        return made.parts.job_tools(ledger, zone, phone, accounts, skill_problem)
+
+    parts = dataclasses.replace(made.parts, job_tools=job_tools)
+
+    async def scene() -> list[str | Failure | None]:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        await until_in_time(lambda: bool(checks), made.clock, "build its job tool")
+        found = [await checks[0](name) for name in ("weekly-report", "trip-plans")]
+        stop_politely()
+        assert await ended(running) == 0
+        return found
+
+    assert asyncio.run(scene()) == [
+        None,
+        "No skill named trip-plans is in use. The ones in use: weekly-report.",
     ]

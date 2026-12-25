@@ -1,8 +1,6 @@
-// When a job runs, in words: "Weekdays at 07:30", "Mondays and Wednesdays at
-// 09:00", "Every 2 hours, when a page has changed". The times of day are the
-// job's own strings, as the jobs file writes them, so they are drawn as the
-// record's text. A job whose zone is not the owner's says its zone, since
-// its times are in it.
+// When a job runs, in words: "Weekdays at 7:30 AM", "Mondays and Wednesdays at
+// 9:00 AM", "Every 2 hours, when a page has changed". A job whose zone is not
+// the owner's says its zone, since its times are in it.
 
 import LinkRecords
 import Words
@@ -28,11 +26,17 @@ private func jobsRhythm(_ job: Job) -> JobsLine {
         return JobsLine(jobsInterval(minutes))
     }
     if let once = job.once {
-        return JobsLine([.words("Once, at "), .record(RecordText(once))])
+        return JobsLine("Once, on ") + jobsOnceShown(once)
     }
-    let times = (job.times ?? []).map { JobsLine([.record(RecordText($0))]) }
+    let times = (job.times ?? []).map(jobsTimeShown)
     guard !times.isEmpty else { return JobsLine("No time set") }
     return JobsLine(jobsDays(job.days)) + " at " + jobsList(times)
+}
+
+/// How often the job runs, without its times: "Weekdays", "Every 2 hours".
+func jobsOften(_ job: Job) -> AppWords {
+    if let minutes = job.everyMinutes { return jobsInterval(minutes) }
+    return job.once == nil ? jobsDays(job.days) : "Once"
 }
 
 /// "Every 2 hours", "Every hour", "Every 30 minutes".
@@ -81,7 +85,7 @@ func jobsWordList(_ words: [AppWords]) -> AppWords {
     return AppWords.joined(Array(words.dropLast()), separator: ", ") + " and " + last
 }
 
-/// The same list for lines: "07:30", "07:30 and 18:00".
+/// The same list for lines: "7:30 AM", "7:30 AM and 6:00 PM".
 public func jobsList(_ lines: [JobsLine]) -> JobsLine {
     guard let last = lines.last else { return JobsLine([]) }
     guard lines.count > 1 else { return last }

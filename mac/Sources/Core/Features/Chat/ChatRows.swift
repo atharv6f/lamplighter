@@ -199,6 +199,9 @@ struct ChatRowsInput: Sendable {
     let holdsStart: Bool
     /// The call the session's model is writing in, as last told.
     var writing: WritingCall? = nil
+    /// Whether the chat waits for its model to download. Then nothing works,
+    /// and no line says that something does.
+    var waitsForModel = false
 }
 
 /// The chat's rows, oldest first: its timeline, then its messages in the

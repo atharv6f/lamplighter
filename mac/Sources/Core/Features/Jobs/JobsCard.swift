@@ -1,8 +1,8 @@
 // What a job that is about to be set up says, line by line, on the card that
 // asks for the owner's yes and on the form's review: what it does, when, where
-// its reply goes, its mode, what it may use, and how its check did on the
-// planted answers. Its check and first-look script are drawn whole beside
-// these lines, since saving the job gives it standing power.
+// its reply goes, its mode, its skill, what it may use, and how its check did
+// on the planted answers. Its check and first-look script are drawn whole
+// beside these lines, since saving the job gives it standing power.
 
 import Foundation
 import LinkRecords
@@ -24,15 +24,24 @@ public enum JobsCardValue: Sendable, Equatable {
     case marked(MarkedText)
 }
 
-/// The lines of a drafted job's card.
-public func jobsCardLines(_ draft: JobDraft, zone: DrawingZone) -> [JobsCardLine] {
+/// The lines of a drafted job's card. `brief` is the job's words once they
+/// were read whole, in place of the ones the draft came with.
+public func jobsCardLines(
+    _ draft: JobDraft, brief: MarkedText? = nil, zone: DrawingZone
+) -> [JobsCardLine] {
+    if let before = draft.before {
+        return jobsChangeLines(draft, before: before, brief: brief, zone: zone)
+    }
     let job = draft.job
     var lines = [
-        JobsCardLine(name: "Does", value: .marked(job.brief)),
+        JobsCardLine(name: "Does", value: .marked(brief ?? job.brief)),
         JobsCardLine(name: "When", value: .line(jobsCardWhen(job, zone: zone))),
         JobsCardLine(name: "Replies to", value: .line(jobsCardReply(job))),
         JobsCardLine(name: "Mode", value: .line(jobsCardMode(job.mode))),
     ]
+    if job.skill != nil {
+        lines.append(JobsCardLine(name: "Skill", value: .line(jobsCardSkill(job))))
+    }
     // One line for each account, so that what each allows is read by itself.
     lines += jobsCardAccounts(job.connectorTools).map {
         JobsCardLine(name: "May use", value: .line($0))
@@ -74,9 +83,10 @@ func jobsCardMode(_ mode: PermissionMode) -> JobsLine {
     }
 }
 
-/// How far its check is: being drafted, not tried yet, or what it caught. A
+/// How far its check is: kept, being drafted, not tried yet, or what it caught. A
 /// chat proposes a job with its check or with none, and none is drafted later.
 func jobsCardCheck(_ draft: JobDraft) -> AppWords {
+    if draft.keepsItsCheck { return "Stays the same" }
     guard draft.checkText != nil else {
         return draft.fromChat == nil ? "Being drafted" : "None"
     }

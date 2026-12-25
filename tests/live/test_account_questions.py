@@ -42,7 +42,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters import ScriptedModel, ScriptedReply
-from lamplighter.app.chat import Connectors, fitted_spec, run_spec
+from lamplighter.app.chat import Connectors, run_spec
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import MODEL_RESPONSE, GrantedSet, Reply, TurnEnd
@@ -192,9 +192,8 @@ async def one_chat(
     chat.tooling = dataclasses.replace(
         chat.tooling, tools=tools, connectors=Connectors(sets=sets_of(given))
     )
-    whole = run_spec(chat.config, chat.tooling, code_revision(REPO_ROOT), private=False)
-    chat.spec, left_out = fitted_spec(whole, tools)
-    assert not left_out, left_out
+    revision = code_revision(REPO_ROOT)
+    chat.spec = run_spec(chat.config, chat.tooling, revision, private=False)
     try:
         ended = await chat.say(models, "m0", asked.text)
         events = await chat.events()

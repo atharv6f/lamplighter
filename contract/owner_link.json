@@ -206,6 +206,13 @@
     "auto": "The owner's rules decide, as today. The default."
    }
   },
+  "AboutKind": {
+   "doc": "What a message can be about.",
+   "values": {
+    "job": "One of the owner's jobs.",
+    "fact": "A saved fact."
+   }
+  },
   "ServiceState": {
    "doc": "The five states the app can always tell apart. The link reports three; the app works out the other two with Mac steps.",
    "values": {
@@ -252,6 +259,7 @@
    "values": {
     "question": "A question is open.",
     "failed_run": "A run failed, or its check failed.",
+    "unfinished_run": "A job's run ended and said it couldn't finish. It stays until the owner marks it as seen or the job runs again.",
     "unchecked_run": "A run ended and could not be checked. It stays until the owner marks it as seen, runs it again or labels it. New to build.",
     "candidate_ready": "A change Lamplighter suggests has finished its trial and waits for the owner.",
     "held_fact": "A fact is held until the owner says it may be used.",
@@ -340,6 +348,14 @@
     "out_of_credit": "The account of the model it asked has no credit left.",
     "key_refused": "The provider of the model it asked refused the key or the account.",
     "model_failed": "The model it asked failed, or could not finish the work."
+   }
+  },
+  "JobEndingKind": {
+   "doc": "How a job's own run said the job went. It is the model's word: `could_not_finish` can be taken at that, and `done` never makes a run verified.",
+   "values": {
+    "done": "It did all that was asked, also when what it found is bad news.",
+    "nothing_new": "It looked, and there was nothing to report.",
+    "could_not_finish": "Some part of it couldn't be done. The headline names what was missing."
    }
   },
   "CheckOutcome": {
@@ -488,7 +504,7 @@
    "doc": "When a job tells the owner about a run. New to build.",
    "values": {
     "always": "After every run.",
-    "news_or_problem": "Only when there is news or a problem. Silence then means it ran and passed."
+    "news_or_problem": "Only when there is news or a problem. Silence then means it ran, passed and said it found nothing new."
    }
   },
   "MemoryType": {
@@ -1478,6 +1494,21 @@
      "One line that names it, in the harness's words."
     ],
     [
+     "said",
+     "MarkedText?",
+     "What a run that couldn't finish said was missing, or why a run failed: the harness's sentence, or else what its check found. For a held fact, the fact."
+    ],
+    [
+     "due",
+     "Time?",
+     "When it is too late: an open question closes, or a sign-in ends. Null when nothing ends."
+    ],
+    [
+     "put_off_until",
+     "Time?",
+     "Until when the owner put it off. Null once that time has come."
+    ],
+    [
      "session",
      "SessionId?",
      "The session, when it is about one."
@@ -1834,6 +1865,21 @@
     ]
    ]
   },
+  "JobEnding": {
+   "doc": "What a job's own run said of how the job went.",
+   "fields": [
+    [
+     "ending",
+     "JobEndingKind",
+     "How it went."
+    ],
+    [
+     "headline",
+     "MarkedText",
+     "What it did, or what was missing, in one line of at most 120 characters. The model wrote it, so its source is `model`."
+    ]
+   ]
+  },
   "RunTotals": {
    "doc": "What a run used. It follows the code's `RunSummary`.",
    "fields": [
@@ -1958,6 +2004,11 @@
      "When it began."
     ],
     [
+     "model_chosen_at",
+     "Time?",
+     "When it first had a model to call. Null until then: a run waits for a model that is being downloaded."
+    ],
+    [
      "ended_at",
      "Time?",
      "When it ended."
@@ -1996,6 +2047,11 @@
      "tests",
      "TestsResult?",
      "What the tests the run itself ran said of the copy, as the run left it. Null when it ran none, or changed the copy after them."
+    ],
+    [
+     "job_ending",
+     "JobEnding?",
+     "How a job's own run said the job went, set at its end. Null for any other run, and for one that never said."
     ],
     [
      "differs",
@@ -2225,12 +2281,37 @@
     [
      "skill",
      "SkillName?",
-     "The skill the owner picked for it."
+     "The skill it names, which the owner picked or its job works by."
     ],
     [
      "images",
      "[MessageImage]?",
      "Its images, in order. Left out when it has none."
+    ],
+    [
+     "about",
+     "OpenThing?",
+     "What was open where it was typed, which it is about. Left out when nothing was."
+    ],
+    [
+     "replaces",
+     "ItemId?",
+     "The message it was sent in place of, when the owner changed one. All from that message up to this one is an earlier version of the session: it stays in the record, and the model no longer reads it. A client shows it only when asked. Left out for any other message."
+    ]
+   ]
+  },
+  "OpenThing": {
+   "doc": "A thing open in the app, named by its kind and its id.",
+   "fields": [
+    [
+     "about_kind",
+     "AboutKind",
+     "What it is."
+    ],
+    [
+     "id",
+     "string",
+     "The job's or the fact's id."
     ]
    ]
   },
@@ -2921,6 +3002,11 @@
      "private",
      "bool",
      "Whether it is from a private session or job."
+    ],
+    [
+     "replaced",
+     "bool?",
+     "True when the words are in an earlier version of the session: the owner has changed a message since. Left out otherwise."
     ]
    ]
   },
@@ -3093,6 +3179,16 @@
      "When it tells the owner. New to build."
     ],
     [
+     "skill",
+     "SkillName?",
+     "The skill its runs work by. Without it in use, the job does not run."
+    ],
+    [
+     "from_chat",
+     "SessionId?",
+     "The chat that set it up. It may be deleted since. Absent for a job the owner wrote."
+    ],
+    [
      "next_due",
      "Time?",
      "When it is next due."
@@ -3125,7 +3221,7 @@
     [
      "reason",
      "string?",
-     "Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`, `nothing_new`, `check_missing`, `no_config`, `local_model_down`, `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped."
+     "Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`, `nothing_new`, `check_missing`, `skill_missing`, `no_config`, `local_model_down`, `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped."
     ],
     [
      "late",
@@ -3140,7 +3236,7 @@
     [
      "run",
      "RunId?",
-     "Its last run, when it ran."
+     "The last run its job started, when it ran. A run your reply started in its session is not one."
     ],
     [
      "tries",
@@ -3258,6 +3354,11 @@
      "When it tells the owner."
     ],
     [
+     "skill",
+     "string?",
+     "The skill its runs work by. An empty text for none. Left out, a change keeps the job's."
+    ],
+    [
      "connector_tools",
      "[string]?",
      "The connector tools it may use."
@@ -3328,9 +3429,14 @@
      "For a change, the names of the fields that differ."
     ],
     [
+     "before",
+     "Job?",
+     "For a change a chat asked for, the job as it is now. Null for a draft made on the form."
+    ],
+    [
      "check_text",
      "MarkedText?",
-     "The drafted check, whole. Null until it is drafted."
+     "The drafted check, whole. Null until it is drafted, and for a change that keeps the job's check."
     ],
     [
      "first_look_script",
@@ -3503,14 +3609,19 @@
      "The rehearsal run."
     ],
     [
+     "reply",
+     "MarkedText?",
+     "What the model replied, which a real run would send you. Null when the run ended with no reply of its own: the run's `detail` then says why."
+    ],
+    [
      "refused",
      "int",
-     "Changes and outward actions it would have made, each refused."
+     "Changes, and calls that would have asked first, each refused."
     ],
     [
      "saw_nothing",
      "bool",
-     "True when the job needs the web or an account, which a rehearsal cannot reach."
+     "True when it needed the web or an account while all work is kept on this Mac."
     ]
    ]
   },
@@ -3624,6 +3735,26 @@
     ]
    ]
   },
+  "FactLookUp": {
+   "doc": "A fact in use, and where a run looked it up last.",
+   "fields": [
+    [
+     "fact",
+     "Fact",
+     "The fact."
+    ],
+    [
+     "session",
+     "SessionId",
+     "The chat or the job's run that looked it up."
+    ],
+    [
+     "at",
+     "Time",
+     "When."
+    ]
+   ]
+  },
   "MemoryTestResult": {
    "doc": "What a memory test showed. The counts are kept only when the questions come from the owner's own facts.",
    "fields": [
@@ -3705,7 +3836,17 @@
     [
      "loaded",
      "int?",
-     "How many runs loaded it. Null when the service does not count it."
+     "How many runs loaded it. Null when the answer does not count it."
+    ],
+    [
+     "asked",
+     "int?",
+     "In how many of those the owner's message, or the owner's job, named it. Null when `loaded` is."
+    ],
+    [
+     "last_used",
+     "SkillUse?",
+     "Its newest use."
     ],
     [
      "problem",
@@ -3716,6 +3857,26 @@
      "skill_rev",
      "Rev",
      "Changes whenever its text does."
+    ]
+   ]
+  },
+  "SkillUse": {
+   "doc": "One run that loaded a skill.",
+   "fields": [
+    [
+     "session",
+     "SessionId",
+     "The chat or the job's run it was used in. A helper's use names the one that started the helper."
+    ],
+    [
+     "at",
+     "Time",
+     "When it was loaded."
+    ],
+    [
+     "asked",
+     "bool",
+     "True when the owner's message, or the owner's job, named it. False when Lamplighter picked it."
     ]
    ]
   },
@@ -4625,7 +4786,7 @@
     [
      "here",
      "bool?",
-     "For a model on this Mac, false when the settings name it and it was never downloaded, so it cannot answer. Null for a paid model."
+     "For a model on this Mac, false when the settings name it and it was never downloaded or its file is gone, so it cannot answer. Null for a paid model."
     ],
     [
      "up",
@@ -6103,7 +6264,7 @@
   },
   "cap_reached": {
    "kind": "denied",
-   "doc": "The day's cap is reached. A message sent with the call is saved, and the run it starts ends at once at the cap with nothing done. It does not run by itself later: `run.again` runs it once the cap starts again or is raised. A call that sends no message, `run.again` or `job.run_now`, saves nothing."
+   "doc": "The day's cap is reached. A message sent with the call is saved, and the run it starts ends at once at the cap with nothing done. It does not run by itself later: `run.again` runs it once the cap starts again or is raised. A call that sends no message, `run.again` or `job.run_now`, saves nothing, and nor does a `session.send` with `replaces`."
   },
   "session_gone": {
    "kind": "invalid_input",
@@ -6394,6 +6555,39 @@
     ]
    ]
   },
+  "attention.put_off": {
+   "kind": "act",
+   "needs": "watch",
+   "doc": "Put one thing that needs the owner off until a time. It stays in the list with that time on it. It is back sooner if the same thing happens again. An open question still closes at its own time.",
+   "params": [
+    [
+     "entry",
+     "string",
+     "The entry's id."
+    ],
+    [
+     "until",
+     "Time",
+     "When it is back. A time to come."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
+  "attention.bring_back": {
+   "kind": "act",
+   "needs": "watch",
+   "doc": "Bring back now one thing that was put off. Nothing changes when it was not.",
+   "params": [
+    [
+     "entry",
+     "string",
+     "The entry's id."
+    ]
+   ],
+   "confirm": "none",
+   "safe_mode": "works"
+  },
   "notice.list": {
    "kind": "read",
    "needs": "notices",
@@ -6614,6 +6808,11 @@
      "model",
      "string?",
      "The name in the settings of the model that answers it, as `session.set_model` sets one. Left out: the main model."
+    ],
+    [
+     "about",
+     "OpenThing?",
+     "What was open where the owner typed the message. The model is told it, and a private job or fact makes the chat private. One that is not there any more is `no_such`, and no chat is made."
     ]
    ],
    "result": [
@@ -6665,6 +6864,11 @@
      "images",
      "[string]?",
      "The ids of the images to send with it, in order, each as `image.add` gave it in `image.blob.id`."
+    ],
+    [
+     "replaces",
+     "ItemId?",
+     "The message this one is sent in place of, when the owner changed it: one that started a run and is not in an earlier version. A run that is open is stopped, and all from that message on becomes an earlier version. It stays about the same thing. `images` may name that message's own. Refused with nothing saved at the cap, or when a private session's model is not answering."
     ]
    ],
    "result": [
@@ -6684,6 +6888,7 @@
    "reasons": [
     "local_model_down",
     "cap_reached",
+    "changed_since_shown",
     "session_gone"
    ]
   },
@@ -7172,7 +7377,7 @@
   "run.again": {
    "kind": "act",
    "needs": "sessions",
-   "doc": "Run a job's occurrence or a chat's last message again, as a new run. The old run stays in the record.",
+   "doc": "Run a job's occurrence or your last message again, as a new run. A run your reply started in a job's session is your message, not the job. The old run stays in the record.",
    "params": [
     [
      "run",
@@ -7785,7 +7990,7 @@
   "job.draft": {
    "kind": "act",
    "needs": "job_edit",
-   "doc": "Draft a new job or a change to one from a form. The service drafts or re-drafts the check and tries it on planted cases, which takes a while, so this starts an operation. Nothing is in force until the draft is saved.",
+   "doc": "Draft a new job or a change to one from a form. The service drafts the check and tries it on planted cases, which takes a while, so this starts an operation. A change that leaves the job's words alone keeps the job's check, and its draft is ready at once. Nothing is in force until the draft is saved.",
    "params": [
     [
      "form",
@@ -7949,7 +8154,7 @@
   "job.rehearse": {
    "kind": "act",
    "needs": "rehearsal",
-   "doc": "Rehearse a job once. Every change and every outward action, outward reads too, is refused. It uses a model and counts against the caps.",
+   "doc": "Rehearse a job once. It reads the web and the job's accounts as the job would, and every change is refused. It uses a model and counts against the caps.",
    "params": [
     [
      "job",
@@ -8003,6 +8208,11 @@
      "look_again",
      "[MemoryId]",
      "Facts not confirmed for 90 days, offered for another look."
+    ],
+    [
+     "looked_up",
+     "[FactLookUp]",
+     "The facts in use that runs looked up last, the newest first, five at most. Every page gives the same."
     ],
     [
      "unreadable",
@@ -9292,7 +9502,7 @@
     [
      "question_minutes",
      "int",
-     "How long a question stays open. The settings ship with 30."
+     "How long a question stays open. The settings ship with 4320, three days."
     ],
     [
      "suggested",
@@ -10686,7 +10896,7 @@
   "rerun.from_step": {
    "kind": "act",
    "needs": "reruns",
-   "doc": "Run again from one step, as a rehearsal: every change and every outward action is refused. It never runs on the trial copy, which would move data between stores.",
+   "doc": "Run again from one step, as a rehearsal: it reads the web and accounts, and every change is refused. It never runs on the trial copy, which would move data between stores.",
    "params": [
     [
      "run",

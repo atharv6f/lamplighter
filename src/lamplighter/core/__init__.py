@@ -103,7 +103,8 @@ from lamplighter.core.intake import (
     run_safe_intake,
     take,
 )
-from lamplighter.core.job_form import form_job, new_job_id
+from lamplighter.core.job_ending import job_run_spec
+from lamplighter.core.job_form import form_job, keeps_its_check, new_job_id
 from lamplighter.core.job_runs import (
     MAX_REPAIRS,
     NO_CONFIG_REASON,
@@ -170,7 +171,7 @@ from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.memory_source import outside_text, source_lines
 from lamplighter.core.memory_text import normal
 from lamplighter.core.memory_tools import memory_specs, with_memory
-from lamplighter.core.mode_in_force import auto_mode, looser
+from lamplighter.core.mode_in_force import auto_mode, looser, mode_changed
 from lamplighter.core.model_choice import allowed, route_for
 from lamplighter.core.model_wait import AwaitingModel
 from lamplighter.core.next_move import STOP_COMMAND
@@ -188,7 +189,18 @@ from lamplighter.core.occurrence_facts import (
     facts_of,
     is_rehearsal_key,
 )
-from lamplighter.core.open_account import FRONTS_PER_LIMIT, sets_too_large
+from lamplighter.core.offer_look import (
+    CHOOSE_OFFER,
+    Chosen,
+    Look,
+    look_at,
+    look_request,
+    read_look,
+)
+from lamplighter.core.offer_moment import KnownJob, Moment, OfferKind, Reason, Typed
+from lamplighter.core.offer_reasons import reasons_of
+from lamplighter.core.offer_replay import Around, Replied, Replies
+from lamplighter.core.open_account import FRONTS_PER_LIMIT
 from lamplighter.core.open_helpers import open_helpers
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.out_of_use import OutOfUse
@@ -440,6 +452,21 @@ from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.core.workspace_list import HOLDERS_UNKNOWN, workspaces_text
 
 __all__ = [
+    "CHOOSE_OFFER",
+    "Chosen",
+    "Look",
+    "look_at",
+    "look_request",
+    "read_look",
+    "KnownJob",
+    "Moment",
+    "OfferKind",
+    "Reason",
+    "Typed",
+    "reasons_of",
+    "Around",
+    "Replied",
+    "Replies",
     "account_tools",
     "FRONTS_PER_LIMIT",
     "allowed",
@@ -653,6 +680,7 @@ __all__ = [
     "TickPlan",
     "tick",
     "Settled",
+    "job_run_spec",
     "job_ask",
     "job_inbound",
     "run_is_open",
@@ -678,6 +706,7 @@ __all__ = [
     "job_of",
     "job_keys",
     "form_job",
+    "keeps_its_check",
     "new_job_id",
     "DraftedCase",
     "DraftedCheck",
@@ -742,6 +771,7 @@ __all__ = [
     "RunningSessions",
     "auto_mode",
     "looser",
+    "mode_changed",
     "saves_no_mode",
     "job_mode",
     "ToolCallEnded",
@@ -861,7 +891,6 @@ __all__ = [
     "is_connector_name",
     "narrowed_sets",
     "server_of",
-    "sets_too_large",
     "WantedAction",
     "wanted_actions",
     "trial_coding_spec",

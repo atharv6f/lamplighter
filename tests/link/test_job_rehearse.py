@@ -29,7 +29,7 @@ from lamplighter.core import (
 )
 from lamplighter.core.day_tally import NONE_REACHED
 from lamplighter.core.event_types import USER_MESSAGE
-from lamplighter.core.policy import SHADOW_READ, SHADOW_RUN
+from lamplighter.core.policy import SHADOW_RUN
 from lamplighter.ports import (
     Event,
     Failure,
@@ -61,6 +61,12 @@ times = ["21:00"]
 brief = "Read my made-up diary."
 private = true
 channel = "mac"
+
+[[jobs]]
+id = "report"
+times = ["20:00"]
+brief = "Write my made-up report."
+skill = "weekly-report"
 """
 # The fake clock's start, at the second: the rehearsal's key names it.
 KEY = "notes@2026-11-26T07:35:12Z#rehearsal"
@@ -97,6 +103,7 @@ class Rehearsing:
     link: Linked
     reached: list[CapsReached]
     local: FakeHealth
+    skills: list[frozenset[str] | None]
     woken: list[None]
     stopped: list[str]
 
@@ -156,6 +163,7 @@ def rehearsing(tmp_path: Path) -> Rehearsing:
     assert isinstance(found, JobsFile), found
     reached = [NONE_REACHED]
     local = FakeHealth(True)
+    skills: list[frozenset[str] | None] = [frozenset({"weekly-report"})]
     woken: list[None] = []
     stopped: list[str] = []
 
@@ -170,9 +178,13 @@ def rehearsing(tmp_path: Path) -> Rehearsing:
     async def local_models() -> Mapping[str, HealthCheck] | None | Failure:
         return {"local": local}
 
+    async def in_use() -> frozenset[str] | None | Failure:
+        return skills[0]
+
     parts = JobRehearsing(
         caps=caps,
         local_models=local_models,
+        skills=in_use,
         wake=lambda: woken.append(None),
         stop=stopped.append,
     )
@@ -181,11 +193,21 @@ def rehearsing(tmp_path: Path) -> Rehearsing:
     )
     log = InMemoryEventLog({}, 1_000_000)
     link = linked(tmp_path / "link", YieldingClock(), jobs, parts, log=log)
-    return Rehearsing(store, log, link, reached, local, woken, stopped)
+    return Rehearsing(store, log, link, reached, local, skills, woken, stopped)
 
 
 def scene(test: Callable[[], Awaitable[None]]) -> None:
     asyncio.run(asyncio.wait_for(test(), WAIT_S * 2))
+
+
+def begun_run() -> History:
+    history = History(SESSION)
+    history.start(trigger="shadow")
+    # As the worker saves it: with the code the run is on.
+    started = history.events[1]
+    payload = {**started.payload, "code_revision": "made-up-revision"}
+    history.events[1] = dataclasses.replace(started, payload=payload)
+    return history
 
 
 def rehearsed_run(*results: str, given_up: int = 0) -> History:
@@ -194,12 +216,7 @@ def rehearsed_run(*results: str, given_up: int = 0) -> History:
     Then `given_up` outward calls held while all work is kept on this Mac,
     which a rehearsal gives up at once.
     """
-    history = History(SESSION)
-    history.start(trigger="shadow")
-    # As the worker saves it: with the code the run is on.
-    started = history.events[1]
-    payload = {**started.payload, "code_revision": "made-up-revision"}
-    history.events[1] = dataclasses.replace(started, payload=payload)
+    history = begun_run()
     for place, rule in enumerate(results):
         made = call(f"c{place}", "web_fetch")
         history.step_with(made)
@@ -227,8 +244,16 @@ def rehearsed_run(*results: str, given_up: int = 0) -> History:
                 "harness": "lapsed",
             },
         )
-    history.step_with()
-    history.end()
+    history.answered("I read them.")
+    return history
+
+
+def failed_run() -> History:
+    """The rehearsal's run when its model never answered, so the harness says why."""
+    history = begun_run()
+    history.request()
+    history.ready("The model did not answer.", "failed", "model_unavailable")
+    history.end("failed", "model_unavailable")
     return history
 
 
@@ -259,28 +284,31 @@ def test_a_rehearsal_gives_its_run_and_what_it_did_not_do(tmp_path: Path) -> Non
     async def test() -> None:
         operation = await made.started()
         await asyncio.sleep(0.05)
-        await made.worked(rehearsed_run(SHADOW_RUN, SHADOW_READ))
+        await made.worked(rehearsed_run(SHADOW_RUN, SHADOW_RUN))
         row = await made.ended(operation)
         assert row.state == "done", row
         shown = cast(dict[str, Any], row.result)
         assert shown["session"] == SESSION
         assert shown["refused"] == 2
-        assert shown["saw_nothing"] is True
+        assert shown["saw_nothing"] is False
         assert shown["run"]["id"] == "run-1"
+        assert (shown["reply"]["text"], shown["reply"]["source"]) == (
+            "I read them.",
+            "model",
+        )
 
     scene(test)
 
 
-def test_a_rehearsal_that_read_nothing_off_this_mac_saw_what_it_needed(
-    tmp_path: Path,
-) -> None:
+def test_a_rehearsal_that_failed_gives_why_and_no_reply(tmp_path: Path) -> None:
     made = rehearsing(tmp_path)
 
     async def test() -> None:
         operation = await made.started()
-        await made.worked(rehearsed_run(SHADOW_RUN))
+        await made.worked(failed_run())
         shown = cast(dict[str, Any], (await made.ended(operation)).result)
-        assert (shown["refused"], shown["saw_nothing"]) == (1, False)
+        assert shown.get("reply") is None
+        assert shown["run"]["detail"]["source"] == "harness"
 
     scene(test)
 
@@ -296,7 +324,8 @@ def test_an_outward_call_held_while_work_is_kept_here_counts_as_refused(
         operation = await made.started()
         await made.worked(rehearsed_run(SHADOW_RUN, given_up=1))
         shown = cast(dict[str, Any], (await made.ended(operation)).result)
-        assert shown["refused"] == 2
+        # So it saw nothing of the web or an account.
+        assert (shown["refused"], shown["saw_nothing"]) == (2, True)
 
     scene(test)
 
@@ -408,6 +437,27 @@ def test_a_private_job_needs_a_model_of_this_mac_up(tmp_path: Path) -> None:
         assert isinstance(await made.start("notes", "r-2"), dict)
         made.local.up = True
         assert isinstance(await made.start("diary", "r-3"), dict)
+
+    scene(test)
+
+
+def test_a_job_whose_skill_is_not_in_use_is_not_rehearsed(tmp_path: Path) -> None:
+    made = rehearsing(tmp_path)
+
+    async def test() -> None:
+        for number, in_use in enumerate((frozenset({"trips"}), None)):
+            made.skills[0] = in_use
+            found = await made.start("report", f"r-{number}")
+            assert (found.reason, found.message.text) == (
+                "no_such",
+                "The skill weekly-report this job works by is not in use. Put it"
+                " back, or change the job.",
+            )
+        assert await made.pending() == []
+        made.skills[0] = frozenset({"weekly-report"})
+        assert isinstance(await made.start("report", "r-2"), dict)
+        (brief,) = await made.pending()
+        assert brief.skill == "weekly-report"
 
     scene(test)
 

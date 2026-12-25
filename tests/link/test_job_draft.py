@@ -21,9 +21,11 @@ from lamplighter.app.link.checks_parts import CheckRunning, ChecksParts
 from lamplighter.app.link.job_draft import (
     CAP_REACHED,
     FILE_PROBLEM,
+    NO_CONFIG,
     NO_JOB,
     NO_MODEL,
     NO_NAME,
+    NO_SKILL,
     NO_ZONE,
     NOT_ANSWERED,
     NOT_TRIED,
@@ -33,6 +35,7 @@ from lamplighter.app.link.job_draft import (
 from lamplighter.app.link.job_drafting import JobDrafting
 from lamplighter.app.link.jobs import job_list
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.own_files import ReadSkill
 from lamplighter.core import CapsReached, JobsReading, cost_micro_dollars
 from lamplighter.core.day_tally import NONE_REACHED
 from lamplighter.core.event_types import SPEND_NOTED
@@ -48,6 +51,7 @@ from lamplighter.ports import (
     read_jobs_file,
 )
 from lamplighter.ports.owner_records import (
+    Confirm,
     JobDraft,
     JobDraftParams,
     JobForm,
@@ -119,6 +123,7 @@ class Drafting:
     saved: list[ActChange]
     local_up: FakeHealth
     built: list[ModelSet] = field(default_factory=list[ModelSet])
+    cannot_run: list[Failure] = field(default_factory=list[Failure])
 
     async def start(self, form: JobForm = TIDY, request: str = "r-1") -> Any:
         params = JobDraftParams(form=form, request_id=request)
@@ -175,11 +180,16 @@ def drafting(
     (store / JOBS_FILE).write_text(TEXT)
     book = cast(FileLedger, plant.parts.ledger)
     config = loaded(tmp_path, with_local())
+    # One skill in use, which a job may work by.
+    skill = ReadSkill("weekly-report", "Made-up skill.", "Do it.\n", (), (), "")
+    own = dataclasses.replace(config.own, skills=(skill,))
+    config = dataclasses.replace(config, own=own)
     model = ModelByRequest(reply)
     reached = [NONE_REACHED]
     saved: list[ActChange] = []
     local_up = FakeHealth(True)
     built: list[ModelSet] = []
+    cannot_run: list[Failure] = []
 
     def reading() -> JobsReading:
         path = store / JOBS_FILE
@@ -190,7 +200,7 @@ def drafting(
         return JobsReading(found, None, None)
 
     async def config_now() -> Config | Failure:
-        return config
+        return cannot_run[0] if cannot_run else config
 
     def models(config: Config) -> ModelSet:
         made = model_set(config, model)
@@ -220,7 +230,9 @@ def drafting(
     )
     checks = ChecksParts(plant.parts.checks_dir, book)
     link = linked(tmp_path / "link", FakeClock(), jobs, checks, parts)
-    return Drafting(store, model, config, link, reached, saved, local_up, built)
+    return Drafting(
+        store, model, config, link, reached, saved, local_up, built, cannot_run
+    )
 
 
 def scene(test: Callable[[], Awaitable[None]]) -> None:
@@ -331,6 +343,56 @@ def test_a_change_of_a_job_in_force_keeps_its_id_and_names_what_it_replaces(
     scene(test)
 
 
+def test_a_change_that_leaves_the_words_alone_is_drafted_at_once_and_saved(
+    tmp_path: Path,
+) -> None:
+    made = drafting(tmp_path)
+    # No check is drafted, so none of these stands in its way.
+    made.reached[0] = CapsReached(micro_dollars=5_000_000, runs=None, half_spent=True)
+    form = JobForm(
+        id="notes",
+        brief="Read my made-up notes.",
+        connector_tools=("mail__search",),
+        reply_place="phone",
+        private=False,
+        mode="auto",
+    )
+
+    async def save(result: dict[str, Any], confirm: Confirm | None = None) -> object:
+        params = JobSaveParams(
+            draft=result["draft"],
+            draft_hash=result["draft_hash"],
+            request_id="r-2",
+            confirm=confirm,
+        )
+        return await made.link.runner.run("job.save", params, "Made-up Mac app")
+
+    async def test() -> None:
+        # Another job's check is being drafted meanwhile.
+        async with made.link.context.own.get(JobDrafting).one_at_a_time:
+            result = await made.drafted(form)
+        assert made.model.requests == []
+        assert (result["changed"], result["check_text"], result["strength"]) == (
+            ["connector_tools"],
+            None,
+            None,
+        )
+        confirm, lines = asked(await save(result), "strong")
+        assert lines == [
+            ("Change the job notes:", "harness"),
+            ("Connector tools it may use: none now, mail__search after.", "harness"),
+        ]
+        found = await save(result, present(confirm))
+        assert isinstance(found, dict), found
+        in_force = read_jobs_file((made.store / JOBS_FILE).read_bytes(), RUN_LIMITS)
+        assert isinstance(in_force, JobsFile), in_force
+        (notes,) = in_force.jobs
+        assert (notes.check, notes.connector_tools) == ("claims", ("mail__search",))
+        assert await made.listed() == ()
+
+    scene(test)
+
+
 def test_a_new_job_never_takes_an_id_in_force(tmp_path: Path) -> None:
     made = drafting(tmp_path)
 
@@ -354,6 +416,7 @@ def test_a_new_job_never_takes_an_id_in_force(tmp_path: Path) -> None:
     [
         ({"name": "!!"}, "bad_job", NO_NAME),
         ({"id": "gone"}, "no_such", NO_JOB),
+        ({"skill": "trips"}, "bad_job", NO_SKILL.format("trips")),
         ({"reply_place": "phone", "private": True}, "private_stays", PHONE_PRIVATE),
     ],
 )
@@ -366,6 +429,45 @@ def test_a_form_that_makes_no_job_to_draft_is_refused(
     async def test() -> None:
         assert refused(await made.start(form), reason).message.text == message
         assert made.model.requests == []
+
+    scene(test)
+
+
+def test_a_job_can_work_by_a_skill_in_use(tmp_path: Path) -> None:
+    made = drafting(tmp_path)
+
+    async def test() -> None:
+        form = dataclasses.replace(TIDY, skill="weekly-report")
+        result = await made.drafted(form)
+        assert result["job"]["skill"] == "weekly-report"
+
+    scene(test)
+
+
+@pytest.mark.parametrize("sent", [None, "trips"])
+def test_a_job_whose_skill_has_gone_can_still_be_changed(
+    tmp_path: Path, sent: str | None
+) -> None:
+    made = drafting(tmp_path)
+    file = made.store / JOBS_FILE
+    file.write_text(f'{TEXT}skill = "trips"\n')
+
+    async def test() -> None:
+        found = await job_list(made.link.context, JobListParams())
+        assert not isinstance(found, Failure), found
+        (before,) = found.jobs
+        form = JobForm(
+            id=before.id,
+            brief=before.brief.text,
+            every_minutes=60,
+            reply_place=before.reply_place,
+            private=before.private,
+            mode=before.mode,
+            # Left out, or sent back as the app's form does.
+            skill=sent,
+        )
+        result = await made.drafted(form)
+        assert result["job"]["skill"] == "trips"
 
     scene(test)
 
@@ -426,6 +528,48 @@ def test_a_day_at_its_cap_drafts_no_check(tmp_path: Path) -> None:
     async def test() -> None:
         assert refused(await made.start(), "cap_reached").message.text == CAP_REACHED
         assert made.model.requests == []
+
+    scene(test)
+
+
+def test_a_config_that_cannot_run_here_ends_the_draft_with_why(
+    tmp_path: Path,
+) -> None:
+    made = drafting(tmp_path)
+    why = "The config in use cannot run here: made up."
+    made.cannot_run.append(
+        Failure(kind="invalid_input", effect="none", message=why, source="config")
+    )
+
+    async def test() -> None:
+        row = await made.ended(await made.started())
+        assert row.state == "failed", row
+        assert row.failure is not None
+        assert row.failure.message == why
+        assert made.model.requests == []
+        assert (await made.listed()) == ()
+        # Whether a skill is in use cannot be told then either.
+        with_skill = dataclasses.replace(TIDY, skill="weekly-report")
+        refused(await made.start(with_skill, "r-3"), "local_model_down")
+        # The next draft is made as soon as the config can run again.
+        made.cannot_run.clear()
+        assert (await made.drafted(request="r-2"))["draft"]
+
+    scene(test)
+
+
+def test_with_no_config_in_use_no_check_is_drafted(tmp_path: Path) -> None:
+    made = drafting(tmp_path)
+    made.cannot_run.append(
+        Failure(kind="needs_user", effect="none", message="None.", source="config")
+    )
+
+    async def test() -> None:
+        row = await made.ended(await made.started())
+        assert row.failure is not None and row.failure.message == NO_CONFIG
+        # With none in use there is no skill either.
+        with_skill = dataclasses.replace(TIDY, skill="weekly-report")
+        refused(await made.start(with_skill, "r-2"), "bad_job")
 
     scene(test)
 

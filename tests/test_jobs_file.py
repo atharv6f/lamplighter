@@ -84,7 +84,7 @@ def test_the_spec_s_example_reads_with_every_default_filled_in() -> None:
             private=False,
             outside=False,
             catch_up_hours=12,
-            wait_hours=12,
+            wait_hours=72,
             max_steps=30,
             max_seconds=600,
             max_micro_dollars=1_000_000,
@@ -104,7 +104,7 @@ def test_the_spec_s_example_reads_with_every_default_filled_in() -> None:
             private=False,
             outside=False,
             catch_up_hours=0,
-            wait_hours=12,
+            wait_hours=72,
             max_steps=30,
             max_seconds=600,
             max_micro_dollars=1_000_000,
@@ -349,6 +349,16 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
             "telling must be always or news_or_problem",
         ),
         (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'skill = "../notes"'),
+            'job "a"',
+            "skill must be a skill's name: 1 to 64 small letters, digits and hyphens",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'from_chat = "../a"'),
+            'job "a"',
+            "from_chat must be the id of the chat that set the job up",
+        ),
+        (
             (
                 'id = "a"',
                 'times = ["07:30"]',
@@ -419,12 +429,12 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
         (
             ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "wait_hours = 0"),
             'job "a"',
-            "wait_hours must be a whole number from 1 to 24",
+            "wait_hours must be a whole number from 1 to 168",
         ),
         (
-            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "wait_hours = 25"),
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "wait_hours = 169"),
             'job "a"',
-            "wait_hours must be a whole number from 1 to 24",
+            "wait_hours must be a whole number from 1 to 168",
         ),
         (
             ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "max_steps = 31"),
@@ -666,7 +676,7 @@ def test_the_job_s_json_holds_every_field_sorted_with_its_zone() -> None:
         '"days":["mon","tue","wed","thu","fri","sat","sun"],"enabled":true,'
         '"every_minutes":null,"id":"morning-notes","max_micro_dollars":1000000,'
         '"max_seconds":600,"max_steps":30,"once":null,"outside":false,'
-        '"private":false,"times":["07:30"],"wait_hours":12,'
+        '"private":false,"times":["07:30"],"wait_hours":72,'
         '"wake_on_change":null,"wake_test":null,'
         '"zone":"Pacific/Auckland"}'
     )
@@ -968,6 +978,24 @@ def test_a_job_s_own_mode_and_telling_are_in_its_text_and_read_back() -> None:
     assert job_from_json(text) == (job, "UTC")
     bare = read(one_job('id = "a"', 'times = ["07:30"]', 'brief = "x"')).jobs[0]
     assert job_hash(text) != job_hash(job_json(bare, "UTC"))
+
+
+def test_a_job_s_chat_is_in_its_text_only_when_a_chat_set_it_up() -> None:
+    lines = ('id = "a"', 'times = ["07:30"]', 'brief = "x"')
+    bare = read(one_job(*lines)).jobs[0]
+    from_chat = read(one_job(*lines, 'from_chat = "chat-1"')).jobs[0]
+    assert (bare.from_chat, from_chat.from_chat) == (None, "chat-1")
+    assert "from_chat" not in json.loads(job_json(bare, "UTC"))
+    assert job_from_json(job_json(from_chat, "UTC")) == (from_chat, "UTC")
+
+
+def test_a_job_s_skill_is_in_its_text_only_when_it_names_one() -> None:
+    lines = ('id = "a"', 'times = ["07:30"]', 'brief = "x"')
+    bare = read(one_job(*lines)).jobs[0]
+    named = read(one_job(*lines, 'skill = "weekly-report"')).jobs[0]
+    assert (bare.skill, named.skill) == (None, "weekly-report")
+    assert "skill" not in json.loads(job_json(bare, "UTC"))
+    assert job_from_json(job_json(named, "UTC")) == (named, "UTC")
 
 
 def test_a_paused_job_keeps_when_it_was_paused_in_its_text() -> None:

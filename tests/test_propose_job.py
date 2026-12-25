@@ -3,9 +3,10 @@
 import asyncio
 import dataclasses
 import fcntl
+import json
 import os
 import threading
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 
 from lamplighter.adapters import JobProposals, ScriptedReply
@@ -40,6 +41,7 @@ from lamplighter.ports import (
     job_from_json,
     read_jobs_file,
 )
+from tests.any_skill import any_skill
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.question_kit import DONE, asks, of_type, results
@@ -85,10 +87,17 @@ def tool(
     ledger: InMemoryJobLedger | None = None,
     phone_paired: bool = True,
     accounts: Mapping[str, Sequence[str]] = ACCOUNTS,
+    skills: Callable[[str], Awaitable[str | Failure | None]] = any_skill,
 ) -> JobProposals:
     kept = ledger or InMemoryJobLedger()
     return JobProposals(
-        store, lambda: zone, lambda: phone_paired, lambda: accounts, LIMITS, kept
+        store,
+        lambda: zone,
+        lambda: phone_paired,
+        lambda: accounts,
+        skills,
+        LIMITS,
+        kept,
     )
 
 
@@ -175,7 +184,13 @@ def test_a_first_job_takes_the_zone_known_when_it_is_written(
     # The tool is built before you set a zone, and reads it at the write.
     zones: list[str | None] = [None]
     made = JobProposals(
-        tmp_path, lambda: zones[0], lambda: True, dict, LIMITS, InMemoryJobLedger()
+        tmp_path,
+        lambda: zones[0],
+        lambda: True,
+        dict,
+        any_skill,
+        LIMITS,
+        InMemoryJobLedger(),
     )
     zones[0] = ZONE
     assert propose(made, proposed()) == saved("evening-walk")
@@ -309,6 +324,44 @@ def test_a_job_replies_on_this_mac_when_the_phone_cannot_get_its_replies(
         assert propose(made, proposed(**fields)) == saved("evening-walk", where)
         (job,) = jobs_in(store).jobs
         assert (shown.channel, job.channel) == (channel, channel), place
+
+
+def test_a_job_that_names_a_skill_is_saved_with_it(tmp_path: Path) -> None:
+    made = tool(tmp_path)
+    named = proposed(skill="weekly-report")
+    plan = asyncio.run(made.plan(PROPOSE_JOB, named))
+    assert isinstance(plan, Plan) and plan.whole is not None
+    assert json.loads(str(plan.whole["job"]))["skill"] == "weekly-report"
+    assert propose(made, named) == saved("evening-walk")
+    # A model that means none may give an empty text.
+    assert propose(made, proposed(id="walk-2", skill="")) == saved("walk-2")
+    assert [job.skill for job in jobs_in(tmp_path).jobs] == ["weekly-report", None]
+
+
+def test_a_job_with_a_skill_no_job_can_work_by_is_not_asked_about(
+    tmp_path: Path,
+) -> None:
+    down = Failure(kind="unavailable", effect="none", message="x", source="test")
+    problems: dict[str, str | Failure] = {"gone": "No such skill.", "unread": down}
+
+    async def skills(name: str) -> str | Failure | None:
+        return problems.get(name)
+
+    made = tool(tmp_path, skills=skills)
+    assert refused(propose(made, proposed(skill="gone"))) == "No such skill."
+    assert propose(made, proposed(skill="unread")) == down
+    assert not (tmp_path / "jobs.toml").exists()
+
+
+def test_a_job_keeps_the_chat_that_set_it_up(tmp_path: Path) -> None:
+    made = tool(tmp_path)
+    arguments = proposed(from_chat="chat-1")
+    plan = asyncio.run(made.plan(PROPOSE_JOB, arguments))
+    assert isinstance(plan, Plan) and plan.whole is not None
+    assert json.loads(str(plan.whole["job"]))["from_chat"] == "chat-1"
+    assert propose(made, arguments) == saved("evening-walk")
+    (job,) = jobs_in(tmp_path).jobs
+    assert job.from_chat == "chat-1"
 
 
 def test_a_job_that_names_an_account_is_saved_with_each_of_its_tools(
@@ -701,7 +754,7 @@ def test_the_plan_shows_the_job_as_the_file_would_hold_it(tmp_path: Path) -> Non
     job, zone = job_from_json(str(plan.whole["job"]))
     # Every default filled in, and the file's zone, not only the arguments.
     assert (job.id, job.times, zone) == ("evening-walk", ("18:00",), ZONE)
-    assert (job.check, job.wake_test, job.wait_hours) == ("notes-tidy", "notes-new", 12)
+    assert (job.check, job.wake_test, job.wait_hours) == ("notes-tidy", "notes-new", 72)
     assert plan.whole["check"] == TIDY["script"]
     assert plan.whole["first_look"] == wake["script"]
     bare = asyncio.run(tool(tmp_path).plan(PROPOSE_JOB, proposed()))

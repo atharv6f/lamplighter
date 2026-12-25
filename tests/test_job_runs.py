@@ -122,6 +122,14 @@ def test_a_run_by_hand_kept_on_this_mac_asks_for_it_and_so_does_its_repair() -> 
     assert not job_inbound(row_of(), None).on_this_mac
 
 
+def test_a_job_s_brief_names_its_skill_and_so_does_its_repair() -> None:
+    row = row_of('skill = "weekly-report"')
+    assert job_inbound(row, None).skill == "weekly-report"
+    # A long first attempt may have been summed up without the skill's text.
+    assert repair_inbound(row, Repair(1, 7)).skill == "weekly-report"
+    assert job_inbound(row_of(), None).skill is None
+
+
 def test_a_row_written_skipped_starts_no_run() -> None:
     row = dataclasses.replace(row_of(), state="skipped", mode=None, session_id=None)
     with pytest.raises(ValueError):
@@ -377,7 +385,7 @@ def test_a_coding_job_s_brief_asks_for_the_job_s_copy_and_names_it() -> None:
     assert arrived.text == (
         "[Scheduled job morning-notes, due 2026-11-26 21:15 Pacific/Chatham, run at"
         " 22:50 as a catch-up. Nobody is watching. Coding in shop, workspace"
-        f" {ask.workspace_id}. A question for a yes waits up to 12 hours.]\n"
+        f" {ask.workspace_id}. A question for a yes waits up to 72 hours.]\n"
         "Read my made-up notes."
     )
 

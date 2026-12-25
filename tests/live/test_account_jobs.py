@@ -26,7 +26,7 @@ import pytest
 
 from lamplighter.adapters import JobProposals
 from lamplighter.adapters.in_memory import InMemoryJobLedger
-from lamplighter.app.chat import Connectors, fitted_spec, run_spec
+from lamplighter.app.chat import Connectors, run_spec
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.joined_tools import JoinedTools
@@ -41,6 +41,7 @@ from lamplighter.ports import (
     read_jobs_file,
     utc_text,
 )
+from tests.any_skill import any_skill
 from tests.live import live_chat
 from tests.live.connected_worlds import ConnectedWorlds
 from tests.live.live_chat import LiveChat
@@ -127,14 +128,14 @@ def connect(chat: LiveChat, worlds: ConnectedWorlds, job: ScheduledJob | None) -
         lambda: ZONE,
         lambda: False,
         lambda: account_tools(sets),
+        any_skill,
         run_limits(chat.config),
         InMemoryJobLedger(),
     )
     tools = JoinedTools(JoinedTools(chat.tooling.tools, worlds.tools), proposals)
     chat.tooling = dataclasses.replace(chat.tooling, tools=tools, connectors=connectors)
-    whole = run_spec(chat.config, chat.tooling, code_revision(REPO_ROOT), private=False)
-    chat.spec, left_out = fitted_spec(whole, tools)
-    assert not left_out, left_out
+    revision = code_revision(REPO_ROOT)
+    chat.spec = run_spec(chat.config, chat.tooling, revision, private=False)
 
 
 async def one_run(

@@ -183,9 +183,9 @@ private func eachServicesToolsAreAllDrawnInItsOwnWords(_ expected: Choices) thro
     }
     #expect(gmail.tools.lines.map(\.on) == [true, true, false])
     #expect(gmail.renew == nil && github.renew != nil)
-    #expect(github.signIn.detail == "Expires on 31 January")
+    #expect(github.signIn.detail == "Expires on January 31")
     #expect(slack.trouble == AccountWords.notAnswering)
-    #expect(ended.ended == "Your sign-in expired on 4 December")
+    #expect(ended.ended == "Your sign-in expired on December 4")
     #expect(review.changed.map(\.label) == ["New:", "Changed:"])
     #expect(review.unchanged.lines.map(\.title) == [.words("Read your pages")])
     #expect(review.off == ["notion__share_page"])

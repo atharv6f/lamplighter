@@ -76,7 +76,7 @@ struct ShellSideMenu: View {
                     folder.name,
                     role: .sideItem(level: .chat, isHere: state.here == .folder(folder.id)))
             }
-            .id(SideRow.folder(folder.id))
+            .sideMenuRow(SideRow.folder(folder.id))
             ForEach(state.showsChats ? folder.chats : [], id: \.id) { chat in
                 chatRow(chat, level: .chatInFolder)
             }
@@ -104,7 +104,7 @@ struct ShellSideMenu: View {
                     context: context
                 )
                 .sideItemField(level: level)
-                .id(SideRow.chat(chat.id))
+                .sideMenuRow(SideRow.chat(chat.id))
             } else {
                 chatItem(chat, level: level)
                     .sideItemMenu(ChatWords.more) {
@@ -112,10 +112,10 @@ struct ShellSideMenu: View {
                             context.beginRenaming(chat.id, in: .row)
                         }
                     }
-                    .id(SideRow.chat(chat.id))
+                    .sideMenuRow(SideRow.chat(chat.id))
             }
         } else {
-            chatItem(chat, level: level).id(SideRow.chat(chat.id))
+            chatItem(chat, level: level).sideMenuRow(SideRow.chat(chat.id))
         }
     }
 
@@ -141,11 +141,9 @@ struct ShellSideMenu: View {
     }
 
     private func placeMark(_ place: SidePlace) -> SideMark {
-        if place == .activity, state.needsYou > 0 {
-            let count = AppWords(state.needsYou)
-            return state.live ? .count(count) : .savedCount(count)
-        }
-        return state.waitingAt.contains(place) ? askingMark : .none
+        guard place == .activity, state.needsYou > 0 else { return .none }
+        let count = AppWords(state.needsYou)
+        return state.live ? .count(count) : .savedCount(count)
     }
 
     /// The dot of something asking, with what VoiceOver says for it.
@@ -199,6 +197,7 @@ extension SidePlace {
     fileprivate var icon: Icon {
         switch self {
         case .activity: .activity
+        case .dashboard: .dashboard
         case .jobs: .clock
         case .memory: .memory
         case .skills: .book
@@ -211,6 +210,7 @@ extension SidePlace {
     var route: Route {
         switch self {
         case .activity: .activity
+        case .dashboard: .dashboard(.jobs)
         case .jobs: .jobs
         case .memory: .memory
         case .skills: .skills

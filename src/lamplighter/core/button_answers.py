@@ -41,7 +41,7 @@ type NotTaken = Literal["closed", "typed", "needs_code", "late", "no_proof"]
 
 
 def code_reason_of(
-    action_class: ActionClass, rule_id: str, steered: bool
+    action_class: ActionClass, rule_id: str, steered: bool, press_is_enough: bool
 ) -> CodeReason | None:
     """Give why only the question's code may say yes to it, or None when a press may.
 
@@ -49,10 +49,14 @@ def code_reason_of(
     read outside text, and a job, are not left to one press. `steered` says
     the call is seen by others and from such a session, whatever rule
     asked: a table's ask is no safer than its allow. Outside text comes
-    first, since it is the graver reason.
+    first, since it is the graver reason. `press_is_enough` is the plan's
+    word that one press on a page does the same, which counts for nothing
+    once the session has read outside text.
     """
     if steered or rule_id == TAINTED_STANDING:
         return "outside_text"
+    if press_is_enough:
+        return None
     if rule_id == STANDING_CHANGE:
         return "standing_change"
     if action_class in CANNOT_UNDO:

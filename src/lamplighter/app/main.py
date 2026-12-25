@@ -350,7 +350,7 @@ from lamplighter.app.link.wire_model_tests import FreeMemory
 from lamplighter.app.link.wire_self_tests import SelfTestPlace
 from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
-from lamplighter.app.link_status import ask_status
+from lamplighter.app.link_status import ask_status, is_working
 from lamplighter.app.llama_cpp import llama_server
 from lamplighter.app.local_models import not_fetched
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
@@ -389,10 +389,17 @@ from lamplighter.app.model_settings import (
 )
 from lamplighter.app.model_test_run import ModelTestParts
 from lamplighter.app.models_command import entry_field, list_models
+from lamplighter.app.offer_marks import offer_book
+from lamplighter.app.offers import (
+    OfferParts,
+    known_jobs,
+    mark_offers,
+    model_on_this_mac,
+)
 from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.open_url import open_in_browser
 from lamplighter.app.other_version import other_version
-from lamplighter.app.owner import Owner, read_owner
+from lamplighter.app.owner import Owner, read_owner, told_zone
 from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.prompt_stop import stops_at_ctrl_c
 from lamplighter.app.protected import env_notice
@@ -459,9 +466,9 @@ from lamplighter.app.service_commands import (
     status_fields,
     stop,
     uninstall,
-    update,
 )
 from lamplighter.app.service_log import log_folder, log_shown, log_to_file
+from lamplighter.app.service_update import update
 from lamplighter.app.setup_write import SetupParts, write_setup
 from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.shut_ports import listening_now, shut_ports
@@ -492,6 +499,7 @@ from lamplighter.core import (
     SCREEN_HOME,
     SPAN_LAYOUT,
     UPCASTERS,
+    Around,
     CodingLimits,
     Held,
     NoCoding,
@@ -569,6 +577,16 @@ _UNSENT_KEPT_S = 24 * 60 * 60
 # other wall closes to reads, as it closes all of `/Users`, and in which no
 # other user may rename or remove what is yours.
 TESTS_SCRATCHES = "/Users/Shared"
+# The commands that read only where things are from your settings file.
+_ON_THE_CONFIG_IN_USE = (
+    "config",
+    "setup",
+    "chat",
+    "code",
+    "review",
+    "loop",
+    "offers",
+)
 # The commands that may read the Keychain.
 _KEYED = (
     "secrets",
@@ -582,7 +600,7 @@ _KEYED = (
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _UNINSTALL = "stop the agents and remove them"
 _RESTART = "kill the service and start it again"
-_UPDATE = "pull the clone your service runs from, sync it, and restart"
+_UPDATE = "bring the service, and the app built on this Mac, to the newest code"
 _JSON_HELP = "print one JSON line, for the app"
 _PULL_NUMBER = re.compile(r"[1-9][0-9]*")
 _ON_COPY_ALONE = (
@@ -708,13 +726,18 @@ def _file_model(
     profile: ModelProfile, path: Path, clock: Clock, blobs: BlobStore
 ) -> FileModel:
     server = file_server()
-    # Settings written before a model's images could be read say it sees none.
-    projector = projector_of(path) if profile.images else None
-    file = ServedFile(path, profile.model, profile.window, projector)
+
+    def file() -> ServedFile:
+        # Looked up at each call: a model can be chosen while it is being
+        # downloaded, before the file it sees images with is here. Settings
+        # written before a model's images could be read say it sees none.
+        projector = projector_of(path) if profile.images else None
+        return ServedFile(path, profile.model, profile.window, projector)
+
     return FileModel(
         profile,
-        functools.partial(server.serving, file),
-        functools.partial(server.ready, file),
+        lambda seconds: server.serving(file(), seconds),
+        lambda: server.ready(file()),
         clock,
         blobs,
         call_markers=KNOWN_CALL_MARKERS,
@@ -935,7 +958,7 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     # Taken out before anything is built, so nothing this process starts
     # can be given it.
     key_in_shell = os.environ.pop(ENV_KEY, None) is not None
-    if args.command in ("config", "setup", "chat", "code", "review", "loop"):
+    if args.command in _ON_THE_CONFIG_IN_USE:
         return _without_draft(args, secrets, key_in_shell)
     if args.command in _NO_KEY_NO_STORE:
         return _NO_KEY_NO_STORE[args.command](args)
@@ -1139,6 +1162,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     add_checks_parts(commands.add_parser("checks", help="list, show and plant checks"))
     add_audit_parts(commands.add_parser("audit", help="label runs that passed"))
+    commands.add_parser("offers", help="mark what your chats would have offered")
     add_undo_parts(commands.add_parser("undo", help="put back what a run changed"))
     _add_models_parts(commands.add_parser("models", help="list the models, and more"))
     _add_chatgpt_parts(
@@ -1553,6 +1577,8 @@ def _without_draft(
     active = _active(args.config)
     if isinstance(active, Failure):
         return _failed(active)
+    if args.command == "offers":
+        return _offers(active)
     if args.command == "code":
         # Only the service reads the key: the command just talks to it.
         return _code(args, active)
@@ -2096,10 +2122,11 @@ def _service_step(args: argparse.Namespace, config: Config, mac: Mac) -> int:
         return stop(mac, args.agent)
     if args.action == "start":
         return start(mac, args.agent)
+    if args.action == "update":
+        return update(mac, lambda: asyncio.run(is_working(store / SOCKET_FILE)))
     steps: dict[str, Callable[[Mac], int]] = {
         "uninstall": uninstall,
         "restart": restart,
-        "update": update,
     }
     return steps[args.action](mac)
 
@@ -2122,7 +2149,8 @@ def _service_json(args: argparse.Namespace, config: Config) -> int:
         return ended
     # The app reads where a service it started will listen, the trial's too.
     socket = str((store / SOCKET_FILE).absolute())
-    sys.stdout.write(worked({"socket": socket} if args.action == "start" else {}))
+    given = {"socket": socket} if args.action == "start" else {**mac.result}
+    sys.stdout.write(worked(given))
     return 0
 
 
@@ -2245,8 +2273,14 @@ def service_parts(
         tooling=lambda each, blobs: connectors.joined(
             each, blobs, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
-        job_tools=lambda ledger, zone, phone, accounts: JobProposals(
-            Path(config.store.dir), zone, phone, accounts, run_limits(config), ledger
+        job_tools=lambda ledger, zone, phone, accounts, skill_problem: JobProposals(
+            Path(config.store.dir),
+            zone,
+            phone,
+            accounts,
+            skill_problem,
+            run_limits(config),
+            ledger,
         ),
         skill_tools=skills,
         clock=clock,
@@ -4312,6 +4346,67 @@ def _label(config: Config, ledger: FileLedger) -> int:
         return asyncio.run(label_runs(parts))
     finally:
         connection.close()
+
+
+def _offers(config: Config) -> int:
+    # Beside the service and read only, as the audit is.
+    store = Path(config.store.dir)
+    connection = open_read_only(store / "state.db", STORE_TIMEOUT_S)
+    if isinstance(connection, Failure):
+        return _failed(connection)
+    try:
+        return asyncio.run(_offers_marked(config, store, connection))
+    finally:
+        connection.close()
+
+
+async def _offers_marked(
+    config: Config, store: Path, connection: sqlite3.Connection
+) -> int:
+    around = await _around_chats(config, store)
+    if isinstance(around, Failure):
+        return _failed(around)
+    owner = read_owner(store)
+    clock = SystemClock()
+    # With no key, the set holds no model that is not on this Mac.
+    models = build_models(config, None, clock)
+    try:
+        model = await model_on_this_mac(config, models, service_holds(store))
+        if isinstance(model, Failure):
+            return _failed(model)
+        parts = OfferParts(
+            log=SqliteEventLog(connection, UPCASTERS, config.store.max_record_bytes),
+            book=offer_book(store),
+            around=around,
+            # An owner file that does not read is taken as the defaults, as
+            # the service takes it.
+            zone=told_zone(Owner() if isinstance(owner, Failure) else owner),
+            clock=clock,
+            model=model,
+            ask=sys.stdin.readline,
+            out=sys.stdout,
+            errors=sys.stderr,
+        )
+        return await mark_offers(parts)
+    finally:
+        await models.close()
+
+
+async def _around_chats(config: Config, store: Path) -> Around | Failure:
+    jobs = known_jobs(store, run_limits(config))
+    if isinstance(jobs, Failure):
+        return jobs
+    facts = await FileMemoryStore(store / "memory").items()
+    if isinstance(facts, Failure):
+        return facts
+    ready = ready_servers(
+        config.context.own_dir, config.store.dir, connector_limits(config)
+    )
+    # Said, since a fact or an account left out can lead to a wrong offer.
+    for line in (*facts.skipped, *ready.left_out):
+        print(f"Left out: {line}", file=sys.stderr)
+    connected = tuple(server.name for server in ready.servers)
+    return Around(jobs, facts.items, connected)
 
 
 # The commands that read no key, and open no store database or only read

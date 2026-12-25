@@ -128,6 +128,20 @@ private let invoiceSteps = [
     #expect(abs(rows[4].length - 18.0 / 41) < 0.001)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func theWaitForAModelToDownloadIsNoPartOfTheRunsTime()
+    async throws
+{
+    let waited = endedRun(totals: totals(steps: 1)).replacingOccurrences(
+        of: #""started_at": "2026-12-09T22:15:04Z""#,
+        with: #""started_at": "2026-12-09T21:15:04Z", "model_chosen_at": "2026-12-09T22:15:05Z""#)
+    let shown = details(
+        try await panel(
+            .details(run), items: [timed(invoiceSteps[0], from: "08.000", to: "08.400")],
+            runs: [waited], answers: [held("model.list", localModel)]))
+    #expect(timeline(shown).first?.took == "3 s")
+    #expect(figures(shown).first == "40 s Duration")
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func differentToolsOfOneModelCallHaveRowsOfTheirOwn()
     async throws
 {
@@ -450,7 +464,7 @@ private func stepPanel(_ panel: ChatPanel) -> ChatStepPanel? {
             answers: [try stepAnswer(invoiceSteps[0])]))
     #expect(first?.title == "Step 1 of 4")
     #expect(first?.what == .words("Searched files"))
-    #expect(first?.when == "At 14:15, took under 0.1 s")
+    #expect(first?.when == "At 2:15 PM, took under 0.1 s")
     #expect(first?.asked == .words("Not needed"))
     #expect(first?.arguments.map(\.name) == [RecordText("path", look: .mono)])
     #expect(first?.modelWordsTitle == "Model's note")

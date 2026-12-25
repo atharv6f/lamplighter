@@ -35,7 +35,7 @@ public enum RuleTryWords {
     public static let notNow: AppWords = "Not now"
     /// Under the controls.
     public static let neverOffered: AppWords =
-        "A rule like this is never offered for the three fixed rules, for an action that "
+        "A rule like this is never offered for the fixed rules, for an action that "
         + "cannot be undone, or for anything after outside text."
     /// Over the service's reason when the rule can never be added.
     public static let cannotAdd: AppWords = "This rule cannot be added."

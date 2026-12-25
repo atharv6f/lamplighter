@@ -7,6 +7,7 @@ from typing import cast
 import pytest
 
 from lamplighter.app.connector_approval import copy_path, read_connector, read_copy
+from lamplighter.app.connector_changed import changed_path
 from lamplighter.app.connector_file import mapping_path, server_names
 from lamplighter.app.connector_offers import FILES
 from lamplighter.app.connector_servers import ready_servers
@@ -25,7 +26,7 @@ from lamplighter.ports.owner_records import (
     ConnectorSignOutParams,
 )
 from tests.link.act_kit import asked, present, refused
-from tests.link.test_connectors import Bench, made_bench
+from tests.link.test_connectors import Bench, changed_tool, made_bench, restarted
 from tests.test_connector_approval import TOOLS
 from tests.test_connector_file import HTTP_FILE
 
@@ -226,6 +227,28 @@ def test_a_tool_the_server_changed_holds_it_back_until_it_is_approved(
     assert bench.got().connector.state == "held_back"
     assert _done(acts.approved(off=("notes__add_note",)))
     assert bench.got().connector.state == "ready"
+
+
+def test_an_approval_of_a_changed_tool_leaves_nothing_held_back_after_a_restart(
+    bench: Bench,
+) -> None:
+    acts = Acts(bench)
+    acts.approved()
+    changed_tool(bench)
+    bench.got()
+    assert changed_path(_store(bench), "notes").exists()
+    assert _done(acts.approved())
+    assert not changed_path(_store(bench), "notes").exists()
+    assert [each.state for each in restarted(bench).listed()] == ["ready"]
+
+
+def test_a_removed_server_leaves_no_change_kept(bench: Bench) -> None:
+    acts = Acts(bench)
+    acts.approved()
+    changed_tool(bench)
+    bench.got()
+    assert _done(acts.remove())
+    assert not changed_path(_store(bench), "notes").exists()
 
 
 def test_an_approval_with_no_read_held_is_refused(bench: Bench) -> None:

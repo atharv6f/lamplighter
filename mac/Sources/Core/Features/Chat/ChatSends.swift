@@ -45,17 +45,41 @@ import Observation
     /// The owner pressed Return with this text. It returns once the send has
     /// an answer, or none.
     public func send(_ text: String, skill: SkillName? = nil, images: [AddedImage] = []) async {
-        pressed += 1
         refused = nil
+        await press(text, skill: skill, images: images, replaces: nil)
+    }
+
+    /// The owner sent a message they changed. It returns once the send has
+    /// an answer, or none, and gives the text back when nothing was saved.
+    func send(_ edit: MessageEdit) async -> GivenBack? {
+        let send = await press(
+            edit.text, skill: edit.skill, images: edit.images, replaces: edit.message)
+        guard let back = givenBack, back.send == send.number else { return nil }
+        givenBack = nil
+        return back
+    }
+
+    /// The refusal is said elsewhere: in the box of the message the owner
+    /// changed.
+    func saidRefusal() {
+        refused = nil
+    }
+
+    @discardableResult private func press(
+        _ text: String, skill: SkillName?, images: [AddedImage], replaces: ItemId?
+    ) async -> ChatSend {
+        pressed += 1
         let send = ChatSend(
-            number: pressed, text: text, skill: skill, images: images,
+            number: pressed, text: text, skill: skill, images: images, replaces: replaces,
             control: acts.control(for: Calls.sessionSend),
             drawnAtPress: messageIds(in: store, of: session))
         sends.append(send)
         await send.control.press(
             SessionSendParams(
-                session: session, text: text, skill: skill, images: imageIds(of: images)))
+                session: session, text: text, skill: skill, images: imageIds(of: images),
+                replaces: replaces))
         await settle(send)
+        return send
     }
 
     /// The owner pressed "Try again" on a message with no answer: the same
@@ -122,6 +146,8 @@ import Observation
     let skill: SkillName?
     /// The images that go with it.
     let images: [AddedImage]
+    /// The message it stands in for, when the owner changed one.
+    let replaces: ItemId?
     /// The act.
     public let control: ActControl<SessionSendParams, SessionSendReturns>
     /// The ids of the chat's messages drawn at the press. A message that
@@ -132,13 +158,14 @@ import Observation
     var unknown = false
 
     init(
-        number: Int, text: String, skill: SkillName?, images: [AddedImage],
+        number: Int, text: String, skill: SkillName?, images: [AddedImage], replaces: ItemId?,
         control: ActControl<SessionSendParams, SessionSendReturns>, drawnAtPress: Set<String>
     ) {
         self.number = number
         self.text = text
         self.skill = skill
         self.images = images
+        self.replaces = replaces
         self.control = control
         self.drawnAtPress = drawnAtPress
     }
@@ -154,8 +181,11 @@ public struct GivenBack: Sendable, Equatable {
     public let images: [AddedImage]
     /// Why it was not saved, in the service's words.
     public let refusal: MarkedText?
+    /// The number of the send it comes from.
+    let send: Int
 
     @MainActor init(_ send: ChatSend, refusal: MarkedText?) {
+        self.send = send.number
         text = send.text
         skill = send.skill
         images = send.images
@@ -215,7 +245,7 @@ struct HeldMessage: Equatable {
             MessageRow(
                 id: id, text: .typed(RecordText(send.text)),
                 images: send.images.compactMap(\.image), moment: moment, skill: send.skill,
-                send: send.number))
+                about: nil, send: send.number, replaces: send.replaces))
     }
     return rows
 }

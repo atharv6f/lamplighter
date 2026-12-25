@@ -25,6 +25,11 @@ struct JobFormScreen: View {
     init(context: ScreenContext, draft: String?) {
         self.context = context
         self.draft = draft
+        // A form left while its check was drafted opens as it was left.
+        if let left = context.source.jobFormsLeft.form(drafting: draft) {
+            _flow = State(initialValue: left)
+            return
+        }
         let flow = JobsFormFlow(
             store: context.source.store, acts: context.acts, navigation: context.navigation)
         // A draft the jobs' read already has opens at once, so the first
@@ -59,6 +64,7 @@ struct JobFormScreen: View {
         .holdingRead(Calls.jobList, JobListParams(), in: context.source.loader)
         .holdingModels(in: context.source.loader)
         .holdingAccounts(in: context.source.loader)
+        .holdingSkills(in: context.source.loader)
         .onChange(of: Self.leftEarlier(draft, in: context)) { _, left in
             if let left { flow.reopen(left) }
         }
@@ -66,6 +72,7 @@ struct JobFormScreen: View {
         .onDisappear {
             flow.drafting?.leave()
             flow.saving?.leave()
+            context.source.jobFormsLeft.pageLeft(flow)
         }
     }
 }
@@ -127,8 +134,8 @@ private struct JobFormNameField: View {
     }
 }
 
-/// The settings a job's form has, new or a change: what to do, when, the
-/// reply, the accounts it may use, and the permission mode, with the page's
+/// The settings a job's form has, new or a change: what to do, its skill,
+/// when, the reply, the accounts it may use, and the permission mode, with the page's
 /// own rows under it.
 struct JobFormFields<Safeguards: View>: View {
     @Bindable var flow: JobsFormFlow
@@ -151,6 +158,9 @@ struct JobFormFields<Safeguards: View>: View {
                     .accessibilityLabel(Text(verbatim: JobFormWords.whatToDo.text))
                 Phrase(JobFormWords.whatToDoExample, .note)
             }
+        }
+        if context.memoryOffered.contains("skills") {
+            JobSkillPart(flow: flow, context: context)
         }
         SettingsGroup(JobFormWords.when) {
             SettingsRow(
@@ -227,12 +237,15 @@ struct JobFormDraftingView: View {
     let flow: JobsFormFlow
 
     var body: some View {
-        if flow.isDrafting {
+        // A change that keeps its check is ready at once, so there is nothing
+        // to say while it is made.
+        if flow.isDrafting, flow.needsACheck {
             VStack(alignment: .leading, spacing: Space.related) {
                 Outcome(.work, JobFormWords.drafting)
                 if case .drafting(let work) = flow.stage, let line = work.line {
                     MarkedTextView(line, role: .note, outsideLabel: JobsWords.fromTheService)
                 }
+                Phrase(JobFormWords.canLeave, .note)
             }
         } else if let drafting = flow.drafting,
             let after = actAfter(
@@ -305,14 +318,10 @@ private struct JobFormScheduleControl: View {
                 }
             }
             if case .atTimes(let times, let days) = schedule {
-                TextField(
-                    JobFormWords.timeOfDay.text,
-                    text: Binding(
+                JobTimeField(
+                    time: Binding(
                         get: { times.first ?? "" },
-                        set: { schedule = .atTimes([$0], days: days) })
-                )
-                .fieldLook()
-                .frame(width: 84)
+                        set: { schedule = .atTimes([$0], days: days) }))
             }
         }
     }
@@ -341,6 +350,35 @@ private struct JobFormScheduleControl: View {
     }
 }
 
+/// The time a job runs at, typed as the owner writes it. The form holds it as
+/// the service reads it, "07:30", and what is no time as it was typed, so the
+/// form can say so.
+private struct JobTimeField: View {
+    @Binding var time: String
+    /// What the owner is typing. Nil once they are done, so the field then
+    /// shows the time that was read from it.
+    @State private var typed: String?
+    @FocusState private var isTyping: Bool
+
+    var body: some View {
+        TextField(
+            JobFormWords.timeOfDay.text,
+            text: Binding(
+                get: { typed ?? String(JobsLineView.drawn(jobsTimeShown(time)).characters) },
+                set: { words in
+                    typed = words
+                    time = jobsTimeTyped(words) ?? words
+                })
+        )
+        .fieldLook()
+        .frame(width: 96)
+        .focused($isTyping)
+        .onChange(of: isTyping) {
+            if !isTyping { typed = nil }
+        }
+    }
+}
+
 /// The form's own words.
 enum JobFormWords {
     static let lead: AppWords =
@@ -356,7 +394,7 @@ enum JobFormWords {
     static let runs: AppWords = "Runs"
     static let timeOfDay: AppWords = "Time"
     static let timeDoesNotExist: AppWords =
-        "Type a time of day from 00:00 to 23:59, like 07:30."
+        "Type a time of day like 7:30 AM."
     static let ifMissed: AppWords = "If a time is missed"
     static let ifMissedDetail: AppWords = "For example while the Mac sleeps"
     static let theReply: AppWords = "The reply"
@@ -374,5 +412,7 @@ enum JobFormWords {
     static let draftItsCheck: AppWords = "Draft its check"
     static let cancel: AppWords = "Cancel"
     static let drafting: AppWords = "Drafting its check and trying it on planted answers"
+    static let canLeave: AppWords =
+        "This takes a few minutes. You can leave: it waits in Jobs until you save it."
     static let draftFailed: AppWords = "The check could not be drafted"
 }

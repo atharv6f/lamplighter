@@ -1,5 +1,6 @@
 """Builds the saved events of a session by hand, for tests of the pure functions."""
 
+import dataclasses
 from typing import Any, cast
 
 from lamplighter.core import (
@@ -150,6 +151,12 @@ def inbound(native_id: str, text: str = "Hello.", session: str = SESSION) -> Inb
     )
 
 
+def changed(native_id: str, text: str, of: str, session: str = SESSION) -> Inbound:
+    """Give a message you changed, sent in place of the one named `of`."""
+    replaces = inbound_event_id("terminal", of)
+    return dataclasses.replace(inbound(native_id, text, session), replaces=replaces)
+
+
 def open_run(call: ToolCallPart, private: bool) -> list[NewEvent]:
     """Give the events of a run cut off as its model asked for a call."""
     history = History().start(private=private)
@@ -254,6 +261,7 @@ class History:
         trigger: str = "message",
         attempt: int = 0,
         on_this_mac: bool = False,
+        replaces: str | None = None,
     ) -> "History":
         if not self.events:
             self.add("session_started", {"channel": "terminal", "conversation": "s"})
@@ -269,20 +277,29 @@ class History:
         if on_this_mac:
             started["on_this_mac"] = True
         self.add("run_started", started)
-        self.said(text, native_id)
+        self.said(text, native_id, replaces=replaces)
         return self
 
-    def said(self, text: str, native_id: str, outside: bool = False) -> Event:
+    def said(
+        self,
+        text: str,
+        native_id: str,
+        outside: bool = False,
+        replaces: str | None = None,
+    ) -> Event:
+        payload: dict[str, Any] = {
+            "text": text,
+            "outside": outside,
+            "sent_at": AT,
+            "received_at": AT,
+            "job_id": None,
+            "repair": None,
+        }
+        if replaces is not None:
+            payload["replaces"] = inbound_event_id("terminal", replaces)
         return self.add(
             "user_message",
-            {
-                "text": text,
-                "outside": outside,
-                "sent_at": AT,
-                "received_at": AT,
-                "job_id": None,
-                "repair": None,
-            },
+            payload,
             event_id=inbound_event_id("terminal", native_id),
         )
 

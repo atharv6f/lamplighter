@@ -39,8 +39,8 @@ struct AuditScreen: View {
         PlacePage(
             ActivityWords.wasItRight,
             back: {
-                BackLink(ActivityWords.backToActivity) {
-                    context.navigation.openTop(.activity)
+                BackLink(SetDeveloperWords.title) {
+                    context.navigation.openTop(.settings(.developer))
                 }
             },
             lead: { Phrase(state?.lead ?? ActivityWords.auditLead, .lead) }
@@ -133,7 +133,7 @@ private struct AuditRunCard: View {
                     Phrase(facts.changed, .pairValue)
                 }
                 NameValue(ActivityWords.verdict, nameWidth: 120) {
-                    ActivityLineView(line: facts.verdict, role: .pairValue)
+                    JobsLineView(facts.verdict, role: .pairValue)
                 }
                 NameValue(ActivityWords.evidence, nameWidth: 120) {
                     VStack(alignment: .leading, spacing: Space.inControl) {

@@ -23,7 +23,6 @@ from lamplighter.app.chat import (
     Stores,
     Tooling,
     check_schemas,
-    fitted_spec,
     listed,
     run_spec,
 )
@@ -42,6 +41,13 @@ from lamplighter.app.heartbeat_file import last_alive
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.job_ticker import JobParts, JobTicker, job_spec, run_limits
+from lamplighter.app.job_tools import tools_on_jobs
+from lamplighter.app.job_tools_parts import (
+    JobToolsParts,
+    any_job,
+    not_private,
+    skill_not_in_use,
+)
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.link import (
     ACTS,
@@ -74,7 +80,7 @@ from lamplighter.app.link.key_notices import keys_settled
 from lamplighter.app.link.live_replies import LiveReplies
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
-from lamplighter.app.local_models import local_in_use, told_names
+from lamplighter.app.local_models import HereOrComing, local_in_use, told_names
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ServerPlace
@@ -263,8 +269,8 @@ class StoreTools:
 
     Only an ordinary one may propose a skill, since a candidate's text goes
     to the bench's hosted model and to the proposer. Only a private one's
-    chat search reads private chats, since an ordinary session's model may
-    not be on this Mac.
+    chat search reads private chats, and only its tools on the jobs see the
+    private jobs, since an ordinary session's model may not be on this Mac.
     """
 
     ordinary: tuple[ToolProvider, ...]
@@ -276,13 +282,15 @@ async def _no_swap() -> Connectors | None:
 
 
 # Builds the tool that proposes a job, from the store's ledger, your zone,
-# whether a phone is paired and the tools of each account connected now.
+# whether a phone is paired, the tools of each account connected now and
+# why no job can work by a skill.
 type JobTools = Callable[
     [
         JobLedger,
         Callable[[], str | None],
         Callable[[], bool],
         Callable[[], Mapping[str, Sequence[str]]],
+        Callable[[str], Awaitable[str | Failure | None]],
     ],
     ToolProvider,
 ]
@@ -617,13 +625,21 @@ def store_tools(
     opened: ServiceStores,
     zone: Callable[[], str | None],
     phone_paired: Callable[[], bool],
-    account_tools: Callable[[], Mapping[str, Sequence[str]]],
+    on_jobs: JobToolsParts,
 ) -> StoreTools:
-    """Give the tools on the store, which are the same whatever the config."""
-    jobs = parts.job_tools(opened.jobs, zone, phone_paired, account_tools)
+    """Give the tools on the store, which are the same whatever the config.
+
+    `on_jobs` is what the tools on the jobs set up already are built from,
+    with every job in sight: an ordinary session's are kept to the jobs that
+    are not private.
+    """
+    jobs = parts.job_tools(
+        opened.jobs, zone, phone_paired, on_jobs.account_tools, on_jobs.skill_problem
+    )
+    ordinary = tools_on_jobs(replace(on_jobs, may_see=not_private))
     return StoreTools(
-        (jobs, opened.chat_search, parts.skill_tools),
-        (jobs, opened.private_chat_search),
+        (jobs, *ordinary, opened.chat_search, parts.skill_tools),
+        (jobs, *tools_on_jobs(on_jobs), opened.private_chat_search),
     )
 
 
@@ -700,8 +716,14 @@ class _Service:
         self._local = self._local_checks(config, self._models)
         # Apart from the runs' parts: a look at the models needs no tools, and
         # a config whose tools cannot be built stops its run, not the watch.
-        self._local_of = BuiltConfigs[Mapping[str, HealthCheck]](
+        self._local_of = BuiltConfigs[Mapping[str, HereOrComing]](
             lambda each: self._local_checks(each, self._models_of(each)),
+            parts.configs,
+            parts.place,
+            parts.servers_now,
+        )
+        self._skills_of = BuiltConfigs[frozenset[str]](
+            lambda each: frozenset(skill.name for skill in each.own.skills),
             parts.configs,
             parts.place,
             parts.servers_now,
@@ -835,6 +857,7 @@ class _Service:
             # limits, which `job_spec` takes.
             limits=run_limits(self._config),
             local_models=self._active_local_models,
+            skills=lambda: self._of_active(self._skills_of),
             tell=self._teller,
             wake=self._woken,
             connectors=self._chat_connectors,
@@ -1438,16 +1461,19 @@ class _Service:
 
     async def _active_local_models(
         self,
-    ) -> Mapping[str, HealthCheck] | None | Failure:
-        # A private job's first run takes the active config, so that
-        # config's models on this Mac decide whether the job may start.
-        # None when no config is in use: the job is refused, and the
-        # service goes on. The ticker's watch asks of the same models.
+    ) -> Mapping[str, HereOrComing] | None | Failure:
+        # The ticker's watch asks of the same models as a private job's start.
+        return await self._of_active(self._local_of)
+
+    async def _of_active[T](self, of: BuiltConfigs[T]) -> T | None | Failure:
+        # A job's first run takes the active config, so what that config
+        # has decides whether the job may start. None when no config is in
+        # use: the job is refused, and the service goes on.
         rows = await self._parts.rollout.rows()
         if isinstance(rows, Failure):
             return rows
         active = rollout_state(rows).active
-        return None if active is None else await self._local_of(active)
+        return None if active is None else await of(active)
 
     def _models_of(self, config: Config) -> ModelSet:
         # Built again only where the settings differ, as once a server moved.
@@ -1459,7 +1485,7 @@ class _Service:
 
     def _local_checks(
         self, config: Config, models: ModelSet
-    ) -> Mapping[str, HealthCheck]:
+    ) -> Mapping[str, HereOrComing]:
         profiles = {entry.name: entry.profile for entry in config.models}
         coming = self._parts.coming
         return local_in_use(config.routes, profiles, models.health, coming)
@@ -1480,12 +1506,13 @@ class _Service:
         if self._models.screen_health is not None:
             checks["Screen"] = self._models.screen_health
         labels = told_names(self._local)
-        # One you never downloaded has no server to be down.
+        # One you never downloaded has no server to be down, and one on its
+        # way does not answer yet.
         absent = self._parts.not_fetched()
         return checks | {
             labels[name]: check
             for name, check in self._local.items()
-            if name not in absent
+            if name not in absent and not check.on_its_way()
         }
 
     def _config_parts(self, config: Config, models: ModelSet) -> ConfigRunParts:
@@ -1513,13 +1540,8 @@ class _Service:
         for line in tooling.connectors.left_out:
             _log.warning("A connector is left out: %s", line)
         revision = parts.code_revision
-        chats, too_large = fitted_spec(
-            run_spec(config, tooling, revision, False), tooling.tools
-        )
-        for line in too_large:
-            _log.warning("%s", line)
         specs = {
-            False: chats,
+            False: run_spec(config, tooling, revision, False),
             True: run_spec(config, private, revision, True),
         }
 
@@ -1536,7 +1558,7 @@ class _Service:
             spec=specs.__getitem__,
             job_spec=spec_of_job,
             shadow_spec=spec_of_rehearsal,
-            copies=self._copy_parts(chats.portable_config_id, config, models),
+            copies=self._copy_parts(specs[False].portable_config_id, config, models),
         )
 
     def _deps(
@@ -1771,8 +1793,25 @@ class _Service:
             self._opened,
             self._zone_named,
             self._phone_paired,
-            lambda: account_tools(self._connectors.sets),
+            JobToolsParts(
+                folder=self._folder,
+                limits=run_limits(self._config),
+                ledger=self._opened.jobs,
+                log=self._opened.stores.log,
+                clock=self._parts.clock,
+                account_tools=lambda: account_tools(self._connectors.sets),
+                skill_problem=self._skill_problem,
+                may_see=any_job,
+            ),
         )
+
+    async def _skill_problem(self, name: str) -> str | Failure | None:
+        # A job runs on the active config, whatever the chat that sets it up
+        # runs on, so that config's skills are the ones a job can work by.
+        found = await self._of_active(self._skills_of)
+        if isinstance(found, Failure):
+            return found
+        return skill_not_in_use(name, found or frozenset())
 
     def _chat_connectors(self) -> Connectors:
         return self._connectors

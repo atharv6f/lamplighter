@@ -1,6 +1,6 @@
-// A folder's page: its chats newest first, each with its day and what else
-// the canvas says of it, only the chats filed in it, and nothing for a
-// folder the store does not hold.
+// A folder's page: what its chats wait for, its chats newest first, each with
+// its day and what else the canvas says of it, the facts that came from them,
+// and nothing for a folder the store does not hold.
 
 import Foundation
 import LinkRecords
@@ -11,7 +11,7 @@ import Words
 @testable import Core
 
 private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
-/// Wednesday 9 December 2026, 14:15 in London.
+/// Wednesday, December 9, 2026, 2:15 PM in London.
 private let wednesday = Date(timeIntervalSince1970: 1_796_825_700)
 
 private func at(_ text: String) -> Date {
@@ -55,7 +55,7 @@ private func filed(
     #expect(page.chats.map(\.line) == ["Today", "Monday"])
 }
 
-@MainActor @Test func aChatSaysItIsPrivateItBeganOnThePhoneAndItNeedsTheOwner() throws {
+@MainActor @Test func aChatSaysItIsPrivateAndThatItBeganOnThePhone() throws {
     let held = store(
         [
             filed(
@@ -64,16 +64,13 @@ private func filed(
             filed(
                 "Lisbon trip", in: "fld_a", last: "2026-12-07T09:00:00Z",
                 fields: ["began_on": .string("phone"), "reply_place": .string("phone")]),
-            filed(
-                "Larkspur release", in: "fld_a", last: "2026-12-09T09:00:00Z",
-                fields: ["question": .string("qst_a"), "state": .string("asking")]),
+            filed("Larkspur release", in: "fld_a", last: "2026-12-09T09:00:00Z"),
         ],
         folders: [MadeUp.folder("fld_a", name: "Home")])
     let page = try #require(
         folderState(FolderId(rawValue: "fld_a"), store: held, now: wednesday, zone: london))
     #expect(
         page.chats.map(\.line) == ["Today", "Monday. Began on your phone", "Saturday. Private"])
-    #expect(page.chats.map(\.asking) == [true, false, false])
 }
 
 @MainActor @Test func aFolderTheStoreDoesNotHoldHasNoPage() {
@@ -88,4 +85,64 @@ private func filed(
     let page = try #require(
         folderState(FolderId(rawValue: "fld_a"), store: held, now: wednesday, zone: london))
     #expect(page.chats.isEmpty)
+}
+
+private func waits(
+    _ id: String, in session: String, since: String, putOffUntil: String? = nil
+) -> AttentionEntry {
+    AttentionEntry(
+        id: id, kind: .question, since: Time(text: since)!, line: modelText("asks"),
+        putOffUntil: putOffUntil.flatMap { Time(text: $0) },
+        session: SessionId(rawValue: session))
+}
+
+@MainActor @Test func whatTheFoldersChatsWaitForIsOpenNowTheLongestFirst() throws {
+    let held = store(
+        [
+            filed("Survey", in: "fld_a", last: "2026-12-09T09:00:00Z"),
+            filed("Paint", in: "fld_a", last: "2026-12-08T09:00:00Z"),
+            filed("Elsewhere", in: "fld_b", last: "2026-12-09T10:00:00Z"),
+        ],
+        folders: [MadeUp.folder("fld_a", name: "The boat"), MadeUp.folder("fld_b", name: "Home")])
+    held.attention = [
+        waits("new", in: "Survey", since: "2026-12-09T09:00:00Z"),
+        waits("old", in: "Paint", since: "2026-12-08T09:00:00Z"),
+        waits("other", in: "Elsewhere", since: "2026-12-07T09:00:00Z"),
+        waits(
+            "later", in: "Paint", since: "2026-12-07T09:00:00Z",
+            putOffUntil: "2026-12-10T09:00:00Z"),
+        waits(
+            "back", in: "Paint", since: "2026-12-07T09:00:00Z",
+            putOffUntil: "2026-12-09T09:00:00Z"),
+    ]
+    let page = try #require(
+        folderState(FolderId(rawValue: "fld_a"), store: held, now: wednesday, zone: london))
+    #expect(page.openNow.map(\.id) == ["back", "old", "new"])
+}
+
+@MainActor @Test func aFolderShowsTheFactsThatCameFromItsChats() {
+    let held = store(
+        [
+            filed("Survey", in: "fld_a", last: "2026-12-09T09:00:00Z"),
+            filed("Elsewhere", in: "fld_b", last: "2026-12-09T10:00:00Z"),
+        ],
+        folders: [MadeUp.folder("fld_a", name: "The boat"), MadeUp.folder("fld_b", name: "Home")])
+    let read = memoryListRead([
+        memoryPage([memoryFact("mooring", session: "Survey", about: .project)], next: "c"),
+        memoryPage([
+            memoryFact("early-flights", session: "Survey", about: .user),
+            memoryFact("rent", session: "Elsewhere", about: .project),
+            memoryFact("loose", about: .project),
+        ]),
+    ])
+    func facts(_ folder: String, _ read: ReadState<PagedList<MemoryListReturns>>) -> [String]? {
+        let state = folderFacts(
+            read, in: FolderId(rawValue: folder), store: held, now: wednesday, zone: london)
+        guard case .shown(let rows) = state else { return nil }
+        return rows.map(\.id.rawValue)
+    }
+    // What is about the owner was said in this folder's chat too.
+    #expect(facts("fld_a", read).map(Set.init) == ["mooring", "early-flights"])
+    #expect(facts("fld_empty", read) == [])
+    #expect(facts("fld_a", .loading) == nil)
 }

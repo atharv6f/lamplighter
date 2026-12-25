@@ -2,8 +2,9 @@
 // the scripted link, driven as the owner would drive it. A message typed in
 // the chat's composer is sent, the service's reply comes on the stream and
 // is drawn in its formatted form, a picture of the window is kept, and
-// Apple's accessibility audit finds nothing on the chat's page but contrast,
-// which the Design tests measure from the colours.
+// Apple's accessibility audit finds nothing on the chat's page, with the
+// pointer on a message, but contrast, which the Design tests measure from
+// the colours.
 
 import XCTest
 
@@ -40,6 +41,11 @@ final class ChatUITests: XCTestCase {
         picture.name = "chat_reply"
         picture.lifetime = .keepAlways
         add(picture)
+
+        // The pointer on the owner's message shows its controls, icons with
+        // no words, which are audited with the rest of the page.
+        app.showing("Which of these invoices is due first?").hover()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: drawn))
 
         // The chat's page is audited here: an element counts when it lies
         // within the page, right of the side menu. What holds the page, such

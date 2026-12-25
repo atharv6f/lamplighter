@@ -1,5 +1,5 @@
-// A moment near today, as the jobs pages say it: "15:00" today, "tomorrow
-// 14:15", "Monday 09:00" within the week, "Wednesday 16 Dec, 09:00" a week
+// A moment near today, as the jobs pages say it: "3:00 PM" today, "tomorrow
+// 2:15 PM", "Monday 9:00 AM" within the week, "Wednesday, Dec 16, 9:00 AM" a week
 // on, which "next Wednesday" would say twice after "Next:", and the date
 // after that; and a past one as a row of runs starts it. Days
 // are the owner's, in the owner's zone, never the Mac's.
@@ -16,13 +16,13 @@ public func jobsWhen(_ moment: Date, now: Date, zone: DrawingZone) -> AppWords {
     case 1: return "tomorrow " + time
     case -1: return "yesterday " + time
     case 2...6: return jobsWeekdayName(moment, in: zone) + " " + time
-    case 7: return jobsWeekdayName(moment, in: zone) + " " + dayAndTime(moment, in: zone)
+    case 7: return jobsWeekdayName(moment, in: zone) + ", " + dayAndTime(moment, in: zone)
     default: return dayAndTime(moment, in: zone)
     }
 }
 
-/// A past moment, as a row of runs starts: "Today 09:00", "Tue 21:00"
-/// within the week before, and the date before that.
+/// A past moment, as a row of runs starts: "Today 9:00 AM", "Tue 9:00
+/// PM" within the week before, and the date before that.
 public func jobsWhenPast(_ moment: Date, now: Date, zone: DrawingZone) -> AppWords {
     let time = clockTime(moment, in: zone)
     switch jobsDaysApart(from: now, to: moment, in: zone) {
@@ -32,14 +32,11 @@ public func jobsWhenPast(_ moment: Date, now: Date, zone: DrawingZone) -> AppWor
     }
 }
 
-/// A past day, as a folded row of runs starts: "Today", "Tue" within the
-/// week before, and the date before that.
-public func jobsDayPast(_ moment: Date, now: Date, zone: DrawingZone) -> AppWords {
-    switch jobsDaysApart(from: now, to: moment, in: zone) {
-    case 0: return "Today"
-    case -6 ... -1: return jobsShortWeekday(moment, in: zone)
-    default: return dayAndMonth(moment, in: zone)
-    }
+/// A day still to come, as a heading: "Tomorrow", "Sunday, Dec 13". `days` is
+/// how many days from today it is.
+func jobsDayTitle(_ moment: Date, days: Int, zone: DrawingZone) -> AppWords {
+    days == 1
+        ? "Tomorrow" : jobsWeekdayName(moment, in: zone) + ", " + dayAndMonth(moment, in: zone)
 }
 
 /// How many of the owner's days lie between two moments: 0 on the same
@@ -68,13 +65,13 @@ private func jobsWeekdayName(_ moment: Date, in zone: DrawingZone) -> AppWords {
 }
 
 /// The day of the week, short: "Tue".
-private func jobsShortWeekday(_ moment: Date, in zone: DrawingZone) -> AppWords {
+func jobsShortWeekday(_ moment: Date, in zone: DrawingZone) -> AppWords {
     let names: [AppWords] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
     return names[jobsWeekdayIndex(moment, in: zone)]
 }
 
 /// The day of the week from 0 for Sunday to 6 for Saturday.
-private func jobsWeekdayIndex(_ moment: Date, in zone: DrawingZone) -> Int {
+func jobsWeekdayIndex(_ moment: Date, in zone: DrawingZone) -> Int {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = zone.zone
     return calendar.component(.weekday, from: moment) - 1

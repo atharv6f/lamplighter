@@ -28,6 +28,7 @@ from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.adapters.sqlite import (
     SqliteFolderStore,
     SqliteMissedRunSearch,
+    SqlitePutOffStore,
     SqliteSessionSearch,
 )
 from lamplighter.app import main as main_module
@@ -40,6 +41,7 @@ from lamplighter.app.link import (
     WireSources,
     listed_capabilities,
 )
+from lamplighter.app.link.attention import PutOffParts
 from lamplighter.app.link.dispatcher import READER_TEXT
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.link_coding import LinkCoding
@@ -678,6 +680,7 @@ def test_the_reader_wires_the_folders_the_search_and_nothing_that_writes(
     assert _read_while(path, short_tmp / "reader.sock", hello_only, monkeypatch) == 0
     [context] = contexts
     assert isinstance(context.own.get(FolderParts).store, SqliteFolderStore)
+    assert isinstance(context.own.get(PutOffParts).store, SqlitePutOffStore)
     # A search only reads, so the reader has its parts too.
     search = context.own.get(SearchParts)
     assert isinstance(search.sessions, SqliteSessionSearch)

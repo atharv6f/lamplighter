@@ -48,14 +48,25 @@ import Observation
     /// The runs whose ending the owner left as it is, with "Leave it".
     public private(set) var leftAlone: Set<RunId> = []
 
+    /// The message the owner is changing. Nil when they change none.
+    public private(set) var edit: MessageEdit?
+    /// The message whose earlier version of the chat the owner looks at. Nil
+    /// for the newest version.
+    public private(set) var version: ItemId?
+    /// The message the owner last went to with the arrows, which stays in
+    /// view. Nil once they went back to the latest.
+    public private(set) var turnedTo: ItemId?
+
     private let unsent: ChatDraft
     @ObservationIgnored private let source: Source
+    @ObservationIgnored private let acts: ActRunner?
 
     /// Opens the chat on a source, with what the owner had typed in it. A
     /// chat not opened before starts with `typed`.
     public init(session: SessionId, source: Source, acts: ActRunner?, typed: String = "") {
         self.session = session
         self.source = source
+        self.acts = acts
         let timeline = ChatTimeline(session: session, loader: source.loader)
         self.timeline = timeline
         sends = acts.map { acts in
@@ -79,7 +90,8 @@ import Observation
                 session: session,
                 sessionRead: source.loader.state(
                     Calls.sessionGet, SessionGetParams(session: session)),
-                timelineRead: timeline.newest, sends: sends?.rows ?? [], leftAlone: leftAlone),
+                timelineRead: timeline.newest, sends: sends?.rows ?? [], leftAlone: leftAlone,
+                waitsForModel: source.modelWait(of: session) != nil, version: version),
             store: source.store)
     }
 
@@ -91,7 +103,8 @@ import Observation
                 session: session,
                 sessionRead: source.loader.state(
                     Calls.sessionGet, SessionGetParams(session: session)),
-                timelineRead: timeline.newest, sends: [], leftAlone: leftAlone),
+                timelineRead: timeline.newest, sends: [], leftAlone: leftAlone,
+                waitsForModel: source.modelWait(of: session) != nil),
             around: item,
             read: source.loader.state(
                 Calls.sessionTimeline, SessionTimelineParams(session: session, around: item)),
@@ -166,6 +179,82 @@ import Observation
         await stop?.press(SessionStopParams(session: session, run: run))
     }
 
+    /// The owner pressed the pencil under a message: it opens where it
+    /// stands, as they wrote it. One they were changing before is left as it
+    /// was.
+    public func change(_ message: ItemId) {
+        guard let acts, edit?.isSending != true, let item = held(message) else { return }
+        edit = MessageEdit(
+            item, since: ChangesSince(item, in: session, loader: source.loader, acts: acts))
+    }
+
+    /// The owner pressed "Cancel" in the message's box.
+    public func cancelChange() {
+        guard edit?.isSending != true else { return }
+        edit = nil
+    }
+
+    /// The owner pressed "Send" in the message's box. The changes made since
+    /// are undone first, when the owner wants that. When not all of them can
+    /// be, or the service saved nothing, the box is back with its words; if
+    /// the message it was opened on is gone from the page, they go to the
+    /// composer instead, after what is typed there.
+    public func sendChange() async {
+        guard let sends, let edit, edit.canSend else { return }
+        edit.isSent()
+        if let since = edit.since, await !since.undone() {
+            edit.isBack(nil)
+            return
+        }
+        version = nil
+        guard let back = await sends.send(edit) else {
+            self.edit = nil
+            return
+        }
+        if case .shown(let state) = page, state.rows.contains(where: { $0.shows(edit.message) }) {
+            edit.isBack(back.refusal)
+            sends.saidRefusal()
+            await edit.since?.readAgain()
+            return
+        }
+        self.edit = nil
+        if hasDraft { draft += "\n\n" + back.text } else { putBack(back) }
+    }
+
+    /// The owner pressed an arrow under a changed message: the chat is shown
+    /// as it was with that version of it, or as it is now for the newest.
+    public func show(version message: ItemId) {
+        guard edit?.isSending != true else { return }
+        edit = nil
+        let items = source.store.timelines[session]?.items ?? []
+        version = ChatVersions(items).isEarlier(message) ? message : nil
+        turnedTo = message
+    }
+
+    /// The owner pressed "Back to the latest".
+    public func showNewestVersion() {
+        version = nil
+        turnedTo = nil
+    }
+
+    /// Reads older pages until the message that a changed one stands in for
+    /// is held, or a read fails.
+    public func readToReplaced() async {
+        while case .shown(let state) = page, state.missesReplaced, state.earlier,
+            timeline.older == .none, !Task.isCancelled
+        {
+            await timeline.readOlder()
+        }
+    }
+
+    private func held(_ message: ItemId) -> MessageItem? {
+        for case .message(let item) in source.store.timelines[session]?.items ?? []
+        where item.id == message {
+            return item
+        }
+        return nil
+    }
+
     /// The owner left the chat. Nothing more is sent by itself.
     public func close() {
         timeline.close()
@@ -180,12 +269,14 @@ import Observation
     /// the owner has started another since.
     private func takeBack() {
         guard let sends, let back = sends.givenBack else { return }
-        if !hasDraft {
-            draft = back.text
-            images?.putBack(back.images)
-            pickedSkill = pickedSkill ?? back.skill
-        }
+        if !hasDraft { putBack(back) }
         sends.tookGivenBack()
+    }
+
+    private func putBack(_ back: GivenBack) {
+        draft = back.text
+        images?.putBack(back.images)
+        pickedSkill = pickedSkill ?? back.skill
     }
 }
 

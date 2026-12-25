@@ -264,9 +264,28 @@ def test_a_change_in_a_shadow_run_is_skipped_whatever_the_table_says(
 
 
 def test_an_outward_read_in_a_shadow_run_is_skipped_by_a_rule_of_its_own() -> None:
-    # A rehearsal says it saw nothing off this Mac by this rule.
     found = decide(fetch(), SHADOW, ALLOW_ALL)
     assert found == Decision("skipped", SHADOW_READ, "this run is a rehearsal")
+
+
+READING = dataclasses.replace(SHADOW, reads_off_mac=True)
+
+
+def test_a_rehearsal_you_asked_for_reads_as_the_real_run_would() -> None:
+    for read in (fetch(), search()):
+        assert decide(read, READING, SHIPPED) == decide(read, CLEAN, SHIPPED)
+        assert decide(read, READING, SHIPPED).decision == "allow"
+    # The table still has its say.
+    no_mail = (Rule(id="no_mail", decision="deny", tool="mail__search"),)
+    assert decide(search(), READING, no_mail).decision == "deny"
+
+
+@pytest.mark.parametrize("action_class", [c for c in CLASSES if c != "read"])
+def test_a_rehearsal_you_asked_for_still_skips_every_change(
+    action_class: ActionClass,
+) -> None:
+    assert decide(action("some_tool", action_class), READING, ALLOW_ALL) == SKIPPED
+    assert decide(post(seen_by_others=False), READING, ALLOW_ALL) == SKIPPED
 
 
 def test_an_outward_change_in_a_shadow_run_is_skipped_as_a_change() -> None:
@@ -326,11 +345,20 @@ def test_a_job_whose_marks_are_not_the_session_s_is_denied() -> None:
 def test_the_session_s_marks_go_over_any_a_call_holds() -> None:
     given: JsonObject = {"id": "made-up-job", "private": False, "outside": "no"}
     for private, tainted in ((True, True), (True, False), (False, True)):
-        assert with_marks(given, private, tainted) == {
+        assert with_marks("change_job", given, "chat-1", private, tainted) == {
             "id": "made-up-job",
             "private": private,
             "outside": tainted,
         }
+
+
+def test_only_a_new_job_keeps_the_chat_it_was_asked_in() -> None:
+    given: JsonObject = {"id": "made-up-job", "from_chat": "chat-of-the-model"}
+    marked = with_marks("propose_job", given, "chat-1", False, False)
+    assert marked["from_chat"] == "chat-1"
+    for name in ("change_job", "propose_skill"):
+        marked = with_marks(name, {"id": "made-up-job"}, "chat-1", False, False)
+        assert "from_chat" not in marked
 
 
 def test_a_job_the_table_allows_or_asks_about_always_asks() -> None:
@@ -350,8 +378,8 @@ def test_a_job_from_a_tainted_session_asks_and_says_why() -> None:
     assert found == Decision(
         "ask",
         TAINTED_STANDING,
-        "this session has read text from outside, and this call sets up a job"
-        " or a skill",
+        "this session has read text from outside, and this call sets up or changes"
+        " a job or a skill",
     )
 
 

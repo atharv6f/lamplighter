@@ -1,5 +1,7 @@
 """The launchd agents of the service, Phoenix, the model and the screen."""
 
+import os
+import pwd
 import re
 import subprocess
 from collections.abc import Callable, Sequence
@@ -20,6 +22,8 @@ LAUNCH_AGENTS = Path("Library") / "LaunchAgents"
 LAUNCHCTL_S = 10.0
 # launchd's own PATH has no Homebrew, and the model's start script needs uv.
 PATH = "/opt/homebrew/bin:/usr/bin:/bin"
+# Where Homebrew, on Apple's chips and on Intel's, and uv's own installer put uv.
+UV_FOLDERS = ("/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin")
 # Above the polite stop's own bound of 20 seconds, below Apple's cap of 60.
 EXIT_TIMEOUT_S = 30
 # launchd's default, written so it is seen.
@@ -30,6 +34,9 @@ UMASK = 0o077
 # program (kern.maxfilesperproc), which launchd would refuse to pass.
 OPEN_FILES = 10_240
 _STATE = re.compile(r"^\s*state = (\S+)\s*$", re.MULTILINE)
+
+# The status of a program that is not there or cannot be run, as a shell gives it.
+CANNOT_RUN = 127
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,27 +61,52 @@ type Runner = Callable[[Sequence[str], Path | None, float], Ran]
 
 
 def run_program(line: Sequence[str], folder: Path | None, seconds: float) -> Ran:
-    """Run a line of `launchctl`, `git` or `uv`, with no input, within `seconds`.
+    """Run a line of one of five programs, with no input, within `seconds`.
 
-    It gives the status and the output and errors together. Only these
-    three programs are run, each named here, so no other line can start.
+    It gives the status and the output and errors together. Only `launchctl`,
+    `codesign`, `make`, `git` and `uv` are run, each named here, so no other
+    line can start.
     """
     program, args = line[0], list(line[1:])
     try:
         if program == "launchctl":
             done = subprocess.run(["/bin/launchctl", *args], **_quiet(folder, seconds))
+        elif program == "codesign":
+            done = subprocess.run(
+                ["/usr/bin/codesign", *args], **_quiet(folder, seconds)
+            )
+        elif program == "make":
+            env = _with_your_name()
+            done = subprocess.run(
+                ["/usr/bin/make", *args], env=env, **_quiet(folder, seconds)
+            )
         elif program == "git":
             done = subprocess.run(["git", *args], **_quiet(folder, seconds))
         elif program == "uv":
-            done = subprocess.run(["uv", *args], **_quiet(folder, seconds))
+            env = _where_uv_is()
+            done = subprocess.run(["uv", *args], env=env, **_quiet(folder, seconds))
         else:
             raise ValueError(f"{program} is not a program the commands run")
     except subprocess.TimeoutExpired:
         return Ran(None, "")
     except OSError as error:
-        # The program is not there, or cannot be run.
-        return Ran(127, error.strerror or "")
+        return Ran(CANNOT_RUN, error.strerror or "")
     return Ran(done.returncode, done.stdout + done.stderr)
+
+
+def _where_uv_is() -> dict[str, str]:
+    # The Mac app runs these commands with only the system's folders on the
+    # PATH, and uv is never in those, so the folders it is installed in are
+    # looked in after them. An empty PATH would mean the folder of the run.
+    usual = (os.path.expanduser(folder) for folder in UV_FOLDERS)
+    path = os.pathsep.join((os.environ.get("PATH") or os.defpath, *usual))
+    return {**os.environ, "PATH": path}
+
+
+def _with_your_name() -> dict[str, str]:
+    # The Mac app runs these commands without USER, and XcodeGen, which
+    # `make mac-app` runs, stops when it is not there.
+    return {**os.environ, "USER": pwd.getpwuid(os.getuid()).pw_name}
 
 
 def _quiet(folder: Path | None, seconds: float) -> _RunOptions:

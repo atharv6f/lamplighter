@@ -1,4 +1,4 @@
-"""The attention list's entries for runs: one that failed, and one no check could judge.
+"""The attention list's entries for runs that failed, didn't finish or weren't checked.
 
 Each session's newest run is read, as the fold holds it: a later run in
 the same session means you carried on there. A run you marked seen is
@@ -21,12 +21,14 @@ FAILED_SHOWN = timedelta(days=30)
 def run_entries(
     folds: Sequence[SessionFold], now: datetime
 ) -> tuple[records.AttentionEntry, ...]:
-    """Give an entry for each session's newest run that failed or was not checked.
+    """Give an entry for each session's newest run that needs you.
 
     A failed run is one that ended `failed`, or whose check failed, in the
-    last 30 days. A run not checked is one that ended with a verdict of
-    `unknown`, and that you did not stop yourself. A job's run not checked
-    stops being an entry once a later run of the same job has started.
+    last 30 days. A run not finished is a job's that said it couldn't, with
+    what it said was missing, whatever its check found. A run not checked is
+    one that ended with a verdict of `unknown`, and that you did not stop
+    yourself. The last two, of a job, stop being entries once a later run of
+    the same job has started.
     """
     newest_of_job = _newest_starts(folds)
     since = utc_text(now - FAILED_SHOWN)
@@ -40,7 +42,11 @@ def run_entries(
             continue
         if _failed(run) and run.ended_at >= since:
             entries.append(_entry("failed_run", session, run))
-        elif _unchecked(run) and not _run_again(run, job, newest_of_job):
+        elif _run_again(run, job, newest_of_job):
+            continue
+        elif _unfinished(run):
+            entries.append(_entry("unfinished_run", session, run))
+        elif _unchecked(run):
             entries.append(_entry("unchecked_run", session, run))
     return tuple(entries)
 
@@ -48,6 +54,11 @@ def run_entries(
 def _failed(run: records.Run) -> bool:
     verdict = run.verdict
     return run.reason == "failed" or (verdict is not None and verdict.outcome == "fail")
+
+
+def _unfinished(run: records.Run) -> bool:
+    said = run.job_ending
+    return said is not None and said.ending == "could_not_finish"
 
 
 def _unchecked(run: records.Run) -> bool:
@@ -89,10 +100,20 @@ def _entry(
         kind=kind,
         since=run.ended_at,
         line=marked(_line(kind, session), "harness"),
+        said=_said(run),
         session=session.id,
         run=run.id,
         job=None if job is None else job.job,
     )
+
+
+def _said(run: records.Run) -> records.MarkedText | None:
+    if _failed(run):
+        # A run that ended on its own has no detail: only its check says why
+        # it failed.
+        found = run.verdict.evidence if run.verdict else ()
+        return run.detail or (found[0].text if found else None)
+    return run.job_ending.headline if run.job_ending and _unfinished(run) else None
 
 
 # Where a run was, in the harness's own words. No name goes in the line:
@@ -110,4 +131,6 @@ def _line(kind: records.AttentionKind, session: records.Session) -> str:
     where = _WHERE[session.session_kind]
     if kind == "failed_run":
         return f"{where} failed."
+    if kind == "unfinished_run":
+        return f"{where} couldn't finish."
     return f"{where} ended, and no check could judge it."

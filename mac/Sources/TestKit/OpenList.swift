@@ -3,7 +3,8 @@
 import Ports
 
 /// A fake `Opener`. Each thing it would have handed to macOS goes on a list:
-/// an address as the browser would get it, the settings file by its path.
+/// an address as the browser would get it, the settings file by its path, and
+/// the app itself as "this app".
 public actor OpenList: Opener {
     private let settingsFile: String
     /// What macOS says of each address, as when no browser is set.
@@ -33,6 +34,12 @@ public actor OpenList: Opener {
     /// Puts the settings file on the list.
     public func showSettingsFile() -> Opening {
         opened.append(settingsFile)
+        return .opened
+    }
+
+    /// Puts the app on the list. It goes on, so a test does too.
+    public func openThisAppAgain() -> Opening {
+        opened.append("this app")
         return .opened
     }
 }

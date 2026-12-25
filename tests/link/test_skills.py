@@ -7,21 +7,32 @@ from typing import Any, cast
 
 import pytest
 
+from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.app.folder_writes import write_own_file
 from lamplighter.app.link import skills
 from lamplighter.app.link.configs import VERSION_COLLECTIONS
 from lamplighter.app.link.skills import skill_get, skill_list, skills_mark
 from lamplighter.app.skill_header import skill_file_text
 from lamplighter.app.skill_history import skill_rev, skill_texts
-from lamplighter.ports import Failure, JsonObject, RolloutRow, rollout_state
+from lamplighter.core.link import SkillUses
+from lamplighter.ports import (
+    Failure,
+    JsonObject,
+    RolloutRow,
+    ToolCallPart,
+    inbound_event_id,
+    rollout_state,
+)
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     SkillGetParams,
     SkillGetReturns,
     SkillListParams,
     SkillListReturns,
+    SkillUse,
 )
 from tests.fake_clock import FakeClock
+from tests.link.test_skill_uses import saved_again
 from tests.link.version_kit import (
     VersionLink,
     asked,
@@ -40,6 +51,7 @@ from tests.rollout_kit import (
     share,
     withdrawn,
 )
+from tests.span_kit import MadeUpLog
 
 WORDS = "Read the whole file before you change it.\n"
 OTHER_WORDS = "Read the file, then change only what was asked.\n"
@@ -611,3 +623,44 @@ def test_the_skills_mark_is_the_lists(tmp_path: Path) -> None:
 
     mark = asyncio.run(marked_now())
     assert mark == listed(link).rev != skills_mark(())
+
+
+def test_a_skill_says_how_often_it_was_used_and_where_last(tmp_path: Path) -> None:
+    log = MadeUpLog()
+    run = log.run("sess-trip")
+    run.start()
+    call = ToolCallPart("c1", "load_skill", {"name": "careful"})
+    log.add(
+        "sess-trip",
+        "run-1",
+        "user_message",
+        {"text": "Go.", "skill": "careful"},
+        event_id=inbound_event_id("mac", "asked"),
+    )
+    run.request()
+    run.reply(call, reason="tool_calls")
+    loaded = run.ran(call)
+    runs = InMemoryEventLog({}, 200_000)
+    link = version_link(tmp_path, more=[SkillUses(runs)])
+    link.draft_put_in_use()
+    save(link)
+    unused = got(link).skill
+    assert (unused.loaded, unused.asked, unused.last_used) == (0, 0, None)
+    before = listed(link).rev
+
+    async def saved() -> None:
+        events = [saved_again(event) for event in log.events]
+        assert await runs.append("sess-trip", events, 0) == len(events)
+
+    asyncio.run(saved())
+    last = SkillUse(session="sess-trip", at=loaded.at, asked=True)
+    for skill in (got(link).skill, listed(link).skills[0]):
+        assert (skill.loaded, skill.asked, skill.last_used) == (1, 1, last)
+    assert listed(link).rev != before
+
+
+def test_a_link_that_counts_no_uses_says_so_with_none(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    skill = got(link).skill
+    assert (skill.loaded, skill.asked, skill.last_used) == (None, None, None)

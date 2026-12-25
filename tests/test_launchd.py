@@ -9,6 +9,7 @@ import io
 import json
 import os
 import plistlib
+import pwd
 import stat
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -19,7 +20,9 @@ import pytest
 from lamplighter.app.config import load_config
 from lamplighter.app.heartbeat_file import write_heartbeat
 from lamplighter.app.launchd import (
+    CANNOT_RUN,
     LAUNCHCTL_S,
+    UV_FOLDERS,
     Ran,
     agent_plist,
     agents_of,
@@ -38,13 +41,10 @@ from lamplighter.app.main import main
 from lamplighter.app.safe_mode import STARTS_FILE, count_start
 from lamplighter.app.service_commands import (
     BOOTOUT_S,
-    CHECK_S,
-    GIT_S,
     GONE_WAIT_S,
     NOT_LOADED,
     OUTSIDE,
     REASONS,
-    SYNC_S,
     LocalModel,
     Mac,
     install,
@@ -56,10 +56,11 @@ from lamplighter.app.service_commands import (
     status_fields,
     stop,
     uninstall,
-    update,
 )
+from lamplighter.app.service_update import update
 from tests.fake_clock import START
 from tests.settings_text import with_local
+from tests.update_clones import idle
 
 UID = 501
 YOU = Path("/Users/you")
@@ -543,8 +544,8 @@ def test_each_failure_keeps_its_reason_and_the_words_it_wrote(scene: Scene) -> N
     scene.launchd.refused["launchctl kickstart"] = Ran(37, "")
     assert restart(mac) == 1
     scene.launchd.changes = " M made_up.py\n"
-    assert update(mac) == 1
-    assert update(dataclasses.replace(mac, instance="trial")) == 1
+    assert update(mac, idle) == 1
+    assert update(dataclasses.replace(mac, instance="trial"), idle) == 1
     assert [reason for reason, _ in mac.failures] == [
         "not_loaded",
         "not_installed",
@@ -558,97 +559,16 @@ def test_each_failure_keeps_its_reason_and_the_words_it_wrote(scene: Scene) -> N
     assert "".join(f"{words}\n" for _, words in mac.failures) in scene.err.getvalue()
 
 
-def test_update_pulls_syncs_and_restarts_in_the_clone(scene: Scene) -> None:
-    assert update(scene.mac()) == 0
-    assert scene.lines() == [
-        "git status --porcelain",
-        "git rev-parse HEAD",
-        "git pull --ff-only",
-        "uv sync --frozen",
-        "uv run --frozen lamplighter service check",
-        f"launchctl kickstart -k {target('service')}",
-    ]
-    clone = scene.clone
-    assert scene.launchd.runs[:5] == [
-        (clone, GIT_S),
-        (clone, GIT_S),
-        (clone, GIT_S),
-        (clone, SYNC_S),
-        (clone, CHECK_S),
-    ]
-
-
-def test_update_does_not_restart_on_settings_the_new_code_does_not_load(
-    scene: Scene,
-) -> None:
-    scene.launchd.refused["uv run"] = Ran(1, "Traceback\nValueError: made-up.\n")
-    mac = scene.mac()
-    assert update(mac) == 1
-    # The clone goes back to the commit it was on, which the fake gives as "".
-    assert scene.lines()[-4:] == [
-        "uv run --frozen lamplighter service check",
-        "git checkout HEAD -- lamplighter.toml",
-        "git reset --keep ",
-        "uv sync --frozen",
-    ]
-    assert mac.failures == [
-        (
-            "settings_do_not_load",
-            "The new version does not load your settings in"
-            f" {scene.clone / 'lamplighter.toml'}, so the service was not"
-            " restarted and the clone goes back to the version it runs. It said:"
-            " ValueError: made-up.",
-        )
-    ]
-
-
-def test_update_pulls_the_clone_the_service_runs_from_not_its_own(
-    scene: Scene,
-) -> None:
-    # The app runs the update from the clone it was built from; the service's
-    # plist starts it in another.
-    served = scene.home / "made-up-service-clone"
-    served.mkdir()
-    plist = plist_path(scene.home, unit("main", "service"))
-    plist.parent.mkdir(parents=True)
-    plist.write_bytes(plistlib.dumps({"WorkingDirectory": str(served)}))
-    assert update(scene.mac()) == 0
-    assert scene.launchd.runs[:4] == [
-        (served, GIT_S),
-        (served, GIT_S),
-        (served, GIT_S),
-        (served, SYNC_S),
-    ]
-    assert f"Updated the clone at {served}.\n" in scene.out.getvalue()
-
-
 def test_update_refuses_when_the_service_s_plist_does_not_read(scene: Scene) -> None:
     plist = plist_path(scene.home, unit("main", "service"))
     plist.parent.mkdir(parents=True)
     plist.write_bytes(b"not a plist")
     mac = scene.mac()
-    assert update(mac) == 1
+    assert update(mac, idle) == 1
     assert scene.lines() == []
     assert mac.failures == [
         ("plist_unreadable", f"Your service's plist {plist} could not be read.")
     ]
-
-
-def test_update_refuses_a_clone_with_changes_and_stops_at_a_failure(
-    scene: Scene,
-) -> None:
-    scene.launchd.changes = " M made_up.py\n"
-    assert update(scene.mac()) == 1
-    assert scene.lines() == ["git status --porcelain"]
-    assert scene.err.getvalue() == (
-        f"The clone at {scene.clone} has changed files besides your settings, so it"
-        " was not updated: made_up.py. Commit them or put them aside, then update"
-        " again.\n"
-    )
-    scene.launchd.changes = ""
-    scene.launchd.refused["git pull"] = Ran(1, "Made-up: not a fast-forward.\n")
-    assert update(scene.mac()) == 1
-    assert scene.lines()[-1] == "git pull --ff-only"
 
 
 def test_resume_empties_the_count_of_starts_then_restarts(scene: Scene) -> None:
@@ -713,7 +633,32 @@ def test_only_launchctl_git_and_uv_are_run_with_their_output_and_a_bound(
     with pytest.raises(ValueError, match="made-up is not a program"):
         run_program(["made-up", "x"], None, 1.0)
     monkeypatch.setenv("PATH", "")
-    assert run_program(["git", "--version"], None, 1.0).status == 127
+    assert run_program(["git", "--version"], None, 1.0).status == CANNOT_RUN
+
+
+def test_uv_is_found_where_it_is_installed_when_the_path_does_not_name_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert "/opt/homebrew/bin" in UV_FOLDERS
+    # The PATH the Mac app gives the commands it runs.
+    monkeypatch.setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr("lamplighter.app.launchd.UV_FOLDERS", ("~/made-up-bin",))
+    assert run_program(["uv", "sync"], None, 10.0).status == CANNOT_RUN
+    uv = tmp_path / "made-up-bin" / "uv"
+    uv.parent.mkdir()
+    uv.write_text('#!/bin/sh\necho "made-up uv: $*"\n')
+    uv.chmod(0o700)
+    assert run_program(["uv", "sync"], None, 10.0) == Ran(0, "made-up uv: sync\n")
+
+
+def test_make_is_given_your_name_when_the_mac_app_gave_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("USER", raising=False)
+    (tmp_path / "Makefile").write_text("made-up:\n\t@echo $$USER\n")
+    you = pwd.getpwuid(os.getuid()).pw_name
+    assert run_program(["make", "made-up"], tmp_path, 10.0) == Ran(0, f"{you}\n")
 
 
 def test_the_commands_from_the_command_line(

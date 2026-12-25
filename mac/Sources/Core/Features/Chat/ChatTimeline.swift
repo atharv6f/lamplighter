@@ -14,7 +14,7 @@ import Observation
     /// Where the read of an older page is.
     public private(set) var older = OlderPage.none
 
-    @ObservationIgnored private let loader: ReadLoader
+    @ObservationIgnored fileprivate let loader: ReadLoader
     @ObservationIgnored private var isOpen = false
 
     /// Makes the reads of a chat, with the loader of the chat's source.
@@ -70,6 +70,11 @@ import Observation
         }
         older = ReadFailure(answer).map { .failed($0) } ?? .none
     }
+}
+
+extension ChatTimeline {
+    /// The oldest item held, which changes with each older page.
+    public var oldest: String? { loader.store.timelines[session]?.items.first?.idText }
 }
 
 /// Where the read of an older page is.

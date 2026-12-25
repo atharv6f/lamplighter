@@ -115,6 +115,30 @@ public enum Calls {
             safeMode: nil,
             reasons: []))
 
+    /// Put one thing that needs the owner off until a time. It stays in the list with that time on
+    /// it. It is back sooner if the same thing happens again. An open question still closes at its
+    /// own time.
+    public static let attentionPutOff =
+        Call<AttentionPutOffParams, AttentionPutOffReturns>(
+        row: CallRow(
+            name: "attention.put_off",
+            kind: CallKind.act,
+            capability: "watch",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Bring back now one thing that was put off. Nothing changes when it was not.
+    public static let attentionBringBack =
+        Call<AttentionBringBackParams, AttentionBringBackReturns>(
+        row: CallRow(
+            name: "attention.bring_back",
+            kind: CallKind.act,
+            capability: "watch",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
     /// The service's notices, newest first. New ones also arrive on the stream.
     public static let noticeList =
         Call<NoticeListParams, NoticeListReturns>(
@@ -216,7 +240,7 @@ public enum Calls {
             capability: "sessions",
             confirm: "none",
             safeMode: "kept",
-            reasons: ["local_model_down", "cap_reached", "session_gone"]))
+            reasons: ["local_model_down", "cap_reached", "changed_since_shown", "session_gone"]))
 
     /// Add an image, in pieces small enough for one line each. The last piece opens it and makes
     /// the picture the model will see. Nothing else is changed: the image is part of a chat only
@@ -421,8 +445,8 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
-    /// Run a job's occurrence or a chat's last message again, as a new run. The old run stays in
-    /// the record.
+    /// Run a job's occurrence or your last message again, as a new run. A run your reply started in
+    /// a job's session is your message, not the job. The old run stays in the record.
     public static let runAgain =
         Call<RunAgainParams, RunAgainReturns>(
         row: CallRow(
@@ -670,9 +694,10 @@ public enum Calls {
             safeMode: "works",
             reasons: ["job_running"]))
 
-    /// Draft a new job or a change to one from a form. The service drafts or re-drafts the check
-    /// and tries it on planted cases, which takes a while, so this starts an operation. Nothing is
-    /// in force until the draft is saved.
+    /// Draft a new job or a change to one from a form. The service drafts the check and tries it on
+    /// planted cases, which takes a while, so this starts an operation. A change that leaves the
+    /// job's words alone keeps the job's check, and its draft is ready at once. Nothing is in force
+    /// until the draft is saved.
     public static let jobDraft =
         Call<JobDraftParams, JobDraftReturns>(
         row: CallRow(
@@ -752,8 +777,8 @@ public enum Calls {
             safeMode: "works",
             reasons: ["already_labelled"]))
 
-    /// Rehearse a job once. Every change and every outward action, outward reads too, is refused.
-    /// It uses a model and counts against the caps.
+    /// Rehearse a job once. It reads the web and the job's accounts as the job would, and every
+    /// change is refused. It uses a model and counts against the caps.
     public static let jobRehearse =
         Call<JobRehearseParams, JobRehearseReturns>(
         row: CallRow(
@@ -1920,8 +1945,8 @@ public enum Calls {
             safeMode: "refused",
             reasons: ["confirmation_needed", "cap_reached", "local_model_down", "private_stays"]))
 
-    /// Run again from one step, as a rehearsal: every change and every outward action is refused.
-    /// It never runs on the trial copy, which would move data between stores.
+    /// Run again from one step, as a rehearsal: it reads the web and accounts, and every change is
+    /// refused. It never runs on the trial copy, which would move data between stores.
     public static let rerunFromStep =
         Call<RerunFromStepParams, RerunFromStepReturns>(
         row: CallRow(
@@ -1975,6 +2000,8 @@ public enum Calls {
         watchClose.row,
         deliveryShown.row,
         attentionList.row,
+        attentionPutOff.row,
+        attentionBringBack.row,
         noticeList.row,
         operationList.row,
         operationGet.row,

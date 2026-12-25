@@ -12,7 +12,7 @@ public struct ChatStepPanel: Sendable, Equatable {
     public let title: AppWords
     /// What the call did: "Searched files".
     public let what: StepName
-    /// When it ran and how long it took: "At 14:01. It took under a second."
+    /// When it ran and how long it took: "At 2:01 PM. It took under a second."
     public let when: AppWords
     /// The tool, as the code names it.
     public let tool: RecordText

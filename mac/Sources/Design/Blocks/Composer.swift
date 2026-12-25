@@ -104,6 +104,59 @@ extension Composer where Added == EmptyView, Note == EmptyView {
     }
 }
 
+/// The box a message is changed in, where it stands in the talk: what goes
+/// with it, the field, what the owner must know, and the buttons at the
+/// right. Return in the field does what the last button does.
+public struct MessageBox<Added: View, Note: View, Buttons: View>: View {
+    let name: AppWords
+    @Binding var text: String
+    let onReturn: () -> Void
+    let added: Added
+    let note: Note
+    let buttons: Buttons
+    @Environment(\.ground) private var ground
+
+    /// The box: `name` is what VoiceOver calls the field, and `text` the
+    /// message in it.
+    public init(
+        _ name: AppWords, text: Binding<String>, onReturn: @escaping () -> Void,
+        @ViewBuilder added: () -> Added, @ViewBuilder note: () -> Note,
+        @ViewBuilder buttons: () -> Buttons
+    ) {
+        self.name = name
+        self._text = text
+        self.onReturn = onReturn
+        self.added = added()
+        self.note = note()
+        self.buttons = buttons()
+    }
+
+    /// The parts, one under another.
+    public var body: some View {
+        VStack(alignment: .leading, spacing: Space.inCard) {
+            added
+            ComposerField(
+                name: name, text: $text, colour: ground == .night ? Palette.ntext : Palette.ink,
+                onReturn: onReturn)
+            note
+            HStack(spacing: Space.related) {
+                Spacer(minLength: 0)
+                buttons
+            }
+        }
+        .padding(Space.inCard)
+        .background(
+            RoundedRectangle(cornerRadius: Radius.large)
+                .fill(ground == .night ? Palette.night2 : Palette.bg)
+                .dropShadow(.card)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Radius.large)
+                .strokeBorder(ground == .night ? Palette.nline : Palette.ink3)
+        )
+    }
+}
+
 /// What the round button at the end of the composer does.
 public enum SendKind: Sendable {
     /// Sends the message: an arrow up.

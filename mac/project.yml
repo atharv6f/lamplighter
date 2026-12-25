@@ -50,6 +50,9 @@ targets:
         # The checkout's folder, written into the app's Info.plist when it is
         # built: the folder above this file. The app takes the ".." out.
         LAMPLIGHTER_CHECKOUT: $(SRCROOT)/..
+        # The commit the app was built from, which build_app.sh gives. A build
+        # from Xcode itself may hold changes no commit has, so it names none.
+        LAMPLIGHTER_REVISION: ""
     dependencies:
       - package: Lamplighter
         product: Core

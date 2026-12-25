@@ -19,10 +19,10 @@ func developerMarked(_ text: String, source: String = "harness") -> String {
 /// The owner's zone in the tests: London, which is UTC in December.
 let developerZone = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 
-/// 14:16 on 9 December 2026, in London and in UTC.
+/// 2:16 PM on December 9, 2026, in London and in UTC.
 let developerNow = Date(timeIntervalSince1970: 1_796_825_760)
 
-/// A run that began at the time given, on 9 December 2026 unless another
+/// A run that began at the time given, on December 9, 2026 unless another
 /// day is given, of a job when one is named.
 func developerRun(
     _ id: String, session: String = "s1", began: String, day: String = "2026-12-09",

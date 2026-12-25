@@ -32,6 +32,7 @@ from lamplighter.core.event_types import (
     WORKSPACE_SAVED,
 )
 from lamplighter.core.harness_texts import without_repeat_warning
+from lamplighter.core.live_path import live_path
 from lamplighter.core.memory_snapshot import saved_indexes
 from lamplighter.core.model_choice import LastChoice, Signal
 from lamplighter.core.reductions import forced_compaction, summary_of
@@ -65,6 +66,7 @@ from lamplighter.ports import (
     Failure,
     ImagePart,
     JsonObject,
+    JsonValue,
     Stamp,
     TestsOnTree,
     ToolCallPart,
@@ -166,6 +168,11 @@ class Request:
         if value is not None and not isinstance(value, str):
             raise ValueError("approval_asked has a question hash that is not a text")
         return value
+
+    @property
+    def whole(self) -> JsonValue:
+        """Give what the question showed whole of the change, or None for nothing."""
+        return self.payload.get("whole")
 
     @property
     def code_reason(self) -> CodeReason | None:
@@ -306,7 +313,9 @@ class RunView:
 
     `private` says the open run was started as private. It keeps to that to
     its end: whether the session is private changes only between runs.
-    `images` are the session's, in the order of their numbers.
+    `images` are the session's, in the order of their numbers. They, the
+    `session_size` and `your_words` leave out what a message you changed
+    replaced, as the model's requests do; every other field counts it.
     `session_size` is the estimate saved on the session's newest model
     request that has one, in this run or an earlier one, or on a newer
     `context_too_large` of the open run, which says what did not fit. A
@@ -380,6 +389,8 @@ class RunView:
 
     `parent_session` is the session of the run whose call started this
     session, when it is a sub-run's child, and None otherwise.
+    `session_job` is the job the session began for, and None for any other
+    session, a rehearsal's too.
     `sub_runs_started` is how many sub-runs the open run has started. The
     tokens and money of each child whose report is saved count in the open
     run's `used_tokens` and `used_micro_dollars`, so a parent's limits hold
@@ -397,6 +408,7 @@ class RunView:
     session_exists: bool
     event_ids: Mapping[str, int]
     parent_session: str | None = None
+    session_job: str | None = None
     wake_checks: frozenset[str] = frozenset()
     server_questions: Mapping[str, AskedQuestion] = dataclasses.field(
         default_factory=dict[str, AskedQuestion]
@@ -496,6 +508,10 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
                 source=_SOURCE,
             )
     try:
+        # What the model is shown and what you still say. Text from outside
+        # stays marked for the whole session: a file that a replaced run
+        # wrote can hold it still.
+        live = live_path(events)
         tainted_from = next(
             (event.seq for event in events if holds_outside_text(event)), None
         )
@@ -506,17 +522,18 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             session_exists=bool(events),
             event_ids={event.event_id: event.seq for event in events},
             parent_session=_parent_session(events),
+            session_job=_session_job(events),
             wake_checks=_wake_checks(events),
             server_questions=server_questions(events),
-            images=session_images(events),
+            images=session_images(live),
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
             workspace_marks=_workspace_marks(events),
             tests=_newest_tests(events),
-            your_words=_your_words(events),
+            your_words=_your_words(live),
             open_requests=sum(not request.closed for request in requests.values()),
             memory_indexes=saved_indexes(events),
-            session_size=_session_size(*_outside_repairs(events)),
+            session_size=_session_size(*_outside_repairs(live)),
             had_run=any(event.type == RUN_STARTED for event in events),
             pending_undo=pending_undo(events),
             unscreened=unscreened_results(events),
@@ -625,6 +642,7 @@ def _run_view(
         session_exists=base.session_exists,
         event_ids=base.event_ids,
         parent_session=base.parent_session,
+        session_job=base.session_job,
         wake_checks=base.wake_checks,
         server_questions=base.server_questions,
         private=first.payload.get("private") is True,
@@ -966,6 +984,13 @@ def _parent_session(events: Sequence[Event]) -> str | None:
     if not isinstance(found, str):
         raise ValueError("session_started has a parent without a session")
     return found
+
+
+def _session_job(events: Sequence[Event]) -> str | None:
+    if not events or events[0].type != SESSION_STARTED:
+        return None
+    job = events[0].payload.get("job")
+    return job if isinstance(job, str) else None
 
 
 def _your_words(events: Sequence[Event]) -> tuple[tuple[int, str], ...]:

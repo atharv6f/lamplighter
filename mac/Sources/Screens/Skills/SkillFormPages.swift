@@ -17,12 +17,19 @@ struct SkillEditPage: View {
     let removed: () -> Void
     let cancel: () -> Void
 
+    /// What stops when the skill goes, or nil when no job works by it.
+    private var stops: JobsLine? {
+        jobsStopWithout(
+            skill: SkillName(rawValue: form.name),
+            in: context.source.loader.state(Calls.jobList, JobListParams()))
+    }
+
     var body: some View {
         PlacePage(
             title: {
                 HStack(spacing: 0) {
                     PageTitle(SkillsWords.editTitle)
-                    RecordTextView(RecordText(form.name), role: .pageTitle)
+                    RecordTextView(skillName(SkillName(rawValue: form.name)), role: .pageTitle)
                 }
             },
             back: {
@@ -32,11 +39,48 @@ struct SkillEditPage: View {
         ) {
             SkillFormView(
                 form: form, foot: SkillsWords.editFoot, zone: context.zone, saved: saved,
-                cancel: cancel, removed: removed)
+                cancel: cancel,
+                askToRemove: { Task { await form.askToRemove(stops: stops) } }, removed: removed)
+        }
+        .overlay {
+            if form.isAskingToRemove { RemoveSkillQuestion(form: form, stops: stops) }
         }
         .onDisappear {
             form.save?.leave()
             form.remove?.leave()
+        }
+    }
+}
+
+/// "Remove Invoice names?", with the jobs that won't run without it.
+private struct RemoveSkillQuestion: View {
+    let form: SkillForm
+    let stops: JobsLine?
+
+    var body: some View {
+        PageQuestion {
+            form.isAskingToRemove = false
+        } title: {
+            JobsLineView(
+                JobsLine(SkillsWords.remove + " ")
+                    + JobsLine([.record(skillName(SkillName(rawValue: form.name)))]) + "?",
+                role: .askTitle)
+        } line: {
+            // The jobs may be read, or change, while the question is up.
+            JobsLineView(stops ?? JobsLine(SkillsWords.noJobUsesIt), role: .askWhy)
+        } actions: {
+            Button {
+                form.isAskingToRemove = false
+            } label: {
+                Text(verbatim: SkillsWords.keepIt.text)
+            }
+            .buttonStyle(.canvas(.line))
+            Button {
+                Task { await form.removeIt() }
+            } label: {
+                Text(verbatim: SkillsWords.remove.text)
+            }
+            .buttonStyle(.canvas(.remove))
         }
     }
 }
@@ -67,7 +111,7 @@ struct SkillWritePage: View {
                 form: form, foot: SkillsWords.writeFoot, zone: context.zone,
                 saved: { _ in navigation.open(.skill(SkillName(rawValue: form.name))) },
                 cancel: { navigation.canGoBack ? navigation.back() : navigation.openTop(.skills) },
-                removed: {})
+                askToRemove: {}, removed: {})
         }
         .onDisappear { form.save?.leave() }
     }
@@ -81,6 +125,9 @@ private struct SkillFormView: View {
     let zone: DrawingZone
     let saved: (Rev) -> Void
     let cancel: () -> Void
+    /// What "Remove this skill" does. The page around the form asks first when
+    /// a job would stop.
+    let askToRemove: @MainActor () -> Void
     let removed: () -> Void
 
     var body: some View {
@@ -125,7 +172,7 @@ private struct SkillFormView: View {
                 if form.nameIsFixed {
                     ActButton(
                         SkillsWords.removeSkill, kind: .line,
-                        state: skillsButtonState(form.remove), action: pressRemove
+                        state: skillsButtonState(form.remove), action: askToRemove
                     )
                     .off(form.whyRemoveIsOff)
                 }
@@ -136,10 +183,10 @@ private struct SkillFormView: View {
             }
             Phrase(foot, .note)
             if let save = form.save {
-                SkillsActAfter(control: save, zone: zone, pressAgain: pressSave)
+                PageActAfter(control: save, zone: zone, pressAgain: pressSave)
             }
             if let remove = form.remove {
-                SkillsActAfter(control: remove, zone: zone, pressAgain: pressRemove)
+                PageActAfter(control: remove, zone: zone, pressAgain: askToRemove)
             }
         }
         // Each act is done however it got there: at once, after its card,
@@ -172,10 +219,6 @@ private struct SkillFormView: View {
 
     private func pressSave() {
         Task { await form.pressSave() }
-    }
-
-    private func pressRemove() {
-        Task { await form.pressRemove() }
     }
 }
 
