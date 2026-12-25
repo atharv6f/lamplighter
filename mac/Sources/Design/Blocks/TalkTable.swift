@@ -108,13 +108,20 @@ public struct TalkTable: NSViewRepresentable {
     /// How tall a row stands until its view is measured.
     private let guess: CGFloat = 80
 
-    /// Starts on `table`, and hears each move of the window over it.
+    /// Starts on `table`, and hears each move of the window over it and
+    /// each change of its size.
     func watch(_ table: NSTableView, in scroll: NSScrollView) {
         self.table = table
-        scroll.contentView.postsBoundsChangedNotifications = true
-        NotificationCenter.default.addObserver(
+        let clip = scroll.contentView
+        clip.postsBoundsChangedNotifications = true
+        clip.postsFrameChangedNotifications = true
+        let center = NotificationCenter.default
+        center.addObserver(
             self, selector: #selector(windowMoved), name: NSView.boundsDidChangeNotification,
-            object: scroll.contentView)
+            object: clip)
+        center.addObserver(
+            self, selector: #selector(sizeChanged), name: NSView.frameDidChangeNotification,
+            object: clip)
     }
 
     /// Takes the rows as they are now. Only what changed is drawn again: a
@@ -270,6 +277,12 @@ public struct TalkTable: NSViewRepresentable {
     }
 
     @objc private func windowMoved() {
+        tellRowsOnScreen()
+    }
+
+    /// The window changed size, as it does once it is first laid out: it
+    /// shows more rows or fewer.
+    @objc private func sizeChanged() {
         tellRowsOnScreen()
     }
 
