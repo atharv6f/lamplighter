@@ -163,21 +163,19 @@ struct JobReplyView: View {
     let context: ScreenContext
     let place: JobReplyPlace
 
-    private var timeline: SessionTimelineParams { SessionTimelineParams(session: place.session) }
-
     var body: some View {
         let loader = context.source.loader
         // A stack holds the read, since a reply still loading is no view.
         VStack(alignment: .leading, spacing: Space.cards) {
-            switch loader.state(Calls.sessionTimeline, timeline) {
+            switch loader.chatSoFar(place.session) {
             case .notAsked, .loading:
                 EmptyView()
             case .failed(let failure):
                 JobsReadFailedView(failure) {
-                    Task { await loader.tryAgain(Calls.sessionTimeline, timeline) }
+                    Task { await loader.readChatAgain(place.session) }
                 }
-            case .loaded(let answer):
-                if let reply = jobReply(answer.items, run: place.run) {
+            case .loaded(let chat):
+                if let reply = jobReply(chat.items, run: place.run) {
                     WrittenText(
                         reply, roles: .written(body: .jobsReply),
                         outsideLabel: JobsWords.fromOutside)
@@ -186,7 +184,7 @@ struct JobReplyView: View {
                 }
             }
         }
-        .holdingRead(Calls.sessionTimeline, timeline, in: loader)
+        .holdingChat(place.session, in: loader)
     }
 }
 

@@ -23,6 +23,11 @@ extension View {
         task(id: params) { await loader.holdUntilCancelled(call, params) }
     }
 
+    /// Holds the chat's timeline while this view is on screen.
+    func holdingChat(_ session: SessionId, in loader: ReadLoader) -> some View {
+        task(id: session) { await loader.holdChatUntilCancelled(session) }
+    }
+
     /// Holds the list while this view is on screen.
     func holdingList<Params: PagedParams & Equatable, Returns: PagedReturns>(
         _ call: Call<Params, Returns>, _ params: Params, in loader: ReadLoader

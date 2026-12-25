@@ -329,6 +329,255 @@
         },
         "connector": "made-up-connector"
       }
+    ],
+    "timelines": {
+      "ses_bills_9": [
+        {
+          "kind": "step",
+          "id": "item_bills_1",
+          "run": "run_bills_9a",
+          "at": "2026-12-09T09:00:20Z",
+          "ended_at": "2026-12-09T09:00:20Z",
+          "step": 1,
+          "tool": "read_file",
+          "label": "read_file",
+          "target": {
+            "source": "harness",
+            "text": "work/invoices",
+            "cut": false,
+            "unseen": []
+          },
+          "size": null,
+          "action_class": "read",
+          "outward": false,
+          "decision": "allow",
+          "rule": "made-up-rule",
+          "rule_reason": {
+            "source": "harness",
+            "text": "Made up.",
+            "cut": false,
+            "unseen": []
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "item_bills_2",
+          "run": "run_bills_9b",
+          "at": "2026-12-09T09:02:10Z",
+          "ended_at": "2026-12-09T09:02:10Z",
+          "step": 1,
+          "tool": "read_file",
+          "label": "read_file",
+          "target": {
+            "source": "harness",
+            "text": "work/invoices",
+            "cut": false,
+            "unseen": []
+          },
+          "size": null,
+          "action_class": "read",
+          "outward": false,
+          "decision": "allow",
+          "rule": "made-up-rule",
+          "rule_reason": {
+            "source": "harness",
+            "text": "Made up.",
+            "cut": false,
+            "unseen": []
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "reply",
+          "id": "item_bills_reply",
+          "run": "run_bills_9c",
+          "at": "2026-12-09T09:03:40Z",
+          "reply_kind": "reply",
+          "text": {
+            "source": "model",
+            "text": "Reminder: the invoice from Hartwell Plumbing for **$420.00** is due on *Friday*.",
+            "cut": false,
+            "unseen": []
+          },
+          "held": false,
+          "maybe_repeat": false
+        }
+      ]
+    },
+    "runs": [
+      {
+        "id": "run_bills_9a",
+        "session": "ses_bills_9",
+        "trigger": "job",
+        "attempt": 1,
+        "state": "ended",
+        "started_at": "2026-12-09T09:00:00Z",
+        "differs": false,
+        "private": false,
+        "mode": "auto",
+        "config": "cfg-made-up",
+        "code_revision": "made-up",
+        "changes": 0,
+        "can_undo": false,
+        "second_look": [],
+        "seen": false,
+        "ended_at": "2026-12-09T09:01:00Z",
+        "reason": "done",
+        "verdict": {
+          "outcome": "fail",
+          "strength": "verifies",
+          "measured": "clean",
+          "check": "check-made-up",
+          "check_hash": "hash-check",
+          "read_outside": false,
+          "evidence": [
+            {
+              "evidence_kind": "compare",
+              "text": {
+                "source": "harness",
+                "text": "The reminder names $240.00. The invoice in work/invoices says $420.00.",
+                "cut": false,
+                "unseen": []
+              }
+            }
+          ]
+        },
+        "job": {
+          "job": "bills-reminder",
+          "private": false,
+          "rehearsal": false
+        },
+        "totals": {
+          "steps": 4,
+          "tool_calls": 3,
+          "tokens_in": 2400,
+          "tokens_out": 180,
+          "cost": 0,
+          "cost_at_least": 0,
+          "models": [
+            "local"
+          ],
+          "moved_up": false,
+          "skills": []
+        }
+      },
+      {
+        "id": "run_bills_9b",
+        "session": "ses_bills_9",
+        "trigger": "repair",
+        "attempt": 2,
+        "state": "ended",
+        "started_at": "2026-12-09T09:02:00Z",
+        "differs": false,
+        "private": false,
+        "mode": "auto",
+        "config": "cfg-made-up",
+        "code_revision": "made-up",
+        "changes": 0,
+        "can_undo": false,
+        "second_look": [],
+        "seen": false,
+        "ended_at": "2026-12-09T09:02:40Z",
+        "reason": "done",
+        "verdict": {
+          "outcome": "fail",
+          "strength": "verifies",
+          "measured": "clean",
+          "check": "check-made-up",
+          "check_hash": "hash-check",
+          "read_outside": false,
+          "evidence": [
+            {
+              "evidence_kind": "compare",
+              "text": {
+                "source": "harness",
+                "text": "The reminder names no amount at all.",
+                "cut": false,
+                "unseen": []
+              }
+            }
+          ]
+        },
+        "job": {
+          "job": "bills-reminder",
+          "private": false,
+          "rehearsal": false
+        },
+        "totals": {
+          "steps": 4,
+          "tool_calls": 3,
+          "tokens_in": 2400,
+          "tokens_out": 180,
+          "cost": 30000,
+          "cost_at_least": 30000,
+          "models": [
+            "frontier"
+          ],
+          "moved_up": true,
+          "skills": []
+        }
+      },
+      {
+        "id": "run_bills_9c",
+        "session": "ses_bills_9",
+        "trigger": "repair",
+        "attempt": 3,
+        "state": "ended",
+        "started_at": "2026-12-09T09:03:00Z",
+        "differs": false,
+        "private": false,
+        "mode": "auto",
+        "config": "cfg-made-up",
+        "code_revision": "made-up",
+        "changes": 0,
+        "can_undo": false,
+        "second_look": [],
+        "seen": false,
+        "ended_at": "2026-12-09T09:03:40Z",
+        "reason": "done",
+        "verdict": {
+          "outcome": "fail",
+          "strength": "verifies",
+          "measured": "clean",
+          "check": "check-made-up",
+          "check_hash": "hash-check",
+          "read_outside": false,
+          "evidence": [
+            {
+              "evidence_kind": "compare",
+              "text": {
+                "source": "harness",
+                "text": "The reminder names $420.00, for the wrong invoice.",
+                "cut": false,
+                "unseen": []
+              }
+            }
+          ]
+        },
+        "job": {
+          "job": "bills-reminder",
+          "private": false,
+          "rehearsal": false
+        },
+        "totals": {
+          "steps": 4,
+          "tool_calls": 3,
+          "tokens_in": 2400,
+          "tokens_out": 180,
+          "cost": 30000,
+          "cost_at_least": 30000,
+          "models": [
+            "frontier"
+          ],
+          "moved_up": false,
+          "skills": []
+        }
+      }
     ]
   },
   "app": {
@@ -587,204 +836,6 @@
             }
           ],
           "rev": "made-up-runs",
-          "at_pos": 1
-        }
-      }
-    },
-    {
-      "method": "session.timeline",
-      "params": {
-        "session": "ses_bills_9"
-      },
-      "answer": {
-        "result": {
-          "items": [
-            {
-              "kind": "reply",
-              "id": "item_bills_reply",
-              "run": "run_bills_9c",
-              "at": "2026-12-09T09:03:40Z",
-              "reply_kind": "reply",
-              "text": {
-                "source": "model",
-                "text": "Reminder: the invoice from Hartwell Plumbing for **$420.00** is due on *Friday*.",
-                "cut": false,
-                "unseen": []
-              },
-              "held": false,
-              "maybe_repeat": false
-            }
-          ],
-          "runs": [
-            {
-              "id": "run_bills_9a",
-              "session": "ses_bills_9",
-              "trigger": "job",
-              "attempt": 1,
-              "state": "ended",
-              "started_at": "2026-12-09T09:00:00Z",
-              "differs": false,
-              "private": false,
-              "mode": "auto",
-              "config": "cfg-made-up",
-              "code_revision": "made-up",
-              "changes": 0,
-              "can_undo": false,
-              "second_look": [],
-              "seen": false,
-              "ended_at": "2026-12-09T09:01:00Z",
-              "reason": "done",
-              "verdict": {
-                "outcome": "fail",
-                "strength": "verifies",
-                "measured": "clean",
-                "check": "check-made-up",
-                "check_hash": "hash-check",
-                "read_outside": false,
-                "evidence": [
-                  {
-                    "evidence_kind": "compare",
-                    "text": {
-                      "source": "harness",
-                      "text": "The reminder names $240.00. The invoice in work/invoices says $420.00.",
-                      "cut": false,
-                      "unseen": []
-                    }
-                  }
-                ]
-              },
-              "job": {
-                "job": "bills-reminder",
-                "private": false,
-                "rehearsal": false
-              },
-              "totals": {
-                "steps": 4,
-                "tool_calls": 3,
-                "tokens_in": 2400,
-                "tokens_out": 180,
-                "cost": 0,
-                "cost_at_least": 0,
-                "models": [
-                  "local"
-                ],
-                "moved_up": false,
-                "skills": []
-              }
-            },
-            {
-              "id": "run_bills_9b",
-              "session": "ses_bills_9",
-              "trigger": "job",
-              "attempt": 2,
-              "state": "ended",
-              "started_at": "2026-12-09T09:02:00Z",
-              "differs": false,
-              "private": false,
-              "mode": "auto",
-              "config": "cfg-made-up",
-              "code_revision": "made-up",
-              "changes": 0,
-              "can_undo": false,
-              "second_look": [],
-              "seen": false,
-              "ended_at": "2026-12-09T09:02:40Z",
-              "reason": "done",
-              "verdict": {
-                "outcome": "fail",
-                "strength": "verifies",
-                "measured": "clean",
-                "check": "check-made-up",
-                "check_hash": "hash-check",
-                "read_outside": false,
-                "evidence": [
-                  {
-                    "evidence_kind": "compare",
-                    "text": {
-                      "source": "harness",
-                      "text": "The reminder names no amount at all.",
-                      "cut": false,
-                      "unseen": []
-                    }
-                  }
-                ]
-              },
-              "job": {
-                "job": "bills-reminder",
-                "private": false,
-                "rehearsal": false
-              },
-              "totals": {
-                "steps": 4,
-                "tool_calls": 3,
-                "tokens_in": 2400,
-                "tokens_out": 180,
-                "cost": 30000,
-                "cost_at_least": 30000,
-                "models": [
-                  "frontier"
-                ],
-                "moved_up": true,
-                "skills": []
-              }
-            },
-            {
-              "id": "run_bills_9c",
-              "session": "ses_bills_9",
-              "trigger": "job",
-              "attempt": 3,
-              "state": "ended",
-              "started_at": "2026-12-09T09:03:00Z",
-              "differs": false,
-              "private": false,
-              "mode": "auto",
-              "config": "cfg-made-up",
-              "code_revision": "made-up",
-              "changes": 0,
-              "can_undo": false,
-              "second_look": [],
-              "seen": false,
-              "ended_at": "2026-12-09T09:03:40Z",
-              "reason": "done",
-              "verdict": {
-                "outcome": "fail",
-                "strength": "verifies",
-                "measured": "clean",
-                "check": "check-made-up",
-                "check_hash": "hash-check",
-                "read_outside": false,
-                "evidence": [
-                  {
-                    "evidence_kind": "compare",
-                    "text": {
-                      "source": "harness",
-                      "text": "The reminder names $420.00, for the wrong invoice.",
-                      "cut": false,
-                      "unseen": []
-                    }
-                  }
-                ]
-              },
-              "job": {
-                "job": "bills-reminder",
-                "private": false,
-                "rehearsal": false
-              },
-              "totals": {
-                "steps": 4,
-                "tool_calls": 3,
-                "tokens_in": 2400,
-                "tokens_out": 180,
-                "cost": 30000,
-                "cost_at_least": 30000,
-                "models": [
-                  "frontier"
-                ],
-                "moved_up": false,
-                "skills": []
-              }
-            }
-          ],
           "at_pos": 1
         }
       }
