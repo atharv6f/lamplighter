@@ -210,7 +210,7 @@ private func sideChats(_ sessions: [Session]) -> [SideChat] {
 public func chatName(_ session: Session) -> SideChatName {
     if let name = session.name { return .named(RecordText(name)) }
     // A job's first message is its instructions, the same each time it runs.
-    if let job = session.job { return .named(RecordText(job.job.rawValue)) }
+    if let job = session.job { return .named(jobsName(job.job)) }
     if let words = session.firstWords { return .firstWords(endedAtAWord(asChatText(words))) }
     return .unnamed
 }

@@ -27,6 +27,8 @@ public enum ActivityName: Sendable, Equatable {
             return .words(ActivityWords.unnamed)
         }
         if let name = session.name { return .record(RecordText(name)) }
+        // A run that answers under a job's result is a chat's, in the job's chat.
+        if let job = session.job { return .record(jobsName(job.job)) }
         if let words = session.firstWords { return .firstWords(words) }
         return .words(ActivityWords.unnamed)
     }

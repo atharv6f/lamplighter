@@ -67,7 +67,7 @@ import Testing
     ])
     #expect(
         chatName(MadeUp.session("s4", with: ["job": job, "first_words": said]))
-            == .named(RecordText("morning-notes")))
+            == .named(RecordText("Morning notes")))
     #expect(
         chatName(MadeUp.session("s5", with: ["job": job, "name": .string("mine")]))
             == .named(RecordText("mine")))
