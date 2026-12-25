@@ -9,6 +9,7 @@ import io
 import json
 import os
 import plistlib
+import pwd
 import stat
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -649,6 +650,15 @@ def test_uv_is_found_where_it_is_installed_when_the_path_does_not_name_it(
     uv.write_text('#!/bin/sh\necho "made-up uv: $*"\n')
     uv.chmod(0o700)
     assert run_program(["uv", "sync"], None, 10.0) == Ran(0, "made-up uv: sync\n")
+
+
+def test_make_is_given_your_name_when_the_mac_app_gave_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("USER", raising=False)
+    (tmp_path / "Makefile").write_text("made-up:\n\t@echo $$USER\n")
+    you = pwd.getpwuid(os.getuid()).pw_name
+    assert run_program(["make", "made-up"], tmp_path, 10.0) == Ran(0, f"{you}\n")
 
 
 def test_the_commands_from_the_command_line(
