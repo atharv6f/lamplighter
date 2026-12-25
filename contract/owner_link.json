@@ -479,7 +479,7 @@
    "doc": "How one occurrence of a job stands.",
    "values": {
     "running": "Its run is open.",
-    "waiting": "It waits on a question.",
+    "waiting": "It waits for the owner: for an answer to a question, or for a new sign-in, which `reason` says.",
     "ok": "It ran and its result reached the owner.",
     "failed": "It ran and failed, or its check failed.",
     "delivery_failed": "It ran and its result could not be delivered.",
@@ -3211,7 +3211,7 @@
     [
      "reason",
      "string?",
-     "Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`, `nothing_new`, `check_missing`, `skill_missing`, `no_config`, `local_model_down`, `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped."
+     "Why it was skipped or refused, or waits for a new sign-in. Known values: `collapsed`, `overlap`, `too_late`, `nothing_new`, `check_missing`, `skill_missing`, `no_config`, `local_model_down`, `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped. One that waits for a sign-in has `sign_in_needed:` and the account's name."
     ],
     [
      "late",

@@ -47,6 +47,7 @@ from lamplighter.ports import (
     job_notice_out_id,
     job_workspace_id,
     out_id_for,
+    sign_in_wait_reason,
     workspace_notice_out_id,
 )
 
@@ -335,11 +336,12 @@ def _while_open(row: OccurrenceRow, events: Sequence[Event]) -> Settled | None:
     # A call held while all work is kept on this Mac waits as a question
     # does: for you.
     held = any(call.held_at is not None for call in view.open_calls)
+    now = Settled("waiting" if view.open_requests or held else "running", None)
     # So does a run that needs you to sign in again.
     need = view.sign_in_need
-    for_you = view.open_requests or held or (need is not None and need.awaited)
-    state: OccurrenceState = "waiting" if for_you else "running"
-    return None if state == row.state else Settled(state, None)
+    if need is not None and need.awaited:
+        now = Settled("waiting", sign_in_wait_reason(need.accounts[0][0]))
+    return None if now == Settled(row.state, row.reason) else now
 
 
 def _after_end(

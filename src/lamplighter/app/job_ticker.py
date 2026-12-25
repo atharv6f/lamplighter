@@ -50,6 +50,7 @@ from lamplighter.ports import (
     CLAIMS,
     JOBS_CHANNEL,
     MISSING_CHECK,
+    SIGN_IN_NEEDED,
     CheckRef,
     Clock,
     CodingJobLimits,
@@ -66,6 +67,7 @@ from lamplighter.ports import (
     WorkspaceInfo,
     config_record_id,
     job_notice_out_id,
+    sign_in_wait_reason,
     utc_text,
     where_to_sign_in,
 )
@@ -92,7 +94,7 @@ REFUSAL_REASONS = (
     "local_model_down",
     "connector_missing",
     "connector_held_back",
-    "sign_in_needed",
+    SIGN_IN_NEEDED,
 )
 _log = logging.getLogger(__name__)
 
@@ -331,7 +333,11 @@ class JobTicker:
         if isinstance(refusal, Failure):
             return refusal
         if refusal is not None:
-            return await self._refuse(row, *refusal)
+            return await self._wait_or_refuse(row, job, *refusal)
+        return await self._put_in(row, job)
+
+    async def _put_in(self, row: OccurrenceRow, job: ScheduledJob) -> Failure | None:
+        parts = self._parts
         # The rehearsal goes in before the brief, so a kill between them
         # puts it again with the brief at the next tick.
         rehearsed = await parts.rehearse(row)
@@ -341,7 +347,29 @@ class JobTicker:
         if isinstance(brief, Failure):
             return brief
         accepted = await parts.inbox.accept(brief)
-        return accepted if isinstance(accepted, Failure) else None
+        if isinstance(accepted, Failure) or row.state == "running":
+            return accepted if isinstance(accepted, Failure) else None
+        # It waited for a sign-in until now. A kill before this move leaves
+        # it shown as waiting until its run's first turn settles it.
+        return await parts.ledger.move(row.key, "running", None, self._now_text())
+
+    async def _wait_or_refuse(
+        self, row: OccurrenceRow, job: ScheduledJob, reason: str, why: str
+    ) -> Failure | None:
+        # A sign-in is yours to make, and you may make it within the hour,
+        # so the job waits for it for as long as it could still catch up.
+        # Each tick starts it afresh, and the job's later times are skipped
+        # meanwhile as they are behind any run that is open.
+        # Only the reason of such a wait names an account.
+        refused_as, _, account = reason.partition(":")
+        now = self._now_text()
+        ends = catch_up_ends(row.due_at, job.catch_up_hours)
+        if not account or now >= ends:
+            return await self._refuse(row, refused_as, why)
+        return await self._parts.ledger.move(row.key, "waiting", reason, now)
+
+    def _now_text(self) -> str:
+        return utc_text(self._parts.clock.now())
 
     async def _brief(self, row: OccurrenceRow, job: ScheduledJob) -> Inbound | Failure:
         # A coding job's brief asks for the job's copy, which the list of
@@ -437,7 +465,7 @@ class JobTicker:
         for server in (each for each in servers if each in connectors.signed_in):
             report = await broker.ensure_fresh(server, until)
             if report.state == "needs_user":
-                return "sign_in_needed", (
+                return sign_in_wait_reason(server), (
                     f"{server} {NEEDS_SIGN_IN} {where_to_sign_in(server)}"
                 )
         return None
@@ -482,8 +510,9 @@ class JobTicker:
         return await self._move_refused(row, reason)
 
     async def _move_refused(self, row: OccurrenceRow, reason: str) -> Failure | None:
-        at = utc_text(self._parts.clock.now())
-        return await self._parts.ledger.move(row.key, "refused", reason, at)
+        return await self._parts.ledger.move(
+            row.key, "refused", reason, self._now_text()
+        )
 
     async def _settle(self, row: OccurrenceRow) -> Failure | None:
         parts = self._parts
@@ -502,7 +531,7 @@ class JobTicker:
             # same again at the next tick, and the inbox keeps one row.
             accepted = await parts.inbox.accept(repair_inbound(row, found))
             return accepted if isinstance(accepted, Failure) else None
-        at = utc_text(parts.clock.now())
+        at = self._now_text()
         return await parts.ledger.move(row.key, found.state, found.reason, at)
 
     def _read(self, path: Path) -> bytes | None | OSError:

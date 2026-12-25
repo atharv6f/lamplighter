@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 from lamplighter.core.job_ending import JobEndingKind
 from lamplighter.core.run_end_words import why_it_ended
 from lamplighter.core.run_view import RunReason
-from lamplighter.ports import WEEKDAYS, OccurrenceRow, ScheduledJob
+from lamplighter.ports import WEEKDAYS, OccurrenceRow, ScheduledJob, awaited_account
 
 _REFUSED = {
     "check_missing": "its check is not in the checks folder",
@@ -71,6 +71,8 @@ def outcome_words(row: OccurrenceRow, said: JobEndingKind | None) -> str:
         case "running":
             return "running now"
         case "waiting":
+            if awaited_account(row) is not None:
+                return "waiting for the person to sign in again to an account it uses"
             return "waiting for the person's answer to its question"
         case "ok":
             return _said_words(said)
