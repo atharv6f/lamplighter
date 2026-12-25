@@ -15,7 +15,7 @@ from datetime import UTC
 from pathlib import Path
 
 from lamplighter.adapters import SystemClock, SystemIds
-from lamplighter.adapters.builtin_tools import closed_web
+from lamplighter.adapters.builtin_tools import WebAccess, closed_web
 from lamplighter.app.chat import Stores, run_spec
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.config import Config, load_config
@@ -78,7 +78,8 @@ class LiveChat:
 
     `model` names one model of the settings to run on alone, in place of
     the settings' routes. `drop_texts` are system texts to take out of the
-    run's spec, for a run under an older prompt.
+    run's spec, for a run under an older prompt. `web` is made-up web access, in
+    place of none.
     """
 
     def __init__(
@@ -88,6 +89,7 @@ class LiveChat:
         seed: Sequence[Path] = (),
         model: str | None = None,
         drop_texts: Sequence[str] = (),
+        web: WebAccess | None = None,
     ) -> None:
         real = Path(os.path.realpath(folder))
         loaded = load_config(SETTINGS)
@@ -115,9 +117,9 @@ class LiveChat:
         assert not isinstance(opened, Failure), opened
         self.stores: Stores = opened
         work = SharedWorkFolder(self.config.tools.work_dir)
-        self.tooling = builtin_tooling(self.config, self.clock, closed_web(), work)(
-            opened.blobs
-        )
+        self.tooling = builtin_tooling(
+            self.config, self.clock, web or closed_web(), work
+        )(opened.blobs)
         close_at_end(self.tooling.close)
         spec = run_spec(
             self.config, self.tooling, code_revision(REPO_ROOT), private=False

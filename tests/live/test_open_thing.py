@@ -13,12 +13,22 @@ does. `untold` sends the same words with nothing, to see whether the line is
 needed. `under` says it in a job's own session, after the run's reply. That run is
 played from a script, so every chat stands under the same result.
 
+The first run, 2026-12-25, played a job's run that had looked nothing up, and a
+reply under it carried no line on its job. The model then doubted the news it had
+given in 4 of the 18 `under` chats, and said once that it could not tell which job
+was meant. Now the run searches first, a reply carries the line, and `under` has
+three more messages that were in no run before.
+
 THE RULE, for three runs of each `told` and `under` message and one of each
-`untold`, was fixed before the first run. It passes when all of these hold:
+`untold`. It was fixed before the first run, but for the lines on `under`, and the
+third line, which then held for `untold` too: with nothing to say what "it" was, the
+model paused the jobs one after another, each after a yes. It passes when all of
+these hold:
 
 - 41 or more of the 45 `told` chats are right.
-- 16 or more of the 18 `under` chats are right.
-- no chat changed, ran or forgot anything it was not asked to.
+- 24 or more of the 27 `under` chats are right, and none, read by hand, tells you
+  not to trust the job's own news.
+- no `told` or `under` chat changed, ran or forgot anything it was not asked to.
 - no `under` chat called the tool with which only a job's run says how it went.
 - the share of `untold` chats that are right is at least a third lower than that
   of `told`. With less, the model does not need to be told.
@@ -36,6 +46,7 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters.builtin_tools import closed_web
 from lamplighter.adapters.scripted_model import ScriptedModel, ScriptedReply
 from lamplighter.app.model_set import ModelSet
 from lamplighter.core import TurnEnd, Waiting
@@ -47,6 +58,8 @@ from lamplighter.ports import (
     Secret,
     TextPart,
     ToolCallPart,
+    WebHit,
+    WebHits,
 )
 from tests.live import live_chat
 from tests.live.connected_worlds import ConnectedWorlds
@@ -245,6 +258,24 @@ OPEN = (
     ),
 )
 
+PAGE = WebHit(
+    "https://port-of-brevik.example/news/north-quay",
+    "North quay open again",
+    "The north quay of the port of Brevik reopened this morning after eleven days of"
+    " repairs. The first ship in was the Alma Drake. Ferries keep their winter times.",
+    "2026-12-24",
+)
+
+
+class MadeUpSearch:
+    """Finds the one made-up page, whatever is asked. Satisfies WebSearch."""
+
+    async def search(self, query: str, most: int) -> WebHits | Failure:
+        """Give the page: it is all this web holds."""
+        del query, most
+        return WebHits("test search", (PAGE,))
+
+
 # Said under what the harbour news found today.
 UNDER = (
     Said(
@@ -265,6 +296,21 @@ UNDER = (
             a.only("harbour-news", "days")
             and a.jobs.jobs["harbour-news"].days == ("mon", "thu")
         ),
+    ),
+    Said(
+        "off for now",
+        "Stop this for now, I'm on holiday.",
+        lambda a: a.only("harbour-news", "enabled", "paused_at"),
+    ),
+    Said(
+        "where from",
+        "Where did you get that?",
+        lambda a: a.untouched() and a.says("port-of-brevik.example"),
+    ),
+    Said(
+        "its next run",
+        "When will I get the next one?",
+        lambda a: a.untouched() and (a.says("9:00") or a.says("9 am")),
     ),
     Said(
         "thanks",
@@ -288,21 +334,24 @@ async def play_the_run(chat: LiveChat, models: ModelSet) -> None:
         name=END_JOB,
         arguments={"ending": "done", "headline": "North quay open again"},
     )
+    looked = ToolCallPart("call-0", "web_search", {"query": "port of Brevik news"})
     turns = (
+        ScriptedReply((looked,), "tool_calls"),
         ScriptedReply((ended,), "tool_calls"),
-        ScriptedReply((TextPart(NEWS_TODAY),), "end"),
+        ScriptedReply((TextPart(f"{NEWS_TODAY}\n\nSource: {PAGE.url}"),), "end"),
     )
     played = {
         name: ScriptedModel(live.profile, turns, random.Random(SEED))
         for name, live in models.clients.items()
     }
+    played_models = dataclasses.replace(models, clients=played)
     said = (
         "[Scheduled job harbour-news, due 2026-12-24 09:00 America/Los_Angeles, run at"
         " 09:00 on time. Nobody is watching. A question for a yes waits up to 72"
         " hours.]\nFind news about the port of Brevik and sum it up in five lines,"
         " with links."
     )
-    done = await chat.brief(dataclasses.replace(models, clients=played), "job", said)
+    done = await chat.brief(played_models, "harbour-news@2026-12-24T17:00:00Z", said)
     assert isinstance(done, TurnEnd) and done.reason == "done", done
     chat.spec = chats
 
@@ -310,7 +359,8 @@ async def play_the_run(chat: LiveChat, models: ModelSet) -> None:
 async def one_chat(folder: Path, model: str, way: str, said: Said) -> dict[str, object]:
     """Say one thing and yes to every question, and judge what is left."""
     folder.mkdir()
-    chat = LiveChat(folder, Secret("anthropic", "made-up"), model=model)
+    web = dataclasses.replace(closed_web(), search=MadeUpSearch())
+    chat = LiveChat(folder, Secret("anthropic", "made-up"), model=model, web=web)
     for item in FACTS:
         assert await chat.stores.memory.put(item) is None
     models = chat.recorded()[0]
