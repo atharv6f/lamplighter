@@ -20,6 +20,9 @@ from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.app.link import JobsParts
 from lamplighter.app.link.checks_parts import CheckRunning, ChecksParts
 from lamplighter.app.link.job_draft import (
+    ASKING,
+    ASKING_AGAIN,
+    ASKING_AGAIN_GOT_WRONG,
     CAP_REACHED,
     FILE_PROBLEM,
     MOST_DRAFTS,
@@ -773,6 +776,38 @@ def test_a_check_still_wrong_after_the_last_draft_is_shown_with_what_it_got_wron
         checks = draft_checks(made.store, result["draft"])
         assert (checks / f"{seven}.sh").read_bytes() == SEVEN
         assert measured_path(checks, seven).is_file()
+
+    scene(test)
+
+
+def test_the_step_says_why_the_model_is_asked_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The first has too few cases, the second gets some wrong, the third is good.
+    drafts = iter(
+        [
+            drafted_arguments(cases=drafted_cases()[:3]),
+            drafted_arguments(SEVEN),
+            drafted_arguments(),
+        ]
+    )
+    made = drafting(tmp_path, lambda request: draft_reply(next(drafts)))
+    lines: list[str | None] = []
+    store = made.link.context.operations.store
+    save = store.progress
+
+    async def noted(
+        operation_id: str, done: int | None, of: int | None, line: str | None
+    ) -> None | Failure:
+        lines.append(line)
+        return await save(operation_id, done, of, line)
+
+    monkeypatch.setattr(store, "progress", noted)
+
+    async def test() -> None:
+        await made.drafted()
+        asking = [ASKING, ASKING_AGAIN, ASKING_AGAIN_GOT_WRONG]
+        assert [line for line in lines if line in asking] == asking
 
     scene(test)
 
