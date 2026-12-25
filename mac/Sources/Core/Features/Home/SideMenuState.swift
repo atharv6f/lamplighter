@@ -254,7 +254,7 @@ private func sideRow(of route: Route) -> SideRow? {
     case .status, .notices, .keepHere, .leaveSafeMode: return .brand
     // Past questions opens from the permissions, and the weekly check of
     // passed runs from the developer settings.
-    case .settings, .questionHistory, .audit: return .settings
+    case .settings, .questionHistory, .audit, .memoryTest: return .settings
     default: return sidePlace(of: route.name).map(SideRow.place)
     }
 }
@@ -264,7 +264,7 @@ private func sidePlace(of route: RouteName) -> SidePlace? {
     switch route {
     case .activity: .activity
     case .jobs, .job, .jobEdit, .jobCheck, .jobRehearse, .jobForm: .jobs
-    case .memory, .memoryFact, .memoryTest: .memory
+    case .memory, .memoryFact: .memory
     case .skills, .skill, .newSkill, .candidate, .improvement, .configs, .experiments: .skills
     case .connections, .connector: .connections
     case .developer, .recordSent, .recordCompare, .rerun, .words, .killTests, .parts, .machinery,

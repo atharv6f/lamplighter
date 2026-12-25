@@ -27,10 +27,11 @@ func memoryFact(
     _ id: String, _ text: String = "Prefers early flights.", status: MemoryStatus = .active,
     saidBy: String = "you", readOutside: Bool = false, isPrivate: Bool = false,
     session: String? = nil, quote: String? = nil, made: Time = memoryDaysAgo(39),
-    confirmed: Time = memoryDaysAgo(39), rev: String = "rev-1", reason: MarkedText? = nil
+    confirmed: Time = memoryDaysAgo(39), rev: String = "rev-1", reason: MarkedText? = nil,
+    about: MemoryType = .user
 ) -> Fact {
     Fact(
-        id: MemoryId(rawValue: id), memoryType: .user, status: status, text: memoryWords(text),
+        id: MemoryId(rawValue: id), memoryType: about, status: status, text: memoryWords(text),
         saidBy: saidBy, readOutside: readOutside, private: isPrivate,
         session: session.map { SessionId(rawValue: $0) }, quote: quote.map { memoryWords($0) },
         createdAt: made, confirmedAt: confirmed, reason: reason, factRev: Rev(rawValue: rev))
@@ -51,15 +52,6 @@ func memoryPage(
 /// next page.
 func memoryListRead(_ pages: [MemoryListReturns]) -> ReadState<PagedList<MemoryListReturns>> {
     .loaded(PagedList(pages: pages, more: pages.last?.next == nil ? .end : .ready))
-}
-
-/// The memory page's reads, with no test and no search unless given.
-func memoryReads(
-    _ list: ReadState<PagedList<MemoryListReturns>>,
-    testLast: ReadState<MemoryTestLastReturns> = .loading,
-    search: ReadState<SearchFindReturns>? = nil
-) -> MemoryReads {
-    MemoryReads(list: list, testLast: testLast, search: search)
 }
 
 /// A made-up test result.

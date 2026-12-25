@@ -70,6 +70,14 @@ struct SetDeveloperPage: View {
                         action: { context.navigation.openTop(trialCopy) })
                 }
             }
+            if context.opens(.memoryTest) {
+                SettingsGroup {
+                    SettingsLinkRow(
+                        title: { Phrase(MemoryWords.testTitle, .itemTitle) },
+                        detail: { Phrase(MemoryWords.testLink, .itemDetail) },
+                        action: { context.navigation.open(.memoryTest) })
+                }
+            }
             if context.opens(.audit) {
                 SettingsGroup {
                     SettingsLinkRow(

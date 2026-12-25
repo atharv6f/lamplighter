@@ -92,10 +92,14 @@ extension Fixture {
     }
 
     /// The app's switches as they start. A jobs page whose `local` says so in
-    /// `jobs.week` shows the week, as the owner left it.
+    /// `jobs.week` shows the week, and a memory page by `memory.byDate` its
+    /// facts by date, as the owner left them.
     @MainActor private var switches: AppSwitches {
         let switches = AppSwitches(settings: SettingsTable())
         if case .bool(let asWeek) = local["jobs.week"] { switches.set(.jobsAsWeek, to: asWeek) }
+        if case .bool(let byDate) = local["memory.byDate"] {
+            switches.set(.memoryByDate, to: byDate)
+        }
         return switches
     }
 
