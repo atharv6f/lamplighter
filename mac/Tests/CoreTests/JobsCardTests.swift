@@ -55,6 +55,39 @@ private func plain(_ line: JobsLine) -> String {
         ])
 }
 
+@Test func aCodingJobNamesItsRepository() {
+    let repo: [String: Json] = ["repo": .string("made-up/shed"), "base": .string("main")]
+    let new = JobsMadeUp.draft(
+        "draft_1", job: "tidy-tests", checkDrafted: false, jobFields: repo)
+    #expect(shown(jobsCardLines(new, zone: london)).contains("Works in: made-up/shed, from main"))
+    let changed = JobsMadeUp.draft(
+        "draft_2", job: "tidy-tests", checkDrafted: false, jobFields: repo,
+        changed: ["repo", "base"], before: [:])
+    #expect(
+        shown(jobsCardLines(changed, zone: london)) == [
+            "Works in: No repository", "Becomes: made-up/shed, from main",
+        ])
+}
+
+@Test func aNewCheckForTheSameWordsSaysHowItDidInPlaceOfTheOld() {
+    func lines(brief: String, before: String) -> [String] {
+        shown(
+            jobsCardLines(
+                JobsMadeUp.draft(
+                    "draft_1", job: "garden-water", checkDrafted: true,
+                    jobFields: ["check": .string("drafted-2")],
+                    planted: [(wrong: true, caught: true)], changed: ["check"],
+                    before: ["check": .string(before), "brief": jobsMarked(brief)]),
+                zone: london)
+        ).suffix(2)
+    }
+    let caught = "Becomes: It caught 1 of 1 planted wrong answers."
+    let same = "Made-up words of a job."
+    #expect(lines(brief: same, before: "drafted-1") == ["Check: Its old one", caught])
+    #expect(lines(brief: same, before: "claims") == ["Check: None", caught])
+    #expect(lines(brief: "Older.", before: "drafted-1") == ["Check: Made for the old words", caught])
+}
+
 @Test func whatAJobMayUseAndWhereItLooksFirstAreListed() {
     let draft = JobsMadeUp.draft(
         "draft_1", job: "release-watch", checkDrafted: true,
