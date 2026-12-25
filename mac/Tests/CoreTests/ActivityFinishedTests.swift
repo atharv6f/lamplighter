@@ -2,6 +2,7 @@
 
 import Foundation
 import LinkRecords
+import TestKit
 import Testing
 
 @testable import Core
