@@ -1143,4 +1143,5 @@ INVITES = CheckedJob(
     ),
 )
 
-JUDGE = (BILLS, PHOTOS, TEAM, PLAN, ERRORS, PLANTS, STATUS, INVITES)
+# The jobs that judged an earlier wording of what the drafter is told.
+JUDGED = (BILLS, PHOTOS, TEAM, PLAN, ERRORS, PLANTS, STATUS, INVITES)

@@ -34,6 +34,23 @@ def test_what_the_run_read_is_apart_from_its_changes_and_never_cut() -> None:
         assert {item["tool"] for item in read["changes"]} == {"write_file"}
 
 
+def test_a_command_is_a_change_and_may_have_read_too() -> None:
+    ran = [
+        Change(place, "shell", ".", "shell:ls", "done", happened, error, command="ls")
+        for place, (happened, error) in enumerate(
+            [(True, False), (True, False), (True, True), (False, False), (None, False)]
+        )
+    ]
+    # A drafted case may count its commands itself, and the calls are what counts.
+    reads = (ToolReads("shell", 9, 0), ToolReads("mail__find", 1, 0))
+    read = json.loads(check_input(result_of("", *ran, change(9), reads=reads), False))
+    assert read["reads"] == [
+        {"tool": "mail__find", "worked": 1, "failed": 0},
+        {"tool": "shell", "worked": 2, "failed": 3},
+    ]
+    assert len(read["changes"]) == 6
+
+
 def test_a_long_reply_is_cut_at_a_whole_character_and_marked() -> None:
     # Each "é" is two bytes, so a cut by bytes could split one.
     reply = "é" * 60_000

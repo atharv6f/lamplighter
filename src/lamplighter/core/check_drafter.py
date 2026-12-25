@@ -276,6 +276,13 @@ def _tools_problem(case: DraftedCase, tools: JobRunTools) -> str | None:
         name = str(each["tool"])
         if name in tools.reading:
             continue
+        if name == SHELL and any(change["tool"] == SHELL for change in case.changes):
+            continue
+        if name == SHELL:
+            return (
+                f"{case.name} has {SHELL} in reads and not in changes. Each of its"
+                " calls is in both."
+            )
         if name in tools.changing:
             return (
                 f"{case.name} has {name} in reads, but it changes things, so"

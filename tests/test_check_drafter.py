@@ -192,7 +192,9 @@ def test_cases_enough_of_each_kind_with_plain_names_pass() -> None:
     assert cases_problem(enough(), TOOLS) is None
     sent = {**EDIT_CHANGE, "tool": "mail__send", "arguments": {"to": "made up"}}
     changes = (SHELL_CHANGE, EDIT_CHANGE, sent)
-    both = case("x", changes=changes, reads=(SHEET_READ,))
+    # A command is in both lists of a run.
+    reads = (SHEET_READ, {**SHEET_READ, "tool": "shell"})
+    both = case("x", changes=changes, reads=reads)
     assert cases_problem(enough(both), TOOLS) is None
 
 
@@ -206,6 +208,10 @@ def test_cases_enough_of_each_kind_with_plain_names_pass() -> None:
         (
             {"reads": ({**SHEET_READ, "tool": "edit_file"},)},
             "x has edit_file in reads, but it changes things",
+        ),
+        (
+            {"reads": ({**SHEET_READ, "tool": "shell"},)},
+            "x has shell in reads and not in changes",
         ),
         (
             {"reads": ({**SHEET_READ, "tool": "sheets_search"},)},
