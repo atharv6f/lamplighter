@@ -2734,7 +2734,8 @@ class JobDraft:
     # For a change, the names of the fields that differ.
     changed: tuple[str, ...]
 
-    # The drafted check, whole. Null until it is drafted.
+    # The drafted check, whole. Null until it is drafted, and for a change that keeps
+    # the job's check.
     check_text: MarkedText | None = None
 
     # The drafted first-look script, whole.
@@ -2857,10 +2858,10 @@ class Rehearsal:
     # The rehearsal run.
     run: Run
 
-    # Changes and outward actions it would have made, each refused.
+    # Changes, and calls that would have asked first, each refused.
     refused: int
 
-    # True when the job needs the web or an account, which a rehearsal cannot reach.
+    # True when it needed the web or an account while all work is kept on this Mac.
     saw_nothing: bool
 
 
@@ -6047,9 +6048,10 @@ class JobRemoveReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobDraftParams:
-    """Draft a new job or a change to one from a form. The service drafts or re-
-    drafts the check and tries it on planted cases, which takes a while, so this
-    starts an operation. Nothing is in force until the draft is saved."""
+    """Draft a new job or a change to one from a form. The service drafts the check
+    and tries it on planted cases, which takes a while, so this starts an operation.
+    A change that leaves the job's words alone keeps the job's check, and its draft
+    is ready at once. Nothing is in force until the draft is saved."""
 
     # The form.
     form: JobForm
@@ -6064,9 +6066,10 @@ class JobDraftParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobDraftReturns:
-    """Draft a new job or a change to one from a form. The service drafts or re-
-    drafts the check and tries it on planted cases, which takes a while, so this
-    starts an operation. Nothing is in force until the draft is saved."""
+    """Draft a new job or a change to one from a form. The service drafts the check
+    and tries it on planted cases, which takes a while, so this starts an operation.
+    A change that leaves the job's words alone keeps the job's check, and its draft
+    is ready at once. Nothing is in force until the draft is saved."""
 
     # The drafting.
     operation: Operation
@@ -6241,8 +6244,8 @@ class AuditLabelReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobRehearseParams:
-    """Rehearse a job once. Every change and every outward action, outward reads too,
-    is refused. It uses a model and counts against the caps."""
+    """Rehearse a job once. It reads the web and the job's accounts as the job would,
+    and every change is refused. It uses a model and counts against the caps."""
 
     # Which.
     job: JobId
@@ -6257,8 +6260,8 @@ class JobRehearseParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobRehearseReturns:
-    """Rehearse a job once. Every change and every outward action, outward reads too,
-    is refused. It uses a model and counts against the caps."""
+    """Rehearse a job once. It reads the web and the job's accounts as the job would,
+    and every change is refused. It uses a model and counts against the caps."""
 
     # The rehearsal.
     operation: Operation
@@ -9232,9 +9235,9 @@ class RerunAskAgainReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RerunFromStepParams:
-    """Run again from one step, as a rehearsal: every change and every outward action
-    is refused. It never runs on the trial copy, which would move data between
-    stores."""
+    """Run again from one step, as a rehearsal: it reads the web and accounts, and
+    every change is refused. It never runs on the trial copy, which would move data
+    between stores."""
 
     # The run.
     run: RunId
@@ -9252,9 +9255,9 @@ class RerunFromStepParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RerunFromStepReturns:
-    """Run again from one step, as a rehearsal: every change and every outward action
-    is refused. It never runs on the trial copy, which would move data between
-    stores."""
+    """Run again from one step, as a rehearsal: it reads the web and accounts, and
+    every change is refused. It never runs on the trial copy, which would move data
+    between stores."""
 
     # The rehearsal.
     operation: Operation

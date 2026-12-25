@@ -227,12 +227,15 @@ struct JobFormDraftingView: View {
     let flow: JobsFormFlow
 
     var body: some View {
-        if flow.isDrafting {
+        // A change that keeps its check is ready at once, so there is nothing
+        // to say while it is made.
+        if flow.isDrafting, flow.needsACheck {
             VStack(alignment: .leading, spacing: Space.related) {
                 Outcome(.work, JobFormWords.drafting)
                 if case .drafting(let work) = flow.stage, let line = work.line {
                     MarkedTextView(line, role: .note, outsideLabel: JobsWords.fromTheService)
                 }
+                Phrase(JobFormWords.canLeave, .note)
             }
         } else if let drafting = flow.drafting,
             let after = actAfter(
@@ -374,5 +377,7 @@ enum JobFormWords {
     static let draftItsCheck: AppWords = "Draft its check"
     static let cancel: AppWords = "Cancel"
     static let drafting: AppWords = "Drafting its check and trying it on planted answers"
+    static let canLeave: AppWords =
+        "This takes a few minutes. You can leave: it waits in Jobs until you save it."
     static let draftFailed: AppWords = "The check could not be drafted"
 }

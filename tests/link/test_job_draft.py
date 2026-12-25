@@ -48,6 +48,7 @@ from lamplighter.ports import (
     read_jobs_file,
 )
 from lamplighter.ports.owner_records import (
+    Confirm,
     JobDraft,
     JobDraftParams,
     JobForm,
@@ -327,6 +328,56 @@ def test_a_change_of_a_job_in_force_keeps_its_id_and_names_what_it_replaces(
         assert result["job"]["id"] == "notes"
         assert result["replaces"] is not None
         assert result["changed"] == ["brief", "check"]
+
+    scene(test)
+
+
+def test_a_change_that_leaves_the_words_alone_is_drafted_at_once_and_saved(
+    tmp_path: Path,
+) -> None:
+    made = drafting(tmp_path)
+    # No check is drafted, so none of these stands in its way.
+    made.reached[0] = CapsReached(micro_dollars=5_000_000, runs=None, half_spent=True)
+    form = JobForm(
+        id="notes",
+        brief="Read my made-up notes.",
+        connector_tools=("mail__search",),
+        reply_place="phone",
+        private=False,
+        mode="auto",
+    )
+
+    async def save(result: dict[str, Any], confirm: Confirm | None = None) -> object:
+        params = JobSaveParams(
+            draft=result["draft"],
+            draft_hash=result["draft_hash"],
+            request_id="r-2",
+            confirm=confirm,
+        )
+        return await made.link.runner.run("job.save", params, "Made-up Mac app")
+
+    async def test() -> None:
+        # Another job's check is being drafted meanwhile.
+        async with made.link.context.own.get(JobDrafting).one_at_a_time:
+            result = await made.drafted(form)
+        assert made.model.requests == []
+        assert (result["changed"], result["check_text"], result["strength"]) == (
+            ["connector_tools"],
+            None,
+            None,
+        )
+        confirm, lines = asked(await save(result), "strong")
+        assert lines == [
+            ("Change the job notes:", "harness"),
+            ("Connector tools it may use: none now, mail__search after.", "harness"),
+        ]
+        found = await save(result, present(confirm))
+        assert isinstance(found, dict), found
+        in_force = read_jobs_file((made.store / JOBS_FILE).read_bytes(), RUN_LIMITS)
+        assert isinstance(in_force, JobsFile), in_force
+        (notes,) = in_force.jobs
+        assert (notes.check, notes.connector_tools) == ("claims", ("mail__search",))
+        assert await made.listed() == ()
 
     scene(test)
 

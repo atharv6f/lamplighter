@@ -54,6 +54,7 @@ struct JobScreen: View {
         }
         .holdingRead(Calls.jobGet, JobGetParams(job: job), in: loader)
         .holdingList(Calls.jobRuns, runs, in: loader)
+        .holdingRead(Calls.jobList, JobListParams(), in: loader)
         // Nothing is confirmed, or sent again, on a page the owner left.
         .onDisappear {
             controls.resuming?.leave()
@@ -70,6 +71,13 @@ struct JobScreen: View {
             context.source.store.facts?.offers(Calls.sessionTimeline.row.capability) == true
         else { return nil }
         return jobLastFailed(list.pages.flatMap(\.occurrences))
+    }
+
+    /// Whether a change to the job was drafted and not saved. It is saved
+    /// from Edit, so nothing is said where Edit can't be opened.
+    private var changeWaits: Bool {
+        let jobs = context.source.loader.state(Calls.jobList, JobListParams())
+        return context.opens(.jobEdit(job)) && jobsChangeWaiting(on: job, in: jobs) != nil
     }
 
     /// The job and its run at work, when the service's status names one and
@@ -105,6 +113,11 @@ struct JobScreen: View {
                         TextLink(JobsWords.runNow) { Task { await controls.runNow() } }
                             .disabled(running.state == .sending)
                     }
+                }
+            }
+            if changeWaits {
+                Notice(JobsWords.changeWaiting) {
+                    TextLink(JobsWords.openTheChange) { context.navigation.open(.jobEdit(job)) }
                 }
             }
             JobAfterView(controls: controls, zone: context.zone)

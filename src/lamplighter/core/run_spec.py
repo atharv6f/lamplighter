@@ -168,6 +168,10 @@ class RunSpec:
     keep all work on this Mac, is given up then. It is None for a run that
     is not a job's, whose held step waits until you let it go. It is not
     in the config id, as it says nothing of how a run behaves.
+
+    `reads_off_mac` lets a rehearsal, a run of the kind `shadow`, read the web
+    and your accounts, as one you asked for does. It is not in the config id,
+    as a rehearsal is of the config the real runs have.
     """
 
     config_id: str
@@ -215,6 +219,7 @@ class RunSpec:
     preloaded_sets: tuple[str, ...] = ()
     screen: ScreenSettings | None = None
     hold_lapses_at: str | None = None
+    reads_off_mac: bool = False
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""
