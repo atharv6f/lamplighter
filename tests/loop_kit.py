@@ -31,6 +31,7 @@ from lamplighter.core.keep_here import never_kept_here
 from lamplighter.core.mode_in_force import auto_mode
 from lamplighter.core.none_coming import none_coming
 from lamplighter.core.out_of_use import none_out_of_use
+from lamplighter.core.sign_in_wait import SignInState, never_awaited
 from lamplighter.ports import (
     Clock,
     Event,
@@ -81,6 +82,7 @@ class Loop:
     jobs: InMemoryJobLedger = field(default_factory=InMemoryJobLedger)
     keep_here: Callable[[], bool] = never_kept_here
     coming: Callable[[], frozenset[str]] = none_coming
+    sign_in_state: Callable[[str, str], Awaitable[SignInState]] = never_awaited
     health: Mapping[str, HealthCheck] = field(default_factory=dict[str, HealthCheck])
     # What a strong yes is taken with: as a service with no key, until a
     # test anchors one.
@@ -108,6 +110,7 @@ class Loop:
             default_mode=self.default_mode,
             keep_here=self.keep_here,
             coming=self.coming,
+            sign_in_state=self.sign_in_state,
             proofs=self.proofs,
             name_finder=self.name_finder,
         )

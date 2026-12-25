@@ -26,6 +26,7 @@ from lamplighter.core.event_types import (
     MODEL_RESPONSE,
     READ_VERSION,
     REPLY_SENT_BACK,
+    SIGNED_IN_AGAIN,
     TOOL_RESULT,
 )
 from lamplighter.core.pinned import pinned_images, pinned_text
@@ -49,6 +50,7 @@ from lamplighter.core.screen_note import hit_results, with_screen_note
 from lamplighter.core.sent_back import sent_back_note
 from lamplighter.core.session_front import shared_texts
 from lamplighter.core.session_images import image_numbers, images_of
+from lamplighter.core.sign_in_wait import signed_in_note
 from lamplighter.core.token_estimate import (
     estimate,
     find_anchor,
@@ -756,6 +758,8 @@ def _harness_note(event: Event) -> list[Part]:
         return [TextPart(undone_note(event.payload))]
     if event.type == REPLY_SENT_BACK:
         return [TextPart(sent_back_note(event))]
+    if event.type == SIGNED_IN_AGAIN:
+        return [TextPart(signed_in_note(event))]
     return []
 
 

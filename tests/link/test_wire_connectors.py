@@ -33,7 +33,10 @@ async def _built() -> None:
 
 
 # All the connectors' wire takes from the running service.
-SERVICE = cast(RunningService, SimpleNamespace(connectors_changed=_built))
+SERVICE = cast(
+    RunningService,
+    SimpleNamespace(connectors_changed=_built, sign_in_seen=lambda: None),
+)
 
 
 def _store(tmp_path: Path) -> str:

@@ -8,6 +8,7 @@ from lamplighter.core.event_types import (
     MODEL_RESPONSE,
     READ_VERSION,
     REPLY_SENT_BACK,
+    SIGNED_IN_AGAIN,
     TOOL_RESULT,
 )
 from lamplighter.core.harness_texts import (
@@ -26,6 +27,7 @@ from lamplighter.core.reply_shape import (
 )
 from lamplighter.core.sent_back import sent_back_note
 from lamplighter.core.session_images import image_numbers, shown_result_images
+from lamplighter.core.sign_in_wait import signed_in_note
 from lamplighter.core.undo_note import undone_note
 from lamplighter.core.user_message import shown_message, shown_text
 from lamplighter.ports import (
@@ -107,6 +109,8 @@ def _read(event: Event, numbers: Mapping[int, int]) -> tuple[_Added, ...]:
         return _from_reply(from_stored(Reply, event.payload))
     if event.type == REPLY_SENT_BACK:
         return (TextPart(text=sent_back_note(event)),)
+    if event.type == SIGNED_IN_AGAIN:
+        return (TextPart(text=signed_in_note(event)),)
     if event.type == RUN_END:
         reason = event.payload.get("reason")
         if not isinstance(reason, str):

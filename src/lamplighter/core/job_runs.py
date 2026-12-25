@@ -335,7 +335,10 @@ def _while_open(row: OccurrenceRow, events: Sequence[Event]) -> Settled | None:
     # A call held while all work is kept on this Mac waits as a question
     # does: for you.
     held = any(call.held_at is not None for call in view.open_calls)
-    state: OccurrenceState = "waiting" if view.open_requests or held else "running"
+    # So does a run that needs you to sign in again.
+    need = view.sign_in_need
+    for_you = view.open_requests or held or (need is not None and need.awaited)
+    state: OccurrenceState = "waiting" if for_you else "running"
     return None if state == row.state else Settled(state, None)
 
 

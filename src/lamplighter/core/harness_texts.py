@@ -395,6 +395,15 @@ def sent_back(reasons: Sequence[str]) -> str:
     )
 
 
+def signed_in_again(servers: Sequence[str]) -> str:
+    """Give the note a run that waited for your sign-in goes on with."""
+    return (
+        "Note from the harness, not from the user: the user has signed in to"
+        f" {' and '.join(servers)} again. The call that needed it did nothing."
+        " Make it again now if the work still needs it."
+    )
+
+
 _RUN_END_NOTES = {
     "cancelled": "Note from the harness, not from the user: the user stopped the run"
     " above before it finished.",
