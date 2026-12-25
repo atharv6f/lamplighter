@@ -2,7 +2,6 @@
 
 import os
 import re
-import shutil
 import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -73,7 +72,8 @@ def run_program(line: Sequence[str], folder: Path | None, seconds: float) -> Ran
         elif program == "git":
             done = subprocess.run(["git", *args], **_quiet(folder, seconds))
         elif program == "uv":
-            done = subprocess.run([_uv(), *args], **_quiet(folder, seconds))
+            env = _where_uv_is()
+            done = subprocess.run(["uv", *args], env=env, **_quiet(folder, seconds))
         else:
             raise ValueError(f"{program} is not a program the commands run")
     except subprocess.TimeoutExpired:
@@ -83,12 +83,13 @@ def run_program(line: Sequence[str], folder: Path | None, seconds: float) -> Ran
     return Ran(done.returncode, done.stdout + done.stderr)
 
 
-def _uv() -> str:
+def _where_uv_is() -> dict[str, str]:
     # The Mac app runs these commands with only the system's folders on the
     # PATH, and uv is never in those, so the folders it is installed in are
-    # looked in too.
-    usual = os.pathsep.join(os.path.expanduser(folder) for folder in UV_FOLDERS)
-    return shutil.which("uv") or shutil.which("uv", path=usual) or "uv"
+    # looked in after them. An empty PATH would mean the folder of the run.
+    usual = (os.path.expanduser(folder) for folder in UV_FOLDERS)
+    path = os.pathsep.join((os.environ.get("PATH") or os.defpath, *usual))
+    return {**os.environ, "PATH": path}
 
 
 def _quiet(folder: Path | None, seconds: float) -> _RunOptions:
