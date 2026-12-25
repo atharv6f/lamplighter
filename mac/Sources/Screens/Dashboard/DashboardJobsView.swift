@@ -1,0 +1,76 @@
+// The dashboard's view of the jobs: a tile for each job that is on, with the
+// last thing it found. A tile opens its job.
+
+import Core
+import Design
+import LinkRecords
+import SwiftUI
+import Words
+
+/// The tiles, or where the read of the jobs stands.
+struct DashboardJobsView: View {
+    let context: ScreenContext
+
+    var body: some View {
+        let loader = context.source.loader
+        // A stack holds the read, since a list still loading is no view.
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            switch dashboardJobs(loader.state(Calls.jobList, JobListParams())) {
+            case .loading: EmptyView()
+            case .failed(let failure):
+                JobsReadFailedView(failure) {
+                    Task { await loader.tryAgain(Calls.jobList, JobListParams()) }
+                }
+            case .shown(let jobs):
+                Phrase(DashboardWords.jobsHeading, .dashboardHeading)
+                if jobs.isEmpty {
+                    Phrase(DashboardWords.noJobs, .note)
+                } else {
+                    TileGrid(items: jobs.map(DashboardJobTile.init), columns: 2) {
+                        DashboardJobView(job: $0.id, context: context)
+                    }
+                }
+            }
+        }
+        .holdingRead(Calls.jobList, JobListParams(), in: loader)
+    }
+}
+
+/// A job as the grid tells its tiles apart.
+private struct DashboardJobTile: Identifiable {
+    let id: JobId
+}
+
+/// One job's tile, which holds its own read, so one that fails says so and
+/// the others stay.
+private struct DashboardJobView: View {
+    let job: JobId
+    let context: ScreenContext
+
+    var body: some View {
+        let loader = context.source.loader
+        let runs = dashboardRuns(of: job)
+        TileButton(isOpen: context.opens(.job(job))) {
+            context.navigation.open(.job(job))
+        } words: {
+            RecordTextView(jobsName(job), role: .note)
+            switch dashboardFound(
+                loader.state(Calls.jobRuns, runs), now: context.now(), zone: context.zone)
+            {
+            case .loading: EmptyView()
+            case .failed: Phrase(ReadWords.couldNotRead, .note)
+            case .nothing(let failed):
+                Phrase(DashboardWords.nothingFound, .itemDetail)
+                Spacer(minLength: 0)
+                if failed { Outcome(.needs, DashboardWords.failedSince) }
+            case .found(let headline, let when, let failedSince):
+                RecordTextView(headline, role: .dashboardFound)
+                Spacer(minLength: 0)
+                // The day stands at the foot of every tile.
+                if failedSince { Outcome(.needs, DashboardWords.failedSince) }
+                Phrase(when, .dashboardDay)
+            }
+        }
+        .holdingRead(Calls.jobRuns, runs, in: loader)
+    }
+}

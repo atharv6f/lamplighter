@@ -58,6 +58,7 @@ public let screenRows: [ScreenRow] = [
     ScreenRow(name: "ActivityQuestions", calls: ["question.history"], steps: []),
     ScreenRow(name: "Audit", calls: ["audit.sample", "audit.label"], steps: []),
     ScreenRow(name: "ActivityOne", calls: ["question.answer", "run.get", "job.list", "session.timeline", "run.mark_seen", "run.again", "audit.label", "attention.put_off"], steps: []),
+    ScreenRow(name: "Dashboard", calls: ["job.list", "job.runs", "memory.list", "memory.confirm", "skill.list"], steps: []),
     ScreenRow(name: "Jobs", calls: ["job.list"], steps: []),
     ScreenRow(name: "Job", calls: ["job.get", "job.runs", "job.run_now", "job.pause", "job.resume"], steps: []),
     ScreenRow(name: "JobLive", calls: ["session.timeline", "session.stop"], steps: []),

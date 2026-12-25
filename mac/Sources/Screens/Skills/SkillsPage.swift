@@ -28,6 +28,7 @@ struct SkillsPage: View {
                 // A chat in which the owner says what to learn, from the home
                 // page's composer.
                 HStack(spacing: Space.blocks) {
+                    DashboardLink(view: .skills, context: context)
                     Button(action: {
                         context.navigation.openHome(choosing: SkillsStart.name)
                     }) {

@@ -11,7 +11,7 @@ import Words
 
 /// A place of the side menu, in the canvas's order.
 public enum SidePlace: Sendable, Hashable, CaseIterable {
-    case activity, jobs, memory, skills, connections
+    case activity, dashboard, jobs, memory, skills, connections
     /// Listed only while the app's own switch for it is on.
     case developer
 }
@@ -181,6 +181,7 @@ private func pageRoute(of row: SideRow) -> Route {
     case .search: .search
     case .settings: .settings(.general)
     case .place(.activity): .activity
+    case .place(.dashboard): .dashboard(.jobs)
     case .place(.jobs): .jobs
     case .place(.memory): .memory
     case .place(.skills): .skills
@@ -263,6 +264,7 @@ private func sideRow(of route: Route) -> SideRow? {
 private func sidePlace(of route: RouteName) -> SidePlace? {
     switch route {
     case .activity: .activity
+    case .dashboard: .dashboard
     case .jobs, .job, .jobEdit, .jobCheck, .jobRehearse, .jobForm: .jobs
     case .memory, .memoryFact: .memory
     case .skills, .skill, .newSkill, .candidate: .skills

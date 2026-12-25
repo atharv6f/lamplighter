@@ -64,6 +64,7 @@ struct MemoryScreen: View {
 
     private var controls: some View {
         HStack(spacing: Space.blocks) {
+            DashboardLink(view: .memory, context: context)
             Segments(
                 MemoryWords.order,
                 choices: [(false, MemoryWords.bySubject), (true, MemoryWords.byDate)],

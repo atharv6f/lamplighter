@@ -17,7 +17,8 @@ enum ShellLines {
     /// The view of each route this build draws.
     @MainActor static let views: [ViewLine] =
         [HomeView.line] + ChatViews.lines + QuestionsViews.lines + ChatsInOrderViews.lines
-        + ActivityViews.lines + JobsViews.lines + MemoryViews.lines + ConnectionsViews.lines
+        + ActivityViews.lines + DashboardViews.lines + JobsViews.lines + MemoryViews.lines
+        + ConnectionsViews.lines
         + SkillsViews.lines + SettingsViews.lines + StatusViews.lines + SetUpViews.lines
         + MenuBarViews.lines + DeveloperViews.lines + SignedConfirmationViews.lines
     /// The view of each part this build draws.

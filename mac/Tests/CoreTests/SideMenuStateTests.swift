@@ -131,7 +131,7 @@ private func at(_ minute: Int) -> Json {
 
 @MainActor @Test func theDevelopersPlaceIsListedOnlyWhileItsSwitchIsOn() {
     #expect(
-        state(Store()).places == [.activity, .jobs, .memory, .skills, .connections])
+        state(Store()).places == [.activity, .dashboard, .jobs, .memory, .skills, .connections])
     #expect(state(Store(), showsDeveloper: true).places.last == .developer)
 }
 
@@ -145,7 +145,7 @@ private func at(_ minute: Int) -> Json {
         (.keepHere, .brand), (.leaveSafeMode, .brand), (.settings(.privacy), .settings),
         (.settings(.secretAdd(name: "github_token")), .settings),
         (.jobForm(draft: nil), .place(.jobs)), (.jobForm(draft: "made-up-draft"), .place(.jobs)),
-        (.activity, .place(.activity)),
+        (.activity, .place(.activity)), (.dashboard(.memory), .place(.dashboard)),
         (.audit, .settings), (.questionHistory, .settings),
         (.memoryTest, .settings),
         (.experiments, .place(.developer)), (.improvement, .place(.developer)),
@@ -180,7 +180,7 @@ private func encoded(_ text: MarkedText) -> Json {
     let menu = state(Store(), showsDeveloper: true) { [.home, .jobs, .developer].contains($0) }
     #expect(
         menu.closed == [
-            .brand, .search, .settings, .place(.activity), .place(.memory),
+            .brand, .search, .settings, .place(.activity), .place(.dashboard), .place(.memory),
             .place(.skills), .place(.connections),
         ])
 }

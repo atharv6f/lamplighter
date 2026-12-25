@@ -28,6 +28,8 @@ public enum Route: Sendable, Hashable {
     case activity
     case questionHistory
     case audit
+    // Dashboard.
+    case dashboard(DashboardView)
     // Jobs.
     case jobs
     case job(JobId)
@@ -76,6 +78,11 @@ public enum Route: Sendable, Hashable {
     case safetyRecord
 }
 
+/// What the dashboard shows.
+public enum DashboardView: String, Sendable, Hashable, CaseIterable {
+    case jobs, skills, memory
+}
+
 /// A page of the first set-up.
 public enum SetUpPage: String, Sendable, Hashable, CaseIterable {
     case welcome, model, onThisMac, ready
@@ -107,7 +114,7 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
 public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case home, menuBar, setUp
     case search, chat, chatAround, runStep, runChanges, runDetails, undoPlan, folder, leaveSafeMode
-    case activity, questionHistory, audit
+    case activity, questionHistory, audit, dashboard
     case jobs, job, jobEdit, jobCheck, jobRehearse, jobForm
     case memory, memoryFact, memoryTest, connections, connector, copyChanges
     case skills, skill, newSkill, candidate, improvement, configs, experiments
@@ -166,6 +173,7 @@ extension Route {
         case .activity: .activity
         case .questionHistory: .questionHistory
         case .audit: .audit
+        case .dashboard: .dashboard
         case .jobs: .jobs
         case .job: .job
         case .jobEdit: .jobEdit

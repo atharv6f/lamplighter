@@ -72,6 +72,7 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .activity: return .activity
         case .questionHistory: return .questionHistory
         case .audit: return .audit
+        case .dashboard: return .dashboard(try field.page(DashboardView.self))
         case .jobs: return .jobs
         case .job: return .job(JobId(rawValue: try field["job"]))
         case .jobEdit: return .jobEdit(JobId(rawValue: try field["job"]))
