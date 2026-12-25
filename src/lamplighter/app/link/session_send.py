@@ -6,16 +6,11 @@ from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
 from lamplighter.app.link.images import images_named
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message, unfit, why_it_ends
-from lamplighter.app.link.modes import mode_event
 from lamplighter.app.link.session_now import session_now
-from lamplighter.core import looser
 from lamplighter.core.event_types import SESSION_DELETED
-from lamplighter.core.link import SessionFold
 from lamplighter.ports import (
     ActChange,
     Failure,
-    Inbound,
-    SideLogEvents,
     inbound_event_id,
     service_session_id,
     utc_text,
@@ -44,11 +39,8 @@ async def session_send(
     the inbox's bound. At the cap, or in a private session with the model
     on this Mac down, the message is saved and the answer says so. In safe
     mode it is saved and kept, and nothing is refused for what holds now.
-
-    A reply under a job's result starts a chat's run there. A job's session
-    starts in the job's own mode, for a run nobody watches, so with it comes a
-    move to your default mode when that one is tighter.
     """
+    del client
     parts = context.own.get(ChatParts)
     head = await context.log.head()
     if isinstance(head, Failure):
@@ -77,31 +69,15 @@ async def session_send(
     problem = unfit(row, parts.max_record_bytes)
     if problem is not None:
         return problem
-    return await _saved(context, session, row, client, head)
-
-
-async def _saved(
-    context: LinkContext,
-    session: records.Session,
-    row: Inbound,
-    client: str,
-    head: int,
-) -> Plan | Failure:
-    # The save of a message the inbox takes, and what the answer says of it.
     service = await context.feed.parts.service_now()
     if isinstance(service, Failure):
         return service
     result = records.SessionSendReturns(
-        message=inbound_event_id(MAC_CHANNEL, row.native_id),
+        message=inbound_event_id(MAC_CHANNEL, params.request_id),
         kept=service.safe,
         at_pos=0,
     )
-    side_logs = await _asks_as_your_chats(
-        context, session, client, row.received_at, head
-    )
-    if isinstance(side_logs, Failure):
-        return side_logs
-    change = ActChange(side_logs=side_logs, accept=(row,))
+    change = ActChange(accept=(row,))
 
     async def starts_run() -> bool | Failure:
         return await _starts_run(context, session.id, head)
@@ -114,7 +90,7 @@ async def _saved(
     if isinstance(why, Failure):
         return why
     way = Saved(change, result) if why is None else SavedRefusal(change, why)
-    return Plan(way, state="", session_id=session.id)
+    return Plan(way, state="", session_id=params.session)
 
 
 async def after_send(
@@ -143,28 +119,6 @@ async def _no_session(context: LinkContext, session_id: str) -> Refusal | Failur
     return refusal("no_such", "No session has that id.")
 
 
-async def _asks_as_your_chats(
-    context: LinkContext, session: records.Session, client: str, at: str, head: int
-) -> tuple[SideLogEvents, ...] | Failure:
-    # A mode you set for the session yourself stays, and so does the mode of
-    # a job at work, whose run the message joins.
-    yours = context.default_mode()
-    if session.session_kind != "job" or not looser(session.mode, yours):
-        return ()
-    parts = context.feed.parts
-    fold = await built_fold(parts.log, parts.outside, session.id, head + 1)
-    if isinstance(fold, Failure):
-        return fold
-    if fold.changed_mode is not None or _run_is_open(fold):
-        return ()
-    moved = mode_event(session.id, session.mode, yours, client, at)
-    return (SideLogEvents(session.id, (moved,)),)
-
-
-def _run_is_open(fold: SessionFold) -> bool:
-    return fold.run is not None and fold.run.state != "ended"
-
-
 async def _starts_run(
     context: LinkContext, session_id: str, head: int
 ) -> bool | Failure:
@@ -173,4 +127,4 @@ async def _starts_run(
     fold = await built_fold(parts.log, parts.outside, session_id, head + 1)
     if isinstance(fold, Failure):
         return fold
-    return not _run_is_open(fold)
+    return fold.run is None or fold.run.state == "ended"

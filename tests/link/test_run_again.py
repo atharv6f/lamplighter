@@ -243,14 +243,23 @@ NOTES = job("notes", every_minutes=60)
 PRIVATE_NOTES = dataclasses.replace(NOTES, private=True)
 
 
-def _job_bench(tmp_path: Path, *in_force: ScheduledJob) -> ChatBench:
-    # A job's session with one ended run, its job found by the ledger's
-    # lookup, and the jobs in force read from a made-up file.
+def _job_bench(
+    tmp_path: Path, *in_force: ScheduledJob, rehearsal: bool = False
+) -> ChatBench:
+    # A job's session with the job's run and your reply's, both ended, its
+    # job found by the ledger's lookup, and the jobs in force read from a made-up file.
     made = chat_bench(tmp_path)
     log = Log()
-    events = (log.started("jobs"), log.run("run-1"), log.in_run(RUN_END, DONE, "run-1"))
+    events = (
+        log.started("jobs"),
+        log.run("run-1", trigger="job"),
+        log.in_run(RUN_END, DONE, "run-1"),
+        log.run("run-2"),
+        _said(log, "And the one before?", "run-2"),
+        log.in_run(RUN_END, DONE, "run-2"),
+    )
     run(save_made(made.log, *events))
-    digest = records.JobName(job="notes", private=False, rehearsal=False)
+    digest = records.JobName(job="notes", private=False, rehearsal=rehearsal)
 
     async def outside(session_id: str, own: Sequence[Event]) -> Outside:
         del session_id, own
@@ -294,6 +303,18 @@ def test_a_job_s_run_is_run_again_by_hand_in_a_session_of_its_own(
     assert _waiting(bench) == []
 
 
+def test_your_reply_s_run_in_a_job_s_session_is_your_message_sent_again(
+    tmp_path: Path,
+) -> None:
+    bench = _job_bench(tmp_path, NOTES)
+    answer = _again(bench, "run-2")
+    assert isinstance(answer, dict), answer
+    assert [row.text for row in _waiting(bench)] == ["And the one before?"]
+    assert answer["session"] == Log().session
+    # The job itself isn't run.
+    assert _rows(bench) == ()
+
+
 def test_a_job_s_run_kept_on_this_mac_says_so_in_its_row(tmp_path: Path) -> None:
     bench = _job_bench(tmp_path, NOTES)
     bench.day.micro_dollars = 5_000_000
@@ -317,15 +338,7 @@ def test_a_private_job_needs_the_model_on_this_mac(tmp_path: Path) -> None:
     assert _rows(bench) == ()
 
 
-def test_a_rehearsal_s_run_is_not_run_again(bench: ChatBench) -> None:
-    digest = records.JobName(job="notes", private=False, rehearsal=True)
-
-    async def outside(session_id: str, own: Sequence[Event]) -> Outside:
-        del session_id, own
-        return Outside(job=digest)
-
-    parts = dataclasses.replace(bench.context.feed.parts, outside=outside)
-    context = dataclasses.replace(bench.context, feed=Feed(parts, 0))
-    _refused(
-        _again(dataclasses.replace(bench, context=context)), "bad_request", REHEARSAL
-    )
+def test_a_rehearsal_s_run_is_not_run_again(tmp_path: Path) -> None:
+    bench = _job_bench(tmp_path, NOTES, rehearsal=True)
+    _refused(_again(bench), "bad_request", REHEARSAL)
+    assert _rows(bench) == ()
