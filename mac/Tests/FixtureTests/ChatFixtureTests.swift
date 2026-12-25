@@ -151,6 +151,7 @@ private struct FixtureNotAChat: Error {}
     }
     #expect(working.held == nil)
     #expect(working.signIns.map(\.server) == ["google-calendar"])
+    #expect(state.composer.prompt == "Add to this while it waits")
 }
 
 @MainActor @Test func chatWaitingSaysTheJobItWaitsBehind() throws {
@@ -376,6 +377,8 @@ private struct FixtureNotAChat: Error {}
 
 @MainActor @Test func aChatOpensAtTheTitleOfAQuestionThatWaits() throws {
     let asking = try chat("ChatAsk")
+    #expect(asking.composer.prompt == "Add to this while it waits")
+    #expect(asking.composer.stops != nil)
     let question = asking.rows.first { row in
         if case .question = row { true } else { false }
     }

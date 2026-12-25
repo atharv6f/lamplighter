@@ -303,7 +303,9 @@ async def _listed_line(server: str, parts: ConnectorParts) -> str:
         return f"{server}: {state}; {counts}"
     saved = await parts.broker.saved_sign_in(server)
     if isinstance(saved, Failure) and saved.kind == "needs_user":
-        return f"{server}: {state}, no sign-in; {counts}"
+        # Approved tools are of no use until you sign in, so it isn't ready.
+        waits = "needs a sign-in" if state == "ready" else f"{state}, no sign-in"
+        return f"{server}: {waits}; {counts}"
     if isinstance(saved, Failure):
         said = escaped(saved.message)
         return f"{server}: {state}, sign-in not read: {said}; {counts}"
