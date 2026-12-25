@@ -2602,6 +2602,10 @@ class Job:
     # The skill its runs work by. Without it in use, the job does not run.
     skill: SkillName | None = None
 
+    # The chat that set it up. It may be deleted since. Absent for a job the owner
+    # wrote.
+    from_chat: SessionId | None = None
+
     # When it is next due.
     next_due: Time | None = None
 

@@ -63,6 +63,7 @@ def job_record(
         mode=job.permission_mode,
         telling=job.telling,
         skill=job.skill,
+        from_chat=job.from_chat,
         next_due=None if due is None else utc_text(due),
     )
 

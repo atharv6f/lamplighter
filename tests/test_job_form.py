@@ -103,6 +103,12 @@ def test_every_field_of_the_form_reaches_its_key() -> None:
     )
 
 
+def test_a_change_keeps_the_chat_the_job_was_set_up_in() -> None:
+    before = job_of('id = "notes"\ntimes = ["07:30"]\nbrief = "B"\nfrom_chat = "c-1"')
+    assert formed(FORM, before).from_chat == "c-1"
+    assert formed(FORM).from_chat is None
+
+
 def test_a_change_keeps_takes_away_or_replaces_the_skill() -> None:
     before = job_of(
         'id = "notes"\ntimes = ["07:30"]\nbrief = "B"\nskill = "weekly-report"'

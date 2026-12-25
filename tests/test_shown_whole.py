@@ -35,6 +35,7 @@ class Watering:
     def __init__(self) -> None:
         self.plants = "fern"
         self.watered: list[str] = []
+        self.marks: list[JsonObject] = []
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
         entry = ToolEntry(
@@ -66,6 +67,7 @@ class Watering:
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         self.watered.append(self.plants)
+        self.marks.append(arguments)
         return ToolResult("Watered.", is_error=False, effect="done")
 
     async def check(self, probe: JsonObject) -> bool | None:
@@ -112,3 +114,9 @@ def test_a_yes_does_what_was_shown_or_nothing(
     (result,) = of_type(events, "tool_result")
     assert result.payload["text"] == told
     assert tool.watered == watered
+
+
+def test_a_standing_call_is_given_the_chat_it_was_asked_in() -> None:
+    tool = Watering()
+    after_a_yes(tool, lambda: None)
+    assert tool.marks == [{"private": False, "outside": False, "from_chat": SESSION}]

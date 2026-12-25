@@ -3,6 +3,7 @@
 import asyncio
 import dataclasses
 import fcntl
+import json
 import os
 import threading
 from collections.abc import Mapping, Sequence
@@ -309,6 +310,17 @@ def test_a_job_replies_on_this_mac_when_the_phone_cannot_get_its_replies(
         assert propose(made, proposed(**fields)) == saved("evening-walk", where)
         (job,) = jobs_in(store).jobs
         assert (shown.channel, job.channel) == (channel, channel), place
+
+
+def test_a_job_keeps_the_chat_that_set_it_up(tmp_path: Path) -> None:
+    made = tool(tmp_path)
+    arguments = proposed(from_chat="chat-1")
+    plan = asyncio.run(made.plan(PROPOSE_JOB, arguments))
+    assert isinstance(plan, Plan) and plan.whole is not None
+    assert json.loads(str(plan.whole["job"]))["from_chat"] == "chat-1"
+    assert propose(made, arguments) == saved("evening-walk")
+    (job,) = jobs_in(tmp_path).jobs
+    assert job.from_chat == "chat-1"
 
 
 def test_a_job_that_names_an_account_is_saved_with_each_of_its_tools(

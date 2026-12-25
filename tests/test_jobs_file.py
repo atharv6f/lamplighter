@@ -354,6 +354,11 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
             "skill must be a skill's name: 1 to 64 small letters, digits and hyphens",
         ),
         (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'from_chat = "../a"'),
+            'job "a"',
+            "from_chat must be the id of the chat that set the job up",
+        ),
+        (
             (
                 'id = "a"',
                 'times = ["07:30"]',
@@ -973,6 +978,15 @@ def test_a_job_s_own_mode_and_telling_are_in_its_text_and_read_back() -> None:
     assert job_from_json(text) == (job, "UTC")
     bare = read(one_job('id = "a"', 'times = ["07:30"]', 'brief = "x"')).jobs[0]
     assert job_hash(text) != job_hash(job_json(bare, "UTC"))
+
+
+def test_a_job_s_chat_is_in_its_text_only_when_a_chat_set_it_up() -> None:
+    lines = ('id = "a"', 'times = ["07:30"]', 'brief = "x"')
+    bare = read(one_job(*lines)).jobs[0]
+    from_chat = read(one_job(*lines, 'from_chat = "chat-1"')).jobs[0]
+    assert (bare.from_chat, from_chat.from_chat) == (None, "chat-1")
+    assert "from_chat" not in json.loads(job_json(bare, "UTC"))
+    assert job_from_json(job_json(from_chat, "UTC")) == (from_chat, "UTC")
 
 
 def test_a_job_s_skill_is_in_its_text_only_when_it_names_one() -> None:

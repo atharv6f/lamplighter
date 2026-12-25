@@ -24,6 +24,7 @@ from lamplighter.ports.json_text import canonical_json
 from lamplighter.ports.owner_records import PermissionMode, Telling
 from lamplighter.ports.value_rules import (
     is_branch_name,
+    is_id,
     is_job_id,
     is_skill_name,
     is_time_text,
@@ -110,6 +111,8 @@ class ScheduledJob:
     `telling` says whether a run that passed with nothing to look at again
     is still pushed to you.
     `skill` is the name of the skill its runs work by, or None.
+    `from_chat` is the session of the chat that set it up, or None for one
+    you wrote yourself. That chat may be deleted since.
     `paused_at` is when a paused job was paused, in the saved time form, or
     None: for a job that is on, or one paused by hand with no time written.
     """
@@ -138,6 +141,7 @@ class ScheduledJob:
     permission_mode: PermissionMode = "auto"
     telling: Telling = "always"
     skill: str | None = None
+    from_chat: str | None = None
     paused_at: str | None = None
 
 
@@ -158,6 +162,7 @@ _LEFT_OUT_WHEN_EMPTY = frozenset(
         "permission_mode",
         "telling",
         "skill",
+        "from_chat",
         "paused_at",
     }
 )
@@ -191,9 +196,9 @@ def job_json(job: ScheduledJob, zone: str) -> str:
     job's times are read in, so a row of the run ledger holds the whole job
     as it was when it was written. `connector_tools` is left out when there
     are none, `code` and `base` when the job does not code, and
-    `permission_mode` and `telling` at their defaults, and `skill` and
-    `paused_at` when they are None, so such a job has the text and hash it
-    had before jobs could name them.
+    `permission_mode` and `telling` at their defaults, and `skill`,
+    `from_chat` and `paused_at` when they are None, so such a job has the
+    text and hash it had before jobs could name them.
     """
     fields: dict[str, object] = {
         "id": job.id,
@@ -229,6 +234,8 @@ def job_json(job: ScheduledJob, zone: str) -> str:
         fields["telling"] = job.telling
     if job.skill is not None:
         fields["skill"] = job.skill
+    if job.from_chat is not None:
+        fields["from_chat"] = job.from_chat
     if job.paused_at is not None:
         fields["paused_at"] = job.paused_at
     return canonical_json(fields)
@@ -429,6 +436,7 @@ def _filled(item: Mapping[str, object], limits: JobLimits) -> ScheduledJob:
         permission_mode=cast(PermissionMode, item.get("permission_mode", "auto")),
         telling=cast(Telling, item.get("telling", "always")),
         skill=cast(str | None, item.get("skill")),
+        from_chat=cast(str | None, item.get("from_chat")),
         paused_at=cast(str | None, item.get("paused_at")),
     )
 
@@ -552,6 +560,13 @@ def _check_skill(value: object, limits: JobLimits) -> str | None:
     if isinstance(value, str) and is_skill_name(value):
         return None
     return "skill must be a skill's name: 1 to 64 small letters, digits and hyphens"
+
+
+def _check_from_chat(value: object, limits: JobLimits) -> str | None:
+    del limits
+    if isinstance(value, str) and is_id(value):
+        return None
+    return "from_chat must be the id of the chat that set the job up"
 
 
 def _flag(key: str) -> _Check:
@@ -689,6 +704,7 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
     ("permission_mode", _check_mode),
     ("telling", _check_telling),
     ("skill", _check_skill),
+    ("from_chat", _check_from_chat),
     ("paused_at", _check_paused_at),
 )
 _KEYS = frozenset(key for key, _ in _CHECKS)

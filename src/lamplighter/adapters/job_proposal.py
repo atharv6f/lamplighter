@@ -80,7 +80,8 @@ _PROBE_KIND = "job_in_file"
 # A result is short, so this is room enough.
 _OUTPUT_CAP = 2_000
 # The keys of a job the tool writes, in the order of the file's table. The
-# harness puts in `private` and `outside`, the marks of the session.
+# harness puts in `private`, `outside` and `from_chat`, the marks of the
+# session.
 _KEYS = (
     "id",
     "times",
@@ -100,6 +101,7 @@ _KEYS = (
     "wake_test",
     "wake_on_change",
     _ACCOUNT_TOOLS,
+    "from_chat",
 )
 _WHOLE = {"type": "integer"}
 _SCRIPT_NAME = "1 to 40 of a-z, 0-9 and -, starting with a letter, and not claims."

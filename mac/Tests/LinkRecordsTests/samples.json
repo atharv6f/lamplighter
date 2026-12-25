@@ -2701,6 +2701,7 @@
     }
    }
   },
+  "from_chat": "made-up SessionId",
   "id": "made-up JobId",
   "job_hash": "made-up Hash",
   "limits": {
@@ -2809,6 +2810,7 @@
      }
     }
    },
+   "from_chat": "made-up SessionId",
    "id": "made-up JobId",
    "job_hash": "made-up Hash",
    "limits": {
@@ -2912,6 +2914,7 @@
      }
     }
    },
+   "from_chat": "made-up SessionId",
    "id": "made-up JobId",
    "job_hash": "made-up Hash",
    "limits": {
@@ -3165,6 +3168,7 @@
      }
     }
    },
+   "from_chat": "made-up SessionId",
    "id": "made-up JobId",
    "job_hash": "made-up Hash",
    "limits": {
@@ -3226,6 +3230,7 @@
      "first_look": {
       "addresses": []
      },
+     "from_chat": "made-up SessionId",
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
      "limits": {
@@ -3289,6 +3294,7 @@
      "first_look": {
       "addresses": []
      },
+     "from_chat": "made-up SessionId",
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
      "limits": {
@@ -3354,6 +3360,7 @@
       "unseen": []
      }
     },
+    "from_chat": "made-up SessionId",
     "id": "made-up JobId",
     "job_hash": "made-up Hash",
     "limits": {
@@ -3693,6 +3700,7 @@
      }
     }
    },
+   "from_chat": "made-up SessionId",
    "id": "made-up JobId",
    "job_hash": "made-up Hash",
    "limits": {
@@ -5700,6 +5708,7 @@
       "unseen": []
      }
     },
+    "from_chat": "made-up SessionId",
     "id": "made-up JobId",
     "job_hash": "made-up Hash",
     "limits": {
@@ -5791,6 +5800,7 @@
       "unseen": []
      }
     },
+    "from_chat": "made-up SessionId",
     "id": "made-up JobId",
     "job_hash": "made-up Hash",
     "limits": {
@@ -5995,6 +6005,7 @@
      "first_look": {
       "addresses": []
      },
+     "from_chat": "made-up SessionId",
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
      "limits": {
@@ -6058,6 +6069,7 @@
      "first_look": {
       "addresses": []
      },
+     "from_chat": "made-up SessionId",
      "id": "made-up JobId",
      "job_hash": "made-up Hash",
      "limits": {

@@ -345,10 +345,11 @@ def test_a_job_whose_marks_are_not_the_session_s_is_denied() -> None:
 def test_the_session_s_marks_go_over_any_a_call_holds() -> None:
     given: JsonObject = {"id": "made-up-job", "private": False, "outside": "no"}
     for private, tainted in ((True, True), (True, False), (False, True)):
-        assert with_marks(given, private, tainted) == {
+        assert with_marks(given, "chat-1", private, tainted) == {
             "id": "made-up-job",
             "private": private,
             "outside": tainted,
+            "from_chat": "chat-1",
         }
 
 

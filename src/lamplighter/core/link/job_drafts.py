@@ -14,8 +14,9 @@ from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_wire import to_wire
 
-# A job's fields that say nothing it does: which it is, and when it is due.
-_NOT_COMPARED = frozenset({"id", "job_hash", "next_due"})
+# A job's fields that say nothing it does: which it is, where it was set up
+# and when it is due.
+_NOT_COMPARED = frozenset({"id", "job_hash", "from_chat", "next_due"})
 _LABELS = {
     "times": "Its times",
     "days": "Its days",

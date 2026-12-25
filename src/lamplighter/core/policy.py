@@ -275,15 +275,23 @@ def _moded(table: Decision, action: Action, mode: PermissionMode) -> Decision:
     return table
 
 
-def with_marks(arguments: JsonObject, private: bool, tainted: bool) -> JsonObject:
+def with_marks(
+    arguments: JsonObject, session_id: str, private: bool, tainted: bool
+) -> JsonObject:
     """Give a standing call's arguments with its session's own marks put in.
 
     A job run later keeps the marks of the session that made it, so a
     private session's job stays private and a tainted one's starts tainted.
     A skill's candidate keeps the outside mark, so the loop treats its
-    text as from outside.
+    text as from outside. A new job keeps the session too, so its page can
+    show the chat that set it up.
     """
-    return {**arguments, "private": private, "outside": tainted}
+    return {
+        **arguments,
+        "private": private,
+        "outside": tainted,
+        "from_chat": session_id,
+    }
 
 
 def _marks_match(action: Action, context: PolicyContext) -> bool:

@@ -3243,11 +3243,14 @@ public struct Job: Codable, Sendable, Equatable {
     /// The skill its runs work by. Without it in use, the job does not run.
     public let skill: SkillName?
 
+    /// The chat that set it up. It may be deleted since. Absent for a job the owner wrote.
+    public let fromChat: SessionId?
+
     /// When it is next due.
     public let nextDue: Time?
 
     /// Makes the record from its fields.
-    public init(id: JobId, jobHash: Hash, brief: MarkedText, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, zone: String, replyPlace: Place, `private`: Bool, readOutside: Bool, catchUpHours: Int, waitHours: Int, limits: JobLimits, enabled: Bool, check: String, firstLook: FirstLook? = nil, connectorTools: [String], repo: String? = nil, base: String? = nil, mode: PermissionMode, telling: Telling, skill: SkillName? = nil, nextDue: Time? = nil) {
+    public init(id: JobId, jobHash: Hash, brief: MarkedText, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, zone: String, replyPlace: Place, `private`: Bool, readOutside: Bool, catchUpHours: Int, waitHours: Int, limits: JobLimits, enabled: Bool, check: String, firstLook: FirstLook? = nil, connectorTools: [String], repo: String? = nil, base: String? = nil, mode: PermissionMode, telling: Telling, skill: SkillName? = nil, fromChat: SessionId? = nil, nextDue: Time? = nil) {
         self.id = id
         self.jobHash = jobHash
         self.brief = brief
@@ -3271,6 +3274,7 @@ public struct Job: Codable, Sendable, Equatable {
         self.mode = mode
         self.telling = telling
         self.skill = skill
+        self.fromChat = fromChat
         self.nextDue = nextDue
     }
 
@@ -3298,6 +3302,7 @@ public struct Job: Codable, Sendable, Equatable {
         case mode
         case telling
         case skill
+        case fromChat = "from_chat"
         case nextDue = "next_due"
     }
 }
