@@ -30,13 +30,11 @@ from lamplighter.app.chat import (
     Connectors,
     Tooling,
     chat,
-    fitted_spec,
     run_spec,
 )
 from lamplighter.app.config import Config
 from lamplighter.app.connector_approval import copy_path
 from lamplighter.app.connector_file import MappingFile, mapping_path, read_mapping
-from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.main import ProcessConnectors, main, undo_parts
 from lamplighter.core import GrantedSet, Rule
 from lamplighter.ports import (
@@ -54,7 +52,6 @@ from tests.broker_world import oauth_item
 from tests.config_kit import put_in_use
 from tests.open_handles import handles_on
 from tests.redaction_kit import keychain_with_key
-from tests.run_history import SPEC
 from tests.stub_tools import StubTools
 from tests.terminal_kit import Screen, typed
 from tests.test_chat_command import (
@@ -66,7 +63,6 @@ from tests.test_chat_command import (
 )
 from tests.test_connector_approval import copy_text
 from tests.test_connector_file import HTTP_FILE, limits
-from tests.test_memory_tools import MEMORY
 from tests.tooling_kit import tooling_for
 
 # A scrub that says nothing of what reached it.
@@ -205,31 +201,6 @@ def notes_tools(description: str) -> ScriptedTools:
     )
 
 
-def test_a_set_too_large_to_ever_load_is_left_out_with_a_line() -> None:
-    spec = dataclasses.replace(SPEC, connector_sets=(NOTES,))
-    kept, lines = fitted_spec(spec, notes_tools("Find a made-up note."))
-    assert (kept, lines) == (spec, ())
-    # 120,000 bytes at 2 a token is more than half of 100,000 tokens.
-    left, [line] = fitted_spec(spec, notes_tools("x" * 120_000))
-    assert left == dataclasses.replace(spec, connector_sets=())
-    assert line.startswith("The set notes is left out: with it the tools")
-
-
-def test_the_size_counts_your_descriptions_and_the_memory_tools() -> None:
-    spec = dataclasses.replace(SPEC, connector_sets=(NOTES,))
-    small = notes_tools("Find a made-up note.")
-    # Your own description of a tool replaces the server's in the prompt.
-    long_find = (("notes__find", "x" * 120_000),)
-    described = dataclasses.replace(spec, tool_descriptions=long_find)
-    assert fitted_spec(described, small)[0].connector_sets == ()
-    # A memory tool is listed only with memory on, and so counted only then.
-    long_recall = (("recall", "x" * 120_000),)
-    off = dataclasses.replace(spec, tool_descriptions=long_recall)
-    assert fitted_spec(off, small)[0].connector_sets == (NOTES,)
-    on = dataclasses.replace(off, memory=MEMORY)
-    assert fitted_spec(on, small)[0].connector_sets == ()
-
-
 def test_the_chat_says_what_was_left_out_and_closes_the_servers(
     tmp_path: Path,
 ) -> None:
@@ -346,36 +317,6 @@ def test_a_chat_is_built_with_your_connectors_on_one_folder_handle(
     # one its stores, logs and tracebacks use.
     [on_new_secret] = handed
     assert on_new_secret == args[-1].add
-
-
-def test_the_chat_never_offers_a_set_too_large_to_load(tmp_path: Path) -> None:
-    config = config_in(tmp_path)
-    keyboard, screen, errors = typed(b"Hello.\n"), Screen(), io.StringIO()
-    offered: list[list[str]] = []
-
-    def choose(request: ModelRequest) -> ScriptedReply:
-        offered.append([tool.name for tool in request.tools])
-        return answers(request)
-
-    parts = parts_for(config, keyboard, screen, errors, choose)
-
-    def tooling(each: Config, blobs: Any) -> Tooling:
-        plain = parts.tooling(each, blobs)
-        return dataclasses.replace(
-            plain,
-            tools=JoinedTools(plain.tools, notes_tools("x" * 120_000)),
-            connectors=Connectors(sets=(NOTES,)),
-        )
-
-    try:
-        code = chat(config, None, dataclasses.replace(parts, tooling=tooling))
-    finally:
-        keyboard.close()
-        keyboard.done()
-    assert code == 0
-    assert "The set notes is left out: with it the tools" in screen.getvalue()
-    [names] = offered
-    assert "open_notes" not in names and "notes__find" not in names
 
 
 def test_a_kill_of_the_chat_kills_the_local_servers_before_it_leaves(

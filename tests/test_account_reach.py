@@ -24,7 +24,14 @@ from lamplighter.ports import (
     ToolSpec,
 )
 from tests.asking_tools import LOOK, AskingTools
-from tests.test_connector_loading import GRANTED, NOTES, NOTES_OPEN, SCHEMA, answered
+from tests.test_connector_loading import (
+    GRANTED,
+    NOTES,
+    NOTES_OPEN,
+    SCHEMA,
+    answered,
+    asking,
+)
 
 SHELVES = "notes__shelves"
 KNOWN = replace(NOTES, reach=SHELVES)
@@ -54,7 +61,7 @@ def opened_with(provider: ToolProvider, reach: str, rules: tuple[Rule, ...]) -> 
         connector_sets=(replace(NOTES, reach=reach),),
         rules=(*rules, *SPEC.rules),
     )
-    tools = WithOpenings(provider, spec, (), provider.list_tools())
+    tools = WithOpenings(provider, spec, asking(), provider.list_tools())
     opened = asyncio.run(tools.call("open_notes", {}))
     assert isinstance(opened, ToolResult) and not opened.is_error
     return opened.text

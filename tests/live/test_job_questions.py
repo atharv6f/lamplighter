@@ -29,7 +29,7 @@ import pytest
 
 from lamplighter.adapters import JobProposals
 from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryJobLedger
-from lamplighter.app.chat import Connectors, fitted_spec, run_spec
+from lamplighter.app.chat import Connectors, run_spec
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.job_tools import tools_on_jobs
@@ -369,11 +369,9 @@ class JobsPlace:
         chat.tooling = dataclasses.replace(
             chat.tooling, tools=tools, connectors=Connectors(sets=sets)
         )
-        spec = run_spec(
+        chat.spec = run_spec(
             chat.config, chat.tooling, code_revision(REPO_ROOT), private=False
         )
-        chat.spec, left_out = fitted_spec(spec, tools)
-        assert not left_out, left_out
 
     def jobs(self) -> dict[str, ScheduledJob]:
         return {job.id: job for job in self._file().jobs}
