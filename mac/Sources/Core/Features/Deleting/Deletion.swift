@@ -49,12 +49,17 @@ public enum DeletableName: Sendable, Equatable {
 }
 
 /// A deletion whose act needs nothing but what it deletes.
-@MainActor public final class PlainDeletion<
+@MainActor
+public final class PlainDeletion<
     Params: Codable & Sendable, Returns: Codable & Sendable
 >: Deletion {
+    /// What is deleted.
     public let thing: Deletable
+    /// Its name when the owner was asked.
     public let name: DeletableName
+    /// The act that deletes it.
     public let control: ActControl<Params, Returns>
+    /// Nil: nothing has to be filled in first.
     public let notYet: AppWords? = nil
     private let params: Params
 
@@ -68,6 +73,7 @@ public enum DeletableName: Sendable, Equatable {
         control = acts.control(for: act)
     }
 
+    /// The owner said yes. Returns once the act has its answer, or none.
     public func delete() async {
         await control.press(params)
     }

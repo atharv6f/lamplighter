@@ -14,7 +14,7 @@ from collections.abc import Coroutine, Set
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import pytest
 
@@ -787,20 +787,22 @@ def test_the_service_s_own_session_is_not_deleted(bench: Bench, tmp_path: Path) 
     assert len(_service_events(bench)) == 2
 
 
-def _reply_waits(bench: Bench, place: Place | None = None) -> str:
-    # A reply of the chat that nothing has sent or shown yet.
-    reply = Outbound(
-        out_id="a" * 64, session_id=CHAT, kind="reply", text="Soon.", place=place
+def _message_waits(
+    bench: Bench, place: Place | None = None, kind: Literal["reply", "notice"] = "reply"
+) -> str:
+    # A message of the chat that nothing has sent or shown yet.
+    out = Outbound(
+        out_id="a" * 64, session_id=CHAT, kind=kind, text="Soon.", place=place
     )
-    assert not isinstance(run(bench.context.outbox.enqueue(reply)), Failure)
-    return reply.out_id
+    assert not isinstance(run(bench.context.outbox.enqueue(out)), Failure)
+    return out.out_id
 
 
 def test_a_session_with_a_message_not_yet_sent_to_the_phone_is_not_deleted(
     bench: Bench, tmp_path: Path
 ) -> None:
     bench.started(CHAT)
-    _reply_waits(bench, "phone")
+    _message_waits(bench, "phone")
     _refused(bench.delete(CHAT, tmp_path), "not_settled")
     assert list(tmp_path.glob("sess-cha-*")) == []
 
@@ -810,18 +812,29 @@ def test_a_session_is_deleted_with_a_reply_the_mac_has_not_shown(
 ) -> None:
     # You need not open a chat to delete it. The export keeps the reply.
     bench.started(CHAT)
-    _reply_waits(bench)
+    _message_waits(bench)
     answer = _exported(bench.delete(CHAT, tmp_path))
     assert bench.rows_of(CHAT) == {}
     kept = (Path(str(answer["path"])) / "outbox.jsonl").read_text()
     assert json.loads(kept)["outbound"]["text"] == "Soon."
 
 
+def test_a_notice_the_sender_is_about_to_mark_sent_holds_its_session(
+    bench: Bench, tmp_path: Path
+) -> None:
+    # The sender may hold the row already, and a row gone when it marks it
+    # ends the service.
+    bench.started(CHAT)
+    _message_waits(bench, kind="notice")
+    _refused(bench.delete(CHAT, tmp_path), "not_settled")
+    assert bench.rows_of(CHAT)["outbox"] == 1
+
+
 def test_a_reply_that_may_be_on_its_way_to_the_phone_holds_a_session_now_on_the_mac(
     bench: Bench, tmp_path: Path
 ) -> None:
     bench.started(CHAT)
-    out_id = _reply_waits(bench)
+    out_id = _message_waits(bench)
     assert run(bench.context.outbox.start_send(out_id)) is None
     _refused(bench.delete(CHAT, tmp_path), "not_settled")
     assert bench.rows_of(CHAT)["outbox"] == 1

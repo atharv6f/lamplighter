@@ -98,7 +98,7 @@ class ManageSessionsParts:
     the same one.
 
     `delete_refused` gives the store's refusal of a session's delete now,
-    or None. It takes the out ids of the session's messages that only wait
+    or None. It takes the out ids of the session's replies that only wait
     for the Mac, which do not hold it. `clear_after_delete` clears what
     still holds a deleted session's words outside its rows, and says
     whether all of it went.
@@ -292,15 +292,17 @@ def _kept_by(refused: Failure | None) -> Refusal | Failure | None:
 async def _unshown_on_mac(
     context: LinkContext, session_id: str
 ) -> frozenset[str] | Failure:
-    # The session's messages that only wait for a client on the Mac to show
-    # them. The store itself holds one whose send to the phone is going on
-    # from before the session moved to the Mac.
+    # The session's replies that only wait for a client on the Mac to show
+    # them. The sender marks any other message for the Mac sent within
+    # moments, and ends the service if its row is gone by then, so such a
+    # message holds the session. The store itself holds a reply whose send
+    # to the phone is going on from before the session moved to the Mac.
     due = await context.outbox.due()
     if isinstance(due, Failure):
         return due
     unshown: set[str] = set()
     for out in due:
-        if out.session_id != session_id:
+        if out.session_id != session_id or out.kind != "reply":
             continue
         on_the_link = await context.places.on_the_link(session_id, out.place)
         if isinstance(on_the_link, Failure):
