@@ -288,10 +288,8 @@ def with_marks(
     text as from outside. A new job keeps the session too, so its page can
     show the chat that set it up. A changed job keeps the one it has.
     """
-    marks: JsonObject = {"private": private, "outside": tainted}
-    if name == _NEW_JOB:
-        marks["from_chat"] = session_id
-    return {**arguments, **marks}
+    marked = {**arguments, "private": private, "outside": tainted}
+    return {**marked, "from_chat": session_id} if name == _NEW_JOB else marked
 
 
 def _marks_match(action: Action, context: PolicyContext) -> bool:
