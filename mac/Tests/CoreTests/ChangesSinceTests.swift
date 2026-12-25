@@ -58,7 +58,8 @@ private func fact(_ id: String, at time: String, in session: String = "s1") -> S
     var plan: UndoPlanReturns
     var facts: [String] = []
     var applied: ((EffectId) -> Bool)? = { _ in true }
-    var refusesToForget = false
+    /// The facts the service does not forget.
+    var keptFacts: Set<String> = []
     /// The reads the service refuses.
     var unreadable: Set<String> = []
     var isRunOpen = false
@@ -113,8 +114,11 @@ private func fact(_ id: String, at time: String, in session: String = "s1") -> S
             let left = plan.plan.lines.filter { !undone.contains($0.effect) }
             return resultLine(id, UndoApplyReturns(undone: undone, left: left, atPos: 9))
         default:
-            acts.append("forget \(text(params["memory"]))")
-            if refusesToForget { return refusalLine(id, madeUpRefusal("no_such", kind: .conflict)) }
+            let fact = text(params["memory"])
+            acts.append("forget \(fact)")
+            if keptFacts.contains(fact) {
+                return refusalLine(id, madeUpRefusal("no_such", kind: .conflict))
+            }
             return resultLine(id, MemoryForgetReturns(forgotten: [], atPos: 9))
         }
     }
@@ -287,7 +291,7 @@ private let remember = stepJSON(
 func anUndoTheServiceRefusesHoldsTheMessage(ofFiles: Bool) async throws {
     let rig = try SinceRig(ofFiles ? twoFiles : [])
     if ofFiles { rig.applied = nil }
-    rig.refusesToForget = true
+    rig.keptFacts = ["new"]
     rig.facts = [fact("new", at: "22:15:30")]
     let since = try await rig.opened([edit, remember])
     #expect(await !since.undone())
@@ -409,10 +413,10 @@ func aStepThatMayHaveChangedSomethingCounts(state: String, count: Int) async thr
     async throws
 {
     let rig = try SinceRig(twoFiles)
-    rig.refusesToForget = true
-    rig.facts = [fact("new", at: "22:15:30")]
+    rig.keptFacts = ["new"]
+    rig.facts = [fact("first", at: "22:15:30"), fact("new", at: "22:15:31")]
     let since = try await rig.opened([edit, remember])
     #expect(await !since.undone())
-    #expect(since.problem?.text == "4 of 5 changes were undone. Your message wasn't sent.")
-    #expect(rig.acts == ["undo h1", "forget new"])
+    #expect(since.problem?.text == "5 of 6 changes were undone. Your message wasn't sent.")
+    #expect(rig.acts == ["undo h1", "forget first", "forget new"])
 }
