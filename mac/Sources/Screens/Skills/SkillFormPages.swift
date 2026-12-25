@@ -127,7 +127,7 @@ private struct SkillFormView: View {
     let cancel: () -> Void
     /// What "Remove this skill" does. The page around the form asks first when
     /// a job would stop.
-    let askToRemove: () -> Void
+    let askToRemove: @MainActor () -> Void
     let removed: () -> Void
 
     var body: some View {
