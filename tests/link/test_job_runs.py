@@ -35,7 +35,8 @@ def test_each_row_comes_with_its_newest_run_and_the_tries_its_job_took() -> None
     early, late = claimed(NOTES, "2026-12-01 08:00"), claimed(NOTES, "2026-12-01 09:00")
     never = skipped(PAGE_WATCH, "2026-12-01 08:30")
     bench.write(early, never, late)
-    # A repair is a second try. Your reply after it is a run, not a try.
+    # A repair is a second try. Your reply after it is no run of the job, so
+    # the row still shows the repair's, and running it again runs the job.
     bench.ran(early, "job", "repair", "message")
     bench.ran(late, "job")
     found = bench.runs()
@@ -48,8 +49,8 @@ def test_each_row_comes_with_its_newest_run_and_the_tries_its_job_took() -> None
     )
     assert (unrun.run, unrun.tries, unrun.session) == (None, 0, None)
     assert unrun.job.private and unrun.reason == "collapsed"
-    assert (repaired.run, repaired.tries) == ("notes-run-3", 2)
-    assert [run.id for run in found.runs] == ["notes-run-4", "notes-run-3"]
+    assert (repaired.run, repaired.tries) == ("notes-run-2", 2)
+    assert [run.id for run in found.runs] == ["notes-run-4", "notes-run-2"]
     assert found.next is None
 
 

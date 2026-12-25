@@ -235,6 +235,8 @@ def test_a_rehearsal_takes_the_candidate_in_shadow_with_nobody_watching() -> Non
     assert found.deps == dataclasses.replace(WATCHED, observers=Observers())
     # A rehearsal is never carried on in a copy.
     assert found.copies is None
+    # The real run beside it makes the job's reads.
+    assert not found.spec.reads_off_mac
 
 
 def test_a_rehearsal_that_has_not_started_once_the_shadow_is_over_never_starts() -> (
@@ -262,6 +264,7 @@ def test_a_rehearsal_you_asked_for_takes_the_active_config() -> None:
     assert found.spec.portable_config_id == f"{FIRST} rehearsing {yours().key}"
     assert found.deps == dataclasses.replace(WATCHED, observers=Observers())
     assert not found.spec.private
+    assert found.spec.reads_off_mac
 
 
 def test_a_rehearsal_you_asked_for_needs_no_candidate() -> None:

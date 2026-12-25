@@ -148,7 +148,7 @@ def test_the_jobs_come_in_the_file_s_order_with_every_default_filled_in(
     assert (notes.mode, notes.telling) == ("read_only", "news_or_problem")
     assert found.jobs[1].telling == "always"
     assert notes.limits == records.JobLimits(steps=12, seconds=600, cost=1_000_000)
-    assert (notes.catch_up_hours, notes.wait_hours) == (12, 12)
+    assert (notes.catch_up_hours, notes.wait_hours) == (12, 72)
     assert notes.check == "claims"
     assert notes.first_look is None
     assert notes.brief.text == "Sum up my made-up notes."

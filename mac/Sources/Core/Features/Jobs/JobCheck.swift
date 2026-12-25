@@ -40,7 +40,7 @@ public func jobCheckFacts(_ check: Check, job: JobId) -> JobCheckFacts {
     let wrong = check.planted.filter(\.wrong)
     let right = check.planted.filter { !$0.wrong }
     return JobCheckFacts(
-        title: JobsLine("The check for ") + JobsLine([.record(RecordText(job.rawValue))]),
+        title: JobsLine("The check for ") + JobsLine([.record(jobsName(job))]),
         lead: jobCheckLead(check),
         wrong: wrong.map { jobCheckCase($0, caught: "Caught", missed: "Missed") },
         wrongNote: wrong.isEmpty

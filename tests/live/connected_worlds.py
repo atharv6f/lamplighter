@@ -1,7 +1,7 @@
 """Connects the made-up accounts through the real MCP client, as the app does."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
@@ -59,9 +59,17 @@ class WorldServer:
 class ConnectedWorlds:
     """The five accounts connected, with the tools a run is given of them."""
 
-    def __init__(self, definitions: Path | None, now: datetime) -> None:
-        """Connect them, with the real servers' definitions when a folder has them."""
-        answers = worlds(now)
+    def __init__(
+        self,
+        definitions: Path | None,
+        now: datetime,
+        instead: Mapping[str, World] | None = None,
+    ) -> None:
+        """Connect them, with the real servers' definitions when a folder has them.
+
+        `instead` answers for the accounts it names, such as one that is down.
+        """
+        answers = {**worlds(now), **(instead or {})}
         self.servers: dict[str, WorldServer] = {}
         self.links: dict[str, ServerLink] = {}
         self.records: list[ConnectorServer] = []

@@ -130,7 +130,7 @@ def test_the_memory_mark_moves_when_any_fact_or_unreadable_line_does() -> None:
     assert memory_mark([first], ()) != mark
 
 
-def test_a_held_fact_s_entry_does_not_quote_the_model() -> None:
+def test_a_held_fact_s_entry_gives_the_fact_apart_from_its_own_line() -> None:
     held = item(status="quarantined", source="agent", created_at=_at(4))
     entry = held_fact_entry(held)
     assert (entry.id, entry.kind, entry.since, entry.memory) == (
@@ -140,3 +140,5 @@ def test_a_held_fact_s_entry_does_not_quote_the_model() -> None:
         held.id,
     )
     assert entry.line.source == "harness" and held.text not in entry.line.text
+    assert entry.said is not None
+    assert (entry.said.text, entry.said.source) == (held.text, "model")

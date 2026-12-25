@@ -646,7 +646,7 @@ def test_a_private_job_refused_for_no_local_model_keeps_its_notice_on_the_mac() 
         if saved.out.session_id == row.session_id
     ]
     assert (notice.out.kind, notice.state) == ("notice", "sent")
-    assert notice.out.text.startswith("Job notes, due 07:40: not run")
+    assert notice.out.text.startswith("Job notes, due 7:40 AM: not run")
     assert [out for out in world.shown if out.session_id == row.session_id] == []
 
 
@@ -809,7 +809,12 @@ def test_a_run_past_a_spend_cap_ends_before_its_next_model_call(
 ) -> None:
     world = calm(scenario)
     (ended,) = [e for e in world.saved().every_event() if e.type == "run_end"]
-    assert ended.payload == {"reason": "limit", "detail": detail, "second_look": []}
+    assert ended.payload == {
+        "reason": "limit",
+        "detail": detail,
+        "second_look": [],
+        "job_ending": None,
+    }
     assert len(world.requests) == 1
 
 

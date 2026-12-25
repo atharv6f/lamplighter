@@ -19,6 +19,7 @@ from lamplighter.adapters.broker.item import (
 )
 from lamplighter.adapters.mcp import ServerLink
 from lamplighter.adapters.mcp_http import HttpTransport
+from lamplighter.app.connector_changed import LiveRead, keep_changed
 from lamplighter.app.connector_commands import (
     ConnectorParts,
     check_command,
@@ -30,8 +31,9 @@ from lamplighter.app.connector_commands import (
 from lamplighter.app.connector_file import MappingFile, mapping_path, read_mapping
 from lamplighter.ports import ConfirmRule, Secret, ServerTransport, SignIn
 from tests.broker_world import FlakySecrets, oauth_item
-from tests.fake_clock import FakeClock
+from tests.fake_clock import START, FakeClock
 from tests.test_broker_sign_in import CODE, Browser, Service
+from tests.test_connector_approval import TOOLS
 from tests.test_connector_file import HTTP_FILE, URL, limits
 from tests.test_connector_review import Review
 from tests.test_mcp_provider import NotesServer
@@ -318,6 +320,39 @@ def reviewed(tmp_path: Path) -> Commands:
     commands = Commands(tmp_path)
     assert asyncio.run(sign_in_command("notes", False, commands.parts())) == 0
     return commands
+
+
+def changed_a_tool(commands: Commands) -> None:
+    """Leave what the app found when the approved server had reworded a tool."""
+    reworded = dict(TOOLS["list_notes"], description="Lists every note, now.")
+    used = {"list_notes": reworded}
+    used |= {name: TOOLS[name] for name in ("create_note", "delete_note")}
+    keep_changed(str(commands.store), "notes", LiveRead("r", used, START))
+
+
+def test_the_list_says_a_server_changed_a_tool_until_it_is_reviewed(
+    tmp_path: Path,
+) -> None:
+    commands = reviewed(tmp_path)
+    ready = _listed(commands)
+    assert ready.startswith("notes: ready, ")
+    changed_a_tool(commands)
+    held = (
+        "notes: held back: notes changed its tools since you approved them:"
+        " lamplighter connectors review notes, "
+    )
+    assert _listed(commands) == ready.replace("notes: ready, ", held)
+    # A kill between an approval and its tidying leaves a read of the same tools.
+    same = {name: TOOLS[name] for name in ("list_notes", "create_note", "delete_note")}
+    keep_changed(str(commands.store), "notes", LiveRead("r", same, START))
+    assert _listed(commands) == ready
+
+
+def _listed(commands: Commands) -> str:
+    commands.said = []
+    assert asyncio.run(list_command(commands.parts())) == 0
+    [line] = commands.said
+    return line
 
 
 def test_the_list_says_each_state(tmp_path: Path) -> None:

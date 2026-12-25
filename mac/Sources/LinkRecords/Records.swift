@@ -1115,6 +1115,16 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
     /// One line that names it, in the harness's words.
     public let line: MarkedText
 
+    /// What a run that couldn't finish said was missing, or why a run failed: the harness's
+    /// sentence, or else what its check found. For a held fact, the fact.
+    public let said: MarkedText?
+
+    /// When it is too late: an open question closes, or a sign-in ends. Null when nothing ends.
+    public let due: Time?
+
+    /// Until when the owner put it off. Null once that time has come.
+    public let putOffUntil: Time?
+
     /// The session, when it is about one.
     public let session: SessionId?
 
@@ -1137,11 +1147,14 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
     public let connector: String?
 
     /// Makes the record from its fields.
-    public init(id: String, kind: AttentionKind, since: Time, line: MarkedText, session: SessionId? = nil, run: RunId? = nil, job: JobId? = nil, question: QuestionId? = nil, memory: MemoryId? = nil, candidate: ConfigId? = nil, connector: String? = nil) {
+    public init(id: String, kind: AttentionKind, since: Time, line: MarkedText, said: MarkedText? = nil, due: Time? = nil, putOffUntil: Time? = nil, session: SessionId? = nil, run: RunId? = nil, job: JobId? = nil, question: QuestionId? = nil, memory: MemoryId? = nil, candidate: ConfigId? = nil, connector: String? = nil) {
         self.id = id
         self.kind = kind
         self.since = since
         self.line = line
+        self.said = said
+        self.due = due
+        self.putOffUntil = putOffUntil
         self.session = session
         self.run = run
         self.job = job
@@ -1156,6 +1169,9 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
         case kind
         case since
         case line
+        case said
+        case due
+        case putOffUntil = "put_off_until"
         case session
         case run
         case job
@@ -1541,6 +1557,27 @@ public struct LimitHit: Codable, Sendable, Equatable {
     }
 }
 
+/// What a job's own run said of how the job went.
+public struct JobEnding: Codable, Sendable, Equatable {
+    /// How it went.
+    public let ending: JobEndingKind
+
+    /// What it did, or what was missing, in one line of at most 120 characters. The model wrote it,
+    /// so its source is `model`.
+    public let headline: MarkedText
+
+    /// Makes the record from its fields.
+    public init(ending: JobEndingKind, headline: MarkedText) {
+        self.ending = ending
+        self.headline = headline
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case ending
+        case headline
+    }
+}
+
 /// What a run used. It follows the code's `RunSummary`.
 public struct RunTotals: Codable, Sendable, Equatable {
     /// Model calls.
@@ -1689,6 +1726,10 @@ public struct Run: Codable, Sendable, Equatable {
     /// none, or changed the copy after them.
     public let tests: TestsResult?
 
+    /// How a job's own run said the job went, set at its end. Null for any other run, and for one
+    /// that never said.
+    public let jobEnding: JobEnding?
+
     /// True when the reply says it changed something and the record of the run holds no change.
     /// False says only that no such claim was found, not that the reply is right.
     public let differs: Bool
@@ -1734,7 +1775,7 @@ public struct Run: Codable, Sendable, Equatable {
     public let trace: String?
 
     /// Makes the record from its fields.
-    public init(id: RunId, session: SessionId, trigger: RunTrigger, attempt: Int, state: RunState, startedAt: Time, endedAt: Time? = nil, reason: RunReason? = nil, detail: MarkedText? = nil, trouble: RunTrouble? = nil, limit: LimitHit? = nil, check: String? = nil, verdict: Verdict? = nil, tests: TestsResult? = nil, differs: Bool, `private`: Bool, mode: PermissionMode, config: ConfigId, codeRevision: String, totals: RunTotals? = nil, changes: Int, canUndo: Bool, secondLook: [SecondLook], seen: Bool, label: String? = nil, job: JobName? = nil, trace: String? = nil) {
+    public init(id: RunId, session: SessionId, trigger: RunTrigger, attempt: Int, state: RunState, startedAt: Time, endedAt: Time? = nil, reason: RunReason? = nil, detail: MarkedText? = nil, trouble: RunTrouble? = nil, limit: LimitHit? = nil, check: String? = nil, verdict: Verdict? = nil, tests: TestsResult? = nil, jobEnding: JobEnding? = nil, differs: Bool, `private`: Bool, mode: PermissionMode, config: ConfigId, codeRevision: String, totals: RunTotals? = nil, changes: Int, canUndo: Bool, secondLook: [SecondLook], seen: Bool, label: String? = nil, job: JobName? = nil, trace: String? = nil) {
         self.id = id
         self.session = session
         self.trigger = trigger
@@ -1749,6 +1790,7 @@ public struct Run: Codable, Sendable, Equatable {
         self.check = check
         self.verdict = verdict
         self.tests = tests
+        self.jobEnding = jobEnding
         self.differs = differs
         self.`private` = `private`
         self.mode = mode
@@ -1779,6 +1821,7 @@ public struct Run: Codable, Sendable, Equatable {
         case check
         case verdict
         case tests
+        case jobEnding = "job_ending"
         case differs
         case `private`
         case mode
@@ -1959,8 +2002,11 @@ public struct MessageItem: Codable, Sendable, Equatable {
     /// Its images, in order. Left out when it has none.
     public let images: [MessageImage]?
 
+    /// What was open where it was typed, which it is about. Left out when nothing was.
+    public let about: OpenThing?
+
     /// Makes the record from its fields.
-    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil, images: [MessageImage]? = nil) {
+    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil, images: [MessageImage]? = nil, about: OpenThing? = nil) {
         self.id = id
         self.at = at
         self.text = text
@@ -1970,6 +2016,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.takenBack = takenBack
         self.skill = skill
         self.images = images
+        self.about = about
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1983,6 +2030,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         case takenBack = "taken_back"
         case skill
         case images
+        case about
     }
 
     /// Reads the record. The tagged record that holds it read its tag.
@@ -1997,6 +2045,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.takenBack = try container.decode(Bool.self, forKey: .takenBack)
         self.skill = try container.decodeIfPresent(SkillName.self, forKey: .skill)
         self.images = try container.decodeIfPresent([MessageImage].self, forKey: .images)
+        self.about = try container.decodeIfPresent(OpenThing.self, forKey: .about)
     }
 
     /// Writes the record with its fixed tag.
@@ -2012,6 +2061,27 @@ public struct MessageItem: Codable, Sendable, Equatable {
         try container.encode(takenBack, forKey: .takenBack)
         try container.encodeIfPresent(skill, forKey: .skill)
         try container.encodeIfPresent(images, forKey: .images)
+        try container.encodeIfPresent(about, forKey: .about)
+    }
+}
+
+/// A thing open in the app, named by its kind and its id.
+public struct OpenThing: Codable, Sendable, Equatable {
+    /// What it is.
+    public let aboutKind: AboutKind
+
+    /// The job's or the fact's id.
+    public let id: String
+
+    /// Makes the record from its fields.
+    public init(aboutKind: AboutKind, id: String) {
+        self.aboutKind = aboutKind
+        self.id = id
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case aboutKind = "about_kind"
+        case id
     }
 }
 
@@ -3252,7 +3322,8 @@ public struct Occurrence: Codable, Sendable, Equatable {
     /// Its session, when it ran.
     public let session: SessionId?
 
-    /// Its last run, when it ran.
+    /// The last run its job started, when it ran. A run your reply started in its session is not
+    /// one.
     public let run: RunId?
 
     /// How many runs it took: 1, or more after repairs.
@@ -3473,7 +3544,11 @@ public struct JobDraft: Codable, Sendable, Equatable {
     /// For a change, the names of the fields that differ.
     public let changed: [String]
 
-    /// The drafted check, whole. Null until it is drafted.
+    /// For a change a chat asked for, the job as it is now. Null for a draft made on the form.
+    public let before: Job?
+
+    /// The drafted check, whole. Null until it is drafted, and for a change that keeps the job's
+    /// check.
     public let checkText: MarkedText?
 
     /// The drafted first-look script, whole.
@@ -3496,12 +3571,13 @@ public struct JobDraft: Codable, Sendable, Equatable {
     public let madeAt: Time
 
     /// Makes the record from its fields.
-    public init(draft: String, draftHash: Hash, job: Job, replaces: Hash? = nil, changed: [String], checkText: MarkedText? = nil, firstLookScript: MarkedText? = nil, planted: [PlantedCase], strength: CheckStrength? = nil, fromChat: SessionId? = nil, level: ConfirmLevel, madeAt: Time) {
+    public init(draft: String, draftHash: Hash, job: Job, replaces: Hash? = nil, changed: [String], before: Job? = nil, checkText: MarkedText? = nil, firstLookScript: MarkedText? = nil, planted: [PlantedCase], strength: CheckStrength? = nil, fromChat: SessionId? = nil, level: ConfirmLevel, madeAt: Time) {
         self.draft = draft
         self.draftHash = draftHash
         self.job = job
         self.replaces = replaces
         self.changed = changed
+        self.before = before
         self.checkText = checkText
         self.firstLookScript = firstLookScript
         self.planted = planted
@@ -3517,6 +3593,7 @@ public struct JobDraft: Codable, Sendable, Equatable {
         case job
         case replaces
         case changed
+        case before
         case checkText = "check_text"
         case firstLookScript = "first_look_script"
         case planted
@@ -3684,16 +3761,21 @@ public struct Rehearsal: Codable, Sendable, Equatable {
     /// The rehearsal run.
     public let run: Run
 
-    /// Changes and outward actions it would have made, each refused.
+    /// What the model replied, which a real run would send you. Null when the run ended with no
+    /// reply of its own: the run's `detail` then says why.
+    public let reply: MarkedText?
+
+    /// Changes, and calls that would have asked first, each refused.
     public let refused: Int
 
-    /// True when the job needs the web or an account, which a rehearsal cannot reach.
+    /// True when it needed the web or an account while all work is kept on this Mac.
     public let sawNothing: Bool
 
     /// Makes the record from its fields.
-    public init(session: SessionId, run: Run, refused: Int, sawNothing: Bool) {
+    public init(session: SessionId, run: Run, reply: MarkedText? = nil, refused: Int, sawNothing: Bool) {
         self.session = session
         self.run = run
+        self.reply = reply
         self.refused = refused
         self.sawNothing = sawNothing
     }
@@ -3701,6 +3783,7 @@ public struct Rehearsal: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case session
         case run
+        case reply
         case refused
         case sawNothing = "saw_nothing"
     }
@@ -3827,6 +3910,31 @@ public struct FactUse: Codable, Sendable, Equatable {
     }
 }
 
+/// A fact in use, and where a run looked it up last.
+public struct FactLookUp: Codable, Sendable, Equatable {
+    /// The fact.
+    public let fact: Fact
+
+    /// The chat or the job's run that looked it up.
+    public let session: SessionId
+
+    /// When.
+    public let at: Time
+
+    /// Makes the record from its fields.
+    public init(fact: Fact, session: SessionId, at: Time) {
+        self.fact = fact
+        self.session = session
+        self.at = at
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case fact
+        case session
+        case at
+    }
+}
+
 /// What a memory test showed. The counts are kept only when the questions come from the owner's own
 /// facts.
 public struct MemoryTestResult: Codable, Sendable, Equatable {
@@ -3894,8 +4002,14 @@ public struct Skill: Codable, Sendable, Equatable {
     /// Since when it is in use.
     public let inUseSince: Time?
 
-    /// How many runs loaded it. Null when the service does not count it.
+    /// How many runs loaded it. Null when the answer does not count it.
     public let loaded: Int?
+
+    /// In how many of those the owner's message named it. Null when `loaded` is.
+    public let asked: Int?
+
+    /// Its newest use.
+    public let lastUsed: SkillUse?
 
     /// Why it is left out, when it is.
     public let problem: MarkedText?
@@ -3904,7 +4018,7 @@ public struct Skill: Codable, Sendable, Equatable {
     public let skillRev: Rev
 
     /// Makes the record from its fields.
-    public init(name: SkillName, description: MarkedText, author: SkillAuthor, state: SkillState, notMeasured: Bool, readOutside: Bool, candidate: ConfigId? = nil, inUseSince: Time? = nil, loaded: Int? = nil, problem: MarkedText? = nil, skillRev: Rev) {
+    public init(name: SkillName, description: MarkedText, author: SkillAuthor, state: SkillState, notMeasured: Bool, readOutside: Bool, candidate: ConfigId? = nil, inUseSince: Time? = nil, loaded: Int? = nil, asked: Int? = nil, lastUsed: SkillUse? = nil, problem: MarkedText? = nil, skillRev: Rev) {
         self.name = name
         self.description = description
         self.author = author
@@ -3914,6 +4028,8 @@ public struct Skill: Codable, Sendable, Equatable {
         self.candidate = candidate
         self.inUseSince = inUseSince
         self.loaded = loaded
+        self.asked = asked
+        self.lastUsed = lastUsed
         self.problem = problem
         self.skillRev = skillRev
     }
@@ -3928,8 +4044,36 @@ public struct Skill: Codable, Sendable, Equatable {
         case candidate
         case inUseSince = "in_use_since"
         case loaded
+        case asked
+        case lastUsed = "last_used"
         case problem
         case skillRev = "skill_rev"
+    }
+}
+
+/// One run that loaded a skill.
+public struct SkillUse: Codable, Sendable, Equatable {
+    /// The chat or the job's run it was used in. A helper's use names the one that started the
+    /// helper.
+    public let session: SessionId
+
+    /// When it was loaded.
+    public let at: Time
+
+    /// True when the owner's message named it. False when Lamplighter picked it.
+    public let asked: Bool
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, at: Time, asked: Bool) {
+        self.session = session
+        self.at = at
+        self.asked = asked
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case at
+        case asked
     }
 }
 

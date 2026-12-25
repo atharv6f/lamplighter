@@ -103,34 +103,31 @@ private func shownRun(_ state: AuditState) -> String? {
     let ownCheck = facts(
         job + verdict(check: "notes-open", strength: "verifies", evidence: ["one", "two"])
             + #""started_at": "2026-12-08T07:30:00Z", "changes": 3,"#)
-    #expect(ownCheck?.title == .record(RecordText("morning-notes")))
+    #expect(ownCheck?.title == .record(RecordText("Morning notes")))
     #expect(ownCheck?.when == "Tuesday 07:30")
     #expect(ownCheck?.firstMessage?.text == "made-up ask")
     #expect(ownCheck?.reply.text == "made-up reply")
     #expect(ownCheck?.changed == "3 changes")
-    #expect(ownCheck?.verdict == .said([.words("Passed. The job's own check, which verifies.")]))
+    #expect(ownCheck?.verdict == JobsLine("Passed. The job's own check, which verifies."))
     #expect(ownCheck?.evidence.map(\.text) == ["one", "two"])
 
     let weak = facts(job + verdict(check: "notes-open", strength: "necessary_only"))
     #expect(
         weak?.verdict
-            == .said([
-                .words(
-                    "Passed. The job's own check, which shows only that nothing obviously went wrong."
-                )
-            ]))
+            == JobsLine(
+                "Passed. The job's own check, which shows only that nothing obviously went wrong."))
     #expect(weak?.changed == "Nothing")
     #expect(weak?.evidence == [])
 
     let builtIn = facts(verdict(check: "claims", strength: "necessary_only") + #""changes": 1,"#)
-    #expect(builtIn?.verdict == .said([.words(ActivityWords.passedBuiltIn)]))
+    #expect(builtIn?.verdict == JobsLine(ActivityWords.passedBuiltIn))
     #expect(builtIn?.changed == "1 change")
 
     let chats = facts(verdict(check: "tests-pass", strength: "verifies"))
     #expect(
         chats?.verdict
-            == .said([
-                .words("Passed. The check "), .value(RecordText("tests-pass", look: .mono)),
+            == JobsLine([
+                .words("Passed. The check "), .record(RecordText("tests-pass")),
                 .words(", which verifies."),
             ]))
 }

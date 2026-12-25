@@ -1,8 +1,10 @@
 // Editing a job: the same settings as a new job's form, filled in from the
 // job, its limits and less used settings on pages of their own, its check,
-// "Rehearse", and "Remove this job". Saving drafts the change,
-// which is long work in the service; once the draft is ready the page turns
-// into its review. A job that changes in the service while the owner edits it
+// "Rehearse", and "Remove this job". "Save" asks for the confirmation at once
+// while the job's words stay as they are. New words need a new check, which is
+// long work in the service: the button then says so, and once the draft is
+// ready the page turns into its review. A change left there earlier opens at
+// its review again. A job that changes in the service while the owner edits it
 // fills the form in again, and the page says so.
 
 import Core
@@ -28,14 +30,21 @@ struct JobEditScreen: View {
     init(context: ScreenContext, job: JobId) {
         self.context = context
         self.job = job
-        let flow = JobsFormFlow(
-            store: context.source.store, acts: context.acts, navigation: context.navigation)
+        let left = context.source.jobFormsLeft.form(changing: job)
+        let flow =
+            left
+            ?? JobsFormFlow(
+                store: context.source.store, acts: context.acts, navigation: context.navigation)
         // A job the read already has fills the form in at once, so the first
         // frame shows it; one read later fills it in when it arrives.
         if case .loaded(let answer) = context.source.loader.state(
             Calls.jobGet, JobGetParams(job: job))
         {
             flow.startEditing(answer.job)
+            let jobs = context.source.loader.state(Calls.jobList, JobListParams())
+            if let waiting = jobsChangeWaiting(on: job, in: jobs) {
+                flow.openWaitingChange(waiting)
+            }
         }
         _flow = State(initialValue: flow)
         _removal = State(
@@ -51,6 +60,10 @@ struct JobEditScreen: View {
         let loader = context.source.loader
         let read = JobGetParams(job: job)
         let state = loader.state(Calls.jobGet, read)
+        let shown = JobEditShown(
+            job: Self.shownJob(state),
+            waiting: jobsChangeWaiting(
+                on: job, in: loader.state(Calls.jobList, JobListParams())))
         Group {
             switch state {
             case .notAsked, .loading:
@@ -82,15 +95,22 @@ struct JobEditScreen: View {
         }
         .pickLists()
         .holdingRead(Calls.jobGet, read, in: loader)
+        .holdingRead(Calls.jobList, JobListParams(), in: loader)
         .holdingModels(in: loader)
         .holdingAccounts(in: loader)
-        .task(id: Self.shownJob(state)) {
-            if let job = Self.shownJob(state) { await flow.jobRead(job) }
+        .task(id: shown) {
+            guard let job = shown.job else { return }
+            await flow.jobRead(job)
+            if let waiting = shown.waiting { flow.openWaitingChange(waiting) }
+        }
+        .onChange(of: flow.draftToSaveAtOnce) { _, ready in
+            if ready != nil { Task { await flow.setUp() } }
         }
         // Nothing is confirmed, or sent again, on a page the owner left.
         .onDisappear {
             flow.drafting?.leave()
             flow.saving?.leave()
+            context.source.jobFormsLeft.pageLeft(flow)
             removal.removing?.leave()
         }
     }
@@ -99,6 +119,13 @@ struct JobEditScreen: View {
         if case .loaded(let answer) = state { return answer.job }
         return nil
     }
+}
+
+/// What the page is of: the job as its read has it, and the change to it that
+/// waits to be saved.
+private struct JobEditShown: Equatable {
+    let job: Job?
+    let waiting: JobDraft?
 }
 
 /// The form of the change.
@@ -110,7 +137,7 @@ private struct JobEditView: View {
     /// Opens one of the pages under this one.
     let open: (JobEditPart) -> Void
 
-    private var name: JobsLine { JobsLine([.record(RecordText(job.id.rawValue))]) }
+    private var name: JobsLine { JobsLine([.record(jobsName(job.id))]) }
 
     var body: some View {
         PlacePage(
@@ -150,7 +177,9 @@ private struct JobEditView: View {
             JobFormDraftingView(flow: flow)
             VStack(alignment: .leading, spacing: Space.inCard) {
                 FlowRow(spacing: Space.blocks) {
-                    JobFormDraftButton(flow: flow, words: JobEditWords.save)
+                    JobFormDraftButton(
+                        flow: flow,
+                        words: flow.needsACheck ? JobFormWords.draftItsCheck : JobEditWords.save)
                     if context.opens(.jobRehearse(job.id)) {
                         Button(JobEditWords.rehearse.text) {
                             context.navigation.open(.jobRehearse(job.id))
@@ -178,7 +207,9 @@ private struct JobEditView: View {
                         Task { await removing.tryAgain() }
                     }
                 }
-                Phrase(JobEditWords.note, .note)
+                if flow.needsACheck {
+                    Phrase(JobEditWords.newWords, .note)
+                }
             }
         }
     }
@@ -198,6 +229,6 @@ enum JobEditWords {
     static let save: AppWords = "Save"
     static let rehearse: AppWords = "Rehearse"
     static let remove: AppWords = "Remove this job"
-    static let note: AppWords =
-        "Saving drafts the change and tries its check again first. A change to what a job does, when, what it reaches, where it replies or its limits takes the stronger confirmation. Removing it, pausing it or lowering a limit is a press."
+    static let newWords: AppWords =
+        "You changed what the job does, so it needs a new check. You save it after you've read that."
 }

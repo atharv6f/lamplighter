@@ -8,7 +8,7 @@ too. A chat whose Private you turned on or off has one for its private
 runs and one for its others.
 """
 
-from collections.abc import Sequence
+from collections.abc import Container, Sequence
 from typing import cast
 
 from lamplighter.core.event_types import MEMORY_SNAPSHOT, SESSION_DELETED, TOOL_RESULT
@@ -19,6 +19,8 @@ from lamplighter.ports import owner_records as records
 _PAGE = 1_000
 # The most uses `memory.get` gives for one fact, the newest.
 MOST_USES = 200
+# The most facts `last_looked_up` names: a short list of what is in use now.
+_MOST_LOOKED_UP = 5
 
 
 class FactUseTally:
@@ -53,6 +55,22 @@ class FactUseTally:
         found = self._uses.get(memory_id, [])
         return tuple(reversed(found[-MOST_USES:]))
 
+    def last_looked_up(
+        self, among: Container[str]
+    ) -> list[tuple[str, records.FactUse]]:
+        """Give each fact's newest look-up with its id, newest first, five at most.
+
+        Only the facts `among` those given count: a fact you forgot is not
+        one to be reminded of.
+        """
+        newest: list[tuple[str, records.FactUse]] = []
+        for memory_id, uses in self._uses.items():
+            use = next((each for each in reversed(uses) if each.looked_up), None)
+            if use is not None and memory_id in among:
+                newest.append((memory_id, use))
+        newest.sort(key=lambda found: found[1].at, reverse=True)
+        return newest[:_MOST_LOOKED_UP]
+
     def _given(self, event: Event, listed: Sequence[str]) -> None:
         for memory_id in listed:
             self._add(memory_id, event, looked_up=False)
@@ -71,10 +89,13 @@ class FactUseTally:
             session=event.session_id, run=event.run_id, at=event.at, looked_up=looked_up
         )
         uses = self._uses.setdefault(memory_id, [])
-        # A run that looked a fact up twice, or had it at its start and
-        # looked it up too, is one run that had it: the first is kept.
-        if any(each.run == use.run for each in uses[-MOST_USES:]):
-            return
+        # A run is named once. One that had the fact at its start and looked
+        # it up too is told as a look-up, which says more.
+        had = next((each for each in uses if each.run == use.run), None)
+        if had is not None:
+            if had.looked_up or not looked_up:
+                return
+            uses.remove(had)
         uses.append(use)
         # Only the newest are ever given, so no more are kept.
         del uses[:-MOST_USES]
@@ -110,17 +131,21 @@ class FactUses:
         self._tally = FactUseTally()
         self._after = 0
 
-    async def of(self, memory_id: str) -> tuple[records.FactUse, ...] | Failure:
-        """Give the fact's uses, newest first, after reading what was saved since."""
+    async def caught_up(self) -> FactUseTally | Failure:
+        """Give the tally, after reading what was saved since the last call."""
         while True:
             events = await self._log.tail(self._after, _PAGE)
             if isinstance(events, Failure):
                 return events
             if not events:
-                break
+                return self._tally
             self._tally.add(events)
             self._after = events[-1].pos
-        return self._tally.uses_of(memory_id)
+
+    async def of(self, memory_id: str) -> tuple[records.FactUse, ...] | Failure:
+        """Give the fact's uses, newest first, after reading what was saved since."""
+        tally = await self.caught_up()
+        return tally if isinstance(tally, Failure) else tally.uses_of(memory_id)
 
 
 def _ids(value: object) -> tuple[str, ...]:

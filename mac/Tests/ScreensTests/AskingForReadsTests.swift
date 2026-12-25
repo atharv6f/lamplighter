@@ -39,8 +39,13 @@ private let screens = URL(fileURLWithPath: #filePath)
     .timeLimit(.minutes(2)),
     arguments: [
         ("JobForm", "connector.list"), ("JobEdit", "connector.list"),
+        ("Job", "job.list"), ("JobEdit", "job.list"),
         ("ModelDown", "job.list"), ("ChatReview", "copy.list"),
         ("ChatCodeDetails", "copy.changes"),
+        ("Jobs", "job.runs"), ("Jobs.week", "job.runs"), ("Job", "session.timeline"),
+        ("Activity", "activity.board"), ("Activity.nothing", "activity.board"),
+        ("ActivityOne.run", "run.get"), ("ActivityOne.run", "job.list"),
+        ("ActivityOne.run", "session.timeline"),
     ])
 func aPageAsksForWhatItDrawsFrom(screen: String, method: String) async throws {
     let frame = try frame(of: screen, without: method)

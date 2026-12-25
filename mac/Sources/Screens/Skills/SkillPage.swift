@@ -1,10 +1,10 @@
-// The page of one skill: its name, its one line, its text as the version in
-// use holds it (formatted, when Lamplighter wrote it), who wrote it and since
-// when, and the box whose message starts a chat with the skill named. "Edit"
-// turns the page into the skill's form; once saved, the page says so, marks
-// what changed and offers the earlier text back. Which of these the page shows is the view's own, so a picture
-// takes it from its fixture's `skills.editing`, `skills.saved_at` and
-// `skills.saved_rev`.
+// The page of one skill: its name, its one line, where it was used last, who
+// wrote it, its text as the version in use holds it (formatted, when
+// Lamplighter wrote it), and the box whose message starts a chat with the
+// skill named. "Edit" turns the page into the skill's form; once saved, the
+// page says so, marks what changed and offers the earlier text back. Which of
+// these the page shows is the view's own, so a picture takes it from its
+// fixture's `skills.editing`, `skills.saved_at` and `skills.saved_rev`.
 
 import Core
 import Design
@@ -19,7 +19,7 @@ struct SkillPage: View {
     let context: ScreenContext
     @State private var editing: Bool
     @State private var saved: SkillSaved?
-    @State private var start: SkillChatStart
+    @State private var start: PageChatStart
     @State private var goBack: ActControl<SkillGoBackParams, SkillGoBackReturns>?
     /// The form of the edit, made from the skill as the page showed it when
     /// the edit began, and kept while it lasts.
@@ -40,8 +40,8 @@ struct SkillPage: View {
         _editing = State(initialValue: context.local["skills.editing"] == .bool(true))
         _saved = State(initialValue: skillsLocalSave(context.local))
         _start = State(
-            initialValue: SkillChatStart(
-                skill: name, acts: context.acts, navigation: context.navigation))
+            initialValue: PageChatStart(
+                on: .skill(name), acts: context.acts, navigation: context.navigation))
         _goBack = State(initialValue: context.acts?.control(for: Calls.skillGoBack))
     }
 
@@ -49,7 +49,8 @@ struct SkillPage: View {
         let loader = context.source.loader
         let params = SkillGetParams(name: name)
         let state = skillPageState(
-            loader.state(Calls.skillGet, params), saved: saved, zone: context.zone)
+            loader.state(Calls.skillGet, params), saved: saved,
+            sessions: context.source.store.sessions, now: context.now(), zone: context.zone)
         Group {
             if editing, case .shown(let skill) = state.skill {
                 SkillEditPage(
@@ -84,20 +85,10 @@ struct SkillPage: View {
 
     private func shownPage(_ state: SkillPageState) -> some View {
         PlacePage(
-            title: { RecordTextView(RecordText(name.rawValue), role: .pageTitle) },
+            title: { RecordTextView(skillName(name), role: .pageTitle) },
             back: {
                 SkillsBack(
                     words: SkillsWords.skills, route: .skills, navigation: context.navigation)
-            },
-            action: {
-                // The reader's page draws its controls too, turned off.
-                if case .shown(let skill) = state.skill {
-                    Button(action: { editing = true }) {
-                        IconWords(icon: .edit, words: SkillsWords.edit)
-                    }
-                    .buttonStyle(.canvas(.line))
-                    .off(whyEditIsOff(skill))
-                }
             },
             lead: {
                 if case .shown(let skill) = state.skill {
@@ -112,21 +103,39 @@ struct SkillPage: View {
                         words: saved, name: name, to: skill.goBackTo, goBack: goBack,
                         zone: context.zone)
                 }
-                VStack(alignment: .leading, spacing: Space.blocks) {
-                    if skill.lines.allSatisfy({ $0.mark == .same }) {
-                        WrittenText(
-                            skill.text, roles: .written(body: .skillText),
-                            outsideLabel: ShellWords.fromOutside
-                        ) { lines(skill) }
-                    } else {
-                        lines(skill)
-                    }
-                    Phrase(skill.note, .note)
-                }
-                SkillChatBox(start: start, zone: context.zone)
+                SkillAboutSheet(skill: skill, context: context)
+                instructions(skill)
+                SkillChatBox(name: name, start: start, zone: context.zone)
                     .off(context.acts == nil ? ActWords.notRunning : nil)
             }
         }
+    }
+
+    /// The sheet "How it's done": the skill's text, since when it reads so,
+    /// and "Edit".
+    private func instructions(_ skill: SkillShown) -> some View {
+        VStack(alignment: .leading, spacing: Space.inCard) {
+            HStack(alignment: .center, spacing: Space.blocks) {
+                Phrase(SkillsWords.howItsDone, .skillSheetTitle)
+                if let changed = skill.changed { Phrase(changed, .note) }
+                Spacer(minLength: Space.blocks)
+                // The reader's page draws its controls too, turned off.
+                Button(action: { editing = true }) {
+                    Text(verbatim: SkillsWords.edit.text)
+                }
+                .buttonStyle(.canvas(.line, height: .small))
+                .off(whyEditIsOff(skill))
+            }
+            if skill.lines.allSatisfy({ $0.mark == .same }) {
+                WrittenText(
+                    skill.text, roles: .written(body: .skillText),
+                    outsideLabel: ShellWords.fromOutside
+                ) { lines(skill) }
+            } else {
+                lines(skill)
+            }
+        }
+        .onWhiteSheet(padding: Space.cards)
     }
 
     /// Why "Edit" takes no press, or nil when it does: an edit starts from
@@ -150,6 +159,47 @@ struct SkillPage: View {
         let loader = context.source.loader
         let params = SkillGetParams(name: name)
         Task { await loader.tryAgain(Calls.skillGet, params) }
+    }
+}
+
+/// The rows under a skill's name: where it was used last, who wrote it, and
+/// that it had no trial, when it had none.
+private struct SkillAboutSheet: View {
+    let skill: SkillShown
+    let context: ScreenContext
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            switch skill.lastUse {
+            case nil: EmptyView()
+            case .never:
+                NameValue(SkillsWords.lastUsed) { Phrase(SkillsWords.neverUsed, .pairValue) }
+            case .used(let day, in: let chat, opens: let route):
+                NameValue(SkillsWords.lastUsed) { used(day, in: chat, opens: route) }
+            }
+            NameValue(SkillsWords.writtenByRow) {
+                ShownValueView(skill.writtenBy, role: .pairValue)
+            }
+            if skill.notTried {
+                NameValue(SkillsWords.trialRow) { Phrase(SkillsWords.noTrial, .pairValue) }
+            }
+        }
+        .onWhiteSheet(padding: Space.cards)
+    }
+
+    /// "Tuesday in" and the chat's name, which opens the chat.
+    private func used(_ day: AppWords, in chat: SideChatName?, opens route: Route) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.inControl) {
+            Phrase(day, .pairValue)
+            if let chat {
+                Phrase(SkillsWords.inTheChat, .pairValue)
+                Button(action: { context.navigation.open(route) }) {
+                    ChatsInOrderChatName(name: chat, role: .skillChat)
+                }
+                .buttonStyle(.press(.link))
+                .disabled(!context.opens(route))
+            }
+        }
     }
 }
 
@@ -217,7 +267,8 @@ private struct SkillSavedNotice: View {
 /// The box whose message starts a chat with the skill named, the skill's
 /// chip beside its round button, and the lines after the start.
 private struct SkillChatBox: View {
-    @Bindable var start: SkillChatStart
+    let name: SkillName
+    @Bindable var start: PageChatStart
     let zone: DrawingZone
 
     var body: some View {
@@ -226,7 +277,7 @@ private struct SkillChatBox: View {
                 SkillsWords.message, prompt: SkillsWords.usePrompt, text: $start.draft,
                 onReturn: send,
                 controls: {
-                    RecordTextView(RecordText(start.skill.rawValue), role: .said)
+                    RecordTextView(RecordText(name.rawValue), role: .said)
                         .padding(.horizontal, Space.blocks)
                         .padding(.vertical, Space.inControl)
                         .overlay(Capsule().strokeBorder(Palette.line))
@@ -252,4 +303,8 @@ private struct SkillChatBox: View {
 extension TextRole {
     /// A skill's text Lamplighter wrote, formatted on its page.
     fileprivate static let skillText = TextRole(.reading, Palette.ink)
+    /// The title of the sheet that holds it.
+    fileprivate static let skillSheetTitle = TextRole(.title, Palette.ink, heading: true)
+    /// The name of the chat a skill was used in last, which is pressed.
+    fileprivate static let skillChat = TextRole(.body, Palette.teal, oneLine: true)
 }

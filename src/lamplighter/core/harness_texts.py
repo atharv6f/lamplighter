@@ -262,6 +262,11 @@ def superseded(name: str) -> str:
 # The reasons of the refusals the loop itself gives, beside the policy's.
 SAFETY_CHECK_FAILED = "the safety check failed"
 CHANGED_AFTER_YES = "the call changed after it was approved"
+SHOWN_HAS_CHANGED = (
+    "Nothing was changed. After the person was asked, something else changed what"
+    " this call would save, so their yes was for something else. Look at it as it"
+    " is now, then make the call again if it is still wanted."
+)
 TOO_LONG_TO_READ = "the question for it would be too long to read"
 
 
@@ -294,6 +299,24 @@ def without_repeat_warning(text: str) -> str:
 # Shown with a message that is not the person's own words, such as one they
 # forwarded from another chat.
 FORWARDED_NOTE = "The person forwarded this. It is not their own words."
+
+
+# The line over a message that was typed with one thing open in the app.
+def about_job(job_id: str) -> str:
+    """Give the line over a message typed with a job open."""
+    return (
+        f"[Written with the job {job_id} open: it is about that job, unless it says"
+        " otherwise. look_at_jobs gives its setup and its results.]"
+    )
+
+
+def about_fact(fact_id: str, words: str) -> str:
+    """Give the line over a message typed with a saved fact open."""
+    return (
+        f"[Written with the saved memory {fact_id} open: it is about that memory,"
+        f" unless it says otherwise. The memory says: {words}]"
+    )
+
 
 # Said after a message's images, since an image can hold words that look like
 # an instruction, and the one who sent it may not have seen them.
@@ -343,6 +366,12 @@ CLAIMED_AND_NOT_DONE = (
     " user asked for that change, make it now with a tool, and only once: when the"
     " tool says it's done, this note no longer counts. If you can't, or the user"
     " said no, say plainly that it wasn't done."
+)
+
+
+JOB_END_UNSAID = (
+    "You haven't said how the job went. Call end_job now, with done, nothing_new or"
+    " could_not_finish and a headline of at most eight words."
 )
 
 
@@ -622,8 +651,9 @@ ABOUT_LAMPLIGHTER = "\n".join(
         " above. propose_skill suggests a new skill, which changes nothing"
         " until the user approves it.",
         "- Jobs: the service runs jobs from jobs.toml on a schedule, with"
-        " nobody watching. propose_job suggests a new job, which always needs"
-        " the user's yes.",
+        " nobody watching. look_at_jobs tells what they are and what they found."
+        " propose_job adds one, change_job changes or pauses one, and run_job"
+        " runs one now, each after the user's yes.",
         "- Connectors: Gmail, Calendar, Notion, Slack, GitHub and other MCP"
         " servers, once the user reviews and signs in to each. Each does only"
         " what its tools say: Gmail writes drafts and does not send.",
@@ -665,6 +695,11 @@ AFTER_ANOTHER_MODEL = (
 LOAD_SKILL_LINE = (
     "To use a skill, call load_skill with its name. Load a skill before you follow it."
 )
+
+
+def picked_skill(name: str) -> str:
+    """Give the line over a message for which you picked a skill by name."""
+    return f"[Use the skill {name} for this message: load it before you answer.]"
 
 
 SUMMARY_NOTE = (
@@ -1033,6 +1068,22 @@ def mode_follows_parent(was: str, to: str) -> str:
     return (
         f"The mode changed from {_MODE_WORDS[was]} to {_MODE_WORDS[to]},"
         " with the session that started this one."
+    )
+
+
+def mode_for_your_reply(was: str, to: str) -> str:
+    """Say in a job's timeline that your reply runs in the mode of your chats."""
+    return (
+        f"The mode changed from {_MODE_WORDS[was]} to {_MODE_WORDS[to]}"
+        " for your reply, to match your chats."
+    )
+
+
+def mode_back_for_the_job(was: str, to: str) -> str:
+    """Say in a job's timeline that the job goes on in its own mode after yours."""
+    return (
+        f"The mode changed back from {_MODE_WORDS[was]} to {_MODE_WORDS[to]}"
+        " for the job."
     )
 
 

@@ -103,7 +103,8 @@ from lamplighter.core.intake import (
     run_safe_intake,
     take,
 )
-from lamplighter.core.job_form import form_job, new_job_id
+from lamplighter.core.job_ending import job_run_spec
+from lamplighter.core.job_form import form_job, keeps_its_check, new_job_id
 from lamplighter.core.job_runs import (
     MAX_REPAIRS,
     NO_CONFIG_REASON,
@@ -170,7 +171,7 @@ from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.memory_source import outside_text, source_lines
 from lamplighter.core.memory_text import normal
 from lamplighter.core.memory_tools import memory_specs, with_memory
-from lamplighter.core.mode_in_force import auto_mode, looser
+from lamplighter.core.mode_in_force import auto_mode, looser, mode_changed
 from lamplighter.core.model_choice import allowed, route_for
 from lamplighter.core.model_wait import AwaitingModel
 from lamplighter.core.next_move import STOP_COMMAND
@@ -653,6 +654,7 @@ __all__ = [
     "TickPlan",
     "tick",
     "Settled",
+    "job_run_spec",
     "job_ask",
     "job_inbound",
     "run_is_open",
@@ -678,6 +680,7 @@ __all__ = [
     "job_of",
     "job_keys",
     "form_job",
+    "keeps_its_check",
     "new_job_id",
     "DraftedCase",
     "DraftedCheck",
@@ -742,6 +745,7 @@ __all__ = [
     "RunningSessions",
     "auto_mode",
     "looser",
+    "mode_changed",
     "saves_no_mode",
     "job_mode",
     "ToolCallEnded",

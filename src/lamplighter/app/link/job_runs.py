@@ -1,15 +1,21 @@
 """The run ledger over the owner link: its rows a page at a time, and its mark.
 
 Every time a job was due has a row, whether or not it ran. A row that ran
-names its session, whose newest run the feed has folded.
+names its session, and its run there is the newest one its job started.
 """
 
 import dataclasses
 from collections.abc import Mapping
 
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
+from lamplighter.app.link.folding import session_events
 from lamplighter.app.link.jobs_parts import JobsParts
-from lamplighter.core.link import JOB_TRIGGERS, job_runs_mark, occurrence_record
+from lamplighter.core.link import (
+    JOB_TRIGGERS,
+    job_runs_mark,
+    occurrence_record,
+    timeline_of,
+)
 from lamplighter.ports import (
     RUN_STARTED,
     Failure,
@@ -108,8 +114,10 @@ def _place_of(cursor: str | None) -> tuple[str, str] | None | Refusal:
 async def occurrence_now(
     context: LinkContext, row: OccurrenceRow
 ) -> tuple[records.Occurrence, records.Run | None] | Failure:
-    """Give a ledger row as the link shows it, with its session's newest run.
+    """Give a ledger row as the link shows it, with its job's newest run.
 
+    A run your reply started in the row's session is not the job's: it says
+    nothing of how the job went, and running it again would not run the job.
     A row that never ran has no session, no run and no tries.
     """
     if row.session_id is None:
@@ -120,12 +128,29 @@ async def occurrence_now(
     events = await context.log.read(row.session_id, 0)
     if isinstance(events, Failure):
         return events
-    tries = sum(
-        1
+    ours = [
+        event.run_id or ""
         for event in events
         if event.type == RUN_STARTED and event.payload.get("trigger") in JOB_TRIGGERS
-    )
-    return occurrence_record(row, fold.run, tries), fold.run
+    ]
+    run = fold.run
+    if run is not None and run.id not in ours:
+        run = await _run_now(context, row.session_id, ours[-1]) if ours else None
+        if isinstance(run, Failure):
+            return run
+    return occurrence_record(row, run, len(ours)), run
+
+
+async def _run_now(
+    context: LinkContext, session_id: str, run_id: str
+) -> records.Run | None | Failure:
+    # A run before the session's newest, which its fold no longer holds.
+    head = await context.log.head()
+    if isinstance(head, Failure):
+        return head
+    parts = context.feed.parts
+    read = await session_events(parts.log, parts.outside, session_id, head + 1)
+    return read if isinstance(read, Failure) else timeline_of(*read).runs.get(run_id)
 
 
 async def _job_runs_rev(context: LinkContext) -> str | Failure:

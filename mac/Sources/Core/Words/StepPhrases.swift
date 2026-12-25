@@ -143,6 +143,26 @@ private let ownToolPhrases: [String: StepPhrase] = [
     "forgot_fact": StepPhrase(
         doneOne: "Forgot a fact", pastVerb: "Forgot", manyVerb: "Forgot",
         manyCalls: ("fact", "facts"), atWork: "Forgetting a fact", kind: .memory),
+    "looked_at_jobs": StepPhrase(
+        doneOne: "Looked at your jobs", pastVerb: "Looked at",
+        beforeAsked: "Looked at the job", manyVerb: "Made",
+        manyCalls: ("look at your jobs", "looks at your jobs"),
+        atWork: "Looking at your jobs", atWorkOnAsked: "Looking at the job", kind: .read),
+    "proposed_job": StepPhrase(
+        doneOne: "Set up a job", pastVerb: "Set up", manyVerb: "Set up",
+        manyCalls: ("job", "jobs"), atWork: "Setting up a job", kind: .edit),
+    "changed_job": StepPhrase(
+        doneOne: "Changed a job", pastVerb: "Changed", beforeAsked: "Changed the job",
+        manyVerb: "Made", manyCalls: ("change to your jobs", "changes to your jobs"),
+        atWork: "Changing a job", atWorkOnAsked: "Changing the job", kind: .edit),
+    "ran_job": StepPhrase(
+        doneOne: "Started a job", pastVerb: "Started", beforeAsked: "Started the job",
+        manyVerb: "Started", manyCalls: ("job", "jobs"), atWork: "Starting a job",
+        atWorkOnAsked: "Starting the job", kind: .run),
+    "proposed_skill": StepPhrase(
+        doneOne: "Wrote a new skill", pastVerb: "Wrote", beforeAsked: "Wrote the new skill",
+        manyVerb: "Wrote", manyCalls: ("new skill", "new skills"),
+        atWork: "Writing a new skill", atWorkOnAsked: "Writing the new skill", kind: .skill),
 ]
 
 /// What it does in the owner's mail, calendar, notes and messages.

@@ -209,6 +209,17 @@ def test_cases_that_break_a_rule_say_which(
     assert problem is not None and words in problem, problem
 
 
+def test_a_case_s_name_is_spelled_as_a_name_is_and_the_draft_kept() -> None:
+    cases = drafted_cases({**CASES, "Wrong_total  of_two": ("wrong", "5")})
+    drafted = read(with_call(drafted_arguments(cases=cases)))
+    assert isinstance(drafted, DraftedCheck), drafted
+    assert drafted.cases[-1].name == "wrong-total-of-two"
+    # Two names spelled the same way are still one name used twice.
+    cases = drafted_cases({**CASES, "a_b": ("wrong", "5"), "a-b": ("wrong", "5")})
+    refused = refused_with(read(with_call(drafted_arguments(cases=cases))))
+    assert "Two cases have the same name." in refused
+
+
 def test_the_cases_rules_apply_to_a_whole_reply() -> None:
     cases = drafted_cases({**CASES, "right-again": ("wrong", "5")})
     arguments = drafted_arguments(cases=cases)

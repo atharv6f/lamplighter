@@ -95,7 +95,7 @@ struct JobUseView: View {
             title: {
                 JobsLineView(
                     JobsLine(JobEditPartsWords.limitsFor)
-                        + JobsLine([.record(RecordText(job.id.rawValue))]), role: .pageTitle)
+                        + JobsLine([.record(jobsName(job.id))]), role: .pageTitle)
             },
             back: { JobsBackLink(JobEditPartsWords.editLine(job)) { back() } },
             lead: { Phrase(facts?.lead ?? JobEditPartsWords.limitsLead, .lead) }
@@ -223,6 +223,6 @@ enum JobEditPartsWords {
 
     /// "Edit release-watch", the way back to the edit page.
     static func editLine(_ job: Job) -> JobsLine {
-        JobsLine(JobEditWords.edit) + JobsLine([.record(RecordText(job.id.rawValue))])
+        JobsLine(JobEditWords.edit) + JobsLine([.record(jobsName(job.id))])
     }
 }

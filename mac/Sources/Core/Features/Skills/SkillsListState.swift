@@ -1,6 +1,6 @@
-// The page "Skills": every skill, with what stands at the right of its row,
-// a line for one that is being tried, and the reason for one that is left
-// out. A row opens the skill, or the suggestion it is part of.
+// The page "Skills": a tile for each skill that works, and above them a card
+// for each one that waits for the owner: a suggestion to look at, a trial that
+// is done, or a skill that is left out with the reason.
 
 import LinkRecords
 import Words
@@ -8,101 +8,97 @@ import Words
 /// What the page "Skills" draws.
 public struct SkillsListState: Sendable, Equatable {
     /// The skills, or why they are not shown yet.
-    public let skills: SkillsRead<[SkillsRow]>
+    public let skills: SkillsRead<SkillsShelf>
 
-    /// What the page says in place of rows once the service answered with
-    /// no skill: an empty list alone reads as a page that did not load.
+    /// What the page says in place of tiles once the service answered with
+    /// no skill: an empty page alone reads as one that did not load.
     public var noSkills: AppWords? {
-        if case .shown(let rows) = skills, rows.isEmpty { SkillsWords.noSkills } else { nil }
+        if case .shown(let shelf) = skills, shelf.isEmpty { SkillsWords.noSkills } else { nil }
     }
 }
 
-/// One skill's row.
-public struct SkillsRow: Sendable, Equatable {
-    /// Its name.
+/// The skills as the page lays them out.
+public struct SkillsShelf: Sendable, Equatable {
+    /// Those that wait for the owner, in the service's order.
+    public let cards: [SkillsCard]
+    /// The rest, in the service's order.
+    public let tiles: [SkillsTile]
+
+    /// Whether there is no skill at all.
+    public var isEmpty: Bool { cards.isEmpty && tiles.isEmpty }
+}
+
+/// A skill that waits for the owner.
+public struct SkillsCard: Sendable, Equatable, Identifiable {
+    /// The skill.
+    public let id: SkillName
+    /// Its name, in words.
     public let name: RecordText
-    /// Its one line, as the model sees it.
+    /// Why it waits.
+    public let why: ShownValue
+    /// Whether text from outside may have shaped it.
+    public let readOutside: Bool
+    /// What it does, or for a skill left out, the service's reason.
+    public let detail: MarkedText
+    /// The suggestion its button opens. A skill left out has none: it is
+    /// mended in the owner's folder, and has no page while it isn't in use.
+    public let opens: Route?
+}
+
+/// One skill's tile.
+public struct SkillsTile: Sendable, Equatable, Identifiable {
+    /// The skill.
+    public let id: SkillName
+    /// Its name, in words.
+    public let name: RecordText
+    /// What it does: its one line, as the model sees it.
     public let description: MarkedText
-    /// For a skill that is suggested or being tried, where its trial stands.
-    public let stage: AppWords?
-    /// For a skill that is left out, the service's reason.
-    public let problem: MarkedText?
-    /// What stands at the right of the row.
-    public let tag: SkillsRowTag
-    /// The page the row opens.
+    /// Where it stands, when it isn't simply in use: "Being tried".
+    public let standing: ShownValue?
+    /// The page the tile opens.
     public let opens: Route
 }
 
-/// What stands at the right of a skill's row.
-public enum SkillsRowTag: Sendable, Equatable {
-    /// A promotion waits for the owner: the dot of what needs the owner, and
-    /// its words.
-    case waitsForYou
-    /// A quiet word: who wrote it, or where it stands.
-    case said(ShownValue)
-}
-
-/// The page from its two reads. A skill that is left out comes first, so its
-/// reason is seen; the rest keep the service's order, suggested and waiting
-/// ones first.
+/// The page from its two reads.
 public func skillsListState(
     skills: ReadState<SkillListReturns>, candidates: ReadState<CandidateListReturns>
 ) -> SkillsListState {
     SkillsListState(
         skills: skillsRead(skills, candidates) { skills, candidates in
-            let stages = Dictionary(
-                candidates.candidates.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            let rows = skills.skills.map { skill in
-                skillsRow(skill, candidate: skill.candidate.flatMap { stages[$0] })
-            }
-            return rows.filter { $0.problem != nil } + rows.filter { $0.problem == nil }
+            let readOutside = Set(candidates.candidates.filter(\.readOutside).map(\.id))
+            return SkillsShelf(
+                cards: skills.skills.filter(skillWaits).map { skill in
+                    skillsCard(
+                        skill,
+                        readOutside: skill.readOutside
+                            || skill.candidate.map(readOutside.contains) == true)
+                },
+                tiles: skills.skills.filter { !skillWaits($0) }.map(skillsTile))
         })
 }
 
-/// One skill's row, with the candidate it is part of when it is one.
-func skillsRow(_ skill: Skill, candidate: Candidate?) -> SkillsRow {
-    let beingTried: Set<SkillState> = [.suggested, .onTrial, .waiting]
-    let opens: Route =
-        if let id = skill.candidate, beingTried.contains(skill.state) {
-            .candidate(id)
-        } else {
-            .skill(skill.name)
-        }
-    return SkillsRow(
-        name: RecordText(skill.name.rawValue),
-        description: skill.description,
-        stage: beingTried.contains(skill.state) ? skillsStage(skill, candidate: candidate) : nil,
-        problem: skill.state == .leftOut ? skill.problem : nil,
-        tag: skillsTag(skill),
-        opens: opens)
+/// A skill's name as a person says it: "Invoice names" for `invoice-names`.
+public func skillName(_ name: SkillName) -> RecordText {
+    RecordText(ToolNames.readable(name.rawValue))
 }
 
-/// What stands at the right of a skill's row.
-private func skillsTag(_ skill: Skill) -> SkillsRowTag {
-    switch skill.state {
-    case .waiting: .waitsForYou
-    case .inUse where skill.notMeasured: .said(.words("Not measured"))
-    case .inUse: .said(SkillsWords.author.shown(skill.author))
-    default: .said(SkillsWords.skillState.shown(skill.state))
-    }
+private func skillWaits(_ skill: Skill) -> Bool {
+    [.suggested, .waiting, .leftOut].contains(skill.state)
 }
 
-/// Where a skill's trial stands, after its description, and whether it was
-/// written after its chat read text from outside, which the owner should
-/// know before trusting it.
-private func skillsStage(_ skill: Skill, candidate: Candidate?) -> AppWords {
-    let stage: AppWords =
-        switch (skill.state, candidate?.stage) {
-        case (.waiting, _):
-            "Being tried: its trial is done, and it waits for your promotion in Activity."
-        case (.suggested, _): "Suggested: its trial has not started."
-        case (_, .gatePassed?): "Being tried: it passed the gate."
-        case (_, .shadow?): "Being tried: in a rehearsal beside real runs."
-        case (_, .share?): "Being tried: on a share of real jobs."
-        default: "Being tried."
-        }
-    let outside: AppWords =
-        skill.readOutside || candidate?.readOutside == true
-        ? " It was written after its chat read text from outside." : ""
-    return stage + outside
+private func skillsTile(_ skill: Skill) -> SkillsTile {
+    let candidate = skill.state == .onTrial ? skill.candidate : nil
+    return SkillsTile(
+        id: skill.name, name: skillName(skill.name), description: skill.description,
+        standing: skill.state == .inUse ? nil : SkillsWords.skillState.shown(skill.state),
+        opens: candidate.map { .candidate($0) } ?? .skill(skill.name))
+}
+
+/// A skill left out has no suggestion to open, and says the service's reason.
+private func skillsCard(_ skill: Skill, readOutside: Bool) -> SkillsCard {
+    SkillsCard(
+        id: skill.name, name: skillName(skill.name),
+        why: SkillsWords.skillState.shown(skill.state), readOutside: readOutside,
+        detail: skill.state == .leftOut ? skill.problem ?? skill.description : skill.description,
+        opens: skill.candidate.map { .candidate($0) })
 }

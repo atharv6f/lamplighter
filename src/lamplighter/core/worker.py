@@ -21,6 +21,7 @@ from lamplighter.core.hold_step import Holding
 from lamplighter.core.job_runs import (
     NO_CONFIG_REASON,
     NO_CONFIG_WHY,
+    job_of,
     refusal_notice,
     repair_refusal_notice,
 )
@@ -48,6 +49,7 @@ from lamplighter.core.session_model import model_now, with_chat_model
 from lamplighter.core.session_privacy import private_now
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.turned import Paused, Turned
+from lamplighter.core.whose_run import is_your_run
 from lamplighter.core.worker_queue import (
     SHADOW,
     UNDO,
@@ -84,7 +86,7 @@ class WorkerParts:
     `deps` holds the stores, the clock and the configs out of use, which
     the worker reads between turns. `run_parts(events, job, private)` gives
     the spec and the parts of a session's turn, from its log, the
-    occurrence a job's session runs or None, and whether it is private.
+    occurrence whose job's run it is or None, and whether it is private.
     `rehearsal_parts(events, row)` gives those of a shadow session's turn,
     which rehearses the occurrence of `row`, or None when it is not to
     start. `rehearsal_row(key)` gives the row of a rehearsal you asked
@@ -147,6 +149,10 @@ class Worker:
       or a stop, so a message to it waits for the child without the root
       being carried on again and again. A child's row that is left when
       its root's turn is over answers nothing, and is used up.
+    - A run your message starts in a job's session is a chat's, with a
+      chat's accounts and limits, and it is private when the job is. One
+      you send while the job works joins the job's run. The job's own brief
+      and its repairs always run on the job's.
     - A shadow session is carried on after every other, and never before
       its job's session has started. It shows no progress
       and settles nothing, and your /stop on its job's channel reaches it.
@@ -472,13 +478,14 @@ class Worker:
         waiting = entries
         entries = [entry for entry in entries if not entry.taken_back]
         rows = [entry.inbound for entry in entries]
-        turn = await self._turn_parts(session_id, events, job, rows)
+        own = _own(session_id, entries)
+        turn = await self._turn_parts(session_id, events, job, own, rows)
         if isinstance(turn, Failure):
             return await self._not_started(session_id, events, waiting, job, turn)
         coding = await self._coding.turn_of(
             session_id,
             events,
-            _own(session_id, entries),
+            own,
             turn.spec,
             turn.deps,
             turn.copies,
@@ -509,19 +516,38 @@ class Worker:
         session_id: str,
         events: Sequence[Event],
         job: OccurrenceRow | None,
+        own: Sequence[InboxEntry],
         rows: Sequence[Inbound],
     ) -> TurnParts | Failure:
         private = await private_now(session_id, events, self._parts.deps.log)
         if isinstance(private, Failure):
             return private
         private = private or any(row.private for row in rows)
-        turn = await self._parts.run_parts(events, job, private)
+        yours = job is not None and is_your_run(events, [row.inbound for row in own])
+        if isinstance(yours, Failure):
+            return yours
+        if job is None or not yours:
+            turn = await self._parts.run_parts(events, job, private)
+        else:
+            turn = await self._your_run_after(events, job, private)
         if isinstance(turn, Failure):
             return turn
         name = await model_now(session_id, self._parts.deps.log)
         if isinstance(name, Failure):
             return name
         return replace(turn, spec=with_chat_model(turn.spec, name))
+
+    async def _your_run_after(
+        self, events: Sequence[Event], job: OccurrenceRow, private: bool
+    ) -> TurnParts | Failure:
+        # Your message in a job's session starts a chat's run, with a chat's
+        # accounts and limits: the job's are for a run nobody watches. What a
+        # private job read stays on this Mac all the same.
+        private = private or job_of(job)[0].private
+        turn = await self._parts.run_parts(events, None, private)
+        if isinstance(turn, Failure):
+            return turn
+        return replace(turn, spec=replace(turn.spec, leaves_job_briefs=True))
 
     async def _not_started(
         self,

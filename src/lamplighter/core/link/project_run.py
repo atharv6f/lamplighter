@@ -5,6 +5,7 @@ from dataclasses import replace
 
 from lamplighter.core.copy_footer import tests_said
 from lamplighter.core.event_types import TOOL_RESULT
+from lamplighter.core.job_ending import JobEnding
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_undo import can_undo
 from lamplighter.core.link.question_end import end_question
@@ -257,6 +258,7 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
         totals=_totals(fold),
         second_look=_second_looks(event.payload.get("second_look"), run.attempt),
         can_undo=can_undo(fold, run.id),
+        job_ending=_job_ending(event.payload.get("job_ending")),
     )
     ended = replace(fold, run=run)
     changes: list[records.Change] = [records.RunChange(run=run)]
@@ -267,6 +269,15 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
     else:
         changes.append(records.SessionChange(session=session))
     return Folded(ended, tuple(changes), True)
+
+
+def _job_ending(saved: JsonValue) -> records.JobEnding | None:
+    if saved is None:
+        return None
+    said = from_stored(JobEnding, saved)
+    return records.JobEnding(
+        ending=said.ending, headline=marked(said.headline, "model")
+    )
 
 
 def _trouble(detail: str) -> records.RunTrouble | None:

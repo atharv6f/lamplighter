@@ -6,9 +6,9 @@ from lamplighter.core.harness_texts import LimitName
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
 
-# The model calls left to a sub-run once its tools stop: one for its report,
-# and one more in case it asks for a tool again.
-_REPORT_STEPS = 2
+# The model calls left to a run near its limit: one for its reply, and one more
+# in case it asks for a tool again.
+_LAST_STEPS = 2
 # The most calls of one reply that are run. A small model once wrote 709 in one
 # reply, the same few web searches over and over, and each would have been sent.
 MOST_CALLS_OF_A_REPLY = 32
@@ -68,14 +68,20 @@ def must_report(view: RunView, spec: RunSpec) -> bool:
     """Say whether a sub-run is so near a limit that it must write its report.
 
     A run that reaches a limit ends with no reply, so a child would lose all
-    it found. A quarter of its time, tokens and money is kept for the report,
-    since each model call reads the whole run so far again. A run you talk
-    to is not held to this: it can go on after your next message.
+    it found. A run you talk to is not held to this: it can go on after your
+    next message.
     """
-    if spec.sub_run_kind is None:
-        return False
+    return spec.sub_run_kind is not None and near_a_limit(view, spec)
+
+
+def near_a_limit(view: RunView, spec: RunSpec) -> bool:
+    """Say whether the run has little more left than it needs to write its reply.
+
+    A quarter of its time, tokens and money is kept for that, since each
+    model call reads the whole run so far again.
+    """
     return (
-        view.step + _REPORT_STEPS >= spec.max_steps
+        view.step + _LAST_STEPS >= spec.max_steps
         or view.used_ms * 4 >= spec.max_seconds * 1000 * 3
         or view.used_tokens * 4 >= spec.max_tokens * 3
         or view.used_micro_dollars * 4 >= spec.max_micro_dollars * 3

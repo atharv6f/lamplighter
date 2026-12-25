@@ -5,13 +5,14 @@ import dataclasses
 
 import pytest
 
-from lamplighter.adapters import ScriptedTools
+from lamplighter.adapters import ScriptedReply, ScriptedTools
 from lamplighter.adapters.in_memory import InMemoryJobLedger
-from lamplighter.core import TurnEnd, run_turn
+from lamplighter.core import TurnEnd, job_run_spec, run_turn
+from lamplighter.core.job_ending import END_JOB, JobEnding
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.second_look import EarlierRun, JobFacts
 from lamplighter.core.telling import stays_on_the_mac
-from lamplighter.ports import Failure, JsonObject, OccurrenceRow, TextPart
+from lamplighter.ports import Failure, JsonObject, OccurrenceRow, TextPart, ToolCallPart
 from lamplighter.ports.owner_records import Place
 from tests.link.feeds import save_made
 from tests.link.made_events import Log
@@ -44,10 +45,29 @@ def passed() -> RunView:
 
 
 LOOKED: list[JsonObject] = [{"reason": "ran_late"}]
+NOTHING = JobEnding("nothing_new", "No mail from the school")
 
 
-def test_a_quiet_pass_of_a_job_set_to_tell_news_stays_on_the_mac() -> None:
-    assert stays_on_the_mac(passed(), facts(QUIET), [])
+@pytest.mark.parametrize("first_look", [(), ('wake_test = "anything-new"',)])
+def test_nothing_new_from_a_job_set_to_tell_news_stays_on_the_mac(
+    first_look: tuple[str, ...],
+) -> None:
+    assert stays_on_the_mac(passed(), facts(QUIET, *first_look), [], NOTHING)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        JobEnding("done", "Two mails need a reply"),
+        JobEnding("could_not_finish", "No Gmail account"),
+        # It never said, so what it holds isn't known.
+        None,
+    ],
+)
+def test_news_a_problem_and_a_run_that_never_said_are_told(
+    said: JobEnding | None,
+) -> None:
+    assert not stays_on_the_mac(passed(), facts(QUIET), [], said)
 
 
 @pytest.mark.parametrize(
@@ -56,29 +76,33 @@ def test_a_quiet_pass_of_a_job_set_to_tell_news_stays_on_the_mac() -> None:
         # A job that always tells, the default.
         ((), []),
         ((QUIET,), LOOKED),
-        # A job with a first look runs only on news.
-        ((QUIET, 'wake_test = "anything-new"'), []),
-        ((QUIET, 'wake_on_change = ["https://example.com/made-up"]'), []),
     ],
 )
 def test_otherwise_the_reply_is_told(
     fields: tuple[str, ...], looks: list[JsonObject]
 ) -> None:
-    assert not stays_on_the_mac(passed(), facts(*fields), looks)
+    assert not stays_on_the_mac(passed(), facts(*fields), looks, NOTHING)
 
 
 def test_a_run_that_did_not_pass_or_is_no_job_s_is_told() -> None:
     view = passed()
     assert not stays_on_the_mac(
-        dataclasses.replace(view, verdict=None), facts(QUIET), []
+        dataclasses.replace(view, verdict=None), facts(QUIET), [], NOTHING
     )
-    assert not stays_on_the_mac(view, None, [])
+    assert not stays_on_the_mac(view, None, [], NOTHING)
 
 
-def place_of_reply(*fields: str, mode: str) -> Place | None:
+def place_of_reply(
+    *fields: str, mode: str, ending: str = "nothing_new"
+) -> Place | None:
     """Run a job's brief to its end, and give the place its reply's row names."""
     clock = JumpingClock()
-    loop = in_memory(ModelByRequest(in_order(DONE), clock), clock, ScriptedTools([]))
+    says = ScriptedReply(
+        (ToolCallPart("c1", END_JOB, {"ending": ending, "headline": "Made up"}),),
+        "tool_calls",
+    )
+    model = ModelByRequest(in_order(says, DONE), clock)
+    loop = in_memory(model, clock, ScriptedTools([]))
     brief = job_brief()
     asyncio.run(loop.inbox.accept(brief))
     jobs = InMemoryJobLedger()
@@ -102,7 +126,7 @@ def place_of_reply(*fields: str, mode: str) -> Place | None:
     started = old.run(trigger="job", portable_config_id=PORTABLE)
     asyncio.run(save_made(loop.log, began, started))
     deps = dataclasses.replace(loop.deps, jobs=jobs)
-    assert isinstance(asyncio.run(run_turn(SESSION, SPEC, deps)), TurnEnd)
+    assert isinstance(asyncio.run(run_turn(SESSION, job_run_spec(SPEC), deps)), TurnEnd)
     rows = asyncio.run(loop.outbox.rows_of(SESSION))
     assert not isinstance(rows, Failure)
     (reply,) = rows
@@ -111,6 +135,8 @@ def place_of_reply(*fields: str, mode: str) -> Place | None:
 
 def test_the_reply_of_a_quiet_run_names_the_mac_and_others_name_no_place() -> None:
     assert place_of_reply(QUIET, mode="on_time") == "mac"
+    # What it couldn't do is told whatever the job is set to.
+    assert place_of_reply(QUIET, mode="on_time", ending="could_not_finish") is None
     # Late, the run is worth a second look, so it is told.
     assert place_of_reply(QUIET, mode="catch_up") is None
     assert place_of_reply(mode="on_time") is None

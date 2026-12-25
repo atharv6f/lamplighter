@@ -244,6 +244,13 @@ PERMISSION_MODE_VALUES: tuple[PermissionMode, ...] = (
     "auto",
 )
 
+# What a message can be about.
+type AboutKind = Literal["job", "fact"]
+ABOUT_KIND_VALUES: tuple[AboutKind, ...] = (
+    "job",
+    "fact",
+)
+
 # The five states the app can always tell apart. The link reports three; the app works
 # out the other two with Mac steps.
 type ServiceState = Literal[
@@ -312,6 +319,7 @@ COLLECTION_NAME_VALUES: tuple[CollectionName, ...] = (
 type AttentionKind = Literal[
     "question",
     "failed_run",
+    "unfinished_run",
     "unchecked_run",
     "candidate_ready",
     "held_fact",
@@ -322,6 +330,7 @@ type AttentionKind = Literal[
 ATTENTION_KIND_VALUES: tuple[AttentionKind, ...] = (
     "question",
     "failed_run",
+    "unfinished_run",
     "unchecked_run",
     "candidate_ready",
     "held_fact",
@@ -424,6 +433,15 @@ RUN_TROUBLE_VALUES: tuple[RunTrouble, ...] = (
     "out_of_credit",
     "key_refused",
     "model_failed",
+)
+
+# How a job's own run said the job went. It is the model's word: `could_not_finish` can
+# be taken at that, and `done` never makes a run verified.
+type JobEndingKind = Literal["done", "nothing_new", "could_not_finish"]
+JOB_ENDING_KIND_VALUES: tuple[JobEndingKind, ...] = (
+    "done",
+    "nothing_new",
+    "could_not_finish",
 )
 
 # A check's answer.
@@ -1428,6 +1446,17 @@ class AttentionEntry:
     # One line that names it, in the harness's words.
     line: MarkedText
 
+    # What a run that couldn't finish said was missing, or why a run failed: the
+    # harness's sentence, or else what its check found. For a held fact, the fact.
+    said: MarkedText | None = None
+
+    # When it is too late: an open question closes, or a sign-in ends. Null when nothing
+    # ends.
+    due: Time | None = None
+
+    # Until when the owner put it off. Null once that time has come.
+    put_off_until: Time | None = None
+
     # The session, when it is about one.
     session: SessionId | None = None
 
@@ -1680,6 +1709,18 @@ class LimitHit:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class JobEnding:
+    """What a job's own run said of how the job went."""
+
+    # How it went.
+    ending: JobEndingKind
+
+    # What it did, or what was missing, in one line of at most 120 characters. The model
+    # wrote it, so its source is `model`.
+    headline: MarkedText
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class RunTotals:
     """What a run used. It follows the code's `RunSummary`."""
 
@@ -1789,6 +1830,10 @@ class Run:
     # What the tests the run itself ran said of the copy, as the run left it. Null when
     # it ran none, or changed the copy after them.
     tests: TestsResult | None = None
+
+    # How a job's own run said the job went, set at its end. Null for any other run, and
+    # for one that never said.
+    job_ending: JobEnding | None = None
 
     # True when the reply says it changed something and the record of the run holds no
     # change. False says only that no such claim was found, not that the reply is right.
@@ -1945,6 +1990,20 @@ class MessageItem:
 
     # Its images, in order. Left out when it has none.
     images: tuple[MessageImage, ...] | None = None
+
+    # What was open where it was typed, which it is about. Left out when nothing was.
+    about: OpenThing | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OpenThing:
+    """A thing open in the app, named by its kind and its id."""
+
+    # What it is.
+    about_kind: AboutKind
+
+    # The job's or the fact's id.
+    id: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -2573,7 +2632,8 @@ class Occurrence:
     # Its session, when it ran.
     session: SessionId | None = None
 
-    # Its last run, when it ran.
+    # The last run its job started, when it ran. A run your reply started in its session
+    # is not one.
     run: RunId | None = None
 
     # How many runs it took: 1, or more after repairs.
@@ -2704,7 +2764,12 @@ class JobDraft:
     # For a change, the names of the fields that differ.
     changed: tuple[str, ...]
 
-    # The drafted check, whole. Null until it is drafted.
+    # For a change a chat asked for, the job as it is now. Null for a draft made on the
+    # form.
+    before: Job | None = None
+
+    # The drafted check, whole. Null until it is drafted, and for a change that keeps
+    # the job's check.
     check_text: MarkedText | None = None
 
     # The drafted first-look script, whole.
@@ -2827,10 +2892,14 @@ class Rehearsal:
     # The rehearsal run.
     run: Run
 
-    # Changes and outward actions it would have made, each refused.
+    # What the model replied, which a real run would send you. Null when the run ended
+    # with no reply of its own: the run's `detail` then says why.
+    reply: MarkedText | None = None
+
+    # Changes, and calls that would have asked first, each refused.
     refused: int
 
-    # True when the job needs the web or an account, which a rehearsal cannot reach.
+    # True when it needed the web or an account while all work is kept on this Mac.
     saw_nothing: bool
 
 
@@ -2906,6 +2975,20 @@ class FactUse:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class FactLookUp:
+    """A fact in use, and where a run looked it up last."""
+
+    # The fact.
+    fact: Fact
+
+    # The chat or the job's run that looked it up.
+    session: SessionId
+
+    # When.
+    at: Time
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class MemoryTestResult:
     """What a memory test showed. The counts are kept only when the questions come
     from the owner's own facts."""
@@ -2957,14 +3040,35 @@ class Skill:
     # Since when it is in use.
     in_use_since: Time | None = None
 
-    # How many runs loaded it. Null when the service does not count it.
+    # How many runs loaded it. Null when the answer does not count it.
     loaded: int | None = None
+
+    # In how many of those the owner's message named it. Null when `loaded` is.
+    asked: int | None = None
+
+    # Its newest use.
+    last_used: SkillUse | None = None
 
     # Why it is left out, when it is.
     problem: MarkedText | None = None
 
     # Changes whenever its text does.
     skill_rev: Rev
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SkillUse:
+    """One run that loaded a skill."""
+
+    # The chat or the job's run it was used in. A helper's use names the one that
+    # started the helper.
+    session: SessionId
+
+    # When it was loaded.
+    at: Time
+
+    # True when the owner's message named it. False when Lamplighter picked it.
+    asked: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4568,6 +4672,61 @@ class AttentionListReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class AttentionPutOffParams:
+    """Put one thing that needs the owner off until a time. It stays in the list with
+    that time on it. It is back sooner if the same thing happens again. An open
+    question still closes at its own time."""
+
+    # The entry's id.
+    entry: str
+
+    # When it is back. A time to come.
+    until: Time
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AttentionPutOffReturns:
+    """Put one thing that needs the owner off until a time. It stays in the list with
+    that time on it. It is back sooner if the same thing happens again. An open
+    question still closes at its own time."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AttentionBringBackParams:
+    """Bring back now one thing that was put off. Nothing changes when it was not."""
+
+    # The entry's id.
+    entry: str
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AttentionBringBackReturns:
+    """Bring back now one thing that was put off. Nothing changes when it was not."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class NoticeListParams:
     """The service's notices, newest first. New ones also arrive on the stream."""
 
@@ -4769,6 +4928,11 @@ class SessionStartParams:
     # The name in the settings of the model that answers it, as `session.set_model` sets
     # one. Left out: the main model.
     model: str | None = None
+
+    # What was open where the owner typed the message. The model is told it, and a
+    # private job or fact makes the chat private. One that is not there any more is
+    # `no_such`, and no chat is made.
+    about: OpenThing | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
     # result and does nothing again.
@@ -5372,8 +5536,9 @@ class RunMarkSeenReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RunAgainParams:
-    """Run a job's occurrence or a chat's last message again, as a new run. The old
-    run stays in the record."""
+    """Run a job's occurrence or your last message again, as a new run. A run your
+    reply started in a job's session is your message, not the job. The old run stays
+    in the record."""
 
     # The run to do again.
     run: RunId
@@ -5392,8 +5557,9 @@ class RunAgainParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RunAgainReturns:
-    """Run a job's occurrence or a chat's last message again, as a new run. The old
-    run stays in the record."""
+    """Run a job's occurrence or your last message again, as a new run. A run your
+    reply started in a job's session is your message, not the job. The old run stays
+    in the record."""
 
     # The session the new run is in.
     session: SessionId
@@ -6017,9 +6183,10 @@ class JobRemoveReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobDraftParams:
-    """Draft a new job or a change to one from a form. The service drafts or re-
-    drafts the check and tries it on planted cases, which takes a while, so this
-    starts an operation. Nothing is in force until the draft is saved."""
+    """Draft a new job or a change to one from a form. The service drafts the check
+    and tries it on planted cases, which takes a while, so this starts an operation.
+    A change that leaves the job's words alone keeps the job's check, and its draft
+    is ready at once. Nothing is in force until the draft is saved."""
 
     # The form.
     form: JobForm
@@ -6034,9 +6201,10 @@ class JobDraftParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobDraftReturns:
-    """Draft a new job or a change to one from a form. The service drafts or re-
-    drafts the check and tries it on planted cases, which takes a while, so this
-    starts an operation. Nothing is in force until the draft is saved."""
+    """Draft a new job or a change to one from a form. The service drafts the check
+    and tries it on planted cases, which takes a while, so this starts an operation.
+    A change that leaves the job's words alone keeps the job's check, and its draft
+    is ready at once. Nothing is in force until the draft is saved."""
 
     # The drafting.
     operation: Operation
@@ -6211,8 +6379,8 @@ class AuditLabelReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobRehearseParams:
-    """Rehearse a job once. Every change and every outward action, outward reads too,
-    is refused. It uses a model and counts against the caps."""
+    """Rehearse a job once. It reads the web and the job's accounts as the job would,
+    and every change is refused. It uses a model and counts against the caps."""
 
     # Which.
     job: JobId
@@ -6227,8 +6395,8 @@ class JobRehearseParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class JobRehearseReturns:
-    """Rehearse a job once. Every change and every outward action, outward reads too,
-    is refused. It uses a model and counts against the caps."""
+    """Rehearse a job once. It reads the web and the job's accounts as the job would,
+    and every change is refused. It uses a model and counts against the caps."""
 
     # The rehearsal.
     operation: Operation
@@ -6261,6 +6429,10 @@ class MemoryListReturns:
 
     # Facts not confirmed for 90 days, offered for another look.
     look_again: tuple[MemoryId, ...]
+
+    # The facts in use that runs looked up last, the newest first, five at most. Every
+    # page gives the same.
+    looked_up: tuple[FactLookUp, ...]
 
     # A line for each file in the memory folder that could not be read.
     unreadable: tuple[str, ...]
@@ -7637,7 +7809,7 @@ class RuleListReturns:
     # The three fixed rules.
     fixed: tuple[FixedRule, ...]
 
-    # How long a question stays open. The settings ship with 30.
+    # How long a question stays open. The settings ship with 4320, three days.
     question_minutes: int
 
     # Rules offered for a yes the owner keeps giving. Never one for a fixed rule, for an
@@ -9202,9 +9374,9 @@ class RerunAskAgainReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RerunFromStepParams:
-    """Run again from one step, as a rehearsal: every change and every outward action
-    is refused. It never runs on the trial copy, which would move data between
-    stores."""
+    """Run again from one step, as a rehearsal: it reads the web and accounts, and
+    every change is refused. It never runs on the trial copy, which would move data
+    between stores."""
 
     # The run.
     run: RunId
@@ -9222,9 +9394,9 @@ class RerunFromStepParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RerunFromStepReturns:
-    """Run again from one step, as a rehearsal: every change and every outward action
-    is refused. It never runs on the trial copy, which would move data between
-    stores."""
+    """Run again from one step, as a rehearsal: it reads the web and accounts, and
+    every change is refused. It never runs on the trial copy, which would move data
+    between stores."""
 
     # The rehearsal.
     operation: Operation
@@ -9406,6 +9578,26 @@ CALLS = {
         returns=AttentionListReturns,
         confirm=None,
         safe_mode=None,
+        reasons=(),
+    ),
+    "attention.put_off": CallRow(
+        name="attention.put_off",
+        kind="act",
+        capability="watch",
+        params=AttentionPutOffParams,
+        returns=AttentionPutOffReturns,
+        confirm="none",
+        safe_mode="works",
+        reasons=(),
+    ),
+    "attention.bring_back": CallRow(
+        name="attention.bring_back",
+        kind="act",
+        capability="watch",
+        params=AttentionBringBackParams,
+        returns=AttentionBringBackReturns,
+        confirm="none",
+        safe_mode="works",
         reasons=(),
     ),
     "notice.list": CallRow(
@@ -11168,6 +11360,8 @@ CAPABILITIES = {
             "watch.close",
             "delivery.shown",
             "attention.list",
+            "attention.put_off",
+            "attention.bring_back",
         ),
         ("link",),
     ),

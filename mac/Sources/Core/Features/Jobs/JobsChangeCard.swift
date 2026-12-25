@@ -1,0 +1,76 @@
+// What a chat's question to change a job says: each thing that changes, as it
+// is now and as it would become. A question that only pauses a job or turns
+// it back on changes none of its lines, so it says what the job does and when.
+
+import LinkRecords
+import Words
+
+/// The app's question for a change of a job, with the job's name in it.
+func jobsChangeHeading(_ draft: JobDraft) -> JobsLine {
+    let name = JobsLine([.record(RecordText(draft.job.id.rawValue))])
+    guard draft.changed == ["enabled"] else {
+        return JobsLine("Change the job ") + name + "?"
+    }
+    return draft.job.enabled
+        ? JobsLine("Turn the job ") + name + " back on?"
+        : JobsLine("Pause the job ") + name + "?"
+}
+
+/// The word on the button that says yes to a change of a job.
+func jobsChangeYes(_ draft: JobDraft) -> AppWords {
+    guard draft.changed == ["enabled"] else { return "Change" }
+    return draft.job.enabled ? "Turn on" : "Pause"
+}
+
+/// The lines of a changed job's card.
+func jobsChangeLines(
+    _ draft: JobDraft, before: Job, brief: MarkedText?, zone: DrawingZone
+) -> [JobsCardLine] {
+    let after = draft.job
+    let does = JobsCardValue.marked(brief ?? after.brief)
+    let when = JobsCardValue.line(jobsSchedule(after, ownerZone: zone))
+    guard draft.changed != ["enabled"] else {
+        return [JobsCardLine(name: "Does", value: does), JobsCardLine(name: "When", value: when)]
+    }
+    var lines: [JobsCardLine] = []
+    if before.brief.text != after.brief.text {
+        lines += jobsChange("Does", from: [.marked(before.brief)], to: [does])
+    }
+    let whenBefore = JobsCardValue.line(jobsSchedule(before, ownerZone: zone))
+    if whenBefore != when {
+        lines += jobsChange("When", from: [whenBefore], to: [when])
+    }
+    if before.connectorTools != after.connectorTools {
+        lines += jobsChange(
+            "May use", from: jobsUses(before.connectorTools), to: jobsUses(after.connectorTools))
+    }
+    if before.check != after.check {
+        // A chat never makes a check. A new brief takes off the old one's.
+        lines += jobsChange(
+            "Check", from: [.line(JobsLine("Made for the old words"))],
+            to: [.line(JobsLine("None"))])
+    }
+    if before.enabled != after.enabled {
+        lines += jobsChange("It is", from: [jobsIsOn(before)], to: [jobsIsOn(after)])
+    }
+    return lines
+}
+
+/// One thing that changes: what it is now under its name, then what it
+/// becomes.
+private func jobsChange(
+    _ name: AppWords, from: [JobsCardValue], to: [JobsCardValue]
+) -> [JobsCardLine] {
+    from.map { JobsCardLine(name: name, value: $0) }
+        + to.map { JobsCardLine(name: "Becomes", value: $0) }
+}
+
+/// One line for each account a job may use, or that it may use none.
+private func jobsUses(_ tools: [String]) -> [JobsCardValue] {
+    let accounts = jobsCardAccounts(tools).map { JobsCardValue.line($0) }
+    return accounts.isEmpty ? [.line(JobsLine("No account"))] : accounts
+}
+
+private func jobsIsOn(_ job: Job) -> JobsCardValue {
+    .line(JobsLine(job.enabled ? "On" : "Paused"))
+}

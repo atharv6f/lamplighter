@@ -23,6 +23,7 @@ from lamplighter.app.bench_settings import ROLLOUT_RULE
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
+from lamplighter.app.connector_changed import LiveRead
 from lamplighter.app.connector_file import FileLimits
 from lamplighter.app.link import JobsParts, OwnParts
 from lamplighter.app.link.audit_parts import AuditParts, LabelGiving
@@ -217,6 +218,7 @@ def connector_parts(loop: Loop) -> ConnectorParts:
         SignInsHeld(_no_brokers),
         {},
         {},
+        _nothing_kept,
         _nothing_built,
     )
 
@@ -240,6 +242,10 @@ def _no_link(
 ) -> ServerLink:
     del transport, sign_in, hashes, confirm
     raise AssertionError(f"A folder with no server calls none, not {server}.")
+
+
+def _nothing_kept(server: str, read: LiveRead | None) -> None:
+    del server, read
 
 
 async def _nothing_built() -> None:

@@ -201,3 +201,114 @@ private func text(_ words: String) -> Json {
     // With no part to draw the job, the card lists all the call gives.
     #expect(rig.card(question).named.count == 7)
 }
+
+/// A question that changes the made-up job from what `before` gives to what
+/// `after` gives.
+private func changing(
+    _ changed: [String], from before: [String: Json], to after: [String: Json],
+    arguments: [Json] = []
+) -> Question {
+    let job = fieldsOf(JobsMadeUp.draft("draft_1", job: "inbox-digest", checkDrafted: false).job)
+    return proposing(
+        [
+            "job": .object(job.merging(after) { _, given in given }),
+            "before": .object(job.merging(before) { _, given in given }),
+            "changed": .array(changed.map(Json.string)), "check_text": .null,
+        ], arguments: arguments)
+}
+
+/// Each line of a question's card, as its name and its words.
+@MainActor private func linesOf(_ question: Question) -> [[String]] {
+    let body = JobsCardBody(question: question, client: ActRig().link.client)
+    return body.lines(zone: DrawingZone(ownerZone: nil, orThisMacs: "UTC")).map { line in
+        switch line.value {
+        case .line(let words): [line.name.text, plain(words)]
+        case .marked(let words): [line.name.text, words.text]
+        }
+    }
+}
+
+private func plain(_ line: JobsLine) -> String {
+    line.pieces.map { piece in
+        switch piece {
+        case .words(let words): words.text
+        case .record(let record):
+            record.drawnPieces.map { piece in
+                if case .shown(let characters) = piece { return characters }
+                return "?"
+            }
+            .joined()
+        }
+    }
+    .joined()
+}
+
+private func heading(_ question: Question) -> String? {
+    guard case .setsUp(let line) = question.heading else { return nil }
+    return plain(line)
+}
+
+/// The words on the button that says yes.
+private func yes(_ question: Question) -> String {
+    askWords(
+        for: question, now: question.at.date, in: DrawingZone(ownerZone: nil, orThisMacs: "UTC")
+    ).yes.text
+}
+
+@MainActor @Test func aChangedJobShowsOnlyWhatChangesAsItIsAndAsItBecomes() {
+    let question = changing(
+        ["brief", "times"],
+        from: ["brief": text("Sum up the inbox"), "times": .array([.string("09:00")])],
+        to: ["brief": text("Sum up unread mail"), "times": .array([.string("07:30")])],
+        arguments: [
+            argument("job", text("inbox-digest")), argument("brief", text("Sum up unread mail")),
+            argument("times", text("[\"07:30\"]")),
+        ])
+    #expect(heading(question) == "Change the job inbox-digest?")
+    #expect(yes(question) == "Change")
+    let lines = linesOf(question)
+    #expect(lines.map(\.first) == ["Does", "Becomes", "When", "Becomes"])
+    #expect(lines[0][1] == "Sum up the inbox" && lines[1][1] == "Sum up unread mail")
+    #expect(lines[2][1].contains("09:00") && lines[3][1].contains("07:30"))
+    // The lines say all the call gives, so none of it is listed again.
+    let rig = ActRig()
+    let body = JobsCardBody(question: question, client: rig.link.client)
+    #expect(rig.card(question, parts: [.job: body]).named.isEmpty)
+}
+
+@MainActor @Test func aChangeOfAccountsNamesEachAccountOrSaysNone() {
+    let question = changing(
+        ["connector_tools"], from: ["connector_tools": .array([])],
+        to: ["connector_tools": .array([.string("gmail__search_threads")])])
+    let lines = linesOf(question)
+    #expect(lines.map(\.first) == ["May use", "Becomes"])
+    #expect(lines[0][1] == "No account" && lines[1][1].hasPrefix("Gmail"))
+}
+
+@MainActor @Test func aNewBriefShowsThatTheCheckMadeForTheOldOneGoes() {
+    let question = changing(
+        ["brief", "check"],
+        from: ["brief": text("Sum up the inbox"), "check": .string("inbox-summed-up")],
+        to: ["brief": text("Sum up unread mail"), "check": .string("claims")])
+    let lines = linesOf(question)
+    #expect(lines.map(\.first) == ["Does", "Becomes", "Check", "Becomes"])
+    #expect(lines[2][1] == "Made for the old words" && lines[3][1] == "None")
+}
+
+@MainActor @Test func pausingAJobSaysSoInItsHeadingAndNamesTheJobsWork() {
+    let on: [String: Json] = ["enabled": .bool(true)]
+    let off: [String: Json] = ["enabled": .bool(false)]
+    let pauses = changing(["enabled"], from: on, to: off)
+    #expect(heading(pauses) == "Pause the job inbox-digest?")
+    #expect(yes(pauses) == "Pause")
+    #expect(linesOf(pauses).map(\.first) == ["Does", "When"])
+    let turnsOn = changing(["enabled"], from: off, to: on)
+    #expect(heading(turnsOn) == "Turn the job inbox-digest back on?")
+    #expect(yes(turnsOn) == "Turn on")
+    // With another change beside it, the pause is a line like the others.
+    let both = changing(
+        ["enabled", "times"], from: on,
+        to: ["enabled": .bool(false), "times": .array([.string("07:30")])])
+    #expect(heading(both) == "Change the job inbox-digest?")
+    #expect(linesOf(both).suffix(2) == [["It is", "On"], ["Becomes", "Paused"]])
+}

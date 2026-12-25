@@ -25,6 +25,11 @@ struct JobFormScreen: View {
     init(context: ScreenContext, draft: String?) {
         self.context = context
         self.draft = draft
+        // A form left while its check was drafted opens as it was left.
+        if let left = context.source.jobFormsLeft.form(drafting: draft) {
+            _flow = State(initialValue: left)
+            return
+        }
         let flow = JobsFormFlow(
             store: context.source.store, acts: context.acts, navigation: context.navigation)
         // A draft the jobs' read already has opens at once, so the first
@@ -66,6 +71,7 @@ struct JobFormScreen: View {
         .onDisappear {
             flow.drafting?.leave()
             flow.saving?.leave()
+            context.source.jobFormsLeft.pageLeft(flow)
         }
     }
 }
@@ -227,12 +233,15 @@ struct JobFormDraftingView: View {
     let flow: JobsFormFlow
 
     var body: some View {
-        if flow.isDrafting {
+        // A change that keeps its check is ready at once, so there is nothing
+        // to say while it is made.
+        if flow.isDrafting, flow.needsACheck {
             VStack(alignment: .leading, spacing: Space.related) {
                 Outcome(.work, JobFormWords.drafting)
                 if case .drafting(let work) = flow.stage, let line = work.line {
                     MarkedTextView(line, role: .note, outsideLabel: JobsWords.fromTheService)
                 }
+                Phrase(JobFormWords.canLeave, .note)
             }
         } else if let drafting = flow.drafting,
             let after = actAfter(
@@ -374,5 +383,7 @@ enum JobFormWords {
     static let draftItsCheck: AppWords = "Draft its check"
     static let cancel: AppWords = "Cancel"
     static let drafting: AppWords = "Drafting its check and trying it on planted answers"
+    static let canLeave: AppWords =
+        "This takes a few minutes. You can leave: it waits in Jobs until you save it."
     static let draftFailed: AppWords = "The check could not be drafted"
 }

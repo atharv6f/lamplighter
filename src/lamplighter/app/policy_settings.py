@@ -17,7 +17,8 @@ from lamplighter.ports import ActionClass, ToolEntry
 _SECTION_KEYS = frozenset({"approval_minutes", "rules"})
 _RULE_KEYS = frozenset({"id", "decision", "tool", "action_class", "command"})
 _ID = re.compile(r"[a-z][a-z0-9_]{0,63}")
-_MOST_MINUTES = 1_440
+# A week.
+_MOST_MINUTES = 10_080
 _SHELL_TOOLS = ("shell", "read_only_shell")
 _MOST_WORDS = 64
 _WORD = re.compile(r"[A-Za-z0-9\-_./:,+@%=]{1,1000}")

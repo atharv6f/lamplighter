@@ -37,7 +37,8 @@ public func whyShut(_ route: RouteName, lines: RouteLines, built: Set<RouteName>
 /// another area's views merge.
 ///
 /// A route drawn on another route's page also gets that page's parts: a
-/// chat's card or chip stays while one of its panels is open.
+/// chat's card or chip stays while one of its panels is open. The bodies of
+/// a question's card go wherever a question is asked, which is any page.
 public func gate(
     _ route: RouteName, lines: RouteLines, offered: Set<String>, built: Set<RouteName>
 ) -> GateAnswer {
@@ -46,7 +47,9 @@ public func gate(
         routeLines.allSatisfy({ $0.needs.isSubset(of: offered) })
     else { return .needsNewer }
     let pages = Set([route, route.drawnOnPageOf].compactMap { $0 })
-    let parts = lines.parts.filter { pages.contains($0.into) && offered.contains($0.needs) }
+    let parts = lines.parts.filter {
+        (pages.contains($0.into) || $0.kind == .cardBody) && offered.contains($0.needs)
+    }
     return .opens(parts: parts)
 }
 

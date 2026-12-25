@@ -42,6 +42,8 @@ from lamplighter.app.heartbeat_file import last_alive
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.job_ticker import JobParts, JobTicker, job_spec, run_limits
+from lamplighter.app.job_tools import tools_on_jobs
+from lamplighter.app.job_tools_parts import JobToolsParts, any_job, not_private
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.link import (
     ACTS,
@@ -263,8 +265,8 @@ class StoreTools:
 
     Only an ordinary one may propose a skill, since a candidate's text goes
     to the bench's hosted model and to the proposer. Only a private one's
-    chat search reads private chats, since an ordinary session's model may
-    not be on this Mac.
+    chat search reads private chats, and only its tools on the jobs see the
+    private jobs, since an ordinary session's model may not be on this Mac.
     """
 
     ordinary: tuple[ToolProvider, ...]
@@ -617,13 +619,19 @@ def store_tools(
     opened: ServiceStores,
     zone: Callable[[], str | None],
     phone_paired: Callable[[], bool],
-    account_tools: Callable[[], Mapping[str, Sequence[str]]],
+    on_jobs: JobToolsParts,
 ) -> StoreTools:
-    """Give the tools on the store, which are the same whatever the config."""
-    jobs = parts.job_tools(opened.jobs, zone, phone_paired, account_tools)
+    """Give the tools on the store, which are the same whatever the config.
+
+    `on_jobs` is what the tools on the jobs set up already are built from,
+    with every job in sight: an ordinary session's are kept to the jobs that
+    are not private.
+    """
+    jobs = parts.job_tools(opened.jobs, zone, phone_paired, on_jobs.account_tools)
+    ordinary = tools_on_jobs(replace(on_jobs, may_see=not_private))
     return StoreTools(
-        (jobs, opened.chat_search, parts.skill_tools),
-        (jobs, opened.private_chat_search),
+        (jobs, *ordinary, opened.chat_search, parts.skill_tools),
+        (jobs, *tools_on_jobs(on_jobs), opened.private_chat_search),
     )
 
 
@@ -1771,7 +1779,15 @@ class _Service:
             self._opened,
             self._zone_named,
             self._phone_paired,
-            lambda: account_tools(self._connectors.sets),
+            JobToolsParts(
+                folder=self._folder,
+                limits=run_limits(self._config),
+                ledger=self._opened.jobs,
+                log=self._opened.stores.log,
+                clock=self._parts.clock,
+                account_tools=lambda: account_tools(self._connectors.sets),
+                may_see=any_job,
+            ),
         )
 
     def _chat_connectors(self) -> Connectors:

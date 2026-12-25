@@ -701,7 +701,7 @@ def test_the_plan_shows_the_job_as_the_file_would_hold_it(tmp_path: Path) -> Non
     job, zone = job_from_json(str(plan.whole["job"]))
     # Every default filled in, and the file's zone, not only the arguments.
     assert (job.id, job.times, zone) == ("evening-walk", ("18:00",), ZONE)
-    assert (job.check, job.wake_test, job.wait_hours) == ("notes-tidy", "notes-new", 12)
+    assert (job.check, job.wake_test, job.wait_hours) == ("notes-tidy", "notes-new", 72)
     assert plan.whole["check"] == TIDY["script"]
     assert plan.whole["first_look"] == wake["script"]
     bare = asyncio.run(tool(tmp_path).plan(PROPOSE_JOB, proposed()))

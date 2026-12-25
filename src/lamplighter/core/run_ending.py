@@ -18,6 +18,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.footer_undo import undo_lines
+from lamplighter.core.job_ending import job_ending
 from lamplighter.core.job_run_before import job_facts
 from lamplighter.core.next_move import EndRun
 from lamplighter.core.reply_footer import footer_of, with_footer
@@ -40,6 +41,7 @@ from lamplighter.ports import (
     TestRules,
     event_id_for,
     out_id_for,
+    to_plain,
     utc_text,
 )
 from lamplighter.ports.owner_records import Place
@@ -192,7 +194,8 @@ async def close_run(
     A rehearsal's reply goes to no outbox: it is in its log, as every
     reply is, and nobody is sent it. A held reply is not enqueued either:
     it stays in the log, and the repair that follows it answers instead.
-    `run_end` holds why a run that passed is worth a second look.
+    `run_end` holds why a run that passed is worth a second look, and how a
+    job's own run said the job went, or None when it never said.
     """
     run_id = open_run_id(view)
     for stop in stops:
@@ -202,11 +205,12 @@ async def close_run(
     looked = await _second_look(session_id, view, spec, deps)
     if isinstance(looked, Failure):
         return looked
+    said = job_ending(view.calls) if spec.for_job else None
     # A child's reply is its parent's report, so it goes to no outbox.
     if view.parent_session is None and not ending.held and spec.kind != "shadow":
         # A quiet reply names the Mac as its place, which comes before its
         # session's, so the sender leaves it for the app.
-        quiet = stays_on_the_mac(view, looked.job, looked.looks)
+        quiet = stays_on_the_mac(view, looked.job, looked.looks, said)
         place: Place | None = "mac" if quiet else None
         queued = await _enqueue_ending(session_id, view, ending, place, deps)
         if queued is not None:
@@ -215,6 +219,7 @@ async def close_run(
         "reason": ending.run_reason,
         "detail": ending.run_detail,
         "second_look": list[JsonValue](looked.looks),
+        "job_ending": None if said is None else to_plain(said),
     }
     end = in_run(view, utc_text(deps.clock.now()), RUN_END, payload)
     seq = await deps.log.append(session_id, (end,), view.last_seq)

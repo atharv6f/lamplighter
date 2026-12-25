@@ -20,6 +20,7 @@ from lamplighter.adapters.broker import (
 )
 from lamplighter.adapters.mcp_wire import SessionFailure
 from lamplighter.app.connector_approval import copy_path, read_connector
+from lamplighter.app.connector_changed import changed_line
 from lamplighter.app.connector_file import (
     SERVER_NAME,
     FileLimits,
@@ -296,7 +297,8 @@ async def _listed_line(server: str, parts: ConnectorParts) -> str:
     elif isinstance(record, str):
         state = f"held back: {record}"
     else:
-        state = "ready"
+        changed = changed_line(parts.store_dir, record)
+        state = "ready" if changed is None else f"held back: {changed}"
     if mapping.sign_in.kind == "none":
         return f"{server}: {state}; {counts}"
     saved = await parts.broker.saved_sign_in(server)

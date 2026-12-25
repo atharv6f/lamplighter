@@ -254,6 +254,26 @@ public struct PermissionMode: RawRepresentable, Codable, Sendable, Hashable {
     public static let known: [PermissionMode] = [PermissionMode.readOnly, PermissionMode.ask, PermissionMode.auto]
 }
 
+/// What a message can be about.
+public struct AboutKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// One of the owner's jobs.
+    public static let job = AboutKind(rawValue: "job")
+
+    /// A saved fact.
+    public static let fact = AboutKind(rawValue: "fact")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AboutKind] = [AboutKind.job, AboutKind.fact]
+}
+
 /// The five states the app can always tell apart. The link reports three; the app works out the
 /// other two with Mac steps.
 public struct ServiceState: RawRepresentable, Codable, Sendable, Hashable {
@@ -396,6 +416,10 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A run failed, or its check failed.
     public static let failedRun = AttentionKind(rawValue: "failed_run")
 
+    /// A job's run ended and said it couldn't finish. It stays until the owner marks it as seen or
+    /// the job runs again.
+    public static let unfinishedRun = AttentionKind(rawValue: "unfinished_run")
+
     /// A run ended and could not be checked. It stays until the owner marks it as seen, runs it
     /// again or labels it. New to build.
     public static let uncheckedRun = AttentionKind(rawValue: "unchecked_run")
@@ -416,7 +440,7 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     public static let keptMessage = AttentionKind(rawValue: "kept_message")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.failedRun, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
+    public static let known: [AttentionKind] = [AttentionKind.question, AttentionKind.failedRun, AttentionKind.unfinishedRun, AttentionKind.uncheckedRun, AttentionKind.candidateReady, AttentionKind.heldFact, AttentionKind.connectorHeldBack, AttentionKind.signInEnding, AttentionKind.keptMessage]
 }
 
 /// What a notice is about.
@@ -656,6 +680,30 @@ public struct RunTrouble: RawRepresentable, Codable, Sendable, Hashable {
 
     /// Every value this app knows, in the contract's order.
     public static let known: [RunTrouble] = [RunTrouble.noModel, RunTrouble.noKey, RunTrouble.outOfCredit, RunTrouble.keyRefused, RunTrouble.modelFailed]
+}
+
+/// How a job's own run said the job went. It is the model's word: `could_not_finish` can be taken
+/// at that, and `done` never makes a run verified.
+public struct JobEndingKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// It did all that was asked, also when what it found is bad news.
+    public static let done = JobEndingKind(rawValue: "done")
+
+    /// It looked, and there was nothing to report.
+    public static let nothingNew = JobEndingKind(rawValue: "nothing_new")
+
+    /// Some part of it couldn't be done. The headline names what was missing.
+    public static let couldNotFinish = JobEndingKind(rawValue: "could_not_finish")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [JobEndingKind] = [JobEndingKind.done, JobEndingKind.nothingNew, JobEndingKind.couldNotFinish]
 }
 
 /// A check's answer.
@@ -1093,7 +1141,8 @@ public struct Telling: RawRepresentable, Codable, Sendable, Hashable {
     /// After every run.
     public static let always = Telling(rawValue: "always")
 
-    /// Only when there is news or a problem. Silence then means it ran and passed.
+    /// Only when there is news or a problem. Silence then means it ran, passed and said it found
+    /// nothing new.
     public static let newsOrProblem = Telling(rawValue: "news_or_problem")
 
     /// Every value this app knows, in the contract's order.
