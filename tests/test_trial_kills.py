@@ -329,7 +329,7 @@ def test_a_trial_never_quiet_is_named(short_tmp: Path) -> None:
 
 START = datetime(2026, 12, 5, 1, 0, 0)
 # The first line of a status, as the service writes it.
-UP_LINE = "Up since 2026-12-05 01:00 (2 min)."
+UP_LINE = "Up since Dec 5, 1:00 AM (2 min)."
 
 
 def _restart(

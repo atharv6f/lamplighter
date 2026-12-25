@@ -480,7 +480,7 @@ def test_a_reply_ends_with_its_stamp_and_a_repeat_says_so_first() -> None:
         return api.sent_texts()
 
     assert run(scenario) == [
-        "(This may be a repeat.)\nThe kettle is on.\n\n(seen 21:16)"
+        "(This may be a repeat.)\nThe kettle is on.\n\n(seen 9:16 PM)"
     ]
 
 
@@ -508,8 +508,8 @@ def test_each_message_shows_its_times_in_your_zone_as_it_is_then() -> None:
             await channel.close()
 
     assert asyncio.run(whole()) == [
-        "First.\n\n(seen 21:16)",
-        "Second.\n\n(seen 07:31)",
+        "First.\n\n(seen 9:16 PM)",
+        "Second.\n\n(seen 7:31 AM)",
     ]
 
 
@@ -629,7 +629,7 @@ def test_a_question_is_sent_with_its_buttons_and_its_argument_entity() -> None:
     body = run(scenario)
     assert body["chat_id"] == OWNER_ID and "parse_mode" not in body
     assert body["text"].startswith("Fetch a page?\nurl: https://example.com/made-up\n")
-    assert body["text"].endswith("It closes at 22:20.")
+    assert body["text"].endswith("Answer by 10:20 PM.")
     assert body["entities"] == [{"type": "pre", "offset": 14, "length": 32}]
     assert (
         body["reply_markup"]["inline_keyboard"][0][0]["callback_data"]
