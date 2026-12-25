@@ -416,9 +416,8 @@ def test_the_check_of_a_server_with_no_sign_in_says_so(tmp_path: Path) -> None:
     commands = Commands(tmp_path)
     assert asyncio.run(check_command(commands.parts())) == 1
     assert commands.said == [
-        "notes: There is no saved sign-in of notes that can be read. Unlock the"
-        " Keychain if it is locked, or sign in: lamplighter connectors sign-in"
-        " notes."
+        "notes: There is no saved sign-in of notes. Sign in in the app, under"
+        " Connections, or with lamplighter connectors sign-in notes."
     ]
 
 
