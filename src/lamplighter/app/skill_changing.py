@@ -168,7 +168,8 @@ class SkillChanges:
                 "skill": str(arguments.get("skill")),
                 **change.revs(),
             },
-            undo=None,
+            # An undo in the chat can't put it back. You can, on the skill's page.
+            undo={"kind": "skill_page", "v": 1},
             press_is_enough=True,
         )
 

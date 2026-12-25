@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters.builtin_tools import BuiltinUndoer
+from lamplighter.adapters.builtin_tools.undo import ON_ITS_PAGE
 from lamplighter.adapters.in_memory import InMemoryConfigStore
 from lamplighter.app import skill_changing
 from lamplighter.app.config_record import read_draft, refused_config
@@ -42,6 +44,7 @@ from lamplighter.ports import (
     rollout_state,
     utc_text,
 )
+from tests.builtin_kit import work_folder
 from tests.link.version_kit import rows_of, version_stores
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
@@ -356,7 +359,7 @@ def test_the_probe_says_whether_the_change_is_in_use(tmp_path: Path) -> None:
     kit = Kit(tmp_path)
     plan = kit.planned()
     assert isinstance(plan, Plan) and plan.probe is not None
-    assert (plan.undo, plan.press_is_enough) == (None, True)
+    assert plan.press_is_enough
     assert asyncio.run(kit.tool.check(plan.probe)) is False
     kit.applied(plan)
     assert asyncio.run(kit.tool.check(plan.probe)) is True
@@ -443,14 +446,19 @@ def in_a_run(
     tools = JoinedTools(StubTools(clock), kit.tool)
     loop = in_memory(ModelByRequest(in_order(call, DONE)), clock, tools)
     first = dataclasses.replace(inbound("m1", "Always first names."), outside=outside)
+    work = kit.stores.settings.parent / "work"
+    work.mkdir()
+    deps = dataclasses.replace(
+        loop.deps, undoer=BuiltinUndoer(work_folder(work), loop.blobs)
+    )
 
     async def body() -> tuple[Turned, tuple[Event, ...]]:
         assert not isinstance(await loop.inbox.accept(first), Failure)
-        ended = await run_turn(SESSION, SPEC, loop.deps)
+        ended = await run_turn(SESSION, SPEC, deps)
         for answer in answers:
             said = typed("m2", answer, utc_text(clock.now()))
             assert not isinstance(await loop.inbox.accept(said), Failure)
-            ended = await run_turn(SESSION, SPEC, loop.deps)
+            ended = await run_turn(SESSION, SPEC, deps)
         return ended, await loop.events(SESSION)
 
     return asyncio.run(body())
@@ -478,3 +486,6 @@ def test_a_yes_changes_the_skill_and_a_no_does_not(tmp_path: Path) -> None:
     ended, events = in_a_run(kit, ("yes",))
     assert isinstance(ended, TurnEnd) and kit.in_use() == CHANGED_LETTERS
     assert "tainted" not in results(events)[-1]
+    # The chat can't undo it, and says where you can.
+    [reply] = of_type(events, "reply_ready")
+    assert ON_ITS_PAGE in str(reply.payload["footer"])
