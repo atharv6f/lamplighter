@@ -2729,6 +2729,10 @@ class JobDraft:
     # For a change, the names of the fields that differ.
     changed: tuple[str, ...]
 
+    # For a change a chat asked for, the job as it is now. Null for a draft made on the
+    # form.
+    before: Job | None = None
+
     # The drafted check, whole. Null until it is drafted, and for a change that keeps
     # the job's check.
     check_text: MarkedText | None = None

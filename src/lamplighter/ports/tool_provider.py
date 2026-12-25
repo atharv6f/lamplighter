@@ -71,13 +71,18 @@ class Plan:
     `whole` is what the change would make, as its question shows it whole,
     such as the job a call would save as the file would hold it. It is
     saved with the question, and None for a tool that shows only its
-    arguments.
+    arguments. After your yes the plan is made again, and nothing runs
+    unless its `whole` is the same, so it holds no time of the plan.
+    `press_is_enough` says the change is one you make with a single press on
+    its own page, such as pausing a job, so its question may be answered with
+    a press too, though the tool's other changes ask for the stronger yes.
     """
 
     target: str
     probe: JsonObject | None
     undo: JsonObject | None
     whole: JsonObject | None = None
+    press_is_enough: bool = False
 
 
 @dataclass(frozen=True, slots=True)

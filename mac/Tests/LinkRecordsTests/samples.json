@@ -2639,6 +2639,70 @@
   "at_pos": 7
  },
  "JobDraft": {
+  "before": {
+   "base": "made-up text",
+   "brief": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
+   "catch_up_hours": 7,
+   "check": "made-up text",
+   "connector_tools": [
+    "made-up text"
+   ],
+   "days": [
+    "sun"
+   ],
+   "enabled": true,
+   "every_minutes": 7,
+   "first_look": {
+    "addresses": [
+     "made-up text"
+    ],
+    "script": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
+   "id": "made-up JobId",
+   "job_hash": "made-up Hash",
+   "limits": {
+    "cost": 7,
+    "seconds": 7,
+    "steps": 7
+   },
+   "mode": "auto",
+   "next_due": "2026-12-09T22:15:04Z",
+   "once": "made-up text",
+   "private": true,
+   "read_outside": true,
+   "reply_place": "phone",
+   "repo": "made-up text",
+   "telling": "news_or_problem",
+   "times": [
+    "made-up text"
+   ],
+   "wait_hours": 7,
+   "zone": "made-up text"
+  },
   "changed": [
    "made-up text"
   ],
@@ -3013,6 +3077,42 @@
   "at_pos": 7,
   "drafts": [
    {
+    "before": {
+     "base": "made-up text",
+     "brief": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "catch_up_hours": 7,
+     "check": "made-up text",
+     "connector_tools": [],
+     "days": [],
+     "enabled": true,
+     "every_minutes": 7,
+     "first_look": {
+      "addresses": []
+     },
+     "id": "made-up JobId",
+     "job_hash": "made-up Hash",
+     "limits": {
+      "cost": 7,
+      "seconds": 7,
+      "steps": 7
+     },
+     "mode": "auto",
+     "next_due": "2026-12-09T22:15:04Z",
+     "once": "made-up text",
+     "private": true,
+     "read_outside": true,
+     "reply_place": "phone",
+     "repo": "made-up text",
+     "telling": "news_or_problem",
+     "times": [],
+     "wait_hours": 7,
+     "zone": "made-up text"
+    },
     "changed": [
      "made-up text"
     ],
@@ -5386,6 +5486,58 @@
   "outward": true,
   "parent": "made-up SessionId",
   "proposes_job": {
+   "before": {
+    "base": "made-up text",
+    "brief": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "catch_up_hours": 7,
+    "check": "made-up text",
+    "connector_tools": [
+     "made-up text"
+    ],
+    "days": [
+     "sun"
+    ],
+    "enabled": true,
+    "every_minutes": 7,
+    "first_look": {
+     "addresses": [],
+     "script": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
+    "id": "made-up JobId",
+    "job_hash": "made-up Hash",
+    "limits": {
+     "cost": 7,
+     "seconds": 7,
+     "steps": 7
+    },
+    "mode": "auto",
+    "next_due": "2026-12-09T22:15:04Z",
+    "once": "made-up text",
+    "private": true,
+    "read_outside": true,
+    "reply_place": "phone",
+    "repo": "made-up text",
+    "telling": "news_or_problem",
+    "times": [
+     "made-up text"
+    ],
+    "wait_hours": 7,
+    "zone": "made-up text"
+   },
    "changed": [
     "made-up text"
    ],
@@ -5641,6 +5793,42 @@
    "outward": true,
    "parent": "made-up SessionId",
    "proposes_job": {
+    "before": {
+     "base": "made-up text",
+     "brief": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "catch_up_hours": 7,
+     "check": "made-up text",
+     "connector_tools": [],
+     "days": [],
+     "enabled": true,
+     "every_minutes": 7,
+     "first_look": {
+      "addresses": []
+     },
+     "id": "made-up JobId",
+     "job_hash": "made-up Hash",
+     "limits": {
+      "cost": 7,
+      "seconds": 7,
+      "steps": 7
+     },
+     "mode": "auto",
+     "next_due": "2026-12-09T22:15:04Z",
+     "once": "made-up text",
+     "private": true,
+     "read_outside": true,
+     "reply_place": "phone",
+     "repo": "made-up text",
+     "telling": "news_or_problem",
+     "times": [],
+     "wait_hours": 7,
+     "zone": "made-up text"
+    },
     "changed": [
      "made-up text"
     ],
@@ -5859,6 +6047,32 @@
     "outward": true,
     "parent": "made-up SessionId",
     "proposes_job": {
+     "before": {
+      "brief": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      },
+      "catch_up_hours": 7,
+      "check": "made-up text",
+      "connector_tools": [],
+      "enabled": true,
+      "id": "made-up JobId",
+      "job_hash": "made-up Hash",
+      "limits": {
+       "cost": 7,
+       "seconds": 7,
+       "steps": 7
+      },
+      "mode": "auto",
+      "private": true,
+      "read_outside": true,
+      "reply_place": "phone",
+      "telling": "news_or_problem",
+      "wait_hours": 7,
+      "zone": "made-up text"
+     },
      "changed": [],
      "check_text": {
       "cut": true,
@@ -10448,6 +10662,32 @@
     "outward": true,
     "parent": "made-up SessionId",
     "proposes_job": {
+     "before": {
+      "brief": {
+       "cut": true,
+       "source": "outside",
+       "text": "made-up text",
+       "unseen": []
+      },
+      "catch_up_hours": 7,
+      "check": "made-up text",
+      "connector_tools": [],
+      "enabled": true,
+      "id": "made-up JobId",
+      "job_hash": "made-up Hash",
+      "limits": {
+       "cost": 7,
+       "seconds": 7,
+       "steps": 7
+      },
+      "mode": "auto",
+      "private": true,
+      "read_outside": true,
+      "reply_place": "phone",
+      "telling": "news_or_problem",
+      "wait_hours": 7,
+      "zone": "made-up text"
+     },
      "changed": [],
      "check_text": {
       "cut": true,

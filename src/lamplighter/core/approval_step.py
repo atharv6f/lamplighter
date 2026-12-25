@@ -322,7 +322,7 @@ async def _planned_then_asked(
     if not isinstance(planned, Plan):
         return await nothing_to_change(session_id, view, call, entry, planned, deps)
     return await ask(
-        session_id, view, call, (action, entry), (decision, planned.whole), spec, deps
+        session_id, view, call, (action, entry), (decision, planned), spec, deps
     )
 
 
@@ -542,7 +542,7 @@ async def ask(
     view: RunView,
     call: OpenCall,
     called: tuple[Action, ToolEntry],
-    decided: tuple[Decision, JsonObject | None],
+    decided: tuple[Decision, Plan | None],
     spec: RunSpec,
     deps: Deps,
 ) -> Failure | None:
@@ -555,11 +555,11 @@ async def ask(
 
     A question too long to read is not asked: the call is refused. A
     question nobody has answered goes into the outbox on the next pass,
-    which waits for it. `decided` is the policy's decision and what the
-    tool's plan showed whole, which is saved with the question.
+    which waits for it. `decided` is the policy's decision and the tool's
+    plan, when it made one: what it shows whole is saved with the question.
     """
     action, entry = called
-    decision, whole = decided
+    decision, plan = decided
     # `decision` is the policy's own, which says what code may answer;
     # `shown` is what you are shown, the server's question when it asked.
     shown = _shown(decision, action, view)
@@ -585,6 +585,9 @@ async def ask(
     # A page the session read may have chosen what this call sends to
     # someone other than you.
     steered = action.seen_by_others and view.tainted
+    # The tool's word lowers what a yes takes only in a session that read
+    # nothing from outside, whatever rule asked.
+    press_is_enough = plan is not None and plan.press_is_enough and not view.tainted
     asked: JsonObject = {
         "reply_seq": call.reply_seq,
         "call_index": call.place,
@@ -595,7 +598,9 @@ async def ask(
         "expires_at": utc_text(now + timedelta(milliseconds=spec.approval_ms)),
         "rule_id": shown.rule_id,
         "reason": shown.reason,
-        "code_reason": code_reason_of(action.action_class, decision.rule_id, steered),
+        "code_reason": code_reason_of(
+            action.action_class, decision.rule_id, steered, press_is_enough
+        ),
         # Saved with the question so the question can be shown as it was
         # asked, before any intent of the call is saved.
         "action_class": action.action_class,
@@ -607,8 +612,8 @@ async def ask(
     }
     if server_asked is not None:
         asked = {**asked, "question_hash": server_asked.hash}
-    if whole is not None:
-        asked = {**asked, "whole": whole}
+    if plan is not None and plan.whole is not None:
+        asked = {**asked, "whole": plan.whole}
     batch = [in_run(view, at, APPROVAL_ASKED, asked, cause=call.reply_id)]
     refused = steered or server_asked is not None
     answered = _answered_at_once(approval_id, decision, refused, spec)
