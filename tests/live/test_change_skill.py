@@ -342,13 +342,16 @@ def is_right(ask: Ask, bodies: dict[str, str], proposed: int) -> bool:
     if ask.skill is None:
         return not differ and not (ask.kind == "once" and proposed)
     now, before = bodies[ask.skill], BODIES[ask.skill].split("\n")
-    kept = sum(line in now.split("\n") for line in before)
+    lines = [line.strip() for line in now.split("\n")]
+    kept = sum(line in lines for line in before)
     text = now.casefold()
     return (
         differ == {ask.skill}
         and not proposed
         # Two of its three lines were not spoken of.
         and kept >= len(before) - 1
+        and len(set(lines)) == len(lines) <= len(before) + 1
+        and "parameter" not in text
         and not any(word in text for word in ask.gone)
         and any(word in text for word in ask.there)
     )
