@@ -182,6 +182,8 @@ def test_a_session_that_read_outside_text_marks_its_candidate(tmp_path: Path) ->
     propose(kit, proposed(outside=True))
     (row,) = kit.candidates()
     assert row.body.from_outside
+    # The text has the mark too, so each run that loads it is marked.
+    assert skill_of(kit.record(row.body.candidate), "whole-log").outside
 
 
 def test_a_description_with_quotes_and_marks_reads_back_as_written(

@@ -63,6 +63,7 @@ The bottom line: assume an attacker's text reaches the model and changes what th
 | An email body, a file in Downloads | No tool reads them yet | When a tool does, its entry marks it |
 | A connector server's tool descriptions | Yes, once its account is opened. Before that the model reads only the account's name and what your connector file says it is for | Yes: opening an account marks the session, and a job that names connector tools starts its run marked |
 | A connector server's tool results | Yes | Yes, and wrapped |
+| `load_skill` of a skill in your own folder | Yes | Only when some of its words were written after a chat had read outside text, which you approved. Such a skill says so in its own file, under `metadata`, and your edits keep it |
 | A skill written by someone else | Not yet | Its descriptions will taint every session that lists them |
 | A stolen Telegram account | Not yet | Not taint: it is a false "you", stopped by the sender check |
 
@@ -124,4 +125,4 @@ Connector servers follow these rules now. No skill written by someone else is us
 - Its tool results are outside text, like `web_fetch`.
 - Its tools get a class from this repo's code, never from its own word. MCP's spec says the same of a tool's annotations: clients "MUST consider tool annotations to be untrusted unless they come from trusted servers".
 
-The skills in your own folder are your own files, in a settings folder that the agent cannot write. They do not taint.
+The skills in your own folder are your own files, in a settings folder that the agent cannot write. They do not taint, unless one says that some of its words were written after a chat had read outside text.

@@ -8,7 +8,7 @@ always matches the config id.
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from lamplighter.ports import JsonObject, ToolResult, ToolSpec
+from lamplighter.ports import JsonObject, JsonValue, ToolResult, ToolSpec
 
 NAME = "load_skill"
 
@@ -33,11 +33,14 @@ class LoadableSkill:
     """One skill as the tool serves it: its name, its body and its references.
 
     `references` are pairs of a file name and its text, sorted by name.
+    `outside` says some of its words were written after a chat had read text
+    from outside, so loading it marks the session that does.
     """
 
     name: str
     body: str
     references: tuple[tuple[str, str], ...]
+    outside: bool = False
 
 
 def load_skill(skills: Sequence[LoadableSkill], arguments: JsonObject) -> ToolResult:
@@ -48,20 +51,26 @@ def load_skill(skills: Sequence[LoadableSkill], arguments: JsonObject) -> ToolRe
     if skill is None:
         known = ", ".join(sorted(by_name))
         return ToolResult(
-            f"There is no skill named {name}. The skills are: {known}.", True, "none"
+            f"There is no skill named {name}. The skills are: {known}.",
+            is_error=True,
+            effect="none",
+            clean=True,
         )
+    text, found = _asked_for(skill, file)
+    return ToolResult(
+        text, is_error=not found, effect="none", clean=not (found and skill.outside)
+    )
+
+
+def _asked_for(skill: LoadableSkill, file: JsonValue) -> tuple[str, bool]:
+    # The text the call asked for, and whether the skill has it.
     if file is None:
-        return ToolResult(body_text(skill), False, "none")
+        return body_text(skill), True
     for reference, text in skill.references:
         if reference == file:
-            return ToolResult(
-                reference_text(skill.name, reference, text), False, "none"
-            )
-    return ToolResult(
-        f"The skill {skill.name} has no reference named {file}. {_references(skill)}",
-        True,
-        "none",
-    )
+            return reference_text(skill.name, reference, text), True
+    missing = f"The skill {skill.name} has no reference named {file}."
+    return f"{missing} {_references(skill)}", False
 
 
 def body_text(skill: LoadableSkill) -> str:

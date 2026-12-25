@@ -377,13 +377,14 @@ def _offered_skill(body: CandidateBody, state: SkillState, text: str) -> Skill:
 
 
 def _in_use(name: str, held: SkillText) -> Skill:
+    header = _header(held.text)
     return Skill(
         name=name,
-        description=marked(_header(held.text).description, _SOURCE[held.author]),
+        description=marked(header.description, _SOURCE[held.author]),
         author=held.author,
         state="in_use",
         not_measured=held.unmeasured,
-        read_outside=held.from_outside,
+        read_outside=held.from_outside or header.outside,
         in_use_since=held.since,
         skill_rev=held.rev,
     )

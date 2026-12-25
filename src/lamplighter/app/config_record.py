@@ -660,6 +660,7 @@ def _skill(name: str, entry: JsonObject) -> ReadSkill:
             for path in sorted(files, key=lambda path: (path != SKILL_FILE, path))
         ),
         text=text,
+        outside=read.outside,
     )
 
 
