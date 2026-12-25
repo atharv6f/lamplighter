@@ -492,8 +492,9 @@ class DayReport:
         if word == "shadow_skipped":
             # A rehearsal's action not done, as it is meant to be: no error.
             self._questions.skipped[rule_id] += 1
-        elif word == "declined" and rehearsed:
-            # The result of a rehearsal's question its run answered no.
+        elif (word == "declined" and rehearsed) or word == "late_yes":
+            # A rehearsal's question its run answered no, or a call that
+            # waits for one more look: neither went wrong.
             pass
         elif word is not None:
             self._errors[f"tool {word}"] += 1

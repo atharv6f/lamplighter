@@ -9,6 +9,7 @@ from lamplighter.adapters.in_memory import InMemoryTestRunner, InMemoryWorkspace
 from lamplighter.core import harness_texts
 from lamplighter.core.action import action_hash, save_bound_hash
 from lamplighter.core.event_types import WORKSPACE_SAVED
+from lamplighter.core.late_yes import LATE_AFTER
 from lamplighter.core.policy import APPROVAL_MISMATCH, Rule
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
@@ -50,6 +51,16 @@ class UnsavedTools(CodingTools):
         )
 
 
+class SeenTools(CodingTools):
+    """The coding tools with `run_tests` as a call that others see, as a push is."""
+
+    def list_tools(self) -> tuple[ToolEntry, ...]:
+        return tuple(
+            dataclasses.replace(entry, seen_by_others=True)
+            for entry in super().list_tools()
+        )
+
+
 class Scene:
     """A run in a copy whose model calls `run_tests` once, which a rule asks about."""
 
@@ -79,17 +90,17 @@ class Scene:
     async def events(self) -> tuple[Event, ...]:
         return await self.loop.events(SESSION)
 
-    async def yes(self) -> None:
+    async def yes(self, after_s: float) -> None:
         clock = self.loop.clock
         assert isinstance(clock, JumpingClock)
-        clock.seconds += 5
+        clock.seconds += after_s
         accepted = await self.loop.inbox.accept(
             typed("m2", "yes", utc_text(clock.now()))
         )
         assert not isinstance(accepted, Failure), accepted
 
 
-def played(scene: Scene, between: bool) -> tuple[Event, ...]:
+def played(scene: Scene, between: bool, after_s: float = 5) -> tuple[Event, ...]:
     """Ask, maybe save another snapshot while the question is open, then say yes."""
 
     async def run() -> tuple[Event, ...]:
@@ -97,7 +108,7 @@ def played(scene: Scene, between: bool) -> tuple[Event, ...]:
         await scene.turn()
         if between:
             await saved_again(scene)
-        await scene.yes()
+        await scene.yes(after_s)
         await scene.turn()
         return await scene.events()
 
@@ -149,6 +160,14 @@ def test_a_yes_after_another_save_runs_nothing(tmp_path: Path) -> None:
     result = one(events, "tool_result").payload
     assert result["rule_id"] == APPROVAL_MISMATCH
     assert harness_texts.CHANGED_AFTER_YES in str(result["text"])
+
+
+def test_a_late_yes_to_a_call_on_the_save_runs_it(tmp_path: Path) -> None:
+    # What the yes was for is that save, and no night changes it.
+    scene = Scene(tmp_path, SeenTools)
+    scene.spec = dataclasses.replace(scene.spec, approval_ms=72 * 60 * 60 * 1000)
+    played(scene, between=False, after_s=LATE_AFTER.total_seconds())
+    assert len(scene.jobs) == 1
 
 
 def test_the_yes_is_bound_to_the_action_and_the_save(tmp_path: Path) -> None:

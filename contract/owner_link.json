@@ -414,7 +414,7 @@
     "failed": "It ran and failed.",
     "unknown": "It is not known whether it ran.",
     "refused": "A rule, a mode or a no refused it. It did not run.",
-    "skipped": "It was not run because an earlier call in the same step was refused or failed.",
+    "skipped": "It was not run. An earlier call in the same step was refused or failed, or the owner's yes came hours after its question, and the model looks again before it makes the call anew.",
     "undone": "It ran and was put back."
    }
   },
