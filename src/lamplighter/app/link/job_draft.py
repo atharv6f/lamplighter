@@ -409,7 +409,7 @@ async def _check_tried(
     )
     if not isinstance(planted, Planted):
         return planted
-    problem = got_wrong_problem(planted.body.cases)
+    problem = got_wrong_problem(planted.body.cases, planted.said)
     return name if problem is None else _SentBack(problem, name)
 
 

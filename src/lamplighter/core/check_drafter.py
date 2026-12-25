@@ -13,7 +13,7 @@ run, so each tool of a case must be one the job has, in its right place.
 
 import dataclasses
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import cast
@@ -29,6 +29,8 @@ from lamplighter.ports import (
     LEAST_RIGHT_CASES,
     LEAST_WRONG_CASES,
     MOST_SCRIPT_BYTES,
+    PYTHON_LINE,
+    CheckOutcome,
     ErrorEvent,
     Expected,
     Failure,
@@ -61,6 +63,14 @@ RETRIES = 2
 SOURCE = "check_drafter"
 # What models write between a name's words where a case's name has a dash.
 _NAME_GAP = re.compile(r"[\s_]+")
+# What the check did with a case it got wrong.
+_DID: Mapping[CheckOutcome, str] = {
+    "pass": "passed it",
+    "fail": "failed it",
+    "unknown": "broke",
+}
+# Room for the line of a trace that broke, and little of a long print.
+_MOST_SAID_CHARS = 500
 # A reply cut at its output limit may have lost the end of its call.
 _WHOLE_ENDS = frozenset({"tool_calls", "end"})
 
@@ -168,33 +178,38 @@ def read_check_draft(reply: Reply, tools: JobRunTools) -> DraftedCheck | Failure
     return drafted if problem is None else _refused(problem)
 
 
-def got_wrong_problem(cases: Sequence[PlantedCase]) -> str | None:
+def got_wrong_problem(
+    cases: Sequence[PlantedCase], said: Mapping[str, str]
+) -> str | None:
     """Say which planted cases a tried check got wrong, or None when none.
 
-    Each wrong case it did not fail, and each right case it did not pass,
-    is named, so a model told why can mend the script. Each case is to
-    keep the expect the brief gives it, so a case is never turned round
-    to fit the script.
+    Each is named with what the check `said` of it, which is what shows a
+    model where its script goes wrong. Each case is to keep the expect the
+    brief gives it, so a case is never turned round to fit the script.
     """
-    found: list[str] = []
-    for expect, verb in (("wrong", "fail"), ("right", "pass")):
-        names = [
-            case.case
-            for case in cases
-            if case.expect == expect and not right_answer(case)
-        ]
-        if names:
-            found.append(f"did not {verb} the {expect} cases {', '.join(names)}")
+    found = [
+        f"- {case.case} is {case.expect}, but the check {_DID[case.outcome]}:"
+        f" {_start(said[case.case])}"
+        for case in cases
+        if not right_answer(case)
+    ]
     if not found:
         return None
+    listed = "\n".join(found)
     return (
-        f"Tried on its planted cases, the check {' and '.join(found)}."
-        " Mend what is wrong, keeping each case's expect true to the brief."
+        f"Tried on its planted cases, the check got these wrong:\n{listed}\n"
+        "Mend what is wrong, keeping each case's expect true to the brief."
     )
 
 
+def _start(said: str) -> str:
+    if len(said) <= _MOST_SAID_CHARS:
+        return said
+    return f"{said[:_MOST_SAID_CHARS]} (cut)"
+
+
 def cases_problem(cases: Sequence[DraftedCase], tools: JobRunTools) -> str | None:
-    """Say which rule the cases break, or None.
+    """Say which rule each of the cases breaks first, or None when none does.
 
     Each is named as a case is, once; enough are wrong and right for a
     try to count; a change gives a command for the shell and no other
@@ -214,11 +229,10 @@ def cases_problem(cases: Sequence[DraftedCase], tools: JobRunTools) -> str | Non
             f"A check needs at least {LEAST_WRONG_CASES} wrong cases and"
             f" {LEAST_RIGHT_CASES} right ones; it has {wrong} and {len(cases) - wrong}."
         )
-    for case in cases:
-        problem = _case_problem(case) or _tools_problem(case, tools)
-        if problem is not None:
-            return problem
-    return None
+    # All at once: a model mends what it is told of, and each round costs a
+    # whole draft.
+    problems = [_case_problem(case) or _tools_problem(case, tools) for case in cases]
+    return " ".join(problem for problem in problems if problem is not None) or None
 
 
 def _case_problem(case: DraftedCase) -> str | None:
@@ -291,6 +305,8 @@ def _script_problem(script: str) -> str | None:
     fault = hidden_character(script)
     if fault is not None:
         return f"The script holds {fault}, which would not show."
+    if script.partition("\n")[0] != PYTHON_LINE:
+        return f"The script's first line must be exactly {PYTHON_LINE}."
     return None
 
 
@@ -378,7 +394,7 @@ def _draft_check() -> ToolSpec:
             "script": {
                 "type": "string",
                 "minLength": 1,
-                "description": "A bash script.",
+                "description": "A Python script.",
             },
             "cases": {
                 "type": "array",

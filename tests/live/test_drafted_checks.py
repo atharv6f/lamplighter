@@ -109,7 +109,7 @@ async def tried(
     assert isinstance(planted, Planted), planted
     so_far.ref = CheckRef(name, planted.body.check_hash)
     so_far.drafted = drafted
-    return got_wrong_problem(planted.body.cases)
+    return got_wrong_problem(planted.body.cases, planted.said)
 
 
 async def drafted_for(
@@ -231,7 +231,9 @@ def show(rows: Sequence[dict[str, object]], jobs: Sequence[CheckedJob]) -> None:
     print(f"checks that no fine run passes: {none_fine}")
     print(f"runs that did nothing, failed: {idle} of {checks}")
     print(f"other wrong runs failed: {wrong} of {wrong_of}")
-    print(f"sent back once: {sum(bool(row['sent_back']) for row in rows)}")
+    sent_back = [len(list(json.loads(json.dumps(row["sent_back"])))) for row in rows]
+    print(f"sent back once: {sum(times > 0 for times in sent_back)}")
+    print(f"still wrong on their own cases: {sum(times > 1 for times in sent_back)}")
     print(f"seconds, the middle draft: {seconds[len(seconds) // 2]}")
 
 

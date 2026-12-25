@@ -41,6 +41,7 @@ from lamplighter.ports.channel import Capabilities, Channel
 from lamplighter.ports.check import (
     MOST_SCRIPT_BYTES,
     MOST_WAKE_EVIDENCE_CHARS,
+    PYTHON_LINE,
     Check,
     CheckRef,
     WakeAnswer,
@@ -782,6 +783,7 @@ __all__ = [
     "CheckOutcome",
     "CheckRef",
     "MOST_SCRIPT_BYTES",
+    "PYTHON_LINE",
     "MOST_WAKE_EVIDENCE_CHARS",
     "WakeAnswer",
     "WakeResult",

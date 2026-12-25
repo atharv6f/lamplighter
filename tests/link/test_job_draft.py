@@ -714,10 +714,12 @@ def test_with_the_tools_not_known_no_check_is_drafted(tmp_path: Path) -> None:
 
 # Passes a total of 7, so it lets one wrong case through and fails both
 # right ones.
-SEVEN = TOTAL.replace(b"= 6", b"= 7")
+SEVEN = TOTAL.replace(b'== "6"', b'== "7"')
 GOT_WRONG = (
-    "Refused: Tried on its planted cases, the check did not fail the wrong"
-    " cases off-by-one and did not pass the right cases right-again, right-total."
+    "Refused: Tried on its planted cases, the check got these wrong:\n"
+    "- off-by-one is wrong, but the check passed it: total.txt holds 6\n"
+    "- right-again is right, but the check failed it: total.txt holds '6', not 6\n"
+    "- right-total is right, but the check failed it: total.txt holds '6', not 6\n"
 )
 
 

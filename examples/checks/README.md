@@ -1,11 +1,12 @@
 # Example checks
 
-Two checks, each with planted cases, all made-up data. A check is a bash script that judges what a run left in the work folder.
+Two checks, each with planted cases, all made-up data. A check is a script that judges what a run left in the work folder.
 
-- It exits 0 to pass and 1 to fail, and prints why. Any other exit says it could not tell, and the verdict is unknown.
+- It is in Python when its first line is `#!/usr/bin/env python3`, and in bash otherwise, as these two are. A check in Python has only Python's own library.
+- It exits 0 to pass and 1 to fail, and prints why. Any other exit says it could not tell, and the verdict is unknown. So does a check in Python that breaks.
 - It reads the work folder and its one argument, a JSON object, and nothing else. The object holds what the run changed, how often each tool that only reads worked and failed, and the reply when the script asks for it.
 - It writes only in its own scratch folder.
-- It cannot use a here-document or a here-string. macOS's bash writes those in folders a check may not write in.
+- In bash, it cannot use a here-document or a here-string. macOS's bash writes those in folders a check may not write in.
 
 Planted cases measure a check before you trust it. Each one is a made-up run the check should fail (`wrong`) or pass (`right`). Each case holds:
 

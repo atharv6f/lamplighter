@@ -217,6 +217,13 @@ def test_a_case_that_no_run_of_the_job_could_be_is_refused(
     assert problem is not None and words in problem, problem
 
 
+def test_every_case_that_breaks_a_rule_is_named_at_once() -> None:
+    bad = [case(name, reply="a\u200bb") for name in ("x", "y")]
+    problem = cases_problem(enough(*bad), TOOLS)
+    assert problem is not None
+    assert "The reply of x holds" in problem and "The reply of y holds" in problem
+
+
 @pytest.mark.parametrize(
     ("cases", "words"),
     [
@@ -286,18 +293,40 @@ def test_only_a_plain_path_inside_the_folder_is_inner(path: str, inner: bool) ->
     assert is_inner_path(path) is inner
 
 
-def test_a_tried_check_names_each_kind_of_case_it_got_wrong() -> None:
+def test_a_tried_check_names_each_case_it_got_wrong_with_what_it_said() -> None:
     def case(name: str, expect: Expected, outcome: CheckOutcome) -> PlantedCase:
         return PlantedCase(case=name, expect=expect, outcome=outcome)
 
+    said = {
+        "off-by-one": "made-up: 7 is not 6",
+        "right-total": "made-up: it holds 6",
+        "missing": "made-up: it holds 6",
+        # A right case the check could not judge was not passed either.
+        "right-again": "The check ended with exit code 2.\nmade-up trace",
+    }
     caught = case("off-by-one", "wrong", "fail")
     passed = case("right-total", "right", "pass")
-    assert got_wrong_problem([caught, passed]) is None
-    # A right case the check could not judge was not passed either.
+    assert got_wrong_problem([caught, passed], said) is None
+    missed = case("missing", "wrong", "pass")
     unjudged = case("right-again", "right", "unknown")
-    found = got_wrong_problem([caught, passed, unjudged])
-    assert found is not None
-    assert found.startswith(
-        "Tried on its planted cases, the check did not pass the right cases"
-        " right-again."
+    found = got_wrong_problem([caught, passed, missed, unjudged], said)
+    assert found == (
+        "Tried on its planted cases, the check got these wrong:\n"
+        "- missing is wrong, but the check passed it: made-up: it holds 6\n"
+        "- right-again is right, but the check broke: The check ended with exit"
+        " code 2.\nmade-up trace\n"
+        "Mend what is wrong, keeping each case's expect true to the brief."
+    )
+
+
+def test_a_long_print_of_a_check_is_cut_for_the_model() -> None:
+    missed = PlantedCase(case="missing", expect="wrong", outcome="pass")
+    found = got_wrong_problem([missed], {"missing": "a" * 501})
+    assert found is not None and f": {'a' * 500} (cut)\n" in found
+
+
+def test_a_script_that_is_not_in_python_is_refused() -> None:
+    bash = drafted_arguments(b"#!/bin/bash\necho made-up\n")
+    assert refused_with(read(draft_reply(bash))) == (
+        "The script's first line must be exactly #!/usr/bin/env python3."
     )

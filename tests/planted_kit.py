@@ -1,6 +1,6 @@
 """A made-up check with its planted cases, and the parts to plant it.
 
-The check runs bash for real, behind the executor with no wall, so a plant
+The check runs Python for real, behind the executor with no wall, so a plant
 runs on Linux too. The real wall is macOS's, tested in `test_wall.py`.
 """
 
@@ -22,12 +22,17 @@ from tests.fake_clock import FakeClock
 NAME = "made-up-total"
 # Passes when total.txt holds 6, and says what it found either way. It
 # leaves a file behind, so a test can see which folder it ran in.
-TOTAL = b"""#!/bin/bash
+TOTAL = b"""#!/usr/bin/env python3
 # strength: verifies
-touch left-by-the-check
-found=$(cat total.txt 2>/dev/null)
-if [ "$found" = 6 ]; then echo "total.txt holds 6"; exit 0; fi
-echo "total.txt holds '$found', not 6"; exit 1
+import pathlib, sys
+pathlib.Path("left-by-the-check").touch()
+total = pathlib.Path("total.txt")
+found = total.read_text().strip() if total.exists() else ""
+if found == "6":
+    print("total.txt holds 6")
+    sys.exit(0)
+print(f"total.txt holds '{found}', not 6")
+sys.exit(1)
 """
 # Five wrong totals and two right ones: each case is its expect and the
 # text of total.txt, or None for a run that wrote no total.
