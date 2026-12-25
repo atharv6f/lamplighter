@@ -101,8 +101,9 @@ public enum ChatWords {
         "Check the changes to undo, then send again."
     static let changesNotUndone: AppWords =
         "The changes couldn't be undone. Your message wasn't sent."
-    static func someUndone(_ undone: Int, of planned: Int) -> AppWords {
-        "\(countWords(undone)) of \(countWords(planned)) changes were undone. "
+    static func notAllUndone(_ undone: Int, of planned: Int) -> AppWords {
+        guard undone > 0 else { return changesNotUndone }
+        return "\(countWords(undone)) of \(countWords(planned)) changes were undone. "
             + "Your message wasn't sent."
     }
 

@@ -126,26 +126,37 @@ private func fact(_ id: String, at time: String, in session: String = "s1") -> S
 
     /// The changes since the chat's first message, with these steps after it.
     func since(_ steps: [String]) throws -> ChangesSince? {
-        let message = messageJSON("m1", "Tidy the notes")
         let store = rig.link.store
         store.applyRead(SessionGetReturns(session: try chatRecord(sessionJSON()), atPos: 1))
         _ = store.openTimeline(of: session)
-        let before = stepJSON("s0", step: 1, label: "wrote_file", actionClass: "reversible_write")
-        store.applyNewestPage(
-            SessionTimelineReturns(
-                items: try ([before, message] + steps).map { try chatRecord($0) }, runs: [],
-                earlier: nil, atPos: 1),
-            of: session)
+        try holds(steps, at: 1)
         return ChangesSince(
             try chatRecord(message), in: session, loader: rig.link.loader, acts: rig.runner)
+    }
+
+    private let message = messageJSON("m1", "Tidy the notes")
+
+    /// The chat holds these steps after its first message.
+    func holds(_ steps: [String], at pos: Int) throws {
+        let before = stepJSON("s0", step: 1, label: "wrote_file", actionClass: "reversible_write")
+        rig.link.store.applyNewestPage(
+            SessionTimelineReturns(
+                items: try ([before, message] + steps).map { try chatRecord($0) }, runs: [],
+                earlier: nil, atPos: Pos(pos)),
+            of: session)
+    }
+
+    /// Holds the reads of its box, as the box does while it is open.
+    func open(_ since: ChangesSince) async {
+        await rig.link.loader.open(Calls.undoPlan, since.undo.plan)
+        if let facts = since.facts { await rig.link.loader.openList(Calls.memoryList, facts) }
     }
 
     /// The same, with its reads held as its box holds them.
     func opened(_ steps: [String]) async throws -> ChangesSince {
         await connect()
         let since = try #require(try since(steps))
-        await rig.link.loader.open(Calls.undoPlan, since.undo.plan)
-        if let facts = since.facts { await rig.link.loader.openList(Calls.memoryList, facts) }
+        await open(since)
         return since
     }
 }
@@ -166,9 +177,13 @@ private let remember = stepJSON(
     let read = stepJSON("s1", step: 1, label: "read_file")
     let failed = stepJSON(
         "s2", step: 2, label: "edited_file", state: "failed", actionClass: "reversible_write")
-    #expect(try rig.since([read, failed]) == nil)
+    let nothing = try #require(try rig.since([read, failed]))
+    #expect(nothing.steps.isEmpty && nothing.changes == nil && !nothing.couldNotBeRead)
+    // Nothing holds the message, and nothing is asked.
+    #expect(await nothing.undone())
+    #expect(rig.acts.isEmpty && nothing.problem == nil)
     let since = try #require(try rig.since([edit]))
-    #expect(since.facts == nil && since.undo.plan.andLater == true)
+    #expect(since.steps.count == 1 && since.facts == nil && since.undo.plan.andLater == true)
     #expect(since.undo.plan.run == RunId(rawValue: "r1"))
 }
 
@@ -352,4 +367,50 @@ func changesThatCannotBeReadHoldTheMessage(_ method: String) async throws {
         capabilities: ["link", "sessions", "undo"])
     let since = try await rig.opened([edit, remember])
     #expect(since.facts == nil && since.staying.map(\.why.text) == ["Can't be undone:"])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+func whatTheAnswerChangesWhileTheBoxIsOpenIsUndoneToo(boxFollows: Bool) async throws {
+    let rig = try SinceRig(twoFiles)
+    rig.facts = [fact("new", at: "22:15:30")]
+    await rig.connect()
+    let since = try #require(try rig.since([]))
+    #expect(since.steps.isEmpty)
+    try rig.holds([edit, remember], at: 2)
+    if boxFollows {
+        #expect(since.stepsHeld.count == 2)
+        since.follow()
+        #expect(since.facts != nil)
+        await rig.open(since)
+        #expect(since.changes?.words == "2 files, 1 fact")
+    } else {
+        // "Send" came first: the owner sees the changes before they go.
+        #expect(await !since.undone())
+        #expect(since.problem == ChatWords.checkTheChanges && rig.acts.isEmpty)
+        await rig.open(since)
+    }
+    #expect(await since.undone())
+    #expect(rig.acts == ["undo h1", "forget new"])
+}
+
+@MainActor @Test(arguments: [("running", 1), ("unknown", 1), ("asking", 0), ("refused", 0)])
+func aStepThatMayHaveChangedSomethingCounts(state: String, count: Int) async throws {
+    let rig = try SinceRig([])
+    await rig.connect()
+    let step = stepJSON(
+        "s1", step: 1, label: "edited_file", state: state, actionClass: "reversible_write")
+    let since = try #require(try rig.since([step]))
+    #expect(since.steps.count == count)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aFactThatStaysAfterTheFilesAreUndoneIsSaid()
+    async throws
+{
+    let rig = try SinceRig(twoFiles)
+    rig.refusesToForget = true
+    rig.facts = [fact("new", at: "22:15:30")]
+    let since = try await rig.opened([edit, remember])
+    #expect(await !since.undone())
+    #expect(since.problem?.text == "4 of 5 changes were undone. Your message wasn't sent.")
+    #expect(rig.acts == ["undo h1", "forget new"])
 }

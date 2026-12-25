@@ -67,12 +67,14 @@ public struct ChangeThatStays: Sendable, Equatable {
     public let thing: ChangedThing
 }
 
-/// The changes since a message, while its box is open.
+/// The changes since a message, while its box is open. An answer may still be
+/// working then, so they follow the chat.
 @MainActor @Observable public final class ChangesSince {
     /// The undo of the message's run and of every run after it.
     public private(set) var undo: ChatUndo
-    /// The read of the facts. Nil when none was saved since.
-    public let facts: MemoryListParams?
+    /// The steps since the message that changed something or may have, oldest
+    /// first, which name the acts of the plan.
+    public private(set) var steps: [StepItem] = []
     /// Whether the owner wants the changes undone with the message.
     public var isTicked = true
     /// Why the message was not sent, when the changes held it back.
@@ -80,35 +82,49 @@ public struct ChangeThatStays: Sendable, Equatable {
 
     private let session: SessionId
     private let run: RunId
+    private let message: ItemId
     private let since: Time
-    /// The steps done since, oldest first, which name the acts of the plan.
-    private let steps: [StepItem]
+    private let offersMemory: Bool
     @ObservationIgnored private let loader: ReadLoader
     @ObservationIgnored private let acts: ActRunner
 
-    /// The changes since a message of the chat, from the items that came
-    /// after it. Nil when its runs changed nothing, or the service undoes
+    /// The changes since a message of the chat. Nil when the service undoes
     /// nothing.
     init?(_ message: MessageItem, in session: SessionId, loader: ReadLoader, acts: ActRunner) {
         let store = loader.store
         guard let run = message.run, store.facts?.offers(Calls.undoPlan.row.capability) == true
         else { return nil }
-        let steps = (store.timelines[session]?.items ?? [])
-            .drop(while: { $0.idText != message.id.rawValue })
-            .compactMap { item -> StepItem? in
-                if case .step(let step) = item, step.state == .done { step } else { nil }
-            }
-        guard steps.contains(where: { $0.actionClass != .read }) else { return nil }
         self.session = session
         self.run = run
         self.loader = loader
         self.acts = acts
+        self.message = message.id
         since = message.at
-        self.steps = steps
-        let saved = steps.contains { $0.label == rememberedFact }
-        let offersMemory = store.facts?.offers(Calls.memoryList.row.capability) == true
-        facts = saved && offersMemory ? MemoryListParams() : nil
+        offersMemory = store.facts?.offers(Calls.memoryList.row.capability) == true
         undo = ChatUndo(session: session, run: run, andLater: true, loader: loader, acts: acts)
+        steps = stepsHeld
+    }
+
+    /// The steps since the message, as the chat holds them now.
+    public var stepsHeld: [StepItem] {
+        (loader.store.timelines[session]?.items ?? [])
+            .drop(while: { $0.idText != message.rawValue })
+            .compactMap { item -> StepItem? in
+                guard case .step(let step) = item, step.actionClass != .read,
+                    mayHaveChanged.contains(step.state)
+                else { return nil }
+                return step
+            }
+    }
+
+    /// The chat went on while the box is open, so there may be more to undo.
+    public func follow() {
+        steps = stepsHeld
+    }
+
+    /// The read of the facts. Nil when none was saved since.
+    public var facts: MemoryListParams? {
+        offersMemory && steps.contains { $0.label == rememberedFact } ? MemoryListParams() : nil
     }
 
     /// What will be undone. Nil while it is read, and when nothing is left to
@@ -168,6 +184,8 @@ public struct ChangeThatStays: Sendable, Equatable {
         problem = nil
         guard isTicked else { return true }
         let shown = changes
+        follow()
+        guard !steps.isEmpty else { return true }
         await readForTheUndo()
         problem = whyNotRead
         guard problem == nil, let now = changes else { return problem == nil }
@@ -198,6 +216,8 @@ public struct ChangeThatStays: Sendable, Equatable {
 
     /// Undoes the changes, and says what went wrong, or nil.
     private func undo(_ changes: ChangesToUndo) async -> AppWords? {
+        let planned = (changes.plan?.groups[0].lines.count ?? 0) + changes.facts.count
+        var undone = 0
         if let plan = changes.plan, plan.yes != nil {
             await undo.agree(to: plan)
             let result = undo.apply?.state == .done ? undo.apply?.result : nil
@@ -205,15 +225,18 @@ public struct ChangeThatStays: Sendable, Equatable {
             undo = ChatUndo(session: session, run: run, andLater: true, loader: loader, acts: acts)
             guard let result else { return ChatWords.changesNotUndone }
             // What the plan said would stay is left too, and is no surprise.
+            undone = result.undone.count
             if result.left.contains(where: { $0.heading == .willUndo }) {
-                return ChatWords.someUndone(
-                    result.undone.count, of: plan.groups[0].lines.count)
+                return ChatWords.notAllUndone(undone, of: planned)
             }
         }
         for fact in changes.facts {
             let forget = acts.control(for: Calls.memoryForget)
             await forget.press(MemoryForgetParams(memory: fact))
-            guard case .done = forget.state else { return ChatWords.changesNotUndone }
+            guard case .done = forget.state else {
+                return ChatWords.notAllUndone(undone, of: planned)
+            }
+            undone += 1
         }
         return nil
     }
@@ -301,6 +324,10 @@ public struct ChangeThatStays: Sendable, Equatable {
         }
     }
 }
+
+/// The states of a step that changed something, or may have. One still
+/// running may too, and the service then asks for the answer to be stopped.
+private let mayHaveChanged: Set<StepState> = [.done, .running, .unknown]
 
 /// The label of a step that saved a fact.
 private let rememberedFact = "remembered_fact"

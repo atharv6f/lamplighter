@@ -161,12 +161,17 @@ private struct ChangedThingView: View {
 
 extension View {
     /// Holds the reads of what was changed since a message while its box is
-    /// on screen, and asks again once the chat's run began or ended.
+    /// on screen, and asks again once the chat's run began or ended, or
+    /// changed something.
     func holdingChanges(since: ChangesSince?, of session: SessionId, in source: Source) -> some View
     {
         background {
             if let since {
                 ChangesSinceReads(since: since, loader: source.loader)
+                    .onChange(of: since.stepsHeld) {
+                        since.follow()
+                        Task { await since.readAgain() }
+                    }
                     .onChange(of: source.store.sessions[session]?.state) {
                         Task { await since.readAgain() }
                     }
@@ -181,7 +186,9 @@ private struct ChangesSinceReads: View {
     let loader: ReadLoader
 
     var body: some View {
-        if let facts = since.facts {
+        if since.steps.isEmpty {
+            Color.clear
+        } else if let facts = since.facts {
             plan.holdingWholeList(Calls.memoryList, facts, in: loader)
         } else {
             plan
