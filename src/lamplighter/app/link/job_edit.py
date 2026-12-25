@@ -50,6 +50,7 @@ from lamplighter.core import (
 )
 from lamplighter.core.link import job_differences, save_lines
 from lamplighter.ports import (
+    CLAIMS,
     Failure,
     FailureEffect,
     JobsFile,
@@ -150,11 +151,13 @@ async def job_save(
 
 def _check_is_ready(draft: StoredDraft, shown: JobDraft, before: Job | None) -> bool:
     # A coding job is judged by its repository's tests. A change may keep the
-    # check in force. Any other draft has its own, which must have been tried.
+    # check in force, and a job no fair check was drafted for has the claims
+    # check. Any other draft has its own, which must have been tried.
     if draft.job.code is not None:
         return True
     if draft.check is None:
-        return before is not None and before.check == shown.job.check
+        kept = before is not None and before.check == shown.job.check
+        return kept or shown.job.check == CLAIMS
     return shown.strength is not None
 
 

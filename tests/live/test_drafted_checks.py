@@ -28,6 +28,11 @@ Its first `judge` set did not pass: 38 of 48 fine runs, and 14 of 16 that did
 nothing. Four of the five checks that failed a fine run did so over the wording
 of the reply, or held it against a file. Since then a drafted check is not given
 the reply. Those jobs are in `design` now, and `judge` has 8 others.
+
+The second `judge` set passed with Qwen4 on 2026-12-25: 16 of 16 drafts end in a
+check, 46 of 48 fine runs pass, no check fails every fine run, and 16 of 16 runs
+that did nothing fail. Of the other 32 wrong runs 30 fail. The next change to what
+the drafter is told needs jobs that no draft was read for yet.
 """
 
 import asyncio

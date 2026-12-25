@@ -4,9 +4,11 @@ A model of the route a run of the job would take drafts the check and
 its planted cases, and the check is tried on them, as a try of a check
 in force is. The draft is made in a folder no read takes, and renamed
 into place whole, so a kill leaves no half draft to show. Nothing is in
-force until `job.save`. A coding job gets no check: its repository's
-tests judge it. A change that leaves the job's words alone keeps its
-check, so its draft asks no model and is made at once.
+force until `job.save`. When every check the model drafts breaks a rule
+or fails a run that did well, the job is drafted with none of its own. A
+coding job gets no check: its repository's tests judge it. A change that
+leaves the job's words alone keeps its check, so its draft asks no model
+and is made at once.
 """
 
 import asyncio
@@ -285,9 +287,9 @@ async def _drafted(
     name: str | None = None
     if formed.job.code is None:
         made = await _check_made(context, formed.job, making, progress)
-        if not isinstance(made, str):
+        if not isinstance(made, _Made):
             return made
-        name = made
+        name = made.name
     # The job names its drafted check, which `job.save` moves in with it.
     job = formed.job if name is None else dataclasses.replace(formed.job, check=name)
     draft = StoredDraft(draft_id, made_at, job, formed.zone, formed.replaces, name)
@@ -339,20 +341,31 @@ class _DraftingFor:
 
 
 @dataclass(frozen=True, slots=True)
+class _Made:
+    """The name of the check a draft has, or None when no fair one was drafted."""
+
+    name: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class _SentBack:
-    """Why a drafted check goes back to the model, and its name if it was tried."""
+    """Why a drafted check goes back to the model, and its name if it was tried.
+
+    `fair` says that it passed every planted case that is right.
+    """
 
     problem: str
     tried: str | None
+    fair: bool
 
 
 async def _check_made(
     context: LinkContext, job: ScheduledJob, making: Path, progress: Progress
-) -> str | Refusal | Failure | None:
-    # The name of the check drafted and tried in the new draft's folder.
-    # One that breaks a rule, or gets a planted case wrong, is sent back
-    # with why, since a model often gets all but one thing right, and a
-    # fresh draft from nothing would cost as much again.
+) -> _Made | Refusal | Failure | None:
+    # The check drafted and tried in the new draft's folder. One that breaks a
+    # rule, or gets a planted case wrong, is sent back with why, since a model
+    # often gets all but one thing right, and a fresh draft from nothing would
+    # cost as much again.
     drafting = context.own.get(JobDrafting)
     config = await _config_in_use(drafting, refusal("local_model_down", NO_CONFIG))
     if not isinstance(config, Config):
@@ -363,25 +376,40 @@ async def _check_made(
     tools = job_run_tools(job, entries)
     drafting_for = _DraftingFor(job, tools, making)
     refused: tuple[Reply, _SentBack] | None = None
-    problem, shown = "", None
+    newest: _SentBack | None = None
     for _ in range(MOST_DRAFTS):
         await progress.step(None, None, _asking(refused))
         request = partial(_drafter_request, drafting_for, refused)
         drafted = await _asked(context, config, job, progress, request)
         if not isinstance(drafted, Drafted):
             return drafted
+        earlier = None if newest is None else newest.tried
         tried = await _check_tried(
-            context, drafting_for, drafted.reply, shown, progress
+            context, drafting_for, drafted.reply, earlier, progress
         )
         if not isinstance(tried, _SentBack):
             return tried
         refused = (drafted.reply, tried)
-        problem, shown = tried.problem, tried.tried or shown
-    # Still wrong: the newest check that was tried is shown, with the
-    # cases it got wrong, for you to set up or draft again.
-    if shown is not None:
-        return shown
-    return refusal("bad_request", f"{problem} {AGAIN}")
+        newest = newest if tried.tried is None else tried
+    return await asyncio.to_thread(_still_wrong, checks_of(making), newest)
+
+
+def _still_wrong(checks_dir: Path, newest: _SentBack | None) -> _Made | Failure:
+    # What the draft has after the last try: `newest` is the last check that
+    # was tried, None when each was refused before that.
+    if newest is None or newest.tried is None:
+        return _Made(None)
+    if newest.fair:
+        # It lets a wrong case pass. It is shown with that, for you to set up
+        # or draft again, since what it does catch is worth having.
+        return _Made(newest.tried)
+    # A check that fails good work is worth less than none, so the job is
+    # judged as one with no check of its own is, and the page says so.
+    try:
+        _given_way(checks_dir, newest.tried)
+    except OSError as error:
+        return _unreadable(error)
+    return _Made(None)
 
 
 def _asking(refused: tuple[Reply, _SentBack] | None) -> str:
@@ -408,12 +436,12 @@ async def _check_tried(
     reply: Reply,
     earlier: str | None,
     progress: Progress,
-) -> str | _SentBack | Refusal | Failure | None:
-    # The name of the check the reply drafts, once tried on its cases with
-    # none got wrong. The check tried `earlier`, if any, gives way to it.
+) -> _Made | _SentBack | Refusal | Failure | None:
+    # The check the reply drafts, once tried on its cases with none got wrong.
+    # The check tried `earlier`, if any, gives way to it.
     checked = read_check_draft(reply, drafting_for.tools)
     if isinstance(checked, Failure):
-        return _SentBack(checked.message, None)
+        return _SentBack(checked.message, None, fair=False)
     name = drafted_check_name(drafting_for.job.id, checked.script)
     planted = await _tried(
         context, drafting_for.making, (name, checked), earlier, progress
@@ -421,7 +449,10 @@ async def _check_tried(
     if not isinstance(planted, Planted):
         return planted
     problem = got_wrong_problem(planted.body.cases, planted.said)
-    return name if problem is None else _SentBack(problem, name)
+    if problem is None:
+        return _Made(name)
+    fair = planted.body.passed == planted.body.right
+    return _SentBack(problem, name, fair)
 
 
 async def _asked(
