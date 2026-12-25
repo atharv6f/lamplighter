@@ -26,20 +26,19 @@ from tests.run_history import SESSION, SPEC
 from tests.stub_tools import StubTools
 from tests.waiting_clock import JumpingClock
 
-_SPEC = ToolSpec("water", "Water the made-up plants.", {"type": "object"})
-
 
 class Watering:
     """A made-up standing tool that shows which plants it would water."""
 
-    def __init__(self) -> None:
+    def __init__(self, name: str = "water") -> None:
+        self.name = name
         self.plants = "fern"
         self.watered: list[str] = []
         self.marks: list[JsonObject] = []
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
         entry = ToolEntry(
-            _SPEC,
+            ToolSpec(self.name, "Water the made-up plants.", {"type": "object"}),
             "irreversible",
             1_000,
             taints=False,
@@ -77,7 +76,7 @@ class Watering:
 def after_a_yes(tool: Watering, meanwhile: Callable[[], None]) -> tuple[Event, ...]:
     """Have a model water, say yes to its question, and give the events."""
     clock = JumpingClock()
-    call = asks(ToolCallPart(id="c1", name="water", arguments={}))
+    call = asks(ToolCallPart(id="c1", name=tool.name, arguments={}))
     tools = JoinedTools(StubTools(clock), tool)
     loop = in_memory(ModelByRequest(in_order(call, DONE)), clock, tools)
 
@@ -116,7 +115,12 @@ def test_a_yes_does_what_was_shown_or_nothing(
     assert tool.watered == watered
 
 
-def test_a_standing_call_is_given_the_chat_it_was_asked_in() -> None:
-    tool = Watering()
-    after_a_yes(tool, lambda: None)
-    assert tool.marks == [{"private": False, "outside": False, "from_chat": SESSION}]
+def test_only_a_new_job_s_call_is_given_the_chat_it_was_asked_in() -> None:
+    marks: JsonObject = {"private": False, "outside": False}
+    for name, given in (
+        ("propose_job", {**marks, "from_chat": SESSION}),
+        ("change_job", marks),
+    ):
+        tool = Watering(name)
+        after_a_yes(tool, lambda: None)
+        assert tool.marks == [given]
