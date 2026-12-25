@@ -146,15 +146,28 @@ private struct AimedPart: ViewModifier {
     func body(content: Content) -> some View {
         content.onGeometryChange(for: CGRect.self) {
             $0.frame(in: .named(talkRowSpace))
-        } action: {
-            placed?($0)
+        } action: { frame in
+            guard let placed else { return }
+            placed.table?.partPlaced(in: placed.row, at: frame)
         }
+    }
+}
+
+/// The row a marked part is in, and the table to tell where it is. Two are
+/// the same when they name the same row of the same table, so a row drawn
+/// again with the same one changes nothing that reads it.
+private struct PartHearer: Equatable {
+    let row: String
+    weak var table: TalkTableRows?
+
+    static func == (one: PartHearer, other: PartHearer) -> Bool {
+        one.row == other.row && one.table === other.table
     }
 }
 
 extension EnvironmentValues {
     /// Hears where in its row the part an aim names is.
-    @Entry fileprivate var talkPartPlaced: (@MainActor (CGRect) -> Void)? = nil
+    @Entry fileprivate var talkPartPlaced: PartHearer? = nil
 }
 
 /// The name of a row's own space, from its top, for the place of its
@@ -337,7 +350,7 @@ struct TalkEndRule {
     /// its height, and where its marked part is, whenever they change.
     private func measured(_ row: TalkRow) -> AnyView {
         var settings = self.settings
-        settings.talkPartPlaced = { [weak self] in self?.partPlaced(in: row.id, at: $0) }
+        settings.talkPartPlaced = PartHearer(row: row.id, table: self)
         return AnyView(
             row.view
                 .environment(\.self, settings)
@@ -394,7 +407,7 @@ struct TalkEndRule {
 
     /// Keeps where the row's marked part is, and goes there again while an
     /// aim at it holds. The table hears of it once this layout pass is over.
-    private func partPlaced(in id: String, at frame: CGRect) {
+    fileprivate func partPlaced(in id: String, at frame: CGRect) {
         guard parts[id] != frame else { return }
         parts[id] = frame
         guard aimHolds, rule.aim?.row == id else { return }
