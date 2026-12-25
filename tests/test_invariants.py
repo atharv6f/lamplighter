@@ -53,6 +53,7 @@ from tests.invariants import (
     problems,
     run_open,
     side_logs_named,
+    stable_prompt_front,
 )
 from tests.run_history import AT, CONFIG, reply_payload
 from tests.schedule_kit import job
@@ -897,6 +898,35 @@ def test_a_run_that_breaks_one_rule_is_named_by_that_rule_alone(name: str) -> No
     found = problems(*make(*clean()), EXPECTED)
     assert found, f"{name}: no rule fired"
     assert {line.split(":")[0] for line in found} == {rule}, found
+
+
+def _with_tool(request: SeenRequest, name: str) -> SeenRequest:
+    tools = (*request.request.tools, dataclasses.replace(SPEC, name=name))
+    return dataclasses.replace(
+        request, request=dataclasses.replace(request.request, tools=tools)
+    )
+
+
+def _runs_by(*triggers: str) -> Saved:
+    runs = [("run_started", {"trigger": trigger}) for trigger in triggers]
+    return dataclasses.replace(clean()[0], events={SESSION: _stream(SESSION, runs)})
+
+
+def _fronts(saved: Saved, *requests: SeenRequest) -> list[str]:
+    seen = dataclasses.replace(clean()[1], requests=requests)
+    return stable_prompt_front(saved, seen)
+
+
+def test_your_message_in_a_job_s_session_has_a_front_of_its_own() -> None:
+    of_the_job = _with_tool(_request(), "end_job")
+    of_yours = _with_tool(_request(), "explore")
+    both = _runs_by("job", "message")
+    assert _fronts(both, of_the_job, of_the_job, of_yours, of_yours) == []
+    # Each kind of run still keeps its one front, and so does a job alone.
+    [_] = _fronts(both, of_the_job, _with_tool(of_the_job, "explore"))
+    [_] = _fronts(both, of_the_job, of_yours, _request())
+    [_] = _fronts(_runs_by("job"), of_the_job, of_yours)
+    [_] = _fronts(_runs_by("message"), of_the_job, of_yours)
 
 
 def test_every_rule_has_a_break() -> None:

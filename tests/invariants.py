@@ -16,6 +16,7 @@ from lamplighter.adapters.redacting import Redaction
 from lamplighter.core import MAX_REPAIRS
 from lamplighter.core.from_step import from_step_of
 from lamplighter.core.harness_texts import SUMMARIZER_SYSTEM
+from lamplighter.core.job_ending import END_JOB
 from lamplighter.core.memory_tools import FORGET, REMEMBER
 from lamplighter.core.mode_in_force import mode_in_force, strictest
 from lamplighter.core.undo_plan import MAY_HAVE_RUN, UNDO_TOOL
@@ -599,23 +600,38 @@ def stable_prompt_front(saved: Saved, seen: Seen) -> list[str]:
     A re-run from a step sends its first run's messages, so its requests
     are known by the session the messages began in. It is a rehearsal,
     which never lists a tool that writes your memory, so in a session that
-    was re-run, a request listing none is held to a front of its own.
+    was re-run, a request listing none is held to a front of its own. A
+    message of yours in a job's session starts a chat's run, which has a
+    chat's tools, so there a request that can't end the job is held to one too.
     """
-    re_run = _re_run_sessions(saved)
-    fronts: dict[tuple[str, bool], set[str]] = {}
+    re_run, written_in = _re_run_sessions(saved), _job_sessions_you_wrote_in(saved)
+    fronts: dict[tuple[str, bool, bool], set[str]] = {}
     for seen_request in seen.requests:
         request = seen_request.request
         if request.system == (SUMMARIZER_SYSTEM,):
             continue
         front = canonical_json(to_plain((request.system, request.tools)))
         writes = any(tool.name in (REMEMBER, FORGET) for tool in request.tools)
-        rehearsed = seen_request.session_id in re_run and not writes
-        fronts.setdefault((seen_request.session_id, rehearsed), set()).add(front)
+        session_id = seen_request.session_id
+        rehearsed = session_id in re_run and not writes
+        ends_job = any(tool.name == END_JOB for tool in request.tools)
+        typed = session_id in written_in and not ends_job
+        fronts.setdefault((session_id, rehearsed, typed), set()).add(front)
     return [
         f"{session_id} had {len(found)} fronts"
-        for (session_id, _), found in sorted(fronts.items())
+        for (session_id, _, _), found in sorted(fronts.items())
         if len(found) > 1
     ]
+
+
+def _job_sessions_you_wrote_in(saved: Saved) -> set[str]:
+    # The sessions with a run of a job and a run of a message of yours.
+    return {
+        session_id
+        for session_id, events in saved.events.items()
+        if {"job", "message"}
+        <= {str(e.payload.get("trigger")) for e in events if e.type == "run_started"}
+    }
 
 
 def _re_run_sessions(saved: Saved) -> set[str]:

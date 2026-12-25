@@ -372,6 +372,14 @@ def test_the_list_says_each_state(tmp_path: Path) -> None:
     ]
 
 
+def test_the_list_says_an_approved_server_with_no_sign_in_needs_one(
+    tmp_path: Path,
+) -> None:
+    commands = reviewed(tmp_path)
+    assert asyncio.run(sign_out_command("notes", commands.parts())) == 0
+    assert _listed(commands) == "notes: needs a sign-in; 1 sets, 2 rows"
+
+
 def test_the_list_says_a_sign_in_that_could_not_be_read(tmp_path: Path) -> None:
     commands = Commands(tmp_path)
     commands.secrets.unreadable = {item_name("notes")}

@@ -120,4 +120,6 @@ public enum AccountWords {
     // An account that needs a new sign-in.
     /// Over an account that was signed out, or whose sign-in was refused.
     public static let signedOut: AppWords = "You need to sign in again"
+    /// The same on the account's row, in a list.
+    static let signedOutRow: AppWords = "Signed out"
 }
