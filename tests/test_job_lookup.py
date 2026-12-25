@@ -14,6 +14,7 @@ from lamplighter.app.job_lookup import (
     WAITS,
     JobLookup,
 )
+from lamplighter.app.job_ticker import REFUSAL_REASONS
 from lamplighter.app.job_tools_parts import (
     FILE_PROBLEM,
     NO_JOBS,
@@ -139,6 +140,14 @@ def test_a_run_is_told_of_as_it_said_its_job_went(
     assert listed.clean and "Made up." not in listed.text
     found = look(tool, "results", job="morning-mail").text
     assert f"- Mon 2026-11-23 08:30: {words}.\n" in found
+
+
+@pytest.mark.parametrize("reason", REFUSAL_REASONS)
+def test_a_time_that_was_refused_says_why(tmp_path: Path, reason: str) -> None:
+    bench = JobsBench(tmp_path)
+    bench.ended(bench.row("morning-mail", 23), "refused", reason)
+    text = look(JobLookup(bench.parts()), "all").text
+    assert "not run, because " in text and "it could not start" not in text
 
 
 def test_a_reply_that_never_arrived_still_says_how_the_job_went(
