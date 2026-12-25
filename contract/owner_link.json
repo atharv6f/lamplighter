@@ -2276,7 +2276,7 @@
     [
      "skill",
      "SkillName?",
-     "The skill the owner picked for it."
+     "The skill it names, which the owner picked or its job works by."
     ],
     [
      "images",
@@ -3164,6 +3164,16 @@
      "When it tells the owner. New to build."
     ],
     [
+     "skill",
+     "SkillName?",
+     "The skill its runs work by. Without it in use, the job does not run."
+    ],
+    [
+     "from_chat",
+     "SessionId?",
+     "The chat that set it up. It may be deleted since. Absent for a job the owner wrote."
+    ],
+    [
      "next_due",
      "Time?",
      "When it is next due."
@@ -3196,7 +3206,7 @@
     [
      "reason",
      "string?",
-     "Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`, `nothing_new`, `check_missing`, `no_config`, `local_model_down`, `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped."
+     "Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`, `nothing_new`, `check_missing`, `skill_missing`, `no_config`, `local_model_down`, `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped."
     ],
     [
      "late",
@@ -3327,6 +3337,11 @@
      "telling",
      "Telling?",
      "When it tells the owner."
+    ],
+    [
+     "skill",
+     "string?",
+     "The skill its runs work by. An empty text for none. Left out, a change keeps the job's."
     ],
     [
      "connector_tools",
@@ -3811,7 +3826,7 @@
     [
      "asked",
      "int?",
-     "In how many of those the owner's message named it. Null when `loaded` is."
+     "In how many of those the owner's message, or the owner's job, named it. Null when `loaded` is."
     ],
     [
      "last_used",
@@ -3846,7 +3861,7 @@
     [
      "asked",
      "bool",
-     "True when the owner's message named it. False when Lamplighter picked it."
+     "True when the owner's message, or the owner's job, named it. False when Lamplighter picked it."
     ]
    ]
   },

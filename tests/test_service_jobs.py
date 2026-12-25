@@ -6,7 +6,7 @@ import hashlib
 import json
 import re
 import sqlite3
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 
 from lamplighter.adapters import (
@@ -60,6 +60,7 @@ from lamplighter.ports import (
     ToolResult,
     ToolSpec,
 )
+from tests.any_skill import any_skill
 from tests.fake_clock import FakeClock
 from tests.kill_kit import TOLD_TIME
 from tests.no_reader import no_reader
@@ -411,9 +412,10 @@ def _job_tool_given(folder: Path, paired: bool) -> tuple[JobLedger, str | None, 
         zone: Callable[[], str | None],
         phone: Callable[[], bool],
         accounts: Callable[[], Mapping[str, Sequence[str]]],
+        skill_problem: Callable[[str], Awaitable[str | Failure | None]],
     ) -> ToolProvider:
         given.append((ledger, zone(), phone()))
-        return build(ledger, zone, phone, accounts)
+        return build(ledger, zone, phone, accounts, skill_problem)
 
     parts = dataclasses.replace(made.parts, job_tools=recorded)
 
@@ -457,6 +459,7 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
         lambda: "Pacific/Auckland",
         lambda: True,
         lambda: {"mail": ("mail__find",)},
+        any_skill,
     )
     store = Path(config.store.dir)
     store.mkdir(parents=True, exist_ok=True)
@@ -497,6 +500,7 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
         log=opened.stores.log,
         clock=made.parts.clock,
         account_tools=dict,
+        skill_problem=any_skill,
         may_see=any_job,
     )
     on_store = store_tools(made.parts, opened, lambda: "UTC", lambda: True, on_jobs)

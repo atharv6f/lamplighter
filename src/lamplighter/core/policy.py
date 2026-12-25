@@ -52,6 +52,8 @@ MODE_ASK = "mode_ask"
 # yes to before the mode changed.
 READ_ONLY_REASON = "this session's mode is read only, so it changes nothing"
 _ASK_REASON = "this session's mode asks before each change"
+# The tool that sets up a new job, the only call that keeps its chat.
+_NEW_JOB = "propose_job"
 RESERVED_IDS = (
     PROTECTED_PATH,
     FROZEN_PATH,
@@ -275,15 +277,19 @@ def _moded(table: Decision, action: Action, mode: PermissionMode) -> Decision:
     return table
 
 
-def with_marks(arguments: JsonObject, private: bool, tainted: bool) -> JsonObject:
+def with_marks(
+    name: str, arguments: JsonObject, session_id: str, private: bool, tainted: bool
+) -> JsonObject:
     """Give a standing call's arguments with its session's own marks put in.
 
     A job run later keeps the marks of the session that made it, so a
     private session's job stays private and a tainted one's starts tainted.
     A skill's candidate keeps the outside mark, so the loop treats its
-    text as from outside.
+    text as from outside. A new job keeps the session too, so its page can
+    show the chat that set it up. A changed job keeps the one it has.
     """
-    return {**arguments, "private": private, "outside": tainted}
+    marked = {**arguments, "private": private, "outside": tainted}
+    return {**marked, "from_chat": session_id} if name == _NEW_JOB else marked
 
 
 def _marks_match(action: Action, context: PolicyContext) -> bool:

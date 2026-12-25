@@ -226,6 +226,8 @@ Each job has an `id` that is never used again, a `brief`, and exactly one of `ti
 | `enabled` | true | false keeps the job in the file but never runs it |
 | `paused_at` | none | When the app paused the job, as `2026-12-17T07:30:00.000Z`. Only with `enabled = false`; the app writes it and takes it away again |
 | `connector_tools` | none | The connector tools its runs may call, such as `["notes__list_notes"]` |
+| `skill` | none | The one skill its runs work by, such as `"weekly-report"` |
+| `from_chat` | none | The chat that set the job up, which the service writes itself |
 
 A key that is not in this list is refused, so a mistyped key is never ignored. A change is picked up within 15 seconds. A file that fails its checks leaves the last good version in force, and you are told once.
 

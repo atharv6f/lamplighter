@@ -10,11 +10,11 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from lamplighter.ports import is_skill_name
+
 _DELIMITER = "---"
 _KEY = re.compile(r"[a-z][a-z0-9-]*")
 _METADATA_KEY = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
-_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
-_LONGEST_NAME = 64
 _LONGEST_DESCRIPTION = 1_024
 _LONGEST_COMPATIBILITY = 500
 _KEYS = frozenset(
@@ -112,7 +112,7 @@ def other_header_lines(text: str) -> tuple[str, ...]:
 
 def name_problem(name: str) -> str | None:
     """Say why a skill name breaks the rule, or None when it keeps it."""
-    if not 1 <= len(name) <= _LONGEST_NAME or _NAME.fullmatch(name) is None:
+    if not is_skill_name(name):
         return (
             f"the name {name!r} is not 1 to 64 of a-z, 0-9 and -, with no - at the"
             " start or the end and no --"
