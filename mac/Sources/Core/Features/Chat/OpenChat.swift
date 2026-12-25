@@ -59,12 +59,14 @@ import Observation
 
     private let unsent: ChatDraft
     @ObservationIgnored private let source: Source
+    @ObservationIgnored private let acts: ActRunner?
 
     /// Opens the chat on a source, with what the owner had typed in it. A
     /// chat not opened before starts with `typed`.
     public init(session: SessionId, source: Source, acts: ActRunner?, typed: String = "") {
         self.session = session
         self.source = source
+        self.acts = acts
         let timeline = ChatTimeline(session: session, loader: source.loader)
         self.timeline = timeline
         sends = acts.map { acts in
@@ -180,8 +182,9 @@ import Observation
     /// stands, as they wrote it. One they were changing before is left as it
     /// was.
     public func change(_ message: ItemId) {
-        guard sends != nil, edit?.isSending != true, let item = held(message) else { return }
-        edit = MessageEdit(item)
+        guard let acts, edit?.isSending != true, let item = held(message) else { return }
+        edit = MessageEdit(
+            item, since: ChangesSince(item, in: session, loader: source.loader, acts: acts))
     }
 
     /// The owner pressed "Cancel" in the message's box.
@@ -190,13 +193,18 @@ import Observation
         edit = nil
     }
 
-    /// The owner pressed "Send" in the message's box. When the service saved
-    /// nothing, the box is back with its words; if the message it was opened
-    /// on is gone from the page, they go to the composer instead, after
-    /// what is typed there.
+    /// The owner pressed "Send" in the message's box. The changes made since
+    /// are undone first, when the owner wants that. When not all of them can
+    /// be, or the service saved nothing, the box is back with its words; if
+    /// the message it was opened on is gone from the page, they go to the
+    /// composer instead, after what is typed there.
     public func sendChange() async {
         guard let sends, let edit, edit.canSend else { return }
         edit.isSent()
+        if let since = edit.since, await !since.undone() {
+            edit.isBack(nil)
+            return
+        }
         version = nil
         guard let back = await sends.send(edit) else {
             self.edit = nil
@@ -205,6 +213,7 @@ import Observation
         if case .shown(let state) = page, state.rows.contains(where: { $0.shows(edit.message) }) {
             edit.isBack(back.refusal)
             sends.saidRefusal()
+            await edit.since?.readAgain()
             return
         }
         self.edit = nil

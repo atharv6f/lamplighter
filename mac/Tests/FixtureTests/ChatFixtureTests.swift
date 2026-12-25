@@ -120,6 +120,17 @@ private struct FixtureNotAChat: Error {}
     #expect(earlier.isEarlierVersion)
 }
 
+@MainActor @Test func aMessagesBoxListsWhatWasChangedSince() throws {
+    let file = screensFolder.appendingPathComponent("Chat.changingAndUndoing.json")
+    let frame = try Fixture(contentsOf: file).pictureFrame()
+    guard case .chat(let session) = frame.navigation.current else { throw FixtureNotAChat() }
+    let open = OpenChat(session: session, source: frame.source, acts: frame.acts)
+    open.change(ItemId(rawValue: "itm_made_up_1"))
+    let since = try #require(open.edit?.since)
+    #expect(since.changes?.words == "2 files, 1 event added")
+    #expect(since.staying.map(\.why) == ["Stays as it is:", "Can't be undone:"])
+}
+
 @MainActor @Test func aHeldRunSaysWhatItWaitsForAndNeverThatItWorks() throws {
     let state = try chat("ChatWorking.held")
     #expect(state.note == nil)

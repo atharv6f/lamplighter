@@ -18,13 +18,18 @@ import Observation
     /// Whether it is on its way.
     public private(set) var isSending = false
 
+    /// What was changed since the message, which can be undone with it. Nil
+    /// when nothing was.
+    public let since: ChangesSince?
+
     /// The skill the owner had picked for the message, which goes with it
     /// again.
     let skill: SkillName?
 
     /// Opens the message with its own words, images and skill.
-    init(_ message: MessageItem) {
+    init(_ message: MessageItem, since: ChangesSince?) {
         self.message = message.id
+        self.since = since
         text = message.text.text
         images = (message.images ?? []).map {
             AddedImage(id: $0.blob.id, name: nil, state: .ready($0))

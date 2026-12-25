@@ -96,7 +96,7 @@ private struct RepoChoice: View {
     var body: some View {
         Button(action: press) {
             HStack(spacing: Space.blocks) {
-                box
+                TickBox(isTicked: isPicked)
                 RecordTextView(RecordText(repo.name), role: .pairValue)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -113,19 +113,6 @@ private struct RepoChoice: View {
         .buttonStyle(.press(.row))
         .accessibilityAddTraits(isPicked ? .isSelected : [])
         .menuChoice(action: press)
-    }
-
-    private var box: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.small)
-        return
-            shape
-            .fill(isPicked ? Palette.ink : Palette.bg)
-            .overlay(shape.strokeBorder(isPicked ? Palette.ink : Palette.line))
-            .overlay {
-                if isPicked { IconView(.check, size: .size13).foregroundStyle(Palette.bg) }
-            }
-            .frame(width: 18, height: 18)
-            .accessibilityHidden(true)
     }
 }
 

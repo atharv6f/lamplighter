@@ -8,8 +8,8 @@ import LinkRecords
 import SwiftUI
 import Words
 
-/// Under a message of the owner's: the arrows between its versions, once it
-/// has some, then copy and the pencil.
+/// Under a message of the owner's: copy and the pencil, then the arrows
+/// between its versions, once it has some, which stay at the edge.
 struct MessageTools: View {
     let message: MessageRow
     let chat: OpenChat
@@ -28,11 +28,6 @@ struct MessageTools: View {
 
     var body: some View {
         HStack(spacing: Space.inControl) {
-            if let versions = message.versions {
-                arrow(.back, ChatWords.earlierVersion, to: versions.earlier)
-                Phrase(ChatWords.version(versions), TextRole.chatLine.on(ground))
-                arrow(.chev, ChatWords.laterVersion, to: versions.later)
-            }
             Group {
                 if message.hasWords, case .saved(let text) = message.text {
                     CopyButton(text: { MarkedTextView.copy(of: text) }) { icon, words in
@@ -54,6 +49,11 @@ struct MessageTools: View {
                 }
             }
             .opacity(pointed || focused != nil ? 1 : 0)
+            if let versions = message.versions {
+                arrow(.back, ChatWords.earlierVersion, to: versions.earlier)
+                Phrase(ChatWords.version(versions), TextRole.chatLine.on(ground))
+                arrow(.chev, ChatWords.laterVersion, to: versions.later)
+            }
         }
         .frame(height: Self.height)
     }
@@ -81,6 +81,9 @@ struct MessageEditBox: View {
                     images: edit.images, files: context.source.imageFiles, remove: edit.remove)
             }
         } note: {
+            if let since = edit.since {
+                ChangesSinceView(since: since, isSending: edit.isSending, context: context)
+            }
             if let refusal = edit.refusal {
                 HStack(alignment: .firstTextBaseline, spacing: Space.related) {
                     IconView(.warning, size: .size14).foregroundStyle(Palette.amberInk)
@@ -97,6 +100,7 @@ struct MessageEditBox: View {
                 .buttonStyle(.canvas(.ink, height: .small))
                 .disabled(!edit.canSend)
         }
+        .holdingChanges(since: edit.since, of: chat.session, in: context.source)
         .composerTakesTheKeyboard()
         // An image pasted on the page goes with the composer's message, and
         // this one keeps its own.

@@ -51,7 +51,7 @@ private let photo = MessageImage(
             of: SessionId(rawValue: "s1"))
     }
 
-    func connect() async -> PipeFarEnd {
+    func connect(_ capabilities: [String] = ["link", "sessions"]) async -> PipeFarEnd {
         async let connecting = source.client.connect(path: loaderSocket)
         let farEnd = await transport.nextFarEnd()
         let hello = await sentCall(farEnd)
@@ -60,7 +60,7 @@ private let photo = MessageImage(
                 callNumber(hello),
                 LinkHelloReturns(
                     protocol: 1, minor: 0, role: LinkRole(rawValue: "service"),
-                    capabilities: ["link", "sessions"],
+                    capabilities: capabilities,
                     limits: LinkLimits(frameBytes: 1_048_576, page: 200, textChars: 16_000),
                     owner: OwnerFacts(phonePaired: false), proofs: [], codeRevision: "made-up")))
         _ = await connecting
@@ -114,7 +114,8 @@ private func id(_ message: String) -> ItemId { ItemId(rawValue: message) }
     #expect(params["text"] == .string("Coffee?") && params["replaces"] == .string("m1"))
     // All from the old message on is gone while the new one is on its way.
     #expect(rig.shown == ["message:sending:1"])
-    // Nothing else can be opened or shown under it.
+    // It goes once, and nothing else can be opened or shown under it.
+    await rig.chat.sendChange()
     rig.chat.cancelChange()
     rig.chat.show(version: id("m1"))
     #expect(rig.chat.edit != nil && rig.chat.version == nil)
@@ -128,6 +129,39 @@ private func id(_ message: String) -> ItemId { ItemId(rawValue: message) }
     #expect(
         rig.row("m3")?.versions
             == MessageVersions(number: 2, count: 2, earlier: id("m1"), later: nil))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aMessageWaitsForTheUndoOfWhatCameSince()
+    async throws
+{
+    let rig = try EditRig()
+    let farEnd = await rig.connect(["link", "sessions", "undo"])
+    let edited = stepJSON("s1", step: 1, label: "edited_file", actionClass: "reversible_write")
+    try rig.holds([messageJSON("m3", "Tidy up", run: "r3"), edited], at: 101)
+    rig.chat.change(id("m3"))
+    let since = try #require(rig.chat.edit?.since)
+    async let opened: Void = rig.source.loader.open(Calls.undoPlan, since.undo.plan)
+    let plan =
+        try chatRecord(
+            #"""
+            {"plan": {"session": "s1", "plan_hash": "h1", "lines": [
+              {"effect": 1, "tool": "edit_file", "target": \#(madeUpWords("a.txt")),
+               "heading": "will_undo", "paths": [{"path": "a.txt"}], "makes_up": false,
+               "unsure": false}]}, "at_pos": 3}
+            """#) as UndoPlanReturns
+    await farEnd.write(resultLine(callNumber(await sentCall(farEnd)), plan))
+    await opened
+    async let sent: Void = rig.chat.sendChange()
+    await farEnd.write(resultLine(callNumber(await sentCall(farEnd)), plan))
+    let undo = await sentCall(farEnd)
+    #expect(undo["method"] == .string("undo.apply"))
+    #expect(rig.chat.edit?.isSending == true && rig.shown.contains("message:m3"))
+    await farEnd.write(refusalLine(callNumber(undo), madeUpRefusal("run_open", kind: .conflict)))
+    await farEnd.write(resultLine(callNumber(await sentCall(farEnd)), plan))
+    await sent
+    // Nothing was sent, and the box is open with its words.
+    #expect(rig.chat.edit?.canSend == true && rig.chat.sends?.sends.isEmpty == true)
+    #expect(since.problem != nil)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aRefusalLeavesTheChatAndTheBoxAsTheyWere()

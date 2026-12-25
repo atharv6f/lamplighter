@@ -76,6 +76,34 @@ public enum ChatWords {
     /// Beside that line.
     public static let backToLatest: AppWords = "Back to the latest"
 
+    /// The tick in the message's box, with what was changed beside it.
+    public static let undoChangesSince: AppWords = "Undo changes made since"
+    /// What VoiceOver calls the control that lists them.
+    public static let showChanges: AppWords = "Show the changes"
+    /// And the control that puts the list away.
+    public static let hideChanges: AppWords = "Hide the changes"
+    /// In place of the tick while an answer is being written.
+    public static let stopToUndo: AppWords = "Stop the answer first to undo its changes"
+    static func files(_ count: Int) -> AppWords {
+        "\(countWords(count)) " + (count == 1 ? "file" : "files")
+    }
+    static func facts(_ count: Int) -> AppWords {
+        "\(countWords(count)) " + (count == 1 ? "fact" : "facts")
+    }
+    /// Before a file that was changed by something else since.
+    static let staysAsItIs: AppWords = "Stays as it is:"
+    /// Before what no undo takes back, such as a message that was sent.
+    static let cannotUndo: AppWords = "Can't be undone:"
+    /// The list of changes is not the one the owner last saw.
+    static let checkTheChanges: AppWords =
+        "Check the changes to undo, then send again."
+    static let changesNotUndone: AppWords =
+        "The changes couldn't be undone. Your message wasn't sent."
+    static func someUndone(_ undone: Int, of planned: Int) -> AppWords {
+        "\(countWords(undone)) of \(countWords(planned)) changes were undone. "
+            + "Your message wasn't sent."
+    }
+
     // A reply.
 
     /// Above a reply the service cannot rule out was shown before.

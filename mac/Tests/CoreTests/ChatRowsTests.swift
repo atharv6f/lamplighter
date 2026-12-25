@@ -46,14 +46,16 @@ func replyJSON(_ id: String, run: String = "r1", kind: String = "reply", outId: 
 
 func stepJSON(
     _ id: String, step: Int, label: String, state: String = "done", target: String? = nil,
-    size: Int? = nil, actionClass: String = "read", run: String = "r1"
+    size: Int? = nil, actionClass: String = "read", run: String = "r1",
+    tool: String = "made_up_tool", asked: String? = nil
 ) -> String {
+    let askedField = asked.map { #""asked_for": \#(madeUpWords($0, source: "model")),"# } ?? ""
     let targetField = target.map { madeUpWords($0, source: "model") } ?? "null"
     let sizeField = size.map { "\($0)" } ?? "null"
     return #"""
         {"kind": "step", "id": "\#(id)", "run": "\#(run)", "at": "2026-12-09T22:15:10Z",
-         "step": \#(step), "tool": "made_up_tool", "label": "\#(label)", "target": \#(targetField),
-         "size": \#(sizeField), "action_class": "\#(actionClass)", "outward": false,
+         "step": \#(step), "tool": "\#(tool)", "label": "\#(label)", "target": \#(targetField),
+         \#(askedField) "size": \#(sizeField), "action_class": "\#(actionClass)", "outward": false,
          "decision": "allow", "rule": "made-up-rule",
          "rule_reason": \#(madeUpWords("A made-up rule allows it.")), "state": "\#(state)",
          "read_outside": false, "flagged": false}
