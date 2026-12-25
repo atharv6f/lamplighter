@@ -33,7 +33,6 @@ from lamplighter.app.chat import (
     Stores,
     Tooling,
     check_schemas,
-    fitted_spec,
     listed,
     run_spec,
 )
@@ -410,10 +409,7 @@ def _bound(
 def _trial_spec(
     parts: TrialParts, config: Config, tooling: Tooling, harness: Path
 ) -> RunSpec:
-    # A set too large to load is left out, as a chat leaves it out.
-    chat_spec, _ = fitted_spec(
-        run_spec(config, tooling, parts.code_revision, private=False), tooling.tools
-    )
+    chat_spec = run_spec(config, tooling, parts.code_revision, private=False)
     # The trial's own store is the store of this run.
     store = str(harness / "store")
     # The trial's box lies in the bench's folder, so the run is kept from

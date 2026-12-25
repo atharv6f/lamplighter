@@ -33,6 +33,7 @@ from lamplighter.core.harness_texts import (
     context_too_large_notice,
     daily_dollars_notice,
     daily_runs_notice,
+    job_too_large_notice,
     limit_notice,
     repeated_call_notice,
     reply_cut_notice,
@@ -1082,7 +1083,7 @@ def _after_the_context_step(view: RunView, spec: RunSpec) -> EndRun | None:
     # come: a failed summary with a stop pending still ends as failed.
     failure = view.context_failure
     if isinstance(failure, ContextTooLarge):
-        return _too_large_end(view, failure)
+        return _too_large_end(view, spec, failure)
     if failure is None:
         return None
     end = failure.reply.end
@@ -1094,14 +1095,18 @@ def _after_the_context_step(view: RunView, spec: RunSpec) -> EndRun | None:
     return EndRun("failed", "compaction_failed", "notice", notice)
 
 
-def _too_large_end(view: RunView, failure: ContextTooLarge) -> EndRun:
+def _too_large_end(view: RunView, spec: RunSpec, failure: ContextTooLarge) -> EndRun:
     refused = view.last_reply.reply.end if view.last_reply is not None else None
     if failure.estimate <= failure.limit and isinstance(refused, ErrorEvent):
         # Only the server's refusal forces a reduction the estimate does not
         # ask for. With nothing to reduce, the run ends as that refusal
         # would have ended it before reductions.
         return _model_failed_end(refused.failure)
-    notice = context_too_large_notice(failure.limit, failure.estimate)
+    # Only a job brings accounts' tools from its first request. Before its
+    # first reply it has read nothing, so what does not fit is its own setup.
+    at_the_start = view.last_reply is None and bool(spec.preloaded_sets)
+    words = job_too_large_notice if at_the_start else context_too_large_notice
+    notice = words(failure.limit, failure.estimate)
     return EndRun("failed", "context_too_large", "notice", notice)
 
 

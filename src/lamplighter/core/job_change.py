@@ -33,9 +33,10 @@ def changed_job(
 ) -> ScheduledJob | str:
     """Give the job with what is given changed, or why it can't be so.
 
-    `given` may hold the schedule's keys, `brief`, and `paused`, whose pause
-    is written as made at `at`. `connector_tools` are all the tools of the
-    accounts it may use from now on, or None to leave them as they are.
+    `given` may hold the schedule's keys, `brief`, `skill`, whose empty text
+    takes the job's away, and `paused`, whose pause is written as made at
+    `at`. `connector_tools` are all the tools of the accounts it may use from
+    now on, or None to leave them as they are.
     `reader` is the zone and the limits the jobs file is read with.
     """
     zone, limits = reader
@@ -46,6 +47,10 @@ def changed_job(
         return keys
     if "brief" in given:
         keys["brief"] = given["brief"]
+    if "skill" in given:
+        keys.pop("skill", None)
+        if given["skill"]:
+            keys["skill"] = given["skill"]
     if connector_tools is not None:
         keys["connector_tools"] = list(connector_tools)
     changed = job_from_keys(keys, zone, limits)

@@ -40,7 +40,7 @@ SHADOW = dataclasses.replace(ON, kind="shadow")
 
 
 def test_a_rehearsal_s_brief_is_the_job_s_own_on_the_shadow_channel() -> None:
-    row = row_of()
+    row = row_of('skill = "weekly-report"')
     brief = shadow_inbound(row, CANDIDATE)
     job = job_inbound(row, None)
     assert (brief.channel, brief.native_id) == (SHADOW_CHANNEL, row.key)

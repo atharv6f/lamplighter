@@ -121,7 +121,7 @@ private let contractSteps = [
         .modelStart, .trialStart, .trialStop,
     ]
     let short10: Set<Step> = [.setupSettings, .secretPut, .secretPutAt, .secretRemove]
-    let long600: Set<Step> = [.serviceUpdate, .connectorSignIn, .siteSignIn, .chatGptSignIn]
+    let long600: Set<Step> = [.connectorSignIn, .siteSignIn, .chatGptSignIn]
     for step in Step.allCases {
         let expected: StepForm =
             short5.contains(step)
@@ -137,7 +137,9 @@ private let contractSteps = [
                             : step == .modelDownload
                                 ? .long(seconds: 21_600)
                                 : step == .modelAdd
-                                    ? .long(seconds: 3600) : .long(seconds: nil)
+                                    ? .long(seconds: 3600)
+                                    : step == .serviceUpdate
+                                        ? .long(seconds: 2700) : .long(seconds: nil)
         #expect(step.form == expected, "\(step)")
     }
     #expect(Step.readerStart.form == .long(seconds: nil))

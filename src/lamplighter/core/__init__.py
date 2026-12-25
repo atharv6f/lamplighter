@@ -200,7 +200,7 @@ from lamplighter.core.offer_look import (
 from lamplighter.core.offer_moment import KnownJob, Moment, OfferKind, Reason, Typed
 from lamplighter.core.offer_reasons import reasons_of
 from lamplighter.core.offer_replay import Around, Replied, Replies
-from lamplighter.core.open_account import FRONTS_PER_LIMIT, sets_too_large
+from lamplighter.core.open_account import FRONTS_PER_LIMIT
 from lamplighter.core.open_helpers import open_helpers
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.out_of_use import OutOfUse
@@ -891,7 +891,6 @@ __all__ = [
     "is_connector_name",
     "narrowed_sets",
     "server_of",
-    "sets_too_large",
     "WantedAction",
     "wanted_actions",
     "trial_coding_spec",

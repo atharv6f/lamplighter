@@ -148,6 +148,8 @@ class Jobs:
         self.health = Health(up)
         # What the config a private job would run on gives, by test.
         self.local: dict[str, HealthCheck] | None | Failure = {"local": self.health}
+        # The skills of the config in use, as a test sets them.
+        self.skills: frozenset[str] | None | Failure = frozenset({"weekly-report"})
         self.telling = FakeTelling()
         self.woken = 0
         # Each row a start asked to rehearse, and what the asking gives.
@@ -165,6 +167,7 @@ class Jobs:
                 clock=self.clock,
                 limits=LIMITS,
                 local_models=self.local_models,
+                skills=self.skills_in_use,
                 tell=self.telling,
                 wake=self.wake,
                 rehearse=self.rehearse,
@@ -182,6 +185,9 @@ class Jobs:
 
     async def local_models(self) -> Mapping[str, HealthCheck] | None | Failure:
         return self.local
+
+    async def skills_in_use(self) -> frozenset[str] | None | Failure:
+        return self.skills
 
     @property
     def told(self) -> list[str]:
@@ -473,6 +479,82 @@ def notices(jobs: Jobs) -> list[str]:
     due = run(jobs.outbox.due())
     assert not isinstance(due, Failure)
     return [notice.text for notice in due]
+
+
+def by_skill(folder: Path) -> Jobs:
+    jobs = Jobs(folder)
+    jobs.write(HEAD + EVERY + 'skill = "weekly-report"\n')
+    started(jobs)
+    jobs.at(5)
+    return jobs
+
+
+def test_a_job_that_works_by_a_skill_names_it_in_its_brief(tmp_path: Path) -> None:
+    jobs = by_skill(tmp_path)
+    jobs.tick()
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure)
+    assert [entry.inbound.skill for entry in pending] == ["weekly-report"]
+
+
+def test_a_job_whose_skill_is_not_in_use_is_not_run_and_says_so(
+    tmp_path: Path,
+) -> None:
+    jobs = by_skill(tmp_path)
+    jobs.skills = frozenset({"trips"})
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "skill_missing")
+    assert run(jobs.inbox.pending()) == ()
+    assert notices(jobs) == [
+        "Job notes, due 7:40 AM: not run, because its skill weekly-report is not in"
+        " use. Put it back, or change the job."
+    ]
+
+
+def test_a_job_with_a_skill_is_refused_with_no_config_in_use(tmp_path: Path) -> None:
+    jobs = by_skill(tmp_path)
+    jobs.skills = None
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "no_config")
+
+
+def test_a_failure_to_read_the_skills_ends_the_tick_and_refuses_nothing(
+    tmp_path: Path,
+) -> None:
+    jobs = by_skill(tmp_path)
+    down = Failure(kind="unavailable", effect="none", message="x", source="test")
+    jobs.skills = down
+    assert run(jobs.ticker.tick()) == down
+    assert notices(jobs) == []
+    # It starts once the skills can be read.
+    jobs.skills = frozenset({"weekly-report"})
+    jobs.tick()
+    assert len(run(jobs.inbox.pending())) == 1  # type: ignore[arg-type]
+
+
+def test_a_kill_after_the_skill_s_notice_still_refuses_once_the_skill_is_back(
+    tmp_path: Path,
+) -> None:
+    jobs = by_skill(tmp_path)
+    jobs.skills = frozenset()
+    move = jobs.ledger.move
+
+    async def killed(*args: Any) -> None | Failure:
+        jobs.ledger.move = move  # type: ignore[method-assign]  # one kill only
+        raise Killed
+
+    jobs.ledger.move = killed  # type: ignore[method-assign]  # a kill
+    with pytest.raises(Killed):
+        run(jobs.ticker.tick())
+    # The skill was put back while the service was down.
+    jobs.skills = frozenset({"weekly-report"})
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "skill_missing")
+    assert run(jobs.inbox.pending()) == ()
+    assert len(notices(jobs)) == 1
 
 
 def signed_in(broker: Broker) -> Connectors:

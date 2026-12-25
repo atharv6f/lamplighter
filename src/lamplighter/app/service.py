@@ -23,7 +23,6 @@ from lamplighter.app.chat import (
     Stores,
     Tooling,
     check_schemas,
-    fitted_spec,
     listed,
     run_spec,
 )
@@ -43,7 +42,12 @@ from lamplighter.app.heartbeat_watch import HeartbeatWatch
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.job_ticker import JobParts, JobTicker, job_spec, run_limits
 from lamplighter.app.job_tools import tools_on_jobs
-from lamplighter.app.job_tools_parts import JobToolsParts, any_job, not_private
+from lamplighter.app.job_tools_parts import (
+    JobToolsParts,
+    any_job,
+    not_private,
+    skill_not_in_use,
+)
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.link import (
     ACTS,
@@ -278,13 +282,15 @@ async def _no_swap() -> Connectors | None:
 
 
 # Builds the tool that proposes a job, from the store's ledger, your zone,
-# whether a phone is paired and the tools of each account connected now.
+# whether a phone is paired, the tools of each account connected now and
+# why no job can work by a skill.
 type JobTools = Callable[
     [
         JobLedger,
         Callable[[], str | None],
         Callable[[], bool],
         Callable[[], Mapping[str, Sequence[str]]],
+        Callable[[str], Awaitable[str | Failure | None]],
     ],
     ToolProvider,
 ]
@@ -627,7 +633,9 @@ def store_tools(
     with every job in sight: an ordinary session's are kept to the jobs that
     are not private.
     """
-    jobs = parts.job_tools(opened.jobs, zone, phone_paired, on_jobs.account_tools)
+    jobs = parts.job_tools(
+        opened.jobs, zone, phone_paired, on_jobs.account_tools, on_jobs.skill_problem
+    )
     ordinary = tools_on_jobs(replace(on_jobs, may_see=not_private))
     return StoreTools(
         (jobs, *ordinary, opened.chat_search, parts.skill_tools),
@@ -710,6 +718,12 @@ class _Service:
         # a config whose tools cannot be built stops its run, not the watch.
         self._local_of = BuiltConfigs[Mapping[str, HereOrComing]](
             lambda each: self._local_checks(each, self._models_of(each)),
+            parts.configs,
+            parts.place,
+            parts.servers_now,
+        )
+        self._skills_of = BuiltConfigs[frozenset[str]](
+            lambda each: frozenset(skill.name for skill in each.own.skills),
             parts.configs,
             parts.place,
             parts.servers_now,
@@ -843,6 +857,7 @@ class _Service:
             # limits, which `job_spec` takes.
             limits=run_limits(self._config),
             local_models=self._active_local_models,
+            skills=lambda: self._of_active(self._skills_of),
             tell=self._teller,
             wake=self._woken,
             connectors=self._chat_connectors,
@@ -1447,15 +1462,18 @@ class _Service:
     async def _active_local_models(
         self,
     ) -> Mapping[str, HereOrComing] | None | Failure:
-        # A private job's first run takes the active config, so that
-        # config's models on this Mac decide whether the job may start.
-        # None when no config is in use: the job is refused, and the
-        # service goes on. The ticker's watch asks of the same models.
+        # The ticker's watch asks of the same models as a private job's start.
+        return await self._of_active(self._local_of)
+
+    async def _of_active[T](self, of: BuiltConfigs[T]) -> T | None | Failure:
+        # A job's first run takes the active config, so what that config
+        # has decides whether the job may start. None when no config is in
+        # use: the job is refused, and the service goes on.
         rows = await self._parts.rollout.rows()
         if isinstance(rows, Failure):
             return rows
         active = rollout_state(rows).active
-        return None if active is None else await self._local_of(active)
+        return None if active is None else await of(active)
 
     def _models_of(self, config: Config) -> ModelSet:
         # Built again only where the settings differ, as once a server moved.
@@ -1522,13 +1540,8 @@ class _Service:
         for line in tooling.connectors.left_out:
             _log.warning("A connector is left out: %s", line)
         revision = parts.code_revision
-        chats, too_large = fitted_spec(
-            run_spec(config, tooling, revision, False), tooling.tools
-        )
-        for line in too_large:
-            _log.warning("%s", line)
         specs = {
-            False: chats,
+            False: run_spec(config, tooling, revision, False),
             True: run_spec(config, private, revision, True),
         }
 
@@ -1545,7 +1558,7 @@ class _Service:
             spec=specs.__getitem__,
             job_spec=spec_of_job,
             shadow_spec=spec_of_rehearsal,
-            copies=self._copy_parts(chats.portable_config_id, config, models),
+            copies=self._copy_parts(specs[False].portable_config_id, config, models),
         )
 
     def _deps(
@@ -1787,9 +1800,18 @@ class _Service:
                 log=self._opened.stores.log,
                 clock=self._parts.clock,
                 account_tools=lambda: account_tools(self._connectors.sets),
+                skill_problem=self._skill_problem,
                 may_see=any_job,
             ),
         )
+
+    async def _skill_problem(self, name: str) -> str | Failure | None:
+        # A job runs on the active config, whatever the chat that sets it up
+        # runs on, so that config's skills are the ones a job can work by.
+        found = await self._of_active(self._skills_of)
+        if isinstance(found, Failure):
+            return found
+        return skill_not_in_use(name, found or frozenset())
 
     def _chat_connectors(self) -> Connectors:
         return self._connectors

@@ -9,6 +9,7 @@ from lamplighter.adapters import JobProposals
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.ports import JobLimits, JsonObject, Plan, ToolResult
+from tests.any_skill import any_skill
 from tests.stub_tools import StubTools
 from tests.waiting_clock import JumpingClock
 
@@ -28,6 +29,7 @@ def jobs(store: Path) -> JobProposals:
         lambda: "Pacific/Auckland",
         lambda: True,
         dict,
+        any_skill,
         LIMITS,
         InMemoryJobLedger(),
     )

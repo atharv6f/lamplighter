@@ -95,6 +95,7 @@ CAP_REACHED = (
 )
 NO_MODEL = "No model of the job's route is answering, so no check can be drafted."
 NO_CONFIG = "No config is in use, so no model is set up to draft the check."
+NO_SKILL = "No skill named {} is in use."
 NOT_ANSWERED = "The model {} did not answer, so no check was drafted."
 NOT_TRIED = "The drafted check could not be tried on its cases:"
 AGAIN = "Draft it again."
@@ -113,12 +114,14 @@ class _Form:
     """The job the form makes, where it comes from, and the jobs file's zone.
 
     `keeps_check` says that it changes a job whose check stays in force.
+    `new_skill` is the skill it gives a job that did not have it, or None.
     """
 
     job: ScheduledJob
     zone: str
     replaces: str | None
     keeps_check: bool
+    new_skill: str | None
 
 
 async def job_draft(
@@ -136,6 +139,9 @@ async def job_draft(
     formed = await _formed(parts, drafting, params)
     if not isinstance(formed, _Form):
         return formed
+    unknown = await _skill_refused(drafting, formed.new_skill)
+    if unknown is not None:
+        return unknown
     if formed.job.code is None and not formed.keeps_check:
         reached = await drafting.caps()
         if isinstance(reached, Failure):
@@ -185,7 +191,40 @@ async def _formed(
     if isinstance(job, str):
         return refusal("bad_job", job)
     keeps = before is not None and keeps_its_check(before, job)
-    return _Form(job, zone, replaces, keeps)
+    # An app sends back the skill the job already has. It is not asked about,
+    # so a job whose skill has gone can still be given a new time.
+    held = before is not None and job.skill == before.skill
+    return _Form(job, zone, replaces, keeps, None if held else job.skill)
+
+
+async def _skill_refused(
+    drafting: JobDrafting, skill: str | None
+) -> Refusal | Failure | None:
+    # A skill the form gives the job must be in use now, or every run of the
+    # job would be refused.
+    if skill is None:
+        return None
+    config = await _config_in_use(drafting, refusal("bad_job", NO_SKILL.format(skill)))
+    if not isinstance(config, Config):
+        return config
+    if any(each.name == skill for each in config.own.skills):
+        return None
+    return refusal("bad_job", NO_SKILL.format(skill))
+
+
+async def _config_in_use(
+    drafting: JobDrafting, with_none: Refusal
+) -> Config | Refusal | Failure:
+    # `with_none` is the refusal when no config is in use. One that cannot run
+    # here has a model that is not set up, and any other failure is a store's.
+    config = await drafting.config()
+    if isinstance(config, Config):
+        return config
+    if config.kind == "needs_user":
+        return with_none
+    if config.kind == "invalid_input":
+        return refusal("local_model_down", config.message)
+    return config
 
 
 def _in_file(parts: JobsParts) -> JobsFile | None | Refusal | Failure:
@@ -297,14 +336,8 @@ async def _check_made(
     # once with why, since a model often gets all but one thing right,
     # and a fresh draft from nothing would cost as much again.
     drafting = context.own.get(JobDrafting)
-    config = await drafting.config()
-    if isinstance(config, Failure):
-        # With no config in use, or one that cannot run here, no model is
-        # set up; any other failure is a store's.
-        if config.kind == "needs_user":
-            return refusal("local_model_down", NO_CONFIG)
-        if config.kind == "invalid_input":
-            return refusal("local_model_down", config.message)
+    config = await _config_in_use(drafting, refusal("local_model_down", NO_CONFIG))
+    if not isinstance(config, Config):
         return config
     await progress.step(None, None, ASKING)
     first = await _asked(

@@ -159,7 +159,7 @@ uv run lamplighter service status     # what it is doing, or when it was last al
 uv run lamplighter service stop       # stop every agent; or name one: service, phoenix, model or screen
 uv run lamplighter service start      # start them again
 uv run lamplighter service restart    # kill the service and start it again
-uv run lamplighter service update     # pull the clone the service runs from, sync it, and restart
+uv run lamplighter service update     # bring the service, and the app built on this Mac, to the newest version
 uv run lamplighter service check      # load the settings as the service does
 uv run lamplighter service resume     # leave safe mode, and restart
 uv run lamplighter service uninstall  # stop the agents and remove them
@@ -188,7 +188,7 @@ uv run lamplighter --config ~/lamplighter-service/trial.toml service install
 uv run lamplighter --config trial.toml service status
 ```
 
-`stop`, `start`, `restart`, `resume` and `uninstall` with `--config trial.toml` act on the trial's agent only, and a terminal chat with it attaches to the trial. `service update` is refused for the trial: it shares your clone, so update with your own settings and then restart the trial. Your own lines in `lamplighter.toml` are kept: `service update` joins them with the new version's file before it restarts, and refuses, changing nothing, when both change the same lines or when any other file in the clone has changed. Before the restart, the new code loads the settings with `service check`; when they do not load, the service is not restarted, and the clone goes back to the version the service runs, with your own `lamplighter.toml`. `install` refuses settings in `~/Documents`, `~/Desktop` or `~/Downloads`, a store whose socket path would be too long, and your own store.
+`stop`, `start`, `restart`, `resume` and `uninstall` with `--config trial.toml` act on the trial's agent only, and a terminal chat with it attaches to the trial. `service update` is refused for the trial: it shares your clone, so update with your own settings and then restart the trial. Your own lines in `lamplighter.toml` are kept: `service update` joins them with the new version's file before it restarts, and refuses, changing nothing, when both change the same lines or when any other file in the clone has changed. Before the restart, the new code loads the settings with `service check`; when they do not load, the service is not restarted, and the clone goes back to the version the service runs, with your own `lamplighter.toml`. When `mac/build/Lamplighter.app` is in the clone you run it from, as when you press Check now in the app, the app moves to the same version: it is built first, in `mac/build/next`, and signed as the one you have. If the build fails, or either clone cannot take the new version, both stay on the version they had. It is refused while a chat or a job is running, since a restart would cut it off. The app that was replaced is kept as `mac/build/Lamplighter-replaced` until the next update. `install` refuses settings in `~/Documents`, `~/Desktop` or `~/Downloads`, a store whose socket path would be too long, and your own store.
 
 ## Jobs
 
@@ -226,6 +226,8 @@ Each job has an `id` that is never used again, a `brief`, and exactly one of `ti
 | `enabled` | true | false keeps the job in the file but never runs it |
 | `paused_at` | none | When the app paused the job, as `2026-12-17T07:30:00.000Z`. Only with `enabled = false`; the app writes it and takes it away again |
 | `connector_tools` | none | The connector tools its runs may call, such as `["notes__list_notes"]` |
+| `skill` | none | The one skill its runs work by, such as `"weekly-report"` |
+| `from_chat` | none | The chat that set the job up, which the service writes itself |
 
 A key that is not in this list is refused, so a mistyped key is never ignored. A change is picked up within 15 seconds. A file that fails its checks leaves the last good version in force, and you are told once.
 

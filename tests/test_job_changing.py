@@ -104,6 +104,40 @@ def test_each_field_changes_alone(tmp_path: Path) -> None:
     assert bench.job("morning-mail").once == "2026-12-01 09:00"
 
 
+def test_a_job_is_given_a_skill_and_has_it_taken_away_again(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    tool = JobChanges(bench.parts())
+    changed(tool, "morning-mail", skill="weekly-report")
+    assert bench.job("morning-mail").skill == "weekly-report"
+    # Another change leaves it.
+    changed(tool, "morning-mail", days=["mon"])
+    assert bench.job("morning-mail").skill == "weekly-report"
+    changed(tool, "morning-mail", skill="")
+    assert bench.job("morning-mail").skill is None
+
+
+def test_a_job_is_not_given_a_skill_that_is_not_in_use(tmp_path: Path) -> None:
+    bench = JobsBench(tmp_path)
+    assert planned(JobChanges(bench.parts()), "morning-mail", skill="report") == (
+        "No skill named report is in use. The ones in use: trips, weekly-report."
+    )
+    bench.skills = set()
+    assert planned(JobChanges(bench.parts()), "morning-mail", skill="report") == (
+        "No skill named report is in use. The ones in use: none."
+    )
+
+
+def test_a_failure_to_read_the_skills_is_given_as_it_is(tmp_path: Path) -> None:
+    down = Failure(kind="unavailable", effect="none", message="x", source="test")
+
+    async def unread(name: str) -> Failure:
+        return down
+
+    parts = dataclasses.replace(JobsBench(tmp_path).parts(), skill_problem=unread)
+    arguments = {**MARKS, "job": "morning-mail", "skill": "trips"}
+    assert asyncio.run(JobChanges(parts).plan(CHANGE_JOB, arguments)) == down
+
+
 def test_a_pause_is_dated_and_turning_it_back_on_leaves_the_file_as_it_was(
     tmp_path: Path,
 ) -> None:

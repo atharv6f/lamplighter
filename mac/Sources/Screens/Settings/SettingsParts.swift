@@ -136,6 +136,49 @@ struct SettingsStepWords {
     let done: AppWords
 }
 
+extension SettingsStepWords {
+    /// What the update of Lamplighter says, on each page that runs it.
+    static func update(_ stage: SettingsStepStage) -> SettingsStepWords {
+        SettingsStepWords(
+            card: SetGeneralWords.updateCard, confirm: SetGeneralWords.updateConfirm,
+            running: SetGeneralWords.updating, done: SetGeneralWords.updated(stage))
+    }
+}
+
+/// Under an update that put a new app in place: the control that opens it.
+struct UpdateReopen: View {
+    let context: ScreenContext
+    @State private var refused = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.related) {
+            if context.acts?.holdsUnsent == true {
+                Phrase(SetGeneralWords.losesUnsent, .note)
+            }
+            Button(SetGeneralWords.reopen.text) {
+                Task { refused = await !context.services.reopenApp() }
+            }
+            .buttonStyle(.canvas(.ink, height: .small))
+            if refused {
+                Phrase(SetGeneralWords.notReopened, .note)
+            }
+        }
+    }
+}
+
+extension View {
+    /// Opens the new app as soon as an update has put it in place, while the
+    /// owner waits on the page that runs the update. A message they have not
+    /// sent would be lost, and on another page they may be writing one, so
+    /// then it waits for `UpdateReopen`.
+    func reopens(onNewAppOf update: SettingsStepControl, _ context: ScreenContext?) -> some View {
+        onChange(of: update.newAppIsIn) { _, isIn in
+            guard isIn, let context, context.acts?.holdsUnsent != true else { return }
+            Task { _ = await context.services.reopenApp() }
+        }
+    }
+}
+
 /// A control that runs a Mac step behind a card: the first press shows the
 /// card, and only the card's own control runs the step.
 struct SettingsStepButton: View {

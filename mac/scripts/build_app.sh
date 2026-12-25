@@ -5,6 +5,11 @@
 #     mac/scripts/build_app.sh LamplighterTrial    build/Lamplighter Trial.app
 #
 # The Xcode project must exist: `make mac-project` makes it.
+#
+# The owner's app says which commit it was built from, and runs its commands
+# from the checkout it was built in. `lamplighter service update` builds in a
+# folder of its own for the checkout the app is used from, so it gives both,
+# as APP_REVISION and APP_CHECKOUT.
 
 set -eu
 
@@ -19,6 +24,8 @@ esac
 
 mac="$(cd "$(dirname "$0")/.." && pwd)"
 derived="$mac/build/derived"
+checkout="${APP_CHECKOUT:-$(dirname "$mac")}"
+revision="${APP_REVISION:-$(git -C "$mac" rev-parse HEAD)}"
 
 xcodebuild \
     -project "$mac/Lamplighter.xcodeproj" \
@@ -26,6 +33,8 @@ xcodebuild \
     -configuration Release \
     -derivedDataPath "$derived" \
     -quiet \
+    LAMPLIGHTER_CHECKOUT="$checkout" \
+    LAMPLIGHTER_REVISION="$revision" \
     build
 
 # The app is moved, not copied, so the Mac holds one copy of it. macOS

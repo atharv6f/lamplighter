@@ -1989,7 +1989,7 @@ class MessageItem:
     # True when the owner took it back before it ran.
     taken_back: bool
 
-    # The skill the owner picked for it.
+    # The skill it names, which the owner picked or its job works by.
     skill: SkillName | None = None
 
     # Its images, in order. Left out when it has none.
@@ -2603,6 +2603,13 @@ class Job:
     # When it tells the owner. New to build.
     telling: Telling
 
+    # The skill its runs work by. Without it in use, the job does not run.
+    skill: SkillName | None = None
+
+    # The chat that set it up. It may be deleted since. Absent for a job the owner
+    # wrote.
+    from_chat: SessionId | None = None
+
     # When it is next due.
     next_due: Time | None = None
 
@@ -2625,7 +2632,7 @@ class Occurrence:
     state: OccurrenceState
 
     # Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`,
-    # `nothing_new`, `check_missing`, `no_config`, `local_model_down`,
+    # `nothing_new`, `check_missing`, `skill_missing`, `no_config`, `local_model_down`,
     # `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one
     # the owner skipped.
     reason: str | None = None
@@ -2719,6 +2726,10 @@ class JobForm:
 
     # When it tells the owner.
     telling: Telling | None = None
+
+    # The skill its runs work by. An empty text for none. Left out, a change keeps the
+    # job's.
+    skill: str | None = None
 
     # The connector tools it may use.
     connector_tools: tuple[str, ...] | None = None
@@ -3047,7 +3058,8 @@ class Skill:
     # How many runs loaded it. Null when the answer does not count it.
     loaded: int | None = None
 
-    # In how many of those the owner's message named it. Null when `loaded` is.
+    # In how many of those the owner's message, or the owner's job, named it. Null when
+    # `loaded` is.
     asked: int | None = None
 
     # Its newest use.
@@ -3071,7 +3083,8 @@ class SkillUse:
     # When it was loaded.
     at: Time
 
-    # True when the owner's message named it. False when Lamplighter picked it.
+    # True when the owner's message, or the owner's job, named it. False when
+    # Lamplighter picked it.
     asked: bool
 
 
@@ -3691,7 +3704,7 @@ class Model:
     priced: bool
 
     # For a model on this Mac, false when the settings name it and it was never
-    # downloaded, so it cannot answer. Null for a paid model.
+    # downloaded or its file is gone, so it cannot answer. Null for a paid model.
     here: bool | None = None
 
     # For a model on this Mac, whether its server answers now.

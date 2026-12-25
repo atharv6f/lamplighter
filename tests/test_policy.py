@@ -345,11 +345,20 @@ def test_a_job_whose_marks_are_not_the_session_s_is_denied() -> None:
 def test_the_session_s_marks_go_over_any_a_call_holds() -> None:
     given: JsonObject = {"id": "made-up-job", "private": False, "outside": "no"}
     for private, tainted in ((True, True), (True, False), (False, True)):
-        assert with_marks(given, private, tainted) == {
+        assert with_marks("change_job", given, "chat-1", private, tainted) == {
             "id": "made-up-job",
             "private": private,
             "outside": tainted,
         }
+
+
+def test_only_a_new_job_keeps_the_chat_it_was_asked_in() -> None:
+    given: JsonObject = {"id": "made-up-job", "from_chat": "chat-of-the-model"}
+    marked = with_marks("propose_job", given, "chat-1", False, False)
+    assert marked["from_chat"] == "chat-1"
+    for name in ("change_job", "propose_skill"):
+        marked = with_marks(name, {"id": "made-up-job"}, "chat-1", False, False)
+        assert "from_chat" not in marked
 
 
 def test_a_job_the_table_allows_or_asks_about_always_asks() -> None:

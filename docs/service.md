@@ -63,13 +63,16 @@ When the Mac was off or asleep through several occurrences, only the newest runs
 
 A private job runs only on the model on this Mac. When that model is not answering, the occurrence is refused, and the job's session says so.
 
+A job can name one skill in `skill`. Each of its runs is then told to load that skill first, as a message is when you pick a skill for it. A repair is told again, since a long first attempt may have been summed up without the skill's text. When no skill of that name is in use, the occurrence is refused and the notice names the skill, since a run without it would do the work another way and not say so. A rehearsal you ask for is refused the same way.
+
 A job's runs may call only the connector tools it names in `connector_tools`, and those tools are loaded from the start, since nobody is there to load them. Their servers' descriptions are outside text, so such a run starts as having read outside text, and a question it asks is marked so. The other tools of their sets, and every other server, stay out of its runs. Before a run starts, each server whose tools the job names must be reviewed, not held back, and offer at least one of them. A tool you switched off since the job was saved is left out of its runs. Each server that needs a sign-in must have one that lasts through the run: its seconds from the start, and one wait for your yes. When any of these fails, the occurrence is refused, and the notice says which tools are missing, which server to review, or which server to sign in to again. A server that cannot be reached at that moment does not stop the run, since it may answer by the time of the call. `lamplighter jobs check` checks the tools against the reviewed servers too.
 
 ### Asking for a job
 
 In a chat you can ask Lamplighter to set up a job, and it may propose one with its `propose_job` tool. That always asks for your yes, whatever the rules in `lamplighter.toml` say, and on Telegram the yes needs the question's code. A job can do things later with nobody watching, so it is never left to a rule or a slip of the thumb.
 
-- The job carries the session's marks, which the service puts in and the model is never asked for. A job from a private session is private, and one from a session that has read text from outside starts its runs as having read outside text, so its questions ask as that session's would.
+- The job carries the session's marks, which the service puts in and the model is never asked for. A job from a private session is private, and one from a session that has read text from outside starts its runs as having read outside text, so its questions ask as that session's would. The job also keeps which chat set it up, so its page in the app can open that chat.
+- The proposal may name one skill for the job, and a chat can change a job's skill or take it away. The skill must be in use, and a job that gets another one always takes your yes.
 - Its replies go to your phone when one is paired, and to this Mac when none is or the session is private, unless the job says where.
 - It names the connected accounts its runs use, and a run can use no other. The file gets each account's tools as they are then, in `connector_tools`, and the question shows them. In a run a read goes ahead by itself. A change that no rule of yours allows, such as a draft, waits for your yes.
 - A job with times says its days too, all seven for every day, so the question shows them. In `jobs.toml` itself, no days still means every day.

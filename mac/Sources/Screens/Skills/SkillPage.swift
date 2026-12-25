@@ -1,10 +1,11 @@
 // The page of one skill: its name, its one line, where it was used last, who
-// wrote it, its text as the version in use holds it (formatted, when
-// Lamplighter wrote it), and the box whose message starts a chat with the
-// skill named. "Edit" turns the page into the skill's form; once saved, the
-// page says so, marks what changed and offers the earlier text back. Which of
-// these the page shows is the view's own, so a picture takes it from its
-// fixture's `skills.editing`, `skills.saved_at` and `skills.saved_rev`.
+// wrote it, which jobs work by it, its text as the version in use holds it
+// (formatted, when Lamplighter wrote it), and the box whose message starts a
+// chat with the skill named. "Edit" turns the page into the skill's form;
+// once saved, the page says so, marks what changed and offers the earlier
+// text back. Which of these the page shows is the view's own, so a picture
+// takes it from its fixture's `skills.editing`, `skills.removing`,
+// `skills.saved_at` and `skills.saved_rev`.
 
 import Core
 import Design
@@ -54,7 +55,7 @@ struct SkillPage: View {
         Group {
             if editing, case .shown(let skill) = state.skill {
                 SkillEditPage(
-                    form: forms.form(editing: skill, with: context.acts), context: context,
+                    form: forms.form(editing: skill, in: context), context: context,
                     saved: { skillRev in
                         saved = SkillSaved(at: context.now(), skillRev: skillRev)
                         forms.form = nil
@@ -70,6 +71,7 @@ struct SkillPage: View {
             }
         }
         .holdingRead(Calls.skillGet, params, in: loader)
+        .holdingJobs(in: loader)
         .readingAgain(
             after: [
                 goBack?.state, start.control?.state, forms.form?.save?.state,
@@ -113,7 +115,7 @@ struct SkillPage: View {
                         words: saved, name: name, to: skill.goBackTo, goBack: goBack,
                         zone: context.zone)
                 }
-                SkillAboutSheet(skill: skill, context: context)
+                SkillAboutSheet(name: name, skill: skill, context: context)
                 instructions(skill)
             }
         }
@@ -170,9 +172,10 @@ struct SkillPage: View {
     }
 }
 
-/// The rows under a skill's name: where it was used last, who wrote it, and
-/// that it had no trial, when it had none.
+/// The rows under a skill's name: where it was used last, who wrote it, the
+/// jobs that work by it, and that it had no trial, when it had none.
 private struct SkillAboutSheet: View {
+    let name: SkillName
     let skill: SkillShown
     let context: ScreenContext
 
@@ -188,6 +191,11 @@ private struct SkillAboutSheet: View {
             NameValue(SkillsWords.writtenByRow) {
                 ShownValueView(skill.writtenBy, role: .pairValue)
             }
+            let users = jobsUsing(
+                skill: name, in: context.source.loader.state(Calls.jobList, JobListParams()))
+            if !users.isEmpty {
+                NameValue(JobsWords.usedBy) { JobsUsersNames(users: users, context: context) }
+            }
             if skill.notTried {
                 NameValue(SkillsWords.trialRow) { Phrase(SkillsWords.noTrial, .pairValue) }
             }
@@ -202,7 +210,7 @@ private struct SkillAboutSheet: View {
             if let chat {
                 Phrase(SkillsWords.inTheChat, .pairValue)
                 Button(action: { context.navigation.open(route) }) {
-                    ChatsInOrderChatName(name: chat, role: .skillChat)
+                    ChatsInOrderChatName(name: chat, role: .rowLink)
                 }
                 .buttonStyle(.press(.link))
                 .disabled(!context.opens(route))
@@ -221,9 +229,10 @@ private struct SkillPageId: Hashable {
 @MainActor private final class SkillFormHolder {
     var form: SkillForm?
 
-    func form(editing skill: SkillShown, with acts: ActRunner?) -> SkillForm {
+    func form(editing skill: SkillShown, in context: ScreenContext) -> SkillForm {
         if let form { return form }
-        let made = SkillForm(editing: skill, with: acts)
+        let made = SkillForm(editing: skill, with: context.acts)
+        made.isAskingToRemove = context.local["skills.removing"] == .bool(true)
         form = made
         return made
     }
@@ -277,6 +286,4 @@ extension TextRole {
     fileprivate static let skillText = TextRole(.reading, Palette.ink)
     /// The title of the sheet that holds it.
     fileprivate static let skillSheetTitle = TextRole(.title, Palette.ink, heading: true)
-    /// The name of the chat a skill was used in last, which is pressed.
-    fileprivate static let skillChat = TextRole(.body, Palette.teal, oneLine: true)
 }

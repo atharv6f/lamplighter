@@ -20,7 +20,7 @@ import os
 import random
 import re
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -29,7 +29,7 @@ import pytest
 
 from lamplighter.adapters import JobProposals
 from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryJobLedger
-from lamplighter.app.chat import Connectors, fitted_spec, run_spec
+from lamplighter.app.chat import Connectors, run_spec
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.job_tools import tools_on_jobs
@@ -54,6 +54,7 @@ from lamplighter.ports import (
     read_jobs_file,
     utc_text,
 )
+from tests.any_skill import any_skill
 from tests.link.feeds import save_made
 from tests.link.made_events import Log
 from tests.live import live_chat
@@ -334,7 +335,12 @@ ASKED = (
 class JobsPlace:
     """The made-up jobs of one chat, with the runs they had."""
 
-    def __init__(self, chat: LiveChat, worlds: ConnectedWorlds) -> None:
+    def __init__(
+        self,
+        chat: LiveChat,
+        worlds: ConnectedWorlds,
+        skill_problem: Callable[[str], Awaitable[str | None]] = any_skill,
+    ) -> None:
         self.folder = Path(chat.config.store.dir)
         self.limits = run_limits(chat.config)
         self.ledger = InMemoryJobLedger()
@@ -353,6 +359,7 @@ class JobsPlace:
             log=self.log,
             clock=chat.clock,
             account_tools=lambda: self.accounts,
+            skill_problem=skill_problem,
             may_see=not_private,
         )
         proposals = JobProposals(
@@ -360,6 +367,7 @@ class JobsPlace:
             lambda: ZONE,
             lambda: False,
             lambda: self.accounts,
+            skill_problem,
             self.limits,
             self.ledger,
         )
@@ -369,11 +377,9 @@ class JobsPlace:
         chat.tooling = dataclasses.replace(
             chat.tooling, tools=tools, connectors=Connectors(sets=sets)
         )
-        spec = run_spec(
+        chat.spec = run_spec(
             chat.config, chat.tooling, code_revision(REPO_ROOT), private=False
         )
-        chat.spec, left_out = fitted_spec(spec, tools)
-        assert not left_out, left_out
 
     def jobs(self) -> dict[str, ScheduledJob]:
         return {job.id: job for job in self._file().jobs}

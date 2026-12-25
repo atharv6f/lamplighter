@@ -90,6 +90,7 @@ def _on_shadow_channel(row: OccurrenceRow, session_id: str) -> Inbound:
         received_at=brief.received_at,
         outside=brief.outside,
         private=brief.private,
+        skill=brief.skill,
     )
 
 

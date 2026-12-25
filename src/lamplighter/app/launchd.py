@@ -1,6 +1,7 @@
 """The launchd agents of the service, Phoenix, the model and the screen."""
 
 import os
+import pwd
 import re
 import subprocess
 from collections.abc import Callable, Sequence
@@ -60,15 +61,25 @@ type Runner = Callable[[Sequence[str], Path | None, float], Ran]
 
 
 def run_program(line: Sequence[str], folder: Path | None, seconds: float) -> Ran:
-    """Run a line of `launchctl`, `git` or `uv`, with no input, within `seconds`.
+    """Run a line of one of five programs, with no input, within `seconds`.
 
-    It gives the status and the output and errors together. Only these
-    three programs are run, each named here, so no other line can start.
+    It gives the status and the output and errors together. Only `launchctl`,
+    `codesign`, `make`, `git` and `uv` are run, each named here, so no other
+    line can start.
     """
     program, args = line[0], list(line[1:])
     try:
         if program == "launchctl":
             done = subprocess.run(["/bin/launchctl", *args], **_quiet(folder, seconds))
+        elif program == "codesign":
+            done = subprocess.run(
+                ["/usr/bin/codesign", *args], **_quiet(folder, seconds)
+            )
+        elif program == "make":
+            env = _with_your_name()
+            done = subprocess.run(
+                ["/usr/bin/make", *args], env=env, **_quiet(folder, seconds)
+            )
         elif program == "git":
             done = subprocess.run(["git", *args], **_quiet(folder, seconds))
         elif program == "uv":
@@ -90,6 +101,12 @@ def _where_uv_is() -> dict[str, str]:
     usual = (os.path.expanduser(folder) for folder in UV_FOLDERS)
     path = os.pathsep.join((os.environ.get("PATH") or os.defpath, *usual))
     return {**os.environ, "PATH": path}
+
+
+def _with_your_name() -> dict[str, str]:
+    # The Mac app runs these commands without USER, and XcodeGen, which
+    # `make mac-app` runs, stops when it is not there.
+    return {**os.environ, "USER": pwd.getpwuid(os.getuid()).pw_name}
 
 
 def _quiet(folder: Path | None, seconds: float) -> _RunOptions:

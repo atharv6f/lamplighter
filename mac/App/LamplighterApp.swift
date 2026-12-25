@@ -47,10 +47,14 @@ struct LamplighterApp: App {
         // Written by the build from the project's own folder. An app built
         // without it finds no command, and says it is not set up.
         let given = info["LamplighterCheckout"] as? String ?? ""
+        // Every build has the same version number, so the commit it was built
+        // from is what tells two apps apart. A build from Xcode names none.
+        let revision = (info["LamplighterRevision"] as? String ?? "").prefix(8)
+        let version = info["CFBundleShortVersionString"] as? String ?? ""
         let built = BuiltWith(
             checkoutFolder: given.isEmpty
                 ? "" : URL(fileURLWithPath: given).standardizedFileURL.path,
-            appVersion: info["CFBundleShortVersionString"] as? String ?? "")
+            appVersion: revision.isEmpty ? version : String(revision))
         let ports = AppPorts(
             transport: SocketTransport(), clock: SystemClock(), ids: SystemIds(),
             log: SystemLog(subsystem: "io.github.atharv6f.lamplighter.handtest"),
