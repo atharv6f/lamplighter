@@ -8,7 +8,7 @@ cancelled turn saves no verdict: the next pass runs the check again.
 from lamplighter.core.claim_check import claim_check
 from lamplighter.core.event_types import CHECK_VERDICT
 from lamplighter.core.harness_texts import CHECK_NOT_RUN
-from lamplighter.core.job_ending import END_JOB
+from lamplighter.core.job_run_tools import LOOKS_NOTHING_UP
 from lamplighter.core.next_move import RunCheck
 from lamplighter.core.run_changes import changes_of_run
 from lamplighter.core.run_deps import Deps
@@ -49,9 +49,7 @@ async def run_check(
         run_id=open_run_id(view),
         reply=move.end.text,
         changes=changes_of_run(view, effects),
-        # The tool that says how the job went looks nothing up, so a run
-        # that only called it read nothing.
-        reads=tuple(each for each in view.reads if each.tool != END_JOB),
+        reads=tuple(each for each in view.reads if each.tool not in LOOKS_NOTHING_UP),
         job_id=view.stamp.job_id if view.stamp is not None else None,
         attempt=view.attempt,
     )

@@ -304,7 +304,7 @@ def _arguments_problem(
 
 
 def _no_such_tool(case: DraftedCase, name: str) -> str:
-    return f"{case.name} names the tool {name!r}, which the job does not have."
+    return f"{case.name} names the tool {name!r}, which is in neither list of tools."
 
 
 def is_inner_path(path: str) -> bool:

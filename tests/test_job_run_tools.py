@@ -27,6 +27,9 @@ ENTRIES = (
     entry("mail__find", "read"),
     entry("mail__send", "external_message", "to", "text"),
     entry("notes__find", "read"),
+    entry("remember", "read"),
+    entry("forget", "read"),
+    entry("load_skill", "read"),
 )
 
 
@@ -34,7 +37,7 @@ def job(*tools: str) -> ScheduledJob:
     return dataclasses.replace(job_of(row_of())[0], connector_tools=tools)
 
 
-def test_a_job_has_the_built_in_tools_and_of_the_accounts_only_those_it_names() -> None:
+def test_it_has_the_built_in_tools_that_look_and_the_accounts_tools_it_names() -> None:
     found = job_run_tools(job("mail__find", "mail__send"), ENTRIES)
     assert found.reading == ("mail__find", "read_file")
     assert found.changing == {"mail__send": ("to", "text"), "write_file": ("path",)}

@@ -82,7 +82,7 @@ def test_a_repair_s_reads_count_the_attempts_before_it_and_no_run_of_yours() -> 
     assert view(history.events).reads == (ToolReads("mail__find", 1, 1),)
 
 
-def test_a_job_s_check_is_given_what_the_run_read_and_not_how_it_said_it_went() -> None:
+def test_a_job_s_check_is_given_the_looks_a_run_made_and_no_other_free_call() -> None:
     clock = JumpingClock()
     ending = {"ending": "done", "headline": "Read the made-up note"}
     turns = (

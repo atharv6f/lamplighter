@@ -4,12 +4,20 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from lamplighter.core.connector_grant import is_connector_name
+from lamplighter.core.job_ending import END_JOB
+from lamplighter.core.memory_tools import FORGET, REMEMBER
+from lamplighter.core.skill_loads import LOAD_SKILL
 from lamplighter.ports import ScheduledJob, ToolEntry, ToolSpec
+
+# They need no yes, as a read doesn't, but look nothing up for the job. A check
+# is not told of their calls: it would take a run that saved a fact, and whose
+# every look failed, for one that found what it was asked about.
+LOOKS_NOTHING_UP = frozenset({END_JOB, FORGET, LOAD_SKILL, REMEMBER})
 
 
 @dataclass(frozen=True, slots=True)
 class JobRunTools:
-    """The tools a job's run may call, by name and in order of name.
+    """The tools of a job's run that its check is told of, by name, in order of name.
 
     A call of one of `reading` is counted among what the run read, and a
     call of one of `changing`, each with the names of the arguments it
@@ -25,13 +33,17 @@ class JobRunTools:
 def job_run_tools(job: ScheduledJob, entries: Sequence[ToolEntry]) -> JobRunTools:
     """Give the tools a run of the job has, of `entries`, all there are now.
 
-    Of the accounts' tools it has only those the job names.
+    Of the accounts' tools it has only those the job names. The ones that
+    look nothing up are left out.
     """
     named = set(job.connector_tools)
     has = {
         entry.spec.name: entry
         for entry in entries
-        if entry.spec.name in named or not is_connector_name(entry.spec.name)
+        if entry.spec.name in named
+        or not (
+            is_connector_name(entry.spec.name) or entry.spec.name in LOOKS_NOTHING_UP
+        )
     }
     unknown = named - has.keys()
     reading = {name for name, entry in has.items() if entry.action_class == "read"}

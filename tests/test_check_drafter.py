@@ -210,11 +210,11 @@ def test_cases_enough_of_each_kind_with_plain_names_pass() -> None:
         ),
         (
             {"reads": ({**SHEET_READ, "tool": "sheets_search"},)},
-            "x names the tool 'sheets_search', which the job does not have.",
+            "x names the tool 'sheets_search', which is in neither list of tools.",
         ),
         (
             {"changes": ({**EDIT_CHANGE, "tool": "save_sheet"},)},
-            "x names the tool 'save_sheet', which the job does not have.",
+            "x names the tool 'save_sheet', which is in neither list of tools.",
         ),
     ],
 )
