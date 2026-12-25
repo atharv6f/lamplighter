@@ -168,6 +168,7 @@ def test_a_press_on_a_page_is_named_as_pressed() -> None:
         ("change_job", "changed_job"),
         ("run_job", "ran_job"),
         ("propose_skill", "proposed_skill"),
+        ("change_skill", "changed_skill"),
     ],
 )
 def test_what_a_chat_does_with_jobs_and_skills_has_a_name(
@@ -201,6 +202,7 @@ def test_a_command_is_named_as_run_and_its_work_folder_is_no_target() -> None:
         ("look_at_jobs", {"job": "garden-notes"}, "garden-notes"),
         ("look_at_jobs", {}, None),
         ("propose_skill", {"name": "trip-plan", "body": "Plan."}, "trip-plan"),
+        ("change_skill", {"skill": "trip-plan", "new": "Plan."}, "trip-plan"),
         ("web_search", {"query": "ferry times"}, "ferry times"),
         ("research_web", {"task": "Compare ferries"}, "Compare ferries"),
         ("search_chats", {"words": "ferry"}, "ferry"),

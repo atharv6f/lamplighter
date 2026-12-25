@@ -93,7 +93,9 @@ _SOURCE = "context_build"
 STUB_OVER_CHARS = 500
 # The characters kept from a cut's cap for the note and the cut mark.
 _NOTE_CHARS = 300
-_LOAD_SKILL = "load_skill"
+# The tools whose results hold a skill's instructions, which a run works by to its
+# end, so they are never trimmed.
+_SKILL_TEXTS = ("load_skill", "change_skill")
 # The media type of the text a request's history is shown under.
 SHOWN_UNDER = "application/json"
 
@@ -686,7 +688,7 @@ class _Walk:
         if over is None:
             return True
         unsettled = event.payload.get("harness") in harness_texts.UNSETTLED_REASONS
-        kept = name == _LOAD_SKILL or event.seq in self.openings
+        kept = name in _SKILL_TEXTS or event.seq in self.openings
         return len(text) > over and not unsettled and not kept
 
     def _message(self, event: Event) -> list[Part]:

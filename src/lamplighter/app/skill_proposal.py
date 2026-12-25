@@ -62,7 +62,8 @@ _SCHEMA: JsonObject = {
             "minLength": 1,
             "maxLength": 40,
             "description": "1 to 40 of a-z, 0-9 and -, with no - at the start or"
-            " the end and no --. Not a skill you have already.",
+            " the end and no --. Not a skill you have already: change_skill"
+            " changes that one.",
         },
         "description": {
             "type": "string",
@@ -245,8 +246,8 @@ class SkillProposals:
             return _refused("The description is one line, with no tab or break.")
         if name in cast(Mapping[str, object], parent["skills"]):
             return _refused(
-                f"The config in use has a skill named {name} already. Pick"
-                " another name."
+                f"A skill named {name} is in use already, so nothing was saved."
+                " change_skill changes that one. A new skill needs another name."
             )
         text = skill_file_text(name, description, _text(arguments, "body"))
         if _from_outside(arguments):

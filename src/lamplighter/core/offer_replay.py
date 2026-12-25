@@ -48,6 +48,7 @@ _DONE_BY_TOOL: dict[str, frozenset[OfferKind]] = {
     "propose_job": _ABOUT_JOBS,
     "change_job": _ABOUT_JOBS,
     "propose_skill": _ABOUT_SKILLS,
+    "change_skill": _ABOUT_SKILLS,
 }
 _SKILL_FILE = "/SKILL.md"
 

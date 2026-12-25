@@ -344,9 +344,11 @@ def test_a_short_result_an_unsettled_one_and_a_skill_stay_whole_below_the_trim()
     one_result(history, "x" * 500)
     one_result(history, LONG, harness="interrupted")
     one_result(history, LONG, "load_skill")
+    # A changed skill's result holds its new text, which the run works by.
+    one_result(history, LONG, "change_skill")
     history.trimmed(len(history.events) + 1)
     built = built_of(history)
-    assert results_of(built) == ["x" * 500, LONG, LONG]
+    assert results_of(built) == ["x" * 500, LONG, LONG, LONG]
     assert built.named == ()
 
 

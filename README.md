@@ -122,7 +122,7 @@ Who can change them:
 | The system prompt | In the settings | No | No: the settings folder is protected |
 | The texts that come with the code | Only by changing the code | No | No: the checkout is protected |
 | `AGENTS.md` | Yes | No | No: your own folder is protected |
-| Skills and tool descriptions (`tools/NAME.md`) | Yes | Proposes one change at a time, tried on the bench | In the service, proposes a skill with `propose_skill`, in use only on your yes |
+| Skills and tool descriptions (`tools/NAME.md`) | Yes | Proposes one change at a time, tried on the bench | In the service, proposes a skill with `propose_skill`, and changes one line of a skill in use with `change_skill`, each only on your yes. A private chat does neither |
 | The memory index | With `lamplighter memory` | No | With `remember` and `forget`, some held for your review |
 
 A run started under some texts is never carried on under others. The texts that come with the code are part of the config id, so a new revision that changes them ends a run left open across the upgrade, as a change to the settings does.

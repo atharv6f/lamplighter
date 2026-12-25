@@ -243,7 +243,8 @@ def test_a_name_the_config_has_is_refused(tmp_path: Path) -> None:
     kit.append(override(row.body.candidate, kit.active, candidate=row.body.candidate))
     found = planned(kit, proposed(body="Another made-up body.\n"))
     assert refused(found) == (
-        "The config in use has a skill named whole-log already. Pick another name."
+        "A skill named whole-log is in use already, so nothing was saved."
+        " change_skill changes that one. A new skill needs another name."
     )
 
 
