@@ -43,7 +43,7 @@ from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.feeds import save_made
 from tests.link.made_events import Log
 from tests.schedule_kit import RUN_LIMITS, job, jobs_file
-from tests.store_samples import PHOTO
+from tests.store_samples import PHOTO, REPORT
 
 ABOUT = AboutThing("job", "notes")
 DONE: JsonObject = {"reason": "done", "detail": "", "second_look": []}
@@ -60,6 +60,7 @@ def _said(log: Log, text: str, run_id: str, outside: bool = False) -> Event:
         "channel": "mac",
         "skill": "made-up-skill",
         "images": [to_plain(PHOTO)],
+        "files": [to_plain(REPORT)],
         "about": to_plain(ABOUT),
     }
     return log.in_run(USER_MESSAGE, payload, run_id)
@@ -133,7 +134,7 @@ def test_the_run_s_newest_message_is_sent_again_in_its_session(
         True,
         "made-up-skill",
     )
-    assert (row.images, row.about) == ((PHOTO,), ABOUT)
+    assert (row.images, row.files, row.about) == ((PHOTO,), (REPORT,), ABOUT)
     assert not row.on_this_mac and not row.private
     assert bench.hub.waiting_told == 1
 

@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from lamplighter.core.event_types import REPLY_READY, TOOL_RESULT
 from lamplighter.core.rebuilt_request import NOT_KEPT
 from lamplighter.core.reply import Reply
+from lamplighter.core.session_files import files_of
 from lamplighter.core.session_images import images_of
 from lamplighter.ports import (
     USER_MESSAGE,
@@ -105,10 +106,11 @@ def _texts(events: Sequence[Event], kind: str) -> list[str]:
 
 
 def _asked(event: Event) -> list[str]:
-    """Give a message's text and a line for each image that came with it."""
+    """Give a message's text and a line for each image and file that came with it."""
     if event.type != USER_MESSAGE:
         return []
-    return [*_texts([event], USER_MESSAGE), *_image_lines(event)]
+    files = [f"[file, {sent.file.name}]" for sent in files_of(event.payload)]
+    return [*_texts([event], USER_MESSAGE), *_image_lines(event), *files]
 
 
 def _image_lines(event: Event) -> list[str]:

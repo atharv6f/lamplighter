@@ -646,6 +646,10 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     /// `image.blob.id`.
     public let images: [String]?
 
+    /// The ids of the files to send with it, in order, each as `file.add` gave it in
+    /// `file.blob.id`.
+    public let files: [String]?
+
     /// The name in the settings of the model that answers it, as `session.set_model` sets one. Left
     /// out: the main model.
     public let model: String?
@@ -656,13 +660,14 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     public let about: OpenThing?
 
     /// Makes the record from its fields.
-    public init(text: String, `private`: Bool, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, model: String? = nil, about: OpenThing? = nil) {
+    public init(text: String, `private`: Bool, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, model: String? = nil, about: OpenThing? = nil) {
         self.text = text
         self.`private` = `private`
         self.mode = mode
         self.folder = folder
         self.skill = skill
         self.images = images
+        self.files = files
         self.model = model
         self.about = about
     }
@@ -674,6 +679,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         case folder
         case skill
         case images
+        case files
         case model
         case about
     }
@@ -728,19 +734,24 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
     /// `image.blob.id`.
     public let images: [String]?
 
+    /// The ids of the files to send with it, in order, each as `file.add` gave it in
+    /// `file.blob.id`.
+    public let files: [String]?
+
     /// The message this one is sent in place of, when the owner changed it: one that started a run
     /// and is not in an earlier version. A run that is open is stopped, and all from that message
-    /// on becomes an earlier version. It stays about the same thing. `images` may name that
-    /// message's own. Refused with nothing saved at the cap, or when a private session's model is
-    /// not answering.
+    /// on becomes an earlier version. It stays about the same thing. `images` and `files` may name
+    /// that message's own. Refused with nothing saved at the cap, or when a private session's model
+    /// is not answering.
     public let replaces: ItemId?
 
     /// Makes the record from its fields.
-    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, replaces: ItemId? = nil) {
+    public init(session: SessionId, text: String, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, replaces: ItemId? = nil) {
         self.session = session
         self.text = text
         self.skill = skill
         self.images = images
+        self.files = files
         self.replaces = replaces
     }
 
@@ -749,6 +760,7 @@ public struct SessionSendParams: Codable, Sendable, Equatable {
         case text
         case skill
         case images
+        case files
         case replaces
     }
 }
@@ -837,6 +849,71 @@ public struct ImageAddReturns: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case received
         case image
+        case atPos = "at_pos"
+    }
+}
+
+/// Add a PDF or a text file, in pieces small enough for one line each. What it is goes by its
+/// bytes. The last piece opens it and reads its text. Nothing else is changed: the file is part of
+/// a chat only once a message names it. A file not sent within an hour may have to be added again.
+public struct FileAddParams: Codable, Sendable, Equatable {
+    /// An id the client makes for this file, the same for each of its pieces.
+    public let upload: String
+
+    /// The file's name.
+    public let name: String
+
+    /// The size of the whole file, in bytes.
+    public let size: Int
+
+    /// Where this piece starts, in bytes. The pieces are sent in order, and one at 0 starts the
+    /// file over.
+    public let offset: Int
+
+    /// The piece.
+    public let base64: String
+
+    /// Makes the record from its fields.
+    public init(upload: String, name: String, size: Int, offset: Int, base64: String) {
+        self.upload = upload
+        self.name = name
+        self.size = size
+        self.offset = offset
+        self.base64 = base64
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case upload
+        case name
+        case size
+        case offset
+        case base64
+    }
+}
+
+/// Add a PDF or a text file, in pieces small enough for one line each. What it is goes by its
+/// bytes. The last piece opens it and reads its text. Nothing else is changed: the file is part of
+/// a chat only once a message names it. A file not sent within an hour may have to be added again.
+public struct FileAddReturns: Codable, Sendable, Equatable {
+    /// How many bytes of it are here now.
+    public let received: Int
+
+    /// The file, once every piece is here and it was read.
+    public let file: MessageFile?
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(received: Int, file: MessageFile? = nil, atPos: Pos) {
+        self.received = received
+        self.file = file
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case received
+        case file
         case atPos = "at_pos"
     }
 }
@@ -3945,12 +4022,16 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
     /// `image.blob.id`.
     public let images: [String]?
 
+    /// The ids of the files to send with it, in order, each as `file.add` gave it in
+    /// `file.blob.id`.
+    public let files: [String]?
+
     /// The name in the settings of the model that answers it, as `session.set_model` sets one. Left
     /// out: the main model.
     public let model: String?
 
     /// Makes the record from its fields.
-    public init(repos: [String], base: String? = nil, `private`: Bool, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil, model: String? = nil) {
+    public init(repos: [String], base: String? = nil, `private`: Bool, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil, files: [String]? = nil, model: String? = nil) {
         self.repos = repos
         self.base = base
         self.`private` = `private`
@@ -3958,6 +4039,7 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         self.mode = mode
         self.skill = skill
         self.images = images
+        self.files = files
         self.model = model
     }
 
@@ -3969,6 +4051,7 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
         case mode
         case skill
         case images
+        case files
         case model
     }
 }

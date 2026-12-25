@@ -5,11 +5,11 @@ from dataclasses import dataclass, replace
 
 from lamplighter.app.link.about_open import opened
 from lamplighter.app.link.act_runner import Plan, Saved, SavedRefusal
+from lamplighter.app.link.attached import attached
 from lamplighter.app.link.chat_model import model_set, refused_model
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folders import folder_row
-from lamplighter.app.link.images import images_named
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message, unfit, why_it_ends
 from lamplighter.core import mode_changed
 from lamplighter.core.event_types import READ_VERSION, SESSION_NAMED
@@ -60,9 +60,9 @@ async def session_start(
     if unusable is not None:
         return unusable
     session_id = session_id_for(MAC_CHANNEL, params.request_id)
-    images = await images_named(context, params.images)
-    if isinstance(images, Refusal | Failure):
-        return images
+    added = await attached(context, params.images, params.files)
+    if isinstance(added, Refusal | Failure):
+        return added
     about = await opened(context, params.about)
     if isinstance(about, Refusal | Failure):
         return about
@@ -73,7 +73,7 @@ async def session_start(
         params.text,
         params.skill,
         utc_text(context.clock.now()),
-        images,
+        added,
     )
     row = replace(row, about=about.thing)
 

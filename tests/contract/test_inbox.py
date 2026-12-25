@@ -9,6 +9,7 @@ import pytest
 
 from lamplighter.adapters import NotifyingInbox
 from lamplighter.ports import (
+    MOST_MESSAGE_FILES,
     MOST_MESSAGE_IMAGES,
     Accepted,
     Failure,
@@ -20,7 +21,7 @@ from lamplighter.ports import (
     WorkspaceRequest,
 )
 from tests.contract.stores import MAX_RECORD_BYTES, Stores
-from tests.store_samples import PHOTO, inbound, with_photo
+from tests.store_samples import PHOTO, REPORT, inbound, with_photo
 
 
 def run[T](call: Coroutine[Any, Any, T]) -> T:
@@ -154,8 +155,38 @@ BROKEN = {
     "one image too many": dataclasses.replace(
         inbound(), images=(PHOTO,) * (MOST_MESSAGE_IMAGES + 1)
     ),
+    "a page too many beside the images": dataclasses.replace(
+        inbound(), images=(PHOTO,) * MOST_MESSAGE_IMAGES, files=(REPORT,)
+    ),
+    "one file too many": dataclasses.replace(
+        inbound(), files=(dataclasses.replace(REPORT, pictured=0),)
+        * (MOST_MESSAGE_FILES + 1),
+    ),
+    "a file with no hash": dataclasses.replace(
+        inbound(),
+        files=(
+            dataclasses.replace(
+                REPORT,
+                file=dataclasses.replace(
+                    REPORT.file,
+                    text=dataclasses.replace(REPORT.file.text, sha256="tea"),
+                ),
+            ),
+        ),
+    ),
+    "a file with no name": dataclasses.replace(
+        inbound(),
+        files=(
+            dataclasses.replace(
+                REPORT, file=dataclasses.replace(REPORT.file, name="")
+            ),
+        ),
+    ),
+    "a command with a file": dataclasses.replace(
+        inbound(), kind="command", command="stop", files=(REPORT,)
+    ),
     "a command with an image": dataclasses.replace(
-        with_photo(), kind="command", command="stop"
+        inbound(), kind="command", command="stop", images=(PHOTO,)
     ),
     "text that is no JSON": dataclasses.replace(inbound(), text="\ud800"),
     "v zero": dataclasses.replace(inbound(), v=0),

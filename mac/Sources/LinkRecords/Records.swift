@@ -2066,6 +2066,9 @@ public struct MessageItem: Codable, Sendable, Equatable {
     /// Its images, in order. Left out when it has none.
     public let images: [MessageImage]?
 
+    /// Its files, in order. Left out when it has none.
+    public let files: [MessageFile]?
+
     /// What was open where it was typed, which it is about. Left out when nothing was.
     public let about: OpenThing?
 
@@ -2075,7 +2078,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
     public let replaces: ItemId?
 
     /// Makes the record from its fields.
-    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil, images: [MessageImage]? = nil, about: OpenThing? = nil, replaces: ItemId? = nil) {
+    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil, images: [MessageImage]? = nil, files: [MessageFile]? = nil, about: OpenThing? = nil, replaces: ItemId? = nil) {
         self.id = id
         self.at = at
         self.text = text
@@ -2085,6 +2088,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.takenBack = takenBack
         self.skill = skill
         self.images = images
+        self.files = files
         self.about = about
         self.replaces = replaces
     }
@@ -2100,6 +2104,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         case takenBack = "taken_back"
         case skill
         case images
+        case files
         case about
         case replaces
     }
@@ -2116,6 +2121,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         self.takenBack = try container.decode(Bool.self, forKey: .takenBack)
         self.skill = try container.decodeIfPresent(SkillName.self, forKey: .skill)
         self.images = try container.decodeIfPresent([MessageImage].self, forKey: .images)
+        self.files = try container.decodeIfPresent([MessageFile].self, forKey: .files)
         self.about = try container.decodeIfPresent(OpenThing.self, forKey: .about)
         self.replaces = try container.decodeIfPresent(ItemId.self, forKey: .replaces)
     }
@@ -2133,6 +2139,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
         try container.encode(takenBack, forKey: .takenBack)
         try container.encodeIfPresent(skill, forKey: .skill)
         try container.encodeIfPresent(images, forKey: .images)
+        try container.encodeIfPresent(files, forKey: .files)
         try container.encodeIfPresent(about, forKey: .about)
         try container.encodeIfPresent(replaces, forKey: .replaces)
     }
@@ -2186,6 +2193,43 @@ public struct MessageImage: Codable, Sendable, Equatable {
         case mediaType = "media_type"
         case width
         case height
+    }
+}
+
+/// A file of a message, such as a PDF. The model is given its text, and pictures of pages that hold
+/// none.
+public struct MessageFile: Codable, Sendable, Equatable {
+    /// The file's name, with no folder.
+    public let name: String
+
+    /// What it is.
+    public let fileKind: AttachedFileKind
+
+    /// The file as it was added. `record.blob` reads it.
+    public let blob: BlobRef
+
+    /// How many pages a PDF has.
+    public let pages: Int?
+
+    /// How many of its pages go to the model as pictures. A model that sees no images can't read
+    /// those.
+    public let pictures: Int
+
+    /// Makes the record from its fields.
+    public init(name: String, fileKind: AttachedFileKind, blob: BlobRef, pages: Int? = nil, pictures: Int) {
+        self.name = name
+        self.fileKind = fileKind
+        self.blob = blob
+        self.pages = pages
+        self.pictures = pictures
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case fileKind = "file_kind"
+        case blob
+        case pages
+        case pictures
     }
 }
 

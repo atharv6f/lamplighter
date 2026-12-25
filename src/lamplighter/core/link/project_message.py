@@ -17,14 +17,17 @@ from lamplighter.core.link.project_session import (
 )
 from lamplighter.core.link.session_fold import Folded, SessionFold
 from lamplighter.core.reply_footer import above_footer
-from lamplighter.core.session_images import images_of
+from lamplighter.core.session_files import files_of
+from lamplighter.core.session_images import own_images
 from lamplighter.core.user_message import about_of
 from lamplighter.ports import (
     AboutThing,
+    AttachedFile,
     Event,
     ImagePart,
     Inbound,
     InboxEntry,
+    SentFile,
     inbound_event_id,
     out_id_for,
 )
@@ -52,7 +55,8 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
     if replaces is not None and not isinstance(replaces, str):
         return None
     try:
-        images = images_of(event.payload)
+        images = own_images(event.payload)
+        files = files_of(event.payload)
         about = about_of(event.payload)
     except ValueError:
         return None
@@ -69,6 +73,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
         taken_back=False,
         skill=skill,
         images=image_records(images),
+        files=file_records(files),
         about=None if _its_own_job(session, about) else about_record(about),
         replaces=replaces,
     )
@@ -78,7 +83,7 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
     if session.first_words is None:
         received = event.payload.get("received_at")
         began = received if isinstance(received, str) else session.started_at
-        words = first_words(text, outside, images)
+        words = first_words(text, outside, images, files)
         session = replace(session, first_words=words, started_at=began)
         changes.append(records.SessionChange(session=session))
     return Folded(replace(fold, session=session), tuple(changes), True)
@@ -182,6 +187,22 @@ def message_image(image: ImagePart) -> records.MessageImage:
     )
 
 
+def file_records(files: Sequence[SentFile]) -> tuple[records.MessageFile, ...] | None:
+    """Give the records of a message's files, or None for none."""
+    return tuple(message_file(sent.file, sent.pictured) for sent in files) or None
+
+
+def message_file(file: AttachedFile, pictures: int) -> records.MessageFile:
+    """Give the record of a file, `pictures` of whose pages a message shows."""
+    return records.MessageFile(
+        name=file.name,
+        file_kind=file.kind,
+        blob=records.BlobRef(id=file.original.sha256, bytes=file.original.size),
+        pages=file.pages,
+        pictures=pictures,
+    )
+
+
 def is_waiting(entry: InboxEntry) -> bool:
     """Say whether an inbox row is a message that waits for a run.
 
@@ -211,6 +232,7 @@ def waiting_message(
         taken_back=False,
         skill=row.skill,
         images=image_records(row.images),
+        files=file_records(row.files),
         about=about_record(row.about),
         replaces=row.replaces,
     )

@@ -3,13 +3,12 @@
 from dataclasses import replace
 
 from lamplighter.app.link.act_runner import Plan, Saved
+from lamplighter.app.link.attached import attached
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
-from lamplighter.app.link.images import images_named
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, mac_message, unfit, why_it_ends
 from lamplighter.app.link.quiet_lanes import going_on
 from lamplighter.core.live_path import Replaceable, replaceable
-from lamplighter.core.session_images import images_of
 from lamplighter.core.user_message import about_of
 from lamplighter.ports import (
     JOBS_CHANNEL,
@@ -41,7 +40,7 @@ async def send_changed(
     """Plan the save of a message sent in place of the one named `message_id`.
 
     It keeps what the earlier one was about and whether it stayed on this
-    Mac, and may name its images again. The lane ends an open run for it.
+    Mac, and may name its images and files again. The lane ends an open run for it.
     Expected refusals: `changed_since_shown` for a message no changed one
     can replace now, `work_going_on` while a job's brief or another changed
     message waits in the session, and what `session.send` refuses. At the
@@ -104,9 +103,9 @@ async def _row(
     earlier: Replaceable,
 ) -> Inbound | Refusal | Failure:
     payload = earlier.message.payload
-    images = await images_named(context, params.images, images_of(payload))
-    if isinstance(images, Refusal | Failure):
-        return images
+    added = await attached(context, params.images, params.files, payload)
+    if isinstance(added, Refusal | Failure):
+        return added
     row = mac_message(
         params.request_id,
         session.id,
@@ -114,7 +113,7 @@ async def _row(
         params.text,
         params.skill,
         utc_text(context.clock.now()),
-        images,
+        added,
     )
     row = replace(
         row,

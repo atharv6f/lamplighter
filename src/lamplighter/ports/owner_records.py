@@ -866,6 +866,13 @@ KEY_ANCHOR_VALUES: tuple[KeyAnchor, ...] = (
     "store",
 )
 
+# What a file of a message is.
+type AttachedFileKind = Literal["pdf", "text"]
+ATTACHED_FILE_KIND_VALUES: tuple[AttachedFileKind, ...] = (
+    "pdf",
+    "text",
+)
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Unseen:
@@ -2030,6 +2037,9 @@ class MessageItem:
     # Its images, in order. Left out when it has none.
     images: tuple[MessageImage, ...] | None = None
 
+    # Its files, in order. Left out when it has none.
+    files: tuple[MessageFile, ...] | None = None
+
     # What was open where it was typed, which it is about. Left out when nothing was.
     about: OpenThing | None = None
 
@@ -2067,6 +2077,28 @@ class MessageImage:
 
     # In pixels.
     height: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MessageFile:
+    """A file of a message, such as a PDF. The model is given its text, and pictures
+    of pages that hold none."""
+
+    # The file's name, with no folder.
+    name: str
+
+    # What it is.
+    file_kind: AttachedFileKind
+
+    # The file as it was added. `record.blob` reads it.
+    blob: BlobRef
+
+    # How many pages a PDF has.
+    pages: int | None = None
+
+    # How many of its pages go to the model as pictures. A model that sees no images
+    # can't read those.
+    pictures: int
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -4989,6 +5021,10 @@ class SessionStartParams:
     # `image.blob.id`.
     images: tuple[str, ...] | None = None
 
+    # The ids of the files to send with it, in order, each as `file.add` gave it in
+    # `file.blob.id`.
+    files: tuple[str, ...] | None = None
+
     # The name in the settings of the model that answers it, as `session.set_model` sets
     # one. Left out: the main model.
     model: str | None = None
@@ -5044,11 +5080,15 @@ class SessionSendParams:
     # `image.blob.id`.
     images: tuple[str, ...] | None = None
 
+    # The ids of the files to send with it, in order, each as `file.add` gave it in
+    # `file.blob.id`.
+    files: tuple[str, ...] | None = None
+
     # The message this one is sent in place of, when the owner changed it: one that
     # started a run and is not in an earlier version. A run that is open is stopped, and
     # all from that message on becomes an earlier version. It stays about the same
-    # thing. `images` may name that message's own. Refused with nothing saved at the
-    # cap, or when a private session's model is not answering.
+    # thing. `images` and `files` may name that message's own. Refused with nothing
+    # saved at the cap, or when a private session's model is not answering.
     replaces: ItemId | None = None
 
     # The id the client made for this act. A repeat with the same id gives the first
@@ -5109,6 +5149,47 @@ class ImageAddReturns:
 
     # The image, once every piece is here.
     image: MessageImage | None = None
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FileAddParams:
+    """Add a PDF or a text file, in pieces small enough for one line each. What it is
+    goes by its bytes. The last piece opens it and reads its text. Nothing else is
+    changed: the file is part of a chat only once a message names it. A file not sent
+    within an hour may have to be added again."""
+
+    # An id the client makes for this file, the same for each of its pieces.
+    upload: str
+
+    # The file's name.
+    name: str
+
+    # The size of the whole file, in bytes.
+    size: int
+
+    # Where this piece starts, in bytes. The pieces are sent in order, and one at 0
+    # starts the file over.
+    offset: int
+
+    # The piece.
+    base64: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FileAddReturns:
+    """Add a PDF or a text file, in pieces small enough for one line each. What it is
+    goes by its bytes. The last piece opens it and reads its text. Nothing else is
+    changed: the file is part of a chat only once a message names it. A file not sent
+    within an hour may have to be added again."""
+
+    # How many bytes of it are here now.
+    received: int
+
+    # The file, once every piece is here and it was read.
+    file: MessageFile | None = None
 
     # The place in the event log this answer was read at.
     at_pos: Pos
@@ -7274,6 +7355,10 @@ class CodeStartParams:
     # The ids of the images to send with it, in order, each as `image.add` gave it in
     # `image.blob.id`.
     images: tuple[str, ...] | None = None
+
+    # The ids of the files to send with it, in order, each as `file.add` gave it in
+    # `file.blob.id`.
+    files: tuple[str, ...] | None = None
 
     # The name in the settings of the model that answers it, as `session.set_model` sets
     # one. Left out: the main model.
@@ -9780,6 +9865,16 @@ CALLS = {
         safe_mode=None,
         reasons=("bad_image",),
     ),
+    "file.add": CallRow(
+        name="file.add",
+        kind="read",
+        capability="files",
+        params=FileAddParams,
+        returns=FileAddReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=("bad_file",),
+    ),
     "session.stop": CallRow(
         name="session.stop",
         kind="act",
@@ -11473,6 +11568,14 @@ CAPABILITIES = {
             "run_record",
         ),
     ),
+    "files": CapabilityRow(
+        "files",
+        ("file.add",),
+        (
+            "sessions",
+            "run_record",
+        ),
+    ),
     "run_record": CapabilityRow(
         "run_record",
         (
@@ -11856,6 +11959,7 @@ REASONS = {
     "bad_request": ReasonRow("bad_request", "invalid_input", True),
     "too_large": ReasonRow("too_large", "too_large", True),
     "bad_image": ReasonRow("bad_image", "invalid_input", False),
+    "bad_file": ReasonRow("bad_file", "invalid_input", False),
     "private_stays": ReasonRow("private_stays", "denied", False),
     "fixed_rule": ReasonRow("fixed_rule", "denied", True),
     "same_request_differs": ReasonRow("same_request_differs", "conflict", True),

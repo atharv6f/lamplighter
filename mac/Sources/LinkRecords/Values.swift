@@ -1771,3 +1771,23 @@ public struct KeyAnchor: RawRepresentable, Codable, Sendable, Hashable {
     /// Every value this app knows, in the contract's order.
     public static let known: [KeyAnchor] = [KeyAnchor.adminFile, KeyAnchor.signedKeychain, KeyAnchor.store]
 }
+
+/// What a file of a message is.
+public struct AttachedFileKind: RawRepresentable, Codable, Sendable, Hashable {
+    /// The value's text, as the contract writes it.
+    public let rawValue: String
+
+    /// Makes the value from its text, which this app may not know.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// A PDF.
+    public static let pdf = AttachedFileKind(rawValue: "pdf")
+
+    /// A text file of any kind, such as notes, a table or code.
+    public static let text = AttachedFileKind(rawValue: "text")
+
+    /// Every value this app knows, in the contract's order.
+    public static let known: [AttachedFileKind] = [AttachedFileKind.pdf, AttachedFileKind.text]
+}

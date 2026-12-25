@@ -37,17 +37,17 @@ SPEC = ToolSpec(
 async def zoom_image(use: ImageUse, arguments: JsonObject) -> ToolResult:
     """Give the part as an image of its own, or an error result.
 
-    `file` in the arguments is the image the number names. The core puts it
+    `kept` in the arguments is the image the number names. The core puts it
     there, since only the session's log knows it, and leaves it out for a
     number that names none.
     """
-    number, file = arguments.get("image"), arguments.get("file")
+    number, kept = arguments.get("image"), arguments.get("kept")
     region = _region(arguments)
     if region is None:
         return _error("zoom_image needs left before right and top before bottom.")
-    if file is None:
+    if kept is None:
         return _error(f"There is no image {number} in this chat.")
-    made = await use.keep_part(from_stored(ImagePart, file), region)
+    made = await use.keep_part(from_stored(ImagePart, kept), region)
     if isinstance(made, Failure):
         return _error(f"Image {number} can't be opened again. {made.message}")
     across = f"{region.left} to {region.right} across"

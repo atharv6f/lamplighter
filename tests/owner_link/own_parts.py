@@ -11,7 +11,12 @@ from pathlib import Path
 from typing import Never, TextIO
 from zoneinfo import ZoneInfo
 
-from lamplighter.adapters import CountingIds, FakeImagePreparer, FakeSecrets
+from lamplighter.adapters import (
+    CountingIds,
+    FakeImagePreparer,
+    FakePdfReader,
+    FakeSecrets,
+)
 from lamplighter.adapters.in_memory import (
     InMemoryConfigStore,
     InMemoryLedger,
@@ -29,6 +34,7 @@ from lamplighter.app.link import JobsParts, OwnParts
 from lamplighter.app.link.audit_parts import AuditParts, LabelGiving
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.checks_parts import CheckRunning, ChecksParts, CheckTrying
+from lamplighter.app.link.files import FileParts
 from lamplighter.app.link.images import ImageParts
 from lamplighter.app.link.job_drafting import JobDrafting
 from lamplighter.app.link.link_coding import LinkCoding
@@ -194,6 +200,11 @@ def image_parts(loop: Loop) -> ImageParts:
     return ImageParts(FakeImagePreparer(), loop.blobs)
 
 
+def file_parts(loop: Loop) -> FileParts:
+    """Give the files' parts, with a reader that opens nothing."""
+    return FileParts(FakePdfReader(), loop.blobs)
+
+
 def site_parts(loop: Loop) -> SiteParts:
     """Give the sites' parts on settings with no sites, and an empty Keychain.
 
@@ -330,6 +341,7 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     improvement_parts,
     site_parts,
     image_parts,
+    file_parts,
     version_on,
     models_on,
     usage_on,

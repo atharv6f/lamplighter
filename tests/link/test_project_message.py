@@ -189,7 +189,7 @@ def test_the_first_message_gives_the_session_its_first_words_and_start() -> None
     first = _said(log, received_at=at(0))
     folded = fold(_started(log), first)
     session = _session(folded)
-    assert session.first_words == first_words("Find the made-up invoice", False, ())
+    assert session.first_words == first_words("Find the made-up invoice", False, (), ())
     assert session.started_at == at(0)
     assert SessionChange(session=session) in folded.changes
     later = fold(folded.fold, log.message("Another made-up ask"))
