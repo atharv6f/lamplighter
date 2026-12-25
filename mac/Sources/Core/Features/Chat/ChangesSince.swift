@@ -111,7 +111,7 @@ public struct ChangeThatStays: Sendable, Equatable {
             .drop(while: { $0.idText != message.rawValue })
             .compactMap { item -> StepItem? in
                 guard case .step(let step) = item, step.actionClass != .read,
-                    mayHaveChanged.contains(step.state)
+                    !changedNothing.contains(step.state)
                 else { return nil }
                 return step
             }
@@ -325,9 +325,10 @@ public struct ChangeThatStays: Sendable, Equatable {
     }
 }
 
-/// The states of a step that changed something, or may have. One still
-/// running may too, and the service then asks for the answer to be stopped.
-private let mayHaveChanged: Set<StepState> = [.done, .running, .unknown]
+/// The states of a step that did not run, or is undone. Any other may have
+/// changed something, and the plan says what: a command that failed may have
+/// written files first, and one still running may be writing them.
+private let changedNothing: Set<StepState> = [.asking, .refused, .skipped, .undone]
 
 /// The label of a step that saved a fact.
 private let rememberedFact = "remembered_fact"

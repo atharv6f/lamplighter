@@ -175,9 +175,7 @@ private let remember = stepJSON(
     let rig = try SinceRig([])
     await rig.connect()
     let read = stepJSON("s1", step: 1, label: "read_file")
-    let failed = stepJSON(
-        "s2", step: 2, label: "edited_file", state: "failed", actionClass: "reversible_write")
-    let nothing = try #require(try rig.since([read, failed]))
+    let nothing = try #require(try rig.since([read]))
     #expect(nothing.steps.isEmpty && nothing.changes == nil && !nothing.couldNotBeRead)
     // Nothing holds the message, and nothing is asked.
     #expect(await nothing.undone())
@@ -393,7 +391,11 @@ func whatTheAnswerChangesWhileTheBoxIsOpenIsUndoneToo(boxFollows: Bool) async th
     #expect(rig.acts == ["undo h1", "forget new"])
 }
 
-@MainActor @Test(arguments: [("running", 1), ("unknown", 1), ("asking", 0), ("refused", 0)])
+@MainActor
+@Test(arguments: [
+    ("done", 1), ("failed", 1), ("running", 1), ("unknown", 1),
+    ("asking", 0), ("refused", 0), ("skipped", 0), ("undone", 0),
+])
 func aStepThatMayHaveChangedSomethingCounts(state: String, count: Int) async throws {
     let rig = try SinceRig([])
     await rig.connect()
