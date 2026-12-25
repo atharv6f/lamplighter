@@ -286,10 +286,10 @@ private func composer(_ session: Session, waitsForModel: Bool) -> ChatComposer {
     // A run that waits for a sign-in is still "working" to the service.
     let waits = waitsForModel || session.signInWait != nil
     return switch session.state {
+    case .working where !waits:
+        ChatComposer(prompt: ChatWords.workingPrompt, stops: session.run)
     case .working, .asking:
-        ChatComposer(
-            prompt: waits ? ChatWords.waitingPrompt : ChatWords.workingPrompt,
-            stops: session.run)
+        ChatComposer(prompt: ChatWords.waitingPrompt, stops: session.run)
     case .waiting, .kept:
         ChatComposer(prompt: ChatWords.waitingPrompt, stops: nil)
     default:
