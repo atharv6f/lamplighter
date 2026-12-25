@@ -17,6 +17,9 @@ public struct MessageRow: Sendable, Equatable {
     public let moment: MessageMoment
     /// The skill the owner picked for it.
     public let skill: SkillName?
+    /// The job or the saved fact that was open where the owner typed it. Nil
+    /// too for a kind of thing this app does not know.
+    public let about: PageThing?
     /// The number of the send it is on its way in, until the service's
     /// record draws it.
     public let send: Int?
@@ -77,7 +80,8 @@ extension MessageRow {
         self.init(
             id: message.id.rawValue, text: .saved(asChatText(message.text)),
             images: message.images ?? [],
-            moment: moment, skill: message.skill, send: nil)
+            moment: moment, skill: message.skill, about: message.about.flatMap(PageThing.init),
+            send: nil)
     }
 }
 

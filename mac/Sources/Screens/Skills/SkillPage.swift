@@ -19,7 +19,7 @@ struct SkillPage: View {
     let context: ScreenContext
     @State private var editing: Bool
     @State private var saved: SkillSaved?
-    @State private var start: SkillChatStart
+    @State private var start: PageChatStart
     @State private var goBack: ActControl<SkillGoBackParams, SkillGoBackReturns>?
     /// The form of the edit, made from the skill as the page showed it when
     /// the edit began, and kept while it lasts.
@@ -40,8 +40,8 @@ struct SkillPage: View {
         _editing = State(initialValue: context.local["skills.editing"] == .bool(true))
         _saved = State(initialValue: skillsLocalSave(context.local))
         _start = State(
-            initialValue: SkillChatStart(
-                skill: name, acts: context.acts, navigation: context.navigation))
+            initialValue: PageChatStart(
+                on: .skill(name), acts: context.acts, navigation: context.navigation))
         _goBack = State(initialValue: context.acts?.control(for: Calls.skillGoBack))
     }
 
@@ -105,7 +105,7 @@ struct SkillPage: View {
                 }
                 SkillAboutSheet(skill: skill, context: context)
                 instructions(skill)
-                SkillChatBox(start: start, zone: context.zone)
+                SkillChatBox(name: name, start: start, zone: context.zone)
                     .off(context.acts == nil ? ActWords.notRunning : nil)
             }
         }
@@ -267,7 +267,8 @@ private struct SkillSavedNotice: View {
 /// The box whose message starts a chat with the skill named, the skill's
 /// chip beside its round button, and the lines after the start.
 private struct SkillChatBox: View {
-    @Bindable var start: SkillChatStart
+    let name: SkillName
+    @Bindable var start: PageChatStart
     let zone: DrawingZone
 
     var body: some View {
@@ -276,7 +277,7 @@ private struct SkillChatBox: View {
                 SkillsWords.message, prompt: SkillsWords.usePrompt, text: $start.draft,
                 onReturn: send,
                 controls: {
-                    RecordTextView(RecordText(start.skill.rawValue), role: .said)
+                    RecordTextView(RecordText(name.rawValue), role: .said)
                         .padding(.horizontal, Space.blocks)
                         .padding(.vertical, Space.inControl)
                         .overlay(Capsule().strokeBorder(Palette.line))

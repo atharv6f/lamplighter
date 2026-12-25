@@ -19,10 +19,10 @@ public enum ActivityName: Sendable, Equatable {
 @MainActor struct ActivityNames {
     let store: Store
 
-    /// A job's id is its name; otherwise the chat's name, or its first words
+    /// A job's name; otherwise the chat's name, or its first words
     /// while it has none.
     func title(job: JobId?, session: SessionId?) -> ActivityName {
-        if let job { return .record(RecordText(job.rawValue)) }
+        if let job { return .record(jobsName(job)) }
         guard let session = session.flatMap({ store.sessions[$0] }) else {
             return .words(ActivityWords.unnamed)
         }

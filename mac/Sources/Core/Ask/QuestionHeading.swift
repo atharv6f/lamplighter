@@ -5,7 +5,9 @@
 // saved call; the target is the model's text, drawn as it is with its unseen
 // characters marked. A press on a page is named by the part it presses,
 // "Submit order", which the service checked against the page before it
-// asked; its target would name only the page, which the box shows. A job is
+// asked; its target would name only the page, which the box shows. A job to
+// run and a new skill are named by the argument that holds the name, since
+// their target says "job:" or "skill:" before it. A job is
 // named inside its question, "Set up the job evening-notes?" or "Change the
 // job evening-notes?". A label this app has no question for keeps the title
 // the harness wrote.
@@ -36,10 +38,18 @@ extension Question {
             return .setsUp(JobsLine("Set up the job ") + name + "?")
         }
         guard let asks = QuestionWords.asks(label: label) else { return .harness(title) }
-        guard label == questionsPressLabel else { return .asks(asks, target: target) }
-        return .asks(asks, target: arguments.first { $0.name == "element" }?.value)
+        guard let label, let naming = questionsNamingArgument[label] else {
+            return .asks(asks, target: target)
+        }
+        return .asks(asks, target: arguments.first { $0.name == naming }?.value)
     }
 }
+
+/// The argument that names what the call is about, for a label whose target
+/// does not say it as a person would.
+private let questionsNamingArgument = [
+    questionsPressLabel: "element", "ran_job": "job", "proposed_skill": "name",
+]
 
 /// The label of a press on a page.
 let questionsPressLabel = "pressed_on_page"
@@ -59,6 +69,8 @@ extension QuestionWords {
         case "searched_web": "Search the web for this?"
         case "researched_web": "Research this on the web?"
         case "ran_command": "Run this command?"
+        case "ran_job": "Run this job now?"
+        case "proposed_skill": "Keep this new skill?"
         case questionsPressLabel: "Press this on the page?"
         default: nil
         }

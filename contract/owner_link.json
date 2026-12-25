@@ -206,6 +206,13 @@
     "auto": "The owner's rules decide, as today. The default."
    }
   },
+  "AboutKind": {
+   "doc": "What a message can be about.",
+   "values": {
+    "job": "One of the owner's jobs.",
+    "fact": "A saved fact."
+   }
+  },
   "ServiceState": {
    "doc": "The five states the app can always tell apart. The link reports three; the app works out the other two with Mac steps.",
    "values": {
@@ -2275,6 +2282,26 @@
      "images",
      "[MessageImage]?",
      "Its images, in order. Left out when it has none."
+    ],
+    [
+     "about",
+     "OpenThing?",
+     "What was open where it was typed, which it is about. Left out when nothing was."
+    ]
+   ]
+  },
+  "OpenThing": {
+   "doc": "A thing open in the app, named by its kind and its id.",
+   "fields": [
+    [
+     "about_kind",
+     "AboutKind",
+     "What it is."
+    ],
+    [
+     "id",
+     "string",
+     "The job's or the fact's id."
     ]
    ]
   },
@@ -3184,7 +3211,7 @@
     [
      "run",
      "RunId?",
-     "Its last run, when it ran."
+     "The last run its job started, when it ran. A run your reply started in its session is not one."
     ],
     [
      "tries",
@@ -6751,6 +6778,11 @@
      "model",
      "string?",
      "The name in the settings of the model that answers it, as `session.set_model` sets one. Left out: the main model."
+    ],
+    [
+     "about",
+     "OpenThing?",
+     "What was open where the owner typed the message. The model is told it, and a private job or fact makes the chat private. One that is not there any more is `no_such`, and no chat is made."
     ]
    ],
    "result": [
@@ -7309,7 +7341,7 @@
   "run.again": {
    "kind": "act",
    "needs": "sessions",
-   "doc": "Run a job's occurrence or a chat's last message again, as a new run. The old run stays in the record.",
+   "doc": "Run a job's occurrence or your last message again, as a new run. A run your reply started in a job's session is your message, not the job. The old run stays in the record.",
    "params": [
     [
      "run",

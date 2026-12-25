@@ -18,7 +18,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.footer_undo import undo_lines
-from lamplighter.core.job_ending import job_ending, must_say_how_it_went
+from lamplighter.core.job_ending import job_ending
 from lamplighter.core.job_run_before import job_facts
 from lamplighter.core.next_move import EndRun
 from lamplighter.core.reply_footer import footer_of, with_footer
@@ -205,7 +205,7 @@ async def close_run(
     looked = await _second_look(session_id, view, spec, deps)
     if isinstance(looked, Failure):
         return looked
-    said = job_ending(view.calls) if must_say_how_it_went(view, spec) else None
+    said = job_ending(view.calls) if spec.for_job else None
     # A child's reply is its parent's report, so it goes to no outbox.
     if view.parent_session is None and not ending.held and spec.kind != "shadow":
         # A quiet reply names the Mac as its place, which comes before its

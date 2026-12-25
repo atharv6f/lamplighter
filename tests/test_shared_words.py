@@ -11,6 +11,7 @@ from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import view_of
 from lamplighter.core.shared_words import Leaving, leaving
 from lamplighter.ports import (
+    AboutThing,
     BlobHandle,
     Failure,
     JsonObject,
@@ -96,6 +97,16 @@ def test_a_reply_quoted_for_a_repair_is_not_your_words() -> None:
     quoted = {**payload, "text": f"You said {EMAIL}.", "repair": repair}
     history.add("user_message", quoted, event_id=inbound_event_id("repair", "m2"))
     assert _leaving(history) == Leaving(FOUND)
+
+
+def test_a_street_in_the_fact_a_message_is_about_is_held() -> None:
+    history = History().start("Find a cafe.")
+    fact = AboutThing("fact", "m-0123456789ab", "Home is 1820 Larkspur Lane.")
+    about = {**history.events[-1].payload, "about": to_plain(fact)}
+    history.add("user_message", about, event_id=inbound_event_id("mac", "m2"))
+    made = call("s1", "web_search", query="cafes near 1820 larkspur lane")
+    street = PrivateDetail("street", "1820 Larkspur Lane")
+    assert _leaving(history, made) == Leaving((street,))
 
 
 @pytest.mark.parametrize(

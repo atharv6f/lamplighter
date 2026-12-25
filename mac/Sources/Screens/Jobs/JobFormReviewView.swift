@@ -66,7 +66,7 @@ struct JobFormReviewView: View {
             Text(
                 JobsLineView.drawn(
                     JobsLine(words.asks)
-                        + JobsLine([.record(RecordText(draft.job.id.rawValue))]) + "?"))
+                        + JobsLine([.record(jobsName(draft.job.id))]) + "?"))
         } exact: {
             JobsCardView(
                 lines: lines, check: flow.reviewText(.check),

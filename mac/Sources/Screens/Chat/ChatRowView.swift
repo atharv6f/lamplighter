@@ -84,9 +84,30 @@ private struct MessageRowView: View {
                     }
                 }
             }
+            if let about = message.about {
+                aboutLine(about)
+            }
             moment
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    /// What was open where the owner typed it, pressed to go back there.
+    private func aboutLine(_ about: PageThing) -> some View {
+        let open = { context.navigation.open(about.page) }
+        return HStack(spacing: 0) {
+            switch about {
+            case .job(let id):
+                Phrase(ChatWords.aboutJob, TextRole.note.on(ground))
+                ChatLink(record: RecordText(id.rawValue), role: .chatRunLink, action: open)
+            case .fact:
+                ChatLink(ChatWords.aboutFact, role: .chatRunLink, action: open)
+            case .skill(let name):
+                Phrase(ChatWords.used, TextRole.note.on(ground))
+                ChatLink(record: RecordText(name.rawValue), role: .chatRunLink, action: open)
+            }
+        }
+        .disabled(!context.opens(about.page))
     }
 
     @ViewBuilder private var moment: some View {

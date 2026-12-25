@@ -71,7 +71,8 @@ private struct JobsListPart: View {
             JobsListView(
                 list: jobsListState(
                     list: loader.state(Calls.jobList, JobListParams()),
-                    today: loader.list(Calls.jobRuns, today), store: context.source.store,
+                    today: loader.list(Calls.jobRuns, today),
+                    left: context.source.jobFormsLeft.rows, store: context.source.store,
                     now: context.now(), zone: context.zone),
                 open: { context.navigation.open($0) },
                 tryAgain: { jobsTryAgain(today, in: loader) })

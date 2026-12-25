@@ -121,7 +121,8 @@ async def run_turn(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
       session, it returns None and appends nothing. It also returns None,
       once the stops and presses ahead are used up, when the session has
       had no run and its first message asks for a copy that `spec` has
-      not got: that message is left for a turn with one.
+      not got: that message is left for a turn with one. A job's brief is
+      left so by the spec of your chats, and your message by a job's.
     - A pending undo is carried out to its end before anything else, so
       no run starts while one is pending.
     - A message you took back is used up before any other row, with no

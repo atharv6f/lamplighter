@@ -45,6 +45,8 @@ public enum JobsReviewCard {
     public let saving: ActControl<JobSaveParams, JobSaveReturns>?
     @ObservationIgnored private let discarding:
         ActControl<JobDiscardDraftParams, JobDiscardDraftReturns>?
+    @ObservationIgnored private let stopping:
+        ActControl<OperationCancelParams, OperationCancelReturns>?
     @ObservationIgnored private let store: Store
     @ObservationIgnored private let navigation: Navigation
     /// The client a cut text of the review is read whole through. None on
@@ -75,6 +77,7 @@ public enum JobsReviewCard {
         drafting = acts?.control(for: Calls.jobDraft)
         saving = acts?.control(for: Calls.jobSave)
         discarding = acts?.control(for: Calls.jobDiscardDraft)
+        stopping = acts?.control(for: Calls.operationCancel)
         client = acts?.client
     }
 
@@ -94,6 +97,9 @@ public enum JobsReviewCard {
         default: return .drafting(work)
         }
     }
+
+    /// The long work that drafts the check, once the form was sent.
+    var longWork: OperationId? { started?.id }
 
     /// Whether the form is on its way to its review: sent and not yet
     /// answered, or being drafted. The page says so the whole time, so a
@@ -255,8 +261,10 @@ public enum JobsReviewCard {
         return filled
     }
 
-    /// "Draft its check": sends the form, and waits on the long work.
+    /// "Draft its check": sends the form, and waits on the long work. After a
+    /// drafting that failed it sends the form again, as it stands now.
     public func draftItsCheck() async {
+        if case .draftFailed = stage { started = nil }
         guard let drafting, values.canDraft, started == nil, reopened == nil else { return }
         await drafting.press(JobDraftParams(form: values.form))
         started = drafting.result?.operation
@@ -300,10 +308,14 @@ public enum JobsReviewCard {
         await draftItsCheck()
     }
 
-    /// "Cancel": throws away a draft that was made, and goes back to the
-    /// jobs.
+    /// "Cancel": throws away a draft that was made, stops one being made,
+    /// and goes back to the jobs.
     public func cancel() async {
+        if case .drafting(let work) = stage {
+            await stopping?.press(OperationCancelParams(operation: work.id))
+        }
         await discardTheDraft()
+        started = nil
         navigation.openTop(.jobs)
     }
 

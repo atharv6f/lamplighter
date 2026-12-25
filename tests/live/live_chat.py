@@ -15,7 +15,7 @@ from datetime import UTC
 from pathlib import Path
 
 from lamplighter.adapters import SystemClock, SystemIds
-from lamplighter.adapters.builtin_tools import closed_web
+from lamplighter.adapters.builtin_tools import WebAccess, closed_web
 from lamplighter.app.chat import Stores, run_spec
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.config import Config, load_config
@@ -32,7 +32,10 @@ from lamplighter.core import (
     Turned,
     run_turn,
 )
+from lamplighter.core.job_runs import JOB_SENDER
 from lamplighter.ports import (
+    JOBS_CHANNEL,
+    AboutThing,
     Event,
     Failure,
     Inbound,
@@ -75,7 +78,8 @@ class LiveChat:
 
     `model` names one model of the settings to run on alone, in place of
     the settings' routes. `drop_texts` are system texts to take out of the
-    run's spec, for a run under an older prompt.
+    run's spec, for a run under an older prompt. `web` is made-up web access, in
+    place of none.
     """
 
     def __init__(
@@ -85,6 +89,7 @@ class LiveChat:
         seed: Sequence[Path] = (),
         model: str | None = None,
         drop_texts: Sequence[str] = (),
+        web: WebAccess | None = None,
     ) -> None:
         real = Path(os.path.realpath(folder))
         loaded = load_config(SETTINGS)
@@ -112,9 +117,9 @@ class LiveChat:
         assert not isinstance(opened, Failure), opened
         self.stores: Stores = opened
         work = SharedWorkFolder(self.config.tools.work_dir)
-        self.tooling = builtin_tooling(self.config, self.clock, closed_web(), work)(
-            opened.blobs
-        )
+        self.tooling = builtin_tooling(
+            self.config, self.clock, web or closed_web(), work
+        )(opened.blobs)
         close_at_end(self.tooling.close)
         spec = run_spec(
             self.config, self.tooling, code_revision(REPO_ROOT), private=False
@@ -130,11 +135,17 @@ class LiveChat:
         path.write_text(text)
 
     async def say(
-        self, models: ModelSet, native_id: str, text: str, skill: str | None = None
+        self,
+        models: ModelSet,
+        native_id: str,
+        text: str,
+        skill: str | None = None,
+        about: AboutThing | None = None,
     ) -> Turned:
         """Send one typed message and run the turn it starts, as the chat does."""
         at = utc_text(self.clock.now())
-        accepted = await self.stores.inbox.accept(
+        return await self._turn(
+            models,
             Inbound(
                 channel="terminal",
                 native_id=native_id,
@@ -145,8 +156,32 @@ class LiveChat:
                 sent_at=at,
                 received_at=at,
                 skill=skill,
-            )
+                about=about,
+            ),
         )
+
+    async def brief(
+        self, models: ModelSet, key: str, text: str, outside: bool = False
+    ) -> Turned:
+        """Run a job's turn on its brief, which is due now, as the lanes do."""
+        at = utc_text(self.clock.now())
+        return await self._turn(
+            models,
+            Inbound(
+                channel=JOBS_CHANNEL,
+                native_id=key,
+                conversation=SESSION,
+                sender=JOB_SENDER,
+                kind="message",
+                text=text,
+                sent_at=at,
+                received_at=at,
+                outside=outside,
+            ),
+        )
+
+    async def _turn(self, models: ModelSet, inbound: Inbound) -> Turned:
+        accepted = await self.stores.inbox.accept(inbound)
         assert not isinstance(accepted, Failure), accepted
         deps = Deps(
             log=self.stores.log,

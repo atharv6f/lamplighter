@@ -69,6 +69,19 @@ private func question(
             == .asks("Press this on the page?", target: nil))
 }
 
+@Test func aJobToRunAndANewSkillAreNamedByTheirOwnNames() {
+    let named = { (text: String) in
+        MarkedText(text: text, source: .model, unseen: [], cut: false)
+    }
+    let job = question(
+        label: "ran_job", target: "job:garden-notes", arguments: [("job", "garden-notes")])
+    #expect(job.heading == .asks("Run this job now?", target: named("garden-notes")))
+    let skill = question(
+        label: "proposed_skill", target: "skill:trip-plan",
+        arguments: [("description", "Plan a trip."), ("name", "trip-plan")])
+    #expect(skill.heading == .asks("Keep this new skill?", target: named("trip-plan")))
+}
+
 @Test func anUnknownLabelKeepsTheHarnesssTitle() {
     let unknown = question(label: "used_tool", target: "made-up")
     #expect(unknown.heading == .harness(unknown.title))

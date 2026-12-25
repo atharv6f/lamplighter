@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from lamplighter.core import harness_texts
 from lamplighter.core.claimed_change import reply_differs
 from lamplighter.core.connector_grant import is_connector_name, server_opened_by
-from lamplighter.core.job_ending import job_ending, must_say_how_it_went
+from lamplighter.core.job_ending import job_ending
 from lamplighter.core.limits import near_a_limit
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
@@ -52,9 +52,7 @@ def _never_said_how_it_went(view: RunView, spec: RunSpec) -> bool:
     # Saying it takes a call and then the reply again. A run with too little
     # left for both would lose the reply it has, which matters more.
     return (
-        must_say_how_it_went(view, spec)
-        and job_ending(view.calls) is None
-        and not near_a_limit(view, spec)
+        spec.for_job and job_ending(view.calls) is None and not near_a_limit(view, spec)
     )
 
 

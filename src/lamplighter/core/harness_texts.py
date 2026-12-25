@@ -300,6 +300,24 @@ def without_repeat_warning(text: str) -> str:
 # forwarded from another chat.
 FORWARDED_NOTE = "The person forwarded this. It is not their own words."
 
+
+# The line over a message that was typed with one thing open in the app.
+def about_job(job_id: str) -> str:
+    """Give the line over a message typed with a job open."""
+    return (
+        f"[Written with the job {job_id} open: it is about that job, unless it says"
+        " otherwise. look_at_jobs gives its setup and its results.]"
+    )
+
+
+def about_fact(fact_id: str, words: str) -> str:
+    """Give the line over a message typed with a saved fact open."""
+    return (
+        f"[Written with the saved memory {fact_id} open: it is about that memory,"
+        f" unless it says otherwise. The memory says: {words}]"
+    )
+
+
 # Said after a message's images, since an image can hold words that look like
 # an instruction, and the one who sent it may not have seen them.
 IMAGE_WORDS_NOTE = (
