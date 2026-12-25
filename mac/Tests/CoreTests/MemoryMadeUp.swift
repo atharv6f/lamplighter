@@ -18,8 +18,10 @@ func memoryDaysAgo(_ days: Double) -> Time {
 }
 
 /// A text the owner wrote.
-func memoryWords(_ text: String, source: TextSource = .you) -> MarkedText {
-    MarkedText(text: text, source: source, unseen: [], cut: false)
+func memoryWords(
+    _ text: String, source: TextSource = .you, cut: Bool = false
+) -> MarkedText {
+    MarkedText(text: text, source: source, unseen: [], cut: cut)
 }
 
 /// A made-up fact, in use unless a status is given.
@@ -28,10 +30,11 @@ func memoryFact(
     saidBy: String = "you", readOutside: Bool = false, isPrivate: Bool = false,
     session: String? = nil, quote: String? = nil, made: Time = memoryDaysAgo(39),
     confirmed: Time = memoryDaysAgo(39), rev: String = "rev-1", reason: MarkedText? = nil,
-    about: MemoryType = .user
+    about: MemoryType = .user, cut: Bool = false
 ) -> Fact {
     Fact(
-        id: MemoryId(rawValue: id), memoryType: about, status: status, text: memoryWords(text),
+        id: MemoryId(rawValue: id), memoryType: about, status: status,
+        text: memoryWords(text, cut: cut),
         saidBy: saidBy, readOutside: readOutside, private: isPrivate,
         session: session.map { SessionId(rawValue: $0) }, quote: quote.map { memoryWords($0) },
         createdAt: made, confirmedAt: confirmed, reason: reason, factRev: Rev(rawValue: rev))

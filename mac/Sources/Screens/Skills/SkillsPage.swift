@@ -103,8 +103,9 @@ private struct SkillsTileView: View {
             context.navigation.open(tile.opens)
         } words: {
             RecordTextView(tile.name, role: .skillTitle)
+            // Text that can be selected would take the press from the tile.
             MarkedTextView(
-                tile.description, role: .itemDetail, outsideLabel: ShellWords.fromOutside)
+                inRow: tile.description, role: .itemDetail, outsideLabel: ShellWords.fromOutside)
             Spacer(minLength: 0)
             if let standing = tile.standing { ShownValueView(standing, role: .note) }
         }

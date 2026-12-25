@@ -1440,7 +1440,7 @@ class AttentionEntry:
     line: MarkedText
 
     # What a run that couldn't finish said was missing, or why a run failed: the
-    # harness's sentence, or else what its check found.
+    # harness's sentence, or else what its check found. For a held fact, the fact.
     said: MarkedText | None = None
 
     # When it is too late: an open question closes, or a sign-in ends. Null when nothing

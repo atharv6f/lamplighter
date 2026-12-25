@@ -101,6 +101,13 @@ private func isAboutARun(_ entry: AttentionEntry) -> Bool {
     return named + [ActivityFolderRows(heading: heading, rows: unfiled)]
 }
 
+/// Whether the row can be put off now. A question that closes before it would
+/// be back can't: it would be answered no without the owner seeing it again.
+public func activityCanWait(_ row: ActivityRow, now: Date, zone: DrawingZone) -> Bool {
+    guard row.entry.kind == .question, let closes = row.entry.due else { return true }
+    return closes.date > activityLater(now: now, zone: zone).date
+}
+
 /// When a thing put off now is back: tomorrow at 9:00, by the owner's clock.
 public func activityLater(now: Date, zone: DrawingZone) -> Time {
     var calendar = Calendar(identifier: .gregorian)

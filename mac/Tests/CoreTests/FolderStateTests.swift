@@ -141,7 +141,8 @@ private func waits(
         guard case .shown(let rows) = state else { return nil }
         return rows.map(\.id.rawValue)
     }
-    #expect(facts("fld_a", read) == ["mooring"])
+    // What is about the owner was said in this folder's chat too.
+    #expect(facts("fld_a", read).map(Set.init) == ["mooring", "early-flights"])
     #expect(facts("fld_empty", read) == [])
     #expect(facts("fld_a", .loading) == nil)
 }

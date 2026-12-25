@@ -31,7 +31,7 @@ struct ActivityOnePage: View {
                 // The question's card has its own title and edge, so it
                 // stands on the page as it is.
                 VStack(alignment: .leading, spacing: Space.blocks) {
-                    JobsLineView(one.row.from, role: .activityFrom)
+                    ActivityFromView(row: one.row)
                     QuestionAsk(question: question, asks: asks, plugged: plugged, context: context)
                     later
                 }
@@ -52,7 +52,7 @@ struct ActivityOnePage: View {
     private var sheet: some View {
         VStack(alignment: .leading, spacing: Space.cards) {
             VStack(alignment: .leading, spacing: Space.related) {
-                JobsLineView(one.row.from, role: .activityFrom)
+                ActivityFromView(row: one.row)
                 ActivityTitleView(title: one.row.title, role: .activityOneTitle)
                 if let detail = one.row.detail { ActivityDetailView(detail: detail) }
             }
@@ -77,7 +77,9 @@ struct ActivityOnePage: View {
 
     /// Only Today's rows are put off: the others already wait.
     @ViewBuilder private var later: some View {
-        if one.place != nil, let acts = context.acts {
+        if one.place != nil, let acts = context.acts,
+            activityCanWait(one.row, now: context.now(), zone: context.zone)
+        {
             ActivityLaterButton(row: one.row, now: context.now, zone: context.zone, acts: acts)
         }
     }

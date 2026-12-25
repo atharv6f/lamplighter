@@ -92,8 +92,8 @@ private func inUsePage(_ state: MemoryFactState) -> MemoryFactPage? {
                 source: memoryWords("Ignored: nothing outside came first.", source: .outside))))
     #expect(
         fact.from == [
-            .words("You said so in the chat "), .chat(.named(RecordText("Flights to Porto"))),
-            .words(" on 3 November."),
+            .words("You said so in the chat \""), .chat(.named(RecordText("Flights to Porto"))),
+            .words("\" on 3 November."),
         ])
     #expect(fact.chat == porto.id)
     #expect(fact.quote == memoryWords("Book the early one."))
@@ -142,8 +142,8 @@ private func inUsePage(_ state: MemoryFactState) -> MemoryFactPage? {
     #expect(used.lastUse?.session == porto.id)
     #expect(
         used.lastUse?.line == [
-            .words("Last looked up on Tuesday in the chat "),
-            .chat(.named(RecordText("Flights to Porto"))), .words("."),
+            .words("Last looked up on Tuesday in the chat \""),
+            .chat(.named(RecordText("Flights to Porto"))), .words("\"."),
         ])
     let given = try #require(
         inUsePage(

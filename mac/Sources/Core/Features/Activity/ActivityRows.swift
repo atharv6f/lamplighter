@@ -13,8 +13,11 @@ public struct ActivityRow: Sendable, Equatable, Identifiable {
     public let title: ActivityRowTitle
     /// Why, in a line under it, when there is more to say.
     public let detail: ActivityRowDetail?
-    /// Who asks and since when: "Job: Shared spending, since 09:12".
+    /// Who asks: "Job: Shared spending".
     public let from: JobsLine
+    /// Since when, after who asks: ", since 09:12". It is apart, so that a
+    /// long name is cut and not the time.
+    public let since: AppWords?
     /// When it is back, for a thing the owner put off.
     public let back: AppWords?
     /// The button.
@@ -61,7 +64,11 @@ public enum ActivityAnswer: Sendable, Equatable {
         let question = entry.question.flatMap { store.openQuestions[$0] }
         return ActivityRow(
             entry: entry, title: title(entry, question), detail: detail(entry, question),
-            from: from(entry, question),
+            from: who(entry, question),
+            // The service counts a sign-in from a week before it ends, which
+            // would read as if it had stopped then.
+            since: entry.kind == .signInEnding
+                ? nil : ActivityWords.since + activityMoment(entry.since.date, now: now, in: zone),
             back: isPutOff(entry, now: now) ? back(entry) : nil,
             answer: answer(entry, question))
     }
@@ -100,7 +107,7 @@ public enum ActivityAnswer: Sendable, Equatable {
     private func detail(_ entry: AttentionEntry, _ question: Question?) -> ActivityRowDetail? {
         if let question { return asked(question) }
         switch entry.kind {
-        case .failedRun, .unfinishedRun: return entry.said.map { .marked($0) }
+        case .failedRun, .unfinishedRun, .heldFact: return entry.said.map { .marked($0) }
         case .uncheckedRun: return .line(JobsLine(ActivityWords.couldNotTell))
         case .connectorHeldBack: return .line(JobsLine(ActivityWords.heldBackWhy))
         case .signInEnding: return signInDetail(entry)
@@ -125,16 +132,8 @@ public enum ActivityAnswer: Sendable, Equatable {
                 ActivityWords.signInEnds + activityDueInSentence(due.date, now: now, in: zone)))
     }
 
-    /// "Job: Shared spending, since 09:12", "Chat: Invoices for 2026, since
-    /// Tue 16:40", or what kind of thing it is.
-    private func from(_ entry: AttentionEntry, _ question: Question?) -> JobsLine {
-        let who = who(entry, question)
-        // The service counts a sign-in from a week before it ends, which
-        // would read as if it had stopped then.
-        guard entry.kind != .signInEnding else { return who }
-        return who + (ActivityWords.since + activityMoment(entry.since.date, now: now, in: zone))
-    }
-
+    /// "Job: Shared spending", "Chat: Invoices for 2026", or what kind of
+    /// thing it is.
     private func who(_ entry: AttentionEntry, _ question: Question?) -> JobsLine {
         if let job = entry.job ?? question?.job?.job {
             return JobsLine(ActivityWords.fromJob) + JobsLine([.record(jobsName(job))])

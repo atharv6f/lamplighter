@@ -161,12 +161,13 @@ private func factPage(
         looksAgain: looksAgain, kind: fact.memoryType, isPrivate: fact.private)
 }
 
-/// "You said so in the chat Flights to Porto on 3 November."
+/// "You said so in the chat "Flights to Porto" on 3 November." The name of a
+/// chat is often a whole sentence, so it stands in quotes.
 private func from(_ fact: Fact, _ chat: Session?, _ zone: DrawingZone) -> [MemoryPiece] {
     let said: AppWords = fact.saidBy == "you" ? "You said so" : "Lamplighter put it forward"
     let when: AppWords = " on \(MemoryDays.day(fact.createdAt.date, in: zone))."
     guard let chat else { return [.words(said + when)] }
-    return [.words(said + " in the chat "), .chat(chatName(chat)), .words(when)]
+    return [.words(said + " in the chat \""), .chat(chatName(chat)), .words("\"" + when)]
 }
 
 private func note(_ fact: Fact, looksAgain: Bool, _ zone: DrawingZone) -> AppWords? {
@@ -189,8 +190,8 @@ private func lastUse(
         return MemoryUse(
             session: use.session,
             line: [
-                .words("Last looked up \(day) in the chat "), chatPiece(use.session, sessions),
-                .words("."),
+                .words("Last looked up \(day) in the chat \""),
+                chatPiece(use.session, sessions), .words("\"."),
             ])
     }
 }

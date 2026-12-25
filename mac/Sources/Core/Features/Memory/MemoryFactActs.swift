@@ -72,10 +72,12 @@ import Observation
         await readAgainIfTold(confirm.state)
     }
 
-    /// The owner opened "Correct it" on the fact the page drew: the new fact
-    /// is about the same thing, and private if this one is.
+    /// The owner opened "Change" on the fact the page drew: the field holds
+    /// its words, and the new fact is about the same thing, and private if
+    /// this one is.
     public func startCorrecting(_ page: MemoryFactPage) {
-        correcting.open()
+        // Saving the start of a fact in its place would lose the rest.
+        correcting.open(with: page.text.cut ? "" : page.text.text)
         correcting.kind = page.kind
         correcting.isPrivate = page.isPrivate
     }

@@ -521,7 +521,13 @@
           "cut": false,
           "unseen": []
         },
-        "memory": "mem_made_up_1"
+        "memory": "mem_made_up_1",
+        "said": {
+          "source": "model",
+          "text": "The flat's boiler is serviced every March",
+          "cut": false,
+          "unseen": []
+        }
       },
       {
         "id": "att_mail",
