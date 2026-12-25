@@ -1,0 +1,295 @@
+// A chat's talk as an AppKit table, which makes only the rows near the
+// window. SwiftUI's own stacks keep every row they made laid out, with its
+// hover, cursor and tracking areas, and a chat of thousands of items lost
+// its frames to them as it scrolled. Each row here is still a SwiftUI view,
+// in a hosting view of its own.
+
+import AppKit
+import SwiftUI
+
+/// One row of the talk: what tells it from the other rows, and its view.
+public struct TalkRow {
+    /// What tells the row from the others.
+    public let id: String
+    /// What the row shows.
+    public let view: AnyView
+
+    /// A row with `id`, which no other row of the talk has.
+    public init(id: String, view: some View) {
+        self.id = id
+        self.view = AnyView(view)
+    }
+}
+
+/// The talk's rows in an AppKit table, in a scroll view of their own.
+///
+/// Callers can rely on this:
+/// - Only the rows in or near the window are made.
+/// - A row is as tall as its view wants to be at the table's width, and
+///   follows its view as it grows or shrinks.
+/// - Rows that come in above the window, rows above it that change height,
+///   and a row measured as it comes in at the window's top leave the rows
+///   in the window where they were. A row in the window that changes height
+///   moves only the rows under it.
+/// - Accessibility is told only of the rows on screen, so a look at the
+///   talk by VoiceOver or a UI test makes no other row.
+/// - `shown` hears the ids of the rows with any part on screen, each time
+///   they change.
+public struct TalkTable: NSViewRepresentable {
+    let rows: [TalkRow]
+    let shown: (Set<String>) -> Void
+
+    /// The table of `rows`, oldest first.
+    public init(rows: [TalkRow], shown: @escaping (Set<String>) -> Void = { _ in }) {
+        self.rows = rows
+        self.shown = shown
+    }
+
+    /// What keeps the rows and their heights.
+    public func makeCoordinator() -> TalkTableRows {
+        TalkTableRows()
+    }
+
+    /// The table of one column, with no header, in its scroll view.
+    public func makeNSView(context: Context) -> NSScrollView {
+        let table = TalkTableView()
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("talk"))
+        column.resizingMask = .autoresizingMask
+        table.addTableColumn(column)
+        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        table.headerView = nil
+        table.style = .plain
+        table.intercellSpacing = .zero
+        table.backgroundColor = .clear
+        table.selectionHighlightStyle = .none
+        table.dataSource = context.coordinator
+        table.delegate = context.coordinator
+        let scroll = NSScrollView()
+        scroll.documentView = table
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        context.coordinator.watch(table, in: scroll)
+        return scroll
+    }
+
+    /// Hands the table the rows as they are now.
+    public func updateNSView(_ scroll: NSScrollView, context: Context) {
+        context.coordinator.shown = shown
+        // A view in a hosting view of its own does not see the page's
+        // settings, such as its ground or its text size, so each row is
+        // handed them.
+        let settings = context.environment
+        context.coordinator.update(
+            rows: rows.map { TalkRow(id: $0.id, view: $0.view.environment(\.self, settings)) })
+    }
+}
+
+/// The table's rows, their heights, and the rows on screen.
+@MainActor public final class TalkTableRows: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    var shown: (Set<String>) -> Void = { _ in }
+    private weak var table: NSTableView?
+    private var rows: [TalkRow] = []
+    /// Where each row is, by its id.
+    private var places: [String: Int] = [:]
+    /// Each row's height as its view last gave it. A row is measured only
+    /// once it is made, so only rows near the window ever are.
+    private var heights: [String: CGFloat] = [:]
+    private var rowsOnScreen: Set<String> = []
+    /// How tall a row stands until its view is measured.
+    private let guess: CGFloat = 80
+    private let cellId = NSUserInterfaceItemIdentifier("talkRow")
+
+    /// Starts on `table`, and hears each move of the window over it.
+    func watch(_ table: NSTableView, in scroll: NSScrollView) {
+        self.table = table
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(windowMoved), name: NSView.boundsDidChangeNotification,
+            object: scroll.contentView)
+    }
+
+    /// Takes the rows as they are now. Only what changed is drawn again: a
+    /// reload of every row at each change of the talk would cost a long
+    /// talk its frames.
+    func update(rows new: [TalkRow]) {
+        guard let table else { return }
+        let kept = topRow(in: table)
+        let before = rows.map(\.id)
+        let after = new.map(\.id)
+        rows = new
+        places = Dictionary(after.enumerated().map { ($1, $0) }) { first, _ in first }
+        withoutAnimation {
+            if after == before {
+                redrawMade(in: table)
+            } else if after.count > before.count, after.suffix(before.count).elementsEqual(before) {
+                table.insertRows(
+                    at: IndexSet(integersIn: 0..<(after.count - before.count)), withAnimation: [])
+                redrawMade(in: table)
+            } else if after.count > before.count, after.prefix(before.count).elementsEqual(before) {
+                table.insertRows(
+                    at: IndexSet(integersIn: before.count..<after.count), withAnimation: [])
+                redrawMade(in: table)
+            } else {
+                table.reloadData()
+            }
+        }
+        if let kept { keep(kept, in: table) }
+        tellRowsOnScreen()
+    }
+
+    /// One row of the table for each row of the talk.
+    public func numberOfRows(in tableView: NSTableView) -> Int {
+        rows.count
+    }
+
+    /// The row's height as its view last gave it, or a guess before then.
+    public func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        heights[rows[row].id] ?? guess
+    }
+
+    /// No row is picked: a talk is read, not chosen from.
+    public func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        false
+    }
+
+    /// The row's view, in a hosting view the table may have made for
+    /// another row before.
+    public func tableView(
+        _ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int
+    ) -> NSView? {
+        let cell =
+            tableView.makeView(withIdentifier: cellId, owner: nil) as? TalkCell
+            ?? TalkCell(identifier: cellId)
+        cell.rootView = measured(rows[row])
+        return cell
+    }
+
+    /// The row's view, which gives its height whenever it changes.
+    private func measured(_ row: TalkRow) -> AnyView {
+        AnyView(
+            row.view
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: { [weak self] in
+                    self?.heightChanged(of: row.id, to: $0)
+                }
+                .frame(maxHeight: .infinity, alignment: .top))
+    }
+
+    /// Hands the rows that are made their views as they are now. Rows just
+    /// out of the window may be made too, and the table shows them again
+    /// as they are, without asking for them.
+    private func redrawMade(in table: NSTableView) {
+        table.enumerateAvailableRowViews { rowView, row in
+            guard self.rows.indices.contains(row),
+                let cell = rowView.view(atColumn: 0) as? TalkCell
+            else { return }
+            cell.rootView = self.measured(self.rows[row])
+        }
+    }
+
+    /// Gives a row the height its view now has. The table hears of it once
+    /// this layout pass is over, since a table that changes its rows'
+    /// heights while it lays them out draws them in the wrong places.
+    private func heightChanged(of id: String, to height: CGFloat) {
+        let height = ceil(height)
+        let before = heights[id]
+        guard before != height else { return }
+        heights[id] = height
+        Task { @MainActor [weak self] in self?.noteHeight(of: id, first: before == nil) }
+    }
+
+    /// Lays the rows out with the row's new height. A row the owner reads
+    /// grows downward and moves only the rows under it, as a reply does
+    /// while it comes in. A row wholly above the window, or one measured for
+    /// the first time as it comes in at the window's top, would move the
+    /// rows in the window instead, so the window moves with them.
+    private func noteHeight(of id: String, first: Bool) {
+        guard let table, let at = places[id] else { return }
+        let was = table.rect(ofRow: at)
+        let window = table.visibleRect
+        withoutAnimation {
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: at))
+        }
+        guard was.minY < window.minY, first || was.maxY <= window.minY else { return }
+        scroll(table, to: window.minY + table.rect(ofRow: at).height - was.height)
+    }
+
+    /// The row at the top of the window, and how far the window's top is
+    /// below the row's.
+    private func topRow(in table: NSTableView) -> (id: String, offset: CGFloat)? {
+        let window = table.visibleRect
+        let at = table.row(at: NSPoint(x: window.midX, y: window.minY))
+        guard rows.indices.contains(at) else { return nil }
+        return (rows[at].id, window.minY - table.rect(ofRow: at).minY)
+    }
+
+    /// Scrolls so that the row that was at the top of the window is there
+    /// again, as far down it as before.
+    private func keep(_ kept: (id: String, offset: CGFloat), in table: NSTableView) {
+        guard let at = places[kept.id] else { return }
+        scroll(table, to: table.rect(ofRow: at).minY + kept.offset)
+    }
+
+    /// Puts the window's top at `top` in the table.
+    private func scroll(_ table: NSTableView, to top: CGFloat) {
+        guard top != table.visibleRect.minY, let scroll = table.enclosingScrollView else { return }
+        let clip = scroll.contentView
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: top))
+        scroll.reflectScrolledClipView(clip)
+    }
+
+    @objc private func windowMoved() {
+        tellRowsOnScreen()
+    }
+
+    /// Tells `shown` of the rows on screen, when they are not the ones it
+    /// heard of last.
+    private func tellRowsOnScreen() {
+        guard let table else { return }
+        let range = Range(table.rows(in: table.visibleRect)) ?? 0..<0
+        let now = Set(range.filter(rows.indices.contains).map { rows[$0].id })
+        guard now != rowsOnScreen else { return }
+        rowsOnScreen = now
+        shown(now)
+    }
+
+    /// Changes the table at once, with no slide: a slide of the rows would
+    /// show them moving under the owner's eyes.
+    private func withoutAnimation(_ change: () -> Void) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            change()
+        }
+    }
+}
+
+/// The hosting view of one row. The table sets its frame, so it adds no
+/// size of its own to the layout.
+final class TalkCell: NSHostingView<AnyView> {
+    convenience init(identifier: NSUserInterfaceItemIdentifier) {
+        self.init(rootView: AnyView(EmptyView()))
+        self.identifier = identifier
+        sizingOptions = []
+    }
+}
+
+/// The table, which tells accessibility of the rows on screen alone. An
+/// AppKit table tells it of every row, and makes each row's view to do so,
+/// which for thousands of rows held the app still.
+final class TalkTableView: NSTableView {
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        .group
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        let range = Range(rows(in: visibleRect)) ?? 0..<0
+        return range.compactMap { view(atColumn: 0, row: $0, makeIfNecessary: false) }
+    }
+
+    override func accessibilityRows() -> [any NSAccessibilityElementProtocol]? {
+        nil
+    }
+}
