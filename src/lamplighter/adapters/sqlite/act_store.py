@@ -144,7 +144,9 @@ class SqliteActStore:
             return broken
         if change.delete is not None:
             delete = change.delete
-            removed = remove_session(c, delete.session_id, delete.export_sha256)
+            removed = remove_session(
+                c, delete.session_id, delete.export_sha256, delete.unshown
+            )
             if isinstance(removed, Failure):
                 return removed
         refused = self._write_events(c, change)

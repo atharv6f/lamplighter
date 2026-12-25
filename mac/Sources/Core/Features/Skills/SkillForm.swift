@@ -1,6 +1,6 @@
 // The form for a skill written or edited by hand: its name, its one line and
 // its instructions, the rules each must keep before "Save" takes a press,
-// and the acts that save it or remove it. Saving is a press: the owner's own
+// and the act that saves it. Saving is a press: the owner's own
 // words are not outside text, and the earlier text is kept.
 
 import LinkRecords
@@ -19,10 +19,6 @@ import Words
     public let nameIsFixed: Bool
     /// The act that saves the skill. None on the reader.
     public let save: ActControl<SkillSaveParams, SkillSaveReturns>?
-    /// The act that removes it, for an edit. None for a new skill.
-    public let remove: ActControl<SkillRemoveParams, SkillRemoveReturns>?
-    /// Whether the page asks if the skill should go, since a job would stop.
-    public var isAskingToRemove = false
     @ObservationIgnored private let skillRev: Rev?
 
     /// An empty form for a new skill.
@@ -32,7 +28,6 @@ import Words
         instructions = ""
         nameIsFixed = false
         save = acts?.control(for: Calls.skillSave)
-        remove = nil
         skillRev = nil
     }
 
@@ -47,7 +42,6 @@ import Words
         instructions = skill.text.text
         nameIsFixed = true
         save = acts?.control(for: Calls.skillSave)
-        remove = acts?.control(for: Calls.skillRemove)
         skillRev = skill.skillRev
     }
 
@@ -100,11 +94,6 @@ import Words
         save == nil ? ActWords.notRunning : saveIsOffBecause
     }
 
-    /// Why "Remove" takes no press, or nil when it does.
-    public var whyRemoveIsOff: AppWords? {
-        remove == nil ? ActWords.notRunning : nil
-    }
-
     /// Takes every character the owner cannot see out of both texts.
     public func removeUnseen() {
         description = skillsWithoutUnseen(description)
@@ -118,19 +107,6 @@ import Words
             SkillSaveParams(
                 name: SkillName(rawValue: name), description: description, text: instructions,
                 skillRev: skillRev))
-    }
-
-    /// The press on "Remove this skill". `stops` is what to say of the jobs
-    /// that would stop with it, and the page asks first when there is any.
-    /// Otherwise the skill goes at once: its text is kept and can be put back.
-    public func askToRemove(stops: JobsLine?) async {
-        if stops == nil { await removeIt() } else { isAskingToRemove = true }
-    }
-
-    /// Sends the removal of the skill. Returns once the act has its answer.
-    public func removeIt() async {
-        isAskingToRemove = false
-        await remove?.press(SkillRemoveParams(name: SkillName(rawValue: name)))
     }
 }
 

@@ -1,0 +1,196 @@
+// Deleting a job, a draft, a folder, a skill or a fact: one yes sends the one act for
+// it, and the page of what is gone gives way to the page that listed it. The
+// window holds one question at a time, only over the source it was asked in.
+
+import Foundation
+import LinkRecords
+import TestKit
+import Testing
+
+@testable import Core
+
+private let watch = JobId(rawValue: "release-watch")
+private let larkspur = Folder(
+    id: FolderId(rawValue: "fld_made_up_1"), name: "Larkspur", sessions: 2)
+private let invoices = SessionId(rawValue: "ses_made_up_1")
+private let tea = MarkedText(text: "Tea, not coffee", source: .you, unseen: [], cut: false)
+
+private func params(_ line: [String: Json]) -> [String: Json] {
+    guard case .object(let params) = line["params"] else { return [:] }
+    return params
+}
+
+/// What the owner's yes sends: the act's name and its params.
+@MainActor private func sent(
+    _ make: (ActRunner) -> any Deletion
+) async -> (method: Json?, params: [String: Json]) {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit", "folders", "skills", "memory"])
+    let farEnd = await rig.link.connect()
+    let deletion = make(rig.runner)
+    async let pressed: Void = deletion.delete()
+    let line = await sentCall(farEnd)
+    await farEnd.write(
+        refusalLine(callNumber(line), madeUpRefusal("job_running", kind: .conflict)))
+    await pressed
+    return (line["method"], params(line))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func oneYesSendsTheOneActForEachKind() async {
+    let job = await sent { deletion(ofJob: watch, acts: $0) }
+    #expect(job.method == .string("job.remove"))
+    #expect(
+        job.params == ["job": .string("release-watch"), "request_id": .string("made-up-id-1")])
+    let draft = JobsDraftRow(
+        draft: "drf_1", opens: .jobForm(draft: "drf_1"), name: RecordText("Bins"),
+        words: "Not saved: check not read yet", isHeld: true)
+    let unsaved = await sent { deletion(ofJobDraft: draft, acts: $0) }
+    #expect(unsaved.method == .string("job.discard_draft"))
+    #expect(
+        unsaved.params == ["draft": .string("drf_1"), "request_id": .string("made-up-id-1")])
+    let folder = await sent { deletion(ofFolder: larkspur, acts: $0) }
+    #expect(folder.method == .string("folder.remove"))
+    #expect(
+        folder.params == [
+            "folder": .string("fld_made_up_1"), "request_id": .string("made-up-id-1"),
+        ])
+    let skill = await sent { deletion(ofSkill: SkillName(rawValue: "trip-plans"), acts: $0) }
+    #expect(skill.method == .string("skill.remove"))
+    #expect(
+        skill.params == ["name": .string("trip-plans"), "request_id": .string("made-up-id-1")])
+    let fact = await sent {
+        deletion(
+            ofFact: MemoryId(rawValue: "mem_1"), saying: tea, acts: $0)
+    }
+    #expect(fact.method == .string("memory.forget"))
+    #expect(fact.params["memory"] == .string("mem_1"))
+}
+
+@MainActor @Test func theQuestionNamesTheKindAndWhatStays() {
+    let asked = deletion(ofJob: watch, acts: ActRig().runner)
+    #expect(asked.thing.question == "Delete this job?")
+    #expect(asked.name == .record(RecordText("Release watch")))
+    #expect(asked.notYet == nil)
+    #expect(Deletable.jobDraft("drf_1", isChange: false).question == "Delete this unsaved job?")
+    #expect(Deletable.jobDraft("drf_1", isChange: true).question == "Delete this unsaved change?")
+    let folder = { (chats: Int) in Deletable.folder(larkspur.id, chats: chats).consequence }
+    #expect(folder(0) == "It has no chats.")
+    #expect(folder(1) == "Its chat is kept and goes back to the list.")
+    #expect(folder(2) == "Its 2 chats are kept and go back to the list.")
+}
+
+@MainActor @Test func thePageOfWhatIsGoneGivesWayToThePageThatListedIt() {
+    let navigation = Navigation(top: .activity)
+    navigation.open(.job(watch))
+    // Another job went, and a job from a list: the page shown stays.
+    navigation.deleted(.job(JobId(rawValue: "another-job")))
+    navigation.deleted(.folder(larkspur.id, chats: 0))
+    #expect(navigation.current == .job(watch))
+    navigation.deleted(.job(watch))
+    #expect(navigation.trail == [.jobs])
+    navigation.openTop(.skill(SkillName(rawValue: "trip-plans")))
+    navigation.deleted(.skill(SkillName(rawValue: "trip-plans")))
+    #expect(navigation.trail == [.skills])
+    navigation.openTop(.folder(larkspur.id))
+    navigation.deleted(.folder(larkspur.id, chats: 2))
+    #expect(navigation.trail == [.home])
+}
+
+@MainActor @Test func theWindowAsksOneQuestionUntilTheOwnerCancels() {
+    let rig = ActRig()
+    let store = Store()
+    let window = DeletionAsked.of(Navigation(), local: [:])
+    #expect(window.shown(acts: rig.runner, in: store) == nil)
+    window.ask(deletion(ofFolder: larkspur, acts: rig.runner), acts: rig.runner)
+    window.ask(deletion(ofJob: watch, acts: rig.runner), acts: rig.runner)
+    #expect(window.shown(acts: rig.runner, in: store)?.thing == .job(watch))
+    // The trial copy has jobs of its own, also under the same name.
+    #expect(window.shown(acts: ActRig().runner, in: store) == nil)
+    #expect(window.shown(acts: nil, in: store) == nil)
+    window.cancel()
+    #expect(window.shown(acts: rig.runner, in: store) == nil)
+}
+
+/// The question a window asks about the job, on the job's own page.
+@MainActor private func askedOnItsPage(
+    _ rig: ActRig
+) -> (window: DeletionAsked, navigation: Navigation, job: any Deletion) {
+    let navigation = Navigation(top: .jobs)
+    navigation.open(.job(watch))
+    let window = DeletionAsked.of(navigation, local: [:])
+    let job = deletion(ofJob: watch, acts: rig.runner)
+    window.ask(job, acts: rig.runner)
+    return (window, navigation, job)
+}
+
+@MainActor private func state(of deletion: some Deletion) -> ActState { deletion.control.state }
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aYesOnItsWayCannotBeCancelled() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let (window, navigation, job) = askedOnItsPage(rig)
+    let pressed = Task { await job.delete() }
+    let line = await sentCall(farEnd)
+    window.cancel()
+    window.came(to: state(of: job), navigation: navigation)
+    #expect(window.shown(acts: rig.runner, in: Store())?.thing == .job(watch))
+    await farEnd.write(resultLine(callNumber(line), JobRemoveReturns(atPos: 43)))
+    await pressed.value
+    window.came(to: state(of: job), navigation: navigation)
+    #expect(window.shown(acts: rig.runner, in: Store()) == nil)
+    #expect(navigation.trail == [.jobs])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func withNoAnswerTheQuestionStaysUntilTheOwnerClosesItOrLooks() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let (window, navigation, job) = askedOnItsPage(rig)
+    let pressed = Task { await job.delete() }
+    _ = await sentCall(farEnd)
+    await farEnd.close()
+    await pressed.value
+    #expect(state(of: job) == .notConfirmed)
+    window.came(to: state(of: job), navigation: navigation)
+    #expect(window.shown(acts: rig.runner, in: Store())?.thing == .job(watch))
+    // "See what was saved" shows the page behind the question. Nobody knows
+    // that the job is gone, so its page stays.
+    window.came(to: .ended(.forgotten), navigation: navigation)
+    #expect(window.shown(acts: rig.runner, in: Store()) == nil)
+    #expect(navigation.current == .job(watch))
+
+    window.ask(job, acts: rig.runner)
+    window.cancel()
+    #expect(window.shown(acts: rig.runner, in: Store()) == nil)
+}
+
+@MainActor @Test func aChatDeletedElsewhereIsAskedAboutNoMore() {
+    let rig = ActRig()
+    let store = Store()
+    let chat = MadeUp.session(invoices.rawValue)
+    store.applyRead(SessionListReturns(sessions: [chat], atPos: 42))
+    let window = DeletionAsked.of(Navigation(), local: [:])
+    window.ask(ChatDelete(of: chat, in: store, home: nil, acts: rig.runner), acts: rig.runner)
+    #expect(window.shown(acts: rig.runner, in: store)?.thing == .chat(invoices))
+    _ = store.applyChanges(
+        WatchChangesParams(
+            pos: 43, at: Time(Date(timeIntervalSince1970: 1_796_854_504)),
+            changes: [.sessionDeleted(SessionDeleted(session: invoices))]))
+    #expect(window.shown(acts: rig.runner, in: store) == nil)
+}
+
+@MainActor @Test func aPicturesFixtureAsksOnceItsChatIsThere() {
+    let rig = ActRig()
+    let store = Store()
+    let window = DeletionAsked.of(
+        Navigation(), local: ["deleting.chat": .string("ses_made_up_1")])
+    window.askSeeded(home: nil, acts: rig.runner, in: store)
+    #expect(window.shown(acts: rig.runner, in: store) == nil)
+    store.applyRead(
+        SessionListReturns(sessions: [MadeUp.session(invoices.rawValue)], atPos: 42))
+    window.askSeeded(home: nil, acts: rig.runner, in: store)
+    #expect(window.shown(acts: rig.runner, in: store)?.thing == .chat(invoices))
+    // Once closed it stays closed.
+    window.cancel()
+    window.askSeeded(home: nil, acts: rig.runner, in: store)
+    #expect(window.shown(acts: rig.runner, in: store) == nil)
+}

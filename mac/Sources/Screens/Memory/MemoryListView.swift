@@ -1,6 +1,6 @@
 // The facts in use on the memory page: one sheet, each heading on the left and
 // its facts on the right, one line each. A press opens a fact in its place,
-// with where it came from and what the owner can do.
+// with where it came from and what the owner can do. A row's menu deletes it.
 
 import Core
 import Design
@@ -107,13 +107,16 @@ private struct MemoryRowView: View {
                     )
                     .frame(maxWidth: .infinity, alignment: .leading)
                     if let note = row.note { Phrase(note, .memoryDay) }
-                    Phrase(row.day, .memoryDay)
+                    Phrase(row.day, .memoryDay).givesWayToRowDots()
                 }
                 .padding(.vertical, Space.inControl)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.press(.row))
             .accessibilityAddTraits(isOpen ? .isSelected : [])
+            .deletable(context.canDelete(by: Calls.memoryForget)) {
+                context.askToDelete(fact: row.id, saying: row.text)
+            }
             if isOpen {
                 MemoryOpenFact(fact: row.id, context: context)
                     .padding(.top, Space.inControl)

@@ -4,8 +4,8 @@
 // chat with the skill named. "Edit" turns the page into the skill's form;
 // once saved, the page says so, marks what changed and offers the earlier
 // text back. Which of these the page shows is the view's own, so a picture
-// takes it from its fixture's `skills.editing`, `skills.removing`,
-// `skills.saved_at` and `skills.saved_rev`.
+// takes it from its fixture's `skills.editing`, `skills.saved_at` and
+// `skills.saved_rev`.
 
 import Core
 import Design
@@ -55,13 +55,12 @@ struct SkillPage: View {
         Group {
             if editing, case .shown(let skill) = state.skill {
                 SkillEditPage(
-                    form: forms.form(editing: skill, in: context), context: context,
+                    form: forms.form(editing: skill, with: context.acts), context: context,
                     saved: { skillRev in
                         saved = SkillSaved(at: context.now(), skillRev: skillRev)
                         forms.form = nil
                         editing = false
                     },
-                    removed: { context.navigation.openTop(.skills) },
                     cancel: {
                         forms.form = nil
                         editing = false
@@ -75,7 +74,6 @@ struct SkillPage: View {
         .readingAgain(
             after: [
                 goBack?.state, start.control?.state, forms.form?.save?.state,
-                forms.form?.remove?.state,
             ]
         ) { tryAgain() }
         // Nothing is confirmed, or sent again, on a page the owner left.
@@ -91,6 +89,16 @@ struct SkillPage: View {
             back: {
                 SkillsBack(
                     words: SkillsWords.skills, route: .skills, navigation: context.navigation)
+            },
+            action: {
+                if case .shown = state.skill, context.canDelete(by: Calls.skillRemove) {
+                    Button {
+                        context.askToDelete(skill: name)
+                    } label: {
+                        IconWords(icon: .delete, words: DeletingWords.delete)
+                    }
+                    .buttonStyle(.canvas(.line))
+                }
             },
             lead: {
                 if case .shown(let skill) = state.skill {
@@ -229,10 +237,9 @@ private struct SkillPageId: Hashable {
 @MainActor private final class SkillFormHolder {
     var form: SkillForm?
 
-    func form(editing skill: SkillShown, in context: ScreenContext) -> SkillForm {
+    func form(editing skill: SkillShown, with acts: ActRunner?) -> SkillForm {
         if let form { return form }
-        let made = SkillForm(editing: skill, with: context.acts)
-        made.isAskingToRemove = context.local["skills.removing"] == .bool(true)
+        let made = SkillForm(editing: skill, with: acts)
         form = made
         return made
     }

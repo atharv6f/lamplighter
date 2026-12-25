@@ -128,7 +128,7 @@ public enum SkillsWords {
     public static let instructions: AppWords = "Instructions"
     /// Under a name that cannot change.
     public static let nameStays: AppWords =
-        "The name stays. To rename a skill, make a new one and remove this one."
+        "The name stays. To rename a skill, make a new one and delete this one."
     /// Under a new skill's name.
     public static let nameRule: AppWords = "Small letters, digits and hyphens."
     /// The new name's field while it is empty.
@@ -143,18 +143,9 @@ public enum SkillsWords {
     /// Under the description.
     public static let descriptionRule: AppWords =
         "One line. Lamplighter reads it at every run to decide whether the skill fits."
-    /// The question before a skill goes that a job works by: the word before
-    /// the skill's name in it, and on the button that says yes.
-    public static let remove: AppWords = "Remove"
-    /// The way out of that question.
-    public static let keepIt: AppWords = "Keep it"
-    /// In that question, once no job works by the skill any more.
-    public static let noJobUsesIt: AppWords = "No job uses it."
-    /// The press that removes a skill.
-    public static let removeSkill: AppWords = "Remove this skill"
     /// Under the presses of an edit.
     public static let editFoot: AppWords =
-        "Saving puts your words in use from the next run, and keeps the earlier text so you can go back. Removing takes it out of use and keeps it in the history. Your own words only: skills written by someone else are not supported yet."
+        "Saving puts your words in use from the next run, and keeps the earlier text so you can go back. Your own words only: skills written by someone else are not supported yet."
     /// Under the presses of a new skill.
     public static let writeFoot: AppWords =
         "Your own words only. Skills written by someone else are not supported yet."

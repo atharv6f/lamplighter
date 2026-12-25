@@ -1,6 +1,6 @@
 // One fact's page. A held fact shows the outside text it came from, with
 // "Keep" and "Discard". Any other fact shows the words it came from, the chat
-// that looked it up last, and "Change" and "Forget" while it is in use. The
+// that looked it up last, and "Change" and "Delete" while it is in use. The
 // box at the foot starts a chat about the fact, unless it is no longer in use.
 
 import Core
@@ -198,7 +198,7 @@ struct MemoryFactDetails: View {
     }
 }
 
-/// "Change", "Forget" and "Still true" while the fact is in use;
+/// "Change", "Delete" and "Still true" while the fact is in use;
 /// why it is not, when it is not.
 private struct MemoryFactControls: View {
     let page: MemoryFactPage
@@ -233,16 +233,14 @@ private struct MemoryFactControls: View {
                             state: acts.correcting.control?.state
                         ) { acts.startCorrecting(page) }
                         MemoryActButton(
-                            MemoryWords.forgetIt,
+                            DeletingWords.delete,
                             maySend: context.memoryMaySend(Calls.memoryForget),
                             state: acts.forget?.state
-                        ) { Task { await acts.forgetIt() } }
+                        ) { context.askToDelete(fact: acts.fact, saying: page.text) }
                     }
                 }
                 MemoryAfter(control: acts.forget, zone: context.zone)
                 MemoryAfter(control: acts.confirm, zone: context.zone)
-                // Said beside "Forget", which the correction's form replaces.
-                if !acts.correcting.isOpen { Phrase(MemoryWords.factFoot, .note) }
             }
         }
     }

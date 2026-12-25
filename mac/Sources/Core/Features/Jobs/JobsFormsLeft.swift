@@ -53,6 +53,7 @@ extension JobsFormFlow {
         return JobsDraftRow(
             draft: work.rawValue,
             opens: editing.map { .jobEdit($0.id) } ?? .jobForm(draft: work.rawValue),
-            name: editing.map { jobsName($0.id) } ?? RecordText(values.name), words: words)
+            name: editing.map { jobsName($0.id) } ?? RecordText(values.name), words: words,
+            isHeld: false)
     }
 }

@@ -110,13 +110,19 @@ private struct SkillsTileView: View {
         TileButton(isOpen: context.opens(tile.opens)) {
             context.navigation.open(tile.opens)
         } words: {
-            RecordTextView(tile.name, role: .skillTitle)
+            // A long name ends before the menu's dots, which stand beside it.
+            RecordTextView(tile.name, role: .skillTitle).padding(.trailing, Space.inCard)
             // Text that can be selected would take the press from the tile.
             MarkedTextView(
                 inRow: tile.description, role: .itemDetail, outsideLabel: ShellWords.fromOutside)
             Spacer(minLength: 0)
             if let standing = tile.standing { ShownValueView(standing, role: .note) }
         }
+        // One being tried opens its suggestion, which has its own way out.
+        .deletable(
+            tile.opens == .skill(tile.id) && context.canDelete(by: Calls.skillRemove),
+            at: .topTrailing, inset: Space.blocks
+        ) { context.askToDelete(skill: tile.id) }
     }
 }
 

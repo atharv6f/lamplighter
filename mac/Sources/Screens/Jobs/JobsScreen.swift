@@ -1,6 +1,7 @@
 // The jobs page: the timeline of what ran today and what is to come, then the
 // jobs with nothing to come and the drafts not saved, or in its place the week.
-// Each row opens its job, whose page holds every control. This page has the
+// Each row opens its job, whose page holds every control, and has a menu with
+// "Delete". This page has the
 // switch between the two views, New job, which opens the form, and the box at
 // its foot, where the owner says in their own words what a job should do.
 
@@ -78,8 +79,7 @@ private struct JobsListPart: View {
                     today: loader.list(Calls.jobRuns, today),
                     left: context.source.jobFormsLeft.rows, store: context.source.store,
                     now: context.now(), zone: context.zone),
-                open: { context.navigation.open($0) },
-                tryAgain: { jobsTryAgain(today, in: loader) })
+                context: context, tryAgain: { jobsTryAgain(today, in: loader) })
         }
         .holdingWholeList(Calls.jobRuns, today, in: loader)
     }
@@ -117,7 +117,7 @@ private struct JobsWeekPart: View {
 /// The page's parts, or where its reads stand.
 private struct JobsListView: View {
     let list: JobsList
-    let open: (Route) -> Void
+    let context: ScreenContext
     let tryAgain: () -> Void
 
     var body: some View {
@@ -132,11 +132,16 @@ private struct JobsListView: View {
         where !days.contains(where: \.hasJobs) && resting.isEmpty && drafts.isEmpty:
             Phrase(JobsWords.noJobs, .lead)
         case .loaded(let days, let resting, let drafts):
-            JobsTimelineView(days: days) { open(.job($0)) }
+            JobsTimelineView(days: days, context: context)
             if !resting.isEmpty {
                 JobsGroupView(title: JobsWords.resting) {
                     ForEach(resting, id: \.job) { row in
-                        JobsRowView(name: row.name, detail: row.detail) { open(.job(row.job)) }
+                        JobsRowView(name: row.name, detail: row.detail) {
+                            context.navigation.open(.job(row.job))
+                        }
+                        .deletable(context.canDelete(by: Calls.jobRemove)) {
+                            context.askToDelete(job: row.job)
+                        }
                     }
                 }
             }
@@ -144,7 +149,10 @@ private struct JobsListView: View {
                 JobsGroupView(title: JobsWords.notSaved) {
                     ForEach(drafts, id: \.draft) { row in
                         JobsRowView(name: row.name, detail: JobsLine(row.words)) {
-                            open(row.opens)
+                            context.navigation.open(row.opens)
+                        }
+                        .deletable(row.isHeld && context.canDelete(by: Calls.jobDiscardDraft)) {
+                            context.askToDelete(draft: row)
                         }
                     }
                 }
@@ -181,7 +189,7 @@ private struct JobsRowView: View {
                     JobsLineView(detail, role: .itemDetail)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Chevron()
+                Chevron().givesWayToRowDots()
             }
             .contentShape(Rectangle())
         }

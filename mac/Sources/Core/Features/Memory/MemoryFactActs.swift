@@ -1,5 +1,5 @@
 // What one fact's page does when the owner presses: keep or discard a held
-// fact, forget a fact, say it still holds, and correct it. Each act carries
+// fact, say it still holds, and correct it. Each act carries
 // what the page drew, and the page reads the fact again when the table of
 // answers says so.
 
@@ -12,7 +12,7 @@ import Observation
     public let fact: MemoryId
     /// "Keep" and "Discard" on a held fact.
     public let decide: ActControl<MemoryDecideParams, MemoryDecideReturns>?
-    /// "Forget it".
+    /// Forgets this fact once its correction is saved.
     public let forget: ActControl<MemoryForgetParams, MemoryForgetReturns>?
     /// "It still holds".
     public let confirm: ActControl<MemoryConfirmParams, MemoryConfirmReturns>?
@@ -58,8 +58,8 @@ import Observation
         await readAgainIfTold(decide.state)
     }
 
-    /// The owner pressed "Forget it".
-    public func forgetIt() async {
+    /// The corrected fact is saved, so this one goes.
+    private func forgetIt() async {
         guard let forget else { return }
         await forget.press(MemoryForgetParams(memory: fact))
         await readAgainIfTold(forget.state)

@@ -9,9 +9,9 @@ import LinkRecords
 import SwiftUI
 
 extension ScreenContext {
-    /// Whether a chat can be renamed from here: the source takes acts, and
-    /// its service lists this one.
-    @MainActor var renamesChats: Bool {
+    /// Whether a chat can be renamed or deleted from here: the source takes
+    /// acts, and its service lists these.
+    @MainActor var managesChats: Bool {
         acts != nil
             && source.store.facts?.offers(Calls.sessionRename.row.capability) == true
     }
@@ -59,7 +59,7 @@ extension ScreenContext {
     /// The runner a rename of the chat goes through. None while its name
     /// cannot be a field, as while the service's chats are read again.
     @MainActor private func renaming(_ session: SessionId) -> ActRunner? {
-        guard renamesChats, let acts, let shown = source.store.sessions[session] else {
+        guard managesChats, let acts, let shown = source.store.sessions[session] else {
             return nil
         }
         chatsInOrder.beginSeededRename(of: shown, acts: acts)
@@ -67,7 +67,7 @@ extension ScreenContext {
     }
 
     /// What this area keeps for the window.
-    @MainActor private var chatsInOrder: ChatsInOrderWindow {
+    @MainActor var chatsInOrder: ChatsInOrderWindow {
         ChatsInOrderWindow.of(navigation, local: local)
     }
 }
@@ -146,7 +146,7 @@ struct ChatRenameField: View {
     /// The owner went elsewhere in the window. A field that loses the keyboard
     /// because the chat's record went saves nothing.
     private func leave() {
-        guard context.renamesChats, context.source.store.sessions[rename.session] != nil else {
+        guard context.managesChats, context.source.store.sessions[rename.session] != nil else {
             return
         }
         Task { await rename.leave() }

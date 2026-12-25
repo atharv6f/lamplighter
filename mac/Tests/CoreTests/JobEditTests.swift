@@ -1,8 +1,7 @@
 // Changing a job: the form starts from the job, every field filled in; a
 // change carries the mark of the job as the page drew it, so only a draft of
 // that job is saved; a job that changes in the service while the owner edits
-// it fills the form in again and throws the old draft away; removing a job
-// goes back to the jobs.
+// it fills the form in again and throws the old draft away.
 
 import Foundation
 import LinkRecords
@@ -135,27 +134,4 @@ func theSameJobReadAgainKeepsWhatWasTyped() async {
     #expect(flow.values.brief == "Typed by the owner.")
     #expect(!flow.changedWhileEditing)
     #expect(!flow.cannotEdit)
-}
-
-@MainActor @Test(.timeLimit(.minutes(1)))
-func removingAJobGoesBackToTheJobsOnceItIsDone() async {
-    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
-    let farEnd = await rig.link.connect()
-    let navigation = Navigation(top: .jobs)
-    navigation.open(.job(watch.id))
-    navigation.open(.jobEdit(watch.id))
-    let removal = JobRemoval(job: watch.id, acts: rig.runner, navigation: navigation)
-    async let removed: Void = removal.remove()
-    let line = await sentCall(farEnd)
-    #expect(line["method"] == .string("job.remove"))
-    #expect(params(line)["job"] == .string("release-watch"))
-    await farEnd.write(
-        refusalLine(callNumber(line), madeUpRefusal("job_running", kind: .conflict)))
-    await removed
-    #expect(navigation.current == .jobEdit(watch.id))
-    async let again: Void = removal.remove()
-    let second = await sentCall(farEnd)
-    await farEnd.write(resultLine(callNumber(second), JobRemoveReturns(atPos: 4)))
-    await again
-    #expect(navigation.current == .jobs)
 }

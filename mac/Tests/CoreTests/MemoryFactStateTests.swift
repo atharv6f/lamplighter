@@ -158,15 +158,15 @@ private func inUsePage(_ state: MemoryFactState) -> MemoryFactPage? {
     // Lamplighter's own reasons pick the line and are never drawn.
     #expect(
         try ended(.forgotten, memoryWords("forgotten: by you, in the app", source: .harness))
-            == .no("You forgot this fact. No chat sees it.", reason: nil))
+            == .no("You deleted this fact. No chat sees it.", reason: nil))
     #expect(
         try ended(.forgotten, memoryWords("forgotten: upkeep", source: .harness))
-            == .no("You forgot this fact. No chat sees it.", reason: nil))
+            == .no("You deleted this fact. No chat sees it.", reason: nil))
     #expect(
         try ended(
             .forgotten, memoryWords("forgotten: session ses-porto forgotten", source: .harness))
             == .no(
-                "You forgot the chat it came from, and this fact with it. No chat sees it.",
+                "You deleted every fact from the chat it came from. No chat sees it.",
                 reason: nil))
     #expect(
         try ended(.rejected, memoryWords("expired", source: .harness))
@@ -183,7 +183,7 @@ private func inUsePage(_ state: MemoryFactState) -> MemoryFactPage? {
     #expect(
         try ended(.forgotten, memoryWords("forgotten: Moved to a new flat.", source: .model))
             == .no(
-                "This fact was forgotten. No chat sees it.",
+                "This fact was deleted. No chat sees it.",
                 reason: memoryWords("Moved to a new flat.", source: .model)))
     #expect(
         try ended(MemoryStatus(rawValue: "archived"), nil)

@@ -1,7 +1,7 @@
 // One fact, on its own page or open in its place in the list. A fact that
 // waits for the owner's OK shows the text it came from with "Keep" and
 // "Discard". Any other fact shows where it came from, the chat that looked it
-// up last, and the controls that change or forget it. Its state is built from
+// up last, and the controls that change or delete it. Its state is built from
 // `memory.get` and the store's chats.
 
 import Foundation
@@ -97,7 +97,7 @@ public struct MemoryUse: Sendable, Equatable {
 
 /// Whether a fact is still used.
 public enum MemoryInUse: Sendable, Equatable {
-    /// It is used, and the page offers to correct or forget it.
+    /// It is used, and the page offers to correct or delete it.
     case yes
     /// It is not, with the app's words for why and the service's reason
     /// when it gave one.
@@ -212,13 +212,13 @@ private func inUse(_ fact: Fact) -> MemoryInUse {
     case .active:
         return .yes
     case .forgotten where given != nil:
-        return .no("This fact was forgotten. No chat sees it.", reason: given)
+        return .no("This fact was deleted. No chat sees it.", reason: given)
     case .forgotten where own?.hasPrefix("forgotten: session ") == true:
         return .no(
-            "You forgot the chat it came from, and this fact with it. No chat sees it.", reason: nil
+            "You deleted every fact from the chat it came from. No chat sees it.", reason: nil
         )
     case .forgotten:
-        return .no("You forgot this fact. No chat sees it.", reason: nil)
+        return .no("You deleted this fact. No chat sees it.", reason: nil)
     case .rejected where own == "expired":
         return .no(
             "It waited \(memoryHeldDays) days for your OK, so it was discarded. No chat sees it.",

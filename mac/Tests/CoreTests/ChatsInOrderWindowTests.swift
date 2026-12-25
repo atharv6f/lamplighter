@@ -30,14 +30,10 @@ import Testing
 @MainActor @Test func aPictureStartsWithAChatsFoldersOrItsPanelOpen() {
     let moving = ChatsInOrderWindow.of(Navigation(), local: ["chats.moving": .bool(true)])
     #expect(moving.movingChat)
-    let deleting = ChatsInOrderWindow.of(
-        Navigation(), local: ["chats.panel": .object(["delete": .string("ses_made_up_1")])])
-    #expect(deleting.chatPanel == .delete(SessionId(rawValue: "ses_made_up_1")))
     let exporting = ChatsInOrderWindow.of(
-        Navigation(), local: ["chats.panel": .object(["export": .string("ses_made_up_2")])])
-    #expect(exporting.chatPanel == .export(SessionId(rawValue: "ses_made_up_2")))
-    #expect(exporting.chatPanel?.session == SessionId(rawValue: "ses_made_up_2"))
+        Navigation(), local: ["chats.exporting": .string("ses_made_up_2")])
+    #expect(exporting.exporting == SessionId(rawValue: "ses_made_up_2"))
     let plain = ChatsInOrderWindow.of(Navigation(), local: [:])
     #expect(!plain.movingChat)
-    #expect(plain.chatPanel == nil)
+    #expect(plain.exporting == nil)
 }

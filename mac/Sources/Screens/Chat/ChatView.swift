@@ -379,7 +379,7 @@ private struct ChatTitle: View {
     private let reach = Space.related
 
     var body: some View {
-        if context.renamesChats {
+        if context.managesChats {
             if let rename = context.rename(inTitleOf: session) {
                 ChatRenameField(rename: rename, style: .body.semibold, context: context)
                     .frame(maxWidth: 400)

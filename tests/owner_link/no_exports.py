@@ -28,7 +28,7 @@ def manage_sessions_parts(loop: Loop) -> ManageSessionsParts:
     return ManageSessionsParts(
         export=_no_export,
         folder_for=lambda session_id, request_id: f"{session_id}-{request_id}",
-        delete_refused=lambda session_id: None,
+        delete_refused=lambda session_id, unshown: None,
         clear_after_delete=_never_cleared,
         files_left=_none_left,
     )

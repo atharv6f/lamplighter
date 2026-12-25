@@ -2,8 +2,8 @@
 // "Replies go to" with this Mac and the phone, then "Rename", "Move to
 // folder", "Export this chat" and "Delete this chat". "Rename" closes the
 // menu and turns the chat's title into a field. "Move to folder" shows the
-// folders in place of the entries, with a way back. Export and delete open
-// this area's side panel and close the menu.
+// folders in place of the entries, with a way back. Export opens this area's
+// side panel and delete the window's question, and both close the menu.
 
 import Core
 import Design
@@ -78,7 +78,7 @@ struct ChatMenuRename: View {
 
     var body: some View {
         let window = ChatsInOrderWindow.of(context.navigation, local: context.local)
-        if let part, !window.movingChat, context.renamesChats {
+        if let part, !window.movingChat, context.managesChats {
             MenuEntry(ChatsInOrderWords.rename) {
                 context.beginRenaming(part.session, in: .title)
                 part.closeMenu()
@@ -207,8 +207,8 @@ private struct ChatMenuFolder: View {
     }
 }
 
-/// "Export this chat" and "Delete this chat": each opens this area's side
-/// panel beside the chat and closes the menu.
+/// "Export this chat" opens this area's side panel beside the chat, and
+/// "Delete this chat" asks first. Each closes the menu.
 struct ChatMenuExportDelete: View {
     let context: ScreenContext
     @Environment(\.chatPart) private var part
@@ -223,11 +223,11 @@ struct ChatMenuExportDelete: View {
         let window = ChatsInOrderWindow.of(context.navigation, local: context.local)
         if let part, !window.movingChat, context.acts != nil {
             MenuEntry(ChatsInOrderWords.exportThisChat) {
-                window.chatPanel = .export(part.session)
+                window.exporting = part.session
                 part.closeMenu()
             }
             MenuEntry(ChatsInOrderWords.deleteThisChat) {
-                window.chatPanel = .delete(part.session)
+                context.askToDelete(chat: part.session)
                 part.closeMenu()
             }
         }
