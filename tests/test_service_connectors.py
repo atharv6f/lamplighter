@@ -22,6 +22,7 @@ from lamplighter.ports import (
     TextPart,
     ToolCallPart,
     ToolResult,
+    ToolResultPart,
     ToolSpec,
 )
 from tests.fake_clock import FakeClock
@@ -33,6 +34,7 @@ from tests.service_kit import (
     Served,
     answers,
     ended,
+    in_use,
     place_of,
     sent_starting,
     served,
@@ -116,15 +118,32 @@ def test_a_server_held_back_is_a_notice_and_the_servers_close_at_the_stop(
     assert closed == ["closed"]
 
 
-def test_a_set_too_large_to_load_is_never_offered_to_a_service_chat(
+def test_a_small_private_model_takes_no_account_from_the_other_chats(
     short_tmp: Path,
 ) -> None:
-    made = served(short_tmp)
-    with_notes(made, HeldBackNotices(), [], "x" * 120_000)
+    made = served(short_tmp, loads_then_finds)
+    # The private chats' model can't hold the account's tools, about 20,000
+    # tokens at the settings' rate. This chat's model can.
+    models = tuple(
+        dataclasses.replace(
+            each, profile=dataclasses.replace(each.profile, window=40_000)
+        )
+        if each.name == "local"
+        else each
+        for each in made.config.models
+    )
+    made.config = dataclasses.replace(made.config, models=models)
+    made.parts = dataclasses.replace(
+        made.parts, rollout=in_use(made.config), place=place_of(made.config)
+    )
+    with_notes(made, HeldBackNotices(), [], "x" * 40_000)
     assert asyncio.run(answered_then_stopped(made)) == 0
-    [request] = made.model.requests
-    names = [tool.name for tool in request.tools]
-    assert "open_notes" not in names and "notes__find" not in names
+    first, second, *_ = made.model.requests
+    assert "open_notes" in [tool.name for tool in first.tools]
+    # The answer to the opening is the last message, with the tools in it.
+    [part] = second.messages[-1].parts
+    assert isinstance(part, ToolResultPart)
+    assert part.is_error is False and "x" * 40_000 in part.text
 
 
 def test_main_gives_the_service_s_chats_your_reviewed_servers(tmp_path: Path) -> None:

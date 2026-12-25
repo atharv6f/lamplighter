@@ -12,8 +12,10 @@ answer that described an account's tools, opening it again gives them again.
 
 The core answers them itself, because an answer depends on the session:
 which accounts are open, and how large the front would be with one more.
-An account stays open for the rest of the session, so it is checked against
-every model of every ladder, which a later run of the session may route to.
+It is checked against the model that asks and no other, so a small model you
+use for some chats takes no account from the chats of a large one. When a
+chat moves to a smaller model that its open accounts do not fit, the context
+step makes a summary, and the model can open one again.
 """
 
 from collections.abc import Sequence
@@ -34,13 +36,22 @@ from lamplighter.core.connector_grant import (
     open_name,
     server_opened_by,
 )
+from lamplighter.core.event_types import MODEL_REQUEST
 from lamplighter.core.policy import table_decision
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.prompt_limit import own_output, prompt_limit
+from lamplighter.core.reductions import reductions_in_force
 from lamplighter.core.result_fit import fit
+from lamplighter.core.route_table import NamedModel
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.session_front import session_front
-from lamplighter.core.token_estimate import fixed_rate, front_bytes, tokens_at
+from lamplighter.core.token_estimate import (
+    find_anchor,
+    fixed_rate,
+    front_bytes,
+    session_rate,
+    tokens_at,
+)
 from lamplighter.core.tool_step import outside_text
 from lamplighter.ports import (
     Event,
@@ -141,7 +152,7 @@ def open_answer(
     events: Sequence[Event],
     listed: Sequence[ToolEntry],
 ) -> ToolResult:
-    """Open an account and describe its tools, unless a model has no room for them.
+    """Open an account and describe its tools, unless the model has no room for them.
 
     `server` is one that `spec` grants sets of. `events` are the session's.
     An account that is open is described again, since a summary may have
@@ -152,50 +163,22 @@ def open_answer(
     sets = _of(server, spec)
     account = sets[0].account
     names = {each.name for each in sets}
-    loaded = loaded_sets(spec.connector_sets, spec.preloaded_sets, events)
-    size = _front_tokens(spec, events, listed, loaded | names)
-    refused = _too_small(spec, size)
+    # An account opened before the newest summary takes no room now: the
+    # answer that described its tools is no longer sent.
+    cut = reductions_in_force(events).cut
+    sent = [event for event in events if event.seq >= cut]
+    loaded = loaded_sets(spec.connector_sets, spec.preloaded_sets, sent)
+    refused = _refused(spec, events, listed, loaded | names)
     if refused is not None:
-        model, limit = refused
-        return ToolResult(
-            f"Not opened: with {account} the tools and the system texts would"
-            f" take about {size} tokens, and {model} can hold {limit}, which needs"
-            " twice that. It can still be opened in a new chat.",
-            True,
-            "none",
+        alone = _refused(
+            spec, events, listed, frozenset((*spec.preloaded_sets, *names))
         )
+        # Said only where it is so: a new chat has no other account open.
+        again = " It can still be opened in a new chat." if alone is None else ""
+        return ToolResult(f"Not opened: with {account} {refused}{again}", True, "none")
     own = {tool for each in sets for tool in each.tools}
     tools = [entry.spec for entry in listed if entry.spec.name in own]
     return ToolResult(f"{account} is open. {described_tools(tools)}", False, "none")
-
-
-def sets_too_large(spec: RunSpec, listed: Sequence[ToolEntry]) -> dict[str, str]:
-    """Give the line that says why, for each granted set its account cannot open with.
-
-    An account is checked alone, as the first one opened in a new chat would
-    be, and its sets are added one by one, by name. One that does not fit
-    beside those before it is left out before any run offers it, so what is
-    left always opens in a new chat. With memory on, room is kept for the
-    largest index the settings allow, since a new session's index is not
-    known yet and an opening counts it.
-    """
-    index = 0 if spec.memory is None else spec.memory.max_index_tokens
-    lines: dict[str, str] = {}
-    kept: dict[str, frozenset[str]] = {}
-    for granted in spec.connector_sets:
-        tried = kept.get(granted.server, frozenset()) | {granted.name}
-        size = _front_tokens(spec, (), listed, tried) + index
-        refused = _too_small(spec, size)
-        if refused is None:
-            kept[granted.server] = tried
-        else:
-            model, limit = refused
-            lines[granted.name] = (
-                f"The set {granted.name} is left out: with it the tools and the"
-                f" system texts would take about {size} tokens, and {model} can hold"
-                f" {limit}, which needs twice that."
-            )
-    return lines
 
 
 class WithOpenings:
@@ -309,36 +292,38 @@ def _of(server: str, spec: RunSpec) -> list[GrantedSet]:
     return [each for each in spec.connector_sets if each.server == server]
 
 
-def _front_tokens(
+def _refused(
     spec: RunSpec,
     events: Sequence[Event],
     listed: Sequence[ToolEntry],
     loaded: frozenset[str],
-) -> int:
-    """Give the size of the front of the session's requests, with these sets' tools.
+) -> str | None:
+    """Say why the model that asks has no room for these sets' tools, or None.
 
     An opened account's tools are in an answer and not in the front. They are
-    counted all the same, as they stay in every request until a summary. The
-    model's name is not in the facts yet: it is a few tokens, and the limit
-    it is held to is twice the front.
+    counted all the same, as they are in every request until a summary.
     """
+    model = _asking(spec, events)
     after = run_entries(listed, spec, loaded)
     front = Front(tuple(entry.spec for entry in after), spec.system_texts)
     if spec.memory is not None:
         front = session_front(front, events)
-    return tokens_at(
-        fixed_rate(spec.context.estimate_bytes_per_token),
-        front_bytes(front.tools, front.system),
+    anchor = find_anchor(events, model.name, None)
+    fixed = fixed_rate(spec.context.estimate_bytes_per_token)
+    size = tokens_at(
+        session_rate(anchor, fixed), front_bytes(front.tools, front.system)
+    )
+    output = own_output(model.profile, spec.model_max_output)
+    limit = prompt_limit(model.profile.window, output, spec.context.max_prompt_tokens)
+    if limit >= FRONTS_PER_LIMIT * size:
+        return None
+    return (
+        f"the tools and the system texts would take about {size} tokens, and"
+        f" {model.name} can hold {limit}, which needs twice that."
     )
 
 
-def _too_small(spec: RunSpec, front_tokens: int) -> tuple[str, int] | None:
-    """Give the first model of any ladder, by name, whose limit is under two fronts."""
-    on_ladders = sorted({name for route in spec.routes for name in route.models})
-    for name in on_ladders:
-        profile = spec.model(name).profile
-        output = own_output(profile, spec.model_max_output)
-        limit = prompt_limit(profile.window, output, spec.context.max_prompt_tokens)
-        if limit < FRONTS_PER_LIMIT * front_tokens:
-            return name, limit
-    return None
+def _asking(spec: RunSpec, events: Sequence[Event]) -> NamedModel:
+    # A call is always in the answer to a request, which names its model.
+    asked = next(event for event in reversed(events) if event.type == MODEL_REQUEST)
+    return spec.model(str(asked.payload["model_name"]))
