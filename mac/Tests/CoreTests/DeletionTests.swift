@@ -99,8 +99,61 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     // The trial copy has jobs of its own, also under the same name.
     #expect(window.shown(acts: ActRig().runner, in: store) == nil)
     #expect(window.shown(acts: nil, in: store) == nil)
-    window.end()
+    window.cancel()
     #expect(window.shown(acts: rig.runner, in: store) == nil)
+}
+
+/// The question a window asks about the job, on the job's own page.
+@MainActor private func askedOnItsPage(
+    _ rig: ActRig
+) -> (window: DeletionAsked, navigation: Navigation, job: any Deletion) {
+    let navigation = Navigation(top: .jobs)
+    navigation.open(.job(watch))
+    let window = DeletionAsked.of(navigation, local: [:])
+    let job = deletion(ofJob: watch, acts: rig.runner)
+    window.ask(job, acts: rig.runner)
+    return (window, navigation, job)
+}
+
+@MainActor private func state(of deletion: some Deletion) -> ActState { deletion.control.state }
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aYesOnItsWayCannotBeCancelled() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let (window, navigation, job) = askedOnItsPage(rig)
+    async let pressed: Void = job.delete()
+    let line = await sentCall(farEnd)
+    window.cancel()
+    window.came(to: state(of: job), navigation: navigation)
+    #expect(window.shown(acts: rig.runner, in: Store())?.thing == .job(watch))
+    await farEnd.write(resultLine(callNumber(line), JobRemoveReturns(atPos: 43)))
+    await pressed
+    window.came(to: state(of: job), navigation: navigation)
+    #expect(window.shown(acts: rig.runner, in: Store()) == nil)
+    #expect(navigation.trail == [.jobs])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func withNoAnswerTheQuestionStaysUntilTheOwnerClosesItOrLooks() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let (window, navigation, job) = askedOnItsPage(rig)
+    async let pressed: Void = job.delete()
+    _ = await sentCall(farEnd)
+    await farEnd.close()
+    await pressed
+    #expect(state(of: job) == .notConfirmed)
+    window.came(to: state(of: job), navigation: navigation)
+    #expect(window.shown(acts: rig.runner, in: Store())?.thing == .job(watch))
+    // "See what was saved" shows the page behind the question. Nobody knows
+    // that the job is gone, so its page stays.
+    window.came(to: .ended(.forgotten), navigation: navigation)
+    #expect(window.shown(acts: rig.runner, in: Store()) == nil)
+    #expect(navigation.current == .job(watch))
+
+    window.ask(job, acts: rig.runner)
+    window.cancel()
+    #expect(window.shown(acts: rig.runner, in: Store()) == nil)
 }
 
 @MainActor @Test func aChatDeletedElsewhereIsAskedAboutNoMore() {
@@ -130,7 +183,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     window.askSeeded(home: nil, acts: rig.runner, in: store)
     #expect(window.shown(acts: rig.runner, in: store)?.thing == .chat(invoices))
     // Once closed it stays closed.
-    window.end()
+    window.cancel()
     window.askSeeded(home: nil, acts: rig.runner, in: store)
     #expect(window.shown(acts: rig.runner, in: store) == nil)
 }

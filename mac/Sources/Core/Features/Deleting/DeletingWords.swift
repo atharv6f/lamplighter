@@ -12,6 +12,10 @@ public enum DeletingWords {
     public static let cancel: AppWords = "Cancel"
     /// The tooltip of a row's three dots.
     public static let more: AppWords = "More"
+    /// After a yes that could not be sent, as while the service restarts. No
+    /// other line would say that nothing happened.
+    public static let notSent: AppWords =
+        "Nothing was deleted, because Lamplighter isn't connected right now."
 }
 
 extension Deletable {

@@ -60,7 +60,10 @@ import Words
     }
 
     /// Takes the question back.
-    func stopAskingToDelete() { deletions.end() }
+    func cancelDelete() { deletions.cancel() }
+
+    /// The act of the deletion asked about came to this state.
+    func deleteCame(to state: ActState) { deletions.came(to: state, navigation: navigation) }
 
     private func ask(_ deletion: any Deletion, _ acts: ActRunner) {
         deletions.ask(deletion, acts: acts)
@@ -98,21 +101,26 @@ private struct DeleteQuestion<Asked: Deletion>: View {
     let context: ScreenContext
 
     var body: some View {
-        PageQuestion(close: context.stopAskingToDelete) {
+        PageQuestion(close: context.cancelDelete) {
             Phrase(deletion.thing.question, .askTitle)
         } line: {
             VStack(alignment: .leading, spacing: Space.related) {
                 DeletedName(name: deletion.name)
                 Phrase(deletion.notYet ?? deletion.thing.consequence, .askWhy)
                 PageActAfter(control: deletion.control, zone: context.zone, pressAgain: press)
+                if deletion.control.state == .ended(.notSent) {
+                    Phrase(DeletingWords.notSent, .askWhy)
+                }
             }
         } actions: {
             ActButton(
-                DeletingWords.cancel, kind: .line, state: .ready,
-                action: context.stopAskingToDelete)
+                DeletingWords.cancel, kind: .line, state: .ready, action: context.cancelDelete
+            )
+            // Sent, so there is nothing left to cancel.
+            .disabled(isSending)
             ActButton(
                 DeletingWords.delete, kind: .remove,
-                state: deletion.control.state == .sending ? .sending : .ready, action: press
+                state: isSending ? .sending : .ready, action: press
             )
             // Not at an end without being on its way: no answer came, and the
             // lines above offer to try again.
@@ -120,12 +128,10 @@ private struct DeleteQuestion<Asked: Deletion>: View {
         }
         .ignoresSafeArea()
         // However it was done: at once, or after "Try again".
-        .onChange(of: deletion.control.state) { _, state in
-            guard state == .done else { return }
-            context.stopAskingToDelete()
-            context.navigation.deleted(deletion.thing)
-        }
+        .onChange(of: deletion.control.state) { _, state in context.deleteCame(to: state) }
     }
+
+    private var isSending: Bool { deletion.control.state == .sending }
 
     private func press() {
         Task { await deletion.delete() }
