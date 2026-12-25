@@ -61,6 +61,9 @@ import Ports
     /// The icons of the apps on this Mac, in the owner's app only, so a
     /// picture is the same on every Mac.
     public let icons: (any AppIcons)?
+    /// The copies of a chat's files that the Mac's preview opens, in the
+    /// owner's app only.
+    public let copies: (any PreviewCopies)?
     /// The app's version, as it says it in its hello.
     public let appVersion: String
     /// New ids.
@@ -77,7 +80,8 @@ import Ports
         setUp: SetUpFlow?, keepHere: KeepHereSwitch?, keySetUp: KeySetUp?,
         update: SettingsStepPress?, seen: SeenTracker?, trial: TrialEntry?,
         switches: AppSwitches, alerting: Alerting?, opener: (any Opener)?,
-        icons: (any AppIcons)?, appVersion: String, ids: any IdSource, homeFolder: String?
+        icons: (any AppIcons)?, copies: (any PreviewCopies)?, appVersion: String, ids: any IdSource,
+        homeFolder: String?
     ) {
         self.steps = steps
         self.stepSource = stepSource
@@ -92,6 +96,7 @@ import Ports
         self.alerting = alerting
         self.opener = opener
         self.icons = icons
+        self.copies = copies
         self.appVersion = appVersion
         self.ids = ids
         self.homeFolder = homeFolder

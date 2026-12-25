@@ -12,16 +12,16 @@ import Observation
     var text: String
     /// The skill the owner picked for it.
     var skill: SkillName?
-    /// The images added to it. Nil where no act can go.
-    let images: AddedImages?
+    /// The images and files added to it. Nil where no act can go.
+    let attachments: Attachments?
 
-    init(text: String, images: AddedImages?) {
+    init(text: String, attachments: Attachments?) {
         self.text = text
-        self.images = images
+        self.attachments = attachments
     }
 
     /// Whether the owner wrote or added anything.
     var isWritten: Bool {
-        images?.images.isEmpty == false || text.contains { !$0.isWhitespace }
+        attachments?.all.isEmpty == false || text.contains { !$0.isWhitespace }
     }
 }

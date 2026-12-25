@@ -55,13 +55,15 @@ struct LamplighterApp: App {
             checkoutFolder: given.isEmpty
                 ? "" : URL(fileURLWithPath: given).standardizedFileURL.path,
             appVersion: revision.isEmpty ? version : String(revision))
+        let files = DiskFacts()
         let ports = AppPorts(
             transport: SocketTransport(), clock: SystemClock(), ids: SystemIds(),
             log: SystemLog(subsystem: "io.github.atharv6f.lamplighter.handtest"),
-            commands: ProcessRunner(), files: DiskFacts(), presence: TouchPresence(),
+            commands: ProcessRunner(), files: files, presence: TouchPresence(),
             signer: EnclaveKey(), events: WorkspaceEvents.fromThisMac(),
             settings: DefaultsSettings(suite: nil), notifier: UserNotifier(),
-            opener: WorkspaceOpener(settingsFile: built.settingsFile), icons: WorkspaceIcons())
+            opener: WorkspaceOpener(settingsFile: built.settingsFile), icons: WorkspaceIcons(),
+            copies: DiskCopies(under: files.temporaryFolder()))
         return OwnersApp(ports: ports, built: built)
     }
 }

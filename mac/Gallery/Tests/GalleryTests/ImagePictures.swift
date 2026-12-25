@@ -1,10 +1,11 @@
-// Pictures of images in a chat: beside a draft in each of its states, over a
-// message, and while one is dragged above the page. A picture is taken in one
+// Pictures of images and files in a chat: beside a draft in each of its
+// states, over a message, and while one is dragged above the page. A picture is taken in one
 // go, so an image that is read first shows its empty frame; the drawn ones
 // are made here.
 
 import CoreGraphics
 import Design
+import Foundation
 import LinkRecords
 import SwiftUI
 import TestKit
@@ -12,6 +13,9 @@ import Testing
 
 @testable import Core
 @testable import Screens
+
+// The test library has an `Attachment` of its own.
+private typealias Attachment = Core.Attachment
 
 /// A client with no service behind it.
 @MainActor private let client = LinkClient(
@@ -40,17 +44,34 @@ private func madeUpPicture(_ width: Int, _ height: Int) -> CGImage {
     return canvas.makeImage()!
 }
 
-@MainActor private func draft(_ states: [AddedImageState], note: ImagesNote? = nil) -> some View {
-    let added = AddedImages(client: client, ids: CountingIds())
-    added.putBack(
-        states.enumerated().map { AddedImage(id: "\($0.offset)", name: nil, state: $0.element) })
+private func attachment(
+    _ state: AttachmentState, name: String? = nil, kind: AttachmentKind = .image
+) -> Attachment {
+    Attachment(
+        id: UUID().uuidString, name: name.map { RecordText($0) }, kind: kind, state: state)
+}
+
+private func paper(_ name: String, pages: Int, pictures: Int = 0) -> MessageFile {
+    MessageFile(
+        name: name, fileKind: .pdf, blob: BlobRef(id: name, bytes: 1), pages: pages,
+        pictures: pictures)
+}
+
+private let notes = MessageFile(
+    name: "notes.tex", fileKind: .text, blob: BlobRef(id: "notes", bytes: 1), pictures: 0)
+
+@MainActor private func draft(_ attachments: [Attachment], note: AttachmentsNote? = nil)
+    -> some View
+{
+    let added = Attachments(client: client, ids: CountingIds())
+    added.putBack(attachments)
     return Composer(
         "Message", prompt: "Reply to Lamplighter", text: .constant("What is wrong here?"),
         onReturn: {},
-        added: { AddedImagesView(images: added.images, files: noImages, remove: added.remove) },
-        note: { if let note { ImagesNoteLine(note: note, changeModel: {}) } },
+        added: { AttachmentsView(attachments: added.all, files: noImages, remove: added.remove) },
+        note: { if let note { AttachmentsNoteLine(note: note, changeModel: {}) } },
         controls: {
-            IconButton(.plus, ImageWords.add) {}
+            IconButton(.plus, AttachmentWords.add) {}
             Button("Auto") {}.buttonStyle(.modeControl)
         },
         send: { SendButton(.send, "Send", tip: "Send the message") {} })
@@ -58,17 +79,49 @@ private func madeUpPicture(_ width: Int, _ height: Int) -> CGImage {
 
 @Test @MainActor func theImagesBesideADraft() {
     let view = whitePage {
-        draft([.ready(image("b1", 1288, 812)), .adding])
+        draft([attachment(.image(image("b1", 1288, 812))), attachment(.adding)])
         draft(
-            [.ready(image("b1", 1288, 812)), .failed(nil)],
-            note: .notAdded(name: RecordText("scan-004.jpg"), why: nil))
+            [attachment(.image(image("b1", 1288, 812))), attachment(.failed(nil))],
+            note: .notAdded(.image, name: RecordText("scan-004.jpg"), why: nil))
         draft(
-            [.ready(image("b1", 1288, 812))],
-            note: .unseen(model: RecordText("Made-up 7B"), onThisMac: true))
-        draft([.ready(image("b1", 1288, 812))], note: .tooMany)
-        draft([]).overlay { DropHere() }.environment(\.imageIsOver, true)
+            [attachment(.image(image("b1", 1288, 812)))],
+            note: .unseen(model: RecordText("Made-up 7B"), onThisMac: true, what: .images))
+        draft([attachment(.image(image("b1", 1288, 812)))], note: .tooMany(.image))
+        draft([]).overlay { DropHere() }.environment(\.fileIsOver, true)
     }
     expectPicture(of: view, named: "ImagesBesideADraft", in: "blocks")
+}
+
+@Test @MainActor func theFilesBesideADraft() {
+    let plan = attachment(.file(paper("garden-plan.pdf", pages: 12)), kind: .file)
+    let view = whitePage {
+        draft([plan, attachment(.adding, name: "lamps.pdf", kind: .file)])
+        draft([
+            attachment(.image(image("b1", 1288, 812))), attachment(.file(notes), kind: .file),
+            attachment(
+                .file(paper("a-made-up-name-that-is-much-too-long-to-fit.pdf", pages: 1)),
+                kind: .file),
+        ])
+        draft(
+            [plan, attachment(.failed(nil), name: "old-photos.tar.gz", kind: .file)],
+            note: .notAdded(.file, name: RecordText("old-photos.tar.gz"), why: nil))
+        draft(
+            [attachment(.file(paper("scan.pdf", pages: 3, pictures: 3)), kind: .file)],
+            note: .unseen(model: RecordText("Made-up 7B"), onThisMac: true, what: .wholeFile))
+    }
+    expectPicture(of: view, named: "FilesBesideADraft", in: "blocks")
+}
+
+@Test @MainActor func theFilesOfAMessage() {
+    let view = whitePage {
+        MessageFiles(shown: [paper("garden-plan.pdf", pages: 12)], files: noImages)
+        MessageFiles(
+            shown: [
+                paper("garden-plan.pdf", pages: 12), notes, paper("scan.pdf", pages: 3),
+                paper("a-made-up-name-that-is-much-too-long-to-fit.pdf", pages: 1),
+            ], files: noImages)
+    }
+    expectPicture(of: view, named: "FilesOfAMessage", in: "blocks")
 }
 
 @Test @MainActor func theImagesOfAMessage() {

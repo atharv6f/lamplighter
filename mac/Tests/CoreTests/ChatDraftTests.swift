@@ -38,7 +38,7 @@ import Testing
     let again = chats.open("s1")
     #expect(again.draft == "A made-up message, half")
     #expect(again.pickedSkill == SkillName(rawValue: "made-up-skill"))
-    #expect(again.images != nil && again.images === left.images)
+    #expect(again.attachments != nil && again.attachments === left.attachments)
     // Another chat has a draft of its own.
     #expect(chats.open("s2").draft == "")
     #expect(chats.open("s2").pickedSkill == nil)

@@ -71,20 +71,20 @@ import Testing
     #expect(view.lineCount(within: 400) > 1)
 }
 
-/// A field over a board of its own, with a way to paste images that takes
+/// A field over a board of its own, with a way to paste files that takes
 /// what the test says is one.
-@MainActor private func fieldForImages(_ isImage: Bool, took: @escaping @MainActor () -> Void)
+@MainActor private func fieldForFiles(_ isFile: Bool, took: @escaping @MainActor () -> Void)
     -> PlainTextView
 {
     let view = composerField()
     view.copied = NSPasteboard.withUniqueName()
-    view.imagePaste = ComposerImagePaste(holdsImage: { _ in isImage }, take: { _ in took() })
+    view.filePaste = ComposerFilePaste(holdsFile: { _ in isFile }, take: { _ in took() })
     return view
 }
 
-@Test @MainActor func aPastedImageGoesBesideTheDraft() {
+@Test @MainActor func aPastedFileGoesBesideTheDraft() {
     var taken = 0
-    let view = fieldForImages(true) { taken += 1 }
+    let view = fieldForFiles(true) { taken += 1 }
     view.string = "made-up draft"
     view.paste(nil)
     #expect(taken == 1)
@@ -95,9 +95,9 @@ import Testing
     #expect(!view.validateUserInterfaceItem(paste))
 }
 
-@Test @MainActor func pastedWordsAreNotTakenForAnImage() {
+@Test @MainActor func pastedWordsAreNotTakenForAFile() {
     var taken = 0
-    let view = fieldForImages(false) { taken += 1 }
+    let view = fieldForFiles(false) { taken += 1 }
     view.paste(nil)
     #expect(taken == 0)
 }

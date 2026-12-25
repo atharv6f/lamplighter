@@ -358,7 +358,7 @@ private let startedInRepos = CodeStartReturns(
     #expect(again.draft == "A made-up private message")
     #expect(again.isPrivate && again.model == "local" && again.mode == .ask)
     #expect(again.repos == ["made-up/repo"])
-    #expect(again.images != nil && again.images === left.images)
+    #expect(again.attachments != nil && again.attachments === left.attachments)
 
     // With no words left, the next new chat starts plain.
     again.draft = " "
@@ -387,12 +387,12 @@ private let startedInRepos = CodeStartReturns(
     let changed = openExample()
     changed.draft += ", and more"
     changed.isPrivate = true
-    let images = changed.images
+    let images = changed.attachments
     changed.leave()
     #expect(changed.draft == "A made-up example, and more")
     #expect(homeStart(rig, navigation).draft == "A made-up example, and more")
     #expect(homeStart(rig, navigation).isPrivate)
-    #expect(images != nil && homeStart(rig, navigation).images === images)
+    #expect(images != nil && homeStart(rig, navigation).attachments === images)
 
     // A message that waits already stays.
     let another = openExample()
