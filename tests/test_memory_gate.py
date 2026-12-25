@@ -322,6 +322,24 @@ def test_a_quote_from_after_the_reply_is_not_found() -> None:
     assert (decided.outcome, decided.reason) == ("quarantined", "inferred")
 
 
+def test_a_fact_in_your_own_words_needs_no_other_quote() -> None:
+    said = ((40, "Remember that  the made-up bin is GREEN, please."),)
+    bin_fact = "The made-up bin is green."
+    for quote in (None, " "):
+        decided = decide(candidate(text=bin_fact, quote=quote, your_words=said))
+        assert (decided.outcome, decided.reason) == ("accepted", "your_words")
+        assert decided.item is not None
+        assert decided.item.quote == bin_fact
+    # Not when only part of it is yours, nor when you said it only later, nor
+    # once the chat has read text from outside.
+    more = candidate(text=f"{bin_fact} It is full.", quote=None, your_words=said)
+    later = candidate(text=bin_fact, quote=None, your_words=((42, said[0][1]),))
+    tainted = candidate(text=bin_fact, quote=None, your_words=said, tainted=True)
+    for made in (more, later, tainted):
+        assert decide(made).outcome == "quarantined"
+    assert decide(more).reason == decide(later).reason == "inferred"
+
+
 def test_a_candidate_with_no_quote_found_is_held_as_inferred() -> None:
     for quote in (None, "something you never said"):
         decided = decide(candidate(quote=quote))

@@ -112,7 +112,7 @@ def gate(
     if saved is not None:
         return _as_saved(saved, stored, candidate.sees_private)
     text = candidate.text.strip()
-    quote = folded(candidate.quote or "") or None
+    quote = folded(candidate.quote or "") or _text_you_wrote(candidate, text)
     refused = _refused(candidate, text, quote, looks_secret)
     if refused is not None:
         return refused
@@ -228,6 +228,13 @@ def _refused(
     if rule:
         return Decision("rejected", "looks_secret", detail=rule)
     return None
+
+
+def _text_you_wrote(candidate: Candidate, text: str) -> str | None:
+    # A small model often leaves the quote out. A fact that stands in one of
+    # your messages word for word is its own quote.
+    found = quote_found(text, candidate.your_words, candidate.reply_seq or 0)
+    return folded(text) if found else None
 
 
 def _names_one_in_use(candidate: Candidate, stored: Sequence[MemoryItem]) -> bool:

@@ -363,6 +363,18 @@ func changesThatCannotBeReadHoldTheMessage(_ method: String) async throws {
     #expect(rows.map(\.needsALook) == [true, false, true])
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aHeldFactIsForgottenLikeAnyOther() async throws {
+    let held = stepJSON(
+        "s4", step: 4, label: "held_fact", actionClass: "irreversible", tool: "remember")
+    let rig = try SinceRig(
+        twoFiles + [line(10, "remember", "cannot_undo", target: "made-up")])
+    rig.facts = [fact("new", at: "22:15:30")]
+    let since = try await rig.opened([edit, held])
+    #expect(since.staying.isEmpty)
+    #expect(await since.undone())
+    #expect(rig.acts == ["undo h1", "forget new"])
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aFactStaysWhereNoFactsAreRead() async throws {
     let rig = try SinceRig(
         twoFiles + [line(10, "remember", "cannot_undo", target: "made-up")],
