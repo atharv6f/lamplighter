@@ -52,7 +52,6 @@ from lamplighter.core.tick import ON_TIME
 from lamplighter.core.undo_pending import PendingUndo, pending_undo
 from lamplighter.core.user_message import is_outside
 from lamplighter.ports import (
-    JOBS_CHANNEL,
     RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
@@ -387,8 +386,8 @@ class RunView:
 
     `parent_session` is the session of the run whose call started this
     session, when it is a sub-run's child, and None otherwise.
-    `session_job` is the job whose run began the session, and None for any
-    other session, a rehearsal's too.
+    `session_job` is the job the session began for, and None for any other
+    session, a rehearsal's too.
     `sub_runs_started` is how many sub-runs the open run has started. The
     tokens and money of each child whose report is saved count in the open
     run's `used_tokens` and `used_micro_dollars`, so a parent's limits hold
@@ -981,17 +980,10 @@ def _parent_session(events: Sequence[Event]) -> str | None:
 
 
 def _session_job(events: Sequence[Event]) -> str | None:
-    # The brief that began the session names its job. A message of yours in
-    # the session names none.
-    if (
-        not events
-        or events[0].type != SESSION_STARTED
-        or events[0].payload.get("channel") != JOBS_CHANNEL
-    ):
+    if not events or events[0].type != SESSION_STARTED:
         return None
-    briefs = (event for event in events if event.type == USER_MESSAGE)
-    names = (event.payload.get("job_id") for event in briefs)
-    return next((name for name in names if isinstance(name, str)), None)
+    job = events[0].payload.get("job")
+    return job if isinstance(job, str) else None
 
 
 def _your_words(events: Sequence[Event]) -> tuple[tuple[int, str], ...]:
