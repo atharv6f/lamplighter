@@ -4,9 +4,9 @@
 // In the box at the foot the owner says a skill in their own words, and
 // Lamplighter writes it in that chat.
 //
-// That box opens with "New skill:" in it. A model on this Mac took a line such
-// as "Packing lists: heavy things first" as a fact to remember in 9 of 9 chats,
-// and as a skill in 9 of 9 with those words before it.
+// That box opens with "New skill:" in it. Given a line such as "Packing lists:
+// heavy things first", a model on this Mac offered no skill in any of 9 chats and
+// mostly saved a fact. With those words before it, it offered one in all 9.
 
 import Core
 import Design
