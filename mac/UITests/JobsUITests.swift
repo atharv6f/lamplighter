@@ -1,10 +1,11 @@
 // Apple's accessibility audit on a list and on a form: the jobs page's two
 // views and a new job's form, each started in the trial app on its screen's
-// fixture; a pick on the form, which opens its list and takes a choice; and a
-// job's page while a run works, which offers Stop and Edit and not a second
-// run. Each audit judges the page only; the side menu beside it is the shell's,
-// and its audit is the shell's. Contrast is left to the Design tests' contrast
-// check, which reads the colours the blocks draw.
+// fixture; a pick on the form, which opens its list and takes a choice; a name
+// typed on it, which is still there after a look at the jobs; and a job's page
+// while a run works, which offers Stop and Edit and not a second run. Each
+// audit judges the page only; the side menu beside it is the shell's, and its
+// audit is the shell's. Contrast is left to the Design tests' contrast check,
+// which reads the colours the blocks draw.
 
 import XCTest
 
@@ -71,6 +72,27 @@ final class JobsUITests: XCTestCase {
         XCTAssertTrue(chosen.firstMatch.waitForExistence(timeout: drawn))
         // The list closes once a choice is taken.
         XCTAssertFalse(app.buttons["Weekends"].exists)
+    }
+
+    @MainActor func testANewJobsFormKeepsWhatWasTypedUntilItIsCancelled() {
+        let app = launched(on: "JobForm")
+        let name = app.textFields["Name"]
+        XCTAssertTrue(name.waitForExistence(timeout: drawn))
+        name.click()
+        app.typeText("Garden water")
+        // The form's way back and the side menu's row both open the jobs.
+        app.buttons["Jobs"].firstMatch.click()
+        let newJob = app.buttons["New job"].firstMatch
+        XCTAssertTrue(newJob.waitForExistence(timeout: drawn))
+        newJob.click()
+        XCTAssertTrue(name.waitForExistence(timeout: drawn))
+        XCTAssertEqual(name.value as? String, "Garden water")
+
+        app.buttons["Cancel"].firstMatch.click()
+        XCTAssertTrue(newJob.waitForExistence(timeout: drawn))
+        newJob.click()
+        XCTAssertTrue(name.waitForExistence(timeout: drawn))
+        XCTAssertEqual(name.value as? String ?? "", "")
     }
 
     @MainActor func testARunningJobsPageOffersStopAndEditButNotRunNow() throws {
