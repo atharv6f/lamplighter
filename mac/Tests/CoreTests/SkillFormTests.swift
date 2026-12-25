@@ -16,9 +16,10 @@ private func params(_ line: [String: Json]) -> [String: Json] {
 
 private func shownSkill() -> SkillShown {
     SkillShown(
-        name: SkillName(rawValue: "invoice-names"),
-        description: modelText("How to name an invoice file."), lines: [],
-        note: "Written by Lamplighter.", text: modelText("Name the file by its date."),
+        id: SkillName(rawValue: "invoice-names"), name: RecordText("Invoice names"),
+        description: modelText("How to name an invoice file."), lines: [], lastUse: .never,
+        writtenBy: SkillsWords.writtenBy.shown(.you), notTried: false, changed: nil,
+        text: modelText("Name the file by its date."),
         saved: nil, goBackTo: nil, skillRev: Rev(rawValue: "rev-shown"), mayEdit: true)
 }
 

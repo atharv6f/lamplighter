@@ -148,7 +148,7 @@ private func at(_ minute: Int) -> Json {
         (.activity, .place(.activity)),
         (.audit, .settings), (.questionHistory, .settings),
         (.memoryTest, .settings),
-        (.experiments, .place(.skills)),
+        (.experiments, .place(.developer)), (.improvement, .place(.developer)),
         (.candidate(ConfigId(rawValue: "c1")), .place(.skills)),
         // What a chat changed opens from the chat, and is no place's page.
         (.copyChanges(WorkspaceId(rawValue: "w1")), nil), (.machinery, .place(.developer)),

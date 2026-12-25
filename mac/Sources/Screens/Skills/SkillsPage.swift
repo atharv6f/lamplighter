@@ -1,7 +1,6 @@
-// The page "Skills": every skill, each row with who wrote it or where it
-// stands, a skill left out at the top with its reason, and the row at the
-// foot that opens "Improvement". A row opens the skill, or the suggestion it
-// is part of.
+// The page "Skills": a card for each skill that waits for the owner, then a
+// tile for each one that works. A card's button and a tile open the skill, or
+// the suggestion it is part of.
 
 import Core
 import Design
@@ -28,36 +27,34 @@ struct SkillsPage: View {
             action: {
                 // A chat in which the owner says what to learn, from the home
                 // page's composer.
-                Button(action: { context.navigation.openHome(choosing: SkillsStart.name) }) {
-                    Text(verbatim: SkillsWords.newSkill.text)
+                HStack(spacing: Space.blocks) {
+                    Button(action: {
+                        context.navigation.openHome(choosing: SkillsStart.name)
+                    }) {
+                        Text(verbatim: SkillsWords.newSkill.text)
+                    }
+                    .buttonStyle(.canvas(.line))
+                    .off(context.acts == nil ? ActWords.notRunning : nil)
                 }
-                .buttonStyle(.canvas(.line))
-                .off(context.acts == nil ? ActWords.notRunning : nil)
-            },
-            lead: { Phrase(SkillsWords.skillsLead, .lead) }
+            }
         ) {
-            SkillsShown(read: state.skills, tryAgain: tryAgain) { rows in
+            SkillsShown(read: state.skills, tryAgain: tryAgain) { shelf in
                 if let none = state.noSkills {
                     Phrase(none, .lead)
                 } else {
-                    RowList {
-                        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                            SkillsRowView(row: row, context: context)
-                        }
-                    }
-                }
-            }
-            if context.opens(.improvement) {
-                SettingsGroup {
-                    SettingsLinkRow(
-                        title: { Phrase(SkillsWords.improvement, .itemTitle) },
-                        detail: { Phrase(SkillsWords.improvementRow, .itemDetail) },
-                        action: { context.navigation.open(.improvement) })
+                    shown(shelf)
                 }
             }
         }
         .holdingRead(Calls.skillList, SkillListParams(), in: loader)
         .holdingRead(Calls.candidateList, CandidateListParams(), in: loader)
+    }
+
+    private func shown(_ shelf: SkillsShelf) -> some View {
+        VStack(alignment: .leading, spacing: Space.cards) {
+            ForEach(shelf.cards) { SkillsCardView(card: $0, context: context) }
+            TileGrid(items: shelf.tiles, columns: 3) { SkillsTileView(tile: $0, context: context) }
+        }
     }
 
     private func tryAgain() {
@@ -69,43 +66,51 @@ struct SkillsPage: View {
     }
 }
 
-/// One skill's row: pressable, with a chevron, when the gate opens its page.
-private struct SkillsRowView: View {
-    let row: SkillsRow
+/// A skill that waits: why, what it does, and the button that opens it.
+private struct SkillsCardView: View {
+    let card: SkillsCard
     let context: ScreenContext
 
     var body: some View {
-        if context.opens(row.opens) {
-            Button(action: { context.navigation.open(row.opens) }) {
-                words(chevron: true).contentShape(Rectangle())
+        HStack(alignment: .center, spacing: Space.inCard) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
+                RecordTextView(card.name, role: .skillTitle)
+                ShownValueView(card.why, role: .itemDetail)
+                if card.readOutside { Phrase(SkillsWords.afterOutside, .itemDetail) }
+                MarkedTextView(
+                    card.detail, role: .itemDetail, outsideLabel: ShellWords.fromOutside)
             }
-            .buttonStyle(.press(.row))
-        } else {
-            words(chevron: false)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let route = card.opens, context.opens(route) {
+                Button(action: { context.navigation.open(route) }) {
+                    Text(verbatim: SkillsWords.look.text)
+                }
+                .buttonStyle(.canvas(.line, height: .small))
+            }
+        }
+        .onWhiteSheet(padding: Space.cards)
+    }
+}
+
+/// One skill's tile: its name and what it does. The whole tile is pressed.
+private struct SkillsTileView: View {
+    let tile: SkillsTile
+    let context: ScreenContext
+
+    var body: some View {
+        TileButton(isOpen: context.opens(tile.opens)) {
+            context.navigation.open(tile.opens)
+        } words: {
+            RecordTextView(tile.name, role: .skillTitle)
+            MarkedTextView(
+                tile.description, role: .itemDetail, outsideLabel: ShellWords.fromOutside)
+            Spacer(minLength: 0)
+            if let standing = tile.standing { ShownValueView(standing, role: .note) }
         }
     }
+}
 
-    private func words(chevron: Bool) -> some View {
-        ListRow(
-            title: { RecordTextView(row.name, role: .itemTitle) },
-            detail: {
-                MarkedTextView(
-                    inRow: row.description, role: .itemDetail,
-                    outsideLabel: ShellWords.fromOutside)
-                if let stage = row.stage { Phrase(stage, .itemDetail) }
-                if let problem = row.problem {
-                    MarkedTextView(
-                        inRow: problem, role: .itemDetail, outsideLabel: ShellWords.fromOutside)
-                }
-            },
-            trailing: {
-                HStack(spacing: Space.inCard) {
-                    switch row.tag {
-                    case .waitsForYou: Outcome(.needs, SkillsWords.waitsForYou)
-                    case .said(let value): ShownValueView(value, role: .said)
-                    }
-                    if chevron { Chevron() }
-                }
-            })
-    }
+extension TextRole {
+    /// A skill's name on its tile and its card.
+    fileprivate static let skillTitle = TextRole(.brand, Palette.ink)
 }
