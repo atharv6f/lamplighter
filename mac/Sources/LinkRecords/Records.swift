@@ -1996,7 +1996,7 @@ public struct MessageItem: Codable, Sendable, Equatable {
     /// True when the owner took it back before it ran.
     public let takenBack: Bool
 
-    /// The skill the owner picked for it.
+    /// The skill it names, which the owner picked or its job works by.
     public let skill: SkillName?
 
     /// Its images, in order. Left out when it has none.
@@ -3255,11 +3255,17 @@ public struct Job: Codable, Sendable, Equatable {
     /// When it tells the owner. New to build.
     public let telling: Telling
 
+    /// The skill its runs work by. Without it in use, the job does not run.
+    public let skill: SkillName?
+
+    /// The chat that set it up. It may be deleted since. Absent for a job the owner wrote.
+    public let fromChat: SessionId?
+
     /// When it is next due.
     public let nextDue: Time?
 
     /// Makes the record from its fields.
-    public init(id: JobId, jobHash: Hash, brief: MarkedText, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, zone: String, replyPlace: Place, `private`: Bool, readOutside: Bool, catchUpHours: Int, waitHours: Int, limits: JobLimits, enabled: Bool, check: String, firstLook: FirstLook? = nil, connectorTools: [String], repo: String? = nil, base: String? = nil, mode: PermissionMode, telling: Telling, nextDue: Time? = nil) {
+    public init(id: JobId, jobHash: Hash, brief: MarkedText, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, zone: String, replyPlace: Place, `private`: Bool, readOutside: Bool, catchUpHours: Int, waitHours: Int, limits: JobLimits, enabled: Bool, check: String, firstLook: FirstLook? = nil, connectorTools: [String], repo: String? = nil, base: String? = nil, mode: PermissionMode, telling: Telling, skill: SkillName? = nil, fromChat: SessionId? = nil, nextDue: Time? = nil) {
         self.id = id
         self.jobHash = jobHash
         self.brief = brief
@@ -3282,6 +3288,8 @@ public struct Job: Codable, Sendable, Equatable {
         self.base = base
         self.mode = mode
         self.telling = telling
+        self.skill = skill
+        self.fromChat = fromChat
         self.nextDue = nextDue
     }
 
@@ -3308,6 +3316,8 @@ public struct Job: Codable, Sendable, Equatable {
         case base
         case mode
         case telling
+        case skill
+        case fromChat = "from_chat"
         case nextDue = "next_due"
     }
 }
@@ -3327,8 +3337,9 @@ public struct Occurrence: Codable, Sendable, Equatable {
     public let state: OccurrenceState
 
     /// Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`,
-    /// `nothing_new`, `check_missing`, `no_config`, `local_model_down`, `connector_missing`,
-    /// `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped.
+    /// `nothing_new`, `check_missing`, `skill_missing`, `no_config`, `local_model_down`,
+    /// `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one the owner
+    /// skipped.
     public let reason: String?
 
     /// True when it ran as a catch-up after its time.
@@ -3459,6 +3470,9 @@ public struct JobForm: Codable, Sendable, Equatable {
     /// When it tells the owner.
     public let telling: Telling?
 
+    /// The skill its runs work by. An empty text for none. Left out, a change keeps the job's.
+    public let skill: String?
+
     /// The connector tools it may use.
     public let connectorTools: [String]?
 
@@ -3472,7 +3486,7 @@ public struct JobForm: Codable, Sendable, Equatable {
     public let firstLookAddresses: [String]?
 
     /// Makes the record from its fields.
-    public init(id: JobId? = nil, name: String? = nil, brief: String, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, replyPlace: Place, `private`: Bool, catchUpHours: Int? = nil, waitHours: Int? = nil, limits: JobLimits? = nil, mode: PermissionMode, telling: Telling? = nil, connectorTools: [String]? = nil, repo: String? = nil, base: String? = nil, firstLookAddresses: [String]? = nil) {
+    public init(id: JobId? = nil, name: String? = nil, brief: String, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, replyPlace: Place, `private`: Bool, catchUpHours: Int? = nil, waitHours: Int? = nil, limits: JobLimits? = nil, mode: PermissionMode, telling: Telling? = nil, skill: String? = nil, connectorTools: [String]? = nil, repo: String? = nil, base: String? = nil, firstLookAddresses: [String]? = nil) {
         self.id = id
         self.name = name
         self.brief = brief
@@ -3487,6 +3501,7 @@ public struct JobForm: Codable, Sendable, Equatable {
         self.limits = limits
         self.mode = mode
         self.telling = telling
+        self.skill = skill
         self.connectorTools = connectorTools
         self.repo = repo
         self.base = base
@@ -3508,6 +3523,7 @@ public struct JobForm: Codable, Sendable, Equatable {
         case limits
         case mode
         case telling
+        case skill
         case connectorTools = "connector_tools"
         case repo
         case base
@@ -4020,7 +4036,8 @@ public struct Skill: Codable, Sendable, Equatable {
     /// How many runs loaded it. Null when the answer does not count it.
     public let loaded: Int?
 
-    /// In how many of those the owner's message named it. Null when `loaded` is.
+    /// In how many of those the owner's message, or the owner's job, named it. Null when `loaded`
+    /// is.
     public let asked: Int?
 
     /// Its newest use.
@@ -4075,7 +4092,8 @@ public struct SkillUse: Codable, Sendable, Equatable {
     /// When it was loaded.
     public let at: Time
 
-    /// True when the owner's message named it. False when Lamplighter picked it.
+    /// True when the owner's message, or the owner's job, named it. False when Lamplighter picked
+    /// it.
     public let asked: Bool
 
     /// Makes the record from its fields.

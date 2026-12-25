@@ -143,6 +143,13 @@ public enum SkillsWords {
     /// Under the description.
     public static let descriptionRule: AppWords =
         "One line. Lamplighter reads it at every run to decide whether the skill fits."
+    /// The question before a skill goes that a job works by: the word before
+    /// the skill's name in it, and on the button that says yes.
+    public static let remove: AppWords = "Remove"
+    /// The way out of that question.
+    public static let keepIt: AppWords = "Keep it"
+    /// In that question, once no job works by the skill any more.
+    public static let noJobUsesIt: AppWords = "No job uses it."
     /// The press that removes a skill.
     public static let removeSkill: AppWords = "Remove this skill"
     /// Under the presses of an edit.

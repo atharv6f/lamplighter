@@ -34,11 +34,11 @@ def user_message_payload(inbound: Inbound, zone: tzinfo | None = None) -> JsonOb
     you typed names its channel, so a session that moved shows where each
     message came from. A brief, which nobody typed, names none: it is
     shown as sent from its session's own place. A message names the skill
-    you picked for it, when you picked one, and what it is about, when you
-    typed it with something open. One you changed names the message it
-    replaces. `zone` is where you are, as far
-    as it is known: the time you sent the message is saved in it, as the
-    model will be told it. With None, the model is told no time.
+    you picked for it, or a brief the one its job works by, when there is
+    one, and what it is about, when you typed it with something open. One
+    you changed names the message it replaces. `zone` is where you are, as
+    far as it is known: the time you sent the message is saved in it, as
+    the model will be told it. With None, the model is told no time.
     """
     from_job = inbound.channel in (JOBS_CHANNEL, SHADOW_CHANNEL)
     payload: JsonObject = {
@@ -88,7 +88,7 @@ def shown_text(payload: JsonObject) -> str:
     reads it as an instruction from you. The time it was sent comes first,
     when it was saved: the prompt's front holds no date, since the front must
     never change, so this is how the model knows what day it is. The skill
-    you picked for the message comes next, and then what the message is
+    picked for the message comes next, and then what the message is
     about, since your text says nothing of the one and may call the other
     "it". Raises ValueError for a payload with no text.
     """

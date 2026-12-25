@@ -236,7 +236,7 @@ public enum MenuEntryMark: Sendable {
 
 /// One entry of a menu.
 public struct MenuEntry: View {
-    let words: AppWords
+    let label: Text
     let icon: Icon?
     let mark: MenuEntryMark
     let action: () -> Void
@@ -247,7 +247,15 @@ public struct MenuEntry: View {
         _ words: AppWords, icon: Icon? = nil, mark: MenuEntryMark = .none,
         action: @escaping () -> Void
     ) {
-        self.words = words
+        self.init(label: Text(verbatim: words.text), icon: icon, mark: mark, action: action)
+    }
+
+    /// The same for an entry named by a record, whose text view drew `label`.
+    public init(
+        label: Text, icon: Icon? = nil, mark: MenuEntryMark = .none,
+        action: @escaping () -> Void
+    ) {
+        self.label = label
         self.icon = icon
         self.mark = mark
         self.action = action
@@ -260,7 +268,7 @@ public struct MenuEntry: View {
                 if let icon {
                     IconView(icon, size: .size16).foregroundStyle(Palette.ink3)
                 }
-                Text(verbatim: words.text)
+                label
                     .textStyle(.body)
                     .foregroundStyle(Palette.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)

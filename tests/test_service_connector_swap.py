@@ -2,7 +2,7 @@
 
 import asyncio
 import dataclasses
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,7 +12,7 @@ from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.link import LinkWiring, OwnParts, WireSources
 from lamplighter.app.service import RunningService, run_service
 from lamplighter.core import GrantedSet
-from lamplighter.ports import JobLedger, ToolProvider, service_session_id
+from lamplighter.ports import Failure, JobLedger, ToolProvider, service_session_id
 from tests.service_kit import ended, served, stop_politely, until_in_time
 from tests.test_service_jobs import session_events
 
@@ -54,9 +54,10 @@ def test_a_change_gives_the_ticker_the_new_connectors_and_drops_each_config_s_to
         zone: Callable[[], str | None],
         phone: Callable[[], bool],
         accounts: Callable[[], Mapping[str, Sequence[str]]],
+        skill_problem: Callable[[str], Awaitable[str | Failure | None]],
     ) -> ToolProvider:
         given.append(accounts)
-        return made.parts.job_tools(ledger, zone, phone, accounts)
+        return made.parts.job_tools(ledger, zone, phone, accounts, skill_problem)
 
     parts = dataclasses.replace(
         made.parts, wiring=wiring, swap_connectors=swap, job_tools=job_tools

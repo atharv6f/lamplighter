@@ -14,6 +14,7 @@ from lamplighter.app.job_lookup import (
     WAITS,
     JobLookup,
 )
+from lamplighter.app.job_ticker import REFUSAL_REASONS
 from lamplighter.app.job_tools_parts import (
     FILE_PROBLEM,
     NO_JOBS,
@@ -141,6 +142,14 @@ def test_a_run_is_told_of_as_it_said_its_job_went(
     assert f"- Mon 2026-11-23 08:30: {words}.\n" in found
 
 
+@pytest.mark.parametrize("reason", REFUSAL_REASONS)
+def test_a_time_that_was_refused_says_why(tmp_path: Path, reason: str) -> None:
+    bench = JobsBench(tmp_path)
+    bench.ended(bench.row("morning-mail", 23), "refused", reason)
+    text = look(JobLookup(bench.parts()), "all").text
+    assert "not run, because " in text and "it could not start" not in text
+
+
 def test_a_reply_that_never_arrived_still_says_how_the_job_went(
     tmp_path: Path,
 ) -> None:
@@ -163,6 +172,14 @@ def test_a_brief_from_outside_is_kept_out_of_the_list_and_marks_its_setup(
     setup = look(tool, "setup", job="tide-watch")
     assert "made-up" in setup.text and not setup.clean
     assert look(tool, "setup", job="morning-mail").clean
+
+
+def test_the_setup_names_the_skill_the_job_works_by(tmp_path: Path) -> None:
+    text = JOBS.replace('times = ["08:30"]', 'times = ["08:30"]\nskill = "trips"')
+    tool = JobLookup(JobsBench(tmp_path, text).parts())
+    line = "\nEach run works by the skill trips.\n"
+    assert line in look(tool, "setup", job="morning-mail").text
+    assert "skill" not in look(tool, "setup", job="tide-watch").text
 
 
 def test_the_setup_holds_the_whole_brief_and_the_accounts(tmp_path: Path) -> None:

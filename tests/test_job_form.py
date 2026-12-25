@@ -88,6 +88,7 @@ def test_every_field_of_the_form_reaches_its_key() -> None:
         limits=records.JobLimits(steps=5, seconds=60, cost=333_333),
         mode="read_only",
         telling="news_or_problem",
+        skill="weekly-report",
         connector_tools=("mail__read",),
         first_look_addresses=("https://example.com/a",),
     )
@@ -96,8 +97,29 @@ def test_every_field_of_the_form_reaches_its_key() -> None:
         'brief = "B"\nchannel = "mac"\ncatch_up_hours = 0\n'
         "wait_hours = 3\nmax_steps = 5\nmax_seconds = 60\nmax_dollars = 0.333333\n"
         'permission_mode = "read_only"\ntelling = "news_or_problem"\n'
+        'skill = "weekly-report"\n'
         'connector_tools = ["mail__read"]\n'
         'wake_on_change = ["https://example.com/a"]'
+    )
+
+
+def test_a_change_keeps_the_chat_the_job_was_set_up_in() -> None:
+    before = job_of('id = "notes"\ntimes = ["07:30"]\nbrief = "B"\nfrom_chat = "c-1"')
+    assert formed(FORM, before).from_chat == "c-1"
+    assert formed(FORM).from_chat is None
+
+
+def test_a_change_keeps_takes_away_or_replaces_the_skill() -> None:
+    before = job_of(
+        'id = "notes"\ntimes = ["07:30"]\nbrief = "B"\nskill = "weekly-report"'
+    )
+    kept = formed(dataclasses.replace(FORM, skill=None), before)
+    none = formed(dataclasses.replace(FORM, skill=""), before)
+    other = formed(dataclasses.replace(FORM, skill="short-news"), before)
+    assert (kept.skill, none.skill, other.skill) == (
+        "weekly-report",
+        None,
+        "short-news",
     )
 
 

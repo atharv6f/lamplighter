@@ -57,7 +57,7 @@ BRIEF_STAYS_PRIVATE = (
 _PROBE_KIND = "job_changed"
 _ACCOUNTS = "accounts"
 # What a call may change, beside the accounts, which the file holds as tools.
-_FIELDS = (*SCHEDULE, "brief", "paused")
+_FIELDS = (*SCHEDULE, "brief", "skill", "paused")
 _OUTPUT_CAP = 2_000
 _SPEC = ToolSpec(
     CHANGE_JOB,
@@ -95,6 +95,11 @@ _SPEC = ToolSpec(
                 "type": "array",
                 "description": "All the connected accounts it may use from now on,"
                 " such as gmail, or [] for none.",
+            },
+            "skill": {
+                "type": "string",
+                "description": "The skill its runs work by from now on, named as in"
+                " your list. An empty text for none.",
             },
             "paused": {
                 "type": "boolean",
@@ -156,6 +161,11 @@ class JobChanges:
 
         A job this chat may not see is told of as one that isn't there.
         """
+        skill = arguments.get("skill")
+        if skill:
+            unknown = await self._parts.skill_problem(str(skill))
+            if unknown is not None:
+                return refused(unknown) if isinstance(unknown, str) else unknown
         change = self._change(arguments, utc_text(self._parts.clock.now()))
         if not isinstance(change, _Change):
             return change

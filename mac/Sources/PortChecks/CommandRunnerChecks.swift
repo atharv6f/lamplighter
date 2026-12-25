@@ -50,11 +50,14 @@ public func checkCommandRunner(_ setup: CommandRunnerSetup) async {
 }
 
 private let limit = 0.5
+/// For a program that ends by itself. It is this long because a busy machine
+/// has taken more than ten seconds to run one, beside every other test.
+private let unreached = 50.0
 private let cap = 100
 
 private func aShortRunGivesItsOutputAndExitCode(_ setup: CommandRunnerSetup) async {
     let input = Array("made-up input\nwith two lines\n".utf8)
-    let run = await setup.runner.run(setup.echo, input: input, timeLimit: 10, outputCap: cap)
+    let run = await setup.runner.run(setup.echo, input: input, timeLimit: unreached, outputCap: cap)
     #expect(
         run
             == ShortRun(
@@ -62,7 +65,7 @@ private func aShortRunGivesItsOutputAndExitCode(_ setup: CommandRunnerSetup) asy
 }
 
 private func standardErrorIsCountedNotKept(_ setup: CommandRunnerSetup) async {
-    let run = await setup.runner.run(setup.fail, input: [], timeLimit: 10, outputCap: cap)
+    let run = await setup.runner.run(setup.fail, input: [], timeLimit: unreached, outputCap: cap)
     #expect(
         run
             == ShortRun(
@@ -72,7 +75,7 @@ private func standardErrorIsCountedNotKept(_ setup: CommandRunnerSetup) async {
 
 private func outputPastTheCapIsCut(_ setup: CommandRunnerSetup) async {
     let input = Array("0123456789".utf8)
-    let run = await setup.runner.run(setup.echo, input: input, timeLimit: 10, outputCap: 4)
+    let run = await setup.runner.run(setup.echo, input: input, timeLimit: unreached, outputCap: 4)
     #expect(
         run
             == ShortRun(
@@ -90,7 +93,7 @@ private func aShortRunPastItsLimitIsEnded(_ setup: CommandRunnerSetup) async {
 }
 
 private func aMissingProgramDoesNotStart(_ setup: CommandRunnerSetup) async {
-    let run = await setup.runner.run(setup.missing, input: [], timeLimit: 10, outputCap: cap)
+    let run = await setup.runner.run(setup.missing, input: [], timeLimit: unreached, outputCap: cap)
     #expect(
         run == ShortRun(ending: .couldNotStart, output: [], outputCut: false, errorByteCount: 0))
     guard

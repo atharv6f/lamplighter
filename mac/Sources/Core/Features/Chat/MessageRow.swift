@@ -15,7 +15,7 @@ public struct MessageRow: Sendable, Equatable {
     public let images: [MessageImage]
     /// Where it is.
     public let moment: MessageMoment
-    /// The skill the owner picked for it.
+    /// The skill it names, which the owner picked or its job works by.
     public let skill: SkillName?
     /// The job or the saved fact that was open where the owner typed it. Nil
     /// too for a kind of thing this app does not know.
