@@ -427,6 +427,7 @@ KINDS = {
         read=("read_file", {"path": "tea.txt"}),
         bad=("read_file", {"path": 7}),
         taints=(
+            "look_at_page",
             "read_file",
             "read_only_shell",
             "read_output",

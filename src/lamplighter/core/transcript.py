@@ -26,7 +26,11 @@ from lamplighter.core.reply_shape import (
     text_sent_back,
 )
 from lamplighter.core.sent_back import sent_back_note
-from lamplighter.core.session_images import image_numbers, shown_result_images
+from lamplighter.core.session_images import (
+    FirstNumbers,
+    first_numbers,
+    shown_result_images,
+)
 from lamplighter.core.sign_in_wait import signed_in_note
 from lamplighter.core.undo_note import undone_note
 from lamplighter.core.user_message import shown_message, shown_text
@@ -52,7 +56,7 @@ def rebuild_messages(events: Sequence[Event]) -> tuple[Message, ...] | Failure:
     A user message, a tool result, the note after an empty reply or a reply
     cut at the output limit, the note after a run that did not end `done`
     and the note after an undo each add a part on the user side, a message
-    with images one for each of them too. The user
+    with images or files one for each of them too. The user
     side parts between two replies become one message, tool results first
     and texts after, each in event order.
     A whole reply is added as one assistant message, without its blank
@@ -66,9 +70,9 @@ def rebuild_messages(events: Sequence[Event]) -> tuple[Message, ...] | Failure:
     results: list[Part] = []
     texts: list[Part] = []
     try:
-        numbers = image_numbers(events)
+        numbers = first_numbers(events)
     except ValueError:
-        return _does_not_fit("An image of a message")
+        return _does_not_fit("An image or a file of a message")
     for event in events:
         if READ_VERSION.get(event.type) != event.v:
             return Failure(
@@ -97,7 +101,7 @@ def rebuild_messages(events: Sequence[Event]) -> tuple[Message, ...] | Failure:
 type _Added = TextPart | ImagePart | ToolResultPart | Message
 
 
-def _read(event: Event, numbers: Mapping[int, int]) -> tuple[_Added, ...]:
+def _read(event: Event, numbers: Mapping[int, FirstNumbers]) -> tuple[_Added, ...]:
     if event.type == USER_MESSAGE:
         text = shown_text(event.payload)
         return shown_message(event.payload, text, numbers[event.seq])

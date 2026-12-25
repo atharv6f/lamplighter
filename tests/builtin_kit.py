@@ -9,7 +9,12 @@ from typing import Any
 
 import httpx
 
-from lamplighter.adapters import FakeImagePreparer, FakeWebSearch, SystemClock
+from lamplighter.adapters import (
+    FakeImagePreparer,
+    FakePdfReader,
+    FakeWebSearch,
+    SystemClock,
+)
 from lamplighter.adapters.builtin_tools import (
     BuiltinTools,
     FolderCopies,
@@ -20,6 +25,7 @@ from lamplighter.adapters.builtin_tools import (
     open_work_folder,
 )
 from lamplighter.adapters.in_memory import InMemoryBlobStore
+from lamplighter.core.kept_file import keep_page
 from lamplighter.core.kept_image import keep_image, keep_image_part
 from lamplighter.ports import (
     BlobHandle,
@@ -151,6 +157,7 @@ def made_up_use(blobs: BlobStore) -> ImageUse:
     return ImageUse(
         partial(keep_image, preparer, blobs),
         partial(keep_image_part, preparer, blobs),
+        partial(keep_page, FakePdfReader(), blobs),
     )
 
 

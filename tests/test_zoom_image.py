@@ -10,7 +10,7 @@ import pytest
 from lamplighter.adapters import FakeImagePreparer
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.core.kept_image import ORIGINAL, keep_image, keep_image_part
-from lamplighter.core.session_images import with_image_file
+from lamplighter.core.session_images import with_named_file
 from lamplighter.ports import (
     BlobHandle,
     Failure,
@@ -61,7 +61,7 @@ def test_an_original_the_store_will_not_hold_leaves_the_image_as_good() -> None:
 def test_a_part_is_cut_from_the_original_and_kept(tmp_path: Path) -> None:
     blobs = InMemoryBlobStore(1_000_000)
     whole = kept(blobs, png(7_600, 4_000))
-    corner = {**LEFT_TOP, "right": 100, "bottom": 100, "file": to_plain(whole)}
+    corner = {**LEFT_TOP, "right": 100, "bottom": 100, "kept": to_plain(whole)}
     found = zoomed(tmp_path, blobs, corner)
     assert found.text == "Part of image 1: 0 to 100 across, 0 to 100 down."
     (part,) = found.images
@@ -76,7 +76,7 @@ def test_a_part_of_an_image_that_was_not_shrunk_comes_from_the_image(
 ) -> None:
     blobs = InMemoryBlobStore(1_000_000)
     whole = kept(blobs, png(640, 480))
-    found = zoomed(tmp_path, blobs, {**LEFT_TOP, "file": to_plain(whole)})
+    found = zoomed(tmp_path, blobs, {**LEFT_TOP, "kept": to_plain(whole)})
     (part,) = found.images
     assert (part.width, part.height) == (320, 480)
 
@@ -86,24 +86,24 @@ def test_a_part_of_an_image_that_was_not_shrunk_comes_from_the_image(
     [
         ({"left": 250}, "left before right"),
         ({"top": 600}, "top before bottom"),
-        ({"file": None}, "There is no image 1 in this chat."),
+        ({"kept": None}, "There is no image 1 in this chat."),
     ],
 )
 def test_a_part_that_is_none_is_an_error_the_model_can_read(
     tmp_path: Path, change: Any, says: str
 ) -> None:
     blobs = InMemoryBlobStore(1_000_000)
-    given = {**LEFT_TOP, "file": to_plain(kept(blobs, png(640, 480))), **change}
+    given = {**LEFT_TOP, "kept": to_plain(kept(blobs, png(640, 480))), **change}
     found = zoomed(tmp_path, blobs, given)
     assert found.is_error and says in found.text and found.images == ()
 
 
-def test_with_no_model_that_sees_there_is_no_zoom(tmp_path: Path) -> None:
+def test_with_no_model_that_sees_there_is_no_closer_look(tmp_path: Path) -> None:
     def names(sees: bool) -> set[str]:
         tools = tools_on(tmp_path.resolve(), sees=sees)
         return {entry.spec.name for entry in tools.list_tools()}
 
-    assert names(True) - names(False) == {"zoom_image"}
+    assert names(True) - names(False) == {"zoom_image", "look_at_page"}
 
 
 def test_read_file_says_it_reads_images_only_when_a_model_sees_them(
@@ -122,7 +122,7 @@ def test_an_image_whose_file_is_gone_says_so(tmp_path: Path) -> None:
     blobs = InMemoryBlobStore(1_000_000)
     whole = kept(blobs, png(640, 480))
     blobs.by_hash.clear()
-    found = zoomed(tmp_path, blobs, {**LEFT_TOP, "file": to_plain(whole)})
+    found = zoomed(tmp_path, blobs, {**LEFT_TOP, "kept": to_plain(whole)})
     assert found.is_error and "Image 1 can't be opened again." in found.text
 
 
@@ -141,11 +141,11 @@ def test_keeping_a_part_passes_on_why_it_could_not_be_made() -> None:
 def test_a_number_finds_its_image_for_the_zoom_alone() -> None:
     images = [ImagePart(BlobHandle(n * 64, 9, "image/png"), 40, 30) for n in "ab"]
     asked: JsonObject = {"image": 2}
-    assert with_image_file("zoom_image", asked, images) == {
+    assert with_named_file("zoom_image", asked, images, ()) == {
         "image": 2,
-        "file": to_plain(images[1]),
+        "kept": to_plain(images[1]),
     }
-    assert with_image_file("zoom_image", {"image": 3}, images) == {"image": 3}
-    assert with_image_file("zoom_image", {"image": 0}, images) == {"image": 0}
+    assert with_named_file("zoom_image", {"image": 3}, images, ()) == {"image": 3}
+    assert with_named_file("zoom_image", {"image": 0}, images, ()) == {"image": 0}
     # A connector's tool may have an `image` of its own.
-    assert with_image_file("shop__look", asked, images) == asked
+    assert with_named_file("shop__look", asked, images, ()) == asked

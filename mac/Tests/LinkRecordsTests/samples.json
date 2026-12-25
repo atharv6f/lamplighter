@@ -1365,6 +1365,9 @@
  },
  "CodeStartParams": {
   "base": "made-up text",
+  "files": [
+   "made-up text"
+  ],
   "images": [
    "made-up text"
   ],
@@ -2395,6 +2398,27 @@
   "run": "made-up RunId",
   "session": "made-up SessionId"
  },
+ "FileAddParams": {
+  "base64": "made-up text",
+  "name": "made-up text",
+  "offset": 7,
+  "size": 7,
+  "upload": "made-up text"
+ },
+ "FileAddReturns": {
+  "at_pos": 7,
+  "file": {
+   "blob": {
+    "bytes": 7,
+    "id": "made-up text"
+   },
+   "file_kind": "text",
+   "name": "made-up text",
+   "pages": 7,
+   "pictures": 7
+  },
+  "received": 7
+ },
  "FirstLook": {
   "addresses": [
    "made-up text"
@@ -2665,6 +2689,18 @@
     "id": "made-up text"
    },
    "at": "2026-12-09T22:15:04Z",
+   "files": [
+    {
+     "blob": {
+      "bytes": 7,
+      "id": "made-up text"
+     },
+     "file_kind": "text",
+     "name": "made-up text",
+     "pages": 7,
+     "pictures": 7
+    }
+   ],
    "id": "made-up ItemId",
    "images": [
     {
@@ -4543,6 +4579,16 @@
    "state": "cancelled"
   }
  },
+ "MessageFile": {
+  "blob": {
+   "bytes": 7,
+   "id": "made-up text"
+  },
+  "file_kind": "text",
+  "name": "made-up text",
+  "pages": 7,
+  "pictures": 7
+ },
  "MessageImage": {
   "blob": {
    "bytes": 7,
@@ -4558,6 +4604,18 @@
    "id": "made-up text"
   },
   "at": "2026-12-09T22:15:04Z",
+  "files": [
+   {
+    "blob": {
+     "bytes": 7,
+     "id": "made-up text"
+    },
+    "file_kind": "text",
+    "name": "made-up text",
+    "pages": 7,
+    "pictures": 7
+   }
+  ],
   "id": "made-up ItemId",
   "images": [
    {
@@ -8871,6 +8929,9 @@
   "at_pos": 7
  },
  "SessionSendParams": {
+  "files": [
+   "made-up text"
+  ],
   "images": [
    "made-up text"
   ],
@@ -9111,6 +9172,9 @@
    "about_kind": "fact",
    "id": "made-up text"
   },
+  "files": [
+   "made-up text"
+  ],
   "folder": "made-up FolderId",
   "images": [
    "made-up text"
@@ -9224,6 +9288,17 @@
      "id": "made-up text"
     },
     "at": "2026-12-09T22:15:04Z",
+    "files": [
+     {
+      "blob": {
+       "bytes": 7,
+       "id": "made-up text"
+      },
+      "file_kind": "text",
+      "name": "made-up text",
+      "pictures": 7
+     }
+    ],
     "id": "made-up ItemId",
     "images": [
      {
@@ -9366,6 +9441,7 @@
       "id": "made-up text"
      },
      "at": "2026-12-09T22:15:04Z",
+     "files": [],
      "id": "made-up ItemId",
      "images": [],
      "kept": true,
@@ -10749,6 +10825,18 @@
     "id": "made-up text"
    },
    "at": "2026-12-09T22:15:04Z",
+   "files": [
+    {
+     "blob": {
+      "bytes": 7,
+      "id": "made-up text"
+     },
+     "file_kind": "text",
+     "name": "made-up text",
+     "pages": 7,
+     "pictures": 7
+    }
+   ],
    "id": "made-up ItemId",
    "images": [
     {
@@ -10863,6 +10951,7 @@
       "id": "made-up text"
      },
      "at": "2026-12-09T22:15:04Z",
+     "files": [],
      "id": "made-up ItemId",
      "images": [],
      "kept": true,
@@ -11326,6 +11415,7 @@
       "id": "made-up text"
      },
      "at": "2026-12-09T22:15:04Z",
+     "files": [],
      "id": "made-up ItemId",
      "images": [],
      "kept": true,

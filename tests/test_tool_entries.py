@@ -31,6 +31,7 @@ def test_the_list_holds_every_built_in_tool(tmp_path: Path) -> None:
     config = load_config(Trial(tmp_path).settings)
     assert [entry.spec.name for entry in tool_entries(config)] == [
         "edit_file",
+        "look_at_page",
         "read_file",
         "read_only_shell",
         "read_output",

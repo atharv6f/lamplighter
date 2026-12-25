@@ -19,12 +19,12 @@ from tests.owner_link.links import LinkUnderTest
 
 def _first_page(name: str) -> dict[str, Any]:
     # A cursor is only ever one the service gave, so a client's first read
-    # of a list names none. A timeline's cursor is `before`. An image starts
-    # with its first piece, which made-up text is not.
+    # of a list names none. A timeline's cursor is `before`. An image or a
+    # file starts with its first piece, which made-up text is not.
     params = fitting_params(name)
     params.pop("cursor", None)
     params.pop("before", None)
-    if name == "image.add":
+    if name in ("image.add", "file.add"):
         params |= {"offset": 0, "base64": "bWFkZQ=="}
     return params
 

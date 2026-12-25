@@ -985,6 +985,7 @@ def test_main_builds_the_ten_built_in_tools_behind_the_wall(tmp_path: Path) -> N
     close_at_end(built.close)
     assert [entry.spec.name for entry in built.tools.list_tools()] == [
         "edit_file",
+        "look_at_page",
         "read_file",
         "read_only_shell",
         "read_output",

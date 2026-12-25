@@ -40,7 +40,7 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import elapsed_ms, in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
-from lamplighter.core.session_images import with_image_file
+from lamplighter.core.session_images import with_named_file
 from lamplighter.ports import (
     Failure,
     JsonObject,
@@ -187,7 +187,7 @@ async def _raced(
     raced = await interruptible(
         deps.tools.call(
             part.name,
-            with_image_file(part.name, _arguments(part), view.images),
+            with_named_file(part.name, _arguments(part), view.images, view.files),
             confirmed_of(read.decision),
         ),
         deps.running.signal_for(session_id),

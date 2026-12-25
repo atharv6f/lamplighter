@@ -48,8 +48,9 @@ from lamplighter.core.result_share import result_levels
 from lamplighter.core.route_table import NamedModel
 from lamplighter.core.screen_note import hit_results, with_screen_note
 from lamplighter.core.sent_back import sent_back_note
+from lamplighter.core.session_files import with_files_left_out
 from lamplighter.core.session_front import shared_texts
-from lamplighter.core.session_images import image_numbers, images_of
+from lamplighter.core.session_images import FirstNumbers, first_numbers, images_of
 from lamplighter.core.sign_in_wait import signed_in_note
 from lamplighter.core.skill_loads import LOAD_SKILL
 from lamplighter.core.token_estimate import (
@@ -174,8 +175,8 @@ class HistoryRules:
     neither `load_skill` nor the opening of an account; with `stub_over` None
     every result is stubbed.
     With `cut_yours` a message of yours over a result's share is cut as a
-    result is. `repair` is what a repair run is shown of the attempt it
-    repairs, or None for any other run.
+    result is, and the text of its files is left out. `repair` is what a repair
+    run is shown of the attempt it repairs, or None for any other run.
     """
 
     reductions: Reductions
@@ -492,9 +493,9 @@ class _Walk:
         # is added here and never saved, so the log's text, and the repeat
         # rule that compares it, stay as the tool gave them.
         self.hits = hit_results(whole)
-        # The number of the first image of each message, by seq. Counted
-        # over the whole log, so no reduction gives an image a new number.
-        self.numbers: Mapping[int, int] = {}
+        # The numbers of the first image and file of each message, by seq.
+        # Counted over the whole log, so no reduction gives one a new number.
+        self.numbers: Mapping[int, FirstNumbers] = {}
 
     def run(self) -> Failure | None:
         # Every event is checked first, since the pinned part reads events
@@ -509,9 +510,9 @@ class _Walk:
                     source=_SOURCE,
                 )
         try:
-            self.numbers = image_numbers(self.whole)
+            self.numbers = first_numbers(self.whole)
         except ValueError:
-            return _does_not_fit("An image of a message")
+            return _does_not_fit("An image or a file of a message")
         if self.rules.reductions.summary is not None:
             try:
                 self.texts.extend(self._summary_message())
@@ -667,7 +668,7 @@ class _Walk:
         # known and the model can ask for it again.
         shown: list[TextPart | ImagePart] = []
         images = images_of(event.payload)
-        for number, image in enumerate(images, self.numbers[event.seq]):
+        for number, image in enumerate(images, self.numbers[event.seq].image):
             named = (number, image.width, image.height)
             tokens = tokens_at(self.fixed, part_bytes(image))
             if trimmed:
@@ -692,9 +693,10 @@ class _Walk:
     def _message(self, event: Event) -> list[Part]:
         # A repair's first message is followed by what it is told of the
         # attempt it repairs, on the same side, before the model's turn.
-        yours = self._yours(event)
-        first_number = self.numbers[event.seq]
-        parts: list[Part] = [*shown_message(event.payload, yours, first_number)]
+        yours, payload = self._yours(event), event.payload
+        if self.rules.cut_yours:
+            payload = with_files_left_out(payload)
+        parts: list[Part] = [*shown_message(payload, yours, self.numbers[event.seq])]
         repair = self.rules.repair
         if repair is not None and event.seq == repair.first_message:
             parts.append(TextPart(repair.check_message))

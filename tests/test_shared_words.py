@@ -23,6 +23,7 @@ from lamplighter.ports import (
     to_plain,
 )
 from tests.run_history import SPEC, History, call
+from tests.test_file_messages import said, text_file
 
 EMAIL = "priya.raman@example.com"
 FOUND = (PrivateDetail("email", EMAIL),)
@@ -64,6 +65,12 @@ def test_what_you_typed_may_go_out() -> None:
 def test_what_a_file_said_is_held() -> None:
     history = History().start("Who wrote the notes?")
     _ran(history, READ, f"From {EMAIL}")
+    assert _leaving(history) == Leaving(FOUND)
+
+
+def test_what_a_file_you_added_said_is_held() -> None:
+    history = History().start("Look at this.")
+    said(history, "Who wrote it?", text_file(f"From {EMAIL}"))
     assert _leaving(history) == Leaving(FOUND)
 
 

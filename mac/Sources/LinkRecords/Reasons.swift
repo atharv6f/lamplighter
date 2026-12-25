@@ -30,6 +30,7 @@ public let reasonRows: [ReasonRow] = [
     ReasonRow(name: "bad_request", kind: FailureKind.invalidInput, anyCall: true),
     ReasonRow(name: "too_large", kind: FailureKind.tooLarge, anyCall: true),
     ReasonRow(name: "bad_image", kind: FailureKind.invalidInput, anyCall: false),
+    ReasonRow(name: "bad_file", kind: FailureKind.invalidInput, anyCall: false),
     ReasonRow(name: "private_stays", kind: FailureKind.denied, anyCall: false),
     ReasonRow(name: "fixed_rule", kind: FailureKind.denied, anyCall: true),
     ReasonRow(name: "same_request_differs", kind: FailureKind.conflict, anyCall: true),

@@ -121,7 +121,7 @@ def test_the_zoom_is_given_the_file_of_the_number_the_model_named() -> None:
 
     asyncio.run(scene())
     # The second number is the image the first zoom gave.
-    assert [arguments["file"] for arguments in given] == [
+    assert [arguments["kept"] for arguments in given] == [
         to_plain(image("a")),
         to_plain(image("b")),
     ]
