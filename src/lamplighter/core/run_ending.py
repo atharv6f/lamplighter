@@ -18,7 +18,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.footer_undo import undo_lines
-from lamplighter.core.job_ending import job_ending, must_say_how_it_went
+from lamplighter.core.job_ending import job_ending
 from lamplighter.core.job_run_before import job_facts
 from lamplighter.core.next_move import EndRun
 from lamplighter.core.reply_footer import footer_of, with_footer
@@ -214,7 +214,7 @@ async def close_run(
         queued = await _enqueue_ending(session_id, view, ending, place, deps)
         if queued is not None:
             return queued
-    said = job_ending(view.calls) if must_say_how_it_went(view, spec) else None
+    said = job_ending(view.calls) if spec.for_job else None
     payload: JsonObject = {
         "reason": ending.run_reason,
         "detail": ending.run_detail,

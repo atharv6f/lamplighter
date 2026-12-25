@@ -603,13 +603,14 @@ def _with_no_run(view: RunView, rows: Sequence[InboxEntry], spec: RunSpec) -> Mo
     if _is_press(rows[0]):
         # A press never starts a run.
         return DropPress(rows[0], new_session=not view.session_exists)
-    wake = _wake_test(view, rows[0], spec)
-    if wake is not None:
-        return wake
-    leading_stop = is_stop(rows[0].inbound)
     if _is_job_brief(rows[0]):
-        # A job's brief, or a repair's, starts a run of its own.
-        return StartRun((rows[0],), new_session=not view.session_exists)
+        return _for_a_brief(view, rows[0], spec)
+    leading_stop = is_stop(rows[0].inbound)
+    if not leading_stop and spec.for_job and spec.kind != "shadow":
+        # Your message starts a run on a chat's spec, and this turn has the
+        # job's: the brief that was first when it was picked is used up, as
+        # when its wake test found nothing new. It waits for its own turn.
+        return Idle()
     front: list[InboxEntry] = []
     for row in rows:
         if is_stop(row.inbound) != leading_stop or _is_press(row):
@@ -650,14 +651,25 @@ def _is_job_brief(row: InboxEntry) -> bool:
     return row.inbound.channel == JOBS_CHANNEL
 
 
+def _for_a_brief(view: RunView, row: InboxEntry, spec: RunSpec) -> Move:
+    # A job's brief, or a repair's, starts a run of its own.
+    if spec.leaves_job_briefs:
+        # Your message that was first when this turn was picked is used up,
+        # as when you took it back. The brief waits for a turn on its job's
+        # spec, with the job's limits and check.
+        return Idle()
+    wake = _wake_test(view, row, spec)
+    if wake is not None:
+        return wake
+    return StartRun((row,), new_session=not view.session_exists)
+
+
 def _wake_test(view: RunView, row: InboxEntry, spec: RunSpec) -> WakeTest | None:
     # Only the job's own message is tested, and only once: an answer of
     # nothing new uses the message up, and any other lets the run start. A
     # repair follows an attempt that ran, so it is never tested.
     inbound = row.inbound
-    if spec.wake is None or inbound.channel != JOBS_CHANNEL:
-        return None
-    if inbound.repair is not None:
+    if spec.wake is None or inbound.repair is not None:
         return None
     if _event_id(inbound) in view.wake_checks:
         return None

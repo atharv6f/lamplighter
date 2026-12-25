@@ -485,7 +485,7 @@ def _spec_in(
     # The run's spec in the copy, by the copy's mode.
     rules = parts.rules[handle.repo]
     if handle.mode == "code":
-        if _asked_by_a_job(spec):
+        if _is_a_jobs_run(spec):
             return job_coding_spec(spec, handle, rules, parts.limits, wall)
         return coding_spec(spec, handle, rules, parts.limits, wall)
     if spec.asked is None or spec.asked.review is None:
@@ -503,11 +503,13 @@ def _spec_in(
     return review_spec(spec, handle, review, parts.limits, wall)
 
 
-def _asked_by_a_job(spec: RunSpec) -> bool:
-    # A job's copy is asked for by its brief, which names the job.
+def _is_a_jobs_run(spec: RunSpec) -> bool:
+    # A job's copy is asked for by its brief, which names the job. A run
+    # your message starts in that copy is a chat's.
     asked = spec.asked
     return (
-        asked is not None
+        not spec.leaves_job_briefs
+        and asked is not None
         and asked.request is not None
         and asked.request.job is not None
     )

@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 from lamplighter.core.run_spec import RunSpec
-from lamplighter.core.run_view import CallRecord, RunView
+from lamplighter.core.run_view import CallRecord
 from lamplighter.ports import (
     Failure,
     JsonObject,
@@ -105,15 +105,6 @@ def with_end_job(entries: Sequence[ToolEntry]) -> tuple[ToolEntry, ...]:
             f"a tool is named {END_JOB}, which a job's run uses: rename it"
         )
     return tuple(sorted((*entries, _ENTRY), key=lambda entry: entry.spec.name))
-
-
-def must_say_how_it_went(view: RunView, spec: RunSpec) -> bool:
-    """Say whether a job started the open run: its brief, a repair or a rehearsal.
-
-    A message of yours in the job's session runs with the same tools, but
-    it asks for something else, so nothing is asked of its run.
-    """
-    return spec.for_job and view.trigger != "message"
 
 
 def job_ending(calls: Sequence[CallRecord]) -> JobEnding | None:

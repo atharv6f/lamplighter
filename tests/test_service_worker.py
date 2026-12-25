@@ -719,7 +719,9 @@ def test_a_private_line_in_a_job_s_session_makes_its_run_private() -> None:
     async def scenario() -> None:
         assert await made.ledger.record_tick((row,), {}, ()) is None
         typed = chat("t1", JOB_SESSION, "terminal", AFTER_CLAIM)
-        await made.say(dataclasses.replace(typed, private=True))
+        # It joins the run the brief starts, as the brief came first.
+        private = dataclasses.replace(typed, private=True)
+        await made.say(job_inbound(row, None), private)
         await made.work_until(lambda: bool(made.job_specs))
 
     asyncio.run(scenario())
