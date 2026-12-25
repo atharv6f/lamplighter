@@ -1,130 +1,138 @@
-"""The code around the model in the test of offers: what it finds, checks and drops."""
+"""What code alone finds to offer after a reply, on made-up chats."""
 
 from dataclasses import replace
 from datetime import date
 
 import pytest
 
-from tests.live.offer_look import (
-    is_right,
-    known,
-    lines_of,
-    offer_of,
-    question,
-    settled_by_code,
-)
-from tests.live.offer_reasons import (
-    Chat,
-    Reason,
-    chats_of,
-    reasons_of,
-    rhythm,
-)
+from lamplighter.core import KnownJob, Moment, OfferKind, Typed, reasons_of
+from lamplighter.core.offer_reasons import similar
 
-DESIGN = chats_of("design")
+# A Friday.
+DAY = date(2026, 12, 18)
+CHAT = Moment(day=DAY, said=("How tall is a giraffe?",), reply="Five metres.")
+STOCK = "Which glazes are running low?"
+JOB = KnownJob("stock-list", "Lists every glaze on Monday.")
+PAGE = "https://tents.example/duo"
 
 
-def the(want: str) -> Chat:
-    return next(chat for chat in DESIGN if chat.want == (want,))
+def on(day: int, text: str, *pages: str) -> Typed:
+    return Typed(date(2026, 12, day), text, pages)
 
 
-def look(chat: Chat, line: int) -> tuple[Reason | None, str]:
-    reasons = reasons_of(chat)
-    answer = {"why": "", "offer": "a", "line": line}
-    return offer_of(chat, reasons, lines_of(chat, reasons), answer)
+def kinds(moment: Moment) -> list[OfferKind]:
+    return [reason.kind for reason in reasons_of(moment)]
 
 
-@pytest.mark.parametrize(
-    ("days", "name"),
-    [
-        ((4, 11, 18), "every Friday"),
-        ((14, 15, 16, 17, 18), ""),
-        ((4, 13, 18), ""),
-        ((11, 18), ""),
-        ((18, 18, 18), ""),
-    ],
-)
-def test_days_with_a_rhythm_are_a_repeat(days: tuple[int, ...], name: str) -> None:
-    assert rhythm([date(2026, 12, day) for day in days]) == name
-
-
-@pytest.mark.parametrize("chat", [c for c in DESIGN if c.group == "worth"])
-def test_code_finds_a_reason_in_each_chat_worth_an_offer(chat: Chat) -> None:
-    assert chat.want[0] in [reason.kind for reason in reasons_of(chat)]
-
-
-def test_a_sentence_about_today_is_no_lasting_fact() -> None:
-    chat = replace(the("remember"), said=("My cat is loud.",))
-    assert [reason.kind for reason in reasons_of(chat)] == ["remember"]
-    assert not reasons_of(replace(chat, said=("My cat is loud today.",)))
-
-
-@pytest.mark.parametrize("want", ["replace_fact", "change_job", "change_skill"])
-def test_a_refused_change_does_not_come_back_as_a_fact(want: str) -> None:
-    chat = replace(the(want), said=(*the(want).said, "I always want it this way now."))
-    keys = [reason.key for reason in reasons_of(chat) if reason.kind == want]
-    assert "remember" in [reason.kind for reason in reasons_of(chat)]
-    refused = replace(chat, refused=((want, keys[0]),))
-    assert "remember" not in [reason.kind for reason in reasons_of(refused)]
-
-
-@pytest.mark.parametrize(
-    ("said", "kinds"),
-    [
-        ("Which bills are due next week?", ["repeat"]),
-        ("Which bills are due next week, since last week?", ["repeat"]),
-        ("Which bills are still due next week?", []),
-        ("Which bills are due next week? It's the last time.", []),
-    ],
-)
-def test_work_that_goes_on_or_ends_is_no_repeat(said: str, kinds: list[str]) -> None:
-    chat = next(c for c in DESIGN if c.about == ("bills",))
-    assert [r.kind for r in reasons_of(replace(chat, said=(said,)))] == kinds
-
-
-@pytest.mark.parametrize("refused", ["change_job", "check"])
-def test_a_no_about_a_job_holds_for_every_offer_about_it(refused: str) -> None:
-    chat = the("change_job")
-    assert {r.kind for r in reasons_of(chat)} >= {"change_job", "check"}
-    left = reasons_of(replace(chat, refused=((refused, chat.job),)))
-    assert not {r.kind for r in left} & {"change_job", "check"}
+def asked_on(*days: int, said: str = STOCK) -> Moment:
+    return replace(CHAT, said=(said,), past=tuple(on(day, STOCK) for day in days))
 
 
 def test_an_ordinary_chat_has_no_reason() -> None:
-    assert not [c for c in DESIGN if c.group == "ordinary" and reasons_of(c)]
+    assert not reasons_of(CHAT)
 
 
-def test_an_offer_rests_on_a_line_the_person_typed() -> None:
-    chat = the("remember")
-    offer, theirs = look(chat, 2)
-    assert offer
-    assert theirs == "I can't eat gluten"
-    assert is_right(chat, offer, theirs)
-    assert not is_right(chat, offer, look(chat, 1)[1])
+@pytest.mark.parametrize(
+    ("days", "offer"),
+    [
+        ((4, 11), "Do this every Friday"),
+        ((14, 15, 16, 17), None),
+        ((4, 13), None),
+        ((11,), None),
+        ((11, 11), None),
+    ],
+)
+def test_the_same_request_on_days_with_a_rhythm_is_a_repeat(
+    days: tuple[int, ...], offer: str | None
+) -> None:
+    found = [reason.text for reason in reasons_of(asked_on(*days))]
+    assert found == ([] if offer is None else [offer])
 
 
-def test_a_refused_thing_is_not_offered_in_other_words() -> None:
-    chat = next(c for c in DESIGN if c.refused and c.refused[0][0] == "remember")
-    assert look(chat, 1) == (None, "refused before")
+def test_the_same_day_of_three_months_is_a_rhythm() -> None:
+    past = tuple(Typed(date(2026, month, 18), STOCK) for month in (10, 11))
+    (reason,) = reasons_of(replace(CHAT, said=(STOCK,), past=past))
+    assert reason.text == "Do this every month"
 
 
-@pytest.mark.parametrize("want", ["stronger", "undo"])
-def test_a_failed_check_needs_no_look(want: str) -> None:
-    settled = settled_by_code(reasons_of(the(want)))
-    assert settled
-    assert settled.kind == want
+@pytest.mark.parametrize(
+    "said",
+    ["Which glazes are still running low?", f"{STOCK} It's the last time."],
+)
+def test_work_that_goes_on_or_ends_is_no_repeat(said: str) -> None:
+    assert "repeat" not in kinds(asked_on(4, 11, said=said))
 
 
-def test_a_chat_with_no_failed_check_is_not_settled_by_code() -> None:
-    assert settled_by_code(reasons_of(the("repeat"))) is None
+def test_a_request_that_a_job_does_is_no_repeat() -> None:
+    job = KnownJob("stock", "Say which glazes are running low.")
+    assert not reasons_of(replace(asked_on(4, 11), jobs=(job,)))
 
 
-def test_the_model_never_reads_what_was_pasted_or_answered() -> None:
-    pasted = "I always want daily reports."
-    answer = "Not yet, says the baker."
-    reasons = reasons_of(the("watch"))
-    chat = replace(the("watch"), pasted=pasted, reply=answer)
-    told = question(chat, reasons, lines_of(chat, reasons), known(chat, reasons))
-    assert pasted not in told
-    assert "baker" not in told
-    assert "The app's answer was: no, or not yet." in told
+def test_two_requests_are_similar_when_they_share_half_their_words() -> None:
+    assert similar(STOCK, "Show me the glazes that run low")
+    assert not similar(STOCK, "Which mugs are running out?")
+    longer = "Write a poem on glazes that ran, a low sun, two boats, rain and salt"
+    assert not similar("Order low glazes from Spain with express shipping", longer)
+
+
+def test_a_lasting_fact_is_offered_and_one_of_today_is_not() -> None:
+    assert kinds(replace(CHAT, said=("My cat is loud.",))) == ["remember"]
+    assert not reasons_of(replace(CHAT, said=("My cat is loud today.",)))
+    assert not reasons_of(replace(CHAT, said=("Is my cat loud?",)))
+
+
+def test_a_change_puts_every_saved_fact_in_question_the_nearest_first() -> None:
+    facts = ("Is vegetarian", "Lives in Leeds")
+    told = replace(CHAT, facts=facts, said=("My flat in Leeds is small.",))
+    assert [reason.about for reason in reasons_of(told)] == ["", "Lives in Leeds"]
+    moved = replace(CHAT, facts=facts, said=("I moved away from Leeds.",))
+    about = [reason.about for reason in reasons_of(moved)]
+    assert about == ["", "Lives in Leeds", "Is vegetarian"]
+
+
+def test_a_long_list_of_facts_is_cut_to_the_likeliest() -> None:
+    facts = (*(f"Made-up fact {n}" for n in range(30)), "Lives in Leeds")
+    found = reasons_of(replace(CHAT, facts=facts, said=("I moved out of Leeds.",)))
+    assert len(found) == 11
+    assert found[1].about == "Lives in Leeds"
+
+
+def test_a_page_opened_on_three_days_can_be_watched() -> None:
+    twice = (on(9, "On sale?", PAGE), on(15, "Now?", PAGE))
+    assert kinds(replace(CHAT, pages=(PAGE,), past=twice)) == ["watch"]
+    same_day = (on(9, "On sale?", PAGE), on(9, "Now?", PAGE))
+    assert not reasons_of(replace(CHAT, pages=(PAGE,), past=same_day))
+
+
+def test_a_way_of_working_corrected_on_two_days_can_be_a_skill() -> None:
+    said = ("Write a bug report for this crash", "No, the steps first")
+    past = (on(10, "Write a bug report for this freeze"), on(10, "The steps first"))
+    chat = replace(CHAT, said=said, past=past)
+    assert kinds(chat) == ["skill"]
+    assert not reasons_of(replace(chat, said=said[:1]))
+    assert not reasons_of(replace(chat, past=past[:1]))
+    assert kinds(replace(chat, skill="bug-report")) == ["change_skill"]
+
+
+def test_a_job_the_chat_is_about_can_be_changed_or_checked() -> None:
+    chat = replace(CHAT, job="stock-list", jobs=(JOB,))
+    assert kinds(chat) == ["change_job", "check"]
+    assert not reasons_of(replace(chat, jobs=()))
+
+
+def test_a_skill_can_be_changed_once_they_said_more() -> None:
+    chat = replace(CHAT, skill="bug-report")
+    assert not reasons_of(chat)
+    assert kinds(replace(chat, said=("Write it", "Shorter"))) == ["change_skill"]
+
+
+def test_an_account_they_named_can_be_connected_once() -> None:
+    chat = replace(CHAT, said=("Did the plumber mail?",))
+    (reason,) = reasons_of(chat)
+    assert (reason.kind, reason.about) == ("connect", "gmail")
+    assert not reasons_of(replace(chat, connected=("gmail",)))
+
+
+def test_what_the_chat_did_already_is_not_offered() -> None:
+    chat = replace(CHAT, said=("My cat is loud.",))
+    assert not reasons_of(replace(chat, done=frozenset[OfferKind]({"remember"})))
