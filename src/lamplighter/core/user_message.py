@@ -83,19 +83,18 @@ def _told_time(sent_at: str, zone: tzinfo) -> str:
 def shown_text(payload: JsonObject) -> str:
     """Give the text of a message as the model is shown it.
 
-    Text that is not your own words, such as a forwarded message, is
-    wrapped as outside text is, with a note before it, so the model never
-    reads it as an instruction from you. The time it was sent comes first,
-    when it was saved: the prompt's front holds no date, since the front must
-    never change, so this is how the model knows what day it is. The skill
-    picked for the message comes next, and then what the message is
-    about, since your text says nothing of the one and may call the other
-    "it". Raises ValueError for a payload with no text.
+    Text you forwarded is wrapped as outside text is, with a note before it,
+    so the model never reads it as an instruction from you. The time it was
+    sent comes first, when it was saved: the prompt's front holds no date,
+    since the front must never change, so this is how the model knows what
+    day it is. The skill picked for the message comes next, and then what
+    the message is about, since your text says nothing of the one and may
+    call the other "it". Raises ValueError for a payload with no text.
     """
     text = payload.get("text")
     if not isinstance(text, str):
         raise ValueError("a user message has its text")
-    if is_outside(payload):
+    if is_forwarded(payload):
         # The key order is fixed, so the note comes before the text it is about.
         wrapper = {"from": "forwarded", "note": FORWARDED_NOTE, "outside_text": text}
         text = json.dumps(wrapper, ensure_ascii=False)
@@ -169,3 +168,14 @@ def outside_words(payload: JsonObject) -> str:
 def is_outside(payload: JsonObject) -> bool:
     """Say whether a message's text is not your own words."""
     return payload.get("outside") is True
+
+
+def is_forwarded(payload: JsonObject) -> bool:
+    """Say whether a message is text that somebody else asks something in.
+
+    A job's brief never is. One written in a chat that had read outside text
+    may repeat some of it, so `is_outside` says so and the run's rules are
+    the strict ones. But you read the brief and approved it, and a model told
+    that it is not from you would rightly do none of it.
+    """
+    return is_outside(payload) and payload.get("job_id") is None
