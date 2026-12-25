@@ -205,8 +205,35 @@ private func facts(
     #expect(
         drafts == [
             JobsDraftRow(
-                draft: "drf_1", name: RecordText("garden-water"),
+                draft: "drf_1", opens: .jobForm(draft: "drf_1"), name: RecordText("garden-water"),
                 words: "Not saved: check not read yet")
+        ])
+}
+
+@MainActor @Test func aChangeNotSavedOpensTheJobItChangesWhileItCanBeSaved() {
+    let change = { (id: String, job: String, replaces: String) in
+        JobsMadeUp.draft(
+            id, job: job, checkDrafted: false, replaces: replaces, changed: ["connector_tools"])
+    }
+    let rota = JobsMadeUp.job("flat-rota", ["job_hash": .string("hash-now")])
+    let list = JobListReturns(
+        jobs: [rota],
+        drafts: [
+            change("drf_older", "flat-rota", "hash-older"),
+            change("drf_gone", "gone-job", "hash-now"),
+            change("drf_now", "flat-rota", "hash-now"),
+        ], problem: nil, rev: Rev(rawValue: "made-up"), atPos: 1)
+    let state = jobsState(
+        list: .loaded(list), today: .notAsked, store: Store(), now: now, zone: london)
+    guard case .loaded(_, let drafts) = state.list else {
+        Issue.record("The list did not load")
+        return
+    }
+    #expect(
+        drafts == [
+            JobsDraftRow(
+                draft: "drf_now", opens: .jobEdit(rota.id), name: RecordText("flat-rota"),
+                words: "A change that isn't saved")
         ])
 }
 

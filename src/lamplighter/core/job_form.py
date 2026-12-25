@@ -6,8 +6,13 @@ rules a job you write by hand is, and a problem is said in the same
 words. For a change, a field the form leaves out keeps the job's value:
 whether it is on, when it was paused, and whether its chat read outside
 text are never on the form.
+
+A check judges whether a run did what the job's words ask. So a change that
+leaves the words alone keeps the check, and a new time, limit or account
+waits for no drafter.
 """
 
+import dataclasses
 import re
 from collections.abc import Mapping, Set
 
@@ -57,8 +62,9 @@ def form_job(
     """Give the job the form makes, or the jobs file's words for why it is not one.
 
     `job` is the new job's id with None, or the id of the job in force the
-    form changes with that job. Its check is left for the drafter, so a
-    job that is not a coding one reads with the claims check here.
+    form changes with that job. It has the check of the job it changes when
+    it keeps that one. Any other check is left for the drafter, so the job
+    reads with the claims check here.
     """
     job_id, before = job
     keys: dict[str, JsonValue] = (
@@ -77,7 +83,20 @@ def job_from_keys(
     read = read_jobs_file(text.encode("utf-8"), limits)
     if isinstance(read, Failure):
         return read.message
-    return read.jobs[0]
+    made = read.jobs[0]
+    if before is not None and keeps_its_check(before, made):
+        return dataclasses.replace(made, check=before.check)
+    return made
+
+
+def keeps_its_check(before: ScheduledJob, after: ScheduledJob) -> bool:
+    """Say whether a change leaves the job's words, and so its check, as they are.
+
+    A coding job's check is its repository's tests, so a job that starts or
+    stops coding keeps none.
+    """
+    coding = before.code is not None or after.code is not None
+    return not coding and after.brief == before.brief
 
 
 def _form_keys(form: JobForm) -> dict[str, JsonValue]:

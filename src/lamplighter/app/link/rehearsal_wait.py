@@ -125,8 +125,8 @@ async def _shown(
     run = fold.run
     if run is None:
         raise ValueError(f"the rehearsal {session_id} ended with no run to show")
-    refused, read_off = rehearsal_refused(events)
+    refused, kept_here = rehearsal_refused(events)
     shown = records.Rehearsal(
-        session=session_id, run=run, refused=refused, saw_nothing=read_off
+        session=session_id, run=run, refused=refused, saw_nothing=kept_here
     )
     return owner_wire.to_wire(shown)

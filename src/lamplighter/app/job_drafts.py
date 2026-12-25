@@ -55,8 +55,9 @@ class StoredDraft:
 
     `zone` is the zone the job's times were read in. `replaces` is the hash
     of the job in force it changes, None for a new job. `check` names the
-    drafted check in the draft's own checks folder, None until it is
-    drafted, and for a coding job, which its repository's tests judge.
+    drafted check in the draft's own checks folder. It is None for a change
+    that keeps the check in force, and for a coding job, which its
+    repository's tests judge.
     """
 
     draft_id: str

@@ -3503,7 +3503,8 @@ public struct JobDraft: Codable, Sendable, Equatable {
     /// For a change a chat asked for, the job as it is now. Null for a draft made on the form.
     public let before: Job?
 
-    /// The drafted check, whole. Null until it is drafted.
+    /// The drafted check, whole. Null until it is drafted, and for a change that keeps the job's
+    /// check.
     public let checkText: MarkedText?
 
     /// The drafted first-look script, whole.
@@ -3716,10 +3717,10 @@ public struct Rehearsal: Codable, Sendable, Equatable {
     /// The rehearsal run.
     public let run: Run
 
-    /// Changes and outward actions it would have made, each refused.
+    /// Changes, and calls that would have asked first, each refused.
     public let refused: Int
 
-    /// True when the job needs the web or an account, which a rehearsal cannot reach.
+    /// True when it needed the web or an account while all work is kept on this Mac.
     public let sawNothing: Bool
 
     /// Makes the record from its fields.
