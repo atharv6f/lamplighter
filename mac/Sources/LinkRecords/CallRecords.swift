@@ -258,6 +258,77 @@ public struct AttentionListReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// Put one thing that needs the owner off until a time. It stays in the list with that time on it.
+/// It is back sooner if the same thing happens again. An open question still closes at its own
+/// time.
+public struct AttentionPutOffParams: Codable, Sendable, Equatable {
+    /// The entry's id.
+    public let entry: String
+
+    /// When it is back. A time to come.
+    public let until: Time
+
+    /// Makes the record from its fields.
+    public init(entry: String, until: Time) {
+        self.entry = entry
+        self.until = until
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case entry
+        case until
+    }
+}
+
+/// Put one thing that needs the owner off until a time. It stays in the list with that time on it.
+/// It is back sooner if the same thing happens again. An open question still closes at its own
+/// time.
+public struct AttentionPutOffReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
+/// Bring back now one thing that was put off. Nothing changes when it was not.
+public struct AttentionBringBackParams: Codable, Sendable, Equatable {
+    /// The entry's id.
+    public let entry: String
+
+    /// Makes the record from its fields.
+    public init(entry: String) {
+        self.entry = entry
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case entry
+    }
+}
+
+/// Bring back now one thing that was put off. Nothing changes when it was not.
+public struct AttentionBringBackReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// The service's notices, newest first. New ones also arrive on the stream.
 public struct NoticeListParams: Codable, Sendable, Equatable {
     /// Where the page starts.
@@ -579,8 +650,13 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
     /// out: the main model.
     public let model: String?
 
+    /// What was open where the owner typed the message. The model is told it, and a private job or
+    /// fact makes the chat private. One that is not there any more is `no_such`, and no chat is
+    /// made.
+    public let about: OpenThing?
+
     /// Makes the record from its fields.
-    public init(text: String, `private`: Bool, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, model: String? = nil) {
+    public init(text: String, `private`: Bool, mode: PermissionMode? = nil, folder: FolderId? = nil, skill: SkillName? = nil, images: [String]? = nil, model: String? = nil, about: OpenThing? = nil) {
         self.text = text
         self.`private` = `private`
         self.mode = mode
@@ -588,6 +664,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         self.skill = skill
         self.images = images
         self.model = model
+        self.about = about
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -598,6 +675,7 @@ public struct SessionStartParams: Codable, Sendable, Equatable {
         case skill
         case images
         case model
+        case about
     }
 }
 
@@ -1448,8 +1526,8 @@ public struct RunMarkSeenReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Run a job's occurrence or a chat's last message again, as a new run. The old run stays in the
-/// record.
+/// Run a job's occurrence or your last message again, as a new run. A run your reply started in a
+/// job's session is your message, not the job. The old run stays in the record.
 public struct RunAgainParams: Codable, Sendable, Equatable {
     /// The run to do again.
     public let run: RunId
@@ -1469,8 +1547,8 @@ public struct RunAgainParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Run a job's occurrence or a chat's last message again, as a new run. The old run stays in the
-/// record.
+/// Run a job's occurrence or your last message again, as a new run. A run your reply started in a
+/// job's session is your message, not the job. The old run stays in the record.
 public struct RunAgainReturns: Codable, Sendable, Equatable {
     /// The session the new run is in.
     public let session: SessionId
@@ -1916,7 +1994,9 @@ public struct ActivityBoardParams: Codable, Sendable, Equatable {
 /// The five columns of Activity, read at one moment so that they agree. A card is never moved by a
 /// client: the record moves it.
 public struct ActivityBoardReturns: Codable, Sendable, Equatable {
-    /// What is due next, soonest first.
+    /// Each job's next time, soonest first, however far off, with any time the owner skipped before
+    /// it. It is the time the job's own `next_due` gives. It is about now, whatever the day asked:
+    /// a client shows it only on today.
     public let upNext: [DueTime]
 
     /// What is running now.
@@ -2398,9 +2478,10 @@ public struct JobRemoveReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Draft a new job or a change to one from a form. The service drafts or re-drafts the check and
-/// tries it on planted cases, which takes a while, so this starts an operation. Nothing is in force
-/// until the draft is saved.
+/// Draft a new job or a change to one from a form. The service drafts the check and tries it on
+/// planted cases, which takes a while, so this starts an operation. A change that leaves the job's
+/// words alone keeps the job's check, and its draft is ready at once. Nothing is in force until the
+/// draft is saved.
 public struct JobDraftParams: Codable, Sendable, Equatable {
     /// The form.
     public let form: JobForm
@@ -2415,9 +2496,10 @@ public struct JobDraftParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Draft a new job or a change to one from a form. The service drafts or re-drafts the check and
-/// tries it on planted cases, which takes a while, so this starts an operation. Nothing is in force
-/// until the draft is saved.
+/// Draft a new job or a change to one from a form. The service drafts the check and tries it on
+/// planted cases, which takes a while, so this starts an operation. A change that leaves the job's
+/// words alone keeps the job's check, and its draft is ready at once. Nothing is in force until the
+/// draft is saved.
 public struct JobDraftReturns: Codable, Sendable, Equatable {
     /// The drafting.
     public let operation: LinkOperation
@@ -2664,8 +2746,8 @@ public struct AuditLabelReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Rehearse a job once. Every change and every outward action, outward reads too, is refused. It
-/// uses a model and counts against the caps.
+/// Rehearse a job once. It reads the web and the job's accounts as the job would, and every change
+/// is refused. It uses a model and counts against the caps.
 public struct JobRehearseParams: Codable, Sendable, Equatable {
     /// Which.
     public let job: JobId
@@ -2680,8 +2762,8 @@ public struct JobRehearseParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Rehearse a job once. Every change and every outward action, outward reads too, is refused. It
-/// uses a model and counts against the caps.
+/// Rehearse a job once. It reads the web and the job's accounts as the job would, and every change
+/// is refused. It uses a model and counts against the caps.
 public struct JobRehearseReturns: Codable, Sendable, Equatable {
     /// The rehearsal.
     public let operation: LinkOperation
@@ -2735,6 +2817,10 @@ public struct MemoryListReturns: Codable, Sendable, Equatable {
     /// Facts not confirmed for 90 days, offered for another look.
     public let lookAgain: [MemoryId]
 
+    /// The facts in use that runs looked up last, the newest first, five at most. Every page gives
+    /// the same.
+    public let lookedUp: [FactLookUp]
+
     /// A line for each file in the memory folder that could not be read.
     public let unreadable: [String]
 
@@ -2748,9 +2834,10 @@ public struct MemoryListReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(facts: [Fact], lookAgain: [MemoryId], unreadable: [String], next: Cursor? = nil, rev: Rev, atPos: Pos) {
+    public init(facts: [Fact], lookAgain: [MemoryId], lookedUp: [FactLookUp], unreadable: [String], next: Cursor? = nil, rev: Rev, atPos: Pos) {
         self.facts = facts
         self.lookAgain = lookAgain
+        self.lookedUp = lookedUp
         self.unreadable = unreadable
         self.next = next
         self.rev = rev
@@ -2760,6 +2847,7 @@ public struct MemoryListReturns: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case facts
         case lookAgain = "look_again"
+        case lookedUp = "looked_up"
         case unreadable
         case next
         case rev
@@ -4697,7 +4785,7 @@ public struct RuleListReturns: Codable, Sendable, Equatable {
     /// The three fixed rules.
     public let fixed: [FixedRule]
 
-    /// How long a question stays open. The settings ship with 30.
+    /// How long a question stays open. The settings ship with 4320, three days.
     public let questionMinutes: Int
 
     /// Rules offered for a yes the owner keeps giving. Never one for a fixed rule, for an action
@@ -6932,8 +7020,8 @@ public struct RerunAskAgainReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Run again from one step, as a rehearsal: every change and every outward action is refused. It
-/// never runs on the trial copy, which would move data between stores.
+/// Run again from one step, as a rehearsal: it reads the web and accounts, and every change is
+/// refused. It never runs on the trial copy, which would move data between stores.
 public struct RerunFromStepParams: Codable, Sendable, Equatable {
     /// The run.
     public let run: RunId
@@ -6953,8 +7041,8 @@ public struct RerunFromStepParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Run again from one step, as a rehearsal: every change and every outward action is refused. It
-/// never runs on the trial copy, which would move data between stores.
+/// Run again from one step, as a rehearsal: it reads the web and accounts, and every change is
+/// refused. It never runs on the trial copy, which would move data between stores.
 public struct RerunFromStepReturns: Codable, Sendable, Equatable {
     /// The rehearsal.
     public let operation: LinkOperation

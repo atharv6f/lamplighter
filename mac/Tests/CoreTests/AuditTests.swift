@@ -10,7 +10,7 @@ import Words
 @testable import Core
 
 private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
-/// 14:16:04 on Wednesday 9 December 2026, in London.
+/// 2:16:04 PM on Wednesday, December 9, 2026, in London.
 private let now = Date(timeIntervalSince1970: 1_796_825_764)
 
 private func sampled(_ id: String, label: String? = nil, fields: String = "") -> String {
@@ -103,34 +103,31 @@ private func shownRun(_ state: AuditState) -> String? {
     let ownCheck = facts(
         job + verdict(check: "notes-open", strength: "verifies", evidence: ["one", "two"])
             + #""started_at": "2026-12-08T07:30:00Z", "changes": 3,"#)
-    #expect(ownCheck?.title == .record(RecordText("morning-notes")))
-    #expect(ownCheck?.when == "Tuesday 07:30")
+    #expect(ownCheck?.title == .record(RecordText("Morning notes")))
+    #expect(ownCheck?.when == "Tuesday 7:30 AM")
     #expect(ownCheck?.firstMessage?.text == "made-up ask")
     #expect(ownCheck?.reply.text == "made-up reply")
     #expect(ownCheck?.changed == "3 changes")
-    #expect(ownCheck?.verdict == .said([.words("Passed. The job's own check, which verifies.")]))
+    #expect(ownCheck?.verdict == JobsLine("Passed. The job's own check, which verifies."))
     #expect(ownCheck?.evidence.map(\.text) == ["one", "two"])
 
     let weak = facts(job + verdict(check: "notes-open", strength: "necessary_only"))
     #expect(
         weak?.verdict
-            == .said([
-                .words(
-                    "Passed. The job's own check, which shows only that nothing obviously went wrong."
-                )
-            ]))
+            == JobsLine(
+                "Passed. The job's own check, which shows only that nothing obviously went wrong."))
     #expect(weak?.changed == "Nothing")
     #expect(weak?.evidence == [])
 
     let builtIn = facts(verdict(check: "claims", strength: "necessary_only") + #""changes": 1,"#)
-    #expect(builtIn?.verdict == .said([.words(ActivityWords.passedBuiltIn)]))
+    #expect(builtIn?.verdict == JobsLine(ActivityWords.passedBuiltIn))
     #expect(builtIn?.changed == "1 change")
 
     let chats = facts(verdict(check: "tests-pass", strength: "verifies"))
     #expect(
         chats?.verdict
-            == .said([
-                .words("Passed. The check "), .value(RecordText("tests-pass", look: .mono)),
+            == JobsLine([
+                .words("Passed. The check "), .record(RecordText("tests-pass")),
                 .words(", which verifies."),
             ]))
 }
@@ -139,8 +136,8 @@ private func shownRun(_ state: AuditState) -> String? {
     let minute: TimeInterval = 60
     let today = now.addingTimeInterval(-400 * minute)
     let earlier = now.addingTimeInterval(-10 * 24 * 60 * minute)
-    #expect(auditWhen(today, now: now, in: london) == "Today 07:36")
-    #expect(auditWhen(earlier, now: now, in: london) == "29 Nov 14:16")
+    #expect(auditWhen(today, now: now, in: london) == "Today 7:36 AM")
+    #expect(auditWhen(earlier, now: now, in: london) == "Nov 29, 2:16 PM")
 }
 
 @Test func soFarAddsTheChecksUpAndGivesEachItsRange() {

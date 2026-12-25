@@ -29,7 +29,7 @@ from lamplighter.core import (
 )
 from lamplighter.core.day_tally import NONE_REACHED
 from lamplighter.core.event_types import USER_MESSAGE
-from lamplighter.core.policy import SHADOW_READ, SHADOW_RUN
+from lamplighter.core.policy import SHADOW_RUN
 from lamplighter.ports import (
     Event,
     Failure,
@@ -188,18 +188,23 @@ def scene(test: Callable[[], Awaitable[None]]) -> None:
     asyncio.run(asyncio.wait_for(test(), WAIT_S * 2))
 
 
-def rehearsed_run(*results: str, given_up: int = 0) -> History:
-    """The rehearsal's run, with one skipped call for each rule given.
-
-    Then `given_up` outward calls held while all work is kept on this Mac,
-    which a rehearsal gives up at once.
-    """
+def begun_run() -> History:
     history = History(SESSION)
     history.start(trigger="shadow")
     # As the worker saves it: with the code the run is on.
     started = history.events[1]
     payload = {**started.payload, "code_revision": "made-up-revision"}
     history.events[1] = dataclasses.replace(started, payload=payload)
+    return history
+
+
+def rehearsed_run(*results: str, given_up: int = 0) -> History:
+    """The rehearsal's run, with one skipped call for each rule given.
+
+    Then `given_up` outward calls held while all work is kept on this Mac,
+    which a rehearsal gives up at once.
+    """
+    history = begun_run()
     for place, rule in enumerate(results):
         made = call(f"c{place}", "web_fetch")
         history.step_with(made)
@@ -227,8 +232,16 @@ def rehearsed_run(*results: str, given_up: int = 0) -> History:
                 "harness": "lapsed",
             },
         )
-    history.step_with()
-    history.end()
+    history.answered("I read them.")
+    return history
+
+
+def failed_run() -> History:
+    """The rehearsal's run when its model never answered, so the harness says why."""
+    history = begun_run()
+    history.request()
+    history.ready("The model did not answer.", "failed", "model_unavailable")
+    history.end("failed", "model_unavailable")
     return history
 
 
@@ -259,28 +272,31 @@ def test_a_rehearsal_gives_its_run_and_what_it_did_not_do(tmp_path: Path) -> Non
     async def test() -> None:
         operation = await made.started()
         await asyncio.sleep(0.05)
-        await made.worked(rehearsed_run(SHADOW_RUN, SHADOW_READ))
+        await made.worked(rehearsed_run(SHADOW_RUN, SHADOW_RUN))
         row = await made.ended(operation)
         assert row.state == "done", row
         shown = cast(dict[str, Any], row.result)
         assert shown["session"] == SESSION
         assert shown["refused"] == 2
-        assert shown["saw_nothing"] is True
+        assert shown["saw_nothing"] is False
         assert shown["run"]["id"] == "run-1"
+        assert (shown["reply"]["text"], shown["reply"]["source"]) == (
+            "I read them.",
+            "model",
+        )
 
     scene(test)
 
 
-def test_a_rehearsal_that_read_nothing_off_this_mac_saw_what_it_needed(
-    tmp_path: Path,
-) -> None:
+def test_a_rehearsal_that_failed_gives_why_and_no_reply(tmp_path: Path) -> None:
     made = rehearsing(tmp_path)
 
     async def test() -> None:
         operation = await made.started()
-        await made.worked(rehearsed_run(SHADOW_RUN))
+        await made.worked(failed_run())
         shown = cast(dict[str, Any], (await made.ended(operation)).result)
-        assert (shown["refused"], shown["saw_nothing"]) == (1, False)
+        assert shown.get("reply") is None
+        assert shown["run"]["detail"]["source"] == "harness"
 
     scene(test)
 
@@ -296,7 +312,8 @@ def test_an_outward_call_held_while_work_is_kept_here_counts_as_refused(
         operation = await made.started()
         await made.worked(rehearsed_run(SHADOW_RUN, given_up=1))
         shown = cast(dict[str, Any], (await made.ended(operation)).result)
-        assert shown["refused"] == 2
+        # So it saw nothing of the web or an account.
+        assert (shown["refused"], shown["saw_nothing"]) == (2, True)
 
     scene(test)
 

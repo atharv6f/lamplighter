@@ -34,7 +34,7 @@ def job(
         private=False,
         outside=False,
         catch_up_hours=catch_up_hours,
-        wait_hours=12,
+        wait_hours=72,
         max_steps=30,
         max_seconds=600,
         max_micro_dollars=1_000_000,

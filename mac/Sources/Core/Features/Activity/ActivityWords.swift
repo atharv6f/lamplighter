@@ -9,95 +9,14 @@ public enum ActivityWords {
     /// The page's title, which is also its place in the side menu.
     public static let title: AppWords = "Activity"
 
-    /// The board's columns, left to right, as their heads say them.
-    public static let column = [
-        ActivityColumnKind.upNext: "Up next" as AppWords,
-        .running: "Running",
-        .needsYou: "Needs you",
-        .done: "Done",
-        .didNotRun: "Didn't run",
-    ]
-
-    /// Up next's foot, to the day hour by hour.
-    public static let upNextFoot: AppWords = "The whole day"
-    /// Needs you's foot, to the questions already answered or closed.
-    public static let needsYouFoot: AppWords = "Past questions"
-    /// Done's foot, to the weekly check of passed runs.
-    public static let doneFoot: AppWords = "Check 10 passed runs"
-    /// Didn't run's foot, to the week's times that did not run.
-    public static let didNotRunFoot: AppWords = "This week"
-    /// In place of the board while it is being read.
-    public static let readingBoard: AppWords = "Reading the board"
-    /// Above Needs you alone, while the service offers no jobs.
-    public static let withoutJobs: AppWords =
-        "Lamplighter on this Mac does not offer jobs yet, so this shows only what needs you."
-
-    /// The flag on a pass that is worth a second look.
-    public static let secondLook: AppWords = "Worth a second look"
-
-    /// What a session is, on a card's foot.
-    public static let sessionKind = WordTable<SessionKind>([
-        .chat: "Chat", .coding: "Chat", .review: "Chat", .job: "Job", .helper: "Helper",
-        .service: "Lamplighter",
-    ])
-
-    /// What a thing that needs the owner is, on its card's foot, when no
-    /// session or job says it.
-    public static let attentionKind = WordTable<AttentionKind>([
-        .question: "Question", .failedRun: "Run", .uncheckedRun: "Run",
-        .candidateReady: "Improvement",
-        .heldFact: "Memory", .connectorHeldBack: "Connection", .signInEnding: "Connection",
-        .keptMessage: "Chat",
-    ])
-
-    /// The card's title when nothing names what it is about.
+    /// In place of a chat's name while it has no words to go by.
     public static let unnamed: AppWords = "A chat with no words yet"
 
-    /// The title of a thing that needs the owner when no job, chat or
-    /// connector names it.
-    public static let attentionTitle: [AttentionKind: AppWords] = [
-        .question: "A question", .failedRun: "A run that failed",
-        .uncheckedRun: "A run that was not checked", .candidateReady: "A change to try",
-        .heldFact: "A fact to keep", .keptMessage: "A kept message",
-    ]
-    /// The same, for a kind this app does not know.
-    public static let somethingWaits: AppWords = "Something waits for you"
-
-    /// What a job's card is, on its foot.
-    public static let job: AppWords = "Job"
-    /// The same, for a private job.
-    public static let privateJob: AppWords = "Job, private"
-    /// The same, for a rehearsal of a job.
-    public static let rehearsal: AppWords = "Rehearsal"
-    /// After a chat's kind, when the chat is private.
-    public static let privateMark: AppWords = ", private"
-
-    /// What a due time the owner skipped says after its time.
-    public static let skippedByYou: AppWords = "Skipped by you"
-    /// The head of a due time's drawer: "Up next, at 15:00".
-    public static let upNext: AppWords = "Up next"
-
-    /// Where a job's result goes.
-    public static let replyPlace = WordTable<Place>([
-        .mac: "On this Mac", .phone: "On your phone",
-    ])
-    /// The names of the drawer's rows.
-    public static let modeName: AppWords = "Mode"
-    /// The same.
-    public static let repliesName: AppWords = "Replies"
-    /// The acts on a job that is due next.
-    public static let runNow: AppWords = "Run now"
-    /// The same.
-    public static let skipThisOne: AppWords = "Skip this one"
-    /// The same.
-    public static let pause: AppWords = "Pause"
-    /// The link at a drawer's foot to the job's own page.
+    /// The link from a run to its job's page.
     public static let openJob: AppWords = "Open the job"
-    /// The same, to a chat's page.
+    /// The same, to its chat's page.
     public static let openChat: AppWords = "Open the chat"
-    /// The acts on a run that could not be checked.
-    public static let markSeen: AppWords = "Mark as seen"
-    /// The same.
+    /// Starts the run again.
     public static let runAgain: AppWords = "Run it again"
     /// The question the owner answers once for a run, for the audit.
     public static let wasItRight: AppWords = "Was it right?"
@@ -105,26 +24,17 @@ public enum ActivityWords {
     public static let right: AppWords = "Right"
     /// The same.
     public static let wrong: AppWords = "Wrong"
-    /// Under the drawer of a failed run whose job was removed.
+    /// On a failed run whose job was removed, which leaves only "Done".
     public static let removedJobsRunNote: AppWords =
-        "Its job was removed, so it cannot run again. Mark as seen takes it out of Needs you. "
-        + "Opening it alone moves nothing."
-    /// What each act does to a run that could not be checked.
-    public static let uncheckedNote: AppWords =
-        "Mark as seen moves it to Done as \"Not checked. Seen by you\", never as passed. "
-        + "Run it again starts a new run. A label counts in the audit. "
-        + "Opening it alone moves nothing."
-    /// What VoiceOver says for a drawer's close control.
-    public static let closeDrawer: AppWords = "Close"
-    /// The tooltip of that close control.
-    public static let closeDrawerTip: AppWords = "Close this card. Escape does the same."
-
+        "Its job was removed, so it can't run again."
     /// A pass whose check verifies the result.
     public static let verified: AppWords = "Verified"
     /// A chat's run that changed nothing.
     public static let answered: AppWords = "Answered"
     /// A run whose check failed.
     public static let failed: AppWords = "Failed"
+    /// A job's run that said it couldn't do its work.
+    public static let couldNotFinish: AppWords = "Couldn't finish"
     /// A run whose check could not say.
     public static let notChecked: AppWords = "Not checked"
     /// The same, once the owner marked it as seen.
@@ -132,67 +42,14 @@ public enum ActivityWords {
     /// A run with no verdict yet.
     public static let stillRunning: AppWords = "Still running"
 
-    /// How an occurrence of a job stood, at the head of its line.
-    public static let occurrenceState = WordTable<OccurrenceState>([
-        .running: "Running", .waiting: "Waiting for your answer", .ok: "Ran",
-        .failed: "Failed", .deliveryFailed: "Reply not delivered", .refused: "Not run",
-        .skipped: "Skipped", .expired: "Closed unanswered",
-    ])
-
-    /// How a due time stood, inside a row of the page of what did not run.
-    public static let occurrenceStateInRow = WordTable<OccurrenceState>([
-        .running: "running", .waiting: "waiting for your answer", .ok: "ran",
-        .failed: "failed", .deliveryFailed: "reply not delivered", .refused: "not run",
-        .skipped: "skipped", .expired: "closed unanswered",
-    ])
     /// A due time that ran, when nothing more is known of its run.
     public static let ran: AppWords = "Ran"
-    /// A due time whose run failed after its repairs: "Failed after 1
-    /// repair", "Failed after 2 repairs".
-    public static func failedAfter(_ repairs: Int) -> AppWords {
-        "Failed after " + countWords(repairs) + (repairs == 1 ? " repair" : " repairs")
-    }
     /// A due time whose run asked the owner and waits.
     public static let waitingForYou: AppWords = "Waiting for your answer"
-    /// A due time whose run is at work now.
-    public static let runningNow: AppWords = "Running"
-    /// The line at now on the day hour by hour.
-    public static let now: AppWords = "now"
-    /// A due time that ran after its time.
-    public static let ranLate: AppWords = "ran late"
-    /// The title of the page of what did not run.
-    public static let missedTitle: AppWords = "What didn't run"
-    /// The line under it.
-    public static let missedLead: AppWords =
-        "Every time a job was due this week and did not run as planned, with the reason. "
-        + "A job that is not listed ran on time."
     /// The labels of its two groups.
     public static let today: AppWords = "Today"
-    /// The same.
-    public static let earlierThisWeek: AppWords = "Earlier this week"
-    /// The page when every job ran on time.
-    public static let allRanOnTime: AppWords = "Every job ran as planned this week."
     /// The way back to the board.
     public static let backToActivity: AppWords = "Activity"
-    /// After a job's name, as the title of the page of its question:
-    /// "flat-rota is asking".
-    public static let isAsking: AppWords = " is asking"
-
-    /// Why an occurrence was skipped or not run, as a sentence. The reasons
-    /// are the contract's known values; any other is shown as its own text.
-    public static let occurrenceReason: [String: AppWords] = [
-        "collapsed": "A later time ran in its place.",
-        "overlap": "Its run before was still going.",
-        "too_late": "It was past its catch-up time.",
-        "nothing_new": "Nothing new. No run started.",
-        "check_missing": "Its check could not be read.",
-        "local_model_down": "The model on this Mac was not answering.",
-        "connector_missing": "A connection it needs is missing.",
-        "connector_held_back": "A connection it uses is held back.",
-        "sign_in_needed": "A connection it uses needs you to sign in again.",
-        "you": "You skipped it.",
-    ]
-
     /// What the audit is for, under its title, "Was it right?".
     public static let auditLead: AppWords =
         "Each week Lamplighter picks 10 runs that passed. "
@@ -282,4 +139,106 @@ public enum ActivityWords {
 
     /// The words VoiceOver says for the control that stops a running card.
     public static let stop: AppWords = "Stop"
+
+    /// The head of what can wait and is in no folder.
+    static let other: AppWords = "Other"
+    /// After a job's name, when its run failed: "Bills reminder failed".
+    static let jobFailed: AppWords = " failed"
+    /// A chat's run that failed.
+    static let runFailed: AppWords = "Something went wrong in a chat"
+    /// A job no name is known of.
+    static let aJob: AppWords = "A job"
+    /// After a job's name, when its run said it couldn't do its work.
+    static let jobUnfinished: AppWords = " couldn't finish"
+    /// A run whose check could not say.
+    static let checkTheResult: AppWords = "Check this result yourself"
+    /// Why.
+    static let couldNotTell: AppWords = "Lamplighter couldn't tell whether it's right"
+    /// A suggested change that finished its trial.
+    static let lookAtChange: AppWords = "Look at a change Lamplighter suggests"
+    /// A fact held until the owner says it may be used.
+    static let keepFact: AppWords = "Keep this fact?"
+    /// Before a connection's name, when its tools changed.
+    static let lookAt: AppWords = "Look at "
+    /// Before a connection's name, when its sign-in ends.
+    static let signInTo: AppWords = "Sign in to "
+    /// After it.
+    static let again: AppWords = " again"
+    /// Why a connection's tools are not used.
+    static let heldBackWhy: AppWords = "Its tools changed, so nothing uses it until you've looked"
+    /// A sign-in that ended.
+    static let signInEnded: AppWords = "Chats and jobs can't use it until you do"
+    /// Before when a sign-in ends.
+    static let signInEnds: AppWords = "The sign-in ends "
+    /// A message kept in safe mode.
+    static let messageKept: AppWords = "Your message waits for safe mode to end"
+
+    /// Before a job's name, as who asks.
+    static let fromJob: AppWords = "Job: "
+    /// Before a chat's name, as who asks.
+    static let fromChat: AppWords = "Chat: "
+    /// Who asks, when it is none of the two.
+    static let memory: AppWords = "Memory"
+    /// The same.
+    static let improvement: AppWords = "Improvement"
+    /// The same.
+    static let connection: AppWords = "Connection"
+    /// The same, for a chat that is not known.
+    static let aChat: AppWords = "Chat"
+    /// Before when it began to wait.
+    static let since: AppWords = ", since "
+    /// Before when a thing put off returns: "Back tomorrow at 9:00 AM".
+    static let back: AppWords = "Back "
+
+    /// A row's button, to a question's card.
+    static let answer: AppWords = "Answer"
+    /// The same, to a run's result or a chat.
+    static let open: AppWords = "Open"
+    /// The same, to a page that shows what changed.
+    static let look: AppWords = "Look"
+    /// The same, to a connection's sign-in.
+    static let signIn: AppWords = "Sign in"
+
+    /// Puts a thing off until tomorrow morning.
+    public static let later: AppWords = "Later"
+    /// Brings back now a thing that was put off.
+    public static let bringBack: AppWords = "Bring back"
+    /// Goes through Today one by one.
+    public static let oneAtATime: AppWords = "One at a time"
+    /// The page when nothing is stopped or due.
+    public static let nothingToday: AppWords = "Nothing needs you today"
+    /// Before when the next job runs, under it.
+    public static let nextJobRuns: AppWords = "The next job runs "
+    /// The folded line of what is not urgent.
+    public static let canWait: AppWords = "Can wait"
+    /// Under it.
+    public static let canWaitWhy: AppWords = "Nothing is stopped and nothing is due today"
+    /// The folded line of what is done.
+    public static let finished: AppWords = "Finished"
+    /// Under it: how far back it goes.
+    public static let sinceYesterday: AppWords = "Since yesterday"
+    /// The same, once earlier days are read.
+    public static func sinceDays(_ days: Int) -> AppWords { "The last \(days) days" }
+    /// How many times jobs ran.
+    public static func jobRuns(_ count: Int) -> AppWords {
+        countWords(count) + (count == 1 ? " job run" : " job runs")
+    }
+    /// The link to what each of them found.
+    public static let whatJobsFound: AppWords = "See what each found"
+    /// Reads one more day of what finished.
+    public static let showEarlier: AppWords = "Show an earlier day"
+    /// Shows the rows of Today past the first five.
+    public static func showMore(_ count: Int) -> AppWords { "Show \(count) more" }
+    /// Where the owner is in Today: "2 of 5".
+    public static func placeOf(_ place: Int, _ count: Int) -> AppWords { "\(place) of \(count)" }
+    /// Before the title of the one after it.
+    public static let next: AppWords = "Next: "
+    /// Takes a run off the list, once the owner has seen it.
+    public static let done: AppWords = "Done"
+    /// Under the link to the past questions, in the permissions.
+    public static let pastQuestionsLink: AppWords = "What Lamplighter asked you, and how it ended"
+    /// The link to the weekly check of passed runs, in the developer settings.
+    public static let auditTitle: AppWords = "Check 10 passed runs"
+    /// Under it.
+    public static let auditLink: AppWords = "Say each week whether they were in fact right"
 }

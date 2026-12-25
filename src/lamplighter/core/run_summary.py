@@ -16,18 +16,14 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.model_choice import ChoiceReason
-from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import is_whole, tool_calls
 from lamplighter.core.saved_facts import (
     TokenCounts,
     saved_by_cache,
     saved_cost,
     token_counts,
 )
-from lamplighter.ports import RUN_END, RUN_STARTED, Event, ToolCallPart, from_stored
-
-# The tool that loads a skill, as the skills index names it.
-_LOAD_SKILL = "load_skill"
+from lamplighter.core.skill_loads import SkillLoads
+from lamplighter.ports import RUN_END, RUN_STARTED, Event
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,42 +138,9 @@ def _models_called(events: list[Event]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(n for n in names if isinstance(n, str)))
 
 
-def _skill_body_asked(call: ToolCallPart) -> str | None:
-    # The body holds a skill's instructions. A call with a file reads one
-    # of its references, which only the body tells the model to read.
-    arguments = call.arguments or {}
-    name = arguments.get("name")
-    if call.name != _LOAD_SKILL or arguments.get("file") is not None:
-        return None
-    return name if isinstance(name, str) else None
-
-
 def _skills_loaded(events: list[Event]) -> tuple[str, ...]:
-    # A result answers a call of the newest whole reply by its id, as the
-    # harness pairs them. Only a result that is no error counts, which
-    # leaves out the harness's answer to a call it refused. The text of a
-    # result is never read, since a file the run read can say anything.
-    waiting: list[tuple[str, str]] = []
-    loaded: list[str] = []
-    for event in events:
-        if event.type == MODEL_RESPONSE:
-            reply = from_stored(Reply, event.payload)
-            if is_whole(reply):
-                waiting = [
-                    (call.id, skill)
-                    for call in tool_calls(reply)
-                    if (skill := _skill_body_asked(call)) is not None
-                ]
-        elif event.type == TOOL_RESULT:
-            match = next(
-                (one for one in waiting if one[0] == event.payload.get("call_id")),
-                None,
-            )
-            if match is None:
-                continue
-            waiting.remove(match)
-            if not event.payload.get("is_error"):
-                loaded.append(match[1])
+    loads = SkillLoads()
+    loaded = [skill for event in events if (skill := loads.add(event)) is not None]
     return tuple(dict.fromkeys(loaded))
 
 

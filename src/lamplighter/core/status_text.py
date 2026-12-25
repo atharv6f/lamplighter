@@ -11,6 +11,7 @@ from lamplighter.core.rehearsals import rehearsed_key
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.schedule import next_after
 from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.shown_time import clock_time, day_and_time, time_seen_on
 from lamplighter.ports import RUN_STARTED, USER_MESSAGE, Event, JobsFile
 
 SAFE_LINE = "Safe mode: the service crashed again and again."
@@ -140,7 +141,7 @@ class StatusFacts:
 def status_text(facts: StatusFacts) -> str:
     """Give the status, one line for each thing it has to say."""
     lines = [SAFE_LINE] if facts.safe_mode else []
-    up = facts.up_since.astimezone(facts.zone).strftime("%Y-%m-%d %H:%M")
+    up = day_and_time(facts.up_since, facts.zone)
     lines.append(f"Up since {up} ({_duration(facts.up_since, facts.now)}).")
     if not facts.working:
         lines.append(IDLE_LINE)
@@ -151,7 +152,11 @@ def status_text(facts: StatusFacts) -> str:
             f"Working: {name}, step {working.step}, for {_duration(since, facts.now)}."
         )
     for asked in facts.asking:
-        closes = _clock(asked.closes_at, facts.zone)
+        # A question can wait for days, so its day is said when it is not today.
+        today = facts.now.astimezone(facts.zone).date()
+        closes = time_seen_on(
+            today, datetime.fromisoformat(asked.closes_at), facts.zone
+        )
         name = _named(asked.session_id, asked.job, facts.leaves_mac)
         lines.append(
             f"Waiting for your answer: {asked.tool} in {name}, closes {closes}."
@@ -192,7 +197,7 @@ def _watched(facts: StatusFacts) -> list[str]:
     elif facts.last_ping is None:
         lines.append(NO_PING_YET_LINE)
     else:
-        ping = facts.last_ping.astimezone(facts.zone).strftime("%H:%M")
+        ping = clock_time(facts.last_ping, facts.zone)
         lines.append(f"Heartbeat: last ping {ping}.")
     if facts.health:
         lines.append(
@@ -204,7 +209,7 @@ def _watched(facts: StatusFacts) -> list[str]:
 def _answering(health: Health, zone: ZoneInfo) -> str:
     if health.down_since is None:
         return f"{health.name}: answering."
-    since = health.down_since.astimezone(zone).strftime("%H:%M")
+    since = clock_time(health.down_since, zone)
     return f"{health.name}: not answering since {since}."
 
 
@@ -213,7 +218,8 @@ def _jobs(facts: StatusFacts) -> list[str]:
     if facts.next_jobs:
         shown = [
             f"{_job_named(next_.job, facts.leaves_mac)} at"
-            f" {next_.at.astimezone(facts.zone):%H:%M %a}"
+            f" {clock_time(next_.at, facts.zone)}"
+            f" {next_.at.astimezone(facts.zone):%a}"
             for next_ in facts.next_jobs
         ]
         lines.append(f"Next: {', '.join(shown)}.")
@@ -258,9 +264,10 @@ def _telegram(facts: StatusFacts) -> list[str]:
             f"Messages from others dropped since the start: {facts.from_others}."
         )
     if facts.telegram_taken_since is not None:
+        since = datetime.fromisoformat(facts.telegram_taken_since)
         lines.append(
             "Telegram: another program is reading this bot's messages since"
-            f" {_clock(facts.telegram_taken_since, facts.zone)}."
+            f" {clock_time(since, facts.zone)}."
         )
     if facts.telegram_stopped is not None:
         lines.append(f"Telegram: stopped, {facts.telegram_stopped}")
@@ -308,7 +315,3 @@ def _duration(start: datetime, end: datetime) -> str:
     # Rounded down to the minute, as the stamp line of a reply is.
     hours, minutes = divmod(max(0, int((end - start).total_seconds())) // 60, 60)
     return f"{hours} h {minutes} min" if hours else f"{minutes} min"
-
-
-def _clock(at: str, zone: ZoneInfo) -> str:
-    return datetime.fromisoformat(at).astimezone(zone).strftime("%H:%M")

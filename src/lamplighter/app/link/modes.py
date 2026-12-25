@@ -15,8 +15,7 @@ from lamplighter.app.link.act_runner import ActRow, Plan, Saved
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
 from lamplighter.app.link.session_now import session_now
-from lamplighter.core import harness_texts, looser, open_helpers
-from lamplighter.core.event_types import MODE_CHANGED, READ_VERSION
+from lamplighter.core import harness_texts, looser, mode_changed, open_helpers
 from lamplighter.core.link import Difference, marked, session_mode
 from lamplighter.ports import (
     ActChange,
@@ -24,11 +23,9 @@ from lamplighter.ports import (
     Failure,
     Hold,
     LogUnchanged,
-    NewEvent,
     SideLogEvents,
     utc_text,
 )
-from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
     MarkedText,
@@ -147,7 +144,16 @@ def _change(
     logs = tuple(
         SideLogEvents(
             one.session_id,
-            (_mode_changed(one, params, client, at),),
+            (
+                mode_changed(
+                    one.session_id,
+                    one.was,
+                    params.mode,
+                    client,
+                    at,
+                    by="you" if one.session_id == params.session else "parent",
+                ),
+            ),
         )
         for one in moved
     )
@@ -164,19 +170,6 @@ def _holds(moved: tuple[_Moved, ...], to: PermissionMode) -> tuple[Hold, ...]:
     if not any(looser(to, one.was) for one in moved):
         return ()
     return tuple(LogUnchanged(one.session_id, one.seq) for one in moved)
-
-
-def _mode_changed(
-    one: _Moved, params: SessionSetModeParams, client: str, at: str
-) -> NewEvent:
-    payload: JsonObject = {
-        "session": one.session_id,
-        "to": params.mode,
-        "was": one.was,
-        "by": "you" if one.session_id == params.session else "parent",
-        "client": client,
-    }
-    return NewEvent(MODE_CHANGED, READ_VERSION[MODE_CHANGED], payload, at)
 
 
 def _statement(

@@ -4,6 +4,7 @@ import dataclasses
 from datetime import UTC, datetime
 
 from lamplighter.core.link import FAILED_SHOWN, run_entries
+from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.session_fold import Outside, SessionFold
 from lamplighter.ports import owner_records as records
 from lamplighter.ports import side_log_id, utc_text
@@ -17,6 +18,10 @@ def verdict(outcome: str) -> records.Verdict:
     return dataclasses.replace(sample_record(records.Verdict), outcome=outcome)
 
 
+def ending(said: records.JobEndingKind) -> records.JobEnding:
+    return records.JobEnding(ending=said, headline=marked("No Gmail account", "model"))
+
+
 def fold(
     session_id: str,
     *,
@@ -28,6 +33,7 @@ def fold(
     started_at: str = "2026-12-20T07:00:00.000Z",
     ended_at: str | None = ENDED,
     seen: bool = False,
+    said: records.JobEndingKind | None = None,
 ) -> SessionFold:
     session = dataclasses.replace(
         sample_record(records.Session),
@@ -43,8 +49,13 @@ def fold(
         started_at=started_at,
         ended_at=ended_at,
         reason=reason,
+        # As the service gives it: a run that ended on its own has none.
+        detail=None
+        if reason == "done"
+        else marked("The model gave no answer.", "harness"),
         verdict=None if outcome is None else verdict(outcome),
         seen=seen,
+        job_ending=None if said is None else ending(said),
     )
     return SessionFold(
         session_id=session_id,
@@ -79,6 +90,20 @@ def test_a_failed_run_and_a_run_whose_check_failed_each_need_you() -> None:
     )
     assert first.line.source == "harness"
     assert first.line.text == "A run in a chat failed."
+
+
+def test_a_failed_run_says_what_ended_it_or_what_its_check_found() -> None:
+    failed = fold("a" * 64, reason="failed", outcome="unknown")
+    check_failed = fold("b" * 64, outcome="fail")
+    said = [one.said for one in run_entries((failed, check_failed), NOW)]
+    evidence = sample_record(records.Verdict).evidence
+    assert said == [marked("The model gave no answer.", "harness"), evidence[0].text]
+
+    assert check_failed.run is not None
+    silent = dataclasses.replace(verdict("fail"), evidence=())
+    run = dataclasses.replace(check_failed.run, verdict=silent)
+    [entry] = run_entries((dataclasses.replace(check_failed, run=run),), NOW)
+    assert entry.said is None
 
 
 def test_a_run_no_check_could_judge_needs_you_once_it_ended_by_itself() -> None:
@@ -160,6 +185,42 @@ def test_a_job_s_run_not_checked_goes_once_the_job_runs_again() -> None:
     assert kinds(older) == [("unchecked_run", f"unchecked_run:{older.run.id}")]
 
 
+def test_a_job_that_said_it_could_not_finish_needs_you_with_what_was_missing() -> None:
+    unfinished = fold(
+        "a" * 64, outcome="pass", job=job("mail"), said="could_not_finish"
+    )
+    done = fold("b" * 64, outcome="pass", job=job("tidy"), said="done")
+    quiet = fold("c" * 64, outcome="pass", job=job("watch"), said="nothing_new")
+
+    (entry,) = run_entries((unfinished, done, quiet), NOW)
+    assert (entry.kind, entry.job) == ("unfinished_run", "mail")
+    assert entry.line.text == "A job's run couldn't finish."
+    assert entry.said == marked("No Gmail account", "model")
+
+
+def test_a_run_is_named_for_the_worst_that_is_known_of_it() -> None:
+    failed = fold("a" * 64, outcome="fail", job=job("mail"), said="could_not_finish")
+    unchecked = fold(
+        "b" * 64, outcome="unknown", job=job("tidy"), said="could_not_finish"
+    )
+    assert [kind for kind, _ in kinds(failed, unchecked)] == [
+        "failed_run",
+        "unfinished_run",
+    ]
+
+
+def test_a_job_s_unfinished_run_goes_once_the_job_runs_again() -> None:
+    older = fold(
+        "a" * 64,
+        outcome="pass",
+        job=job("mail"),
+        started_at="2026-12-20T06:00:00.000Z",
+        said="could_not_finish",
+    )
+    again = fold("b" * 64, outcome="pass", job=job("mail"), said="done")
+    assert kinds(older, again) == []
+
+
 def test_a_job_s_failed_run_stays_when_the_job_runs_again() -> None:
     failed = fold(
         "a" * 64,
@@ -191,3 +252,15 @@ def test_the_line_says_where_the_run_was_and_names_nothing_you_wrote() -> None:
 def test_a_helper_s_run_needs_you_only_through_its_parent() -> None:
     helper = fold("a" * 64, reason="failed", kind="helper")
     assert kinds(helper) == []
+
+
+def test_a_failed_run_s_entry_says_how_it_ended_and_an_unchecked_one_s_nothing() -> (
+    None
+):
+    failed = fold("a" * 64, reason="failed", job=job("mail"), said="done")
+    unchecked = fold("b" * 64, outcome="unknown")
+    entries = run_entries((failed, unchecked), NOW)
+    assert [(one.kind, one.said) for one in entries] == [
+        ("failed_run", marked("The model gave no answer.", "harness")),
+        ("unchecked_run", None),
+    ]

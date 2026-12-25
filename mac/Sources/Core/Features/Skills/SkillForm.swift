@@ -38,7 +38,7 @@ import Words
     /// from the skill's own words, and the edit carries the mark of the text
     /// shown, so a text that changed meanwhile is refused.
     public init(editing skill: SkillShown, with acts: ActRunner?) {
-        name = skill.name.rawValue
+        name = skill.id.rawValue
         // The owner edits the words as they are. A character the owner
         // cannot see is counted under the field, and can be taken out.
         description = skill.description.text

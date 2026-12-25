@@ -20,6 +20,7 @@ from lamplighter.core.event_types import (
 )
 from lamplighter.core.progress_text import open_run_id
 from lamplighter.core.run_view import view_of
+from lamplighter.core.shown_time import clock_time
 from lamplighter.ports import (
     JOBS_CHANNEL,
     NOTHING_NEW,
@@ -111,7 +112,7 @@ def repair_refusal_notice(
 
 def _notice(row: OccurrenceRow, key: str, what: str, reason: str, why: str) -> Outbound:
     job, zone = job_of(row)
-    due = datetime.fromisoformat(row.due_at).astimezone(zone).strftime("%H:%M")
+    due = clock_time(datetime.fromisoformat(row.due_at), zone)
     session_id = row.session_id or ""
     return Outbound(
         out_id=job_notice_out_id(session_id, key, reason),

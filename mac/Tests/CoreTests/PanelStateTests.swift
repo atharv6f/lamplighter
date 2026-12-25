@@ -13,7 +13,7 @@ import Words
 @testable import Core
 
 private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
-/// Wednesday 9 December 2026, 14:15:04 in London.
+/// Wednesday, December 9, 2026, 2:15:04 PM in London.
 private let now = Date(timeIntervalSince1970: 1_796_825_704)
 
 private func decoded<Record: Decodable>(_ type: Record.Type, _ json: String) -> Record {
@@ -40,6 +40,7 @@ private func entry(
         """
         {"id": "\(id)", "kind": "\(kind)", "since": "2026-12-09T14:00:00Z",
          "line": \(text("made-up line \(id)")), "session": \(field(session)),
+         "connector": \(kind == "connector_held_back" ? #""made-up""# : "null"),
          "question": \(field(question)), "job": \(field(job))}
         """)
 }
@@ -101,20 +102,22 @@ private func status(
         store(
             status(asking: asking),
             attention: [
-                entry("fact", kind: "held_fact"),
+                entry("failed", kind: "failed_run"), entry("fact", kind: "held_fact"),
                 entry("late", session: "made-up-chat", question: "q-late"),
                 entry("soon", session: "made-up-chat", question: "q-soon"),
             ], sessions: [chat]))
     #expect(state.needsYou.map(\.line.text) == ["made-up line soon", "made-up line late"])
     #expect(state.needsYou[0].chat == .named(RecordText("Fix the failing date test")))
-    #expect(state.needsYou[0].closes == "Closes at 14:38")
+    #expect(state.needsYou[0].closes == "Closes at 2:38 PM")
     #expect(state.more == "and 1 more")
 }
 
 @MainActor @Test func thePanelHoldsNoAnswerForAnyKindOfQuestionOnlyTheWayToIt() {
     // Whatever a question asks, at whatever level, its row is a link into
     // the chat that asks it; the panel's state has nothing that answers.
-    let kinds = AttentionKind.known.map(\.rawValue) + ["made_up_kind"]
+    let canWait = ["held_fact", "unchecked_run", "candidate_ready"]
+    let kinds =
+        AttentionKind.known.map(\.rawValue).filter { !canWait.contains($0) } + ["made_up_kind"]
     for kind in kinds {
         let state = panel(
             store(
@@ -129,10 +132,10 @@ private func status(
             status(),
             attention: [
                 entry("job", kind: "failed_run", job: "release-watch"),
-                entry("fact", kind: "held_fact"),
+                entry("other", kind: "made_up_kind"),
             ])
     ).needsYou
-    #expect(rows.map(\.opens) == [.job(JobId(rawValue: "release-watch")), .memory])
+    #expect(rows.map(\.opens) == [.activity, .job(JobId(rawValue: "release-watch"))])
     let connector = panel(store(status(), attention: [entry("c", kind: "connector_held_back")]))
     #expect(connector.needsYou.map(\.opens) == [.connections])
 }
@@ -148,7 +151,7 @@ private func status(
     #expect(state.working.count == 1)
     #expect(state.working[0].session == SessionId(rawValue: "made-up-digest"))
     #expect(state.working[0].name == .job(RecordText("inbox-digest")))
-    #expect(state.working[0].line == "Step 3, began at 14:02")
+    #expect(state.working[0].line == "Step 3, began at 2:02 PM")
     #expect(
         state.working[0].stop
             == SessionStopParams(
@@ -173,7 +176,7 @@ private func status(
     let foot = panel(store(status(nextJobs: next))).foot
     #expect(foot.word == "Running")
     #expect(foot.light == .lit)
-    #expect(foot.next == PanelNextJob(job: RecordText("release-watch"), at: "15:00"))
+    #expect(foot.next == PanelNextJob(job: RecordText("release-watch"), at: "3:00 PM"))
     let kept = panel(store(status(nextJobs: next, keepHere: true))).foot
     #expect(kept.word == "Running. Kept on this Mac")
     #expect(panel(store(status()), state: .safeMode).foot.word == "Safe mode")

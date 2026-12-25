@@ -215,7 +215,7 @@ struct HeldMessage: Equatable {
             MessageRow(
                 id: id, text: .typed(RecordText(send.text)),
                 images: send.images.compactMap(\.image), moment: moment, skill: send.skill,
-                send: send.number))
+                about: nil, send: send.number))
     }
     return rows
 }

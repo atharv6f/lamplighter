@@ -22,7 +22,7 @@ struct SkillEditPage: View {
             title: {
                 HStack(spacing: 0) {
                     PageTitle(SkillsWords.editTitle)
-                    RecordTextView(RecordText(form.name), role: .pageTitle)
+                    RecordTextView(skillName(SkillName(rawValue: form.name)), role: .pageTitle)
                 }
             },
             back: {
@@ -136,10 +136,10 @@ private struct SkillFormView: View {
             }
             Phrase(foot, .note)
             if let save = form.save {
-                SkillsActAfter(control: save, zone: zone, pressAgain: pressSave)
+                PageActAfter(control: save, zone: zone, pressAgain: pressSave)
             }
             if let remove = form.remove {
-                SkillsActAfter(control: remove, zone: zone, pressAgain: pressRemove)
+                PageActAfter(control: remove, zone: zone, pressAgain: pressRemove)
             }
         }
         // Each act is done however it got there: at once, after its card,

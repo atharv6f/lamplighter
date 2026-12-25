@@ -125,7 +125,7 @@ private struct ConfigsParts: View {
             if let goBack = acts.goBack,
                 let to = page.rows.first(where: { $0.control == .goBack })?.id
             {
-                SkillsActAfter(control: goBack, zone: context.zone) {
+                PageActAfter(control: goBack, zone: context.zone) {
                     Task { await goBack.press(ImprovementGoBackParams(to: to)) }
                 }
             }
@@ -207,7 +207,7 @@ private struct ConfigsDraftGroup: View {
                     })
             }
             if let useDraft, let hash = draft.hash {
-                SkillsActAfter(control: useDraft, zone: zone) {
+                PageActAfter(control: useDraft, zone: zone) {
                     Task { await useDraft.press(ConfigUseDraftParams(draftHash: hash)) }
                 }
             }

@@ -9,7 +9,7 @@ import Words
 @testable import Core
 
 private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
-/// Wednesday 9 December 2026, 14:15 in London.
+/// Wednesday, December 9, 2026, 2:15 PM in London.
 private let wednesday = Date(timeIntervalSince1970: 1_796_825_700)
 
 private func at(_ text: String) -> Date {
@@ -30,11 +30,11 @@ private func at(_ text: String) -> Date {
         ChatsInOrderWords.day(of: at("2026-12-03T10:00:00Z"), now: wednesday, in: london)
             == "Thursday")
     #expect(
-        ChatsInOrderWords.day(of: at("2026-12-02T10:00:00Z"), now: wednesday, in: london) == "2 Dec"
+        ChatsInOrderWords.day(of: at("2026-12-02T10:00:00Z"), now: wednesday, in: london) == "Dec 2"
     )
     #expect(
         ChatsInOrderWords.day(of: at("2025-12-02T10:00:00Z"), now: wednesday, in: london)
-            == "2 Dec 2025")
+            == "Dec 2, 2025")
     // A clock a little ahead does not make a day in the future.
     #expect(
         ChatsInOrderWords.day(of: at("2026-12-10T10:00:00Z"), now: wednesday, in: london) == "Today"
@@ -42,7 +42,7 @@ private func at(_ text: String) -> Date {
 }
 
 @Test func theDayFollowsTheOwnersZoneNotUTC() {
-    // 23:30 UTC on Tuesday is already Wednesday in Tokyo.
+    // 11:30 PM UTC on Tuesday is already Wednesday in Tokyo.
     let tokyo = DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC")
     #expect(
         ChatsInOrderWords.day(of: at("2026-12-08T23:30:00Z"), now: wednesday, in: tokyo) == "Today")

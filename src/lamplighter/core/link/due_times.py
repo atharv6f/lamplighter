@@ -4,7 +4,7 @@ from collections.abc import Set
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from lamplighter.core.schedule import occurrences
+from lamplighter.core.schedule import next_after, occurrences
 from lamplighter.ports import JobsFile, utc_text
 from lamplighter.ports import owner_records as records
 
@@ -52,5 +52,33 @@ def due_times(
             at = utc_text(instant)
             mine = (job.id, at) in skipped
             found.append(records.DueTime(job=name, at=at, skipped=mine))
+    found.sort(key=lambda due: (due.at, due.job.job))
+    return tuple(found)
+
+
+def next_times(
+    jobs: JobsFile, now: datetime, skipped: Set[tuple[str, str]]
+) -> tuple[records.DueTime, ...]:
+    """Give each job in force its next time after `now`, soonest first, then by job id.
+
+    The next time is the one the job's own record calls next, so the two
+    always agree, however far off it is: tomorrow, or next week for a
+    weekly job. A time you asked to skip comes too, marked, followed by
+    the first time after it that is not skipped. A paused job has none,
+    and neither has a job with no time left.
+    """
+    found: list[records.DueTime] = []
+    for job in jobs.jobs:
+        if not job.enabled:
+            continue
+        name = records.JobName(job=job.id, private=job.private, rehearsal=False)
+        instant = next_after(job, jobs.zone, now)
+        # Each pass moves on to a later time, and only finitely many are
+        # skipped, so this ends.
+        while instant is not None and (job.id, utc_text(instant)) in skipped:
+            found.append(records.DueTime(job=name, at=utc_text(instant), skipped=True))
+            instant = next_after(job, jobs.zone, instant)
+        if instant is not None:
+            found.append(records.DueTime(job=name, at=utc_text(instant), skipped=False))
     found.sort(key=lambda due: (due.at, due.job.job))
     return tuple(found)

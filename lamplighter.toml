@@ -48,6 +48,10 @@ output = 20_000_000
 # load. With both slots full the server's resident memory peaked at 35.5 GB on
 # this Mac, under the bake-off's 44 GB limit, and the Mac's memory pressure
 # stayed normal. That was without images, which add about 3 GB.
+# The start script has since given it a cache for earlier chats and faster
+# writing: with four chats of 27,700 tokens in turn it peaked at 39 GB, images
+# loaded, and the pressure stayed normal. With a second local model of 5 GB
+# open, it was above normal for over 3 minutes.
 [[models]]
 name = "local"
 label = "Qwen4 35B"
@@ -172,8 +176,10 @@ scratch_dir = "~/Library/Caches/Lamplighter-checks"
 # nothing off this Mac without your yes, but for a read of the web under the
 # mode auto.
 [policy]
-# How long a question for your yes stays open, in minutes, from 1 to 1440.
-approval_minutes = 30
+# How long a question for your yes stays open, in minutes, from 1 to 10080,
+# which is a week. 4320 is three days, so one you put off until tomorrow is
+# still there. A yes covers only the one action the question showed.
+approval_minutes = 4320
 
 # The rule table. Each rule has an id, a decision (allow, ask or deny), and
 # a tool, an action_class or both. A rule for shell or read_only_shell may

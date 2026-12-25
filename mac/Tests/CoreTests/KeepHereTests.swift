@@ -12,7 +12,7 @@ import Words
 @testable import Core
 
 private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
-/// Wednesday 9 December 2026, 14:15:04 in London.
+/// Wednesday, December 9, 2026, 2:15:04 PM in London.
 private let now = Date(timeIntervalSince1970: 1_796_825_704)
 
 private func keepHere(
@@ -47,11 +47,11 @@ private let heldChatAndJob = """
     let state = keepHere(on: true, since: "2026-12-09T14:10:00Z")
     #expect(
         keepHereState(state, sessions: [:], now: now, zone: london).line
-            == "On since 14:10. Turn it off and held work goes on.")
+            == "On since 2:10 PM. Turn it off and held work goes on.")
     let yesterday = keepHere(on: true, since: "2026-12-08T23:59:00Z")
     #expect(
         keepHereState(yesterday, sessions: [:], now: now, zone: london).line
-            == "On since 8 Dec, 23:59. Turn it off and held work goes on.")
+            == "On since Dec 8, 11:59 PM. Turn it off and held work goes on.")
 }
 
 @Test func whileOffTheLineSaysWhatItWouldKeep() {
@@ -71,10 +71,10 @@ private let heldChatAndJob = """
     #expect(state.held[0].wants.text == "Wants to read made-up.example.org")
     #expect(state.held[0].lapses == nil)
     #expect(state.held[0].opens == .chat(SessionId(rawValue: "made-up-chat")))
-    #expect(state.held[1].name == .job(RecordText("release-watch"), "15:00"))
+    #expect(state.held[1].name == .job(RecordText("release-watch"), "3:00 PM"))
     #expect(
         state.held[1].lapses
-            == "Held, not failed. It runs if you turn this off before 10 Dec, 02:00.")
+            == "Held, not failed. It runs if you turn this off before Dec 10, 2:00 AM.")
     #expect(state.held[1].opens == .job(JobId(rawValue: "release-watch")))
 }
 

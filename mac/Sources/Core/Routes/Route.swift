@@ -26,17 +26,18 @@ public enum Route: Sendable, Hashable {
     case leaveSafeMode
     // Activity.
     case activity
-    case activityMissed
     case questionHistory
     case audit
+    // Dashboard.
+    case dashboard(DashboardView)
     // Jobs.
     case jobs
-    case jobsDay
     case job(JobId)
     case jobEdit(JobId)
     case jobCheck(JobId)
     case jobRehearse(JobId)
-    /// The form for a new job, or for the draft named, to review it again.
+    /// The form for a new job, or for the draft named, to review it again. A
+    /// draft still being made goes by the id of the long work that makes it.
     /// A draft a chat proposes is a question, not kept as a draft, so its
     /// name opens the form filled in from it.
     case jobForm(draft: String?)
@@ -78,6 +79,11 @@ public enum Route: Sendable, Hashable {
     case safetyRecord
 }
 
+/// What the dashboard shows.
+public enum DashboardView: String, Sendable, Hashable, CaseIterable {
+    case jobs, skills, memory
+}
+
 /// A page of the first set-up.
 public enum SetUpPage: String, Sendable, Hashable, CaseIterable {
     case welcome, model, onThisMac, ready
@@ -109,8 +115,8 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
 public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case home, menuBar, setUp
     case search, chat, chatAround, runStep, runChanges, runDetails, undoPlan, folder, leaveSafeMode
-    case activity, activityMissed, questionHistory, audit
-    case jobs, jobsDay, job, jobEdit, jobCheck, jobRehearse, jobForm
+    case activity, questionHistory, audit, dashboard
+    case jobs, job, jobEdit, jobCheck, jobRehearse, jobForm
     case memory, memoryFact, memoryTest, connections, connector, copyChanges
     case skills, skill, newSkill, candidate, improvement, configs, experiments
     case status, notices, keepHere
@@ -166,11 +172,10 @@ extension Route {
         case .folder: .folder
         case .leaveSafeMode: .leaveSafeMode
         case .activity: .activity
-        case .activityMissed: .activityMissed
         case .questionHistory: .questionHistory
         case .audit: .audit
+        case .dashboard: .dashboard
         case .jobs: .jobs
-        case .jobsDay: .jobsDay
         case .job: .job
         case .jobEdit: .jobEdit
         case .jobCheck: .jobCheck

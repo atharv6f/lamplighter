@@ -21,7 +21,13 @@ from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteEventLog, SqliteJobLedger, open_database
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
-from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE, PROBLEM_NOTICE
+from lamplighter.app.job_ticker import (
+    JOBS_FILE,
+    LAST_GOOD_FILE,
+    PROBLEM_NOTICE,
+    run_limits,
+)
+from lamplighter.app.job_tools_parts import JobToolsParts, any_job
 from lamplighter.app.main import service_parts
 from lamplighter.app.model_keys import held_keys
 from lamplighter.app.service import (
@@ -35,6 +41,7 @@ from lamplighter.core import UPCASTERS
 from lamplighter.core.event_types import READ_VERSION, REPLY_READY
 from lamplighter.ports import (
     NOTHING_NEW,
+    RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
     BlobStore,
@@ -133,9 +140,11 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     assert offered and all("propose_job" in names for names in offered)
     assert all("propose_skill" in names for names in offered)
     assert all("search_chats" in names for names in offered)
+    # A job's run says how the job went, and what it said is kept with its end.
+    assert all("end_job" in names for names in offered)
     # Chatham, the owner's zone, is 13 hours and 45 minutes ahead in summer.
     (reply,) = sent_starting(made.api, "Answer 1.")
-    assert reply == "Answer 1.\n\n(job notes, due 21:25)"
+    assert reply == "Answer 1.\n\n(job notes, due 9:25 PM)"
     (row,) = ledger_rows(made.folder)
     assert (row.key, row.state, row.mode) == (
         "notes@2026-11-26T07:40:00Z",
@@ -151,6 +160,8 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     assert str(brief.payload["text"]).endswith("\nRead my made-up notes.")
     # The model is told the time in the owner's zone.
     assert str(brief.payload["told_time"]).endswith(", 21:25, Pacific/Chatham")
+    (end,) = [e for e in events if e.type == RUN_END]
+    assert end.payload["job_ending"] == {"ending": "done", "headline": "Notes read"}
 
 
 SCRIPT = b"#!/bin/sh\nexit 1\n"
@@ -208,7 +219,7 @@ def test_a_job_s_run_is_judged_by_the_check_it_names_as_claimed(
         "\n[First attempt: fail. The reply was judged fail.]"
         "\n[Repair 1: fail. The reply was judged fail.]"
         "\n\n[Check failed, notes-tidy: The reply was judged fail.]"
-        "\n\n(job notes, due 21:25)"
+        "\n\n(job notes, due 9:25 PM)"
     )
 
 
@@ -384,7 +395,7 @@ def test_at_start_the_last_good_jobs_are_in_force_and_telegram_names_none(
     status = sent_starting(made.api, "Up since")[0].splitlines()
     # Off this Mac, neither the private job nor the file's problem is named.
     assert status[2:4] == [
-        "Next: a private job at 16:45 Fri.",
+        "Next: a private job at 4:45 PM Fri.",
         "jobs.toml has a problem.",
     ]
 
@@ -479,7 +490,16 @@ def both_toolings(made: Served) -> tuple[ServiceStores, Tooling, Tooling]:
     assert make_tool_folders(made.config.tools) is None
     opened = made.parts.open_stores(made.folder)
     assert not isinstance(opened, Failure), opened
-    on_store = store_tools(made.parts, opened, lambda: "UTC", lambda: True, dict)
+    on_jobs = JobToolsParts(
+        folder=made.folder,
+        limits=run_limits(made.config),
+        ledger=opened.jobs,
+        log=opened.stores.log,
+        clock=made.parts.clock,
+        account_tools=dict,
+        may_see=any_job,
+    )
+    on_store = store_tools(made.parts, opened, lambda: "UTC", lambda: True, on_jobs)
     blobs = opened.stores.blobs
     return opened, *session_toolings(made.parts, made.config, blobs, on_store)
 

@@ -5,8 +5,7 @@
 enum ActivityViews {
     /// Its view lines.
     @MainActor static let lines: [ViewLine] = [
-        ActivityScreen.line, ActivityMissedScreen.line, JobsDayScreen.line, AuditScreen.line,
-        ActivityQuestionsScreen.line,
+        ActivityScreen.line, ActivityQuestionsScreen.line, AuditScreen.line,
     ]
     /// The views of its part lines.
     @MainActor static let parts: [PartViewLine] = []

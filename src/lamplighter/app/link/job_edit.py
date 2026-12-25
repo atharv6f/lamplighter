@@ -8,7 +8,8 @@ file is written leaves only a check no job names. The file is written
 whole, and the draft is kept: a draft whose job is in force as drafted is
 saved, which no list shows, and the next save takes it away. So a repeat
 after a kill finds the draft and the job in force exactly as drafted,
-and is done.
+and is done. The other drafts of the job go with the save: each was made
+against the job as it was, so none of them could be saved any more.
 """
 
 import asyncio
@@ -60,8 +61,10 @@ from lamplighter.ports import (
 )
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
+    Job,
     JobDiscardDraftParams,
     JobDiscardDraftReturns,
+    JobDraft,
     JobRemoveParams,
     JobRemoveReturns,
     JobSaveParams,
@@ -99,8 +102,7 @@ async def job_save(
 ) -> Plan | Refusal | Failure:
     """Plan putting a draft in force, at the level its differences take.
 
-    The draft must be the one you saw, and ready: its check drafted and
-    tried, or a coding job's, which its repository's tests judge.
+    The draft must be the one you saw, and its check ready.
     """
     parts = context.own.get(JobsParts)
     checks = context.own.get(ChecksParts)
@@ -124,9 +126,9 @@ async def job_save(
     shown = await draft_shown(parts.folder, checks, draft, (in_force, now))
     if isinstance(shown, Failure):
         return shown
-    if draft.job.code is None and shown.strength is None:
-        return refusal("check_not_ready", NOT_READY)
     before = in_force_job(parts.folder, in_force, draft.job.id, now)
+    if not _check_is_ready(draft, shown, before):
+        return refusal("check_not_ready", NOT_READY)
     differences = job_differences(before, shown.job)
 
     async def write() -> JobSaveReturns | Refusal | Failure:
@@ -142,6 +144,16 @@ async def job_save(
         differences=differences,
         statement=save_lines(before, shown.job, differences),
     )
+
+
+def _check_is_ready(draft: StoredDraft, shown: JobDraft, before: Job | None) -> bool:
+    # A coding job is judged by its repository's tests. A change may keep the
+    # check in force. Any other draft has its own, which must have been tried.
+    if draft.job.code is not None:
+        return True
+    if draft.check is None:
+        return before is not None and before.check == shown.job.check
+    return shown.strength is not None
 
 
 def _saved(
@@ -179,6 +191,7 @@ def _saved_held(
             return taken
     if new is not None:
         write_jobs_file(parts.folder, new)
+    _drafts_taken_away(parts.folder, draft.job.id, keep=draft.draft_id)
     return _returns(parts, draft, now)
 
 
@@ -187,6 +200,13 @@ def _saved_taken_away(folder: Path, in_force: JobsFile, keep: str) -> None:
     # as a repeat of its save reads it.
     for draft in read_drafts(folder):
         if draft.draft_id != keep and is_saved(draft, in_force):
+            remove_draft(folder, draft.draft_id)
+
+
+def _drafts_taken_away(folder: Path, job_id: str, keep: str | None) -> None:
+    # The job's drafts are of a job that is no longer in force as they had it.
+    for draft in read_drafts(folder):
+        if draft.job.id == job_id and draft.draft_id != keep:
             remove_draft(folder, draft.draft_id)
 
 
@@ -300,7 +320,8 @@ def _removed(parts: JobsParts, job_id: str) -> JobRemoveReturns | Refusal | Fail
         with jobs_file_held(parts.folder):
             return _removed_held(parts, job_id)
     except OSError as error:
-        return _unavailable(error, "none")
+        # The job may have been taken out before the drive refused.
+        return _unavailable(error, "unknown")
 
 
 def _removed_held(
@@ -320,6 +341,7 @@ def _removed_held(
     if new is None:
         return refusal("bad_job", NOT_REMOVED)
     write_jobs_file(parts.folder, new)
+    _drafts_taken_away(parts.folder, job_id, keep=None)
     return JobRemoveReturns(at_pos=0)
 
 

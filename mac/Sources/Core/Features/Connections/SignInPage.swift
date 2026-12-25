@@ -139,7 +139,7 @@ private func signInParts(_ server: String, offered: OfferedConnector?, typed: Si
 private func ended(_ connector: Connector, zone: DrawingZone) -> AppWords? {
     guard connector.approvedAt != nil else { return nil }
     guard let ends = connector.signInEnds else { return AccountWords.signedOut }
-    return "Your sign-in expired on \(MemoryDays.day(ends.date, in: zone))"
+    return "Your sign-in expired on \(dayAndWholeMonth(ends.date, in: zone))"
 }
 
 // What the owner types.

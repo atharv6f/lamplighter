@@ -53,12 +53,6 @@ struct JobMoreView: View {
             }
             SettingsGroup(JobEditPartsWords.whatItMayUse) {
                 SettingsRow(
-                    title: { title(JobEditPartsWords.accountTools) },
-                    detail: { title(JobEditPartsWords.accountToolsDetail) }
-                ) {
-                    names(flow.values.connectorTools ?? [])
-                }
-                SettingsRow(
                     title: { title(JobEditPartsWords.repository) },
                     detail: { title(JobEditPartsWords.repositoryDetail) }
                 ) {
@@ -101,7 +95,7 @@ struct JobUseView: View {
             title: {
                 JobsLineView(
                     JobsLine(JobEditPartsWords.limitsFor)
-                        + JobsLine([.record(RecordText(job.id.rawValue))]), role: .pageTitle)
+                        + JobsLine([.record(jobsName(job.id))]), role: .pageTitle)
             },
             back: { JobsBackLink(JobEditPartsWords.editLine(job)) { back() } },
             lead: { Phrase(facts?.lead ?? JobEditPartsWords.limitsLead, .lead) }
@@ -214,8 +208,6 @@ enum JobEditPartsWords {
     static let questionWaits: AppWords = "A question waits"
     static let questionWaitsDetail: AppWords = "After that it closes, and no answer means no."
     static let whatItMayUse: AppWords = "What it may use"
-    static let accountTools: AppWords = "Account tools"
-    static let accountToolsDetail: AppWords = "A job gets only the tools named here."
     static let repository: AppWords = "Repository"
     static let repositoryDetail: AppWords =
         "A coding job works in a copy and is judged by the repository's own tests."
@@ -231,6 +223,6 @@ enum JobEditPartsWords {
 
     /// "Edit release-watch", the way back to the edit page.
     static func editLine(_ job: Job) -> JobsLine {
-        JobsLine(JobEditWords.edit) + JobsLine([.record(RecordText(job.id.rawValue))])
+        JobsLine(JobEditWords.edit) + JobsLine([.record(jobsName(job.id))])
     }
 }

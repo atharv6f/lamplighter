@@ -12,7 +12,7 @@ import Words
 @testable import Core
 
 private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
-/// Wednesday 9 December 2026, 14:15:04 in London.
+/// Wednesday, December 9, 2026, 2:15:04 PM in London.
 private let now = Date(timeIntervalSince1970: 1_796_825_704)
 
 private func decoded<Record: Decodable>(_ type: Record.Type, _ json: String) -> Record {
@@ -65,7 +65,7 @@ private let withAPaidModel = StatusReads(
 @Test func theStatusPageSaysWhatTheCanvasSays() {
     let page = statusState(status(), notices: [], reads: withAPaidModel, now: now, zone: london)
     #expect(page.heading == "Lamplighter is running")
-    #expect(page.since == "Since 13:21 today.")
+    #expect(page.since == "Since 1:21 PM today.")
     #expect(
         page.programs == [
             StatusProgram(
@@ -85,7 +85,7 @@ private let withAPaidModel = StatusReads(
         page.heartbeat
             == StatusHeartbeat(
                 detail: "If this Mac goes silent, the outside service you chose notices.",
-                state: "Last ping at 14:15"))
+                state: "Last ping at 2:15 PM"))
     #expect(
         page.today
             == StatusToday(line: "Today: $0.40 of $3.00, and 14 of 100 runs", detail: nil))
@@ -117,11 +117,11 @@ private let withAPaidModel = StatusReads(
     let down = status(programs: #"[{"name": "Phoenix", "down_since": "2026-12-09T13:52:00Z"}]"#)
     let page = statusState(down, notices: [], reads: withAPaidModel, now: now, zone: london)
     #expect(page.programs.map(\.answering) == [false])
-    #expect(page.programs.map(\.state) == ["Not answering since 13:52"])
+    #expect(page.programs.map(\.state) == ["Not answering since 1:52 PM"])
     let yesterday = status(
         programs: #"[{"name": "Phoenix", "down_since": "2026-12-08T13:52:00Z"}]"#)
     let later = statusState(yesterday, notices: [], reads: withAPaidModel, now: now, zone: london)
-    #expect(later.programs.map(\.state) == ["Not answering since 8 Dec, 13:52"])
+    #expect(later.programs.map(\.state) == ["Not answering since Dec 8, 1:52 PM"])
 }
 
 @Test func aProgramTheAppDoesNotKnowIsShownByTheServicesOwnName() {
@@ -187,7 +187,7 @@ private let withAPaidModel = StatusReads(
     let yesterday = statusState(
         status(heartbeat: #"{"set_up": true, "last_ping": "2026-12-08T23:59:00Z"}"#), notices: [],
         reads: withAPaidModel, now: now, zone: london)
-    #expect(yesterday.heartbeat.state == "Last ping on 8 Dec, 23:59")
+    #expect(yesterday.heartbeat.state == "Last ping on Dec 8, 11:59 PM")
 }
 
 @Test func theHeadingFollowsTheStatusState() {
@@ -214,7 +214,7 @@ private let withAPaidModel = StatusReads(
         status(), notices: noticesNewestFirst(store), reads: withAPaidModel, now: now,
         zone: london)
     #expect(page.notices?.map(\.id.rawValue) == ["ntc_c", "ntc_a", "ntc_b"])
-    #expect(page.notices?.map(\.when) == ["Today 13:21", "Today 10:12", "Tue 16:40"])
+    #expect(page.notices?.map(\.when) == ["Today 1:21 PM", "Today 10:12 AM", "Tue 4:40 PM"])
 }
 
 @Test func withoutNoticesListedThePageLeavesThemOut() {
@@ -230,16 +230,16 @@ private let withAPaidModel = StatusReads(
         StatusTimes.notice(
             decoded(Time.self, "\"\(text)\"").date, now: now, zone: london)
     }
-    #expect(when("2026-12-09T00:05:00Z") == "Today 00:05")
-    #expect(when("2026-12-08T23:55:00Z") == "Tue 23:55")
-    #expect(when("2026-12-03T09:00:00Z") == "Thu 09:00")
-    #expect(when("2026-12-02T09:00:00Z") == "2 Dec, 09:00")
+    #expect(when("2026-12-09T00:05:00Z") == "Today 12:05 AM")
+    #expect(when("2026-12-08T23:55:00Z") == "Tue 11:55 PM")
+    #expect(when("2026-12-03T09:00:00Z") == "Thu 9:00 AM")
+    #expect(when("2026-12-02T09:00:00Z") == "Dec 2, 9:00 AM")
     // A time after now, from a clock set wrong, is never said as today.
-    #expect(when("2026-12-10T09:00:00Z") == "10 Dec, 09:00")
-    // The day is the owner's: 23:30 in UTC is already the next day in Tokyo.
+    #expect(when("2026-12-10T09:00:00Z") == "Dec 10, 9:00 AM")
+    // The day is the owner's: 11:30 PM in UTC is already the next day in Tokyo.
     let tokyo = DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC")
     let late = decoded(Time.self, "\"2026-12-09T05:00:00Z\"").date
-    #expect(StatusTimes.notice(late, now: now, zone: tokyo) == "Today 14:00")
+    #expect(StatusTimes.notice(late, now: now, zone: tokyo) == "Today 2:00 PM")
 }
 
 @Test func aNoticeThatNeedsTheOwnerOffersThePlaceItIsAbout() {

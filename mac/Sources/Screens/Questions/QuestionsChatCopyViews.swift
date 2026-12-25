@@ -22,7 +22,9 @@ struct QuestionsCopyDetails: View {
     var body: some View {
         if let workspace = chat.flatMap({ context.source.store.sessions[$0.session]?.workspace }) {
             let read = CopyChangesParams(workspace: workspace)
-            Group {
+            // A stack with nothing in it is still there to ask for the read;
+            // a group with nothing in it isn't.
+            ZStack {
                 if let shown = shown(read) {
                     LabelledPart(QuestionsCopyChangesWords.heading) {
                         switch shown {

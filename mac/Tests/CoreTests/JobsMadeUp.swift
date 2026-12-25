@@ -8,7 +8,7 @@ import TestKit
 
 /// Builders of made-up jobs records.
 enum JobsMadeUp {
-    /// A job that is on, runs every day at 14:15 in London, and is next due
+    /// A job that is on, runs every day at 2:15 PM in London, and is next due
     /// at the time given.
     static func job(_ id: String, _ fields: [String: Json] = [:]) -> Job {
         record(jobBase, fields.merging(["id": .string(id)]) { given, _ in given })
@@ -51,6 +51,18 @@ enum JobsMadeUp {
             ])
     }
 
+    /// A run that ended and said how its job went, in a headline.
+    static func ended(_ id: String, _ ending: String, _ headline: String) -> Run {
+        MadeUp.run(
+            id, session: "ses_\(id)",
+            with: [
+                "state": .string("ended"), "reason": .string("done"),
+                "job_ending": .object([
+                    "ending": .string(ending), "headline": jobsMarked(headline),
+                ]),
+            ])
+    }
+
     /// One thing that needs the owner, about a job.
     static func attention(_ id: String, kind: String, job: String) -> AttentionEntry {
         record(
@@ -73,7 +85,7 @@ enum JobsMadeUp {
     static func draft(
         _ id: String, job: String, checkDrafted: Bool, jobFields: [String: Json] = [:],
         planted: [(wrong: Bool, caught: Bool)] = [], replaces: String? = nil,
-        fromChat: String? = nil
+        fromChat: String? = nil, changed: [String] = []
     ) -> JobDraft {
         let check: Json =
             checkDrafted
@@ -85,6 +97,7 @@ enum JobsMadeUp {
             draftBase,
             [
                 "draft": .string(id), "check_text": check,
+                "changed": .array(changed.map(Json.string)),
                 "replaces": replaces.map(Json.string) ?? .null,
                 "from_chat": fromChat.map(Json.string) ?? .null,
                 "job": encoded(Self.job(job, jobFields)),

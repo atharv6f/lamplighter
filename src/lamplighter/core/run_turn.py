@@ -30,6 +30,7 @@ from lamplighter.core.harness_texts import (
     private_no_model_notice,
 )
 from lamplighter.core.hold_step import hold
+from lamplighter.core.job_ending import END_JOB, WithJobEnd, with_end_job
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.model_wait import AwaitingModel, awaiting
 from lamplighter.core.next_move import (
@@ -120,7 +121,8 @@ async def run_turn(session_id: str, spec: RunSpec, deps: Deps) -> Turned:
       session, it returns None and appends nothing. It also returns None,
       once the stops and presses ahead are used up, when the session has
       had no run and its first message asks for a copy that `spec` has
-      not got: that message is left for a turn with one.
+      not got: that message is left for a turn with one. A job's brief is
+      left so by the spec of your chats, and your message by a job's.
     - A pending undo is carried out to its end before anything else, so
       no run starts while one is pending.
     - A message you took back is used up before any other row, with no
@@ -188,6 +190,8 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
         spec.sub_run_output_cap,
         spec.site_names,
     )
+    if spec.for_job:
+        provided = with_end_job(provided)
     listed = described(provided, dict(spec.tool_descriptions))
     return rehearsal_tools(listed) if shadow else listed
 
@@ -567,6 +571,9 @@ async def _tool_move(
     if opens or name == USE_ACCOUNT_TOOL:
         # The core answers it, from the session's events as read this pass.
         deps = replace(deps, tools=WithOpenings(deps.tools, spec, events, listed))
+    if name == END_JOB:
+        # Listed only for a job's run, and answered by the core as well.
+        deps = replace(deps, tools=WithJobEnd(deps.tools))
     return await decide_and_run(
         session_id,
         view,

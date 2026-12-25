@@ -264,9 +264,28 @@ def test_a_change_in_a_shadow_run_is_skipped_whatever_the_table_says(
 
 
 def test_an_outward_read_in_a_shadow_run_is_skipped_by_a_rule_of_its_own() -> None:
-    # A rehearsal says it saw nothing off this Mac by this rule.
     found = decide(fetch(), SHADOW, ALLOW_ALL)
     assert found == Decision("skipped", SHADOW_READ, "this run is a rehearsal")
+
+
+READING = dataclasses.replace(SHADOW, reads_off_mac=True)
+
+
+def test_a_rehearsal_you_asked_for_reads_as_the_real_run_would() -> None:
+    for read in (fetch(), search()):
+        assert decide(read, READING, SHIPPED) == decide(read, CLEAN, SHIPPED)
+        assert decide(read, READING, SHIPPED).decision == "allow"
+    # The table still has its say.
+    no_mail = (Rule(id="no_mail", decision="deny", tool="mail__search"),)
+    assert decide(search(), READING, no_mail).decision == "deny"
+
+
+@pytest.mark.parametrize("action_class", [c for c in CLASSES if c != "read"])
+def test_a_rehearsal_you_asked_for_still_skips_every_change(
+    action_class: ActionClass,
+) -> None:
+    assert decide(action("some_tool", action_class), READING, ALLOW_ALL) == SKIPPED
+    assert decide(post(seen_by_others=False), READING, ALLOW_ALL) == SKIPPED
 
 
 def test_an_outward_change_in_a_shadow_run_is_skipped_as_a_change() -> None:
@@ -350,8 +369,8 @@ def test_a_job_from_a_tainted_session_asks_and_says_why() -> None:
     assert found == Decision(
         "ask",
         TAINTED_STANDING,
-        "this session has read text from outside, and this call sets up a job"
-        " or a skill",
+        "this session has read text from outside, and this call sets up or changes"
+        " a job or a skill",
     )
 
 

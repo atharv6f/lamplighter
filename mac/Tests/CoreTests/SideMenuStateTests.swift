@@ -3,12 +3,16 @@
 // the row shown, the developer's place, the chats read from the reader, and
 // how the read of the chats stands.
 
+import Foundation
 import LinkRecords
 import TestKit
 import Testing
 
 @testable import Core
 
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
+/// Midday on Wednesday, December 9, 2026, in London.
+private let now = Date(timeIntervalSince1970: 1_796_817_600)
 private let lit = Lamp(light: .lit, line: "Running", tone: .quiet)
 
 @MainActor private func state(
@@ -18,7 +22,7 @@ private let lit = Lamp(light: .lit, line: "Running", tone: .quiet)
 ) -> SideMenuState {
     sideMenuState(
         from: SideMenuSources(main: store, chats: chats ?? store, chatsRead: chatsRead),
-        lamp: lit, live: true,
+        now: now, zone: london, lamp: lit, live: true,
         route: route, showsDeveloper: showsDeveloper, staying: staying, opens: opens)
 }
 
@@ -114,20 +118,20 @@ private func at(_ minute: Int) -> Json {
     #expect(state(store).chats.map(\.id.rawValue) == ["filed"])
 }
 
-@MainActor @Test func whatNeedsTheOwnerCountsOnActivityAndLightsItsPlace() {
+@MainActor @Test func onlyWhatNeedsTheOwnerTodayIsCountedOnActivity() {
     let store = Store()
     store.attention = [
         MadeUp.attention("a", kind: "question"), MadeUp.attention("b", kind: "held_fact"),
         MadeUp.attention("c", kind: "sign_in_ending"), MadeUp.attention("d", kind: "failed_run"),
     ]
     let menu = state(store)
-    // The fact held and the sign-in light their own places' dots instead.
-    #expect(menu.needsYou == 2)
-    #expect(menu.waitingAt == [.memory, .connections])
+    // The fact can wait. The sign-in names no day it ends, so it may be now.
+    #expect(menu.needsYou == 3)
 }
 
 @MainActor @Test func theDevelopersPlaceIsListedOnlyWhileItsSwitchIsOn() {
-    #expect(state(Store()).places == [.activity, .jobs, .memory, .skills, .connections])
+    #expect(
+        state(Store()).places == [.activity, .dashboard, .jobs, .memory, .skills, .connections])
     #expect(state(Store(), showsDeveloper: true).places.last == .developer)
 }
 
@@ -141,8 +145,11 @@ private func at(_ minute: Int) -> Json {
         (.keepHere, .brand), (.leaveSafeMode, .brand), (.settings(.privacy), .settings),
         (.settings(.secretAdd(name: "github_token")), .settings),
         (.jobForm(draft: nil), .place(.jobs)), (.jobForm(draft: "made-up-draft"), .place(.jobs)),
-        (.audit, .place(.activity)), (.jobsDay, .place(.activity)), (.memoryTest, .place(.memory)),
-        (.experiments, .place(.skills)), (.candidate(ConfigId(rawValue: "c1")), .place(.skills)),
+        (.activity, .place(.activity)), (.dashboard(.memory), .place(.dashboard)),
+        (.audit, .settings), (.questionHistory, .settings),
+        (.memoryTest, .settings),
+        (.experiments, .place(.developer)), (.improvement, .place(.developer)),
+        (.candidate(ConfigId(rawValue: "c1")), .place(.skills)),
         // What a chat changed opens from the chat, and is no place's page.
         (.copyChanges(WorkspaceId(rawValue: "w1")), nil), (.machinery, .place(.developer)),
         (.rerun(RunId(rawValue: "r1"), step: 3), .place(.developer)),
@@ -173,8 +180,8 @@ private func encoded(_ text: MarkedText) -> Json {
     let menu = state(Store(), showsDeveloper: true) { [.home, .jobs, .developer].contains($0) }
     #expect(
         menu.closed == [
-            .brand, .search, .settings, .place(.activity), .place(.memory), .place(.skills),
-            .place(.connections),
+            .brand, .search, .settings, .place(.activity), .place(.dashboard), .place(.memory),
+            .place(.skills), .place(.connections),
         ])
 }
 

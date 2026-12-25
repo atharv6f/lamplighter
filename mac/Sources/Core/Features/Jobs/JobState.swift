@@ -13,13 +13,13 @@ public enum JobState: Sendable, Equatable {
     case loading
     /// The job's read failed.
     case failed(ReadFailure)
-    /// The job, and its runs as far as they are read.
-    case loaded(JobFacts, runs: JobRunsList)
+    /// The job, and its results as far as they are read.
+    case loaded(JobFacts, results: JobResultsList)
 }
 
 /// The job, as its page draws it.
 public struct JobFacts: Sendable, Equatable {
-    /// The job's name, its own string.
+    /// The job's name, in words.
     public let name: RecordText
     /// Whether it runs on its schedule.
     public let on: Bool
@@ -27,7 +27,7 @@ public struct JobFacts: Sendable, Equatable {
     public let onWords: AppWords
     /// What it does, in the owner's words.
     public let brief: MarkedText
-    /// When it runs and what is next: "Every day at 14:15. Next: 15:00".
+    /// When it runs and what is next: "Every day at 2:15 PM. Next: 3:00 PM".
     public let when: JobsLine
     /// "Auto mode": the mode it runs in, since nobody watches it.
     public let mode: JobsLine
@@ -35,14 +35,22 @@ public struct JobFacts: Sendable, Equatable {
     public let jobHash: Hash
 }
 
-/// A job's runs, as far as they are read.
-public enum JobRunsList: Sendable, Equatable {
+/// A job's results, as far as they are read.
+public enum JobResultsList: Sendable, Equatable {
     /// The first page is being read.
     case loading
     /// The first page failed.
     case failed(ReadFailure)
-    /// The rows read so far, and whether there are more.
-    case loaded([JobRunRow], more: MorePages)
+    /// The results read so far, what it did since the newest, and whether
+    /// there are more to read.
+    case loaded([JobResult], quietSince: AppWords?, more: MorePages)
+
+    /// The result the page shows: the one picked by its time's key, or else
+    /// the newest.
+    public func shown(_ picked: OccurrenceKey?) -> JobResult? {
+        guard case .loaded(let results, _, _) = self else { return nil }
+        return results.first { $0.key == picked } ?? results.first
+    }
 }
 
 /// The page of one job, from its read and its runs' list.
@@ -56,29 +64,28 @@ public func jobState(
     case .loaded(let answer):
         return .loaded(
             jobFacts(answer.job, now: now, zone: zone),
-            runs: jobRunsList(runs, now: now, zone: zone))
+            results: jobResultsList(runs, now: now, zone: zone))
     }
 }
 
 func jobFacts(_ job: Job, now: Date, zone: DrawingZone) -> JobFacts {
     JobFacts(
-        name: RecordText(job.id.rawValue), on: job.enabled, onWords: job.enabled ? "On" : "Paused",
+        name: jobsName(job.id), on: job.enabled, onWords: job.enabled ? "On" : "Paused",
         brief: job.brief,
         when: jobsSchedule(job, ownerZone: zone) + jobsNext(job, now: now, zone: zone),
         mode: jobsCardMode(job.mode) + " mode",
         jobHash: job.jobHash)
 }
 
-private func jobRunsList(
+private func jobResultsList(
     _ runs: ReadState<PagedList<JobRunsReturns>>, now: Date, zone: DrawingZone
-) -> JobRunsList {
+) -> JobResultsList {
     switch runs {
     case .notAsked, .loading: return .loading
     case .failed(let failure): return .failed(failure)
     case .loaded(let list):
-        let occurrences = list.pages.flatMap(\.occurrences)
-        let rows = jobRunRows(
-            occurrences, runs: list.pages.flatMap(\.runs), now: now, zone: zone)
-        return .loaded(rows, more: list.more)
+        return .loaded(
+            jobResults(list.pages, now: now, zone: zone),
+            quietSince: jobQuietSince(list.pages, now: now, zone: zone), more: list.more)
     }
 }

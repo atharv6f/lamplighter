@@ -29,7 +29,9 @@ private struct JobsPrivateWaitingLine: View {
 
     var body: some View {
         let loader = context.source.loader
-        Group {
+        // A stack with nothing in it is still there to ask for the read; a
+        // group with nothing in it isn't.
+        ZStack {
             if case .loaded(let answer) = loader.state(Calls.jobList, JobListParams()),
                 let line = jobsPrivateWaiting(answer.jobs, now: context.now(), zone: context.zone)
             {

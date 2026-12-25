@@ -211,7 +211,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         return
     }
     let times: [AppWords] = listed.map(\.time)
-    #expect(times == ["14:15", "13:25", "13:00", "10:12", "07:31"])
+    #expect(times == ["2:15 PM", "1:25 PM", "1:00 PM", "10:12 AM", "7:31 AM"])
     #expect(listed[1].chat == RecordText("Fix the failing date test"))
 }
 

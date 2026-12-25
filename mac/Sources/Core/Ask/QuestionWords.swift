@@ -18,14 +18,15 @@ public struct AskWords: Sendable, Equatable {
     public let no: AppWords
 }
 
-/// The words for the question's card, with its closing time in the zone given.
-public func askWords(for question: Question, in zone: DrawingZone) -> AskWords {
+/// The words for the question's card, with its closing time as it stands from
+/// now in the zone given: a question may stay open for days.
+public func askWords(for question: Question, now: Date, in zone: DrawingZone) -> AskWords {
     let kind = AskKind(of: question)
     let strong = question.level == .strong
     let answers = kind.answers(strong: strong)
     let middle = strong ? strongWords(question, kind: kind) : pressWords(question)
     let closes: AppWords =
-        "No answer by " + clockTime(question.expiresAt.date, in: zone)
+        "No answer by " + activityMoment(question.expiresAt.date, now: now, in: zone)
         + " means no."
     return AskWords(
         sentence: .joined(
@@ -39,12 +40,14 @@ public func askWords(for question: Question, in zone: DrawingZone) -> AskWords {
 /// plugged in for wins over the class of the act.
 private enum AskKind {
     case push, job, skill, post, read, other
+    /// A change to a job there is, with the words of its yes.
+    case jobChange(yes: AppWords)
 
     init(of question: Question) {
         if question.changedFiles != nil || question.change != nil {
             self = .push
-        } else if question.proposesJob != nil {
-            self = .job
+        } else if let draft = question.proposesJob {
+            self = draft.before == nil ? .job : .jobChange(yes: jobsChangeYes(draft))
         } else if question.proposesSkill != nil {
             self = .skill
         } else if question.actionClass == .externalMessage {
@@ -60,6 +63,7 @@ private enum AskKind {
         switch self {
         case .push: ("Push", "Don't push")
         case .job: ("Set up", "Don't")
+        case .jobChange(let yes): (yes, "Don't")
         case .skill: ("Keep and try it", "Don't")
         case .post: ("Post", "Don't post")
         // "once" says a press is for this act alone. The strong yes says how
@@ -112,6 +116,8 @@ private func strongWords(_ question: Question, kind: AskKind) -> AppWords {
         case .job:
             return "A job runs without you, so setting one up needs the stronger confirmation."
                 + " You can pause or remove it at any time."
+        case .jobChange:
+            return "A job runs without you, so changing one needs the stronger confirmation."
         case .skill: return "A skill Lamplighter wrote outlasts this chat, " + needs
         default: return "This outlasts this chat, " + needs
         }

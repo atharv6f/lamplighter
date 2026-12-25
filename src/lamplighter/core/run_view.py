@@ -65,6 +65,7 @@ from lamplighter.ports import (
     Failure,
     ImagePart,
     JsonObject,
+    JsonValue,
     Stamp,
     TestsOnTree,
     ToolCallPart,
@@ -166,6 +167,11 @@ class Request:
         if value is not None and not isinstance(value, str):
             raise ValueError("approval_asked has a question hash that is not a text")
         return value
+
+    @property
+    def whole(self) -> JsonValue:
+        """Give what the question showed whole of the change, or None for nothing."""
+        return self.payload.get("whole")
 
     @property
     def code_reason(self) -> CodeReason | None:
@@ -380,6 +386,8 @@ class RunView:
 
     `parent_session` is the session of the run whose call started this
     session, when it is a sub-run's child, and None otherwise.
+    `session_job` is the job the session began for, and None for any other
+    session, a rehearsal's too.
     `sub_runs_started` is how many sub-runs the open run has started. The
     tokens and money of each child whose report is saved count in the open
     run's `used_tokens` and `used_micro_dollars`, so a parent's limits hold
@@ -397,6 +405,7 @@ class RunView:
     session_exists: bool
     event_ids: Mapping[str, int]
     parent_session: str | None = None
+    session_job: str | None = None
     wake_checks: frozenset[str] = frozenset()
     server_questions: Mapping[str, AskedQuestion] = dataclasses.field(
         default_factory=dict[str, AskedQuestion]
@@ -506,6 +515,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             session_exists=bool(events),
             event_ids={event.event_id: event.seq for event in events},
             parent_session=_parent_session(events),
+            session_job=_session_job(events),
             wake_checks=_wake_checks(events),
             server_questions=server_questions(events),
             images=session_images(events),
@@ -625,6 +635,7 @@ def _run_view(
         session_exists=base.session_exists,
         event_ids=base.event_ids,
         parent_session=base.parent_session,
+        session_job=base.session_job,
         wake_checks=base.wake_checks,
         server_questions=base.server_questions,
         private=first.payload.get("private") is True,
@@ -966,6 +977,13 @@ def _parent_session(events: Sequence[Event]) -> str | None:
     if not isinstance(found, str):
         raise ValueError("session_started has a parent without a session")
     return found
+
+
+def _session_job(events: Sequence[Event]) -> str | None:
+    if not events or events[0].type != SESSION_STARTED:
+        return None
+    job = events[0].payload.get("job")
+    return job if isinstance(job, str) else None
 
 
 def _your_words(events: Sequence[Event]) -> tuple[tuple[int, str], ...]:

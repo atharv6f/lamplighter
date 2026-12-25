@@ -608,6 +608,14 @@
               "signed_in_since": "2026-11-02T09:40:00Z",
               "approved_at": "2026-11-02T10:00:00Z",
               "sign_in_ends": "2027-01-31T00:00:00Z"
+            },
+            {
+              "server": "notion",
+              "state": "held_back",
+              "tools": 3,
+              "tools_hash": "hash-notion-1",
+              "signed_in_since": "2026-11-02T09:40:00Z",
+              "approved_at": "2026-11-12T10:00:00Z"
             }
           ],
           "offered": [
@@ -640,6 +648,18 @@
                 },
                 {
                   "title": "Connect"
+                }
+              ]
+            },
+            {
+              "server": "notion",
+              "title": "Notion",
+              "added": true,
+              "needs": "nothing",
+              "steps": [
+                {
+                  "title": "Sign in",
+                  "say": "You can't connect a workspace where you're a guest."
                 }
               ]
             }

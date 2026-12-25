@@ -1,0 +1,98 @@
+// The box on the page of a job, a saved fact or a skill: what the owner sends
+// starts a chat on that thing, and the chat opens once the service saved it.
+// The app sends only what the thing is and its id, and the service looks up
+// the rest. A draft that did not go stays in the box.
+
+import LinkRecords
+import Observation
+
+/// The thing whose page is open.
+public enum PageThing: Sendable, Equatable {
+    /// A job. The chat is about it, and private when the job is.
+    case job(JobId)
+    /// A saved fact. The chat is about it, and private when the fact is.
+    case fact(MemoryId)
+    /// A skill, which is loaded for the first message.
+    case skill(SkillName)
+
+    /// What a message says it is about. Nil for a kind this app does not know.
+    init?(_ about: OpenThing) {
+        switch about.aboutKind {
+        case .job: self = .job(JobId(rawValue: about.id))
+        case .fact: self = .fact(MemoryId(rawValue: about.id))
+        default: return nil
+        }
+    }
+
+    /// Its page.
+    public var page: Route {
+        switch self {
+        case .job(let id): .job(id)
+        case .fact(let id): .memoryFact(id)
+        case .skill(let name): .skill(name)
+        }
+    }
+
+    /// The first message of a chat on the thing.
+    func start(_ text: String) -> SessionStartParams {
+        switch self {
+        case .job(let id):
+            SessionStartParams(
+                text: text, private: false, about: OpenThing(aboutKind: .job, id: id.rawValue))
+        case .fact(let id):
+            SessionStartParams(
+                text: text, private: false, about: OpenThing(aboutKind: .fact, id: id.rawValue))
+        case .skill(let name):
+            SessionStartParams(text: text, private: false, skill: name)
+        }
+    }
+}
+
+/// The box on a thing's page, and the act that starts its chat.
+@MainActor @Observable public final class PageChatStart {
+    /// What the owner typed.
+    public var draft = ""
+    /// The thing the chat is on.
+    public let thing: PageThing
+    /// The act. None on the reader, which takes no act.
+    public let control: ActControl<SessionStartParams, SessionStartReturns>?
+    @ObservationIgnored private let navigation: Navigation
+
+    /// The box of the thing's page, on the source whose runner this is.
+    public init(on thing: PageThing, acts: ActRunner?, navigation: Navigation) {
+        self.thing = thing
+        control = acts?.control(for: Calls.sessionStart)
+        self.navigation = navigation
+    }
+
+    /// Whether there is a message to send: a draft with more than spaces.
+    public var hasMessage: Bool {
+        draft.contains { !$0.isWhitespace }
+    }
+
+    /// Sends the draft as the first message of a new chat on the thing, and
+    /// opens the chat once the service saved it.
+    public func send() async {
+        guard let control, hasMessage else { return }
+        await control.press(thing.start(draft))
+        openIfStarted()
+    }
+
+    /// The owner pressed the confirming control of the challenge's card.
+    public func confirm() async {
+        await control?.pressConfirming()
+        openIfStarted()
+    }
+
+    /// The owner pressed "Try again" on a start that had no answer.
+    public func tryAgain() async {
+        await control?.tryAgain()
+        openIfStarted()
+    }
+
+    private func openIfStarted() {
+        guard let started = control?.result else { return }
+        draft = ""
+        navigation.open(.chat(started.session.id))
+    }
+}

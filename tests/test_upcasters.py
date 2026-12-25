@@ -54,7 +54,13 @@ AT = "2026-11-26T07:35:12.345Z"
             RUN_END,
             1,
             {"reason": "done", "detail": ""},
-            {"second_look": []},
+            {"second_look": [], "job_ending": None},
+        ),
+        (
+            RUN_END,
+            2,
+            {"reason": "done", "detail": "", "second_look": []},
+            {"job_ending": None},
         ),
     ],
 )

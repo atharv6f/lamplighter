@@ -11,7 +11,7 @@ import Testing
 
 @testable import Core
 
-/// 14:15 on 9 Dec 2026, UTC: the canvas's time.
+/// 2:15 PM on Dec 9, 2026, UTC: the canvas's time.
 private let quarterPast = Date(timeIntervalSince1970: 1_796_825_700)
 private let utc = DrawingZone(ownerZone: "UTC", orThisMacs: "UTC")
 
@@ -114,12 +114,12 @@ private func key(_ id: String, uses: Int = 0, lastUsedAt: Date? = nil) -> Signin
         done.keys == [
             KeyRow(
                 shortName: RecordText("4f2a 91c7"),
-                line: "Set up today at 14:15, and tried once. Not used for a question yet.",
+                line: "Set up today at 2:15 PM, and tried once. Not used for a question yet.",
                 onThisMac: true),
             KeyRow(
                 shortName: RecordText("9b0d 33e1"),
                 line:
-                    "Set up today at 14:15, and tried once. Used for 3 questions, the last on 7 Dec, 14:15.",
+                    "Set up today at 2:15 PM, and tried once. Used for 3 questions, the last on Dec 7, 2:15 PM.",
                 onThisMac: false),
         ])
     #expect(done.removal == nil)
@@ -157,7 +157,7 @@ private func key(_ id: String, uses: Int = 0, lastUsedAt: Date? = nil) -> Signin
         return
     }
     #expect(
-        done.notice == KeyNotice(text: text, line: "At 14:15. It shows here, and on your phone."))
+        done.notice == KeyNotice(text: text, line: "At 2:15 PM. It shows here, and on your phone."))
 }
 
 @MainActor @Test func removingShowsHowAndTheControlThatTellsTheService() {

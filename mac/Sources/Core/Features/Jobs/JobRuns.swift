@@ -1,77 +1,10 @@
-// A job's runs, as its page lists them: one row for each time it ran or did
-// not run for a reason the owner should see, newest first, and one folded
-// row per day for the times it looked and found nothing new or was skipped,
-// so a job that looks every two hours does not fill the page with them.
+// What the jobs pages say of one time a job was due: how its run went, the
+// run's own line, why no run started, and several skipped times in one line, so
+// a job that looks every two hours does not fill a page with them.
 
 import Foundation
 import LinkRecords
 import Words
-
-/// One row of a job's runs.
-public struct JobRunRow: Sendable, Equatable {
-    /// When: "Today 09:00", "Tue 21:00", or the day alone for a folded row.
-    public let when: AppWords
-    /// What happened.
-    public let text: JobRunText
-    /// How it went, for a row of a run.
-    public let outcome: JobsOutcome?
-    /// The chat of its run, which the row opens: the run's steps and its
-    /// reply, which for a reply kept on the Mac is the only place it shows.
-    /// None for a time that had no run, and for a day's skipped times.
-    public let chat: SessionId?
-}
-
-/// What a row of a job's runs says.
-public enum JobRunText: Sendable, Equatable {
-    /// The run's own line, in the service's words.
-    case run(MarkedText)
-    /// The app's words, for a time with no run or a run with no line.
-    case words(AppWords)
-}
-
-/// The rows of a job's runs, from the occurrences as the list read them,
-/// newest first. A rehearsal is left out: it has its own page.
-public func jobRunRows(
-    _ occurrences: [Occurrence], runs: [Run], now: Date, zone: DrawingZone
-) -> [JobRunRow] {
-    let runsById = Dictionary(runs.map { ($0.id, $0) }) { first, _ in first }
-    var rows: [JobRunRow] = []
-    for day in jobRunDays(occurrences.filter { !$0.job.rehearsal }, zone: zone) {
-        for occurrence in day where occurrence.state != .skipped {
-            let run = occurrence.run.flatMap { runsById[$0] }
-            rows.append(
-                JobRunRow(
-                    when: jobsWhenPast(occurrence.dueAt.date, now: now, zone: zone),
-                    text: jobRunText(occurrence, run: run),
-                    outcome: jobRunOutcome(occurrence, run: run), chat: occurrence.session))
-        }
-        let skipped = day.filter { $0.state == .skipped }
-        if let first = skipped.first {
-            rows.append(
-                JobRunRow(
-                    when: jobsDayPast(first.dueAt.date, now: now, zone: zone),
-                    text: .words(jobRunsSkipped(skipped, zone: zone)), outcome: nil, chat: nil))
-        }
-    }
-    return rows
-}
-
-/// The occurrences split by the owner's day they were due on, keeping the
-/// order they came in.
-private func jobRunDays(_ occurrences: [Occurrence], zone: DrawingZone) -> [[Occurrence]] {
-    var days: [[Occurrence]] = []
-    var dayStart: Date?
-    for occurrence in occurrences {
-        let start = jobsStartOfDay(occurrence.dueAt.date, in: zone)
-        if start == dayStart {
-            days[days.count - 1].append(occurrence)
-        } else {
-            days.append([occurrence])
-            dayStart = start
-        }
-    }
-    return days
-}
 
 /// How one time the job was due went, as its row's mark says it. A pass
 /// counts as verified only from a check that verifies. A time with no run
@@ -112,17 +45,21 @@ private func jobRunRepairs(_ tries: Int) -> AppWords {
     }
 }
 
-/// What a time that ran or was refused says: the run's own line when it
-/// has one, the app's words otherwise.
-func jobRunText(_ occurrence: Occurrence, run: Run?) -> JobRunText {
-    if let detail = run?.detail { return .run(detail) }
+/// Why a run failed: what ended it, or what its check found. A run that ended
+/// on its own has no detail, so only its check says why it failed.
+func jobRunFailedWhy(_ run: Run?) -> MarkedText? {
+    run?.detail ?? run?.verdict?.evidence.first?.text
+}
+
+/// What a time with no line of its own says.
+func jobRunWords(_ occurrence: Occurrence) -> AppWords {
     switch occurrence.state {
-    case .running: return .words("Running now.")
-    case .waiting: return .words("Waiting for your answer.")
-    case .expired: return .words("It asked you a question, and nobody answered in time.")
-    case .deliveryFailed: return .words("It ran, and its reply could not be delivered.")
-    case .refused: return .words(jobRunRefused(occurrence.reason))
-    default: return .words("It ran.")
+    case .running: return "Running now."
+    case .waiting: return "Waiting for your answer."
+    case .expired: return "It asked you a question, and nobody answered in time."
+    case .deliveryFailed: return "It ran, and its reply could not be delivered."
+    case .refused: return jobRunRefused(occurrence.reason)
+    default: return "It ran."
     }
 }
 
@@ -139,7 +76,7 @@ private func jobRunRefused(_ reason: String?) -> AppWords {
 }
 
 /// The skipped times of one day, in one line: "Looked 4 times and found
-/// nothing new, so no run started. The 01:00 and 03:00 times were skipped
+/// nothing new, so no run started. The 1:00 AM and 3:00 AM times were skipped
 /// while the Mac was asleep or off."
 func jobRunsSkipped(_ skipped: [Occurrence], zone: DrawingZone) -> AppWords {
     let lookedNothingNew = skipped.filter { $0.reason == "nothing_new" }.count
@@ -167,7 +104,15 @@ func jobRunsSkipped(_ skipped: [Occurrence], zone: DrawingZone) -> AppWords {
     return AppWords.joined(sentences, separator: " ")
 }
 
-/// Why a time was skipped, after "The 01:00 time was skipped", in the
+/// Why one time was skipped, on its own: "Nothing new", or "Skipped while the
+/// Mac was asleep or off".
+func jobsSkipped(_ reason: String?) -> AppWords {
+    if reason == "nothing_new" { return "Nothing new" }
+    let why = jobRunsSkipReasons.first { $0.0 == reason }?.1
+    return "Skipped" + (why ?? "")
+}
+
+/// Why a time was skipped, after "The 1:00 AM time was skipped", in the
 /// order a folded row says them.
 private let jobRunsSkipReasons: [(String, AppWords)] = [
     ("collapsed", " while the Mac was asleep or off"),

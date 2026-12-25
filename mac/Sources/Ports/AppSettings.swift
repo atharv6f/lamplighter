@@ -12,13 +12,17 @@ public enum AppSetting: Sendable, CaseIterable {
     /// Whether the owner has read that chats use their ChatGPT plan, which is
     /// said once.
     case sawPlanWelcome
+    /// Whether the jobs page shows the week in place of the timeline.
+    case jobsAsWeek
+    /// Whether the memory page lists the facts by date in place of by subject.
+    case memoryByDate
 
     /// The value before the owner sets it. Notifications start off, so macOS
     /// asks its permission only when the owner turns them on.
     public var startingValue: Bool {
         switch self {
         case .showInMenuBar: true
-        case .notifyMe, .showDeveloper, .sawPlanWelcome: false
+        case .notifyMe, .showDeveloper, .sawPlanWelcome, .jobsAsWeek, .memoryByDate: false
         }
     }
 }

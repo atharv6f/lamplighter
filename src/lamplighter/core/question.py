@@ -161,8 +161,8 @@ def _why(decision: Decision) -> str:
         return "This session has read text from outside."
     if decision.rule_id == TAINTED_STANDING:
         return (
-            "This session has read text from outside, and this sets up a job or a"
-            " skill."
+            "This session has read text from outside, and this sets up or changes"
+            " a job or a skill."
         )
     if decision.rule_id == STANDING_CHANGE:
         return "A job or a skill outlasts this session, so it always asks."

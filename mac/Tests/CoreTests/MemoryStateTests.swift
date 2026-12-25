@@ -1,7 +1,6 @@
-// The memory page's state: a card for each held fact with the mark it drew,
-// the facts in use with who said them and when, the first five and "Show
-// all", the search kept to facts, the line that leads to the test, and a
-// fact's words kept exactly as they came.
+// The memory page's state: a card for each held fact with the mark it drew, the
+// facts in use under what they are about or under when they were made, newest
+// first, and a fact's words kept exactly as they came.
 
 import Foundation
 import LinkRecords
@@ -10,164 +9,165 @@ import Words
 
 @testable import Core
 
-private let offered: Set<String> = ["memory", "memory_test", "manage_sessions"]
-
-private func state(
-    _ reads: MemoryReads, showsAll: Bool = false, offered: Set<String> = offered
-) -> MemoryState {
-    memoryState(reads, showsAll: showsAll, offered: offered, now: memoryNow, zone: memoryZone)
+@MainActor private func state(_ facts: [Fact], by order: MemoryOrder = .subject) -> MemoryState {
+    memoryState(
+        memoryListRead([memoryPage(facts)]), by: order, store: Store(), now: memoryNow,
+        zone: memoryZone)
 }
 
-private func rows(_ list: MemoryList) -> [MemoryRow] {
-    guard case .rows(let rows, _) = list else { return [] }
-    return rows
+private func groups(_ list: MemoryList) -> [MemoryGroup] {
+    guard case .groups(let groups, _) = list else { return [] }
+    return groups
 }
 
-private func foot(_ list: MemoryList) -> MemoryListFoot? {
-    guard case .rows(_, let under) = list else { return nil }
-    return under
+private func heading(_ group: MemoryGroup) -> String {
+    switch group.heading {
+    case .words(let words): words.text
+    case .folder(let folder, _): "folder " + folder.rawValue
+    }
 }
 
-@Test func aHeldFactIsACardWithItsMarkAndNotARow() {
+/// Each heading with the ids under it.
+private func outline(_ list: MemoryList) -> [String] {
+    groups(list).map { group in
+        heading(group) + ": " + group.rows.map(\.id.rawValue).joined(separator: " ")
+    }
+}
+
+@MainActor @Test func aHeldFactIsACardWithItsMarkAndNotARow() {
     let held = memoryFact(
         "m-held", "The landlord's new account ends 4471.", status: .quarantined,
         saidBy: "agent", readOutside: true, made: memoryDaysAgo(4), rev: "rev-held")
-    let page = state(
-        memoryReads(memoryListRead([memoryPage([held, memoryFact("m-flights")])])))
-    #expect(page.held.count == 1)
-    #expect(page.held.first?.id == MemoryId(rawValue: "m-held"))
+    let page = state([held, memoryFact("m-flights")])
+    #expect(page.held.map(\.id) == [MemoryId(rawValue: "m-held")])
     #expect(page.held.first?.shown == Rev(rawValue: "rev-held"))
     #expect(
         page.held.first?.line
-            == "It came after outside text Lamplighter read on Tuesday, so it may come from that text and not from you. Keep it only if you know it is true. It is not used until you decide."
+            == "It came after text from outside, read on Tuesday, so check that it's true. No chat uses it until you decide."
     )
-    #expect(rows(page.list).map(\.id) == [MemoryId(rawValue: "m-flights")])
+    #expect(outline(page.list) == ["You: m-flights"])
 }
 
-@Test func aFactHeldForWantOfAQuoteDoesNotSayTheOwnerDidNotSayIt() {
+@MainActor @Test func aFactHeldForWantOfAQuoteDoesNotSayTheOwnerDidNotSayIt() {
     // The owner may well have said it: the service only found no quote of
     // their words.
     let held = memoryFact(
         "m-cat", "My made-up cat is called Biscuit.", status: .quarantined, saidBy: "agent",
         session: "ses-porto", made: memoryDaysAgo(4), rev: "rev-cat")
-    let page = state(memoryReads(memoryListRead([memoryPage([held])])))
     #expect(
-        page.held.first?.line
-            == "Lamplighter put it forward on Tuesday without quoting your words, so it cannot tell whether you said it. Keep it if it is true. It is not used until you decide."
+        state([held]).held.first?.line
+            == "It was put forward on Tuesday without a quote from you. No chat uses it until you decide."
     )
 }
 
-@Test func aRowSaysWhoSaidItWhenAndWhetherOnlyPrivateChatsSeeIt() {
-    let page = state(
-        memoryReads(
-            memoryListRead([
-                memoryPage([
-                    memoryFact("m-you"),
-                    memoryFact("m-agent", saidBy: "agent"),
-                    memoryFact("m-private", isPrivate: true),
-                ])
-            ])))
+@MainActor @Test func bySubjectTheHeadingsKeepTheirOrderAndTheNewestFactIsFirst() {
+    let page = state([
+        memoryFact("where", made: memoryDaysAgo(1), about: .reference),
+        memoryFact("new-kind", made: memoryDaysAgo(2), about: MemoryType(rawValue: "made_up")),
+        memoryFact("older", made: memoryDaysAgo(30)),
+        memoryFact("newer", made: memoryDaysAgo(3)),
+        memoryFact("how", made: memoryDaysAgo(50), about: .feedback),
+        memoryFact("work", made: memoryDaysAgo(60), about: .project),
+    ])
     #expect(
-        rows(page.list).map(\.detail) == [
-            "You said so on 3 November",
-            "Lamplighter put it forward on 3 November",
-            "You said so on 3 November, in a private chat",
+        outline(page.list) == [
+            "You: newer older", "How you like things: how", "Your work: work",
+            "Where things are: where", "Other: new-kind",
         ])
 }
 
-@Test func aFactNotConfirmedFor90DaysAsksForAnotherLook() {
-    let old = memoryFact("m-old", confirmed: memoryDaysAgo(120))
-    let page = state(memoryReads(memoryListRead([memoryPage([old], lookAgain: ["m-old"])])))
+@MainActor @Test func whatIsAboutTheOwnersWorkGoesUnderItsChatsFolder() {
+    let store = Store()
+    let folder = FolderId(rawValue: "boat")
+    store.folders[folder] = Folder(id: folder, name: "The boat", sessions: 1)
+    let chat = SessionId(rawValue: "ses-mooring")
+    store.sessions[chat] = Session(
+        id: chat, sessionKind: .chat, name: "Mooring form", beganOn: .mac, replyPlace: .mac,
+        private: false, readOutside: false, mode: .auto, folder: folder,
+        startedAt: memoryDaysAgo(40), lastAt: memoryDaysAgo(39), state: .idle)
+    let page = memoryState(
+        memoryListRead([
+            memoryPage([
+                memoryFact("mooring", session: chat.rawValue, about: .reference),
+                memoryFact("survey", session: chat.rawValue, about: .project),
+                memoryFact("no-shellfish", session: chat.rawValue),
+                memoryFact("site", about: .project),
+            ])
+        ]), by: .subject, store: store, now: memoryNow, zone: memoryZone)
     #expect(
-        rows(page.list).first?.detail
-            == "Not confirmed since 14 August. Open it to say whether it still holds.")
+        outline(page.list) == [
+            "You: no-shellfish", "folder boat: mooring survey", "Your work: site",
+        ])
 }
 
-@Test func theFirstFiveAreShownWithShowAllAndItsCountOnceEveryFactIsHeld() {
-    let facts = (1...12).map { memoryFact("m-\($0)") }
-    let page = state(memoryReads(memoryListRead([memoryPage(facts)])))
-    #expect(rows(page.list).count == 5)
-    #expect(foot(page.list) == .showAll("Show all 12"))
-    let all = state(memoryReads(memoryListRead([memoryPage(facts)])), showsAll: true)
-    #expect(rows(all.list).count == 12)
-    #expect(foot(all.list) == .nothing)
-}
-
-@Test func withMorePagesToReadShowAllHasNoCountAndThenReadsMore() {
-    let facts = (1...6).map { memoryFact("m-\($0)") }
-    let reads = memoryReads(memoryListRead([memoryPage(facts, next: "page-2")]))
-    // The count would be too small with a page still to read.
-    #expect(foot(state(reads).list) == .showAll("Show all"))
-    #expect(foot(state(reads, showsAll: true).list) == .more(.ready))
-    // Five or fewer with more to read still offers the rest.
-    let few = memoryReads(memoryListRead([memoryPage([memoryFact("m-1")], next: "page-2")]))
-    #expect(foot(state(few).list) == .showAll("Show all"))
-}
-
-@Test func fiveOrFewerFactsWithNothingMoreNeedNoShowAll() {
-    let page = state(memoryReads(memoryListRead([memoryPage([memoryFact("m-1")])])))
-    #expect(foot(page.list) == .nothing)
-}
-
-@Test func theListIsLoadingOrFailedAsItsReadIs() {
-    #expect(state(memoryReads(.loading)).list == .loading)
-    #expect(state(memoryReads(.notAsked)).list == .loading)
-    #expect(state(memoryReads(.failed(.noAnswer))).list == .failed(.noAnswer))
-}
-
-@Test func theSearchFieldIsDrawnOnlyWhenTheSearchIsOffered() {
-    let reads = memoryReads(memoryListRead([memoryPage([])]))
-    #expect(state(reads).searches)
-    #expect(!state(reads, offered: ["memory"]).searches)
-}
-
-@Test func aSearchKeepsOnlyTheFactsItFound() {
-    let hits = SearchFindReturns(
-        hits: [
-            SearchHit(
-                what: "session", id: "ses-1", line: memoryWords("early flights to Porto"),
-                private: false),
-            SearchHit(
-                what: "fact", id: "m-flights", line: memoryWords("Prefers early flights."),
-                private: false),
-        ], atPos: 3)
-    let page = state(memoryReads(memoryListRead([memoryPage([])]), search: .loaded(hits)))
+@MainActor @Test func byDateEachFactIsUnderTheTimeItWasMade() {
+    // Now is Saturday, December 12, 2026.
+    let page = state(
+        [
+            memoryFact("nov", made: memoryDaysAgo(39)),
+            memoryFact("today", made: memoryDaysAgo(0)),
+            memoryFact("ahead", made: memoryDaysAgo(-1)),
+            memoryFact("sunday", made: memoryDaysAgo(6)),
+            memoryFact("fifth", made: memoryDaysAgo(7)),
+            memoryFact("last-december", made: memoryDaysAgo(365)),
+        ], by: .date)
     #expect(
-        page.found
-            == .facts([
-                MemoryHit(
-                    id: MemoryId(rawValue: "m-flights"), line: memoryWords("Prefers early flights.")
-                )
-            ]))
-    #expect(state(memoryReads(.loading, search: .loading)).found == .searching)
-    #expect(state(memoryReads(.loading)).found == nil)
+        outline(page.list) == [
+            "Today: ahead today", "Past week: sunday", "Earlier in December: fifth",
+            "November: nov", "December 2025: last-december",
+        ])
 }
 
-@Test func theTestsLineGivesTheLastCountsOnlyForTheOwnersOwnFacts() {
-    let list = memoryListRead([memoryPage([])])
-    #expect(
-        state(
-            memoryReads(
-                list, testLast: .loaded(MemoryTestLastReturns(last: memoryResult(), atPos: 3)))
-        )
-        .test
-            == "A test on 30 questions about your own facts. Last time: 26 right with memory, 9 without."
-    )
-    #expect(
-        state(memoryReads(list, testLast: .loaded(MemoryTestLastReturns(last: nil, atPos: 3)))).test
-            == "A test on questions about your own facts. It has not run yet.")
-    #expect(
-        state(
-            memoryReads(
-                list,
-                testLast: .loaded(
-                    MemoryTestLastReturns(last: memoryResult(ownFacts: false), atPos: 3)))
-        ).test
-            == "A test on questions about your own facts. The last run used made-up questions.")
-    #expect(state(memoryReads(list), offered: ["memory"]).test == nil)
+@MainActor @Test func aRowGivesItsDayAndWhatIsWorthKnowingOfIt() {
+    let old = memoryFact("old", made: memoryDaysAgo(365), confirmed: memoryDaysAgo(120))
+    let page = memoryState(
+        memoryListRead([
+            memoryPage(
+                [
+                    memoryFact("today", made: memoryDaysAgo(0)),
+                    memoryFact("private", isPrivate: true), old,
+                ], lookAgain: ["old"])
+        ]), by: .subject, store: Store(), now: memoryNow, zone: memoryZone)
+    let rows = groups(page.list).flatMap(\.rows)
+    #expect(rows.map(\.day) == ["Today", "Nov 3", "Dec 12, 2025"])
+    #expect(rows.map(\.note) == [nil, "Private chats only", "Still true?"])
 }
 
-@Test func aFactsWordsAreHeldAsTheyCameAndNeverFormatted() {
+@MainActor @Test func theFactsOfEveryPageReadAreListedAndTheListSaysThereIsMore() {
+    let read = memoryListRead([
+        memoryPage([memoryFact("a")], next: "page-2"),
+        memoryPage([memoryFact("b", made: memoryDaysAgo(50))], next: "page-3"),
+    ])
+    let page = memoryState(read, by: .subject, store: Store(), now: memoryNow, zone: memoryZone)
+    #expect(outline(page.list) == ["You: a b"])
+    guard case .groups(_, more: .ready) = page.list else {
+        Issue.record("The list has more to read")
+        return
+    }
+}
+
+@MainActor @Test func aFileThatCannotBeReadIsNamedOnceHoweverManyPagesAreRead() {
+    let pages = [
+        memoryPage([memoryFact("a", "A made-up fact")], next: "2", unreadable: ["old.md"]),
+        memoryPage([memoryFact("b", "Another made-up fact")], unreadable: ["old.md"]),
+    ]
+
+    let built = memoryState(
+        memoryListRead(pages), by: .subject, store: Store(), now: memoryNow, zone: memoryZone)
+
+    #expect(built.unreadable == [RecordText("old.md")])
+}
+
+@MainActor @Test func theListIsLoadingOrFailedAsItsReadIs() {
+    func list(_ read: ReadState<PagedList<MemoryListReturns>>) -> MemoryList {
+        memoryState(read, by: .subject, store: Store(), now: memoryNow, zone: memoryZone).list
+    }
+    #expect(list(.loading) == .loading)
+    #expect(list(.notAsked) == .loading)
+    #expect(list(.failed(.noAnswer)) == .failed(.noAnswer))
+}
+
+@MainActor @Test func aFactsWordsAreHeldAsTheyCameAndNeverFormatted() {
     // Marks a formatter would read, and a character a reader cannot see.
     let words = MarkedText(
         text: "**Rent** is due\u{200B} on `Friday`", source: .model,
@@ -180,38 +180,39 @@ private func foot(_ list: MemoryList) -> MemoryListFoot? {
         id: MemoryId(rawValue: "m-held"), memoryType: .user, status: .quarantined, text: words,
         saidBy: "agent", readOutside: true, private: false, createdAt: memoryDaysAgo(2),
         confirmedAt: memoryDaysAgo(2), factRev: Rev(rawValue: "rev-held"))
-    let page = state(memoryReads(memoryListRead([memoryPage([held, fact])])))
-    #expect(rows(page.list).first?.text == words)
+    let page = state([held, fact])
+    #expect(groups(page.list).first?.rows.first?.text == words)
     #expect(page.held.first?.text == words)
 }
 
-@Test func theDaysAreWrittenAsTheCanvasWritesThem() {
+@MainActor @Test func theDaysAreWrittenAsTheCanvasWritesThem() {
     #expect(MemoryDays.near(memoryNow, now: memoryNow, in: memoryZone) == "today")
     #expect(MemoryDays.near(memoryDaysAgo(1).date, now: memoryNow, in: memoryZone) == "yesterday")
     #expect(MemoryDays.near(memoryDaysAgo(6).date, now: memoryNow, in: memoryZone) == "Sunday")
-    #expect(MemoryDays.near(memoryDaysAgo(7).date, now: memoryNow, in: memoryZone) == "5 December")
+    #expect(MemoryDays.near(memoryDaysAgo(7).date, now: memoryNow, in: memoryZone) == "December 5")
     // A day after now is never taken for a weekday of the week past.
     #expect(
         MemoryDays.near(memoryNow.addingTimeInterval(86_400), now: memoryNow, in: memoryZone)
-            == "13 December")
+            == "December 13")
     #expect(
         MemoryDays.onNear(memoryDaysAgo(4).date, now: memoryNow, in: memoryZone) == "on Tuesday")
     #expect(MemoryDays.onNear(memoryNow, now: memoryNow, in: memoryZone) == "today")
     #expect(MemoryDays.days(from: memoryDaysAgo(6).date, to: memoryNow, in: memoryZone) == 6)
 }
 
-@Test func theDaysAreTheOwnersNotUTC() {
-    // 23:30 UTC on the 11th is already the 12th in Tokyo.
+@MainActor @Test func theDaysAreTheOwnersNotUTC() {
+    // 11:30 PM UTC on the 11th is already the 12th in Tokyo.
     let lateUTC = Date(timeIntervalSince1970: 1_797_031_800)
     #expect(
-        MemoryDays.day(lateUTC, in: DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC"))
-            == "12 December")
+        dayAndWholeMonth(lateUTC, in: DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC"))
+            == "December 12")
     #expect(
-        MemoryDays.day(lateUTC, in: DrawingZone(ownerZone: nil, orThisMacs: "UTC")) == "11 December"
+        dayAndWholeMonth(lateUTC, in: DrawingZone(ownerZone: nil, orThisMacs: "UTC"))
+            == "December 11"
     )
 }
 
-@Test func aMemoryControlShowsItsWorkingDotOnlyWhileItsActIsOnItsWay() {
+@MainActor @Test func aMemoryControlShowsItsWorkingDotOnlyWhileItsActIsOnItsWay() {
     #expect(memoryActIsOnItsWay(.sending))
     // No answer came: the lines under the control say so, and it rests.
     #expect(!memoryActIsOnItsWay(.notConfirmed))
