@@ -20,9 +20,7 @@ public struct ModelWait: Sendable, Equatable {
 func modelWait(
     _ session: Session, working: [Working], models: ModelListReturns, downloads: [ModelDownload]
 ) -> ModelWait? {
-    guard session.state == .working, session.held == nil,
-        !working.contains(where: { $0.session == session.id })
-    else { return nil }
+    guard standsStill(session, working: working) else { return nil }
     let asked = session.private ? [models.private] : [models.main, models.backup]
     let names = asked.compactMap(\.self)
     let coming = downloads.first { download in
@@ -35,10 +33,20 @@ func modelWait(
     }
 }
 
+/// Whether the chat has a run, and nothing the app knows of keeps it.
+private func standsStill(_ session: Session, working: [Working]) -> Bool {
+    session.state == .working && session.held == nil
+        && !working.contains { $0.session == session.id }
+}
+
 extension Source {
     /// The model one of its chats waits for.
     public func modelWait(of chat: SessionId) -> ModelWait? {
+        // Asked first: the downloads change each second, and a page that read
+        // them would be worked out again each time, in a chat that waits for
+        // none too.
         guard let session = store.sessions[chat],
+            standsStill(session, working: store.status?.working ?? []),
             let models = modelSources(of: chat)?.models,
             let coming = loader.state(Calls.modelDownloads, ModelDownloadsParams()).answer
         else { return nil }

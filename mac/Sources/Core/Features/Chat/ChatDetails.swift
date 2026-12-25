@@ -133,7 +133,7 @@ func chatDetails(_ run: Run, input: ChatDetailsInput) -> ChatDetails {
 private func figures(_ run: Run, models: [Model]?) -> [RunFigure] {
     var figures: [RunFigure] = []
     if let ended = run.endedAt {
-        let seconds = ended.date.timeIntervalSince(run.startedAt.date)
+        let seconds = ended.date.timeIntervalSince(run.workSince.date)
         figures.append(
             RunFigure(value: ChatWords.shortTime(seconds: seconds), name: ChatWords.duration))
     }

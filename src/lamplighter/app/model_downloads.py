@@ -128,6 +128,7 @@ class ModelDownloads:
         self._wanted = {path: _Wanted(model) for path, model in self._noted()}
         self._tell: Callable[[], None] = _nobody
         self._arrived: Callable[[str], None] = _nothing_waits
+        self._over: Callable[[], None] = _nobody
         self._told_at: float | None = None
         self._runs = False
         # Two sizes of one model see images with the same file, and only one
@@ -166,12 +167,15 @@ class ModelDownloads:
         self,
         tell: Callable[[], None],
         arrived: Callable[[str], None] = _nothing_waits,
+        over: Callable[[], None] = _nobody,
     ) -> Never:
         """Go on with every download until cancelled, and `tell` of each change.
 
-        `arrived` is given the path of each model once it is here.
+        `arrived` is given the path of each model once it is here. `over` is
+        called once a model is no longer on its way, whether it is here, its
+        download failed or you cancelled it.
         """
-        self._tell, self._arrived = tell, arrived
+        self._tell, self._arrived, self._over = tell, arrived, over
         self._runs = True
         try:
             for path in self._wanted:
@@ -225,6 +229,7 @@ class ModelDownloads:
         _note_of(path).unlink(missing_ok=True)
         self._tidy(path)
         self._tell()
+        self._over()
         return True
 
     def holds(self, name: str) -> bool:
@@ -281,6 +286,7 @@ class ModelDownloads:
                 _log.warning("A model's download failed: %s", stopped.message)
                 wanted.state, wanted.reason = "failed", stopped.reason
                 self._tell()
+                self._over()
                 return
             if wanted.state != "waiting":
                 # Said once, however long the network stays away.
@@ -293,6 +299,7 @@ class ModelDownloads:
         _note_of(path).unlink(missing_ok=True)
         del self._wanted[path]
         self._tell()
+        self._over()
 
     async def _tried(self, path: Path, wanted: _Wanted) -> Stop | None:
         try:

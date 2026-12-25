@@ -34,7 +34,9 @@ def test_a_model_on_its_way_is_not_down_and_one_that_is_gone_is() -> None:
     health = {"here": SteeredHealth(DOWN)}
     check = local_in_use(ROUTES, PROFILES, health, lambda: coming[0])["here"]
     assert asyncio.run(check.health()) is None
+    assert check.on_its_way()
     coming[0] = frozenset({"another"})
+    assert not check.on_its_way()
     assert asyncio.run(check.health()) == DOWN
     health["here"].answer = None
     assert asyncio.run(check.health()) is None
