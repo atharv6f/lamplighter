@@ -103,7 +103,7 @@ private func shownRun(_ state: AuditState) -> String? {
     let ownCheck = facts(
         job + verdict(check: "notes-open", strength: "verifies", evidence: ["one", "two"])
             + #""started_at": "2026-12-08T07:30:00Z", "changes": 3,"#)
-    #expect(ownCheck?.title == .record(RecordText("morning-notes")))
+    #expect(ownCheck?.title == .record(RecordText("Morning notes")))
     #expect(ownCheck?.when == "Tuesday 07:30")
     #expect(ownCheck?.firstMessage?.text == "made-up ask")
     #expect(ownCheck?.reply.text == "made-up reply")

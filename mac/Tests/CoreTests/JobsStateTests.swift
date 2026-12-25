@@ -62,7 +62,7 @@ private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListRe
         list: list([JobsMadeUp.job("flat-rota", ["next_due": .null])]),
         today: ran([
             JobsMadeUp.occurrence("flat-rota", due: "2026-12-09T09:00:00Z", state: "waiting")
-        ]), store: store, now: now, zone: london)
+        ]), left: [], store: store, now: now, zone: london)
     guard case .loaded(let days, _, _) = state, case .run(let row) = days[0].rows[0] else {
         Issue.record("The list did not load")
         return
@@ -86,7 +86,7 @@ private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListRe
         today: ran([
             JobsMadeUp.occurrence("flat-rota", due: "2026-12-09T09:00:00Z", state: "ok"),
             JobsMadeUp.occurrence("book-table", due: "2026-12-09T09:00:00Z", state: "ok"),
-        ]), store: Store(), now: now, zone: london)
+        ]), left: [], store: Store(), now: now, zone: london)
     guard case .loaded(_, let resting, let drafts) = state else {
         Issue.record("The list did not load")
         return
@@ -116,7 +116,7 @@ private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListRe
             change("drf_now", "flat-rota", "hash-now"),
         ], problem: nil, rev: Rev(rawValue: "made-up"), atPos: 1)
     let state = jobsListState(
-        list: .loaded(list), today: ran(), store: Store(), now: now, zone: london)
+        list: .loaded(list), today: ran(), left: [], store: Store(), now: now, zone: london)
     guard case .loaded(_, _, let drafts) = state else {
         Issue.record("The list did not load")
         return
@@ -133,7 +133,7 @@ private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListRe
     func stands(
         _ list: ReadState<JobListReturns>, _ today: ReadState<PagedList<JobRunsReturns>>
     ) -> JobsList {
-        jobsListState(list: list, today: today, store: Store(), now: now, zone: london)
+        jobsListState(list: list, today: today, left: [], store: Store(), now: now, zone: london)
     }
     #expect(stands(.loading, .notAsked) == .loading)
     #expect(stands(.notAsked, ran()) == .loading)
@@ -142,11 +142,26 @@ private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListRe
     #expect(stands(list([]), .failed(.noAnswer)) == .failed(.noAnswer))
 }
 
+@MainActor @Test func aFormLeftWhileItsCheckIsDraftedStandsAfterTheDrafts() {
+    let left = JobsDraftRow(
+        draft: "op_draft", opens: .jobForm(draft: "op_draft"), name: RecordText("Bins"),
+        words: "Not saved: its check is being drafted")
+    let state = jobsListState(
+        list: list(
+            [], drafts: [JobsMadeUp.draft("drf_2", job: "garden-water", checkDrafted: true)]),
+        today: ran(), left: [left], store: Store(), now: now, zone: london)
+    guard case .loaded(_, _, let drafts) = state else {
+        Issue.record("The list did not load")
+        return
+    }
+    #expect(drafts.map(\.draft) == ["drf_2", "op_draft"])
+}
+
 @MainActor @Test func aDraftWhoseCheckIsNotDraftedYetSaysSo() {
     let state = jobsListState(
         list: list(
             [], drafts: [JobsMadeUp.draft("drf_2", job: "garden-water", checkDrafted: false)]),
-        today: ran(), store: Store(), now: now, zone: london)
+        today: ran(), left: [], store: Store(), now: now, zone: london)
     guard case .loaded(let days, _, let drafts) = state else {
         Issue.record("The list did not load")
         return

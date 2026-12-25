@@ -83,7 +83,7 @@ private func page(_ questions: [String]) -> QuestionHistoryReturns {
             })
     #expect(
         rows.map(\.name) == [
-            .record(RecordText("morning-notes")), .record(RecordText("Tax papers")),
+            .record(RecordText("Morning notes")), .record(RecordText("Tax papers")),
             .words(ActivityWords.unnamed), .words(ActivityWords.unnamed),
             .words(ActivityWords.unnamed),
         ])

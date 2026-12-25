@@ -23,7 +23,7 @@ private func screenFixture(_ name: String) throws -> Fixture {
     let state = jobsListState(
         list: loader.state(Calls.jobList, JobListParams()),
         today: loader.list(Calls.jobRuns, today),
-        store: frame.source.store, now: frame.now(), zone: frame.zone)
+        left: [], store: frame.source.store, now: frame.now(), zone: frame.zone)
     guard case .loaded(let days, let resting, let drafts) = state else {
         Issue.record("The list is \(state)")
         return

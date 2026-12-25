@@ -34,7 +34,7 @@ struct JobRehearseScreen: View {
         _rehearsing = State(initialValue: rehearsing)
     }
 
-    private var name: JobsLine { JobsLine([.record(RecordText(job.rawValue))]) }
+    private var name: JobsLine { JobsLine([.record(jobsName(job))]) }
 
     var body: some View {
         PlacePage(
