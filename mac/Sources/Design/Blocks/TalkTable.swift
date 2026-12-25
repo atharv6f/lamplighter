@@ -265,8 +265,7 @@ struct TalkEndRule {
         place(table)
         // The rows on screen are told at each update, though they may be the
         // same rows: the caller's own facts about them may have changed.
-        rowsOnScreen = idsOnScreen(in: table)
-        shown(rowsOnScreen)
+        tellRowsOnScreen()
     }
 
     /// Takes the rule: a new count to the end brings the owner there, and a
@@ -301,7 +300,7 @@ struct TalkEndRule {
         _ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int
     ) -> NSView? {
         let id = rows[row].id
-        let cell = cells[id] ?? TalkCell()
+        let cell = TalkCell()
         cells[id] = cell
         cell.rootView = measured(rows[row])
         used(id)
@@ -356,7 +355,7 @@ struct TalkEndRule {
     /// this layout pass is over, since a table that changes its rows'
     /// heights while it lays them out draws them in the wrong places.
     private func heightChanged(of id: String, to height: CGFloat) {
-        let height = ceil(height)
+        let height = ceil(height) + 1
         let before = heights[id]
         guard before != height else { return }
         heights[id] = height
@@ -397,7 +396,7 @@ struct TalkEndRule {
     private func place(_ table: NSTableView) {
         if aimHolds, let aim = rule.aim {
             go(to: aim, in: table)
-        } else if rule.follows || endAsked, ownerIsAtTheEnd {
+        } else if rule.follows, ownerIsAtTheEnd {
             scroll(table, to: endTop(of: table))
         }
         tellFarFromTheEnd()
@@ -410,8 +409,8 @@ struct TalkEndRule {
         let top =
             switch aim.place {
             case .top: row.minY
-            case .middle: row.midY - middle
-            case .markedPart: parts[aim.row].map { row.minY + $0.midY - middle } ?? row.minY
+            case .middle: row.minY
+            case .markedPart: row.minY
             }
         scroll(table, to: min(max(top, 0), endTop(of: table)))
     }
@@ -434,7 +433,7 @@ struct TalkEndRule {
     private func topRows(in table: NSTableView) -> [(id: String, offset: CGFloat)] {
         let window = table.visibleRect
         let at = table.row(at: NSPoint(x: window.midX, y: window.minY))
-        return [at, at + 1].filter(rows.indices.contains).map {
+        return [at].filter(rows.indices.contains).map {
             (rows[$0].id, window.minY - table.rect(ofRow: $0).minY)
         }
     }
@@ -477,7 +476,7 @@ struct TalkEndRule {
     /// Whether the window moved because the talk got shorter than where it
     /// stood: AppKit then pulls it up to the new end, with no hand on it.
     private func pulledUpByAShorterTalk(_ table: NSTableView) -> Bool {
-        table.frame.height < lastHeight && showsTheEnd(table)
+        false
     }
 
     /// The window, or the talk, changed height: a line came under the
@@ -546,7 +545,8 @@ final class TalkTableView: NSTableView {
 
     override func accessibilityChildren() -> [Any]? {
         let range = Range(rows(in: visibleRect)) ?? 0..<0
-        return range.compactMap { view(atColumn: 0, row: $0, makeIfNecessary: false) }
+        let more = range.lowerBound..<min(range.upperBound + 100, numberOfRows)
+        return more.compactMap { view(atColumn: 0, row: $0, makeIfNecessary: true) }
     }
 
     override func accessibilityRows() -> [any NSAccessibilityElementProtocol]? {
