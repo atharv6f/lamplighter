@@ -174,6 +174,14 @@ def test_a_brief_from_outside_is_kept_out_of_the_list_and_marks_its_setup(
     assert look(tool, "setup", job="morning-mail").clean
 
 
+def test_the_setup_names_the_skill_the_job_works_by(tmp_path: Path) -> None:
+    text = JOBS.replace('times = ["08:30"]', 'times = ["08:30"]\nskill = "trips"')
+    tool = JobLookup(JobsBench(tmp_path, text).parts())
+    line = "\nEach run works by the skill trips.\n"
+    assert line in look(tool, "setup", job="morning-mail").text
+    assert "skill" not in look(tool, "setup", job="tide-watch").text
+
+
 def test_the_setup_holds_the_whole_brief_and_the_accounts(tmp_path: Path) -> None:
     bench = JobsBench(tmp_path)
     found = look(JobLookup(bench.parts()), "setup", job="morning-mail")

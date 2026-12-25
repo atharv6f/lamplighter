@@ -54,6 +54,7 @@ from lamplighter.ports import (
     read_jobs_file,
     utc_text,
 )
+from tests.any_skill import any_skill
 from tests.link.feeds import save_made
 from tests.link.made_events import Log
 from tests.live import live_chat
@@ -353,6 +354,7 @@ class JobsPlace:
             log=self.log,
             clock=chat.clock,
             account_tools=lambda: self.accounts,
+            skill_problem=any_skill,
             may_see=not_private,
         )
         proposals = JobProposals(
@@ -360,6 +362,7 @@ class JobsPlace:
             lambda: ZONE,
             lambda: False,
             lambda: self.accounts,
+            any_skill,
             self.limits,
             self.ledger,
         )

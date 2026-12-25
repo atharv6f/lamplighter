@@ -3,7 +3,7 @@
 import asyncio
 import dataclasses
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 
 import pytest
@@ -28,7 +28,9 @@ from lamplighter.ports import (
     BlobStore,
     Event,
     Failure,
+    JobLedger,
     ModelRequest,
+    ToolProvider,
     config_record_id,
 )
 from tests.ladder_kit import DOWN, SteeredHealth
@@ -452,3 +454,35 @@ def test_a_job_s_run_is_told_its_skill_and_one_with_a_gone_skill_does_not_run(
         "[Use the skill weekly-report for this message: load it before you answer.]"
         in asked
     )
+
+
+def test_a_chat_s_job_tools_know_the_skills_of_the_config_in_use(
+    short_tmp: Path,
+) -> None:
+    made = with_a_skill(served(short_tmp))
+    checks: list[Callable[[str], Awaitable[str | Failure | None]]] = []
+
+    def job_tools(
+        ledger: JobLedger,
+        zone: Callable[[], str | None],
+        phone: Callable[[], bool],
+        accounts: Callable[[], Mapping[str, Sequence[str]]],
+        skill_problem: Callable[[str], Awaitable[str | Failure | None]],
+    ) -> ToolProvider:
+        checks.append(skill_problem)
+        return made.parts.job_tools(ledger, zone, phone, accounts, skill_problem)
+
+    parts = dataclasses.replace(made.parts, job_tools=job_tools)
+
+    async def scene() -> list[str | Failure | None]:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        await until_in_time(lambda: bool(checks), made.clock, "build its job tool")
+        found = [await checks[0](name) for name in ("weekly-report", "trip-plans")]
+        stop_politely()
+        assert await ended(running) == 0
+        return found
+
+    assert asyncio.run(scene()) == [
+        None,
+        "No skill named trip-plans is in use. The ones in use: weekly-report.",
+    ]

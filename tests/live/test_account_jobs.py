@@ -41,6 +41,7 @@ from lamplighter.ports import (
     read_jobs_file,
     utc_text,
 )
+from tests.any_skill import any_skill
 from tests.live import live_chat
 from tests.live.connected_worlds import ConnectedWorlds
 from tests.live.live_chat import LiveChat
@@ -127,6 +128,7 @@ def connect(chat: LiveChat, worlds: ConnectedWorlds, job: ScheduledJob | None) -
         lambda: ZONE,
         lambda: False,
         lambda: account_tools(sets),
+        any_skill,
         run_limits(chat.config),
         InMemoryJobLedger(),
     )
