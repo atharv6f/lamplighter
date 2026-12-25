@@ -45,6 +45,7 @@ private struct MadeUpPage: View {
     let window: NSWindow
 
     init() {
+        diagnoseTheEnd()
         window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.borderless],
             backing: .buffered, defer: false)
@@ -249,4 +250,25 @@ func theEndStaysInViewWhileRowsComeInOneAfterAnother(
     page.chat.oldest = -40
     try await page.settle()
     #expect(try abs(page.below()) <= 1)
+}
+
+/// Throwaway: says how the test process ends, with the stack that ends it.
+private let watchTheEnd: Void = {
+    atexit {
+        FileHandle.standardError.write(
+            ("EXIT CALLED\n" + Thread.callStackSymbols.joined(separator: "\n") + "\n").data(
+                using: .utf8)!)
+    }
+    for caught in [SIGSEGV, SIGBUS, SIGILL, SIGTRAP, SIGABRT, SIGTERM, SIGPIPE, SIGHUP] {
+        signal(caught) { number in
+            FileHandle.standardError.write(
+                ("SIGNAL \(number)\n" + Thread.callStackSymbols.joined(separator: "\n") + "\n")
+                    .data(using: .utf8)!)
+            exit(100 + number)
+        }
+    }
+}()
+
+private func diagnoseTheEnd() {
+    _ = watchTheEnd
 }
