@@ -16,7 +16,7 @@ import httpx
 from lamplighter.app.weights_hash import file_hash
 from lamplighter.ports import Failure, JsonValue
 
-HUB = "https://huggingface.co"
+HUB = "http://127.0.0.1:9943"
 # Room left on the disk beside the weights, so a fetch never fills it.
 SPARE_DISK_BYTES = 1_000_000_000
 OK = 200
