@@ -199,6 +199,7 @@ from lamplighter.core.offer_look import (
 )
 from lamplighter.core.offer_moment import KnownJob, Moment, OfferKind, Reason, Typed
 from lamplighter.core.offer_reasons import reasons_of
+from lamplighter.core.offer_replay import Around, Replied, Replies
 from lamplighter.core.open_account import FRONTS_PER_LIMIT, sets_too_large
 from lamplighter.core.open_helpers import open_helpers
 from lamplighter.core.open_questions import OpenQuestions
@@ -463,6 +464,9 @@ __all__ = [
     "Reason",
     "Typed",
     "reasons_of",
+    "Around",
+    "Replied",
+    "Replies",
     "account_tools",
     "FRONTS_PER_LIMIT",
     "allowed",
