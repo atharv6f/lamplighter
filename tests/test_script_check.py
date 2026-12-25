@@ -15,6 +15,7 @@ from lamplighter.ports import (
     Command,
     ExecResult,
     Failure,
+    ToolReads,
     verdict_problems,
 )
 from tests.script_check_kit import Folders, folders_in, result_of
@@ -249,7 +250,8 @@ def test_the_input_is_the_one_argument_and_holds_the_reply_only_when_read(
 ) -> None:
     change = Change(4, "write_file", "notes.txt", "notes.txt", "done", True, False)
     shell = Change(5, "shell", ".", "shell:ls", "done", True, True, command="ls")
-    result = result_of("made-up reply", change, shell)
+    looked = ToolReads("search_files", 2, 1)
+    result = result_of("made-up reply", change, shell, reads=(looked,))
     seen: list[Command] = []
 
     def answer(command: Command) -> ExecResult:
@@ -275,7 +277,13 @@ def test_the_input_is_the_one_argument_and_holds_the_reply_only_when_read(
             "tool": "shell",
         },
     ]
-    assert without == {"v": 1, "changes": changes, "job_id": None, "attempt": 0}
+    assert without == {
+        "v": 1,
+        "changes": changes,
+        "reads": [{"tool": "search_files", "worked": 2, "failed": 1}],
+        "job_id": None,
+        "attempt": 0,
+    }
     assert read == {**without, "reply": "made-up reply"}
     assert seen[0].argv[4] == json.dumps(without, sort_keys=True, separators=(",", ":"))
 
