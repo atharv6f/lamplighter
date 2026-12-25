@@ -23,7 +23,9 @@ final class JobsUITests: XCTestCase {
 
     @MainActor func testTheJobsListPassesTheAudit() throws {
         let app = launched(on: "Jobs")
-        let row = app.showing("Bills reminder")
+        // A row of the timeline is read from its time, so its name comes second.
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Bills reminder'"))
+            .firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: drawn))
         try auditThePage(holding: row, in: app)
     }

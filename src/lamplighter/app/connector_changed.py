@@ -18,7 +18,13 @@ from pathlib import Path
 from typing import Any, cast
 
 from lamplighter.adapters import flush_folder, replace_flushed
-from lamplighter.ports import JsonObject, saved_json, utc_text
+from lamplighter.ports import (
+    ConnectorServer,
+    JsonObject,
+    definition_hash,
+    saved_json,
+    utc_text,
+)
 
 _KEYS = frozenset({"v", "revision", "definitions", "read_at"})
 
@@ -58,6 +64,24 @@ def read_changed(store_dir: str, server: str) -> LiveRead | None:
         plain = None
     found = _read_of(plain)
     return LiveRead("", {}, written) if found is None else found
+
+
+def changed_line(store_dir: str, server: ConnectorServer) -> str | None:
+    """Give the line that says an approved server waits for you, or None.
+
+    The kept read is compared again, as a kill may leave one behind that
+    the approval since then covers.
+    """
+    kept = read_changed(store_dir, server.name)
+    if kept is None:
+        return None
+    found = {name: definition_hash(tool) for name, tool in kept.definitions.items()}
+    if found == server.hashes:
+        return None
+    return (
+        f"{server.name} changed its tools since you approved them:"
+        f" lamplighter connectors review {server.name}"
+    )
 
 
 def keep_changed(store_dir: str, server: str, read: LiveRead | None) -> None:

@@ -51,7 +51,7 @@ struct MemoryAddForm: View {
     }
 }
 
-/// The field under "Correct it": the fact as it should be. The new fact is
+/// The field under "Change": the fact as it should be. The new fact is
 /// about the same thing as the old one, and as private.
 struct MemoryCorrectionForm: View {
     let acts: MemoryFactActs
