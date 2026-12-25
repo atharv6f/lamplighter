@@ -276,25 +276,9 @@ public struct ChatPage<
     /// loop. The screen hands in a long talk's older rows in a lazy stack of
     /// their own, above the newest.
     private var talkColumn: some View {
-        // Throwaway: the talk in a list, which AppKit's table draws, to time
-        // its scrolling against the stack's.
-        List {
-            Group { talk }
-                .frame(maxWidth: PageWidth.reading.rawValue, alignment: .leading)
-                .frame(maxWidth: .infinity)
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-                .listRowInsets(
-                    EdgeInsets(
-                        top: Space.cards / 2, leading: Space.parts, bottom: Space.cards / 2,
-                        trailing: Space.parts))
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .defaultScrollAnchor(.bottom)
-        .modifier(
-            HeldAtItsEnd(
-                scroll: scroll, toEnd: toEnd, mayFollow: follows, toEndWords: toEndWords))
+        // Throwaway: the talk scrolls itself, in AppKit's table.
+        talk
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var composerColumn: some View {

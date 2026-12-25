@@ -244,7 +244,7 @@ final class ChatScrollUITests: XCTestCase {
         let line = app.showing("Reading earlier messages")
         var turned = WheelTurned()
         var pages = pagesRead(in: book)
-        var newestAt = newest.frame.minY
+        var newestAt = newest.exists ? newest.frame.minY : -1
         let window = app.windows.firstMatch.frame
         let stop = Date().addingTimeInterval(seconds)
         while !turned.reached, Date() < stop {
@@ -262,7 +262,7 @@ final class ChatScrollUITests: XCTestCase {
             let pagesBefore = pages
             let newestWasAt = newestAt
             pages = pagesRead(in: book)
-            newestAt = newest.frame.minY
+            newestAt = newest.exists ? newest.frame.minY : -1
             turned.batches += 1
             turned.log.append(
                 "batch \(turned.batches): \(pages) pages,"
@@ -274,7 +274,7 @@ final class ChatScrollUITests: XCTestCase {
             turned.reached = oldest.exists && oldest.isHittable
             // A batch that read no page and left the newest reply where it
             // was scrolled nothing, and more time would not either.
-            if !turned.reached, pages == pagesBefore, newestAt == newestWasAt {
+            if !turned.reached, pages == pagesBefore, newestAt == newestWasAt, newestAt != -1 {
                 turned.log.append("the wheel moved nothing")
                 break
             }

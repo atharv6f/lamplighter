@@ -207,19 +207,11 @@ struct ChatView: View {
         } banner: {
             PartsHost(kind: .chatBand, plugged: parts, context: context)
         } talk: {
-            if state.earlier {
-                // A new line for each page read, so the next page is asked
-                // for only once the owner scrolls up to it again.
-                ChatEarlier(older: chat.timeline.older) {
-                    Task { await chat.timeline.readOlder() }
-                }
-                .id(state.rows.first?.id)
-            }
-            let found = state.foundRow(word: word)
-            let rows = Array(zip(state.rows, [nil] + state.rows))
-            // Throwaway: every row goes into the page's list, which makes
-            // only the rows near the window.
-            talkRows(rows[...], session: state.session, found: found)
+            // Throwaway: the talk in AppKit's table.
+            ChatTable(
+                rows: tableRows(state),
+                readOlder: state.earlier && chat.timeline.older != .reading
+                    ? { Task { await chat.timeline.readOlder() } } : nil)
         } above: {
             if state.stretch != nil {
                 Button(ChatWords.goToNewest.text, action: goToNewest)
@@ -258,6 +250,26 @@ struct ChatView: View {
 }
 
 extension ChatView {
+    /// Throwaway: the table's rows, the line above them first while older
+    /// items can be read.
+    fileprivate func tableRows(_ state: ChatState) -> [ChatTable.Row] {
+        let found = state.foundRow(word: word)
+        var rows: [ChatTable.Row] = []
+        if state.earlier {
+            rows.append(
+                ChatTable.Row(
+                    id: "earlier", view: AnyView(ChatEarlier(older: chat.timeline.older) {})))
+        }
+        for (row, above) in zip(state.rows, [nil] + state.rows) {
+            let view = ChatRowView(row: row, session: state.session, chat: chat, context: context)
+                .padding(.top, row.tie(to: above).closer)
+                .environment(\.foundWord, row.id == found ? word : nil)
+                .environment(\.chatParts, parts)
+            rows.append(ChatTable.Row(id: row.id, view: AnyView(view)))
+        }
+        return rows
+    }
+
     /// The rows from `rows`, each with the row above it.
     fileprivate func talkRows(
         _ rows: ArraySlice<(ChatRow, ChatRow?)>, session: SessionId, found: String?
