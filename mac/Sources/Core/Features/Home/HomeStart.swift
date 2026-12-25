@@ -44,8 +44,8 @@ import Words
         get { unsent.skill }
         set { unsent.skill = newValue }
     }
-    /// The images the owner added to the first message. None on the reader.
-    public var images: AddedImages? { unsent.images }
+    /// The images and files the owner added to the first message. None on the reader.
+    public var attachments: Attachments? { unsent.attachments }
     /// The repositories the chat works in, by their names on GitHub, in the
     /// order they were picked. With none it is a chat like any other.
     public var repos: [String] { unsent.repos }
@@ -87,16 +87,16 @@ import Words
         if let unsent, start == nil, words.isEmpty {
             self.unsent = unsent
         } else {
-            self.unsent = NewChatDraft(images: acts?.addedImages())
+            self.unsent = NewChatDraft(attachments: acts?.attachments())
             self.unsent.text = words
         }
     }
 
-    /// Whether there is a message to send: a draft with more than spaces, or
-    /// an image. An image or a model still on its way, or an image that did not
-    /// come through, holds it.
+    /// Whether there is a message to send: a draft with more than spaces, an
+    /// image or a file. A file or a model still on its way, or a file that did
+    /// not come through, holds it.
     public var hasMessage: Bool {
-        images?.allReady != false && !waitsForModel && unsent.isWritten && !unsent.isGoing
+        attachments?.allReady != false && !waitsForModel && unsent.isWritten && !unsent.isGoing
     }
 
     /// Whether the first message is on its way.
@@ -144,18 +144,19 @@ import Words
     public func send() async {
         guard hasMessage, !isSending else { return }
         pressedForCode = !repos.isEmpty
-        let sent = imageIds(of: images?.images ?? [])
+        let added = attachments?.all ?? []
+        let images = imageIds(of: added), files = fileIds(of: added)
         unsent.isGoing = true
         if pressedForCode {
             await codeControl?.press(
                 CodeStartParams(
                     repos: repos, private: isPrivate, text: draft, mode: mode, skill: pickedSkill,
-                    images: sent, model: model))
+                    images: images, files: files, model: model))
         } else {
             await control?.press(
                 SessionStartParams(
-                    text: draft, private: isPrivate, mode: mode, skill: pickedSkill, images: sent,
-                    model: model))
+                    text: draft, private: isPrivate, mode: mode, skill: pickedSkill, images: images,
+                    files: files, model: model))
         }
         unsent.isGoing = false
         await openIfStarted()
@@ -193,7 +194,7 @@ import Words
     /// already stays and this one goes.
     private func holdChangedWords() {
         guard let kept, !kept.isWritten, !unsent.isGoing,
-            draft != given || images?.images.isEmpty == false
+            draft != given || attachments?.all.isEmpty == false
         else { return }
         kept.take(from: unsent)
         unsent = kept

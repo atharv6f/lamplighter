@@ -21,15 +21,16 @@ func madeUpWords(_ text: String, source: String = "harness") -> String {
 
 func messageJSON(
     _ id: String, _ text: String, run: String? = "r1", kept: Bool = false, takenBack: Bool = false,
-    images: [MessageImage]? = nil, replaces: String? = nil
+    images: [MessageImage]? = nil, files: [MessageFile]? = nil, replaces: String? = nil
 ) -> String {
     let replacesField = replaces.map { #", "replaces": "\#($0)""# } ?? ""
     let runField = run.map { #""\#($0)""# } ?? "null"
     let imagesField = images.map { #", "images": \#(encodedJSON($0))"# } ?? ""
+    let filesField = files.map { #", "files": \#(encodedJSON($0))"# } ?? ""
     return #"""
         {"kind": "message", "id": "\#(id)", "at": "2026-12-09T22:15:04Z",
          "text": \#(madeUpWords(text, source: "you")), "sent_from": "mac", "run": \#(runField),
-         "kept": \#(kept), "taken_back": \#(takenBack)\#(imagesField)\#(replacesField)}
+         "kept": \#(kept), "taken_back": \#(takenBack)\#(imagesField)\#(filesField)\#(replacesField)}
         """#
 }
 

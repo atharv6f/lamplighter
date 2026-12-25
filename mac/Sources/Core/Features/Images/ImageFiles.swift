@@ -1,10 +1,11 @@
 // The files of a chat's images, read through `record.blob` and held for a
-// while, so scrolling back to a message does not read its images again.
+// while, so scrolling back to a message does not read its images again. A
+// message's other files are read each time the owner opens one.
 
 import Foundation
 import LinkRecords
 
-/// One source's image files.
+/// One source's image files, and the way to its other files.
 @MainActor public final class ImageFiles {
     private let client: LinkClient
     /// The most bytes of files held at once.
@@ -25,6 +26,12 @@ import LinkRecords
         guard let data = await read(image.blob) else { return nil }
         hold(data, as: image.blob.id)
         return data
+    }
+
+    /// The file as it was added, or nil when it can't be read. It is not
+    /// held: one alone may be as large as all the images held.
+    public func data(of file: MessageFile) async -> Data? {
+        await read(file.blob)
     }
 
     private func hold(_ data: Data, as id: String) {
