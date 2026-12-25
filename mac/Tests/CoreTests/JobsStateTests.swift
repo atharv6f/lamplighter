@@ -10,7 +10,7 @@ import Words
 @testable import Core
 
 private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
-/// Wednesday 9 December 2026, 14:16 in London.
+/// Wednesday, December 9, 2026, 2:16 PM in London.
 private let now = Time(text: "2026-12-09T14:16:00Z")!.date
 
 private func words(_ line: JobsLine) -> String {
@@ -36,9 +36,9 @@ private func plain(_ piece: TextPiece) -> String {
         ])
     #expect(
         words(jobsDetail(job, now: now, zone: london))
-            == "Every day at 02:00. Private. Next: tomorrow 02:00")
+            == "Every day at 2:00 AM. Private. Next: tomorrow 2:00 AM")
     let paused = JobsMadeUp.job("flat-rota", ["enabled": .bool(false)])
-    #expect(words(jobsDetail(paused, now: now, zone: london)) == "Every day at 14:15. Paused")
+    #expect(words(jobsDetail(paused, now: now, zone: london)) == "Every day at 2:15 PM. Paused")
 }
 
 /// Today's page of `job.runs`, read.
@@ -93,7 +93,7 @@ private func list(_ jobs: [Job], drafts: [JobDraft] = []) -> ReadState<JobListRe
     }
     // A paused job is there on a day it ran too, which says it is paused.
     #expect(resting.map(\.job.rawValue) == ["flat-rota", "old-errand"])
-    #expect(words(resting[0].detail) == "Every day at 14:15. Paused")
+    #expect(words(resting[0].detail) == "Every day at 2:15 PM. Paused")
     #expect(
         drafts == [
             JobsDraftRow(

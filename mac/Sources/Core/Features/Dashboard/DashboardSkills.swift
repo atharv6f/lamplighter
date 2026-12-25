@@ -36,7 +36,7 @@ public struct DashboardUse: Sendable, Equatable, Identifiable {
     public let chat: SideChatName?
     /// That chat.
     public let session: SessionId
-    /// "Today", "Tuesday", "23 November".
+    /// "Today", "Tuesday", "November 23".
     public let day: AppWords
 }
 

@@ -27,7 +27,7 @@ public struct JobFacts: Sendable, Equatable {
     public let onWords: AppWords
     /// What it does, in the owner's words.
     public let brief: MarkedText
-    /// When it runs and what is next: "Every day at 14:15. Next: 15:00".
+    /// When it runs and what is next: "Every day at 2:15 PM. Next: 3:00 PM".
     public let when: JobsLine
     /// "Auto mode": the mode it runs in, since nobody watches it.
     public let mode: JobsLine

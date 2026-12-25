@@ -44,7 +44,7 @@ private func inUsePage(_ state: MemoryFactState) -> MemoryFactPage? {
     #expect(held.id == MemoryId(rawValue: "m-held"))
     #expect(held.source == email)
     #expect(held.shown == Rev(rawValue: "rev-held"))
-    #expect(held.sourceLabel == "From outside: read before this fact was made, Tuesday 14:15")
+    #expect(held.sourceLabel == "From outside: read before this fact was made, Tuesday at 2:15 PM")
     #expect(held.cameAfterOutside)
     #expect(held.lead == MemoryWords.heldLead)
     #expect(held.foot == MemoryWords.heldFoot)
@@ -66,7 +66,7 @@ private func inUsePage(_ state: MemoryFactState) -> MemoryFactPage? {
             == MemoryChat(
                 session: SessionId(rawValue: "ses-porto"),
                 title: [
-                    .chat(.named(RecordText("Flights to Porto"))), .words(", Tuesday 14:15"),
+                    .chat(.named(RecordText("Flights to Porto"))), .words(", Tuesday at 2:15 PM"),
                 ]))
     #expect(!held.cameAfterOutside)
     #expect(held.source == nil)
@@ -93,7 +93,7 @@ private func inUsePage(_ state: MemoryFactState) -> MemoryFactPage? {
     #expect(
         fact.from == [
             .words("You said so in the chat \""), .chat(.named(RecordText("Flights to Porto"))),
-            .words("\" on 3 November."),
+            .words("\" on November 3."),
         ])
     #expect(fact.chat == porto.id)
     #expect(fact.quote == memoryWords("Book the early one."))
@@ -103,7 +103,7 @@ private func inUsePage(_ state: MemoryFactState) -> MemoryFactPage? {
     // A chat this app has not read is not named, and nothing opens it.
     let unread = try #require(
         inUsePage(page(memoryFact("m-flights", session: "ses-gone"), sessions: [:])))
-    #expect(unread.from == [.words("You said so on 3 November.")])
+    #expect(unread.from == [.words("You said so on November 3.")])
     #expect(unread.chat == nil)
 }
 
@@ -111,7 +111,7 @@ private func inUsePage(_ state: MemoryFactState) -> MemoryFactPage? {
     let email = memoryWords("Rent goes to the new account.", source: .outside)
     let fact = try #require(
         inUsePage(page(memoryFact("m-rent", saidBy: "agent", readOutside: true), source: email)))
-    #expect(fact.from == [.words("Lamplighter put it forward on 3 November.")])
+    #expect(fact.from == [.words("Lamplighter put it forward on November 3.")])
     #expect(
         fact.note
             == "It came after text from outside, so chats don't start with it. They can still look it up."
@@ -193,7 +193,7 @@ private func inUsePage(_ state: MemoryFactState) -> MemoryFactPage? {
 @Test func aFactInUseUnconfirmedForNinetyDaysIsOfferedForAnotherLook() throws {
     let old = try #require(inUsePage(page(memoryFact("m-old", confirmed: memoryDaysAgo(90)))))
     #expect(old.looksAgain)
-    #expect(old.note == "You last confirmed it on 13 September.")
+    #expect(old.note == "You last confirmed it on September 13.")
     let recent = try #require(inUsePage(page(memoryFact("m-new", confirmed: memoryDaysAgo(89)))))
     #expect(!recent.looksAgain)
     let forgotten = try #require(

@@ -101,7 +101,7 @@ private func outline(_ list: MemoryList) -> [String] {
 }
 
 @MainActor @Test func byDateEachFactIsUnderTheTimeItWasMade() {
-    // Now is Saturday 12 December 2026.
+    // Now is Saturday, December 12, 2026.
     let page = state(
         [
             memoryFact("nov", made: memoryDaysAgo(39)),
@@ -129,7 +129,7 @@ private func outline(_ list: MemoryList) -> [String] {
                 ], lookAgain: ["old"])
         ]), by: .subject, store: Store(), now: memoryNow, zone: memoryZone)
     let rows = groups(page.list).flatMap(\.rows)
-    #expect(rows.map(\.day) == ["Today", "3 Nov", "12 Dec 2025"])
+    #expect(rows.map(\.day) == ["Today", "Nov 3", "Dec 12, 2025"])
     #expect(rows.map(\.note) == [nil, "Private chats only", "Still true?"])
 }
 
@@ -189,11 +189,11 @@ private func outline(_ list: MemoryList) -> [String] {
     #expect(MemoryDays.near(memoryNow, now: memoryNow, in: memoryZone) == "today")
     #expect(MemoryDays.near(memoryDaysAgo(1).date, now: memoryNow, in: memoryZone) == "yesterday")
     #expect(MemoryDays.near(memoryDaysAgo(6).date, now: memoryNow, in: memoryZone) == "Sunday")
-    #expect(MemoryDays.near(memoryDaysAgo(7).date, now: memoryNow, in: memoryZone) == "5 December")
+    #expect(MemoryDays.near(memoryDaysAgo(7).date, now: memoryNow, in: memoryZone) == "December 5")
     // A day after now is never taken for a weekday of the week past.
     #expect(
         MemoryDays.near(memoryNow.addingTimeInterval(86_400), now: memoryNow, in: memoryZone)
-            == "13 December")
+            == "December 13")
     #expect(
         MemoryDays.onNear(memoryDaysAgo(4).date, now: memoryNow, in: memoryZone) == "on Tuesday")
     #expect(MemoryDays.onNear(memoryNow, now: memoryNow, in: memoryZone) == "today")
@@ -201,13 +201,14 @@ private func outline(_ list: MemoryList) -> [String] {
 }
 
 @MainActor @Test func theDaysAreTheOwnersNotUTC() {
-    // 23:30 UTC on the 11th is already the 12th in Tokyo.
+    // 11:30 PM UTC on the 11th is already the 12th in Tokyo.
     let lateUTC = Date(timeIntervalSince1970: 1_797_031_800)
     #expect(
-        MemoryDays.day(lateUTC, in: DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC"))
-            == "12 December")
+        dayAndWholeMonth(lateUTC, in: DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC"))
+            == "December 12")
     #expect(
-        MemoryDays.day(lateUTC, in: DrawingZone(ownerZone: nil, orThisMacs: "UTC")) == "11 December"
+        dayAndWholeMonth(lateUTC, in: DrawingZone(ownerZone: nil, orThisMacs: "UTC"))
+            == "December 11"
     )
 }
 

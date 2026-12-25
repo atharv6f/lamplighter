@@ -9,7 +9,7 @@ import Words
 @testable import Core
 
 private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
-/// Wednesday 9 December 2026, 14:16 in London.
+/// Wednesday, December 9, 2026, 2:16 PM in London.
 private let now = Time(text: "2026-12-09T14:16:00Z")!.date
 
 private func time(
@@ -51,7 +51,7 @@ private func words(_ line: JobsLine) -> String {
             JobsMadeUp.ended("r9", "done", "Larkspur 4.2 is out"),
             JobsMadeUp.ended("r8", "could_not_finish", "The changelog did not answer"),
         ])
-    #expect(shown.map(\.when.text) == ["Today 09:00", "Tue 21:00"])
+    #expect(shown.map(\.when.text) == ["Today 9:00 AM", "Tue 9:00 PM"])
     #expect(
         shown.map { words($0.line) } == [
             "Larkspur 4.2 is out", "Couldn't finish. The changelog did not answer",

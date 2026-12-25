@@ -11,7 +11,7 @@ import Words
 public struct SavedNoticeRow: Sendable, Equatable {
     /// The notice.
     public let id: ItemId
-    /// When it was saved: "Today 13:21".
+    /// When it was saved: "Today 1:21 PM".
     public let when: AppWords
     /// What it says, in the service's own words.
     public let text: MarkedText

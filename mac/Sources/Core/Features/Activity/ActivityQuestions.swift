@@ -68,6 +68,6 @@ func activityDayInSentence(_ moment: Date, now: Date, in zone: DrawingZone) -> A
     case -1: ActivityWords.yesterdayInSentence
     case -6 ... -2: activityLongWeekday(moment, in: zone)
     case -13 ... -7: ActivityWords.last + " " + activityLongWeekday(moment, in: zone)
-    default: activityDayOfMonth(moment, in: zone)
+    default: dayAndMonth(moment, in: zone)
     }
 }

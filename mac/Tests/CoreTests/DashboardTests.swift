@@ -39,7 +39,7 @@ private func ran(_ due: String, _ run: String, state: String = "ok", rehearsal: 
             JobsMadeUp.ended("run_2", "done", "4.2 is out"),
             JobsMadeUp.ended("run_1", "done", "4.1 is out"),
         ])
-    #expect(found == .found(RecordText("4.2 is out"), when: "Tue 09:00", failedSince: false))
+    #expect(found == .found(RecordText("4.2 is out"), when: "Tue 9:00 AM", failedSince: false))
 }
 
 @Test func aJobsTileSaysWhenANewerRunDidNotFinish() {
@@ -47,15 +47,15 @@ private func ran(_ due: String, _ run: String, state: String = "ok", rehearsal: 
     let done = JobsMadeUp.ended("run_1", "done", "4.1 is out")
     let failed = jobFound(
         [ran("2026-12-09T09:00:00Z", "run_2", state: "failed"), old], runs: [done])
-    #expect(failed == .found(RecordText("4.1 is out"), when: "Mon 09:00", failedSince: true))
+    #expect(failed == .found(RecordText("4.1 is out"), when: "Mon 9:00 AM", failedSince: true))
     let unfinished = jobFound(
         [ran("2026-12-09T09:00:00Z", "run_2"), old],
         runs: [JobsMadeUp.ended("run_2", "could_not_finish", "No page answered"), done])
-    #expect(unfinished == .found(RecordText("4.1 is out"), when: "Mon 09:00", failedSince: true))
+    #expect(unfinished == .found(RecordText("4.1 is out"), when: "Mon 9:00 AM", failedSince: true))
     // One that failed before it doesn't make it old.
     let recovered = jobFound(
         [old, ran("2026-12-06T09:00:00Z", "run_0", state: "failed")], runs: [done])
-    #expect(recovered == .found(RecordText("4.1 is out"), when: "Mon 09:00", failedSince: false))
+    #expect(recovered == .found(RecordText("4.1 is out"), when: "Mon 9:00 AM", failedSince: false))
 }
 
 @Test func aJobThatNeverFoundAnythingSaysSo() {
@@ -113,7 +113,7 @@ private func skillsView(_ skills: [Skill]) throws -> DashboardSkills {
 }
 
 @Test func aSkillThatRestedAMonthIsToCheckAndANewOrUncountedOneIsNot() throws {
-    // Each of these skills is in use since 23 November, 16 days before now.
+    // Each of these skills is in use since November 23, 16 days before now.
     let view = try skillsView([
         madeUpSkill("rested", loaded: 2, asked: 0, lastUsed: use(daysAgo: 31)),
         madeUpSkill("used-lately", loaded: 2, asked: 0, lastUsed: use(daysAgo: 29)),

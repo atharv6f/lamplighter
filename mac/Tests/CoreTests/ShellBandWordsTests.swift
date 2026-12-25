@@ -13,7 +13,7 @@ private let kolkata = DrawingZone(ownerZone: "Asia/Kolkata", orThisMacs: "UTC")
     let alive = Time(Date(timeIntervalSince1970: 1_796_825_760))
     #expect(
         ShellBand.reader(lastAlive: alive).words(in: kolkata).text
-            == "Lamplighter is not running. It was last alive at 19:46. You are reading saved history."
+            == "Lamplighter is not running. It was last alive at 7:46 PM. You are reading saved history."
     )
     #expect(
         ShellBand.reading(runs: 2).words(in: london).text
@@ -33,7 +33,7 @@ private let kolkata = DrawingZone(ownerZone: "Asia/Kolkata", orThisMacs: "UTC")
         since: Time(Date(timeIntervalSince1970: 1_796_825_520)), keptMessages: 1)
     #expect(
         ShellBand.safeMode(facts).words(in: london).text
-            == "Safe mode. Lamplighter takes your messages but does no work. Since 14:12 it has kept 1 message."
+            == "Safe mode. Lamplighter takes your messages but does no work. Since 2:12 PM it has kept 1 message."
     )
     #expect(
         ShellBand.safeMode(nil).words(in: london).text
@@ -60,10 +60,10 @@ private let kolkata = DrawingZone(ownerZone: "Asia/Kolkata", orThisMacs: "UTC")
     let since = Time(Date(timeIntervalSince1970: 1_796_824_320))
     #expect(
         ShellBand.modelDown(ModelDown(since: since, onlyModel: false)).words(in: london).text
-            == "The model on this Mac is not answering, since 13:52. Private chats and private jobs wait. Other work uses the paid model."
+            == "The model on this Mac is not answering, since 1:52 PM. Private chats and private jobs wait. Other work uses the paid model."
     )
     #expect(
         ShellBand.modelDown(ModelDown(since: since, onlyModel: true)).words(in: london).text
-            == "The model on this Mac is not answering, since 13:52. Nothing can run until it is back."
+            == "The model on this Mac is not answering, since 1:52 PM. Nothing can run until it is back."
     )
 }
