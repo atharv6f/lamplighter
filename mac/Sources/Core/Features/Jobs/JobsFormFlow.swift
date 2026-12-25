@@ -163,7 +163,9 @@ public enum JobsReviewCard {
         guard case .review(let draft) = stage else { return nil }
         if saving == nil { return ActWords.notRunning }
         if !isOfTheJobShown(draft) { return JobsWords.jobChangedSince }
-        if draft.checkText == nil, !draft.keepsItsCheck { return JobsWords.noCheckToRead }
+        if draft.checkText == nil, !draft.keepsItsCheck, !draft.hasNoCheckOfItsOwn {
+            return JobsWords.noCheckToRead
+        }
         return reviewIsWhole ? nil : JobsWords.readItAllFirst
     }
 
@@ -190,6 +192,14 @@ public enum JobsReviewCard {
     public var reviewGotWrong: AppWords? {
         guard case .review(let draft) = stage else { return nil }
         return jobsCheckGotWrong(draft.planted)
+    }
+
+    /// That the job under review gets no check, as none that was drafted was
+    /// fair, or nil when it has one. Drafting again may give one.
+    public var reviewHasNoCheck: AppWords? {
+        guard case .review(let draft) = stage, draft.hasNoCheckOfItsOwn, draft.job.repo == nil
+        else { return nil }
+        return JobsWords.noFairCheck
     }
 
     /// Whether the rest of a text under review could not be read.

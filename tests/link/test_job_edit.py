@@ -354,9 +354,10 @@ def test_a_draft_with_no_check_that_is_not_the_job_s_own_is_not_ready(
     edit: Edit,
 ) -> None:
     notes = next(job for job in edit.jobs().jobs if job.id == "notes")
-    # Neither names the check in force: one changes it, one is a new job.
+    # Neither has the check it names: one changes it, one is a new job.
     other = dataclasses.replace(notes, check="notes-other")
-    for job, replaces in ((other, edit.hash_of("notes")), (NEW, None)):
+    new = dataclasses.replace(NEW, check="tidy-other")
+    for job, replaces in ((other, edit.hash_of("notes")), (new, None)):
         write_draft(
             edit.store,
             StoredDraft(
@@ -364,6 +365,21 @@ def test_a_draft_with_no_check_that_is_not_the_job_s_own_is_not_ready(
             ),
         )
         assert refused(edit.save(), "check_not_ready").message.text == NOT_READY
+
+
+def test_a_job_no_fair_check_was_drafted_for_is_saved_with_the_claims_check(
+    edit: Edit,
+) -> None:
+    write_draft(
+        edit.store,
+        StoredDraft("draft-1", "2026-12-17T09:00:00.000Z", NEW, "UTC", None, None),
+    )
+    (shown,) = edit.listed()
+    confirm, lines = asked(edit.save(draft_hash=shown.draft_hash), "strong")
+    assert ("Its check: claims.", "harness") in lines
+    edit.save(draft_hash=shown.draft_hash, confirm=present(confirm))
+    saved = next(job for job in edit.jobs().jobs if job.id == NEW.id)
+    assert saved.check == "claims"
 
 
 def test_a_draft_shown_otherwise_is_refused(edit: Edit) -> None:
