@@ -56,7 +56,7 @@ private func toAdd(_ list: AccountsList) -> [AccountRow] {
         // One never approved was never in use, so nothing ended.
         madeUpConnector("Drive", .signInNeeded, approved: nil),
     ])
-    #expect(yours(page.accounts).map(\.line) == ["You need to sign in again", nil])
+    #expect(yours(page.accounts).map(\.line) == ["Signed out", nil])
 }
 
 @Test func anAccountOnOfferIsAddedUntilItWasSignedInTo() {

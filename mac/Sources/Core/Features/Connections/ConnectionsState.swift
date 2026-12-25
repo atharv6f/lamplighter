@@ -153,7 +153,7 @@ private func signInEnded(_ connector: Connector, zone: DrawingZone) -> AppWords?
     if let ends = connector.signInEnds {
         return "Sign-in expired on \(dayAndWholeMonth(ends.date, in: zone))"
     }
-    return connector.approvedAt == nil ? nil : AccountWords.signedOut
+    return connector.approvedAt == nil ? nil : AccountWords.signedOutRow
 }
 
 /// The names a sign-in may pass to its command: the ones `connector.list`
