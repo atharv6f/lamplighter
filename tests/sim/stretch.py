@@ -22,6 +22,10 @@ type Answer = Literal["yes", "no", "none", "late", "wrong"]
 
 DAYS = 2
 DAY_S = 24 * 3600.0
+# How long a chat's question and a job's stay open. The settings ship with
+# three days, which is longer than a stretch, so none would ever close in one.
+APPROVAL_MINUTES = 30
+WAIT_HOURS = 12
 ZONES = ("Pacific/Auckland", "America/New_York")
 ANSWERS: tuple[Answer, ...] = ("yes", "no", "none", "late", "wrong")
 # The made-up world's tools, one of each action class.
@@ -232,7 +236,10 @@ def jobs_file(stretch: Stretch) -> str:
             lines.append(f"every_minutes = {job.every_minutes}")
         else:
             lines.append(f'times = ["{job.daily_at}"]')
-        lines.append(f"catch_up_hours = {job.catch_up_hours}")
+        lines += [
+            f"catch_up_hours = {job.catch_up_hours}",
+            f"wait_hours = {WAIT_HOURS}",
+        ]
         if job.private:
             lines += ["private = true", 'channel = "terminal"']
         if job.check is not None:
