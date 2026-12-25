@@ -23,6 +23,7 @@ _REFUSED = {
     "connector_missing": "an account it uses is not connected",
     "connector_held_back": "an account it uses has a change the person must review",
     "sign_in_needed": "an account it uses needs the person to sign in again",
+    "called_off": "the person paused or removed the job while it waited",
     "daily_cap": "the day's cap on use was reached",
     "workspace": "its copy of the repository could not be made",
 }

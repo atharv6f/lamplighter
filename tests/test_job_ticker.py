@@ -4,7 +4,7 @@ import asyncio
 import dataclasses
 import hashlib
 import logging
-from collections.abc import Coroutine, Mapping
+from collections.abc import Callable, Coroutine, Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -65,7 +65,7 @@ from lamplighter.ports import (
     out_id_for,
     rehearsal_session_id,
 )
-from tests.fake_clock import FakeClock
+from tests.fake_clock import START, FakeClock
 from tests.fake_telling import FakeTelling
 from tests.kill_kit import Killed
 from tests.run_history import History
@@ -112,11 +112,14 @@ class Health:
 class Broker:
     """A broker that answers each freshness check as a test sets it.
 
-    Only `ensure_fresh` is asked at a job's start, so the others are bugs.
+    No token is asked for at a job's start, so the other two are bugs. `made`
+    is when you made the sign-in.
     """
 
     def __init__(self, state: Freshness) -> None:
         self.state: Freshness = state
+        self.made: datetime | Failure = START - timedelta(days=1)
+        self.while_asked: Callable[[], None] = lambda: None
         self.asked: list[tuple[str, datetime]] = []
 
     async def token(self, server: str) -> Secret | Failure:
@@ -129,10 +132,11 @@ class Broker:
         self, server: str, needed_until: datetime
     ) -> FreshnessReport:
         self.asked.append((server, needed_until))
+        self.while_asked()
         return FreshnessReport(self.state, None, "x")
 
     async def signed_in_at(self, server: str) -> datetime | Failure:
-        raise AssertionError(server)
+        return self.made
 
 
 class Jobs:
@@ -628,13 +632,103 @@ def test_a_job_whose_server_needs_a_sign_in_waits_and_starts_after_it(
     (row,) = jobs.rows()
     assert (row.state, row.reason) == ("waiting", "sign_in_needed:notes")
     assert run(jobs.inbox.pending()) == () and notices(jobs) == []
-    broker.state = "fresh"
-    jobs.at(60)
+    assert jobs.ticker.awaited_accounts == {"notes"}
+    jobs.at(59)
+    jobs.tick()
+    # Its provider is asked once of a sign-in, however long the job waits.
+    assert len(broker.asked) == 1
+    broker.state, broker.made = "fresh", jobs.clock.now()
+    jobs.at(1)
     jobs.tick()
     assert state_of(jobs, row.key) == ("running", None)
+    assert jobs.ticker.awaited_accounts == frozenset()
     pending = run(jobs.inbox.pending())
     assert not isinstance(pending, Failure)
-    assert [one.inbound.native_id for one in pending] == [row.key]
+    (brief,) = [one.inbound for one in pending]
+    assert brief.native_id == row.key
+    # It says when it runs, and not when it was due to.
+    assert "run at 08:40 as a catch-up" in brief.text
+
+
+@pytest.mark.parametrize(
+    "after", [HEAD + NAMED + "enabled = false\n", HEAD], ids=["paused", "removed"]
+)
+def test_a_job_paused_or_removed_while_it_waits_never_starts(
+    tmp_path: Path, after: str
+) -> None:
+    broker = Broker("needs_user")
+    jobs = Jobs(tmp_path, connectors=signed_in(broker))
+    jobs.write(HEAD + NAMED)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
+    jobs.write(after)
+    broker.state, broker.made = "fresh", jobs.clock.now()
+    jobs.at(1)
+    jobs.tick()
+    assert state_of(jobs, row.key) == ("refused", "called_off")
+    assert run(jobs.inbox.pending()) == () and notices(jobs) == []
+
+
+def test_a_job_paused_while_its_sign_in_is_asked_about_never_starts(
+    tmp_path: Path,
+) -> None:
+    broker = Broker("needs_user")
+    jobs = Jobs(tmp_path, connectors=signed_in(broker))
+    jobs.write(HEAD + NAMED)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
+    broker.state, broker.made = "fresh", jobs.clock.now()
+    broker.while_asked = lambda: jobs.write(HEAD + NAMED + "enabled = false\n")
+    jobs.at(1)
+    jobs.tick()
+    assert state_of(jobs, row.key) == ("refused", "called_off")
+    assert run(jobs.inbox.pending()) == ()
+
+
+def test_a_run_by_hand_of_a_paused_job_starts_after_its_sign_in(
+    tmp_path: Path,
+) -> None:
+    broker = Broker("needs_user")
+    jobs = Jobs(tmp_path, connectors=signed_in(broker))
+    jobs.write(HEAD + NAMED + "enabled = false\n")
+    started(jobs)
+    row = by_hand(jobs)
+    jobs.tick()
+    assert state_of(jobs, row.key) == ("waiting", "sign_in_needed:notes")
+    broker.state, broker.made = "fresh", jobs.clock.now()
+    jobs.at(1)
+    jobs.tick()
+    assert state_of(jobs, row.key) == ("running", None)
+
+
+def test_a_job_that_waits_goes_on_waiting_while_the_keychain_is_locked(
+    tmp_path: Path,
+) -> None:
+    broker = Broker("needs_user")
+    jobs = Jobs(tmp_path, connectors=signed_in(broker))
+    jobs.write(HEAD + NAMED)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
+    broker.made = Failure("unavailable", "none", "Locked.", "Test")
+    broker.state = "unavailable"
+    jobs.at(1)
+    jobs.tick()
+    assert state_of(jobs, row.key) == ("waiting", "sign_in_needed:notes")
+    # One that has not waited yet starts, as its call may find it open.
+    other = Jobs(tmp_path / "other", connectors=signed_in(broker))
+    (tmp_path / "other").mkdir()
+    other.write(HEAD + NAMED)
+    started(other)
+    other.at(5)
+    other.tick()
+    (row,) = other.rows()
+    assert state_of(other, row.key) == ("running", None)
 
 
 def test_a_job_that_waits_for_a_sign_in_lets_no_later_time_of_it_start(

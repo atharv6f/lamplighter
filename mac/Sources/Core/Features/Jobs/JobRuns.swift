@@ -74,6 +74,7 @@ private func jobRunRefused(_ reason: String?) -> AppWords {
     case "connector_missing": "Not run: a connector it uses is not set up."
     case "connector_held_back": "Not run: a connector it uses is held back."
     case "sign_in_needed": "Not run: a connector it uses needs you to sign in again."
+    case "called_off": "Not run: you paused or removed the job."
     default: "Not run."
     }
 }

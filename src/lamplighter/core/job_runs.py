@@ -189,6 +189,8 @@ def repair_inbound(row: OccurrenceRow, repair: Repair) -> Inbound:
     settling again after a kill puts the same row, which the inbox keeps
     once. It is seen when the occurrence was claimed, as its first
     attempt's row is, so the reply's stamp says on time or catch-up alike.
+    Only a job that waited for a sign-in differs: its first row says when it
+    started, and that it was late.
     """
     # A repair is a run in the job's session, which keeps the copy its
     # first run asked for, so its row asks for none.

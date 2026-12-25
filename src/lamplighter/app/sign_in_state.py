@@ -23,10 +23,13 @@ async def sign_in_state(connectors: Connectors, server: str, since: str) -> Sign
     return "made" if made_at > datetime.fromisoformat(since) else "needed"
 
 
-async def signed_in_at(connectors: Connectors, server: str) -> datetime | None:
-    """Give when the saved sign-in was made, or None when none can be read."""
+async def signed_in_at(
+    connectors: Connectors, server: str
+) -> datetime | None | Failure:
+    """Give when the saved sign-in was made, None with none, or why it can't be read."""
     broker = connectors.broker
     if broker is None:
         return None
     made_at = await broker.signed_in_at(server)
-    return None if isinstance(made_at, Failure) else made_at
+    missing = isinstance(made_at, Failure) and made_at.kind == "needs_user"
+    return None if missing else made_at
