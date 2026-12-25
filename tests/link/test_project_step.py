@@ -160,12 +160,24 @@ def test_a_press_on_a_page_is_named_as_pressed() -> None:
     assert _step(fold(state, _intent(log, press))).label == "pressed_on_page"
 
 
-def test_a_job_the_chat_runs_is_named_as_run() -> None:
-    # The app asks "Run this job now?" by this name.
+@pytest.mark.parametrize(
+    ("tool", "label"),
+    [
+        ("look_at_jobs", "looked_at_jobs"),
+        ("propose_job", "proposed_job"),
+        ("change_job", "changed_job"),
+        ("run_job", "ran_job"),
+        ("propose_skill", "proposed_skill"),
+    ],
+)
+def test_what_a_chat_does_with_jobs_and_skills_has_a_name(
+    tool: str, label: str
+) -> None:
+    # The app words its step, and its question, by this name.
     log = Log()
-    start = ToolCallPart(id="call-4", name="run_job", arguments={"job": "garden-notes"})
-    state, _ = _replied(log, start)
-    assert _step(fold(state, _intent(log, start))).label == "ran_job"
+    call = ToolCallPart(id="call-4", name=tool, arguments={"job": "garden-notes"})
+    state, _ = _replied(log, call)
+    assert _step(fold(state, _intent(log, call))).label == label
 
 
 def test_a_command_is_named_as_run_and_its_work_folder_is_no_target() -> None:
@@ -186,6 +198,7 @@ def test_a_command_is_named_as_run_and_its_work_folder_is_no_target() -> None:
         ("recall", {"query": "coffee"}, "coffee"),
         ("run_job", {"job": "garden-notes"}, "garden-notes"),
         ("change_job", {"job": "garden-notes", "on": False}, "garden-notes"),
+        ("look_at_jobs", {"job": "garden-notes"}, "garden-notes"),
         ("look_at_jobs", {}, None),
         ("propose_skill", {"name": "trip-plan", "body": "Plan."}, "trip-plan"),
         ("web_search", {"query": "ferry times"}, "ferry times"),
