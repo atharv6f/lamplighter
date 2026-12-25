@@ -54,33 +54,27 @@ output = 20_000_000
 # open, it was above normal for over 3 minutes.
 [[models]]
 name = "local"
-label = "Qwen4 35B"
+label = "Qwen3 4B"
 adapter = "openai_chat"
 model = "local"
-base_url = "http://127.0.0.1:9931"
-window = 114_688
-max_output = 16_000
+base_url = "http://127.0.0.1:9951"
+window = 40_960
+max_output = 4_000
 tool_calls = true
 cache_hints = 0
 count_error_permille = 0
-concurrent_requests = 2
-images = true
-weights_sha256 = "7d583a1162ddb3c4e4b4d4678d2783508150e595f57c2d00cea82c8d341491a5"
+concurrent_requests = 1
+images = false
+weights_sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
 server = "llama.cpp b12977"
 server_dir = "~/lamplighter-models/llama.cpp-b12977"
-# `lamplighter models fetch local` downloads the weights from unsloth's
-# repository at this commit, the last before unsloth replaced the first
-# file with another of the same size on 7 December 2026. These are the
-# bytes of weights_sha256; the newer file is another model.
-weights_dir = "~/lamplighter-models/weights/Qwen4-35B-A3B-UD-Q4_K_M-mmproj"
-weights_from = { repo = "unsloth/Qwen4-35B-A3B-GGUF", revision = "d49b0dd682459a960efb39c685a03179c0d7d146", files = ["UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf", "mmproj-F16.gguf"] }
 count = "llama_cpp"
 call_markers = ["<tool_call>", "<function="]
 # Thinking stops at 8,192 tokens a reply, and the model answers from what
 # it has. With the cap it passed 11 of the bench's 15 hard local-only
 # trials against 9 without, and 6 of 15 very hard ones as without; no reply
 # came back empty or cut at its 16,000 limit, against 3 without.
-thinking_cap = 8_192
+thinking_cap = 2_048
 
 # The rule table. The first route whose `when` holds is the run's, and the
 # last must hold always. Each route lists its main model first and
@@ -103,7 +97,7 @@ models = ["frontier"]
 # copies the file while it is in use can damage it, and no check can find
 # every synced folder.
 [store]
-dir = "~/.lamplighter"
+dir = "~/.lamplighter-handtest"
 # The largest saved JSON value: one event payload, action, result or inbound
 # message. It must stay above the largest model reply, which is saved whole.
 # 128,000 output tokens at about 4 bytes each is about 0.5 MB.
@@ -143,11 +137,11 @@ ladder_share_permille = 500
 # that may write only there and in the scratch folder.
 [tools]
 # The folder the tools work in. Paths the model gives are relative to it.
-work_dir = "~/lamplighter-work"
+work_dir = "~/lamplighter-handtest-work"
 # Where a command gets its home folder and its temp folder. It holds nothing
 # of yours. Neither folder may be the store's folder, lie inside another, or
 # hold your home folder.
-scratch_dir = "~/Library/Caches/Lamplighter"
+scratch_dir = "~/Library/Caches/Lamplighter-handtest"
 # The PATH a command gets.
 shell_path = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 # How long a shell command may run unless it asks for more, and the most it
@@ -167,7 +161,7 @@ fetch_seconds = 30
 # Where each check gets a new scratch folder of its own, removed after it.
 # It may not be the store's folder, a tool folder or your own folder, lie
 # inside one, or hold one.
-scratch_dir = "~/Library/Caches/Lamplighter-checks"
+scratch_dir = "~/Library/Caches/Lamplighter-handtest-checks"
 
 # The safety policy. It decides for every tool call whether it runs, waits
 # for your yes, or never runs. Two answers are fixed in code and no rule
@@ -209,7 +203,7 @@ action_class = "reversible_write"
 [context]
 # Your own folder: AGENTS.md and skills/ in it. It must not be the work
 # folder, the scratch folder or the store, nor inside one, nor hold one.
-own_dir = "~/.config/lamplighter"
+own_dir = "~/.config/lamplighter-handtest"
 # The most the prompt may hold, for any model. A model's own limit is this
 # or its window less the output its calls ask for, whichever is smaller.
 max_prompt_tokens = 100_000
@@ -310,9 +304,9 @@ daily_runs = 100
 
 [traces]
 # Phoenix's address: http://127.0.0.1: and its port. No other form is taken.
-phoenix_url = "http://127.0.0.1:6006"
+phoenix_url = "http://127.0.0.1:6016"
 # The Phoenix project the spans are filed under.
-project = "lamplighter"
+project = "lamplighter-handtest"
 
 # What the self-improving loop may use. `lamplighter loop try` reads it,
 # and it is not part of a config.
@@ -337,7 +331,7 @@ wait = false
 # your home folder, and not under ~/Documents, ~/Desktop, ~/Downloads,
 # ~/Library/Mobile Documents or ~/Library/CloudStorage, which a sync tool
 # may copy.
-dir = "~/lamplighter-code"
+dir = "~/lamplighter-handtest-code"
 # The git and the uv the harness runs.
 git = "/opt/homebrew/bin/git"
 uv = "/opt/homebrew/bin/uv"

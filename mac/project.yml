@@ -40,8 +40,8 @@ targets:
     sources: [App]
     settings:
       base:
-        PRODUCT_NAME: Lamplighter
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter
+        PRODUCT_NAME: Lamplighter Hand Test
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter.handtest
         INFOPLIST_FILE: App/Info.plist
         CODE_SIGN_ENTITLEMENTS: App/Lamplighter.entitlements
         # Signed for this Mac only, Xcode would add the entitlement that lets

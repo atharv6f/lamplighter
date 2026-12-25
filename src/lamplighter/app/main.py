@@ -567,7 +567,7 @@ from lamplighter.ports.owner_records import ROUTE_CHOICE_VALUES
 BENCH = REPO_ROOT / "bench"
 # A local connector server's own folder, its HOME and TMPDIR: a cache,
 # since nothing in it is kept for you.
-SERVER_HOMES = Path.home() / "Library" / "Caches" / "Lamplighter" / "connectors"
+SERVER_HOMES = Path.home() / "Library" / "Caches" / "Lamplighter-handtest" / "connectors"
 # How long a write waits for another process that holds the store's lock.
 STORE_TIMEOUT_S = 5.0
 # How long an image you added waits in a message not sent yet, before the
@@ -751,13 +751,13 @@ def file_server() -> FileServer:
     A service holds the clients of more than one config at a time, and two
     servers would each hold a model in memory.
     """
-    models = Path(os.path.expanduser(MODELS_FOLDER))
+    models = Path.home() / "lamplighter-handtest-models"
     server = FileServer(
         FileServerParts(
             program=functools.partial(llama_server, _download_client, models),
             # Its path is short enough for a socket's, also on a Mac.
             folder=lambda: Path(tempfile.mkdtemp(prefix="lamplighter-")),
-            log=models / "logs" / "model-file.log",
+            log=Path.home() / "lamplighter-handtest-models" / "logs" / "model-file.log",
             home=Path.home(),
             clock=SystemClock(),
         )
@@ -837,7 +837,7 @@ def _download_client() -> httpx.AsyncClient:
 
 
 def _downloads_folder() -> Path:
-    return Path(os.path.expanduser(MODELS_FOLDER)) / "downloads"
+    return Path.home() / "lamplighter-handtest-models" / "downloads"
 
 
 def _free_bytes(folder: Path) -> int:
@@ -2617,7 +2617,7 @@ def chatgpt_plan(
             http=httpx.AsyncClient(trust_env=False),
             clock=SystemClock(),
             # One for every instance, since they all use the one sign-in.
-            lock_folder=str(Path.home() / ".lamplighter" / "chatgpt"),
+            lock_folder=str(Path.home() / ".lamplighter-handtest" / "chatgpt"),
             on_new_secret=on_new_secret,
             entropy=os.urandom,
         )

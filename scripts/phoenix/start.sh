@@ -5,7 +5,7 @@
 set -eu
 # A CDPATH from the caller would let `cd` below go to another folder.
 unset CDPATH
-folder="${1:-${HOME}/.lamplighter-phoenix}"
+folder="${1:-${HOME}/.lamplighter-handtest-phoenix}"
 mkdir -p "$folder"
 chmod 700 "$folder"
 folder="$(cd "$folder" && pwd)"
@@ -23,7 +23,7 @@ exec env -i \
   HOME="$HOME" \
   PHOENIX_WORKING_DIR="$folder" \
   PHOENIX_PORT="${2:-6006}" \
-  PHOENIX_GRPC_PORT="${3:-4317}" \
+  PHOENIX_GRPC_PORT="${3:-4327}" \
   PHOENIX_HOST=127.0.0.1 \
   PHOENIX_TELEMETRY_ENABLED=false \
   PHOENIX_ALLOW_EXTERNAL_RESOURCES=false \

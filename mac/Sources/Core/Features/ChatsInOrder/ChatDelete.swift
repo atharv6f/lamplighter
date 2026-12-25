@@ -12,7 +12,7 @@ import Words
 
 /// The folder a deleted chat's copy goes to, and the one in the field "Export
 /// to" when an export opens.
-public let chatDeleteFirstFolder = "~/Lamplighter exports"
+public let chatDeleteFirstFolder = "~/lamplighter-handtest-exports"
 
 /// The folder sent for the field's text: the text as typed, with a leading
 /// `~` made into the owner's home folder. With no home folder known, the

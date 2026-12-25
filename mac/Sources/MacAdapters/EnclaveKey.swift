@@ -33,7 +33,7 @@ public actor EnclaveKey: KeySigner {
     /// folder. The home folder comes from the user's record, never from the
     /// environment.
     public init() {
-        folder = Self.homeFolder().map { $0 + "/Library/Application Support/Lamplighter/keys" }
+        folder = Self.homeFolder().map { $0 + "/Library/Application Support/Lamplighter-handtest/keys" }
     }
 
     /// The keys whose handles are kept in `folder`, for the adapter's tests.

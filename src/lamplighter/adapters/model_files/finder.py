@@ -20,7 +20,7 @@ LM_STUDIO_FOLDERS = (".lmstudio/models", ".cache/lm-studio/models")
 # Under your home folder. Hugging Face's own cache is also llama.cpp's, which
 # had one of its own before.
 MODEL_FOLDERS = (
-    "lamplighter-models/downloads",
+    "lamplighter-handtest-models/downloads",
     ".cache/huggingface/hub",
     "Library/Caches/llama.cpp",
     *LM_STUDIO_FOLDERS,

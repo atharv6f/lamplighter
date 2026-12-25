@@ -52,7 +52,7 @@ class KeychainSecrets:
 
     def __init__(
         self,
-        service: str = "lamplighter",
+        service: str = "lamplighter-handtest",
         keychain: str | None = None,
     ) -> None:
         """Keep items of `service`, in the default keychain or `keychain`."""

@@ -24,12 +24,10 @@ from lamplighter.app.launchd import (
     bootout_line,
     bootstrap_line,
     kickstart_line,
-    model_program,
     out_log,
     phoenix_program,
     plist_path,
     print_line,
-    screen_program,
     service_program,
     start_line,
     state_in,
@@ -165,12 +163,8 @@ def install(mac: Mac, model: LocalModel | None) -> int:
     if _protected(mac.home, clone):
         return refused(mac, "protected_folder", OUTSIDE)
     programs = {"service": service_program(clone), "phoenix": phoenix_program(clone)}
-    if model is not None:
-        programs["model"] = model_program(
-            clone, model.settings, model.name, model.weights
-        )
-    programs["screen"] = screen_program(clone, "active")
-    programs["screen-candidate"] = screen_program(clone, "candidate")
+    # The hand test shares your model server, and has no trained screen.
+    del model
     return _installed_agents(mac, programs)
 
 

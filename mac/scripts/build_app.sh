@@ -14,7 +14,7 @@
 set -eu
 
 case "$1" in
-    Lamplighter) name="Lamplighter.app" ;;
+    Lamplighter) name="Lamplighter Hand Test.app" ;;
     LamplighterTrial) name="Lamplighter Trial.app" ;;
     *)
         echo "Build Lamplighter or LamplighterTrial, not $1." >&2

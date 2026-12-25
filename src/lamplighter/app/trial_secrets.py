@@ -40,4 +40,4 @@ class TrialSecrets:
 
 def keychain_service(instance: Instance) -> str:
     """Give the Keychain service an instance's bot token and ping URL are under."""
-    return "lamplighter" if instance == "main" else f"lamplighter-{instance}"
+    return "lamplighter-handtest" if instance == "main" else f"lamplighter-{instance}"

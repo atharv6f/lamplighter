@@ -24,7 +24,7 @@ struct LamplighterApp: App {
     }
 
     var body: some Scene {
-        Window("Lamplighter", id: "main") {
+        Window("Lamplighter Hand Test", id: "main") {
             MainWindow(app: app, dockAndMenuBar: dockAndMenuBar)
                 .keepsItsWindowFrame(as: "Lamplighter main window")
                 .drawsText(atScale: textScale)
@@ -57,7 +57,7 @@ struct LamplighterApp: App {
             appVersion: revision.isEmpty ? version : String(revision))
         let ports = AppPorts(
             transport: SocketTransport(), clock: SystemClock(), ids: SystemIds(),
-            log: SystemLog(subsystem: "io.github.atharv6f.lamplighter"),
+            log: SystemLog(subsystem: "io.github.atharv6f.lamplighter.handtest"),
             commands: ProcessRunner(), files: DiskFacts(), presence: TouchPresence(),
             signer: EnclaveKey(), events: WorkspaceEvents.fromThisMac(),
             settings: DefaultsSettings(suite: nil), notifier: UserNotifier(),

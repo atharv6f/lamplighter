@@ -11,7 +11,7 @@
 import Foundation
 
 /// The folder of the anchor, one file per key, named by the key's id.
-private let anchorFolder = "/private/etc/lamplighter/keys"
+private let anchorFolder = "/private/etc/lamplighter-handtest/keys"
 
 /// The command that puts a key into the anchor: a file named by its id that
 /// holds its public half in base64. Nil when the id or the public half is not

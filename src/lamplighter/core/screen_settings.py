@@ -6,7 +6,7 @@ from dataclasses import dataclass
 # The one server version whose reading of log-probabilities this code knows.
 SCREEN_SERVER = "mlx-lm 0.32.2"
 # Where everything of the screen lives, under the home folder.
-SCREEN_HOME = "~/lamplighter-models/screen"
+SCREEN_HOME = "~/lamplighter-handtest-models/screen"
 # The ports of the screen's servers: the service's active and candidate
 # servers, the bench's two sides, and the one the training commands use.
 # They are fixed in code, so no setting can leave a server unreachable.
