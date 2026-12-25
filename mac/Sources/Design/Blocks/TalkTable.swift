@@ -33,8 +33,8 @@ public struct TalkRow {
 ///   moves only the rows under it.
 /// - Accessibility is told only of the rows on screen, so a look at the
 ///   talk by VoiceOver or a UI test makes no other row.
-/// - `shown` hears the ids of the rows with any part on screen, each time
-///   they change.
+/// - `shown` hears the ids of the rows with any part on screen each time
+///   they change, and at each update of the rows.
 /// - While `follows`, the talk opens at its end, and the end stays in view
 ///   as rows come in or grow and as the window changes height, until the
 ///   owner scrolls away from it. Once the owner scrolls back to it, it
@@ -183,6 +183,15 @@ struct TalkEndRule {
     /// Where each row's marked part is, from the row's top.
     private var parts: [String: CGRect] = [:]
     private var rowsOnScreen: Set<String> = []
+    /// Each made row's hosting view, by row id. A row keeps its own, and
+    /// with it what its view holds, such as a part the owner opened, while
+    /// it is away from the window: a view the table handed to another row
+    /// would carry that row's state there. The ones used longest ago go
+    /// once there are more than `keptCells`.
+    private var cells: [String: TalkCell] = [:]
+    /// The ids of the rows in `cells`, the one used longest ago first.
+    private var cellsUsed: [String] = []
+    private let keptCells = 300
     private var rule = TalkEndRule(follows: true, toEnd: 0, aim: nil)
     /// Whether the owner is at the end. Only their own scroll, or the table
     /// being told to go there, changes it. Where the window stands does not
@@ -199,7 +208,6 @@ struct TalkEndRule {
     private var movingByCode = false
     /// How tall a row stands until its view is measured.
     private let guess: CGFloat = 80
-    private let cellId = NSUserInterfaceItemIdentifier("talkRow")
 
     /// Starts on `table`, and hears each move of the window over it and
     /// each change of its size or of the table's.
@@ -226,7 +234,7 @@ struct TalkEndRule {
     func update(rows new: [TalkRow], settings: EnvironmentValues, end: TalkEndRule) {
         guard let table else { return }
         self.settings = settings
-        let kept = topRow(in: table)
+        let kept = topRows(in: table)
         let before = rows.map(\.id)
         let after = new.map(\.id)
         rows = new
@@ -246,10 +254,13 @@ struct TalkEndRule {
                 table.reloadData()
             }
         }
-        if let kept { keep(kept, in: table) }
+        keep(kept, in: table)
         take(end)
         place(table)
-        tellRowsOnScreen()
+        // The rows on screen are told at each update, though they may be the
+        // same rows: the caller's own facts about them may have changed.
+        rowsOnScreen = idsOnScreen(in: table)
+        shown(rowsOnScreen)
     }
 
     /// Takes the rule: a new count to the end brings the owner there, and a
@@ -278,16 +289,29 @@ struct TalkEndRule {
         false
     }
 
-    /// The row's view, in a hosting view the table may have made for
-    /// another row before.
+    /// The row's view, in the row's own hosting view.
     public func tableView(
         _ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int
     ) -> NSView? {
-        let cell =
-            tableView.makeView(withIdentifier: cellId, owner: nil) as? TalkCell
-            ?? TalkCell(identifier: cellId)
+        let id = rows[row].id
+        let cell = cells[id] ?? TalkCell()
+        cells[id] = cell
         cell.rootView = measured(rows[row])
+        used(id)
         return cell
+    }
+
+    /// Notes the row's hosting view as the one used last, and lets go of
+    /// the ones used longest ago that are out of the window.
+    private func used(_ id: String) {
+        cellsUsed.removeAll { $0 == id }
+        cellsUsed.append(id)
+        while cellsUsed.count > keptCells,
+            let oldest = cellsUsed.first, cells[oldest]?.superview == nil
+        {
+            cellsUsed.removeFirst()
+            cells[oldest] = nil
+        }
     }
 
     /// The row's view, handed the page's settings, which a hosting view of
@@ -396,20 +420,24 @@ struct TalkEndRule {
         table.visibleRect.maxY >= table.frame.height - 1
     }
 
-    /// The row at the top of the window, and how far the window's top is
-    /// below the row's.
-    private func topRow(in table: NSTableView) -> (id: String, offset: CGFloat)? {
+    /// The row at the top of the window and the one under it, each with
+    /// how far the window's top is below the row's. The one under it keeps
+    /// the place when the top row goes, as a line above the rows does when
+    /// an older page comes in.
+    private func topRows(in table: NSTableView) -> [(id: String, offset: CGFloat)] {
         let window = table.visibleRect
         let at = table.row(at: NSPoint(x: window.midX, y: window.minY))
-        guard rows.indices.contains(at) else { return nil }
-        return (rows[at].id, window.minY - table.rect(ofRow: at).minY)
+        return [at, at + 1].filter(rows.indices.contains).map {
+            (rows[$0].id, window.minY - table.rect(ofRow: $0).minY)
+        }
     }
 
-    /// Scrolls so that the row that was at the top of the window is there
-    /// again, as far down it as before.
-    private func keep(_ kept: (id: String, offset: CGFloat), in table: NSTableView) {
-        guard let at = places[kept.id] else { return }
-        scroll(table, to: table.rect(ofRow: at).minY + kept.offset)
+    /// Scrolls so that the first of the rows that is still there stands
+    /// where it stood against the window's top.
+    private func keep(_ kept: [(id: String, offset: CGFloat)], in table: NSTableView) {
+        guard let row = kept.first(where: { places[$0.id] != nil }), let at = places[row.id]
+        else { return }
+        scroll(table, to: table.rect(ofRow: at).minY + row.offset)
     }
 
     /// Puts the window's top at `top` in the table.
@@ -462,11 +490,16 @@ struct TalkEndRule {
     /// heard of last.
     private func tellRowsOnScreen() {
         guard let table else { return }
-        let range = Range(table.rows(in: table.visibleRect)) ?? 0..<0
-        let now = Set(range.filter(rows.indices.contains).map { rows[$0].id })
+        let now = idsOnScreen(in: table)
         guard now != rowsOnScreen else { return }
         rowsOnScreen = now
         shown(now)
+    }
+
+    /// The ids of the rows with any part in the window.
+    private func idsOnScreen(in table: NSTableView) -> Set<String> {
+        let range = Range(table.rows(in: table.visibleRect)) ?? 0..<0
+        return Set(range.filter(rows.indices.contains).map { rows[$0].id })
     }
 
     /// Changes the table at once, with no slide: a slide of the rows would
@@ -482,9 +515,8 @@ struct TalkEndRule {
 /// The hosting view of one row. The table sets its frame, so it adds no
 /// size of its own to the layout.
 final class TalkCell: NSHostingView<AnyView> {
-    convenience init(identifier: NSUserInterfaceItemIdentifier) {
+    convenience init() {
         self.init(rootView: AnyView(EmptyView()))
-        self.identifier = identifier
         sizingOptions = []
     }
 }
