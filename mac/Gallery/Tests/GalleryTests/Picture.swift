@@ -24,7 +24,12 @@ private let galleryFolder = URL(fileURLWithPath: #filePath)
     host.appearance = NSAppearance(named: .aqua)
     let size = host.fittingSize
     host.frame = CGRect(origin: .zero, size: size)
-    host.layoutSubtreeIfNeeded()
+    // A chat's talk measures its rows as they lay out, and takes their
+    // heights on the next turns of the main loop.
+    for _ in 0..<3 {
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(mode: .default, before: .distantPast)
+    }
     let pixels = NSBitmapImageRep(
         bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height),
         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,

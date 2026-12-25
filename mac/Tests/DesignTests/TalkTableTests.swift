@@ -1,0 +1,338 @@
+// The talk's table makes only the rows near the window, gives each row the
+// height its view wants and a view of its own, keeps the rows the owner
+// reads in place as others come in or are measured above them, tells
+// accessibility of the rows on screen alone, says which rows are on screen,
+// goes where it is aimed, and goes to its end when told to.
+
+import AppKit
+import SwiftUI
+import Testing
+
+@testable import Design
+
+/// A made-up talk: the height each row's view wants, oldest first.
+@MainActor @Observable private final class MadeUpTalk {
+    var heights: [CGFloat]
+    /// The number of the oldest row. Rows that come in above make it
+    /// smaller.
+    var oldest = 0
+    /// The line above the rows, as a chat's while older items can be read.
+    /// A new one for each page that comes in.
+    var lineAbove: String?
+    var follows = true
+    var toEnd = 0
+    var aim: TalkAim?
+    /// The row whose view has a marked part, 310 points from its top.
+    var rowWithAPart: String?
+
+    init(rows: Int, height: CGFloat) {
+        heights = Array(repeating: height, count: rows)
+    }
+
+    var rows: [TalkRow] {
+        let line = lineAbove.map { [TalkRow(id: $0, view: Color.clear.frame(height: 40))] } ?? []
+        return line
+            + heights.indices.map { at in
+                let id = "row \(oldest + at)"
+                return id == rowWithAPart
+                    ? TalkRow(id: id, view: Self.withAPart)
+                    : TalkRow(id: id, view: Color.clear.frame(height: heights[at]))
+            }
+    }
+
+    /// A row 620 points tall, its marked part 300 points from its top and
+    /// 20 tall.
+    private static var withAPart: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: 300)
+            Color.clear.frame(height: 20).aimedInTheTalk()
+            Color.clear.frame(height: 300)
+        }
+    }
+
+    /// Puts `count` rows of `height` above the oldest.
+    func comeInAbove(_ count: Int, height: CGFloat) {
+        oldest -= count
+        heights = Array(repeating: height, count: count) + heights
+    }
+}
+
+/// What the table said of the rows on screen, kept outside the talk so
+/// hearing it draws nothing again.
+@MainActor private final class Heard {
+    var shown: Set<String> = [] {
+        didSet { told += 1 }
+    }
+    /// How many times it was told.
+    var told = 0
+}
+
+/// The table in a window that is never shown, which lays it out as a shown
+/// one does.
+@MainActor private struct TableInAWindow {
+    let talk: MadeUpTalk
+    let heard = Heard()
+    let window: NSWindow
+
+    init(rows: Int, height: CGFloat) {
+        talk = MadeUpTalk(rows: rows, height: height)
+        window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.borderless],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: MadeUpTable(talk: talk, heard: heard))
+    }
+
+    func table() throws -> NSTableView {
+        func tables(in view: NSView) -> [NSTableView] {
+            ((view as? NSTableView).map { [$0] } ?? []) + view.subviews.flatMap(tables)
+        }
+        return try #require(window.contentView.map(tables)?.first)
+    }
+
+    /// Where the row's top is, below the window's top.
+    func top(of id: String) throws -> CGFloat {
+        let table = try table()
+        let at = try #require(try rowIds().firstIndex(of: id))
+        return table.rect(ofRow: at).minY - table.visibleRect.minY
+    }
+
+    /// Puts the window's top `offset` points below the top of the row.
+    func scroll(toRow id: String, offset: CGFloat) throws {
+        let table = try table()
+        let at = try #require(try rowIds().firstIndex(of: id))
+        let clip = try #require(table.enclosingScrollView).contentView
+        clip.scroll(to: NSPoint(x: 0, y: table.rect(ofRow: at).minY + offset))
+        table.enclosingScrollView?.reflectScrolledClipView(clip)
+    }
+
+    /// How far the talk's end is below the window's foot.
+    func belowTheWindow() throws -> CGFloat {
+        let table = try table()
+        return table.frame.height - table.visibleRect.maxY
+    }
+
+    /// The ids of the rows with any part in the window.
+    func idsInTheWindow() throws -> Set<String> {
+        let table = try table()
+        let ids = try rowIds()
+        return Set((Range(table.rows(in: table.visibleRect)) ?? 0..<0).map { ids[$0] })
+    }
+
+    /// How many rows have a view made for them.
+    func rowsMade() throws -> Int {
+        let table = try table()
+        return (0..<table.numberOfRows).count {
+            table.view(atColumn: 0, row: $0, makeIfNecessary: false) != nil
+        }
+    }
+
+    private func rowIds() throws -> [String] {
+        talk.rows.map(\.id)
+    }
+
+    /// The view the table shows for the row.
+    func cell(of id: String) throws -> NSView? {
+        let at = try #require(try rowIds().firstIndex(of: id))
+        return try table().view(atColumn: 0, row: at, makeIfNecessary: false)
+    }
+
+    /// Lets the table draw what changed: the rows, their heights as their
+    /// views give them, and the place kept after that.
+    func settle() async throws {
+        for _ in 0..<10 {
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+}
+
+/// The made-up talk's table.
+private struct MadeUpTable: View {
+    let talk: MadeUpTalk
+    let heard: Heard
+
+    var body: some View {
+        TalkTable(
+            rows: talk.rows, follows: talk.follows, toEnd: talk.toEnd, aim: talk.aim
+        ) { heard.shown = $0 }
+    }
+}
+
+@MainActor @Test func aLookByAccessibilityMakesOnlyTheRowsOnScreen() async throws {
+    let page = TableInAWindow(rows: 5_000, height: 40)
+    try await page.settle()
+    let table = try page.table()
+    // A look as VoiceOver or a UI test takes it: every element, all the
+    // way down.
+    func look(at element: Any, depth: Int) -> Int {
+        guard depth > 0, let element = element as? any NSAccessibilityProtocol else { return 0 }
+        let children = element.accessibilityChildren() ?? []
+        return children.count + children.map { look(at: $0, depth: depth - 1) }.reduce(0, +)
+    }
+    _ = look(at: table, depth: 6)
+    #expect(try page.rowsMade() < 40)
+    #expect(table.accessibilityChildren()?.count == (try page.idsInTheWindow().count))
+}
+
+@MainActor @Test func eachRowIsAsTallAsItsViewAndFollowsIt() async throws {
+    let page = TableInAWindow(rows: 20, height: 40)
+    page.talk.heights[1] = 130
+    try await page.settle()
+    let table = try page.table()
+    #expect(table.rect(ofRow: 0).height == 40)
+    #expect(table.rect(ofRow: 1).height == 130)
+    page.talk.heights[2] = 210
+    try await page.settle()
+    #expect(table.rect(ofRow: 2).height == 210)
+    // A row in the window that grows moves only the rows under it.
+    #expect(try page.top(of: "row 0") == 0)
+}
+
+@MainActor @Test func rowsThatComeInAboveLeaveTheWindowWhereItWas() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    try await page.settle()
+    try page.scroll(toRow: "row 100", offset: 10)
+    try await page.settle()
+    page.talk.comeInAbove(50, height: 40)
+    try await page.settle()
+    #expect(try abs(page.top(of: "row 100") + 10) <= 1)
+}
+
+@MainActor @Test func aRowMeasuredAsItComesInAtTheTopLeavesTheWindowWhereItWas() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    try await page.settle()
+    try page.scroll(toRow: "row 0", offset: 0)
+    try await page.settle()
+    // Rows above the window are not measured: they stand as tall as a
+    // guess until they show.
+    page.talk.comeInAbove(50, height: 30)
+    try await page.settle()
+    try page.scroll(toRow: "row 0", offset: -20)
+    try await page.settle()
+    #expect(try abs(page.top(of: "row 0") - 20) <= 1)
+}
+
+@MainActor @Test func theTableSaysWhichRowsAreOnScreen() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    try await page.settle()
+    #expect(page.heard.shown == (try page.idsInTheWindow()))
+    #expect(page.heard.shown.contains("row 0"))
+    try page.scroll(toRow: "row 100", offset: 0)
+    try await page.settle()
+    #expect(page.heard.shown == (try page.idsInTheWindow()))
+    #expect(page.heard.shown.contains("row 100"))
+}
+
+@MainActor @Test func theLineAboveTheRowsGivesWayWithoutMovingThem() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    page.talk.lineAbove = "line before row 0"
+    try await page.settle()
+    try page.scroll(toRow: "line before row 0", offset: 0)
+    try await page.settle()
+    page.talk.lineAbove = "line before row -50"
+    page.talk.comeInAbove(50, height: 40)
+    try await page.settle()
+    #expect(try abs(page.top(of: "row 0") - 40) <= 1)
+}
+
+@MainActor @Test func eachRowKeepsItsOwnViewWhileItIsAway() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    try await page.settle()
+    let first = try #require(try page.cell(of: "row 0"))
+    try page.scroll(toRow: "row 150", offset: 0)
+    try await page.settle()
+    #expect(try page.cell(of: "row 150") !== first)
+    try page.scroll(toRow: "row 0", offset: 0)
+    try await page.settle()
+    #expect(try page.cell(of: "row 0") === first)
+}
+
+@MainActor @Test func anAimAtARowsTopHoldsItThereAsRowsAreMeasured() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    page.talk.follows = false
+    try await page.settle()
+    page.talk.aim = TalkAim(row: "row 100", place: .top)
+    try await page.settle()
+    #expect(try abs(page.top(of: "row 100")) <= 1)
+    // Rows that come in above it, which stand as tall as a guess until they
+    // are measured, leave it there.
+    page.talk.comeInAbove(30, height: 30)
+    try await page.settle()
+    #expect(try abs(page.top(of: "row 100")) <= 1)
+}
+
+@MainActor @Test func anAimAtARowsMiddlePutsItInTheMiddleOfTheWindow() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    page.talk.follows = false
+    page.talk.heights[100] = 200
+    try await page.settle()
+    page.talk.aim = TalkAim(row: "row 100", place: .middle)
+    try await page.settle()
+    // The window is 600 tall: the row's middle, 100 below its top, at 300.
+    #expect(try abs(page.top(of: "row 100") - 200) <= 1)
+}
+
+@MainActor @Test func anAimAtAMarkedPartPutsThePartInTheMiddleOfTheWindow() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    page.talk.follows = false
+    page.talk.rowWithAPart = "row 100"
+    try await page.settle()
+    page.talk.aim = TalkAim(row: "row 100", place: .markedPart)
+    try await page.settle()
+    // The part's middle is 310 below the row's top, and stands at 300.
+    #expect(try abs(page.top(of: "row 100") + 10) <= 1)
+}
+
+@MainActor @Test func theOwnersScrollEndsAnAim() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    page.talk.follows = false
+    try await page.settle()
+    page.talk.aim = TalkAim(row: "row 100", place: .top)
+    try await page.settle()
+    try page.scroll(toRow: "row 50", offset: 0)
+    try await page.settle()
+    page.talk.heights[100] = 90
+    try await page.settle()
+    #expect(try abs(page.top(of: "row 50")) <= 1)
+}
+
+@MainActor @Test func aTalkThatDoesNotFollowGoesToItsEndWhenToldTo() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    page.talk.follows = false
+    try await page.settle()
+    #expect(try page.belowTheWindow() > 1_000)
+    page.talk.toEnd += 1
+    try await page.settle()
+    #expect(try abs(page.belowTheWindow()) <= 1)
+    // The end stays in view as a row comes in, until the owner scrolls.
+    page.talk.heights.append(40)
+    try await page.settle()
+    #expect(try abs(page.belowTheWindow()) <= 1)
+}
+
+@MainActor @Test func aShorterTalkThatPullsTheWindowUpLeavesTheAimHeld() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    page.talk.follows = false
+    try await page.settle()
+    page.talk.aim = TalkAim(row: "row 150", place: .top)
+    try await page.settle()
+    // The talk ends above the window's foot, and AppKit pulls the window up.
+    page.talk.heights.removeLast(40)
+    try await page.settle()
+    page.talk.heights += Array(repeating: 40, count: 40)
+    try await page.settle()
+    #expect(try abs(page.top(of: "row 150")) <= 1)
+}
+
+@MainActor @Test func theTableSaysWhichRowsAreOnScreenAgainAtEachUpdate() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    try await page.settle()
+    let told = page.heard.told
+    // A row far below the window changes: the rows on screen stay the same,
+    // but the caller's facts about them may have changed with it.
+    page.talk.heights[150] = 50
+    try await page.settle()
+    #expect(page.heard.told > told)
+}

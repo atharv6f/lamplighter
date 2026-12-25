@@ -29,10 +29,10 @@ struct ChatView: View {
     /// went from a stretch to the newest items, which keeps the page and its
     /// place in the talk.
     @State private var toldToEnd = 0
-    /// The first row made at once, kept from when the page, or its stretch,
-    /// opened: a row that moved from one stack to the other would be made
-    /// again, under the owner's eyes.
-    @State private var firstMadeAtOnce: String?
+    /// Whether the page goes to the message whose version was turned. A
+    /// turn on this page sets it, and a search hit opened since ends it: the
+    /// chat keeps the turned message after the owner moves on.
+    @State private var versionAim = false
 
     let panel: ChatPanelPlace?
     /// The item a search found, when the page is the stretch read around it.
@@ -88,6 +88,7 @@ struct ChatView: View {
             chat.show(version: ItemId(rawValue: message))
         }
         _chat = State(initialValue: chat)
+        _versionAim = State(initialValue: chat.turnedTo != nil)
         // A picture's fixture may also hold the head's menu open, so the
         // menu's entries, which other areas plug in, can be drawn.
         _menuOpen = State(initialValue: context.local["chat.menu_open"] == .bool(true))
@@ -108,7 +109,11 @@ struct ChatView: View {
             .onChange(of: chat.model.own.adding.isGiven) {
                 Task { await chat.model.own.added() }
             }
-            .onChange(of: around) { if around == nil { toldToEnd += 1 } }
+            .onChange(of: around) {
+                versionAim = false
+                if around == nil { toldToEnd += 1 }
+            }
+            .onChange(of: chat.turnedTo) { versionAim = chat.turnedTo != nil }
             // Nothing is confirmed, or sent again, on a page the owner left.
             .onDisappear {
                 chat.close()
@@ -146,58 +151,39 @@ struct ChatView: View {
     }
 
     private func shown(_ state: ChatState) -> some View {
-        ScrollViewReader { proxy in
-            page(state, scroll: proxy)
-                // A stretch shows the word the search found: the found
-                // row from its top, then, once a long reply is in its forms,
-                // the part of it that holds the word.
-                .onChange(
-                    of: chatFoundPlace(state, word: word, forms: chat.replyForms), initial: true
-                ) { _, place in
-                    switch place {
-                    case .word:
-                        // The part is new in this same update, and the
-                        // long reply around it grows as its forms come in:
-                        // it is scrolled to once the page is laid out again.
-                        Task { proxy.scrollTo(FoundWordPart(), anchor: .center) }
-                    case .row(let row): proxy.scrollTo(row, anchor: .top)
-                    case nil: break
-                    }
-                }
-                // A question that waits closes by itself, so its answers are
-                // brought into view wherever the owner was: they are at the
-                // talk's end, which then stays in view as the card grows. A
-                // card that fits shows from its title too; a taller one keeps
-                // its answers, with "Read all of it" above them.
-                .onChange(of: state.openQuestion) { _, question in
-                    if question != nil, state.stretch == nil { toldToEnd += 1 }
-                }
-                // An older page goes in above the rows the owner was
-                // reading, so the page stays on them rather than jumping to
-                // the new top, which would ask for the next page at once.
-                .onChange(of: state.rows.first?.id) { before, _ in
-                    if let before, state.stretch == nil {
-                        proxy.scrollTo(before, anchor: .top)
-                    }
-                }
-                // The message whose version was turned stays in view, whatever
-                // comes after it in that version.
-                .onChange(of: chat.turnedTo) { _, message in
-                    guard let message else { return }
-                    Task { proxy.scrollTo("message:" + message.rawValue, anchor: .center) }
-                }
-                .onChange(of: state.stretch, initial: true) {
-                    firstMadeAtOnce = state.firstRowMadeAtOnce(word: word)
-                }
+        page(state)
+            // A question that waits closes by itself, so its answers are
+            // brought into view wherever the owner was: they are at the
+            // talk's end, which then stays in view as the card grows. A card
+            // that fits shows from its title too; a taller one keeps its
+            // answers, with "Read all of it" above them.
+            .onChange(of: state.openQuestion) { _, question in
+                if question != nil, state.stretch == nil { toldToEnd += 1 }
+            }
+    }
+
+    /// Where the page is told to go: the message whose version was turned,
+    /// which stays in view whatever comes after it in that version, or in a
+    /// stretch the word the search found, in the found row from its top
+    /// until a long reply is in its forms and the part that holds the word
+    /// can be brought into view.
+    private func aim(_ state: ChatState) -> TalkAim? {
+        if versionAim, let message = chat.turnedTo {
+            return TalkAim(row: "message:" + message.rawValue, place: .middle)
+        }
+        switch chatFoundPlace(state, word: word, forms: chat.replyForms) {
+        case .word(let row): return TalkAim(row: row, place: .markedPart)
+        case .row(let row): return TalkAim(row: row, place: .top)
+        case nil: return nil
         }
     }
 
-    private func page(_ state: ChatState, scroll: ScrollViewProxy) -> some View {
+    private func page(_ state: ChatState) -> some View {
         // A stretch shows the item found, so it never gives way to its end.
         ChatPage(
-            scroll: scroll, toEnd: (chat.sends?.sends.count ?? 0) + toldToEnd,
-            follows: state.stretch == nil && !state.isEarlierVersion,
-            toEndWords: ChatWords.goToNewest
+            rows: talkRows(state), toEnd: (chat.sends?.sends.count ?? 0) + toldToEnd,
+            follows: state.stretch == nil && !state.isEarlierVersion, aim: aim(state),
+            toEndWords: ChatWords.goToNewest, shown: rowsShown(state)
         ) {
             HStack(spacing: Space.related) {
                 if state.isPrivate {
@@ -229,31 +215,6 @@ struct ChatView: View {
                 }
         } banner: {
             PartsHost(kind: .chatBand, plugged: parts, context: context)
-        } talk: {
-            if state.earlier {
-                // A new line for each page read, so the next page is asked
-                // for only once the owner scrolls up to it again.
-                ChatEarlier(older: chat.timeline.older) {
-                    Task { await chat.timeline.readOlder() }
-                }
-                .id(chat.timeline.oldest)
-            }
-            let found = state.foundRow(word: word)
-            let rows = Array(zip(state.rows, [nil] + state.rows))
-            let first = madeAtOnce(state)
-            // What goes once the message the owner changes is sent.
-            let fading = chat.edit.map { state.rows(after: $0.message) } ?? []
-            if first > 0 {
-                LazyVStack(alignment: .leading, spacing: Space.cards) {
-                    talkRows(
-                        rows[..<first], session: state.session, found: found, fading: fading)
-                }
-                // A stack that makes its rows late is an element of its own,
-                // which VoiceOver names.
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(Text(verbatim: ChatWords.earlierMessages.text))
-            }
-            talkRows(rows[first...], session: state.session, found: found, fading: fading)
         } above: {
             if state.stretch != nil, !state.isEarlierVersion {
                 Button(ChatWords.goToNewest.text, action: goToNewest)
@@ -302,27 +263,55 @@ struct ChatView: View {
 }
 
 extension ChatView {
-    /// The rows from `rows`, each with the row above it.
-    fileprivate func talkRows(
-        _ rows: ArraySlice<(ChatRow, ChatRow?)>, session: SessionId, found: String?,
-        fading: Set<String>
-    ) -> some View {
-        ForEach(rows, id: \.0.id) { row, above in
-            ChatRowView(row: row, session: session, chat: chat, context: context)
-                .padding(.top, row.tie(to: above).closer)
-                .onScreenWhenSent(row, in: sentOnScreen)
-                .environment(\.foundWord, row.id == found ? word : nil)
-                .opacity(fading.contains(row.id) ? 0.4 : 1)
+    /// The talk's rows: the line above them while older items can be read,
+    /// then each row of the chat.
+    fileprivate func talkRows(_ state: ChatState) -> [TalkRow] {
+        let found = state.foundRow(word: word)
+        // What goes once the message the owner changes is sent.
+        let fading = chat.edit.map { state.rows(after: $0.message) } ?? []
+        let earlier =
+            state.earlier
+            ? [
+                TalkRow(
+                    id: earlierRow, view: ChatEarlier(older: chat.timeline.older, read: readOlder))
+            ]
+            : []
+        return earlier
+            + zip(state.rows, state.rows.dropFirst().map(Optional.some) + [nil]).map { row, below in
+                TalkRow(
+                    id: row.id,
+                    view: ChatRowView(
+                        row: row, session: state.session, chat: chat, context: context
+                    )
+                    // The room between two rows is under the upper one, so
+                    // a row that stands closer takes it from the row above.
+                    .padding(.bottom, below?.tie(to: row).closer ?? 0)
+                    .environment(\.foundWord, row.id == found ? word : nil)
+                    .opacity(fading.contains(row.id) ? 0.4 : 1))
+            }
+    }
+
+    /// The id of the line above the rows. A new one for each page read, so
+    /// the next page is asked for only once the owner scrolls up to the new
+    /// line.
+    private var earlierRow: String {
+        "earlier:\(chat.timeline.oldest ?? "")"
+    }
+
+    /// Tells the receipts' tracker which of the rows the service sent are on
+    /// screen, each time the talk tells which rows are.
+    fileprivate func rowsShown(_ state: ChatState) -> (Set<String>) -> Void {
+        let sent = Dictionary(
+            state.rows.compactMap { row in row.outId.map { (row.id, $0) } }
+        ) { first, _ in first }
+        return { [sentOnScreen] shown in
+            sentOnScreen.rowsInTheTalk(shown.compactMap { id in sent[id].map { (id, $0) } })
         }
     }
 
-    /// Where the rows made at once start: at the first one kept, while the
-    /// rows still hold it. Rows read again from the start, as after the
-    /// stream was lost, may not hold it; the rule then picks again.
-    fileprivate func madeAtOnce(_ state: ChatState) -> Int {
-        if let kept = state.rows.firstIndex(where: { $0.id == firstMadeAtOnce }) { return kept }
-        let picked = state.firstRowMadeAtOnce(word: word)
-        return state.rows.firstIndex { $0.id == picked } ?? 0
+    /// Reads the page before the first row.
+    private var readOlder: () -> Void {
+        { [chat] in Task { await chat.timeline.readOlder() } }
     }
 
     /// Goes back from an earlier version to the chat as it is now.

@@ -23,21 +23,17 @@ private struct MadeUpPage: View {
     let chat: MadeUpChat
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ChatPage(
-                scroll: proxy, toEnd: chat.sent, follows: chat.follows,
-                toEndWords: "Jump to latest"
-            ) {
-                Text(verbatim: "Made-up chat")
-            } controls: {
-                EmptyView()
-            } talk: {
-                ForEach(chat.oldest..<chat.rows, id: \.self) { Text(verbatim: "Made-up row \($0)") }
-            } composer: {
-                Color.clear.frame(height: chat.lineUnderComposer ? 120 : 80)
-            }
-            // As the chat's own page does when an older page comes in.
-            .onChange(of: chat.oldest) { before, _ in proxy.scrollTo(before, anchor: .top) }
+        ChatPage(
+            rows: (chat.oldest..<chat.rows).map {
+                TalkRow(id: "\($0)", view: Text(verbatim: "Made-up row \($0)"))
+            },
+            toEnd: chat.sent, follows: chat.follows, toEndWords: "Jump to latest"
+        ) {
+            Text(verbatim: "Made-up chat")
+        } controls: {
+            EmptyView()
+        } composer: {
+            Color.clear.frame(height: chat.lineUnderComposer ? 120 : 80)
         }
     }
 }
@@ -103,9 +99,8 @@ private struct MadeUpPage: View {
     }
 
     /// Lets the page draw what changed. Each change takes a few turns of
-    /// the main loop: the new rows, then the scroll to them. The page looks
-    /// at its end once more 400 ms after a change, and this waits until that
-    /// is over: a test that went on at the same moment lost its scroll to it.
+    /// the main loop: the new rows, their heights as their views give them,
+    /// then the scroll to the end.
     func settle() async throws {
         for _ in 0..<35 {
             window.contentView?.layoutSubtreeIfNeeded()
