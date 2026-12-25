@@ -1,10 +1,12 @@
 // The page "Skills": a card for each skill that waits for the owner, then a
 // tile for each one that works. A card's button and a tile open the skill, or
 // the suggestion it is part of. "Add a skill" opens the form.
+// In the box at the foot the owner says a skill in their own words, and
+// Lamplighter writes it in that chat.
 //
-// The page has no box at its foot, as Jobs and Memory have. A model on this Mac
-// took a line such as "Packing lists: heavy things first" as a fact to remember,
-// and offered no skill in any of 9 chats.
+// That box opens with "New skill:" in it. A model on this Mac took a line such
+// as "Packing lists: heavy things first" as a fact to remember in 9 of 9 chats,
+// and as a skill in 9 of 9 with those words before it.
 
 import Core
 import Design
@@ -39,6 +41,10 @@ struct SkillsPage: View {
                         .off(context.acts == nil ? ActWords.notRunning : nil)
                     }
                 }
+            },
+            foot: {
+                ListPageChatBox(
+                    SkillsWords.sayASkill, beginning: SkillsWords.newSkillIs, context: context)
             }
         ) {
             SkillsShown(read: state.skills, tryAgain: tryAgain) { shelf in

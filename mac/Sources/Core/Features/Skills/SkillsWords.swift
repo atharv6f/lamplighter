@@ -164,6 +164,10 @@ public enum SkillsWords {
 
     /// The press on "Skills" that opens the form for a skill written by hand.
     public static let newSkill: AppWords = "Add a skill"
+    /// In the box at the foot of the page of skills, once it is emptied.
+    public static let sayASkill: AppWords = "New skill: say how you like something done"
+    /// What that box opens with.
+    public static let newSkillIs: AppWords = "New skill: "
     /// The link to the form for a skill written by hand.
     public static let writeItYourself: AppWords = "Write it yourself"
 

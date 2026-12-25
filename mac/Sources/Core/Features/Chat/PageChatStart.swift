@@ -51,24 +51,33 @@ public enum PageThing: Sendable, Equatable {
 
 /// The box at a page's foot, and the act that starts its chat.
 @MainActor @Observable public final class PageChatStart {
-    /// What the owner typed.
-    public var draft = ""
+    /// What the owner typed, after the words the box begins with.
+    public var draft: String
     /// The thing the chat is on. Nil on a page that lists things.
     public let thing: PageThing?
     /// The act. None on the reader, which takes no act.
     public let control: ActControl<SessionStartParams, SessionStartReturns>?
     @ObservationIgnored private let navigation: Navigation
+    /// The words already in the box, which the owner may change or delete.
+    private let beginning: String
 
-    /// The box of the page, on the source whose runner this is.
-    public init(on thing: PageThing?, acts: ActRunner?, navigation: Navigation) {
+    /// The box of the page, on the source whose runner this is. It opens with
+    /// `beginning` typed in it, so what is sent is always what the owner saw.
+    public init(
+        on thing: PageThing?, beginning: String = "", acts: ActRunner?, navigation: Navigation
+    ) {
         self.thing = thing
+        self.beginning = beginning
+        draft = beginning
         control = acts?.control(for: Calls.sessionStart)
         self.navigation = navigation
     }
 
-    /// Whether there is a message to send: a draft with more than spaces.
+    /// Whether there is a message to send: a draft with more than spaces, and
+    /// more than the words the box began with.
     public var hasMessage: Bool {
         draft.contains { !$0.isWhitespace }
+            && draft.filter { !$0.isWhitespace } != beginning.filter { !$0.isWhitespace }
     }
 
     /// Sends the draft as the first message of a new chat, on the thing if the
@@ -94,7 +103,7 @@ public enum PageThing: Sendable, Equatable {
 
     private func openIfStarted() {
         guard let started = control?.result else { return }
-        draft = ""
+        draft = beginning
         navigation.open(.chat(started.session.id))
     }
 }

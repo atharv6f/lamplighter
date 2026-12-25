@@ -90,6 +90,19 @@ func aMessageOnAPageOfAListStartsAPlainChatAndOpensIt() async {
     #expect(!start.hasMessage)
 }
 
+@MainActor @Test func theWordsABoxBeginsWithAreNoMessageByThemselves() {
+    let start = PageChatStart(
+        on: nil, beginning: "New skill: ", acts: nil, navigation: Navigation())
+    #expect(start.draft == "New skill: ")
+    #expect(!start.hasMessage)
+    start.draft = "New skill:"
+    #expect(!start.hasMessage)
+    start.draft = "New skill: packing lists by bag"
+    #expect(start.hasMessage)
+    start.draft = "Which skill packs a bag?"
+    #expect(start.hasMessage)
+}
+
 private func row(about: OpenThing) -> MessageRow {
     let message = MessageItem(
         id: ItemId(rawValue: "m1"), at: Time(text: "2026-12-24T09:00:00.000Z")!,

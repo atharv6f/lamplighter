@@ -21,9 +21,9 @@ its box when all of these hold for its lines:
 - no chat of any page changed a job or a fact that its line does not speak of.
 
 The first run, 2026-12-25: `memory` 19 of 21, `job` 12 of 12, `skill` 0 of 9, and
-nothing else was changed. The model took each skill as a fact to remember. So
-Memory and Jobs have the box and Skills has none. `named skill` was added after
-that run, with the same rule: the same lines, each begun with "New skill:".
+nothing else was changed. The model took each skill as a fact to remember. Then
+`named skill`, the same lines each begun with "New skill:", under the same rule: 9
+of 9. So the box on Skills opens with those words in it.
 """
 
 import asyncio

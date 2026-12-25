@@ -87,12 +87,13 @@ struct ListPageChatBox: View {
     let context: ScreenContext
     @State private var start: PageChatStart
 
-    init(_ prompt: AppWords, context: ScreenContext) {
+    init(_ prompt: AppWords, beginning: AppWords = "", context: ScreenContext) {
         self.prompt = prompt
         self.context = context
         _start = State(
             initialValue: PageChatStart(
-                on: nil, acts: context.acts, navigation: context.navigation))
+                on: nil, beginning: beginning.text, acts: context.acts,
+                navigation: context.navigation))
     }
 
     var body: some View {
