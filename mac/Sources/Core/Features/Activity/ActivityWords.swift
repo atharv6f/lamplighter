@@ -168,6 +168,18 @@ public enum ActivityWords {
     static let heldBackWhy: AppWords = "Its tools changed, so nothing uses it until you've looked"
     /// A sign-in that ended.
     static let signInEnded: AppWords = "Chats and jobs can't use it until you do"
+    /// When the app knows the name of nothing that waits for a sign-in.
+    static let workWaits: AppWords = "A chat is waiting"
+    /// After the one chat or job that waits for a sign-in.
+    static let isWaiting: AppWords = " is waiting"
+    /// After more than one.
+    static let areWaiting: AppWords = " are waiting"
+    /// Before the last of what waits.
+    static let and: AppWords = " and "
+    /// Between the names before it.
+    static let comma: AppWords = ", "
+    /// After the names, how many more wait.
+    static func more(_ count: Int) -> AppWords { countWords(count) + " more" }
     /// Before when a sign-in ends.
     static let signInEnds: AppWords = "The sign-in ends "
     /// A message kept in safe mode.

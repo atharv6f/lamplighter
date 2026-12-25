@@ -23,6 +23,8 @@ struct WorkingView: View {
             }
             if let held = working.held {
                 HeldRunView(held: held, context: context)
+            } else if !working.signIns.isEmpty {
+                SignInWaitView(accounts: working.signIns, context: context)
             } else {
                 WorkingLineView(working: working, now: context.now)
             }
@@ -46,6 +48,32 @@ private struct HeldRunView: View {
                 Phrase(ChatWords.onHoldWhy, .chatQuiet)
                 if context.opens(.keepHere) {
                     TextLink(ChatWords.changeKeepHere) { context.navigation.open(.keepHere) }
+                }
+            }
+        }
+    }
+}
+
+/// In the working line's place while the run waits for a sign-in: what it
+/// waits for, and the way to each account's page.
+private struct SignInWaitView: View {
+    let accounts: [SignInAwaited]
+    let context: ScreenContext
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Space.blocks) {
+            IconView(.onHold).foregroundStyle(Palette.ink)
+                .frame(width: StepLayout.iconWidth)
+                .padding(.top, Space.related)
+            VStack(alignment: .leading, spacing: Space.inControl) {
+                ForEach(accounts, id: \.server) { account in
+                    JobsLineView(account.line, role: .chatStep)
+                        .frame(minHeight: StepLayout.lineHeight)
+                    if context.opens(.connector(server: account.server)) {
+                        TextLink(ChatWords.signIn) {
+                            context.navigation.open(.connector(server: account.server))
+                        }
+                    }
                 }
             }
         }

@@ -177,6 +177,44 @@ import Words
                 == .line(JobsLine("The sign-in ends Fri at 9:00 AM")))
     }
 
+    @Test func aSignInSaysWhatWaitsForItAndSinceWhen() {
+        func row(_ held: [String]) -> ActivityRow? {
+            list([
+                entry(
+                    "sign-in", .signInEnding, "2026-12-09T08:30:00Z",
+                    fields: """
+                        "connector": "google-calendar", "holds_up": [\(held.joined(separator: ","))],
+                        """)
+            ]).today.first
+        }
+        func job(_ id: String) -> String {
+            #"{"job": \#(ActivityMadeUp.jobName(id)), "since": "2026-12-09T08:30:00Z"}"#
+        }
+        let chat = #"{"session": "not-read", "since": "2026-12-09T08:40:00Z"}"#
+        func said(_ held: [String]) -> String? {
+            guard case .line(let line) = row(held)?.detail else { return nil }
+            return line.pieces.map { piece in
+                switch piece {
+                case .words(let words): words.text
+                case .record(let record):
+                    record.drawnPieces.map { drawn in
+                        if case .shown(let shown) = drawn { shown } else { "?" }
+                    }.joined()
+                }
+            }.joined()
+        }
+        #expect(said([job("morning-mail")]) == "Morning mail is waiting")
+        #expect(said([chat]) == "A chat is waiting")
+        #expect(said([job("morning-mail"), chat]) == "Morning mail and 1 more are waiting")
+        #expect(
+            said([job("morning-mail"), job("ferry-times")])
+                == "Morning mail and Ferry times are waiting")
+        #expect(
+            said([job("morning-mail"), job("ferry-times"), chat, chat])
+                == "Morning mail, Ferry times and 2 more are waiting")
+        #expect(row([chat])?.since?.text == "Since 8:30 AM")
+    }
+
     @Test func aFactToKeepIsShownWithTheQuestion() {
         let fact = """
             {"source": "model", "text": "Waters the pear tree", "cut": false, "unseen": []}
