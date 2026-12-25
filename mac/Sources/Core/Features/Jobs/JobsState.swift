@@ -1,6 +1,6 @@
 // The page of jobs: the timeline of what ran today and what is to come, then
 // the jobs with nothing to come. A draft the owner filled in and left before
-// reading its check stays here, not saved. The page has no controls of its
+// reading its check stays here, not saved, from the press that sent it. The page has no controls of its
 // own: pausing is on the job's page.
 
 import Foundation
@@ -27,7 +27,7 @@ public struct JobsRow: Sendable, Equatable {
 
 /// A draft not saved yet, as the list shows it.
 public struct JobsDraftRow: Sendable, Equatable {
-    /// The draft's id.
+    /// The draft's id, or that of the long work that makes it.
     public let draft: String
     /// The page it is saved on, which the row opens: the job's own for a
     /// change to one, else a new job's form.
@@ -39,11 +39,12 @@ public struct JobsDraftRow: Sendable, Equatable {
 }
 
 /// The list from `job.list`, today's pages of `job.runs`, and what is open and
-/// at work in the store. Nothing is listed until all are read, so a row never
+/// at work in the store, with the rows of the forms `left` while their check is
+/// drafted. Nothing is listed until all are read, so a row never
 /// moves under the pointer.
 @MainActor public func jobsListState(
     list: ReadState<JobListReturns>, today: ReadState<PagedList<JobRunsReturns>>,
-    store: Store, now: Date, zone: DrawingZone
+    left: [JobsDraftRow], store: Store, now: Date, zone: DrawingZone
 ) -> JobsList {
     switch (list, today.whole()) {
     case (.failed(let failure), _), (_, .failed(let failure)):
@@ -53,7 +54,7 @@ public struct JobsDraftRow: Sendable, Equatable {
             jobs: answer.jobs, today: pages, store: store, now: now, zone: zone)
         return .loaded(
             days: jobsTimeline(facts), resting: jobsResting(facts),
-            drafts: answer.drafts.compactMap { jobsDraftRow($0, jobs: answer.jobs) })
+            drafts: answer.drafts.compactMap { jobsDraftRow($0, jobs: answer.jobs) } + left)
     default:
         return .loading
     }

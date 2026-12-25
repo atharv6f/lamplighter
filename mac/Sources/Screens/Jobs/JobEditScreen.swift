@@ -30,8 +30,11 @@ struct JobEditScreen: View {
     init(context: ScreenContext, job: JobId) {
         self.context = context
         self.job = job
-        let flow = JobsFormFlow(
-            store: context.source.store, acts: context.acts, navigation: context.navigation)
+        let left = context.source.jobFormsLeft.form(changing: job)
+        let flow =
+            left
+            ?? JobsFormFlow(
+                store: context.source.store, acts: context.acts, navigation: context.navigation)
         // A job the read already has fills the form in at once, so the first
         // frame shows it; one read later fills it in when it arrives.
         if case .loaded(let answer) = context.source.loader.state(
@@ -107,6 +110,7 @@ struct JobEditScreen: View {
         .onDisappear {
             flow.drafting?.leave()
             flow.saving?.leave()
+            context.source.jobFormsLeft.pageLeft(flow)
             removal.removing?.leave()
         }
     }

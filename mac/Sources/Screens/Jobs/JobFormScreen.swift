@@ -25,6 +25,11 @@ struct JobFormScreen: View {
     init(context: ScreenContext, draft: String?) {
         self.context = context
         self.draft = draft
+        // A form left while its check was drafted opens as it was left.
+        if let left = context.source.jobFormsLeft.form(drafting: draft) {
+            _flow = State(initialValue: left)
+            return
+        }
         let flow = JobsFormFlow(
             store: context.source.store, acts: context.acts, navigation: context.navigation)
         // A draft the jobs' read already has opens at once, so the first
@@ -66,6 +71,7 @@ struct JobFormScreen: View {
         .onDisappear {
             flow.drafting?.leave()
             flow.saving?.leave()
+            context.source.jobFormsLeft.pageLeft(flow)
         }
     }
 }

@@ -19,6 +19,8 @@ import Ports
     public let client: LinkClient
     /// This source's reads.
     public let loader: ReadLoader
+    /// The forms of jobs left while the source's service drafts their check.
+    public let jobFormsLeft = JobsFormsLeft()
     /// The files of this source's images.
     public let imageFiles: ImageFiles
     /// The app's clock the source's link and reads wait on. A question's
