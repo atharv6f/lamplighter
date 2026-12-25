@@ -1,4 +1,4 @@
-// Deleting a job, a draft, a folder or a fact: one yes sends the one act for
+// Deleting a job, a draft, a folder, a skill or a fact: one yes sends the one act for
 // it, and the page of what is gone gives way to the page that listed it. The
 // window holds one question at a time, only over the source it was asked in.
 
@@ -24,7 +24,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
 @MainActor private func sent(
     _ make: (ActRunner) -> any Deletion
 ) async -> (method: Json?, params: [String: Json]) {
-    let rig = ActRig(capabilities: ["link", "jobs", "job_edit", "folders", "memory"])
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit", "folders", "skills", "memory"])
     let farEnd = await rig.link.connect()
     let deletion = make(rig.runner)
     async let pressed: Void = deletion.delete()
@@ -48,6 +48,9 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     let folder = await sent { deletion(ofFolder: larkspur, acts: $0) }
     #expect(folder.method == .string("folder.remove"))
     #expect(folder.params == ["folder": .string("fld_made_up_1")])
+    let skill = await sent { deletion(ofSkill: SkillName(rawValue: "trip-plans"), acts: $0) }
+    #expect(skill.method == .string("skill.remove"))
+    #expect(skill.params == ["name": .string("trip-plans")])
     let fact = await sent {
         deletion(
             ofFact: MemoryId(rawValue: "mem_1"), saying: tea, acts: $0)
@@ -78,6 +81,9 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(navigation.current == .job(watch))
     navigation.deleted(.job(watch))
     #expect(navigation.trail == [.jobs])
+    navigation.openTop(.skill(SkillName(rawValue: "trip-plans")))
+    navigation.deleted(.skill(SkillName(rawValue: "trip-plans")))
+    #expect(navigation.trail == [.skills])
     navigation.openTop(.folder(larkspur.id))
     navigation.deleted(.folder(larkspur.id, chats: 2))
     #expect(navigation.trail == [.home])

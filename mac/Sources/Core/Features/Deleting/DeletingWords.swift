@@ -27,6 +27,7 @@ extension Deletable {
         case .jobDraft(_, isChange: false): "Delete this unsaved job?"
         case .jobDraft(_, isChange: true): "Delete this unsaved change?"
         case .folder: "Delete this folder?"
+        case .skill: "Delete this skill?"
         case .fact: "Delete this fact?"
         }
     }
@@ -43,6 +44,7 @@ extension Deletable {
         case .folder(_, chats: 0): "It has no chats."
         case .folder(_, chats: 1): "Its chat is kept and goes back to the list."
         case .folder(_, let chats): "Its \(chats) chats are kept and go back to the list."
+        case .skill: "Lamplighter won't use it any more. Its text stays in the history."
         case .fact:
             "No chat will see it again. The line stays on this Mac, out of use."
         }

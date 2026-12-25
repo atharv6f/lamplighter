@@ -1,5 +1,5 @@
 // What every deletion has in common, whatever is deleted: a chat, a job, a
-// folder or a fact. The window asks one question for all of them, so the
+// folder, a skill or a fact. The window asks one question for all of them, so the
 // owner meets the same words and the same two buttons everywhere.
 
 import LinkRecords
@@ -16,6 +16,8 @@ public enum Deletable: Sendable, Hashable {
     case jobDraft(String, isChange: Bool)
     /// A folder, with how many chats are filed in it.
     case folder(FolderId, chats: Int)
+    /// A skill.
+    case skill(SkillName)
     /// A fact in memory.
     case fact(MemoryId)
 }
@@ -24,7 +26,7 @@ public enum Deletable: Sendable, Hashable {
 public enum DeletableName: Sendable, Equatable {
     /// A chat's name.
     case chat(SideChatName)
-    /// A job's or a folder's name.
+    /// A job's, a folder's or a skill's name.
     case record(RecordText)
     /// A fact, which is its own name.
     case marked(MarkedText)
@@ -94,6 +96,13 @@ public enum DeletableName: Sendable, Equatable {
     PlainDeletion(
         of: .folder(folder.id, chats: folder.sessions), named: .record(RecordText(folder.name)),
         by: Calls.folderRemove, FolderRemoveParams(folder: folder.id), acts: acts)
+}
+
+/// The deletion of a skill. The service keeps its text in the history.
+@MainActor public func deletion(ofSkill skill: SkillName, acts: ActRunner) -> any Deletion {
+    PlainDeletion(
+        of: .skill(skill), named: .record(skillName(skill)), by: Calls.skillRemove,
+        SkillRemoveParams(name: skill), acts: acts)
 }
 
 /// The deletion of a fact.

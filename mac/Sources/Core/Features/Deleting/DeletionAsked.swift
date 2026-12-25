@@ -46,6 +46,8 @@ import Observation
             ask(ChatDelete(of: shown, in: store, home: home, acts: acts), acts: acts)
         case .job(let job):
             ask(deletion(ofJob: job, acts: acts), acts: acts)
+        case .skill(let skill):
+            ask(deletion(ofSkill: skill, acts: acts), acts: acts)
         }
         seeded = nil
     }
@@ -58,6 +60,8 @@ import Observation
                 window.seeded = .chat(SessionId(rawValue: chat))
             } else if case .string(let job) = local["deleting.job"] {
                 window.seeded = .job(JobId(rawValue: job))
+            } else if case .string(let skill) = local["deleting.skill"] {
+                window.seeded = .skill(SkillName(rawValue: skill))
             }
             return window
         }
@@ -71,6 +75,7 @@ import Observation
     private enum Seeded {
         case chat(SessionId)
         case job(JobId)
+        case skill(SkillName)
     }
 }
 

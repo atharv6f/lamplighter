@@ -117,6 +117,11 @@ private struct SkillsTileView: View {
             Spacer(minLength: 0)
             if let standing = tile.standing { ShownValueView(standing, role: .note) }
         }
+        // One being tried opens its suggestion, which has its own way out.
+        .deletable(
+            tile.opens == .skill(tile.id) && context.canDelete(by: Calls.skillRemove),
+            at: .topTrailing, inset: Space.blocks
+        ) { context.askToDelete(skill: tile.id) }
     }
 }
 

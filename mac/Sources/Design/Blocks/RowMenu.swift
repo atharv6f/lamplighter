@@ -1,4 +1,4 @@
-// The menu of a row, in the side menu or on a page: three dots at the row's
+// The menu of a row or a tile, in the side menu or on a page: three dots at the row's
 // right while the pointer is over it, and the same entries on a right click.
 // It is the Mac's own menu, not a `PageMenu`: the side menu is narrower than
 // one, and would cut it off.
@@ -7,13 +7,14 @@ import SwiftUI
 import Words
 
 extension View {
-    /// Gives a row a menu. `words` is the tooltip of its dots, which stand
-    /// `inset` from the row's right edge. What the row itself draws there is
-    /// marked with `givesWayToRowDots`.
+    /// Gives a row or a tile a menu. `words` is the tooltip of its dots, which
+    /// stand `inset` from the row's right edge, or at another `place`. What the
+    /// row itself draws there is marked with `givesWayToRowDots`.
     public func rowMenu(
-        _ words: AppWords, inset: CGFloat = 0, @ViewBuilder entries: () -> some View
+        _ words: AppWords, at place: Alignment = .trailing, inset: CGFloat = 0,
+        @ViewBuilder entries: () -> some View
     ) -> some View {
-        modifier(RowMenu(words: words, inset: inset, entries: entries()))
+        modifier(RowMenu(words: words, place: place, inset: inset, entries: entries()))
     }
 
     /// Hides what a row draws at its right while its menu's dots stand there.
@@ -28,6 +29,7 @@ let rowDots: CGFloat = 23
 
 private struct RowMenu<Entries: View>: ViewModifier {
     let words: AppWords
+    let place: Alignment
     let inset: CGFloat
     let entries: Entries
     @State private var pointedAt = false
@@ -35,7 +37,7 @@ private struct RowMenu<Entries: View>: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.rowShowsDots, pointedAt)
-            .overlay(alignment: .trailing) { dots }
+            .overlay(alignment: place) { dots }
             .onHover { pointedAt = $0 }
             .contextMenu { entries }
     }
@@ -61,7 +63,7 @@ private struct RowMenu<Entries: View>: ViewModifier {
         .help(Text(verbatim: words.text))
         .accessibilityHidden(true)
         .opacity(pointedAt ? 1 : 0)
-        .padding(.trailing, inset)
+        .padding(inset)
     }
 }
 

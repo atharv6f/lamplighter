@@ -146,6 +146,7 @@ import Words
     public func deleted(_ thing: Deletable) {
         switch (thing, current) {
         case (.job(let gone), .job(let shown)) where shown == gone: openTop(.jobs)
+        case (.skill(let gone), .skill(let shown)) where shown == gone: openTop(.skills)
         case (.folder(let gone, chats: _), .folder(let shown)) where shown == gone: openTop(.home)
         default: break
         }

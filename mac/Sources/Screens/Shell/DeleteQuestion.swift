@@ -42,6 +42,12 @@ import Words
         ask(deletion(ofFolder: shown, acts: acts), acts)
     }
 
+    /// Asks whether to delete a skill.
+    func askToDelete(skill: SkillName) {
+        guard let acts else { return }
+        ask(deletion(ofSkill: skill, acts: acts), acts)
+    }
+
     /// Asks whether to delete a fact.
     func askToDelete(fact: MemoryId, saying text: MarkedText) {
         guard let acts else { return }
@@ -73,10 +79,11 @@ extension View {
     /// Gives a row a menu with "Delete" in it, where the owner can delete
     /// what the row shows.
     @ViewBuilder func deletable(
-        _ canDelete: Bool, inset: CGFloat = 0, ask: @escaping () -> Void
+        _ canDelete: Bool, at place: Alignment = .trailing, inset: CGFloat = 0,
+        ask: @escaping () -> Void
     ) -> some View {
         if canDelete {
-            rowMenu(DeletingWords.more, inset: inset) { DeleteEntry(ask: ask) }
+            rowMenu(DeletingWords.more, at: place, inset: inset) { DeleteEntry(ask: ask) }
         } else {
             self
         }
@@ -103,7 +110,7 @@ private struct DeleteQuestion<Asked: Deletion>: View {
         } line: {
             VStack(alignment: .leading, spacing: Space.related) {
                 DeletedName(name: deletion.name)
-                Phrase(deletion.notYet ?? deletion.thing.consequence, .askWhy)
+                consequence
                 PageActAfter(control: deletion.control, zone: context.zone, pressAgain: press)
                 if deletion.control.state == .ended(.notSent) {
                     Phrase(DeletingWords.notSent, .askWhy)
@@ -127,6 +134,19 @@ private struct DeleteQuestion<Asked: Deletion>: View {
             guard state == .done else { return }
             context.stopAskingToDelete()
             context.navigation.deleted(deletion.thing)
+        }
+    }
+
+    /// What goes for good and what stays, or why it can't go yet. For a skill
+    /// also the jobs that won't run without it.
+    @ViewBuilder private var consequence: some View {
+        if let notYet = deletion.notYet {
+            Phrase(notYet, .askWhy)
+        } else {
+            Phrase(deletion.thing.consequence, .askWhy)
+            if case .skill(let skill) = deletion.thing {
+                JobsStopWithoutLine(skill: skill, context: context)
+            }
         }
     }
 
