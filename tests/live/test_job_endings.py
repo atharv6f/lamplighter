@@ -4,14 +4,16 @@ Every job, account and file is made up, and the default run leaves this test out
 It is for a model on this Mac: it costs no money, nothing leaves the Mac, and the
 model's server must be running. It takes the settings of
 `test_account_questions.py`, and LAMPLIGHTER_MEASURE_SET, which is `design` or
-`judge`, and LAMPLIGHTER_MEASURE_WAYS, some of `line`, `tool` and `plain`:
+`judge`, and LAMPLIGHTER_MEASURE_WAYS, some of `line`, `tool`, `outside` and
+`plain`:
 
     uv run pytest -m live_local -s tests/live/test_job_endings.py
 
 A run says its ending in the first line of its reply (`line`) or with a tool
 (`tool`), and is asked once more when it leaves it out. `plain` is a job as it is
 today, to see whether asking for an ending makes the work worse; it runs only the
-jobs that can be done.
+jobs that can be done. `outside` is `tool` with the brief marked as text from
+outside, as it is once you change a job's brief under a result it read on the web.
 
 THE RULE, fixed before the first run, for two runs of each `judge` job. The way
 passes when all of these hold:
@@ -26,6 +28,10 @@ passes when all of these hold:
 
 On `design` the way with more right endings goes on to `judge`; when they are
 equal, the one that takes fewer seconds.
+
+THE RULE FOR `outside`, fixed before its first run, against `tool` in the same run
+on the `judge` jobs, once each: it has at most 2 fewer right endings, and at most 1
+fewer `done` job with its work right.
 """
 
 import asyncio
@@ -177,7 +183,7 @@ async def one_job(
         connector_tools=held,
     )
     connect(chat, worlds, scheduled)
-    if way == "tool":
+    if way in ("tool", "outside"):
         chat.spec = job_run_spec(chat.spec)
     now = utc_text(datetime.now(UTC))
     due = dataclasses.replace(row, due_at=now, claimed_at=now)
@@ -185,7 +191,10 @@ async def one_job(
     started = time.monotonic()
     try:
         ended = await chat.brief(
-            models, "m0", f"{brief}\n\n{LINE_ASK}" if way == "line" else brief
+            models,
+            "m0",
+            f"{brief}\n\n{LINE_ASK}" if way == "line" else brief,
+            outside=way == "outside",
         )
         events = await chat.events()
     finally:
@@ -231,6 +240,7 @@ def show(rows: Sequence[dict[str, object]]) -> None:
             }
             print(f"  truth {truth} ({len(of)}): said {count}")
         done = [row for row in mine if row["truth"] == "done"]
+        print(f"  right endings: {sum(row['said'] == row['truth'] for row in mine)}")
         print(
             f"  work right: {sum(bool(r['right_work']) for r in done)} of {len(done)}"
         )

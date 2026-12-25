@@ -160,7 +160,9 @@ class LiveChat:
             ),
         )
 
-    async def brief(self, models: ModelSet, key: str, text: str) -> Turned:
+    async def brief(
+        self, models: ModelSet, key: str, text: str, outside: bool = False
+    ) -> Turned:
         """Run a job's turn on its brief, which is due now, as the lanes do."""
         at = utc_text(self.clock.now())
         return await self._turn(
@@ -174,6 +176,7 @@ class LiveChat:
                 text=text,
                 sent_at=at,
                 received_at=at,
+                outside=outside,
             ),
         )
 
