@@ -71,7 +71,8 @@ A job's runs may call only the connector tools it names in `connector_tools`, an
 
 In a chat you can ask Lamplighter to set up a job, and it may propose one with its `propose_job` tool. That always asks for your yes, whatever the rules in `lamplighter.toml` say, and on Telegram the yes needs the question's code. A job can do things later with nobody watching, so it is never left to a rule or a slip of the thumb.
 
-- The job carries the session's marks, which the service puts in and the model is never asked for. A job from a private session is private, and one from a session that has read text from outside starts its runs as having read outside text, so its questions ask as that session's would.
+- The job carries the session's marks, which the service puts in and the model is never asked for. A job from a private session is private, and one from a session that has read text from outside starts its runs as having read outside text, so its questions ask as that session's would. The job also keeps which chat set it up, so its page in the app can open that chat.
+- The proposal may name one skill for the job, and a chat can change a job's skill or take it away. The skill must be in use, and a job that gets another one always takes your yes.
 - Its replies go to your phone when one is paired, and to this Mac when none is or the session is private, unless the job says where.
 - It names the connected accounts its runs use, and a run can use no other. The file gets each account's tools as they are then, in `connector_tools`, and the question shows them. In a run a read goes ahead by itself. A change that no rule of yours allows, such as a draft, waits for your yes.
 - A job with times says its days too, all seven for every day, so the question shows them. In `jobs.toml` itself, no days still means every day.
