@@ -105,6 +105,9 @@ private struct DeleteQuestion<Asked: Deletion>: View {
                 DeletedName(name: deletion.name)
                 Phrase(deletion.notYet ?? deletion.thing.consequence, .askWhy)
                 PageActAfter(control: deletion.control, zone: context.zone, pressAgain: press)
+                if deletion.control.state == .ended(.notSent) {
+                    Phrase(DeletingWords.notSent, .askWhy)
+                }
             }
         } actions: {
             ActButton(
