@@ -67,6 +67,9 @@ public enum JobsReviewCard {
     /// service, so leaving the page loses no job, until another is being
     /// drafted in its place.
     private var draftToReplace: String?
+    /// Whether the form was filled in from a job a chat proposed, which the
+    /// chat still holds.
+    private var isAProposal = false
     /// The job the form changes, as the page drew it. None for a new job.
     public private(set) var editing: Job?
     /// Whether the job changed in the service while the owner edited it, so
@@ -105,6 +108,14 @@ public enum JobsReviewCard {
 
     /// The long work that drafts the check, once the form was sent.
     var longWork: OperationId? { started?.id }
+
+    /// Whether the form is a new job's with something typed or picked in it
+    /// that no one else holds: it was not sent, and it has no draft with the
+    /// service.
+    var holdsAnUnsentJob: Bool {
+        guard case .filling = stage else { return false }
+        return editing == nil && !isAProposal && !wentBack && values != JobsFormValues()
+    }
 
     /// Whether the form is on its way to its review: sent and not yet
     /// answered, or being drafted. The page says so the whole time, so a
@@ -229,6 +240,7 @@ public enum JobsReviewCard {
         guard let filled = JobsFormValues(draft.job) else { return }
         values = filled
         values.job = nil
+        isAProposal = true
     }
 
     /// Fills the form in from the job to change, the first time it is read.
@@ -323,6 +335,8 @@ public enum JobsReviewCard {
         await discardTheDraft()
         started = nil
         navigation.openTop(.jobs)
+        // The owner dropped what they typed, so a form left keeps none of it.
+        if editing == nil { values = JobsFormValues() }
     }
 
     /// Whether a draft is of the job the page drew: a new job for a new
