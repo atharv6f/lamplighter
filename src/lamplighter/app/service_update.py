@@ -49,10 +49,12 @@ class _Settings:
 class _Clone:
     # A clone as the update found it: the commit it is on, and whether you
     # edited its settings file, whose joined form comes right before it moves.
+    # `touched` says the update has begun to change it.
     folder: Path
     commit: str
     edited: bool
     yours: _Settings | None = None
+    touched: bool = False
 
 
 def update(mac: Mac, working: Callable[[], bool]) -> int:
@@ -120,13 +122,12 @@ def update(mac: Mac, working: Callable[[], bool]) -> int:
     # is done again, though its clones may be on the newest commit already.
     mark.touch()
     in_place = _all_moved(mac, found, newest)
-    if in_place and app and built and not put_in_place(mac, built, app):
-        _go_back(mac, found)
-        in_place = False
-    if in_place and not _restarted(mac):
-        return 1
-    mark.unlink()
-    return 0 if in_place else 1
+    if in_place and app and built:
+        in_place = put_in_place(mac, built, app)
+    ended = _restarted(mac) if in_place else _all_back(mac, found)
+    if ended:
+        mark.unlink()
+    return 0 if ended and in_place else 1
 
 
 def _restarted(mac: Mac) -> bool:
@@ -185,17 +186,15 @@ def _newest(mac: Mac, clones: Sequence[_Clone]) -> str | None:
 
 
 def _all_moved(mac: Mac, clones: Sequence[_Clone], newest: str) -> bool:
-    for at, clone in enumerate(clones):
-        settings = _joined_settings(mac, clone, newest) if clone.edited else None
-        if clone.edited and settings is None:
-            # Nothing of this clone has changed yet.
-            _go_back(mac, clones[:at])
-            return False
-        clone.yours = settings
+    for clone in clones:
+        if clone.edited:
+            clone.yours = _joined_settings(mac, clone, newest)
+            if clone.yours is None:
+                return False
+        clone.touched = True
         # New code without its packages, or that cannot load your settings,
         # must not be in a clone when the service next starts.
         if not _moved(mac, clone, newest) or not _loads_settings(mac, clone.folder):
-            _go_back(mac, clones[: at + 1])
             return False
         mac.out.write(f"Updated the clone at {clone.folder}.\n")
     return True
@@ -237,19 +236,27 @@ def _loads_settings(mac: Mac, clone: Path) -> bool:
     return False
 
 
-def _go_back(mac: Mac, clones: Sequence[_Clone]) -> None:
+def _all_back(mac: Mac, clones: Sequence[_Clone]) -> bool:
     # The running service is safe on the old code only until its next start,
     # after a crash or a reboot, which would run whatever the clone holds.
     # So each clone goes back to the commit it was on, with your own file.
-    for clone in clones:
-        folder, yours = clone.folder, clone.yours
-        back = ran_well(mac, _AS_COMMITTED, folder, GIT_S) and ran_well(
-            mac, ["git", "reset", "--keep", clone.commit], folder, GIT_S
-        )
-        if back and yours is not None:
-            back = _wrote_settings(mac, folder, yours.yours, yours.copy)
-        if back and ran_well(mac, _SYNC, folder, SYNC_S):
-            mac.out.write(f"The clone at {folder} is back on the version it had.\n")
+    # One that cannot does not keep the others from it.
+    return all([_back(mac, clone) for clone in clones if clone.touched])
+
+
+def _back(mac: Mac, clone: _Clone) -> bool:
+    folder, yours = clone.folder, clone.yours
+    reset = ["git", "reset", "--keep", clone.commit]
+    if not ran_well(mac, _AS_COMMITTED, folder, GIT_S):
+        return False
+    if not ran_well(mac, reset, folder, GIT_S):
+        return False
+    if yours and not _wrote_settings(mac, folder, yours.yours, yours.copy):
+        return False
+    if not ran_well(mac, _SYNC, folder, SYNC_S):
+        return False
+    mac.out.write(f"The clone at {folder} is back on the version it had.\n")
+    return True
 
 
 def _joined_settings(mac: Mac, moving: _Clone, target: str) -> _Settings | None:
