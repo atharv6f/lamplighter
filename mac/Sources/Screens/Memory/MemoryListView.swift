@@ -61,7 +61,13 @@ private struct MemoryGroupView: View {
             Group {
                 switch group.heading {
                 case .words(let words): Phrase(words, .memoryHeading)
-                case .folder(_, let name): RecordTextView(name, role: .memoryHeading)
+                case .folder(let folder, let name):
+                    Button {
+                        context.navigation.open(.folder(folder))
+                    } label: {
+                        RecordTextView(name, role: .memoryHeading)
+                    }
+                    .buttonStyle(.press(.link))
                 }
             }
             .frame(width: 168, alignment: .leading)

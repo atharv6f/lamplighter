@@ -1,7 +1,7 @@
-// A folder's own page, drawn from the sessions and folders the shell
-// already reads to the end for the side menu: its name as the title, its
-// menu and "New chat" at the right, the line that says a folder only groups
-// chats, then its chats, newest first, each opening its chat. "Rename" in
+// A folder's own page: its name as the title, its menu and "New chat" at the
+// right, then what its chats wait for, the chats themselves, newest first, and
+// the facts that came from them. The chats are those the shell already reads
+// to the end for the side menu; the facts are read here. "Rename" in
 // the menu turns the title into a field, saved with Return and dropped with
 // Escape. "Remove folder" removes only the folder, after the service's card
 // is pressed; its chats go back to the list and the page goes home.
@@ -54,13 +54,21 @@ struct FolderView: View {
             } action: {
                 actions(page)
             } lead: {
-                Phrase(ChatsInOrderWords.folderLead, .lead)
+                EmptyView()
             } content: {
-                VStack(alignment: .leading, spacing: Space.inCard) {
+                VStack(alignment: .leading, spacing: Space.parts) {
                     if let remove = edits.remove {
                         FolderRemoveAfter(edits: edits, control: remove, zone: context.zone)
                     }
+                    if !page.openNow.isEmpty {
+                        ActivityRowsView(
+                            heading: ChatsInOrderWords.openNow, rows: page.openNow,
+                            context: context, answer: answer)
+                    }
                     chats(page)
+                    if context.source.store.facts?.offers("memory") == true {
+                        FolderFacts(folder: folder, context: context)
+                    }
                 }
             }
             .overlayPreferenceValue(FolderMenuPlace.self, alignment: .topLeading) { dots in
@@ -154,14 +162,80 @@ struct FolderView: View {
         if page.chats.isEmpty {
             Phrase(ChatsInOrderWords.noChatsYet, .note)
         } else {
-            RowList {
-                ForEach(page.chats, id: \.id) { chat in
-                    FolderChatRow(chat: chat) {
-                        context.navigation.open(.chat(chat.id))
+            VStack(alignment: .leading, spacing: Space.blocks) {
+                Phrase(ChatsInOrderWords.folderChats, .activityHead)
+                RowList {
+                    ForEach(page.chats, id: \.id) { chat in
+                        FolderChatRow(chat: chat) {
+                            context.navigation.open(.chat(chat.id))
+                        }
                     }
+                }
+                .rowsOnWhiteSheet()
+            }
+        }
+    }
+
+    /// A question or a result is answered in its chat, where what led to it
+    /// is in view.
+    private func answer(_ row: ActivityRow) {
+        switch row.answer {
+        case .page(let route, _): context.navigation.open(route)
+        case .here: if let chat = row.entry.session { context.navigation.open(.chat(chat)) }
+        }
+    }
+}
+
+/// The facts that came from the folder's chats, each opening its page. A
+/// folder with none has no heading for them.
+private struct FolderFacts: View {
+    let folder: FolderId
+    let context: ScreenContext
+
+    var body: some View {
+        let loader = context.source.loader
+        let read = folderFacts(
+            loader.list(Calls.memoryList, MemoryPage.list), in: folder,
+            store: context.source.store, now: context.now(), zone: context.zone)
+        // A stack holds the read, since a list still loading is no view.
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            SkillsShown(
+                read: read,
+                tryAgain: { Task { await loader.tryAgain(Calls.memoryList, MemoryPage.list) } }
+            ) { rows in
+                if !rows.isEmpty {
+                    Phrase(ChatsInOrderWords.folderFacts, .activityHead)
+                    RowList {
+                        ForEach(rows) { FolderFactRow(row: $0, context: context) }
+                    }
+                    .rowsOnWhiteSheet()
                 }
             }
         }
+        // Every page of it: a fact of this folder may be on any of them.
+        .holdingWholeList(Calls.memoryList, MemoryPage.list, in: loader)
+    }
+}
+
+/// One fact and the day it was made.
+private struct FolderFactRow: View {
+    let row: MemoryRow
+    let context: ScreenContext
+
+    var body: some View {
+        Button {
+            context.navigation.open(.memoryFact(row.id))
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: Space.inCard) {
+                MarkedTextView(
+                    inRow: row.text, role: .memoryFact, outsideLabel: ShellWords.fromOutside
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Phrase(row.day, .memoryDay)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.press(.row))
     }
 }
 
@@ -182,7 +256,7 @@ private struct FolderPageKey: Hashable {
 }
 
 /// A chat filed in the folder: its name, its day and what else is said of
-/// it, "Needs you" when it is asking, and the chevron.
+/// it, and the chevron.
 private struct FolderChatRow: View {
     let chat: FolderChat
     let open: () -> Void
@@ -194,10 +268,7 @@ private struct FolderChatRow: View {
             } detail: {
                 Phrase(chat.line, .itemDetail)
             } trailing: {
-                HStack(spacing: Space.inCard) {
-                    if chat.asking { Outcome(.needs, ChatsInOrderWords.needsYou) }
-                    Chevron()
-                }
+                Chevron()
             }
             .contentShape(Rectangle())
         }
