@@ -68,8 +68,15 @@ def rehearsing(
     async def local_models() -> Mapping[str, HealthCheck] | None | Failure:
         return {"local": Health(local_up)}
 
+    async def skills() -> frozenset[str] | None | Failure:
+        return frozenset()
+
     return JobRehearsing(
-        caps=caps, local_models=local_models, wake=lambda: None, stop=lambda _: None
+        caps=caps,
+        local_models=local_models,
+        skills=skills,
+        wake=lambda: None,
+        stop=lambda _: None,
     )
 
 

@@ -1985,7 +1985,7 @@ class MessageItem:
     # True when the owner took it back before it ran.
     taken_back: bool
 
-    # The skill the owner picked for it.
+    # The skill it names, which the owner picked or its job works by.
     skill: SkillName | None = None
 
     # Its images, in order. Left out when it has none.
