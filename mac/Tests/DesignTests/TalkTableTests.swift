@@ -196,9 +196,14 @@ private struct MadeUpTable: View {
     try await page.settle()
     try page.scroll(toRow: "row 100", offset: 10)
     try await page.settle()
+    #expect(try page.top(of: "row 100") == -10)
+    #expect(try page.table().visibleRect.minY == 0)
+    #expect(try page.table().frame.height == 0)
     page.talk.comeInAbove(50, height: 40)
     try await page.settle()
-    #expect(try abs(page.top(of: "row 100") + 10) <= 1)
+    #expect(try page.top(of: "row 100") == -10)
+    #expect(try page.table().visibleRect.minY == 0)
+    #expect(try page.table().frame.height == 0)
 }
 
 @MainActor @Test func aRowMeasuredAsItComesInAtTheTopLeavesTheWindowWhereItWas() async throws {
