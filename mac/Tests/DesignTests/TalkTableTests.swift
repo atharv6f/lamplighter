@@ -42,7 +42,11 @@ import Testing
 /// What the table said of the rows on screen, kept outside the talk so
 /// hearing it draws nothing again.
 @MainActor private final class Heard {
-    var shown: Set<String> = []
+    var shown: Set<String> = [] {
+        didSet { told += 1 }
+    }
+    /// How many times it was told.
+    var told = 0
 }
 
 /// The table in a window that is never shown, which lays it out as a shown
@@ -217,4 +221,15 @@ private struct MadeUpTable: View {
     try page.scroll(toRow: "row 0", offset: 0)
     try await page.settle()
     #expect(try page.cell(of: "row 0") === first)
+}
+
+@MainActor @Test func theTableSaysWhichRowsAreOnScreenAgainAtEachUpdate() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    try await page.settle()
+    let told = page.heard.told
+    // A row far below the window changes: the rows on screen stay the same,
+    // but the caller's facts about them may have changed with it.
+    page.talk.heights[150] = 50
+    try await page.settle()
+    #expect(page.heard.told > told)
 }
