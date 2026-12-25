@@ -1,4 +1,4 @@
-// The table of screens written from the locked contract: every screen once,
+// The table of screens of the contract: every screen once,
 // and every call and step it names known to this app.
 
 import Core
@@ -6,7 +6,7 @@ import LinkRecords
 import Testing
 
 @Test func theTableHoldsEachOfTheScreensOnce() {
-    #expect(screenRows.count == 125)
+    #expect(screenRows.count == 121)
     #expect(Set(screenRows.map(\.name)).count == screenRows.count)
 }
 

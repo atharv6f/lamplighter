@@ -1,6 +1,6 @@
 // One fact's page. A held fact shows the outside text it came from, with
-// "Keep" and "Discard". Any other fact shows the words it came from, the
-// replies it shaped, and "Correct it" and "Forget it" while it is in use.
+// "Keep" and "Discard". Any other fact shows the words it came from, the chat
+// that looked it up last, and "Change" and "Forget" while it is in use.
 
 import Core
 import Design
@@ -129,8 +129,7 @@ private struct MemoryHeldView: View {
     }
 }
 
-/// A fact that is not held: where it came from, the replies it shaped, and
-/// its controls while it is in use.
+/// A fact that is not held, on its own page.
 private struct MemoryInUseView: View {
     let page: MemoryFactPage
     let acts: MemoryFactActs
@@ -140,47 +139,49 @@ private struct MemoryInUseView: View {
         MemoryFactFrame(context: context) {
             MarkedTextView(page.text, role: .pageTitle, outsideLabel: ShellWords.fromOutside)
         } content: {
-            LabelledPart(MemoryWords.whereItCameFrom) {
-                VStack(alignment: .leading, spacing: Space.blocks) {
-                    if let quote = page.quote {
-                        ExactBox {
-                            MemoryLineText(quote.label, role: .outsideSource)
-                            MarkedTextView(
-                                quote.words, role: .pairValue, outsideLabel: ShellWords.fromOutside)
-                        }
-                    }
-                    if let source = page.source {
-                        MarkedTextView(
-                            source, role: .pairValue, outsideLabel: ShellWords.fromOutside)
-                    }
-                    Phrase(page.note, .note)
-                }
+            VStack(alignment: .leading, spacing: Space.blocks) {
+                MemoryFactDetails(page: page, acts: acts, context: context)
             }
-            LabelledPart(MemoryWords.repliesItShaped) {
-                if page.usedIn.isEmpty {
-                    Phrase(MemoryWords.noReplies, .note)
-                } else {
-                    VStack(alignment: .leading, spacing: Space.inCard) {
-                        ForEach(Array(page.usedIn.enumerated()), id: \.offset) { _, use in
-                            ListRow {
-                                MemoryLineText(use.title, role: .itemTitle)
-                            } detail: {
-                                Phrase(use.detail, .itemDetail)
-                            } trailing: {
-                                TextLink(MemoryWords.open) {
-                                    context.navigation.open(.chat(use.session))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            MemoryFactControls(page: page, acts: acts, context: context)
         }
     }
 }
 
-/// "Correct it", "Forget it" and "It still holds" while the fact is in use;
+/// Where a fact came from, the chat that looked it up last, and its controls
+/// while it is in use. The fact's own page and the list's open row draw it.
+struct MemoryFactDetails: View {
+    let page: MemoryFactPage
+    let acts: MemoryFactActs
+    let context: ScreenContext
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.inControl) {
+            line(page.from, opens: page.chat)
+            if let use = page.lastUse { line(use.line, opens: use.session) }
+            if let note = page.note { Phrase(note, .note) }
+        }
+        if let quote = page.quote {
+            ExactBox {
+                MarkedTextView(quote, role: .pairValue, outsideLabel: ShellWords.fromOutside)
+            }
+        }
+        if let source = page.source {
+            MarkedTextView(source, role: .pairValue, outsideLabel: ShellWords.fromOutside)
+        }
+        MemoryFactControls(page: page, acts: acts, context: context)
+    }
+
+    /// A line that names a chat, with the way to it.
+    private func line(_ pieces: [MemoryPiece], opens chat: SessionId?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.related) {
+            MemoryLineText(pieces, role: .note)
+            if let chat, context.opens(.chat(chat)) {
+                TextLink(MemoryWords.open) { context.navigation.open(.chat(chat)) }
+            }
+        }
+    }
+}
+
+/// "Change", "Forget" and "Still true" while the fact is in use;
 /// why it is not, when it is not.
 private struct MemoryFactControls: View {
     let page: MemoryFactPage
@@ -223,7 +224,8 @@ private struct MemoryFactControls: View {
                 }
                 MemoryAfter(control: acts.forget, zone: context.zone)
                 MemoryAfter(control: acts.confirm, zone: context.zone)
-                Phrase(MemoryWords.factFoot, .note)
+                // Said beside "Forget", which the correction's form replaces.
+                if !acts.correcting.isOpen { Phrase(MemoryWords.factFoot, .note) }
             }
         }
     }

@@ -27,14 +27,15 @@ func modelText(_ text: String, unseen: [Unseen] = [], cut: Bool = false) -> Mark
 func madeUpSkill(
     _ name: String, author: SkillAuthor = .lamplighter, state: SkillState = .inUse,
     candidate: String? = nil, readOutside: Bool = false, notMeasured: Bool = false,
-    problem: String? = nil, loaded: Int? = nil
+    problem: String? = nil, loaded: Int? = nil, asked: Int? = nil, lastUsed: SkillUse? = nil
 ) -> Skill {
     Skill(
         name: SkillName(rawValue: name), description: modelText("How to do one made-up thing."),
         author: author, state: state, notMeasured: notMeasured, readOutside: readOutside,
         candidate: candidate.map { ConfigId(rawValue: $0) },
-        inUseSince: Time(skillsAt("2026-11-23T09:00:00Z")), loaded: loaded,
-        problem: problem.map { modelText($0) }, skillRev: Rev(rawValue: "rev-\(name)"))
+        inUseSince: Time(skillsAt("2026-11-23T09:00:00Z")), loaded: loaded, asked: asked,
+        lastUsed: lastUsed, problem: problem.map { modelText($0) },
+        skillRev: Rev(rawValue: "rev-\(name)"))
 }
 
 /// A suggested skill named release-notes, at a stage.

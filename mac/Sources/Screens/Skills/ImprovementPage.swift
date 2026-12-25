@@ -37,7 +37,8 @@ struct ImprovementPage: View {
             SkillsWords.improvement,
             back: {
                 SkillsBack(
-                    words: SkillsWords.skills, route: .skills, navigation: context.navigation)
+                    words: DeveloperWords.title, route: .developer,
+                    navigation: context.navigation)
             },
             lead: { Phrase(SkillsWords.improvementLead, .lead) }
         ) {

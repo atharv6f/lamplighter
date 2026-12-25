@@ -18,7 +18,8 @@
       "sessions",
       "folders",
       "jobs",
-      "models"
+      "models",
+      "memory"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -325,10 +326,124 @@
         },
         "connector": "made-up-connector"
       }
+    ],
+    "questions": [
+      {
+        "kind": "question",
+        "id": "qst_made_up_1",
+        "session": "ses_made_up_2",
+        "run": "run_made_up_1",
+        "step": "stp_made_up_1",
+        "at": "2026-12-09T13:00:00Z",
+        "expires_at": "2026-12-12T13:00:00Z",
+        "level": "press",
+        "accepts": [],
+        "summary": {
+          "source": "harness",
+          "text": "Push this change to larkspur?",
+          "cut": false,
+          "unseen": []
+        },
+        "tool": "push_branch",
+        "label": "used_tool",
+        "action_class": "irreversible",
+        "arguments": [
+          {
+            "name": "message",
+            "value": {
+              "source": "model",
+              "text": "Set the version to 4.2",
+              "cut": false,
+              "unseen": []
+            }
+          }
+        ],
+        "can_undo": false,
+        "outward": true,
+        "rule": "made-up rule",
+        "rule_reason": {
+          "source": "harness",
+          "text": "Asked because it changes something",
+          "cut": false,
+          "unseen": []
+        },
+        "shown": "hash_qst_push",
+        "asked_on": "mac"
+      }
     ]
   },
   "app": {
     "width": 1440,
     "height": 900
-  }
+  },
+  "reads": [
+    {
+      "method": "memory.list",
+      "answer": {
+        "result": {
+          "facts": [
+            {
+              "id": "mem_made_up_20",
+              "memory_type": "project",
+              "status": "active",
+              "text": {
+                "source": "you",
+                "text": "The Larkspur launch is on 19 January.",
+                "cut": false,
+                "unseen": []
+              },
+              "said_by": "you",
+              "read_outside": false,
+              "private": false,
+              "created_at": "2026-12-08T10:00:00Z",
+              "confirmed_at": "2026-12-08T10:00:00Z",
+              "fact_rev": "rev-mem_made_up_20",
+              "session": "ses_made_up_2"
+            },
+            {
+              "id": "mem_made_up_21",
+              "memory_type": "reference",
+              "status": "active",
+              "text": {
+                "source": "you",
+                "text": "Release notes for Larkspur are kept in docs/releases.",
+                "cut": false,
+                "unseen": []
+              },
+              "said_by": "you",
+              "read_outside": false,
+              "private": false,
+              "created_at": "2026-11-26T10:00:00Z",
+              "confirmed_at": "2026-11-26T10:00:00Z",
+              "fact_rev": "rev-mem_made_up_21",
+              "session": "ses_made_up_7"
+            },
+            {
+              "id": "mem_made_up_22",
+              "memory_type": "user",
+              "status": "active",
+              "text": {
+                "source": "you",
+                "text": "Sam is vegetarian.",
+                "cut": false,
+                "unseen": []
+              },
+              "said_by": "you",
+              "read_outside": false,
+              "private": false,
+              "created_at": "2026-08-20T10:00:00Z",
+              "confirmed_at": "2026-08-20T10:00:00Z",
+              "fact_rev": "rev-mem_made_up_22",
+              "session": "ses_made_up_4"
+            }
+          ],
+          "look_again": [],
+          "looked_up": [],
+          "unreadable": [],
+          "rev": "memory-1",
+          "at_pos": 3
+        }
+      }
+    }
+  ]
 }

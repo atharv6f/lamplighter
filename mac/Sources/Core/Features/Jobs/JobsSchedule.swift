@@ -35,6 +35,12 @@ private func jobsRhythm(_ job: Job) -> JobsLine {
     return JobsLine(jobsDays(job.days)) + " at " + jobsList(times)
 }
 
+/// How often the job runs, without its times: "Weekdays", "Every 2 hours".
+func jobsOften(_ job: Job) -> AppWords {
+    if let minutes = job.everyMinutes { return jobsInterval(minutes) }
+    return job.once == nil ? jobsDays(job.days) : "Once"
+}
+
 /// "Every 2 hours", "Every hour", "Every 30 minutes".
 func jobsInterval(_ minutes: Int) -> AppWords {
     if minutes == 60 { return "Every hour" }

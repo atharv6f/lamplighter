@@ -67,19 +67,19 @@ def test_no_rules_is_an_empty_table() -> None:
         ),
         (
             {"approval_minutes": 0},
-            "policy: approval_minutes must be a whole number from 1 to 1440",
+            "policy: approval_minutes must be a whole number from 1 to 10080",
         ),
         (
-            {"approval_minutes": 1441},
-            "policy: approval_minutes must be a whole number from 1 to 1440",
+            {"approval_minutes": 10081},
+            "policy: approval_minutes must be a whole number from 1 to 10080",
         ),
         (
             {"approval_minutes": True},
-            "policy: approval_minutes must be a whole number from 1 to 1440",
+            "policy: approval_minutes must be a whole number from 1 to 10080",
         ),
         (
             {"approval_minutes": 30.0},
-            "policy: approval_minutes must be a whole number from 1 to 1440",
+            "policy: approval_minutes must be a whole number from 1 to 10080",
         ),
         (
             {"approval_minutes": 30, "rules": {"id": "a"}},
@@ -348,7 +348,7 @@ def test_the_settings_file_gives_its_table(tmp_path: Path) -> None:
 
 def test_the_shipped_settings_file_has_the_shipped_table() -> None:
     shipped = load_config(Path(__file__).parents[1] / "lamplighter.toml")
-    assert shipped.policy.approval_minutes == 30
+    assert shipped.policy.approval_minutes == 4320
     assert [rule.id for rule in shipped.policy.rules] == ["reads", "file_changes"]
 
 

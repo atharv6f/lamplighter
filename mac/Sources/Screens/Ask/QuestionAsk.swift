@@ -80,7 +80,8 @@ struct QuestionAsk: View {
             facts: AskFacts(
                 maySend: context.state.maySend(
                     Calls.questionAnswer.row, offered: context.source.store.facts),
-                pick: pick, zone: context.zone, source: context.source.role),
+                pick: pick, now: context.now(), zone: context.zone,
+                source: context.source.role),
             bodies: kept.bodies
         )
         // The page may hand the question again after the card was made, as a

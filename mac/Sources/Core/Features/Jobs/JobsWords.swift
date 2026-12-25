@@ -12,6 +12,20 @@ public enum JobsWords {
     /// The list with no job and no draft in it.
     public static let noJobs: AppWords =
         "No jobs yet. New job opens a chat: say what you want done and when, and Lamplighter proposes the job."
+    /// Before the time it is now on the timeline, for VoiceOver.
+    public static let now: AppWords = "Now"
+    /// The switch between the page's two views, for VoiceOver.
+    public static let view: AppWords = "View"
+    /// The view of what ran today and what is to come.
+    public static let timeline: AppWords = "Timeline"
+    /// The view of each job's week.
+    public static let week: AppWords = "Week"
+    /// The week with no job that ran or is to run in it.
+    public static let nothingThisWeek: AppWords = "No job runs this week."
+    /// Over the jobs with nothing to come: paused, or past their one time.
+    public static let resting: AppWords = "Not coming up"
+    /// Over the jobs the owner filled in and has not saved.
+    public static let notSaved: AppWords = "Not saved yet"
     /// Over what is wrong with the jobs file.
     public static let jobsFileProblem: AppWords =
         "The jobs file did not load. The jobs below are from its last good read, and stay in force."
@@ -24,14 +38,26 @@ public enum JobsWords {
     public static let fromOutside: AppWords = "From outside"
     /// The link that runs a job once now.
     public static let runNow: AppWords = "Run now"
+    /// In that link's place until the run is at work.
+    public static let starting: AppWords = "Starting now"
     /// The button that stops a job's run at work.
     public static let stop: AppWords = "Stop"
     /// After a job's name, what its switch does, for VoiceOver.
     public static let runsOnSchedule: AppWords = " runs on its schedule"
     /// The button that opens a job's settings.
     public static let edit: AppWords = "Edit"
-    /// The label over a job's runs.
-    public static let runs: AppWords = "Runs"
+    /// The arrow back on a job's result, for VoiceOver.
+    public static let resultBefore: AppWords = "The result before"
+    /// The arrow on to a newer one.
+    public static let resultAfter: AppWords = "The result after"
+    /// What the date on a job's result opens, for VoiceOver.
+    public static let allResults: AppWords = "Shows every result"
+    /// The link from a job's result to the chat of its run.
+    public static let openItsChat: AppWords = "Open its chat"
+    /// A result whose chat holds no reply of its run.
+    public static let noReplyHere: AppWords = "This run left no reply here."
+    /// A job that waits, while its question is not at hand.
+    public static let waits: AppWords = "It waits for your answer."
     /// A job with no run yet.
     public static let noRunsYet: AppWords = "No runs yet."
     /// The link that reads more of a job's runs.

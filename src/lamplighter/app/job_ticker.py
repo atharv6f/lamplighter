@@ -78,6 +78,8 @@ LOADS_NOTICE = "jobs.toml loads again, and its jobs are in force."
 # The words of each refusal's notice, after "not run, because".
 LOCAL_MODEL_DOWN = "the local model is not answering"
 NOT_OFFERED = "which no reviewed server offers now: lamplighter connectors list"
+# The most of a wait for your yes that a sign-in must hold through.
+SIGN_IN_WAIT_HOURS = 12
 NEEDS_SIGN_IN = "needs you to sign in again"
 HELD_BACK = "is held back until you review it"
 CHECK_MISSING = "its check {check} is not in the checks folder, or cannot be read"
@@ -383,10 +385,12 @@ class JobTicker:
         # Each sign-in must hold through the run: its own seconds from now,
         # as the run settings cap them, or `[code]`'s for a coding job as
         # in `job_settings`, and one wait for your yes, which its seconds
-        # do not count. A run that waits on several questions may outlast
-        # that, and a call then that finds the sign-in ended says so in its
-        # result. One the service could not reach now may answer by the
-        # call, so the job starts; only one that needs you stops it.
+        # do not count. Of a wait of days only the first hours count, or a
+        # daily job would be refused days before its sign-in ends. A run
+        # that waits longer may outlast that, and a call then that finds the
+        # sign-in ended says so in its result. One the service could not
+        # reach now may answer by the call, so the job starts; only one that
+        # needs you stops it.
         broker = connectors.broker
         if broker is None:
             return None
@@ -394,7 +398,8 @@ class JobTicker:
         coding = None if job.code is None else limits.coding
         bound = limits.max_seconds if coding is None else coding.max_seconds
         seconds = min(job.max_seconds, bound)
-        wait = timedelta(seconds=seconds, hours=job.wait_hours)
+        hours = min(job.wait_hours, SIGN_IN_WAIT_HOURS)
+        wait = timedelta(seconds=seconds, hours=hours)
         until = self._parts.clock.now() + wait
         servers = sorted({server_of(tool) for tool in job.connector_tools})
         for server in (each for each in servers if each in connectors.signed_in):
