@@ -363,7 +363,7 @@ async def _check_made(
     tools = job_run_tools(job, entries)
     drafting_for = _DraftingFor(job, tools, making)
     refused: tuple[Reply, _SentBack] | None = None
-    shown: str | None = None
+    problem, shown = "", None
     for _ in range(MOST_DRAFTS):
         await progress.step(None, None, _asking(refused))
         request = partial(_drafter_request, drafting_for, refused)
@@ -376,13 +376,12 @@ async def _check_made(
         if not isinstance(tried, _SentBack):
             return tried
         refused = (drafted.reply, tried)
-        shown = tried.tried or shown
+        problem, shown = tried.problem, tried.tried or shown
     # Still wrong: the newest check that was tried is shown, with the
     # cases it got wrong, for you to set up or draft again.
     if shown is not None:
         return shown
-    why = "" if refused is None else f"{refused[1].problem} "
-    return refusal("bad_request", f"{why}{AGAIN}")
+    return refusal("bad_request", f"{problem} {AGAIN}")
 
 
 def _asking(refused: tuple[Reply, _SentBack] | None) -> str:

@@ -21,9 +21,8 @@ class JobDrafting:
     `caps` gives the caps today has reached. `save` saves a change
     outside any act, as the note of what a drafter's call spent is.
     `tools` gives every tool a run on that config could have, all your
-    accounts' too. `zone`
-    gives the zone you set, which a first jobs file is written in.
-    `one_at_a_time` is held by each draft while it is made, so the
+    accounts' too. `zone` gives the zone you set, which a first jobs file
+    is written in. `one_at_a_time` is held by each draft while it is made, so the
     tidying of half-made drafts at its start never takes another's.
     """
 
