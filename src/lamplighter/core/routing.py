@@ -1,6 +1,7 @@
 """Moves waiting messages and stops from the inbox into a session's log."""
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 from lamplighter.core.event_types import MEMORY_SNAPSHOT, READ_VERSION, SESSION_STARTED
 from lamplighter.core.harness_texts import MEMORY_UNREAD_NOTICE
@@ -17,6 +18,7 @@ from lamplighter.ports import (
     JOBS_CHANNEL,
     RUN_STARTED,
     USER_MESSAGE,
+    AboutThing,
     Failure,
     Inbound,
     InboxEntry,
@@ -124,7 +126,8 @@ async def start_run(
     you are told once, after the batch, unless the run is a rehearsal. A
     kill between the batch and the notice loses only the notice: the
     snapshot records the failure. A run you start in a job's session asks
-    before changes when your chats do.
+    before changes when your chats do, and the model is told that your
+    message is about that job.
     """
     first = messages[0].inbound
     from_job = first.channel == JOBS_CHANNEL
@@ -145,6 +148,7 @@ async def start_run(
         failed = await ask_as_your_chats(session_id, first, deps)
         if failed is not None:
             return failed
+        messages = _about_the_job(messages, view.session_job)
     snapshot = await _snapshot(view, spec, deps, run_id, at)
     if snapshot is not None:
         batch.append(snapshot)
@@ -203,6 +207,20 @@ async def start_run(
     )
     queued = await deps.outbox.enqueue(notice)
     return queued if isinstance(queued, Failure) else None
+
+
+def _about_the_job(
+    rows: Sequence[InboxEntry], job_id: str | None
+) -> Sequence[InboxEntry]:
+    # You read the job's result as you write, so "do this on Mondays" is
+    # about the job. Its brief says which job, but far up in a long session.
+    if job_id is None:
+        return rows
+    about = AboutThing("job", job_id)
+    return [
+        replace(row, inbound=replace(row.inbound, about=row.inbound.about or about))
+        for row in rows
+    ]
 
 
 async def _snapshot(
