@@ -47,7 +47,7 @@ from lamplighter.core import MODEL_RESPONSE, Reply, TurnEnd, harness_texts
 from lamplighter.core import send_back_step as step
 from lamplighter.core.connector_grant import server_of
 from lamplighter.core.event_types import REPLY_READY, REPLY_SENT_BACK
-from lamplighter.core.job_ending import job_ending, job_run_spec
+from lamplighter.core.job_ending import job_run_spec
 from lamplighter.core.job_runs import first_line
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
@@ -128,11 +128,11 @@ def calls_of(events: Sequence[Event]) -> list[tuple[str, JsonObject]]:
     ]
 
 
-def ask_again(monkeypatch: pytest.MonkeyPatch, way: str) -> None:
-    """Send a whole reply back once when it leaves out how the job went.
+def ask_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Send a whole reply back once when its first line leaves out how the job went.
 
     It goes back beside the harness's own reasons, with one note for all. The
-    run here is started by a message, so the product does not ask it by itself.
+    product asks by itself in the way with the tool.
     """
     own = harness_texts.sent_back
     before = step.why_sent_back
@@ -141,11 +141,8 @@ def ask_again(monkeypatch: pytest.MonkeyPatch, way: str) -> None:
         text: str, view: RunView, spec: RunSpec, effects: Sequence[Effect]
     ) -> str | None:
         note = before(text, view, spec, effects)
-        if way == "line" and said_in_line(text) is None:
+        if said_in_line(text) is None:
             return own([LINE_AGAIN]) if note is None else f"{note} {LINE_AGAIN}"
-        if way == "tool" and job_ending(view.calls) is None:
-            unsaid = harness_texts.JOB_END_UNSAID
-            return own([unsaid]) if note is None else f"{note} {unsaid}"
         return note
 
     monkeypatch.setattr(step, "why_sent_back", why)
@@ -187,7 +184,7 @@ async def one_job(
     brief = f"{first_line(due, scheduled, ZoneInfo(ZONE), None)}\n{job.brief}"
     started = time.monotonic()
     try:
-        ended = await chat.say(
+        ended = await chat.brief(
             models, "m0", f"{brief}\n\n{LINE_ASK}" if way == "line" else brief
         )
         events = await chat.events()
@@ -274,7 +271,8 @@ def test_a_model_on_this_mac_says_how_a_job_went(
         place = tmp_path / str(number)
         place.mkdir()
         with monkeypatch.context() as patched:
-            ask_again(patched, way)
+            if way == "line":
+                ask_again(patched)
             row = asyncio.run(one_job(place, model, way, job))
         # A run the server never answered says nothing about the model.
         assert row["ended"] != "failed", row
