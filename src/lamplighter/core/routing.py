@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from lamplighter.core.event_types import MEMORY_SNAPSHOT, READ_VERSION, SESSION_STARTED
 from lamplighter.core.harness_texts import MEMORY_UNREAD_NOTICE
 from lamplighter.core.memory_snapshot import snapshot_payload
-from lamplighter.core.reply_mode import ask_as_your_chats
+from lamplighter.core.reply_mode import act_as_the_job, ask_as_your_chats
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import CLAIMS_REF, RunSpec
@@ -141,8 +141,9 @@ async def start_run(
         if isinstance(mode, Failure):
             return mode
         batch.append(session_started(first, at, mode))
-    elif trigger == "message":
-        failed = await ask_as_your_chats(session_id, first, deps)
+    elif view.session_job is not None:
+        put = ask_as_your_chats if trigger == "message" else act_as_the_job
+        failed = await put(session_id, first, deps)
         if failed is not None:
             return failed
     snapshot = await _snapshot(view, spec, deps, run_id, at)
@@ -249,8 +250,8 @@ def session_started(inbound: Inbound, at: str, mode: PermissionMode | None) -> N
     """Give the first event of a new session, which names where it came from.
 
     A child's session names the call that started it, so its questions and
-    notices go where its parent's do. `mode` is the mode it starts in, as
-    `starting_mode` gives it.
+    notices go where its parent's do. A job's session names its job.
+    `mode` is the mode it starts in, as `starting_mode` gives it.
     """
     payload: dict[str, JsonValue] = {
         "channel": inbound.channel,
@@ -259,6 +260,10 @@ def session_started(inbound: Inbound, at: str, mode: PermissionMode | None) -> N
     }
     if inbound.sub_run is not None:
         payload["parent"] = to_plain(inbound.sub_run)
+    if inbound.channel == JOBS_CHANNEL:
+        # A brief's id is its occurrence's key: the job, an `@` and a time.
+        # Named here since the brief may be used up with no run.
+        payload["job"] = inbound.native_id.partition("@")[0]
     return NewEvent(
         type=SESSION_STARTED,
         v=READ_VERSION[SESSION_STARTED],
