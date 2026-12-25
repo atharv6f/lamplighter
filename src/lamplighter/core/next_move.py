@@ -1117,9 +1117,9 @@ def _why_no_summary(failure: FailedCompaction) -> str:
 
 
 def _done_end(view: RunView, spec: RunSpec, text: str) -> EndRun:
-    # Only a job's own attempt is repaired: a run that answers your reply in
-    # its session has the job's spec too. An attempt that took a message of
-    # yours answers you, so its reply is sent even when a repair follows.
+    # Only a job's own attempt is repaired, and not a run you started in its
+    # session. An attempt that took a message of yours answers you, so its
+    # reply is sent even when a repair follows.
     verdict = view.verdict
     repair = (
         view.trigger in ("job", "repair")

@@ -3,7 +3,8 @@
 A chat's run is its last message sent again in its session, as an inbox
 row on `mac`, so the lanes start its run as they start any other. A
 job's run is a run by hand of the job as it is now, as `job.run_now`
-saves one, which the tick starts in a session of its own.
+saves one, which the tick starts in a session of its own. A run your
+reply started in a job's session is a chat's run.
 """
 
 import dataclasses
@@ -17,9 +18,11 @@ from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.mac_rows import mac_message, unfit, why_it_ends
 from lamplighter.app.link.quiet_lanes import going_on
 from lamplighter.core import job_of
+from lamplighter.core.link import SessionFold
 from lamplighter.core.session_images import images_of
 from lamplighter.core.user_message import about_of
 from lamplighter.ports import (
+    RUN_STARTED,
     USER_MESSAGE,
     ActChange,
     Event,
@@ -45,8 +48,8 @@ LOCAL_MODEL_DOWN = (
     " again once the model answers."
 )
 _WORDS = {"cap_reached": CAP_REACHED, "local_model_down": LOCAL_MODEL_DOWN}
-# The sessions whose runs start from a message of yours.
-_YOURS = ("chat", "coding", "review")
+# The sessions a message of yours can start a run in.
+_YOURS = ("chat", "coding", "review", "job")
 
 
 async def run_again(
@@ -78,20 +81,43 @@ async def run_again(
     session = fold.session
     if session is None:
         return refusal("no_such", NO_RUN)
-    if session.session_kind == "job":
-        return await _job_again(context, params, session.job)
-    if session.session_kind not in _YOURS:
-        return refusal("bad_request", NOT_YOURS)
-    if fold.run is not None and fold.run.state != "ended":
-        return await going_on(context, (session_id,))
-    return await _again(context, params, session)
+    if session.session_kind != "job":
+        return await _your_run_again(context, params, fold, session)
+    yours = await _is_yours(context, session.id, params.run)
+    if isinstance(yours, Failure):
+        return yours
+    if yours:
+        return await _your_run_again(context, params, fold, session)
+    return await _job_again(context, params, session.job)
 
 
-async def _again(
-    context: LinkContext, params: records.RunAgainParams, session: records.Session
+async def _is_yours(
+    context: LinkContext, session_id: str, run_id: str
+) -> bool | Failure:
+    # Whether a message of yours started the run, as its first event says.
+    events = await context.log.read(session_id, 0)
+    if isinstance(events, Failure):
+        return events
+    return any(
+        event.type == RUN_STARTED
+        and event.run_id == run_id
+        and event.payload.get("trigger") == "message"
+        for event in events
+    )
+
+
+async def _your_run_again(
+    context: LinkContext,
+    params: records.RunAgainParams,
+    fold: SessionFold,
+    session: records.Session,
 ) -> Plan | Refusal | Failure:
     # The run's newest message, as a new row. It stays on this Mac when
     # asked, or when its session is private.
+    if session.session_kind not in _YOURS:
+        return refusal("bad_request", NOT_YOURS)
+    if fold.run is not None and fold.run.state != "ended":
+        return await going_on(context, (session.id,))
     message = await _newest_message(context, session.id, params.run)
     if not isinstance(message, Event):
         return message
