@@ -142,13 +142,11 @@ def _after_steps(text: str, said: Sequence[str]) -> records.MarkedText | None:
     return marked(text.removeprefix(on_the_way + "\n\n"), "model")
 
 
-def about_record(about: AboutThing | None) -> records.AboutThing | None:
+def about_record(about: AboutThing | None) -> records.OpenThing | None:
     """Give the record of what a message is about, or None for nothing."""
     if about is None:
         return None
-    source = "outside" if about.outside else "you"
-    words = None if about.words is None else marked(about.words, source)
-    return records.AboutThing(about_kind=about.kind, id=about.id, words=words)
+    return records.OpenThing(about_kind=about.kind, id=about.id)
 
 
 def image_records(

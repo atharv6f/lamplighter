@@ -62,7 +62,6 @@ let roundTrips: [String: @Sendable (Data) throws -> Data] = [
     "PathState": { try JSONEncoder().encode(try JSONDecoder().decode(PathState.self, from: $0)) },
     "PathChange": { try JSONEncoder().encode(try JSONDecoder().decode(PathChange.self, from: $0)) },
     "MessageItem": { try JSONEncoder().encode(try JSONDecoder().decode(MessageItem.self, from: $0)) },
-    "AboutThing": { try JSONEncoder().encode(try JSONDecoder().decode(AboutThing.self, from: $0)) },
     "OpenThing": { try JSONEncoder().encode(try JSONDecoder().decode(OpenThing.self, from: $0)) },
     "MessageImage": { try JSONEncoder().encode(try JSONDecoder().decode(MessageImage.self, from: $0)) },
     "StepItem": { try JSONEncoder().encode(try JSONDecoder().decode(StepItem.self, from: $0)) },

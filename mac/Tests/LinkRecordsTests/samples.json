@@ -1,24 +1,4 @@
 {
- "AboutThing": {
-  "about_kind": "fact",
-  "id": "made-up text",
-  "words": {
-   "cut": true,
-   "source": "outside",
-   "text": "made-up text",
-   "unseen": [
-    {
-     "end": 7,
-     "name": "made-up text",
-     "start": 7
-    }
-   ],
-   "whole": {
-    "bytes": 7,
-    "id": "made-up text"
-   }
-  }
- },
  "ActionRow": {
   "action_class": "external_message",
   "command": {
@@ -2509,17 +2489,7 @@
   "item": {
    "about": {
     "about_kind": "fact",
-    "id": "made-up text",
-    "words": {
-     "cut": true,
-     "source": "outside",
-     "text": "made-up text",
-     "unseen": [],
-     "whole": {
-      "bytes": 7,
-      "id": "made-up text"
-     }
-    }
+    "id": "made-up text"
    },
    "at": "2026-12-09T22:15:04Z",
    "id": "made-up ItemId",
@@ -4353,23 +4323,7 @@
  "MessageItem": {
   "about": {
    "about_kind": "fact",
-   "id": "made-up text",
-   "words": {
-    "cut": true,
-    "source": "outside",
-    "text": "made-up text",
-    "unseen": [
-     {
-      "end": 7,
-      "name": "made-up text",
-      "start": 7
-     }
-    ],
-    "whole": {
-     "bytes": 7,
-     "id": "made-up text"
-    }
-   }
+   "id": "made-up text"
   },
   "at": "2026-12-09T22:15:04Z",
   "id": "made-up ItemId",
@@ -8966,13 +8920,7 @@
    {
     "about": {
      "about_kind": "fact",
-     "id": "made-up text",
-     "words": {
-      "cut": true,
-      "source": "outside",
-      "text": "made-up text",
-      "unseen": []
-     }
+     "id": "made-up text"
     },
     "at": "2026-12-09T22:15:04Z",
     "id": "made-up ItemId",
@@ -10449,17 +10397,7 @@
   "message": {
    "about": {
     "about_kind": "fact",
-    "id": "made-up text",
-    "words": {
-     "cut": true,
-     "source": "outside",
-     "text": "made-up text",
-     "unseen": [],
-     "whole": {
-      "bytes": 7,
-      "id": "made-up text"
-     }
-    }
+    "id": "made-up text"
    },
    "at": "2026-12-09T22:15:04Z",
    "id": "made-up ItemId",

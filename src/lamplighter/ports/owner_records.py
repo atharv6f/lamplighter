@@ -1979,22 +1979,7 @@ class MessageItem:
     images: tuple[MessageImage, ...] | None = None
 
     # What was open where it was typed, which it is about. Left out when nothing was.
-    about: AboutThing | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class AboutThing:
-    """The thing a message is about: what was open in the app where the owner typed
-    it."""
-
-    # What it is.
-    about_kind: AboutKind
-
-    # The job's or the fact's id.
-    id: str
-
-    # What the fact said when the message was sent. Null for a job.
-    words: MarkedText | None = None
+    about: OpenThing | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

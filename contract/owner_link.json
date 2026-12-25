@@ -2269,28 +2269,8 @@
     ],
     [
      "about",
-     "AboutThing?",
+     "OpenThing?",
      "What was open where it was typed, which it is about. Left out when nothing was."
-    ]
-   ]
-  },
-  "AboutThing": {
-   "doc": "The thing a message is about: what was open in the app where the owner typed it.",
-   "fields": [
-    [
-     "about_kind",
-     "AboutKind",
-     "What it is."
-    ],
-    [
-     "id",
-     "string",
-     "The job's or the fact's id."
-    ],
-    [
-     "words",
-     "MarkedText?",
-     "What the fact said when the message was sent. Null for a job."
     ]
    ]
   },

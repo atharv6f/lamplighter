@@ -99,16 +99,15 @@ def test_a_message_shows_its_images_by_the_files_they_are_kept_in() -> None:
 def test_a_message_shows_what_was_open_where_it_was_typed() -> None:
     fact = AboutThing("fact", "m-0123456789ab", "It closes at six.", outside=True)
     folded = fold(_started(Log()), _said(Log(), about=to_plain(fact)))
-    about = _item(folded, MessageItem).about
-    assert about is not None and about.words is not None
-    assert (about.about_kind, about.id) == ("fact", "m-0123456789ab")
-    assert (about.words.text, about.words.source) == ("It closes at six.", "outside")
+    assert _item(folded, MessageItem).about == records.OpenThing(
+        about_kind="fact", id="m-0123456789ab"
+    )
     waiting = waiting_message(
         replace(_row(), about=AboutThing("job", "notes")),
         new_fold(SESSION, Outside()),
         "auto",
     )
-    assert waiting.message.about == records.AboutThing(about_kind="job", id="notes")
+    assert waiting.message.about == records.OpenThing(about_kind="job", id="notes")
 
 
 def test_a_forwarded_message_is_marked_outside() -> None:
