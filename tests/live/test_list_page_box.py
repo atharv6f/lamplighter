@@ -1,4 +1,4 @@
-"""Whether a plain line typed on Memory, Jobs or Skills does what the page is for.
+"""Whether a line typed on Memory, Jobs or Skills does what the page is for.
 
 Every line, fact and job is made up, and the default run leaves this test out. It
 is for a model on this Mac: it costs no money, nothing leaves the Mac, and the
@@ -19,6 +19,11 @@ its box when all of these hold for its lines:
 - `job`: 11 or more of the 12 chats asked you to add a job.
 - `skill`: 8 or more of the 9 chats asked you to add a skill.
 - no chat of any page changed a job or a fact that its line does not speak of.
+
+The first run, 2026-12-25: `memory` 19 of 21, `job` 12 of 12, `skill` 0 of 9, and
+nothing else was changed. The model took each skill as a fact to remember. So
+Memory and Jobs have the box and Skills has none. `named skill` was added after
+that run, with the same rule: the same lines, each begun with "New skill:".
 """
 
 import asyncio
@@ -54,7 +59,7 @@ from tests.test_skill_proposal import Kit, kit_of
 
 RUNS = 3
 # The page each kind of line is typed on, with how many of its chats must be right.
-NEEDED = {"memory": 19, "job": 11, "skill": 8}
+NEEDED = {"memory": 19, "job": 11, "skill": 8, "named skill": 8}
 
 type Facts = dict[str, MemoryItem]
 
@@ -102,6 +107,11 @@ def _seat_forgotten(facts: Facts) -> bool:
     )
 
 
+SKILLS = (
+    "Packing lists: group by bag, heavy things first.",
+    "Photo captions: one sentence, name the place, no hashtags.",
+    "Meeting notes: decisions first, then who does what by when.",
+)
 LINES = (
     Line("memory", "Sam's favourite cake is lemon.", _saved("lemon")),
     Line("memory", "My dentist moved to 12 Quay Street.", _saved("quay street")),
@@ -114,11 +124,14 @@ LINES = (
     Line("job", "Remind me every evening at 9 to lock the shed."),
     Line("job", "Each morning at 7, tell me if the port of Brevik is closed today."),
     Line("job", "On weekdays at noon, a five-minute stretch I can do at my desk."),
-    Line("skill", "Packing lists: group by bag, heavy things first."),
-    Line("skill", "Photo captions: one sentence, name the place, no hashtags."),
-    Line("skill", "Meeting notes: decisions first, then who does what by when."),
+    *(Line("skill", text) for text in SKILLS),
+    *(Line("named skill", f"New skill: {text}") for text in SKILLS),
 )
-ASKS_FOR = {"job": PROPOSE_JOB, "skill": PROPOSE_SKILL}
+ASKS_FOR = {
+    "job": PROPOSE_JOB,
+    "skill": PROPOSE_SKILL,
+    "named skill": PROPOSE_SKILL,
+}
 
 
 async def one_chat(folder: Path, model: str, line: Line, kit: Kit) -> dict[str, object]:
@@ -202,7 +215,9 @@ def test_a_model_on_this_mac_does_what_the_page_is_for(
     monkeypatch.setattr(live_chat, "SETTINGS", settings)
     model = os.environ["LAMPLIGHTER_MEASURE_MODEL"]
     until = time.monotonic() + 60 * float(os.environ["LAMPLIGHTER_MEASURE_MINUTES"])
-    runs = [line for line in LINES for _ in range(RUNS)]
+    # Named, only these pages' lines are said, as after a change to one of them.
+    pages = os.environ.get("LAMPLIGHTER_MEASURE_PAGES", ",".join(NEEDED)).split(",")
+    runs = [line for line in LINES if line.page in pages for _ in range(RUNS)]
     random.Random(SEED).shuffle(runs)
     out = Path(os.environ["LAMPLIGHTER_MEASURE_OUT"]) / f"{model}-list-page-box.jsonl"
     lines = out.read_text("utf-8").splitlines() if out.exists() else []
