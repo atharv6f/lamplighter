@@ -161,7 +161,12 @@ class LiveChat:
         )
 
     async def brief(
-        self, models: ModelSet, key: str, text: str, outside: bool = False
+        self,
+        models: ModelSet,
+        key: str,
+        text: str,
+        outside: bool = False,
+        skill: str | None = None,
     ) -> Turned:
         """Run a job's turn on its brief, which is due now, as the lanes do."""
         at = utc_text(self.clock.now())
@@ -177,6 +182,7 @@ class LiveChat:
                 sent_at=at,
                 received_at=at,
                 outside=outside,
+                skill=skill,
             ),
         )
 

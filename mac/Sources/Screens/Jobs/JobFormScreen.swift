@@ -64,6 +64,7 @@ struct JobFormScreen: View {
         .holdingRead(Calls.jobList, JobListParams(), in: context.source.loader)
         .holdingModels(in: context.source.loader)
         .holdingAccounts(in: context.source.loader)
+        .holdingSkills(in: context.source.loader)
         .onChange(of: Self.leftEarlier(draft, in: context)) { _, left in
             if let left { flow.reopen(left) }
         }
@@ -133,8 +134,8 @@ private struct JobFormNameField: View {
     }
 }
 
-/// The settings a job's form has, new or a change: what to do, when, the
-/// reply, the accounts it may use, and the permission mode, with the page's
+/// The settings a job's form has, new or a change: what to do, its skill,
+/// when, the reply, the accounts it may use, and the permission mode, with the page's
 /// own rows under it.
 struct JobFormFields<Safeguards: View>: View {
     @Bindable var flow: JobsFormFlow
@@ -157,6 +158,9 @@ struct JobFormFields<Safeguards: View>: View {
                     .accessibilityLabel(Text(verbatim: JobFormWords.whatToDo.text))
                 Phrase(JobFormWords.whatToDoExample, .note)
             }
+        }
+        if context.memoryOffered.contains("skills") {
+            JobSkillPart(flow: flow, context: context)
         }
         SettingsGroup(JobFormWords.when) {
             SettingsRow(

@@ -151,7 +151,7 @@ async def decide_and_run(
         first = call.intents[0].payload
         fields = {name: first[name] for name in _DECISION_FIELDS if name in first}
         return await _read(session_id, view, call, entry, spec, deps, fields)
-    move = _with_session_marks(move, entry, view, spec)
+    move = _with_session_marks(session_id, move, entry, view, spec)
     call = move.call
     action = _action(session_id, call, entry, spec, deps)
     request = move.approved
@@ -234,7 +234,7 @@ async def decide_and_run_reads(
 
 
 def _with_session_marks(
-    move: RunCall, entry: ToolEntry, view: RunView, spec: RunSpec
+    session_id: str, move: RunCall, entry: ToolEntry, view: RunView, spec: RunSpec
 ) -> RunCall:
     # Only what a standing call sets up outlasts the session. The saved reply
     # keeps the arguments the model gave. The marks are part of the action, so
@@ -244,7 +244,9 @@ def _with_session_marks(
     part = move.call.call
     if part.arguments is None:
         raise ValueError("a call whose arguments did not parse is never decided")
-    marked = with_marks(part.arguments, _is_private(view, spec), view.tainted)
+    marked = with_marks(
+        part.name, part.arguments, session_id, _is_private(view, spec), view.tainted
+    )
     call = replace(move.call, call=replace(part, arguments=marked))
     return replace(move, call=call)
 

@@ -17,6 +17,7 @@ from lamplighter.ports import WEEKDAYS, OccurrenceRow, ScheduledJob
 
 _REFUSED = {
     "check_missing": "its check is not in the checks folder",
+    "skill_missing": "the skill it works by is not in use",
     "no_config": "no version of the settings is in use",
     "local_model_down": "the model on this Mac was not running",
     "connector_missing": "an account it uses is not connected",

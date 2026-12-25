@@ -14,8 +14,9 @@ from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_wire import to_wire
 
-# A job's fields that say nothing it does: which it is, and when it is due.
-_NOT_COMPARED = frozenset({"id", "job_hash", "next_due"})
+# A job's fields that say nothing it does: which it is, where it was set up
+# and when it is due.
+_NOT_COMPARED = frozenset({"id", "job_hash", "from_chat", "next_due"})
 _LABELS = {
     "times": "Its times",
     "days": "Its days",
@@ -35,6 +36,7 @@ _LABELS = {
     "base": "The branch it starts from",
     "mode": "Its permission mode",
     "telling": "When it tells you",
+    "skill": "The skill it works by",
     "limits.steps": "Model calls a run may make",
     "limits.seconds": "Seconds a run may take",
     "limits.cost": "Dollars a run may spend",

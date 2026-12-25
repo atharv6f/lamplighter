@@ -190,6 +190,8 @@ class JobLookup:
             f"Accounts it may use: {accounts or 'none'}.",
             f"Its replies go to {_PLACES[job.channel]}.",
         ]
+        if job.skill is not None:
+            lines.append(f"Each run works by the skill {job.skill}.")
         if job.private:
             lines.append("It is private: only the model on this Mac runs it.")
         if job.code is not None:
