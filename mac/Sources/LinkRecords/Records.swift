@@ -1146,8 +1146,12 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
     /// The connector server, when it is about one.
     public let connector: String?
 
+    /// Each chat and job that waits for it and goes on by itself once the owner has done it, the
+    /// longest wait first. Null when nothing does.
+    public let holdsUp: [HeldUp]?
+
     /// Makes the record from its fields.
-    public init(id: String, kind: AttentionKind, since: Time, line: MarkedText, said: MarkedText? = nil, due: Time? = nil, putOffUntil: Time? = nil, session: SessionId? = nil, run: RunId? = nil, job: JobId? = nil, question: QuestionId? = nil, memory: MemoryId? = nil, candidate: ConfigId? = nil, connector: String? = nil) {
+    public init(id: String, kind: AttentionKind, since: Time, line: MarkedText, said: MarkedText? = nil, due: Time? = nil, putOffUntil: Time? = nil, session: SessionId? = nil, run: RunId? = nil, job: JobId? = nil, question: QuestionId? = nil, memory: MemoryId? = nil, candidate: ConfigId? = nil, connector: String? = nil, holdsUp: [HeldUp]? = nil) {
         self.id = id
         self.kind = kind
         self.since = since
@@ -1162,6 +1166,7 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
         self.memory = memory
         self.candidate = candidate
         self.connector = connector
+        self.holdsUp = holdsUp
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1179,6 +1184,32 @@ public struct AttentionEntry: Codable, Sendable, Equatable {
         case memory
         case candidate
         case connector
+        case holdsUp = "holds_up"
+    }
+}
+
+/// A chat or a job that waits for something the owner has to do once for all of them.
+public struct HeldUp: Codable, Sendable, Equatable {
+    /// The session whose run waits. Null for a job that has not started.
+    public let session: SessionId?
+
+    /// The job, when it is a job's.
+    public let job: JobName?
+
+    /// Since when it waits: for a job that has not started, when it was due.
+    public let since: Time
+
+    /// Makes the record from its fields.
+    public init(session: SessionId? = nil, job: JobName? = nil, since: Time) {
+        self.session = session
+        self.job = job
+        self.since = since
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case job
+        case since
     }
 }
 
@@ -1362,8 +1393,12 @@ public struct Session: Codable, Sendable, Equatable {
     /// this Mac, and since when. Null otherwise. Its state stays `working`.
     public let held: HeldWork?
 
+    /// When its run waits for the owner to sign in to an account again. Null otherwise. Its state
+    /// stays `working`.
+    public let signInWait: SignInWait?
+
     /// Makes the record from its fields.
-    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, model: String? = nil, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, held: HeldWork? = nil) {
+    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, model: String? = nil, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil, held: HeldWork? = nil, signInWait: SignInWait? = nil) {
         self.id = id
         self.sessionKind = sessionKind
         self.name = name
@@ -1385,6 +1420,7 @@ public struct Session: Codable, Sendable, Equatable {
         self.run = run
         self.question = question
         self.held = held
+        self.signInWait = signInWait
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1409,6 +1445,28 @@ public struct Session: Codable, Sendable, Equatable {
         case run
         case question
         case held
+        case signInWait = "sign_in_wait"
+    }
+}
+
+/// A run that waits until the owner has signed in again. It goes on by itself after that, and a
+/// message sets the wait aside.
+public struct SignInWait: Codable, Sendable, Equatable {
+    /// The connector servers whose sign-in it needs.
+    public let accounts: [String]
+
+    /// Since when.
+    public let since: Time
+
+    /// Makes the record from its fields.
+    public init(accounts: [String], since: Time) {
+        self.accounts = accounts
+        self.since = since
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case accounts
+        case since
     }
 }
 
