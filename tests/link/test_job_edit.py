@@ -312,6 +312,22 @@ def test_a_press_level_change_names_each_difference_and_keeps_your_lines(
     )
 
 
+def test_giving_a_job_a_skill_takes_the_strong_yes_and_names_it(edit: Edit) -> None:
+    notes = next(job for job in edit.jobs().jobs if job.id == "notes")
+    edit.draft(
+        dataclasses.replace(notes, check="notes-ok", skill="weekly-report"),
+        replaces=edit.hash_of("notes"),
+    )
+    (shown,) = edit.listed()
+    assert "skill" in shown.changed
+    _, lines = asked(edit.save(draft_hash=shown.draft_hash), "strong")
+    assert lines == [
+        ("Change the job notes:", "harness"),
+        ("Its check: claims now, notes-ok after.", "harness"),
+        ("The skill it works by: none now, weekly-report after.", "harness"),
+    ]
+
+
 def test_a_draft_whose_check_is_not_tried_is_not_ready(edit: Edit) -> None:
     edit.draft(NEW, tried=False)
     (shown,) = edit.listed()
