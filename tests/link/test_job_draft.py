@@ -24,6 +24,7 @@ from lamplighter.app.link.job_draft import (
     NO_JOB,
     NO_MODEL,
     NO_NAME,
+    NO_SKILL,
     NO_ZONE,
     NOT_ANSWERED,
     NOT_TRIED,
@@ -33,6 +34,7 @@ from lamplighter.app.link.job_draft import (
 from lamplighter.app.link.job_drafting import JobDrafting
 from lamplighter.app.link.jobs import job_list
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.own_files import ReadSkill
 from lamplighter.core import CapsReached, JobsReading, cost_micro_dollars
 from lamplighter.core.day_tally import NONE_REACHED
 from lamplighter.core.event_types import SPEND_NOTED
@@ -177,6 +179,10 @@ def drafting(
     (store / JOBS_FILE).write_text(TEXT)
     book = cast(FileLedger, plant.parts.ledger)
     config = loaded(tmp_path, with_local())
+    # One skill in use, which a job may work by.
+    skill = ReadSkill("weekly-report", "Made-up skill.", "Do it.\n", (), (), "")
+    own = dataclasses.replace(config.own, skills=(skill,))
+    config = dataclasses.replace(config, own=own)
     model = ModelByRequest(reply)
     reached = [NONE_REACHED]
     saved: list[ActChange] = []
@@ -409,6 +415,7 @@ def test_a_new_job_never_takes_an_id_in_force(tmp_path: Path) -> None:
     [
         ({"name": "!!"}, "bad_job", NO_NAME),
         ({"id": "gone"}, "no_such", NO_JOB),
+        ({"skill": "trips"}, "bad_job", NO_SKILL.format("trips")),
         ({"reply_place": "phone", "private": True}, "private_stays", PHONE_PRIVATE),
     ],
 )
@@ -421,6 +428,45 @@ def test_a_form_that_makes_no_job_to_draft_is_refused(
     async def test() -> None:
         assert refused(await made.start(form), reason).message.text == message
         assert made.model.requests == []
+
+    scene(test)
+
+
+def test_a_job_can_work_by_a_skill_in_use(tmp_path: Path) -> None:
+    made = drafting(tmp_path)
+
+    async def test() -> None:
+        form = dataclasses.replace(TIDY, skill="weekly-report")
+        result = await made.drafted(form)
+        assert result["job"]["skill"] == "weekly-report"
+
+    scene(test)
+
+
+@pytest.mark.parametrize("sent", [None, "trips"])
+def test_a_job_whose_skill_has_gone_can_still_be_changed(
+    tmp_path: Path, sent: str | None
+) -> None:
+    made = drafting(tmp_path)
+    file = made.store / JOBS_FILE
+    file.write_text(f'{TEXT}skill = "trips"\n')
+
+    async def test() -> None:
+        found = await job_list(made.link.context, JobListParams())
+        assert not isinstance(found, Failure), found
+        (before,) = found.jobs
+        form = JobForm(
+            id=before.id,
+            brief=before.brief.text,
+            every_minutes=60,
+            reply_place=before.reply_place,
+            private=before.private,
+            mode=before.mode,
+            # Left out, or sent back as the app's form does.
+            skill=sent,
+        )
+        result = await made.drafted(form)
+        assert result["job"]["skill"] == "trips"
 
     scene(test)
 

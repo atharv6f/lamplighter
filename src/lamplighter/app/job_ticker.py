@@ -83,9 +83,11 @@ SIGN_IN_WAIT_HOURS = 12
 NEEDS_SIGN_IN = "needs you to sign in again"
 HELD_BACK = "is held back until you review it"
 CHECK_MISSING = "its check {check} is not in the checks folder, or cannot be read"
+SKILL_MISSING = "its skill {skill} is not in use. Put it back, or change the job"
 # Every reason a job is refused before it starts, each told by its own notice.
 REFUSAL_REASONS = (
     "check_missing",
+    "skill_missing",
     NO_CONFIG_REASON,
     "local_model_down",
     "connector_missing",
@@ -107,7 +109,8 @@ class JobParts:
     `folder` is the store's, which holds the jobs file. `local_models()`
     gives the health checks of the models on this Mac that runs may call on
     the config a private job would run on now, one of which it needs, or None
-    when no config is in use. `tell`
+    when no config is in use. `skills()` gives the names of the skills of the
+    config in use, or None when there is none. `tell`
     sends a service notice to Telegram, and `wake` wakes the workers and
     the sender once a tick has put work in. `rehearse(row)` puts the rehearsal
     of an occurrence whose run starts, when one is wanted. `connectors`
@@ -124,6 +127,7 @@ class JobParts:
     clock: Clock
     limits: JobLimits
     local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | None | Failure]]
+    skills: Callable[[], Awaitable[frozenset[str] | None | Failure]]
     tell: Telling
     wake: Callable[[], None]
     rehearse: Callable[[OccurrenceRow], Awaitable[Failure | None]]
@@ -350,15 +354,43 @@ class JobTicker:
         return job_inbound(row, job_ask(job, workspaces))
 
     async def _refusal(self, job: ScheduledJob) -> tuple[str, str] | Failure | None:
-        # The reason a job may not start now, and the words that say why.
-        if job.private:
-            answers = await self._local_model_answers()
-            if answers is None:
-                return NO_CONFIG_REASON, NO_CONFIG_WHY
-            if isinstance(answers, Failure):
-                return answers
-            if not answers:
-                return "local_model_down", LOCAL_MODEL_DOWN
+        # The reason a job may not start now, and the words that say why. A
+        # missing skill comes first, since waiting does not bring it back.
+        return (
+            await self._skill_refusal(job)
+            or await self._model_refusal(job)
+            or await self._connector_refusal(job)
+        )
+
+    async def _skill_refusal(
+        self, job: ScheduledJob
+    ) -> tuple[str, str] | Failure | None:
+        # A job you told to work by a skill would do its work another way
+        # without it, and its result would not say so.
+        if job.skill is None:
+            return None
+        names = await self._parts.skills()
+        if isinstance(names, Failure):
+            return names
+        if names is None:
+            return NO_CONFIG_REASON, NO_CONFIG_WHY
+        if job.skill in names:
+            return None
+        return "skill_missing", SKILL_MISSING.format(skill=job.skill)
+
+    async def _model_refusal(
+        self, job: ScheduledJob
+    ) -> tuple[str, str] | Failure | None:
+        if not job.private:
+            return None
+        answers = await self._local_model_answers()
+        if answers is None:
+            return NO_CONFIG_REASON, NO_CONFIG_WHY
+        if isinstance(answers, Failure):
+            return answers
+        return None if answers else ("local_model_down", LOCAL_MODEL_DOWN)
+
+    async def _connector_refusal(self, job: ScheduledJob) -> tuple[str, str] | None:
         if not job.connector_tools:
             return None
         connectors = self._parts.connectors()

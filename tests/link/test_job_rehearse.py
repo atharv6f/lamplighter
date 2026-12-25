@@ -61,6 +61,12 @@ times = ["21:00"]
 brief = "Read my made-up diary."
 private = true
 channel = "mac"
+
+[[jobs]]
+id = "report"
+times = ["20:00"]
+brief = "Write my made-up report."
+skill = "weekly-report"
 """
 # The fake clock's start, at the second: the rehearsal's key names it.
 KEY = "notes@2026-11-26T07:35:12Z#rehearsal"
@@ -97,6 +103,7 @@ class Rehearsing:
     link: Linked
     reached: list[CapsReached]
     local: FakeHealth
+    skills: list[frozenset[str] | None]
     woken: list[None]
     stopped: list[str]
 
@@ -156,6 +163,7 @@ def rehearsing(tmp_path: Path) -> Rehearsing:
     assert isinstance(found, JobsFile), found
     reached = [NONE_REACHED]
     local = FakeHealth(True)
+    skills: list[frozenset[str] | None] = [frozenset({"weekly-report"})]
     woken: list[None] = []
     stopped: list[str] = []
 
@@ -170,9 +178,13 @@ def rehearsing(tmp_path: Path) -> Rehearsing:
     async def local_models() -> Mapping[str, HealthCheck] | None | Failure:
         return {"local": local}
 
+    async def in_use() -> frozenset[str] | None | Failure:
+        return skills[0]
+
     parts = JobRehearsing(
         caps=caps,
         local_models=local_models,
+        skills=in_use,
         wake=lambda: woken.append(None),
         stop=stopped.append,
     )
@@ -181,7 +193,7 @@ def rehearsing(tmp_path: Path) -> Rehearsing:
     )
     log = InMemoryEventLog({}, 1_000_000)
     link = linked(tmp_path / "link", YieldingClock(), jobs, parts, log=log)
-    return Rehearsing(store, log, link, reached, local, woken, stopped)
+    return Rehearsing(store, log, link, reached, local, skills, woken, stopped)
 
 
 def scene(test: Callable[[], Awaitable[None]]) -> None:
@@ -425,6 +437,27 @@ def test_a_private_job_needs_a_model_of_this_mac_up(tmp_path: Path) -> None:
         assert isinstance(await made.start("notes", "r-2"), dict)
         made.local.up = True
         assert isinstance(await made.start("diary", "r-3"), dict)
+
+    scene(test)
+
+
+def test_a_job_whose_skill_is_not_in_use_is_not_rehearsed(tmp_path: Path) -> None:
+    made = rehearsing(tmp_path)
+
+    async def test() -> None:
+        for number, in_use in enumerate((frozenset({"trips"}), None)):
+            made.skills[0] = in_use
+            found = await made.start("report", f"r-{number}")
+            assert (found.reason, found.message.text) == (
+                "no_such",
+                "The skill weekly-report this job works by is not in use. Put it"
+                " back, or change the job.",
+            )
+        assert await made.pending() == []
+        made.skills[0] = frozenset({"weekly-report"})
+        assert isinstance(await made.start("report", "r-2"), dict)
+        (brief,) = await made.pending()
+        assert brief.skill == "weekly-report"
 
     scene(test)
 

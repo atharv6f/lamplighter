@@ -49,6 +49,8 @@ TABLES = [
     "\nmax_steps = 70",
     'id = "notes"\ntimes = ["07:30"]\nbrief = "B"\npermission_mode = "read_only"'
     '\ntelling = "news_or_problem"',
+    'id = "notes"\ntimes = ["07:30"]\nbrief = "B"\nskill = "weekly-report"',
+    'id = "notes"\ntimes = ["07:30"]\nbrief = "B"\nfrom_chat = "chat-1"',
 ]
 
 

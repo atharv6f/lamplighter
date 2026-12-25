@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryJobLedger
-from lamplighter.app.job_tools_parts import JobToolsParts, not_private
+from lamplighter.app.job_tools_parts import JobToolsParts, not_private, skill_not_in_use
 from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.core.event_types import REPLY_READY, RUN_END, TOOL_RESULT
 from lamplighter.ports import (
@@ -64,6 +64,7 @@ class JobsBench:
     def __init__(self, store: Path, text: str | None = JOBS) -> None:
         self.store = store
         self.accounts: dict[str, tuple[str, ...]] = dict(ACCOUNTS)
+        self.skills = {"weekly-report", "trips"}
         self.clock = FakeClock()
         self.ledger = InMemoryJobLedger()
         self.log = InMemoryEventLog({}, 1_000_000)
@@ -80,8 +81,12 @@ class JobsBench:
             log=self.log,
             clock=self.clock,
             account_tools=lambda: self.accounts,
+            skill_problem=self.skill_problem,
             may_see=may_see,
         )
+
+    async def skill_problem(self, name: str) -> str | None:
+        return skill_not_in_use(name, self.skills)
 
     def text(self) -> str:
         return (self.store / JOBS_FILE).read_text()
