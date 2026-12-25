@@ -57,4 +57,23 @@ private func params(_ line: [String: Json]) -> [String: Json] {
         resultLine(callNumber(line), JobRunNowReturns(occurrence: occurrence, atPos: 2)))
     await ran
     #expect(controls.runningNow?.result?.occurrence == occurrence)
+
+    // Starting, until its run is seen at work or its time says how it went.
+    let ended = JobsMadeUp.occurrence("release-watch", due: "2026-12-09T14:20:00Z", state: "ok")
+    let before = JobsMadeUp.occurrence("release-watch", due: "2026-12-09T09:00:00Z", state: "ok")
+    #expect(controls.isStarting(.loading))
+    #expect(controls.isStarting(jobTimes([before])))
+    #expect(controls.isStarting(jobTimes([occurrence, before])))
+    #expect(!controls.isStarting(jobTimes([ended, before])))
+    controls.runIsAtWork()
+    #expect(!controls.isStarting(jobTimes([occurrence, before])))
+}
+
+@MainActor @Test func aJobNobodyAskedToRunIsNotStarting() {
+    let controls = JobControls(job: job, acts: ActRig(capabilities: ["link", "jobs"]).runner)
+    #expect(!controls.isStarting(.loading))
+}
+
+private func jobTimes(_ times: [Occurrence]) -> ReadState<PagedList<JobRunsReturns>> {
+    .loaded(PagedList(pages: [JobsMadeUp.page(times)], more: .end))
 }

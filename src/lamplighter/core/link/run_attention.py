@@ -100,14 +100,19 @@ def _entry(
         kind=kind,
         since=run.ended_at,
         line=marked(_line(kind, session), "harness"),
-        said=_missing(run),
+        said=_said(run),
         session=session.id,
         run=run.id,
         job=None if job is None else job.job,
     )
 
 
-def _missing(run: records.Run) -> records.MarkedText | None:
+def _said(run: records.Run) -> records.MarkedText | None:
+    if _failed(run):
+        # A run that ended on its own has no detail: only its check says why
+        # it failed.
+        found = run.verdict.evidence if run.verdict else ()
+        return run.detail or (found[0].text if found else None)
     return run.job_ending.headline if run.job_ending and _unfinished(run) else None
 
 

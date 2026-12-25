@@ -44,6 +44,14 @@ struct SetPermissionsPage: View {
             SetPermissionsStronger(note: state.strongerNote)
             SetPermissionsInstructionsGroup(
                 instructions: state.instructions, presses: presses, context: context)
+            if context.opens(.questionHistory) {
+                SettingsGroup {
+                    SettingsLinkRow(
+                        title: { Phrase(ActivityWords.pastQuestionsTitle, .itemTitle) },
+                        detail: { Phrase(ActivityWords.pastQuestionsLink, .itemDetail) },
+                        action: { context.navigation.open(.questionHistory) })
+                }
+            }
         }
         .holdingRead(Calls.ruleList, RuleListParams(), in: loader)
         .holdingRead(Calls.instructionsGet, InstructionsGetParams(), in: loader)

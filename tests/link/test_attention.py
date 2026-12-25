@@ -58,6 +58,7 @@ def test_a_question_s_entry_names_it_by_its_own_words_and_ids() -> None:
         kind="question",
         since="2026-12-01T09:00:05Z",
         line=question.summary,
+        due=question.expires_at,
         session="s" * 64,
         run="run-1",
         question="q1",

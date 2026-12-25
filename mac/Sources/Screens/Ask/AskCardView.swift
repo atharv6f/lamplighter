@@ -18,6 +18,8 @@ struct AskFacts {
     let maySend: MaySend
     /// The proof the table picked for a strong question, if any.
     let pick: ProofPick?
+    /// The app's now, which the closing time is told from.
+    let now: Date
     /// The zone times are drawn in.
     let zone: DrawingZone
     /// The source the card is drawn from, for the line the Mac's prompt shows.
@@ -66,7 +68,7 @@ struct AskCardView: View {
 
     private var openCard: some View {
         let controls = card.controls(facts.maySend, pick: facts.pick)
-        let words = askWords(for: question, in: facts.zone)
+        let words = askWords(for: question, now: facts.now, in: facts.zone)
         let offersAnswers = card.question.answerWaiting == nil && drawsAnswers(controls.no)
         return AskCard {
             QuestionHeadingView(heading: question.heading, role: .askTitle)

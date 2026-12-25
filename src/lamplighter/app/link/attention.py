@@ -1,16 +1,45 @@
-"""The attention list, its mark, and the source that gives each open question."""
+"""The attention list, its mark, its open questions, and putting an entry off."""
 
 from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
 
+from lamplighter.app.link.act_runner import ActRow, Plan, Saved
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
-from lamplighter.core.link import attention_mark, attention_of, question_entry
-from lamplighter.ports import Failure
+from lamplighter.core.link import (
+    attention_mark,
+    attention_of,
+    question_entry,
+    with_put_off,
+)
+from lamplighter.ports import (
+    ActChange,
+    Failure,
+    PutOffRow,
+    PutOffStore,
+    utc_text,
+)
+from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
+    AttentionBringBackParams,
+    AttentionBringBackReturns,
     AttentionEntry,
     AttentionListParams,
     AttentionListReturns,
+    AttentionPutOffParams,
+    AttentionPutOffReturns,
     CollectionName,
 )
+
+NOT_TO_COME = "Put it off until a time to come."
+NOTHING_NEEDS_YOU = "Nothing that needs you has that id."
+
+
+@dataclass(frozen=True)
+class PutOffParts:
+    """What the attention list reads of its own: what you put off."""
+
+    store: PutOffStore
 
 
 async def attention_now(context: LinkContext) -> tuple[AttentionEntry, ...] | Failure:
@@ -21,7 +50,13 @@ async def attention_now(context: LinkContext) -> tuple[AttentionEntry, ...] | Fa
         if isinstance(entries, Failure):
             return entries
         lists.append(tuple(entries))
-    return attention_of(lists)
+    joined = attention_of(lists)
+    parts = context.own.find(PutOffParts)
+    # A link with no store of its own, such as a test's, has nothing put off.
+    if parts is None:
+        return joined
+    rows = await parts.store.after(utc_text(context.clock.now()))
+    return rows if isinstance(rows, Failure) else with_put_off(joined, rows)
 
 
 async def attention_list(
@@ -61,6 +96,57 @@ async def open_questions(context: LinkContext) -> tuple[AttentionEntry, ...] | F
     return tuple(entries)
 
 
+async def attention_put_off(
+    context: LinkContext, params: AttentionPutOffParams, client: str
+) -> Plan | Refusal | Failure:
+    """Plan one entry put off until a time to come."""
+    del client
+    until = _saved_form(params.until)
+    if until is None or until <= utc_text(context.clock.now()):
+        return refusal("bad_request", NOT_TO_COME)
+    entry = await _entry(context, params.entry)
+    if not isinstance(entry, AttentionEntry):
+        return entry
+    row = PutOffRow(entry_id=entry.id, since=entry.since, until=until)
+    return Plan(
+        Saved(ActChange(put_off=(row,)), AttentionPutOffReturns(at_pos=0)), state=""
+    )
+
+
+async def attention_bring_back(
+    context: LinkContext, params: AttentionBringBackParams, client: str
+) -> Plan | Refusal | Failure:
+    """Plan one entry brought back now. One that was not put off stays as it is."""
+    del client
+    entry = await _entry(context, params.entry)
+    if not isinstance(entry, AttentionEntry):
+        return entry
+    change = ActChange(bring_back=(entry.id,))
+    return Plan(Saved(change, AttentionBringBackReturns(at_pos=0)), state="")
+
+
+def _saved_form(time: str) -> str | None:
+    # The client makes this time itself, so it may write it in any ISO form.
+    # The one saved form is what lets two times be compared as text.
+    try:
+        moment = datetime.fromisoformat(time)
+    except ValueError:
+        return None
+    return None if moment.tzinfo is None else utc_text(moment)
+
+
+async def _entry(
+    context: LinkContext, entry_id: str
+) -> AttentionEntry | Refusal | Failure:
+    entries = await attention_now(context)
+    if isinstance(entries, Failure):
+        return entries
+    for entry in entries:
+        if entry.id == entry_id:
+            return entry
+    return refusal("no_such", NOTHING_NEEDS_YOU)
+
+
 async def _attention_rev(context: LinkContext) -> str | Failure:
     entries = await attention_now(context)
     if isinstance(entries, Failure):
@@ -69,5 +155,10 @@ async def _attention_rev(context: LinkContext) -> str | Failure:
 
 
 READS: Mapping[str, ReadHandler] = {"attention.list": attention_list}
+
+ACTS: Mapping[str, ActRow] = {
+    "attention.put_off": ActRow(handler=attention_put_off),
+    "attention.bring_back": ActRow(handler=attention_bring_back),
+}
 
 MARKS: Mapping[CollectionName, MarkOf] = {"attention": _attention_rev}
