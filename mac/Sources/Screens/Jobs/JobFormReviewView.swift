@@ -21,11 +21,13 @@ struct JobFormReviewView: View {
 
     var body: some View {
         PlacePage(
-            words.title,
+            draft.hasNoCheckOfItsOwn && draft.replaces == nil
+                ? JobFormReviewWords.noCheckTitle : words.title,
             back: { BackLink(words.back) { flow.backToTheForm() } },
             lead: {
                 Phrase(
-                    draft.keepsItsCheck ? JobFormReviewWords.notSavedYet : words.lead, .lead)
+                    draft.keepsItsCheck || draft.hasNoCheckOfItsOwn
+                        ? JobFormReviewWords.notSavedYet : words.lead, .lead)
             }
         ) {
             JobFormPlantedView(planted: draft.planted.filter(\.wrong), wrong: true)
@@ -79,6 +81,7 @@ struct JobFormReviewView: View {
         } actions: {
             VStack(alignment: .leading, spacing: Space.blocks) {
                 if let gotWrong = flow.reviewGotWrong { Outcome(.fail, gotWrong) }
+                if let noCheck = flow.reviewHasNoCheck { Outcome(.unknown, noCheck) }
                 FlowRow(spacing: Space.blocks) {
                     ActButton(JobFormReviewWords.backToTheForm, kind: .line, state: .ready) {
                         flow.backToTheForm()
@@ -93,9 +96,13 @@ struct JobFormReviewView: View {
                     .off(flow.whySetUpIsOff)
                     // A check that got a planted answer wrong would judge
                     // real runs wrong too, so drafting it again is the
-                    // main button.
-                    if flow.reviewGotWrong != nil {
-                        ActButton(JobFormReviewWords.draftAgain, kind: .ink, state: .ready) {
+                    // main button. A job with no check does its work all the
+                    // same, so there it is only offered.
+                    if flow.reviewGotWrong != nil || flow.reviewHasNoCheck != nil {
+                        ActButton(
+                            JobFormReviewWords.draftAgain,
+                            kind: flow.reviewGotWrong == nil ? .line : .ink, state: .ready
+                        ) {
                             Task { await flow.draftAgain() }
                         }
                         .off(flow.whyDraftIsOff)
@@ -178,6 +185,7 @@ struct JobReviewWords {
 /// The review's own words.
 enum JobFormReviewWords {
     static let title: AppWords = "Read its check"
+    static let noCheckTitle: AppWords = "Read the job"
     static let lead: AppWords =
         "Lamplighter drafted a check from the form and tried it on planted answers. This is the same review a job set up in a chat ends at."
     static let plantedWrong: AppWords = "Wrong answers planted to test it"
