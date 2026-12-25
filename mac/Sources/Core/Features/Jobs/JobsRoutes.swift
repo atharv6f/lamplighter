@@ -65,6 +65,6 @@ public enum JobsRoutes {
         into: .chat, kind: .chatAboveComposer, screens: ["JobNew"], needs: "jobs")
 
     /// The name of the home page's start that sets up a job, chosen by "Set
-    /// up a job" there and by "New job" on the jobs page.
+    /// up a job" there.
     public static let setUpStart = "jobs.setUp"
 }

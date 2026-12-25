@@ -1,6 +1,10 @@
 // The page "Skills": a card for each skill that waits for the owner, then a
 // tile for each one that works. A card's button and a tile open the skill, or
-// the suggestion it is part of.
+// the suggestion it is part of. "Add a skill" opens the form.
+//
+// The page has no box at its foot, as Jobs and Memory have. A model on this Mac
+// took a line such as "Packing lists: heavy things first" as a fact to remember,
+// and offered no skill in any of 9 chats.
 
 import Core
 import Design
@@ -25,17 +29,15 @@ struct SkillsPage: View {
         PlacePage(
             SkillsWords.skills,
             action: {
-                // A chat in which the owner says what to learn, from the home
-                // page's composer.
                 HStack(spacing: Space.blocks) {
                     DashboardLink(view: .skills, context: context)
-                    Button(action: {
-                        context.navigation.openHome(choosing: SkillsStart.name)
-                    }) {
-                        Text(verbatim: SkillsWords.newSkill.text)
+                    if context.opens(.newSkill) {
+                        Button(action: { context.navigation.open(.newSkill) }) {
+                            Text(verbatim: SkillsWords.newSkill.text)
+                        }
+                        .buttonStyle(.canvas(.line))
+                        .off(context.acts == nil ? ActWords.notRunning : nil)
                     }
-                    .buttonStyle(.canvas(.line))
-                    .off(context.acts == nil ? ActWords.notRunning : nil)
                 }
             }
         ) {

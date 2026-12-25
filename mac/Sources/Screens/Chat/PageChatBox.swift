@@ -1,5 +1,6 @@
-// The box at the foot of the page of a job, a fact or a skill, where the owner
-// types without opening a chat first.
+// The box at the foot of a page, where the owner types without opening a chat
+// first: on the page of a job, a fact or a skill, and on the pages that list
+// them.
 
 import Core
 import Design
@@ -30,7 +31,7 @@ struct PageChatBox<After: View, Controls: View>: View {
     }
 }
 
-/// The box whose message starts a new chat on the page's thing.
+/// The box whose message starts a new chat, on the page's thing if it has one.
 struct PageChatStartBox<Controls: View>: View {
     let prompt: AppWords
     @Bindable var start: PageChatStart
@@ -75,6 +76,28 @@ struct PageChatStartAfter: View {
             PageActAfter(
                 control: control, zone: zone, confirm: { await start.confirm() },
                 tryAgain: { await start.tryAgain() }, pressAgain: sendAgain)
+        }
+    }
+}
+
+/// The box of a page that lists things. Left out while the service has no chats
+/// to start, since the list itself needs none.
+struct ListPageChatBox: View {
+    let prompt: AppWords
+    let context: ScreenContext
+    @State private var start: PageChatStart
+
+    init(_ prompt: AppWords, context: ScreenContext) {
+        self.prompt = prompt
+        self.context = context
+        _start = State(
+            initialValue: PageChatStart(
+                on: nil, acts: context.acts, navigation: context.navigation))
+    }
+
+    var body: some View {
+        if context.source.store.facts?.offers("sessions") == true {
+            PageChatStartBox(prompt, start: start, context: context)
         }
     }
 }

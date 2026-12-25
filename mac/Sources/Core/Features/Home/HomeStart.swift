@@ -130,7 +130,6 @@ import Words
         chosen = start
         if start != nil { unsent.repos = [] }
         afterStart = start == nil ? nil : whenStarted
-        if start == nil { navigation.startedPlain() }
     }
 
     /// Gives a plain chat work to do once the service saved it and before it

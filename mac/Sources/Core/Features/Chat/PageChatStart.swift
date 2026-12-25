@@ -1,7 +1,8 @@
-// The box on the page of a job, a saved fact or a skill: what the owner sends
-// starts a chat on that thing, and the chat opens once the service saved it.
-// The app sends only what the thing is and its id, and the service looks up
-// the rest. A draft that did not go stays in the box.
+// The box at the foot of a page. On the page of a job, a saved fact or a skill
+// what the owner sends starts a chat on that thing: the app sends only what the
+// thing is and its id, and the service looks up the rest. On a page that lists
+// them it starts a chat like any other. The chat opens once the service saved
+// it, and a draft that did not go stays in the box.
 
 import LinkRecords
 import Observation
@@ -48,18 +49,18 @@ public enum PageThing: Sendable, Equatable {
     }
 }
 
-/// The box on a thing's page, and the act that starts its chat.
+/// The box at a page's foot, and the act that starts its chat.
 @MainActor @Observable public final class PageChatStart {
     /// What the owner typed.
     public var draft = ""
-    /// The thing the chat is on.
-    public let thing: PageThing
+    /// The thing the chat is on. Nil on a page that lists things.
+    public let thing: PageThing?
     /// The act. None on the reader, which takes no act.
     public let control: ActControl<SessionStartParams, SessionStartReturns>?
     @ObservationIgnored private let navigation: Navigation
 
-    /// The box of the thing's page, on the source whose runner this is.
-    public init(on thing: PageThing, acts: ActRunner?, navigation: Navigation) {
+    /// The box of the page, on the source whose runner this is.
+    public init(on thing: PageThing?, acts: ActRunner?, navigation: Navigation) {
         self.thing = thing
         control = acts?.control(for: Calls.sessionStart)
         self.navigation = navigation
@@ -70,11 +71,12 @@ public enum PageThing: Sendable, Equatable {
         draft.contains { !$0.isWhitespace }
     }
 
-    /// Sends the draft as the first message of a new chat on the thing, and
-    /// opens the chat once the service saved it.
+    /// Sends the draft as the first message of a new chat, on the thing if the
+    /// page has one, and opens the chat once the service saved it.
     public func send() async {
         guard let control, hasMessage else { return }
-        await control.press(thing.start(draft))
+        await control.press(
+            thing?.start(draft) ?? SessionStartParams(text: draft, private: false))
         openIfStarted()
     }
 

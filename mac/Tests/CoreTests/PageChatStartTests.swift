@@ -1,6 +1,7 @@
-// The box on the page of a job, a fact or a skill: what the owner sends
-// starts a chat on that thing and opens it. The app sends only what the
-// thing is and its id. A start that is refused keeps what was typed.
+// The box at the foot of a page: what the owner sends on the page of a job, a
+// fact or a skill starts a chat on that thing and opens it. The app sends only
+// what the thing is and its id. On a page that lists them the chat is on
+// nothing. A start that is refused keeps what was typed.
 
 import LinkRecords
 import TestKit
@@ -47,6 +48,23 @@ func aMessageOnAThingsPageStartsAChatOnItAndOpensIt(
     await sent
     #expect(navigation.current == .chat(SessionId(rawValue: "made-up-new")))
     #expect(start.draft.isEmpty)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aMessageOnAPageOfAListStartsAPlainChatAndOpensIt() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let navigation = Navigation(top: .memory)
+    let start = PageChatStart(on: nil, acts: rig.runner, navigation: navigation)
+    start.draft = "Sam's favourite cake is lemon"
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("session.start"))
+    #expect(params(line)["text"] == .string("Sam's favourite cake is lemon"))
+    #expect(params(line)["about"] == nil && params(line)["skill"] == nil)
+    await farEnd.write(resultLine(callNumber(line), started))
+    await sent
+    #expect(navigation.current == .chat(SessionId(rawValue: "made-up-new")))
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aRefusedStartKeepsWhatWasTypedOnThePage() async {

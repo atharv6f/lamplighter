@@ -156,7 +156,7 @@ public struct ShellWindow: View {
                         chatsRead: frame.source.loader.list(
                             Calls.sessionList, SessionListParams())),
                     now: frame.now(), zone: frame.zone, lamp: frame.lamp, live: frame.live,
-                    route: frame.navigation.lightsAs, showsDeveloper: showsDeveloper,
+                    route: frame.navigation.current, showsDeveloper: showsDeveloper,
                     staying: context.chatsKeptListed, opens: opens),
                 navigation: frame.navigation, parts: lines.sideMenuParts(offered: offered),
                 context: context,
