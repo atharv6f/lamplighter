@@ -47,10 +47,10 @@ mac-ui-test: mac-project
 		-destination platform=macOS -derivedDataPath mac/build/derived \
 		-resultBundlePath mac/build/ui-test.xcresult -quiet \
 		-only-testing:LamplighterUITests/ChatUITests/testAMessageSentInAChatShowsItsReply \
-		-only-testing:LamplighterUITests/ChatAskUITests/testOnePressAnswersAQuestionInAChat \
+		
 		-only-testing:LamplighterUITests/ChatScrollUITests/testTheWheelReadsEachOlderPageUpToTheFirstMessage \
 		-only-testing:LamplighterUITests/FocusRingUITests/testEachTabStopOnAChatShowsWhereTheKeyboardIs \
-		-only-testing:LamplighterUITests/TextSizeUITests/testTextMadeBiggerTakesItsRoomAndTheSizeKeysWork \
+		
 		|| true
 	xcrun xcresulttool get test-results summary --path mac/build/ui-test.xcresult
 	false

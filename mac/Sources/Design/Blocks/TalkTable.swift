@@ -75,7 +75,8 @@ public struct TalkTable: NSViewRepresentable {
 
     /// The table of one column, with no header, in its scroll view.
     public func makeNSView(context: Context) -> NSScrollView {
-        let table = TalkTableView()
+        let variant = ProcessInfo.processInfo.environment["DIAG_VARIANT"] ?? ""
+        let table: NSTableView = variant == "nr" ? TalkTableViewNotResponsive() : TalkTableView()
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("talk"))
         column.resizingMask = .autoresizingMask
         table.addTableColumn(column)
@@ -92,7 +93,8 @@ public struct TalkTable: NSViewRepresentable {
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
-        context.coordinator.watch(table, in: scroll)
+        if variant == "noscroller" { scroll.hasVerticalScroller = false }
+        if variant != "nowatch" { context.coordinator.watch(table, in: scroll) }
         return scroll
     }
 
@@ -569,8 +571,8 @@ final class TalkCell: NSHostingView<AnyView> {
 /// do. Nor does it take the keyboard, so Tab goes past the talk as it went
 /// past a stack, and the app's keys reach the window.
 final class TalkTableView: NSTableView {
-    override func isAccessibilityElement() -> Bool {
-        false
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        .group
     }
 
     override var acceptsFirstResponder: Bool {
@@ -585,4 +587,9 @@ final class TalkTableView: NSTableView {
     override func accessibilityRows() -> [any NSAccessibilityRow]? {
         nil
     }
+}
+
+/// Throwaway: the table with no responsive scrolling.
+final class TalkTableViewNotResponsive: NSTableView {
+    override class var isCompatibleWithResponsiveScrolling: Bool { false }
 }
