@@ -46,6 +46,7 @@ public struct IconButton: View {
                 .contentShape(shape)
         }
         .buttonStyle(.press(.mark(radius: Radius.small)))
+        .tellsTheSideMenuOfTheKeyboard()
         .accessibilityLabel(Text(verbatim: words.text))
         .help(Text(verbatim: (tip ?? words).text))
     }

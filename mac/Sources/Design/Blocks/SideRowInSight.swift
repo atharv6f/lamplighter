@@ -1,8 +1,9 @@
 // A side menu row the keyboard moves onto is scrolled into sight. With
 // Keyboard navigation on, Tab moves onto every row of the chats, also one
 // scrolled out of the window, and the Mac's ring round it would then be
-// drawn where no one sees it. Each row says when it has the keyboard, and
-// the menu scrolls to that row as it does for the open chat's row.
+// drawn where no one sees it. Each control in a row says when it has the
+// keyboard, and the menu scrolls to that row as it does for the open
+// chat's row.
 
 import SwiftUI
 
@@ -27,9 +28,31 @@ extension View {
         background(alignment: .top) {
             // The place the menu scrolls to reaches below the row by the
             // fade's height, so a row scrolled up from below the foot stops
-            // clear of the fade, its ring drawn whole.
-            Color.clear.id(row).padding(.bottom, -sideMenuChatsFade)
+            // clear of the fade, and a little above it, since the Mac draws
+            // its ring a few points outside the row. Either way the ring is
+            // drawn whole.
+            Color.clear.id(row).padding(.top, -Space.related).padding(
+                .bottom, -sideMenuChatsFade)
         }
         .environment(\.sideMenuRow, AnyHashable(row))
+    }
+
+    /// Tells the side menu when this control has the keyboard, if it lies in
+    /// one of the menu's rows, so the menu scrolls that row into sight.
+    func tellsTheSideMenuOfTheKeyboard() -> some View {
+        modifier(TellsTheSideMenuOfTheKeyboard())
+    }
+}
+
+private struct TellsTheSideMenuOfTheKeyboard: ViewModifier {
+    @Environment(\.sideMenuRow) private var row
+    // The focus value a button style reads stays false on the Mac when Tab
+    // moves onto the button, so the control keeps its own focus state.
+    @FocusState private var hasTheKeyboard: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($hasTheKeyboard)
+            .preference(key: SideRowWithTheKeyboard.self, value: hasTheKeyboard ? row : nil)
     }
 }

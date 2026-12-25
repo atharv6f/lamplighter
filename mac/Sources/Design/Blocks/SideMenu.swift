@@ -253,8 +253,6 @@ public struct SideItem<Label: View>: View {
     let privateMark: AppWords?
     let action: () -> Void
     @Environment(\.sideItemShowsDots) private var showsDots
-    @Environment(\.sideMenuRow) private var row
-    @FocusState private var hasTheKeyboard: Bool
 
     /// The row: perhaps an icon, how deep it sits, whether its page is open,
     /// what it carries at its right, what pressing it does, and its words as
@@ -301,8 +299,7 @@ public struct SideItem<Label: View>: View {
             .contentShape(RoundedRectangle(cornerRadius: Radius.control))
         }
         .buttonStyle(.press(.card(radius: Radius.control)))
-        .focused($hasTheKeyboard)
-        .preference(key: SideRowWithTheKeyboard.self, value: hasTheKeyboard ? row : nil)
+        .tellsTheSideMenuOfTheKeyboard()
     }
 
     @ViewBuilder private var marks: some View {
@@ -405,6 +402,9 @@ public struct SideHeading<Trailing: View>: View {
         .padding(.leading, Space.blocks)
         .padding(.trailing, Space.related)
         .padding(.bottom, Space.related)
+        // A control at its right, such as the new folder's, is brought into
+        // sight with the heading when Tab moves onto it.
+        .sideMenuRow(words)
     }
 }
 
