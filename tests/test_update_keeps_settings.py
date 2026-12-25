@@ -166,3 +166,41 @@ def test_a_joined_file_that_cannot_be_written_says_where_yours_is(
 
 def _io() -> tuple[io.StringIO, io.StringIO]:
     return io.StringIO(), io.StringIO()
+
+
+@pytest.mark.parametrize("cut_off_at", ["checkout", "merge", "reset"])
+def test_lines_that_were_out_when_an_update_was_killed_come_back(
+    clones: Clones, cut_off_at: str
+) -> None:
+    yours = SETTINGS.replace('"made-up-model"', '"your-own-model"')
+    (clones.clone / MAIN_SETTINGS).write_text(yours)
+    new = SETTINGS.replace("ask_first = true", "ask_first = true\nask_twice = false")
+    commit(clones.upstream, {MAIN_SETTINGS: new, "made_up.py": "x = 2\n"})
+    if cut_off_at == "reset":
+        # Settings the new code does not load are what makes a clone go back.
+        clones.check = Ran(1, "ValueError: made-up.\n")
+
+    def killed(line: Sequence[str], folder: Path | None, seconds: float) -> Ran:
+        ran = clones.run(line, folder, seconds)
+        if list(line[:2]) == ["git", cut_off_at]:
+            raise KeyboardInterrupt
+        return ran
+
+    mac = Mac(clones.home, clones.clone, 501, killed, lambda _: None, *_io())
+    with pytest.raises(KeyboardInterrupt):
+        update(mac, idle)
+    assert "your-own-model" not in clones.settings()
+    clones.check = Ran(0, "")
+    assert update(clones.mac(), idle) == 0
+    assert clones.settings() == new.replace('"made-up-model"', '"your-own-model"')
+
+
+def test_lines_you_take_out_yourself_do_not_come_back(clones: Clones) -> None:
+    yours = SETTINGS.replace('"made-up-model"', '"your-own-model"')
+    (clones.clone / MAIN_SETTINGS).write_text(yours)
+    commit(clones.upstream, {"made_up.py": "x = 2\n"})
+    assert update(clones.mac(), idle) == 0
+    (clones.clone / MAIN_SETTINGS).write_text(SETTINGS)
+    commit(clones.upstream, {"made_up.py": "x = 3\n"})
+    assert update(clones.mac(), idle) == 0
+    assert clones.settings() == SETTINGS

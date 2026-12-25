@@ -1,8 +1,10 @@
 """`service update`: bring your service and the app to the newest code together."""
 
+import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 from lamplighter.adapters.drive import replace_flushed
 from lamplighter.app.app_build import app_revision, built_app, next_app, put_in_place
@@ -31,6 +33,9 @@ _EDITED = {f"{letters} {MAIN_SETTINGS}" for letters in (" M", "M ", "MM")}
 # git's own folder so they are not changes of the clone. Yours stays there
 # until the next update, in case the joined file cannot be written back.
 _JOIN_FOLDER = "lamplighter-settings-join"
+# The file in git's folder that holds your lines while an update has them out
+# of your settings file, so the next one can put them back if it was cut off.
+_TAKEN_OUT = "lamplighter-settings-taken-out"
 # Your settings file put back as the clone's commit has it.
 _AS_COMMITTED = ["git", "checkout", "HEAD", "--", MAIN_SETTINGS]
 # The file in git's folder that says an update began and did not end.
@@ -39,10 +44,12 @@ _UNFINISHED = "lamplighter-update-unfinished"
 
 @dataclass(frozen=True, slots=True)
 class _Settings:
-    # Your own file, as read and as copied to git's folder, and the joined one.
+    # Your own file, as read and as copied to git's folder, the joined one,
+    # and where both are noted while neither is in your settings file.
     yours: str
     copy: Path
     joined: str
+    note: Path
 
 
 @dataclass(slots=True)
@@ -154,7 +161,29 @@ def _as_it_is(mac: Mac, folder: Path) -> _Clone | None:
         )
         return None
     commit = _answer(mac, folder, ["git", "rev-parse", "HEAD"])
-    return None if commit is None else _Clone(folder, commit.strip(), bool(changes))
+    if commit is None:
+        return None
+    clone = _Clone(folder, commit.strip(), bool(changes))
+    return clone if _lines_put_back(mac, clone) else None
+
+
+def _lines_put_back(mac: Mac, clone: _Clone) -> bool:
+    # An update that was cut off while your lines were out left them noted.
+    note = _in_git(mac, clone.folder, _TAKEN_OUT)
+    if note is None:
+        return False
+    if not note.exists():
+        return True
+    if not clone.edited:
+        noted = cast(dict[str, str], json.loads(note.read_text(encoding="utf-8")))
+        # The joined file is for the version the clone was moving to.
+        text = noted["yours" if noted["on"] == clone.commit else "joined"]
+        if not _wrote_settings(mac, clone.folder, text, note):
+            return False
+        clone.edited = True
+        mac.out.write(f"Put your settings back in {clone.folder}.\n")
+    note.unlink()
+    return True
 
 
 def _newest(mac: Mac, clones: Sequence[_Clone]) -> str | None:
@@ -206,13 +235,31 @@ def _moved(mac: Mac, clone: _Clone, newest: str) -> bool:
     # moves with the file as committed, since a fast-forward will not replace
     # a file with changes, and the joined file is written over it.
     folder, yours = clone.folder, clone.yours
-    if yours and not ran_well(mac, _AS_COMMITTED, folder, GIT_S):
+    if yours and not _taken_out(mac, clone, yours):
         return False
     if not ran_well(mac, ["git", "merge", "--ff-only", newest], folder, GIT_S):
         return False
-    if yours and not _wrote_settings(mac, folder, yours.joined, yours.copy):
+    if yours and not _put_in(mac, folder, yours.joined, yours):
         return False
     return ran_well(mac, _SYNC, folder, SYNC_S)
+
+
+def _taken_out(mac: Mac, clone: _Clone, yours: _Settings) -> bool:
+    noted = {"on": clone.commit, "yours": yours.yours, "joined": yours.joined}
+    try:
+        replace_flushed(yours.note, json.dumps(noted).encode())
+    except OSError as error:
+        why = f"Your settings could not be copied to {yours.note}: {error.strerror}."
+        refused(mac, "write_failed", why)
+        return False
+    return ran_well(mac, _AS_COMMITTED, clone.folder, GIT_S)
+
+
+def _put_in(mac: Mac, folder: Path, text: str, yours: _Settings) -> bool:
+    if not _wrote_settings(mac, folder, text, yours.copy):
+        return False
+    yours.note.unlink()
+    return True
 
 
 def _loads_settings(mac: Mac, clone: Path) -> bool:
@@ -247,11 +294,11 @@ def _all_back(mac: Mac, clones: Sequence[_Clone]) -> bool:
 def _back(mac: Mac, clone: _Clone) -> bool:
     folder, yours = clone.folder, clone.yours
     reset = ["git", "reset", "--keep", clone.commit]
-    if not ran_well(mac, _AS_COMMITTED, folder, GIT_S):
+    if yours and not _taken_out(mac, clone, yours):
         return False
     if not ran_well(mac, reset, folder, GIT_S):
         return False
-    if yours and not _wrote_settings(mac, folder, yours.yours, yours.copy):
+    if yours and not _put_in(mac, folder, yours.yours, yours):
         return False
     if not ran_well(mac, _SYNC, folder, SYNC_S):
         return False
@@ -262,7 +309,8 @@ def _back(mac: Mac, clone: _Clone) -> bool:
 def _joined_settings(mac: Mac, moving: _Clone, target: str) -> _Settings | None:
     clone = moving.folder
     folder = _in_git(mac, clone, _JOIN_FOLDER)
-    if folder is None:
+    note = _in_git(mac, clone, _TAKEN_OUT)
+    if folder is None or note is None:
         return None
     # Git joins files, not text, so the three forms are written to `folder`
     # first: yours, the one your clone is on, and the target's.
@@ -288,7 +336,7 @@ def _joined_settings(mac: Mac, moving: _Clone, target: str) -> _Settings | None:
     line = ["git", "merge-file", "-p", *(str(form) for form in forms)]
     joined = mac.run(line, clone, GIT_S)
     if joined.status == 0:
-        return _Settings(yours, forms[0], joined.output)
+        return _Settings(yours, forms[0], joined.output, note)
     # Git gives the count of clashes, at most 127, or 255 when it failed.
     if joined.status is not None and joined.status < 128:
         refused(
