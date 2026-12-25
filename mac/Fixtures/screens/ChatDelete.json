@@ -1091,6 +1091,6 @@
     }
   ],
   "local": {
-    "chats.deleting": "ses_made_up_1"
+    "deleting.chat": "ses_made_up_1"
   }
 }

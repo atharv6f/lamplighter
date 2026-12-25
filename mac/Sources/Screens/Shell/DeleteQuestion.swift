@@ -1,0 +1,148 @@
+// The question before anything is deleted, drawn over the whole window: what
+// is deleted, its name, what goes for good and what stays, then "Cancel" and
+// "Delete". Every "Delete" of a row or a page opens it, and one press of the
+// button in it deletes. If the service says no, the question stays and says
+// why.
+
+import Core
+import Design
+import LinkRecords
+import SwiftUI
+import Words
+
+// Whether a "Delete" is drawn, and what it asks. None is on the reader, which
+// takes no act, or when the service doesn't offer the act.
+@MainActor extension ScreenContext {
+    /// Whether what this act deletes can be deleted from here.
+    func canDelete<Params, Returns>(by act: Call<Params, Returns>) -> Bool {
+        acts != nil && source.store.facts?.offers(act.row.capability) == true
+    }
+
+    /// Asks whether to delete a chat.
+    func askToDelete(chat: SessionId) {
+        guard let acts, let shown = source.store.sessions[chat] else { return }
+        ask(ChatDelete(of: shown, in: source.store, home: self.homeFolder, acts: acts), acts)
+    }
+
+    /// Asks whether to delete a job.
+    func askToDelete(job: JobId) {
+        guard let acts else { return }
+        ask(deletion(ofJob: job, acts: acts), acts)
+    }
+
+    /// Asks whether to delete a job, or a change to one, that isn't saved.
+    func askToDelete(draft: JobsDraftRow) {
+        guard let acts else { return }
+        ask(deletion(ofJobDraft: draft, acts: acts), acts)
+    }
+
+    /// Asks whether to delete a folder.
+    func askToDelete(folder: FolderId) {
+        guard let acts, let shown = source.store.folders[folder] else { return }
+        ask(deletion(ofFolder: shown, acts: acts), acts)
+    }
+
+    /// Asks whether to delete a fact.
+    func askToDelete(fact: MemoryId, saying text: MarkedText) {
+        guard let acts else { return }
+        ask(deletion(ofFact: fact, saying: text, acts: acts), acts)
+    }
+
+    /// The deletion the window asks about now.
+    var deletionAsked: (any Deletion)? {
+        if let acts { deletions.askSeeded(home: self.homeFolder, acts: acts, in: source.store) }
+        return deletions.shown(acts: acts, in: source.store)
+    }
+
+    /// The question for this deletion, whose own type its act's lines need.
+    func question(_ deletion: some Deletion) -> AnyView {
+        AnyView(DeleteQuestion(deletion: deletion, context: self))
+    }
+
+    /// Takes the question back.
+    func stopAskingToDelete() { deletions.end() }
+
+    private func ask(_ deletion: any Deletion, _ acts: ActRunner) {
+        deletions.ask(deletion, acts: acts)
+    }
+
+    private var deletions: DeletionAsked { .of(navigation, local: local) }
+}
+
+extension View {
+    /// Gives a row a menu with "Delete" in it, where the owner can delete
+    /// what the row shows.
+    @ViewBuilder func deletable(
+        _ canDelete: Bool, inset: CGFloat = 0, ask: @escaping () -> Void
+    ) -> some View {
+        if canDelete {
+            rowMenu(DeletingWords.more, inset: inset) { DeleteEntry(ask: ask) }
+        } else {
+            self
+        }
+    }
+}
+
+/// "Delete" in a row's menu.
+struct DeleteEntry: View {
+    let ask: () -> Void
+
+    var body: some View {
+        Button(DeletingWords.delete.text, role: .destructive, action: ask)
+    }
+}
+
+/// "Delete this job?"
+private struct DeleteQuestion<Asked: Deletion>: View {
+    let deletion: Asked
+    let context: ScreenContext
+
+    var body: some View {
+        PageQuestion(close: context.stopAskingToDelete) {
+            Phrase(deletion.thing.question, .askTitle)
+        } line: {
+            VStack(alignment: .leading, spacing: Space.related) {
+                DeletedName(name: deletion.name)
+                Phrase(deletion.notYet ?? deletion.thing.consequence, .askWhy)
+                PageActAfter(control: deletion.control, zone: context.zone, pressAgain: press)
+            }
+        } actions: {
+            ActButton(
+                DeletingWords.cancel, kind: .line, state: .ready,
+                action: context.stopAskingToDelete)
+            ActButton(
+                DeletingWords.delete, kind: .remove,
+                state: deletion.control.state == .sending ? .sending : .ready, action: press
+            )
+            // Not at an end without being on its way: no answer came, and the
+            // lines above offer to try again.
+            .disabled(deletion.notYet != nil || !deletion.control.state.isAtAnEnd)
+        }
+        .ignoresSafeArea()
+        // However it was done: at once, or after "Try again".
+        .onChange(of: deletion.control.state) { _, state in
+            guard state == .done else { return }
+            context.stopAskingToDelete()
+            context.navigation.deleted(deletion.thing)
+        }
+    }
+
+    private func press() {
+        Task { await deletion.delete() }
+    }
+}
+
+/// The name of what is deleted.
+private struct DeletedName: View {
+    let name: DeletableName
+
+    var body: some View {
+        switch name {
+        case .chat(let name): ChatsInOrderChatName(name: name, role: .itemTitle)
+        case .record(let name): RecordTextView(name, role: .itemTitle)
+        case .marked(let text):
+            MarkedTextView(inRow: text, role: .itemTitle, outsideLabel: ShellWords.fromOutside)
+                .lineLimit(3)
+        }
+    }
+}

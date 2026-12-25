@@ -7,6 +7,7 @@
 
 import Core
 import Design
+import LinkRecords
 import SwiftUI
 import Words
 
@@ -76,6 +77,9 @@ struct ShellSideMenu: View {
                     folder.name,
                     role: .sideItem(level: .chat, isHere: state.here == .folder(folder.id)))
             }
+            .deletable(context.canDelete(by: Calls.folderRemove), inset: Space.related) {
+                context.askToDelete(folder: folder.id)
+            }
             .id(SideRow.folder(folder.id))
             ForEach(state.showsChats ? folder.chats : [], id: \.id) { chat in
                 chatRow(chat, level: .chatInFolder)
@@ -107,13 +111,11 @@ struct ShellSideMenu: View {
                 .id(SideRow.chat(chat.id))
             } else {
                 chatItem(chat, level: level)
-                    .sideItemMenu(ChatWords.more) {
+                    .rowMenu(ChatWords.more, inset: Space.related) {
                         Button(ChatsInOrderWords.rename.text) {
                             context.beginRenaming(chat.id, in: .row)
                         }
-                        Button(ChatsInOrderWords.delete.text, role: .destructive) {
-                            context.beginDeleting(chat.id)
-                        }
+                        DeleteEntry { context.askToDelete(chat: chat.id) }
                     }
                     .id(SideRow.chat(chat.id))
             }

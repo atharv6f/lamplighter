@@ -70,16 +70,16 @@ public enum ChatsInOrderWords {
     public static let folderFacts: AppWords = "Remembered from these chats"
     /// What VoiceOver calls the folder's menu control.
     public static let moreAboutFolder: AppWords = "More about this folder"
-    /// On the page of a folder that was removed while it was open.
-    public static let folderGone: AppWords = "This folder was removed. Its chats are in the list."
+    /// On the page of a folder that was deleted while it was open.
+    public static let folderGone: AppWords = "This folder was deleted. Its chats are in the list."
     /// On the page of a folder with no chat in it.
     public static let noChatsYet: AppWords = "No chats yet"
     /// Turns the folder's title into a field.
     public static let rename: AppWords = "Rename"
     /// What VoiceOver calls the field a folder is renamed in.
     public static let folderName: AppWords = "Folder name"
-    /// Removes the folder, not its chats.
-    public static let removeFolder: AppWords = "Remove folder"
+    /// The entry of the folder's menu that deletes it, not its chats.
+    public static let deleteFolder: AppWords = "Delete folder"
 
     /// On the home page, before the folder's name, when its next chat is
     /// filed there.
@@ -125,20 +125,8 @@ public enum ChatsInOrderWords {
 
     /// The entry of an open chat's menu that deletes it.
     public static let deleteThisChat: AppWords = "Delete this chat"
-    /// The entry of the menu of a chat's row that deletes it, and the
-    /// control that does once the owner is asked.
-    public static let delete: AppWords = "Delete"
-    /// The title of the sheet that asks before a chat is deleted.
-    public static let deleteTitle: AppWords = "Delete this chat?"
-    /// Under the chat's name there: what goes for good and what stays.
-    public static let deleteLead: AppWords =
-        "Once deleted, this chat can't be brought back and its changes can't be undone. Files it changed and memories from it stay."
-    /// Over the field that holds the folder a deleted chat's copy goes to.
-    public static let exportACopyTo: AppWords = "Export a copy to"
-    /// Closes the sheet and deletes nothing.
-    public static let cancel: AppWords = "Cancel"
-    /// Under "Delete" while the chat's first message waits, so nothing in it
-    /// is saved to delete yet.
+    /// Said when the owner is asked while the chat's first message waits, so
+    /// nothing in it is saved to delete yet.
     public static let deleteOnceSaved: AppWords =
         "This chat can be deleted once its first message is saved."
     /// Over the field that holds the folder an export is written in.
@@ -151,15 +139,6 @@ public enum ChatsInOrderWords {
     public static let export: AppWords = "Export"
     /// Before the path an export was written to.
     public static let exportedTo: AppWords = "Exported to"
-
-    /// Under "Remove folder": what happens to the chats filed in it.
-    public static func removeKeeps(chats: Int) -> AppWords {
-        switch chats {
-        case 0: "It has no chats."
-        case 1: "Its chat is kept. It goes back to the list."
-        default: "Its \(chats) chats are kept. They go back to the list."
-        }
-    }
 
     /// The kinds of session listed as chats: the same the side menu lists. A
     /// job's sessions are under "Jobs", and a helper under the chat that

@@ -4,9 +4,9 @@
 // chat" on a folder's page names the folder the home page's next chat goes
 // in; a chat's menu opens its list of folders, or a side panel that exports
 // the chat; "Rename" opens a field in the chat's title or in its row, and
-// what was typed there is kept until it is saved or dropped; "Delete" opens a
-// sheet that asks first. Each window has its own, found by the window's
-// navigation, and a picture starts it from its fixture's `local`.
+// what was typed there is kept until it is saved or dropped. Each window has
+// its own, found by the window's navigation, and a picture starts it from its
+// fixture's `local`.
 
 import LinkRecords
 import Observation
@@ -23,10 +23,6 @@ import Observation
     public var movingChat = false
     /// The chat whose export panel its menu opened, until the panel closes.
     public var exporting: SessionId?
-    /// The deletion the owner is being asked about, until its sheet closes.
-    private var deleting: ChatDelete?
-    /// The chat a picture's sheet asks about, until the sheet is drawn.
-    @ObservationIgnored private var seededDelete: SessionId?
     /// The chats being renamed. More than one only while a name that did not
     /// go waits for the owner.
     private var renames: [RenameKey: ChatRename] = [:]
@@ -118,34 +114,6 @@ import Observation
         renames[RenameKey(session, acts)].flatMap { $0.isOver ? nil : $0 }
     }
 
-    /// Asks whether to delete a chat, in the window's sheet.
-    public func beginDeleting(_ shown: Session, home: String?, acts: ActRunner) {
-        deleting = ChatDelete(of: shown, home: home, acts: acts)
-    }
-
-    /// Opens the sheet a picture's fixture starts with, once its chat is
-    /// there to be drawn.
-    public func beginSeededDelete(home: String?, acts: ActRunner, in store: Store) {
-        guard let seeded = seededDelete, let shown = store.sessions[seeded] else { return }
-        seededDelete = nil
-        beginDeleting(shown, home: home, acts: acts)
-    }
-
-    /// The deletion to draw the sheet of. None once the chat is gone, or
-    /// while the window shows another source.
-    public func deletion(acts: ActRunner?, in store: Store) -> ChatDelete? {
-        guard let deleting, deleting.isIn(acts), store.sessions[deleting.session] != nil else {
-            return nil
-        }
-        return deleting
-    }
-
-    /// The owner cancelled, or the chat is deleted.
-    public func endDeleting() {
-        deleting?.control.leave()
-        deleting = nil
-    }
-
     /// The window's own, made the first time a part of the window asks,
     /// from what the picture's fixture holds under this area's names.
     public static func of(_ navigation: Navigation, local: [String: Json])
@@ -159,7 +127,6 @@ import Observation
             }
             window.movingChat = local["chats.moving"] == .bool(true)
             window.exporting = seededSession(local["chats.exporting"])
-            window.seededDelete = seededSession(local["chats.deleting"])
             window.seededRename = seededRenaming(local["chats.renaming"])
             return window
         }

@@ -138,6 +138,18 @@ import Words
         moved()
         leftADeletedChat = true
     }
+
+    /// The service deleted something. If the page shown is its own, the shell
+    /// shows the page that listed it, and "Back" leads to nothing that is
+    /// gone. A chat's own deletion comes with the service's changes, as one
+    /// from the phone does, through `sessionDeleted`.
+    public func deleted(_ thing: Deletable) {
+        switch (thing, current) {
+        case (.job(let gone), .job(let shown)) where shown == gone: openTop(.jobs)
+        case (.folder(let gone, chats: _), .folder(let shown)) where shown == gone: openTop(.home)
+        default: break
+        }
+    }
 }
 
 extension Route {

@@ -14,7 +14,7 @@ import Testing
     var isOn = true
     var showsComposer = true
     var showsMenu = false
-    var showsSheet = false
+    var showsQuestion = false
     var namesAFolder = false
 }
 
@@ -60,8 +60,14 @@ private struct Page: View {
         }
         .overlay {
             if state.showsMenu { PageMenu(close: {}) { Text(verbatim: "Made up") } }
-            if state.showsSheet {
-                PageSheet("Made up", cancel: "Cancel", action: {}) { Text(verbatim: "Made up") }
+            if state.showsQuestion {
+                PageQuestion(close: {}) {
+                    Text(verbatim: "Made up?")
+                } line: {
+                    Text(verbatim: "Made up")
+                } actions: {
+                    EmptyView()
+                }
             }
         }
         .frame(width: 400, height: 300)
@@ -131,17 +137,17 @@ private struct Page: View {
     #expect(try await comes(window) { covers(under: window.contentView) == 0 })
 }
 
-@MainActor @Test func whatIsTypedOverASheetStaysOutOfTheMessage() async throws {
+@MainActor @Test func whatIsTypedOverAQuestionStaysOutOfTheMessage() async throws {
     let state = PageState()
     let window = open(Page(state: state).composerTakesTheKeyboard())
     defer { window.orderOut(nil) }
     #expect(try await composer(in: window) != nil)
-    state.showsSheet = true
+    state.showsQuestion = true
     #expect(
         try await comes(window) {
             covers(under: window.contentView) == 1 && !(window.firstResponder is PlainTextView)
         })
-    state.showsSheet = false
+    state.showsQuestion = false
     #expect(try await composer(in: window) != nil)
 }
 

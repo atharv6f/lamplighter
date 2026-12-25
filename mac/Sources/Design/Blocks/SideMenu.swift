@@ -245,7 +245,7 @@ public struct SideItem<Label: View>: View {
     let mark: SideMark
     let privateMark: AppWords?
     let action: () -> Void
-    @Environment(\.sideItemShowsDots) private var showsDots
+    @Environment(\.rowShowsDots) private var showsDots
 
     /// The row: perhaps an icon, how deep it sits, whether its page is open,
     /// what it carries at its right, what pressing it does, and its words as
@@ -278,7 +278,7 @@ public struct SideItem<Label: View>: View {
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if showsDots {
-                    Color.clear.frame(width: sideItemDots - Space.inControl, height: 1)
+                    Color.clear.frame(width: rowDots - Space.inControl, height: 1)
                 } else {
                     marks
                 }
@@ -411,4 +411,20 @@ public struct SideNote: View {
         Phrase(words, .sideNote).padding(.vertical, Space.inControl).padding(
             .horizontal, Space.blocks)
     }
+}
+
+extension View {
+    /// Sets a field in the place of a `SideItem`, its words where the row's
+    /// were and as tall as the row, so nothing moves when one takes the
+    /// other's place.
+    public func sideItemField(level: SideItemLevel) -> some View {
+        padding(.vertical, level == .chatInFolder ? 0 : Space.inControl)
+            .padding(.leading, sideItemLeading(level) - Space.related)
+            .padding(.trailing, Space.inControl)
+    }
+}
+
+/// How far the words of a side row at this level are set in.
+func sideItemLeading(_ level: SideItemLevel) -> CGFloat {
+    level == .chatInFolder ? Space.parts : Space.blocks
 }

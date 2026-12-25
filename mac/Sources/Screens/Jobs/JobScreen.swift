@@ -1,5 +1,5 @@
-// One job: its name with the switch that turns it on or off and Edit, what it
-// does, when and in which mode, "Run now" while no run works, its run with
+// One job: its name with the switch that turns it on or off, Edit and Delete, what
+// it does, when and in which mode, "Run now" while no run works, its run with
 // Stop while one does, its results, one at a time, and the box that asks about
 // the one shown or about the job. Turning it back on takes the service's
 // stronger confirmation, whose card is drawn under the head; a job that
@@ -151,8 +151,8 @@ struct JobScreen: View {
         }
     }
 
-    /// The head's right side: whether it is on, its switch, and Edit when
-    /// the service offers editing.
+    /// The head's right side: whether it is on, its switch, and Edit and
+    /// Delete when the service offers them.
     private func head(_ facts: JobFacts) -> some View {
         HStack(spacing: Space.blocks) {
             Phrase(facts.onWords, .note)
@@ -167,6 +167,14 @@ struct JobScreen: View {
                     context.navigation.open(.jobEdit(job))
                 } label: {
                     IconWords(icon: .edit, words: JobsWords.edit)
+                }
+                .buttonStyle(.canvas(.line))
+            }
+            if context.canDelete(by: Calls.jobRemove) {
+                Button {
+                    context.askToDelete(job: job)
+                } label: {
+                    IconWords(icon: .delete, words: DeletingWords.delete)
                 }
                 .buttonStyle(.canvas(.line))
             }

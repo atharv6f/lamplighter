@@ -1,9 +1,8 @@
 // Deleting and exporting a chat: a chat whose first message still waits has
 // no newest place, so the deletion is drawn off with words that say why;
-// with one it sends the folder as typed, a leading ~ made into the home
-// folder, with the place the chat had when the owner was asked. The window
-// holds the deletion until the owner cancels or the chat is gone. An export
-// sends the same folder and shows the path the service wrote.
+// with one it sends the folder its copy goes to, a leading ~ made into the
+// home folder, with the place the chat had when the owner was asked. An
+// export sends the folder as typed and shows the path the service wrote.
 
 import Foundation
 import LinkRecords
@@ -20,8 +19,14 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     return params
 }
 
-/// The chat as the app holds it, with its newest place, or none while its
-/// first message waits.
+/// A store whose chat has this newest place, or none while its first message
+/// waits.
+@MainActor private func store(newest: Pos?) -> Store {
+    let store = Store()
+    store.applyRead(SessionListReturns(sessions: [chat(newest: newest)], atPos: 42))
+    return store
+}
+
 private func chat(newest: Pos?) -> Session {
     MadeUp.session(
         invoices.rawValue,
@@ -32,113 +37,63 @@ private func chat(newest: Pos?) -> Session {
 func whileTheFirstMessageWaitsTheDeletionIsOffWithItsWords() async {
     let rig = ActRig()
     let farEnd = await rig.link.connect()
-    let deletion = ChatDelete(of: chat(newest: nil), home: home, acts: rig.runner)
-    #expect(!deletion.canDelete)
+    let deletion = ChatDelete(
+        of: chat(newest: nil), in: store(newest: nil), home: home, acts: rig.runner)
     #expect(deletion.notYet == "This chat can be deleted once its first message is saved.")
-    await deletion.delete(now: nil)
+    await deletion.delete()
     #expect(await rig.link.nextIsOnlyARead(farEnd))
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func oneYesDeletesTheChatAfterItsCopy() async {
     let rig = ActRig()
     let farEnd = await rig.link.connect()
-    let deletion = ChatDelete(of: chat(newest: 42), home: home, acts: rig.runner)
-    #expect(deletion.name == .named(RecordText("Invoices")))
-    #expect(deletion.canDelete)
-    #expect(deletion.notYet == nil)
-    #expect(deletion.folder == "~/Lamplighter exports")
-    deletion.folder = "~/Old chats/2026 "
     // The chat has moved on since the owner was asked. They have not been
     // told, so the place they saw is sent.
-    async let pressed: Void = deletion.delete(now: 50)
+    let deletion = ChatDelete(
+        of: chat(newest: 42), in: store(newest: 50), home: home, acts: rig.runner)
+    #expect(deletion.thing == .chat(invoices))
+    #expect(deletion.name == .chat(.named(RecordText("Invoices"))))
+    #expect(deletion.notYet == nil)
+    async let pressed: Void = deletion.delete()
     let sent = await sentCall(farEnd)
     #expect(sent["method"] == .string("session.delete"))
     #expect(params(sent)["session"] == .string("ses_made_up_1"))
-    #expect(params(sent)["export_to"] == .string("/Users/made-up/Old chats/2026 "))
+    #expect(params(sent)["export_to"] == .string("/Users/made-up/Lamplighter exports"))
     #expect(params(sent)["expect"] == .int(42))
     let deleted = SessionDeleteReturns(
-        path: "/Users/made-up/Old chats/2026/invoices", events: 120, bytes: 4096, atPos: 43)
+        path: "/Users/made-up/Lamplighter exports/invoices", events: 120, bytes: 4096, atPos: 43)
     await farEnd.write(resultLine(callNumber(sent), deleted))
     await pressed
     #expect(deletion.control.state == .done)
-    #expect(deletion.control.result == deleted)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
 func onceToldTheChatChangedAnotherPressDeletesItAsItIsNow() async {
     let rig = ActRig()
     let farEnd = await rig.link.connect()
-    let deletion = ChatDelete(of: chat(newest: 42), home: home, acts: rig.runner)
-    async let first: Void = deletion.delete(now: 50)
+    let held = store(newest: 50)
+    let deletion = ChatDelete(of: chat(newest: 42), in: held, home: home, acts: rig.runner)
+    async let first: Void = deletion.delete()
     let refused = await sentCall(farEnd)
     await farEnd.write(
         refusalLine(callNumber(refused), madeUpRefusal("changed_since_shown", kind: .conflict)))
     await first
-    async let second: Void = deletion.delete(now: 50)
+    async let second: Void = deletion.delete()
     let sent = await sentCall(farEnd)
     #expect(params(sent)["expect"] == .int(50))
     // Another refusal says nothing of a change, so the place stays.
     await farEnd.write(refusalLine(callNumber(sent), madeUpRefusal("run_open", kind: .conflict)))
     await second
-    async let third: Void = deletion.delete(now: 60)
+    held.applyRead(SessionListReturns(sessions: [chat(newest: 60)], atPos: 60))
+    async let third: Void = deletion.delete()
     let last = await sentCall(farEnd)
     #expect(params(last)["expect"] == .int(50))
     await farEnd.write(refusalLine(callNumber(last), madeUpRefusal("run_open", kind: .conflict)))
     await third
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func withNoFolderNothingIsDeleted() async {
-    let rig = ActRig()
-    let farEnd = await rig.link.connect()
-    let deletion = ChatDelete(of: chat(newest: 42), home: home, acts: rig.runner)
-    deletion.folder = ""
-    #expect(!deletion.canDelete)
-    await deletion.delete(now: 42)
-    #expect(await rig.link.nextIsOnlyARead(farEnd))
-}
-
-@MainActor @Test func theWindowAsksAboutAChatUntilTheOwnerCancels() {
-    let rig = ActRig()
-    let store = Store()
-    store.applyRead(SessionListReturns(sessions: [chat(newest: 42)], atPos: 42))
-    let window = ChatsInOrderWindow(namingFolder: false)
-    #expect(window.deletion(acts: rig.runner, in: store) == nil)
-    window.beginDeleting(chat(newest: 42), home: home, acts: rig.runner)
-    #expect(window.deletion(acts: rig.runner, in: store)?.session == invoices)
-    // The trial copy's chats are others, also under the same id.
-    #expect(window.deletion(acts: ActRig().runner, in: store) == nil)
-    #expect(window.deletion(acts: nil, in: store) == nil)
-    window.endDeleting()
-    #expect(window.deletion(acts: rig.runner, in: store) == nil)
-}
-
-@MainActor @Test func aChatDeletedElsewhereIsAskedAboutNoMore() {
-    let rig = ActRig()
-    let store = Store()
-    store.applyRead(SessionListReturns(sessions: [chat(newest: 42)], atPos: 42))
-    let window = ChatsInOrderWindow(namingFolder: false)
-    window.beginDeleting(chat(newest: 42), home: home, acts: rig.runner)
-    _ = store.applyChanges(
-        WatchChangesParams(
-            pos: 43, at: Time(Date(timeIntervalSince1970: 1_796_854_504)),
-            changes: [.sessionDeleted(SessionDeleted(session: invoices))]))
-    #expect(window.deletion(acts: rig.runner, in: store) == nil)
-}
-
-@MainActor @Test func aPicturesFixtureOpensTheSheetOnceItsChatIsThere() {
-    let rig = ActRig()
-    let store = Store()
-    let window = ChatsInOrderWindow.of(
-        Navigation(), local: ["chats.deleting": .string("ses_made_up_1")])
-    window.beginSeededDelete(home: home, acts: rig.runner, in: store)
-    #expect(window.deletion(acts: rig.runner, in: store) == nil)
-    store.applyRead(SessionListReturns(sessions: [chat(newest: 42)], atPos: 42))
-    window.beginSeededDelete(home: home, acts: rig.runner, in: store)
-    #expect(window.deletion(acts: rig.runner, in: store)?.session == invoices)
-    // Once closed it stays closed.
-    window.endDeleting()
-    window.beginSeededDelete(home: home, acts: rig.runner, in: store)
-    #expect(window.deletion(acts: rig.runner, in: store) == nil)
+@MainActor @Test func theQuestionSaysTheFolderTheCopyGoesTo() {
+    #expect(Deletable.chat(invoices).consequence.text.contains(chatDeleteFirstFolder))
 }
 
 @Test func onlyALeadingTildeIsTheHomeFolder() {

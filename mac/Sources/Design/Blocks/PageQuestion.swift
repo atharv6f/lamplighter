@@ -38,6 +38,8 @@ public struct PageQuestion<Title: View, Line: View, Actions: View>: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+        // What is typed while the question is up is not for the page's message.
+        .takesTheKeyboardFromTheComposer()
     }
 
     private var card: some View {

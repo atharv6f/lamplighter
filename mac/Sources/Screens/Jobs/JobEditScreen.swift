@@ -1,6 +1,6 @@
 // Editing a job: the same settings as a new job's form, filled in from the
-// job, its limits and less used settings on pages of their own, its check,
-// "Rehearse", and "Remove this job". "Save" asks for the confirmation at once
+// job, its limits and less used settings on pages of their own, its check and
+// "Rehearse". "Save" asks for the confirmation at once
 // while the job's words stay as they are. New words need a new check, which is
 // long work in the service: the button then says so, and once the draft is
 // ready the page turns into its review. A change left there earlier opens at
@@ -18,7 +18,6 @@ struct JobEditScreen: View {
     let context: ScreenContext
     let job: JobId
     @State private var flow: JobsFormFlow
-    @State private var removal: JobRemoval
     @State private var part: JobEditPart
 
     static let line = ViewLine(route: .jobEdit) { route, _, context in
@@ -47,8 +46,6 @@ struct JobEditScreen: View {
             }
         }
         _flow = State(initialValue: flow)
-        _removal = State(
-            initialValue: JobRemoval(job: job, acts: context.acts, navigation: context.navigation))
         var seeded: JobEditPart?
         if case .string(let name) = context.local[JobEditPart.seed] {
             seeded = JobEditPart(rawValue: name)
@@ -81,8 +78,7 @@ struct JobEditScreen: View {
                     switch part {
                     case .form:
                         JobEditView(
-                            flow: flow, removal: removal, job: answer.job, context: context,
-                            open: { part = $0 })
+                            flow: flow, job: answer.job, context: context, open: { part = $0 })
                     case .more:
                         JobMoreView(flow: flow, job: answer.job) { part = .form }
                     case .limits:
@@ -111,7 +107,6 @@ struct JobEditScreen: View {
             flow.drafting?.leave()
             flow.saving?.leave()
             context.source.jobFormsLeft.pageLeft(flow)
-            removal.removing?.leave()
         }
     }
 
@@ -131,7 +126,6 @@ private struct JobEditShown: Equatable {
 /// The form of the change.
 private struct JobEditView: View {
     @Bindable var flow: JobsFormFlow
-    let removal: JobRemoval
     let job: Job
     let context: ScreenContext
     /// Opens one of the pages under this one.
@@ -186,26 +180,6 @@ private struct JobEditView: View {
                         }
                         .buttonStyle(.canvas(.line))
                     }
-                    Spacer()
-                    if let removing = removal.removing {
-                        Button {
-                            Task { await removal.remove() }
-                        } label: {
-                            IconWords(icon: .delete, words: JobEditWords.remove)
-                        }
-                        .buttonStyle(.press(.link))
-                        .foregroundStyle(Palette.fail)
-                        .disabled(!removing.state.isAtAnEnd)
-                    }
-                }
-                if let removing = removal.removing,
-                    let after = actAfter(
-                        removing.state, canTryAgain: removing.canTryAgain,
-                        proofNotPossible: removing.proofNotPossible)
-                {
-                    ActAfterLines(after, drawing: [.tryAgain]) { _ in
-                        Task { await removing.tryAgain() }
-                    }
                 }
                 if flow.needsACheck {
                     Phrase(JobEditWords.newWords, .note)
@@ -228,7 +202,6 @@ enum JobEditWords {
         "How much it tells you, how long a question waits, a repository"
     static let save: AppWords = "Save"
     static let rehearse: AppWords = "Rehearse"
-    static let remove: AppWords = "Remove this job"
     static let newWords: AppWords =
         "You changed what the job does, so it needs a new check. You save it after you've read that."
 }

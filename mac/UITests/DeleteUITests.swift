@@ -1,0 +1,70 @@
+// Deleting as the owner would: a chat from the menu of its row in the side
+// menu, with a right click, and a job from its page. A question asks first;
+// Cancel, and Escape, keep what it asks about, and one press of "Delete"
+// takes it off the list.
+
+import XCTest
+
+/// The screens' fixtures in the checkout, beside this test's folder.
+private let screens = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()  // UITests
+    .deletingLastPathComponent()
+    .appendingPathComponent("Fixtures/screens")
+
+final class DeleteUITests: XCTestCase {
+    /// How long the test waits for the app to draw what it waits for.
+    private let drawn: TimeInterval = 30
+
+    @MainActor private func open(_ fixture: String) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--fixture", screens.appendingPathComponent(fixture).path,
+            // macOS keeps no window state from an earlier run of the test.
+            "-ApplePersistenceIgnoreState", "YES",
+        ]
+        app.launch()
+        return app
+    }
+
+    @MainActor func testAChatIsDeletedFromItsRowOnceTheOwnerSaysSo() throws {
+        // It opens with the question about the chat it shows.
+        let app = open("ChatDelete.json")
+        let question = app.staticTexts["Delete this chat?"]
+        XCTAssertTrue(question.waitForExistence(timeout: drawn))
+        app.buttons["Cancel"].firstMatch.click()
+        XCTAssertTrue(question.waitForNonExistence(timeout: drawn))
+
+        let named = app.buttons.matching(NSPredicate(format: "label == 'Invoices for 2026'"))
+        for keepsTheChat in [true, false] {
+            // The row is the one farther left; the other is the page's title.
+            let row = try XCTUnwrap(
+                named.allElementsBoundByIndex.min { $0.frame.minX < $1.frame.minX })
+            row.rightClick()
+            app.menuItems["Delete"].firstMatch.click()
+            XCTAssertTrue(question.waitForExistence(timeout: drawn))
+            if keepsTheChat {
+                app.typeKey(.escape, modifierFlags: [])
+                XCTAssertTrue(question.waitForNonExistence(timeout: drawn))
+                XCTAssertEqual(named.count, 2)
+            } else {
+                app.buttons["Delete"].firstMatch.click()
+                XCTAssertTrue(question.waitForNonExistence(timeout: drawn))
+                XCTAssertTrue(named.firstMatch.waitForNonExistence(timeout: drawn))
+            }
+        }
+    }
+
+    @MainActor func testAJobsPageAsksBeforeTheJobGoes() {
+        let app = open("Job.deleting.json")
+        let question = app.staticTexts["Delete this job?"]
+        XCTAssertTrue(question.waitForExistence(timeout: drawn))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(question.waitForNonExistence(timeout: drawn))
+        // The page's own button asks again.
+        app.buttons["Delete"].firstMatch.click()
+        XCTAssertTrue(question.waitForExistence(timeout: drawn))
+        app.buttons["Cancel"].firstMatch.click()
+        XCTAssertTrue(question.waitForNonExistence(timeout: drawn))
+        XCTAssertTrue(app.buttons["Edit"].firstMatch.exists)
+    }
+}

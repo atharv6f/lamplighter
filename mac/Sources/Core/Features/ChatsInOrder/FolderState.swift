@@ -21,9 +21,6 @@ public struct FolderState: Sendable, Equatable {
     public let openNow: [ActivityRow]
     /// Its chats, the most recent first. Empty draws "No chats yet".
     public let chats: [FolderChat]
-    /// How many chats the service says are filed in it: the number the
-    /// remove entry of its menu names.
-    public let filed: Int
 }
 
 /// A chat as a folder's page lists it.
@@ -56,8 +53,7 @@ public struct FolderChat: Sendable, Equatable {
     return FolderState(
         id: folder, name: RecordText(held.name), savedName: held.name,
         openNow: open.sorted { $0.since.date < $1.since.date }.map(names.row),
-        chats: newestFirst.map { folderChat($0, now: now, zone: zone) },
-        filed: held.sessions)
+        chats: newestFirst.map { folderChat($0, now: now, zone: zone) })
 }
 
 private func folderChat(_ session: Session, now: Date, zone: DrawingZone) -> FolderChat {
