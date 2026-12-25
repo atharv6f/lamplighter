@@ -9,7 +9,7 @@ text are never on the form.
 
 A check judges whether a run did what the job's words ask. So a change that
 leaves the words alone keeps the check, and a new time, limit or account
-waits for no drafter.
+waits for no drafter, unless the form asks for a new check.
 """
 
 import dataclasses
@@ -73,7 +73,11 @@ def form_job(
     keys.pop("check", None)
     keys.update(_form_keys(form))
     made = job_from_keys(_without_none(keys), zone, limits)
-    if isinstance(made, str) or before is None or not keeps_its_check(before, made):
+    if (
+        isinstance(made, str)
+        or before is None
+        or not keeps_its_check(form, before, made)
+    ):
         return made
     return dataclasses.replace(made, check=before.check)
 
@@ -89,14 +93,15 @@ def job_from_keys(
     return read.jobs[0]
 
 
-def keeps_its_check(before: ScheduledJob, after: ScheduledJob) -> bool:
-    """Say whether a change leaves the job's words, and so its check, as they are.
+def keeps_its_check(form: JobForm, before: ScheduledJob, after: ScheduledJob) -> bool:
+    """Say whether the form's change of a job leaves its check in force.
 
-    A coding job's check is its repository's tests, so a job that starts or
-    stops coding keeps none.
+    It does when it leaves the job's words as they are and asks for no new
+    check, as you do for one that judges the job wrong. A coding job's check
+    is its repository's tests, so a job that starts or stops coding keeps none.
     """
     coding = before.code is not None or after.code is not None
-    return not coding and after.brief == before.brief
+    return not coding and not form.new_check and after.brief == before.brief
 
 
 def _form_keys(form: JobForm) -> dict[str, JsonValue]:

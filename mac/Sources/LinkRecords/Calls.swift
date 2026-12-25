@@ -710,8 +710,8 @@ public enum Calls {
 
     /// Draft a new job or a change to one from a form. The service drafts the check and tries it on
     /// planted cases, which takes a while, so this starts an operation. A change that leaves the
-    /// job's words alone keeps the job's check, and its draft is ready at once. Nothing is in force
-    /// until the draft is saved.
+    /// job's words alone keeps the job's check, unless the form asks for a new one, and its draft
+    /// is ready at once. Nothing is in force until the draft is saved.
     public static let jobDraft =
         Call<JobDraftParams, JobDraftReturns>(
         row: CallRow(

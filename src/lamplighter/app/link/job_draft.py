@@ -104,6 +104,7 @@ NO_SKILL = "No skill named {} is in use."
 NOT_ANSWERED = "The model {} did not answer, so no check was drafted."
 NOT_TRIED = "The drafted check could not be tried on its cases:"
 AGAIN = "Draft it again."
+NO_FAIR_CHECK = "No good check could be drafted, so the job stays as it is."
 WAITING = "Waiting for another draft to be made."
 ASKING = "Asking a model to draft the check."
 ASKING_AGAIN = "Asking the model again, with why its check was refused."
@@ -198,7 +199,7 @@ async def _formed(
     job = form_job(form, (job_id, before), zone, parts.limits)
     if isinstance(job, str):
         return refusal("bad_job", job)
-    keeps = before is not None and keeps_its_check(before, job)
+    keeps = before is not None and keeps_its_check(form, before, job)
     # An app sends back the skill the job already has. It is not asked about,
     # so a job whose skill has gone can still be given a new time.
     held = before is not None and job.skill == before.skill
@@ -290,6 +291,8 @@ async def _drafted(
         if not isinstance(made, _Made):
             return made
         name = made.name
+        if name is None and _changes_nothing(formed):
+            return refusal("bad_request", NO_FAIR_CHECK)
     # The job names its drafted check, which `job.save` moves in with it.
     job = formed.job if name is None else dataclasses.replace(formed.job, check=name)
     draft = StoredDraft(draft_id, made_at, job, formed.zone, formed.replaces, name)
@@ -299,6 +302,12 @@ async def _drafted(
     except OSError as error:
         return _unreadable(error)
     return await _shown(context, draft)
+
+
+def _changes_nothing(formed: _Form) -> bool:
+    # A job with no check of its own that only asked for one is left as it is
+    # when none was drafted, so there would be nothing to save.
+    return formed.replaces == job_hash(job_json(formed.job, formed.zone))
 
 
 async def _shown(context: LinkContext, draft: StoredDraft) -> JsonValue | Failure:

@@ -2823,6 +2823,10 @@ class JobForm:
     # Addresses to check for a change before a run.
     first_look_addresses: tuple[str, ...] | None = None
 
+    # For a change, whether a new check is drafted though the job's words stay. Left
+    # out, such a change keeps the job's check.
+    new_check: bool | None = None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PlantedCase:
@@ -6338,8 +6342,9 @@ class JobRemoveReturns:
 class JobDraftParams:
     """Draft a new job or a change to one from a form. The service drafts the check
     and tries it on planted cases, which takes a while, so this starts an operation.
-    A change that leaves the job's words alone keeps the job's check, and its draft
-    is ready at once. Nothing is in force until the draft is saved."""
+    A change that leaves the job's words alone keeps the job's check, unless the form
+    asks for a new one, and its draft is ready at once. Nothing is in force until the
+    draft is saved."""
 
     # The form.
     form: JobForm
@@ -6356,8 +6361,9 @@ class JobDraftParams:
 class JobDraftReturns:
     """Draft a new job or a change to one from a form. The service drafts the check
     and tries it on planted cases, which takes a while, so this starts an operation.
-    A change that leaves the job's words alone keeps the job's check, and its draft
-    is ready at once. Nothing is in force until the draft is saved."""
+    A change that leaves the job's words alone keeps the job's check, unless the form
+    asks for a new one, and its draft is ready at once. Nothing is in force until the
+    draft is saved."""
 
     # The drafting.
     operation: Operation

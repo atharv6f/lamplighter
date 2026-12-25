@@ -35,12 +35,24 @@ public struct JobCheckCase: Sendable, Equatable {
     public let outcome: JobsOutcome
 }
 
+/// "The check for bills-reminder".
+public func jobCheckTitle(_ job: JobId) -> JobsLine {
+    JobsLine("The check for ") + JobsLine([.record(jobsName(job))])
+}
+
+/// What judges the runs of a job with no check of its own, or nil when it has
+/// one to read.
+public func jobCheckNone(_ job: Job) -> AppWords? {
+    if job.repo != nil { return "Its repository's tests check its runs." }
+    return job.check == builtInCheck ? "It has no check of its own, so its runs aren't checked." : nil
+}
+
 /// The page's facts, for the job that uses the check.
 public func jobCheckFacts(_ check: Check, job: JobId) -> JobCheckFacts {
     let wrong = check.planted.filter(\.wrong)
     let right = check.planted.filter { !$0.wrong }
     return JobCheckFacts(
-        title: JobsLine("The check for ") + JobsLine([.record(jobsName(job))]),
+        title: jobCheckTitle(job),
         lead: jobCheckLead(check),
         wrong: wrong.map { jobCheckCase($0, caught: "Caught", missed: "Missed") },
         wrongNote: wrong.isEmpty
@@ -63,6 +75,10 @@ private func jobCheckLead(_ check: Check) -> AppWords {
     }
     if check.strength == .verifies {
         return found + " A pass from it reads \"Verified\"."
+    }
+    if check.measured == .tooStrict {
+        return found + " It failed a right one, so it can't fail a run. A pass from it reads"
+            + " \"Check passed\"."
     }
     return found
         + " Until it catches every wrong one and passes every right one, a pass from it reads"

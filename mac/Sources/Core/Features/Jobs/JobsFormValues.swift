@@ -47,6 +47,8 @@ public struct JobsFormValues: Sendable, Equatable {
     public var base: String?
     /// Where it looks for a change before a run starts.
     public var firstLookAddresses: [String]?
+    /// Whether a change drafts a new check though the job's words stay.
+    public var newCheck = false
 
     /// An empty form for a new job.
     public init() {}
@@ -59,7 +61,7 @@ public struct JobsFormValues: Sendable, Equatable {
             everyMinutes: schedule.everyMinutes, once: schedule.once, replyPlace: replyPlace,
             private: isPrivate, catchUpHours: catchUpHours, waitHours: waitHours, limits: limits,
             mode: mode, telling: telling, skill: skill, connectorTools: connectorTools, repo: repo,
-            base: base, firstLookAddresses: firstLookAddresses)
+            base: base, firstLookAddresses: firstLookAddresses, newCheck: newCheck ? true : nil)
     }
 
     /// Whether there is something to draft: a brief with more than spaces,

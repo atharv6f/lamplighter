@@ -65,6 +65,26 @@ private let caughtAll = JobsMadeUp.check(
     #expect(untried.rightNote == nil)
 }
 
+@Test func aCheckThatFailedARightAnswerSaysItCannotFailARun() {
+    let tooStrict = JobsMadeUp.check(
+        "check-bills", measured: "too_strict",
+        planted: [(name: "A correct reminder", wrong: false, caught: false)])
+    #expect(
+        jobCheckFacts(tooStrict, job: job).lead.text.hasSuffix(
+            " It failed a right one, so it can't fail a run. A pass from it reads"
+                + " \"Check passed\"."))
+}
+
+@Test func aJobWithNoCheckOfItsOwnSaysWhatChecksItsRuns() {
+    let own = JobsMadeUp.job("bills-reminder", ["check": .string("check-bills")])
+    #expect(jobCheckNone(own) == nil)
+    let none = JobsMadeUp.job("bills-reminder", ["check": .string("claims")])
+    #expect(jobCheckNone(none) == "It has no check of its own, so its runs aren't checked.")
+    let coding = JobsMadeUp.job(
+        "bills-reminder", ["check": .string("tests:made-up"), "repo": .string("made-up/repo")])
+    #expect(jobCheckNone(coding) == "Its repository's tests check its runs.")
+}
+
 private func work(_ state: String, result: Check? = nil) -> LinkOperation {
     let fields: [String: Json] = [
         "id": .string("op_try"), "started_by": .string("check.try"), "state": .string(state),
