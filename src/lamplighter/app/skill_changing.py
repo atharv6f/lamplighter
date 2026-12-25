@@ -60,12 +60,14 @@ _MOST_CHARS = 1_500
 _OUTPUT_CAP = 50_000
 _SPEC = ToolSpec(
     CHANGE_SKILL,
-    "Change one of the person's skills from now on, when they say how it should"
-    " always be done. Load the skill first. Change as little as you can: one line"
-    " replaced, added or taken out. If they mean only this once, or it isn't clear,"
-    " do it once and don't change the skill. If their words fit two skills, ask"
-    " which one first. The person is asked for a yes. It can't change a skill's name"
-    " or its line in your list: they do that on the Skills page.",
+    "Change one of the person's skills from now on, when what they say is about all"
+    " work of that kind and not only this piece. How such work is done belongs in its"
+    " skill, not in memory. If they mean only this once, or it isn't clear, do it"
+    " once and don't change the skill. If what they call the skill fits two in your"
+    " list, ask which one and end your turn. Otherwise load the skill first, then"
+    " change as little as you can: one line replaced, added or taken out. The person"
+    " is asked for a yes. It can't change a skill's name or its line in your list:"
+    " they do that on the Skills page.",
     {
         "type": "object",
         "properties": {
@@ -76,8 +78,8 @@ _SPEC = ToolSpec(
             "old": {
                 "type": "string",
                 "maxLength": _MOST_CHARS,
-                "description": "The whole line to replace, copied exactly from the"
-                " loaded skill. Leave it out to add `new` at the end.",
+                "description": "The whole line to replace or take out, copied exactly"
+                " from the loaded skill. An empty text adds `new` at the end.",
             },
             "new": {
                 "type": "string",
@@ -86,7 +88,9 @@ _SPEC = ToolSpec(
                 " are. An empty text takes the old line out.",
             },
         },
-        "required": ["skill", "new"],
+        # `old` too: a model that may leave it out does so where it means to
+        # replace a line, and the skill then holds both.
+        "required": ["skill", "old", "new"],
         "additionalProperties": False,
     },
 )
@@ -276,7 +280,7 @@ def _changed_file(
     # The header is kept as it is, to the byte: the tool changes only what
     # comes after it.
     held = _header(before)
-    old, new = str(arguments.get("old") or ""), str(arguments.get("new"))
+    old, new = str(arguments.get("old")), str(arguments.get("new"))
     body = changed_body(held.body, old, new)
     if isinstance(body, NotChanged):
         clean = not (body.quotes and held.outside)

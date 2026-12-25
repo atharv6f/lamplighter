@@ -4,6 +4,7 @@ Only whole lines are changed, so a question that shows the old line and the
 new one shows all that a yes does.
 """
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -19,11 +20,19 @@ MORE_THAN_ONCE = (
     "Those lines are in the skill more than once, so nothing was changed. Give the"
     " line before them too, in both `old` and `new`."
 )
+HAS_IT_ALREADY = (
+    "The skill has one of those lines already, so nothing was changed. To replace a"
+    " line, give it as `old`, and as `new` only what takes its place. The line it"
+    " has is:\n{line}"
+)
 SAME_ALREADY = "That is how the skill is already, so nothing was changed."
 NOTHING_LEFT = (
     "That would leave the skill with no instructions, so nothing was changed. The"
     " person can remove a skill on the Skills page."
 )
+# Two words side by side. A line without them, such as the end of an example,
+# may well stand in a skill twice.
+_WORDS = re.compile(r"\w\s+\w")
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,12 +48,12 @@ def changed_body(body: str, old: str, new: str) -> str | NotChanged:
 
     An empty `old` adds `new` at the end, and an empty `new` takes the old
     lines out. Spaces at the end of a line don't count, since nobody sees them.
+    A line that would then stand in the skill twice is refused: it comes from a
+    model that gave the changed line, or the whole skill, and not the old line.
     """
     lines, new_lines = body.split("\n"), _lines(new)
     if not old.strip():
-        kept = body.rstrip()
-        after = "\n".join([*([kept] if kept else []), *new_lines, ""])
-        return after if new_lines else NotChanged(SAME_ALREADY)
+        return _added(body, new_lines)
     old_lines = _lines(old)
     places = _places(lines, old_lines)
     if len(places) > 1:
@@ -52,10 +61,29 @@ def changed_body(body: str, old: str, new: str) -> str | NotChanged:
     if not places:
         return _not_found(lines, old)
     start = places[0]
-    after = "\n".join([*lines[:start], *new_lines, *lines[start + len(old_lines) :]])
+    before, rest = lines[:start], lines[start + len(old_lines) :]
+    after = "\n".join([*before, *new_lines, *rest])
     if not after.strip():
         return NotChanged(NOTHING_LEFT)
-    return NotChanged(SAME_ALREADY) if after == body else after
+    if after == body:
+        return NotChanged(SAME_ALREADY)
+    return _twice([*before, *rest], new_lines) or after
+
+
+def _added(body: str, new_lines: Sequence[str]) -> str | NotChanged:
+    if not new_lines:
+        return NotChanged(SAME_ALREADY)
+    kept = body.rstrip()
+    after = "\n".join([*([kept] if kept else []), *new_lines, ""])
+    return _twice(body.split("\n"), new_lines) or after
+
+
+def _twice(kept: Sequence[str], new_lines: Sequence[str]) -> NotChanged | None:
+    held = {line.strip() for line in kept if _WORDS.search(line)}
+    for line in new_lines:
+        if line.strip() in held:
+            return NotChanged(HAS_IT_ALREADY.format(line=line), quotes=True)
+    return None
 
 
 def _lines(text: str) -> list[str]:
