@@ -12,13 +12,13 @@ extension ScreenContext {
     /// "Delete": asks whether to delete the chat.
     @MainActor func beginDeleting(_ session: SessionId) {
         guard let acts, let shown = source.store.sessions[session] else { return }
-        chatsInOrder.beginDeleting(shown, home: homeFolder, acts: acts)
+        chatsInOrder.beginDeleting(shown, home: self.homeFolder, acts: acts)
     }
 
     /// The deletion the owner is being asked about.
     @MainActor var deletion: ChatDelete? {
         if let acts {
-            chatsInOrder.beginSeededDelete(home: homeFolder, acts: acts, in: source.store)
+            chatsInOrder.beginSeededDelete(home: self.homeFolder, acts: acts, in: source.store)
         }
         return chatsInOrder.deletion(acts: acts, in: source.store)
     }
