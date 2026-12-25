@@ -64,6 +64,23 @@ def test_each_part_is_said_in_your_words(tmp_path: Path) -> None:
     ]
 
 
+def test_a_new_wait_for_a_question_is_said_with_its_time(tmp_path: Path) -> None:
+    old = made_up_record(tmp_path)
+    new = changed(old, "settings", "policy", "approval_minutes", to=4320)
+    waits = "A question waits 3 days for your answer, instead of 30 minutes."
+    assert [part_line(part) for part in parts_between(old, new)] == [waits]
+    assert [part_line(part) for part in parts_between(new, old)] == [
+        "A question waits 30 minutes for your answer, instead of 3 days."
+    ]
+    both = changed(new, "settings", "policy", "rules", to=[])
+    assert [part_line(part) for part in parts_between(old, both)] == [
+        f"Your rules change. {waits}"
+    ]
+    hour = changed(old, "settings", "policy", "approval_minutes", to=60)
+    (part,) = parts_between(hour, new)
+    assert part_line(part).endswith("instead of 1 hour.")
+
+
 def test_before_any_version_every_part_of_the_new_one_is_new(tmp_path: Path) -> None:
     record = made_up_record(tmp_path)
     parts = parts_between(None, record)
