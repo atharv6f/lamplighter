@@ -12,6 +12,9 @@ import Testing
 
 private let folder = FileManager.default.temporaryDirectory.path
 private let environment = ["PATH": "/usr/bin:/bin"]
+/// For a program that ends by itself. It is this long because a busy machine
+/// has taken more than ten seconds to run one, beside every other test.
+private let unreached = 50.0
 
 private func shell(_ script: String) -> Command {
     Command(
@@ -36,7 +39,7 @@ private func shell(_ script: String) -> Command {
 
 @Test(.timeLimit(.minutes(1))) func aProgramEndedByASignalSaysWhich() async {
     let run = await ProcessRunner().run(
-        shell("kill -9 $$"), input: [], timeLimit: 10, outputCap: 10)
+        shell("kill -9 $$"), input: [], timeLimit: unreached, outputCap: 10)
     #expect(run.ending == .signalled(9))
 }
 
@@ -45,7 +48,7 @@ private func shell(_ script: String) -> Command {
         program: "/bin/sh", arguments: ["-c", "pwd -P; /usr/bin/env | /usr/bin/sort"],
         folder: "/usr/bin",
         environment: ["MADE_UP": "a value with spaces"])
-    let run = await ProcessRunner().run(command, input: [], timeLimit: 10, outputCap: 1000)
+    let run = await ProcessRunner().run(command, input: [], timeLimit: unreached, outputCap: 1000)
     let lines = String(decoding: run.output, as: UTF8.self).split(separator: "\n")
     #expect(lines.first == "/usr/bin")
     #expect(lines.contains("MADE_UP=a value with spaces"))
@@ -55,7 +58,7 @@ private func shell(_ script: String) -> Command {
 @Test(.timeLimit(.minutes(1))) func aFolderThatIsNotThereDoesNotStart() async {
     let command = Command(
         program: "/bin/cat", arguments: [], folder: "/made/up/folder", environment: [:])
-    let run = await ProcessRunner().run(command, input: [], timeLimit: 10, outputCap: 10)
+    let run = await ProcessRunner().run(command, input: [], timeLimit: unreached, outputCap: 10)
     #expect(run.ending == .couldNotStart)
 }
 
