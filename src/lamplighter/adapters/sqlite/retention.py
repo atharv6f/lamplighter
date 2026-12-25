@@ -10,7 +10,7 @@ import os
 import re
 import shutil
 import sqlite3
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Set
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -361,7 +361,7 @@ async def delete_session(
     session that cannot be deleted is not exported. Blobs are not touched
     here: the sweep removes them.
     """
-    refused = delete_refused(connection, session_id)
+    refused = delete_refused(connection, session_id, frozenset())
     if refused is not None:
         return refused
     exported = await export_session(connection, blobs, session_id, export_to, clock)
@@ -384,13 +384,16 @@ async def delete_session(
     )
 
 
-def delete_refused(connection: sqlite3.Connection, session_id: str) -> Failure | None:
+def delete_refused(
+    connection: sqlite3.Connection, session_id: str, unshown: Set[str]
+) -> Failure | None:
     """Give the refusal a delete of the session would meet now, or None.
 
     These are the checks `delete_rows` makes inside its transaction, read
     once before, so a session that cannot be deleted is not exported.
+    `unshown` is as `remove_session` takes it.
     """
-    return read(connection, _SOURCE, lambda c: _refusal(c, session_id))
+    return read(connection, _SOURCE, lambda c: _refusal(c, session_id, unshown))
 
 
 @dataclass(frozen=True, slots=True)
@@ -456,20 +459,25 @@ def delete_rows(
     saved = _save_told(c, told, max_record_bytes)
     if saved is not None:
         return saved
-    return remove_session(c, session_id, exported.files_sha256)
+    return remove_session(c, session_id, exported.files_sha256, frozenset())
 
 
 def remove_session(
-    c: sqlite3.Connection, session_id: str, export_sha256: Mapping[str, str]
+    c: sqlite3.Connection,
+    session_id: str,
+    export_sha256: Mapping[str, str],
+    unshown: Set[str],
 ) -> int | Failure:
     """Remove every row of one session inside the caller's transaction.
 
     The checks and the rows are those `delete_rows` gives; this saves no
     record of the delete, which its caller writes in the same transaction.
-    `export_sha256` is the export's list of each file and its hash. It
-    gives the session's last seq.
+    `export_sha256` is the export's list of each file and its hash. A
+    pending message whose out id is in `unshown` does not hold the session:
+    it only waits for a client on the Mac to show it. It gives the
+    session's last seq.
     """
-    refused = _refusal(c, session_id)
+    refused = _refusal(c, session_id, unshown)
     if refused is not None:
         return refused
     now = _session_texts(c, session_id)
@@ -616,7 +624,9 @@ _LARGEST_SESSIONS = (
 )
 
 
-def _refusal(c: sqlite3.Connection, session_id: str) -> Failure | None:
+def _refusal(
+    c: sqlite3.Connection, session_id: str, unshown: Set[str]
+) -> Failure | None:
     if not is_id(session_id):
         return _invalid("The session id breaks the id rule.")
     if session_id == service_session_id():
@@ -635,7 +645,22 @@ def _refusal(c: sqlite3.Connection, session_id: str) -> Failure | None:
         (count,) = c.execute(sql, (session_id,) * sql.count("?")).fetchone()
         if count:
             return _refused(check, message.format(session_id))
+    if _has_unsent(c, session_id, unshown):
+        return _refused(
+            "unsent", f"The session {session_id} has a message not yet sent."
+        )
     return None
+
+
+def _has_unsent(c: sqlite3.Connection, session_id: str, unshown: Set[str]) -> bool:
+    # A row being sent may be on its way to the phone, so it holds the
+    # session whatever its place is now.
+    rows = c.execute(
+        "SELECT out_id, state FROM outbox WHERE session_id = ?"
+        " AND state IN ('pending', 'sending')",
+        (session_id,),
+    )
+    return any(state == "sending" or out_id not in unshown for out_id, state in rows)
 
 
 # Each check after the run's: its name, a count of the session's rows that
@@ -646,12 +671,6 @@ _OPEN_WORK = (
         "SELECT count(*) FROM effects WHERE session_id = ?"
         " AND state IN ('intended', 'unknown')",
         "The session {} has effects not yet settled.",
-    ),
-    (
-        "unsent",
-        "SELECT count(*) FROM outbox WHERE session_id = ?"
-        " AND state IN ('pending', 'sending')",
-        "The session {} has a message not yet sent.",
     ),
     # The ticker puts a job's brief in again for a session with no events,
     # so deleting it before its row settles would run it twice.

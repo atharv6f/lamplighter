@@ -98,42 +98,9 @@ private func shownSkill() -> SkillShown {
     #expect(await rig.link.nextIsOnlyARead(farEnd))
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func aSkillNoJobUsesGoesAtOnce() async {
-    let rig = ActRig(capabilities: ["link", "skills"])
-    let farEnd = await rig.link.connect()
-    let form = SkillForm(editing: shownSkill(), with: rig.runner)
-    async let pressed: Void = form.askToRemove(stops: nil)
-    let sent = await sentCall(farEnd)
-    #expect(sent["method"] == .string("skill.remove"))
-    #expect(!form.isAskingToRemove)
-    await farEnd.write(
-        refusalLine(callNumber(sent), madeUpRefusal("no_such", kind: .invalidInput)))
-    await pressed
-}
-
-@MainActor @Test(.timeLimit(.minutes(1)))
-func aSkillAJobUsesGoesOnlyAfterTheQuestion() async {
-    let rig = ActRig(capabilities: ["link", "skills"])
-    let farEnd = await rig.link.connect()
-    let form = SkillForm(editing: shownSkill(), with: rig.runner)
-    await form.askToRemove(stops: JobsLine("The job uses it."))
-    #expect(form.isAskingToRemove)
-    #expect(form.remove?.state == .ready)
-    #expect(await rig.link.nextIsOnlyARead(farEnd))
-
-    async let removed: Void = form.removeIt()
-    let sent = await sentCall(farEnd)
-    #expect(sent["method"] == .string("skill.remove"))
-    #expect(!form.isAskingToRemove)
-    await farEnd.write(
-        refusalLine(callNumber(sent), madeUpRefusal("no_such", kind: .invalidInput)))
-    await removed
-}
-
-@MainActor @Test func saveAndRemoveSayWhyTheyAreOff() {
+@MainActor @Test func saveSaysWhyItIsOff() {
     let reading = SkillForm(editing: shownSkill(), with: nil)
     #expect(reading.whySaveIsOff == ActWords.notRunning)
-    #expect(reading.whyRemoveIsOff == ActWords.notRunning)
 
     let rig = ActRig(capabilities: ["link", "skills"])
     let form = SkillForm(writingWith: rig.runner)

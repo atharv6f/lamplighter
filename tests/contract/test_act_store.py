@@ -493,6 +493,32 @@ def test_a_session_changed_after_its_export_is_not_deleted(
     assert side_names(world) == ["Plans", "Trips"]
 
 
+def test_only_a_pending_message_the_delete_names_goes_with_its_session(
+    world: World, tmp_path: Path
+) -> None:
+    waiting = dataclasses.replace(notice(3), session_id=SESSION)
+    assert run(world.outbox.enqueue(waiting)) is None
+    delete = _session_to_delete(world, tmp_path)
+    refused = failure_of(run(world.acts.save(act("one"), ActChange(delete=delete))))
+    assert refused.detail == {"check": "unsent"}
+    named_too = dataclasses.replace(delete, unshown=frozenset({waiting.out_id}))
+    saved(world, act("two"), ActChange(delete=named_too))
+    assert run(world.outbox.due()) == ()
+
+
+def test_a_message_being_sent_holds_its_session_though_the_delete_names_it(
+    world: World, tmp_path: Path
+) -> None:
+    waiting = dataclasses.replace(notice(3), session_id=SESSION)
+    assert run(world.outbox.enqueue(waiting)) is None
+    assert run(world.outbox.start_send(waiting.out_id)) is None
+    delete = dataclasses.replace(
+        _session_to_delete(world, tmp_path), unshown=frozenset({waiting.out_id})
+    )
+    refused = failure_of(run(world.acts.save(act("one"), ActChange(delete=delete))))
+    assert refused.detail == {"check": "unsent"}
+
+
 def test_a_session_with_a_run_open_is_not_deleted(world: World, tmp_path: Path) -> None:
     delete = _session_to_delete(world, tmp_path)
     run(world.log.append(SESSION, [NewEvent(RUN_STARTED, 1, {}, AT, run_id="r1")], 1))

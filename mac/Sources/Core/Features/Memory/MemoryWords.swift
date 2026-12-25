@@ -97,13 +97,8 @@ public enum MemoryWords {
     public static let open: AppWords = "Open"
     /// Opens the field of a correction.
     public static let correctIt: AppWords = "Change"
-    /// Forgets the fact.
-    public static let forgetIt: AppWords = "Forget"
     /// Says a fact not confirmed for 90 days still holds.
     public static let stillHolds: AppWords = "Still true"
-    /// Under a fact's controls.
-    public static let factFoot: AppWords =
-        "A forgotten line stays on this Mac, marked as forgotten. No chat sees it."
     /// In the box at the foot of the page of facts.
     public static let sayAFact: AppWords = "Something to remember, or to correct"
     /// In the box at the foot of a fact's page.

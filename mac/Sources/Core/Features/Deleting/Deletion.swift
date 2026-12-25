@@ -1,0 +1,121 @@
+// What every deletion has in common, whatever is deleted: a chat, a job, a
+// folder, a skill or a fact. The window asks one question for all of them, so the
+// owner meets the same words and the same two buttons everywhere.
+
+import LinkRecords
+import Observation
+import Words
+
+/// Something the owner can delete.
+public enum Deletable: Sendable, Hashable {
+    /// A chat.
+    case chat(SessionId)
+    /// A job.
+    case job(JobId)
+    /// A new job that is not saved, or a change to one.
+    case jobDraft(String, isChange: Bool)
+    /// A folder, with how many chats are filed in it.
+    case folder(FolderId, chats: Int)
+    /// A skill.
+    case skill(SkillName)
+    /// A fact in memory.
+    case fact(MemoryId)
+}
+
+/// The words that name what is deleted, under the question.
+public enum DeletableName: Sendable, Equatable {
+    /// A chat's name.
+    case chat(SideChatName)
+    /// A job's, a folder's or a skill's name.
+    case record(RecordText)
+    /// A fact, which is its own name.
+    case marked(MarkedText)
+}
+
+/// One deletion, from the question to the service's answer.
+@MainActor public protocol Deletion: AnyObject {
+    associatedtype Params: Codable & Sendable
+    associatedtype Returns: Codable & Sendable
+    /// What is deleted.
+    var thing: Deletable { get }
+    /// Its name when the owner was asked.
+    var name: DeletableName { get }
+    /// The act that deletes it.
+    var control: ActControl<Params, Returns> { get }
+    /// Why it can't be deleted yet. Nil when it can.
+    var notYet: AppWords? { get }
+    /// The owner said yes. Returns once the act has its answer, or none.
+    func delete() async
+}
+
+/// A deletion whose act needs nothing but what it deletes.
+@MainActor
+public final class PlainDeletion<
+    Params: Codable & Sendable, Returns: Codable & Sendable
+>: Deletion {
+    /// What is deleted.
+    public let thing: Deletable
+    /// Its name when the owner was asked.
+    public let name: DeletableName
+    /// The act that deletes it.
+    public let control: ActControl<Params, Returns>
+    /// Nil: nothing has to be filled in first.
+    public let notYet: AppWords? = nil
+    private let params: Params
+
+    init(
+        of thing: Deletable, named name: DeletableName, by act: Call<Params, Returns>,
+        _ params: Params, acts: ActRunner
+    ) {
+        self.thing = thing
+        self.name = name
+        self.params = params
+        control = acts.control(for: act)
+    }
+
+    /// The owner said yes. Returns once the act has its answer, or none.
+    public func delete() async {
+        await control.press(params)
+    }
+}
+
+/// The deletion of a job.
+@MainActor public func deletion(ofJob job: JobId, acts: ActRunner) -> any Deletion {
+    PlainDeletion(
+        of: .job(job), named: .record(jobsName(job)), by: Calls.jobRemove,
+        JobRemoveParams(job: job), acts: acts)
+}
+
+/// The deletion of a new job, or of a change to one, that is not saved.
+@MainActor public func deletion(
+    ofJobDraft row: JobsDraftRow, acts: ActRunner
+) -> any Deletion {
+    PlainDeletion(
+        of: .jobDraft(row.draft, isChange: row.isChange), named: .record(row.name),
+        by: Calls.jobDiscardDraft, JobDiscardDraftParams(draft: row.draft), acts: acts)
+}
+
+/// The deletion of a folder. Its chats are kept.
+@MainActor public func deletion(
+    ofFolder folder: Folder, acts: ActRunner
+) -> any Deletion {
+    PlainDeletion(
+        of: .folder(folder.id, chats: folder.sessions), named: .record(RecordText(folder.name)),
+        by: Calls.folderRemove, FolderRemoveParams(folder: folder.id), acts: acts)
+}
+
+/// The deletion of a skill. The service keeps its text in the history.
+@MainActor public func deletion(ofSkill skill: SkillName, acts: ActRunner) -> any Deletion {
+    PlainDeletion(
+        of: .skill(skill), named: .record(skillName(skill)), by: Calls.skillRemove,
+        SkillRemoveParams(name: skill), acts: acts)
+}
+
+/// The deletion of a fact.
+@MainActor public func deletion(
+    ofFact fact: MemoryId, saying text: MarkedText, acts: ActRunner
+) -> any Deletion {
+    PlainDeletion(
+        of: .fact(fact), named: .marked(text), by: Calls.memoryForget,
+        MemoryForgetParams(memory: fact), acts: acts)
+}

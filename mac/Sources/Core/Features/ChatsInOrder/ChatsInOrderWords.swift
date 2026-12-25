@@ -73,16 +73,16 @@ public enum ChatsInOrderWords {
     public static let folderFacts: AppWords = "Remembered from these chats"
     /// What VoiceOver calls the folder's menu control.
     public static let moreAboutFolder: AppWords = "More about this folder"
-    /// On the page of a folder that was removed while it was open.
-    public static let folderGone: AppWords = "This folder was removed. Its chats are in the list."
+    /// On the page of a folder that was deleted while it was open.
+    public static let folderGone: AppWords = "This folder was deleted. Its chats are in the list."
     /// On the page of a folder with no chat in it.
     public static let noChatsYet: AppWords = "No chats yet"
     /// Turns the folder's title into a field.
     public static let rename: AppWords = "Rename"
     /// What VoiceOver calls the field a folder is renamed in.
     public static let folderName: AppWords = "Folder name"
-    /// Removes the folder, not its chats.
-    public static let removeFolder: AppWords = "Remove folder"
+    /// The entry of the folder's menu that deletes it, not its chats.
+    public static let deleteFolder: AppWords = "Delete folder"
 
     /// On the home page, before the folder's name, when its next chat is
     /// filed there.
@@ -126,50 +126,22 @@ public enum ChatsInOrderWords {
     /// The tooltip of that close control.
     public static let closePanelTip: AppWords = "Close this panel"
 
-    /// The heading of the chat's side panel that deletes it, and the entry
-    /// of the chat's menu that opens it.
+    /// The entry of an open chat's menu that deletes it.
     public static let deleteThisChat: AppWords = "Delete this chat"
-    /// Under that heading.
-    public static let deleteLead: AppWords =
-        "Lamplighter first exports the chat to a folder you choose, checks the copy, and only then deletes it. Nothing in the record can be edited, only removed whole."
+    /// Said when the owner is asked while the chat's first message waits, so
+    /// nothing in it is saved to delete yet.
+    public static let deleteOnceSaved: AppWords =
+        "This chat can be deleted once its first message is saved."
     /// Over the field that holds the folder an export is written in.
     public static let exportTo: AppWords = "Export to"
     /// What VoiceOver calls that field.
     public static let exportFolder: AppWords = "Folder for the export"
-    /// Over what a deletion removes.
-    public static let whatGoes: AppWords = "What goes"
-    /// What a deletion removes. The canvas counts the chat's changes; no
-    /// read gives a chat's count, so the words name them without one.
-    public static let whatGoesLine: AppWords =
-        "Every message, step and result of this chat, the record of its changes, and the kept copies behind its undo. After this, these changes can no longer be undone."
-    /// Over what a deletion keeps.
-    public static let whatStays: AppWords = "What stays"
-    /// What a deletion keeps.
-    public static let whatStaysLine: AppWords =
-        "The files it changed, as they are now. Memories that came from this chat, until you forget them."
-    /// The control that deletes the chat.
-    public static let exportThenDelete: AppWords = "Export, then delete"
-    /// The control that closes the panel and deletes nothing.
-    public static let keepTheChat: AppWords = "Keep the chat"
-    /// Beside "Export, then delete" while the chat's first message waits,
-    /// so nothing in it is saved to delete yet.
-    public static let deleteOnceSaved: AppWords =
-        "This chat can be deleted once its first message is saved"
     /// The entry of the chat's menu that exports it, and the panel's heading.
     public static let exportThisChat: AppWords = "Export this chat"
     /// The control that exports the chat.
     public static let export: AppWords = "Export"
     /// Before the path an export was written to.
     public static let exportedTo: AppWords = "Exported to"
-
-    /// Under "Remove folder": what happens to the chats filed in it.
-    public static func removeKeeps(chats: Int) -> AppWords {
-        switch chats {
-        case 0: "It has no chats."
-        case 1: "Its chat is kept. It goes back to the list."
-        default: "Its \(chats) chats are kept. They go back to the list."
-        }
-    }
 
     /// The kinds of session listed as chats: the same the side menu lists. A
     /// job's sessions are under "Jobs", and a helper under the chat that

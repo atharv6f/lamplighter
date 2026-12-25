@@ -46,7 +46,9 @@ def wire_manage_sessions(sources: WireSources) -> ManageSessionsParts | None:
     return ManageSessionsParts(
         export=export,
         folder_for=export_folder_name,
-        delete_refused=lambda session_id: delete_refused(connection, session_id),
+        delete_refused=lambda session_id, unshown: delete_refused(
+            connection, session_id, unshown
+        ),
         clear_after_delete=cleared,
         files_left=files_left,
     )

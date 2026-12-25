@@ -7,6 +7,7 @@
 
 import Core
 import Design
+import LinkRecords
 import SwiftUI
 import Words
 
@@ -76,6 +77,9 @@ struct ShellSideMenu: View {
                     folder.name,
                     role: .sideItem(level: .chat, isHere: state.here == .folder(folder.id)))
             }
+            .deletable(context.canDelete(by: Calls.folderRemove), inset: Space.related) {
+                context.askToDelete(folder: folder.id)
+            }
             .sideMenuRow(SideRow.folder(folder.id))
             ForEach(state.showsChats ? folder.chats : [], id: \.id) { chat in
                 chatRow(chat, level: .chatInFolder)
@@ -93,11 +97,11 @@ struct ShellSideMenu: View {
         }
     }
 
-    /// A chat's row, with "Rename" in its menu, or the field the chat is
-    /// renamed in.
+    /// A chat's row, with "Rename" and "Delete" in its menu, or the field the
+    /// chat is renamed in.
     @ViewBuilder private func chatRow(_ chat: SideChat, level: SideItemLevel) -> some View {
         let isHere = state.here == .chat(chat.id)
-        if context.renamesChats {
+        if context.managesChats {
             if let rename = context.rename(inRowOf: chat.id, pageIsOpen: isHere) {
                 ChatRenameField(
                     rename: rename, style: isHere ? .body.semibold : .body,
@@ -107,10 +111,11 @@ struct ShellSideMenu: View {
                 .sideMenuRow(SideRow.chat(chat.id))
             } else {
                 chatItem(chat, level: level)
-                    .sideItemMenu(ChatWords.more) {
+                    .rowMenu(ChatWords.more, inset: Space.related) {
                         Button(ChatsInOrderWords.rename.text) {
                             context.beginRenaming(chat.id, in: .row)
                         }
+                        DeleteEntry { context.askToDelete(chat: chat.id) }
                     }
                     .sideMenuRow(SideRow.chat(chat.id))
             }

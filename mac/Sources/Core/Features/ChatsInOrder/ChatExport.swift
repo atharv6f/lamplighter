@@ -1,7 +1,6 @@
-// Exporting a chat, from its menu: the side panel holds the same field
-// "Export to" that deleting a chat draws, and "Export" sends
-// `session.export` with the folder as typed and a leading ~ made into the
-// owner's home folder. The contract speaks of a file panel; the field is
+// Exporting a chat, from its menu: the side panel holds the field "Export
+// to", and "Export" sends `session.export` with the folder as typed and a
+// leading ~ made into the owner's home folder. The contract speaks of a file panel; the field is
 // drawn instead, so the gallery can draw it. Nothing leaves the Mac.
 
 import Foundation

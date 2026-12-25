@@ -1,5 +1,5 @@
 // The form for a skill written by hand, and its two pages: editing a skill in
-// use, and writing a new one. Saving and removing are presses: the owner's
+// use, and writing a new one. Saving is a press: the owner's
 // own words are not outside text, and the earlier text is kept.
 
 import Core
@@ -14,15 +14,7 @@ struct SkillEditPage: View {
     let context: ScreenContext
     /// Takes the mark the save answered with.
     let saved: (Rev) -> Void
-    let removed: () -> Void
     let cancel: () -> Void
-
-    /// What stops when the skill goes, or nil when no job works by it.
-    private var stops: JobsLine? {
-        jobsStopWithout(
-            skill: SkillName(rawValue: form.name),
-            in: context.source.loader.state(Calls.jobList, JobListParams()))
-    }
 
     var body: some View {
         PlacePage(
@@ -39,49 +31,9 @@ struct SkillEditPage: View {
         ) {
             SkillFormView(
                 form: form, foot: SkillsWords.editFoot, zone: context.zone, saved: saved,
-                cancel: cancel,
-                askToRemove: { Task { await form.askToRemove(stops: stops) } }, removed: removed)
+                cancel: cancel)
         }
-        .overlay {
-            if form.isAskingToRemove { RemoveSkillQuestion(form: form, stops: stops) }
-        }
-        .onDisappear {
-            form.save?.leave()
-            form.remove?.leave()
-        }
-    }
-}
-
-/// "Remove Invoice names?", with the jobs that won't run without it.
-private struct RemoveSkillQuestion: View {
-    let form: SkillForm
-    let stops: JobsLine?
-
-    var body: some View {
-        PageQuestion {
-            form.isAskingToRemove = false
-        } title: {
-            JobsLineView(
-                JobsLine(SkillsWords.remove + " ")
-                    + JobsLine([.record(skillName(SkillName(rawValue: form.name)))]) + "?",
-                role: .askTitle)
-        } line: {
-            // The jobs may be read, or change, while the question is up.
-            JobsLineView(stops ?? JobsLine(SkillsWords.noJobUsesIt), role: .askWhy)
-        } actions: {
-            Button {
-                form.isAskingToRemove = false
-            } label: {
-                Text(verbatim: SkillsWords.keepIt.text)
-            }
-            .buttonStyle(.canvas(.line))
-            Button {
-                Task { await form.removeIt() }
-            } label: {
-                Text(verbatim: SkillsWords.remove.text)
-            }
-            .buttonStyle(.canvas(.remove))
-        }
+        .onDisappear { form.save?.leave() }
     }
 }
 
@@ -110,8 +62,7 @@ struct SkillWritePage: View {
             SkillFormView(
                 form: form, foot: SkillsWords.writeFoot, zone: context.zone,
                 saved: { _ in navigation.open(.skill(SkillName(rawValue: form.name))) },
-                cancel: { navigation.canGoBack ? navigation.back() : navigation.openTop(.skills) },
-                askToRemove: {}, removed: {})
+                cancel: { navigation.canGoBack ? navigation.back() : navigation.openTop(.skills) })
         }
         .onDisappear { form.save?.leave() }
     }
@@ -125,10 +76,6 @@ private struct SkillFormView: View {
     let zone: DrawingZone
     let saved: (Rev) -> Void
     let cancel: () -> Void
-    /// What "Remove this skill" does. The page around the form asks first when
-    /// a job would stop.
-    let askToRemove: @MainActor () -> Void
-    let removed: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.cards) {
@@ -167,15 +114,6 @@ private struct SkillFormView: View {
                 .off(form.whySaveIsOff)
                 Button(action: cancel) { Text(verbatim: SkillsWords.cancel.text) }
                     .buttonStyle(.canvas(.line))
-                Spacer(minLength: 0)
-                // Only a skill that is saved can be removed.
-                if form.nameIsFixed {
-                    ActButton(
-                        SkillsWords.removeSkill, kind: .line,
-                        state: skillsButtonState(form.remove), action: askToRemove
-                    )
-                    .off(form.whyRemoveIsOff)
-                }
             }
             // Why Save takes no press, so a grey button is not a riddle.
             if form.save != nil, let why = form.saveIsOffBecause {
@@ -185,17 +123,11 @@ private struct SkillFormView: View {
             if let save = form.save {
                 PageActAfter(control: save, zone: zone, pressAgain: pressSave)
             }
-            if let remove = form.remove {
-                PageActAfter(control: remove, zone: zone, pressAgain: askToRemove)
-            }
         }
-        // Each act is done however it got there: at once, after its card,
-        // or by "Try again". Only then does the page move on.
+        // The save is done however it got there: at once, after its card, or by
+        // "Try again". Only then does the page move on.
         .onChange(of: form.save?.state == .done) { _, isDone in
             if isDone, let answer = form.save?.result { saved(answer.skill.skillRev) }
-        }
-        .onChange(of: form.remove?.state == .done) { _, isDone in
-            if isDone { removed() }
         }
     }
 
