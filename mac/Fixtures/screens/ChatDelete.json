@@ -1062,9 +1062,35 @@
     "width": 1440,
     "height": 900
   },
-  "local": {
-    "chats.panel": {
-      "delete": "ses_made_up_1"
+  "acts": [
+    {
+      "method": "session.delete",
+      "answer": {
+        "result": {
+          "path": "/Users/made-up/Lamplighter exports/ses_made_up_1-made-up",
+          "events": 42,
+          "bytes": 40960,
+          "at_pos": 43
+        }
+      },
+      "then": [
+        {
+          "method": "watch.changes",
+          "params": {
+            "pos": 43,
+            "at": "2026-12-09T14:15:04Z",
+            "changes": [
+              {
+                "kind": "session_deleted",
+                "session": "ses_made_up_1"
+              }
+            ]
+          }
+        }
+      ]
     }
+  ],
+  "local": {
+    "chats.deleting": "ses_made_up_1"
   }
 }

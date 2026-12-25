@@ -93,11 +93,11 @@ struct ShellSideMenu: View {
         }
     }
 
-    /// A chat's row, with "Rename" in its menu, or the field the chat is
-    /// renamed in.
+    /// A chat's row, with "Rename" and "Delete" in its menu, or the field the
+    /// chat is renamed in.
     @ViewBuilder private func chatRow(_ chat: SideChat, level: SideItemLevel) -> some View {
         let isHere = state.here == .chat(chat.id)
-        if context.renamesChats {
+        if context.managesChats {
             if let rename = context.rename(inRowOf: chat.id, pageIsOpen: isHere) {
                 ChatRenameField(
                     rename: rename, style: isHere ? .body.semibold : .body,
@@ -110,6 +110,9 @@ struct ShellSideMenu: View {
                     .sideItemMenu(ChatWords.more) {
                         Button(ChatsInOrderWords.rename.text) {
                             context.beginRenaming(chat.id, in: .row)
+                        }
+                        Button(ChatsInOrderWords.delete.text, role: .destructive) {
+                            context.beginDeleting(chat.id)
                         }
                     }
                     .id(SideRow.chat(chat.id))

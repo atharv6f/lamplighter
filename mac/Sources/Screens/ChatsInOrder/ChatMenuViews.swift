@@ -78,7 +78,7 @@ struct ChatMenuRename: View {
 
     var body: some View {
         let window = ChatsInOrderWindow.of(context.navigation, local: context.local)
-        if let part, !window.movingChat, context.renamesChats {
+        if let part, !window.movingChat, context.managesChats {
             MenuEntry(ChatsInOrderWords.rename) {
                 context.beginRenaming(part.session, in: .title)
                 part.closeMenu()
@@ -223,11 +223,11 @@ struct ChatMenuExportDelete: View {
         let window = ChatsInOrderWindow.of(context.navigation, local: context.local)
         if let part, !window.movingChat, context.acts != nil {
             MenuEntry(ChatsInOrderWords.exportThisChat) {
-                window.chatPanel = .export(part.session)
+                window.exporting = part.session
                 part.closeMenu()
             }
             MenuEntry(ChatsInOrderWords.deleteThisChat) {
-                window.chatPanel = .delete(part.session)
+                context.beginDeleting(part.session)
                 part.closeMenu()
             }
         }

@@ -123,35 +123,28 @@ public enum ChatsInOrderWords {
     /// The tooltip of that close control.
     public static let closePanelTip: AppWords = "Close this panel"
 
-    /// The heading of the chat's side panel that deletes it, and the entry
-    /// of the chat's menu that opens it.
+    /// The entry of an open chat's menu that deletes it.
     public static let deleteThisChat: AppWords = "Delete this chat"
-    /// Under that heading.
+    /// The entry of the menu of a chat's row that deletes it, and the
+    /// control that does once the owner is asked.
+    public static let delete: AppWords = "Delete"
+    /// The title of the sheet that asks before a chat is deleted.
+    public static let deleteTitle: AppWords = "Delete this chat?"
+    /// Under the chat's name there: what goes for good and what stays.
     public static let deleteLead: AppWords =
-        "Lamplighter first exports the chat to a folder you choose, checks the copy, and only then deletes it. Nothing in the record can be edited, only removed whole."
+        "You can't undo this, and you can't undo the chat's changes any more. The files it changed and memories from it stay."
+    /// Over the field that holds the folder a deleted chat's copy goes to.
+    public static let exportACopyTo: AppWords = "Export a copy to"
+    /// Closes the sheet and deletes nothing.
+    public static let cancel: AppWords = "Cancel"
+    /// Under "Delete" while the chat's first message waits, so nothing in it
+    /// is saved to delete yet.
+    public static let deleteOnceSaved: AppWords =
+        "This chat can be deleted once its first message is saved."
     /// Over the field that holds the folder an export is written in.
     public static let exportTo: AppWords = "Export to"
     /// What VoiceOver calls that field.
     public static let exportFolder: AppWords = "Folder for the export"
-    /// Over what a deletion removes.
-    public static let whatGoes: AppWords = "What goes"
-    /// What a deletion removes. The canvas counts the chat's changes; no
-    /// read gives a chat's count, so the words name them without one.
-    public static let whatGoesLine: AppWords =
-        "Every message, step and result of this chat, the record of its changes, and the kept copies behind its undo. After this, these changes can no longer be undone."
-    /// Over what a deletion keeps.
-    public static let whatStays: AppWords = "What stays"
-    /// What a deletion keeps.
-    public static let whatStaysLine: AppWords =
-        "The files it changed, as they are now. Memories that came from this chat, until you forget them."
-    /// The control that deletes the chat.
-    public static let exportThenDelete: AppWords = "Export, then delete"
-    /// The control that closes the panel and deletes nothing.
-    public static let keepTheChat: AppWords = "Keep the chat"
-    /// Beside "Export, then delete" while the chat's first message waits,
-    /// so nothing in it is saved to delete yet.
-    public static let deleteOnceSaved: AppWords =
-        "This chat can be deleted once its first message is saved"
     /// The entry of the chat's menu that exports it, and the panel's heading.
     public static let exportThisChat: AppWords = "Export this chat"
     /// The control that exports the chat.

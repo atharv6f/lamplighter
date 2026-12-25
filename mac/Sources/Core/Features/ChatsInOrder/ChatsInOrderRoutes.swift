@@ -32,9 +32,10 @@ public enum ChatsInOrderRoutes {
         into: .chat, kind: .chatMenu, screens: ["ChatMenu"], needs: "reply_place")
     /// "Rename", "Export this chat" and "Delete this chat" in a chat's menu.
     /// Two views draw it, one each side of "Move to folder", as the canvas
-    /// orders the entries.
+    /// orders the entries. "Delete this chat" opens the window's sheet, which
+    /// the menu of a chat's row opens too.
     public static let chatMenuEntries = PartLine(
-        into: .chat, kind: .chatMenu, screens: [], needs: "manage_sessions")
+        into: .chat, kind: .chatMenu, screens: ["ChatDelete"], needs: "manage_sessions")
     /// "Move to folder" in a chat's menu, and the folders it opens.
     public static let chatMenuMove = PartLine(
         into: .chat, kind: .chatMenu, screens: ["ChatMove"], needs: "folders")
@@ -42,9 +43,9 @@ public enum ChatsInOrderRoutes {
     /// chat went and leads there.
     public static let chatFolderNote = PartLine(
         into: .chat, kind: .chatHeadNote, screens: [], needs: "folders")
-    /// The side panel that exports or deletes a chat.
+    /// The side panel that exports a chat.
     public static let chatPanel = PartLine(
-        into: .chat, kind: .chatPanel, screens: ["ChatDelete"], needs: "manage_sessions")
+        into: .chat, kind: .chatPanel, screens: [], needs: "manage_sessions")
     /// The bar above the composer of a chat whose replies go to the phone.
     public static let chatPhoneBar = PartLine(
         into: .chat, kind: .chatAboveComposer, screens: ["ChatPhone"], needs: "reply_place")

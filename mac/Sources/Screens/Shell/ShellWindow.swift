@@ -101,6 +101,7 @@ public struct ShellWindow: View {
                 shell
             }
         }
+        .windowSheet(context.deletion) { ChatDeleteSheet(deletion: $0, context: context) }
         .overlayPreferenceValue(WindowSheetKey.self) { sheet in sheet?.view }
         .onChange(of: frame.navigation.current) {
             context.leaveRenames(listsChats: settingsPage == nil && !drawsPageAlone)
