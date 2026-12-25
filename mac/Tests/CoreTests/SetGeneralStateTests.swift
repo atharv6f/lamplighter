@@ -236,3 +236,44 @@ private actor AnswersWhenTold: Notifier {
     presses.uninstall.ask()
     #expect(page(inputs(), presses: presses).uninstall.isAsking)
 }
+
+@MainActor @Test func aPageOpenedAgainShowsTheUpdateThatRuns() {
+    let update = SettingsStepPress(.serviceUpdate, steps: nil, from: .main)
+    update.ask()
+    let presses = SetGeneralPresses(
+        acts: nil, steps: nil, source: .main, switches: AppSwitches(settings: SettingsTable()),
+        alerting: nil, update: update)
+    #expect(presses.update === update)
+    #expect(page(inputs(), presses: presses).update.isAsking)
+}
+
+@MainActor @Test func anUpdateSaysWhatItDid() async {
+    let cases: [(String, AppWords, Bool)] = [
+        (
+            #"{"ok": true, "updated": true, "new_app": true}"#,
+            "Updated. Reopen the app to use the new version.", true
+        ),
+        (#"{"ok": true, "updated": true, "new_app": false}"#, "Updated", false),
+        (
+            #"{"ok": true, "updated": false, "new_app": false}"#, "You have the newest version",
+            false
+        ),
+    ]
+    for (result, words, reopens) in cases {
+        let rig = SettingsStepRig(output(result))
+        let update = SettingsStepPress(.serviceUpdate, steps: rig.runner, from: .main)
+        #expect(!update.control(.serving).newAppIsIn, "\(result)")
+        update.ask()
+        await update.confirm()
+        #expect(SetGeneralWords.updated(update.stage) == words, "\(result)")
+        #expect(update.control(.serving).newAppIsIn == reopens, "\(result)")
+    }
+}
+
+@MainActor @Test func aFailedUpdateReopensNothing() async {
+    let rig = SettingsStepRig(output(#"{"ok": false, "reason": "working", "new_app": true}"#))
+    let update = SettingsStepPress(.serviceUpdate, steps: rig.runner, from: .main)
+    update.ask()
+    await update.confirm()
+    #expect(!update.control(.serving).newAppIsIn)
+}

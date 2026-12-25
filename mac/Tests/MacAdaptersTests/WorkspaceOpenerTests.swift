@@ -16,6 +16,7 @@ private actor HandedOn {
         switch handing {
         case .browser(let text): seen.append(text)
         case .finder(let path): seen.append(path)
+        case .thisApp: seen.append("this app")
         }
         return true
     }
@@ -31,6 +32,7 @@ private actor HandedOn {
 @Test func aRefusalFromMacOSIsNotOpened() async {
     let opener = WorkspaceOpener(settingsFile: "/made-up") { _ in false }
     #expect(await opener.showSettingsFile() == .notOpened)
+    #expect(await opener.openThisAppAgain() == .notOpened)
     #expect(await opener.open(TraceAddress(port: 6006, path: "/")) == .notOpened)
 }
 

@@ -24,7 +24,7 @@ struct SetGeneralPage: View {
         _presses = State(
             initialValue: SetGeneralPresses(
                 acts: context.acts, steps: context.steps, source: context.stepSource,
-                switches: context.switches, alerting: context.alerting))
+                switches: context.switches, alerting: context.alerting, update: context.update))
     }
 
     var body: some View {
@@ -57,7 +57,12 @@ struct SetGeneralPage: View {
                 }
             }
         }
-        .onDisappear { presses.zone?.leave() }
+        .reopens(onNewAppOf: state.update, context.services)
+        .onDisappear {
+            presses.zone?.leave()
+            // The update is the app's own and stays; its card goes with the page.
+            presses.update.cancel()
+        }
     }
 }
 
@@ -231,13 +236,14 @@ private struct SetGeneralLamplighter: View {
         if case .drawn(let stage) = state.update {
             SettingsStepAfter(
                 stage: stage,
-                words: SettingsStepWords(
-                    card: SetGeneralWords.updateCard, confirm: SetGeneralWords.updateConfirm,
-                    running: SetGeneralWords.updating, done: SetGeneralWords.updated),
+                words: .update(stage),
                 confirm: { await presses.update.confirm() }, cancel: { presses.update.cancel() },
                 confirmShut: state.updateWaits != nil
             )
             .id(SetGeneralCard.update)
+            if state.update.newAppIsIn {
+                UpdateReopen(services: context.services)
+            }
         }
         if case .drawn(let stage) = state.uninstall {
             SettingsStepAfter(

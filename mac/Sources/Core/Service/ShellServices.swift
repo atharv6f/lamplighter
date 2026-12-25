@@ -42,6 +42,9 @@ import Ports
     /// when they come back. None for another source, whose page makes its
     /// own.
     public let keySetUp: KeySetUp?
+    /// The update of Lamplighter, one for the run of the app. None for a
+    /// source that may not run it.
+    public let update: SettingsStepPress?
     /// When each reply or notice row drawn counts as seen. None on the
     /// reader, which takes no receipt, in the trial app and in a picture.
     public let seen: SeenTracker?
@@ -71,8 +74,8 @@ import Ports
     /// Gathers the services.
     public init(
         steps: StepRunner?, stepSource: StepSource, setUpDone: @escaping @MainActor () -> Void,
-        setUp: SetUpFlow?, keepHere: KeepHereSwitch?, keySetUp: KeySetUp?, seen: SeenTracker?,
-        trial: TrialEntry?,
+        setUp: SetUpFlow?, keepHere: KeepHereSwitch?, keySetUp: KeySetUp?,
+        update: SettingsStepPress?, seen: SeenTracker?, trial: TrialEntry?,
         switches: AppSwitches, alerting: Alerting?, opener: (any Opener)?,
         icons: (any AppIcons)?, appVersion: String, ids: any IdSource, homeFolder: String?
     ) {
@@ -82,6 +85,7 @@ import Ports
         self.setUp = setUp
         self.keepHere = keepHere
         self.keySetUp = keySetUp
+        self.update = update
         self.seen = seen
         self.trial = trial
         self.switches = switches
@@ -91,6 +95,14 @@ import Ports
         self.appVersion = appVersion
         self.ids = ids
         self.homeFolder = homeFolder
+    }
+}
+
+extension ShellServices {
+    /// Opens the app an update put in this one's place, which ends this one.
+    /// False when macOS did not open it.
+    public func reopenApp() async -> Bool {
+        await opener?.openThisAppAgain() == .opened
     }
 }
 

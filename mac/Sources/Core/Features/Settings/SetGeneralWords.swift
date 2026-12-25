@@ -50,13 +50,9 @@ public enum SetGeneralWords {
     /// Under it.
     public static let uninstallDetail: AppWords = "Your saved data stays where it is."
 
-    /// The card before an update: the press pulls new code into the clone
-    /// the service runs from and restarts it. No run is open then, since
-    /// the press waits for them. This app is built from its own clone,
-    /// which the update leaves alone.
+    /// The card before an update, which closes what the owner looks at.
     public static let updateCard: AppWords =
-        "This pulls the newest code into the copy Lamplighter runs from and restarts it. "
-        + "This app keeps its code until you build it again."
+        "Updating takes a few minutes. Then Lamplighter restarts and this app reopens."
 
     /// Why the update waits, by what runs now. None when nothing does.
     public static func updateWaits(chats: Int, jobs: Int) -> AppWords? {
@@ -76,13 +72,20 @@ public enum SetGeneralWords {
         "Lamplighter stops, and no longer starts when you log in. "
         + "Your saved data stays where it is."
     /// While the update runs.
-    public static let updating: AppWords = "Updating and restarting"
+    public static let updating: AppWords = "Updating. This takes a few minutes."
     /// While Lamplighter is uninstalled.
     public static let uninstalling: AppWords = "Uninstalling"
-    /// When the update ended well.
-    public static let updated: AppWords =
-        "Updated. Lamplighter restarted with the new code. "
-        + "This app keeps its code until you build it again."
+    /// When the update ended well, by what its result says it did.
+    public static func updated(_ stage: SettingsStepStage) -> AppWords {
+        if stage.done("new_app") { return "Updated. Reopen the app to use the new version." }
+        return stage.done("updated") ? "Updated" : "You have the newest version"
+    }
+    /// The control that opens the new app, for an update that ended while the
+    /// owner was on another page.
+    public static let reopen: AppWords = "Reopen"
+    /// When macOS did not open it.
+    public static let notReopened: AppWords =
+        "The app couldn't reopen. Quit Lamplighter and open it again."
     /// When uninstalling ended well.
     public static let uninstalled: AppWords =
         "Uninstalled. Lamplighter no longer runs. Your saved data stays where it is."

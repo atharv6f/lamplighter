@@ -19,6 +19,14 @@ public enum SettingsStepStage: Sendable, Equatable {
     case ended(StepOutcome)
 }
 
+extension SettingsStepStage {
+    /// Whether the step ended well and its result says yes to this field.
+    func done(_ field: String) -> Bool {
+        if case .ended(.done(let fields)) = self { return fields[field] == .bool(true) }
+        return false
+    }
+}
+
 /// A control that runs a step, as a page's state holds it.
 public enum SettingsStepControl: Sendable, Equatable {
     /// Not drawn: the source that drew the page may not run the step.
@@ -33,6 +41,13 @@ extension SettingsStepControl {
     /// group and can sit below the window's bottom.
     public var isAsking: Bool {
         self == .drawn(.asking)
+    }
+
+    /// Whether an update put a new app in the place of the one that is open,
+    /// which is the old one until it is opened again.
+    public var newAppIsIn: Bool {
+        if case .drawn(let stage) = self { return stage.done("new_app") }
+        return false
     }
 }
 

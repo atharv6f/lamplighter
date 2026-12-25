@@ -188,7 +188,7 @@ private actor LimitsKept: CommandRunner {
         log: rig.log, notSetUp: { false })
     let socket = AppMadePath("/Users/made-up/Library/Lamplighter/reader.sock")
     let cases: [(Step, [StepArgument], Double?)] = [
-        (.serviceUpdate, [], 600),
+        (.serviceUpdate, [], 2700),
         (.connectorSignIn, [.name("made-up-mail", from: ["made-up-mail"])], 600),
         (.siteSignIn, [.host("news.example.org", from: ["news.example.org"])], 600),
         (.chatGptSignIn, [], 600),
