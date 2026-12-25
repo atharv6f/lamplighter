@@ -70,7 +70,7 @@ async def verdicts(settings: Path, store: Path) -> dict[str, CheckVerdict]:
     check = ScriptCheck(
         str(checks), config.tools.work_dir, config.checks.scratch_dir, wall, SystemIds()
     )
-    result = JobResult("measure-walls", "run-1", "Done.", (), None, 0)
+    result = JobResult("measure-walls", "run-1", "Done.", (), (), None, 0)
     found: dict[str, CheckVerdict] = {}
     for name, text in SCRIPTS.items():
         ref = written(checks, name, text.format(store=store))

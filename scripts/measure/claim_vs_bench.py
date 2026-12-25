@@ -94,7 +94,9 @@ def _outcome(events: Sequence[Event], effects: Sequence[Effect]) -> str:
         return from_stored(CheckVerdict, saved[-1].payload).outcome
     replies = {event.seq for event in run if event.type == "model_response"}
     changes = changes_of_replies(replies, effects)
-    return claim_check(JobResult(SESSION, run_id or "", "", changes, None, 0)).outcome
+    # The claim check judges by the changes alone, so the reads are left out.
+    result = JobResult(SESSION, run_id or "", "", changes, (), None, 0)
+    return claim_check(result).outcome
 
 
 def trials_of(run_set: str) -> list[TrialFacts]:
