@@ -366,7 +366,9 @@ async def one_chat(folder: Path, model: str, ask: Ask, anew: bool) -> dict[str, 
         events = await chat.events()
         if ask.again is not None:
             await chat.say(models, "again", ask.again)
-            again = ask.new_way(final_text(await chat.events()))
+            # Only what came after it: the work before was done the old way.
+            later = (await chat.events())[len(events) :]
+            again = ask.new_way(final_text(later))
     finally:
         await worlds.close()
         await models.close()
