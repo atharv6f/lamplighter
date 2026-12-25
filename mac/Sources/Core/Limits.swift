@@ -65,13 +65,15 @@ public enum Limits {
     /// How often a read that a change feeds may be sent again.
     public static let fedReadEverySeconds = 1.0
 
-    // Images.
+    // Images and files.
 
     /// The most images one message holds. The service refuses more.
     public static let messageImages = 10
-    /// How many bytes of an image go in one line. As base64 it is a third
+    /// The most files one message holds. The service refuses more.
+    public static let messageFiles = 10
+    /// How many bytes of an image or a file go in one line. As base64 it is a third
     /// more, which stays inside the service's longest line.
-    public static let imagePieceBytes = 600_000
+    public static let attachmentPieceBytes = 600_000
     /// The most bytes of image files one source keeps to draw again.
     public static let imageBytesHeld = 64_000_000
 

@@ -67,9 +67,9 @@ struct HomeView: View {
                 ownCentre(home)
             }
         }
-        // A start of another kind has a composer of its own, which draws no
-        // images.
-        .takesImages(start.chosen == nil ? start.images : nil)
+        // A start of another kind has a composer of its own, with
+        // no place for a file.
+        .takesFiles(start.chosen == nil ? start.attachments : nil)
         .opensImages(from: context.source.imageFiles)
         .composerTakesTheKeyboard()
         .environment(\.homeStartState, start)
@@ -168,12 +168,12 @@ private struct HomeComposer<Plugged: View>: View {
         let sends = home.composer.sends
         Composer(
             HomeWords.message, prompt: home.prompt, text: $start.draft, onReturn: send,
-            added: { DraftImages(added: start.images, context: context) },
+            added: { DraftAttachments(added: start.attachments, context: context) },
             note: {
-                if let note { ImagesNoteLine(note: note, changeModel: changeModel) }
+                if let note { AttachmentsNoteLine(note: note, changeModel: changeModel) }
             },
             controls: {
-                AddImageButton(added: start.images)
+                AddFilesButton(added: start.attachments)
                 plugged
             },
             send: {
@@ -190,8 +190,8 @@ private struct HomeComposer<Plugged: View>: View {
     /// the line under the box, and not in the settings.
     private var changeModel: (() -> Void)? { start.model == nil ? context.openModels : nil }
 
-    private var note: ImagesNote? {
-        context.imagesNote(start.images, model: start.model, isPrivate: start.isPrivate)
+    private var note: AttachmentsNote? {
+        context.attachmentsNote(start.attachments, model: start.model, isPrivate: start.isPrivate)
     }
 
     private func send() {

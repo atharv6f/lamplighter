@@ -20,22 +20,22 @@ import Observation
     /// meanwhile shows it too, and must not send it a second time.
     var isGoing = false
     /// Nil where no act can go.
-    private(set) var images: AddedImages?
+    private(set) var attachments: Attachments?
 
-    init(images: AddedImages?) {
-        self.images = images
+    init(attachments: Attachments?) {
+        self.attachments = attachments
     }
 
     /// Whether the owner wrote or added anything.
     var isWritten: Bool {
-        images?.images.isEmpty == false || text.contains { !$0.isWhitespace }
+        attachments?.all.isEmpty == false || text.contains { !$0.isWhitespace }
     }
 
-    /// Takes over what another holds. The images go as one, since one still
+    /// Takes over what another holds. What was added goes as one, since a file still
     /// on its way to the service reports back to where it was added.
     func take(from other: NewChatDraft) {
         text = other.text
-        images = other.images
+        attachments = other.attachments
         isPrivate = other.isPrivate
         model = other.model
         mode = other.mode
@@ -46,7 +46,7 @@ import Observation
     /// Goes back to a new chat with nothing written and nothing chosen.
     func empty() {
         text = ""
-        _ = images?.take()
+        _ = attachments?.take()
         isPrivate = false
         model = nil
         mode = nil

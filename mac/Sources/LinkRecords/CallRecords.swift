@@ -6619,17 +6619,23 @@ public struct RecordBlobParams: Codable, Sendable, Equatable {
     /// How many bytes at most.
     public let limit: Int?
 
+    /// True for a client that needs the bytes and not the words, as to open a file: a text comes as
+    /// base64 too.
+    public let asBase64: Bool?
+
     /// Makes the record from its fields.
-    public init(blob: BlobRef, offset: Int, limit: Int? = nil) {
+    public init(blob: BlobRef, offset: Int, limit: Int? = nil, asBase64: Bool? = nil) {
         self.blob = blob
         self.offset = offset
         self.limit = limit
+        self.asBase64 = asBase64
     }
 
     private enum CodingKeys: String, CodingKey {
         case blob
         case offset
         case limit
+        case asBase64 = "as_base64"
     }
 }
 
@@ -6638,7 +6644,7 @@ public struct RecordBlobReturns: Codable, Sendable, Equatable {
     /// The piece, when the body is text. Its marks are worked out for this piece.
     public let text: MarkedText?
 
-    /// The piece, when the body is not text.
+    /// The piece, when the body is not text or was asked for as base64.
     public let base64: String?
 
     /// Where the next piece starts. Null at the end.

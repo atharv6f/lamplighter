@@ -6489,6 +6489,7 @@
   "session": "made-up SessionId"
  },
  "RecordBlobParams": {
+  "as_base64": true,
   "blob": {
    "bytes": 7,
    "id": "made-up text"

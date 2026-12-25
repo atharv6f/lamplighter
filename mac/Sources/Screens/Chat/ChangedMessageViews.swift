@@ -65,7 +65,7 @@ struct MessageTools: View {
     }
 }
 
-/// The box a message is changed in: its images, its words, and under them
+/// The box a message is changed in: its images and files, its words, and under them
 /// why the service did not take it, when it did not.
 struct MessageEditBox: View {
     @Bindable var edit: MessageEdit
@@ -75,9 +75,10 @@ struct MessageEditBox: View {
 
     var body: some View {
         MessageBox(ChatWords.yourMessage, text: $edit.text, onReturn: send) {
-            if !edit.images.isEmpty {
-                AddedImagesView(
-                    images: edit.images, files: context.source.imageFiles, remove: edit.remove)
+            if !edit.attachments.isEmpty {
+                AttachmentsView(
+                    attachments: edit.attachments, files: context.source.imageFiles,
+                    remove: edit.remove)
             }
         } note: {
             if let since = edit.since {
@@ -101,9 +102,9 @@ struct MessageEditBox: View {
         }
         .holdingChanges(since: edit.since, of: chat.session, in: context.source)
         .composerTakesTheKeyboard()
-        // An image pasted on the page goes with the composer's message, and
+        // A file pasted on the page goes with the composer's message, and
         // this one keeps its own.
-        .environment(\.composerImagePaste, nil)
+        .environment(\.composerFilePaste, nil)
     }
 
     private func send() {

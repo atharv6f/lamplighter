@@ -165,3 +165,10 @@ private func counts(_ labels: String...) -> [StepCount] {
         StepWords.done(label: "zoomed_image", tool: "zoom", calls: 2)
             == .words("Zoomed in on 2 images"))
 }
+
+@Test func aLookAtAPageHasItsOwnWords() {
+    #expect(StepWords.done(label: "looked_at_page", tool: "look") == .words("Looked at 1 page"))
+    #expect(
+        StepWords.done(label: "looked_at_page", tool: "look", calls: 2)
+            == .words("Looked at 2 pages"))
+}

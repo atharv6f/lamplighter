@@ -96,6 +96,9 @@ private struct MessageRowView: View {
                     images: message.images, box: CGSize(width: 320, height: 240),
                     side: .trailing, files: context.source.imageFiles)
             }
+            if !message.files.isEmpty {
+                MessageFiles(shown: message.files, files: context.source.imageFiles)
+            }
             if message.hasWords {
                 OwnerMessage {
                     switch message.text {

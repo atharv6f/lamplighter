@@ -39,7 +39,8 @@ async def record_blob(
     whole character, so a client joins the pieces as it reads them. Its
     source is `outside`: a body is named by its hash alone, so who wrote it
     is not known here, and the least trusted source is the one shown. Any
-    other body comes as base64.
+    other body comes as base64, and so does a text when `as_base64` asks for
+    it.
     """
     # An id that is no hash names no body the store could hold.
     if not is_hash(params.blob.id):
@@ -62,7 +63,7 @@ async def record_blob(
         return data
     if params.offset > len(data):
         return refusal("bad_request", _OFFSET_OUTSIDE)
-    if not _is_text(data):
+    if params.as_base64 or not _is_text(data):
         most = MOST_BINARY_PIECE_BYTES
         want = min(params.limit or most, most)
         return _bytes_piece(data, params.offset, want, head)

@@ -20,7 +20,7 @@ import dataclasses
 import sys
 from pathlib import Path
 
-from lamplighter.adapters import CountingIds, FakeSecrets
+from lamplighter.adapters import CountingIds, FakePdfReader, FakeSecrets
 from lamplighter.adapters.in_memory import InMemoryLedger
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app.account_models import HostedClients
@@ -30,6 +30,7 @@ from lamplighter.app.config import Instance
 from lamplighter.app.config_record import config_record
 from lamplighter.app.link import LinkWiring, OwnParts
 from lamplighter.app.link.bench_book import BenchBook
+from lamplighter.app.link.wire_files import FileSource
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
 from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
@@ -82,7 +83,7 @@ def _loop(made: Served) -> LoopBuilt:
 def _wired_as_main(made: Served) -> Served:
     # Every capability's wire, with stand-ins for what `app/main.py` builds
     # beside the store: the loop, no site, no connector server, an empty
-    # bench book, and no model provider to ask.
+    # bench book, no model provider to ask, and the made-up PDF reader.
     bench = InMemoryLedger()
     built = OwnParts(
         [
@@ -92,6 +93,7 @@ def _wired_as_main(made: Served) -> Served:
             SiteSecrets(FakeSecrets({})),
             no_connector_sources(),
             BenchBook(bench),
+            FileSource(FakePdfReader()),
         ]
     )
     settings = made.folder / "made-up-settings.toml"

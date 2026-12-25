@@ -139,8 +139,12 @@ def _read(events: Sequence[Event], seconds: float) -> Asked:
         for event in events
         if event.type == MODEL_RESPONSE
     ]
+    said = [
+        "".join(part.text for part in reply.message.parts if isinstance(part, TextPart))
+        for reply in replies
+    ]
     found = Asked(
-        "".join(p.text for p in replies[-1].message.parts if isinstance(p, TextPart)),
+        said[-1],
         tuple(call.name for reply in replies for call in tool_calls(reply)),
         tuple(
             image
@@ -152,5 +156,7 @@ def _read(events: Sequence[Event], seconds: float) -> Asked:
     )
     sizes = [f"{image.width}x{image.height}" for image in found.images]
     calls = [(c.name, c.arguments) for reply in replies for c in tool_calls(reply)]
+    # A person sees these too, so a guess made before a file is read must show.
+    print(f"Said before the answer: {[words for words in said[:-1] if words]}")
     print(f"{seconds:.1f} s, called {calls}, images {sizes}: {found.answer}")
     return found
