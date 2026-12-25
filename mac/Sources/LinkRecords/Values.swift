@@ -433,7 +433,7 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A connector's tools changed and are held back.
     public static let connectorHeldBack = AttentionKind(rawValue: "connector_held_back")
 
-    /// A sign-in ends within a week or has ended.
+    /// A sign-in ends within a week, has ended, or was refused while a chat or a job needed it.
     public static let signInEnding = AttentionKind(rawValue: "sign_in_ending")
 
     /// A message was kept in safe mode and waits.

@@ -103,7 +103,8 @@ from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
 from lamplighter.app.service_log import log_shown
 from lamplighter.app.service_revision import write_service_revision
 from lamplighter.app.service_status import StatusParts, link_status, status_of
-from lamplighter.app.sign_in_state import sign_in_state
+from lamplighter.app.sign_in_notices import SignInNotices
+from lamplighter.app.sign_in_state import sign_in_state, signed_in_at
 from lamplighter.app.signing_keys import KeySources, SigningKeys
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.ticker import TickerParts, run_ticker
@@ -192,6 +193,7 @@ from lamplighter.ports import (
     TraceViewer,
     WorkspaceHandle,
     WorkspaceInfo,
+    awaited_account,
     rollout_state,
     service_session_id,
     utc_text,
@@ -806,6 +808,9 @@ class _Service:
                 copies=self._copies_to_phone,
                 saved=self._notice_saved,
             )
+        )
+        self._sign_in_notices = SignInNotices(
+            self._teller, self._signed_in_at, self._sign_in_seen
         )
         # The trace viewer's health, at the address in force: watched here,
         # and given with your settings.
@@ -1722,7 +1727,22 @@ class _Service:
         moved = await self._rollout.tick()
         if moved is not None:
             return moved
-        return await self._jobs.tick()
+        failed = await self._jobs.tick()
+        return await self._sign_ins_told() if failed is None else failed
+
+    async def _sign_ins_told(self) -> Failure | None:
+        # After the jobs' tick, so a job that has just begun to wait is told
+        # in the same one.
+        rows = await self._opened.jobs.unsettled()
+        if isinstance(rows, Failure):
+            return rows
+        awaited = {account for row in rows if (account := awaited_account(row))}
+        if self._workers is not None:
+            awaited |= self._workers.awaited_accounts()
+        return await self._sign_in_notices.look(awaited)
+
+    async def _signed_in_at(self, server: str) -> datetime | None:
+        return await signed_in_at(self._connectors, server)
 
     def _notice_saved(self) -> None:
         # The watches show it, and the sender pushes its phone copy.

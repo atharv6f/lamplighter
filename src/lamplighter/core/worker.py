@@ -199,8 +199,8 @@ class Worker:
         # The parked sessions whose run waits for a model being downloaded,
         # woken once it is here or its download failed.
         self._parked_awaiting: dict[str, AwaitingModel] = {}
-        # The parked sessions whose run waits for you to sign in again.
-        self._parked_sign_ins: set[str] = set()
+        # The accounts each parked session's run waits for you to sign in to.
+        self._parked_sign_ins: dict[str, tuple[str, ...]] = {}
         self._roots = SessionRoots(parts.deps.log)
         # The occurrence each shadow session seen rehearses, by session.
         self._rehearsing: dict[str, str] = {}
@@ -227,6 +227,11 @@ class Worker:
             self._parts.ready.mark_ready(session_id, now)
         self._parked_sign_ins.clear()
         self.wake.wake()
+
+    def awaited_accounts(self) -> frozenset[str]:
+        """Give the accounts the parked runs wait for you to sign in to."""
+        waits = self._parked_sign_ins.values()
+        return frozenset(server for servers in waits for server in servers)
 
     async def mark_unfinished(self) -> Failure | None:
         """Make ready each session with a run or undo open, or an effect unsettled."""
@@ -776,7 +781,7 @@ class Worker:
         self._child_asking.pop(session_id, None)
         self._parked_held.discard(session_id)
         self._parked_awaiting.pop(session_id, None)
-        self._parked_sign_ins.discard(session_id)
+        self._parked_sign_ins.pop(session_id, None)
         used = await self._use_up_children_rows(session_id, _waiting_on(turned))
         if used is not None:
             return used
@@ -792,7 +797,7 @@ class Worker:
             self._park_unasked(session_id, turned, None)
             return None
         if isinstance(turned, AwaitingSignIn):
-            self._parked_sign_ins.add(session_id)
+            self._parked_sign_ins[session_id] = turned.servers
             self._park_unasked(session_id, turned, self._next_look(turned.until))
             return None
         self._parked_configs.pop(session_id, None)

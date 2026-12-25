@@ -169,6 +169,11 @@
     "candidate": "made-up ConfigId",
     "connector": "made-up text",
     "due": "2026-12-09T22:15:04Z",
+    "holds_up": [
+     {
+      "since": "2026-12-09T22:15:04Z"
+     }
+    ],
     "id": "made-up text",
     "job": "made-up JobId",
     "kind": "kept_message",
@@ -335,6 +340,17 @@
   "candidate": "made-up ConfigId",
   "connector": "made-up text",
   "due": "2026-12-09T22:15:04Z",
+  "holds_up": [
+   {
+    "job": {
+     "job": "made-up JobId",
+     "private": true,
+     "rehearsal": true
+    },
+    "session": "made-up SessionId",
+    "since": "2026-12-09T22:15:04Z"
+   }
+  ],
   "id": "made-up text",
   "job": "made-up JobId",
   "kind": "kept_message",
@@ -385,6 +401,11 @@
     "candidate": "made-up ConfigId",
     "connector": "made-up text",
     "due": "2026-12-09T22:15:04Z",
+    "holds_up": [
+     {
+      "since": "2026-12-09T22:15:04Z"
+     }
+    ],
     "id": "made-up text",
     "job": "made-up JobId",
     "kind": "kept_message",
@@ -1252,6 +1273,12 @@
    "reply_place": "phone",
    "run": "made-up RunId",
    "session_kind": "service",
+   "sign_in_wait": {
+    "accounts": [
+     "made-up text"
+    ],
+    "since": "2026-12-09T22:15:04Z"
+   },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
    "workspace": "made-up WorkspaceId"
@@ -1325,6 +1352,12 @@
    "reply_place": "phone",
    "run": "made-up RunId",
    "session_kind": "service",
+   "sign_in_wait": {
+    "accounts": [
+     "made-up text"
+    ],
+    "since": "2026-12-09T22:15:04Z"
+   },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
    "workspace": "made-up WorkspaceId"
@@ -1404,6 +1437,12 @@
    "reply_place": "phone",
    "run": "made-up RunId",
    "session_kind": "service",
+   "sign_in_wait": {
+    "accounts": [
+     "made-up text"
+    ],
+    "since": "2026-12-09T22:15:04Z"
+   },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
    "workspace": "made-up WorkspaceId"
@@ -2449,6 +2488,15 @@
  "HeartbeatFacts": {
   "last_ping": "2026-12-09T22:15:04Z",
   "set_up": true
+ },
+ "HeldUp": {
+  "job": {
+   "job": "made-up JobId",
+   "private": true,
+   "rehearsal": true
+  },
+  "session": "made-up SessionId",
+  "since": "2026-12-09T22:15:04Z"
  },
  "HeldWork": {
   "job": {
@@ -8483,6 +8531,12 @@
   "reply_place": "phone",
   "run": "made-up RunId",
   "session_kind": "service",
+  "sign_in_wait": {
+   "accounts": [
+    "made-up text"
+   ],
+   "since": "2026-12-09T22:15:04Z"
+  },
   "started_at": "2026-12-09T22:15:04Z",
   "state": "kept",
   "workspace": "made-up WorkspaceId"
@@ -8546,6 +8600,12 @@
    "reply_place": "phone",
    "run": "made-up RunId",
    "session_kind": "service",
+   "sign_in_wait": {
+    "accounts": [
+     "made-up text"
+    ],
+    "since": "2026-12-09T22:15:04Z"
+   },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
    "workspace": "made-up WorkspaceId"
@@ -8645,6 +8705,12 @@
    "reply_place": "phone",
    "run": "made-up RunId",
    "session_kind": "service",
+   "sign_in_wait": {
+    "accounts": [
+     "made-up text"
+    ],
+    "since": "2026-12-09T22:15:04Z"
+   },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
    "workspace": "made-up WorkspaceId"
@@ -8709,6 +8775,10 @@
     "reply_place": "phone",
     "run": "made-up RunId",
     "session_kind": "service",
+    "sign_in_wait": {
+     "accounts": [],
+     "since": "2026-12-09T22:15:04Z"
+    },
     "started_at": "2026-12-09T22:15:04Z",
     "state": "kept",
     "workspace": "made-up WorkspaceId"
@@ -8778,6 +8848,12 @@
    "reply_place": "phone",
    "run": "made-up RunId",
    "session_kind": "service",
+   "sign_in_wait": {
+    "accounts": [
+     "made-up text"
+    ],
+    "since": "2026-12-09T22:15:04Z"
+   },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
    "workspace": "made-up WorkspaceId"
@@ -8866,6 +8942,12 @@
    "reply_place": "phone",
    "run": "made-up RunId",
    "session_kind": "service",
+   "sign_in_wait": {
+    "accounts": [
+     "made-up text"
+    ],
+    "since": "2026-12-09T22:15:04Z"
+   },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
    "workspace": "made-up WorkspaceId"
@@ -8934,6 +9016,12 @@
    "reply_place": "phone",
    "run": "made-up RunId",
    "session_kind": "service",
+   "sign_in_wait": {
+    "accounts": [
+     "made-up text"
+    ],
+    "since": "2026-12-09T22:15:04Z"
+   },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
    "workspace": "made-up WorkspaceId"
@@ -9002,6 +9090,12 @@
    "reply_place": "phone",
    "run": "made-up RunId",
    "session_kind": "service",
+   "sign_in_wait": {
+    "accounts": [
+     "made-up text"
+    ],
+    "since": "2026-12-09T22:15:04Z"
+   },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
    "workspace": "made-up WorkspaceId"
@@ -9083,6 +9177,12 @@
    "reply_place": "phone",
    "run": "made-up RunId",
    "session_kind": "service",
+   "sign_in_wait": {
+    "accounts": [
+     "made-up text"
+    ],
+    "since": "2026-12-09T22:15:04Z"
+   },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
    "workspace": "made-up WorkspaceId"
@@ -9311,6 +9411,10 @@
      "reply_place": "phone",
      "run": "made-up RunId",
      "session_kind": "service",
+     "sign_in_wait": {
+      "accounts": [],
+      "since": "2026-12-09T22:15:04Z"
+     },
      "started_at": "2026-12-09T22:15:04Z",
      "state": "kept",
      "workspace": "made-up WorkspaceId"
@@ -9354,6 +9458,12 @@
    "trace_viewer_up": true,
    "zone": "made-up text"
   }
+ },
+ "SignInWait": {
+  "accounts": [
+   "made-up text"
+  ],
+  "since": "2026-12-09T22:15:04Z"
  },
  "SignatureProof": {
   "key": "made-up text",
@@ -10724,6 +10834,12 @@
    "reply_place": "phone",
    "run": "made-up RunId",
    "session_kind": "service",
+   "sign_in_wait": {
+    "accounts": [
+     "made-up text"
+    ],
+    "since": "2026-12-09T22:15:04Z"
+   },
    "started_at": "2026-12-09T22:15:04Z",
    "state": "kept",
    "workspace": "made-up WorkspaceId"
@@ -10790,6 +10906,10 @@
      "reply_place": "phone",
      "run": "made-up RunId",
      "session_kind": "service",
+     "sign_in_wait": {
+      "accounts": [],
+      "since": "2026-12-09T22:15:04Z"
+     },
      "started_at": "2026-12-09T22:15:04Z",
      "state": "kept",
      "workspace": "made-up WorkspaceId"
@@ -10841,6 +10961,10 @@
      "reply_place": "phone",
      "run": "made-up RunId",
      "session_kind": "service",
+     "sign_in_wait": {
+      "accounts": [],
+      "since": "2026-12-09T22:15:04Z"
+     },
      "started_at": "2026-12-09T22:15:04Z",
      "state": "kept",
      "workspace": "made-up WorkspaceId"
@@ -10860,6 +10984,11 @@
     "candidate": "made-up ConfigId",
     "connector": "made-up text",
     "due": "2026-12-09T22:15:04Z",
+    "holds_up": [
+     {
+      "since": "2026-12-09T22:15:04Z"
+     }
+    ],
     "id": "made-up text",
     "job": "made-up JobId",
     "kind": "kept_message",
@@ -11239,6 +11368,10 @@
      "reply_place": "phone",
      "run": "made-up RunId",
      "session_kind": "service",
+     "sign_in_wait": {
+      "accounts": [],
+      "since": "2026-12-09T22:15:04Z"
+     },
      "started_at": "2026-12-09T22:15:04Z",
      "state": "kept",
      "workspace": "made-up WorkspaceId"

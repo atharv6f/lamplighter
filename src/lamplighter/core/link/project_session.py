@@ -9,7 +9,7 @@ from dataclasses import replace
 
 from lamplighter.core import harness_texts
 from lamplighter.core.deleted_session import SERVICE_CHANNEL
-from lamplighter.core.event_types import OUTWARD_HELD
+from lamplighter.core.event_types import OUTWARD_HELD, SIGN_IN_AWAITED
 from lamplighter.core.hold_step import wants_text
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.session_fold import (
@@ -198,6 +198,29 @@ def held(folded: Folded, event: Event) -> Folded:
     if session.held is None:
         return folded
     return _with_session(folded, replace(session, held=None))
+
+
+def awaiting_sign_in(folded: Folded, event: Event) -> Folded:
+    """Say on the session whether its run waits for you to sign in again.
+
+    Its run writes nothing more until you have, or until a message or a
+    stop sets the wait aside, so any later event takes the wait off.
+    """
+    session = folded.fold.session
+    if session is None:
+        return folded
+    wait = _sign_in_wait(event) if event.type == SIGN_IN_AWAITED else None
+    if wait == session.sign_in_wait:
+        return folded
+    return _with_session(folded, replace(session, sign_in_wait=wait))
+
+
+def _sign_in_wait(event: Event) -> records.SignInWait | None:
+    servers = event.payload.get("servers")
+    if not isinstance(servers, list):
+        return None
+    accounts = tuple(each for each in servers if isinstance(each, str))
+    return records.SignInWait(accounts=accounts, since=event.at) if accounts else None
 
 
 def _held_work(session: records.Session, event: Event) -> records.HeldWork | None:

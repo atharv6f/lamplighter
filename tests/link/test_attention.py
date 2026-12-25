@@ -43,6 +43,17 @@ def test_the_mark_moves_when_an_entry_comes_or_goes_and_not_otherwise() -> None:
     assert attention_mark([]) != attention_mark([a])
 
 
+def test_the_mark_moves_when_something_begins_to_wait_for_an_entry() -> None:
+    at = "2026-12-01T09:00:01Z"
+    alone = entry("sign_in_ending:mail", at)
+    chat = records.HeldUp(session="s1", since=at)
+    one = dataclasses.replace(alone, holds_up=(chat,))
+    two = dataclasses.replace(
+        alone, holds_up=(chat, records.HeldUp(session="s2", since=at))
+    )
+    assert len({attention_mark([each]) for each in (alone, one, two)}) == 3
+
+
 def test_a_question_s_entry_names_it_by_its_own_words_and_ids() -> None:
     question = dataclasses.replace(
         sample_record(records.Question),
