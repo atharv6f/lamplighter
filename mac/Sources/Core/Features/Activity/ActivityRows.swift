@@ -139,7 +139,7 @@ public enum ActivityAnswer: Sendable, Equatable {
     private func waiting(_ held: [HeldUp]) -> JobsLine {
         let names = held.compactMap(name).prefix(2)
         let others = held.count - names.count
-        guard !names.isEmpty else { return JobsLine(ActivityWords.workWaits) }
+        guard !names.isEmpty else { return JobsLine(ActivityWords.workWaits(held.count)) }
         let last = others == 0 ? names.last : JobsLine(ActivityWords.more(others))
         let first = others == 0 ? names.dropLast() : names
         guard let last, !first.isEmpty else { return names[0] + ActivityWords.isWaiting }

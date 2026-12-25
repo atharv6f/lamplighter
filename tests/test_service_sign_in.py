@@ -93,3 +93,26 @@ def test_a_chat_and_a_job_wait_with_one_notice_and_go_on_after_the_sign_in(
     assert len(said) == 1 and said[0].startswith("mail needs you to sign in again")
     # The one refused call, then one for the chat and one for the job.
     assert mail.asked == [READ] * 3
+
+
+def test_a_job_that_waits_alone_is_told_once(short_tmp: Path) -> None:
+    made = served(short_tmp, lists_until_it_can)
+    mail, broker = Mail(), FakeBroker({"mail": ()})
+    with_mail(made, mail, broker)
+    (made.folder / JOBS_FILE).write_text(JOBS + f'connector_tools = ["{READ}"]\n')
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until_in_time(
+            lambda: ("ensure_fresh", "mail") in broker.calls,
+            made.clock,
+            "have the job wait",
+        )
+        for _ in range(60):
+            await made.clock.advance(1.0)
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    told = [each.notice_kind for each in asyncio.run(notices_in(made))]
+    assert told.count("connector") == 1 and mail.asked == []

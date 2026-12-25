@@ -21,7 +21,16 @@ from lamplighter.ports import (
     inbound_event_id,
 )
 from tests.loop_kit import Loop
-from tests.mail_kit import MAIL_SPEC, Mail, listing, mail_loop, sending
+from tests.mail_kit import (
+    BOTH_SPEC,
+    MAIL_SPEC,
+    Mail,
+    MailAndNotes,
+    listing,
+    mail_loop,
+    notes_listing,
+    sending,
+)
 from tests.model_by_request import ModelByRequest
 from tests.question_kit import asks, of_type, results, typed
 from tests.run_history import AT, SESSION
@@ -40,13 +49,15 @@ class Waits:
     state: SignInState = "needed"
     looked: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
     spec: RunSpec = MAIL_SPEC
+    # What is said of one account where it is not `state`.
+    states: dict[str, SignInState] = field(default_factory=dict[str, SignInState])
 
     def __post_init__(self) -> None:
         self.loop.sign_in_state = self._state
 
     async def _state(self, server: str, since: str) -> SignInState:
         self.looked.append((server, since))
-        return self.state
+        return self.states.get(server, self.state)
 
     async def say(self, message: Inbound) -> None:
         accepted = await self.loop.inbox.accept(message)
@@ -77,12 +88,13 @@ def test_the_run_waits_before_its_next_model_call_and_saves_the_wait_once() -> N
 
     async def scenario() -> None:
         await chat.say(typed("m1", "What came today?", AT))
-        for _ in range(3):
-            assert await chat.turn() == AwaitingSignIn(
-                SESSION, ("mail",), None, MAIL_SPEC.portable_config_id
-            )
+        turned = [await chat.turn() for _ in range(3)]
         events = await chat.events()
         (refused,) = of_type(events, "tool_result")
+        waits_for = (("mail", refused.at),)
+        assert turned == 3 * [
+            AwaitingSignIn(SESSION, waits_for, None, MAIL_SPEC.portable_config_id)
+        ]
         (saved,) = of_type(events, "sign_in_awaited")
         assert saved.payload == {"servers": ["mail"]}
         # Each pass asks of a sign-in made since the refusal, and of no other.
@@ -207,6 +219,29 @@ def test_reads_refused_together_wait_once_for_their_one_account(
     events = asyncio.run(scenario())
     assert [each["sign_in_to"] for each in results(events)] == ["mail", "mail"]
     assert len(of_type(events, "sign_in_awaited")) == 1
+
+
+def test_a_run_that_needs_two_waits_on_for_the_other_after_one_sign_in() -> None:
+    mail = MailAndNotes()
+    chat = Waits(
+        mail_loop(mail, asks(listing(), notes_listing())), mail, spec=BOTH_SPEC
+    )
+
+    async def scenario() -> Sequence[Event]:
+        await chat.say(typed("m1", "What came today?", AT))
+        waiting = await chat.turn()
+        assert isinstance(waiting, AwaitingSignIn)
+        assert waiting.servers == ("mail", "notes")
+        chat.states["mail"] = "made"
+        for _ in range(2):
+            waiting = await chat.turn()
+            assert isinstance(waiting, AwaitingSignIn)
+            assert waiting.servers == ("notes",)
+        return await chat.events()
+
+    events = asyncio.run(scenario())
+    saved = [each.payload["servers"] for each in of_type(events, "sign_in_awaited")]
+    assert saved == [["mail", "notes"], ["notes"]]
 
 
 def test_a_stop_ends_a_run_that_waits() -> None:

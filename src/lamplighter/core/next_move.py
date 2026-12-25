@@ -366,14 +366,15 @@ class MakeWay:
 
 @dataclass(frozen=True, slots=True)
 class AwaitSignIn:
-    """Wait for you to sign in again to `servers`, before the model is asked.
+    """Wait for you to sign in again to `accounts`, before the model is asked.
 
-    Nothing the refused calls would have done was done. `until` is when the
-    wait lapses, for a job's run, and None for one that waits until you sign
-    in or send a message.
+    Each is a server with the time its newest call was refused. Nothing the
+    refused calls would have done was done. `until` is when the wait lapses,
+    for a job's run, and None for one that waits until you sign in or send a
+    message.
     """
 
-    servers: tuple[str, ...]
+    accounts: tuple[tuple[str, str], ...]
     until: str | None
 
 
@@ -607,7 +608,7 @@ def _after_a_sign_in(
         return move
     if spec.kind == "shadow":
         return move
-    waits = tuple(name for name, _ in need.accounts if sign_ins[name] == "needed")
+    waits = tuple(each for each in need.accounts if sign_ins[each[0]] == "needed")
     if waits:
         lapses = spec.hold_lapses_at
         lapsed = lapses is not None and now >= lapses

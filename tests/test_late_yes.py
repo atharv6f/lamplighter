@@ -28,7 +28,18 @@ from lamplighter.ports import (
 )
 from tests.fake_clock import START
 from tests.loop_kit import Loop
-from tests.mail_kit import MAIL_SPEC, SEND, Mail, listing, mail_loop, sending
+from tests.mail_kit import (
+    BOTH_SPEC,
+    MAIL_SPEC,
+    NOTES_READ,
+    SEND,
+    Mail,
+    MailAndNotes,
+    listing,
+    mail_loop,
+    notes_listing,
+    sending,
+)
 from tests.model_by_request import Choose, ModelByRequest
 from tests.question_kit import DONE, asks, of_type, results, typed
 from tests.run_history import AT, SESSION
@@ -169,6 +180,22 @@ def test_a_call_made_with_no_look_before_it_asks_anew(
 
     asyncio.run(scenario())
     assert chat.mail.sent == []
+
+
+def test_a_look_at_another_account_is_no_look() -> None:
+    mail = MailAndNotes(refused=None)
+    looks = asks(notes_listing())
+    loop = mail_loop(mail, asks(sending()), looks, asks(sending("c3")))
+    waits_days = replace(BOTH_SPEC, approval_ms=SPEC.approval_ms)
+    chat = Morning(loop, mail, waits_days)
+
+    async def scenario() -> None:
+        await chat.asked()
+        await chat.yes_after(LATE_S)
+        assert isinstance(await chat.turn(), Waiting)
+
+    asyncio.run(scenario())
+    assert mail.asked == [NOTES_READ] and mail.sent == []
 
 
 def test_a_look_that_failed_is_no_look() -> None:

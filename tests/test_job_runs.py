@@ -273,6 +273,11 @@ def test_a_run_waiting_for_a_sign_in_says_so_until_you_have_signed_in() -> None:
     # A question asked beside it before is no longer what it waits for.
     asked = dataclasses.replace(row_of(), state="waiting")
     assert settle(asked, history.events, ()) == waits
+    # Of two accounts, the row names one you have yet to sign in to.
+    history.add("tool_result", {**refused, "sign_in_to": "notes"})
+    history.add("sign_in_awaited", {"servers": ["notes"]})
+    of_notes = Settled("waiting", "sign_in_needed:notes")
+    assert settle(row, history.events, ()) == of_notes
     history.add("signed_in_again", {"servers": ["mail"], "note": "You have."})
     assert settle(row, history.events, ()) == Settled("running", None)
 

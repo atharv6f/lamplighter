@@ -49,8 +49,8 @@ class WorkerLanes:
         self.chat.look_at_sign_ins()
         self.code.look_at_sign_ins()
 
-    def awaited_accounts(self) -> frozenset[str]:
-        """Give the accounts each lane's runs wait for you to sign in to."""
+    def awaited_accounts(self) -> frozenset[tuple[str, str]]:
+        """Give each account a run of a lane waits for, and when it was refused."""
         return self.chat.awaited_accounts() | self.code.awaited_accounts()
 
     async def mark_unfinished(self) -> Failure | None:

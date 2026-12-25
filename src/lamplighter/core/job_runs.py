@@ -342,7 +342,7 @@ def _while_open(row: OccurrenceRow, events: Sequence[Event]) -> Settled | None:
     # So does a run that needs you to sign in again.
     need = view.sign_in_need
     if need is not None and need.awaited:
-        now = Settled("waiting", sign_in_wait_reason(need.accounts[0][0]))
+        now = Settled("waiting", sign_in_wait_reason(need.awaited[0]))
     return None if now == Settled(row.state, row.reason) else now
 
 

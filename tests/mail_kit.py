@@ -29,6 +29,16 @@ MAIL_SPEC: RunSpec = replace(
     connector_sets=(GrantedSet("mail.all", "Mail", (READ, SEND)),),
     preloaded_sets=("mail.all",),
 )
+NOTES_READ = "notes__list"
+# The same with a second account open beside it.
+BOTH_SPEC: RunSpec = replace(
+    MAIL_SPEC,
+    connector_sets=(
+        *MAIL_SPEC.connector_sets,
+        GrantedSet("notes.all", "Notes", (NOTES_READ,)),
+    ),
+    preloaded_sets=("mail.all", "notes.all"),
+)
 SIGN_IN_AGAIN = Failure(
     "needs_user", "none", "mail needs you to sign in again.", "ToolProvider/test"
 )
@@ -36,6 +46,10 @@ SIGN_IN_AGAIN = Failure(
 
 def listing(call_id: str = "c1") -> ToolCallPart:
     return ToolCallPart(id=call_id, name=READ, arguments={"q": "today"})
+
+
+def notes_listing(call_id: str = "c2") -> ToolCallPart:
+    return ToolCallPart(id=call_id, name=NOTES_READ, arguments={"q": "today"})
 
 
 def sending(call_id: str = "c1") -> ToolCallPart:
@@ -104,6 +118,14 @@ class Mail:
 
     async def check(self, probe: JsonObject) -> None:
         del probe
+
+
+class MailAndNotes(Mail):
+    """The mail account's tools beside a read of a second account."""
+
+    def list_tools(self) -> tuple[ToolEntry, ...]:
+        read, send = super().list_tools()
+        return read, send, replace(read, spec=replace(read.spec, name=NOTES_READ))
 
 
 def mail_loop(mail: Mail, *replies: ScriptedReply) -> Loop:

@@ -169,7 +169,9 @@ public enum ActivityWords {
     /// A sign-in that ended.
     static let signInEnded: AppWords = "Chats and jobs can't use it until you do"
     /// When the app knows the name of nothing that waits for a sign-in.
-    static let workWaits: AppWords = "A chat is waiting"
+    static func workWaits(_ count: Int) -> AppWords {
+        count == 1 ? "A chat is waiting" : countWords(count) + " chats are waiting"
+    }
     /// After the one chat or job that waits for a sign-in.
     static let isWaiting: AppWords = " is waiting"
     /// After more than one.

@@ -205,6 +205,7 @@ import Words
         }
         #expect(said([job("morning-mail")]) == "Morning mail is waiting")
         #expect(said([chat]) == "A chat is waiting")
+        #expect(said([chat, chat]) == "2 chats are waiting")
         #expect(said([job("morning-mail"), chat]) == "Morning mail and 1 more are waiting")
         #expect(
             said([job("morning-mail"), job("ferry-times")])
@@ -212,7 +213,7 @@ import Words
         #expect(
             said([job("morning-mail"), job("ferry-times"), chat, chat])
                 == "Morning mail, Ferry times and 2 more are waiting")
-        #expect(row([chat])?.since?.text == "Since 8:30 AM")
+        #expect(row([chat])?.since?.text == ", since 8:30 AM")
     }
 
     @Test func aFactToKeepIsShownWithTheQuestion() {

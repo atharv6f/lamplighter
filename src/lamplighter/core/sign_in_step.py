@@ -21,20 +21,25 @@ async def sign_ins_now(need: SignInNeed | None, deps: Deps) -> dict[str, SignInS
 async def await_sign_in(
     session_id: str, view: RunView, move: AwaitSignIn, deps: Deps
 ) -> AwaitingSignIn | Failure:
-    """Save the wait once, as `sign_in_awaited`, and give it.
+    """Save the wait as `sign_in_awaited`, once for the same accounts, and give it.
 
-    The calls it waits for have their results already, each saying that
-    nothing ran, so a kill here loses nothing.
+    A run that needs two saves its wait anew when you have signed in to the
+    first, so what is shown never asks for that one again. The calls it waits
+    for have their results already, each saying that nothing ran, so a kill
+    here loses nothing.
     """
     if view.sign_in_need is None:
         raise ValueError("a run waits only for a sign-in its results ask for")
-    if not view.sign_in_need.awaited:
-        payload: JsonObject = {"servers": list(move.servers)}
+    waiting = AwaitingSignIn(
+        session_id, move.accounts, move.until, view.portable_config_id
+    )
+    if view.sign_in_need.awaited != waiting.servers:
+        payload: JsonObject = {"servers": list(waiting.servers)}
         event = in_run(view, utc_text(deps.clock.now()), SIGN_IN_AWAITED, payload)
         saved = await deps.log.append(session_id, (event,), view.last_seq)
         if isinstance(saved, Failure):
             return saved
-    return AwaitingSignIn(session_id, move.servers, move.until, view.portable_config_id)
+    return waiting
 
 
 async def save_signed_in(

@@ -9,7 +9,7 @@ from dataclasses import replace
 
 from lamplighter.core import harness_texts
 from lamplighter.core.deleted_session import SERVICE_CHANNEL
-from lamplighter.core.event_types import OUTWARD_HELD, SIGN_IN_AWAITED
+from lamplighter.core.event_types import OUTWARD_HELD, RUN_END, SIGN_IN_AWAITED
 from lamplighter.core.hold_step import wants_text
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.session_fold import (
@@ -22,6 +22,7 @@ from lamplighter.core.link.session_fold import (
 from lamplighter.core.mode_in_force import as_mode, looser, mode_change
 from lamplighter.core.session_model import chat_model
 from lamplighter.core.session_privacy import privacy_change
+from lamplighter.core.sign_in_wait import ENDS_THE_NEED, servers_of
 from lamplighter.core.status_text import job_name_of
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import JOBS_CHANNEL, Event, ImagePart, Inbound
@@ -203,24 +204,21 @@ def held(folded: Folded, event: Event) -> Folded:
 def awaiting_sign_in(folded: Folded, event: Event) -> Folded:
     """Say on the session whether its run waits for you to sign in again.
 
-    Its run writes nothing more until you have, or until a message or a
-    stop sets the wait aside, so any later event takes the wait off.
+    It waits until you have, or until a message or the run's end sets the
+    wait aside. Another event may come while it waits, such as your press on
+    an old question.
     """
     session = folded.fold.session
     if session is None:
         return folded
-    wait = _sign_in_wait(event) if event.type == SIGN_IN_AWAITED else None
-    if wait == session.sign_in_wait:
+    before = session.sign_in_wait
+    if event.type == SIGN_IN_AWAITED:
+        since = event.at if before is None else before.since
+        wait = records.SignInWait(accounts=servers_of(event), since=since)
+        return _with_session(folded, replace(session, sign_in_wait=wait))
+    if before is None or event.type not in (*ENDS_THE_NEED, RUN_END):
         return folded
-    return _with_session(folded, replace(session, sign_in_wait=wait))
-
-
-def _sign_in_wait(event: Event) -> records.SignInWait | None:
-    servers = event.payload.get("servers")
-    if not isinstance(servers, list):
-        return None
-    accounts = tuple(each for each in servers if isinstance(each, str))
-    return records.SignInWait(accounts=accounts, since=event.at) if accounts else None
+    return _with_session(folded, replace(session, sign_in_wait=None))
 
 
 def _held_work(session: records.Session, event: Event) -> records.HeldWork | None:

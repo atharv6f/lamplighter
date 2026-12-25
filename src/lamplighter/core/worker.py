@@ -200,7 +200,7 @@ class Worker:
         # woken once it is here or its download failed.
         self._parked_awaiting: dict[str, AwaitingModel] = {}
         # The accounts each parked session's run waits for you to sign in to.
-        self._parked_sign_ins: dict[str, tuple[str, ...]] = {}
+        self._parked_sign_ins: dict[str, tuple[tuple[str, str], ...]] = {}
         self._roots = SessionRoots(parts.deps.log)
         # The occurrence each shadow session seen rehearses, by session.
         self._rehearsing: dict[str, str] = {}
@@ -228,10 +228,10 @@ class Worker:
         self._parked_sign_ins.clear()
         self.wake.wake()
 
-    def awaited_accounts(self) -> frozenset[str]:
-        """Give the accounts the parked runs wait for you to sign in to."""
+    def awaited_accounts(self) -> frozenset[tuple[str, str]]:
+        """Give each account a parked run waits for, and when it was refused."""
         waits = self._parked_sign_ins.values()
-        return frozenset(server for servers in waits for server in servers)
+        return frozenset(account for accounts in waits for account in accounts)
 
     async def mark_unfinished(self) -> Failure | None:
         """Make ready each session with a run or undo open, or an effect unsettled."""
@@ -797,7 +797,7 @@ class Worker:
             self._park_unasked(session_id, turned, None)
             return None
         if isinstance(turned, AwaitingSignIn):
-            self._parked_sign_ins[session_id] = turned.servers
+            self._parked_sign_ins[session_id] = turned.accounts
             self._park_unasked(session_id, turned, self._next_look(turned.until))
             return None
         self._parked_configs.pop(session_id, None)

@@ -193,7 +193,6 @@ from lamplighter.ports import (
     TraceViewer,
     WorkspaceHandle,
     WorkspaceInfo,
-    awaited_account,
     rollout_state,
     service_session_id,
     utc_text,
@@ -1732,16 +1731,14 @@ class _Service:
 
     async def _sign_ins_told(self) -> Failure | None:
         # After the jobs' tick, so a job that has just begun to wait is told
-        # in the same one.
-        rows = await self._opened.jobs.unsettled()
-        if isinstance(rows, Failure):
-            return rows
-        awaited = {account for row in rows if (account := awaited_account(row))}
+        # in the same one, and one found signed in to is not.
+        now = utc_text(self._parts.clock.now())
+        awaited = {(account, now) for account in self._jobs.awaited_accounts}
         if self._workers is not None:
-            awaited |= self._workers.awaited_accounts()
+            awaited.update(self._workers.awaited_accounts())
         return await self._sign_in_notices.look(awaited)
 
-    async def _signed_in_at(self, server: str) -> datetime | None:
+    async def _signed_in_at(self, server: str) -> datetime | None | Failure:
         return await signed_in_at(self._connectors, server)
 
     def _notice_saved(self) -> None:

@@ -6,6 +6,7 @@ import pytest
 
 from lamplighter.core import harness_texts
 from lamplighter.core.event_types import (
+    ANSWER_NOT_TAKEN,
     OUTWARD_HELD,
     SIGN_IN_AWAITED,
     SIGNED_IN_AGAIN,
@@ -384,7 +385,13 @@ def test_a_run_waiting_for_a_sign_in_says_so_on_its_session_until_it_goes_on() -
     session = _session(waits)
     assert session.sign_in_wait == SignInWait(accounts=("mail", "notes"), since=at(2))
     assert waits.changes == (SessionChange(session=session),)
-    note: JsonObject = {"servers": ["mail"], "note": "You have."}
+    # Your press on an old question sets nothing aside, and it still waits
+    # from when it began to once only one account is left.
+    pressed = fold(waits.fold, log.in_run(ANSWER_NOT_TAKEN, {}))
+    assert _session(pressed).sign_in_wait == session.sign_in_wait
+    waits = fold(pressed.fold, log.in_run(SIGN_IN_AWAITED, {"servers": ["notes"]}))
+    assert _session(waits).sign_in_wait == SignInWait(accounts=("notes",), since=at(2))
+    note: JsonObject = {"servers": ["notes"], "note": "You have."}
     goes_on = fold(waits.fold, log.in_run(SIGNED_IN_AGAIN, note))
     assert _session(goes_on).sign_in_wait is None
     assert goes_on.changes == (SessionChange(session=_session(goes_on)),)
