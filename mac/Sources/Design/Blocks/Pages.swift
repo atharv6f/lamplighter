@@ -189,6 +189,8 @@ public struct ChatPage<
     let toEnd: Int
     let follows: Bool
     let toEndWords: AppWords
+    /// Throwaway: false when the talk scrolls itself.
+    let talkScrolls: Bool
     @Environment(\.ground) private var ground
 
     /// The page. The title is the chat's name, which the service gave, so
@@ -205,6 +207,7 @@ public struct ChatPage<
         toEnd: Int = 0,
         follows: Bool = true,
         toEndWords: AppWords,
+        talkScrolls: Bool = true,
         @ViewBuilder title: () -> Title,
         @ViewBuilder note: () -> Note = { EmptyView() },
         @ViewBuilder controls: () -> Controls,
@@ -226,6 +229,7 @@ public struct ChatPage<
         self.toEnd = toEnd
         self.follows = follows
         self.toEndWords = toEndWords
+        self.talkScrolls = talkScrolls
     }
 
     /// The band, then the chat's column beside the panel.
@@ -237,7 +241,11 @@ public struct ChatPage<
                     // Above the talk, so a menu opened from the head's
                     // controls is drawn over the rows rather than under them.
                     head.zIndex(1)
-                    talkColumn
+                    if talkScrolls {
+                        talkColumn
+                    } else {
+                        talk.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                     composerColumn
                 }
                 panel
@@ -276,9 +284,18 @@ public struct ChatPage<
     /// loop. The screen hands in a long talk's older rows in a lazy stack of
     /// their own, above the newest.
     private var talkColumn: some View {
-        // Throwaway: the talk scrolls itself, in AppKit's table.
-        talk
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.cards) { talk }
+                .id(WholeTalk())
+                .frame(maxWidth: PageWidth.reading.rawValue, alignment: .leading)
+                .frame(maxWidth: .infinity)
+                .padding(.top, Space.cards)
+                .padding(.horizontal, Space.parts)
+        }
+        .defaultScrollAnchor(.bottom)
+        .modifier(
+            HeldAtItsEnd(
+                scroll: scroll, toEnd: toEnd, mayFollow: follows, toEndWords: toEndWords))
     }
 
     private var composerColumn: some View {
