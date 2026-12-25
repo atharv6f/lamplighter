@@ -157,7 +157,8 @@ def job_inbound(row: OccurrenceRow, ask: WorkspaceAsk | None) -> Inbound:
 
     Its native id is the occurrence's key, so a start that puts it again
     after a kill puts the same row, which the inbox keeps once. `ask` is
-    the copy a coding job works in, which the row carries, or None.
+    the copy a coding job works in, which the row carries, or None. A job
+    that works by a skill names it as a message you pick a skill for does.
     """
     if row.session_id is None or row.mode is None:
         raise ValueError("only a claimed occurrence starts a run")
@@ -175,6 +176,7 @@ def job_inbound(row: OccurrenceRow, ask: WorkspaceAsk | None) -> Inbound:
         private=job.private,
         workspace=ask,
         on_this_mac=row.on_this_mac,
+        skill=job.skill,
     )
 
 
@@ -206,6 +208,9 @@ def repair_inbound(row: OccurrenceRow, repair: Repair) -> Inbound:
         native_id=repair_key(row, repair.attempt),
         text=f"{line}\n{job.brief}",
         repair=RepairOf(repair.attempt, repair.verdict_seq),
+        # The first attempt loaded the skill, and its text is still in the
+        # session, so a repair does not load it again.
+        skill=None,
     )
 
 

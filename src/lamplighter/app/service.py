@@ -714,6 +714,12 @@ class _Service:
             parts.place,
             parts.servers_now,
         )
+        self._skills_of = BuiltConfigs[frozenset[str]](
+            lambda each: frozenset(skill.name for skill in each.own.skills),
+            parts.configs,
+            parts.place,
+            parts.servers_now,
+        )
         # Every tooling made for a config, whose commands a stop ends.
         self._toolings: list[Tooling] = []
         # The tools kept in each copy, shown and private, once the workers
@@ -843,6 +849,7 @@ class _Service:
             # limits, which `job_spec` takes.
             limits=run_limits(self._config),
             local_models=self._active_local_models,
+            skills=lambda: self._of_active(self._skills_of),
             tell=self._teller,
             wake=self._woken,
             connectors=self._chat_connectors,
@@ -1447,15 +1454,18 @@ class _Service:
     async def _active_local_models(
         self,
     ) -> Mapping[str, HealthCheck] | None | Failure:
-        # A private job's first run takes the active config, so that
-        # config's models on this Mac decide whether the job may start.
-        # None when no config is in use: the job is refused, and the
-        # service goes on. The ticker's watch asks of the same models.
+        # The ticker's watch asks of the same models as a private job's start.
+        return await self._of_active(self._local_of)
+
+    async def _of_active[T](self, of: BuiltConfigs[T]) -> T | None | Failure:
+        # A job's first run takes the active config, so what that config
+        # has decides whether the job may start. None when no config is in
+        # use: the job is refused, and the service goes on.
         rows = await self._parts.rollout.rows()
         if isinstance(rows, Failure):
             return rows
         active = rollout_state(rows).active
-        return None if active is None else await self._local_of(active)
+        return None if active is None else await of(active)
 
     def _models_of(self, config: Config) -> ModelSet:
         # Built again only where the settings differ, as once a server moved.

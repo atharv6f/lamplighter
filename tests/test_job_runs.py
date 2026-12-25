@@ -122,6 +122,13 @@ def test_a_run_by_hand_kept_on_this_mac_asks_for_it_and_so_does_its_repair() -> 
     assert not job_inbound(row_of(), None).on_this_mac
 
 
+def test_a_job_s_brief_names_its_skill_and_a_repair_does_not_load_it_again() -> None:
+    row = row_of('skill = "weekly-report"')
+    assert job_inbound(row, None).skill == "weekly-report"
+    assert repair_inbound(row, Repair(1, 7)).skill is None
+    assert job_inbound(row_of(), None).skill is None
+
+
 def test_a_row_written_skipped_starts_no_run() -> None:
     row = dataclasses.replace(row_of(), state="skipped", mode=None, session_id=None)
     with pytest.raises(ValueError):

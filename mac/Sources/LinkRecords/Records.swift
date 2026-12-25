@@ -3317,8 +3317,9 @@ public struct Occurrence: Codable, Sendable, Equatable {
     public let state: OccurrenceState
 
     /// Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`,
-    /// `nothing_new`, `check_missing`, `no_config`, `local_model_down`, `connector_missing`,
-    /// `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped.
+    /// `nothing_new`, `check_missing`, `skill_missing`, `no_config`, `local_model_down`,
+    /// `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one the owner
+    /// skipped.
     public let reason: String?
 
     /// True when it ran as a catch-up after its time.
@@ -4015,7 +4016,8 @@ public struct Skill: Codable, Sendable, Equatable {
     /// How many runs loaded it. Null when the answer does not count it.
     public let loaded: Int?
 
-    /// In how many of those the owner's message named it. Null when `loaded` is.
+    /// In how many of those the owner's message, or the owner's job, named it. Null when `loaded`
+    /// is.
     public let asked: Int?
 
     /// Its newest use.
@@ -4070,7 +4072,8 @@ public struct SkillUse: Codable, Sendable, Equatable {
     /// When it was loaded.
     public let at: Time
 
-    /// True when the owner's message named it. False when Lamplighter picked it.
+    /// True when the owner's message, or the owner's job, named it. False when Lamplighter picked
+    /// it.
     public let asked: Bool
 
     /// Makes the record from its fields.

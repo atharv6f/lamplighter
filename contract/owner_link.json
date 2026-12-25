@@ -3201,7 +3201,7 @@
     [
      "reason",
      "string?",
-     "Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`, `nothing_new`, `check_missing`, `no_config`, `local_model_down`, `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped."
+     "Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`, `nothing_new`, `check_missing`, `skill_missing`, `no_config`, `local_model_down`, `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped."
     ],
     [
      "late",
@@ -3821,7 +3821,7 @@
     [
      "asked",
      "int?",
-     "In how many of those the owner's message named it. Null when `loaded` is."
+     "In how many of those the owner's message, or the owner's job, named it. Null when `loaded` is."
     ],
     [
      "last_used",
@@ -3856,7 +3856,7 @@
     [
      "asked",
      "bool",
-     "True when the owner's message named it. False when Lamplighter picked it."
+     "True when the owner's message, or the owner's job, named it. False when Lamplighter picked it."
     ]
    ]
   },
