@@ -20,7 +20,7 @@ from lamplighter.core.coding_spec import (
     job_coding_spec,
     review_spec,
 )
-from lamplighter.core.next_move import STOPPED, EndRun, is_stop
+from lamplighter.core.next_move import STOPPED, EndRun, ends_the_open_run
 from lamplighter.core.progress_text import open_run_id
 from lamplighter.core.review_start import (
     NO_GITHUB,
@@ -530,4 +530,4 @@ def _starts_nothing(view: RunView, rows: Sequence[InboxEntry]) -> bool:
 
 
 def _stop_in(rows: Sequence[InboxEntry]) -> bool:
-    return any(is_stop(row.inbound) for row in rows)
+    return any(ends_the_open_run(row.inbound) for row in rows)

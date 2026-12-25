@@ -63,7 +63,7 @@ from lamplighter.ports import (
 from tests.loop_kit import Loop, in_memory
 from tests.model_by_request import Choose, ModelByRequest, assistant_turns
 from tests.model_samples import PROFILE
-from tests.run_history import PRICES, SESSION, SPEC, inbound
+from tests.run_history import PRICES, SESSION, SPEC, changed, inbound
 from tests.test_connector_approval import TOOLS, approved, mapping
 from tests.test_memory_tools import MEMORY
 
@@ -261,6 +261,34 @@ def test_a_set_too_large_for_a_model_s_limit_is_not_loaded() -> None:
             " be opened in a new chat."
         )
         assert unknown["harness"] == "unknown_tool"
+
+    asyncio.run(scenario())
+
+
+def test_an_account_opened_in_a_replaced_run_takes_no_room_from_another() -> None:
+    async def scenario() -> None:
+        # Either account fits alone, and the two together do not.
+        big = ScriptedTools(
+            [
+                ScriptedTool(ToolSpec(name, "x" * 60_000, SCHEMA), answered)
+                for name in ("notes__find", "files__get")
+            ]
+        )
+
+        def choose(request: ModelRequest) -> ScriptedReply:
+            if assistant_turns(request) > 0:
+                return ScriptedReply((TextPart("Done."),), "end")
+            asked = request.messages[0].parts[-1]
+            assert isinstance(asked, TextPart)
+            server = "files" if "file" in asked.text else "notes"
+            return ScriptedReply((opening("call_1", server),), "tool_calls")
+
+        loop = in_memory(ModelByRequest(choose), tools=big)
+        await one_run(loop, GRANTED)
+        await loop.inbox.accept(changed("n2", "Get my file instead.", of="n1"))
+        await run_turn(SESSION, GRANTED, loop.deps)
+        opened = results(await loop.events(SESSION))
+        assert [each["is_error"] for each in opened] == [False, False]
 
     asyncio.run(scenario())
 

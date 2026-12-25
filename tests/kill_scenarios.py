@@ -5,7 +5,7 @@ from dataclasses import replace
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
 from lamplighter.ports import Failure, TextPart, Usage
 from tests.kill_kit import Scenario, call, with_limits
-from tests.run_history import SPEC, inbound, stop
+from tests.run_history import SPEC, changed, inbound, stop
 
 USAGE = Usage(input_uncached=100, cache_read=0, cache_write=0, output=20)
 LOST = Failure(kind="transient", effect="none", message="The stream broke.", source="t")
@@ -167,6 +167,29 @@ STOP_DURING_READS = Scenario(
     script=READS_AT_ONCE.script,
 )
 
+CHANGED_DURING_TOOL = Scenario(
+    "a changed message arrives while a tool runs",
+    waiting=(inbound("m1", "Wait a little."),),
+    during_tool=changed("m2", "Note three instead.", of="m1"),
+    script={
+        "Wait a little.": (calls(call("c1", "wait", seconds=5)), text("Waited.")),
+        "Note three instead.": (calls(call("c2", "note", n=3)), text("Noted three.")),
+    },
+)
+
+CHANGED_WHILE_WAITING = Scenario(
+    "a message, another and the first one changed, all waiting at the start",
+    waiting=(
+        inbound("m1", "Note one."),
+        inbound("m2", "Note two."),
+        changed("m3", "Note three instead.", of="m1"),
+    ),
+    script={
+        **MANY_WAITING.script,
+        "Note three instead.": (calls(call("c4", "note", n=3)), text("Noted three.")),
+    },
+)
+
 ALL = (
     THREE_STEPS,
     MESSAGE_STOP_MESSAGE,
@@ -182,4 +205,6 @@ ALL = (
     MANY_WAITING,
     READS_AT_ONCE,
     STOP_DURING_READS,
+    CHANGED_DURING_TOOL,
+    CHANGED_WHILE_WAITING,
 )

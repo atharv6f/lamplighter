@@ -35,7 +35,8 @@ def user_message_payload(inbound: Inbound, zone: tzinfo | None = None) -> JsonOb
     message came from. A brief, which nobody typed, names none: it is
     shown as sent from its session's own place. A message names the skill
     you picked for it, when you picked one, and what it is about, when you
-    typed it with something open. `zone` is where you are, as far
+    typed it with something open. One you changed names the message it
+    replaces. `zone` is where you are, as far
     as it is known: the time you sent the message is saved in it, as the
     model will be told it. With None, the model is told no time.
     """
@@ -64,6 +65,8 @@ def user_message_payload(inbound: Inbound, zone: tzinfo | None = None) -> JsonOb
         payload = {**payload, "images": images}
     if inbound.about is not None:
         payload = {**payload, "about": to_plain(inbound.about)}
+    if inbound.replaces is not None:
+        payload["replaces"] = inbound.replaces
     if zone is not None:
         # Saved as words, and never worked out again, so the message reads
         # the same in every later request, wherever you are by then. A word

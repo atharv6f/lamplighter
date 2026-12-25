@@ -113,6 +113,10 @@ def _answer_problem(inbound: Inbound) -> str | None:
         return "Only a message is about a thing, whose id is 1 to 256 long."
     if inbound.on_this_mac and inbound.kind != "message":
         return "Only a message can ask to stay on this Mac."
+    if inbound.replaces is not None and (
+        inbound.kind != "message" or not is_native_text(inbound.replaces)
+    ):
+        return "Only a message replaces another, whose id is 1 to 256 long."
     return _images_problem(inbound)
 
 

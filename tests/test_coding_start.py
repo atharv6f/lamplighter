@@ -945,6 +945,31 @@ def test_a_stop_ends_a_run_whose_copy_is_retried_at_once(tmp_path: Path) -> None
     assert ends_with_a_save(events)
 
 
+def test_a_changed_message_ends_a_run_whose_copy_is_retried_as_a_stop_does(
+    tmp_path: Path,
+) -> None:
+    made, workspace, _ = asking_service(tmp_path, [])
+
+    async def scenario() -> float:
+        await waiting(made)
+        workspace.failures.append(unavailable(0))
+        await made.say(yes_to(made, "sess-a"))
+        await made.work_until(lambda: len(workspace.tried_at) == 2, most_s=60)
+        events = await made.events("sess-a")
+        first = next(event for event in events if event.type == "user_message")
+        clock = made.loop.clock
+        sent_at = clock.monotonic()
+        edit = chat("n2", "sess-a", "telegram", utc_text(clock.now()))
+        await made.say(dataclasses.replace(edit, replaces=first.event_id))
+        await made.work_until(lambda: said(made, "Stopped.") > 0, most_s=600)
+        return clock.monotonic() - sent_at
+
+    took = asyncio.run(scenario())
+    assert took < RETRY_AFTER[0].total_seconds()
+    events = asyncio.run(made.events("sess-a"))
+    assert ends_of(events)[0] == ("cancelled", "")
+
+
 def last_save(events: tuple[Event, ...]) -> Event:
     return [event for event in events if event.type == "workspace_saved"][-1]
 

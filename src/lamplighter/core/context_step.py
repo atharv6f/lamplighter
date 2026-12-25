@@ -20,6 +20,7 @@ from lamplighter.core.context_plan import (
     plan_context,
 )
 from lamplighter.core.event_types import CONTEXT_TOO_LARGE, CONTEXT_TRIMMED
+from lamplighter.core.live_path import live_path
 from lamplighter.core.model_step import call_for_summary, call_model
 from lamplighter.core.prompt_front import Front, texts_for
 from lamplighter.core.prompt_limit import own_output, prompt_limit
@@ -58,10 +59,11 @@ async def context_step(
     summary call. Too large saves `context_too_large`. Gives a store's failure, or
     the builder's, as it is. The front names the run's model and, with memory
     on, holds the session's memory index, so every plan counts the front that
-    is sent.
+    is sent. What a message you changed replaced is left out of all of it.
     """
     if view.route is None:
         raise ValueError("the context is planned only after the run chose a model")
+    events = live_path(events)
     named = spec.model(view.route.model)
     output = own_output(named.profile, spec.model_max_output)
     limit = prompt_limit(named.profile.window, output, spec.context.max_prompt_tokens)
