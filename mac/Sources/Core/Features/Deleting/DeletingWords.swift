@@ -37,7 +37,7 @@ extension Deletable {
         switch self {
         case .chat:
             // The folder is `chatDeleteFirstFolder`, which a test holds to it.
-            "This can't be undone, and neither can the changes the chat made to files. The files and its memories stay, and a copy of the chat goes to ~/Lamplighter exports."
+            "This can't be undone, and neither can the changes the chat made to files. The files and its memories stay, and a copy of the chat goes to ~/lamplighter-handtest-exports."
         case .job: "It won't run again. This can't be undone. The chats of its past runs stay."
         case .jobDraft(_, isChange: false): "This can't be undone."
         case .jobDraft(_, isChange: true): "The job stays as it is."
