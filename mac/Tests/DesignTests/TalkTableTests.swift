@@ -1,7 +1,8 @@
 // The talk's table makes only the rows near the window, gives each row the
-// height its view wants, keeps the rows the owner reads in place as others
-// come in or are measured above them, tells accessibility of the rows on
-// screen alone, and says which rows are on screen.
+// height its view wants and a view of its own, keeps the rows the owner
+// reads in place as others come in or are measured above them, tells
+// accessibility of the rows on screen alone, and says which rows are on
+// screen.
 
 import AppKit
 import SwiftUI
@@ -15,15 +16,20 @@ import Testing
     /// The number of the oldest row. Rows that come in above make it
     /// smaller.
     var oldest = 0
+    /// The line above the rows, as a chat's while older items can be read.
+    /// A new one for each page that comes in.
+    var lineAbove: String?
 
     init(rows: Int, height: CGFloat) {
         heights = Array(repeating: height, count: rows)
     }
 
     var rows: [TalkRow] {
-        heights.indices.map { at in
-            TalkRow(id: "row \(oldest + at)", view: Color.clear.frame(height: heights[at]))
-        }
+        let line = lineAbove.map { [TalkRow(id: $0, view: Color.clear.frame(height: 40))] } ?? []
+        return line
+            + heights.indices.map { at in
+                TalkRow(id: "row \(oldest + at)", view: Color.clear.frame(height: heights[at]))
+            }
     }
 
     /// Puts `count` rows of `height` above the oldest.
@@ -94,7 +100,13 @@ import Testing
     }
 
     private func rowIds() throws -> [String] {
-        talk.heights.indices.map { "row \(talk.oldest + $0)" }
+        talk.rows.map(\.id)
+    }
+
+    /// The view the table shows for the row.
+    func cell(of id: String) throws -> NSView? {
+        let at = try #require(try rowIds().firstIndex(of: id))
+        return try table().view(atColumn: 0, row: at, makeIfNecessary: false)
     }
 
     /// Lets the table draw what changed: the rows, their heights as their
@@ -181,4 +193,28 @@ private struct MadeUpTable: View {
     try await page.settle()
     #expect(page.heard.shown == (try page.idsInTheWindow()))
     #expect(page.heard.shown.contains("row 100"))
+}
+
+@MainActor @Test func theLineAboveTheRowsGivesWayWithoutMovingThem() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    page.talk.lineAbove = "line before row 0"
+    try await page.settle()
+    try page.scroll(toRow: "line before row 0", offset: 0)
+    try await page.settle()
+    page.talk.lineAbove = "line before row -50"
+    page.talk.comeInAbove(50, height: 40)
+    try await page.settle()
+    #expect(try abs(page.top(of: "row 0") - 40) <= 1)
+}
+
+@MainActor @Test func eachRowKeepsItsOwnViewWhileItIsAway() async throws {
+    let page = TableInAWindow(rows: 200, height: 40)
+    try await page.settle()
+    let first = try #require(try page.cell(of: "row 0"))
+    try page.scroll(toRow: "row 150", offset: 0)
+    try await page.settle()
+    #expect(try page.cell(of: "row 150") !== first)
+    try page.scroll(toRow: "row 0", offset: 0)
+    try await page.settle()
+    #expect(try page.cell(of: "row 0") === first)
 }
