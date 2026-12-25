@@ -49,6 +49,18 @@ def earlier_attempts(events: Sequence[Event], attempt: int) -> tuple[Attempt, ..
     for one with none, or a held reply with no text of its own, since
     either is a broken log.
     """
+    found = [_attempt(*run) for run in _earlier_runs(events, attempt)]
+    return tuple(sorted(found, key=lambda each: each.attempt))
+
+
+def earlier_events(events: Sequence[Event], attempt: int) -> list[Event]:
+    """Give every event of the chain's attempts before `attempt`, oldest first."""
+    return [event for run in _earlier_runs(events, attempt) for event in run[2]]
+
+
+def _earlier_runs(
+    events: Sequence[Event], attempt: int
+) -> list[tuple[Event, int, list[Event]]]:
     # Each attempt by its run id: its start, its number, and its events.
     runs: dict[str, tuple[Event, int, list[Event]]] = {}
     number = 0
@@ -59,8 +71,7 @@ def earlier_attempts(events: Sequence[Event], attempt: int) -> tuple[Attempt, ..
                 runs[event.run_id] = (event, number, [])
         elif event.run_id in runs:
             runs[event.run_id][2].append(event)
-    found = [_attempt(*run) for run in runs.values()]
-    return tuple(sorted(found, key=lambda each: each.attempt))
+    return list(runs.values())
 
 
 def _is_earlier(started: Event, attempt: int) -> bool:

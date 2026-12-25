@@ -141,6 +141,10 @@ def _case_fault(case: Case) -> str | None:
             fault = hidden_character(text, allowed="")
             if fault is not None:
                 return f"Change {change.effect_id} of {case.name} holds {fault}."
+    for reads in case.result.reads:
+        fault = hidden_character(reads.tool, allowed="")
+        if fault is not None:
+            return f"A tool in the reads of {case.name} holds {fault}."
     return None
 
 
@@ -163,6 +167,10 @@ def _case_text(case: Case, staged: Path) -> str:
             f"Case {case.name}, which a right check finds {case.expect}:",
             f"  Reply: {reply}",
             *(changes or ["  No changes."]),
+            *(
+                f"  {each.tool} read: {each.worked} worked, {each.failed} failed"
+                for each in case.result.reads
+            ),
             f"  Work folder: {', '.join(files) or 'empty'}",
         ]
     )

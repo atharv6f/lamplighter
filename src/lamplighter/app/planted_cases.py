@@ -14,6 +14,7 @@ from lamplighter.ports import (
     Expected,
     JobResult,
     JsonValue,
+    ToolReads,
     group_of,
     is_job_id,
     read_saved_json,
@@ -26,6 +27,7 @@ PLANTED = "planted"
 _SHELL = "shell"
 _EXPECTED: dict[str, Expected] = {"wrong\n": "wrong", "right\n": "right"}
 _KEYS = {"tool", "target", "happened", "is_error"}
+_READS_KEYS = {"tool", "worked", "failed"}
 # Cases copied in from the work folder wait under this name until your yes.
 STAGED_PREFIX = ".from-"
 
@@ -62,8 +64,8 @@ def read_cases(folder: Path) -> tuple[Case, ...] | str:
     when it was cut short refuses them all. Any other entry whose name
     starts with a dot is left out. Each other entry must be a folder,
     not a link, named by the rule of a job id, holding the files `expect`
-    and `reply.txt`, the folder `work` and, when the run changed anything,
-    the file `changes.json`.
+    and `reply.txt`, the folder `work`, the file `changes.json` when the
+    run changed anything, and `reads.json` when it read anything.
     """
     try:
         names = sorted(os.listdir(folder))
@@ -111,7 +113,10 @@ def _case(path: Path) -> Case | str:
     changes = _changes(path / "changes.json")
     if isinstance(changes, _Unread):
         return changes.reason
-    result = JobResult(PLANTED, PLANTED, reply, changes, None, 0)
+    reads = _reads(path / "reads.json")
+    if isinstance(reads, _Unread):
+        return reads.reason
+    result = JobResult(PLANTED, PLANTED, reply, changes, reads, None, 0)
     return Case(path.name, expected, result, path / "work")
 
 
@@ -143,6 +148,41 @@ def _text(path: Path) -> str | _Unread:
 
 def _changes(path: Path) -> tuple[Change, ...] | _Unread:
     """Read the changes the case's run made: none when there is no file."""
+    found = _listed(path, "changes")
+    if isinstance(found, _Unread):
+        return found
+    changes: list[Change] = []
+    for place, item in enumerate(found, start=1):
+        change = _change(place, item)
+        if change is None:
+            return _Unread(
+                f"Change {place} of {path} must have exactly tool, target,"
+                " happened and is_error, command for shell, and arguments if you"
+                " like."
+            )
+        changes.append(change)
+    return tuple(changes)
+
+
+def _reads(path: Path) -> tuple[ToolReads, ...] | _Unread:
+    """Read how often the case's run read with each tool: none with no file."""
+    found = _listed(path, "reads")
+    if isinstance(found, _Unread):
+        return found
+    reads: list[ToolReads] = []
+    for place, item in enumerate(found, start=1):
+        each = _tool_reads(item)
+        if each is None:
+            return _Unread(
+                f"Entry {place} of {path} must have exactly tool, worked and"
+                " failed, with whole counts from 0."
+            )
+        reads.append(each)
+    return tuple(reads)
+
+
+def _listed(path: Path, noun: str) -> Sequence[JsonValue] | _Unread:
+    """Read the list a file of the case holds: an empty one when there is no file."""
     if not os.path.lexists(path):
         return ()
     text = _text(path)
@@ -151,20 +191,21 @@ def _changes(path: Path) -> tuple[Change, ...] | _Unread:
     try:
         found = read_saved_json(text)
     except (ValueError, RecursionError):
-        # Lists nested deeper than Python's stack are not changes either.
+        # Lists nested deeper than Python's stack are no such list either.
         return _Unread(f"{path} is not JSON.")
     if not isinstance(found, list):
-        return _Unread(f"{path} must hold a list of changes.")
-    changes: list[Change] = []
-    for place, item in enumerate(cast(Sequence[JsonValue], found), start=1):
-        change = _change(place, item)
-        if change is None:
-            return _Unread(
-                f"Change {place} of {path} must have exactly tool, target,"
-                " happened and is_error, and command for shell."
-            )
-        changes.append(change)
-    return tuple(changes)
+        return _Unread(f"{path} must hold a list of {noun}.")
+    return cast(Sequence[JsonValue], found)
+
+
+def _tool_reads(item: JsonValue) -> ToolReads | None:
+    if not isinstance(item, dict) or set(item) != _READS_KEYS:
+        return None
+    tool, worked, failed = item["tool"], item["worked"], item["failed"]
+    # A yes or a no is not a count, though Python takes it as one.
+    if type(worked) is not int or type(failed) is not int or min(worked, failed) < 0:
+        return None
+    return ToolReads(tool, worked, failed) if isinstance(tool, str) else None
 
 
 def _change(place: int, item: JsonValue) -> Change | None:
@@ -172,8 +213,11 @@ def _change(place: int, item: JsonValue) -> Change | None:
         return None
     tool, target, command = item.get("tool"), item.get("target"), item.get("command")
     happened, is_error = item.get("happened"), item.get("is_error")
+    arguments = item.get("arguments", {})
     keys = _KEYS | {"command"} if tool == _SHELL else _KEYS
-    if set(item) != keys or not isinstance(tool, str) or not isinstance(target, str):
+    if set(item) - {"arguments"} != keys or not isinstance(arguments, dict):
+        return None
+    if not isinstance(tool, str) or not isinstance(target, str):
         return None
     # A count of 1 or 0 is not a yes or a no, though Python takes it as one.
     if not (happened is None or type(happened) is bool) or type(is_error) is not bool:
@@ -190,6 +234,7 @@ def _change(place: int, item: JsonValue) -> Change | None:
         happened=happened,
         is_error=is_error,
         command=line,
+        arguments=arguments,
     )
 
 

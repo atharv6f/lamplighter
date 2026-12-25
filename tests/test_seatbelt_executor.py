@@ -164,6 +164,7 @@ def test_the_command_runs_behind_the_prefix_after_the_self_test(
         f"-DWORK={folders.work.resolve()}",
         f"-DSCRATCH={folders.scratch.resolve()}",
         f"-DSTATE={folders.state.resolve()}",
+        f"-DPYTHON={Path(sys.base_prefix).resolve()}",
         f"-DPROTECTED_0={settings.resolve()}",
         f"-DPROTECTED_1={ledger.resolve()}",
         "--",
@@ -304,7 +305,7 @@ def test_the_profiles_are_pinned_and_differ_only_in_writing() -> None:
     # A change to a profile changes the config id, so it must be on purpose:
     # this value changes with it.
     assert profiles_sha256(0) == (
-        "258d9a210460af149bcddad7a5e2561e2998ae8eb0c21be84325e8353da84ec9"
+        "386b218be79ca845d0352733e5395697c9985b07bed5b3c2d9d07aed660747c2"
     )
     read_only = PROFILES["read_only"].splitlines()
     added = [
@@ -326,10 +327,11 @@ def test_the_profiles_are_pinned_and_differ_only_in_writing() -> None:
         assert "network" not in text
 
 
-def test_the_check_profile_writes_only_its_scratch_and_starts_nothing_there() -> None:
+def test_a_check_may_read_python_write_its_scratch_and_start_nothing_there() -> None:
     read_only = PROFILES["read_only"].splitlines()
     added = [line for line in PROFILES["check"].splitlines() if line not in read_only]
     assert added == [
+        '(allow file-read* (subpath (param "PYTHON")))',
         '(allow file-write* (subpath (param "SCRATCH")))',
         "(deny file-write-unlink",
         '  (require-all (literal (param "SCRATCH")) (vnode-type DIRECTORY)))',

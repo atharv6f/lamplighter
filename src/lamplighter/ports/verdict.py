@@ -8,7 +8,9 @@ from lamplighter.ports.value_rules import is_hash, is_job_id
 
 type CheckOutcome = Literal["pass", "fail", "unknown"]
 type Strength = Literal["verifies", "necessary_only"]
-type Measured = Literal["clean", "missed", "none"]
+# `too_strict` failed a planted case that is right, whatever else it got wrong,
+# and `missed` passed every right one and passed a wrong one too.
+type Measured = Literal["clean", "missed", "too_strict", "none"]
 type EvidenceKind = Literal["output", "value", "event", "blob", "note"]
 
 CLAIMS = "claims"
@@ -22,7 +24,7 @@ MOST_EVIDENCE_CHARS = 16_384
 
 _OUTCOMES: tuple[CheckOutcome, ...] = ("pass", "fail", "unknown")
 _STRENGTHS: tuple[Strength, ...] = ("verifies", "necessary_only")
-_MEASURED: tuple[Measured, ...] = ("clean", "missed", "none")
+_MEASURED: tuple[Measured, ...] = ("clean", "missed", "too_strict", "none")
 _KINDS: tuple[EvidenceKind, ...] = ("output", "value", "event", "blob", "note")
 
 

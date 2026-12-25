@@ -420,7 +420,7 @@ class History:
     def checked(self, attempt: int = 0) -> Event:
         """Save the verdict of the claim check on a run that changed nothing."""
         verdict = claim_check(
-            JobResult(self.session, self.run_id or "", "", (), None, attempt)
+            JobResult(self.session, self.run_id or "", "", (), (), None, attempt)
         )
         return self.add("check_verdict", verdict_payload(verdict, attempt, None))
 

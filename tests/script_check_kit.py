@@ -13,7 +13,7 @@ from lamplighter.adapters.builtin_tools import ToolSettings
 from lamplighter.adapters.builtin_tools.settings import command_env
 from lamplighter.adapters.fake_executor import Answer
 from lamplighter.adapters.script_check import ScriptCheck
-from lamplighter.ports import Change, CheckRef, Executor, JobResult
+from lamplighter.ports import Change, CheckRef, Executor, JobResult, ToolReads
 from tests.direct_executor import DirectExecutor
 
 
@@ -22,9 +22,13 @@ def ref_of(name: str, script: bytes) -> CheckRef:
     return CheckRef(name=name, hash=hashlib.sha256(script).hexdigest())
 
 
-def result_of(reply: str = "made-up reply", *changes: Change) -> JobResult:
-    """Give a chat's first attempt with this reply and these changes."""
-    return JobResult("session-1", "run-1", reply, changes, None, 0)
+def result_of(
+    reply: str = "made-up reply",
+    *changes: Change,
+    reads: tuple[ToolReads, ...] = (),
+) -> JobResult:
+    """Give a chat's first attempt with this reply, these changes and these reads."""
+    return JobResult("session-1", "run-1", reply, changes, reads, None, 0)
 
 
 @dataclass

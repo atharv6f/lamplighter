@@ -1536,7 +1536,7 @@ def test_main_builds_a_job_s_check_on_the_store_s_checks_folder(
     )(InMemoryBlobStore(10))
     close_at_end(built.close)
     assert built.check is not None
-    result = JobResult("s", "r", "Done.", (), "notes", 0)
+    result = JobResult("s", "r", "Done.", (), (), "notes", 0)
     # The file there is read and hashed before anything runs, so another
     # hash and another name each say what they found in that folder.
     changed = asyncio.run(built.check.run(CheckRef("notes-tidy", "a" * 64), result))

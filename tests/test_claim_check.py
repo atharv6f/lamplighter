@@ -48,6 +48,7 @@ def result(*changes: Change) -> JobResult:
         run_id="r-1",
         reply="I wrote the notes.",
         changes=changes,
+        reads=(),
         job_id=None,
         attempt=0,
     )

@@ -51,6 +51,7 @@ from lamplighter.core.sent_back import sent_back_note
 from lamplighter.core.session_front import shared_texts
 from lamplighter.core.session_images import image_numbers, images_of
 from lamplighter.core.sign_in_wait import signed_in_note
+from lamplighter.core.skill_loads import LOAD_SKILL
 from lamplighter.core.token_estimate import (
     estimate,
     find_anchor,
@@ -93,7 +94,6 @@ _SOURCE = "context_build"
 STUB_OVER_CHARS = 500
 # The characters kept from a cut's cap for the note and the cut mark.
 _NOTE_CHARS = 300
-_LOAD_SKILL = "load_skill"
 # The media type of the text a request's history is shown under.
 SHOWN_UNDER = "application/json"
 
@@ -686,7 +686,7 @@ class _Walk:
         if over is None:
             return True
         unsettled = event.payload.get("harness") in harness_texts.UNSETTLED_REASONS
-        kept = name == _LOAD_SKILL or event.seq in self.openings
+        kept = name == LOAD_SKILL or event.seq in self.openings
         return len(text) > over and not unsettled and not kept
 
     def _message(self, event: Event) -> list[Part]:

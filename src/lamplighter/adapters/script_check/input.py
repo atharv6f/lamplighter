@@ -5,11 +5,20 @@ A wake test gets its occurrence instead, which always fits.
 
 from collections.abc import Callable, Sequence
 
-from lamplighter.ports import Change, JobResult, JsonObject, JsonValue, saved_json
+from lamplighter.ports import (
+    Change,
+    JobResult,
+    JsonObject,
+    JsonValue,
+    ToolReads,
+    saved_json,
+)
 
 # One argument may be at most 131,071 bytes on Linux, and macOS caps only
 # the total, at 1 MiB. This leaves room for the script beside it.
 MOST_INPUT_BYTES = 100_000
+# Long enough for a mail or a page, and 25 of them still fit.
+MOST_ARGUMENT_CHARS = 4_000
 
 
 def check_input(result: JobResult, reads_reply: bool) -> str:
@@ -19,9 +28,16 @@ def check_input(result: JobResult, reads_reply: bool) -> str:
     too large, the reply is cut first, to the longest front that fits, and
     marked. When the changes alone do not fit, the reply is empty and
     marked, and the newest changes that fit are kept, marked too. A reply
-    that was empty to begin with is never marked as cut.
+    that was empty to begin with is never marked as cut. The reads are
+    never cut: there is one short entry for each tool. A long argument of
+    a change always is, and says so at its end.
     """
-    base: JsonObject = {"v": 1, "job_id": result.job_id, "attempt": result.attempt}
+    base: JsonObject = {
+        "v": 1,
+        "job_id": result.job_id,
+        "attempt": result.attempt,
+        "reads": [_reads(each) for each in result.reads],
+    }
     changes = [_change(change) for change in result.changes]
     reply = result.reply if reads_reply else None
     whole = _text(base, changes, reply, reply_cut=False)
@@ -52,10 +68,27 @@ def _change(change: Change) -> JsonObject:
         "target": change.target,
         "happened": change.happened,
         "is_error": change.is_error,
+        "arguments": {
+            name: _shortened(value) for name, value in change.arguments.items()
+        },
     }
     if change.command is not None:
         item["command"] = change.command
     return item
+
+
+def _shortened(value: JsonValue) -> JsonValue:
+    # A long text, such as a file's, is cut and marked, so that one change does
+    # not take the room of the others. A list or an object is given as its JSON
+    # then, since a cut one is neither.
+    text = value if isinstance(value, str) else saved_json(value)
+    if len(text) <= MOST_ARGUMENT_CHARS:
+        return value
+    return f"{text[:MOST_ARGUMENT_CHARS]} (cut)"
+
+
+def _reads(reads: ToolReads) -> JsonObject:
+    return {"tool": reads.tool, "worked": reads.worked, "failed": reads.failed}
 
 
 def _text(

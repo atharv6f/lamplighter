@@ -8,7 +8,7 @@ strength.
 
 import shutil
 import stat
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -30,6 +30,7 @@ from lamplighter.ports import (
     LEAST_WRONG_CASES,
     Check,
     CheckRef,
+    CheckVerdict,
     Clock,
     ExperimentLedger,
     IdSource,
@@ -103,10 +104,15 @@ class Planting:
 
 @dataclass(frozen=True, slots=True)
 class Planted:
-    """What a plant measured, and the ledger's row that keeps it."""
+    """What a plant measured, and the ledger's row that keeps it.
+
+    `said` is what the check said of each case, by the case's name. It is not
+    in the row: only a model that mends the check has a use for it.
+    """
 
     body: PlantedBody
     row_id: str
+    said: Mapping[str, str]
 
 
 # Called before each case with how many are done and of how many, it says
@@ -138,18 +144,22 @@ async def plant_cases(
         )
     ref = CheckRef(name=name, hash=script.hash)
     ran: list[PlantedCase] = []
+    said: dict[str, str] = {}
     for done, case in enumerate(cases):
         if not await before_case(done, len(cases)):
             return None
-        outcome = await _run_case(planting, ref, case)
-        if isinstance(outcome, str):
-            return outcome
-        ran.append(outcome)
+        verdict = await _run_case(planting, ref, case)
+        if isinstance(verdict, str):
+            return verdict
+        ran.append(PlantedCase(case.name, case.expect, verdict.outcome))
+        said[case.name] = "\n".join(each.text for each in verdict.evidence)
     body = _body(ref, labels_of(script.text).strength, tuple(ran))
-    return await _kept(planting, name, body)
+    return await _kept(planting, name, body, said)
 
 
-async def _kept(planting: Planting, name: str, body: PlantedBody) -> Planted | str:
+async def _kept(
+    planting: Planting, name: str, body: PlantedBody, said: Mapping[str, str]
+) -> Planted | str:
     row = PlantedRow(
         kind="planted",
         row_id=planting.ids.new_id(),
@@ -169,10 +179,12 @@ async def _kept(planting: Planting, name: str, body: PlantedBody) -> Planted | s
             f"The ledger has row {row.row_id}, but the measured file could not"
             f" be written: {error.strerror}. Plant the check again."
         )
-    return Planted(body, row.row_id)
+    return Planted(body, row.row_id, said)
 
 
-async def _run_case(planting: Planting, ref: CheckRef, case: Case) -> PlantedCase | str:
+async def _run_case(
+    planting: Planting, ref: CheckRef, case: Case
+) -> CheckVerdict | str:
     """Run the check on a copy of the case's work folder, removed after.
 
     Gives why the case was not judged when the check's script did not run.
@@ -193,7 +205,7 @@ async def _run_case(planting: Planting, ref: CheckRef, case: Case) -> PlantedCas
     # never ran would say nothing of these bytes.
     if not script_ran(verdict):
         return f"The case {case.name} was not judged: {verdict.evidence[0].text}"
-    return PlantedCase(case=case.name, expect=case.expect, outcome=verdict.outcome)
+    return verdict
 
 
 def _body(

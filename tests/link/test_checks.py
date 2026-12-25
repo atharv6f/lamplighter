@@ -167,7 +167,10 @@ def test_a_missed_case_is_shown_and_the_check_verifies_nothing(tmp_path: Path) -
         found = await made.get()
         assert isinstance(found, CheckGetReturns)
         check = found.check
-        assert (check.strength, check.measured) == ("necessary_only", "missed")
+        assert (check.strength, check.measured) == (
+            "necessary_only",
+            "too_strict",
+        )
         assert [case.name for case in check.planted if not case.caught] == [
             "right-again"
         ]

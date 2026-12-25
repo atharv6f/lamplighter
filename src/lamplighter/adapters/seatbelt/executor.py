@@ -130,6 +130,7 @@ class SeatbeltExecutor:
             f"-DWORK={self._work}",
             f"-DSCRATCH={self._scratch}",
             f"-DSTATE={self._state}",
+            f"-DPYTHON={os.path.realpath(sys.base_prefix)}",
             *(
                 f"-D{protected_param(place)}={path}"
                 for place, path in enumerate(self._protected)

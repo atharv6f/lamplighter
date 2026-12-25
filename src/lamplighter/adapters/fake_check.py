@@ -1,7 +1,7 @@
 """A check that runs nothing and answers each reply, and each wake, from a table."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from lamplighter.ports import (
     CheckOutcome,
@@ -9,6 +9,7 @@ from lamplighter.ports import (
     CheckVerdict,
     Evidence,
     JobResult,
+    Measured,
     WakeAnswer,
     WakeResult,
     is_check_name,
@@ -21,12 +22,14 @@ from lamplighter.ports import (
 class HeldCheck:
     """A check the fake holds: the hash of its bytes, and its outcome for each reply.
 
-    `wakes` is its answer as a wake test, for each `due_at`.
+    `wakes` is its answer as a wake test, for each `due_at`. `measured` is
+    what its planted cases showed, as the script check reads from its file.
     """
 
     hash: str
     outcomes: Mapping[str, CheckOutcome]
     wakes: Mapping[str, WakeResult] = field(default_factory=lambda: {})
+    measured: Measured = "none"
 
 
 class FakeCheck:
@@ -66,7 +69,8 @@ class FakeCheck:
             silent = Evidence("note", "The check gave no evidence.")
             return _verdict(ref, "unknown", silent, tainted=True)
         said = Evidence("output", f"The reply was judged {outcome}.")
-        return _verdict(ref, outcome, said, tainted=True)
+        verdict = _verdict(ref, outcome, said, tainted=True)
+        return replace(verdict, measured=held.measured)
 
     async def wake(self, ref: CheckRef, job_id: str, due_at: str) -> WakeAnswer:
         """Note the call, then give the table's answer for `due_at`."""

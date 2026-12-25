@@ -460,10 +460,11 @@ CHECK_STRENGTH_VALUES: tuple[CheckStrength, ...] = (
 )
 
 # Whether the check itself has been tested on planted mistakes.
-type CheckMeasured = Literal["clean", "missed", "none"]
+type CheckMeasured = Literal["clean", "missed", "too_strict", "none"]
 CHECK_MEASURED_VALUES: tuple[CheckMeasured, ...] = (
     "clean",
     "missed",
+    "too_strict",
     "none",
 )
 
