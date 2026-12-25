@@ -13,7 +13,7 @@ same closing on the next pass and the outbox keeps one copy.
 import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from lamplighter.core import harness_texts
 from lamplighter.core.action import action_for, question_bound_hash, save_bound_hash
@@ -27,6 +27,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
+from lamplighter.core.late_yes import looked_at_first
 from lamplighter.core.memory_call import run_memory_call
 from lamplighter.core.memory_tools import MEMORY_TARGET, MEMORY_TOOL_NAMES
 from lamplighter.core.next_move import (
@@ -141,7 +142,9 @@ async def decide_and_run(
     byte for byte, and with your yes to the server's question the question
     showed, if it showed one. An approved change is refused while the mode
     is read only, so a mode tightened while its question was open still
-    holds; your yes stays in the record as given. A call whose server
+    holds; your yes stays in the record as given. A yes that came hours after
+    its question does not run a change others see: the model looks first, and
+    the same call made again then runs on that yes. A call whose server
     asked you a question that no yes has answered asks, where the policy
     would run it or ask: only a refusal stands. A standing call goes on with
     its session's marks in its arguments, which the model is not asked for.
@@ -154,25 +157,15 @@ async def decide_and_run(
     move = _with_session_marks(session_id, move, entry, view, spec)
     call = move.call
     action = _action(session_id, call, entry, spec, deps)
-    request = move.approved
-    if request is not None:
-        refused = _refused_after_yes(action, (entry, view, spec), request, mode)
-        if refused is not None:
-            return await deny(session_id, view, (call, action.target), refused, deps)
-        fields: JsonObject = {
-            "decision": "allow",
-            "rule_id": request.rule_id,
-            "approval_id": request.approval_id,
-        }
-        if request.question_hash is not None:
-            # The action, so the yes drops its own question and no other
-            # action's that has the same words.
-            answered = {
-                "confirmed": request.question_hash,
-                "confirmed_action": action.action_hash,
-            }
-            fields = {**fields, **answered}
-        return await _run(session_id, view, call, entry, spec, deps, fields)
+    if move.approved is not None:
+        if looked_at_first(action, move.approved.at, deps.clock.now()):
+            return await _look_first(session_id, view, call, move.approved, deps)
+        return await _on_your_yes(session_id, view, call, entry, spec, deps, mode)
+    late = view.late_yeses.get(_asked_hash(action, entry, view, spec))
+    if late is not None:
+        # The same call again, now that the model has looked.
+        call = replace(call, request=late)
+        return await _on_your_yes(session_id, view, call, entry, spec, deps, mode)
     decision = _decided(action, entry, view, spec, mode, leaving)
     if decision.decision in ("allow", "ask") and action.action_hash in (
         view.server_questions
@@ -190,6 +183,39 @@ async def decide_and_run(
             return await _asked(
                 session_id, view, move, action, entry, decision, spec, deps
             )
+
+
+async def _on_your_yes(
+    session_id: str,
+    view: RunView,
+    call: OpenCall,
+    entry: ToolEntry,
+    spec: RunSpec,
+    deps: Deps,
+    mode: PermissionMode,
+) -> Failure | None:
+    # Runs a call whose own question you said yes to.
+    request = call.request
+    if request is None:
+        raise ValueError("only a call with a question runs on your yes")
+    action = _action(session_id, call, entry, spec, deps)
+    refused = _refused_after_yes(action, (entry, view, spec), request, mode)
+    if refused is not None:
+        return await deny(session_id, view, (call, action.target), refused, deps)
+    fields: JsonObject = {
+        "decision": "allow",
+        "rule_id": request.rule_id,
+        "approval_id": request.approval_id,
+    }
+    if request.question_hash is not None:
+        # The action, so the yes drops its own question and no other
+        # action's that has the same words.
+        answered = {
+            "confirmed": request.question_hash,
+            "confirmed_action": action.action_hash,
+        }
+        fields = {**fields, **answered}
+    return await _run(session_id, view, call, entry, spec, deps, fields)
 
 
 async def decide_and_run_reads(
@@ -492,6 +518,18 @@ def _details_kept(decision: Decision) -> JsonObject:
     if not decision.private_details:
         return {}
     return {"private_details": list(decision.private_details)}
+
+
+async def _look_first(
+    session_id: str, view: RunView, call: OpenCall, request: Request, deps: Deps
+) -> Failure | None:
+    # Nothing runs on a late yes until the model has looked again. The
+    # result names the question, which is how the yes is found after it.
+    waited = deps.clock.now() - datetime.fromisoformat(request.at)
+    hours = round(waited / timedelta(hours=1))
+    text = harness_texts.late_yes(call.call.name, hours)
+    payload = harness_result(call, "late_yes", text)
+    return await _append(session_id, view, (_result(view, call, payload, deps),), deps)
 
 
 async def cannot_ask(

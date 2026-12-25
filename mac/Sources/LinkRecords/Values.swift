@@ -877,7 +877,8 @@ public struct StepState: RawRepresentable, Codable, Sendable, Hashable {
     /// A rule, a mode or a no refused it. It did not run.
     public static let refused = StepState(rawValue: "refused")
 
-    /// It was not run because an earlier call in the same step was refused or failed.
+    /// It was not run. An earlier call in the same step was refused or failed, or the owner's yes
+    /// came hours after its question, and the model looks again before it makes the call anew.
     public static let skipped = StepState(rawValue: "skipped")
 
     /// It ran and was put back.

@@ -32,6 +32,7 @@ from lamplighter.core.event_types import (
     WORKSPACE_SAVED,
 )
 from lamplighter.core.harness_texts import without_repeat_warning
+from lamplighter.core.late_yes import late_yeses
 from lamplighter.core.memory_snapshot import saved_indexes
 from lamplighter.core.model_choice import LastChoice, Signal
 from lamplighter.core.reductions import forced_compaction, summary_of
@@ -401,7 +402,9 @@ class RunView:
     the open run's `reply_sent_back`, or 0: the whole reply before it was
     given back to the model and answers nothing. `sign_in_need` names the
     accounts the open run's newest results asked you to sign in to again, or
-    is None.
+    is None. `late_yeses` holds the questions of the open run you said yes to
+    so late that the model looks first, until a call has run on that yes, by
+    the hash each yes is bound to.
     """
 
     last_seq: int
@@ -462,6 +465,9 @@ class RunView:
     said_before: tuple[str, ...] = ()
     sent_back: int = 0
     sign_in_need: SignInNeed | None = None
+    late_yeses: Mapping[str, Request] = dataclasses.field(
+        default_factory=dict[str, Request]
+    )
 
 
 @dataclass
@@ -686,7 +692,16 @@ def _run_view(
         said_before=tuple(tally.said_before),
         sent_back=tally.sent_back,
         sign_in_need=sign_in_need(run),
+        late_yeses=_late_yeses(run, requests),
     )
+
+
+def _late_yeses(
+    run: Sequence[Event], requests: Mapping[tuple[int, int], Request]
+) -> Mapping[str, Request]:
+    by_id = {request.approval_id: request for request in requests.values()}
+    found = [by_id[approval_id] for approval_id in late_yeses(run)]
+    return {request.action_hash: request for request in found}
 
 
 def _check_of(started: Event) -> CheckRef:

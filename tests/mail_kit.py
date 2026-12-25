@@ -47,11 +47,13 @@ class Mail:
     """The account's two tools: a read, and a send that others see. A ToolProvider.
 
     Each call fails with `refused` until it is None, and then does its work.
+    Each plan of a send uses up one of `no_plans`, and fails with it.
     """
 
     refused: Failure | None = SIGN_IN_AGAIN
     asked: list[str] = field(default_factory=list[str])
     sent: list[str] = field(default_factory=list[str])
+    no_plans: list[Failure] = field(default_factory=list[Failure])
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
         read = ToolEntry(
@@ -85,7 +87,9 @@ class Mail:
             return self.refused
         return ToolResult("One made-up mail.", is_error=False, effect="none")
 
-    async def plan(self, name: str, arguments: JsonObject) -> Plan:
+    async def plan(self, name: str, arguments: JsonObject) -> Plan | Failure:
+        if self.no_plans:
+            return self.no_plans.pop(0)
         return Plan(self.target(name, arguments), probe=None, undo=None)
 
     async def apply(

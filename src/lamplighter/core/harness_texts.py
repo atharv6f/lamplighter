@@ -30,6 +30,7 @@ type HarnessKind = Literal[
     "shadow_skipped",
     "server_asks",
     "lapsed",
+    "late_yes",
     "must_report",
     "over_the_most",
 ]
@@ -250,6 +251,18 @@ def lapsed(name: str) -> str:
         f"{name} was not run: all work is kept on this Mac, and this run cannot"
         " wait for that to change. Nothing was sent. Finish with what you have,"
         " and say what you could not do."
+    )
+
+
+def late_yes(name: str, hours: int) -> str:
+    """Tell the model a yes came late, so it looks before the call is made."""
+    return (
+        f"{name} has not run yet: the user said yes, but {hours} hours have passed"
+        " since the question. First look at what it is about as it is now. If the"
+        " call is still right, make it again with exactly the same arguments: the"
+        " yes holds for it, and it runs at once. If something has changed, do not"
+        " make it: tell the user what changed, or make the call that is right now,"
+        " which asks them again."
     )
 
 

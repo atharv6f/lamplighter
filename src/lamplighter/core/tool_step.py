@@ -486,10 +486,12 @@ def _harness_text(
             | "sub_run_no_change"
             | "shadow_skipped"
             | "server_asks"
+            | "late_yes"
         ):
             # The effect step writes the first, with the tool's own failure,
             # the approval step the next three, the ask a child may not
-            # make and the rehearsal's skip, with the rule or the question,
+            # make, the rehearsal's skip and the call a late yes was for,
+            # with the rule or the question,
             # a sub-run's start the cap, the budget and a review with no
             # change, with its count or the save, and the tool step a
             # server's question, with the question.
