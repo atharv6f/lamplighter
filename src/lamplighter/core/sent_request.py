@@ -23,6 +23,7 @@ from lamplighter.core.context_build import (
 from lamplighter.core.context_plan import summary_forms
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.event_types import COMPACTION_REQUEST, MODEL_REQUEST
+from lamplighter.core.live_path import live_path
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.repair_context import repair_shown, shown_events
 from lamplighter.core.token_estimate import front_bytes, messages_bytes
@@ -81,8 +82,9 @@ def sent_request(
     if asked.type not in (MODEL_REQUEST, COMPACTION_REQUEST):
         raise ValueError("only a model_request or a compaction_request was sent")
     try:
-        repair = repair_shown(before)
-        events = shown_events(before, repair)
+        live = live_path(before)
+        repair = repair_shown(live)
+        events = shown_events(live, repair)
         rules = replace(rules_in_force(events), repair=repair)
     except ValueError:
         return _unreadable()

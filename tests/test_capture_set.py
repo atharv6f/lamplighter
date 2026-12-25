@@ -124,6 +124,24 @@ def test_only_the_named_run_is_rebuilt_with_the_session_before_it() -> None:
     assert texts == ["First.", "One.", "Second."]
 
 
+def test_a_run_of_a_changed_message_is_rebuilt_without_what_it_replaced() -> None:
+    history = History().start("First.")
+    history.answered("One.")
+    history.start("Second.", "m2", run_id="run-2", replaces="m1")
+    history.answered("Two.")
+    run = run_requests(history.events, "run-2", REBUILD, "trial")
+    assert not isinstance(run, Failure)
+    (only,) = run.requests
+    assert [m.parts for m in only.request.messages] == [(TextPart("Second."),)]
+
+
+def test_a_change_of_a_message_not_in_the_log_stops_the_rebuild() -> None:
+    history = History().start("Second.", replaces="gone")
+    history.answered()
+    failed = run_requests(history.events, "run-1", REBUILD, "trial")
+    assert isinstance(failed, Failure) and failed.kind == "fatal"
+
+
 def test_an_event_that_cannot_be_read_stops_the_rebuild() -> None:
     history = History().start()
     history.chose()

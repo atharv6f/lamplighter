@@ -15,6 +15,9 @@ public enum ChatsInOrderWords {
     public static let beganOnPhone: AppWords = "Began on your phone"
     /// Before the words a search found in a chat that began on the phone.
     public static let startedOnPhone: AppWords = "Started on your phone."
+    /// Before them when they are in an earlier version of the chat: the owner
+    /// changed a message since.
+    static let earlierVersion: AppWords = "Earlier version."
 
     /// What VoiceOver calls the search page's field.
     public static let searchField: AppWords = "Search"

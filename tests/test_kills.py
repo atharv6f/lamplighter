@@ -40,6 +40,11 @@ ENDS = {
     "message, message, stop, message, stop": ["cancelled", "done"],
     "three reads at the same time": ["done"],
     "a stop arrives while three reads run": ["cancelled"],
+    "a changed message arrives while a tool runs": ["cancelled", "done"],
+    "a message, another and the first one changed, all waiting at the start": [
+        "cancelled",
+        "done",
+    ],
 }
 
 

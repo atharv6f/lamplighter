@@ -18,7 +18,7 @@ from lamplighter.core import (
 from lamplighter.core.button_answers import NOT_OPEN_ANSWER
 from lamplighter.core.child_answers import to_open_child
 from lamplighter.ports import RUN_END, Channel, Failure, Inbound
-from tests.run_history import SESSION, inbound, stop
+from tests.run_history import SESSION, changed, inbound, stop
 from tests.sub_run_kit import (
     PARENT_SPEC,
     POSTING_CHILD_TURNS,
@@ -139,12 +139,21 @@ def test_a_message_to_a_root_that_waits_on_its_child_waits_for_the_child(
     assert made.screen.sent[1].kind == "reply"
 
 
-def test_a_stop_for_a_root_that_waits_on_its_child_stops_both() -> None:
+@pytest.mark.parametrize(
+    "row",
+    [stop("stop1"), changed("m2", "How much is the desk?", of="m1")],
+    ids=["a stop", "a changed message"],
+)
+def test_a_row_that_ends_a_root_that_waits_on_its_child_stops_both(
+    row: Inbound,
+) -> None:
     made = _service()
 
     async def scenario() -> str:
         child = await _until_the_child_asks(made)
-        await made.say(_said(stop("stop1")))
+        (first,) = of_type(await made.events(SESSION), USER)
+        of = None if row.replaces is None else first.event_id
+        await made.say(_said(dataclasses.replace(row, replaces=of)))
         made.loop.running.ask_stop(SESSION)
         await made.work_until(lambda: len(made.screen.sent) == 2)
         return child

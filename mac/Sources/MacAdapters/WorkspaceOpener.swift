@@ -1,7 +1,7 @@
 // The app's way out to other programs: the only place that opens anything
 // outside the app. It hands a checked trace address, or a reply's checked
-// web address, to the owner's browser, and shows the one settings file it
-// was made with in Finder.
+// web address, to the owner's browser, shows the one settings file it was
+// made with in Finder, and opens the app again after an update.
 
 import AppKit
 import Foundation
@@ -41,11 +41,17 @@ public struct WorkspaceOpener: Opener {
         await handOn(.finder(settingsFile)) ? .opened : .notOpened
     }
 
-    /// What is handed to macOS: an address for the browser, or a file for
-    /// Finder.
+    /// Opens the app that is in this one's place now, and ends this one.
+    public func openThisAppAgain() async -> Opening {
+        await handOn(.thisApp) ? .opened : .notOpened
+    }
+
+    /// What is handed to macOS: an address for the browser, a file for
+    /// Finder, or this app to open again.
     enum Handing: Sendable, Equatable {
         case browser(String)
         case finder(String)
+        case thisApp
     }
 
     /// Hands it to macOS, and says whether macOS took it. The workspace's
@@ -66,6 +72,21 @@ public struct WorkspaceOpener: Opener {
             guard FileManager.default.fileExists(atPath: path) else { return false }
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
             return true
+        case .thisApp: return await openAgain()
         }
+    }
+
+    @MainActor private static func openAgain() async -> Bool {
+        let configuration = NSWorkspace.OpenConfiguration()
+        // Without it macOS brings this copy, which still runs, to the front.
+        configuration.createsNewApplicationInstance = true
+        do {
+            _ = try await NSWorkspace.shared.openApplication(
+                at: Bundle.main.bundleURL, configuration: configuration)
+        } catch {
+            return false
+        }
+        NSApp.terminate(nil)
+        return true
     }
 }

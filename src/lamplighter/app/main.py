@@ -350,7 +350,7 @@ from lamplighter.app.link.wire_model_tests import FreeMemory
 from lamplighter.app.link.wire_self_tests import SelfTestPlace
 from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
-from lamplighter.app.link_status import ask_status
+from lamplighter.app.link_status import ask_status, is_working
 from lamplighter.app.llama_cpp import llama_server
 from lamplighter.app.local_models import not_fetched
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
@@ -466,9 +466,9 @@ from lamplighter.app.service_commands import (
     status_fields,
     stop,
     uninstall,
-    update,
 )
 from lamplighter.app.service_log import log_folder, log_shown, log_to_file
+from lamplighter.app.service_update import update
 from lamplighter.app.setup_write import SetupParts, write_setup
 from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.shut_ports import listening_now, shut_ports
@@ -600,7 +600,7 @@ _KEYED = (
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _UNINSTALL = "stop the agents and remove them"
 _RESTART = "kill the service and start it again"
-_UPDATE = "pull the clone your service runs from, sync it, and restart"
+_UPDATE = "bring the service, and the app built on this Mac, to the newest code"
 _JSON_HELP = "print one JSON line, for the app"
 _PULL_NUMBER = re.compile(r"[1-9][0-9]*")
 _ON_COPY_ALONE = (
@@ -2122,10 +2122,11 @@ def _service_step(args: argparse.Namespace, config: Config, mac: Mac) -> int:
         return stop(mac, args.agent)
     if args.action == "start":
         return start(mac, args.agent)
+    if args.action == "update":
+        return update(mac, lambda: asyncio.run(is_working(store / SOCKET_FILE)))
     steps: dict[str, Callable[[Mac], int]] = {
         "uninstall": uninstall,
         "restart": restart,
-        "update": update,
     }
     return steps[args.action](mac)
 
@@ -2148,7 +2149,8 @@ def _service_json(args: argparse.Namespace, config: Config) -> int:
         return ended
     # The app reads where a service it started will listen, the trial's too.
     socket = str((store / SOCKET_FILE).absolute())
-    sys.stdout.write(worked({"socket": socket} if args.action == "start" else {}))
+    given = {"socket": socket} if args.action == "start" else {**mac.result}
+    sys.stdout.write(worked(given))
     return 0
 
 

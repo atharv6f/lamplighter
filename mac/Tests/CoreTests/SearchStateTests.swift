@@ -19,11 +19,12 @@ private func line(_ text: String) -> MarkedText {
 }
 
 private func hit(
-    _ what: String, _ id: String, item: String? = nil, at: String? = nil, isPrivate: Bool = false
+    _ what: String, _ id: String, item: String? = nil, at: String? = nil, isPrivate: Bool = false,
+    replaced: Bool? = nil
 ) -> SearchHit {
     SearchHit(
         what: what, id: id, item: item.map(ItemId.init(rawValue:)), line: line("made-up words"),
-        at: at.flatMap { Time(text: $0) }, private: isPrivate)
+        at: at.flatMap { Time(text: $0) }, private: isPrivate, replaced: replaced)
 }
 
 private func answer(_ hits: [SearchHit]) -> ReadState<SearchFindReturns> {
@@ -181,4 +182,19 @@ private func answer(_ hits: [SearchHit]) -> ReadState<SearchFindReturns> {
         searchChatsToRead(found, store: store)
             == [SessionId(rawValue: "ses_in_a_folder"), SessionId(rawValue: "ses_other")])
     #expect(searchChatsToRead(.loading, store: store).isEmpty)
+}
+
+@MainActor @Test func aHitInAnEarlierVersionOfItsChatSaysSo() {
+    let store = Store()
+    let lisbon = MadeUp.session(
+        "ses_a", with: ["began_on": .string("phone"), "reply_place": .string("phone")])
+    store.sessions = [lisbon.id: lisbon]
+    let state = search(
+        "made-up", answer([hit("session", "ses_a", replaced: true), hit("session", "ses_a")]),
+        store: store)
+    guard case .groups(let groups) = state.found else {
+        Issue.record("no groups: \(state.found)")
+        return
+    }
+    #expect(groups[0].hits.map(\.before) == ["Earlier version.", "Started on your phone."])
 }

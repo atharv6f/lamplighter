@@ -79,6 +79,14 @@ struct ChatView: View {
         if context.local["chat.turning_private_off"] == .bool(true) {
             chat.privacy.askToTurnOff()
         }
+        // It may also hold a message open to be changed, or an earlier
+        // version of the chat open to be read.
+        if case .string(let message) = context.local["chat.changing"] {
+            chat.change(ItemId(rawValue: message))
+        }
+        if case .string(let message) = context.local["chat.version"] {
+            chat.show(version: ItemId(rawValue: message))
+        }
         _chat = State(initialValue: chat)
         // A picture's fixture may also hold the head's menu open, so the
         // menu's entries, which other areas plug in, can be drawn.
@@ -96,6 +104,7 @@ struct ChatView: View {
             .modifier(StretchRead(session: chat.session, around: around, context: context))
             .holdingModels(in: context.source.loader)
             .task { await chat.timeline.open() }
+            .task(id: missesReplaced) { await chat.readToReplaced() }
             .onChange(of: chat.model.own.adding.isGiven) {
                 Task { await chat.model.own.added() }
             }
@@ -114,6 +123,13 @@ struct ChatView: View {
             .environment(\.chatParts, parts)
             .takesImages(chat.images)
             .opensImages(from: context.source.imageFiles)
+    }
+
+    /// Whether older pages are needed to know what comes before a changed
+    /// message.
+    private var missesReplaced: Bool {
+        guard around == nil, case .shown(let state) = chat.page else { return false }
+        return state.missesReplaced
     }
 
     @ViewBuilder private var content: some View {
@@ -164,6 +180,12 @@ struct ChatView: View {
                         proxy.scrollTo(before, anchor: .top)
                     }
                 }
+                // The message whose version was turned stays in view, whatever
+                // comes after it in that version.
+                .onChange(of: chat.turnedTo) { _, message in
+                    guard let message else { return }
+                    Task { proxy.scrollTo("message:" + message.rawValue, anchor: .center) }
+                }
                 .onChange(of: state.stretch, initial: true) {
                     firstMadeAtOnce = state.firstRowMadeAtOnce(word: word)
                 }
@@ -174,7 +196,8 @@ struct ChatView: View {
         // A stretch shows the item found, so it never gives way to its end.
         ChatPage(
             scroll: scroll, toEnd: (chat.sends?.sends.count ?? 0) + toldToEnd,
-            follows: state.stretch == nil, toEndWords: ChatWords.goToNewest
+            follows: state.stretch == nil && !state.isEarlierVersion,
+            toEndWords: ChatWords.goToNewest
         ) {
             HStack(spacing: Space.related) {
                 if state.isPrivate {
@@ -213,23 +236,26 @@ struct ChatView: View {
                 ChatEarlier(older: chat.timeline.older) {
                     Task { await chat.timeline.readOlder() }
                 }
-                .id(state.rows.first?.id)
+                .id(chat.timeline.oldest)
             }
             let found = state.foundRow(word: word)
             let rows = Array(zip(state.rows, [nil] + state.rows))
             let first = madeAtOnce(state)
+            // What goes once the message the owner changes is sent.
+            let fading = chat.edit.map { state.rows(after: $0.message) } ?? []
             if first > 0 {
                 LazyVStack(alignment: .leading, spacing: Space.cards) {
-                    talkRows(rows[..<first], session: state.session, found: found)
+                    talkRows(
+                        rows[..<first], session: state.session, found: found, fading: fading)
                 }
                 // A stack that makes its rows late is an element of its own,
                 // which VoiceOver names.
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(Text(verbatim: ChatWords.earlierMessages.text))
             }
-            talkRows(rows[first...], session: state.session, found: found)
+            talkRows(rows[first...], session: state.session, found: found, fading: fading)
         } above: {
-            if state.stretch != nil {
+            if state.stretch != nil, !state.isEarlierVersion {
                 Button(ChatWords.goToNewest.text, action: goToNewest)
                     .buttonStyle(.canvas(.line, height: .small))
             }
@@ -237,23 +263,16 @@ struct ChatView: View {
                 NoAnswerCard(notice: stuck, ended: ended, chat: chat, context: context)
                     .onScreenOverTheBox(.notice(stuck), in: sentOnScreen)
             }
-            ChatAbove(chat: chat, context: context)
-            PartsHost(kind: .chatAboveComposer, plugged: parts, context: context)
-        } composer: {
-            ChatComposerView(
-                chat: chat, composer: state.composer, isPrivate: state.isPrivate,
-                context: context,
-                afterSend: state.stretch == nil ? {} : goToNewest,
-                pickModel: {
-                    chat.model.openList()
-                    menuOpen = true
-                },
-                plugged: { PartsHost(kind: .chatComposer, plugged: parts, context: context) }
-            )
-            .overlay(alignment: .topLeading) {
-                PartsHost(kind: .chatComposerList, plugged: parts, context: context)
+            if !state.isEarlierVersion {
+                ChatAbove(chat: chat, context: context)
+                PartsHost(kind: .chatAboveComposer, plugged: parts, context: context)
             }
-            PartsHost(kind: .chatBelowComposer, plugged: parts, context: context)
+        } composer: {
+            if state.isEarlierVersion {
+                EarlierVersionBar(toLatest: state.stretch == nil ? showLatest : goToNewest)
+            } else {
+                composer(state)
+            }
         } panel: {
             if let panel {
                 ChatPanelView(
@@ -263,18 +282,37 @@ struct ChatView: View {
             }
         }
     }
+
+    @ViewBuilder private func composer(_ state: ChatState) -> some View {
+        ChatComposerView(
+            chat: chat, composer: state.composer, isPrivate: state.isPrivate,
+            context: context,
+            afterSend: state.stretch == nil ? {} : goToNewest,
+            pickModel: {
+                chat.model.openList()
+                menuOpen = true
+            },
+            plugged: { PartsHost(kind: .chatComposer, plugged: parts, context: context) }
+        )
+        .overlay(alignment: .topLeading) {
+            PartsHost(kind: .chatComposerList, plugged: parts, context: context)
+        }
+        PartsHost(kind: .chatBelowComposer, plugged: parts, context: context)
+    }
 }
 
 extension ChatView {
     /// The rows from `rows`, each with the row above it.
     fileprivate func talkRows(
-        _ rows: ArraySlice<(ChatRow, ChatRow?)>, session: SessionId, found: String?
+        _ rows: ArraySlice<(ChatRow, ChatRow?)>, session: SessionId, found: String?,
+        fading: Set<String>
     ) -> some View {
         ForEach(rows, id: \.0.id) { row, above in
             ChatRowView(row: row, session: session, chat: chat, context: context)
                 .padding(.top, row.tie(to: above).closer)
                 .onScreenWhenSent(row, in: sentOnScreen)
                 .environment(\.foundWord, row.id == found ? word : nil)
+                .opacity(fading.contains(row.id) ? 0.4 : 1)
         }
     }
 
@@ -285,6 +323,12 @@ extension ChatView {
         if let kept = state.rows.firstIndex(where: { $0.id == firstMadeAtOnce }) { return kept }
         let picked = state.firstRowMadeAtOnce(word: word)
         return state.rows.firstIndex { $0.id == picked } ?? 0
+    }
+
+    /// Goes back from an earlier version to the chat as it is now.
+    fileprivate func showLatest() {
+        chat.showNewestVersion()
+        toldToEnd += 1
     }
 
     /// Leaves the stretch for the chat's newest items. "Back" comes back to

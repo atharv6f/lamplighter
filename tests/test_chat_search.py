@@ -46,6 +46,7 @@ def message(
     private: bool = False,
     once_private: bool = False,
     may_hold_outside: bool = False,
+    replaced: bool = False,
 ) -> FoundText:
     at = f"2026-11-{day:02}T07:35:12.000Z"
     once = private or once_private
@@ -58,6 +59,7 @@ def message(
         private=private,
         once_private=once,
         may_hold_outside=may_hold_outside,
+        replaced=replaced,
     )
 
 
@@ -197,6 +199,15 @@ def test_what_was_said_in_private_stays_so_once_private_is_off() -> None:
     saved = Saved([message("tower", once_private=True)])
     assert search(saved, "tower") == "No past chat holds: tower"
     assert "tower" in search(saved, "tower", any_chat).partition("\n")[2]
+
+
+def test_words_you_have_replaced_since_are_never_given() -> None:
+    saved = Saved(
+        [message("The tower is red.", 1, replaced=True), message("The tower.", 2)]
+    )
+    for may_give in (not_private, any_chat):
+        text = search(saved, "tower", may_give)
+        assert "red" not in text and "The tower." in text
 
 
 def test_a_private_chat_that_holds_most_words_stays_out_too() -> None:
