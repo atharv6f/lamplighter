@@ -1,8 +1,10 @@
-"""Decides what the context step does: send, trim, compact, or too large. Pure.
+"""Decides what the context step does: send, count, trim, compact, or too large. Pure.
 
-The first row of the plan that holds wins. A trim is tried before a
-compaction, because it calls no model, and no second reduction follows
-the first until a step or a message of yours has come between them.
+The first row of the plan that holds wins. The estimate is on the safe side
+and can be twice the real size, so before anything is taken from a request
+that seems too large, the model is asked for its own count. A trim is tried
+before a compaction, because it calls no model, and no second reduction
+follows the first until a step or a message of yours has come between them.
 """
 
 from collections.abc import Sequence
@@ -29,13 +31,20 @@ from lamplighter.core.reductions import (
 from lamplighter.core.repair_context import RepairShown
 from lamplighter.core.reply import Reply
 from lamplighter.core.route_table import NamedModel
-from lamplighter.core.token_estimate import fixed_rate, tokens_at
+from lamplighter.core.token_estimate import Rate, fixed_rate, tokens_at
 from lamplighter.ports import USER_MESSAGE, Event, Failure, from_stored
 
 
 @dataclass(frozen=True, slots=True)
 class Send:
     """Send the step's request as it is built."""
+
+    built: Built
+
+
+@dataclass(frozen=True, slots=True)
+class Count:
+    """Ask the model for its own count of the request, which seems too large."""
 
     built: Built
 
@@ -83,7 +92,8 @@ class PlanInput:
     step's call asks for: the run's `model_max_output`, or the model's own
     most when that is less. A summary call is given it as a step is.
     `repair` is what a repair run is shown of the attempt it repairs: its
-    events then start at the repair's `run_started`.
+    events then start at the repair's `run_started`. `counted` is the rate the
+    model's own count gave the request, once it was asked, and a tenth more.
     """
 
     front: Front
@@ -92,25 +102,51 @@ class PlanInput:
     limit: int
     step_output: int
     repair: RepairShown | None = None
+    counted: Rate | None = None
 
 
-def plan_context(events: Sequence[Event], given: PlanInput) -> Plan | Failure:
+def plan_context(events: Sequence[Event], given: PlanInput) -> Count | Plan | Failure:
     """Give what the context step does next, by the first row of the plan that holds.
 
-    Gives the builder's `needs_user` or `fatal` for a log it cannot read.
+    A Count is answered with `plan_counted`. Gives the builder's `needs_user`
+    or `fatal` for a log it cannot read.
     """
     built = _build(events, given, None)
     if isinstance(built, Failure):
         return built
+    try:
+        forced = forced_compaction(events)
+    except ValueError:
+        return _does_not_fit()
+    if forced:
+        # The model refused this request, so its count would say nothing new.
+        return _reduced(events, given, built)
+    return Send(built) if built.estimate <= given.limit else Count(built)
+
+
+def plan_counted(
+    events: Sequence[Event], given: PlanInput, asked: Count, tokens: int
+) -> Plan | Failure:
+    """Give what the context step does with the request `asked` holds, of `tokens`."""
+    built = replace(asked.built, estimate=tokens)
+    if tokens <= given.limit:
+        return Send(built)
+    # A smaller form of the request holds much the same text.
+    counted = Rate(tokens * 11, built.size_bytes * 10)
+    return _reduced(events, replace(given, counted=counted), built)
+
+
+def _reduced(events: Sequence[Event], given: PlanInput, built: Built) -> Plan | Failure:
+    # What makes room, for a request that does not fit or that the model
+    # refused. After a refusal only a summary helps, and an earlier reduction
+    # does not stand in its way.
+    too_large = TooLarge(built.estimate, given.limit)
     try:
         found = reductions_in_force(events)
         forced = forced_compaction(events)
         reduced_last = _reduced_since_news(events)
     except ValueError:
         return _does_not_fit()
-    if built.estimate <= given.limit and not forced:
-        return Send(built)
-    too_large = TooLarge(built.estimate, given.limit)
     if reduced_last and not forced:
         return too_large
     cut = _recent_cut(events, given, found)
@@ -142,9 +178,19 @@ def _build(
     rules = replace(rules, repair=given.repair)
     if reductions is not None:
         rules = replace(rules, reductions=reductions)
-    return build_with(
+    built = build_with(
         events, given.front, given.context, given.model, given.limit, rules
     )
+    return built if isinstance(built, Failure) else _by_count(built, given)
+
+
+def _by_count(built: Built, given: PlanInput) -> Built:
+    # The model's own count says more than the estimate, which is on the safe
+    # side and would call a form too large that is not.
+    if given.counted is None:
+        return built
+    tokens = tokens_at(given.counted, built.size_bytes)
+    return replace(built, estimate=min(built.estimate, tokens))
 
 
 def _reduced_since_news(events: Sequence[Event]) -> bool:
@@ -244,7 +290,7 @@ def _after_a_summary(
     built = build_with(
         events, given.front, given.context, given.model, given.limit, rules
     )
-    return built if isinstance(built, Failure) else built.estimate
+    return built if isinstance(built, Failure) else _by_count(built, given).estimate
 
 
 def _after_all(events: Sequence[Event]) -> int:
@@ -288,6 +334,7 @@ def _compaction(
         )
         if isinstance(request, Failure):
             return request
+        request = _by_count(request, given)
         # A form fits when the window leaves at least the summary's share,
         # and the call is given the rest, up to the step's own, to reason in.
         allowed = min(given.step_output, window - request.estimate)
