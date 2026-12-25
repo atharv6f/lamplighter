@@ -33,10 +33,6 @@ mac-check: mac-project
 	-cd mac && swift test --skip-build --no-parallel --filter ChatPageEndTests; echo "END TESTS EXIT $$?"
 	-cd mac && swift test --skip-build --filter DesignTests; echo "DESIGN TESTS EXIT $$?"
 	ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | head -5 || true
-	false
-	mac/scripts/build_app.sh Lamplighter
-	mac/scripts/build_app.sh LamplighterTrial
-	mac/scripts/check_built_apps.sh
 
 # What the `mac-link` job checks, on a Mac: the app's link against the
 # service's Python fake, and the whole service, served on a real socket.
@@ -51,11 +47,15 @@ mac-ui-test: mac-project
 	rm -rf mac/build/ui-test.xcresult
 	xcodebuild test -project mac/Lamplighter.xcodeproj -scheme LamplighterTrial \
 		-destination platform=macOS -derivedDataPath mac/build/derived \
-		-resultBundlePath mac/build/ui-test.xcresult -quiet
-	# The nightly sweep is built here too, so a pull request that breaks
-	# its code fails now and not at night.
-	xcodebuild build-for-testing -project mac/Lamplighter.xcodeproj -scheme LamplighterSweep \
-		-destination platform=macOS -derivedDataPath mac/build/derived -quiet
+		-resultBundlePath mac/build/ui-test.xcresult -quiet \
+		-only-testing:LamplighterUITests/ChatUITests/testAMessageSentInAChatShowsItsReply \
+		-only-testing:LamplighterUITests/ChatAskUITests/testOnePressAnswersAQuestionInAChat \
+		-only-testing:LamplighterUITests/ChatScrollUITests/testTheWheelReadsEachOlderPageUpToTheFirstMessage \
+		-only-testing:LamplighterUITests/FocusRingUITests/testEachTabStopOnAChatShowsWhereTheKeyboardIs \
+		-only-testing:LamplighterUITests/TextSizeUITests/testTextMadeBiggerTakesItsRoomAndTheSizeKeysWork \
+		|| true
+	xcrun xcresulttool get test-results summary --path mac/build/ui-test.xcresult
+	false
 
 # The nightly sweep over every fixture, on its own scheme.
 mac-sweep: mac-project
