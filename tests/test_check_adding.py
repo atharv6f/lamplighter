@@ -166,6 +166,24 @@ def test_cases_from_the_work_folder_are_shown_added_and_planted(
     assert made.ledger_rows()[0]["kind"] == "planted"
 
 
+def test_a_case_from_the_work_folder_shows_what_its_run_read(made: Planting) -> None:
+    made.put()
+    source = put_cases(made)
+    read = {"tool": "mail__find", "worked": 2, "failed": 1}
+    (source / "empty" / "reads.json").write_text(json.dumps([read]))
+    assert run(made.parts, "plant", NAME, source="cases") == 0
+    assert "  mail__find read: 2 worked, 1 failed\n" in made.out.getvalue()
+
+
+def test_a_tool_of_the_reads_that_would_not_show_is_refused(made: Planting) -> None:
+    made.put()
+    source = put_cases(made)
+    read = {"tool": "mail\u200b", "worked": 1, "failed": 0}
+    (source / "empty" / "reads.json").write_text(json.dumps([read]))
+    assert run(made.parts, "plant", NAME, source="cases") == 1
+    assert "A tool in the reads of empty holds" in made.errors.getvalue()
+
+
 @pytest.mark.parametrize(
     ("part", "text", "refused"),
     [

@@ -2,10 +2,13 @@
 
 The drafter is one model call with one tool, `draft_check`, and no other:
 it reads nothing and runs nothing. It is shown only the job's brief and
-the connector tools it may use, and gives a check script with planted
-cases: made-up runs the check must fail, and ones it must pass. Nothing
-it writes is in force: the script is shown to you whole, and tried on its
-cases, before a save can put it to work.
+the names of the tools its runs have, and gives a check script with
+planted cases: made-up runs the check must fail, and ones it must pass.
+Nothing it writes is in force: the script is shown to you whole, and tried
+on its cases, before a save can put it to work.
+
+A case no run could be would let a check through that fails every real
+run, so each tool of a case must be one the job has, in its right place.
 """
 
 import dataclasses
@@ -18,6 +21,7 @@ from typing import cast
 from lamplighter.core.arguments_check import problems
 from lamplighter.core.claim_check import SHELL
 from lamplighter.core.harness_texts import CHECK_DRAFTER_SYSTEM
+from lamplighter.core.job_run_tools import JobRunTools
 from lamplighter.core.planted_answer import right_answer
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import tool_calls
@@ -46,6 +50,7 @@ DRAFT_CHECK = "draft_check"
 MOST_CASES = 12
 MOST_REPLY_CHARS = 4_000
 MOST_CHANGES = 20
+MOST_READS = 20
 MOST_FILES = 10
 MOST_PATH_CHARS = 200
 MOST_FILE_CHARS = 20_000
@@ -64,14 +69,16 @@ _WHOLE_ENDS = frozenset({"tool_calls", "end"})
 class DraftedCase:
     """One planted case the drafter made up: a run, and what a right check says.
 
-    `changes` are the run's changes as a case's `changes.json` holds them,
-    and `files` each file of its work folder, by its path in the folder.
+    `changes` and `reads` are what the run changed and read, as a case's
+    `changes.json` and `reads.json` hold them, and `files` each file of its
+    work folder, by its path in the folder.
     """
 
     name: str
     expect: Expected
     reply: str
     changes: tuple[JsonObject, ...]
+    reads: tuple[JsonObject, ...]
     files: tuple[tuple[str, str], ...]
 
 
@@ -83,14 +90,17 @@ class DraftedCheck:
     cases: tuple[DraftedCase, ...]
 
 
-def check_draft_request(job: ScheduledJob, profile: ModelProfile) -> ModelRequest:
+def check_draft_request(
+    job: ScheduledJob, tools: JobRunTools, profile: ModelProfile
+) -> ModelRequest:
     """Give the one request of a drafter call for the job, to a model of `profile`.
 
     Its reply may be as long as the model allows, up to `MAX_OUTPUT`.
     """
     body: JsonObject = {
         "brief": job.brief,
-        "connector_tools": list(job.connector_tools),
+        "reading_tools": list(tools.reading),
+        "changing_tools": list(tools.changing),
     }
     return ModelRequest(
         system=(CHECK_DRAFTER_SYSTEM,),
@@ -104,7 +114,11 @@ def check_draft_request(job: ScheduledJob, profile: ModelProfile) -> ModelReques
 
 
 def check_redraft_request(
-    job: ScheduledJob, profile: ModelProfile, refused: Reply, problem: str
+    job: ScheduledJob,
+    tools: JobRunTools,
+    profile: ModelProfile,
+    refused: Reply,
+    problem: str,
 ) -> ModelRequest:
     """Give a second drafter request: the first, its refused reply, and why.
 
@@ -112,7 +126,7 @@ def check_redraft_request(
     failed call, since a request must answer every call its messages hold.
     A reply that made no call is told the problem in plain text.
     """
-    first = check_draft_request(job, profile)
+    first = check_draft_request(job, tools, profile)
     answer = f"Refused: {problem} Call {DRAFT_CHECK} again, keeping every rule."
     calls = tool_calls(refused)
     parts = tuple(
@@ -122,8 +136,8 @@ def check_redraft_request(
     return dataclasses.replace(first, messages=(*first.messages, refused.message, told))
 
 
-def read_check_draft(reply: Reply) -> DraftedCheck | Failure:
-    """Give the check the reply drafts, or why it is refused.
+def read_check_draft(reply: Reply, tools: JobRunTools) -> DraftedCheck | Failure:
+    """Give the check the reply drafts for a job with `tools`, or why it is refused.
 
     A failed call gives its own failure. Otherwise the first broken rule
     answers: the model refused; the reply does not make exactly one call,
@@ -150,7 +164,7 @@ def read_check_draft(reply: Reply) -> DraftedCheck | Failure:
     if found:
         return _refused(f"The drafted check does not fit: {'; '.join(found)}.")
     drafted = _drafted(arguments)
-    problem = _script_problem(drafted.script) or cases_problem(drafted.cases)
+    problem = _script_problem(drafted.script) or cases_problem(drafted.cases, tools)
     return drafted if problem is None else _refused(problem)
 
 
@@ -179,13 +193,14 @@ def got_wrong_problem(cases: Sequence[PlantedCase]) -> str | None:
     )
 
 
-def cases_problem(cases: Sequence[DraftedCase]) -> str | None:
+def cases_problem(cases: Sequence[DraftedCase], tools: JobRunTools) -> str | None:
     """Say which rule the cases break, or None.
 
     Each is named as a case is, once; enough are wrong and right for a
     try to count; a change gives a command for the shell and no other
-    tool; and each file's path stays inside the work folder, with every
-    text shown as itself.
+    tool; each tool is one the job has, a change's one that changes and a
+    read's one that reads; and each file's path stays inside the work
+    folder, with every text shown as itself.
     """
     names = [case.name for case in cases]
     for name in names:
@@ -200,7 +215,7 @@ def cases_problem(cases: Sequence[DraftedCase]) -> str | None:
             f" {LEAST_RIGHT_CASES} right ones; it has {wrong} and {len(cases) - wrong}."
         )
     for case in cases:
-        problem = _case_problem(case)
+        problem = _case_problem(case) or _tools_problem(case, tools)
         if problem is not None:
             return problem
     return None
@@ -227,6 +242,34 @@ def _case_problem(case: DraftedCase) -> str | None:
         if fault is not None:
             return f"The file {path} of {case.name} holds {fault}."
     return None
+
+
+def _tools_problem(case: DraftedCase, tools: JobRunTools) -> str | None:
+    for change in case.changes:
+        name = str(change["tool"])
+        if name in tools.changing:
+            continue
+        if name in tools.reading:
+            return (
+                f"{case.name} has {name} in changes, but it only reads, so no"
+                " run ever has it there. What it read goes in reads."
+            )
+        return _no_such_tool(case, name)
+    for each in case.reads:
+        name = str(each["tool"])
+        if name in tools.reading:
+            continue
+        if name in tools.changing:
+            return (
+                f"{case.name} has {name} in reads, but it changes things, so"
+                " no run ever has it there. Its calls go in changes."
+            )
+        return _no_such_tool(case, name)
+    return None
+
+
+def _no_such_tool(case: DraftedCase, name: str) -> str:
+    return f"{case.name} names the tool {name!r}, which the job does not have."
 
 
 def is_inner_path(path: str) -> bool:
@@ -269,6 +312,7 @@ def _case(case: JsonObject) -> DraftedCase:
         expect="wrong" if case["expect"] == "wrong" else "right",
         reply=str(case["reply"]),
         changes=tuple(cast(list[JsonObject], case["changes"])),
+        reads=tuple(cast(list[JsonObject], case["reads"])),
         files=tuple((str(one["path"]), str(one["text"])) for one in files),
     )
 
@@ -290,6 +334,17 @@ def _draft_check() -> ToolSpec:
             },
         },
     }
+    count: JsonObject = {"type": "integer", "minimum": 0}
+    read: JsonObject = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["tool", "worked", "failed"],
+        "properties": {
+            "tool": {"type": "string", "minLength": 1, "maxLength": 200},
+            "worked": count,
+            "failed": count,
+        },
+    }
     file: JsonObject = {
         "type": "object",
         "additionalProperties": False,
@@ -302,7 +357,7 @@ def _draft_check() -> ToolSpec:
     case: JsonObject = {
         "type": "object",
         "additionalProperties": False,
-        "required": ["name", "expect", "reply", "changes", "files"],
+        "required": ["name", "expect", "reply", "changes", "reads", "files"],
         "properties": {
             "name": {
                 "type": "string",
@@ -311,6 +366,7 @@ def _draft_check() -> ToolSpec:
             "expect": {"enum": ["wrong", "right"]},
             "reply": {"type": "string", "maxLength": MOST_REPLY_CHARS},
             "changes": {"type": "array", "maxItems": MOST_CHANGES, "items": change},
+            "reads": {"type": "array", "maxItems": MOST_READS, "items": read},
             "files": {"type": "array", "maxItems": MOST_FILES, "items": file},
         },
     }

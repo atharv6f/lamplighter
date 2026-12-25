@@ -3,7 +3,7 @@
 import json
 
 from lamplighter.adapters.script_check.input import MOST_INPUT_BYTES, check_input
-from lamplighter.ports import Change
+from lamplighter.ports import Change, ToolReads
 from tests.script_check_kit import result_of
 
 
@@ -19,6 +19,19 @@ def test_a_small_input_is_whole_and_unmarked() -> None:
     read = json.loads(check_input(result_of("made-up reply", change(1)), True))
     assert read["reply"] == "made-up reply"
     assert "reply_cut" not in read and "changes_cut" not in read
+
+
+def test_what_the_run_read_is_apart_from_its_changes_and_never_cut() -> None:
+    reads = (ToolReads("mail__find", 5, 1), ToolReads("read_file", 0, 2))
+    changes = [change(place, f"notes/{place:05}.txt") for place in range(1, 3_001)]
+    for made in ([change(1)], changes):
+        given = result_of("", *made, reads=reads)
+        read = json.loads(check_input(given, False))
+        assert read["reads"] == [
+            {"tool": "mail__find", "worked": 5, "failed": 1},
+            {"tool": "read_file", "worked": 0, "failed": 2},
+        ]
+        assert {item["tool"] for item in read["changes"]} == {"write_file"}
 
 
 def test_a_long_reply_is_cut_at_a_whole_character_and_marked() -> None:

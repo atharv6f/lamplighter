@@ -142,6 +142,7 @@ def job_drafting(loop: Loop) -> JobDrafting:
         caps=_no_call,
         save=_no_call,
         running=CheckRunning(_no_check, Path("made-up-scratch")),
+        tools=_no_call,
         ids=CountingIds("draft"),
         code_revision="made-up-revision",
         zone=lambda: None,

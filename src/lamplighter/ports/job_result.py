@@ -1,4 +1,4 @@
-"""A run's result as a check sees it: its reply and what the ledger says it changed."""
+"""A run's result as a check sees it: its reply, what it changed and what it read."""
 
 from dataclasses import dataclass
 
@@ -33,11 +33,27 @@ def group_of(target: str, command: str | None) -> str:
 
 
 @dataclass(frozen=True, slots=True)
+class ToolReads:
+    """How often a run read with one tool: the calls that worked and that failed.
+
+    It is a count for each tool, and not a list of calls, so what a run
+    read stays small however long it looked.
+    """
+
+    tool: str
+    worked: int
+    failed: int
+
+
+@dataclass(frozen=True, slots=True)
 class JobResult:
-    """What a run says it produced, and what the ledger shows it changed.
+    """What a run says it produced, what the ledger shows it changed, and what it read.
 
     `reply` is the text of the run's last reply, without its footer.
-    `changes` are in effect id order. `job_id` is None for a chat, and
+    `changes` are in effect id order. `reads` has one entry for each tool
+    that only reads and that ran, by name. For a repair it counts the
+    earlier attempts' reads too, since the repair works from what they
+    found and has no need to look again. `job_id` is None for a chat, and
     `attempt` is 0 for a run's first attempt.
     """
 
@@ -45,5 +61,6 @@ class JobResult:
     run_id: str
     reply: str
     changes: tuple[Change, ...]
+    reads: tuple[ToolReads, ...]
     job_id: str | None
     attempt: int

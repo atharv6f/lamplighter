@@ -32,6 +32,7 @@ def drafted_cases(
             "expect": expect,
             "reply": "The total is in total.txt.",
             "changes": [],
+            "reads": [],
             "files": [] if total is None else [{"path": "total.txt", "text": total}],
         }
         for name, (expect, total) in cases.items()

@@ -123,6 +123,9 @@ def write_drafted(checks_dir: Path, name: str, drafted: DraftedCheck) -> None:
         if case.changes:
             changes = json.dumps(list(case.changes))
             (folder / "changes.json").write_text(changes, encoding="utf-8")
+        if case.reads:
+            reads = json.dumps(list(case.reads))
+            (folder / "reads.json").write_text(reads, encoding="utf-8")
         for path, text in case.files:
             file = work / path
             os.makedirs(file.parent, mode=stat.S_IRWXU, exist_ok=True)

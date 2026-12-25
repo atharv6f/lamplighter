@@ -7,12 +7,20 @@ from pathlib import Path
 from unittest.mock import patch
 
 from lamplighter.app.built_configs import BuiltConfigs
-from lamplighter.app.chat import Connectors
+from lamplighter.app.chat import Connectors, Tooling
+from lamplighter.app.config import Config
+from lamplighter.app.config_record import config_record
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.link import LinkWiring, OwnParts, WireSources
 from lamplighter.app.service import RunningService, run_service
 from lamplighter.core import GrantedSet
-from lamplighter.ports import Failure, JobLedger, ToolProvider, service_session_id
+from lamplighter.ports import (
+    BlobStore,
+    Failure,
+    JobLedger,
+    ToolProvider,
+    service_session_id,
+)
 from tests.service_kit import ended, served, stop_politely, until_in_time
 from tests.test_service_jobs import session_events
 
@@ -124,6 +132,55 @@ def test_with_no_tools_built_yet_a_change_keeps_the_connectors(
         # A test's service has connectors that never change.
         await service.connectors_changed()
         assert service.connectors() is before
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+
+
+def test_the_tools_in_use_are_those_of_the_connectors_as_they_are_now(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    heard: list[RunningService] = []
+    built: list[None] = []
+
+    def wire(sources: WireSources) -> _Running:
+        assert sources.service is not None
+        heard.append(sources.service)
+        return _Running(sources.service)
+
+    def tooling(config: Config, blobs: BlobStore) -> Tooling:
+        built.append(None)
+        return made.parts.tooling(config, blobs)
+
+    async def swap() -> Connectors | None:
+        return Connectors()
+
+    # The config is in the store, as one in use is, so it can be built again.
+    configs = made.parts.configs
+    assert isinstance(asyncio.run(configs.put(config_record(made.config))), str)
+    wiring = LinkWiring(made.folder / "settings.toml", (wire,), OwnParts())
+    parts = dataclasses.replace(
+        made.parts, wiring=wiring, tooling=tooling, swap_connectors=swap
+    )
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        await until_in_time(
+            lambda: bool(heard) and heard[0].workers() is not None,
+            made.clock,
+            "make its workers",
+        )
+        [service] = heard
+        tools = await service.tools_in_use()
+        assert tools is not None and not isinstance(tools, Failure), tools
+        assert "current_time" in [entry.spec.name for entry in tools.list_tools()]
+        before = len(built)
+        await service.connectors_changed()
+        again = await service.tools_in_use()
+        assert again is not None and not isinstance(again, Failure), again
+        assert len(built) == before + 1
         stop_politely()
         return await ended(running)
 

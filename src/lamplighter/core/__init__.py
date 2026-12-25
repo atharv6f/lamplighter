@@ -105,6 +105,7 @@ from lamplighter.core.intake import (
 )
 from lamplighter.core.job_ending import job_run_spec
 from lamplighter.core.job_form import form_job, keeps_its_check, new_job_id
+from lamplighter.core.job_run_tools import JobRunTools, job_run_tools
 from lamplighter.core.job_runs import (
     MAX_REPAIRS,
     NO_CONFIG_REASON,
@@ -681,6 +682,8 @@ __all__ = [
     "tick",
     "Settled",
     "job_run_spec",
+    "JobRunTools",
+    "job_run_tools",
     "job_ask",
     "job_inbound",
     "run_is_open",

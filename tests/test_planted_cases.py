@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.planted_cases import PLANTED, read_cases
-from lamplighter.ports import Change, JobResult
+from lamplighter.ports import Change, JobResult, ToolReads
 from tests.planted_kit import put_case
 
 SHELL_CHANGE = {
@@ -37,7 +37,7 @@ def test_cases_are_read_in_name_order_with_their_runs(tmp_path: Path) -> None:
         ("a-wrong", "wrong"),
         ("b-right", "right"),
     ]
-    assert cases[0].result == JobResult(PLANTED, PLANTED, "", (), None, 0)
+    assert cases[0].result == JobResult(PLANTED, PLANTED, "", (), (), None, 0)
     assert cases[1].work == folder / "b-right" / "work"
 
 
@@ -91,6 +91,38 @@ def test_changes_that_are_not_a_list_or_not_json_are_refused(tmp_path: Path) -> 
     assert read_cases(folder) == f"{changes} must hold a list of changes."
     changes.write_text("[")
     assert read_cases(folder) == f"{changes} is not JSON."
+
+
+def test_reads_become_the_run_s_reads(tmp_path: Path) -> None:
+    folder = one_case(tmp_path)
+    reads = folder / "a-case" / "reads.json"
+    reads.write_text('[{"tool": "mail__find", "worked": 2, "failed": 1}]')
+    cases = read_cases(folder)
+    assert not isinstance(cases, str), cases
+    assert cases[0].result.reads == (ToolReads("mail__find", 2, 1),)
+    reads.write_text("{}")
+    assert read_cases(folder) == f"{reads} must hold a list of reads."
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"tool": "mail__find", "worked": 1},
+        {"tool": "mail__find", "worked": True, "failed": 0},
+        {"tool": "mail__find", "worked": -1, "failed": 0},
+        {"tool": "mail__find", "worked": 1, "failed": 0, "target": "x"},
+        {"tool": 7, "worked": 1, "failed": 0},
+        "mail__find",
+    ],
+)
+def test_a_read_not_of_the_one_shape_is_refused(tmp_path: Path, entry: object) -> None:
+    folder = one_case(tmp_path)
+    reads = folder / "a-case" / "reads.json"
+    reads.write_text(json.dumps([entry]))
+    assert read_cases(folder) == (
+        f"Entry 1 of {reads} must have exactly tool, worked and failed, with"
+        " whole counts from 0."
+    )
 
 
 @pytest.mark.parametrize("text", ["wrong", "Wrong\n", "right\n\n", ""])

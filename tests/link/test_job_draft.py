@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -47,6 +48,8 @@ from lamplighter.ports import (
     JobsFile,
     ModelRequest,
     OperationRow,
+    TextPart,
+    ToolEntry,
     ToolResultPart,
     read_jobs_file,
 )
@@ -68,6 +71,7 @@ from tests.check_draft_kit import (
 from tests.config_kit import loaded
 from tests.fake_clock import FakeClock
 from tests.link.act_kit import Linked, asked, linked, present, refused
+from tests.loop_kit import note_tools
 from tests.model_by_request import ModelByRequest, model_set
 from tests.planted_kit import TOTAL, planting
 from tests.schedule_kit import RUN_LIMITS
@@ -97,6 +101,10 @@ CODING_LIMITS = dataclasses.replace(
 )
 
 
+# The tools the made-up config has, which only read: `note` and `tick`.
+READING = note_tools(FakeClock()).list_tools()
+
+
 class FakeHealth:
     """A health check that says the model is down, or up once the test says so."""
 
@@ -124,6 +132,10 @@ class Drafting:
     local_up: FakeHealth
     built: list[ModelSet] = field(default_factory=list[ModelSet])
     cannot_run: list[Failure] = field(default_factory=list[Failure])
+    # What the drafting is told of the tools of the config in use.
+    tools_of: list[tuple[ToolEntry, ...] | Failure] = field(
+        default_factory=lambda: [READING]
+    )
 
     async def start(self, form: JobForm = TIDY, request: str = "r-1") -> Any:
         params = JobDraftParams(form=form, request_id=request)
@@ -190,6 +202,7 @@ def drafting(
     local_up = FakeHealth(True)
     built: list[ModelSet] = []
     cannot_run: list[Failure] = []
+    tools_of: list[tuple[ToolEntry, ...] | Failure] = [READING]
 
     def reading() -> JobsReading:
         path = store / JOBS_FILE
@@ -208,6 +221,9 @@ def drafting(
         built.append(made)
         return made
 
+    async def tools(config: Config) -> tuple[ToolEntry, ...] | Failure:
+        return tools_of[0]
+
     async def caps() -> CapsReached | Failure:
         return reached[0]
 
@@ -221,6 +237,7 @@ def drafting(
         caps=caps,
         save=save,
         running=CheckRunning(plant.check_of, plant.parts.scratch_dir),
+        tools=tools,
         ids=CountingIds("draft"),
         code_revision="made-up-revision",
         zone=lambda: zone,
@@ -231,7 +248,16 @@ def drafting(
     checks = ChecksParts(plant.parts.checks_dir, book)
     link = linked(tmp_path / "link", FakeClock(), jobs, checks, parts)
     return Drafting(
-        store, model, config, link, reached, saved, local_up, built, cannot_run
+        store,
+        model,
+        config,
+        link,
+        reached,
+        saved,
+        local_up,
+        built,
+        cannot_run,
+        tools_of,
     )
 
 
@@ -637,6 +663,51 @@ def test_a_check_refused_once_is_drafted_again_with_why(tmp_path: Path) -> None:
         assert (told.call_id, told.is_error) == ("call-1", True)
         assert told.text.startswith("Refused: The drafted check does not fit")
         assert len(made.noted()) == 2
+
+    scene(test)
+
+
+def test_a_drafted_case_no_run_could_be_is_sent_back_with_why(tmp_path: Path) -> None:
+    # `note` only reads, so a check that looks for it among the changes would
+    # pass this case and fail every real run.
+    cases = drafted_cases()
+    cases[-1]["changes"] = [
+        {"tool": "note", "target": "x", "happened": True, "is_error": False}
+    ]
+
+    def reply(request: ModelRequest) -> ScriptedReply:
+        first = len(request.messages) == 1
+        return draft_reply(drafted_arguments(cases=cases) if first else None)
+
+    made = drafting(tmp_path, reply)
+
+    async def test() -> None:
+        await made.drafted()
+        first, second = made.model.requests
+        (asked,) = first.messages[0].parts
+        assert isinstance(asked, TextPart)
+        shown = json.loads(asked.text)
+        assert shown["reading_tools"] == ["note", "tick"]
+        assert shown["changing_tools"] == []
+        (told,) = second.messages[2].parts
+        assert isinstance(told, ToolResultPart)
+        assert "right-again has note in changes, but it only reads" in told.text
+
+    scene(test)
+
+
+def test_with_the_tools_not_known_no_check_is_drafted(tmp_path: Path) -> None:
+    made = drafting(tmp_path)
+    made.tools_of[0] = Failure(
+        kind="invalid_input", effect="none", message="Made up.", source="test"
+    )
+
+    async def test() -> None:
+        row = await made.ended(await made.started())
+        assert row.state == "failed" and row.failure is not None
+        assert row.failure.message == "Made up."
+        assert row.failure.detail == {"reason": "local_model_down"}
+        assert made.model.requests == []
 
     scene(test)
 

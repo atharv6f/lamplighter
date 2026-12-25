@@ -51,10 +51,12 @@ from lamplighter.app.link.long_work import Progress
 from lamplighter.app.planted_cases import planted_folder
 from lamplighter.core import (
     DraftedCheck,
+    JobRunTools,
     check_draft_request,
     check_redraft_request,
     form_job,
     got_wrong_problem,
+    job_run_tools,
     keeps_its_check,
     new_job_id,
     read_check_draft,
@@ -220,11 +222,14 @@ async def _config_in_use(
     config = await drafting.config()
     if isinstance(config, Config):
         return config
-    if config.kind == "needs_user":
-        return with_none
-    if config.kind == "invalid_input":
-        return refusal("local_model_down", config.message)
-    return config
+    return with_none if config.kind == "needs_user" else _not_usable(config)
+
+
+def _not_usable(failure: Failure) -> Refusal | Failure:
+    # A config that cannot run here is said; a store's failure stays one.
+    if failure.kind == "invalid_input":
+        return refusal("local_model_down", failure.message)
+    return failure
 
 
 def _in_file(parts: JobsParts) -> JobsFile | None | Refusal | Failure:
@@ -321,6 +326,15 @@ def _tidied(parts: JobsParts) -> Refusal | Failure | None:
 
 
 @dataclass(frozen=True, slots=True)
+class _DraftingFor:
+    """The job a check is drafted for, its run's tools, and the new draft's folder."""
+
+    job: ScheduledJob
+    tools: JobRunTools
+    making: Path
+
+
+@dataclass(frozen=True, slots=True)
 class _SentBack:
     """Why a drafted check goes back to the model, and its name if it was tried."""
 
@@ -339,13 +353,18 @@ async def _check_made(
     config = await _config_in_use(drafting, refusal("local_model_down", NO_CONFIG))
     if not isinstance(config, Config):
         return config
+    entries = await drafting.tools(config)
+    if isinstance(entries, Failure):
+        return _not_usable(entries)
+    tools = job_run_tools(job, entries)
     await progress.step(None, None, ASKING)
     first = await _asked(
-        context, config, job, progress, lambda p: check_draft_request(job, p)
+        context, config, job, progress, lambda p: check_draft_request(job, tools, p)
     )
     if not isinstance(first, Drafted):
         return first
-    tried = await _check_tried(context, (job, making), first.reply, None, progress)
+    drafting_for = _DraftingFor(job, tools, making)
+    tried = await _check_tried(context, drafting_for, first.reply, None, progress)
     if not isinstance(tried, _SentBack):
         return tried
     asking = ASKING_AGAIN if tried.tried is None else ASKING_AGAIN_GOT_WRONG
@@ -355,12 +374,12 @@ async def _check_made(
         config,
         job,
         progress,
-        lambda p: check_redraft_request(job, p, first.reply, tried.problem),
+        lambda p: check_redraft_request(job, tools, p, first.reply, tried.problem),
     )
     if not isinstance(second, Drafted):
         return second
     again = await _check_tried(
-        context, (job, making), second.reply, tried.tried, progress
+        context, drafting_for, second.reply, tried.tried, progress
     )
     if not isinstance(again, _SentBack):
         return again
@@ -374,19 +393,20 @@ async def _check_made(
 
 async def _check_tried(
     context: LinkContext,
-    job_and_folder: tuple[ScheduledJob, Path],
+    drafting_for: _DraftingFor,
     reply: Reply,
     earlier: str | None,
     progress: Progress,
 ) -> str | _SentBack | Refusal | Failure | None:
     # The name of the check the reply drafts, once tried on its cases with
     # none got wrong. The check tried `earlier`, if any, gives way to it.
-    job, making = job_and_folder
-    checked = read_check_draft(reply)
+    checked = read_check_draft(reply, drafting_for.tools)
     if isinstance(checked, Failure):
         return _SentBack(checked.message, None)
-    name = drafted_check_name(job.id, checked.script)
-    planted = await _tried(context, making, (name, checked), earlier, progress)
+    name = drafted_check_name(drafting_for.job.id, checked.script)
+    planted = await _tried(
+        context, drafting_for.making, (name, checked), earlier, progress
+    )
     if not isinstance(planted, Planted):
         return planted
     problem = got_wrong_problem(planted.body.cases)

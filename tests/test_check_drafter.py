@@ -7,6 +7,7 @@ import pytest
 
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
 from lamplighter.core import (
+    JobRunTools,
     check_draft_request,
     check_redraft_request,
     fold_reply,
@@ -50,6 +51,11 @@ JOBS = (
 )
 
 
+TOOLS = JobRunTools(
+    reading=("read_file", "sheets__read"), changing=("edit_file", "shell")
+)
+
+
 def job_of() -> Any:
     found = read_jobs_file(JOBS, RUN_LIMITS)
     assert not isinstance(found, Failure), found
@@ -57,7 +63,7 @@ def job_of() -> Any:
 
 
 def read(reply: ScriptedReply | ScriptedBreak) -> DraftedCheck | Failure:
-    return read_check_draft(fold_reply(played(reply)))
+    return read_check_draft(fold_reply(played(reply)), TOOLS)
 
 
 def with_call(arguments: JsonObject | None, name: str = DRAFT_CHECK) -> ScriptedReply:
@@ -72,13 +78,14 @@ def refused_with(found: object) -> str:
 
 
 def test_the_drafter_is_shown_the_brief_and_tools_and_offered_one_tool() -> None:
-    request = check_draft_request(job_of(), PROFILE)
+    request = check_draft_request(job_of(), TOOLS, PROFILE)
     (message,) = request.messages
     (part,) = message.parts
     assert isinstance(part, TextPart)
     assert json.loads(part.text) == {
         "brief": "Add up the made-up rows.",
-        "connector_tools": ["sheets__read"],
+        "reading_tools": ["read_file", "sheets__read"],
+        "changing_tools": ["edit_file", "shell"],
     }
     assert [tool.name for tool in request.tools] == [DRAFT_CHECK]
     assert request.max_output == min(MAX_OUTPUT, PROFILE.max_output)
@@ -86,8 +93,8 @@ def test_the_drafter_is_shown_the_brief_and_tools_and_offered_one_tool() -> None
 
 def test_a_redraft_answers_each_call_of_the_refused_reply_with_why() -> None:
     refused = fold_reply(played(draft_reply()))
-    request = check_redraft_request(job_of(), PROFILE, refused, "Too few cases.")
-    first = check_draft_request(job_of(), PROFILE)
+    request = check_redraft_request(job_of(), TOOLS, PROFILE, refused, "Too few cases.")
+    first = check_draft_request(job_of(), TOOLS, PROFILE)
     assert request.messages[:2] == (*first.messages, refused.message)
     (told,) = request.messages[2].parts
     assert told == ToolResultPart(
@@ -100,7 +107,7 @@ def test_a_redraft_answers_each_call_of_the_refused_reply_with_why() -> None:
 
 def test_a_redraft_of_a_reply_with_no_call_is_told_in_text() -> None:
     refused = fold_reply(played(ScriptedReply((TextPart(text="No."),), "end", USAGE)))
-    request = check_redraft_request(job_of(), PROFILE, refused, "No call.")
+    request = check_redraft_request(job_of(), TOOLS, PROFILE, refused, "No call.")
     (told,) = request.messages[2].parts
     assert isinstance(told, TextPart) and told.text.startswith("Refused: No call.")
 
@@ -147,7 +154,8 @@ def test_a_script_too_long_or_with_hidden_text_is_refused() -> None:
 
 
 def case(name: str, expect: Expected = "wrong", **more: Any) -> DraftedCase:
-    fields: dict[str, Any] = {"reply": "Done.", "changes": (), "files": ()} | more
+    fields: dict[str, Any] = {"reply": "Done.", "changes": (), "reads": ()} | more
+    fields = {"files": ()} | fields
     return DraftedCase(name=name, expect=expect, **fields)
 
 
@@ -171,10 +179,42 @@ EDIT_CHANGE: JsonObject = {
 }
 
 
+SHEET_READ: JsonObject = {"tool": "sheets__read", "worked": 1, "failed": 0}
+
+
 def test_cases_enough_of_each_kind_with_plain_names_pass() -> None:
-    assert cases_problem(enough()) is None
+    assert cases_problem(enough(), TOOLS) is None
     shell = {**SHELL_CHANGE, "command": "make total"}
-    assert cases_problem(enough(case("x", changes=(shell, EDIT_CHANGE)))) is None
+    both = case("x", changes=(shell, EDIT_CHANGE), reads=(SHEET_READ,))
+    assert cases_problem(enough(both), TOOLS) is None
+
+
+@pytest.mark.parametrize(
+    ("more", "words"),
+    [
+        (
+            {"changes": ({**EDIT_CHANGE, "tool": "sheets__read"},)},
+            "x has sheets__read in changes, but it only reads",
+        ),
+        (
+            {"reads": ({**SHEET_READ, "tool": "edit_file"},)},
+            "x has edit_file in reads, but it changes things",
+        ),
+        (
+            {"reads": ({**SHEET_READ, "tool": "sheets_search"},)},
+            "x names the tool 'sheets_search', which the job does not have.",
+        ),
+        (
+            {"changes": ({**EDIT_CHANGE, "tool": "save_sheet"},)},
+            "x names the tool 'save_sheet', which the job does not have.",
+        ),
+    ],
+)
+def test_a_case_that_no_run_of_the_job_could_be_is_refused(
+    more: dict[str, Any], words: str
+) -> None:
+    problem = cases_problem(enough(case("x", **more)), TOOLS)
+    assert problem is not None and words in problem, problem
 
 
 @pytest.mark.parametrize(
@@ -205,7 +245,7 @@ def test_cases_enough_of_each_kind_with_plain_names_pass() -> None:
 def test_cases_that_break_a_rule_say_which(
     cases: list[DraftedCase], words: str
 ) -> None:
-    problem = cases_problem(cases)
+    problem = cases_problem(cases, TOOLS)
     assert problem is not None and words in problem, problem
 
 

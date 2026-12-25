@@ -47,6 +47,8 @@ class Check(Protocol):
     - The check reads the work folder, changes nothing in it, and reaches
       no network. It never runs a file other than the one whose bytes hash
       to `ref.hash`.
+    - The check is given what the run changed and what it read apart, so
+      a call that only reads is never among its changes.
     - The verdict's `check_id` is `ref.name`, its `check_hash` is
       `ref.hash`, and it passes `verdict_problems`.
     - The same result and the same folder give the same verdict, for a

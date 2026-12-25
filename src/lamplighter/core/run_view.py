@@ -6,7 +6,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-from lamplighter.core.attempts import Attempt, attempt_of, earlier_attempts
+from lamplighter.core.attempts import (
+    Attempt,
+    attempt_of,
+    earlier_attempts,
+    earlier_events,
+)
 from lamplighter.core.event_types import (
     APPROVAL_ANSWERED,
     APPROVAL_ASKED,
@@ -44,6 +49,7 @@ from lamplighter.core.reply_shape import (
     tool_calls,
 )
 from lamplighter.core.route_signals import standing_signal
+from lamplighter.core.run_reads import reads_of
 from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.screen_pending import UnscreenedResult, unscreened_results
 from lamplighter.core.server_questions import AskedQuestion, server_questions
@@ -70,6 +76,7 @@ from lamplighter.ports import (
     Stamp,
     TestsOnTree,
     ToolCallPart,
+    ToolReads,
     Usage,
     from_stored,
     saved_json,
@@ -401,7 +408,9 @@ class RunView:
     that also made calls, oldest first: what the model told you on its way,
     which its last reply alone would leave out. `sent_back` is the seq of
     the open run's `reply_sent_back`, or 0: the whole reply before it was
-    given back to the model and answers nothing.
+    given back to the model and answers nothing. `reads` says how often
+    each tool that only reads worked and failed in the open run and, for a
+    repair, in the attempts before it.
     """
 
     last_seq: int
@@ -461,6 +470,7 @@ class RunView:
     saved_copy: SavedCopy | None = None
     said_before: tuple[str, ...] = ()
     sent_back: int = 0
+    reads: tuple[ToolReads, ...] = ()
 
 
 @dataclass
@@ -545,7 +555,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
         number = sum(1 for event in events if event.type == RUN_STARTED)
         view = _run_view(base, run, forced_compaction(events), requests)
         if view.trigger != "repair":
-            return dataclasses.replace(view, run_number=number)
+            return dataclasses.replace(view, run_number=number, reads=reads_of(run))
         # A repair's model reads only its own run, so the attempt's requests
         # say nothing of the size of the repair's.
         return dataclasses.replace(
@@ -555,6 +565,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             session_size=_session_size(run, 0),
             repaired_choice=_repaired_choice(events, view.attempt - 1),
             earlier=earlier_attempts(events, view.attempt),
+            reads=reads_of([*earlier_events(events, view.attempt), *run]),
         )
     except ValueError:
         return Failure(

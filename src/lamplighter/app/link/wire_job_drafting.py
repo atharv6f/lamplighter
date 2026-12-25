@@ -3,11 +3,12 @@
 from functools import partial
 
 from lamplighter.app.active_config import active_config
+from lamplighter.app.chat import listed
 from lamplighter.app.config import Config, with_servers
 from lamplighter.app.link.checks_parts import CheckRunning
 from lamplighter.app.link.job_drafting import JobDrafting
 from lamplighter.app.link.own_parts import WireSources
-from lamplighter.ports import Failure
+from lamplighter.ports import Failure, ToolEntry
 
 
 def wire_job_drafting(sources: WireSources) -> JobDrafting | None:
@@ -29,13 +30,18 @@ def wire_job_drafting(sources: WireSources) -> JobDrafting | None:
         try:
             return await active_config(parts.rollout, parts.configs, place)
         except ValueError as error:
-            # A value, not a raise: it stops this draft, not the service.
-            return Failure(
-                kind="invalid_input",
-                effect="none",
-                message=f"The config in use cannot run here: {error}",
-                source="config",
-            )
+            return _cannot_run(str(error))
+
+    async def tools_now(config: Config) -> tuple[ToolEntry, ...] | Failure:
+        try:
+            tools = await service.tools_in_use()
+            if tools is None:
+                return _cannot_run("it was taken out of use")
+            if isinstance(tools, Failure):
+                return tools
+            return tuple(listed(tools, config).values())
+        except ValueError as error:
+            return _cannot_run(str(error))
 
     return JobDrafting(
         config=config_now,
@@ -43,7 +49,18 @@ def wire_job_drafting(sources: WireSources) -> JobDrafting | None:
         caps=service.caps,
         save=partial(service.opened.acts.save, None),
         running=running,
+        tools=tools_now,
         ids=parts.ids,
         code_revision=sources.code_revision,
         zone=lambda: settings.get().zone,
+    )
+
+
+def _cannot_run(why: str) -> Failure:
+    # A value, not a raise: it stops this draft, not the service.
+    return Failure(
+        kind="invalid_input",
+        effect="none",
+        message=f"The config in use cannot run here: {why}",
+        source="config",
     )

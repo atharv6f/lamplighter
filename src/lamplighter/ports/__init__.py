@@ -234,7 +234,7 @@ from lamplighter.ports.job_ledger import (
     check_move,
     check_tick_rows,
 )
-from lamplighter.ports.job_result import Change, JobResult, group_of
+from lamplighter.ports.job_result import Change, JobResult, ToolReads, group_of
 from lamplighter.ports.jobs_file import (
     DEFAULT_WAIT_HOURS,
     WEEKDAYS,
@@ -789,6 +789,7 @@ __all__ = [
     "Evidence",
     "EvidenceKind",
     "JobResult",
+    "ToolReads",
     "Measured",
     "Strength",
     "is_check_name",
