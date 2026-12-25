@@ -44,6 +44,13 @@ public enum JobResultsList: Sendable, Equatable {
     /// The results read so far, what it did since the newest, and whether
     /// there are more to read.
     case loaded([JobResult], quietSince: AppWords?, more: MorePages)
+
+    /// The result the page shows: the one picked by its time's key, or else
+    /// the newest.
+    public func shown(_ picked: OccurrenceKey?) -> JobResult? {
+        guard case .loaded(let results, _, _) = self else { return nil }
+        return results.first { $0.key == picked } ?? results.first
+    }
 }
 
 /// The page of one job, from its read and its runs' list.

@@ -1,7 +1,7 @@
 // The page frames: what sits right of the side menu. A chat's page has its
 // head, its talk and the composer at the foot. A place's page has its title,
-// perhaps a way back, an action and a lead line, then its lists, with room
-// for a panel at the right. A plain page is only its content. The home page
+// perhaps a way back, an action and a lead line, then its lists, perhaps a
+// foot that stays in view, with room for a panel at the right. A plain page is only its content. The home page
 // centres its greeting and composer. The settings' pages are place pages
 // beside the settings' menu, so they need no frame of their own.
 
@@ -42,9 +42,10 @@ public struct PlainPage<Content: View>: View {
 
 /// A page outside the chat, in the canvas's fixed order: perhaps the way
 /// back, the title with at most one action, perhaps a lead line, then the
-/// page's lists. A panel may stand at its right.
+/// page's lists. A foot may stay in view under them, and a panel may stand at
+/// its right.
 public struct PlacePage<
-    Title: View, Back: View, Action: View, Lead: View, Content: View, Panel: View
+    Title: View, Back: View, Action: View, Lead: View, Content: View, Panel: View, Foot: View
 >: View {
     let title: Title
     let width: PageWidth
@@ -53,10 +54,11 @@ public struct PlacePage<
     let lead: Lead
     let content: Content
     let panel: Panel
+    let foot: Foot
 
     /// The page, with a title that is a record's text: the view draws it in
-    /// the role `pageTitle`. Any of the way back, the action, the lead line
-    /// and the panel may be left out.
+    /// the role `pageTitle`. Any of the way back, the action, the lead line,
+    /// the panel and the foot may be left out.
     public init(
         @ViewBuilder title: () -> Title,
         width: PageWidth = .regular,
@@ -64,6 +66,7 @@ public struct PlacePage<
         @ViewBuilder action: () -> Action = { EmptyView() },
         @ViewBuilder lead: () -> Lead = { EmptyView() },
         @ViewBuilder panel: () -> Panel = { EmptyView() },
+        @ViewBuilder foot: () -> Foot = { EmptyView() },
         @ViewBuilder content: () -> Content
     ) {
         self.title = title()
@@ -73,18 +76,29 @@ public struct PlacePage<
         self.lead = lead()
         self.content = content()
         self.panel = panel()
+        self.foot = foot()
     }
 
-    /// The column, then the panel.
+    /// The column over the foot, then the panel.
     public var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            PageColumn(width: width) {
-                VStack(alignment: .leading, spacing: Space.inCard) {
-                    back
-                    titleRow
-                    lead
+            VStack(spacing: 0) {
+                PageColumn(width: width) {
+                    VStack(alignment: .leading, spacing: Space.inCard) {
+                        back
+                        titleRow
+                        lead
+                    }
+                    content
                 }
-                content
+                // Room is given to the foot itself, so none is kept for a
+                // foot left out.
+                foot
+                    .frame(maxWidth: width.rawValue)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, Space.blocks)
+                    .padding(.horizontal, Space.parts)
+                    .padding(.bottom, Space.cards)
             }
             panel
         }
@@ -114,7 +128,7 @@ public struct PlacePage<
 
 extension PlacePage where Title == PageTitle {
     /// The page, titled with the app's own words. Any of the way back, the
-    /// action, the lead line and the panel may be left out.
+    /// action, the lead line, the panel and the foot may be left out.
     public init(
         _ title: AppWords,
         width: PageWidth = .regular,
@@ -122,11 +136,12 @@ extension PlacePage where Title == PageTitle {
         @ViewBuilder action: () -> Action = { EmptyView() },
         @ViewBuilder lead: () -> Lead = { EmptyView() },
         @ViewBuilder panel: () -> Panel = { EmptyView() },
+        @ViewBuilder foot: () -> Foot = { EmptyView() },
         @ViewBuilder content: () -> Content
     ) {
         self.init(
             title: { PageTitle(title) }, width: width, back: back, action: action, lead: lead,
-            panel: panel, content: content)
+            panel: panel, foot: foot, content: content)
     }
 }
 

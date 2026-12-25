@@ -54,6 +54,10 @@ public enum JobsWords {
     public static let allResults: AppWords = "Shows every result"
     /// The link from a job's result to the chat of its run.
     public static let openItsChat: AppWords = "Open its chat"
+    /// In the box at the foot of a job's page, while it shows a result.
+    public static let askAboutTheResult: AppWords = "Ask about this result, or change the job"
+    /// In the same box, while the page shows no result to ask about.
+    public static let askAboutTheJob: AppWords = "Ask about this job, or change it"
     /// A result whose chat holds no reply of its run.
     public static let noReplyHere: AppWords = "This run left no reply here."
     /// A job that waits, while its question is not at hand.

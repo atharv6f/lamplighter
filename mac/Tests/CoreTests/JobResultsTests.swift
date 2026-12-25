@@ -103,6 +103,30 @@ private func words(_ line: JobsLine) -> String {
         ])
 }
 
+@Test func aMessageGoesToTheResultsChatButNeverToOneThatWaitsWithAQuestion() {
+    let shown = results([
+        time("2026-12-09T09:00:00Z", "ok", run: "r9", session: "ses_9"),
+        time("2026-12-09T08:00:00Z", "failed", run: "r8", session: "ses_8"),
+        time("2026-12-09T07:00:00Z", "waiting", session: "ses_7"),
+        time("2026-12-09T06:00:00Z", "refused", reason: "local_model_down"),
+    ])
+    #expect(shown.map { $0.chat?.rawValue } == ["ses_9", "ses_8", nil, nil])
+}
+
+@Test func thePageShowsTheResultPickedOrElseTheNewest() {
+    let two = results([
+        time("2026-12-09T09:00:00Z", "ok", run: "r9", session: "ses_9"),
+        time("2026-12-09T08:00:00Z", "ok", run: "r8", session: "ses_8"),
+    ])
+    let list = JobResultsList.loaded(two, quietSince: nil, more: .end)
+    #expect(list.shown(nil) == two[0])
+    #expect(list.shown(two[1].key) == two[1])
+    // A result that newer pages no longer hold gives way to the newest.
+    #expect(
+        JobResultsList.loaded([two[0]], quietSince: nil, more: .end).shown(two[1].key) == two[0])
+    #expect(JobResultsList.loading.shown(nil) == nil)
+}
+
 @Test func theQuietLooksOfTodaySinceTheNewestResultAreOneLine() {
     func quiet(_ occurrences: [Occurrence]) -> String? {
         jobQuietSince([JobsMadeUp.page(occurrences)], now: now, zone: london)?.text

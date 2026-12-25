@@ -1,6 +1,7 @@
 // One fact's page. A held fact shows the outside text it came from, with
 // "Keep" and "Discard". Any other fact shows the words it came from, the chat
-// that looked it up last, and "Change" and "Forget" while it is in use.
+// that looked it up last, and "Change" and "Forget" while it is in use. The
+// box at the foot starts a chat about the fact, unless it is no longer in use.
 
 import Core
 import Design
@@ -12,6 +13,7 @@ import Words
 struct MemoryFactScreen: View {
     let context: ScreenContext
     @State private var acts: MemoryFactActs
+    @State private var chat: PageChatStart
 
     init(fact: MemoryId, context: ScreenContext) {
         self.context = context
@@ -23,6 +25,9 @@ struct MemoryFactScreen: View {
             acts.correcting.text = typed
         }
         _acts = State(initialValue: acts)
+        _chat = State(
+            initialValue: PageChatStart(
+                on: .fact(fact), acts: context.acts, navigation: context.navigation))
     }
 
     var body: some View {
@@ -46,20 +51,26 @@ struct MemoryFactScreen: View {
                     }
                 }
             case .held(let held):
-                MemoryHeldView(page: held, acts: acts, context: context)
+                MemoryHeldView(page: held, acts: acts, chat: chat, context: context)
             case .fact(let fact):
-                MemoryInUseView(page: fact, acts: acts, context: context)
+                MemoryInUseView(page: fact, acts: acts, chat: chat, context: context)
             }
         }
         .holdingRead(Calls.memoryGet, acts.params, in: context.source.loader)
-        .onDisappear { acts.closed() }
+        .onDisappear {
+            acts.closed()
+            chat.control?.leave()
+        }
     }
 }
 
-/// The page's frame: the way back to the memory page, and the title the
-/// page hands in, which is often the fact's own words.
+/// The page's frame: the way back to the memory page, the title the page hands
+/// in, which is often the fact's own words, and the box that asks about it.
 private struct MemoryFactFrame<Title: View, Content: View>: View {
     let context: ScreenContext
+    /// The box's chat. None on a page with no fact to ask about: the service
+    /// starts no chat about one that is not in use.
+    var chat: PageChatStart?
     @ViewBuilder let title: Title
     @ViewBuilder let content: Content
 
@@ -68,6 +79,10 @@ private struct MemoryFactFrame<Title: View, Content: View>: View {
             title
         } back: {
             BackLink(MemoryWords.title) { context.navigation.back() }
+        } foot: {
+            if let chat {
+                PageChatStartBox(MemoryWords.askAboutTheFact, start: chat, context: context)
+            }
         } content: {
             content
         }
@@ -79,11 +94,12 @@ private struct MemoryFactFrame<Title: View, Content: View>: View {
 private struct MemoryHeldView: View {
     let page: MemoryHeldPage
     let acts: MemoryFactActs
+    let chat: PageChatStart
     let context: ScreenContext
 
     var body: some View {
         let maySend = context.memoryMaySend(Calls.memoryDecide)
-        MemoryFactFrame(context: context) {
+        MemoryFactFrame(context: context, chat: chat) {
             MarkedTextView(page.text, role: .pageTitle, outsideLabel: ShellWords.fromOutside)
         } content: {
             Phrase(page.lead, .lead)
@@ -133,10 +149,11 @@ private struct MemoryHeldView: View {
 private struct MemoryInUseView: View {
     let page: MemoryFactPage
     let acts: MemoryFactActs
+    let chat: PageChatStart
     let context: ScreenContext
 
     var body: some View {
-        MemoryFactFrame(context: context) {
+        MemoryFactFrame(context: context, chat: page.inUse == .yes ? chat : nil) {
             MarkedTextView(page.text, role: .pageTitle, outsideLabel: ShellWords.fromOutside)
         } content: {
             VStack(alignment: .leading, spacing: Space.blocks) {

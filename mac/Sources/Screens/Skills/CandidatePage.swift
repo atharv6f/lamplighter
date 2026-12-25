@@ -232,13 +232,13 @@ private struct CandidatePressRow: View {
                 }
                 if let foot = page.foot { Phrase(foot, .note) }
                 if let tryIt = acts.tryIt {
-                    SkillsActAfter(control: tryIt, zone: zone) { acts.pressTry(page) }
+                    PageActAfter(control: tryIt, zone: zone) { acts.pressTry(page) }
                 }
                 if let promote = acts.promote {
-                    SkillsActAfter(control: promote, zone: zone) { acts.pressPromote(page) }
+                    PageActAfter(control: promote, zone: zone) { acts.pressPromote(page) }
                 }
                 if let withdraw = acts.withdraw {
-                    SkillsActAfter(control: withdraw, zone: zone) { acts.pressWithdraw(page) }
+                    PageActAfter(control: withdraw, zone: zone) { acts.pressWithdraw(page) }
                 }
             }
         }

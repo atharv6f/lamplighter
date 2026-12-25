@@ -17,10 +17,10 @@ struct JobResultsView: View {
     /// The parts the gate let in on this page, the question card's bodies
     /// among them.
     let plugged: [PartLine]
+    /// The result picked, by its time's key, or nil for the newest.
+    @Binding var picked: OccurrenceKey?
     let readMore: () -> Void
     let tryAgain: () -> Void
-    /// The result picked, by its time's key, or nil for the newest.
-    @State private var picked: OccurrenceKey?
     @State private var listed = false
 
     var body: some View {
@@ -30,7 +30,8 @@ struct JobResultsView: View {
         case .failed(let failure):
             JobsReadFailedView(failure, tryAgain: tryAgain)
         case .loaded(let results, let quietSince, let more):
-            let at = results.firstIndex { $0.key == picked } ?? 0
+            let shown = self.results.shown(picked)?.key
+            let at = results.firstIndex { $0.key == shown } ?? 0
             VStack(alignment: .leading, spacing: Space.blocks) {
                 if let quietSince { Phrase(quietSince, .note) }
                 if results.indices.contains(at) {

@@ -104,6 +104,8 @@ public enum MemoryWords {
     /// Under a fact's controls.
     public static let factFoot: AppWords =
         "A forgotten line stays on this Mac, marked as forgotten. No chat sees it."
+    /// In the box at the foot of a fact's page.
+    public static let askAboutTheFact: AppWords = "Ask about this fact"
     /// What VoiceOver calls the field of a correction.
     public static let correctionField: AppWords = "The fact as it should be"
     /// Saves a correction.
