@@ -67,7 +67,8 @@ class Mac:
     run. `pause` waits that many seconds. `instance` is the one the
     settings file names: the commands act on its agents only. `failures`
     gets each failure a command met, as its reason, one of `REASONS`, and
-    the words it writes to `err`.
+    the words it writes to `err`. `result` gets what a step gives the app
+    besides that it worked.
     """
 
     home: Path
@@ -79,6 +80,7 @@ class Mac:
     err: TextIO
     instance: Instance = "main"
     failures: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
+    result: dict[str, bool] = field(default_factory=dict[str, bool])
 
 
 # Why a command failed, as its JSON form names it for the app.
@@ -89,7 +91,7 @@ REASONS = (
     "bad_trial_settings",
     # A folder, a plist or a file could not be read, written or deleted.
     "write_failed",
-    # launchctl, git or uv ended with a failure, or did not end in time.
+    # launchctl, git, uv, make or codesign ended with a failure, or did not end in time.
     "program_failed",
     # launchd still held an agent after it was stopped.
     "still_loaded",
@@ -101,6 +103,8 @@ REASONS = (
     "not_this_instance",
     # The clone has changes of its own besides your settings, so it was not updated.
     "clone_changed",
+    # A clone has commits the newest version does not, so nothing was updated.
+    "clone_ahead",
     # Your settings and the new version change the same lines, so nothing moved.
     "settings_clash",
     # The updated code does not load your settings, so the service was not restarted.
@@ -280,7 +284,7 @@ def _installed_agents(mac: Mac, programs: dict[str, list[str]]) -> int:
         return refused(mac, "write_failed", why)
     for agent, program in programs.items():
         # Written again over one already loaded, which is stopped first.
-        if _is_loaded(mac, agent) and not _booted_out(mac, agent):
+        if is_loaded(mac, agent) and not _booted_out(mac, agent):
             return 1
         plist = agent_plist(mac.instance, agent, program, clone, mac.home)
         try:
@@ -299,7 +303,7 @@ def uninstall(mac: Mac) -> int:
     """Stop each agent, wait until launchd has let it go, and delete its plist."""
     installed = _installed(mac)
     for agent in installed:
-        if _is_loaded(mac, agent) and not _booted_out(mac, agent):
+        if is_loaded(mac, agent) and not _booted_out(mac, agent):
             return 1
         try:
             _plist(mac, agent).unlink()
@@ -319,7 +323,7 @@ def stop(mac: Mac, name: str | None) -> int:
     if agents is None:
         return 1
     for each in agents:
-        if not _is_loaded(mac, each):
+        if not is_loaded(mac, each):
             mac.out.write(f"{each} was not running.\n")
         elif not _booted_out(mac, each):
             return 1
@@ -361,7 +365,7 @@ def restart(mac: Mac) -> int:
         return 0
     # launchd answers a kill of an agent it does not hold with a bare status
     # number, so the plain reason is given instead.
-    if not _is_loaded(mac, "service"):
+    if not is_loaded(mac, "service"):
         return refused(mac, "not_loaded", not_loaded(mac.instance))
     said_failed(mac, line, ran, BOOTOUT_S)
     return 1
@@ -471,7 +475,8 @@ def _chosen(mac: Mac, name: str | None) -> tuple[str, ...] | None:
     return agents
 
 
-def _is_loaded(mac: Mac, agent: str) -> bool:
+def is_loaded(mac: Mac, agent: str) -> bool:
+    """Give whether launchd holds an agent, running or not."""
     line = print_line(mac.uid, unit(mac.instance, agent))
     return mac.run(line, None, LAUNCHCTL_S).status == 0
 
@@ -488,10 +493,10 @@ def _booted_out(mac: Mac, agent: str) -> bool:
     if not ran_well(mac, line, seconds=BOOTOUT_S):
         return False
     for _ in range(int(GONE_WAIT_S / _GONE_POLL_S)):
-        if not _is_loaded(mac, agent):
+        if not is_loaded(mac, agent):
             return True
         mac.pause(_GONE_POLL_S)
-    if not _is_loaded(mac, agent):
+    if not is_loaded(mac, agent):
         return True
     refused(
         mac,

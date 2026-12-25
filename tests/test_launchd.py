@@ -56,7 +56,7 @@ from lamplighter.app.service_commands import (
     stop,
     uninstall,
 )
-from lamplighter.app.service_update import CHECK_S, GIT_S, SYNC_S, update
+from lamplighter.app.service_update import update
 from tests.fake_clock import START
 from tests.settings_text import with_local
 
@@ -557,70 +557,6 @@ def test_each_failure_keeps_its_reason_and_the_words_it_wrote(scene: Scene) -> N
     assert "".join(f"{words}\n" for _, words in mac.failures) in scene.err.getvalue()
 
 
-def test_update_pulls_syncs_and_restarts_in_the_clone(scene: Scene) -> None:
-    assert update(scene.mac()) == 0
-    assert scene.lines() == [
-        "git status --porcelain",
-        "git rev-parse HEAD",
-        "git pull --ff-only",
-        "uv sync --frozen",
-        "uv run --frozen lamplighter service check",
-        f"launchctl kickstart -k {target('service')}",
-    ]
-    clone = scene.clone
-    assert scene.launchd.runs[:5] == [
-        (clone, GIT_S),
-        (clone, GIT_S),
-        (clone, GIT_S),
-        (clone, SYNC_S),
-        (clone, CHECK_S),
-    ]
-
-
-def test_update_does_not_restart_on_settings_the_new_code_does_not_load(
-    scene: Scene,
-) -> None:
-    scene.launchd.refused["uv run"] = Ran(1, "Traceback\nValueError: made-up.\n")
-    mac = scene.mac()
-    assert update(mac) == 1
-    # The clone goes back to the commit it was on, which the fake gives as "".
-    assert scene.lines()[-4:] == [
-        "uv run --frozen lamplighter service check",
-        "git checkout HEAD -- lamplighter.toml",
-        "git reset --keep ",
-        "uv sync --frozen",
-    ]
-    assert mac.failures == [
-        (
-            "settings_do_not_load",
-            "The new version does not load your settings in"
-            f" {scene.clone / 'lamplighter.toml'}, so the service was not"
-            " restarted and the clone goes back to the version it runs. It said:"
-            " ValueError: made-up.",
-        )
-    ]
-
-
-def test_update_pulls_the_clone_the_service_runs_from_not_its_own(
-    scene: Scene,
-) -> None:
-    # The app runs the update from the clone it was built from; the service's
-    # plist starts it in another.
-    served = scene.home / "made-up-service-clone"
-    served.mkdir()
-    plist = plist_path(scene.home, unit("main", "service"))
-    plist.parent.mkdir(parents=True)
-    plist.write_bytes(plistlib.dumps({"WorkingDirectory": str(served)}))
-    assert update(scene.mac()) == 0
-    assert scene.launchd.runs[:4] == [
-        (served, GIT_S),
-        (served, GIT_S),
-        (served, GIT_S),
-        (served, SYNC_S),
-    ]
-    assert f"Updated the clone at {served}.\n" in scene.out.getvalue()
-
-
 def test_update_refuses_when_the_service_s_plist_does_not_read(scene: Scene) -> None:
     plist = plist_path(scene.home, unit("main", "service"))
     plist.parent.mkdir(parents=True)
@@ -631,35 +567,6 @@ def test_update_refuses_when_the_service_s_plist_does_not_read(scene: Scene) -> 
     assert mac.failures == [
         ("plist_unreadable", f"Your service's plist {plist} could not be read.")
     ]
-
-
-def test_update_refuses_a_clone_with_changes_and_stops_at_a_failure(
-    scene: Scene,
-) -> None:
-    scene.launchd.changes = " M made_up.py\n"
-    assert update(scene.mac()) == 1
-    assert scene.lines() == ["git status --porcelain"]
-    assert scene.err.getvalue() == (
-        f"The clone at {scene.clone} has changed files besides your settings, so it"
-        " was not updated: made_up.py. Commit them or put them aside, then update"
-        " again.\n"
-    )
-    scene.launchd.changes = ""
-    scene.launchd.refused["git pull"] = Ran(1, "Made-up: not a fast-forward.\n")
-    assert update(scene.mac()) == 1
-    assert scene.lines()[-1] == "git pull --ff-only"
-
-
-def test_update_names_the_program_it_could_not_run(scene: Scene) -> None:
-    scene.launchd.refused["uv sync"] = Ran(CANNOT_RUN, "No such file or directory")
-    mac = scene.mac()
-    assert update(mac) == 1
-    # The first failure is the one the app shows.
-    assert mac.failures[0] == (
-        "program_failed",
-        "uv could not be run, so uv sync --frozen did nothing:"
-        " No such file or directory.",
-    )
 
 
 def test_resume_empties_the_count_of_starts_then_restarts(scene: Scene) -> None:

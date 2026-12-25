@@ -600,7 +600,7 @@ _KEYED = (
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _UNINSTALL = "stop the agents and remove them"
 _RESTART = "kill the service and start it again"
-_UPDATE = "pull the clone your service runs from, sync it, and restart"
+_UPDATE = "bring the service, and the app built on this Mac, to the newest code"
 _JSON_HELP = "print one JSON line, for the app"
 _PULL_NUMBER = re.compile(r"[1-9][0-9]*")
 _ON_COPY_ALONE = (
@@ -2143,7 +2143,8 @@ def _service_json(args: argparse.Namespace, config: Config) -> int:
         return ended
     # The app reads where a service it started will listen, the trial's too.
     socket = str((store / SOCKET_FILE).absolute())
-    sys.stdout.write(worked({"socket": socket} if args.action == "start" else {}))
+    given = {"socket": socket} if args.action == "start" else {**mac.result}
+    sys.stdout.write(worked(given))
     return 0
 
 

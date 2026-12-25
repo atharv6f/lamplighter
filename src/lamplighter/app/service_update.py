@@ -1,13 +1,16 @@
-"""`service update`: bring the clone your service runs from to the newest code."""
+"""`service update`: bring your service and the app to the newest code together."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from lamplighter.adapters.drive import replace_flushed
+from lamplighter.app.app_build import app_revision, built_app, next_app, put_in_place
 from lamplighter.app.service_commands import (
     MAIN_SETTINGS,
     Mac,
     installed_clone,
+    is_loaded,
     ran_well,
     refused,
     restart,
@@ -28,6 +31,10 @@ _EDITED = {f"{letters} {MAIN_SETTINGS}" for letters in (" M", "M ", "MM")}
 # git's own folder so they are not changes of the clone. Yours stays there
 # until the next update, in case the joined file cannot be written back.
 _JOIN_FOLDER = "lamplighter-settings-join"
+# Your settings file put back as the clone's commit has it.
+_AS_COMMITTED = ["git", "checkout", "HEAD", "--", MAIN_SETTINGS]
+# The file in git's folder that says an update began and did not end.
+_UNFINISHED = "lamplighter-update-unfinished"
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,21 +45,36 @@ class _Settings:
     joined: str
 
 
+@dataclass(slots=True)
+class _Clone:
+    # A clone as the update found it: the commit it is on, and whether you
+    # edited its settings file, whose joined form comes right before it moves.
+    folder: Path
+    commit: str
+    edited: bool
+    yours: _Settings | None = None
+
+
 def update(mac: Mac) -> int:
-    """Pull the clone your service runs from, sync its packages, and restart it.
+    """Bring your service, and the app built on this Mac, to the newest code.
 
-    The clone is the one the service's plist starts it in, which may not be
-    the clone this command runs from: the app runs it from the clone it was
-    built from. Only your instance updates: the trial shares your clone, so
-    a pull for it would change the code your service runs too.
+    The service runs from the clone its plist starts it in. The app runs
+    this command from the clone it was built from, which may be another one.
+    Both go to the same commit, so an app never talks to a service of
+    another version for longer than this takes. Only your instance updates:
+    the trial shares your clone.
 
-    Your settings file is tracked in the clone and holds your own lines, so
-    an edit of it does not stop the update: its lines are joined with the
-    new version's file, as `_pull_keeping_settings` does. Any other change
-    in the clone stops the update before anything changes. The new code
-    must sync its packages and load the settings before the restart; when
-    it does not, the clone goes back to the commit the service runs, with
-    your own file.
+    The new app is built and signed in a folder of its own first, which
+    takes minutes and can fail, and nothing in use has changed by then.
+    Then each clone moves, takes its packages and loads its settings with
+    the new code. When one does not, every clone goes back to the commit it
+    was on. Then the new app takes the old one's place, and the service
+    restarts. The app that is open goes on as it is until it is opened
+    again: `mac.result` says whether anything was updated, and the app with it.
+
+    An edit of your settings file, which each clone tracks, does not stop
+    the update, as `_moved` says. Any other change in a clone does, before
+    anything changes.
     """
     if mac.instance != "main":
         return refused(
@@ -61,36 +83,52 @@ def update(mac: Mac) -> int:
             "The trial shares your clone. Update it with your own settings,"
             " then restart the trial.",
         )
-    clone = installed_clone(mac.home, mac.clone)
-    if isinstance(clone, str):
-        return refused(mac, "plist_unreadable", clone)
-    changes = _changes_of_yours(mac, clone)
-    if changes is None:
+    service = installed_clone(mac.home, mac.clone)
+    if isinstance(service, str):
+        return refused(mac, "plist_unreadable", service)
+    app = built_app(mac.clone)
+    folders = (service,) if app is None else dict.fromkeys((service, mac.clone))
+    clones = [_as_it_is(mac, folder) for folder in folders]
+    found = [clone for clone in clones if clone is not None]
+    newest = None if len(found) < len(clones) else _newest(mac, found)
+    if newest is None:
         return 1
-    # The commit the service runs, to go back to if the new code fails.
-    before = _answer(mac, clone, ["git", "rev-parse", "HEAD"])
-    if before is None:
+    mark = _in_git(mac, service, _UNFINISHED)
+    if mark is None:
         return 1
-    settings: _Settings | None = None
-    if changes:
-        settings = _pull_keeping_settings(mac, clone)
-        pulled = settings is not None
-    else:
-        pulled = ran_well(mac, ["git", "pull", "--ff-only"], clone, GIT_S)
-    if not pulled:
+    app_is_old = app is not None and app_revision(app) != newest
+    behind = app_is_old or any(clone.commit != newest for clone in found)
+    mac.result.update(updated=behind or mark.exists(), new_app=app_is_old)
+    if not mac.result["updated"]:
+        mac.out.write("You have the newest version.\n")
+        return 0
+    built = next_app(mac, mac.clone, app, newest) if app and app_is_old else None
+    if app_is_old and built is None:
         return 1
-    # New code without its packages, or that cannot load your settings,
-    # must not be in the clone when the service next starts.
-    if not ran_well(mac, _SYNC, clone, SYNC_S) or not _loads_settings(mac, clone):
-        _go_back(mac, clone, before.strip(), settings)
+    # Kept until the service has restarted, so an update that was cut off
+    # is done again, though its clones may be on the newest commit already.
+    mark.touch()
+    in_place = _all_moved(mac, found, newest)
+    if in_place and app and built and not put_in_place(mac, built, app):
+        _go_back(mac, found)
+        in_place = False
+    if in_place and not _restarted(mac):
         return 1
-    mac.out.write(f"Updated the clone at {clone}.\n")
-    return restart(mac)
+    mark.unlink()
+    return 0 if in_place else 1
 
 
-def _changes_of_yours(mac: Mac, clone: Path) -> str | None:
-    # The clone's changes, when your settings file is the only one changed.
-    changes = _answer(mac, clone, ["git", "status", "--porcelain"])
+def _restarted(mac: Mac) -> bool:
+    # A service you stopped stays stopped, and starts on the new code.
+    if is_loaded(mac, "service"):
+        return restart(mac) == 0
+    mac.out.write("The service is stopped. It starts on the new version.\n")
+    return True
+
+
+def _as_it_is(mac: Mac, folder: Path) -> _Clone | None:
+    # The clone's commit and settings, when they are all it holds of yours.
+    changes = _answer(mac, folder, ["git", "status", "--porcelain"])
     if changes is None:
         return None
     others = [entry[3:] for entry in changes.splitlines() if entry not in _EDITED]
@@ -98,12 +136,73 @@ def _changes_of_yours(mac: Mac, clone: Path) -> str | None:
         refused(
             mac,
             "clone_changed",
-            f"The clone at {clone} has changed files besides your settings, so it"
+            f"The clone at {folder} has changed files besides your settings, so it"
             f" was not updated: {', '.join(others)}. Commit them or put them aside,"
             " then update again.",
         )
         return None
-    return changes
+    commit = _answer(mac, folder, ["git", "rev-parse", "HEAD"])
+    return None if commit is None else _Clone(folder, commit.strip(), bool(changes))
+
+
+def _newest(mac: Mac, clones: Sequence[_Clone]) -> str | None:
+    # The newest commit of the branch the first clone follows. The first is
+    # fetched first, so the others, fetched after it, hold that commit too.
+    if not all(ran_well(mac, ["git", "fetch"], c.folder, GIT_S) for c in clones):
+        return None
+    upstream = ["git", "rev-parse", "@{upstream}"]
+    newest = _answer(mac, clones[0].folder, upstream)
+    if newest is None:
+        return None
+    newest = newest.strip()
+    for clone in clones:
+        line = ["git", "merge-base", "--is-ancestor", "HEAD", newest]
+        ran = mac.run(line, clone.folder, GIT_S)
+        if ran.status == 1:
+            refused(
+                mac,
+                "clone_ahead",
+                f"The clone at {clone.folder} has commits that are not in the newest"
+                " version, so nothing was updated. Put them on a branch of their"
+                " own, then update again.",
+            )
+            return None
+        if ran.status != 0:
+            said_failed(mac, line, ran, GIT_S)
+            return None
+    return newest
+
+
+def _all_moved(mac: Mac, clones: Sequence[_Clone], newest: str) -> bool:
+    for at, clone in enumerate(clones):
+        settings = _joined_settings(mac, clone, newest) if clone.edited else None
+        if clone.edited and settings is None:
+            # Nothing of this clone has changed yet.
+            _go_back(mac, clones[:at])
+            return False
+        clone.yours = settings
+        # New code without its packages, or that cannot load your settings,
+        # must not be in a clone when the service next starts.
+        if not _moved(mac, clone, newest) or not _loads_settings(mac, clone.folder):
+            _go_back(mac, clones[: at + 1])
+            return False
+        mac.out.write(f"Updated the clone at {clone.folder}.\n")
+    return True
+
+
+def _moved(mac: Mac, clone: _Clone, newest: str) -> bool:
+    # Your lines were joined with the new version's file before the clone
+    # moves, so a clash stops the update with nothing changed. The clone then
+    # moves with the file as committed, since a fast-forward will not replace
+    # a file with changes, and the joined file is written over it.
+    folder, yours = clone.folder, clone.yours
+    if yours and not ran_well(mac, _AS_COMMITTED, folder, GIT_S):
+        return False
+    if not ran_well(mac, ["git", "merge", "--ff-only", newest], folder, GIT_S):
+        return False
+    if yours and not _wrote_settings(mac, folder, yours.joined, yours.copy):
+        return False
+    return ran_well(mac, _SYNC, folder, SYNC_S)
 
 
 def _loads_settings(mac: Mac, clone: Path) -> bool:
@@ -121,53 +220,32 @@ def _loads_settings(mac: Mac, clone: Path) -> bool:
         mac,
         "settings_do_not_load",
         f"The new version does not load your settings in {clone / MAIN_SETTINGS},"
-        " so the service was not restarted and the clone goes back to the"
-        f" version it runs. It said: {lines[-1]}",
+        " so nothing was restarted and the clone goes back to the"
+        f" version it had. It said: {lines[-1]}",
     )
     return False
 
 
-def _go_back(mac: Mac, clone: Path, before: str, settings: _Settings | None) -> None:
+def _go_back(mac: Mac, clones: Sequence[_Clone]) -> None:
     # The running service is safe on the old code only until its next start,
     # after a crash or a reboot, which would run whatever the clone holds.
-    # So the clone goes back to the commit it was on, with your own file.
-    back = ran_well(
-        mac, ["git", "checkout", "HEAD", "--", MAIN_SETTINGS], clone, GIT_S
-    ) and ran_well(mac, ["git", "reset", "--keep", before], clone, GIT_S)
-    if back and settings is not None:
-        back = _wrote_settings(mac, clone, settings.yours, settings.copy)
-    if back and ran_well(mac, _SYNC, clone, SYNC_S):
-        mac.out.write(
-            f"The clone at {clone} is back on the version your service runs.\n"
+    # So each clone goes back to the commit it was on, with your own file.
+    for clone in clones:
+        folder, yours = clone.folder, clone.yours
+        back = ran_well(mac, _AS_COMMITTED, folder, GIT_S) and ran_well(
+            mac, ["git", "reset", "--keep", clone.commit], folder, GIT_S
         )
+        if back and yours is not None:
+            back = _wrote_settings(mac, folder, yours.yours, yours.copy)
+        if back and ran_well(mac, _SYNC, folder, SYNC_S):
+            mac.out.write(f"The clone at {folder} is back on the version it had.\n")
 
 
-def _pull_keeping_settings(mac: Mac, clone: Path) -> _Settings | None:
-    # Your lines are joined with the new version's file before the clone
-    # moves, so a clash stops the update with nothing changed. The clone then
-    # moves with the file as committed, since a fast-forward will not replace
-    # a file with changes, and the joined file is written over it.
-    if not ran_well(mac, ["git", "fetch"], clone, GIT_S):
+def _joined_settings(mac: Mac, moving: _Clone, target: str) -> _Settings | None:
+    clone = moving.folder
+    folder = _in_git(mac, clone, _JOIN_FOLDER)
+    if folder is None:
         return None
-    target = _answer(mac, clone, ["git", "rev-parse", "@{upstream}"])
-    folder = _answer(mac, clone, ["git", "rev-parse", "--git-path", _JOIN_FOLDER])
-    if target is None or folder is None:
-        return None
-    settings = _joined_settings(mac, clone, clone / folder.strip(), target.strip())
-    if settings is None:
-        return None
-    moved = ran_well(
-        mac, ["git", "checkout", "HEAD", "--", MAIN_SETTINGS], clone, GIT_S
-    ) and ran_well(mac, ["git", "merge", "--ff-only", target.strip()], clone, GIT_S)
-    # When the clone did not move, your own file goes back as it was.
-    kept = settings.joined if moved else settings.yours
-    written = _wrote_settings(mac, clone, kept, settings.copy)
-    return settings if written and moved else None
-
-
-def _joined_settings(
-    mac: Mac, clone: Path, folder: Path, target: str
-) -> _Settings | None:
     # Git joins files, not text, so the three forms are written to `folder`
     # first: yours, the one your clone is on, and the target's.
     before = _answer(mac, clone, ["git", "show", f"HEAD:{MAIN_SETTINGS}"])
@@ -220,6 +298,12 @@ def _wrote_settings(mac: Mac, clone: Path, text: str, yours: Path) -> bool:
         )
         return False
     return True
+
+
+def _in_git(mac: Mac, clone: Path, name: str) -> Path | None:
+    # A place in git's own folder of the clone, which git alone knows.
+    place = _answer(mac, clone, ["git", "rev-parse", "--git-path", name])
+    return None if place is None else clone / place.strip()
 
 
 def _answer(mac: Mac, clone: Path, line: list[str]) -> str | None:
