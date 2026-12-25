@@ -2,6 +2,7 @@
 
 import Foundation
 import LinkRecords
+import TestKit
 import Testing
 
 @testable import Core
@@ -36,6 +37,26 @@ import Testing
         #expect(chats.map(\.when.text) == ["11:00 AM", "Tue 7:00 PM", "Tue 6:00 PM"])
         #expect(chats[1].name == JobsLine("A chat with no words yet"))
         #expect(jobRuns == 2)
+    }
+
+    @Test func aChatUnderAJobsResultIsNamedByTheJob() {
+        let store = Store()
+        let job = Json.object([
+            "job": .string("inbox-digest"), "private": .bool(false), "rehearsal": .bool(false),
+        ])
+        let session = MadeUp.session("digest", with: ["job": job])
+        store.sessions[session.id] = session
+        // A reply to a result is a run of the chat, so the run names no job.
+        let today = ActivityMadeUp.board(done: [run("r1", "digest", "2026-12-09T09:00:00Z")])
+        let found = activityFinished([.loaded(today)], store: store, now: now, zone: zone)
+        guard case .finished(let chats, _) = found else {
+            Issue.record("the day was read")
+            return
+        }
+        #expect(chats.map(\.name) == [JobsLine([.record(RecordText("Inbox digest"))])])
+        #expect(
+            ActivityNames(store: store).title(job: nil, session: session.id)
+                == .record(RecordText("Inbox digest")))
     }
 
     @Test func aDayNotReadIsNeverShownAsNothing() {
