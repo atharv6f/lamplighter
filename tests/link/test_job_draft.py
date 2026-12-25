@@ -439,7 +439,10 @@ def test_a_job_can_work_by_a_skill_in_use(tmp_path: Path) -> None:
     scene(test)
 
 
-def test_a_job_whose_skill_has_gone_can_still_be_changed(tmp_path: Path) -> None:
+@pytest.mark.parametrize("sent", [None, "trips"])
+def test_a_job_whose_skill_has_gone_can_still_be_changed(
+    tmp_path: Path, sent: str | None
+) -> None:
     made = drafting(tmp_path)
     file = made.store / JOBS_FILE
     file.write_text(f'{TEXT}skill = "trips"\n')
@@ -455,6 +458,8 @@ def test_a_job_whose_skill_has_gone_can_still_be_changed(tmp_path: Path) -> None
             reply_place=before.reply_place,
             private=before.private,
             mode=before.mode,
+            # Left out, or sent back as the app's form does.
+            skill=sent,
         )
         result = await made.drafted(form)
         assert result["job"]["skill"] == "trips"
