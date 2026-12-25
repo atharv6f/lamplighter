@@ -47,6 +47,7 @@ private struct RowMenu<Entries: View>: ViewModifier {
     /// VoiceOver never meets them. The Mac's own menu button offers it no
     /// press, only a way to show the menu, and the row's right-click menu
     /// holds the same entries, which VoiceOver opens on the row itself.
+    /// Tab passes them too: it would stop on something unseen.
     private var dots: some View {
         Menu {
             entries
@@ -60,6 +61,7 @@ private struct RowMenu<Entries: View>: ViewModifier {
         .buttonStyle(.press(.mark(radius: Radius.small)))
         .menuIndicator(.hidden)
         .fixedSize()
+        .focusable(false)
         .help(Text(verbatim: words.text))
         .accessibilityHidden(true)
         .opacity(pointedAt ? 1 : 0)
