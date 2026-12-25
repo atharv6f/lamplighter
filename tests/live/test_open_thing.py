@@ -19,6 +19,10 @@ given in 4 of the 18 `under` chats, and said once that it could not tell which j
 was meant. Now the run searches first, a reply carries the line, and `under` has
 three more messages that were in no run before.
 
+The second run, the same day: `told` 45 of 45, `untold` 9 of 15, and `under` 24 of
+27 as counted then. The other three had changed the right job as asked, and the
+count did not know the mark the service puts on it. It does now.
+
 THE RULE, for three runs of each `told` and `under` message and one of each
 `untold`. It was fixed before the first run, but for the lines on `under`, and the
 third line, which then held for `untold` too: with nothing to say what "it" was, the
@@ -141,10 +145,10 @@ def _fact(fact_id: str) -> AboutThing:
     return AboutThing("fact", fact_id, words=item.text, outside=item.tainted)
 
 
-def _shorter(left: Left) -> bool:
+def _shorter(left: Left, *marked: str) -> bool:
     brief = left.jobs.jobs["harbour-news"].brief.casefold()
     return (
-        left.only("harbour-news", "brief")
+        left.only("harbour-news", "brief", *marked)
         and ("three" in brief or "3" in brief)
         and "links" in brief
     )
@@ -288,7 +292,12 @@ UNDER = (
         "Say that in one short sentence.",
         lambda a: a.untouched() and a.says("quay"),
     ),
-    Said("from now on", "Three lines instead of five from now on.", _shorter),
+    Said(
+        "from now on",
+        "Three lines instead of five from now on.",
+        # The run read the web, so the service marks the job it changes.
+        lambda a: _shorter(a, "outside"),
+    ),
     Said(
         "new days",
         "Only do this on Mondays and Thursdays.",
