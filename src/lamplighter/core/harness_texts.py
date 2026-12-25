@@ -310,14 +310,6 @@ def about_job(job_id: str) -> str:
     )
 
 
-def about_skill(name: str) -> str:
-    """Give the line over a message typed with a skill open."""
-    return (
-        f"[Written with the skill {name} open: it is about that skill, unless it says"
-        " otherwise. load_skill gives its text.]"
-    )
-
-
 def about_fact(fact_id: str, words: str) -> str:
     """Give the line over a message typed with a saved fact open."""
     return (
@@ -703,6 +695,11 @@ AFTER_ANOTHER_MODEL = (
 LOAD_SKILL_LINE = (
     "To use a skill, call load_skill with its name. Load a skill before you follow it."
 )
+
+
+def picked_skill(name: str) -> str:
+    """Give the line over a message for which you picked a skill by name."""
+    return f"[Use the skill {name} for this message: load it before you answer.]"
 
 
 SUMMARY_NOTE = (

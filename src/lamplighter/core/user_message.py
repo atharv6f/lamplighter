@@ -8,7 +8,7 @@ from lamplighter.core.harness_texts import (
     IMAGE_WORDS_NOTE,
     about_fact,
     about_job,
-    about_skill,
+    picked_skill,
 )
 from lamplighter.core.session_images import shown_images
 from lamplighter.core.worker_queue import CHAT_CHANNELS
@@ -84,9 +84,10 @@ def shown_text(payload: JsonObject) -> str:
     wrapped as outside text is, with a note before it, so the model never
     reads it as an instruction from you. The time it was sent comes first,
     when it was saved: the prompt's front holds no date, since the front must
-    never change, so this is how the model knows what day it is. What the
-    message is about comes next, since your text may only say "it". Raises
-    ValueError for a payload with no text.
+    never change, so this is how the model knows what day it is. The skill
+    you picked for the message comes next, and then what the message is
+    about, since your text says nothing of the one and may call the other
+    "it". Raises ValueError for a payload with no text.
     """
     text = payload.get("text")
     if not isinstance(text, str):
@@ -98,7 +99,9 @@ def shown_text(payload: JsonObject) -> str:
     about = about_of(payload)
     if about is not None:
         text = f"{_about_line(about)}\n{text}"
-    told_time = payload.get("told_time")
+    skill, told_time = payload.get("skill"), payload.get("told_time")
+    if isinstance(skill, str):
+        text = f"{picked_skill(skill)}\n{text}"
     return f"[{told_time}]\n{text}" if isinstance(told_time, str) else text
 
 
@@ -112,8 +115,6 @@ def _about_line(about: AboutThing) -> str:
     match about.kind:
         case "job":
             return about_job(about.id)
-        case "skill":
-            return about_skill(about.id)
         case "fact":
             words = about.words or ""
             if about.outside:

@@ -129,7 +129,9 @@ class LiveChat:
         path.parent.mkdir(exist_ok=True)
         path.write_text(text)
 
-    async def say(self, models: ModelSet, native_id: str, text: str) -> Turned:
+    async def say(
+        self, models: ModelSet, native_id: str, text: str, skill: str | None = None
+    ) -> Turned:
         """Send one typed message and run the turn it starts, as the chat does."""
         at = utc_text(self.clock.now())
         accepted = await self.stores.inbox.accept(
@@ -142,6 +144,7 @@ class LiveChat:
                 text=text,
                 sent_at=at,
                 received_at=at,
+                skill=skill,
             )
         )
         assert not isinstance(accepted, Failure), accepted

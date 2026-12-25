@@ -1,4 +1,4 @@
-"""A message typed with a job, a fact or a skill open, as the model is told of it."""
+"""A message typed with a job or a fact open, as the model is told of it."""
 
 import dataclasses
 from zoneinfo import ZoneInfo
@@ -12,7 +12,6 @@ from lamplighter.ports.inbox_check import check_accept
 from tests.run_history import History, inbound, stop
 
 JOB = AboutThing("job", "morning-notes")
-SKILL = AboutThing("skill", "trip-plans")
 FACT = AboutThing("fact", "m-0123456789ab", "The person prefers window seats.")
 HELD = dataclasses.replace(FACT, outside=True)
 
@@ -29,11 +28,6 @@ def payload_of(about: AboutThing | None) -> JsonObject:
             JOB,
             "[Written with the job morning-notes open: it is about that job, unless"
             " it says otherwise. look_at_jobs gives its setup and its results.]",
-        ),
-        (
-            SKILL,
-            "[Written with the skill trip-plans open: it is about that skill, unless"
-            " it says otherwise. load_skill gives its text.]",
         ),
         (
             FACT,
