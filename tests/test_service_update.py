@@ -204,7 +204,7 @@ def test_an_app_put_aside_by_an_update_that_was_cut_off_is_put_back(
     newest = newer(both)
     app = both.app_clone / APP
     app.rename(app.with_name(REPLACED))
-    assert update(both.mac()) == 0
+    assert update(both.mac(), idle) == 0
     assert app_revision(app) == newest
 
 
@@ -216,11 +216,11 @@ def test_a_clone_that_could_not_go_back_is_updated_again(clones: Clones) -> None
             return Ran(1, "Made-up: the disk is full.\n")
         return clones.run(line, folder, seconds)
 
-    assert update(dataclasses.replace(clones.mac(), run=stuck)) == 1
+    assert update(dataclasses.replace(clones.mac(), run=stuck), idle) == 1
     # The new code is there, without its packages, and the service runs the old.
     assert clones.head() == newest
     clones.lines.clear()
-    assert update(clones.mac()) == 0
+    assert update(clones.mac(), idle) == 0
     assert clones.programs()[-1] == "launchctl kickstart"
 
 
