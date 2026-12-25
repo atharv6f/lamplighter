@@ -19,7 +19,8 @@ import Testing
     /// The line above the rows, as a chat's while older items can be read.
     /// A new one for each page that comes in.
     var lineAbove: String?
-    var follows = true
+    /// The tests open the talk at its top unless they say otherwise.
+    var follows = false
     var toEnd = 0
     var aim: TalkAim?
     /// The row whose view has a marked part, 310 points from its top.
@@ -251,7 +252,6 @@ private struct MadeUpTable: View {
 
 @MainActor @Test func anAimAtARowsTopHoldsItThereAsRowsAreMeasured() async throws {
     let page = TableInAWindow(rows: 200, height: 40)
-    page.talk.follows = false
     try await page.settle()
     page.talk.aim = TalkAim(row: "row 100", place: .top)
     try await page.settle()
@@ -265,7 +265,6 @@ private struct MadeUpTable: View {
 
 @MainActor @Test func anAimAtARowsMiddlePutsItInTheMiddleOfTheWindow() async throws {
     let page = TableInAWindow(rows: 200, height: 40)
-    page.talk.follows = false
     page.talk.heights[100] = 200
     try await page.settle()
     page.talk.aim = TalkAim(row: "row 100", place: .middle)
@@ -276,7 +275,6 @@ private struct MadeUpTable: View {
 
 @MainActor @Test func anAimAtAMarkedPartPutsThePartInTheMiddleOfTheWindow() async throws {
     let page = TableInAWindow(rows: 200, height: 40)
-    page.talk.follows = false
     page.talk.rowWithAPart = "row 100"
     try await page.settle()
     page.talk.aim = TalkAim(row: "row 100", place: .markedPart)
@@ -287,7 +285,6 @@ private struct MadeUpTable: View {
 
 @MainActor @Test func theOwnersScrollEndsAnAim() async throws {
     let page = TableInAWindow(rows: 200, height: 40)
-    page.talk.follows = false
     try await page.settle()
     page.talk.aim = TalkAim(row: "row 100", place: .top)
     try await page.settle()
@@ -300,7 +297,6 @@ private struct MadeUpTable: View {
 
 @MainActor @Test func aTalkThatDoesNotFollowGoesToItsEndWhenToldTo() async throws {
     let page = TableInAWindow(rows: 200, height: 40)
-    page.talk.follows = false
     try await page.settle()
     #expect(try page.belowTheWindow() > 1_000)
     page.talk.toEnd += 1
@@ -314,7 +310,6 @@ private struct MadeUpTable: View {
 
 @MainActor @Test func aShorterTalkThatPullsTheWindowUpLeavesTheAimHeld() async throws {
     let page = TableInAWindow(rows: 200, height: 40)
-    page.talk.follows = false
     try await page.settle()
     page.talk.aim = TalkAim(row: "row 150", place: .top)
     try await page.settle()

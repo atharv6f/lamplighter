@@ -70,7 +70,7 @@ public struct TalkTable: NSViewRepresentable {
 
     /// What keeps the rows and their heights.
     public func makeCoordinator() -> TalkTableRows {
-        TalkTableRows()
+        TalkTableRows(rule: TalkEndRule(follows: follows, toEnd: toEnd, aim: aim))
     }
 
     /// The table of one column, with no header, in its scroll view.
@@ -193,7 +193,10 @@ struct TalkEndRule {
     /// The ids of the rows in `cells`, the one used longest ago first.
     private var cellsUsed: [String] = []
     private let keptCells = 300
-    private var rule = TalkEndRule(follows: true, toEnd: 0, aim: nil)
+    /// The rule as the table was last given it. The first is known from
+    /// the start, since the table lays out, and is placed, before its first
+    /// update.
+    private var rule: TalkEndRule
     /// Whether the owner is at the end. Only their own scroll, or the table
     /// being told to go there, changes it. Where the window stands does not
     /// tell: a row that grows moves the end out of the window with no hand
@@ -201,7 +204,7 @@ struct TalkEndRule {
     private var ownerIsAtTheEnd = true
     /// Whether the aim still holds the window, which it does until the
     /// owner scrolls.
-    private var aimHolds = false
+    private var aimHolds: Bool
     /// Whether the table was told to go to the end, which holds the end in
     /// view, though the talk does not follow, until the owner scrolls.
     private var endAsked = false
@@ -214,6 +217,14 @@ struct TalkEndRule {
     private var movingByCode = false
     /// How tall a row stands until its view is measured.
     private let guess: CGFloat = 80
+
+    /// Starts with the rule the table is first given: an aim it opens with
+    /// holds.
+    init(rule: TalkEndRule) {
+        self.rule = rule
+        aimHolds = rule.aim != nil
+        super.init()
+    }
 
     /// Starts on `table`, and hears each move of the window over it and
     /// each change of its size or of the table's.
