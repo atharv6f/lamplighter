@@ -252,6 +252,7 @@
    "values": {
     "question": "A question is open.",
     "failed_run": "A run failed, or its check failed.",
+    "unfinished_run": "A job's run ended and said it couldn't finish. It stays until the owner marks it as seen or the job runs again.",
     "unchecked_run": "A run ended and could not be checked. It stays until the owner marks it as seen, runs it again or labels it. New to build.",
     "candidate_ready": "A change Lamplighter suggests has finished its trial and waits for the owner.",
     "held_fact": "A fact is held until the owner says it may be used.",
@@ -496,7 +497,7 @@
    "doc": "When a job tells the owner about a run. New to build.",
    "values": {
     "always": "After every run.",
-    "news_or_problem": "Only when there is news or a problem. Silence then means it ran and passed."
+    "news_or_problem": "Only when there is news or a problem. Silence then means it ran, passed and said it found nothing new."
    }
   },
   "MemoryType": {
@@ -1484,6 +1485,11 @@
      "line",
      "MarkedText",
      "One line that names it, in the harness's words."
+    ],
+    [
+     "said",
+     "MarkedText?",
+     "What was missing, in the run's own words, for a run that said it couldn't finish."
     ],
     [
      "session",
