@@ -1,7 +1,8 @@
 // Deleting as the owner would: a chat from the menu of its row in the side
 // menu, with a right click, and a job from its page. A question asks first;
 // Cancel, and Escape, keep what it asks about, and one press of "Delete"
-// takes it off the list.
+// takes it off the list. A chat at work is refused first, and the same
+// "Delete" is the one button that asks again.
 
 import XCTest
 
@@ -47,6 +48,13 @@ final class DeleteUITests: XCTestCase {
                 XCTAssertTrue(question.waitForNonExistence(timeout: drawn))
                 XCTAssertEqual(named.count, 2)
             } else {
+                app.buttons["Delete"].firstMatch.click()
+                let why = "Work is going on in this chat."
+                let refused = app.staticTexts.matching(
+                    NSPredicate(format: "value BEGINSWITH %@ OR label BEGINSWITH %@", why, why))
+                XCTAssertTrue(refused.firstMatch.waitForExistence(timeout: drawn))
+                XCTAssertFalse(app.buttons["Try again"].exists)
+                XCTAssertFalse(app.links["Try again"].exists)
                 app.buttons["Delete"].firstMatch.click()
                 XCTAssertTrue(question.waitForNonExistence(timeout: drawn))
                 XCTAssertTrue(named.firstMatch.waitForNonExistence(timeout: drawn))
