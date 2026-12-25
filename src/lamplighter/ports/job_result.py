@@ -55,10 +55,11 @@ class JobResult:
 
     `reply` is the text of the run's last reply, without its footer.
     `changes` are in effect id order. `reads` has one entry for each tool
-    that only reads and that ran, by name. For a repair it counts the
-    earlier attempts' reads too, since the repair works from what they
-    found and has no need to look again. `job_id` is None for a chat, and
-    `attempt` is 0 for a run's first attempt.
+    that only reads and that ran, by name. For a repair, both hold what the
+    earlier attempts did too, since the repair works from what they found
+    and made. A change of theirs that failed or was undone is left out.
+    `job_id` is None for a chat, and `attempt` is 0 for a run's first
+    attempt.
     """
 
     session_id: str

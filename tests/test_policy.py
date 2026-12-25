@@ -15,6 +15,7 @@ from lamplighter.core.policy import (
     PRIVATE_DETAIL,
     PROTECTED_PATH,
     READER_CHANGE,
+    REPEATED_CHANGE,
     RESERVED_IDS,
     SECRET_DETAIL,
     SHADOW_READ,
@@ -164,6 +165,21 @@ def test_a_deny_of_the_table_stands_over_a_private_detail() -> None:
     deny_fetch = (*SHIPPED, Rule(id="no_web", decision="deny", tool="web_fetch"))
     held = _holding(EMAIL, held_back=(EMAIL.text,))
     assert decide(fetch(), held, deny_fetch).rule_id == "no_web"
+
+
+def test_a_repeated_change_is_refused_first_and_asked_about_when_sent_again() -> None:
+    allows = (*SHIPPED, Rule(id="chat", decision="allow", tool="chat__post"))
+    untold = dataclasses.replace(CLEAN, repeat="untold")
+    told = dataclasses.replace(CLEAN, repeat="told")
+    reason = "an earlier try of this job already did this"
+    assert decide(post(), untold, allows) == Decision("deny", REPEATED_CHANGE, reason)
+    assert decide(post(), told, allows) == Decision("ask", REPEATED_CHANGE, reason)
+    # A read and a file on this Mac may be done as often as the repair needs.
+    assert decide(search(), untold, allows).decision == "allow"
+    assert decide(action(), untold, allows).decision == "allow"
+    deny = (Rule(id="no_posts", decision="deny", tool="chat__post"),)
+    assert decide(post(), told, deny).rule_id == "no_posts"
+    assert REPEATED_CHANGE in RESERVED_IDS
 
 
 def test_an_outward_call_the_table_allows_asks_in_a_tainted_session() -> None:

@@ -43,6 +43,7 @@ from tests.test_repairs import (
 )
 from tests.waiting_clock import JumpingClock
 
+NOTHING_DONE = "Already done by the earlier attempts, and still in place:\nNothing."
 EVIDENCE = ("Only 9 of 12 headings.", "notes/release.md was written.")
 HELD = "First try.\n\n[Check failed, notes-tidy: made up.]"
 # A result long enough that a trim would stub it.
@@ -106,11 +107,14 @@ def test_a_repair_is_told_the_held_reply_and_each_line_of_evidence() -> None:
     assert shown.check_message == wrapped(
         # The reply's own text, without the footer under it.
         "The last attempt's reply:\nFirst try.\n\nThe check's evidence:\n"
-        "Only 9 of 12 headings.\nnotes/release.md was written."
+        "Only 9 of 12 headings.\nnotes/release.md was written.\n\n"
+        f"{NOTHING_DONE}"
     )
     assert shown.evidence == (
         f"{harness_texts.PINNED_EVIDENCE_LINE}\n"
-        + wrapped("Only 9 of 12 headings.\nnotes/release.md was written.")
+        + wrapped(
+            f"Only 9 of 12 headings.\nnotes/release.md was written.\n\n{NOTHING_DONE}"
+        )
     )
 
 
@@ -217,6 +221,8 @@ def test_a_repair_s_model_reads_only_its_brief_and_the_check_s_message() -> None
                 "",
                 "The check's evidence:",
                 *lines,
+                "",
+                NOTHING_DONE,
             )
         )
     )
@@ -278,8 +284,49 @@ def test_a_second_repair_is_told_the_reply_of_the_attempt_it_repairs() -> None:
     assert shown is not None
     assert shown.check_message == wrapped(
         "The last attempt's reply:\nSecond try.\n\nThe check's evidence:\n"
-        "Still 11 of 12."
+        f"Still 11 of 12.\n\n{NOTHING_DONE}"
     )
+
+
+def test_a_second_repair_is_told_what_each_attempt_before_it_changed() -> None:
+    history = History(SESSION)
+    verdicts: list[int] = []
+    for attempt, trigger in enumerate(("job", "repair")):
+        history.start(
+            "Brief.", f"m{attempt}", f"run-{attempt}", trigger=trigger, attempt=attempt
+        )
+        made = call("call_a", "made_up_draft", subject=f"Try {attempt}")
+        history.step_with(made)
+        history.intent(made, "write")
+        history.result(made)
+        verdicts.append(history.checked(attempt).seq)
+        history.ready("Done.", held=True, repair=True)
+        history.end()
+    # A run of yours in between is no attempt, so what it changed is not told.
+    history.start("And this.", "mine", "run-mine")
+    mine = call("call_a", "made_up_draft", subject="Mine")
+    history.step_with(mine)
+    history.intent(mine, "write")
+    history.result(mine)
+    history.end()
+    history.start("Brief.", "m2", "run-2", trigger="repair", attempt=2)
+    first = history.events[-1]
+    repair = {"attempt": 2, "verdict_seq": verdicts[-1]}
+    history.events[-1] = dataclasses.replace(
+        first, payload={**first.payload, "repair": repair}
+    )
+    shown = repair_shown(history.events)
+    assert shown is not None
+    done = "\n".join(
+        (
+            "",
+            "Already done by the earlier attempts, and still in place:",
+            '- made_up_draft {"subject": "Try 0"}',
+            '- made_up_draft {"subject": "Try 1"}',
+        )
+    )
+    for told in (shown.check_message, shown.evidence.splitlines()[1]):
+        assert json.loads(told)["outside_text"].endswith(done)
 
 
 def test_a_later_run_reads_the_attempts_past_a_repair_s_reductions() -> None:

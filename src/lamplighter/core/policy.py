@@ -28,6 +28,10 @@ STANDING_CHANGE = "standing_change"
 # you when the model sends it again. A card's number or a key is never sent.
 PRIVATE_DETAIL = "private_detail"
 SECRET_DETAIL = "secret_detail"
+# A repair's change off this Mac that an earlier attempt of the job already made,
+# such as a mail draft. It is refused the first time, so the model can leave what
+# is there as it is, and put to you when the model sends it again.
+REPEATED_CHANGE = "repeated_change"
 # A change a page reader makes may act as you on the site, so it always asks.
 READER_CHANGE = "reader_change"
 SHADOW_RUN = "shadow_run"
@@ -63,6 +67,7 @@ RESERVED_IDS = (
     STANDING_CHANGE,
     PRIVATE_DETAIL,
     SECRET_DETAIL,
+    REPEATED_CHANGE,
     READER_CHANGE,
     SHADOW_RUN,
     SHADOW_READ,
@@ -102,7 +107,12 @@ _FROZEN_REASON = (
     "This path is protected in this coding session: you may read it, not"
     " change it. If it looks wrong, say so in your reply."
 )
+_REPEATED_REASON = "an earlier try of this job already did this"
 _MARKS_REASON = "a job or a skill must carry this session's own marks"
+
+# Whether an earlier attempt of the job already changed the call's target, and if
+# it did, whether the model was told so before it wrote the call.
+type Repeat = Literal["no", "untold", "told"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,7 +157,8 @@ class PolicyContext:
     runs beside each real run, so it would send every read twice. `mode` is the
     session's permission mode in force. `private_details` are the details the call would
     send to the web that you did not type and no page gave, and `held_back` those an
-    earlier call of the run was refused for.
+    earlier call of the run was refused for. `repeat` says whether a repair makes the
+    change a second time.
     """
 
     tainted: bool
@@ -162,6 +173,7 @@ class PolicyContext:
     mode: PermissionMode = "auto"
     private_details: tuple[PrivateDetail, ...] = ()
     held_back: tuple[str, ...] = ()
+    repeat: Repeat = "no"
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,10 +201,11 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     the table gives its answer, and the session's mode is applied to it: under
     `read_only` a change is refused, and under `ask` a change the table allows asks. A
     read of the web that would send a private detail is refused once, then asks, in
-    every mode. In a tainted session, an action others can see that the table allows or
-    asks about asks as `tainted_outward`, so its question says why, but for the reads
-    spared below, which keep the table's answer. A standing one the table allows or asks
-    about always asks. No table can make either looser.
+    every mode. So is a change off this Mac that a repair makes a second time. In a
+    tainted session, an action others can see that the table allows or asks about asks
+    as `tainted_outward`, so its question says why, but for the reads spared below,
+    which keep the table's answer. A standing one the table allows or asks about always
+    asks. No table can make either looser.
 
     In a page reader or a researcher, a read is spared `tainted_outward`:
     every page it reads taints it, and its reads are the pages it was
@@ -213,8 +226,9 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     found = _moded(table, action, context.mode)
     if found.decision == "deny":
         return found
-    if context.private_details:
-        return _private_detail(context.private_details, context.held_back)
+    held = _refused_once(action, context)
+    if held is not None:
+        return held
     reader = context.sub_run_kind == READ_PAGES
     web_read = context.mode == "auto" and action.tool in WEB_READS
     web_reader = context.sub_run_kind in _WEB_READERS
@@ -235,6 +249,18 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
             "ask", READER_CHANGE, "a reader asks before each step that can act as you"
         )
     return found
+
+
+def _refused_once(action: Action, context: PolicyContext) -> Decision | None:
+    # The two calls the model is told of first, since it can often go on
+    # without them. Sent again, they are put to you.
+    if context.private_details:
+        return _private_detail(context.private_details, context.held_back)
+    off_this_mac = action.outward and action.action_class != "read"
+    if context.repeat == "no" or not off_this_mac:
+        return None
+    decision = "ask" if context.repeat == "told" else "deny"
+    return Decision(decision, REPEATED_CHANGE, _REPEATED_REASON)
 
 
 def _private_detail(
