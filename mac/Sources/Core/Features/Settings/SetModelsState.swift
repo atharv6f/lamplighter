@@ -288,7 +288,7 @@ private func progress(_ model: ModelDownload) -> AppWords {
 
 extension Model {
     /// Whether it can answer: a paid model with no key cannot, nor can one
-    /// that was never downloaded.
+    /// whose files are not on this Mac.
     var canAnswer: Bool { onThisMac ? here != false : keySet != false }
 }
 

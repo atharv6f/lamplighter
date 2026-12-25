@@ -222,8 +222,6 @@ def test_a_model_file_sees_images_only_when_its_settings_say_so(
     # What a chat was told of its model must hold, whatever lies beside the file.
     model = tmp_path / "a.gguf"
     projector = tmp_path / "mmproj-a.gguf"
-    for file in (model, projector):
-        file.write_bytes(b"made up")
     given: list[ServedFile] = []
 
     class Seen(FileServer):
@@ -238,6 +236,9 @@ def test_a_model_file_sees_images_only_when_its_settings_say_so(
     text = FROM_FILE.replace("/made up/a.gguf", str(model))
     config = loaded(tmp_path, text + f"images = {str(says).lower()}\n")
     models = models_with_keys(config, held_keys(), FakeClock())
+    # A model can be chosen before it is downloaded, with what it sees with.
+    for file in (model, projector):
+        file.write_bytes(b"made up")
 
     async def ask() -> None:
         assert await models.health["yours"].health() is None

@@ -174,6 +174,17 @@ def test_a_run_starts_on_a_local_model_added_after_the_service_started(
     assert started_on(made.folder) == [stored]
 
 
+async def told_of_models(made: Served) -> list[str]:
+    """Give what the status says of the models on this Mac."""
+    before = len(sent_starting(made.api, "Up since"))
+    made.api.message("/status")
+    await until_in_time(
+        lambda: len(sent_starting(made.api, "Up since")) > before, made.clock, "say"
+    )
+    lines = sent_starting(made.api, "Up since")[-1].splitlines()
+    return [line for line in lines if "answering" in line]
+
+
 def test_a_message_is_answered_once_the_model_s_download_ends(short_tmp: Path) -> None:
     made = served(short_tmp)
     health = SteeredHealth(DOWN)
@@ -193,8 +204,11 @@ def test_a_message_is_answered_once_the_model_s_download_ends(short_tmp: Path) -
         await until_in_time(lambda: health.asked > 0, waits.clock, "ask the model")
         await waits.clock.advance(60.0)
         assert sent_starting(waits.api, "") == []
+        assert await told_of_models(waits) == []
         coming[0], health.answer = frozenset(), None
         await until_in_time(_answered(waits, 1), waits.clock, "answer")
+        await waits.clock.advance(60.0)
+        assert "answering." in " ".join(await told_of_models(waits))
         stop_politely()
         return await ended(running)
 

@@ -79,7 +79,8 @@ import Observation
                 session: session,
                 sessionRead: source.loader.state(
                     Calls.sessionGet, SessionGetParams(session: session)),
-                timelineRead: timeline.newest, sends: sends?.rows ?? [], leftAlone: leftAlone),
+                timelineRead: timeline.newest, sends: sends?.rows ?? [], leftAlone: leftAlone,
+                waitsForModel: source.modelWait(of: session) != nil),
             store: source.store)
     }
 
@@ -91,7 +92,8 @@ import Observation
                 session: session,
                 sessionRead: source.loader.state(
                     Calls.sessionGet, SessionGetParams(session: session)),
-                timelineRead: timeline.newest, sends: [], leftAlone: leftAlone),
+                timelineRead: timeline.newest, sends: [], leftAlone: leftAlone,
+                waitsForModel: source.modelWait(of: session) != nil),
             around: item,
             read: source.loader.state(
                 Calls.sessionTimeline, SessionTimelineParams(session: session, around: item)),
