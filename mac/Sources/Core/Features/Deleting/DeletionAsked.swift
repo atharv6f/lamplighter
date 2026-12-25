@@ -30,8 +30,30 @@ import Observation
         return asked.deletion
     }
 
-    /// The owner took the question back, or the service deleted it.
-    public func end() {
+    /// The owner took the question back. Once the yes is on its way that is
+    /// too late, so the question stays until it can say how that went.
+    public func cancel() {
+        guard let asked, !isOnItsWay(asked.deletion) else { return }
+        end()
+    }
+
+    /// The act of the deletion asked about came to this state. The question
+    /// closes once it is deleted, and once the owner would rather see what
+    /// was saved: the stream keeps the page behind it true, and after a
+    /// dropped connection every page is read again.
+    public func came(to state: ActState, navigation: Navigation) {
+        guard let thing = asked?.deletion.thing else { return }
+        switch state {
+        case .done:
+            end()
+            navigation.deleted(thing)
+        case .ended(.forgotten):
+            end()
+        default: break
+        }
+    }
+
+    private func end() {
         if let asked { leave(asked.deletion) }
         asked = nil
     }
@@ -72,6 +94,11 @@ import Observation
         case chat(SessionId)
         case job(JobId)
     }
+}
+
+/// Whether the yes was sent and has no answer yet.
+@MainActor private func isOnItsWay(_ deletion: some Deletion) -> Bool {
+    deletion.control.state == .sending
 }
 
 /// Lets go of the act of a question that closed, so nothing more of it is
