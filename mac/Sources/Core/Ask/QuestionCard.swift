@@ -121,7 +121,7 @@ extension CardPart {
             && question.ending == nil
     }
 
-    /// For an edit of a file, the lines it takes out and puts in, all of them.
+    /// For an edit of a file or a skill, the lines it takes out and puts in, all of them.
     /// Empty for any other call, and while a text of it is cut: the texts then
     /// stand among the arguments, each with the way to the rest of it.
     public var edit: [DiffLine] {
@@ -129,12 +129,13 @@ extension CardPart {
         return editedLines(label: question.label, arguments: arguments)
     }
 
-    /// The arguments drawn by name: all but those a part shows, the two texts
-    /// `edit` draws, and an edit's "replace all" when it is off, as it is
+    /// The arguments drawn by name: all but those a part shows, those the
+    /// lines of `edit` stand for, and an edit's "replace all" when it is off, as it is
     /// unless the call says so.
     public var named: [(index: Int, argument: Argument)] {
         let isEdit = !edit.isEmpty
-        let drawn = shownByParts.union(isEdit ? ["old_text", "new_text"] : [])
+        let inEdit = isEdit ? EditArguments.of(label: question.label)?.all : nil
+        let drawn = shownByParts.union(inEdit ?? [])
         return arguments.enumerated().filter { _, argument in
             let isOff = argument.name == "replace_all" && argument.value.text == "false"
             return !drawn.contains(argument.name) && !(isEdit && isOff)

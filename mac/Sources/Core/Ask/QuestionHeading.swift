@@ -49,6 +49,7 @@ extension Question {
 /// does not say it as a person would.
 private let questionsNamingArgument = [
     questionsPressLabel: "element", "ran_job": "job", "proposed_skill": "name",
+    "changed_skill": "skill",
 ]
 
 /// The label of a press on a page.
@@ -71,6 +72,7 @@ extension QuestionWords {
         case "ran_command": "Run this command?"
         case "ran_job": "Run this job now?"
         case "proposed_skill": "Keep this new skill?"
+        case "changed_skill": "Change this skill from now on?"
         case questionsPressLabel: "Press this on the page?"
         default: nil
         }
