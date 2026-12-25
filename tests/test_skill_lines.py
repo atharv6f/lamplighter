@@ -3,6 +3,7 @@
 import pytest
 
 from lamplighter.core.skill_lines import (
+    HAS_IT_ALREADY,
     MORE_THAN_ONCE,
     NOT_FOUND,
     NOTHING_LEFT,
@@ -78,3 +79,32 @@ def test_a_part_of_a_line_is_refused_with_the_line(part: str) -> None:
     found = changed_body(BODY, part, "two pages")
     (line,) = [line for line in BODY.split("\n") if part in line]
     assert found == NotChanged(PART_OF_A_LINE.format(line=line), quotes=True)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "line"),
+    [
+        # The changed line alone, or the whole skill over again.
+        ("", "- Sign with a name.\n- Add the date.", "- Sign with a name."),
+        ("", BODY.replace("a name", "initials"), "- Keep it to one page."),
+        ("- Keep it to one page.", "- Sign with a name.  ", "- Sign with a name.  "),
+        ("", "  - Sign with a name.", "  - Sign with a name."),
+    ],
+)
+def test_a_line_the_skill_has_is_not_put_in_twice(
+    old: str, new: str, line: str
+) -> None:
+    refused = NotChanged(HAS_IT_ALREADY.format(line=line), quotes=True)
+    assert changed_body(BODY, old, new) == refused
+
+
+def test_marks_with_no_words_may_stand_twice() -> None:
+    body = "Write it so:\n```\n| a |\n```\n"
+    added = "Or so:\n```\n| b |\n```"
+    assert changed_body(body, "", added) == f"{body}{added}\n"
+
+
+def test_lines_given_again_with_one_between_them_are_not_twice() -> None:
+    old = "- Keep it to one page.\n- Sign with a name."
+    new = "- Keep it to one page.\n- Add the date.\n- Sign with a name."
+    assert changed_body(BODY, old, new) == BODY.replace(old, new)
