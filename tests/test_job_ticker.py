@@ -507,7 +507,7 @@ def test_a_job_whose_skill_is_not_in_use_is_not_run_and_says_so(
     assert (row.state, row.reason) == ("refused", "skill_missing")
     assert run(jobs.inbox.pending()) == ()
     assert notices(jobs) == [
-        "Job notes, due 07:40: not run, because its skill weekly-report is not in"
+        "Job notes, due 7:40 AM: not run, because its skill weekly-report is not in"
         " use. Put it back, or change the job."
     ]
 
