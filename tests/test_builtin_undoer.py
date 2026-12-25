@@ -166,6 +166,11 @@ def test_a_folder_too_large_to_copy_says_so(work: Path) -> None:
     assert reason_of(work, Counted(), effect) == builtin_undo.TOO_LARGE
 
 
+def test_a_changed_skill_says_where_its_old_text_is(work: Path) -> None:
+    effect = row({"kind": "skill_page", "v": 1})
+    assert reason_of(work, Counted(), effect) == builtin_undo.ON_ITS_PAGE
+
+
 def test_a_recipe_of_another_work_folder_is_not_undone_here(
     work: Path, tmp_path: Path
 ) -> None:
