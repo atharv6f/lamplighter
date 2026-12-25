@@ -183,10 +183,10 @@ private struct SkillFormView: View {
             }
             Phrase(foot, .note)
             if let save = form.save {
-                SkillsActAfter(control: save, zone: zone, pressAgain: pressSave)
+                PageActAfter(control: save, zone: zone, pressAgain: pressSave)
             }
             if let remove = form.remove {
-                SkillsActAfter(control: remove, zone: zone, pressAgain: askToRemove)
+                PageActAfter(control: remove, zone: zone, pressAgain: askToRemove)
             }
         }
         // Each act is done however it got there: at once, after its card,

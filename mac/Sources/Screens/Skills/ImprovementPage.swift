@@ -111,7 +111,7 @@ private struct ImprovementParts: View {
                     }
                 }
                 if let goBack = acts.goBack {
-                    SkillsActAfter(control: goBack, zone: context.zone) {
+                    PageActAfter(control: goBack, zone: context.zone) {
                         if let to = page.changes.compactMap(\.goBackTo).first {
                             Task { await goBack.press(ImprovementGoBackParams(to: to)) }
                         }
@@ -242,7 +242,7 @@ private struct ImprovementHoursForm: View {
                     .buttonStyle(.canvas(.line, height: .small))
             }
             Phrase(SkillsWords.hoursRule, .note)
-            SkillsActAfter(control: set, zone: zone) { save() }
+            PageActAfter(control: set, zone: zone) { save() }
         }
         // Done however the act got there: at once, after its card, or by
         // "Try again".
@@ -267,7 +267,7 @@ private struct ImprovementWaitGroup: View {
         VStack(alignment: .leading, spacing: Space.inCard) {
             waitGroup
             if let set {
-                SkillsActAfter(control: set, zone: zone) {
+                PageActAfter(control: set, zone: zone) {
                     turn(!wait.isOn)
                 }
             }

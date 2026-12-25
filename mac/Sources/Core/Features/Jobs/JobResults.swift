@@ -22,6 +22,16 @@ public struct JobResult: Sendable, Equatable {
     public let outcome: JobsOutcome?
     /// What the page draws for it.
     public let shows: JobResultShows
+
+    /// The chat a message about it goes to. None while it waits with a
+    /// question, which a message there would close unanswered.
+    public var chat: SessionId? {
+        switch shows {
+        case .reply(let place, _): place.session
+        case .failed(_, let session): session
+        case .asks, .words: nil
+        }
+    }
 }
 
 /// What the page draws for one result.

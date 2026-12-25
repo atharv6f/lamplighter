@@ -45,7 +45,7 @@ private struct SkillsStartCentre: View {
                 // Drawn for the reader too, off, so the page keeps its shape.
                 .disabled(home.control == nil)
                 if let control = home.control {
-                    SkillsActAfter(
+                    PageActAfter(
                         control: control, zone: context.zone, confirm: { await home.confirm() },
                         tryAgain: { await home.tryAgain() }
                     ) { send() }

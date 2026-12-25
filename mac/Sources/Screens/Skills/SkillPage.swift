@@ -97,6 +97,16 @@ struct SkillPage: View {
                     MarkedTextView(
                         skill.description, role: .lead, outsideLabel: ShellWords.fromOutside)
                 }
+            },
+            foot: {
+                if case .shown = state.skill {
+                    PageChatStartBox(SkillsWords.usePrompt, start: start, context: context) {
+                        RecordTextView(RecordText(name.rawValue), role: .said)
+                            .padding(.horizontal, Space.blocks)
+                            .padding(.vertical, Space.inControl)
+                            .overlay(Capsule().strokeBorder(Palette.line))
+                    }
+                }
             }
         ) {
             SkillsShown(read: state.skill, tryAgain: tryAgain) { skill in
@@ -107,8 +117,6 @@ struct SkillPage: View {
                 }
                 SkillAboutSheet(name: name, skill: skill, context: context)
                 instructions(skill)
-                SkillChatBox(name: name, start: start, zone: context.zone)
-                    .off(context.acts == nil ? ActWords.notRunning : nil)
             }
         }
     }
@@ -263,49 +271,13 @@ private struct SkillSavedNotice: View {
                 }
             }
             if let to, let goBack {
-                SkillsActAfter(control: goBack, zone: zone) { press(goBack, to: to) }
+                PageActAfter(control: goBack, zone: zone) { press(goBack, to: to) }
             }
         }
     }
 
     private func press(_ goBack: ActControl<SkillGoBackParams, SkillGoBackReturns>, to: Rev) {
         Task { await goBack.press(SkillGoBackParams(name: name, to: to)) }
-    }
-}
-
-/// The box whose message starts a chat with the skill named, the skill's
-/// chip beside its round button, and the lines after the start.
-private struct SkillChatBox: View {
-    let name: SkillName
-    @Bindable var start: PageChatStart
-    let zone: DrawingZone
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.blocks) {
-            Composer(
-                SkillsWords.message, prompt: SkillsWords.usePrompt, text: $start.draft,
-                onReturn: send,
-                controls: {
-                    RecordTextView(RecordText(name.rawValue), role: .said)
-                        .padding(.horizontal, Space.blocks)
-                        .padding(.vertical, Space.inControl)
-                        .overlay(Capsule().strokeBorder(Palette.line))
-                },
-                send: {
-                    SendButton(.send, SkillsWords.send, tip: ActWords.sendTip, action: send)
-                        .disabled(!start.hasMessage || skillsButtonState(start.control) == .sending)
-                })
-            if let control = start.control {
-                SkillsActAfter(
-                    control: control, zone: zone, confirm: { await start.confirm() },
-                    tryAgain: { await start.tryAgain() }
-                ) { send() }
-            }
-        }
-    }
-
-    private func send() {
-        Task { await start.send() }
     }
 }
 

@@ -1,9 +1,10 @@
 // One job: its name with the switch that turns it on or off and Edit, what it
 // does, when and in which mode, its skill and the chat it was set up in, "Run
-// now" while no run works, its run with Stop while one does, and its results,
-// one at a time. Turning it back on takes the service's stronger
-// confirmation, whose card is drawn under the head; a job that changes while
-// that card is up takes the prompt back.
+// now" while no run works, its run with Stop while one does, its results, one
+// at a time, and the box that asks about the one shown or about the job.
+// Turning it back on takes the service's stronger confirmation, whose card is
+// drawn under the head; a job that changes while that card is up takes the
+// prompt back.
 
 import Core
 import Design
@@ -17,12 +18,17 @@ struct JobScreen: View {
     /// The parts the gate let in on this page.
     let plugged: [PartLine]
     @State private var controls: JobControls
+    @State private var chat: JobPageChat
+    /// The result picked, by its time's key, or nil for the newest.
+    @State private var picked: OccurrenceKey?
 
+    /// The route's view line. Another job gets a page of its own, or its page
+    /// would keep the controls and the box of the one before it.
     static let line = ViewLine(route: .job) { route, parts, context in
         guard case .job(let job) = route else { return AnyView(EmptyView()) }
         return AnyView(
             JobScreen(context: context, job: job, plugged: parts)
-                .id(ObjectIdentifier(context.source)))
+                .id(JobPageId(job: job, source: ObjectIdentifier(context.source))))
     }
 
     init(context: ScreenContext, job: JobId, plugged: [PartLine]) {
@@ -32,6 +38,9 @@ struct JobScreen: View {
         // Made here so the first frame has its controls; SwiftUI keeps the
         // first one.
         _controls = State(initialValue: JobControls(job: job, acts: context.acts))
+        _chat = State(
+            initialValue: JobPageChat(
+                job: job, acts: context.acts, navigation: context.navigation))
     }
 
     private var runs: JobRunsParams { JobRunsParams(job: job) }
@@ -64,6 +73,7 @@ struct JobScreen: View {
             controls.resuming?.leave()
             controls.pausing?.leave()
             controls.runningNow?.leave()
+            chat.leave()
         }
     }
 
@@ -94,7 +104,11 @@ struct JobScreen: View {
         PlacePage(
             title: { RecordTextView(facts.name, role: .pageTitle) },
             back: { BackLink(JobsWords.jobs) { context.navigation.back() } },
-            action: { head(facts) }
+            action: { head(facts) },
+            foot: {
+                JobPageChatBox(
+                    chat: chat, result: results.shown(picked)?.chat, context: context)
+            }
         ) {
             VStack(alignment: .leading, spacing: Space.blocks) {
                 WrittenText(
@@ -126,7 +140,7 @@ struct JobScreen: View {
                     .id(live.working.session)
             }
             JobResultsView(
-                results: results, context: context, job: job, plugged: plugged,
+                results: results, context: context, job: job, plugged: plugged, picked: $picked,
                 readMore: {
                     Task { await context.source.loader.readMore(Calls.jobRuns, self.runs) }
                 },
@@ -209,6 +223,53 @@ private struct JobTiesView: View {
                 }
             }
         }
+    }
+}
+
+/// What makes a job's page another one.
+private struct JobPageId: Hashable {
+    let job: JobId
+    let source: ObjectIdentifier
+}
+
+/// The box at the foot: it asks in the chat of the result shown, or in a new
+/// one about the job when there is no such chat.
+private struct JobPageChatBox: View {
+    let chat: JobPageChat
+    /// The chat of the result shown.
+    let result: SessionId?
+    let context: ScreenContext
+
+    var body: some View {
+        @Bindable var start = chat.start
+        PageChatBox(
+            prompt: result == nil ? JobsWords.askAboutTheJob : JobsWords.askAboutTheResult,
+            draft: $start.draft, maySend: chat.maySend, send: send
+        ) {
+            after
+        } controls: {
+            EmptyView()
+        }
+        .off(context.acts == nil ? ActWords.notRunning : nil)
+    }
+
+    /// How the last message went, when it did not open its chat.
+    @ViewBuilder private var after: some View {
+        switch chat.sentTo {
+        case nil: EmptyView()
+        case .new:
+            PageChatStartAfter(start: chat.start, zone: context.zone, sendAgain: send)
+        case .result:
+            if let reply = chat.reply {
+                PageActAfter(
+                    control: reply, zone: context.zone,
+                    tryAgain: { await chat.tryReplyAgain() }, pressAgain: send)
+            }
+        }
+    }
+
+    private func send() {
+        Task { await chat.send(to: result.map { .result($0) } ?? .new) }
     }
 }
 
