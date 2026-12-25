@@ -765,11 +765,14 @@ public struct CheckMeasured: RawRepresentable, Codable, Sendable, Hashable {
     /// It missed at least one planted mistake.
     public static let missed = CheckMeasured(rawValue: "missed")
 
+    /// It failed at least one planted case that is right, so a run it fails counts as not checked.
+    public static let tooStrict = CheckMeasured(rawValue: "too_strict")
+
     /// It has not been tested.
     public static let none = CheckMeasured(rawValue: "none")
 
     /// Every value this app knows, in the contract's order.
-    public static let known: [CheckMeasured] = [CheckMeasured.clean, CheckMeasured.missed, CheckMeasured.none]
+    public static let known: [CheckMeasured] = [CheckMeasured.clean, CheckMeasured.missed, CheckMeasured.tooStrict, CheckMeasured.none]
 }
 
 /// Why a run that passed is worth a second look. Each value is a saved fact about that one run,

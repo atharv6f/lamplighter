@@ -24,6 +24,7 @@ CLEAN: JsonObject = {
     "passed": 2,
     "row_id": "row-1",
 }
+TOO_STRICT: tuple[Strength, Measured] = ("necessary_only", "too_strict")
 
 
 def measured(tmp_path: Path, written: object, check_hash: str = HASH) -> Measured:
@@ -39,7 +40,13 @@ def measured(tmp_path: Path, written: object, check_hash: str = HASH) -> Measure
         ("verifies", {**CLEAN, "caught": 4}, "necessary_only", "missed"),
         ("verifies", None, "necessary_only", "none"),
         ("necessary_only", CLEAN, "necessary_only", "clean"),
-        ("necessary_only", {**CLEAN, "passed": 1}, "necessary_only", "missed"),
+        ("necessary_only", {**CLEAN, "passed": 1}, "necessary_only", "too_strict"),
+        (
+            "verifies",
+            {**CLEAN, "caught": 4, "passed": 1},
+            "necessary_only",
+            "too_strict",
+        ),
         ("necessary_only", None, "necessary_only", "none"),
     ],
 )

@@ -456,6 +456,11 @@ STOPPED_LINE = "[You stopped it here.]"
 # How the evidence of a run that ended before its check begins. The daily
 # report counts these unknowns apart from the ones the check gave.
 CHECK_NOT_RUN = "The check did not run"
+# The first evidence of a run failed by a check that also failed a right case.
+FAIL_NOT_COUNTED = (
+    "The check failed this run, but it also failed a good example when it was"
+    " tried, so that doesn't count."
+)
 # The verdict of a coding job's tests check that your stop cut short.
 TESTS_STOPPED = "The tests were stopped."
 

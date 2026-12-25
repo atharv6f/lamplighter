@@ -7,16 +7,19 @@ import pytest
 
 from lamplighter.adapters import FakeCheck, HeldCheck
 from lamplighter.core import RunSpec, TurnEnd, run_turn
+from lamplighter.core.harness_texts import FAIL_NOT_COUNTED
 from lamplighter.core.job_runs import JOB_SENDER
 from lamplighter.ports import (
     CLAIMS,
     JOBS_CHANNEL,
     Check,
+    CheckOutcome,
     CheckRef,
     CheckVerdict,
     Event,
     Inbound,
     JobResult,
+    Measured,
     WakeAnswer,
 )
 from tests.kill_kit import Killed
@@ -103,6 +106,50 @@ def test_a_job_s_run_is_judged_by_the_job_s_own_check() -> None:
     ref, result = called
     assert ref == TIDY
     assert (result.job_id, result.reply, result.attempt) == ("notes", "All done.", 0)
+
+
+def judged(outcome: CheckOutcome, measured: Measured) -> Loop:
+    held = HeldCheck(SCRIPT_HASH, {"All done.": outcome}, measured=measured)
+    loop = loop_with(job_brief())
+    repairs_once = dataclasses.replace(CHECKED, max_repairs=1)
+    turn(loop, FakeCheck({"notes-tidy": held}), repairs_once)
+    return loop
+
+
+def test_a_fail_of_a_check_that_failed_a_good_example_is_unknown_and_not_repaired() -> (
+    None
+):
+    loop = judged("fail", "too_strict")
+    (verdict,) = verdicts(loop)
+    assert (verdict.payload["outcome"], verdict.payload["measured"]) == (
+        "unknown",
+        "too_strict",
+    )
+    # What the check said stays, after why it isn't counted.
+    evidence = verdict.payload["evidence"]
+    assert isinstance(evidence, list)
+    assert [item["text"] for item in evidence if isinstance(item, dict)] == [
+        FAIL_NOT_COUNTED,
+        "The reply was judged fail.",
+    ]
+    (ready,) = of_type(loop, "reply_ready")
+    assert ready.payload["repair"] is False
+
+
+@pytest.mark.parametrize("measured", ["clean", "missed", "none"])
+def test_a_fail_of_a_check_that_passed_its_good_examples_is_repaired(
+    measured: Measured,
+) -> None:
+    loop = judged("fail", measured)
+    (verdict,) = verdicts(loop)
+    assert verdict.payload["outcome"] == "fail"
+    (ready,) = of_type(loop, "reply_ready")
+    assert ready.payload["repair"] is True
+
+
+def test_a_pass_of_a_check_that_failed_a_good_example_still_counts() -> None:
+    (verdict,) = verdicts(judged("pass", "too_strict"))
+    assert verdict.payload["outcome"] == "pass"
 
 
 def test_your_message_in_a_job_s_session_is_judged_by_the_claim_check() -> None:
