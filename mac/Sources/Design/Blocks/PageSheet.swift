@@ -42,6 +42,8 @@ public struct PageSheet<Title: View, Content: View>: View {
         .ignoresSafeArea()
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+        // What is typed while the sheet is up is not for the page's message.
+        .takesTheKeyboardFromTheComposer()
     }
 
     private var card: some View {
