@@ -29,9 +29,7 @@ mac-core-check:
 # apps through the Xcode project, and the checks on what the built apps hold.
 mac-check: mac-project
 	cd mac && swift build --build-tests
-	-cd mac && swift test --skip-build --no-parallel --filter TalkTableTests; echo "TALK TABLE TESTS EXIT $$?"
-	-cd mac && swift test --skip-build --no-parallel --filter ChatPageEndTests; echo "END TESTS EXIT $$?"
-	-cd mac && swift test --skip-build --filter DesignTests; echo "DESIGN TESTS EXIT $$?"
+	-mac/scripts/diag_exit.sh
 	ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | head -5 || true
 
 # What the `mac-link` job checks, on a Mac: the app's link against the
