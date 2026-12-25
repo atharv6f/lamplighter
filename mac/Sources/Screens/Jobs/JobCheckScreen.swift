@@ -84,7 +84,7 @@ private struct JobCheckPage: View {
         return PlacePage(
             title: { JobsLineView(facts.title, role: .pageTitle) },
             back: {
-                JobsBackLink(JobsLine([.record(RecordText(job.rawValue))])) {
+                JobsBackLink(JobsLine([.record(jobsName(job))])) {
                     context.navigation.back()
                 }
             },

@@ -137,7 +137,7 @@ private struct JobEditView: View {
     /// Opens one of the pages under this one.
     let open: (JobEditPart) -> Void
 
-    private var name: JobsLine { JobsLine([.record(RecordText(job.id.rawValue))]) }
+    private var name: JobsLine { JobsLine([.record(jobsName(job.id))]) }
 
     var body: some View {
         PlacePage(

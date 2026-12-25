@@ -263,11 +263,14 @@ private struct FolderChatRow: View {
 
     var body: some View {
         Button(action: open) {
-            ListRow {
-                ChatsInOrderChatName(name: chat.name, role: .itemTitle)
-            } detail: {
-                Phrase(chat.line, .itemDetail)
-            } trailing: {
+            // Not a ListRow, which puts the chevron beside the first line: here
+            // the whole row is pressed, so it stands in the row's middle.
+            HStack(spacing: Space.inCard) {
+                VStack(alignment: .leading, spacing: Space.inControl) {
+                    ChatsInOrderChatName(name: chat.name, role: .itemTitle)
+                    Phrase(chat.line, .itemDetail)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Chevron()
             }
             .contentShape(Rectangle())
