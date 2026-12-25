@@ -60,6 +60,12 @@ def test_the_texts_of_harness_results_are_pinned() -> None:
     assert texts.mode_follows_parent("ask", "auto") == (
         "The mode changed from Ask to Auto, with the session that started this one."
     )
+    assert texts.mode_for_your_reply("auto", "ask") == (
+        "The mode changed from Auto to Ask for your reply, to match your chats."
+    )
+    assert texts.mode_back_for_the_job("ask", "auto") == (
+        "The mode changed back from Ask to Auto for the job."
+    )
     assert texts.READ_OUTSIDE == (
         "This session read outside text. From now on every outward action asks,"
         " but for a web page read in Auto."

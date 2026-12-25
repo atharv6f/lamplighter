@@ -145,7 +145,7 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     assert all("end_job" in names for names in offered)
     # Chatham, the owner's zone, is 13 hours and 45 minutes ahead in summer.
     (reply,) = sent_starting(made.api, "Answer 1.")
-    assert reply == "Answer 1.\n\n(job notes, due 21:25)"
+    assert reply == "Answer 1.\n\n(job notes, due 9:25 PM)"
     (row,) = ledger_rows(made.folder)
     assert (row.key, row.state, row.mode) == (
         "notes@2026-11-26T07:40:00Z",
@@ -220,7 +220,7 @@ def test_a_job_s_run_is_judged_by_the_check_it_names_as_claimed(
         "\n[First attempt: fail. The reply was judged fail.]"
         "\n[Repair 1: fail. The reply was judged fail.]"
         "\n\n[Check failed, notes-tidy: The reply was judged fail.]"
-        "\n\n(job notes, due 21:25)"
+        "\n\n(job notes, due 9:25 PM)"
     )
 
 
@@ -396,7 +396,7 @@ def test_at_start_the_last_good_jobs_are_in_force_and_telegram_names_none(
     status = sent_starting(made.api, "Up since")[0].splitlines()
     # Off this Mac, neither the private job nor the file's problem is named.
     assert status[2:4] == [
-        "Next: a private job at 16:45 Fri.",
+        "Next: a private job at 4:45 PM Fri.",
         "jobs.toml has a problem.",
     ]
 
