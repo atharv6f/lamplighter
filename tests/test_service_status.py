@@ -159,7 +159,7 @@ def test_the_status_reads_your_zone_each_time_it_is_given() -> None:
     first = asyncio.run(status_of(parts, safe_mode=False, leaves_mac=False))
     zones[0] = ZoneInfo("Asia/Tokyo")
     second = asyncio.run(status_of(parts, safe_mode=False, leaves_mac=False))
-    assert "2026-11-26 07:00" in first and "2026-11-26 16:00" in second
+    assert "Nov 26, 7:00 AM" in first and "Nov 26, 4:00 PM" in second
 
 
 def test_a_failed_read_is_given_back_and_the_text_says_so() -> None:

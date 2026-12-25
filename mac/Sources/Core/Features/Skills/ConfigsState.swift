@@ -126,7 +126,7 @@ private func configsRow(_ config: StoredConfig, goBack: ConfigId?, zone: Drawing
 {
     // With the time, so versions put in use on one evening differ.
     let date = config.since.map {
-        skillsDate($0.date, in: zone) + " at " + clockTime($0.date, in: zone)
+        dayAndWholeMonth($0.date, in: zone) + " at " + clockTime($0.date, in: zone)
     }
     let detail: AppWords
     let control: ConfigsRowControl

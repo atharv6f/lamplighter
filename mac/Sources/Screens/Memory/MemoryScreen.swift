@@ -42,6 +42,8 @@ struct MemoryScreen: View {
             controls
         } lead: {
             Phrase(MemoryWords.lead, .lead)
+        } foot: {
+            ListPageChatBox(MemoryWords.sayAFact, context: context)
         } content: {
             if page.adding.isOpen {
                 MemoryAddForm(adding: page.adding, context: context)

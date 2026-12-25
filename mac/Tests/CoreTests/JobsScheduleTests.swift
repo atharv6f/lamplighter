@@ -9,7 +9,7 @@ import Words
 @testable import Core
 
 private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
-/// Wednesday 9 December 2026, 14:16 in London.
+/// Wednesday, December 9, 2026, 2:16 PM in London.
 private let now = Time(text: "2026-12-09T14:16:00Z")!.date
 
 private func at(_ text: String) -> Date {
@@ -58,14 +58,14 @@ private func plain(_ piece: TextPiece) -> String {
     #expect(jobsInterval(1) == "Every minute")
 }
 
-@Test func theTimesOfDayAreTheJobsOwnStrings() {
+@Test func aJobsTimesAreShownAsEveryOtherTime() {
     let job = JobsMadeUp.job(
         "morning-notes",
         [
             "days": .array(["mon", "tue", "wed", "thu", "fri"].map(Json.string)),
             "times": .array([.string("07:30"), .string("18:00")]),
         ])
-    #expect(marked(jobsSchedule(job, ownerZone: london)) == "Weekdays at [07:30] and [18:00]")
+    #expect(marked(jobsSchedule(job, ownerZone: london)) == "Weekdays at 7:30 AM and 6:00 PM")
 }
 
 @Test func aJobThatLooksFirstSaysWhatItWaitsFor() {
@@ -81,27 +81,28 @@ private func plain(_ piece: TextPiece) -> String {
         "inbox-digest", ["first_look": .object(["addresses": .array([])])])
     #expect(
         words(jobsSchedule(script, ownerZone: london))
-            == "Every day at 14:15, when something has changed")
+            == "Every day at 2:15 PM, when something has changed")
 }
 
 @Test func aJobInAnotherZoneSaysItsZone() {
     let job = JobsMadeUp.job("flat-rota", ["zone": .string("Asia/Tokyo")])
-    #expect(marked(jobsSchedule(job, ownerZone: london)) == "Every day at [14:15] ([Asia/Tokyo])")
+    #expect(marked(jobsSchedule(job, ownerZone: london)) == "Every day at 2:15 PM ([Asia/Tokyo])")
     // The same job in the owner's zone says no zone.
     #expect(
         marked(
             jobsSchedule(job, ownerZone: DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC")))
-            == "Every day at [14:15]")
+            == "Every day at 2:15 PM")
 }
 
 @Test func whatIsNextIsSaidByHowFarItsDayIs() {
-    #expect(jobsWhen(at("2026-12-09T15:00:00Z"), now: now, zone: london) == "15:00")
-    #expect(jobsWhen(at("2026-12-10T14:15:00Z"), now: now, zone: london) == "tomorrow 14:15")
-    #expect(jobsWhen(at("2026-12-14T09:00:00Z"), now: now, zone: london) == "Monday 09:00")
+    #expect(jobsWhen(at("2026-12-09T15:00:00Z"), now: now, zone: london) == "3:00 PM")
+    #expect(jobsWhen(at("2026-12-10T14:15:00Z"), now: now, zone: london) == "tomorrow 2:15 PM")
+    #expect(jobsWhen(at("2026-12-14T09:00:00Z"), now: now, zone: london) == "Monday 9:00 AM")
     #expect(
-        jobsWhen(at("2026-12-16T09:00:00Z"), now: now, zone: london) == "Wednesday 16 Dec, 09:00")
-    #expect(jobsWhen(at("2026-12-17T09:00:00Z"), now: now, zone: london) == "17 Dec, 09:00")
-    // 23:30 in London is the next day in Tokyo.
+        jobsWhen(at("2026-12-16T09:00:00Z"), now: now, zone: london) == "Wednesday, Dec 16, 9:00 AM"
+    )
+    #expect(jobsWhen(at("2026-12-17T09:00:00Z"), now: now, zone: london) == "Dec 17, 9:00 AM")
+    // 11:30 PM in London is the next day in Tokyo.
     let tokyo = DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC")
-    #expect(jobsWhen(at("2026-12-09T15:30:00Z"), now: now, zone: tokyo) == "tomorrow 00:30")
+    #expect(jobsWhen(at("2026-12-09T15:30:00Z"), now: now, zone: tokyo) == "tomorrow 12:30 AM")
 }

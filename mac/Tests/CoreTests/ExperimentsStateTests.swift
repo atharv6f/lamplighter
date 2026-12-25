@@ -32,7 +32,7 @@ private func book(_ pages: [ExperimentListReturns], more: MorePages) throws -> E
         Issue.record("the book is not shown")
         return
     }
-    #expect(rows[0].when == "5 Dec")
+    #expect(rows[0].when == "Dec 5")
     #expect(
         rows[0].detail
             == "On held-back tasks. 4 tasks better, none worse, 14 the same. Cost $1.25.")

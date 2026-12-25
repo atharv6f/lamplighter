@@ -36,7 +36,7 @@ private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
     let daysBefore = askedOn.addingTimeInterval(-3 * 86_400)
     #expect(
         askWords(for: question, now: daysBefore, in: london).sentence.text
-            .hasSuffix("No answer by Wed 14:41 means no."))
+            .hasSuffix("No answer by Wed 2:41 PM means no."))
 }
 
 @Test func anOutwardReadAsksForOnePress() {
@@ -46,7 +46,8 @@ private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
     #expect(
         words.sentence.text
             == "A read that sends something off this Mac: the other side sees what is asked for."
-            + " Nothing on your Mac changes, so one press is enough. No answer by 14:41 means no.")
+            + " Nothing on your Mac changes, so one press is enough. No answer by 2:41 PM means no."
+    )
     #expect(words.yes.text == "Allow once")
     #expect(words.no.text == "Don't allow")
 }
@@ -61,7 +62,7 @@ private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
     #expect(
         words.sentence.text
             == "A push cannot be undone, so this yes needs the stronger confirmation. No answer"
-            + " by 14:41 means no.")
+            + " by 2:41 PM means no.")
     #expect(words.yes.text == "Push, with Touch ID")
     #expect(words.no.text == "Don't push")
 }
@@ -101,7 +102,7 @@ private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
     #expect(
         words.sentence.text
             == "This changes what Lamplighter may do from now on, so this yes needs the stronger"
-            + " confirmation. No answer by 14:41 means no.")
+            + " confirmation. No answer by 2:41 PM means no.")
 }
 
 @Test func aPressSaysWhetherAnUndoCanPutItBack() {
@@ -113,10 +114,10 @@ private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
         now: askedOn, in: london)
     #expect(
         undone.sentence.text
-            == "An undo can put it back, so one press is enough. No answer by 14:41 means no.")
+            == "An undo can put it back, so one press is enough. No answer by 2:41 PM means no.")
     #expect(
         kept.sentence.text
-            == "It cannot be undone. One press is enough for it. No answer by 14:41 means no.")
+            == "It cannot be undone. One press is enough for it. No answer by 2:41 PM means no.")
 }
 
 @Test func outsideTextAndAMissingReasonHaveTheirOwnWords() {
@@ -133,10 +134,10 @@ private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
     #expect(
         outside.sentence.text
             == "A read that stays on this Mac. Lamplighter read text from outside before it asked,"
-            + " so this yes needs the stronger confirmation. No answer by 14:41 means no.")
+            + " so this yes needs the stronger confirmation. No answer by 2:41 PM means no.")
     #expect(
         none.sentence.text
-            == "This yes needs the stronger confirmation. No answer by 14:41 means no.")
+            == "This yes needs the stronger confirmation. No answer by 2:41 PM means no.")
 }
 
 @Test func anOutwardActOfNoNamedKindSaysItLeavesThisMac() {
@@ -148,7 +149,7 @@ private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
     #expect(
         words.sentence.text
             == "It sends something off this Mac. An undo can put it back, so one press is enough."
-            + " No answer by 14:41 means no.")
+            + " No answer by 2:41 PM means no.")
 }
 
 @Test func theRulesAChatMeetsMostAreGivenInTheAppsOwnWords() {

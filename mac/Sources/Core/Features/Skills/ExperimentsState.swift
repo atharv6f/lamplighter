@@ -19,7 +19,7 @@ public struct ExperimentsState: Sendable, Equatable {
 public struct ExperimentsRow: Sendable, Equatable {
     /// Its id, which opens it.
     public let id: String
-    /// When it was planned: "5 Dec".
+    /// When it was planned: "Dec 5".
     public let when: AppWords
     /// What it compares, as the service wrote it.
     public let what: MarkedText
@@ -57,7 +57,7 @@ private func experimentsRow(_ experiment: Experiment, zone: DrawingZone) -> Expe
         SkillsWords.shown($0, in: SkillsWords.experimentOutcome)
     }
     return ExperimentsRow(
-        id: experiment.id, when: skillsShortDate(experiment.plannedAt.date, in: zone),
+        id: experiment.id, when: dayAndMonth(experiment.plannedAt.date, in: zone),
         what: experiment.what, detail: AppWords.joined(found, separator: " "),
         outcome: outcome,
         verdict: experiment.outcome == "keep"

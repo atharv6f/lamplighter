@@ -269,7 +269,7 @@ private func yes(_ question: Question) -> String {
     let lines = linesOf(question)
     #expect(lines.map(\.first) == ["Does", "Becomes", "When", "Becomes"])
     #expect(lines[0][1] == "Sum up the inbox" && lines[1][1] == "Sum up unread mail")
-    #expect(lines[2][1].contains("09:00") && lines[3][1].contains("07:30"))
+    #expect(lines[2][1].contains("9:00 AM") && lines[3][1].contains("7:30 AM"))
     // The lines say all the call gives, so none of it is listed again.
     let rig = ActRig()
     let body = JobsCardBody(question: question, client: rig.link.client)

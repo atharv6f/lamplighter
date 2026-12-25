@@ -1,5 +1,5 @@
 // A line of words the app wrote with a record's own text inside it, such as
-// "You, 3 November, in the chat" followed by the chat's name. The words and
+// "You, November 3, in the chat" followed by the chat's name. The words and
 // the record's text stay apart, so the view draws the record's text with
 // the text views and never as words of the app's.
 

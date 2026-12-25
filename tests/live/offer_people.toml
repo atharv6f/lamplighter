@@ -1,0 +1,74 @@
+# Made-up people for the test of offers: what the app would know before the chat.
+# `past` is "month-day used | what they typed"; `used` is an account, a page or a skill, or "-".
+
+[mira]
+connected = ["gmail", "calendar"]
+jobs = ["Morning email summary: every day at 8:00, sums up new mail"]
+skills = ["expense-report: turns receipts into a table with a total"]
+facts = ["Lives in Leeds", "Sam is vegetarian", "The studio's rent is due on the 1st"]
+past = [
+  "12-02 - | Give me five names for a small ceramics shop",
+  "12-03 gmail | Did Jonas write back about the logo?",
+  "12-05 - | How do I get candle wax out of a wool rug?",
+  "12-08 calendar | What do I have on Thursday?",
+  "12-09 - | Rewrite this paragraph so it sounds less stiff",
+  "12-10 expense-report | Make the expense report for November",
+  "12-14 gmail | Find the mail with the museum tickets",
+  "12-16 - | What's a good font pairing for a menu?",
+]
+
+[tom]
+connected = ["github"]
+jobs = ["Nightly dependency check: every night at 2:00, lists outdated packages in the parser repo"]
+skills = ["release-notes: writes release notes from merged pull requests"]
+facts = ["Uses Python 3.13 at work", "Prefers short answers"]
+past = [
+  "12-01 github | Why does the parser test fail on Windows?",
+  "12-03 - | Explain the difference between a mutex and a semaphore",
+  "12-07 github | List the open pull requests in the parser repo",
+  "12-09 - | Write a regex that matches ISO dates",
+  "12-10 release-notes | Write the release notes for 2.4",
+  "12-14 - | Is there a faster way to dedupe a list and keep the order?",
+  "12-15 github | Show me what changed in the lexer last week",
+]
+
+[ines]
+connected = ["gmail", "calendar", "notion"]
+jobs = ["Weekly class plan: Sunday at 18:00, drafts next week's lessons in Notion"]
+skills = []
+facts = ["Teaches biology to 15 year olds", "The school is closed on Wednesdays afternoon"]
+past = [
+  "12-01 - | Make a quiz of ten questions about cell division",
+  "12-03 notion | Open my notes on photosynthesis",
+  "12-06 - | How do octopuses change colour?",
+  "12-09 calendar | When is the parents' evening?",
+  "12-11 gmail | Did the lab supplier confirm the order?",
+  "12-15 - | Explain osmosis with a kitchen example",
+]
+
+[raj]
+connected = []
+jobs = []
+skills = []
+facts = ["Is training for a half marathon"]
+past = [
+  "12-02 - | How many calories are in a bowl of dal?",
+  "12-05 - | Convert 13.1 miles to kilometres",
+  "12-08 https://www.metoffice.example/forecast | Will it rain in Bristol tomorrow?",
+  "12-12 - | What should I eat the night before a long run?",
+  "12-13 - | Is it normal that my shins hurt after hills?",
+]
+
+[lena]
+connected = ["slack", "calendar"]
+jobs = ["Monday numbers: Monday at 9:00, posts the sales figures as a table"]
+skills = ["meeting-summary: sums up a meeting with decisions first"]
+facts = ["Runs a team of six", "The office is in Hamburg"]
+past = [
+  "12-01 meeting-summary | Sum up the notes from the budget meeting",
+  "12-04 slack | What did the team decide about the trade fair?",
+  "12-07 - | Translate this into polite German",
+  "12-10 calendar | Find an hour with Petra next week",
+  "12-14 - | How do I say no to a supplier without burning the bridge?",
+  "12-16 slack | Who asked about the parking permits?",
+]

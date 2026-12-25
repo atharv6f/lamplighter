@@ -132,7 +132,7 @@ private func heldPage(
 ) -> MemoryHeldPage {
     let fact = answer.fact
     let made = fact.createdAt.date
-    let when = MemoryDays.near(made, now: now, in: zone) + " " + clockTime(made, in: zone)
+    let when = MemoryDays.near(made, now: now, in: zone) + " at " + clockTime(made, in: zone)
     let outside = fact.readOutside
     return MemoryHeldPage(
         id: fact.id, text: fact.text,
@@ -161,11 +161,11 @@ private func factPage(
         looksAgain: looksAgain, kind: fact.memoryType, isPrivate: fact.private)
 }
 
-/// "You said so in the chat "Flights to Porto" on 3 November." The name of a
+/// "You said so in the chat "Flights to Porto" on November 3." The name of a
 /// chat is often a whole sentence, so it stands in quotes.
 private func from(_ fact: Fact, _ chat: Session?, _ zone: DrawingZone) -> [MemoryPiece] {
     let said: AppWords = fact.saidBy == "you" ? "You said so" : "Lamplighter put it forward"
-    let when: AppWords = " on \(MemoryDays.day(fact.createdAt.date, in: zone))."
+    let when: AppWords = " on \(dayAndWholeMonth(fact.createdAt.date, in: zone))."
     guard let chat else { return [.words(said + when)] }
     return [.words(said + " in the chat \""), .chat(chatName(chat)), .words("\"" + when)]
 }
@@ -175,7 +175,7 @@ private func note(_ fact: Fact, looksAgain: Bool, _ zone: DrawingZone) -> AppWor
     if fact.readOutside { lines.append(MemoryWords.cameAfterOutside) }
     if fact.private { lines.append(MemoryWords.onlyPrivate + ".") }
     if looksAgain {
-        let since = MemoryDays.day(fact.confirmedAt.date, in: zone)
+        let since = dayAndWholeMonth(fact.confirmedAt.date, in: zone)
         lines.append("You last confirmed it on \(since).")
     }
     return lines.isEmpty ? nil : .joined(lines, separator: " ")

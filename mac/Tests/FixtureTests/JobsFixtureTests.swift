@@ -28,25 +28,25 @@ private func screenFixture(_ name: String) throws -> Fixture {
         Issue.record("The list is \(state)")
         return
     }
-    #expect(days.map(\.title.text) == ["Today", "Tomorrow", "Monday 14 Dec", "Wednesday 16 Dec"])
+    #expect(days.map(\.title.text) == ["Today", "Tomorrow", "Monday, Dec 14", "Wednesday, Dec 16"])
     #expect(
         days[0].rows.map(said) == [
-            "02:00 done tidy-downloads: 31 files moved, none deleted",
-            "07:30 done morning-notes: Two meetings and one bill today",
-            "08:00 needsYou morning-mail: Couldn't finish. No Gmail account is connected, so there "
+            "2:00 AM done tidy-downloads: 31 files moved, none deleted",
+            "7:30 AM done morning-notes: Two meetings and one bill today",
+            "8:00 AM needsYou morning-mail: Couldn't finish. No Gmail account is connected, so there "
                 + "was no mail to read",
-            "09:00 needsYou flat-rota: asks",
-            "09:00 needsYou bills-reminder: Failed. The reminder names $420.00, for the wrong "
+            "9:00 AM needsYou flat-rota: asks",
+            "9:00 AM needsYou bills-reminder: Failed. The reminder names $420.00, for the wrong "
                 + "invoice.",
-            "09:00 done release-watch: Larkspur 4.2 is out, with a sign-in fix",
-            "13:00 done release-watch: Nothing new",
-            "14:15 working inbox-digest: Running, step 3", "14:16 now",
-            "15:00 coming release-watch: Look at the three Larkspur release pages. If one "
+            "9:00 AM done release-watch: Larkspur 4.2 is out, with a sign-in fix",
+            "1:00 PM done release-watch: Nothing new",
+            "2:15 PM working inbox-digest: Running, step 3", "2:16 PM now",
+            "3:00 PM coming release-watch: Look at the three Larkspur release pages. If one "
                 + "changed, say which release is new and what changed in it.",
         ])
     #expect(
         days[1].rows.map(said) == [
-            "02:00 again: Tidy downloads, Morning notes, Morning mail and Inbox digest, at the "
+            "2:00 AM again: Tidy downloads, Morning notes, Morning mail and Inbox digest, at the "
                 + "same times as today"
         ])
     #expect(resting.isEmpty && drafts.isEmpty)
@@ -123,14 +123,14 @@ private func said(_ row: JobsTimelineRow) -> String {
         return
     }
     #expect(facts.name == RecordText("Release watch"))
-    #expect(line(facts.when) == "Every 2 hours, when a page has changed. Next: 15:00")
+    #expect(line(facts.when) == "Every 2 hours, when a page has changed. Next: 3:00 PM")
     #expect(line(facts.mode) == "Auto mode")
     #expect(quietSince == "Looked 2 times and found nothing new, so no run started.")
     #expect(
         results.map { "\($0.when.text) | \(line($0.line)) | \($0.outcome?.words.text ?? "-")" } == [
-            "Today 09:00 | Larkspur 4.2 is out, with a sign-in fix | Verified",
-            "Tue 21:00 | Couldn't finish. The changelog page did not answer | Couldn't finish",
-            "Mon 15:00 | Larkspur 4.1.3 is out | Verified, after 1 repair",
+            "Today 9:00 AM | Larkspur 4.2 is out, with a sign-in fix | Verified",
+            "Tue 9:00 PM | Couldn't finish. The changelog page did not answer | Couldn't finish",
+            "Mon 3:00 PM | Larkspur 4.1.3 is out | Verified, after 1 repair",
         ])
     #expect(more == .end)
     guard case .reply(let place, _) = results[0].shows,
@@ -195,7 +195,7 @@ private func line(_ line: JobsLine) -> String {
     #expect(frame.source.store.facts?.offers("sessions") == true)
     let facts = jobFailedFacts(
         failed, items: timeline.items, runs: timeline.runs, now: frame.now(), zone: frame.zone)
-    #expect(facts.heading == "What it tried, today at 09:00")
+    #expect(facts.heading == "What it tried, today at 9:00 AM")
     #expect(facts.tries.map(\.who.text) == ["First try", "Repair 1, moved up a model", "Repair 2"])
     #expect(facts.cost == "$0.06")
     #expect(facts.reply?.source == .model)
@@ -287,7 +287,7 @@ private func line(_ line: JobsLine) -> String {
     let facts = jobLiveFacts(
         working, job: read.job, items: timeline.items, runs: timeline.runs, now: frame.now(),
         zone: frame.zone)
-    #expect(facts.since == "Running now, since 14:15")
+    #expect(facts.since == "Running now, since 2:15 PM")
     #expect(
         facts.steps.map { line($0.line) } == [
             "Searched work/mail: 12 files", "Read work/mail/new-since-yesterday.mbox",
@@ -309,7 +309,7 @@ private func line(_ line: JobsLine) -> String {
     // The picture sets no owner zone, so the time says it is UTC.
     #expect(
         line(words)
-            == "tidy-downloads is a private job. Its next run, tomorrow 02:00, will not start"
+            == "tidy-downloads is a private job. Its next run, tomorrow 2:00 AM, will not start"
             + " unless the model on this Mac is back by then.")
 }
 

@@ -1142,7 +1142,7 @@
                 "command": null,
                 "heading": "changed_since",
                 "reason": {
-                  "text": "You changed it at 14:10, after the run.",
+                  "text": "You changed it at 2:10 PM, after the run.",
                   "source": "harness",
                   "unseen": [],
                   "cut": false

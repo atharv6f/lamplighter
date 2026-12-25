@@ -55,7 +55,7 @@ private func moment(_ text: String) throws -> Date {
 @Test func theOwnersDayHasTheServicesFormAcrossAClockChange() throws {
     let day = try rule("day")
     let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
-    // London's clocks go forward at 01:00 UTC on 29 March 2026.
+    // London's clocks go forward at 1:00 AM UTC on March 29, 2026.
     let cases = [
         ("2026-03-28T23:30:00.000Z", "2026-03-28"),
         ("2026-03-29T00:30:00.000Z", "2026-03-29"),

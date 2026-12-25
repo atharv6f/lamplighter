@@ -129,7 +129,7 @@ private func improvementTriedRow(_ candidate: Candidate, waitsForYou: Bool) -> I
 private func improvementEndedRow(
     _ candidate: Candidate, loop: ImprovementGetReturns, zone: DrawingZone
 ) -> ImprovementRow {
-    let since = skillsDate(candidate.stageSince.date, in: zone)
+    let since = dayAndWholeMonth(candidate.stageSince.date, in: zone)
     let detail: AppWords
     let outcome: ShownValue
     let verdict: SkillsVerdict

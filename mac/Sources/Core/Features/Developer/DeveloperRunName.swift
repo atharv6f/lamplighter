@@ -1,5 +1,5 @@
 // How the developer's pages name one run: who ran it and when it began, as
-// "bills-reminder, today 09:00" or "Tern release notes, Mon 15:00". The
+// "bills-reminder, today 9:00 AM" or "Tern release notes, Mon 3:00 PM". The
 // same name is used wherever a run is picked or titled, so a run reads the
 // same on every page. A chat is named as the side menu names it, and a
 // rehearsal by the job or chat it rehearses.
@@ -22,7 +22,7 @@ public struct DeveloperRunName: Sendable, Equatable {
     public let who: DeveloperRunWho
     /// Whether it is a rehearsal, which did nothing in the world.
     public let rehearsal: Bool
-    /// When the run began: "today 09:00", or the day and the time.
+    /// When the run began: "today 9:00 AM", or the day and the time.
     public let when: AppWords
 
     /// The name from its parts.
@@ -55,7 +55,7 @@ private func runWho(_ run: Run, sessions: [SessionId: Session]) -> DeveloperRunW
     return .chat(sessions[run.session].map(chatName) ?? .unnamed)
 }
 
-/// "today 09:00" on the owner's day, and the day with the time on any other.
+/// "today 9:00 AM" on the owner's day, and the day with the time on any other.
 private func runWhen(_ began: Date, now: Date, zone: DrawingZone) -> AppWords {
     guard ownerDay(began, in: zone) == ownerDay(now, in: zone) else {
         return dayAndTime(began, in: zone)

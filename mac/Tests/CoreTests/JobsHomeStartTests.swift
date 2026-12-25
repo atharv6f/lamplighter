@@ -1,5 +1,5 @@
 // Setting up a job from the home page: the jobs' parts there need what the
-// jobs do, and "New job" opens the home page with the job's start chosen.
+// jobs do, and the home page can open with the job's start chosen.
 
 import Testing
 
@@ -14,7 +14,7 @@ import Testing
     #expect(JobsRoutes.parts.allSatisfy { $0.needs == "jobs" })
 }
 
-@MainActor @Test func newJobOpensTheHomePageWithTheJobsStartChosen() {
+@MainActor @Test func theHomePageOpensWithTheJobsStartChosen() {
     let navigation = Navigation(top: .jobs)
     navigation.openHome(choosing: JobsRoutes.setUpStart)
     #expect(navigation.current == .home)

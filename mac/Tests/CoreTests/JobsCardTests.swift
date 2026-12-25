@@ -48,7 +48,7 @@ private func plain(_ line: JobsLine) -> String {
     #expect(
         shown(jobsCardLines(draft, zone: london)) == [
             "Does: Made-up words of a job.",
-            "When: Sundays at 18:00, up to 12 hours late",
+            "When: Sundays at 6:00 PM, up to 12 hours late",
             "Replies to: This Mac. Private",
             "Mode: Auto",
             "Check: It caught 2 of 3 planted wrong answers and passed 1 of 1 right ones.",
@@ -68,7 +68,7 @@ private func plain(_ line: JobsLine) -> String {
     #expect(
         shown(jobsCardLines(draft, zone: london)) == [
             "Does: Made-up words of a job.",
-            "When: Every day at 14:15, when a page has changed, up to 1 hour late",
+            "When: Every day at 2:15 PM, when a page has changed, up to 1 hour late",
             "Replies to: Your phone",
             "Mode: Auto",
             "May use: gmail.search and gmail.read",

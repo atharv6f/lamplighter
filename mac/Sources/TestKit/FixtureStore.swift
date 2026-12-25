@@ -104,8 +104,8 @@ extension Fixture {
     }
 
     /// The fixture's route open. A home page whose `local` names a start in
-    /// `home.start` opens with that start chosen, as a page's "New" link
-    /// opens it in the app.
+    /// `home.start` opens with that start chosen, as if the
+    /// owner had pressed it there.
     @MainActor private var navigation: Navigation {
         let navigation = Navigation(top: route.route)
         if route.route == .home, case .string(let start) = local["home.start"] {

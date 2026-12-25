@@ -253,7 +253,7 @@ struct SkillsByTheCard: View {
                 }
                 if let off = unmeasured.offBecause { Phrase(off, .note) }
                 if let control = unmeasured.control {
-                    SkillsActAfter(control: control, zone: context.zone) {
+                    PageActAfter(control: control, zone: context.zone) {
                         Task { await unmeasured.press() }
                     }
                 }

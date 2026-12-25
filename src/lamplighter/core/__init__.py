@@ -189,6 +189,17 @@ from lamplighter.core.occurrence_facts import (
     facts_of,
     is_rehearsal_key,
 )
+from lamplighter.core.offer_look import (
+    CHOOSE_OFFER,
+    Chosen,
+    Look,
+    look_at,
+    look_request,
+    read_look,
+)
+from lamplighter.core.offer_moment import KnownJob, Moment, OfferKind, Reason, Typed
+from lamplighter.core.offer_reasons import reasons_of
+from lamplighter.core.offer_replay import Around, Replied, Replies
 from lamplighter.core.open_account import FRONTS_PER_LIMIT, sets_too_large
 from lamplighter.core.open_helpers import open_helpers
 from lamplighter.core.open_questions import OpenQuestions
@@ -441,6 +452,21 @@ from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.core.workspace_list import HOLDERS_UNKNOWN, workspaces_text
 
 __all__ = [
+    "CHOOSE_OFFER",
+    "Chosen",
+    "Look",
+    "look_at",
+    "look_request",
+    "read_look",
+    "KnownJob",
+    "Moment",
+    "OfferKind",
+    "Reason",
+    "Typed",
+    "reasons_of",
+    "Around",
+    "Replied",
+    "Replies",
     "account_tools",
     "FRONTS_PER_LIMIT",
     "allowed",

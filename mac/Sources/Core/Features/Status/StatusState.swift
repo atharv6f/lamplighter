@@ -12,7 +12,7 @@ import Words
 public struct StatusState: Sendable, Equatable {
     /// "Lamplighter is running", by the status's state.
     public let heading: AppWords
-    /// "Since 13:21 today."
+    /// "Since 1:21 PM today."
     public let since: AppWords
     /// The programs the service watches, in the service's order.
     public let programs: [StatusProgram]
@@ -47,7 +47,7 @@ public struct StatusProgram: Sendable, Equatable {
     public let detail: StatusProgramDetail?
     /// Whether it answers now.
     public let answering: Bool
-    /// "Answering", or "Not answering since 13:52".
+    /// "Answering", or "Not answering since 1:52 PM".
     public let state: AppWords
 }
 
@@ -63,7 +63,7 @@ public enum StatusProgramDetail: Sendable, Equatable {
 public struct StatusHeartbeat: Sendable, Equatable {
     /// What it is, or that it is not set up.
     public let detail: AppWords
-    /// "Last ping at 14:15", "No ping yet" or "Off".
+    /// "Last ping at 2:15 PM", "No ping yet" or "Off".
     public let state: AppWords
 }
 
@@ -151,7 +151,7 @@ public func statusState(
 private func program(_ program: Program, reads: StatusReads, now: Date, zone: DrawingZone)
     -> StatusProgram
 {
-    // A program down since another day says the day, so "since 13:52" never
+    // A program down since another day says the day, so "since 1:52 PM" never
     // reads as today when it was yesterday.
     let state =
         program.downSince.map {

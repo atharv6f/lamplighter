@@ -8,7 +8,7 @@ import Testing
 
 @MainActor struct ActivityFinishedTests {
     private let zone = DrawingZone(ownerZone: "UTC", orThisMacs: "UTC")
-    /// Wednesday 9 December 2026, 14:16.
+    /// Wednesday, December 9, 2026, 2:16 PM.
     private let now = Time(text: "2026-12-09T14:16:00Z")!.date
 
     @Test func eachChatIsOneRowTheNewestFirstAndJobsAreCounted() {
@@ -33,7 +33,7 @@ import Testing
             return
         }
         #expect(chats.map(\.session.rawValue) == ["trip", "gone", "notes"])
-        #expect(chats.map(\.when.text) == ["11:00", "Tue 19:00", "Tue 18:00"])
+        #expect(chats.map(\.when.text) == ["11:00 AM", "Tue 7:00 PM", "Tue 6:00 PM"])
         #expect(chats[1].name == JobsLine("A chat with no words yet"))
         #expect(jobRuns == 2)
     }

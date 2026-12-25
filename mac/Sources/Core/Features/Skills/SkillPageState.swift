@@ -120,20 +120,20 @@ func skillLastUse(
         opens: .chat(use.session))
 }
 
-/// The day alone in its row: "Today", "Tuesday", "23 November".
+/// The day alone in its row: "Today", "Tuesday", "November 23".
 func skillUsedOn(_ day: Date, now: Date, in zone: DrawingZone) -> AppWords {
     let words = skillsDay(day, now: now, in: zone)
     return words == "today" ? "Today" : words
 }
 
-/// "Changed 23 November", or "Added" for a skill whose text is its first.
+/// "Changed November 23", or "Added" for a skill whose text is its first.
 private func skillChanged(_ answer: SkillGetReturns, zone: DrawingZone) -> AppWords? {
     answer.skill.inUseSince.map { since in
-        (answer.versions.isEmpty ? "Added " : "Changed ") + skillsDate(since.date, in: zone)
+        (answer.versions.isEmpty ? "Added " : "Changed ") + dayAndWholeMonth(since.date, in: zone)
     }
 }
 
-/// "Saved at 14:20. In use from the next run, and a run that is open keeps
+/// "Saved at 2:20 PM. In use from the next run, and a run that is open keeps
 /// the old text. The line you changed is below."
 private func skillSavedWords(at saved: Date, hasEarlier: Bool, zone: DrawingZone) -> AppWords {
     let head: AppWords =

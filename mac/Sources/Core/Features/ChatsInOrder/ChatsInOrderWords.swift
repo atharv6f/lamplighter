@@ -192,9 +192,9 @@ public enum ChatsInOrderWords {
         default:
             let parts = calendar.dateComponents([.year, .month, .day], from: moment)
             let date: AppWords =
-                "\(parts.day ?? 1) " + AppWords(months[(parts.month ?? 1) - 1])
+                AppWords(months[(parts.month ?? 1) - 1]) + " \(parts.day ?? 1)"
             let sameYear = parts.year == calendar.component(.year, from: now)
-            return sameYear ? date : date + " " + AppWords(parts.year ?? 0)
+            return sameYear ? date : date + ", " + AppWords(parts.year ?? 0)
         }
     }
 }

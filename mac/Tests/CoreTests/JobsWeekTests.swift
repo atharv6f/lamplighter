@@ -9,7 +9,7 @@ import Words
 @testable import Core
 
 private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
-/// Wednesday 9 December 2026, 14:16 in London.
+/// Wednesday, December 9, 2026, 2:16 PM in London.
 private let now = Time(text: "2026-12-09T14:16:00Z")!.date
 
 private func week(
@@ -53,7 +53,7 @@ private func ran(_ day: Int, _ state: String, run: String? = nil, reason: String
 
 @Test func aWeekGoesFromMondayToSundayWithTodayMarked() {
     let shown = week([JobsMadeUp.job("inbox-digest")])
-    #expect(shown?.span == "7 Dec to 13 Dec")
+    #expect(shown?.span == "Dec 7 to Dec 13")
     #expect(shown?.days.map(\.name.text) == ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])
     #expect(shown?.days.map(\.number.text) == ["7", "8", "9", "10", "11", "12", "13"])
     #expect(shown?.days.map(\.isToday) == [false, false, true, false, false, false, false])
@@ -64,19 +64,19 @@ private func ran(_ day: Int, _ state: String, run: String? = nil, reason: String
 
 @Test func aSundayIsTheLastDayOfItsWeek() {
     let sunday = Time(text: "2026-12-13T23:30:00Z")!.date
-    #expect(week([], now: sunday)?.span == "7 Dec to 13 Dec")
+    #expect(week([], now: sunday)?.span == "Dec 7 to Dec 13")
     // In Tokyo it is Monday already.
     let tokyo = DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC")
-    #expect(week([], now: sunday, zone: tokyo)?.span == "14 Dec to 20 Dec")
+    #expect(week([], now: sunday, zone: tokyo)?.span == "Dec 14 to Dec 20")
 }
 
 @Test func theWeekTheClocksChangeHasItsSevenDays() {
-    // In London the clocks went forward on Sunday 29 March 2026.
+    // In London the clocks went forward on Sunday, March 29, 2026.
     let before = Time(text: "2026-03-25T12:00:00Z")!.date
     let shown = week([], now: before)
     #expect(shown?.days.map(\.number.text) == ["23", "24", "25", "26", "27", "28", "29"])
     let after = Time(text: "2026-04-01T12:00:00Z")!.date
-    #expect(week([], now: after)?.span == "30 Mar to 5 Apr")
+    #expect(week([], now: after)?.span == "Mar 30 to Apr 5")
 }
 
 @Test func daysPastShowWhatRanAndDaysAheadWhatIsDue() {

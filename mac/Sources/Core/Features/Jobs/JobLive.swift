@@ -28,7 +28,7 @@ public struct JobLiveStep: Sendable, Equatable {
 
 /// The live run's box.
 public struct JobLiveFacts: Sendable, Equatable {
-    /// "Running now, since 14:15".
+    /// "Running now, since 2:15 PM".
     public let since: AppWords
     /// Its calls in order, what it does now, then its check.
     public let steps: [JobLiveStep]

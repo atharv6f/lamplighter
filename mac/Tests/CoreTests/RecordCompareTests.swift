@@ -37,7 +37,7 @@ import Words
         ])
     #expect(state.choices.map(\.id.rawValue) == ["r3", "r2", "r1"])
     #expect(state.first?.id.rawValue == "r2")
-    #expect(state.second?.name.when == "7 Dec, 15:00")
+    #expect(state.second?.name.when == "Dec 7, 3:00 PM")
     #expect(state.jobs.map(\.id.rawValue) == ["release-watch"])
     #expect(state.job?.name == RecordText("release-watch"))
 }

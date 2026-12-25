@@ -25,10 +25,6 @@ import Words
     /// What the home page's message box opens with, until the home page
     /// takes it.
     @ObservationIgnored private var homeDraft = ""
-    /// The top route a start of another kind was opened from, such as
-    /// "Skills" for "New skill", while that start stays chosen. Nil once the
-    /// owner moves, or goes back to a plain chat.
-    private var startedFrom: Route?
     /// The trail the settings were opened over, for the way out of them.
     @ObservationIgnored private var beforeSettings: [Route]?
 
@@ -40,13 +36,6 @@ import Words
     /// The route shown now.
     public var current: Route {
         trail[trail.count - 1]
-    }
-
-    /// The route whose row the side menu lights: the page the owner came
-    /// from while the home page holds a start of that page's kind, since
-    /// "New chat" is not what they pressed; else the route shown.
-    public var lightsAs: Route {
-        startedFrom ?? current
     }
 
     /// Whether a "Back" link has somewhere to go.
@@ -75,12 +64,10 @@ import Words
     }
 
     /// Shows the home page as a top route with a start of another kind
-    /// already chosen in its composer, as "New skill" on Skills does.
+    /// already chosen in its composer, as a picture of that start does.
     public func openHome(choosing start: String) {
-        let from = trail[0]
         openTop(.home)
         homeStart = start
-        startedFrom = from
     }
 
     /// Shows the home page as a top route with these words in its message
@@ -132,16 +119,10 @@ import Words
         return homeDraft
     }
 
-    /// The home page went back to a plain chat, so "New chat" lights.
-    func startedPlain() {
-        startedFrom = nil
-    }
-
     private func moved() {
         leftADeletedChat = false
         homeStart = nil
         homeDraft = ""
-        startedFrom = nil
         moves += 1
     }
 

@@ -1,7 +1,8 @@
 // The jobs page: the timeline of what ran today and what is to come, then the
 // jobs with nothing to come and the drafts not saved, or in its place the week.
-// Each row opens its job, whose page holds every control; this page has none
-// but New job and the switch between the two views.
+// Each row opens its job, whose page holds every control. This page has the
+// switch between the two views, New job, which opens the form, and the box at
+// its foot, where the owner says in their own words what a job should do.
 
 import Core
 import Design
@@ -22,7 +23,10 @@ struct JobsScreen: View {
 
     var body: some View {
         let loader = context.source.loader
-        PlacePage(JobsWords.jobs, action: { controls }) {
+        PlacePage(
+            JobsWords.jobs, action: { controls },
+            foot: { ListPageChatBox(JobsWords.sayAJob, context: context) }
+        ) {
             if case .loaded(let answer) = loader.state(Calls.jobList, JobListParams()),
                 let problem = answer.problem
             {
@@ -46,10 +50,10 @@ struct JobsScreen: View {
                 context.services.switches.set(.jobsAsWeek, to: $0)
             }
             .fixedSize()
-            Button(JobsWords.newJob.text) {
-                context.navigation.openHome(choosing: JobsRoutes.setUpStart)
+            if context.opens(.jobForm(draft: nil)) {
+                Button(JobsWords.newJob.text) { context.navigation.open(.jobForm(draft: nil)) }
+                    .buttonStyle(.canvas(.line))
             }
-            .buttonStyle(.canvas(.line))
         }
     }
 }

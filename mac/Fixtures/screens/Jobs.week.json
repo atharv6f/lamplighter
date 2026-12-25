@@ -10,6 +10,7 @@
     "role": "service",
     "capabilities": [
       "folders",
+      "job_edit",
       "jobs",
       "link",
       "models",

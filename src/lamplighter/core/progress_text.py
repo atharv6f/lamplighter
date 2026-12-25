@@ -10,6 +10,7 @@ from lamplighter.core.event_types import (
     MODEL_REQUEST,
     TOOL_INTENT,
 )
+from lamplighter.core.shown_time import clock_time
 from lamplighter.ports import RUN_END, RUN_STARTED, Event
 
 
@@ -38,7 +39,7 @@ def working_line(events: Sequence[Event], run_id: str, zone: ZoneInfo) -> str:
         doing = name if isinstance(name, str) else doing
     return (
         f"Working: step {steps_in(run)}, {doing}."
-        f" Started {_clock_time(_started_at(run), zone)}."
+        f" Started {clock_time(_started_at(run), zone)}."
     )
 
 
@@ -46,10 +47,8 @@ def finished_line(events: Sequence[Event], run_id: str, zone: ZoneInfo) -> str:
     """Give the line for the run once it has ended, at its end's time."""
     run = [event for event in events if event.run_id == run_id]
     ended = [event.at for event in run if event.type == RUN_END]
-    at = ended[-1] if ended else run[-1].at
-    return (
-        f"Finished at {_clock_time(at, zone)} after {counted(steps_in(run), 'step')}."
-    )
+    at = datetime.fromisoformat(ended[-1] if ended else run[-1].at)
+    return f"Finished at {clock_time(at, zone)} after {counted(steps_in(run), 'step')}."
 
 
 def steps_in(run: Sequence[Event]) -> int:
@@ -58,10 +57,6 @@ def steps_in(run: Sequence[Event]) -> int:
     return sum(1 for event in run if event.type in (MODEL_REQUEST, COMPACTION_REQUEST))
 
 
-def _started_at(run: Sequence[Event]) -> str:
+def _started_at(run: Sequence[Event]) -> datetime:
     started = [event.at for event in run if event.type == RUN_STARTED]
-    return started[0] if started else run[0].at
-
-
-def _clock_time(at: str, zone: ZoneInfo) -> str:
-    return datetime.fromisoformat(at).astimezone(zone).strftime("%H:%M")
+    return datetime.fromisoformat(started[0] if started else run[0].at)
