@@ -14,6 +14,7 @@ from lamplighter.core.observers import Observers
 from lamplighter.core.out_of_use import none_out_of_use
 from lamplighter.core.proofs_taken import ProofsNow, no_key
 from lamplighter.core.running_sessions import RunningSessions
+from lamplighter.core.sign_in_wait import SignInState, never_awaited
 from lamplighter.ports import (
     BlobStore,
     Check,
@@ -85,7 +86,11 @@ class Deps:
     each pass; a caller where no key can be anchored leaves it out. `coming`
     gives what a request calls each model being downloaded to this Mac now:
     a run with no other model to call waits for one of them. A caller that
-    downloads no models leaves it out. `zone` gives the zone of the time the
+    downloads no models leaves it out. `sign_in_state(server, since)` says
+    whether you have signed in to an account since a call of it was refused at
+    `since`, read at each pass of a run that waits for it. A caller that
+    leaves it out waits for no sign-in: the run goes on without the call.
+    `zone` gives the zone of the time the
     model is told with each message; a caller with no owner, such as a trial
     of the bench, leaves it out, and its model is told no time.
     `name_finder` tells the full names in what a search would send. A caller
@@ -121,5 +126,6 @@ class Deps:
     keep_here: Callable[[], bool] = never_kept_here
     proofs: Callable[[], ProofsNow] = no_key
     coming: Callable[[], frozenset[str]] = none_coming
+    sign_in_state: Callable[[str, str], Awaitable[SignInState]] = never_awaited
     zone: Callable[[], tzinfo | None] = no_zone
     name_finder: NameFinder | None = None

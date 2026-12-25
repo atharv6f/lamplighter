@@ -141,8 +141,9 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
         (.expired, .refused, "Running ls (timed out)"),
         (.setAside, .refused, "Running ls (set aside for your message)"),
         (.runEnded, .skipped, "Running ls (not answered)"),
-        // A yes does not hide that the step then failed.
-        (.yes, .failed, "Ran ls (failed)"),
+        // A yes does not hide that the step then failed, or that it came so
+        // late that nothing ran on it.
+        (.yes, .failed, "Ran ls (failed)"), (.yes, .skipped, "Running ls (didn't run)"),
     ]
     for (ending, state, line) in endings {
         let work = row(

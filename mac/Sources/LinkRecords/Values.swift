@@ -433,7 +433,7 @@ public struct AttentionKind: RawRepresentable, Codable, Sendable, Hashable {
     /// A connector's tools changed and are held back.
     public static let connectorHeldBack = AttentionKind(rawValue: "connector_held_back")
 
-    /// A sign-in ends within a week or has ended.
+    /// A sign-in ends within a week, has ended, or was refused while a chat or a job needed it.
     public static let signInEnding = AttentionKind(rawValue: "sign_in_ending")
 
     /// A message was kept in safe mode and waits.
@@ -877,7 +877,8 @@ public struct StepState: RawRepresentable, Codable, Sendable, Hashable {
     /// A rule, a mode or a no refused it. It did not run.
     public static let refused = StepState(rawValue: "refused")
 
-    /// It was not run because an earlier call in the same step was refused or failed.
+    /// It was not run. An earlier call in the same step was refused or failed, or the owner's yes
+    /// came hours after its question, and the model looks again before it makes the call anew.
     public static let skipped = StepState(rawValue: "skipped")
 
     /// It ran and was put back.
@@ -1067,7 +1068,8 @@ public struct OccurrenceState: RawRepresentable, Codable, Sendable, Hashable {
     /// Its run is open.
     public static let running = OccurrenceState(rawValue: "running")
 
-    /// It waits on a question.
+    /// It waits for the owner: for an answer to a question, or for a new sign-in, which `reason`
+    /// says.
     public static let waiting = OccurrenceState(rawValue: "waiting")
 
     /// It ran and its result reached the owner.

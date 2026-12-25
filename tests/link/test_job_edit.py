@@ -39,10 +39,12 @@ from lamplighter.core.occurrence_facts import facts_of
 from lamplighter.ports import (
     Failure,
     JobsFile,
+    NewEvent,
     ScheduledJob,
     job_hash,
     job_json,
     read_jobs_file,
+    sign_in_wait_reason,
 )
 from lamplighter.ports.owner_records import (
     JobDiscardDraftParams,
@@ -164,6 +166,16 @@ class Edit:
         facts = facts_of(job, jobs, {}, utc("2026-11-26 07:30"))
         row = facts.claimed(utc("2026-11-26 07:30"), "on_time")
         assert run(self.ledger.record_tick((row,), {}, ())) is None
+
+    def waits_for_a_sign_in(self) -> str:
+        """Have the row `running` wrote wait for one, and give its session."""
+        rows = run(self.ledger.unsettled())
+        assert not isinstance(rows, Failure)
+        (row,) = rows
+        reason = sign_in_wait_reason("mail")
+        moved = run(self.ledger.move(row.key, "waiting", reason, row.claimed_at))
+        assert moved is None and row.session_id is not None
+        return row.session_id
 
 
 @pytest.fixture
@@ -488,6 +500,26 @@ def test_a_removed_job_s_table_and_drafts_go_and_the_rest_stay(edit: Edit) -> No
     assert [draft.draft for draft in edit.listed()] == ["draft-2"]
     again = JobRemoveParams(job="notes", request_id="r-2")
     assert isinstance(edit.link.act("job.remove", again), dict)
+
+
+def test_a_job_that_waits_to_start_is_removed(edit: Edit) -> None:
+    notes = next(job for job in edit.jobs().jobs if job.id == "notes")
+    edit.running(notes)
+    edit.waits_for_a_sign_in()
+    params = JobRemoveParams(job="notes", request_id="r-1")
+    assert isinstance(edit.link.act("job.remove", params), dict)
+    assert [job.id for job in edit.jobs().jobs] == ["water"]
+
+
+def test_a_job_whose_run_waits_for_a_sign_in_is_not_removed(edit: Edit) -> None:
+    notes = next(job for job in edit.jobs().jobs if job.id == "notes")
+    edit.running(notes)
+    session_id = edit.waits_for_a_sign_in()
+    begun = NewEvent(at="2026-11-26T07:31:00.000Z", type="run_start", v=1, payload={})
+    log = edit.link.context.log
+    assert not isinstance(run(log.append(session_id, (begun,), 0)), Failure)
+    params = JobRemoveParams(job="notes", request_id="r-1")
+    refused(edit.link.act("job.remove", params), "job_running")
 
 
 def test_a_job_with_a_run_going_on_is_not_removed(edit: Edit) -> None:

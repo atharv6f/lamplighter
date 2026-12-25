@@ -53,6 +53,8 @@ from lamplighter.ports import (
     Failure,
     FailureEffect,
     JobsFile,
+    OccurrenceRow,
+    awaited_account,
     file_hash,
     job_hash,
     job_json,
@@ -299,7 +301,9 @@ async def job_remove(
     """Plan taking a job's table out of the jobs file.
 
     Its rows stay in the ledger, so its id is never used again. A run of
-    it going on is refused, so a run never ends with its job gone. A job
+    it going on is refused, so a run never ends with its job gone. One that
+    still waits to start is no such run, and with its job gone it never
+    starts. A job
     not in the file is the end state: a repeat after a kill finds it so.
     """
     parts = context.own.get(JobsParts)
@@ -308,11 +312,22 @@ async def job_remove(
         open_rows = await parts.ledger.unsettled()
         if isinstance(open_rows, Failure):
             return open_rows
-        if any(row.job_id == params.job for row in open_rows):
-            return refusal("job_running", JOB_RUNNING)
+        for row in (each for each in open_rows if each.job_id == params.job):
+            begun = await _has_begun(context, row)
+            if isinstance(begun, Failure):
+                return begun
+            if begun:
+                return refusal("job_running", JOB_RUNNING)
         return await asyncio.to_thread(_removed, parts, params.job)
 
     return Plan(Written(write), state=params.job)
+
+
+async def _has_begun(context: LinkContext, row: OccurrenceRow) -> bool | Failure:
+    if awaited_account(row) is None or row.session_id is None:
+        return True
+    events = await context.log.read(row.session_id, 0)
+    return events if isinstance(events, Failure) else bool(events)
 
 
 def _removed(parts: JobsParts, job_id: str) -> JobRemoveReturns | Refusal | Failure:

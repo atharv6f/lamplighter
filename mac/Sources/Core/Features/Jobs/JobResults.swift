@@ -115,7 +115,7 @@ private func jobResultOutcome(_ occurrence: Occurrence, run: Run?) -> JobsOutcom
 
 private func jobResultShows(_ occurrence: Occurrence, run: Run?) -> JobResultShows {
     switch occurrence.state {
-    case .waiting: return .asks(occurrence.session)
+    case .waiting where signInAwaited(occurrence) == nil: return .asks(occurrence.session)
     case .failed:
         guard let session = occurrence.session else { return .words("Failed") }
         return .failed(occurrence, session)

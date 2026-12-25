@@ -198,3 +198,16 @@ def test_a_server_found_down_and_then_signed_out_needs_a_sign_in(
     out = ConnectorSignOutParams(server="notes", request_id="out")
     bench.link.act("connector.sign_out", out)
     assert [each.state for each in bench.listed()] == ["sign_in_needed"]
+
+
+def test_a_check_that_finds_a_sign_in_has_the_waiting_runs_look_for_it(
+    bench: Bench,
+) -> None:
+    Checks(bench).check()
+    assert bench.looks == ["looked"]
+
+
+def test_a_check_that_finds_none_leaves_the_waiting_runs_alone(bench: Bench) -> None:
+    del bench.broker.ends["notes"]
+    Checks(bench).check()
+    assert bench.looks == []

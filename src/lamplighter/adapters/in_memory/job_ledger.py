@@ -79,20 +79,22 @@ class InMemoryJobLedger:
     async def move(
         self, key: str, state: OccurrenceState, reason: str | None, at: str
     ) -> None | Failure:
-        """Move a row to a new state, with the reason and time of an end state."""
+        """Move a row to a new state, with its reason, and the time of an end state."""
         row = self._rows.get(key)
         failed = self._failed() or check_move(
             None if row is None else row.state, state, reason, at, _SOURCE
         )
-        if failed is not None or row is None or row.state == state:
+        if failed is not None or row is None:
             return failed
+        if row.state == state != "waiting":
+            return None
         ended = state in END_STATES
         if ended:
             self._open.discard(key)
         self._rows[key] = dataclasses.replace(
             row,
             state=state,
-            reason=reason if ended else None,
+            reason=None if state == "running" else reason,
             ended_at=at if ended else None,
         )
         return None

@@ -39,6 +39,9 @@ NOTHING_NEW = "nothing_new"
 MISSING_CHECK = "missing"
 # The version of a row that holds its check's hashes.
 CHECKED_ROW_VERSION = 2
+# The reason of a row refused because an account needs a new sign-in. One
+# that waits for the sign-in has the account's name after a colon.
+SIGN_IN_NEEDED = "sign_in_needed"
 # The end states a settled row may move to. `skipped` is written only by a
 # tick, with its row.
 SETTLED_STATES: tuple[OccurrenceState, ...] = (
@@ -84,7 +87,8 @@ class OccurrenceRow:
     `key` is the job's id and the instant, `due_at` the instant in the saved
     time form. A claimed row has its `mode` and `session_id`. A row written
     `skipped` has neither, and its `ended_at` is its `claimed_at`. `reason`
-    says why a row was skipped, refused or failed. `job_json` is the job as
+    says why a row was skipped, refused or failed, or that a waiting one
+    waits for a new sign-in and not for an answer. `job_json` is the job as
     it was when the row was written, and `job_hash` its hash, so every run
     of the occurrence is built from the same job. From version 2, a claimed
     row has `check_hash` and `wake_hash`: the SHA-256 of the job's check
@@ -114,6 +118,18 @@ class OccurrenceRow:
     on_this_mac: bool = False
 
 
+def sign_in_wait_reason(server: str) -> str:
+    """Give the reason of a row that waits for you to sign in to `server` again."""
+    return f"{SIGN_IN_NEEDED}:{server}"
+
+
+def awaited_account(row: OccurrenceRow) -> str | None:
+    """Give the account whose sign-in a row waits for, or None for any other row."""
+    reason, _, server = (row.reason or "").partition(":")
+    waits = row.state == "waiting" and reason == SIGN_IN_NEEDED
+    return server if waits else None
+
+
 class JobLedger(Protocol):
     """Every occurrence of every job, and each job's horizon.
 
@@ -131,7 +147,9 @@ class JobLedger(Protocol):
       row is `invalid_input`, and nothing of the call is written.
     - A move to the state the row already has changes nothing and succeeds,
       an end state included, so two callers that settle the same row do
-      not clash. `running` and `waiting` move to each other and to every
+      not clash. A waiting row alone may take another reason that way,
+      since what it waits for can change while it waits. A row back in
+      `running` has no reason. `running` and `waiting` move to each other and to every
       end state but `skipped`. `running` moves to `skipped` only with the
       reason `nothing_new`, when its wake test found nothing new. Any
       other move, out of an end state or of a key that is not saved, is
@@ -186,7 +204,7 @@ class JobLedger(Protocol):
     async def move(
         self, key: str, state: OccurrenceState, reason: str | None, at: str
     ) -> None | Failure:
-        """Move a row to a new state, with the reason and time of an end state."""
+        """Move a row to a new state, with its reason, and the time of an end state."""
         ...
 
     async def rows(self, since: str, limit: int) -> tuple[OccurrenceRow, ...] | Failure:
@@ -262,7 +280,7 @@ def check_move(
     """Give `invalid_input` for a move the states forbid. None for one they allow.
 
     `before` is None for a key that is not saved. A move to the state the
-    row has is allowed, and changes nothing.
+    row has is allowed.
     """
     if before is None:
         return _invalid("No row has this key.", source)

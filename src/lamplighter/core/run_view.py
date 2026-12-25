@@ -32,6 +32,7 @@ from lamplighter.core.event_types import (
     WORKSPACE_SAVED,
 )
 from lamplighter.core.harness_texts import without_repeat_warning
+from lamplighter.core.late_yes import LateYes, late_yeses
 from lamplighter.core.live_path import live_path
 from lamplighter.core.memory_snapshot import saved_indexes
 from lamplighter.core.model_choice import LastChoice, Signal
@@ -48,6 +49,7 @@ from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.screen_pending import UnscreenedResult, unscreened_results
 from lamplighter.core.server_questions import AskedQuestion, server_questions
 from lamplighter.core.session_images import session_images
+from lamplighter.core.sign_in_wait import SignInNeed, sign_in_need
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.core.tick import ON_TIME
 from lamplighter.core.undo_pending import PendingUndo, pending_undo
@@ -401,7 +403,11 @@ class RunView:
     that also made calls, oldest first: what the model told you on its way,
     which its last reply alone would leave out. `sent_back` is the seq of
     the open run's `reply_sent_back`, or 0: the whole reply before it was
-    given back to the model and answers nothing.
+    given back to the model and answers nothing. `sign_in_need` names the
+    accounts the open run's newest results asked you to sign in to again, or
+    is None. `late_yeses` holds the questions of the open run you said yes to
+    so late that the model looks first, each with the looks made since, until
+    a call has used the yes, by the hash each yes is bound to.
     """
 
     last_seq: int
@@ -461,6 +467,10 @@ class RunView:
     saved_copy: SavedCopy | None = None
     said_before: tuple[str, ...] = ()
     sent_back: int = 0
+    sign_in_need: SignInNeed | None = None
+    late_yeses: Mapping[str, tuple[Request, LateYes]] = dataclasses.field(
+        default_factory=dict[str, tuple[Request, LateYes]]
+    )
 
 
 @dataclass
@@ -688,7 +698,23 @@ def _run_view(
         saved_copy=tally.saved_copy,
         said_before=tuple(tally.said_before),
         sent_back=tally.sent_back,
+        sign_in_need=sign_in_need(run),
+        late_yeses=_late_yeses(run, requests),
     )
+
+
+def _late_yeses(
+    run: Sequence[Event], requests: Mapping[tuple[int, int], Request]
+) -> Mapping[str, tuple[Request, LateYes]]:
+    # Of two questions for the same call only the newest counts, whatever came
+    # of it: your no to the second takes back a late yes to the first.
+    newest = {request.action_hash: request for request in requests.values()}
+    unused = late_yeses(run)
+    return {
+        asked_hash: (request, unused[request.approval_id])
+        for asked_hash, request in newest.items()
+        if request.approval_id in unused
+    }
 
 
 def _check_of(started: Event) -> CheckRef:

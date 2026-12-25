@@ -260,6 +260,28 @@ def test_a_run_holding_a_call_waits_as_one_with_a_question_does() -> None:
     assert settle(row_of(), held_job().events, ()) == Settled("waiting", None)
 
 
+def test_a_run_waiting_for_a_sign_in_says_so_until_you_have_signed_in() -> None:
+    history = History(SESSION).start(trigger="job")
+    history.step_with(call("call_a"))
+    refused = {"call_id": "call_a", "text": "Sign in.", "is_error": True}
+    history.add("tool_result", {**refused, "sign_in_to": "mail"})
+    history.add("sign_in_awaited", {"servers": ["mail"]})
+    waits = Settled("waiting", "sign_in_needed:mail")
+    assert settle(row_of(), history.events, ()) == waits
+    row = dataclasses.replace(row_of(), state="waiting", reason="sign_in_needed:mail")
+    assert settle(row, history.events, ()) is None
+    # A question asked beside it before is no longer what it waits for.
+    asked = dataclasses.replace(row_of(), state="waiting")
+    assert settle(asked, history.events, ()) == waits
+    # Of two accounts, the row names one you have yet to sign in to.
+    history.add("tool_result", {**refused, "sign_in_to": "notes"})
+    history.add("sign_in_awaited", {"servers": ["notes"]})
+    of_notes = Settled("waiting", "sign_in_needed:notes")
+    assert settle(row, history.events, ()) == of_notes
+    history.add("signed_in_again", {"servers": ["mail"], "note": "You have."})
+    assert settle(row, history.events, ()) == Settled("running", None)
+
+
 def test_a_run_whose_held_call_lapsed_is_expired() -> None:
     history = held_job()
     history.result(call("call_a"), "Held, then given up.", harness="lapsed")

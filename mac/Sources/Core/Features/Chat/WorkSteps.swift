@@ -221,7 +221,10 @@ private let ranLabels: Set<String> = ["ran_command", "ran_tests"]
 /// neither is ever said as done. A command that failed did run: "Ran pytest",
 /// then "failed".
 func oneLine(_ step: StepItem, ending: QuestionEnding?) -> StepLine {
-    let answered = ending.map(answerWords)
+    // A yes given hours later runs nothing by itself: the line says so, and
+    // the call made again after it has a line of its own.
+    let unused = ending == .yes && step.state == .skipped
+    let answered = unused ? nil : ending.map(answerWords)
     let target = touched(step.target, by: step.tool)
     let ranAndFailed = step.state == .failed && ranLabels.contains(step.label)
     if didHappen(step.state) || ranAndFailed {
