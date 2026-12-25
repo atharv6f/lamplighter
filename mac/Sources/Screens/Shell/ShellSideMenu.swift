@@ -76,7 +76,7 @@ struct ShellSideMenu: View {
                     folder.name,
                     role: .sideItem(level: .chat, isHere: state.here == .folder(folder.id)))
             }
-            .id(SideRow.folder(folder.id))
+            .sideMenuRow(SideRow.folder(folder.id))
             ForEach(state.showsChats ? folder.chats : [], id: \.id) { chat in
                 chatRow(chat, level: .chatInFolder)
             }
@@ -104,7 +104,7 @@ struct ShellSideMenu: View {
                     context: context
                 )
                 .sideItemField(level: level)
-                .id(SideRow.chat(chat.id))
+                .sideMenuRow(SideRow.chat(chat.id))
             } else {
                 chatItem(chat, level: level)
                     .sideItemMenu(ChatWords.more) {
@@ -112,10 +112,10 @@ struct ShellSideMenu: View {
                             context.beginRenaming(chat.id, in: .row)
                         }
                     }
-                    .id(SideRow.chat(chat.id))
+                    .sideMenuRow(SideRow.chat(chat.id))
             }
         } else {
-            chatItem(chat, level: level).id(SideRow.chat(chat.id))
+            chatItem(chat, level: level).sideMenuRow(SideRow.chat(chat.id))
         }
     }
 

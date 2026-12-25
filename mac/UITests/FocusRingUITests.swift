@@ -36,6 +36,10 @@ final class FocusRingUITests: XCTestCase {
         ]
         app.launch()
         XCTAssertTrue(app.buttons["Allow once"].waitForExistence(timeout: drawn))
+        // The least window, on every Mac, so the side menu's last rows lie
+        // below its foot and Tab must bring them into sight.
+        app.menuBars.menuBarItems["Window Size"].click()
+        app.menuBars.menuItems["1000 × 640: the least size"].click()
 
         let stops = try tabRound(app)
         let list = XCTAttachment(

@@ -63,6 +63,13 @@ public struct SideMenu<Brand: View, Top: View, Places: View, Chats: View, Foot: 
                     guard let shown else { return }
                     scroller.scrollTo(shown)
                 }
+                // The row Tab moved onto is scrolled to in the same way.
+                .backgroundPreferenceValue(SideRowWithTheKeyboard.self) { row in
+                    Color.clear.onChange(of: row) { _, row in
+                        guard let row else { return }
+                        scroller.scrollTo(row)
+                    }
+                }
             }
             .scrollIndicators(.never)
             // A list cut by the foot fades out, so the cut reads as the
@@ -246,6 +253,8 @@ public struct SideItem<Label: View>: View {
     let privateMark: AppWords?
     let action: () -> Void
     @Environment(\.sideItemShowsDots) private var showsDots
+    @Environment(\.sideMenuRow) private var row
+    @FocusState private var hasTheKeyboard: Bool
 
     /// The row: perhaps an icon, how deep it sits, whether its page is open,
     /// what it carries at its right, what pressing it does, and its words as
@@ -292,6 +301,8 @@ public struct SideItem<Label: View>: View {
             .contentShape(RoundedRectangle(cornerRadius: Radius.control))
         }
         .buttonStyle(.press(.card(radius: Radius.control)))
+        .focused($hasTheKeyboard)
+        .preference(key: SideRowWithTheKeyboard.self, value: hasTheKeyboard ? row : nil)
     }
 
     @ViewBuilder private var marks: some View {

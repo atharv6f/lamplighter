@@ -5,8 +5,7 @@
 // and the pointing hand; a mark, such as an icon button, takes the shade
 // only, as a button keeps the arrow. A control that cannot be pressed shows
 // none of it, and its label is drawn at half strength, as the Mac's plain
-// button draws one. A control Tab moves onto is brought into sight, where
-// the Mac draws its focus ring round it.
+// button draws one.
 
 import SwiftUI
 
@@ -69,7 +68,6 @@ private struct PressAnswer<Label: View>: View {
     let held: Bool
     let label: Label
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.isFocused) private var isFocused
     @State private var hovering = false
 
     init(look: PressLook, held: Bool, @ViewBuilder label: () -> Label) {
@@ -80,7 +78,6 @@ private struct PressAnswer<Label: View>: View {
 
     var body: some View {
         answer.opacity(PressShade.labelOpacity(enabled: isEnabled))
-            .scrollsIntoSight(when: isFocused)
     }
 
     /// The label answering the pointer in the way of its look.
