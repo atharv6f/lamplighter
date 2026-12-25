@@ -4,6 +4,7 @@ import dataclasses
 from datetime import UTC, datetime
 
 from lamplighter.core.link import FAILED_SHOWN, run_entries
+from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.session_fold import Outside, SessionFold
 from lamplighter.ports import owner_records as records
 from lamplighter.ports import side_log_id, utc_text
@@ -17,6 +18,10 @@ def verdict(outcome: str) -> records.Verdict:
     return dataclasses.replace(sample_record(records.Verdict), outcome=outcome)
 
 
+def ending(said: records.JobEndingKind) -> records.JobEnding:
+    return records.JobEnding(ending=said, headline=marked("No Gmail account", "model"))
+
+
 def fold(
     session_id: str,
     *,
@@ -28,6 +33,7 @@ def fold(
     started_at: str = "2026-12-20T07:00:00.000Z",
     ended_at: str | None = ENDED,
     seen: bool = False,
+    said: records.JobEndingKind | None = None,
 ) -> SessionFold:
     session = dataclasses.replace(
         sample_record(records.Session),
@@ -45,6 +51,7 @@ def fold(
         reason=reason,
         verdict=None if outcome is None else verdict(outcome),
         seen=seen,
+        job_ending=None if said is None else ending(said),
     )
     return SessionFold(
         session_id=session_id,
@@ -160,6 +167,42 @@ def test_a_job_s_run_not_checked_goes_once_the_job_runs_again() -> None:
     assert kinds(older) == [("unchecked_run", f"unchecked_run:{older.run.id}")]
 
 
+def test_a_job_that_said_it_could_not_finish_needs_you_with_what_was_missing() -> None:
+    unfinished = fold(
+        "a" * 64, outcome="pass", job=job("mail"), said="could_not_finish"
+    )
+    done = fold("b" * 64, outcome="pass", job=job("tidy"), said="done")
+    quiet = fold("c" * 64, outcome="pass", job=job("watch"), said="nothing_new")
+
+    (entry,) = run_entries((unfinished, done, quiet), NOW)
+    assert (entry.kind, entry.job) == ("unfinished_run", "mail")
+    assert entry.line.text == "A job's run couldn't finish."
+    assert entry.said == marked("No Gmail account", "model")
+
+
+def test_a_run_is_named_for_the_worst_that_is_known_of_it() -> None:
+    failed = fold("a" * 64, outcome="fail", job=job("mail"), said="could_not_finish")
+    unchecked = fold(
+        "b" * 64, outcome="unknown", job=job("tidy"), said="could_not_finish"
+    )
+    assert [kind for kind, _ in kinds(failed, unchecked)] == [
+        "failed_run",
+        "unfinished_run",
+    ]
+
+
+def test_a_job_s_unfinished_run_goes_once_the_job_runs_again() -> None:
+    older = fold(
+        "a" * 64,
+        outcome="pass",
+        job=job("mail"),
+        started_at="2026-12-20T06:00:00.000Z",
+        said="could_not_finish",
+    )
+    again = fold("b" * 64, outcome="pass", job=job("mail"), said="done")
+    assert kinds(older, again) == []
+
+
 def test_a_job_s_failed_run_stays_when_the_job_runs_again() -> None:
     failed = fold(
         "a" * 64,
@@ -191,3 +234,9 @@ def test_the_line_says_where_the_run_was_and_names_nothing_you_wrote() -> None:
 def test_a_helper_s_run_needs_you_only_through_its_parent() -> None:
     helper = fold("a" * 64, reason="failed", kind="helper")
     assert kinds(helper) == []
+
+
+def test_only_an_unfinished_run_s_entry_carries_its_words() -> None:
+    failed = fold("a" * 64, outcome="fail", job=job("mail"), said="done")
+    (entry,) = run_entries((failed,), NOW)
+    assert (entry.kind, entry.said) == ("failed_run", None)

@@ -86,6 +86,8 @@ public enum ActivityUncheckedAct: Sendable, Equatable {
             .read(removedJobsFacts(answer.run))
         case .loaded(let answer) where failed:
             .read(failedFacts(answer.run, again: again))
+        case .loaded(let answer) where entry.kind == .unfinishedRun:
+            .read(unfinishedFacts(answer.run, missing: entry.said, again: again))
         case .loaded(let answer):
             .read(uncheckedFacts(answer.run, audit: store.facts?.offers("audit") == true))
         }
@@ -112,6 +114,18 @@ private func failedFacts(_ run: Run, again: [ActivityUncheckedAct]) -> ActivityU
     let (mark, check) = failedCheck(run)
     return ActivityUncheckedFacts(
         mark: mark, check: check, detail: run.detail,
+        acts: (run.seen ? [] : [.markSeen]) + again, note: ActivityWords.failedNote,
+        labels: false)
+}
+
+/// A job's run that said it couldn't finish, with what it said was missing.
+/// Its check may have passed, as it read only the reply, so how the check
+/// went is left out.
+private func unfinishedFacts(
+    _ run: Run, missing: MarkedText?, again: [ActivityUncheckedAct]
+) -> ActivityUncheckedFacts {
+    ActivityUncheckedFacts(
+        mark: .needs, check: ActivityWords.couldNotFinish, detail: missing,
         acts: (run.seen ? [] : [.markSeen]) + again, note: ActivityWords.failedNote,
         labels: false)
 }
