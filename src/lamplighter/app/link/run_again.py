@@ -117,7 +117,7 @@ async def _your_run_again(
     if session.session_kind not in _YOURS:
         return refusal("bad_request", NOT_YOURS)
     if fold.run is not None and fold.run.state != "ended":
-        return await going_on(context, (session.id,))
+        return await going_on(context, (session.id,), session.id)
     message = await _newest_message(context, session.id, params.run)
     if not isinstance(message, Event):
         return message

@@ -2,9 +2,9 @@
 // was tried on, then the card that asks for the owner's yes. Before the press
 // the card draws the draft's own lines; once the service asks for its
 // confirmation, the challenge's lines stand there instead, and the second
-// press confirms. "Back to the form" throws the draft away and keeps what
-// was typed. A check that got a planted answer wrong is said so on the card,
-// whose main button is then "Draft it again".
+// press confirms. "Back to the form" keeps what was typed, and the draft
+// until another is being drafted. A check that got a planted answer wrong is
+// said so on the card, whose main button is then "Draft it again".
 
 import Core
 import Design
@@ -22,7 +22,7 @@ struct JobFormReviewView: View {
     var body: some View {
         PlacePage(
             words.title,
-            back: { BackLink(words.back) { Task { await flow.backToTheForm() } } },
+            back: { BackLink(words.back) { flow.backToTheForm() } },
             lead: {
                 Phrase(
                     draft.keepsItsCheck ? JobFormReviewWords.notSavedYet : words.lead, .lead)
@@ -36,7 +36,7 @@ struct JobFormReviewView: View {
                     ChallengeCardView(
                         card: card, state: saving.state, zone: context.zone,
                         confirm: { Task { await flow.confirm() } },
-                        cancel: { Task { await flow.backToTheForm() } },
+                        cancel: { flow.backToTheForm() },
                         cancelWords: JobFormReviewWords.backToTheForm)
                 }
             case .drafted(let lines):
@@ -81,7 +81,7 @@ struct JobFormReviewView: View {
                 if let gotWrong = flow.reviewGotWrong { Outcome(.fail, gotWrong) }
                 FlowRow(spacing: Space.blocks) {
                     ActButton(JobFormReviewWords.backToTheForm, kind: .line, state: .ready) {
-                        Task { await flow.backToTheForm() }
+                        flow.backToTheForm()
                     }
                     ActButton(
                         draft.level == .press ? words.saveByPress : words.save,
@@ -188,7 +188,7 @@ enum JobFormReviewWords {
     static let failed: AppWords = "Failed"
     static let setUpTheJob: AppWords = "Set up the job "
     static let why: AppWords =
-        "A job runs without you, so setting one up needs the stronger confirmation, whether it came from a chat or a form. You can pause or remove it at any time with a press."
+        "A job runs without you, so setting one up needs the stronger confirmation, whether it came from a chat or a form. You can pause or delete it at any time with a press."
     static let backToTheForm: AppWords = "Back to the form"
     static let draftAgain: AppWords = "Draft it again"
     static let setUp: AppWords = "Set up, with Touch ID"

@@ -99,12 +99,11 @@ class HostedChatModel:
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
         sent, images = await with_images(self._blobs, self._profile, request)
         body = render_hosted(self._provider, self._profile.model, sent, images)
-        has_tools = bool(request.tools)
         events = self._calls.stream(
             f"{address}{_CHAT_PATH}",
             body,
             # A provider reads its models' own markup, so none is looked for.
-            lambda: ReplyAssembler(self._reading, body, has_tools, ()),
+            lambda: ReplyAssembler(self._reading, body, request.tools, ()),
             request.retries,
             deadline,
         )
