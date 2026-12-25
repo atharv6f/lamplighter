@@ -116,7 +116,7 @@ async def model_list(
     watched = [entry.name for entry in entries if entry.name in health]
     answers = await ask_health(health, watched)
     down = {name: utc_text(at) for name, at in parts.down().items()}
-    absent = parts.not_fetched()
+    absent = parts.not_fetched() | parts.without_file()
     models = tuple(
         _live(_model(entry, _key_set(entry, parts), now), answers, down, absent)
         for entry in entries

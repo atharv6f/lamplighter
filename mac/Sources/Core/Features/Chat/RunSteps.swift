@@ -11,7 +11,7 @@ public struct WorkingNow: Sendable, Equatable {
     public let run: RunId
     /// Its session, whose live text the line shows.
     public let session: SessionId
-    /// When the run started, which the time beside the line counts from.
+    /// When its work began, which the time beside the line counts from.
     public let since: Time
     /// The kind of work, which chooses the words.
     public let theme: WorkingTheme
@@ -21,6 +21,12 @@ public struct WorkingNow: Sendable, Equatable {
     /// The step it waits at, when it is held to keep all work on this Mac.
     /// Then nothing works, and no line says that something does.
     public let held: StepLine?
+}
+
+extension Run {
+    /// When its work began: when it had a model to call. The time a run
+    /// waited for its model to download is no one's work.
+    var workSince: Time { modelChosenAt ?? startedAt }
 }
 
 /// The step items of one model call, in the order they were saved.
@@ -55,7 +61,7 @@ func workingNow(
             call.run == run.id && !replied && !steps.contains { $0.step >= call.step }
         } ?? false
     return WorkingNow(
-        run: run.id, session: session.id, since: run.startedAt,
+        run: run.id, session: session.id, since: run.workSince,
         theme: workingTheme(steps, kind: session.sessionKind), showsText: showsText,
         held: session.held.map(heldLine))
 }

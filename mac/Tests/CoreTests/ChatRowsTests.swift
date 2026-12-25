@@ -114,12 +114,14 @@ func sessionJSON(
 }
 
 /// The chat as its page draws it, once it is read.
-@MainActor func shownChat(_ store: Store, sends: [MessageRow] = [], leftAlone: Set<RunId> = [])
-    -> ChatState?
-{
+@MainActor func shownChat(
+    _ store: Store, sends: [MessageRow] = [], leftAlone: Set<RunId> = [],
+    waitsForModel: Bool = false
+) -> ChatState? {
     let inputs = ChatInputs(
         session: SessionId(rawValue: "s1"), sessionRead: .loaded(InTheStore()),
-        timelineRead: .loaded(InTheStore()), sends: sends, leftAlone: leftAlone)
+        timelineRead: .loaded(InTheStore()), sends: sends, leftAlone: leftAlone,
+        waitsForModel: waitsForModel)
     guard case .shown(let state) = chatPage(inputs, store: store) else { return nil }
     return state
 }

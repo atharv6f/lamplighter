@@ -138,12 +138,14 @@ public struct ChatInputs: Sendable, Equatable {
     /// The message whose version of the chat the owner looks at. Nil for the
     /// newest.
     let version: ItemId?
+    /// Whether the chat waits for its model to download.
+    let waitsForModel: Bool
 
     /// Gathers the inputs.
     public init(
         session: SessionId, sessionRead: ReadState<InTheStore>,
         timelineRead: ReadState<InTheStore>, sends: [MessageRow], leftAlone: Set<RunId>,
-        version: ItemId? = nil
+        waitsForModel: Bool = false, version: ItemId? = nil
     ) {
         self.version = version
         self.session = session
@@ -151,6 +153,7 @@ public struct ChatInputs: Sendable, Equatable {
         self.timelineRead = timelineRead
         self.sends = sends
         self.leftAlone = leftAlone
+        self.waitsForModel = waitsForModel
     }
 }
 
@@ -180,7 +183,7 @@ public struct ChatInputs: Sendable, Equatable {
             sends: isNewest ? inputs.sends : [], runs: store.runs, session: session,
             ahead: workAhead(of: session, store: store),
             leftAlone: inputs.leftAlone, holdsStart: timeline.earlier == nil,
-            writing: store.writing.calls[session.id]))
+            writing: store.writing.calls[session.id], waitsForModel: inputs.waitsForModel))
     let changeable = isNewest ? changeableMessages(shown.items, runs: store.runs) : []
     for case (let index, .message(var message)) in rows.enumerated() {
         let id = ItemId(rawValue: message.id)
@@ -195,7 +198,8 @@ public struct ChatInputs: Sendable, Equatable {
             note: headNote(session),
             isPrivate: session.private, rows: rows, stuck: stuck,
             earlier: timeline.earlier != nil, isEarlierVersion: shown.isEarlier,
-            missesReplaced: shown.missesReplaced, composer: composer(session)))
+            missesReplaced: shown.missesReplaced,
+            composer: composer(session, waitsForModel: inputs.waitsForModel)))
 }
 
 /// Takes the notice of a run that got no answer out of the rows. Only the
@@ -233,12 +237,14 @@ private func takeStuck(from rows: inout [ChatRow]) -> NoticeRow? {
         ChatRowsInput(
             items: shown.items, waiting: [], sends: [],
             runs: told.merging(store.runs) { _, held in held }, session: session, ahead: nil,
-            leftAlone: inputs.leftAlone, holdsStart: page.earlier == nil))
+            leftAlone: inputs.leftAlone, holdsStart: page.earlier == nil,
+            waitsForModel: inputs.waitsForModel))
     var state = ChatState(
         session: session.id, title: chatTitle(session),
         note: headNote(session),
         isPrivate: session.private, rows: rows, earlier: false,
-        isEarlierVersion: shown.isEarlier, composer: composer(session))
+        isEarlierVersion: shown.isEarlier,
+        composer: composer(session, waitsForModel: inputs.waitsForModel))
     state.stretch = ChatStretch(found: rows.first { $0.shows(item) }?.id)
     return .shown(state)
 }
@@ -274,10 +280,12 @@ private func chatTitle(_ session: Session) -> SideChatName {
     return .job(RecordText(job.job.rawValue))
 }
 
-private func composer(_ session: Session) -> ChatComposer {
+private func composer(_ session: Session, waitsForModel: Bool) -> ChatComposer {
     switch session.state {
     case .working, .asking:
-        ChatComposer(prompt: ChatWords.workingPrompt, stops: session.run)
+        ChatComposer(
+            prompt: waitsForModel ? ChatWords.waitingPrompt : ChatWords.workingPrompt,
+            stops: session.run)
     case .waiting, .kept:
         ChatComposer(prompt: ChatWords.waitingPrompt, stops: nil)
     default:

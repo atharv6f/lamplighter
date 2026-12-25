@@ -57,7 +57,7 @@ private let leastSeconds = 0.05
 /// still at work has it up to the last step that ended, and nil before the
 /// first: the service counts a run's steps only at its end.
 func runTimeline(_ run: Run, steps held: [StepItem], repliedAt: Time?) -> RunTimeline? {
-    let begun = run.startedAt.date
+    let begun = run.workSince.date
     let steps = run.endedAt == nil ? held.filter { $0.endedAt != nil } : held
     guard let ended = (run.endedAt ?? steps.compactMap(\.endedAt).last)?.date, ended > begun,
         !steps.isEmpty || repliedAt != nil

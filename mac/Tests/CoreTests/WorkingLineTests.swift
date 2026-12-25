@@ -151,3 +151,27 @@ private let working = runJSON(
     #expect(WorkingWords.elapsed(seconds: 125) == "2m 05s")
     #expect(WorkingWords.elapsed(seconds: 3_780) == "1h 03m")
 }
+
+@MainActor @Test func aChatThatWaitsForItsModelSaysNothingWorks() throws {
+    let store = try chatStore(
+        session: sessionJSON(state: "working"), items: [messageJSON("m1", "Hello")],
+        runs: [working])
+    let waits = try #require(shownChat(store, waitsForModel: true))
+    #expect(waits.rows.count == 1)
+    #expect(waits.composer.prompt == "Add to this while it waits")
+    // It can still be stopped.
+    #expect(waits.composer.stops == RunId(rawValue: "r1"))
+    let works = try #require(shownChat(store))
+    #expect(works.rows.count == 2)
+    #expect(works.composer.prompt == "Add to this while it works")
+}
+
+@MainActor @Test func theTimeBesideTheLineCountsFromWhenTheRunHadAModel() throws {
+    let after = runJSON(
+        fields: #""model_chosen_at": "2026-12-09T22:19:04Z", "state": "working", "#
+            + #""differs": false, "changes": 0, "can_undo": false"#)
+    let store = try chatStore(
+        session: sessionJSON(state: "working"), items: [messageJSON("m1", "Hello")],
+        runs: [after])
+    #expect(try #require(workingLine(store)).since.text == "2026-12-09T22:19:04Z")
+}

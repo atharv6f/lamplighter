@@ -3,7 +3,12 @@
 import asyncio
 from pathlib import Path
 
-from lamplighter.app.local_models import local_in_use, not_fetched, told_names
+from lamplighter.app.local_models import (
+    local_in_use,
+    not_fetched,
+    told_names,
+    without_file,
+)
 from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.weights_source import WeightsSource
 from lamplighter.core import Route
@@ -34,7 +39,9 @@ def test_a_model_on_its_way_is_not_down_and_one_that_is_gone_is() -> None:
     health = {"here": SteeredHealth(DOWN)}
     check = local_in_use(ROUTES, PROFILES, health, lambda: coming[0])["here"]
     assert asyncio.run(check.health()) is None
+    assert check.on_its_way()
     coming[0] = frozenset({"another"})
+    assert not check.on_its_way()
     assert asyncio.run(check.health()) == DOWN
     health["here"].answer = None
     assert asyncio.run(check.health()) is None
@@ -55,6 +62,27 @@ def test_a_model_is_not_fetched_until_its_weights_folder_is_there(
     assert not_fetched(places, tmp_path) == {"fetched"}
     (tmp_path / "lamplighter-models/weights/made-up").mkdir(parents=True)
     assert not_fetched(places, tmp_path) == frozenset()
+
+
+def test_a_model_whose_file_was_deleted_has_none(tmp_path: Path) -> None:
+    here, deleted, coming = (str(tmp_path / f"{n}.gguf") for n in ("a", "b", "c"))
+    Path(here).write_bytes(b"made up")
+    places = {
+        "here": ServerPlace("", "", file=here),
+        "deleted": ServerPlace("", "", file=deleted),
+        "coming": ServerPlace("", "", file=coming),
+        "server": ServerPlace("http://127.0.0.1:11434", ""),
+    }
+    assert without_file(places, {coming}) == {"deleted"}
+
+
+def test_a_file_that_cannot_be_looked_at_is_not_taken_for_deleted(
+    tmp_path: Path,
+) -> None:
+    # A file where a folder should be stands for a folder that cannot be read.
+    (tmp_path / "folder").write_bytes(b"made up")
+    file = str(tmp_path / "folder" / "a.gguf")
+    assert without_file({"a": ServerPlace("", "", file=file)}, ()) == frozenset()
 
 
 def test_two_models_are_told_apart_by_their_names() -> None:

@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Never
 
 from lamplighter.app.link.act_runner import ActRunner
+from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.dispatcher import PROTOCOL, LinkConnection
 from lamplighter.app.link.marks import marks_of
@@ -187,6 +188,9 @@ async def _downloading(context: LinkContext) -> Never:
     await hub.downloads.run(
         lambda: signals.collections_changed(("downloads",)),
         lambda name: None if testing is None else arrived_is_tested(testing, name),
+        # A chat may wait for the model, and its worker looks only now and
+        # then by itself.
+        context.own.get(ChatParts).wake_lanes,
     )
 
 
