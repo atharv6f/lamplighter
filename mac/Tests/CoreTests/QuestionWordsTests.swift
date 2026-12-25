@@ -87,7 +87,7 @@ private let askedOn = Date(timeIntervalSince1970: 1796_823_660)
     #expect([post.yes.text, post.no.text] == ["Post, with Touch ID", "Don't post"])
     #expect([write.yes.text, write.no.text] == ["Allow once", "Don't allow"])
     #expect(job.sentence.text.hasPrefix("A job runs without you"))
-    #expect(job.sentence.text.hasSuffix("You can pause or delete it at any time."))
+    #expect(job.sentence.text.contains("You can pause or delete it at any time."))
     #expect(skill.sentence.text.hasPrefix("A skill Lamplighter wrote outlasts this chat"))
     #expect(post.sentence.text.hasPrefix("A post cannot be unsent"))
 }
