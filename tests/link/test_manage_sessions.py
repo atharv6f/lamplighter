@@ -710,7 +710,13 @@ def test_a_session_with_a_run_going_on_is_not_deleted(
 ) -> None:
     bench.started(CHAT)
     _run_started(bench, CHAT)
-    _refused(bench.delete(CHAT, tmp_path), "run_open")
+    refused = bench.delete(CHAT, tmp_path)
+    _refused(refused, "run_open")
+    assert isinstance(refused, Refusal)
+    # A run can wait for days, so the words say how to go on.
+    said = refused.message
+    assert said is not None
+    assert said.text == "This chat hasn't finished its turn. Stop it first."
     assert list(tmp_path.glob("sess-cha-*")) == []
 
 

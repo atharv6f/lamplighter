@@ -65,7 +65,7 @@ _log = logging.getLogger(__name__)
 # The words for each check that keeps a session from being deleted, by the
 # name the store gives it, with the refusal's reason.
 _KEPT_BY = {
-    "open_run": ("run_open", "A turn of this chat is still going on."),
+    "open_run": ("run_open", "This chat hasn't finished its turn. Stop it first."),
     "effects": ("not_settled", "An action of this chat has an outcome not yet known."),
     "unsent": ("not_settled", "A message of this chat to you is not yet sent."),
     "occurrences": ("not_settled", "This chat is a job's run not yet settled."),

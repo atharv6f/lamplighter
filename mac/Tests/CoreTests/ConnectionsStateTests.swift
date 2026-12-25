@@ -50,6 +50,15 @@ private func toAdd(_ list: AccountsList) -> [AccountRow] {
         ])
 }
 
+@Test func anAccountWhoseSignInEndedOnAnUnknownDayStillSaysSo() {
+    let page = connections([
+        madeUpConnector("GitHub", .signInNeeded),
+        // One never approved was never in use, so nothing ended.
+        madeUpConnector("Drive", .signInNeeded, approved: nil),
+    ])
+    #expect(yours(page.accounts).map(\.line) == ["You need to sign in again", nil])
+}
+
 @Test func anAccountOnOfferIsAddedUntilItWasSignedInTo() {
     let offered = [
         madeUpOffer("gmail", added: true), madeUpOffer("notion", added: true), madeUpOffer("slack"),

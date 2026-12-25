@@ -137,7 +137,7 @@ private func accountRow(_ connector: Connector, _ offered: OfferedConnector?, zo
     switch connector.state {
     case .heldBack: (line, control) = ("Its tools have changed", .review)
     case .notApproved: (line, control) = (nil, .finish)
-    case .signInNeeded: (line, control) = (expired(connector, zone: zone), .signIn)
+    case .signInNeeded: (line, control) = (signInEnded(connector, zone: zone), .signIn)
     case .down: (line, control) = (AccountWords.notAnswering, .open)
     case .ready: (line, control) = (nil, .open)
     // A state this app does not know is not taken for ready.
@@ -147,8 +147,13 @@ private func accountRow(_ connector: Connector, _ offered: OfferedConnector?, zo
         head: AccountHead(connector.server, offered), line: line, control: control)
 }
 
-private func expired(_ connector: Connector, zone: DrawingZone) -> AppWords? {
-    connector.signInEnds.map { "Sign-in expired on \(dayAndWholeMonth($0.date, in: zone))" }
+/// Why an account's row is back at "Sign in": the day it expired, or only
+/// that it needs a new one when the service knows no day.
+private func signInEnded(_ connector: Connector, zone: DrawingZone) -> AppWords? {
+    if let ends = connector.signInEnds {
+        return "Sign-in expired on \(dayAndWholeMonth(ends.date, in: zone))"
+    }
+    return connector.approvedAt == nil ? nil : AccountWords.signedOut
 }
 
 /// The names a sign-in may pass to its command: the ones `connector.list`
