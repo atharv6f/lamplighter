@@ -55,7 +55,7 @@ struct SkillPage: View {
         Group {
             if editing, case .shown(let skill) = state.skill {
                 SkillEditPage(
-                    form: forms.form(editing: skill, with: context.acts), context: context,
+                    form: forms.form(editing: skill, in: context), context: context,
                     saved: { skillRev in
                         saved = SkillSaved(at: context.now(), skillRev: skillRev)
                         forms.form = nil
@@ -221,9 +221,10 @@ private struct SkillPageId: Hashable {
 @MainActor private final class SkillFormHolder {
     var form: SkillForm?
 
-    func form(editing skill: SkillShown, with acts: ActRunner?) -> SkillForm {
+    func form(editing skill: SkillShown, in context: ScreenContext) -> SkillForm {
         if let form { return form }
-        let made = SkillForm(editing: skill, with: acts)
+        let made = SkillForm(editing: skill, with: context.acts)
+        made.isAskingToRemove = context.local["skills.removing"] == .bool(true)
         form = made
         return made
     }

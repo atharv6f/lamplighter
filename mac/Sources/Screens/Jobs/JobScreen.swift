@@ -1,8 +1,9 @@
 // One job: its name with the switch that turns it on or off and Edit, what it
-// does, when and in which mode, "Run now" while no run works, its run with
-// Stop while one does, and its results, one at a time. Turning it back on
-// takes the service's stronger confirmation, whose card is drawn under the
-// head; a job that changes while that card is up takes the prompt back.
+// does, when and in which mode, its skill and the chat it was set up in, "Run
+// now" while no run works, its run with Stop while one does, and its results,
+// one at a time. Turning it back on takes the service's stronger
+// confirmation, whose card is drawn under the head; a job that changes while
+// that card is up takes the prompt back.
 
 import Core
 import Design

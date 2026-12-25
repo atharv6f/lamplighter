@@ -1,8 +1,8 @@
 // What a job that is about to be set up says, line by line, on the card that
 // asks for the owner's yes and on the form's review: what it does, when, where
-// its reply goes, its mode, what it may use, and how its check did on the
-// planted answers. Its check and first-look script are drawn whole beside
-// these lines, since saving the job gives it standing power.
+// its reply goes, its mode, its skill, what it may use, and how its check did
+// on the planted answers. Its check and first-look script are drawn whole
+// beside these lines, since saving the job gives it standing power.
 
 import Foundation
 import LinkRecords

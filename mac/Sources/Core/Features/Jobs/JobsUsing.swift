@@ -29,7 +29,7 @@ public func jobsUsing(account server: String, in jobs: ReadState<JobListReturns>
 private let jobsNamedMost = 3
 
 /// What to say before the skill is removed: which jobs won't run without it,
-/// or that the jobs couldn't be read. Nil when no job works by it.
+/// or that the jobs aren't read. Nil when they are and none works by it.
 public func jobsStopWithout(skill: SkillName, in jobs: ReadState<JobListReturns>) -> JobsLine? {
     jobsStop(jobsUsing(skill: skill, in: jobs), in: jobs)
 }
@@ -45,7 +45,12 @@ public func jobsStopWithout(account server: String, in jobs: ReadState<JobListRe
 private func jobsStop(_ users: [JobsUser], in jobs: ReadState<JobListReturns>) -> JobsLine? {
     // An unread list looks like one with no users, and saying nothing then
     // would let the owner stop a job without knowing.
-    guard case .loaded = jobs else {
+    switch jobs {
+    case .notAsked, .loading:
+        return JobsLine("Checking which jobs use it.")
+    case .loaded(let list) where !(list.jobs.isEmpty && list.problem != nil):
+        break
+    case .failed, .loaded:
         return JobsLine("Your jobs couldn't be read, so check that none of them uses it.")
     }
     guard users.count > 1 else {

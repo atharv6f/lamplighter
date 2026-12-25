@@ -21,6 +21,8 @@ import Words
     public let save: ActControl<SkillSaveParams, SkillSaveReturns>?
     /// The act that removes it, for an edit. None for a new skill.
     public let remove: ActControl<SkillRemoveParams, SkillRemoveReturns>?
+    /// Whether the page asks if the skill should go, since a job would stop.
+    public var isAskingToRemove = false
     @ObservationIgnored private let skillRev: Rev?
 
     /// An empty form for a new skill.
@@ -118,8 +120,16 @@ import Words
                 skillRev: skillRev))
     }
 
+    /// The press on "Remove this skill". `stops` is what to say of the jobs
+    /// that would stop with it, and the page asks first when there is any.
+    /// Otherwise the skill goes at once: its text is kept and can be put back.
+    public func askToRemove(stops: JobsLine?) async {
+        if stops == nil { await removeIt() } else { isAskingToRemove = true }
+    }
+
     /// Sends the removal of the skill. Returns once the act has its answer.
-    public func pressRemove() async {
+    public func removeIt() async {
+        isAskingToRemove = false
         await remove?.press(SkillRemoveParams(name: SkillName(rawValue: name)))
     }
 }

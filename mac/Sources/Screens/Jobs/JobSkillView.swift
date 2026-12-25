@@ -32,15 +32,31 @@ struct JobSkillPart: View {
                 ) {
                     Text(JobsLineView.drawn(chosen.words))
                 } entries: { close in
-                    ForEach(choices) { choice in
-                        MenuEntry(
-                            label: Text(JobsLineView.drawn(choice.words)),
-                            mark: choice.id == held ? .chosen : .none
-                        ) {
-                            flow.values.skill = choice.id
-                            close()
-                        }
+                    if choices.count > Self.mostUnscrolled {
+                        ScrollView { entries(choices, close: close) }
+                            .frame(height: Self.scrolledHeight)
+                    } else {
+                        entries(choices, close: close)
                     }
+                }
+            }
+        }
+    }
+
+    // A list is drawn over the page at its own height, so a long one would
+    // run past the window's foot.
+    private static let mostUnscrolled = 9
+    private static let scrolledHeight: CGFloat = 320
+
+    private func entries(_ choices: [JobsSkillChoice], close: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: Space.inControl) {
+            ForEach(choices) { choice in
+                MenuEntry(
+                    label: Text(JobsLineView.drawn(choice.words)),
+                    mark: choice.id == flow.values.skill ? .chosen : .none
+                ) {
+                    flow.values.skill = choice.id
+                    close()
                 }
             }
         }

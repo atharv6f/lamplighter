@@ -16,19 +16,6 @@ struct SkillEditPage: View {
     let saved: (Rev) -> Void
     let removed: () -> Void
     let cancel: () -> Void
-    @State private var askingToRemove: Bool
-
-    init(
-        form: SkillForm, context: ScreenContext, saved: @escaping (Rev) -> Void,
-        removed: @escaping () -> Void, cancel: @escaping () -> Void
-    ) {
-        self.form = form
-        self.context = context
-        self.saved = saved
-        self.removed = removed
-        self.cancel = cancel
-        _askingToRemove = State(initialValue: context.local["skills.removing"] == .bool(true))
-    }
 
     /// What stops when the skill goes, or nil when no job works by it.
     private var stops: JobsLine? {
@@ -53,56 +40,47 @@ struct SkillEditPage: View {
             SkillFormView(
                 form: form, foot: SkillsWords.editFoot, zone: context.zone, saved: saved,
                 cancel: cancel,
-                askToRemove: {
-                    // The text is kept and can be put back, so the page asks
-                    // only when a job would stop with it.
-                    if stops == nil { remove() } else { askingToRemove = true }
-                }, removed: removed)
+                askToRemove: { Task { await form.askToRemove(stops: stops) } }, removed: removed)
         }
         .overlay {
-            if askingToRemove, let stops {
-                RemoveSkillQuestion(
-                    name: SkillName(rawValue: form.name), stops: stops, isAsked: $askingToRemove,
-                    remove: remove)
-            }
+            if form.isAskingToRemove { RemoveSkillQuestion(form: form, stops: stops) }
         }
         .onDisappear {
             form.save?.leave()
             form.remove?.leave()
         }
     }
-
-    private func remove() {
-        askingToRemove = false
-        Task { await form.pressRemove() }
-    }
 }
 
 /// "Remove Invoice names?", with the jobs that won't run without it.
 private struct RemoveSkillQuestion: View {
-    let name: SkillName
-    let stops: JobsLine
-    @Binding var isAsked: Bool
-    let remove: () -> Void
+    let form: SkillForm
+    let stops: JobsLine?
 
     var body: some View {
         PageQuestion {
-            isAsked = false
+            form.isAskingToRemove = false
         } title: {
             JobsLineView(
-                JobsLine(SkillsWords.remove + " ") + JobsLine([.record(skillName(name))]) + "?",
+                JobsLine(SkillsWords.remove + " ")
+                    + JobsLine([.record(skillName(SkillName(rawValue: form.name)))]) + "?",
                 role: .askTitle)
         } line: {
-            JobsLineView(stops, role: .askWhy)
+            // The jobs may be read, or change, while the question is up.
+            JobsLineView(stops ?? JobsLine(SkillsWords.noJobUsesIt), role: .askWhy)
         } actions: {
             Button {
-                isAsked = false
+                form.isAskingToRemove = false
             } label: {
                 Text(verbatim: SkillsWords.keepIt.text)
             }
             .buttonStyle(.canvas(.line))
-            Button(action: remove) { Text(verbatim: SkillsWords.remove.text) }
-                .buttonStyle(.canvas(.remove))
+            Button {
+                Task { await form.removeIt() }
+            } label: {
+                Text(verbatim: SkillsWords.remove.text)
+            }
+            .buttonStyle(.canvas(.remove))
         }
     }
 }
@@ -208,7 +186,7 @@ private struct SkillFormView: View {
                 SkillsActAfter(control: save, zone: zone, pressAgain: pressSave)
             }
             if let remove = form.remove {
-                SkillsActAfter(control: remove, zone: zone, pressAgain: pressRemove)
+                SkillsActAfter(control: remove, zone: zone, pressAgain: askToRemove)
             }
         }
         // Each act is done however it got there: at once, after its card,
@@ -241,10 +219,6 @@ private struct SkillFormView: View {
 
     private func pressSave() {
         Task { await form.pressSave() }
-    }
-
-    private func pressRemove() {
-        Task { await form.pressRemove() }
     }
 }
 

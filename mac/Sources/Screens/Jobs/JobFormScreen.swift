@@ -134,8 +134,8 @@ private struct JobFormNameField: View {
     }
 }
 
-/// The settings a job's form has, new or a change: what to do, when, the
-/// reply, the accounts it may use, and the permission mode, with the page's
+/// The settings a job's form has, new or a change: what to do, its skill,
+/// when, the reply, the accounts it may use, and the permission mode, with the page's
 /// own rows under it.
 struct JobFormFields<Safeguards: View>: View {
     @Bindable var flow: JobsFormFlow

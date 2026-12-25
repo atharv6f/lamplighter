@@ -94,7 +94,20 @@ private func facts(_ job: Job, sessions: [Session] = []) -> JobFacts {
     #expect(jobsStopWithout(skill: SkillName(rawValue: "mail-rules"), in: read) == nil)
     #expect(
         jobsStopWithout(skill: notes, in: .failed(.noAnswer)).map(plain)
-            == "Your jobs couldn't be read, so check that none of them uses it.")
+            == couldNotRead)
+    // A jobs file that never loaded gives no jobs and why, not "none".
+    let broken = JobListReturns(
+        jobs: [], drafts: [], problem: modelText("Line 3 is wrong."), rev: Rev(rawValue: "r"),
+        atPos: 1)
+    #expect(jobsStopWithout(skill: notes, in: .loaded(broken)).map(plain) == couldNotRead)
+}
+
+private let couldNotRead = "Your jobs couldn't be read, so check that none of them uses it."
+
+@Test func theQuestionSaysThatItIsStillChecking() {
+    #expect(jobsStopWithout(skill: notes, in: .loading).map(plain) == "Checking which jobs use it.")
+    #expect(
+        jobsStopWithout(account: "mail", in: .notAsked).map(plain) == "Checking which jobs use it.")
 }
 
 private func mailJob(_ id: String) -> Job {
