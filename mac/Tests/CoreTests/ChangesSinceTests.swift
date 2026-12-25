@@ -14,14 +14,17 @@ private let session = SessionId(rawValue: "s1")
 /// One line of an undo plan.
 private func line(
     _ effect: Int, _ tool: String, _ heading: String = "will_undo", target: String,
-    paths: [String] = [], makesUp: Bool = false, command: String? = nil
+    paths: [String] = [], makesUp: Bool = false, by call: String? = nil, unsure: Bool = false,
+    command: String? = nil
 ) -> String {
     let changed = paths.map { #"{"path": "\#($0)", "before": null, "after": null}"# }
     return #"""
         {"effect": \#(effect), "tool": "\#(tool)", "target": \#(madeUpWords(target)),
          "command": \#(command.map { madeUpWords($0) } ?? "null"),
          "heading": "\#(heading)", "reason": null, "paths": [\#(changed.joined(separator: ","))],
-         "makes_up": \#(makesUp), "unsure": false}
+         "makes_up": \#(makesUp), "unsure": \#(unsure),
+         "makes_up_by": \#(call.map { madeUpWords($0, source: "outside") } ?? "null"),
+         "makes_up_note": \#(call.map { _ in madeUpWords("made-up note", source: "you") } ?? "null")}
         """#
 }
 
@@ -51,17 +54,22 @@ private func fact(_ id: String, at time: String, in session: String = "s1") -> S
 /// A chat of one exchange that changed things, on a service that answers each
 /// call as the test says.
 @MainActor private final class SinceRig {
-    let rig = ActRig(capabilities: ["link", "sessions", "undo", "memory"])
+    let rig: ActRig
     var plan: UndoPlanReturns
     var facts: [String] = []
     var applied: ((EffectId) -> Bool)? = { _ in true }
     var refusesToForget = false
+    /// The reads the service refuses.
+    var unreadable: Set<String> = []
     var isRunOpen = false
     /// The acts that came, in order, with what each was on.
     var acts: [String] = []
     private var farEnd: PipeFarEnd?
 
-    init(_ lines: [String]) throws {
+    init(
+        _ lines: [String], capabilities: [String] = ["link", "sessions", "undo", "memory"]
+    ) throws {
+        rig = ActRig(capabilities: capabilities)
         plan = try CoreTests.plan("h1", lines)
     }
 
@@ -81,6 +89,9 @@ private func fact(_ id: String, at time: String, in session: String = "s1") -> S
         let id = callNumber(call)
         guard case .object(let params) = call["params"], case .string(let method) = call["method"]
         else { return [] }
+        if unreadable.contains(method) {
+            return refusalLine(id, madeUpRefusal("no_such", kind: .conflict))
+        }
         switch method {
         case "undo.plan":
             return isRunOpen
@@ -166,7 +177,7 @@ private let remember = stepJSON(
 {
     let rig = try SinceRig(
         twoFiles + [
-            line(5, "calendar_add", target: "calendar_add", makesUp: true),
+            line(5, "calendar_add", target: "calendar_add", makesUp: true, by: "made-up call"),
             line(6, "slack_send", "cannot_undo", target: "C123"),
             line(7, "edit_file", "changed_since", target: "budget.md"),
             line(8, "edit_file", "changed_since", target: "budget.md"),
@@ -182,11 +193,15 @@ private let remember = stepJSON(
     #expect(changes.words == "2 files, 1 event added, 1 fact")
     #expect(
         changes.rows == [
-            .file(RecordText("a.txt")), .file(RecordText("b.txt")),
-            .act(
-                "Added 1 event",
-                of: try chatRecord(madeUpWords("Team lunch", source: "model"))),
-            .target(try chatRecord(madeUpWords("made-up fact new"))),
+            ChangeToUndo(.file(RecordText("a.txt"))), ChangeToUndo(.file(RecordText("b.txt"))),
+            ChangeToUndo(
+                .act(
+                    "Added 1 event",
+                    of: try chatRecord(madeUpWords("Team lunch", source: "model"))),
+                call: try chatRecord(madeUpWords("made-up call", source: "outside")),
+                callNote: try chatRecord(madeUpWords("made-up note", source: "you")),
+                notes: ["Reversed with a new action"]),
+            ChangeToUndo(.target(try chatRecord(madeUpWords("made-up fact new")))),
         ])
     #expect(
         since.staying.map(\.why.text).sorted() == [
@@ -223,7 +238,7 @@ private let remember = stepJSON(
     #expect(await !since.undone())
     #expect(rig.acts.isEmpty && since.problem == ChatWords.checkTheChanges)
     // The new list is shown now, so the next press undoes it.
-    #expect(since.changes?.rows == [.file(RecordText("c.txt"))])
+    #expect(since.changes?.rows == [ChangeToUndo(.file(RecordText("c.txt")))])
     #expect(await since.undone())
     #expect(rig.acts == ["undo h2"] && since.problem == nil)
 }
@@ -273,8 +288,68 @@ func anUndoTheServiceRefusesHoldsTheMessage(ofFiles: Bool) async throws {
     let rig = try SinceRig(twoFiles)
     rig.isRunOpen = true
     let since = try await rig.opened([edit])
-    #expect(since.waitsForTheAnswer && since.changes == nil)
+    #expect(since.waitsForTheAnswer && since.changes == nil && !since.couldNotBeRead)
+    #expect(await !since.undone())
+    #expect(since.problem == ChatWords.changesNotUndone)
+    // The owner may keep the changes and send it all the same.
+    since.isTicked = false
+    #expect(await since.undone())
+    #expect(rig.acts.isEmpty)
     rig.isRunOpen = false
     await since.readAgain()
     #expect(!since.waitsForTheAnswer && since.changes != nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: ["undo.plan", "memory.list"])
+func changesThatCannotBeReadHoldTheMessage(_ method: String) async throws {
+    let rig = try SinceRig(twoFiles)
+    rig.facts = [fact("new", at: "22:15:30")]
+    rig.unreadable = [method]
+    let since = try await rig.opened([edit, remember])
+    #expect(since.couldNotBeRead)
+    // A second press changes nothing while they still can't be read.
+    for _ in 1...2 {
+        #expect(await !since.undone())
+        #expect(since.problem == ChatWords.changesNotUndone && rig.acts.isEmpty)
+    }
+    // Once they can be, the owner sees them before they are undone.
+    rig.unreadable = []
+    #expect(await !since.undone())
+    #expect(since.problem == ChatWords.checkTheChanges && !since.couldNotBeRead)
+    #expect(await since.undone())
+    #expect(rig.acts == ["undo h1", "forget new"])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func changesNotYetReadHoldTheMessage() async throws {
+    let rig = try SinceRig(twoFiles)
+    await rig.connect()
+    // Its box is not on screen, so nothing holds its reads.
+    let since = try #require(try rig.since([edit]))
+    #expect(await !since.undone())
+    #expect(since.problem == ChatWords.checkTheChanges && !since.couldNotBeRead)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anUndoThatIsNotPlainSaysSo() async throws {
+    let rig = try SinceRig([
+        line(1, "edit_file", target: "a.txt", paths: ["a.txt"], unsure: true),
+        line(2, "edit_file", target: "a.txt", paths: ["a.txt"], unsure: true),
+        line(3, "edit_file", target: "b.txt", paths: ["b.txt"]),
+        line(4, "calendar_add", target: "calendar_add", makesUp: true, unsure: true),
+    ])
+    let since = try await rig.opened([edit, addEvent])
+    let rows = try #require(since.changes).rows
+    #expect(
+        rows.map(\.notes) == [
+            ["May not go back exactly as it was"], [],
+            ["Reversed with a new action", "An earlier undo may have done this already"],
+        ])
+    #expect(rows.map(\.needsALook) == [true, false, true])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aFactStaysWhereNoFactsAreRead() async throws {
+    let rig = try SinceRig(
+        twoFiles + [line(10, "remember", "cannot_undo", target: "made-up")],
+        capabilities: ["link", "sessions", "undo"])
+    let since = try await rig.opened([edit, remember])
+    #expect(since.facts == nil && since.staying.map(\.why.text) == ["Can't be undone:"])
 }

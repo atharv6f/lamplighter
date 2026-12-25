@@ -12,31 +12,39 @@ import Words
 struct ChangesSinceView: View {
     @Bindable var since: ChangesSince
     let isSending: Bool
-    @State private var isOpen: Bool
+    /// Whether the owner opened the list or put it away. Nil until they do.
+    @State private var opened: Bool?
 
     /// The rows listed by name; the others are counted.
     private static let named = 8
 
-    /// The changes, with their list put away, but for a picture's fixture
-    /// that holds it open.
+    /// The changes. A picture's fixture may hold their list open.
     init(since: ChangesSince, isSending: Bool, context: ScreenContext) {
         self.since = since
         self.isSending = isSending
-        _isOpen = State(initialValue: context.local["chat.changes_open"] == .bool(true))
+        _opened = State(
+            initialValue: context.local["chat.changes_open"] == .bool(true) ? true : nil)
     }
 
     var body: some View {
         let changes = since.changes
         let staying = since.staying
-        if changes != nil || !staying.isEmpty || since.waitsForTheAnswer || since.problem != nil {
+        // Changes that can't be seen hold the message too, so the tick is
+        // there to take off.
+        let isUnseen = since.waitsForTheAnswer || since.couldNotBeRead
+        if changes != nil || !staying.isEmpty || isUnseen || since.problem != nil {
             VStack(alignment: .leading, spacing: Space.related) {
                 Rectangle().fill(Palette.line).frame(height: 1)
                     .padding(.bottom, Space.inControl)
-                if let changes {
-                    tick(changes)
-                    if isOpen { list(changes.rows) }
+                if changes != nil || isUnseen {
+                    HStack(spacing: Space.related) {
+                        tick
+                        if let changes { listControl(changes) }
+                    }
                 }
+                if let changes, isOpen(changes) { list(changes.rows) }
                 if since.waitsForTheAnswer { Phrase(ChatWords.stopToUndo, .note) }
+                if since.couldNotBeRead { Phrase(ChatWords.changesNotRead, .note) }
                 ForEach(Array(staying.prefix(Self.named).enumerated()), id: \.offset) { _, one in
                     HStack(alignment: .firstTextBaseline, spacing: Space.inControl) {
                         Phrase(one.why, .note)
@@ -54,42 +62,53 @@ struct ChangesSinceView: View {
         }
     }
 
-    private func tick(_ changes: ChangesToUndo) -> some View {
-        HStack(spacing: Space.related) {
-            Button {
-                since.isTicked.toggle()
-            } label: {
-                HStack(spacing: Space.related) {
-                    TickBox(isTicked: since.isTicked)
-                    Phrase(ChatWords.undoChangesSince, .itemTitle)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.press(.mark(radius: Radius.small)))
-            .accessibilityAddTraits(since.isTicked ? .isSelected : [])
-            .disabled(isSending)
-            Button {
-                isOpen.toggle()
-            } label: {
-                HStack(spacing: Space.inControl) {
-                    Phrase(changes.words, .note)
-                    IconView(isOpen ? .down : .chev, size: .size13)
-                        .foregroundStyle(Palette.ink3)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.press(.mark(radius: Radius.small)))
-            .accessibilityHint(
-                Text(verbatim: (isOpen ? ChatWords.hideChanges : ChatWords.showChanges).text))
-        }
+    /// The list starts open when an undo in it needs a look, since "Send" is
+    /// the yes to it.
+    private func isOpen(_ changes: ChangesToUndo) -> Bool {
+        opened ?? changes.rows.contains(where: \.needsALook)
     }
 
-    private func list(_ rows: [ChangedThing]) -> some View {
-        VStack(alignment: .leading, spacing: Space.related) {
-            ForEach(Array(rows.prefix(Self.named).enumerated()), id: \.offset) { _, row in
-                ChangedThingView(thing: row)
+    private var tick: some View {
+        Button {
+            since.isTicked.toggle()
+        } label: {
+            HStack(spacing: Space.related) {
+                TickBox(isTicked: since.isTicked)
+                Phrase(ChatWords.undoChangesSince, .itemTitle)
             }
-            more(than: rows.count)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.press(.mark(radius: Radius.small)))
+        .accessibilityAddTraits(since.isTicked ? .isSelected : [])
+        .disabled(isSending)
+    }
+
+    private func listControl(_ changes: ChangesToUndo) -> some View {
+        let isOpen = isOpen(changes)
+        return Button {
+            opened = !isOpen
+        } label: {
+            HStack(spacing: Space.inControl) {
+                Phrase(changes.words, .note)
+                IconView(isOpen ? .down : .chev, size: .size13)
+                    .foregroundStyle(Palette.ink3)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.press(.mark(radius: Radius.small)))
+        .accessibilityHint(
+            Text(verbatim: (isOpen ? ChatWords.hideChanges : ChatWords.showChanges).text))
+    }
+
+    /// Those that need a look come first, and are never only counted.
+    private func list(_ rows: [ChangeToUndo]) -> some View {
+        let others = rows.filter { !$0.needsALook }
+        let listed = rows.filter(\.needsALook) + others.prefix(Self.named)
+        return VStack(alignment: .leading, spacing: Space.related) {
+            ForEach(Array(listed.enumerated()), id: \.offset) { _, row in
+                ChangeToUndoView(change: row)
+            }
+            more(than: others.count)
         }
         // Under the words of the tick, past its box.
         .padding(.leading, Space.cards)
@@ -97,6 +116,24 @@ struct ChangesSinceView: View {
 
     @ViewBuilder private func more(than count: Int) -> some View {
         if count > Self.named { Phrase(ChatWords.andMore(count - Self.named), .note) }
+    }
+}
+
+/// A change that will be undone, over what the owner agrees to by it.
+private struct ChangeToUndoView: View {
+    let change: ChangeToUndo
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.inControl) {
+            ChangedThingView(thing: change.thing)
+            ForEach(change.notes, id: \.self) { Phrase($0, .chatQuiet) }
+            if let call = change.call {
+                MarkedTextView(call, role: .chatCode, outsideLabel: ShellWords.fromOutside)
+            }
+            if let note = change.callNote {
+                MarkedTextView(note, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
+            }
+        }
     }
 }
 

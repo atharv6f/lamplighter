@@ -797,6 +797,18 @@
                 "reason": null,
                 "paths": [],
                 "makes_up": true,
+                "makes_up_by": {
+                  "text": "calendar delete_event {\"event_id\":\"made-up-event-1\"}",
+                  "source": "outside",
+                  "unseen": [],
+                  "cut": false
+                },
+                "makes_up_note": {
+                  "text": "Takes the event off the calendar",
+                  "source": "you",
+                  "unseen": [],
+                  "cut": false
+                },
                 "unsure": false
               },
               {

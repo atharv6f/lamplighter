@@ -147,10 +147,17 @@ private func undoPlan(_ plan: UndoPlan) -> ChatUndoPlan {
 }
 
 private func undoLine(_ line: UndoLine) -> ChatUndoLine {
+    ChatUndoLine(
+        effect: line.effect, target: line.command ?? line.target, reason: line.reason,
+        notes: undoNotes(line))
+}
+
+/// What the app adds to a line of an undo plan.
+func undoNotes(_ line: UndoLine) -> [AppWords] {
     var notes: [AppWords] = []
     if line.makesUp { notes.append(ChatWords.putRightBySecondAction) }
-    if line.unsure { notes.append(ChatWords.notKnownForSure) }
-    return ChatUndoLine(
-        effect: line.effect, target: line.command ?? line.target, reason: line.reason,
-        notes: notes)
+    if line.unsure {
+        notes.append(line.makesUp ? ChatWords.mayBeUndoneTwice : ChatWords.notKnownForSure)
+    }
+    return notes
 }

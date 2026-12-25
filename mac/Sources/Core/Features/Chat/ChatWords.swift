@@ -82,7 +82,9 @@ public enum ChatWords {
     public static let showChanges: AppWords = "Show the changes"
     /// And the control that puts the list away.
     public static let hideChanges: AppWords = "Hide the changes"
-    /// In place of the tick while an answer is being written.
+    /// Under the tick when what was changed could not be read.
+    public static let changesNotRead: AppWords = "Couldn't read the changes"
+    /// Under the tick while an answer is being written.
     public static let stopToUndo: AppWords = "Stop the answer first to undo its changes"
     static func files(_ count: Int) -> AppWords {
         "\(countWords(count)) " + (count == 1 ? "file" : "files")
@@ -319,6 +321,9 @@ public enum ChatWords {
     public static let seeEachFile: AppWords = "See before and after"
     /// Beside an action put right by a second action.
     static let putRightBySecondAction: AppWords = "Reversed with a new action"
+    /// Beside one whose second action may have run already, in an undo that
+    /// was cut off.
+    static let mayBeUndoneTwice: AppWords = "An earlier undo may have done this already"
     /// Beside an action whose earlier state is not known for sure.
     static let notKnownForSure: AppWords = "May not go back exactly as it was"
     /// Over what the undo could not put back.

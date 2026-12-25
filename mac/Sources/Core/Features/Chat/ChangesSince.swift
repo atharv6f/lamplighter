@@ -13,11 +13,39 @@ public struct ChangesToUndo: Sendable, Equatable {
     /// What they come to: "3 files, 1 event added, 1 fact".
     public let words: AppWords
     /// Each of them.
-    public let rows: [ChangedThing]
+    public let rows: [ChangeToUndo]
     /// The plan of the undo and the facts, so a list that differs from the
     /// one shown is known.
     let plan: ChatUndoPlan?
     let facts: [MemoryId]
+}
+
+/// A change that will be undone, with what the owner agrees to by it.
+public struct ChangeToUndo: Sendable, Equatable {
+    /// What was changed.
+    public let thing: ChangedThing
+    /// The one call that undoes it, when that takes a new action. It holds
+    /// values an account gave.
+    public let call: MarkedText?
+    /// The owner's own note on that call.
+    public let callNote: MarkedText?
+    /// What the undo panel says of it too: that a new action undoes it, or
+    /// that it may not go back exactly.
+    public let notes: [AppWords]
+
+    /// Whether undoing it is more than putting a file back or forgetting a
+    /// fact, so the owner is shown it without asking.
+    public var needsALook: Bool { call != nil || !notes.isEmpty }
+
+    init(
+        _ thing: ChangedThing, call: MarkedText? = nil, callNote: MarkedText? = nil,
+        notes: [AppWords] = []
+    ) {
+        self.thing = thing
+        self.call = call
+        self.callNote = callNote
+        self.notes = notes
+    }
 }
 
 /// One thing that was changed.
@@ -100,8 +128,8 @@ public struct ChangeThatStays: Sendable, Equatable {
         guard !words.isEmpty else { return nil }
         return ChangesToUndo(
             words: .joined(words, separator: ", "),
-            rows: files.map { .file(RecordText($0)) } + others.map(act)
-                + saved.map { .target($0.text) },
+            rows: files.map { fileRow($0, in: lines) } + others.map(actRow)
+                + saved.map { ChangeToUndo(.target($0.text)) },
             plan: undoPlan, facts: saved.map(\.id))
     }
 
@@ -118,6 +146,15 @@ public struct ChangeThatStays: Sendable, Equatable {
         return refusal.reason == "run_open"
     }
 
+    /// Whether what was changed could not be read, so the owner does not see
+    /// all of it.
+    public var couldNotBeRead: Bool {
+        if waitsForTheAnswer { return false }
+        if case .failed = undo.page { return true }
+        if case .failed = wholeFacts { return true }
+        return false
+    }
+
     /// The box asks again once a run of the chat ended, and once an undo
     /// put back only some of the changes.
     public func readAgain() async {
@@ -131,12 +168,9 @@ public struct ChangeThatStays: Sendable, Equatable {
         problem = nil
         guard isTicked else { return true }
         let shown = changes
-        await readAgain()
-        guard let now = changes else {
-            // Nothing is left to undo, unless the plan could not be read.
-            if shown != nil, case .failed = undo.page { problem = ChatWords.changesNotUndone }
-            return problem == nil
-        }
+        await readForTheUndo()
+        problem = whyNotRead
+        guard problem == nil, let now = changes else { return problem == nil }
         guard now == shown else {
             problem = ChatWords.checkTheChanges
             return false
@@ -144,6 +178,22 @@ public struct ChangeThatStays: Sendable, Equatable {
         problem = await undo(now)
         if problem != nil { await readAgain() }
         return problem == nil
+    }
+
+    /// Reads the plan again, and the facts when they are not all held. The
+    /// service tells of every fact saved, so a list held whole is up to date.
+    private func readForTheUndo() async {
+        await undo.readPlanAgain()
+        guard let facts, !areFactsRead else { return }
+        await loader.tryAgain(Calls.memoryList, facts)
+        await loader.readToTheEnd(Calls.memoryList, facts)
+    }
+
+    /// Why the message waits for a read, or nil when all of it is held. A
+    /// change that was not read would be left as it is without a word.
+    private var whyNotRead: AppWords? {
+        if waitsForTheAnswer || couldNotBeRead { return ChatWords.changesNotUndone }
+        return undoPlan != nil && areFactsRead ? nil : ChatWords.checkTheChanges
     }
 
     /// Undoes the changes, and says what went wrong, or nil.
@@ -178,6 +228,16 @@ public struct ChangeThatStays: Sendable, Equatable {
         return answer.plan.lines
     }
 
+    /// The facts the service holds, once every page of them is read.
+    private var wholeFacts: ReadState<[MemoryListReturns]> {
+        guard let facts else { return .loaded([]) }
+        return loader.list(Calls.memoryList, facts).whole()
+    }
+
+    private var areFactsRead: Bool {
+        if case .loaded = wholeFacts { true } else { false }
+    }
+
     /// The facts this chat saved since, in use or held.
     private var savedFacts: [Fact] {
         guard let facts, case .loaded(let list) = loader.list(Calls.memoryList, facts) else {
@@ -194,6 +254,18 @@ public struct ChangeThatStays: Sendable, Equatable {
 
     private func label(of line: UndoLine) -> String {
         steps.first { $0.tool == line.tool }?.label ?? line.tool
+    }
+
+    /// A file, with what is said of any line that puts it back.
+    private func fileRow(_ path: String, in lines: [UndoLine]) -> ChangeToUndo {
+        let ofFile = lines.filter { !$0.makesUp && $0.paths.contains { $0.path == path } }
+        return ChangeToUndo(.file(RecordText(path)), notes: inOrder(ofFile.flatMap(undoNotes)))
+    }
+
+    /// An act that a new action undoes, with the call the owner's yes allows.
+    private func actRow(_ line: UndoLine) -> ChangeToUndo {
+        ChangeToUndo(
+            act(line), call: line.makesUpBy, callNote: line.makesUpNote, notes: undoNotes(line))
     }
 
     /// The act of a line, named by the step that did it. A line does not say
@@ -218,8 +290,8 @@ public struct ChangeThatStays: Sendable, Equatable {
             return ChangeThatStays(why: ChatWords.staysAsItIs, thing: .target(line.target))
         default:
             let label = label(of: line)
-            // A fact is forgotten rather than undone.
-            guard label != rememberedFact else { return nil }
+            // A fact is forgotten rather than undone, where facts are read.
+            guard label != rememberedFact || facts == nil else { return nil }
             // A file or a command is known by its name, and any other act by
             // what it did.
             let isNamed = line.command != nil || StepWords.kind(label: label) == .edit
