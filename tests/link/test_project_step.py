@@ -160,6 +160,14 @@ def test_a_press_on_a_page_is_named_as_pressed() -> None:
     assert _step(fold(state, _intent(log, press))).label == "pressed_on_page"
 
 
+def test_a_job_the_chat_runs_is_named_as_run() -> None:
+    # The app asks "Run this job now?" by this name.
+    log = Log()
+    start = ToolCallPart(id="call-4", name="run_job", arguments={"job": "garden-notes"})
+    state, _ = _replied(log, start)
+    assert _step(fold(state, _intent(log, start))).label == "ran_job"
+
+
 def test_a_command_is_named_as_run_and_its_work_folder_is_no_target() -> None:
     # A command's target is `.`, its work folder, which names nothing.
     log = Log()
@@ -176,6 +184,10 @@ def test_a_command_is_named_as_run_and_its_work_folder_is_no_target() -> None:
         ("read_only_shell", {"command": "ls"}, "ls"),
         ("search_files", {"pattern": "unpaid", "path": "work"}, "unpaid"),
         ("recall", {"query": "coffee"}, "coffee"),
+        ("run_job", {"job": "garden-notes"}, "garden-notes"),
+        ("change_job", {"job": "garden-notes", "on": False}, "garden-notes"),
+        ("look_at_jobs", {}, None),
+        ("propose_skill", {"name": "trip-plan", "body": "Plan."}, "trip-plan"),
         ("web_search", {"query": "ferry times"}, "ferry times"),
         ("research_web", {"task": "Compare ferries"}, "Compare ferries"),
         ("search_chats", {"words": "ferry"}, "ferry"),
