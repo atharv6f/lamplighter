@@ -3531,6 +3531,11 @@
      "The rehearsal run."
     ],
     [
+     "reply",
+     "MarkedText?",
+     "What the model replied, which a real run would send you. Null when the run ended with no reply of its own: the run's `detail` then says why."
+    ],
+    [
      "refused",
      "int",
      "Changes, and calls that would have asked first, each refused."

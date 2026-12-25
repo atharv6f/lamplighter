@@ -6319,6 +6319,22 @@
  },
  "Rehearsal": {
   "refused": 7,
+  "reply": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "run": {
    "attempt": 7,
    "can_undo": true,
