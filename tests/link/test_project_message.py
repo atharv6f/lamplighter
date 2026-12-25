@@ -96,6 +96,20 @@ def test_a_message_shows_its_images_by_the_files_they_are_kept_in() -> None:
     assert _item(fold(_started(Log()), _said(log)), MessageItem).images is None
 
 
+@pytest.mark.parametrize(
+    ("job", "shown"),
+    [("notes", None), ("rent", records.OpenThing(about_kind="job", id="rent"))],
+)
+def test_a_reply_under_a_job_does_not_say_again_which_job(
+    job: str, shown: records.OpenThing | None
+) -> None:
+    outside = Outside(job=records.JobName(job="notes", private=False, rehearsal=False))
+    log = Log()
+    began = fold(new_fold(SESSION, outside), log.started("jobs")).fold
+    folded = fold(began, _said(log, about=to_plain(AboutThing("job", job))))
+    assert _item(folded, MessageItem).about == shown
+
+
 def test_a_message_shows_what_was_open_where_it_was_typed() -> None:
     fact = AboutThing("fact", "m-0123456789ab", "It closes at six.", outside=True)
     folded = fold(_started(Log()), _said(Log(), about=to_plain(fact)))
