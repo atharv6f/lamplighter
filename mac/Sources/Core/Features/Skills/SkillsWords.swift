@@ -9,12 +9,9 @@ import Words
 public enum SkillsWords {
     /// The page "Skills", and the way back to it.
     public static let skills: AppWords = "Skills"
-    /// What the page "Skills" says under its title.
-    public static let skillsLead: AppWords =
-        "Short instructions Lamplighter follows for one kind of task. It picks one up by itself when a task fits. To ask for one by name, type / in any chat."
     /// The page "Skills" with no skill in it.
     public static let noSkills: AppWords =
-        "No skills yet. New skill opens a chat: say what Lamplighter should learn, and it writes the skill."
+        "No skills yet. Say in a chat how you like something done, and it can be saved as one."
     /// The list over the composer's heading.
     public static let useASkill: AppWords = "Use a skill"
     /// The list's foot.
@@ -33,11 +30,8 @@ public enum SkillsWords {
     public static let putInUseNow: AppWords = "Put it in use now, without a trial"
     /// Why that control is off on a live service.
     public static let cannotFromTheApp: AppWords = "This cannot be done from the app yet"
-    /// The page "Improvement", and the row that opens it.
+    /// The page "Improvement".
     public static let improvement: AppWords = "Improvement"
-    /// The line of the row that opens "Improvement".
-    public static let improvementRow: AppWords =
-        "Every change Lamplighter has made to itself, the evidence for each, and going back"
     /// What the page "Improvement" says under its title.
     public static let improvementLead: AppWords =
         "Lamplighter can suggest a change to itself, most often a skill. A change stays only if the evidence holds, and you have the last word."
@@ -169,7 +163,7 @@ public enum SkillsWords {
     public static let send: AppWords = "Send"
 
     /// The press on "Skills" that starts a chat to make a skill.
-    public static let newSkill: AppWords = "New skill"
+    public static let newSkill: AppWords = "Add a skill"
     /// The title of the home page in the start "New skill".
     public static let newSkillTitle: AppWords = "A new skill"
     /// The line under it.
@@ -200,21 +194,40 @@ public enum SkillsWords {
     /// A promotion that waits for the owner, beside its dot.
     public static let waitsForYou: AppWords = "Waits for you"
 
-    /// Who wrote a skill, as the right of its row on "Skills" says it.
-    public static let author = WordTable<SkillAuthor>([
-        .you: "Yours",
-        .lamplighter: "By Lamplighter",
+    /// Who wrote a skill, on its page.
+    public static let writtenBy = WordTable<SkillAuthor>([
+        .you: "You",
+        .lamplighter: "Lamplighter",
     ])
 
-    /// Where a skill stands, as the right of its row says it when it is not
-    /// simply in use.
+    /// Where a skill stands when it isn't simply in use: on its card for the
+    /// three that wait for the owner, and on the tile of one being tried.
     public static let skillState = WordTable<SkillState>([
         .inUse: "In use",
-        .suggested: "Suggested",
+        .suggested: "Suggested. It hasn't been tried yet.",
         .onTrial: "Being tried",
-        .waiting: "Waits for you",
-        .leftOut: "Left out",
+        .waiting: "Its trial is done, and it needs your OK.",
+        .leftOut: "It isn't in use, because its file breaks a rule.",
     ])
+
+    /// On the card of a skill that text from outside may have shaped.
+    public static let afterOutside: AppWords =
+        "It was written after its chat read text from outside."
+
+    /// The rows of a skill's page.
+    public static let lastUsed: AppWords = "Last used"
+    /// The value of that row for a skill no run has loaded.
+    public static let neverUsed: AppWords = "Not used yet"
+    /// Between the day of its last use and the chat's name.
+    public static let inTheChat: AppWords = "in"
+    /// The row that names who wrote it.
+    public static let writtenByRow: AppWords = "Written by"
+    /// The row a skill has that was put in use without a trial.
+    public static let trialRow: AppWords = "Trial"
+    /// That row's value.
+    public static let noTrial: AppWords = "None. It was put in use without one."
+    /// Over a skill's instructions.
+    public static let howItsDone: AppWords = "How it's done"
 
     /// Where a candidate stands, as the right of its row says it.
     public static let candidateStage = WordTable<CandidateStage>([

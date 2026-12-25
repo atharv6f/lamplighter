@@ -97,7 +97,7 @@ enum ActivityMadeUp {
 
     static func question(
         _ id: String, session: String, job: String?, label: String = "used_tool",
-        target: String = "null"
+        target: String = "null", arguments: String = "[]"
     ) -> Question {
         let named = job.map { jobName($0) } ?? "null"
         return decoded(
@@ -107,18 +107,22 @@ enum ActivityMadeUp {
              "expires_at": "2026-12-09T21:00:00Z", "level": "press", "accepts": [],
              "summary": \#(harnessText), "tool": "made-up", "label": "\#(label)",
              "target": \#(target), "action_class": "read",
-             "arguments": [], "can_undo": false, "outward": false, "rule": "made-up",
+             "arguments": \#(arguments), "can_undo": false, "outward": false, "rule": "made-up",
              "rule_reason": \#(harnessText), "shown": "made-up", "asked_on": "mac",
              "job": \#(named)}
             """#)
     }
 
-    static func session(_ id: String, kind: String = "chat", name: String?) -> Session {
+    static func session(
+        _ id: String, kind: String = "chat", name: String?, folder: String? = nil
+    ) -> Session {
         let named = name.map { #""\#($0)""# } ?? "null"
+        let filed = folder.map { #""\#($0)""# } ?? "null"
         return decoded(
             #"""
             {"id": "\#(id)", "session_kind": "\#(kind)", "name": \#(named), "began_on": "mac",
              "reply_place": "mac", "private": false, "read_outside": false, "mode": "auto",
+             "folder": \#(filed),
              "started_at": "2026-12-09T09:00:00Z", "last_at": "2026-12-09T09:00:00Z",
              "state": "idle"}
             """#)

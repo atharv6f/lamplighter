@@ -34,6 +34,24 @@ public struct PagedList<Page: Sendable>: Sendable {
 
 extension PagedList: Equatable where Page: Equatable {}
 
+extension ReadState {
+    /// The pages of a list the screen draws only whole: loading until the last
+    /// page is read, and failed when any page failed.
+    func whole<Page>() -> ReadState<[Page]> where Answer == PagedList<Page> {
+        switch self {
+        case .notAsked: return .notAsked
+        case .loading: return .loading
+        case .failed(let failure): return .failed(failure)
+        case .loaded(let list):
+            switch list.more {
+            case .end: return .loaded(list.pages)
+            case .ready, .loading: return .loading
+            case .failed(let failure): return .failed(failure)
+            }
+        }
+    }
+}
+
 /// Whether a list has more pages, and how reading the next one went.
 public enum MorePages: Sendable, Equatable {
     /// The last page is held.
@@ -113,6 +131,18 @@ extension ReadLoader {
             return
         }
         entry.more = .failed(failure)
+    }
+
+    /// Reads a list's next pages until the last one is held or one fails. A
+    /// list that starts again meanwhile is read to its end too.
+    public func readToTheEnd<Params: PagedParams, Returns: PagedReturns>(
+        _ call: Call<Params, Returns>, _ params: Params
+    ) async {
+        // A picture holds one page and sends nothing, so no next page comes.
+        guard heldAnswer(call, params) == nil else { return }
+        while case .loaded(let held) = list(call, params), held.more == .ready {
+            await readMore(call, params)
+        }
     }
 
     private func sendFirstPage<Params: PagedParams, Returns: PagedReturns>(

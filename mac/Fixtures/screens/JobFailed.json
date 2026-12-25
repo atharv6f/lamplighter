@@ -480,13 +480,17 @@
                 "check": "check-made-up",
                 "check_hash": "hash-check",
                 "read_outside": false,
-                "evidence": []
-              },
-              "detail": {
-                "source": "harness",
-                "text": "The reminder names $420.00, for the wrong invoice.",
-                "cut": false,
-                "unseen": []
+                "evidence": [
+                  {
+                    "evidence_kind": "compare",
+                    "text": {
+                      "source": "harness",
+                      "text": "The reminder names $420.00, for the wrong invoice.",
+                      "cut": false,
+                      "unseen": []
+                    }
+                  }
+                ]
               },
               "job": {
                 "job": "bills-reminder",
@@ -521,16 +525,19 @@
                 "read_outside": false,
                 "evidence": []
               },
-              "detail": {
-                "source": "harness",
-                "text": "Two invoices are due this week: the plumber's on Wednesday and the gardener's on Friday.",
-                "cut": false,
-                "unseen": []
-              },
               "job": {
                 "job": "bills-reminder",
                 "private": false,
                 "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "done",
+                "headline": {
+                  "source": "model",
+                  "text": "Two invoices are due this week: the plumber's on Wednesday and the gardener's on Friday.",
+                  "cut": false,
+                  "unseen": []
+                }
               }
             },
             {
@@ -560,16 +567,19 @@
                 "read_outside": false,
                 "evidence": []
               },
-              "detail": {
-                "source": "harness",
-                "text": "One invoice is due this week, the electrician's on Thursday.",
-                "cut": false,
-                "unseen": []
-              },
               "job": {
                 "job": "bills-reminder",
                 "private": false,
                 "rehearsal": false
+              },
+              "job_ending": {
+                "ending": "done",
+                "headline": {
+                  "source": "model",
+                  "text": "One invoice is due this week, the electrician's on Thursday.",
+                  "cut": false,
+                  "unseen": []
+                }
               }
             }
           ],

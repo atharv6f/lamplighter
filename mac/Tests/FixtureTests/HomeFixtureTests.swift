@@ -35,13 +35,13 @@ private func said(_ pieces: [NeedsYouPiece]?) -> String {
     }.joined()
 }
 
-@MainActor @Test func mainSaysWhatNeedsTheOwnerAsTheCanvasDoes() throws {
+@MainActor @Test func mainSaysHowManyThingsNeedTheOwnerToday() throws {
     let (main, frame) = try home("Main")
     #expect(frame.navigation.current == .home)
     #expect(main.greeting == "Good afternoon")
     #expect(
         said(main.needsYou)
-            == "Eight things need you: six in Activity, and one each in Memory and Connections.")
+            == "Five things need you today, in Activity.")
     #expect(main.prompt == "What should I take care of?")
     #expect(main.composer == .yes)
     #expect(frame.lamp.line == "Running, $0.40 today")

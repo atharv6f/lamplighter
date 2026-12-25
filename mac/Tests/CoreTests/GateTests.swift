@@ -49,6 +49,19 @@ private let everyRoute = Set(RouteName.allCases)
             == .opens(parts: [chipPart]))
 }
 
+@Test func theBodyOfAQuestionsCardGoesOnEveryPage() {
+    let activityLine = RouteLine(route: .activity, screens: ["Activity"], needs: ["watch"])
+    let bodyPart = PartLine(into: .chat, kind: .cardBody, screens: [], needs: "jobs")
+    let chipPart = PartLine(into: .chat, kind: .chatComposer, screens: [], needs: "jobs")
+    let all = RouteLines(routes: [activityLine], parts: [bodyPart, chipPart])
+    #expect(
+        gate(.activity, lines: all, offered: ["link", "watch", "jobs"], built: everyRoute)
+            == .opens(parts: [bodyPart]))
+    #expect(
+        gate(.activity, lines: all, offered: ["link", "watch"], built: everyRoute)
+            == .opens(parts: []))
+}
+
 @Test func aRouteWithNoViewOrNoLineNeedsANewerLamplighter() {
     let offered: Set<String> = ["link", "watch", "jobs"]
     #expect(gate(.jobs, lines: lines, offered: offered, built: [.home]) == .needsNewer)
@@ -76,7 +89,7 @@ private let everyRoute = Set(RouteName.allCases)
 
 @Test func eachWayLinesCanBeWrongIsSaid() {
     let twice = RouteLines(
-        routes: [jobsLine, RouteLine(route: .jobsDay, screens: ["Jobs"], needs: ["jobs"])],
+        routes: [jobsLine, RouteLine(route: .status, screens: ["Jobs"], needs: ["jobs"])],
         parts: [])
     #expect(routeLineProblems(twice) == ["Jobs is named by 2 lines"])
     let unknown = RouteLines(

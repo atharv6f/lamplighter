@@ -18,6 +18,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+from lamplighter.app.connector_changed import LiveRead
 from lamplighter.app.connector_file import SERVER_NAME, MappingFile, server_names
 from lamplighter.app.connector_review import (
     LinkFor,
@@ -39,7 +40,6 @@ from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.wire_connectors import (
     ConnectorParts,
     FolderBroker,
-    LiveRead,
     SignInFound,
 )
 from lamplighter.ports import Failure, canonical_json
@@ -146,7 +146,7 @@ async def _read_live(
         sources = parts.sources
         async with sources.brokers() as broker:
             found = await live_read(mapping, broker, sources.link_for, now)
-    parts.hold(files.server, found)
+    parts.hold(files, found)
     return found
 
 

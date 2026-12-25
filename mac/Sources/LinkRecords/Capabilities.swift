@@ -17,7 +17,7 @@ public struct CapabilityRow: Sendable, Equatable {
 /// Every capability, in the contract's order.
 public let capabilityRows: [CapabilityRow] = [
     CapabilityRow(name: "link", calls: ["link.hello", "status.get"], after: []),
-    CapabilityRow(name: "watch", calls: ["watch.open", "watch.close", "delivery.shown", "attention.list"], after: ["link"]),
+    CapabilityRow(name: "watch", calls: ["watch.open", "watch.close", "delivery.shown", "attention.list", "attention.put_off", "attention.bring_back"], after: ["link"]),
     CapabilityRow(name: "notices", calls: ["notice.list"], after: ["watch"]),
     CapabilityRow(name: "operations", calls: ["operation.list", "operation.get", "operation.cancel"], after: ["watch"]),
     CapabilityRow(name: "sessions", calls: ["session.list", "session.get", "session.timeline", "session.start", "session.send", "session.stop", "session.waiting", "run.get", "run.mark_seen", "run.again", "question.answer", "question.history"], after: ["watch"]),

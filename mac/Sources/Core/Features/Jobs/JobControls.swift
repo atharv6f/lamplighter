@@ -5,17 +5,20 @@
 // turned on unseen.
 
 import LinkRecords
+import Observation
 
 /// The acts of one job's page. Each is none on the reader, which takes no
 /// act.
-@MainActor public final class JobControls {
+@MainActor @Observable public final class JobControls {
     /// Turns the job off.
     public let pausing: ActControl<JobPauseParams, JobPauseReturns>?
     /// Turns it back on.
     public let resuming: ActControl<JobResumeParams, JobResumeReturns>?
     /// Runs it once now, beside its schedule.
     public let runningNow: ActControl<JobRunNowParams, JobRunNowReturns>?
-    private let job: JobId
+    /// Whether the run that "Run now" asked for was seen at work.
+    private var ranSincePressed = false
+    @ObservationIgnored private let job: JobId
 
     /// The acts of the job, through the source's act runner.
     public init(job: JobId, acts: ActRunner?) {
@@ -40,6 +43,27 @@ import LinkRecords
 
     /// "Run now".
     public func runNow() async {
+        ranSincePressed = false
         await runningNow?.press(JobRunNowParams(job: job))
+    }
+
+    /// The service's status names a run of the job at work.
+    public func runIsAtWork() {
+        ranSincePressed = true
+    }
+
+    /// Whether the page says that a run is starting: from the press on "Run
+    /// now" until its run is seen at work or, for one too short to be seen,
+    /// until the job's times say how it went.
+    public func isStarting(_ times: ReadState<PagedList<JobRunsReturns>>) -> Bool {
+        guard !ranSincePressed, let runningNow else { return false }
+        if runningNow.state == .sending { return true }
+        guard runningNow.state == .done, let asked = runningNow.result?.occurrence.key else {
+            return false
+        }
+        guard case .loaded(let list) = times else { return true }
+        return !list.pages.flatMap(\.occurrences).contains {
+            $0.key == asked && $0.state != .running
+        }
     }
 }

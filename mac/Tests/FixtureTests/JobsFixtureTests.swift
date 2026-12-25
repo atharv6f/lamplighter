@@ -1,5 +1,5 @@
 // The jobs page's picture is drawn from its fixture's reads: the list, and
-// today's occurrences that say how each job stands.
+// today's occurrences that its timeline shows.
 
 import Core
 import Foundation
@@ -16,39 +16,101 @@ private func screenFixture(_ name: String) throws -> Fixture {
     return try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: file))
 }
 
-@MainActor @Test func theJobsPictureListsEachJobWithHowItStandsToday() throws {
+@MainActor @Test func theJobsPictureShowsTodayThenWhatIsToCome() throws {
     let frame = try screenFixture("Jobs").pictureFrame()
     let loader = frame.source.loader
     let today = JobRunsParams(from: Time(jobsStartOfDay(frame.now(), in: frame.zone)))
-    let state = jobsState(
+    let state = jobsListState(
         list: loader.state(Calls.jobList, JobListParams()),
         today: loader.list(Calls.jobRuns, today),
         store: frame.source.store, now: frame.now(), zone: frame.zone)
-    guard case .loaded(let jobs, let drafts) = state.list else {
-        Issue.record("The list is \(state.list)")
+    guard case .loaded(let days, let resting, let drafts) = state else {
+        Issue.record("The list is \(state)")
         return
     }
-    let shown = jobs.map { "\($0.job.rawValue): \($0.outcome?.words.text ?? "-")" }
+    #expect(days.map(\.title.text) == ["Today", "Tomorrow", "Monday 14 Dec", "Wednesday 16 Dec"])
     #expect(
-        shown == [
-            "flat-rota: Needs you", "bills-reminder: Failed today",
-            "inbox-digest: Running, step 3", "release-watch: Verified today",
-            "morning-notes: Verified today", "tidy-downloads: Done today, late",
+        days[0].rows.map(said) == [
+            "02:00 done tidy-downloads: 31 files moved, none deleted",
+            "07:30 done morning-notes: Two meetings and one bill today",
+            "08:00 needsYou morning-mail: Couldn't finish. No Gmail account is connected, so there "
+                + "was no mail to read",
+            "09:00 needsYou flat-rota: asks",
+            "09:00 needsYou bills-reminder: Failed. The reminder names $420.00, for the wrong "
+                + "invoice.",
+            "09:00 done release-watch: Larkspur 4.2 is out, with a sign-in fix",
+            "13:00 done release-watch: Nothing new",
+            "14:15 working inbox-digest: Running, step 3", "14:16 now",
+            "15:00 coming release-watch: Look at the three Larkspur release pages. If one "
+                + "changed, say which release is new and what changed in it.",
         ])
     #expect(
-        jobs.map { line($0.detail) } == [
-            "Wednesdays at 09:00. Next: Wednesday 16 Dec, 09:00",
-            "Mondays and Wednesdays at 09:00. Next: Monday 09:00",
-            "Every day at 14:15. Next: tomorrow 14:15",
-            "Every 2 hours, when a page has changed. Next: 15:00",
-            "Weekdays at 07:30. Next: tomorrow 07:30",
-            "Every day at 02:00. Private. Next: tomorrow 02:00",
+        days[1].rows.map(said) == [
+            "02:00 again: Tidy downloads, Morning notes, Morning mail and Inbox digest, at the "
+                + "same times as today"
         ])
-    #expect(drafts.isEmpty)
-    #expect(state.problem == nil)
+    #expect(resting.isEmpty && drafts.isEmpty)
 }
 
-@MainActor @Test func theJobPictureShowsItsRunsWithTheSkippedTimesFolded() throws {
+@MainActor @Test(.timeLimit(.minutes(1))) func theTrialAppShowsTheWeekOfItsFixture() async throws {
+    let fixture = try screenFixture("Jobs.week")
+    let shell = TrialShell(fixture: fixture, clock: HandClock(startingAt: fixture.now.date))
+    #expect(shell.switches.value(of: .jobsAsWeek))
+    // Its other reads are not waited for: the fixture leaves some unanswered.
+    Task { await shell.open(socket: "/made-up/fixture.sock") }
+    while shell.source.store.facts == nil, !Task.isCancelled {
+        await Task.yield()
+    }
+    let frame = shell.frame
+    let loader = shell.source.loader
+    let week = jobsWeekParams(now: frame.now(), zone: frame.zone)
+    await loader.openList(Calls.jobRuns, week)
+    guard case .loaded = loader.list(Calls.jobRuns, week) else {
+        Issue.record("The week's read is \(loader.list(Calls.jobRuns, week))")
+        return
+    }
+}
+
+@MainActor @Test func theWeeksPictureShowsEachJobsDaysWithTheOneThatCouldNotFinish() throws {
+    let frame = try screenFixture("Jobs.week").pictureFrame()
+    #expect(frame.services.switches.value(of: .jobsAsWeek))
+    let loader = frame.source.loader
+    let state = jobsWeekState(
+        list: loader.state(Calls.jobList, JobListParams()),
+        week: loader.list(Calls.jobRuns, jobsWeekParams(now: frame.now(), zone: frame.zone)),
+        now: frame.now(), zone: frame.zone)
+    guard case .loaded(let week) = state else {
+        Issue.record("The week is \(state)")
+        return
+    }
+    let rows = week.rows.map { row in
+        "\(row.job.rawValue): "
+            + row.cells.map { $0.map { String($0.words.text.prefix(1)) } ?? "-" }.joined()
+    }
+    #expect(
+        rows == [
+            "flat-rota: --N----", "bills-reminder: D-N----", "inbox-digest: DDRCCCC",
+            "release-watch: DDDCCCC", "morning-notes: DDDCC--", "tidy-downloads: DDDCCCC",
+            "morning-mail: -DNCCCC",
+        ])
+}
+
+/// A row of the timeline in one string: its time, its dot, its job, its line.
+private func said(_ row: JobsTimelineRow) -> String {
+    switch row {
+    case .now(let time): return "\(time.text) now"
+    case .again(let at, let names): return "\(at.text) again: \(line(names))"
+    case .run(let run):
+        let found =
+            switch run.said {
+            case .line(let words): line(words)
+            case .question: "asks"
+            }
+        return "\(run.at.text) \(run.dot) \(run.job.rawValue): \(found)"
+    }
+}
+
+@MainActor @Test func theJobPictureShowsItsNewestResultWithItsReply() throws {
     let frame = try screenFixture("Job").pictureFrame()
     let loader = frame.source.loader
     let job = JobId(rawValue: "release-watch")
@@ -56,18 +118,29 @@ private func screenFixture(_ name: String) throws -> Fixture {
         job: loader.state(Calls.jobGet, JobGetParams(job: job)),
         runs: loader.list(Calls.jobRuns, JobRunsParams(job: job)), now: frame.now(),
         zone: frame.zone)
-    guard case .loaded(let facts, .loaded(let rows, let more)) = state else {
+    guard case .loaded(let facts, .loaded(let results, let quietSince, let more)) = state else {
         Issue.record("The page is \(state)")
         return
     }
+    #expect(facts.name == RecordText("Release watch"))
     #expect(line(facts.when) == "Every 2 hours, when a page has changed. Next: 15:00")
     #expect(line(facts.mode) == "Auto mode")
-    #expect(rows.map(\.when.text) == ["Today 09:00", "Today", "Tue 21:00", "Mon 15:00"])
+    #expect(quietSince == "Looked 2 times and found nothing new, so no run started.")
     #expect(
-        rows.map { $0.outcome?.words.text ?? "-" } == [
-            "Verified", "-", "Could not be checked", "Verified, after 1 repair",
+        results.map { "\($0.when.text) | \(line($0.line)) | \($0.outcome?.words.text ?? "-")" } == [
+            "Today 09:00 | Larkspur 4.2 is out, with a sign-in fix | Verified",
+            "Tue 21:00 | Couldn't finish. The changelog page did not answer | Couldn't finish",
+            "Mon 15:00 | Larkspur 4.1.3 is out | Verified, after 1 repair",
         ])
     #expect(more == .end)
+    guard case .reply(let place, _) = results[0].shows,
+        case .loaded(let chat) = loader.state(
+            Calls.sessionTimeline, SessionTimelineParams(session: place.session))
+    else {
+        Issue.record("The newest result has no chat to read")
+        return
+    }
+    #expect(jobReply(chat.items, run: place.run)?.text.hasPrefix("## What changed") == true)
 }
 
 /// The line as one string, its record pieces as they are shown.
@@ -111,7 +184,7 @@ private func line(_ line: JobsLine) -> String {
     let loader = frame.source.loader
     let job = JobId(rawValue: "bills-reminder")
     guard case .loaded(let list) = loader.list(Calls.jobRuns, JobRunsParams(job: job)),
-        let failed = jobLastFailed(list.pages.flatMap(\.occurrences)),
+        let failed = list.pages.flatMap(\.occurrences).first(where: { $0.state == .failed }),
         let session = failed.session,
         case .loaded(let timeline) = loader.state(
             Calls.sessionTimeline, SessionTimelineParams(session: session))

@@ -40,7 +40,7 @@ def test_the_draft_s_rules_and_words_are_shown_with_no_version_in_use(
     assert found["in_use"] is None
     assert draft["instructions"] == "Answer in short sentences.\n"
     policy = cast(JsonObject, draft["policy"])
-    assert policy["approval_minutes"] == 30
+    assert policy["approval_minutes"] == 4320
 
 
 def test_the_version_put_in_use_is_shown(tmp_path: Path) -> None:
@@ -53,8 +53,8 @@ def test_a_change_of_the_draft_s_rules_is_shown(tmp_path: Path) -> None:
     path = Path(settings(tmp_path))
     before = _shown(path, InMemoryRolloutLedger())
     text = path.read_text()
-    assert "approval_minutes = 30" in text
-    path.write_text(text.replace("approval_minutes = 30", "approval_minutes = 45"))
+    assert "approval_minutes = 4320" in text
+    path.write_text(text.replace("approval_minutes = 4320", "approval_minutes = 45"))
     assert _shown(path, InMemoryRolloutLedger()) != before
 
 

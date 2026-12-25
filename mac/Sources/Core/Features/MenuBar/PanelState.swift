@@ -10,7 +10,7 @@ import Words
 
 /// What the panel draws.
 public struct PanelState: Sendable, Equatable {
-    /// How many things need the owner, all of them.
+    /// How many things need the owner today.
     public let needsYouCount: Int
     /// The first two of them, those that close soonest first.
     public let needsYou: [PanelNeed]
@@ -87,7 +87,8 @@ private let needsShown = 2
     _ store: Store, state: WatcherState, now: Date, zone: DrawingZone
 ) -> PanelState {
     let status = store.status
-    let entries = soonestFirst(store.attention, asking: status?.asking ?? [])
+    let entries = soonestFirst(
+        activityToday(store.attention, now: now, zone: zone), asking: status?.asking ?? [])
     return PanelState(
         needsYouCount: entries.count,
         needsYou: entries.prefix(needsShown).map {
@@ -131,16 +132,12 @@ private func closesAt(_ entry: AttentionEntry, asking: [Asking]) -> Time? {
         opens: route(of: entry))
 }
 
-/// The page a thing that needs the owner is on: its chat, its job, or the
-/// place the side menu lists it under.
+/// The page a thing that needs the owner is on: its chat, its job, its
+/// connection's place, or the list of all of them.
 private func route(of entry: AttentionEntry) -> Route {
     if let session = entry.session { return .chat(session) }
     if let job = entry.job { return .job(job) }
-    switch place(of: entry.kind) {
-    case .memory: return .memory
-    case .connections: return .connections
-    default: return .activity
-    }
+    return entry.connector == nil ? .activity : .connections
 }
 
 @MainActor private func panelWorking(
