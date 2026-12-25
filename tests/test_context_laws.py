@@ -28,7 +28,13 @@ from lamplighter.adapters import (
 )
 from lamplighter.core import NamedModel, TurnEnd, harness_texts, run_turn
 from lamplighter.core.context_build import build_request
-from lamplighter.core.context_plan import Compact, PlanInput, plan_context
+from lamplighter.core.context_plan import (
+    Compact,
+    Count,
+    PlanInput,
+    plan_context,
+    plan_counted,
+)
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.prompt_limit import prompt_limit
 from lamplighter.core.reductions import reductions_in_force
@@ -295,8 +301,9 @@ class Watching:
             yield event
 
     async def count_tokens(self, request: ModelRequest) -> int | Failure:
-        del request
-        raise AssertionError("the context step never asks for a count")
+        if self.session.counts:
+            return true_tokens(request)
+        return Failure("unavailable", "none", "Made-up: no count.", "made-up")
 
 
 @dataclass
@@ -311,6 +318,11 @@ class Session:
     # Each reasoning part the made-up model wrote, by its text, and the
     # request it answered.
     made_in: dict[str, ModelRequest] = field(default_factory=dict[str, ModelRequest])
+
+    @property
+    def counts(self) -> bool:
+        """Say whether the server counts. Half the sessions run on one that can't."""
+        return self.seed % 2 == 1
 
     def __post_init__(self) -> None:
         self.rng = random.Random(self.seed)
@@ -502,6 +514,11 @@ def check_summary(session: Session, asked: Asked) -> None:
     saved = asked.events[-1]
     # 1. The plan gives the same summary request again.
     plan = plan_context(events, plan_input(machine))
+    if isinstance(plan, Count):
+        tokens = plan.built.estimate
+        if session.counts:
+            tokens = true_tokens(plan.built.request(1, 1, 0))
+        plan = plan_counted(events, plan_input(machine), plan, tokens)
     assert isinstance(plan, Compact), plan
     assert plan.request.messages == request.messages
     assert plan.max_output == request.max_output
