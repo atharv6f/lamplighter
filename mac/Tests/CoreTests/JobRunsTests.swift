@@ -36,6 +36,8 @@ private func occurrence(
 @Test func aTimeThatWasNotStartedSaysWhy() {
     let refused = occurrence("2026-12-09T09:00:00Z", "refused", reason: "local_model_down")
     #expect(jobRunWords(refused) == "Not run: the model on this Mac was not running.")
+    let gone = occurrence("2026-12-09T09:00:00Z", "refused", reason: "skill_missing")
+    #expect(jobRunWords(gone) == "Not run: the skill it works by isn't in use.")
 }
 
 @Test func skippedTimesAreOneLineWithTheReasonOfEach() {

@@ -18,6 +18,7 @@ from lamplighter.app.config_record import config_record
 from lamplighter.app.job_ticker import JOBS_FILE
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ModelEntry, ServerPlace, YourServer
+from lamplighter.app.own_files import ReadSkill
 from lamplighter.app.service import EXIT_STORE, run_service
 from lamplighter.core import UPCASTERS
 from lamplighter.core.harness_texts import CONFIG_REVERTED_NOTICE
@@ -38,6 +39,7 @@ from tests.service_kit import (
     Served,
     answers,
     ended,
+    in_use,
     sent_starting,
     served,
     stop_politely,
@@ -398,3 +400,55 @@ def test_a_run_open_on_a_config_a_revert_takes_out_of_use_ends(
     assert [(end["reason"], end["detail"]) for end in ends] == [
         ("failed", "config_reverted")
     ]
+
+
+# Two jobs due within minutes, one by the skill in use and one by a gone one.
+SKILL_JOBS = (
+    'v = 1\nzone = "UTC"\n'
+    '[[jobs]]\nid = "notes"\nevery_minutes = 5\nbrief = "Read my made-up notes."\n'
+    'skill = "weekly-report"\n'
+    '[[jobs]]\nid = "trips"\nevery_minutes = 5\nbrief = "Read my made-up trips."\n'
+    'skill = "trip-plans"\n'
+)
+
+
+def with_a_skill(made: Served) -> Served:
+    # The config in use holds one skill, as one the owner put in use does.
+    text = "---\nname: weekly-report\ndescription: Writes a report.\n---\nDo it.\n"
+    skill = ReadSkill("weekly-report", "Writes a report.", "Do it.\n", (), (), text)
+    own = dataclasses.replace(made.config.own, skills=(skill,))
+    config = dataclasses.replace(variant_of(made.config), own=own)
+    configs = made.parts.configs
+    assert isinstance(configs, InMemoryConfigStore)
+    assert isinstance(asyncio.run(configs.put(config_record(config))), str)
+    parts = dataclasses.replace(made.parts, rollout=in_use(config))
+    return dataclasses.replace(made, parts=parts)
+
+
+def test_a_job_s_run_is_told_its_skill_and_one_with_a_gone_skill_does_not_run(
+    short_tmp: Path,
+) -> None:
+    made = with_a_skill(served(short_tmp))
+    (made.folder / JOBS_FILE).write_text(SKILL_JOBS)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+
+        def both_told() -> bool:
+            sent = made.api
+            return bool(
+                sent_starting(sent, "Answer 1.") and sent_starting(sent, "Job trips")
+            )
+
+        await until_in_time(both_told, made.clock, "run one job and refuse the other")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    (refusal,) = sent_starting(made.api, "Job trips")
+    assert "its skill trip-plans is not in use" in refusal
+    asked = str(made.model.requests[0].messages)
+    assert (
+        "[Use the skill weekly-report for this message: load it before you answer.]"
+        in asked
+    )
