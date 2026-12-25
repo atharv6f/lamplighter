@@ -280,7 +280,7 @@ private func needsYouWhen(
 ) -> AppWords {
     if let question { return "by " + clock.moment(question.expiresAt) }
     switch entry.kind {
-    case .failedRun, .uncheckedRun: return clock.moment(entry.since)
+    case .failedRun, .unfinishedRun, .uncheckedRun: return clock.moment(entry.since)
     default: return "since " + clock.moment(entry.since)
     }
 }
