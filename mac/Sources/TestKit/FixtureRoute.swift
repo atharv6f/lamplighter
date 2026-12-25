@@ -70,11 +70,9 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .folder: return .folder(FolderId(rawValue: try field["folder"]))
         case .leaveSafeMode: return .leaveSafeMode
         case .activity: return .activity
-        case .activityMissed: return .activityMissed
         case .questionHistory: return .questionHistory
         case .audit: return .audit
         case .jobs: return .jobs
-        case .jobsDay: return .jobsDay
         case .job: return .job(JobId(rawValue: try field["job"]))
         case .jobEdit: return .jobEdit(JobId(rawValue: try field["job"]))
         case .jobCheck: return .jobCheck(JobId(rawValue: try field["job"]))

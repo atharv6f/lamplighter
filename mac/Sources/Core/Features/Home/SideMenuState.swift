@@ -1,9 +1,11 @@
-// What the side menu shows: the lamp, the places with what waits in each, and
-// the chats, filed in their folders or not. It is built from the stores each
-// time what it read changes, and keeps nothing. While the service is not up,
-// what it shows is what the main store held when the service stopped, and the
-// chats come from the reader's store when the reader runs.
+// What the side menu shows: the lamp, the places, how many things need the
+// owner today, and the chats, filed in their folders or not. It is built from
+// the stores each time what it read changes, and keeps nothing. While the
+// service is not up, what it shows is what the main store held when the
+// service stopped, and the chats come from the reader's store when the reader
+// runs.
 
+import Foundation
 import LinkRecords
 import Words
 
@@ -75,10 +77,8 @@ public struct SideMenuState: Sendable, Equatable {
     public let here: SideRow?
     /// The places listed, in order.
     public let places: [SidePlace]
-    /// How many things in "Activity" need the owner: its count.
+    /// How many things need the owner today: the count beside "Activity".
     public let needsYou: Int
-    /// The places where something waits for the owner, which carry a dot.
-    public let waitingAt: Set<SidePlace>
     /// The folders, by name.
     public let folders: [SideFolder]
     /// The chats in no folder, the most recent first.
@@ -126,11 +126,12 @@ public struct SideMenuSources {
     }
 }
 
-/// Builds the side menu from its stores, the lamp, the route shown, the
-/// app's switch for the developer's place, the chats that stay listed when
-/// their folder closes, and whether the gate opens a route.
+/// Builds the side menu from its stores, the time now, the lamp, the route
+/// shown, the app's switch for the developer's place, the chats that stay
+/// listed when their folder closes, and whether the gate opens a route.
 @MainActor public func sideMenuState(
-    from sources: SideMenuSources, lamp: Lamp, live: Bool, route: Route, showsDeveloper: Bool,
+    from sources: SideMenuSources, now: Date, zone: DrawingZone, lamp: Lamp, live: Bool,
+    route: Route, showsDeveloper: Bool,
     staying: Set<SessionId> = [], opens: (Route) -> Bool
 ) -> SideMenuState {
     let listed = sources.chats.sessions.values.filter { listedKinds.contains($0.sessionKind) }
@@ -149,9 +150,7 @@ public struct SideMenuSources {
     return SideMenuState(
         lamp: lamp, live: live, here: here,
         places: places,
-        needsYou: sources.main.attention.filter { place(of: $0.kind) == .activity }.count,
-        waitingAt: Set(
-            sources.main.attention.map { place(of: $0.kind) }.filter { $0 != .activity }),
+        needsYou: activityTodayCount(sources.main, now: now, zone: zone),
         folders: folders,
         chats: sideChats(listed.filter { $0.folder.map { !filed.contains($0) } ?? true }),
         showsChats: sources.chats.facts?.offers("sessions") == true,
@@ -173,19 +172,6 @@ private func chatsRead(_ state: ReadState<PagedList<InTheStore>>) -> ChatsRead {
 /// The kinds of session the owner talks in. A job's sessions are under
 /// "Jobs", and a helper under the chat that started it.
 private let listedKinds: Set<SessionKind> = [.chat, .coding, .review]
-
-/// The place an entry of what needs the owner is in: a fact held in
-/// "Memory", a connector held back or a sign-in running out in
-/// "Connections", and every other kind in "Activity". The side menu lights
-/// the place's dot besides the count on "Activity", and the home page names
-/// the place.
-func place(of kind: AttentionKind) -> SidePlace {
-    switch kind {
-    case .heldFact: .memory
-    case .connectorHeldBack, .signInEnding: .connections
-    default: .activity
-    }
-}
 
 /// The route a fixed row of the menu opens.
 private func pageRoute(of row: SideRow) -> Route {
@@ -266,7 +252,9 @@ private func sideRow(of route: Route) -> SideRow? {
     case .search: return .search
     case .folder(let folder): return .folder(folder)
     case .status, .notices, .keepHere, .leaveSafeMode: return .brand
-    case .settings: return .settings
+    // Past questions opens from the permissions, and the weekly check of
+    // passed runs from the developer settings.
+    case .settings, .questionHistory, .audit: return .settings
     default: return sidePlace(of: route.name).map(SideRow.place)
     }
 }
@@ -274,9 +262,7 @@ private func sideRow(of route: Route) -> SideRow? {
 /// The place a route's page belongs to.
 private func sidePlace(of route: RouteName) -> SidePlace? {
     switch route {
-    // The day by the hour opens from the board's Up next, so it is
-    // Activity's, though it reads the jobs.
-    case .activity, .activityMissed, .questionHistory, .audit, .jobsDay: .activity
+    case .activity: .activity
     case .jobs, .job, .jobEdit, .jobCheck, .jobRehearse, .jobForm: .jobs
     case .memory, .memoryFact, .memoryTest: .memory
     case .skills, .skill, .newSkill, .candidate, .improvement, .configs, .experiments: .skills

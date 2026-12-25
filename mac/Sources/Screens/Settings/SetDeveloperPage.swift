@@ -70,6 +70,14 @@ struct SetDeveloperPage: View {
                         action: { context.navigation.openTop(trialCopy) })
                 }
             }
+            if context.opens(.audit) {
+                SettingsGroup {
+                    SettingsLinkRow(
+                        title: { Phrase(ActivityWords.auditTitle, .itemTitle) },
+                        detail: { Phrase(ActivityWords.auditLink, .itemDetail) },
+                        action: { context.navigation.open(.audit) })
+                }
+            }
             if let modelTest = state.modelTest {
                 SettingsGroup {
                     SettingsLinkRow(

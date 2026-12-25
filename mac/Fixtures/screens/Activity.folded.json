@@ -1,5 +1,5 @@
 {
-  "screen": "ActivityAsk",
+  "screen": "Activity",
   "route": "activity",
   "now": "2026-12-09T14:16:04Z",
   "source": "main",
@@ -259,7 +259,7 @@
         "run": "run_qst_push",
         "step": "stp_qst_push",
         "at": "2026-12-09T13:58:00Z",
-        "expires_at": "2026-12-09T14:38:00Z",
+        "expires_at": "2026-12-12T13:58:00Z",
         "level": "press",
         "accepts": [],
         "summary": {
@@ -268,12 +268,22 @@
           "cut": false,
           "unseen": []
         },
-        "tool": "made-up tool",
+        "tool": "push_branch",
         "label": "used_tool",
-        "action_class": "read",
-        "arguments": [],
+        "action_class": "irreversible",
+        "arguments": [
+          {
+            "name": "message",
+            "value": {
+              "source": "model",
+              "text": "Fix the date test",
+              "cut": false,
+              "unseen": []
+            }
+          }
+        ],
         "can_undo": false,
-        "outward": false,
+        "outward": true,
         "rule": "made-up rule",
         "rule_reason": {
           "source": "harness",
@@ -291,7 +301,7 @@
         "run": "run_qst_larkspur",
         "step": "stp_qst_larkspur",
         "at": "2026-12-09T13:58:00Z",
-        "expires_at": "2026-12-09T14:41:00Z",
+        "expires_at": "2026-12-12T14:01:00Z",
         "level": "press",
         "accepts": [],
         "summary": {
@@ -300,10 +310,20 @@
           "cut": false,
           "unseen": []
         },
-        "tool": "made-up tool",
-        "label": "used_tool",
+        "tool": "web_fetch",
+        "label": "read_web_page",
         "action_class": "read",
-        "arguments": [],
+        "arguments": [
+          {
+            "name": "url",
+            "value": {
+              "source": "model",
+              "text": "https://larkspur.example/releases/4.2",
+              "cut": false,
+              "unseen": []
+            }
+          }
+        ],
         "can_undo": false,
         "outward": false,
         "rule": "made-up rule",
@@ -314,7 +334,13 @@
           "unseen": []
         },
         "shown": "hash_qst_larkspur",
-        "asked_on": "mac"
+        "asked_on": "mac",
+        "target": {
+          "source": "model",
+          "text": "https://larkspur.example/releases/4.2",
+          "cut": false,
+          "unseen": []
+        }
       },
       {
         "kind": "question",
@@ -322,8 +348,8 @@
         "session": "ses_rota",
         "run": "run_qst_rota",
         "step": "stp_qst_rota",
-        "at": "2026-12-09T13:58:00Z",
-        "expires_at": "2026-12-09T21:00:00Z",
+        "at": "2026-12-09T09:00:00Z",
+        "expires_at": "2026-12-12T09:00:00Z",
         "level": "strong",
         "accepts": [
           "presence"
@@ -394,7 +420,8 @@
           "unseen": []
         },
         "session": "ses_made_up_3",
-        "question": "qst_push"
+        "question": "qst_push",
+        "due": "2026-12-12T13:58:00Z"
       },
       {
         "id": "att_larkspur",
@@ -407,7 +434,8 @@
           "unseen": []
         },
         "session": "ses_made_up_2",
-        "question": "qst_larkspur"
+        "question": "qst_larkspur",
+        "due": "2026-12-12T14:01:00Z"
       },
       {
         "id": "att_rota",
@@ -421,7 +449,8 @@
         },
         "session": "ses_rota",
         "question": "qst_rota",
-        "job": "flat-rota"
+        "job": "flat-rota",
+        "due": "2026-12-12T09:00:00Z"
       },
       {
         "id": "att_bills",
@@ -434,7 +463,14 @@
           "unseen": []
         },
         "run": "run_bills",
-        "job": "bills-reminder"
+        "job": "bills-reminder",
+        "session": "ses_bills",
+        "said": {
+          "source": "harness",
+          "text": "The reminder names $420.00, for the wrong invoice.",
+          "cut": false,
+          "unseen": []
+        }
       },
       {
         "id": "att_watch",
@@ -447,7 +483,8 @@
           "unseen": []
         },
         "run": "run_watch_tue",
-        "job": "release-watch"
+        "job": "release-watch",
+        "session": "ses_watch_tue"
       },
       {
         "id": "att_notes",
@@ -474,16 +511,50 @@
         "memory": "mem_made_up_1"
       },
       {
-        "id": "att_connector",
-        "kind": "connector_held_back",
-        "since": "2026-12-09T12:00:00Z",
+        "id": "att_mail",
+        "kind": "unfinished_run",
+        "since": "2026-12-09T08:00:40Z",
         "line": {
           "source": "harness",
-          "text": "A connector was held back",
+          "text": "A job's run couldn't finish.",
           "cut": false,
           "unseen": []
         },
-        "connector": "made-up-connector"
+        "said": {
+          "source": "model",
+          "text": "No Gmail account is connected, so there was no mail to read",
+          "cut": false,
+          "unseen": []
+        },
+        "session": "ses_mail",
+        "run": "run_mail",
+        "job": "morning-mail"
+      },
+      {
+        "id": "att_calendar",
+        "kind": "sign_in_ending",
+        "since": "2026-12-07T00:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "The sign-in to google-calendar ends soon.",
+          "cut": false,
+          "unseen": []
+        },
+        "connector": "google-calendar",
+        "due": "2026-12-14T10:00:00Z"
+      },
+      {
+        "id": "att_kept",
+        "kind": "kept_message",
+        "since": "2026-12-08T18:20:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A message was kept, not sent.",
+          "cut": false,
+          "unseen": []
+        },
+        "session": "ses_made_up_11",
+        "put_off_until": "2026-12-10T09:00:00Z"
       }
     ]
   },
@@ -564,7 +635,8 @@
                 "unseen": []
               },
               "session": "ses_made_up_3",
-              "question": "qst_push"
+              "question": "qst_push",
+              "due": "2026-12-12T13:58:00Z"
             },
             {
               "id": "att_larkspur",
@@ -577,7 +649,8 @@
                 "unseen": []
               },
               "session": "ses_made_up_2",
-              "question": "qst_larkspur"
+              "question": "qst_larkspur",
+              "due": "2026-12-12T14:01:00Z"
             },
             {
               "id": "att_rota",
@@ -591,7 +664,8 @@
               },
               "session": "ses_rota",
               "question": "qst_rota",
-              "job": "flat-rota"
+              "job": "flat-rota",
+              "due": "2026-12-12T09:00:00Z"
             },
             {
               "id": "att_bills",
@@ -604,7 +678,14 @@
                 "unseen": []
               },
               "run": "run_bills",
-              "job": "bills-reminder"
+              "job": "bills-reminder",
+              "session": "ses_bills",
+              "said": {
+                "source": "harness",
+                "text": "The reminder names $420.00, for the wrong invoice.",
+                "cut": false,
+                "unseen": []
+              }
             },
             {
               "id": "att_watch",
@@ -617,7 +698,8 @@
                 "unseen": []
               },
               "run": "run_watch_tue",
-              "job": "release-watch"
+              "job": "release-watch",
+              "session": "ses_watch_tue"
             },
             {
               "id": "att_notes",
@@ -630,6 +712,52 @@
                 "unseen": []
               },
               "candidate": "cfg_release_notes"
+            },
+            {
+              "id": "att_mail",
+              "kind": "unfinished_run",
+              "since": "2026-12-09T08:00:40Z",
+              "line": {
+                "source": "harness",
+                "text": "A job's run couldn't finish.",
+                "cut": false,
+                "unseen": []
+              },
+              "said": {
+                "source": "model",
+                "text": "No Gmail account is connected, so there was no mail to read",
+                "cut": false,
+                "unseen": []
+              },
+              "session": "ses_mail",
+              "run": "run_mail",
+              "job": "morning-mail"
+            },
+            {
+              "id": "att_calendar",
+              "kind": "sign_in_ending",
+              "since": "2026-12-07T00:00:00Z",
+              "line": {
+                "source": "harness",
+                "text": "The sign-in to google-calendar ends soon.",
+                "cut": false,
+                "unseen": []
+              },
+              "connector": "google-calendar",
+              "due": "2026-12-14T10:00:00Z"
+            },
+            {
+              "id": "att_kept",
+              "kind": "kept_message",
+              "since": "2026-12-08T18:20:00Z",
+              "line": {
+                "source": "harness",
+                "text": "A message was kept, not sent.",
+                "cut": false,
+                "unseen": []
+              },
+              "session": "ses_made_up_11",
+              "put_off_until": "2026-12-10T09:00:00Z"
             }
           ],
           "done": [
@@ -860,13 +988,361 @@
           "at_pos": 1
         }
       }
+    },
+    {
+      "method": "activity.board",
+      "params": {
+        "day": "2026-12-08"
+      },
+      "answer": {
+        "result": {
+          "up_next": [],
+          "running": [],
+          "needs_you": [
+            {
+              "id": "att_push",
+              "kind": "question",
+              "since": "2026-12-09T13:58:00Z",
+              "line": {
+                "source": "harness",
+                "text": "Push this change to site-tools?",
+                "cut": false,
+                "unseen": []
+              },
+              "session": "ses_made_up_3",
+              "question": "qst_push",
+              "due": "2026-12-12T13:58:00Z"
+            },
+            {
+              "id": "att_larkspur",
+              "kind": "question",
+              "since": "2026-12-09T14:01:00Z",
+              "line": {
+                "source": "harness",
+                "text": "Read this web page?",
+                "cut": false,
+                "unseen": []
+              },
+              "session": "ses_made_up_2",
+              "question": "qst_larkspur",
+              "due": "2026-12-12T14:01:00Z"
+            },
+            {
+              "id": "att_rota",
+              "kind": "question",
+              "since": "2026-12-09T09:00:00Z",
+              "line": {
+                "source": "harness",
+                "text": "Post this week's rota in Slack?",
+                "cut": false,
+                "unseen": []
+              },
+              "session": "ses_rota",
+              "question": "qst_rota",
+              "job": "flat-rota",
+              "due": "2026-12-12T09:00:00Z"
+            },
+            {
+              "id": "att_bills",
+              "kind": "failed_run",
+              "since": "2026-12-09T09:00:00Z",
+              "line": {
+                "source": "harness",
+                "text": "Failed. 2 repairs did not fix it, and nothing was sent as done.",
+                "cut": false,
+                "unseen": []
+              },
+              "run": "run_bills",
+              "job": "bills-reminder",
+              "session": "ses_bills",
+              "said": {
+                "source": "harness",
+                "text": "The reminder names $420.00, for the wrong invoice.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "id": "att_watch",
+              "kind": "unchecked_run",
+              "since": "2026-12-08T21:00:00Z",
+              "line": {
+                "source": "harness",
+                "text": "Could not be checked: one page did not answer.",
+                "cut": false,
+                "unseen": []
+              },
+              "run": "run_watch_tue",
+              "job": "release-watch",
+              "session": "ses_watch_tue"
+            },
+            {
+              "id": "att_notes",
+              "kind": "candidate_ready",
+              "since": "2026-12-08T16:40:00Z",
+              "line": {
+                "source": "harness",
+                "text": "A new skill finished its trial. Promote it?",
+                "cut": false,
+                "unseen": []
+              },
+              "candidate": "cfg_release_notes"
+            },
+            {
+              "id": "att_mail",
+              "kind": "unfinished_run",
+              "since": "2026-12-09T08:00:40Z",
+              "line": {
+                "source": "harness",
+                "text": "A job's run couldn't finish.",
+                "cut": false,
+                "unseen": []
+              },
+              "said": {
+                "source": "model",
+                "text": "No Gmail account is connected, so there was no mail to read",
+                "cut": false,
+                "unseen": []
+              },
+              "session": "ses_mail",
+              "run": "run_mail",
+              "job": "morning-mail"
+            },
+            {
+              "id": "att_calendar",
+              "kind": "sign_in_ending",
+              "since": "2026-12-07T00:00:00Z",
+              "line": {
+                "source": "harness",
+                "text": "The sign-in to google-calendar ends soon.",
+                "cut": false,
+                "unseen": []
+              },
+              "connector": "google-calendar",
+              "due": "2026-12-14T10:00:00Z"
+            },
+            {
+              "id": "att_kept",
+              "kind": "kept_message",
+              "since": "2026-12-08T18:20:00Z",
+              "line": {
+                "source": "harness",
+                "text": "A message was kept, not sent.",
+                "cut": false,
+                "unseen": []
+              },
+              "session": "ses_made_up_11",
+              "put_off_until": "2026-12-10T09:00:00Z"
+            }
+          ],
+          "done": [
+            {
+              "id": "run_dinner_tue",
+              "session": "ses_made_up_10",
+              "trigger": "message",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-08T13:22:00Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "cfg_made_up",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": false,
+              "ended_at": "2026-12-08T13:24:00Z",
+              "reason": "done",
+              "verdict": {
+                "outcome": "pass",
+                "strength": "necessary_only",
+                "measured": "clean",
+                "check": "made-up check",
+                "check_hash": "made-up",
+                "read_outside": false,
+                "evidence": []
+              }
+            },
+            {
+              "id": "run_tax_tue",
+              "session": "ses_made_up_6",
+              "trigger": "message",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-08T11:18:00Z",
+              "differs": false,
+              "private": true,
+              "mode": "auto",
+              "config": "cfg_made_up",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": false,
+              "ended_at": "2026-12-08T11:20:00Z",
+              "reason": "done",
+              "verdict": {
+                "outcome": "pass",
+                "strength": "necessary_only",
+                "measured": "clean",
+                "check": "made-up check",
+                "check_hash": "made-up",
+                "read_outside": false,
+                "evidence": []
+              }
+            },
+            {
+              "id": "run_watch_9_tue",
+              "session": "ses_watch_9",
+              "trigger": "job",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-08T09:00:00Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "cfg_made_up",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": false,
+              "ended_at": "2026-12-08T09:00:40Z",
+              "reason": "done",
+              "verdict": {
+                "outcome": "pass",
+                "strength": "verifies",
+                "measured": "clean",
+                "check": "made-up check",
+                "check_hash": "made-up",
+                "read_outside": false,
+                "evidence": []
+              },
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              }
+            },
+            {
+              "id": "run_notes_730_tue",
+              "session": "ses_notes_730",
+              "trigger": "job",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-08T07:30:00Z",
+              "differs": false,
+              "private": false,
+              "mode": "auto",
+              "config": "cfg_made_up",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [],
+              "seen": false,
+              "ended_at": "2026-12-08T07:31:10Z",
+              "reason": "done",
+              "verdict": {
+                "outcome": "pass",
+                "strength": "verifies",
+                "measured": "clean",
+                "check": "made-up check",
+                "check_hash": "made-up",
+                "read_outside": false,
+                "evidence": []
+              },
+              "job": {
+                "job": "morning-notes",
+                "private": false,
+                "rehearsal": false
+              }
+            },
+            {
+              "id": "run_tidy_tue",
+              "session": "ses_tidy",
+              "trigger": "job",
+              "attempt": 1,
+              "state": "ended",
+              "started_at": "2026-12-08T06:14:00Z",
+              "differs": false,
+              "private": true,
+              "mode": "auto",
+              "config": "cfg_made_up",
+              "code_revision": "made-up",
+              "changes": 0,
+              "can_undo": false,
+              "second_look": [
+                {
+                  "reason": "ran_late",
+                  "line": {
+                    "source": "harness",
+                    "text": "It ran 4 hours late, as a catch-up.",
+                    "cut": false,
+                    "unseen": []
+                  }
+                }
+              ],
+              "seen": false,
+              "ended_at": "2026-12-08T06:14:50Z",
+              "reason": "done",
+              "verdict": {
+                "outcome": "pass",
+                "strength": "necessary_only",
+                "measured": "clean",
+                "check": "made-up check",
+                "check_hash": "made-up",
+                "read_outside": false,
+                "evidence": []
+              },
+              "job": {
+                "job": "tidy-downloads",
+                "private": true,
+                "rehearsal": false
+              }
+            }
+          ],
+          "did_not_run": [
+            {
+              "key": "occ_watch_0100",
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T01:00:00Z",
+              "state": "skipped",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-09T01:00:00Z",
+              "reason": "collapsed"
+            },
+            {
+              "key": "occ_watch_0300",
+              "job": {
+                "job": "release-watch",
+                "private": false,
+                "rehearsal": false
+              },
+              "due_at": "2026-12-09T03:00:00Z",
+              "state": "skipped",
+              "late": false,
+              "tries": 1,
+              "claimed_at": "2026-12-09T03:00:00Z",
+              "reason": "collapsed"
+            }
+          ],
+          "at_pos": 1
+        }
+      }
     }
   ],
   "local": {
-    "activity.ask": "qst_rota"
+    "activity.canWait": true,
+    "activity.finished": true
   },
   "app": {
     "width": 1440,
-    "height": 900
+    "height": 1500
   }
 }

@@ -141,11 +141,9 @@ struct ShellSideMenu: View {
     }
 
     private func placeMark(_ place: SidePlace) -> SideMark {
-        if place == .activity, state.needsYou > 0 {
-            let count = AppWords(state.needsYou)
-            return state.live ? .count(count) : .savedCount(count)
-        }
-        return state.waitingAt.contains(place) ? askingMark : .none
+        guard place == .activity, state.needsYou > 0 else { return .none }
+        let count = AppWords(state.needsYou)
+        return state.live ? .count(count) : .savedCount(count)
     }
 
     /// The dot of something asking, with what VoiceOver says for it.

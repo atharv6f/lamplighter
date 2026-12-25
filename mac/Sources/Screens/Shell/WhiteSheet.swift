@@ -13,4 +13,11 @@ extension View {
             .background(shape.fill(Palette.bg).dropShadow(.card))
             .overlay(shape.strokeBorder(Palette.line))
     }
+
+    /// Lays rows on a white sheet. Each row brings room of its own above and
+    /// below, so the sheet adds less there than at the sides, and the first
+    /// row stands as far from the top as from the side.
+    func rowsOnWhiteSheet() -> some View {
+        padding(.horizontal, Space.inCard).onWhiteSheet(padding: Space.related)
+    }
 }

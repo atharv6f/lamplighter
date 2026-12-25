@@ -76,7 +76,7 @@ private let everyRoute = Set(RouteName.allCases)
 
 @Test func eachWayLinesCanBeWrongIsSaid() {
     let twice = RouteLines(
-        routes: [jobsLine, RouteLine(route: .jobsDay, screens: ["Jobs"], needs: ["jobs"])],
+        routes: [jobsLine, RouteLine(route: .status, screens: ["Jobs"], needs: ["jobs"])],
         parts: [])
     #expect(routeLineProblems(twice) == ["Jobs is named by 2 lines"])
     let unknown = RouteLines(

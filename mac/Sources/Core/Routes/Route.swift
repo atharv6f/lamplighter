@@ -26,12 +26,10 @@ public enum Route: Sendable, Hashable {
     case leaveSafeMode
     // Activity.
     case activity
-    case activityMissed
     case questionHistory
     case audit
     // Jobs.
     case jobs
-    case jobsDay
     case job(JobId)
     case jobEdit(JobId)
     case jobCheck(JobId)
@@ -109,8 +107,8 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
 public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case home, menuBar, setUp
     case search, chat, chatAround, runStep, runChanges, runDetails, undoPlan, folder, leaveSafeMode
-    case activity, activityMissed, questionHistory, audit
-    case jobs, jobsDay, job, jobEdit, jobCheck, jobRehearse, jobForm
+    case activity, questionHistory, audit
+    case jobs, job, jobEdit, jobCheck, jobRehearse, jobForm
     case memory, memoryFact, memoryTest, connections, connector, copyChanges
     case skills, skill, newSkill, candidate, improvement, configs, experiments
     case status, notices, keepHere
@@ -166,11 +164,9 @@ extension Route {
         case .folder: .folder
         case .leaveSafeMode: .leaveSafeMode
         case .activity: .activity
-        case .activityMissed: .activityMissed
         case .questionHistory: .questionHistory
         case .audit: .audit
         case .jobs: .jobs
-        case .jobsDay: .jobsDay
         case .job: .job
         case .jobEdit: .jobEdit
         case .jobCheck: .jobCheck

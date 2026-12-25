@@ -48,7 +48,7 @@ public struct AuditRunFacts: Sendable, Equatable {
     /// What it changed: "Nothing", "3 changes".
     public let changed: AppWords
     /// Why its check passed it.
-    public let verdict: ActivityLine
+    public let verdict: JobsLine
     /// What the check rests on, one line each. Empty when it gave nothing.
     public let evidence: [MarkedText]
 }
@@ -124,22 +124,20 @@ func auditWhen(_ moment: Date, now: Date, in zone: DrawingZone) -> AppWords {
 /// Why the check passed the run: the built-in check, or the run's own
 /// check and whether it verifies. A run that did not pass, which the sample
 /// never holds, says how its check went.
-func auditVerdict(_ run: Run) -> ActivityLine {
+func auditVerdict(_ run: Run) -> JobsLine {
     guard let verdict = run.verdict, verdict.outcome == .pass else {
-        return .said([.words(activityCheck(run).1)])
+        return JobsLine(activityCheck(run).1)
     }
     if verdict.check == builtInCheck {
-        return .said([.words(ActivityWords.passedBuiltIn)])
+        return JobsLine(ActivityWords.passedBuiltIn)
     }
     let strength =
         verdict.strength == .verifies ? ActivityWords.whichVerifies : ActivityWords.whichShowsLittle
     if run.job != nil {
-        return .said([.words(ActivityWords.passedJobsCheck + strength)])
+        return JobsLine(ActivityWords.passedJobsCheck + strength)
     }
-    return .said([
-        .words(ActivityWords.passedCheck), .value(RecordText(verdict.check, look: .mono)),
-        .words(strength),
-    ])
+    return JobsLine(ActivityWords.passedCheck) + JobsLine([.record(RecordText(verdict.check))])
+        + strength
 }
 
 /// "So far": every pass labelled, then the built-in check, then the others
