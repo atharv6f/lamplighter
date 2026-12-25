@@ -188,18 +188,23 @@ def scene(test: Callable[[], Awaitable[None]]) -> None:
     asyncio.run(asyncio.wait_for(test(), WAIT_S * 2))
 
 
-def rehearsed_run(*results: str, given_up: int = 0) -> History:
-    """The rehearsal's run, with one skipped call for each rule given.
-
-    Then `given_up` outward calls held while all work is kept on this Mac,
-    which a rehearsal gives up at once.
-    """
+def begun_run() -> History:
     history = History(SESSION)
     history.start(trigger="shadow")
     # As the worker saves it: with the code the run is on.
     started = history.events[1]
     payload = {**started.payload, "code_revision": "made-up-revision"}
     history.events[1] = dataclasses.replace(started, payload=payload)
+    return history
+
+
+def rehearsed_run(*results: str, given_up: int = 0) -> History:
+    """The rehearsal's run, with one skipped call for each rule given.
+
+    Then `given_up` outward calls held while all work is kept on this Mac,
+    which a rehearsal gives up at once.
+    """
+    history = begun_run()
     for place, rule in enumerate(results):
         made = call(f"c{place}", "web_fetch")
         history.step_with(made)
@@ -227,8 +232,16 @@ def rehearsed_run(*results: str, given_up: int = 0) -> History:
                 "harness": "lapsed",
             },
         )
-    history.step_with()
-    history.end()
+    history.answered("I read them.")
+    return history
+
+
+def failed_run() -> History:
+    """The rehearsal's run when its model never answered, so the harness says why."""
+    history = begun_run()
+    history.request()
+    history.ready("The model did not answer.", "failed", "model_unavailable")
+    history.end("failed", "model_unavailable")
     return history
 
 
@@ -267,6 +280,23 @@ def test_a_rehearsal_gives_its_run_and_what_it_did_not_do(tmp_path: Path) -> Non
         assert shown["refused"] == 2
         assert shown["saw_nothing"] is False
         assert shown["run"]["id"] == "run-1"
+        assert (shown["reply"]["text"], shown["reply"]["source"]) == (
+            "I read them.",
+            "model",
+        )
+
+    scene(test)
+
+
+def test_a_rehearsal_that_failed_gives_why_and_no_reply(tmp_path: Path) -> None:
+    made = rehearsing(tmp_path)
+
+    async def test() -> None:
+        operation = await made.started()
+        await made.worked(failed_run())
+        shown = cast(dict[str, Any], (await made.ended(operation)).result)
+        assert shown.get("reply") is None
+        assert shown["run"]["detail"]["source"] == "harness"
 
     scene(test)
 

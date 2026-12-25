@@ -11,14 +11,16 @@ import Testing
 
 private let tidy = JobId(rawValue: "tidy-downloads")
 
-private func rehearsal(refused: Int, sawNothing: Bool = false, cost: Json = .int(0)) -> Rehearsal {
+private func rehearsal(
+    refused: Int, sawNothing: Bool = false, cost: Json = .int(0), endedEarly: String? = nil
+) -> Rehearsal {
     let run = MadeUp.run(
         "run_rehearsal", session: "ses_rehearsal",
         with: [
             "started_at": .string("2026-12-09T14:00:00Z"),
             "ended_at": .string("2026-12-09T14:00:48Z"), "state": .string("ended"),
             "reason": .string("done"),
-            "detail": jobsMarked("It would write work/inbox/older-than-a-week.md."),
+            "detail": endedEarly.map { jobsMarked($0) } ?? .null,
             "totals": .object([
                 "steps": .int(9), "tool_calls": .int(8), "tokens_in": .int(100),
                 "tokens_out": .int(20), "cost": cost, "cost_at_least": .int(0),
@@ -26,8 +28,12 @@ private func rehearsal(refused: Int, sawNothing: Bool = false, cost: Json = .int
             ]),
         ])
     return Rehearsal(
-        session: SessionId(rawValue: "ses_rehearsal"), run: run, refused: refused,
-        sawNothing: sawNothing)
+        session: SessionId(rawValue: "ses_rehearsal"), run: run,
+        reply: endedEarly == nil
+            ? MarkedText(
+                text: "It would write work/inbox/older-than-a-week.md.", source: .model,
+                unseen: [], cut: false) : nil,
+        refused: refused, sawNothing: sawNothing)
 }
 
 private func work(_ state: String, done: Int? = nil, result: Rehearsal? = nil) -> LinkOperation {
@@ -81,7 +87,8 @@ func aRehearsalsStateFollowsTheOperationInTheStore() async {
     #expect(facts.refused == "It would have made 1 change or outward action, and it was refused.")
     #expect(facts.used == "Used 9 steps and 48 seconds, and no money")
     #expect(facts.sawNothing == nil)
-    #expect(facts.line?.text == "It would write work/inbox/older-than-a-week.md.")
+    #expect(facts.reply?.text == "It would write work/inbox/older-than-a-week.md.")
+    #expect(facts.endedEarly == nil)
     let blind = jobRehearsalFacts(rehearsal(refused: 0, sawNothing: true, cost: .int(20_000)))
     #expect(blind.refused == "It would have changed nothing and sent nothing.")
     #expect(blind.used == "Used 9 steps and 48 seconds, and $0.02")
@@ -91,6 +98,13 @@ func aRehearsalsStateFollowsTheOperationInTheStore() async {
     #expect(
         unpriced.refused
             == "It would have made 3 changes or outward actions, and each was refused.")
+}
+
+@Test func aRehearsalThatEndedWithNoReplySaysWhy() {
+    let why = "The run ended because it reached its time limit."
+    let facts = jobRehearsalFacts(rehearsal(refused: 0, endedEarly: why))
+    #expect(facts.reply == nil)
+    #expect(facts.endedEarly?.text == why)
 }
 
 @Test func howLongSomethingTookIsSaidInSecondsOrMinutes() {

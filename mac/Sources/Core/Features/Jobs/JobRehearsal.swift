@@ -80,8 +80,10 @@ public struct JobRehearsalFacts: Sendable, Equatable {
     public let sawNothing: AppWords?
     /// "Used 9 steps and 48 seconds, and no money".
     public let used: AppWords?
-    /// The run's own line: what it would have replied.
-    public let line: MarkedText?
+    /// What a real run would have replied.
+    public let reply: MarkedText?
+    /// Why the run ended before it had a reply.
+    public let endedEarly: MarkedText?
 }
 
 /// The facts of a rehearsal that ended.
@@ -98,7 +100,8 @@ public func jobRehearsalFacts(_ rehearsal: Rehearsal) -> JobRehearsalFacts {
         refused: refused,
         sawNothing: rehearsal.sawNothing
             ? "All work is kept on this Mac, so it couldn't reach the web or an account." : nil,
-        used: jobRehearsalUsed(rehearsal.run), line: rehearsal.run.detail)
+        used: jobRehearsalUsed(rehearsal.run), reply: rehearsal.reply,
+        endedEarly: rehearsal.run.detail)
 }
 
 private func jobRehearsalUsed(_ run: Run) -> AppWords? {

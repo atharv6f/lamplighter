@@ -65,6 +65,7 @@ from lamplighter.ports import (
     Failure,
     ImagePart,
     JsonObject,
+    JsonValue,
     Stamp,
     TestsOnTree,
     ToolCallPart,
@@ -166,6 +167,11 @@ class Request:
         if value is not None and not isinstance(value, str):
             raise ValueError("approval_asked has a question hash that is not a text")
         return value
+
+    @property
+    def whole(self) -> JsonValue:
+        """Give what the question showed whole of the change, or None for nothing."""
+        return self.payload.get("whole")
 
     @property
     def code_reason(self) -> CodeReason | None:

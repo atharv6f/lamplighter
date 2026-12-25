@@ -2742,6 +2742,10 @@ class JobDraft:
     # For a change, the names of the fields that differ.
     changed: tuple[str, ...]
 
+    # For a change a chat asked for, the job as it is now. Null for a draft made on the
+    # form.
+    before: Job | None = None
+
     # The drafted check, whole. Null until it is drafted, and for a change that keeps
     # the job's check.
     check_text: MarkedText | None = None
@@ -2865,6 +2869,10 @@ class Rehearsal:
 
     # The rehearsal run.
     run: Run
+
+    # What the model replied, which a real run would send you. Null when the run ended
+    # with no reply of its own: the run's `detail` then says why.
+    reply: MarkedText | None = None
 
     # Changes, and calls that would have asked first, each refused.
     refused: int

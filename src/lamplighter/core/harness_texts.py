@@ -262,6 +262,11 @@ def superseded(name: str) -> str:
 # The reasons of the refusals the loop itself gives, beside the policy's.
 SAFETY_CHECK_FAILED = "the safety check failed"
 CHANGED_AFTER_YES = "the call changed after it was approved"
+SHOWN_HAS_CHANGED = (
+    "Nothing was changed. After the person was asked, something else changed what"
+    " this call would save, so their yes was for something else. Look at it as it"
+    " is now, then make the call again if it is still wanted."
+)
 TOO_LONG_TO_READ = "the question for it would be too long to read"
 
 
@@ -628,8 +633,9 @@ ABOUT_LAMPLIGHTER = "\n".join(
         " above. propose_skill suggests a new skill, which changes nothing"
         " until the user approves it.",
         "- Jobs: the service runs jobs from jobs.toml on a schedule, with"
-        " nobody watching. propose_job suggests a new job, which always needs"
-        " the user's yes.",
+        " nobody watching. look_at_jobs tells what they are and what they found."
+        " propose_job adds one, change_job changes or pauses one, and run_job"
+        " runs one now, each after the user's yes.",
         "- Connectors: Gmail, Calendar, Notion, Slack, GitHub and other MCP"
         " servers, once the user reviews and signs in to each. Each does only"
         " what its tools say: Gmail writes drafts and does not send.",

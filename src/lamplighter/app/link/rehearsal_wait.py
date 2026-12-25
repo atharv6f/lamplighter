@@ -3,8 +3,8 @@
 A rehearsal's brief is saved by its act, in one transaction with the
 long work that waits here. The workers carry the rehearsal on as any
 session. The work looks at the rehearsal's log until its run ends, and
-gives the run as the app shows a run and what it did not do. Your cancel
-stops the run as /stop does.
+gives the run as the app shows a run, what it replied and what it did not
+do. Your cancel stops the run as /stop does.
 """
 
 import dataclasses
@@ -13,7 +13,8 @@ from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
 from lamplighter.app.link.job_rehearsing import JobRehearsing
 from lamplighter.app.link.long_work import Progress
-from lamplighter.core import rehearsal_ended, rehearsal_refused
+from lamplighter.core import REPLY_READY, rehearsal_ended, rehearsal_refused
+from lamplighter.core.link import model_reply
 from lamplighter.ports import (
     RUN_STARTED,
     Event,
@@ -116,8 +117,8 @@ async def _stop(
 async def _shown(
     context: LinkContext, session_id: str, events: tuple[Event, ...]
 ) -> JsonValue | Failure:
-    # What the rehearsal showed: its run as the app shows a run, and what
-    # it did not do.
+    # What the rehearsal showed: its run as the app shows a run, what it
+    # replied, and what it did not do.
     parts = context.feed.parts
     fold = await built_fold(parts.log, parts.outside, session_id, events[-1].pos + 1)
     if isinstance(fold, Failure):
@@ -125,8 +126,13 @@ async def _shown(
     run = fold.run
     if run is None:
         raise ValueError(f"the rehearsal {session_id} ended with no run to show")
+    ready = [event for event in events if event.type == REPLY_READY]
     refused, kept_here = rehearsal_refused(events)
     shown = records.Rehearsal(
-        session=session_id, run=run, refused=refused, saw_nothing=kept_here
+        session=session_id,
+        run=run,
+        reply=model_reply(ready[-1]) if ready else None,
+        refused=refused,
+        saw_nothing=kept_here,
     )
     return owner_wire.to_wire(shown)

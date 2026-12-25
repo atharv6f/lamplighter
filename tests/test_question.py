@@ -101,11 +101,11 @@ def test_the_class_words(action_class: str, outward: bool, words: str) -> None:
             Decision(
                 "ask",
                 TAINTED_STANDING,
-                "this session has read text from outside, and this call sets up a job"
-                " or a skill",
+                "this session has read text from outside, and this call sets up"
+                " or changes a job or a skill",
             ),
-            "This session has read text from outside, and this sets up a job or a"
-            " skill.",
+            "This session has read text from outside, and this sets up or changes"
+            " a job or a skill.",
         ),
         (
             Decision(
