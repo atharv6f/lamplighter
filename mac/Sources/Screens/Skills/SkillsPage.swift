@@ -110,7 +110,8 @@ private struct SkillsTileView: View {
         TileButton(isOpen: context.opens(tile.opens)) {
             context.navigation.open(tile.opens)
         } words: {
-            RecordTextView(tile.name, role: .skillTitle)
+            // A long name ends before the menu's dots, which stand beside it.
+            RecordTextView(tile.name, role: .skillTitle).padding(.trailing, Space.inCard)
             // Text that can be selected would take the press from the tile.
             MarkedTextView(
                 inRow: tile.description, role: .itemDetail, outsideLabel: ShellWords.fromOutside)
