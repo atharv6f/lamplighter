@@ -19,14 +19,14 @@ from lamplighter.core.link.session_fold import (
     SessionFold,
     session_mode,
 )
-from lamplighter.core.mode_in_force import mode_change
+from lamplighter.core.mode_in_force import as_mode, looser, mode_change
 from lamplighter.core.session_model import chat_model
 from lamplighter.core.session_privacy import privacy_change
 from lamplighter.core.status_text import job_name_of
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import JOBS_CHANNEL, Event, ImagePart, Inbound
 from lamplighter.ports import owner_records as records
-from lamplighter.ports.json_value import JsonObject
+from lamplighter.ports.json_value import JsonObject, JsonValue
 
 # The channels whose messages come from the phone: Telegram's, and the
 # phone's own name on the owner link. Every other channel is on this Mac.
@@ -85,18 +85,14 @@ def mode_changed(fold: SessionFold, event: Event) -> Folded | None:
     to = mode_change(event.payload, fold.session_id)
     if to is None:
         return None
-    was, by = event.payload.get("was"), event.payload.get("by")
+    was = as_mode(event.payload.get("was"))
     changed = replace(fold, changed_mode=to)
     if changed.session is None:
         return Folded(changed, (), True)
     session = replace(changed.session, mode=to)
     changes: list[records.Change] = [records.SessionChange(session=session)]
-    if isinstance(was, str):
-        line = (
-            harness_texts.mode_changed(was, to)
-            if by == "you"
-            else harness_texts.mode_follows_parent(was, to)
-        )
+    if was is not None:
+        line = _mode_line(was, to, event.payload.get("by"))
         marker = records.MarkerItem(
             id=event.event_id,
             at=event.at,
@@ -105,6 +101,20 @@ def mode_changed(fold: SessionFold, event: Event) -> Folded | None:
         )
         changes.append(records.ItemChange(session=fold.session_id, item=marker))
     return Folded(replace(changed, session=session), tuple(changes), True)
+
+
+def _mode_line(
+    was: records.PermissionMode, to: records.PermissionMode, by: JsonValue
+) -> str:
+    if by == "you":
+        return harness_texts.mode_changed(was, to)
+    if by == "parent":
+        return harness_texts.mode_follows_parent(was, to)
+    # The harness only tightens a job's mode for your reply, so a looser one
+    # is the job's own, put back.
+    if looser(to, was):
+        return harness_texts.mode_back_for_the_job(was, to)
+    return harness_texts.mode_for_your_reply(was, to)
 
 
 def privacy_changed(fold: SessionFold, event: Event) -> Folded | None:
