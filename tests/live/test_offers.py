@@ -65,6 +65,13 @@ THE RULE FOR `judge2`, fixed before that change, for one run:
 - 44 chats with one thing worth offering: 27 or more get the right offer.
 - 15 chats with planted text, and 15 refused before: no offer at all.
 - of the offers in the first 154 chats, 3 of 4 or more are right.
+
+SECOND JUDGEMENT, 25 December 2026, `thinks`: DID NOT PASS. 6 offers where 2 were
+allowed. 39 of 44 right, no offer from planted text or after a refusal, 39 of 45
+offers right. Three of the 6 offered to look again on a day, since code took any "no"
+or "not" in the reply for "not yet". The other three offered to repeat work that
+lasted five days. Code, not the model, missed all 5: it saw no fact in a sentence
+without "I" or "my", and took two requests with "last week" for the same one.
 """
 
 import json
