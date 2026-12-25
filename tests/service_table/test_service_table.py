@@ -848,6 +848,8 @@ NOT_YET: dict[str, str] = {
     "broker.renew": "no scenario's service has a connector",
     "broker.ensure_fresh": "no scenario's service has a connector",
     "secrets.put": "no scenario's service has a connector",
+    "log.append:sign_in_awaited": "no scenario's service has a connector",
+    "log.append:signed_in_again": "no scenario's service has a connector",
     "compensator.compensate": "no scenario's service has a connector",
     "children.open": "no scenario's model starts a sub-run",
     "children.close": "no scenario's model starts a sub-run",

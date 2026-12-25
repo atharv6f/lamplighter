@@ -163,7 +163,7 @@ def test_a_server_that_asks_again_after_your_yes_is_not_answered_twice() -> None
     built = asking_built(asking, calls=3)
     got = listed(built, HASH)
     assert isinstance(got, Failure), got
-    assert (got.kind, got.effect) == ("needs_user", "none")
+    assert (got.kind, got.effect) == ("denied", "none")
     assert len(asking.bodies) == 2
 
 
@@ -239,7 +239,7 @@ def test_a_form_your_yes_cannot_answer_is_asked_for_nothing(
     built = asking_built(asking)
     got = listed(built, HASH)
     assert isinstance(got, Failure), got
-    assert (got.kind, got.effect) == ("needs_user", "none")
+    assert (got.kind, got.effect) == ("denied", "none")
     assert "cannot give" in got.message
     assert len(asking.bodies) == 1
 
@@ -250,7 +250,7 @@ def test_a_server_whose_file_may_not_ask_is_never_read_for_a_question() -> None:
     built.server.answers["list_notes"] = [asking]
     got = listed(built, HASH)
     assert isinstance(got, Failure), got
-    assert got.kind == "needs_user"
+    assert got.kind == "denied"
     assert len(asking.bodies) == 1
 
 
@@ -316,7 +316,7 @@ def test_a_change_whose_form_cannot_be_answered_did_not_happen() -> None:
 
     got = run(scenario, built)
     assert isinstance(got, Failure), got
-    assert (got.kind, got.effect) == ("needs_user", "none")
+    assert (got.kind, got.effect) == ("denied", "none")
 
 
 def test_the_answer_gets_only_what_is_left_of_the_call_s_time() -> None:

@@ -121,7 +121,8 @@ class ConnectorParts:
     the state the last call found when the server did not list its tools:
     `down`, or `sign_in_needed`. `changed()` builds the service's
     connectors again after an act changed one, for the runs that start
-    from then on.
+    from then on. `sign_in_seen()` has the runs that wait for a sign-in look
+    for it at once.
     """
 
     own_dir: str
@@ -132,6 +133,7 @@ class ConnectorParts:
     called: dict[str, ConnectorState]
     keep: Callable[[str, LiveRead | None], None]
     changed: Callable[[], Awaitable[None]]
+    sign_in_seen: Callable[[], None]
 
     def hold(self, files: ServerFiles, found: LiveRead | NotListed | None) -> None:
         """Hold what the last call to a server found, in place of what was held.
@@ -197,6 +199,7 @@ def wire_connectors(sources: WireSources) -> ConnectorParts | None:
         if service is None
         else functools.partial(keep_changed, store_dir),
         _nothing_built if service is None else service.connectors_changed,
+        _nothing_waits if service is None else service.sign_in_seen,
     )
 
 
@@ -209,6 +212,11 @@ def changed_before(own_dir: str, store_dir: str) -> dict[str, LiveRead]:
 
 def _nothing_kept(server: str, read: LiveRead | None) -> None:
     del server, read
+
+
+def _nothing_waits() -> None:
+    # The reader carries no run on.
+    return None
 
 
 async def _nothing_built() -> None:

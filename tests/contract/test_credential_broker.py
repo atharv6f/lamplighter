@@ -7,7 +7,7 @@ renewal of its token is turned down. `calendar` was never signed in.
 import asyncio
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -147,3 +147,30 @@ def test_a_signed_in_server_holds_and_one_never_signed_in_needs_you(
     assert notes.state in ("fresh", "refreshed", "expires_soon")
     assert calendar.state == "needs_user"
     assert "lamplighter connectors sign-in calendar" in calendar.message
+
+
+def test_the_time_of_a_sign_in_stands_through_a_renewal_and_a_refusal(
+    broker: CredentialBroker,
+) -> None:
+    async def scenario() -> list[datetime | Failure]:
+        times: list[datetime | Failure] = []
+        # `notes` renews its token, and the renewal for `files` is refused.
+        for server in ("notes", "files"):
+            times.append(await broker.signed_in_at(server))
+            token = await broker.token(server)
+            assert isinstance(token, Secret)
+            await broker.renew(server, token)
+            times.append(await broker.signed_in_at(server))
+        return times
+
+    notes, notes_after, files, files_after = asyncio.run(scenario())
+    assert isinstance(notes, datetime) and notes.tzinfo is not None
+    assert isinstance(files, datetime) and files.tzinfo is not None
+    assert (notes_after, files_after) == (notes, files)
+
+
+def test_a_server_never_signed_in_to_has_no_time_of_a_sign_in(
+    broker: CredentialBroker,
+) -> None:
+    got = asyncio.run(broker.signed_in_at("calendar"))
+    assert isinstance(got, Failure) and got.kind == "needs_user"

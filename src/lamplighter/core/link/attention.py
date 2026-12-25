@@ -11,7 +11,13 @@ from collections.abc import Iterable, Sequence
 from dataclasses import replace
 
 from lamplighter.core.link.marked_text import marked
-from lamplighter.ports import Inbound, PutOffRow, canonical_json, inbound_event_id
+from lamplighter.ports import (
+    Inbound,
+    PutOffRow,
+    canonical_json,
+    inbound_event_id,
+    owner_wire,
+)
 from lamplighter.ports import owner_records as records
 
 
@@ -30,10 +36,17 @@ def attention_of(
 def attention_mark(entries: Sequence[records.AttentionEntry]) -> str:
     """Give the mark of the list.
 
-    It moves when an entry comes, goes or moves, and when one is put off or
-    is back.
+    It moves when an entry comes, goes or moves, when one is put off or is
+    back, and when something begins or ends to wait for it.
     """
-    kept = [[entry.id, entry.put_off_until] for entry in entries]
+    kept = [
+        [
+            entry.id,
+            entry.put_off_until,
+            [owner_wire.to_wire(each) for each in entry.holds_up or ()],
+        ]
+        for entry in entries
+    ]
     return hashlib.sha256(canonical_json(kept).encode("utf-8")).hexdigest()
 
 

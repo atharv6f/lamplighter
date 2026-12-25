@@ -8,8 +8,8 @@ keeps once, and settling reads only what is saved.
 import dataclasses
 import logging
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
-from datetime import timedelta
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from lamplighter.adapters.drive import replace_flushed
@@ -19,6 +19,7 @@ from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.jobs_file_lock import JOBS_FILE, LAST_GOOD_FILE
 from lamplighter.app.link.tell import BEGAN, Telling, Told
+from lamplighter.app.sign_in_state import signed_in_at
 from lamplighter.core import (
     CLAIMS_REF,
     MAX_REPAIRS,
@@ -50,9 +51,11 @@ from lamplighter.ports import (
     CLAIMS,
     JOBS_CHANNEL,
     MISSING_CHECK,
+    SIGN_IN_NEEDED,
     CheckRef,
     Clock,
     CodingJobLimits,
+    CredentialBroker,
     EventLog,
     Failure,
     HealthCheck,
@@ -60,12 +63,15 @@ from lamplighter.ports import (
     Inbox,
     JobLedger,
     JobLimits,
+    JobsFile,
     OccurrenceRow,
     Outbox,
     ScheduledJob,
     WorkspaceInfo,
+    awaited_account,
     config_record_id,
     job_notice_out_id,
+    sign_in_wait_reason,
     utc_text,
     where_to_sign_in,
 )
@@ -84,6 +90,8 @@ NEEDS_SIGN_IN = "needs you to sign in again"
 HELD_BACK = "is held back until you review it"
 CHECK_MISSING = "its check {check} is not in the checks folder, or cannot be read"
 SKILL_MISSING = "its skill {skill} is not in use. Put it back, or change the job"
+# The reason of a job you paused or removed while it waited to start.
+CALLED_OFF = "called_off"
 # Every reason a job is refused before it starts, each told by its own notice.
 REFUSAL_REASONS = (
     "check_missing",
@@ -92,7 +100,7 @@ REFUSAL_REASONS = (
     "local_model_down",
     "connector_missing",
     "connector_held_back",
-    "sign_in_needed",
+    SIGN_IN_NEEDED,
 )
 _log = logging.getLogger(__name__)
 
@@ -160,6 +168,12 @@ class JobTicker:
         self._file_in_force = False
         # Why each file that cannot be read could not be, until it can.
         self._unreadable: dict[Path, str | None] = {}
+        # The accounts whose sign-in the last tick found ended, for a job
+        # that is due and waits to start.
+        self.awaited_accounts: frozenset[str] = frozenset()
+        # When the sign-in was made that did not hold for this long, by its
+        # server, so its provider is not asked again at each tick.
+        self._did_not_hold: dict[tuple[str, timedelta], datetime] = {}
 
     async def begin(self) -> Failure | None:
         """Read the jobs in force at start: the file, or else its last good copy."""
@@ -264,13 +278,15 @@ class JobTicker:
         put in force, as the link shows them, so a job saved since the last
         tick can be rehearsed at once. Nothing is told or saved here.
         """
-        folder = self._parts.folder
-        reading = self.reading
-        data = file_bytes(folder / JOBS_FILE)
-        if not isinstance(data, OSError):
-            reading = next_reading(reading, data, self._parts.limits).reading
-        hashes = check_hashes(folder, reading.in_force, file_bytes)
-        return rehearsal_row(key, reading.in_force, hashes)
+        in_force = self._in_force_now()
+        hashes = check_hashes(self._parts.folder, in_force, file_bytes)
+        return rehearsal_row(key, in_force, hashes)
+
+    def _in_force_now(self) -> JobsFile | None:
+        data = file_bytes(self._parts.folder / JOBS_FILE)
+        if isinstance(data, OSError):
+            return self.reading.in_force
+        return next_reading(self.reading, data, self._parts.limits).reading.in_force
 
     def _check_hashes(self) -> dict[str, str | None]:
         # A file that cannot be read is logged once while it lasts.
@@ -293,6 +309,7 @@ class JobTicker:
         unsettled = await self._parts.ledger.unsettled()
         if isinstance(unsettled, Failure):
             return unsettled
+        self.awaited_accounts = frozenset()
         for row in unsettled:
             failed = await self._start(row)
             if failed is None:
@@ -321,27 +338,71 @@ class JobTicker:
             # refusal it told, even if the model has come up or the check
             # come back since.
             return await self._move_refused(row, told)
-        # A missing check is said first: it stays missing however long
-        # you wait, while the local model or a connector may come back.
-        missing = _missing_check(row, job)
-        if missing is not None:
-            why = CHECK_MISSING.format(check=missing)
-            return await self._refuse(row, "check_missing", why)
-        refusal = await self._refusal(job)
+        refusal = await self._refusal(row, job)
         if isinstance(refusal, Failure):
             return refusal
+        if awaited_account(row) is not None and not self._is_on(row):
+            # You paused or removed the job while it waited, so it never
+            # starts, and you need no notice of what you did yourself.
+            return await self._move_refused(row, CALLED_OFF)
         if refusal is not None:
-            return await self._refuse(row, *refusal)
+            return await self._wait_or_refuse(row, job, *refusal)
+        return await self._put_in(row, job)
+
+    def _is_on(self, row: OccurrenceRow) -> bool:
+        # A run you started by hand runs a paused job too. The file is read
+        # again, as you may have changed it while an account's provider was
+        # asked about the sign-in.
+        in_force = self._in_force_now()
+        jobs = () if in_force is None else in_force.jobs
+        return any(
+            job.id == row.job_id and (job.enabled or row.mode == "by_hand")
+            for job in jobs
+        )
+
+    async def _put_in(self, row: OccurrenceRow, job: ScheduledJob) -> Failure | None:
+        parts = self._parts
         # The rehearsal goes in before the brief, so a kill between them
         # puts it again with the brief at the next tick.
         rehearsed = await parts.rehearse(row)
         if rehearsed is not None:
             return rehearsed
-        brief = await self._brief(row, job)
+        brief = await self._brief(self._as_it_starts(row), job)
         if isinstance(brief, Failure):
             return brief
         accepted = await parts.inbox.accept(brief)
-        return accepted if isinstance(accepted, Failure) else None
+        if isinstance(accepted, Failure) or row.state == "running":
+            return accepted if isinstance(accepted, Failure) else None
+        # It waited for a sign-in until now. A kill before this move leaves
+        # it shown as waiting until its run's first turn settles it.
+        return await parts.ledger.move(row.key, "running", None, self._now_text())
+
+    def _as_it_starts(self, row: OccurrenceRow) -> OccurrenceRow:
+        # One that waited for your sign-in starts later than it was claimed,
+        # and its brief tells the model when it runs, as a catch-up's does.
+        if row.state != "waiting":
+            return row
+        mode = "catch_up" if row.mode == "on_time" else row.mode
+        return replace(row, mode=mode, claimed_at=self._now_text())
+
+    async def _wait_or_refuse(
+        self, row: OccurrenceRow, job: ScheduledJob, reason: str, why: str
+    ) -> Failure | None:
+        # A sign-in is yours to make, and you may make it within the hour,
+        # so the job waits for it for as long as it could still catch up.
+        # Each tick starts it afresh, and the job's later times are skipped
+        # meanwhile as they are behind any run that is open.
+        # Only the reason of such a wait names an account.
+        refused_as, _, account = reason.partition(":")
+        now = self._now_text()
+        ends = catch_up_ends(row.due_at, job.catch_up_hours)
+        if not account or now >= ends:
+            return await self._refuse(row, refused_as, why)
+        self.awaited_accounts |= {account}
+        return await self._parts.ledger.move(row.key, "waiting", reason, now)
+
+    def _now_text(self) -> str:
+        return utc_text(self._parts.clock.now())
 
     async def _brief(self, row: OccurrenceRow, job: ScheduledJob) -> Inbound | Failure:
         # A coding job's brief asks for the job's copy, which the list of
@@ -353,13 +414,19 @@ class JobTicker:
             return workspaces
         return job_inbound(row, job_ask(job, workspaces))
 
-    async def _refusal(self, job: ScheduledJob) -> tuple[str, str] | Failure | None:
+    async def _refusal(
+        self, row: OccurrenceRow, job: ScheduledJob
+    ) -> tuple[str, str] | Failure | None:
         # The reason a job may not start now, and the words that say why. A
-        # missing skill comes first, since waiting does not bring it back.
+        # missing check or skill is said first: it stays missing however long
+        # you wait, while the local model or a connector may come back.
+        missing = _missing_check(row, job)
+        if missing is not None:
+            return "check_missing", CHECK_MISSING.format(check=missing)
         return (
             await self._skill_refusal(job)
             or await self._model_refusal(job)
-            or await self._connector_refusal(job)
+            or await self._connector_refusal(job, awaited_account(row))
         )
 
     async def _skill_refusal(
@@ -390,7 +457,10 @@ class JobTicker:
             return answers
         return None if answers else ("local_model_down", LOCAL_MODEL_DOWN)
 
-    async def _connector_refusal(self, job: ScheduledJob) -> tuple[str, str] | None:
+    async def _connector_refusal(
+        self, job: ScheduledJob, awaited: str | None
+    ) -> tuple[str, str] | None:
+        # `awaited` is the account the job waits for already, if any.
         if not job.connector_tools:
             return None
         connectors = self._parts.connectors()
@@ -409,10 +479,10 @@ class JobTicker:
         if held:
             review = f"lamplighter connectors review {held[0]}"
             return "connector_held_back", f"{held[0]} {HELD_BACK}: {review}"
-        return await self._sign_in_refusal(job, connectors)
+        return await self._sign_in_refusal(job, connectors, awaited)
 
     async def _sign_in_refusal(
-        self, job: ScheduledJob, connectors: Connectors
+        self, job: ScheduledJob, connectors: Connectors, awaited: str | None
     ) -> tuple[str, str] | None:
         # Each sign-in must hold through the run: its own seconds from now,
         # as the run settings cap them, or `[code]`'s for a coding job as
@@ -432,15 +502,40 @@ class JobTicker:
         seconds = min(job.max_seconds, bound)
         hours = min(job.wait_hours, SIGN_IN_WAIT_HOURS)
         wait = timedelta(seconds=seconds, hours=hours)
-        until = self._parts.clock.now() + wait
         servers = sorted({server_of(tool) for tool in job.connector_tools})
         for server in (each for each in servers if each in connectors.signed_in):
-            report = await broker.ensure_fresh(server, until)
-            if report.state == "needs_user":
-                return "sign_in_needed", (
-                    f"{server} {NEEDS_SIGN_IN} {where_to_sign_in(server)}"
-                )
+            made_at = await signed_in_at(connectors, server)
+            if isinstance(made_at, Failure):
+                # Its call may find it readable again, so the job starts,
+                # unless it was found ended before.
+                holds = server != awaited
+            else:
+                holds = await self._sign_in_holds(broker, server, made_at, wait)
+            if holds:
+                continue
+            return sign_in_wait_reason(server), (
+                f"{server} {NEEDS_SIGN_IN} {where_to_sign_in(server)}"
+            )
         return None
+
+    async def _sign_in_holds(
+        self,
+        broker: CredentialBroker,
+        server: str,
+        made_at: datetime | None,
+        wait: timedelta,
+    ) -> bool:
+        # A sign-in that did not hold is asked about again only once you have
+        # made a new one: a job that waits looks at every tick, and each
+        # question may go out to the account's provider.
+        if made_at is not None and self._did_not_hold.get((server, wait)) == made_at:
+            return False
+        report = await broker.ensure_fresh(server, self._parts.clock.now() + wait)
+        if report.state != "needs_user":
+            return True
+        if made_at is not None:
+            self._did_not_hold[server, wait] = made_at
+        return False
 
     async def _local_model_answers(self) -> bool | None | Failure:
         # None when no config is in use, so no model of this Mac is either.
@@ -482,8 +577,9 @@ class JobTicker:
         return await self._move_refused(row, reason)
 
     async def _move_refused(self, row: OccurrenceRow, reason: str) -> Failure | None:
-        at = utc_text(self._parts.clock.now())
-        return await self._parts.ledger.move(row.key, "refused", reason, at)
+        return await self._parts.ledger.move(
+            row.key, "refused", reason, self._now_text()
+        )
 
     async def _settle(self, row: OccurrenceRow) -> Failure | None:
         parts = self._parts
@@ -502,7 +598,7 @@ class JobTicker:
             # same again at the next tick, and the inbox keeps one row.
             accepted = await parts.inbox.accept(repair_inbound(row, found))
             return accepted if isinstance(accepted, Failure) else None
-        at = utc_text(parts.clock.now())
+        at = self._now_text()
         return await parts.ledger.move(row.key, found.state, found.reason, at)
 
     def _read(self, path: Path) -> bytes | None | OSError:

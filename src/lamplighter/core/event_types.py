@@ -37,6 +37,10 @@ WORKSPACE_SAVED = "workspace_saved"
 WORKSPACE_MARKED = "workspace_marked"
 # A call held because you keep all work on this Mac: once, when first held.
 OUTWARD_HELD = "outward_held"
+# A run that waits for you to sign in again: once, when it begins to wait.
+SIGN_IN_AWAITED = "sign_in_awaited"
+# You signed in again, so a run that waited goes on, with a note to its model.
+SIGNED_IN_AGAIN = "signed_in_again"
 # What the owner link saves in a session's side log, a stream of its own
 # beside the session, so an owner's act never takes the run's place in it.
 SESSION_NAMED = "session_named"
@@ -92,6 +96,8 @@ READ_VERSION = {
     WORKSPACE_SAVED: 1,
     WORKSPACE_MARKED: 1,
     OUTWARD_HELD: 1,
+    SIGN_IN_AWAITED: 1,
+    SIGNED_IN_AGAIN: 1,
     WAKE_CHECKED: 1,
     SESSION_NAMED: 1,
     SESSION_MOVED: 1,

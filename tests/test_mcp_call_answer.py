@@ -176,7 +176,7 @@ FAILURES = [
     (failed("server_ended"), "unavailable", "none", "unknown"),
     (failed("timed_out"), "timeout", "none", "unknown"),
     (failed("bad_reply"), "unavailable", "none", "unknown"),
-    (failed("input_required"), "needs_user", "none", "unknown"),
+    (failed("input_required"), "denied", "none", "unknown"),
 ]
 FAILURE_IDS = [
     "a confirmation wanted",

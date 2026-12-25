@@ -1,6 +1,7 @@
-"""The connectors' sources of the attention list: a server held back, a sign-in ending.
+"""The connectors' sources of the attention list: a server held back, a sign-in to make.
 
-Both are read from what a list shows, so they never call a server.
+Both are read from what a list shows and from what waits, so they never
+call a server.
 """
 
 from collections.abc import Sequence
@@ -12,10 +13,11 @@ from lamplighter.app.connector_switches import switches_path
 from lamplighter.app.link.connector_shown import server_files
 from lamplighter.app.link.connectors import connectors_now
 from lamplighter.app.link.context import AttentionSource, LinkContext
+from lamplighter.app.link.sign_in_waits import held_up_by_sign_ins
 from lamplighter.app.link.wire_connectors import ConnectorParts
 from lamplighter.core.link import marked
 from lamplighter.ports import Failure, utc_text
-from lamplighter.ports.owner_records import AttentionEntry, Connector
+from lamplighter.ports.owner_records import AttentionEntry, Connector, HeldUp
 
 # How long before a sign-in ends it needs you: a week, as the spec says.
 ENDING_AHEAD = timedelta(days=7)
@@ -35,20 +37,29 @@ async def connectors_held_back(
     )
 
 
-async def sign_ins_ending(context: LinkContext) -> Sequence[AttentionEntry] | Failure:
-    """Give an entry for each sign-in that ends within a week, or has ended."""
+async def sign_ins_needed(context: LinkContext) -> Sequence[AttentionEntry] | Failure:
+    """Give an entry for each sign-in that is ending, has ended or holds work up.
+
+    A server can refuse a sign-in whose end nobody knew, or before its end,
+    so work that waits for one is an entry whatever the sign-in's end says.
+    One account has one entry, however much waits for it.
+    """
     parts = context.own.find(ConnectorParts)
     if parts is None:
         return ()
     now = context.clock.now()
-    shown = await connectors_now(parts, now)
+    waits = await held_up_by_sign_ins(context)
+    if isinstance(waits, Failure):
+        return waits
     entries: list[AttentionEntry] = []
-    for each in shown:
-        if each.sign_in_ends is None:
-            continue
-        end = datetime.fromisoformat(each.sign_in_ends)
-        if end - ENDING_AHEAD <= now:
-            entries.append(_ending(each.server, end, now))
+    for each in await connectors_now(parts, now):
+        held_up = waits.get(each.server)
+        if held_up:
+            entries.append(_holding_up(each.server, held_up))
+        elif each.sign_in_ends is not None:
+            end = datetime.fromisoformat(each.sign_in_ends)
+            if end - ENDING_AHEAD <= now:
+                entries.append(_ending(each.server, end, now))
     return tuple(entries)
 
 
@@ -93,6 +104,20 @@ def _last_change(parts: ConnectorParts, server: str, now: datetime) -> datetime:
     return datetime.fromtimestamp(max(times), UTC) if times else now
 
 
+def _holding_up(server: str, held_up: tuple[HeldUp, ...]) -> AttentionEntry:
+    # It has the id of the entry it takes the place of, but is since the
+    # first of what waits: one you put off while nothing waited is back.
+    line = f"The sign-in of {server} has ended, and work waits for a new one."
+    return AttentionEntry(
+        id=f"sign_in_ending:{server}",
+        kind="sign_in_ending",
+        since=held_up[0].since,
+        line=marked(line, "harness"),
+        connector=server,
+        holds_up=held_up,
+    )
+
+
 def _ending(server: str, end: datetime, now: datetime) -> AttentionEntry:
     said = "has ended" if end <= now else f"ends at {utc_text(end)}"
     line = f"The sign-in of {server} {said}. Sign in again at the Mac."
@@ -106,4 +131,4 @@ def _ending(server: str, end: datetime, now: datetime) -> AttentionEntry:
     )
 
 
-ATTENTION: tuple[AttentionSource, ...] = (connectors_held_back, sign_ins_ending)
+ATTENTION: tuple[AttentionSource, ...] = (connectors_held_back, sign_ins_needed)

@@ -45,6 +45,7 @@ from lamplighter.ports import (
     ToolEntry,
     ToolResult,
     ToolSpec,
+    awaited_account,
     from_stored,
     utc_text,
 )
@@ -176,7 +177,7 @@ class JobLookup:
             lines.append(
                 f"{_INDENT}Last run: {time_words(row.due_at, zone)}, {outcome}."
             )
-            if row.state == "waiting":
+            if row.state == "waiting" and awaited_account(row) is None:
                 hidden = not self._may_see_run(job, events)
                 asks = "" if hidden else _asked(events)
                 lines.append(f"{_INDENT}{asks}{WAITS}")

@@ -197,6 +197,7 @@ READS: Mapping[str, frozenset[str]] = {
     "BenchJobs": frozenset({"trials"}),
     "Clock": frozenset({"now", "monotonic", "sleep", "sleep_until"}),
     "IdSource": frozenset({"new_id"}),
+    "CredentialBroker": frozenset({"signed_in_at"}),
     "SecretStore": frozenset({"get"}),
     "HealthCheck": frozenset({"health"}),
     "ModelList": frozenset({"offered"}),
@@ -264,6 +265,8 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "notice_saved",
         "session_deleted",
         "spend_noted",
+        "sign_in_awaited",
+        "signed_in_again",
     }
 )
 
