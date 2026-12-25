@@ -77,6 +77,16 @@ private let tries = [
     let once = JobsMadeUp.occurrence(
         "bills-reminder", due: "2026-12-09T09:00:00Z", state: "failed", run: "run_2", tries: 2)
     let facts = jobFailedFacts(
-        once, items: [], runs: Array(tries.prefix(2)), now: morning, zone: london)
+        once, items: [JobsMadeUp.reply("Reminder: made-up invoice.", run: "run_2")],
+        runs: Array(tries.prefix(2)), now: morning, zone: london)
     #expect(facts.notice.text.hasPrefix("Today's run failed after 1 repair. The reply"))
+}
+
+@Test func aRunThatWroteNoReplyDoesNotSayOneReachedTheOwner() {
+    let ended = JobsMadeUp.occurrence(
+        "bills-reminder", due: "2026-12-09T09:00:00Z", state: "failed", run: "run_1")
+    let facts = jobFailedFacts(ended, items: [], runs: [tries[1]], now: morning, zone: london)
+    #expect(
+        facts.notice.text
+            == "Today's run failed. It changed nothing, so there is nothing to undo.")
 }

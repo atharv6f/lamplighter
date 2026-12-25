@@ -13,7 +13,7 @@ public struct JobFailedFacts: Sendable, Equatable {
     /// "What it tried, today at 9:00 AM", over the tries.
     public let heading: AppWords
     /// The line over it all: how many repairs it had, that its reply was
-    /// marked as failed, and whether it changed anything.
+    /// marked as failed when it wrote one, and whether it changed anything.
     public let notice: AppWords
     /// Each try, the first one first.
     public let tries: [JobTryRow]
@@ -52,13 +52,16 @@ public func jobFailedFacts(
     let run: AppWords = today ? "Today's run" : "The run " + day
     return JobFailedFacts(
         heading: "What it tried, " + day + " at " + clockTime(due, in: zone),
-        notice: jobFailedNotice(run, tries: occurrence.tries, runs: tries),
+        notice: jobFailedNotice(run, tries: occurrence.tries, runs: tries, reply: reply),
         tries: tries.map { jobTryRow($0, zone: zone) }, cost: cost, reply: reply)
 }
 
 /// "Today's run failed after 2 repairs. The reply reached you marked as
 /// failed, never as done. It changed nothing, so there is nothing to undo."
-private func jobFailedNotice(_ run: AppWords, tries: Int, runs: [Run]) -> AppWords {
+/// A run that an update ended may have written no reply.
+private func jobFailedNotice(
+    _ run: AppWords, tries: Int, runs: [Run], reply: MarkedText?
+) -> AppWords {
     let repairs = tries - 1
     let first: AppWords =
         switch repairs {
@@ -71,7 +74,9 @@ private func jobFailedNotice(_ run: AppWords, tries: Int, runs: [Run]) -> AppWor
         changes == 0
         ? " It changed nothing, so there is nothing to undo."
         : " It made " + countWords(changes) + (changes == 1 ? " change." : " changes.")
-    return first + " The reply reached you marked as failed, never as done." + undo
+    let marked: AppWords =
+        reply == nil ? "" : " The reply reached you marked as failed, never as done."
+    return first + marked + undo
 }
 
 private func jobTryRow(_ run: Run, zone: DrawingZone) -> JobTryRow {
