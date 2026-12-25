@@ -133,10 +133,11 @@ struct AccountConnectedPage: View {
                 parts
             }
         }
+        .holdingJobs(in: context.source.loader)
         .overlay {
             if disconnecting {
                 DisconnectQuestion(
-                    title: page.head.title, kept: page.kept, isAsked: $disconnecting,
+                    head: page.head, kept: page.kept, isAsked: $disconnecting,
                     acts: acts, context: context)
             }
         }
@@ -159,6 +160,12 @@ struct AccountConnectedPage: View {
         AfterApproval(acts: acts, context: context)
         ForEach(page.tools.lines.flatMap(\.names), id: \.self) { tool in
             MemoryAfter(control: acts.switches[tool], zone: context.zone)
+        }
+        let users = jobsUsing(
+            account: page.head.server,
+            in: context.source.loader.state(Calls.jobList, JobListParams()))
+        if !users.isEmpty {
+            LabelledPart(JobsWords.usedBy) { JobsUsersNames(users: users, context: context) }
         }
         AccountSignInCard(page: page, acts: acts, context: context) {
             acts.pageAsks()
@@ -277,9 +284,10 @@ private struct DisconnectButton: View {
     }
 }
 
-/// "Disconnect Gmail?", with what it does and what it leaves.
+/// "Disconnect Gmail?", with what it does, what it leaves, and the jobs that
+/// won't run without it.
 private struct DisconnectQuestion: View {
-    let title: RecordText
+    let head: AccountHead
     let kept: AppWords?
     @Binding var isAsked: Bool
     let acts: ConnectorActs
@@ -290,11 +298,12 @@ private struct DisconnectQuestion: View {
             isAsked = false
         } title: {
             MemoryLineText(
-                [.words(AccountWords.disconnect + " "), .record(title), .words("?")],
+                [.words(AccountWords.disconnect + " "), .record(head.title), .words("?")],
                 role: .askTitle)
         } line: {
-            Phrase(
-                AccountWords.disconnectDoes + (kept.map { " " + $0 } ?? ""), .askWhy)
+            JobsLineView(
+                .joined([JobsLine(AccountWords.disconnectDoes)] + more, separator: " "),
+                role: .askWhy)
         } actions: {
             Button {
                 isAsked = false
@@ -305,6 +314,13 @@ private struct DisconnectQuestion: View {
             Button(action: leave) { Text(verbatim: AccountWords.disconnect.text) }
                 .buttonStyle(.canvas(.remove))
         }
+    }
+
+    /// What still works after it, and the jobs that won't.
+    private var more: [JobsLine] {
+        let jobs = context.source.loader.state(Calls.jobList, JobListParams())
+        return [kept.map { JobsLine($0) }, jobsStopWithout(account: head.server, in: jobs)]
+            .compactMap { $0 }
     }
 
     private func leave() {
@@ -370,10 +386,11 @@ struct AccountReviewPage: View {
             DisconnectButton(
                 title: page.head.title, isAsked: $disconnecting, acts: acts, context: context)
         }
+        .holdingJobs(in: context.source.loader)
         .overlay {
             if disconnecting {
                 DisconnectQuestion(
-                    title: page.head.title, kept: page.kept, isAsked: $disconnecting,
+                    head: page.head, kept: page.kept, isAsked: $disconnecting,
                     acts: acts, context: context)
             }
         }

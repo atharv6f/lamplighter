@@ -40,6 +40,8 @@ private let screens = URL(fileURLWithPath: #filePath)
     arguments: [
         ("JobForm", "connector.list"), ("JobEdit", "connector.list"),
         ("Job", "job.list"), ("JobEdit", "job.list"),
+        ("JobForm", "skill.list"), ("JobEdit", "skill.list"),
+        ("Skill", "job.list"), ("Connector", "job.list"), ("ConnectorReview", "job.list"),
         ("ModelDown", "job.list"), ("ChatReview", "copy.list"),
         ("ChatCodeDetails", "copy.changes"),
         ("Jobs", "job.runs"), ("Jobs.week", "job.runs"), ("Job", "session.timeline"),

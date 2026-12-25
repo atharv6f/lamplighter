@@ -15,12 +15,15 @@ another script, and only then is the job saved.
 A job names the connected accounts it uses by their names, as `gmail`.
 The file holds each one's tools as they are at your yes, so a tool the
 account gets later is not the job's until you change the job.
+
+A job may name one skill its runs work by, which must be in use when the
+question is put and still when you say yes.
 """
 
 import fcntl
 import os
 import tomllib
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Literal, cast
 
@@ -76,11 +79,13 @@ _CHECKS_FOLDER = "checks"
 _SCRIPT_KEYS = ("check", "wake_test")
 _ACCOUNTS = "accounts"
 _ACCOUNT_TOOLS = "connector_tools"
+_SKILL = "skill"
 _PROBE_KIND = "job_in_file"
 # A result is short, so this is room enough.
 _OUTPUT_CAP = 2_000
 # The keys of a job the tool writes, in the order of the file's table. The
-# harness puts in `private` and `outside`, the marks of the session.
+# harness puts in `private`, `outside` and `from_chat`, the marks of the
+# session.
 _KEYS = (
     "id",
     "times",
@@ -100,6 +105,8 @@ _KEYS = (
     "wake_test",
     "wake_on_change",
     _ACCOUNT_TOOLS,
+    _SKILL,
+    "from_chat",
 )
 _WHOLE = {"type": "integer"}
 _SCRIPT_NAME = "1 to 40 of a-z, 0-9 and -, starting with a letter, and not claims."
@@ -130,6 +137,12 @@ _SCHEMA: JsonObject = {
             "type": "array",
             "description": "The connected accounts the brief needs, such as"
             " gmail for open_gmail, or [] for none. A run can use no other.",
+        },
+        _SKILL: {
+            "type": "string",
+            "description": "The skill each run works by, named as in your list,"
+            " when the job is that skill's work or the person names it. Left"
+            " out for none.",
         },
         "channel": {
             "type": "string",
@@ -189,6 +202,7 @@ class JobProposals:
     and None means no zone is known. `phone_paired` says whether a job's
     replies can go to your phone. `account_tools` gives the names of the
     tools of each account connected now, by the account's name.
+    `skill_problem` says why no job can work by a skill, or None when one can.
     """
 
     def __init__(
@@ -197,6 +211,7 @@ class JobProposals:
         zone: Callable[[], str | None],
         phone_paired: Callable[[], bool],
         account_tools: Callable[[], Mapping[str, Sequence[str]]],
+        skill_problem: Callable[[str], Awaitable[str | Failure | None]],
         limits: JobLimits,
         ledger: JobLedger,
     ) -> None:
@@ -207,6 +222,7 @@ class JobProposals:
         self._zone = zone
         self._phone_paired = phone_paired
         self._account_tools = account_tools
+        self._skill_problem = skill_problem
         self._limits = limits
         self._ledger = ledger
         # The ids whose apply has started and not ended, which `check`
@@ -246,27 +262,20 @@ class JobProposals:
         """Give the job's target, and a probe that finds its id in the file.
 
         Replies to a phone that cannot get them, an account that is not
-        connected, a script that was not shown as itself, and one whose
-        name another script has are refused here, before anything is
-        written. So is a job the file could not take, for the reason the
-        apply would give: nobody is asked for a yes that would do nothing.
+        connected, a skill that is not in use, a script that was not shown
+        as itself, and one whose name another script has are refused here,
+        before anything is written. So is a job the file could not take, for
+        the reason the apply would give: nobody is asked for a yes that would
+        do nothing.
         """
-        if _name_of(arguments, "check") == _name_of(arguments, "wake_test") != "":
-            # One name is one file, which the job would name twice. The
-            # same script as both is refused too: no job needs it.
-            return _refused(SAME_NAME)
-        if "times" in arguments and "days" not in arguments:
-            # The file reads this as every day, which the question would not
-            # say: a job meant for Sundays would be saved for all seven.
-            return _refused(DAYS_UNSAID)
-        nowhere = self._phone_problem(arguments)
-        if nowhere is not None:
-            return _refused(nowhere)
-        for key in _SCRIPT_KEYS:
-            if key in arguments:
-                problem = self._script_problem(key, arguments[key])
-                if problem is not None:
-                    return _refused(problem)
+        unfit = self._unfit(arguments)
+        if unfit is not None:
+            return _refused(unfit)
+        skill = arguments.get(_SKILL)
+        if skill:
+            unknown = await self._skill_problem(str(skill))
+            if unknown is not None:
+                return _refused(unknown) if isinstance(unknown, str) else unknown
         newest = await self._ledger.newest_due()
         if isinstance(newest, Failure):
             return newest
@@ -301,6 +310,26 @@ class JobProposals:
             "first_look": _script_text(arguments, "wake_test"),
         }
 
+    def _unfit(self, arguments: JsonObject) -> str | None:
+        # Why the call can't be a job as it is given, or None.
+        if _name_of(arguments, "check") == _name_of(arguments, "wake_test") != "":
+            # One name is one file, which the job would name twice. The
+            # same script as both is refused too: no job needs it.
+            return SAME_NAME
+        if "times" in arguments and "days" not in arguments:
+            # The file reads this as every day, which the question would not
+            # say: a job meant for Sundays would be saved for all seven.
+            return DAYS_UNSAID
+        nowhere = self._phone_problem(arguments)
+        if nowhere is not None:
+            return nowhere
+        for key in _SCRIPT_KEYS:
+            if key in arguments:
+                problem = self._script_problem(key, arguments[key])
+                if problem is not None:
+                    return problem
+        return None
+
     def _phone_problem(self, arguments: JsonObject) -> str | None:
         # Why the job cannot reply on the phone it asks for, or None.
         if arguments.get("channel") != "telegram":
@@ -331,6 +360,9 @@ class JobProposals:
         tools = {t for name in _accounts_of(arguments) for t in connected[name]}
         if tools:
             fields[_ACCOUNT_TOOLS] = list[JsonValue](sorted(tools))
+        if not fields.get(_SKILL):
+            # A model that means none may give an empty text.
+            fields.pop(_SKILL, None)
         on_this_mac = arguments.get("private") is True or not self._phone_paired()
         if on_this_mac and "channel" not in fields:
             fields["channel"] = "terminal"

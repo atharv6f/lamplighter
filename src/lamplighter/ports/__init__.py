@@ -528,6 +528,7 @@ from lamplighter.ports.value_rules import (
     is_hash,
     is_id,
     is_job_id,
+    is_skill_name,
     is_time_text,
 )
 from lamplighter.ports.verdict import (
@@ -792,6 +793,7 @@ __all__ = [
     "Strength",
     "is_check_name",
     "is_job_id",
+    "is_skill_name",
     "is_branch_name",
     "verdict_problems",
     "JobLedger",

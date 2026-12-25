@@ -36,6 +36,8 @@ private func occurrence(
 @Test func aTimeThatWasNotStartedSaysWhy() {
     let refused = occurrence("2026-12-09T09:00:00Z", "refused", reason: "local_model_down")
     #expect(jobRunWords(refused) == "Not run: the model on this Mac was not running.")
+    let gone = occurrence("2026-12-09T09:00:00Z", "refused", reason: "skill_missing")
+    #expect(jobRunWords(gone) == "Not run: the skill it works by isn't in use.")
 }
 
 @Test func skippedTimesAreOneLineWithTheReasonOfEach() {
@@ -67,7 +69,7 @@ private func occurrence(
     let job = JobsMadeUp.job("inbox-digest", ["mode": .string("ask")])
     let page = jobState(
         job: .loaded(JobGetReturns(job: job, upcoming: [], ifResumed: nil, atPos: 1)),
-        runs: .loading, now: now, zone: london)
+        runs: .loading, sessions: [:], now: now, zone: london)
     guard case .loaded(let facts, let results) = page else {
         Issue.record("The page is \(page)")
         return
@@ -77,15 +79,18 @@ private func occurrence(
     #expect(plain(facts.mode) == "Ask mode")
     #expect(results == .loading)
     let paused = jobFacts(
-        JobsMadeUp.job("inbox-digest", ["enabled": .bool(false)]), now: now, zone: london)
+        JobsMadeUp.job("inbox-digest", ["enabled": .bool(false)]), sessions: [:], now: now,
+        zone: london)
     #expect(!paused.on && paused.onWords == "Paused")
     #expect(plain(paused.when) == "Every day at 2:15 PM. Paused")
 }
 
 @Test func thePageWaitsForTheJobAndSaysWhyItFailed() {
-    #expect(jobState(job: .loading, runs: .loading, now: now, zone: london) == .loading)
     #expect(
-        jobState(job: .failed(.noAnswer), runs: .loading, now: now, zone: london)
+        jobState(job: .loading, runs: .loading, sessions: [:], now: now, zone: london) == .loading)
+    #expect(
+        jobState(
+            job: .failed(.noAnswer), runs: .loading, sessions: [:], now: now, zone: london)
             == .failed(.noAnswer))
 }
 

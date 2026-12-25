@@ -113,6 +113,6 @@ private func jobsToolName(_ tool: String) -> JobsLine {
 
 /// The server of an account's tool, which its name starts with:
 /// "gmail" of "gmail__get_thread".
-private func serverOfTool(_ tool: String) -> String? {
+func serverOfTool(_ tool: String) -> String? {
     tool.range(of: "__").map { String(tool[..<$0.lowerBound]) }
 }

@@ -14,6 +14,7 @@ _WHY = {
     "you": "you skipped it",
     "nothing_new": "its wake test found nothing new",
     "check_missing": "its check could not be read",
+    "skill_missing": "the skill it works by was not in use",
     "no_config": "no config was in use",
     "local_model_down": "the local model was not answering",
     "connector_missing": "a connector it names was not offered",

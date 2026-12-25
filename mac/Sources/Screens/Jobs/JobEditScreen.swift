@@ -94,6 +94,7 @@ struct JobEditScreen: View {
         .holdingRead(Calls.jobList, JobListParams(), in: loader)
         .holdingModels(in: loader)
         .holdingAccounts(in: loader)
+        .holdingSkills(in: loader)
         .task(id: shown) {
             guard let job = shown.job else { return }
             await flow.jobRead(job)
