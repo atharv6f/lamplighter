@@ -2,9 +2,9 @@
 // was tried on, then the card that asks for the owner's yes. Before the press
 // the card draws the draft's own lines; once the service asks for its
 // confirmation, the challenge's lines stand there instead, and the second
-// press confirms. "Back to the form" throws the draft away and keeps what
-// was typed. A check that got a planted answer wrong is said so on the card,
-// whose main button is then "Draft it again".
+// press confirms. "Back to the form" keeps what was typed, and the draft
+// until another is being drafted. A check that got a planted answer wrong is
+// said so on the card, whose main button is then "Draft it again".
 
 import Core
 import Design
