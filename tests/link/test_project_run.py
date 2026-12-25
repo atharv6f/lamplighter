@@ -549,6 +549,16 @@ def test_a_choice_of_model_alone_sends_the_runs_totals() -> None:
     assert totals is not None and totals.steps == 1
 
 
+def test_a_run_says_when_it_first_had_a_model_to_call() -> None:
+    log = Log()
+    state = _fold_all([log.started(), log.run()]).fold
+    assert state.run is not None and state.run.model_chosen_at is None
+    chose = log.in_run(ROUTE_DECIDED, {"reason": "start", "model": "made-up-model"})
+    moved = log.in_run(ROUTE_DECIDED, {"reason": "move_up", "model": "made-up-paid"})
+    assert chose.at != moved.at
+    assert _run(_fold_all([chose, moved], state)).model_chosen_at == chose.at
+
+
 @pytest.mark.parametrize("more", [{"reason": []}, {"reason": None}, {"model": {}}])
 def test_a_choice_that_does_not_fit_is_not_placed_nor_summed(
     more: dict[str, JsonValue],

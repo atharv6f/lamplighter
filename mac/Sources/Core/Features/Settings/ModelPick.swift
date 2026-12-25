@@ -234,8 +234,8 @@ extension ModelDownload {
 }
 
 /// The models on this Mac that only the settings name: one whose app is not
-/// open, or one Lamplighter starts itself. One that was never downloaded is
-/// not on this Mac.
+/// open, or one Lamplighter starts itself. One that was never downloaded, or
+/// was deleted, is not on this Mac.
 func namedOnly(_ sources: ModelSources) -> [Model] {
     let shown = Set(
         sources.offered.compactMap(\.model.model) + sources.downloads.compactMap(\.model))

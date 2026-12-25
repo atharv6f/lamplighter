@@ -132,11 +132,16 @@ def model_response(fold: SessionFold, event: Event) -> Folded | None:
 
 
 def route_decided(fold: SessionFold, event: Event) -> Folded | None:
-    """Give the totals again after the run chose a model, which may move it up."""
+    """Give the totals again after the run chose a model, which may move it up.
+
+    Its first choice is when it had a model to call.
+    """
+    run = _own_run(fold, event)
     reason, model = event.payload.get("reason"), event.payload.get("model")
-    if not isinstance(reason, str) or not isinstance(model, str):
+    if run is None or not isinstance(reason, str) or not isinstance(model, str):
         return None
-    return totals_moved(fold, event)
+    run = replace(run, model_chosen_at=run.model_chosen_at or event.at)
+    return totals_moved(replace(fold, run=run), event)
 
 
 def totals_moved(fold: SessionFold, event: Event) -> Folded | None:

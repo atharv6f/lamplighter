@@ -3,6 +3,7 @@
 import asyncio
 import dataclasses
 import tomllib
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -19,7 +20,9 @@ from lamplighter.app.link.models import (
     models_mark,
 )
 from lamplighter.app.link.wire_models import ModelsParts, wire_models
+from lamplighter.app.model_downloads import DownloadParts, ModelDownloads, ModelHub
 from lamplighter.app.model_keys import ModelKeys, held_keys
+from lamplighter.app.model_settings import ServerPlace
 from lamplighter.ports import Failure, Secret
 from lamplighter.ports.owner_records import (
     ModelChooseParams,
@@ -27,7 +30,8 @@ from lamplighter.ports.owner_records import (
     ModelListReturns,
 )
 from tests.account_kit import no_checks, no_client
-from tests.fake_clock import START
+from tests.fake_clock import START, FakeClock
+from tests.hub_kit import MadeUpHub, model_of
 from tests.link.test_moved_up import moved
 from tests.link.version_kit import (
     VersionLink,
@@ -102,13 +106,28 @@ def in_use_routes(link: VersionLink) -> dict[str, tuple[str, ...]]:
     return dict(listed(link).routes)
 
 
-def service_parts(keys: ModelKeys) -> ModelsParts:
-    """Give the models' parts as the running service wires them, holding `keys`."""
+def service_parts(
+    keys: ModelKeys,
+    files: Mapping[str, Path] | None = None,
+    hub: ModelHub | None = None,
+) -> ModelsParts:
+    """Give the models' parts as the running service wires them, holding `keys`.
+
+    `files` are the files the settings give models now, by the models'
+    names, and `hub` is what downloads models, if anything does.
+    """
+    places = {
+        name: ServerPlace("", "", file=str(file))
+        for name, file in (files or {}).items()
+    }
     held = SimpleNamespace(
-        held=SimpleNamespace(keys=keys), not_fetched=lambda: frozenset({"local"})
+        held=SimpleNamespace(keys=keys),
+        not_fetched=lambda: frozenset({"local"}),
+        servers_now=lambda: places,
     )
     running = SimpleNamespace(parts=held, model_health=dict, models_down=dict)
-    built = OwnParts([no_checks(), HostedClients(no_client)])
+    downloads = () if hub is None else (hub,)
+    built = OwnParts([no_checks(), HostedClients(no_client), *downloads])
     sources = SimpleNamespace(service=running, built=built)
     return wire_models(cast(WireSources, sources))
 
@@ -153,6 +172,24 @@ def test_the_service_says_which_providers_it_holds_a_key_for(tmp_path: Path) -> 
     assert parts.not_fetched() == {"local"}
 
 
+def test_the_service_says_which_models_have_lost_their_file(tmp_path: Path) -> None:
+    site = MadeUpHub({})
+    parts = DownloadParts(site.client, FakeClock(), tmp_path, lambda _: 0)
+    downloads = ModelDownloads(parts)
+    coming = model_of("made-up/coming", {"coming.gguf": b"made up"}, "coming.gguf")
+    assert downloads.begin(coming) is None
+    here = tmp_path / "here.gguf"
+    here.write_bytes(b"made up")
+    files = {
+        "deleted": tmp_path / "deleted.gguf",
+        "here": here,
+        "coming": tmp_path / "made-up/coming/coming.gguf",
+    }
+    keys = held_keys(Secret("openai", "made-up-key-0003"))
+    service = service_parts(keys, files, ModelHub(site.client, downloads, 0))
+    assert service.without_file() == {"deleted"}
+
+
 def test_the_service_lists_a_model_on_this_mac_beside_a_paid_one(
     tmp_path: Path,
 ) -> None:
@@ -195,6 +232,20 @@ def test_a_model_never_downloaded_is_not_here_and_a_paid_one_has_no_answer(
     assert [model.here for model in after.models] == [None, True]
     # The page is read live, so its mark stays.
     assert after.rev == before.rev
+
+
+def test_a_model_whose_file_was_deleted_is_not_here(tmp_path: Path) -> None:
+    gone = [frozenset[str]()]
+    parts = ModelsParts(
+        health=dict,
+        down=lambda: {},
+        has_key=lambda _: True,
+        without_file=lambda: gone[0],
+    )
+    link = link_on(tmp_path, with_local(), parts)
+    assert [model.here for model in listed(link).models] == [None, True]
+    gone[0] = frozenset({"local"})
+    assert [model.here for model in listed(link).models] == [None, False]
 
 
 def test_the_first_model_on_a_new_mac_takes_no_yes(tmp_path: Path) -> None:

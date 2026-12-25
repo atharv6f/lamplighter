@@ -1701,6 +1701,10 @@ public struct Run: Codable, Sendable, Equatable {
     /// When it began.
     public let startedAt: Time
 
+    /// When it first had a model to call. Null until then: a run waits for a model that is being
+    /// downloaded.
+    public let modelChosenAt: Time?
+
     /// When it ended.
     public let endedAt: Time?
 
@@ -1775,13 +1779,14 @@ public struct Run: Codable, Sendable, Equatable {
     public let trace: String?
 
     /// Makes the record from its fields.
-    public init(id: RunId, session: SessionId, trigger: RunTrigger, attempt: Int, state: RunState, startedAt: Time, endedAt: Time? = nil, reason: RunReason? = nil, detail: MarkedText? = nil, trouble: RunTrouble? = nil, limit: LimitHit? = nil, check: String? = nil, verdict: Verdict? = nil, tests: TestsResult? = nil, jobEnding: JobEnding? = nil, differs: Bool, `private`: Bool, mode: PermissionMode, config: ConfigId, codeRevision: String, totals: RunTotals? = nil, changes: Int, canUndo: Bool, secondLook: [SecondLook], seen: Bool, label: String? = nil, job: JobName? = nil, trace: String? = nil) {
+    public init(id: RunId, session: SessionId, trigger: RunTrigger, attempt: Int, state: RunState, startedAt: Time, modelChosenAt: Time? = nil, endedAt: Time? = nil, reason: RunReason? = nil, detail: MarkedText? = nil, trouble: RunTrouble? = nil, limit: LimitHit? = nil, check: String? = nil, verdict: Verdict? = nil, tests: TestsResult? = nil, jobEnding: JobEnding? = nil, differs: Bool, `private`: Bool, mode: PermissionMode, config: ConfigId, codeRevision: String, totals: RunTotals? = nil, changes: Int, canUndo: Bool, secondLook: [SecondLook], seen: Bool, label: String? = nil, job: JobName? = nil, trace: String? = nil) {
         self.id = id
         self.session = session
         self.trigger = trigger
         self.attempt = attempt
         self.state = state
         self.startedAt = startedAt
+        self.modelChosenAt = modelChosenAt
         self.endedAt = endedAt
         self.reason = reason
         self.detail = detail
@@ -1813,6 +1818,7 @@ public struct Run: Codable, Sendable, Equatable {
         case attempt
         case state
         case startedAt = "started_at"
+        case modelChosenAt = "model_chosen_at"
         case endedAt = "ended_at"
         case reason
         case detail
@@ -5123,8 +5129,8 @@ public struct Model: Codable, Sendable, Equatable {
     /// Whether its calls have a price.
     public let priced: Bool
 
-    /// For a model on this Mac, false when the settings name it and it was never downloaded, so it
-    /// cannot answer. Null for a paid model.
+    /// For a model on this Mac, false when the settings name it and it was never downloaded or its
+    /// file is gone, so it cannot answer. Null for a paid model.
     public let here: Bool?
 
     /// For a model on this Mac, whether its server answers now.

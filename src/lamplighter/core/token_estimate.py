@@ -158,6 +158,17 @@ def find_anchor(
     return extended or newest
 
 
+def session_rate(anchor: Anchor | None, fixed: Rate) -> Rate:
+    """Give the rate the session's own requests were counted at, and a tenth more.
+
+    With no anchor it is the fixed rate, which takes text to hold more
+    tokens than almost any does.
+    """
+    if anchor is None:
+        return fixed
+    return Rate(anchor.tokens * 11, anchor.size_bytes * 10)
+
+
 def estimate(size_bytes: int, anchor: Anchor | None, fixed: Rate) -> int:
     """Give the tokens of a request of `size_bytes`, on the safe side.
 
@@ -173,7 +184,7 @@ def estimate(size_bytes: int, anchor: Anchor | None, fixed: Rate) -> int:
     if anchor.extended and size_bytes >= anchor.size_bytes:
         new = size_bytes - anchor.size_bytes
         return anchor.tokens + max(tokens_at(session, new), tokens_at(fixed, new))
-    rated = tokens_at(Rate(anchor.tokens * 11, anchor.size_bytes * 10), size_bytes)
+    rated = tokens_at(session_rate(anchor, fixed), size_bytes)
     return max(rated, tokens_at(fixed, size_bytes))
 
 

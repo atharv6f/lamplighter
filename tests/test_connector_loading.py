@@ -8,12 +8,18 @@ from typing import cast
 
 import pytest
 
-from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
+from lamplighter.adapters import (
+    ScriptedBreak,
+    ScriptedReply,
+    ScriptedTool,
+    ScriptedTools,
+)
 from lamplighter.core import (
     NamedModel,
     Route,
     RunningSessions,
     RunSpec,
+    TurnEnd,
     harness_texts,
     run_turn,
 )
@@ -34,7 +40,6 @@ from lamplighter.core.open_account import (
     WithOpenings,
     open_answer,
     run_entries,
-    sets_too_large,
 )
 from lamplighter.core.reply import Reply
 from lamplighter.core.taint import holds_outside_text
@@ -54,18 +59,19 @@ from lamplighter.ports import (
     StopEvent,
     TextPart,
     ToolCallPart,
-    ToolEntry,
     ToolResult,
     ToolResultPart,
     ToolSpec,
+    Usage,
     to_plain,
 )
 from tests.loop_kit import Loop, in_memory
 from tests.model_by_request import Choose, ModelByRequest, assistant_turns
 from tests.model_samples import PROFILE
-from tests.run_history import PRICES, SESSION, SPEC, inbound
+from tests.run_history import PRICES, SESSION, SPEC, History, inbound, reply_payload
 from tests.test_connector_approval import TOOLS, approved, mapping
 from tests.test_memory_tools import MEMORY
+from tests.test_token_estimate import asked
 
 SCHEMA: JsonObject = {"type": "object", "properties": {}}
 NOTES = GrantedSet("notes.read", "Read made-up notes.", ("notes__find",))
@@ -257,8 +263,7 @@ def test_a_set_too_large_for_a_model_s_limit_is_not_loaded() -> None:
             "Not opened: with Notes the tools and the system texts would take about "
         )
         assert str(refused["text"]).endswith(
-            "and made-up can hold 100000, which needs twice that. It can still"
-            " be opened in a new chat."
+            "and made-up can hold 100000, which needs twice that."
         )
         assert unknown["harness"] == "unknown_tool"
 
@@ -296,6 +301,19 @@ def event(seq: int, kind: str, payload: JsonObject) -> Event:
     )
 
 
+def asking(
+    model: str = "made-up", size: int = 1, tokens: int | None = None
+) -> tuple[Event, ...]:
+    """Give a request of `model`, and its reply where the model counted `tokens`."""
+    history = History()
+    request = asked(history, model, size)
+    if tokens is not None:
+        usage = Usage(input_uncached=tokens, cache_read=0, cache_write=0, output=1)
+        reply = reply_payload((TextPart("Yes."),), "end", usage, None, None)
+        history.add("model_response", reply, cause=request.event_id)
+    return tuple(history.events)
+
+
 def result_event(seq: int, call_id: str, is_error: bool) -> Event:
     return event(seq, "tool_result", {"call_id": call_id, "is_error": is_error})
 
@@ -327,7 +345,7 @@ def test_a_result_is_matched_to_the_calls_of_the_reply_before_it() -> None:
 def test_a_kill_before_the_result_gives_the_same_answer_again() -> None:
     # The intent is saved and the result is not: the answer is worked out
     # from the events before it, so the call run again says the same.
-    events = [reply_event(1, opening("call_1", "notes"))]
+    events = [*asking(), reply_event(1, opening("call_1", "notes"))]
     listed = tools().list_tools()
     first = open_answer("notes", GRANTED, events, listed)
     intent = event(2, "tool_intent", {"call_id": "call_1", "name": "open_notes"})
@@ -396,8 +414,8 @@ def test_the_session_s_memory_index_counts_in_the_size() -> None:
     snapshot = event(1, "memory_snapshot", {"text": "x" * 120_000})
     listed = tools().list_tools()
     with_memory = replace(GRANTED, memory=MEMORY)
-    assert not open_answer("notes", with_memory, [], listed).is_error
-    assert open_answer("notes", with_memory, [snapshot], listed).is_error
+    assert not open_answer("notes", with_memory, asking(), listed).is_error
+    assert open_answer("notes", with_memory, [*asking(), snapshot], listed).is_error
 
 
 def test_two_calls_of_one_id_in_a_reply_are_kept_apart() -> None:
@@ -574,20 +592,6 @@ def test_an_opening_cut_off_by_a_kill_does_not_run_once_its_account_is_gone() ->
     asyncio.run(scenario())
 
 
-def test_an_account_too_large_for_any_ladder_s_model_is_not_opened() -> None:
-    # The first ladder's model holds it, the second's does not.
-    small = NamedModel("made-up-small", replace(PROFILE, window=8_000), PRICES)
-    spec = replace(
-        GRANTED,
-        models=(*GRANTED.models, small),
-        routes=(*GRANTED.routes, Route("small", "always", ("made-up-small",))),
-    )
-    listed = tools("x" * 8_000).list_tools()
-    assert not open_answer("notes", GRANTED, [], listed).is_error
-    refused = open_answer("notes", spec, [], listed)
-    assert refused.is_error and "made-up-small can hold" in refused.text
-
-
 def test_a_model_s_limit_leaves_room_for_its_own_output_not_the_run_s_cap() -> None:
     # The run's cap is for the large model. The small one is asked for no
     # more than its own 1,000, so it holds what a 25,000 cap would not.
@@ -607,7 +611,7 @@ def test_a_model_s_limit_leaves_room_for_its_own_output_not_the_run_s_cap() -> N
         ),
     )
     listed = tools("x" * 8_000).list_tools()
-    assert not open_answer("notes", spec, [], listed).is_error
+    assert not open_answer("notes", spec, asking("made-up-small"), listed).is_error
 
 
 def test_an_opening_s_target_names_its_account() -> None:
@@ -649,17 +653,108 @@ def test_every_set_of_the_servers_is_granted_with_all_its_rows(
     assert granted_sets((), {}, {}) == ()
 
 
-def test_a_set_too_large_to_load_alone_is_named_at_start() -> None:
-    listed = tools("x" * 120_000).list_tools()
-    assert sets_too_large(GRANTED, listed) == {
-        "notes.read": (
-            "The set notes.read is left out: with it the tools and the system"
-            f" texts would take about {front_size('notes', listed)} tokens,"
-            " and made-up can hold 100000, which needs twice that."
-        )
-    }
-    assert sets_too_large(GRANTED, tools().list_tools()) == {}
-    assert sets_too_large(SPEC, listed) == {}
+SMALL = NamedModel("made-up-small", replace(PROFILE, window=30_000), PRICES)
+# A chat whose settings have a small model beside the large one.
+WITH_SMALL = replace(
+    GRANTED,
+    models=(*GRANTED.models, SMALL),
+    routes=(Route("small", "private", ("made-up-small",)), *GRANTED.routes),
+)
+
+
+def test_an_account_is_held_to_the_model_that_asks_and_to_no_other() -> None:
+    listed = tools("x" * 40_000).list_tools()
+    assert not open_answer("notes", WITH_SMALL, asking(), listed).is_error
+    # The same chat, now on the small model.
+    moved = [*asking(), *asking("made-up-small")]
+    refused = open_answer("notes", WITH_SMALL, moved, listed)
+    assert refused.is_error and refused.effect == "none"
+    assert "made-up-small can hold" in refused.text
+    # And back on the large one.
+    back = [*moved, *asking()]
+    assert not open_answer("notes", WITH_SMALL, back, listed).is_error
+
+
+def test_a_model_s_own_count_decides_and_not_the_rate_for_text_not_counted() -> None:
+    # 40,000 bytes are 20,000 tokens at the settings' rate, and this model
+    # was counted at four bytes a token.
+    listed = tools("x" * 40_000).list_tools()
+    small = NamedModel("made-up-small", replace(PROFILE, window=35_000), PRICES)
+    spec = replace(WITH_SMALL, models=(*GRANTED.models, small))
+    assert open_answer("notes", spec, asking("made-up-small"), listed).is_error
+    counted = asking("made-up-small", 8_000, 2_000)
+    assert not open_answer("notes", spec, counted, listed).is_error
+    # Another model's count says nothing of this one's.
+    other = [*asking("made-up", 8_000, 2_000), *asking("made-up-small")]
+    assert open_answer("notes", spec, other, listed).is_error
+
+
+def test_a_chat_moved_to_a_model_its_accounts_do_not_fit_goes_on() -> None:
+    # Each account's tools fit the small model, and the two together do not.
+    provider = ScriptedTools(
+        [
+            ScriptedTool(ToolSpec("notes__find", "x" * 25_000, SCHEMA), answered),
+            ScriptedTool(ToolSpec("files__get", "x" * 25_000, SCHEMA), answered),
+        ]
+    )
+    both = calls_then_ends((opening("call_1", "notes"),), (opening("call_2", "files"),))
+    again = calls_then_ends((opening("call_3", "notes"),))
+
+    def after_the_summary(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
+        # A summary is asked for with no tools.
+        if not request.tools:
+            return ScriptedReply((TextPart("The accounts were opened."),), "end")
+        return again(request)
+
+    async def scenario() -> None:
+        loop = in_memory(ModelByRequest(both), tools=provider)
+        await one_run(loop, GRANTED)
+        opened = [each["is_error"] for each in results(await loop.events(SESSION))]
+        assert opened == [False, False]
+        small = ModelByRequest(after_the_summary)
+        moved = replace(WITH_SMALL, routes=(Route("chat", "always", (SMALL.name,)),))
+        deps = replace(loop.deps, models={**loop.deps.models, SMALL.name: small})
+        accepted = await loop.inbox.accept(inbound("n2", "Look in my notes again."))
+        assert not isinstance(accepted, str)
+        ended = await run_turn(SESSION, moved, deps)
+        assert isinstance(ended, TurnEnd) and ended.reason == "done"
+        *_, reopened = results(await loop.events(SESSION))
+        assert reopened["is_error"] is False
+
+    asyncio.run(scenario())
+
+
+def test_an_account_opened_before_the_summary_takes_no_room() -> None:
+    found = ScriptedTool(ToolSpec("notes__find", "x" * 60_000, SCHEMA), answered)
+    got = ScriptedTool(ToolSpec("files__get", "x" * 60_000, SCHEMA), answered)
+    listed = ScriptedTools([found, got]).list_tools()
+    events = [
+        *asking(),
+        reply_event(2, opening("call_1", "files")),
+        result_event(3, "call_1", False),
+    ]
+    assert open_answer("notes", GRANTED, events, listed).is_error
+    summary = reply_payload((TextPart("Files was opened."),), "end", None, None, None)
+    after = [*events, event(5, "compaction", {**summary, "cut": 4})]
+    assert not open_answer("notes", GRANTED, after, listed).is_error
+
+
+def test_a_refusal_offers_a_new_chat_only_where_one_would_open_the_account() -> None:
+    again = "It can still be opened in a new chat."
+    alone = tools("x" * 120_000).list_tools()
+    too_large = open_answer("notes", GRANTED, asking(), alone)
+    assert too_large.is_error and again not in too_large.text
+    # Each fits alone, and the two together do not.
+    found = ScriptedTool(ToolSpec("notes__find", "x" * 60_000, SCHEMA), answered)
+    got = ScriptedTool(ToolSpec("files__get", "x" * 60_000, SCHEMA), answered)
+    both = ScriptedTools([found, got]).list_tools()
+    files_open = [
+        *asking(),
+        reply_event(8, opening("call_1", "files")),
+        result_event(9, "call_1", False),
+    ]
+    beside = open_answer("notes", GRANTED, files_open, both)
+    assert beside.is_error and beside.text.endswith(again)
 
 
 def test_an_opening_counts_every_set_of_the_account() -> None:
@@ -670,40 +765,8 @@ def test_an_opening_counts_every_set_of_the_account() -> None:
     more = GrantedSet("notes.write", "Add a note.", ("notes__add",))
     alone = replace(SPEC, connector_sets=(NOTES,))
     both = replace(SPEC, connector_sets=(NOTES, more))
-    assert open_answer("notes", alone, (), listed).is_error is False
-    assert open_answer("notes", both, (), listed).is_error is True
-
-
-def test_a_set_that_does_not_fit_beside_the_rest_of_its_account_is_left_out() -> None:
-    # Each fits a half of 100,000 tokens alone, and the two together do not.
-    found = ScriptedTool(ToolSpec("notes__find", "x" * 60_000, SCHEMA), answered)
-    added = ScriptedTool(ToolSpec("notes__add", "x" * 60_000, SCHEMA), answered)
-    listed = ScriptedTools([found, added]).list_tools()
-    more = GrantedSet("notes.write", "Add a note.", ("notes__add",))
-    spec = replace(SPEC, connector_sets=(NOTES, more))
-    assert list(sets_too_large(spec, listed)) == ["notes.write"]
-    # Another account's set is judged without them.
-    other = GrantedSet("files", "Add a file.", ("files__add",))
-    file = ScriptedTool(ToolSpec("files__add", "x" * 60_000, SCHEMA), answered)
-    both = ScriptedTools([found, file]).list_tools()
-    apart = replace(SPEC, connector_sets=(other, NOTES))
-    assert sets_too_large(apart, both) == {}
-
-
-def front_size(server: str, listed: Sequence[ToolEntry]) -> int:
-    """Give the size the refusal of an opening names, from its text."""
-    text = open_answer(server, GRANTED, [], listed).text
-    return int(text.split("take about ")[1].split(" tokens")[0])
-
-
-def test_the_start_check_keeps_room_for_the_largest_memory_index() -> None:
-    # About 48,000 tokens of tools fit a half of 100,000 alone, and not
-    # with an index of 5,000 more.
-    listed = tools("x" * 96_000).list_tools()
-    assert sets_too_large(GRANTED, listed) == {}
-    memory = replace(MEMORY, max_index_tokens=5_000)
-    too_large = sets_too_large(replace(GRANTED, memory=memory), listed)
-    assert list(too_large) == ["notes.read"]
+    assert open_answer("notes", alone, asking(), listed).is_error is False
+    assert open_answer("notes", both, asking(), listed).is_error is True
 
 
 def test_a_narrowed_grant_keeps_only_the_named_tools_and_their_sets() -> None:
