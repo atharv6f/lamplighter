@@ -135,6 +135,17 @@ private let ownToolPhrases: [String: StepPhrase] = [
         doneOne: "Remembered a fact", pastVerb: "Remembered", beforeAsked: "Remembered:",
         manyVerb: "Remembered", manyCalls: ("fact", "facts"), atWork: "Remembering a fact",
         atWorkOnAsked: "Remembering:", kind: .memory),
+    // The two ends of a call that put no fact in use. While it works, it is
+    // still called as one that will.
+    "held_fact": StepPhrase(
+        doneOne: "Put a fact forward for your OK", pastVerb: "Put forward",
+        beforeAsked: "Waits for your OK in Memory:", manyVerb: "Put forward",
+        manyCalls: ("fact for your OK", "facts for your OK"), atWork: "Remembering a fact",
+        kind: .memory),
+    "saved_no_fact": StepPhrase(
+        doneOne: "Didn't save a fact", pastVerb: "Didn't save", beforeAsked: "Didn't save:",
+        manyVerb: "Didn't save", manyCalls: ("fact", "facts"), atWork: "Remembering a fact",
+        kind: .memory),
     "recalled_facts": StepPhrase(
         doneOne: "Looked in memory", pastVerb: "Looked in",
         beforeAsked: "Looked in memory for", manyVerb: "Ran",

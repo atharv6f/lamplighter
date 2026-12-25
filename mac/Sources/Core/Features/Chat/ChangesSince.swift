@@ -314,7 +314,7 @@ public struct ChangeThatStays: Sendable, Equatable {
         default:
             let label = label(of: line)
             // A fact is forgotten rather than undone, where facts are read.
-            guard label != rememberedFact || facts == nil else { return nil }
+            guard !rememberedFacts.contains(label) || facts == nil else { return nil }
             // A file or a command is known by its name, and any other act by
             // what it did.
             let isNamed = line.command != nil || StepWords.kind(label: label) == .edit
@@ -330,8 +330,8 @@ public struct ChangeThatStays: Sendable, Equatable {
 /// written files first, and one still running may be writing them.
 private let changedNothing: Set<StepState> = [.asking, .refused, .skipped, .undone]
 
-/// The label of a step that saved a fact.
-private let rememberedFact = "remembered_fact"
+/// The labels of a step that saved a fact, in use or held for a yes.
+private let rememberedFacts: Set = ["remembered_fact", "held_fact"]
 
 /// Each value once, where it first came.
 private func inOrder<Value: Hashable>(_ values: [Value]) -> [Value] {
